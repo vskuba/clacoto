@@ -1,41 +1,40 @@
-"""Сводка сессии Claude Code по её транскрипту, с дочитыванием: токены, заголовок, фоновые команды.
+"""Claude Code session summary from its transcript, read incrementally: tokens, title, background commands.
 
-Транскрипт находит `claude_session_transcript_path`; у каждого ответа модели
-`message.usage`. Считается раздельно: «вход» — вход без кэша + запись в кэш, «выход» —
-что модель написала. Вдобавок — взвешенная цена сессии (`units`, веса прайса
-`CLAUDE_SESSION_TOKENS_WEIGHTS`, с чтением кэша): из неё процент окна подписки.
-Расширение харнеса доканчивает свои веса (`savings_weights`, см. `docs/claude_plugin_ext.md`).
-Чтение из кэша (`cache_read_input_tokens`) не входит: оно повторяет весь контекст на
-каждом шаге и за час набегает в десятки миллионов, ничего не говоря о работе.
+The transcript is located by `claude_session_transcript_path`; every model reply carries
+`message.usage`. Counted separately: "input" — uncached input + cache writes, "output" —
+what the model wrote. On top of that — the weighted session cost (`units`, price weights
+`CLAUDE_SESSION_TOKENS_WEIGHTS`, including cache reads): the subscription window percentage
+comes from it. The harness extension adds its own weights (`savings_weights`, see `docs/claude_plugin_ext.md`).
+Cache reads (`cache_read_input_tokens`) are left out of the counts: they repeat the whole context
+on every step and pile up to tens of millions per hour, saying nothing about the work.
 
-⚠ Один ответ модели пишется в транскрипт несколькими строками (по блоку содержимого) с
-одним `message.id` и одинаковым `usage` — без отбора по `id` счёт выходит в разы больше.
-Заголовок — то, что Claude Code ставит в шапку вкладки терминала: последняя запись
-`custom-title` (сессию переименовал человек), иначе последняя `ai-title`.
-⚠ Запись `custom-title` вживую не встречалась: имя поля (`customTitle` или `title`) —
-по аналогии с `ai-title`/`aiTitle`, принимаются оба.
+⚠ One model reply is written to the transcript as several lines (one per content block) with
+one `message.id` and identical `usage` — without deduplication by `id` the count comes out
+several times too high. The title is what Claude Code puts in the terminal tab header: the last
+`custom-title` record (a human renamed the session), otherwise the last `ai-title`.
+⚠ A `custom-title` record has never been seen live: the field name (`customTitle` or `title`) is
+by analogy with `ai-title`/`aiTitle`; both are accepted.
 
-Фоновые команды (`shells`, `{номер: {desc, at}}`) — идущие сейчас: вызов Bash с
-`run_in_background` даёт описание (`description`), ответ на него — номер задачи
-(`toolUseResult.backgroundTaskId`), а уведомление `<task-notification>` с этим номером —
-что она кончилась (любой статус: completed, failed, killed). ⚠ Уведомление пишется
-дважды (очередь `queue-operation` и сообщение) — снятие повторно безвредно. ⚠ Номер без
-уведомления остаётся и после смерти процесса Claude Code: отсекает зовущий — по времени
-старта процесса (`at`).
+Background commands (`shells`, `{number: {desc, at}}`) — the ones running now: a Bash call with
+`run_in_background` carries a description (`description`), its result carries the task number
+(`toolUseResult.backgroundTaskId`), and a `<task-notification>` with that number means it finished
+(any status: completed, failed, killed). ⚠ The notification is written twice (the `queue-operation`
+entry and the message) — removing it again is harmless. ⚠ A number without a notification survives
+even after the Claude Code process dies: the caller prunes it — by the process start time (`at`).
 
-Следующий круг цели (`wakeup`, `{at, stop, delay}`; `delay` — частота кругов) — последний вызов `ScheduleWakeup` (`/loop`
-без интервала): время записи плюс `delaySeconds`, зажатое в [60, 3600], как делает
-Claude Code; `stop` — круги остановлены.
+The next goal round (`wakeup`, `{at, stop, delay}`; `delay` is the round frequency) — the last `ScheduleWakeup` call (`/loop`
+without an interval): the record time plus `delaySeconds`, clamped to [60, 3600], as Claude Code
+does; `stop` — the rounds are stopped.
 
-Скорость генерации (`speed`, ток/с) — выход сессии, делённый на время ответов: от отправки
-запроса (строка `api-request`) до последнего
-блока того же `message.id`. В время входит и ожидание первого токена — это средняя скорость,
-какой её видит человек. Ответ дольше `CLAUDE_SESSION_TOKENS_SPEED_GAP` (обрыв, сон машины) не
-считается. Скорость каждой сессии ещё и кладётся числом в `CLAUDE_SESSION_TOKENS_SPEED_DIR/<id>` —
-статусная строка читает её встроенным `read`, без процесса.
+Generation speed (`speed`, tok/s) — the session output divided by the reply time: from the request
+being sent (the `api-request` line) to the last block of the same `message.id`. The time includes
+waiting for the first token — this is the average speed as a human sees it. A reply longer than
+`CLAUDE_SESSION_TOKENS_SPEED_GAP` (a dropped connection, machine sleep) is not counted. Each session's
+speed is also written as a number to `CLAUDE_SESSION_TOKENS_SPEED_DIR/<id>` — the status line reads it
+with the built-in `read`, without a process.
 
-⚠ Транскрипты длинные (десятки МБ), а статусная строка зовёт счёт раз в секунду: файл
-дочитывается с места прошлой остановки, состояние — в `CLAUDE_SESSION_TOKENS_CACHE`.
+⚠ Transcripts are long (tens of MB) and the status line calls the count once a second: the file is
+read on from where the last pass stopped; the state lives in `CLAUDE_SESSION_TOKENS_CACHE`.
 """
 import json
 import os
@@ -46,43 +45,43 @@ from datetime import datetime
 from claude_plugin import claude_plugin_ext
 from claude_.session.claude_session_transcript import claude_session_transcript_path
 
-# Состояние дочитывания: {sessionId: {path, offset, tin, tout, units, buckets, ids_tail, ai, custom}}.
+# Incremental-read state: {sessionId: {path, offset, tin, tout, units, buckets, ids_tail, ai, custom}}.
 
-# Цены прайса Anthropic за единицу токена относительно входа (кэш — доли цены): база
-# взвешенной корзины `units`. Расширение харнеса доканчивает свои — см. `_weights` ниже.
+# Anthropic prices per token relative to input (cache — fractions of the price): the base of the
+# weighted basket `units`. The harness extension adds its own — see `_weights` below.
 CLAUDE_SESSION_TOKENS_WEIGHTS = {'input': 1.0, 'output': 5.0, 'cache_read': 0.1, 'cache_write': 1.25}
 
-# Корзины взвешенных токенов по времени записи: ширина и сколько хранить (окно подписки — 5 ч).
+# Weighted-token buckets by record time: width and how long to keep them (the subscription window is 5 h).
 CLAUDE_SESSION_TOKENS_BUCKET = 600
 CLAUDE_SESSION_TOKENS_KEEP = 6 * 3600
 CLAUDE_SESSION_TOKENS_CACHE = '~/.cache/claude-session-tokens.json'
 
-# Сколько последних id ответов помнить, чтобы не счесть хвост ответа дважды.
+# How many recent reply ids to remember so a reply tail is not counted twice.
 CLAUDE_SESSION_TOKENS_IDS = 64
-# Ответ дольше стольких секунд в скорость не идёт: обрыв связи, сон машины, повтор запроса.
+# A reply longer than this many seconds does not enter the speed: a dropped connection, machine sleep, a retried request.
 CLAUDE_SESSION_TOKENS_SPEED_GAP = 600
-# Скорость сессии числом (ток/с) — файл на сессию, для статусной строки.
+# Session speed as a number (tok/s) — one file per session, for the status line.
 CLAUDE_SESSION_TOKENS_SPEED_DIR = '~/.cache/claude-session-speed'
 
-# Сколько вызовов фоновых команд помнить, пока не пришёл ответ с номером задачи.
+# How many background-command calls to remember until the result with the task number arrives.
 CLAUDE_SESSION_TOKENS_PENDING = 32
 
 
 def claude_session_tokens(sessions: list) -> dict:
-    """Токены, заголовок и фоновые команды сессий: `{sessionId: {tokens_in, tokens_out, units, title, shells}}`.
+    """Tokens, title and background commands of sessions: `{sessionId: {tokens_in, tokens_out, units, title, shells}}`.
 
-    `units` — взвешенная цена во входных токенах (с чтением кэша), за всю жизнь сессии;
-    `buckets`, `buckets_in`, `buckets_out` — цена, вход и выход по 10-минутным корзинам
-    (`{начало корзины: число}`, последние 6 ч) — для **текущего** 5-часового окна
-    (`claude_session_tokens_since`). `shells` — идущие фоновые команды `{номер: {desc, at}}`;
-    `wakeup` — следующий круг `/loop`: `{at, stop}`; `speed` — средняя скорость генерации, ток/с
-    (0 — ответов с замером ещё нет).
+    `units` — the weighted cost in input tokens (including cache reads), over the whole life of the session;
+    `buckets`, `buckets_in`, `buckets_out` — cost, input and output in 10-minute buckets
+    (`{bucket start: number}`, the last 6 h) — for the **current** 5-hour window
+    (`claude_session_tokens_since`). `shells` — running background commands `{number: {desc, at}}`;
+    `wakeup` — the next `/loop` round: `{at, stop}`; `speed` — average generation speed, tok/s
+    (0 — no measured replies yet).
 
     Args:
-        sessions: `[{sessionId, cwd}]` — `cwd` нужен, чтобы найти транскрипт без обхода.
+        sessions: `[{sessionId, cwd}]` — `cwd` is needed to find the transcript without a walk.
 
-    Сессия без транскрипта — нули и пустой заголовок. Дочитывается с прошлого места,
-    общий кэш на диске.
+    A session without a transcript — zeroes and an empty title. Read on from the last position,
+    with a shared on-disk cache.
     """
     cache = _claude_session_tokens_load()
     result = {}
@@ -110,13 +109,13 @@ def claude_session_tokens(sessions: list) -> dict:
 
 
 def claude_session_tokens_since(buckets: dict, since: float) -> float:
-    """Взвешенная цена сессии с момента `since` (начала окна подписки) — по корзинам сводки."""
+    """Weighted session cost since `since` (the start of the subscription window) — from the summary buckets."""
     edge = since - since % CLAUDE_SESSION_TOKENS_BUCKET
     return sum(value for key, value in (buckets or {}).items() if int(key) >= edge)
 
 
 def _claude_session_tokens_bucket(stamp) -> int:
-    # Начало 10-минутной корзины по метке записи (ISO, `…Z`); метки нет — сейчас.
+    # Start of the 10-minute bucket by the record stamp (ISO, `…Z`); no stamp — now.
     try:
         moment = datetime.fromisoformat(str(stamp).replace('Z', '+00:00')).timestamp()
     except ValueError:
@@ -125,8 +124,8 @@ def _claude_session_tokens_bucket(stamp) -> int:
 
 
 def _claude_session_tokens_weights() -> dict:
-    # К базе прайса доканчиваются веса расширения харнеса (`savings_weights`,
-    # docs/claude_plugin_ext.md): расширение битое или его нет — остаётся база.
+    # The harness extension's weights are added to the price base (`savings_weights`,
+    # docs/claude_plugin_ext.md): a broken or missing extension leaves the base.
     return claude_plugin_ext.claude_plugin_ext_merge(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'savings_weights',
                                        default=CLAUDE_SESSION_TOKENS_WEIGHTS)
 
@@ -140,12 +139,12 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
     titles = {'ai': state.get('ai') or '', 'custom': state.get('custom') or ''}
     shells, pending = dict(state.get('shells') or {}), dict(state.get('pending') or {})
     wakeup = dict(state.get('wakeup') or {})
-    # Замер скорости: {gen: секунд ответов, out: их выход, start: отправка запроса, mid, last, ok}.
+    # Speed measurement: {gen: seconds of replies, out: their output, start: request sent, mid, last, ok}.
     speed = dict(state.get('speed') or {})
     try:
         size = os.path.getsize(path)
-        # Файл переписан или запись кэша старше раздельного счёта и фоновых команд — заново.
-        # Запись `wakeup` без `delay` — старше частоты кругов: тоже заново.
+        # The file was rewritten, or the cache record predates the split counts and background commands — start over.
+        # A `wakeup` record without `delay` predates the round frequency: start over too.
         stale = 'wakeup' not in state or (state['wakeup'] and 'delay' not in state['wakeup'])
         if size < offset or 'buckets_out' not in state or 'speed' not in state or stale:
             offset, tin, tout, units, seen, titles = 0, 0, 0, 0.0, [], {'ai': '', 'custom': ''}
@@ -159,13 +158,13 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
                 'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
                 'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup,
                 'speed': speed, **titles}
-    end = chunk.rfind(b'\n') + 1  # недописанную строку оставить до следующего раза
-    weights = _claude_session_tokens_weights()  # расширение зовём раз на дочитывание, не на строку
+    end = chunk.rfind(b'\n') + 1  # leave an unfinished line for the next pass
+    weights = _claude_session_tokens_weights()  # call the extension once per read, not per line
     for line in chunk[:end].splitlines():
         if b'<task-notification>' in line:
             for number in re.findall(r'<task-id>(\w+)</task-id>', line.decode('utf-8', 'replace')):
                 shells.pop(number, None)
-        # Отправка запроса — начало ответа для замера скорости; строка короткая, без разбора JSON.
+        # The request being sent starts the reply for the speed measurement; the line is short, no JSON parsing.
         if line.startswith(b'{"type":"api-request"'):
             sent = re.search(rb'"timestamp":"([^"]+)"', line)
             if sent:
@@ -216,7 +215,7 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
 
 
 def _claude_session_tokens_speed_add(speed: dict, mid: str, stamp, out: int) -> None:
-    # Блок ответа: первый блок `mid` — от отправки запроса, следующие — прирост от прошлого блока.
+    # A reply block: the first block of `mid` — timed from the request being sent, later ones — the increment since the previous block.
     at = _claude_session_tokens_stamp(stamp)
     if mid == speed.get('mid'):
         if speed.get('ok') and at > float(speed.get('last') or at):
@@ -236,7 +235,7 @@ def _claude_session_tokens_speed(speed: dict) -> float:
 
 
 def _claude_session_tokens_speed_save(sid: str, value: float) -> None:
-    # Число ток/с в файл сессии — только при перемене (таблица зовёт счёт раз в ~2 с).
+    # The tok/s number into the session file — only on change (the table calls the count about once every 2 s).
     folder = os.path.expanduser(CLAUDE_SESSION_TOKENS_SPEED_DIR)
     path, text = os.path.join(folder, re.sub(r'[^\w-]', '', sid)), str(round(value)) if value else ''
     try:
@@ -255,7 +254,7 @@ def _claude_session_tokens_speed_save(sid: str, value: float) -> None:
 
 
 def _claude_session_tokens_shells(entry: dict, shells: dict, pending: dict) -> None:
-    # Вызов Bash фоном — запомнить описание до ответа; ответ с номером — команда пошла.
+    # A background Bash call — remember the description until the result; a result with a number — the command is running.
     content = (entry.get('message') or {}).get('content')
     for block in content if isinstance(content, list) else []:
         if (block.get('type') == 'tool_use' and block.get('name') == 'Bash'
@@ -273,7 +272,7 @@ def _claude_session_tokens_shells(entry: dict, shells: dict, pending: dict) -> N
 
 
 def _claude_session_tokens_wakeup(entry: dict) -> dict:
-    # Вызов ScheduleWakeup: когда проснётся (`at`) или что круги остановлены (`stop`).
+    # A ScheduleWakeup call: when it wakes up (`at`) or that the rounds are stopped (`stop`).
     content = (entry.get('message') or {}).get('content')
     for block in content if isinstance(content, list) else []:
         if block.get('type') == 'tool_use' and block.get('name') == 'ScheduleWakeup':
