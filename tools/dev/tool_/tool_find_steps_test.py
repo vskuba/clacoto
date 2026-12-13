@@ -1,8 +1,7 @@
-"""Тесты `tool_find_steps`: нарезка шагов, мягкая проверка, голосование, связанность, выдача — офлайн.
+"""Tests of `tool_find_steps`: step splitting, the soft check, voting, affinity, output — offline.
 
-Поиск и таблица связанности подставные: шаги режутся по правилам, а не по живому корпусу. На
-настоящем репозитории только последний тест — дымовой: CLI режет запрос на шаги
-и не падает.
+The search and the affinity table are substituted: steps are cut by rules, not by a live corpus. On
+the real repository only the last test is a smoke one: the CLI cuts a query into steps and does not fall.
 """
 import json
 import re
@@ -16,15 +15,15 @@ from tool_.tool_find_steps import (TOOL_FIND_STEPS_PER_STEP, _log as tool_find_s
 REPO = Path(__file__).resolve().parents[3]
 
 
-# ————— нарезка на шаги —————
+# ————— splitting into steps —————
 
 def test_hard_separators_always_split():
-    """Каждый жёсткий разделитель режет, регистр не важен, символы тоже."""
+    """Every hard separator cuts, case does not matter, symbols either."""
     for sep in ('потом', '→', '->', ';', 'then', 'and then', 'ПОТОМ'):
         steps = tool_find_steps_split(f'открыть файл {sep} отправить в чат', search=_search())
         assert steps == ['открыть файл', 'отправить в чат'], sep
-    # «после этого», «после чего», «а после» — обороты, они режут и без запятой;
-    # «после», «затем», «далее» отдельно — только на границе части, здесь после запятой.
+    # «после этого», «после чего», «а после» are phrases, they cut even without a comma;
+    # «после», «затем», «далее» alone — only at a part boundary, here after a comma.
     for sep in ('после этого', 'после чего', 'а после', 'а после этого'):
         steps = tool_find_steps_split(f'открыть файл {sep} отправить в чат', search=_search())
         assert steps == ['открыть файл', 'отправить в чат'], sep
@@ -36,17 +35,17 @@ def test_hard_separators_always_split():
 
 
 def test_mid_clause_posle_zatem_dalee_stay_inside_step():
-    """«после», «затем», «далее» в середине части — слова шага, а не граница шагов."""
-    for query in ('отправить отчёт после выкладки',        # логи — после чего? модификатор слова
-                  'разобрать список далее по алфавиту',   # «далее» — наречие при глаголе
-                  'собрать архив затемнённых фото',       # и подавно: это не слово «затем»
-                  'открыть файл затем отправить в чат'):  # без запятой «затем» не граница
+    """«после», «затем», «далее» in the middle of a part are step words, not a step boundary."""
+    for query in ('отправить отчёт после выкладки',        # logs — after what? a word modifier
+                  'разобрать список далее по алфавиту',   # «далее» is an adverb at the verb
+                  'собрать архив затемнённых фото',       # all the more: this is not the word «затем»
+                  'открыть файл затем отправить в чат'):  # without a comma «затем» is not a boundary
         steps = tool_find_steps_split(query, search=_search())
         assert steps == [query], query
 
 
 def test_posle_inside_clause_is_not_a_step_separator():
-    """Живой промах 05.12.2026: «логи после выкладки» — шаг целиком, «выкладки» — не шаг."""
+    """A live miss 05.12.2026: «логи после выкладки» is a whole step, «выкладки» is not a step."""
     query = ('проверить логи сервиса после выкладки, потом сколько ошибок за ночь, '
              'потом написать комментарий в Jira')
     steps = tool_find_steps_split(query, search=_search())
@@ -56,39 +55,39 @@ def test_posle_inside_clause_is_not_a_step_separator():
 
 
 def test_without_separators_query_stays_whole():
-    """Один кусок — список с исходным запросом, ничего не прирезано."""
+    """One piece — a list with the original query, nothing cut off."""
     assert tool_find_steps_split('снять экран телефона', search=_search()) == \
         ['снять экран телефона']
 
 
 def test_pictures_and_video_stay_one_step():
-    """«картинки и видео» — один шаг: по одному слову в части, союз не режет."""
+    """«картинки и видео» is one step: one word per part, the conjunction does not cut."""
     assert tool_find_steps_split('картинки и видео', search=_search()) == ['картинки и видео']
 
 
 def test_soft_separator_not_cut_when_pieces_weak():
-    """Запятая и союз режут лишь когда обе части ищутся уверенно; слабые — склейка."""
+    """A comma and a conjunction cut only when both parts are searched confidently; weak ones — glued."""
     steps = tool_find_steps_split('собрать картинку и найти видео', search=_search(strong=False))
     assert steps == ['собрать картинку и найти видео']
 
 
 def test_soft_separator_cuts_when_pieces_strong():
-    """Две полноценные задачи, уверенно ищущиеся каждая, — два шага."""
+    """Two full tasks, each searched confidently, are two steps."""
     steps = tool_find_steps_split('собрать картинку и найти видео', search=_search())
     assert steps == ['собрать картинку', 'найти видео']
 
 
 def test_comma_cuts_when_pieces_strong():
-    """Запятая — тот же мягкий разделитель: уверенные части расходятся по шагам."""
+    """A comma is the same soft separator: confident parts diverge into steps."""
     steps = tool_find_steps_split('сделать отчёт, отправить в чат', search=_search())
     assert steps == ['сделать отчёт', 'отправить в чат']
 
 
 def test_soft_split_parts_must_beat_whole_and_be_strong():
-    """Мягкий рез: каждая часть ищется сама по себе уверенно (не ниже TOOL_FIND_STEPS_STRONG)
-    и не хуже целого кусочка. Живой промах: «проверить процесс сборки и загрузки модели на gx10
-    по ssh» — части 0.62/0.50 при целом 0.43 рвут первый шаг от gx10 и ssh; а «подключиться
-    к Chrome по CDP и прочитать страницу» — части 1.0/0.95 при целом 0.78 режутся."""
+    """The soft cut: each part is searched confidently on its own (not below TOOL_FIND_STEPS_STRONG)
+    and no worse than the whole piece. A live miss: «проверить процесс сборки и загрузки модели на gx10
+    по ssh» — parts 0.62/0.50 against a whole 0.43 tear the first step from gx10 and ssh; but «подключиться
+    к Chrome по CDP и прочитать страницу» — parts 1.0/0.95 against a whole 0.78 are cut."""
     hits = _search_by({
         'проверить процесс сборки и загрузки модели на gx10 по ssh': [_rec('a_whole', coverage=0.43)],
         'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
@@ -106,7 +105,7 @@ def test_soft_split_parts_must_beat_whole_and_be_strong():
 
 
 def test_soft_split_rejects_part_weaker_than_whole():
-    """Часть уверенная, но хуже целого — рез не берётся: целый запрос ищется лучше, чем половины."""
+    """A part is confident but worse than the whole — the cut is not taken: the whole query is searched better than the halves."""
     hits = _search_by({
         'собрать отчёт и отправить в чат': [_rec('a_whole', coverage=0.95)],
         'собрать отчёт': [_rec('b_part', coverage=0.8)],
@@ -117,10 +116,10 @@ def test_soft_split_rejects_part_weaker_than_whole():
 
 
 def test_verb_parts_split_below_strong():
-    """Часть, начинающаяся с действия, — задача и при покрытии ниже STRONG, лишь бы не слабая
-    и не хуже целого. Живой промах 06.12.2026 (кассовый дашборд): «войти в дашборд stage,
-    найти транзакцию по uuid, снять скриншот для отчёта» склеивался правилом 0.75, хотя
-    части — три разных действия. Числа — из проектного поиска по модулям дашборда."""
+    """A part starting with an action is a task even at coverage below STRONG, as long as it is not weak
+    and not worse than the whole. A live miss 06.12.2026 (the cashier dashboard): «войти в дашборд stage,
+    найти транзакцию по uuid, снять скриншот для отчёта» was glued by the 0.75 rule, although the parts
+    are three different actions. The numbers are from the project search over the dashboard modules."""
     query = 'войти в дашборд stage, найти транзакцию по uuid, снять скриншот для отчёта'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.42)],
@@ -133,10 +132,10 @@ def test_verb_parts_split_below_strong():
 
 
 def test_verb_rule_keeps_noun_phrase_whole():
-    """W34 под новым правилом: «проверить процесс сборки и загрузки модели на gx10 по ssh» —
-    один шаг: вторая часть «загрузки…» начинается не с действия (родительный падеж), и рез
-    оторвал бы первый шаг от gx10 и ssh. Даже с сильными частями глагольная лазейка закрыта
-    неглагольным началом второй части."""
+    """W34 under the new rule: «проверить процесс сборки и загрузки модели на gx10 по ssh» is
+    one step: the second part «загрузки…» starts not with an action (genitive case), and the cut
+    would tear the first step from gx10 and ssh. Even with strong parts the verb loophole is closed
+    by the non-verb start of the second part."""
     query = 'проверить процесс сборки и загрузки модели на gx10 по ssh'
     strong = _search_by({
         query: [_rec('a_whole', coverage=0.43)],
@@ -153,7 +152,7 @@ def test_verb_rule_keeps_noun_phrase_whole():
 
 
 def test_verb_parts_stay_whole_when_weak():
-    """Глагол глаголом, а часть ниже TOOL_FIND_WEAK не ищется — рез теряет запрос целиком."""
+    """A verb is a verb, but a part below TOOL_FIND_WEAK is not searched — the cut loses the whole query."""
     hits = _search_by({
         'войти в дашборд, найти транзакцию': [_rec('a_whole', coverage=0.2)],
         'войти в дашборд': [_rec('b_login', coverage=0.3)],
@@ -164,9 +163,9 @@ def test_verb_parts_stay_whole_when_weak():
 
 
 def test_imperative_parts_split_below_strong():
-    """Повелительное — то же действие, что инфинитив: «запусти сборку и проверь логи» — две
-    задачи и при покрытии частей ниже STRONG. Агент пишет задания вторым лицом, и раньше
-    такой запрос не резался вовсе."""
+    """The imperative is the same action as the infinitive: «запусти сборку и проверь логи» is two
+    tasks even at part coverage below STRONG. The agent writes tasks in the second person, and before
+    such a query was not cut at all."""
     query = 'запусти сборку и проверь логи'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.4)],
@@ -174,7 +173,7 @@ def test_imperative_parts_split_below_strong():
         'проверь логи': [_rec('c_logs', coverage=0.6)],
     })
     assert tool_find_steps_split(query, search=hits) == ['запусти сборку', 'проверь логи']
-    # та же лазейка работает на мягком резе по запятой:
+    # the same loophole works on the soft comma cut:
     query = 'прочитай заявку, сверь формулировки в договоре'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.4)],
@@ -186,8 +185,8 @@ def test_imperative_parts_split_below_strong():
 
 
 def test_imperative_reflexive_and_zhdi_split():
-    """Возвратное («зарегистрируйся») и «жди» — тоже повелительное: «…, и жди …» — второй шаг,
-    а не хвост первого; правило смотрит только на первое слово части."""
+    """The reflexive («зарегистрируйся») and «жди» are also imperative: «…, и жди …» is a second step,
+    not the first's tail; the rule looks only at the part's first word."""
     query = 'зарегистрируйся там и жди письмо'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.4)],
@@ -205,9 +204,9 @@ def test_imperative_reflexive_and_zhdi_split():
 
 
 def test_imperative_rule_keeps_noun_and_adjective_phrases_whole():
-    """Лазейка не должна прорезать падежные и прилагательные начала: «новый пароль и старый
-    логин» — один шаг («-ый» — окончание прилагательного, не повелительного); «сводкой» —
-    творительный падеж, а не «открой»; «правки» — существительное, а не глагол."""
+    """The loophole must not cut through case and adjective starts: «новый пароль и старый
+    логин» is one step («-ый» is an adjective ending, not an imperative one); «сводкой» is
+    the instrumental case, not «открой»; «правки» is a noun, not a verb."""
     query = 'новый пароль и старый логин'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.4)],
@@ -232,8 +231,8 @@ def test_imperative_rule_keeps_noun_and_adjective_phrases_whole():
 
 
 def test_concessive_tail_stays_with_previous_step():
-    """«…, хоть через …» — уточнение («как угодно»), а не вторая задача: хвост не отрывается,
-    даже когда первая часть теперь узнаётся как действие, а хвост сам по себе силён."""
+    """«…, хоть через …» is a clarification («however»), not a second task: the tail is not torn off,
+    even when the first part is now recognized as an action and the tail is strong on its own."""
     query = 'переведи задачу в Done, хоть через лишние статусы'
     hits = _search_by({
         query: [_rec('a_whole', coverage=0.48)],
@@ -244,13 +243,13 @@ def test_concessive_tail_stays_with_previous_step():
 
 
 def test_leftover_punctuation_is_stripped():
-    """Хвосты запятых и точек с запятой с краёв шагов снимаются, пустых шагов нет."""
+    """Comma and semicolon tails at the step edges are stripped, there are no empty steps."""
     steps = tool_find_steps_split('сделать отчёт, потом отправить в чат;', search=_search())
     assert steps == ['сделать отчёт', 'отправить в чат']
 
 
 def test_zayodno_and_poputno_split_anywhere():
-    """«заодно» и «попутно» — вторая задача: режут в любом месте, слова своего не оставляют."""
+    """«заодно» and «попутно» are a second task: they cut anywhere, leaving no word of their own."""
     for word in ('заодно', 'попутно'):
         for query in (f'открыть файл, {word} отправить в чат',
                       f'открыть файл {word} отправить в чат'):
@@ -259,16 +258,16 @@ def test_zayodno_and_poputno_split_anywhere():
 
 
 def test_dangling_conjunction_and_comma_are_stripped():
-    """После «, а потом» на краю шага не висит ни «а», ни запятая за ним."""
+    """After «, а потом» neither «а» nor the comma after it hangs at the step edge."""
     steps = tool_find_steps_split('собрать spec по транзакциям, а потом публикуй отчёт',
                                   search=_search())
     assert steps == ['собрать spec по транзакциям', 'публикуй отчёт']
 
 
-# ————— голосование и связанность —————
+# ————— voting and affinity —————
 
 def test_weak_flag_and_empty_step():
-    """Слабая выдача шага — покрытие ниже порога и вес ниже 2.5 — `weak`; пустой шаг — тоже `weak`."""
+    """A weak step output — coverage below the threshold and weight below 2.5 — is `weak`; an empty step is also `weak`."""
     result = tool_find_steps('шаг один, потом шаг два',
                              search=_search_by({'шаг один': [_rec('aa_one', coverage=0.2, weight=1.6)],
                                                 'шаг два': []}))
@@ -278,17 +277,17 @@ def test_weak_flag_and_empty_step():
 
 
 def test_per_step_trims_found():
-    """Больше `per_step` находок на шаг не вылезает."""
+    """No more than `per_step` hits per step come out."""
     result = tool_find_steps('шаг один', per_step=1,
                              search=_search_by({'шаг один': [_rec('aa_one'), _rec('bb_two')]}))
     assert len(result['steps'][0]['found']) == 1
 
 
-# ————— выдача —————
+# ————— output —————
 
 
 def test_variants_vote_seen_before_rank():
-    """Кандидат, всплывший во всех формулировках, обгоняет первого из одной."""
+    """A candidate that surfaced in all wordings overtakes the first from one."""
     result = tool_find_steps(
         'одно | другое | третье',
         search=_search_by({'одно': [_rec('aa_lucky'), _rec('bb_steady')],
@@ -300,13 +299,13 @@ def test_variants_vote_seen_before_rank():
 
 
 def test_variant_step_is_not_soft_split():
-    """Запятая внутри формулировок — слова формулировки, а не граница шагов."""
+    """A comma inside wordings is wording words, not a step boundary."""
     assert tool_find_steps_split('собрать картинку, найти видео | другое', search=_search()) == \
         ['собрать картинку, найти видео | другое']
 
 
 def test_affinity_picks_candidate_from_linked_area():
-    """Два близких кандидата шага: побеждает тот, чья область связана с соседним шагом."""
+    """Two close step candidates: the one whose area is linked to the neighbouring step wins."""
     result = tool_find_steps(
         'разбудить телефон, потом снять экран',
         search=_search_by({'разбудить телефон': [_rec('adb_wake', where='adb_/adb_input.py')],
@@ -318,7 +317,7 @@ def test_affinity_picks_candidate_from_linked_area():
 
 
 def test_affinity_does_not_override_clear_winner():
-    """Сильный отрыв по голосам связанность не переворачивает."""
+    """A large vote lead is not overturned by affinity."""
     result = tool_find_steps(
         'первое | первое снова, потом второе',
         search=_search_by({'первое': [_rec('aa_one', where='aa_/aa.py')],
@@ -326,8 +325,8 @@ def test_affinity_does_not_override_clear_winner():
                            'второе': [_rec('bb_win', where='bb_/bb.py'),
                                       _rec('aa_two', where='aa_/aa2.py')]}),
         affinity=_table(aa___bb_=0))
-    # у второго шага одна формулировка: aa_two (ранг 2) получает +1.0 за свою область,
-    # bb_win опережает на 0.5 голоса — связанность весом 0.1×10 перевешивает
+    # the second step has one wording: aa_two (rank 2) gets +1.0 for its area,
+    # bb_win leads by 0.5 vote — affinity of weight 0.1×10 outweighs
     assert result['steps'][1]['found'][0]['name'] == 'aa_two'
     result = tool_find_steps(
         'первое, потом второе | второе иначе',
@@ -335,11 +334,11 @@ def test_affinity_does_not_override_clear_winner():
                            'второе': [_rec('bb_win', where='bb_/bb.py'), _rec('aa_two', where='aa_/aa2.py')],
                            'второе иначе': [_rec('bb_win', where='bb_/bb.py')]}),
         affinity=_table(aa___bb_=0))
-    assert result['steps'][1]['found'][0]['name'] == 'bb_win'   # 2 формулировки из 2 — не перевернуть
+    assert result['steps'][1]['found'][0]['name'] == 'bb_win'   # 2 wordings out of 2 — cannot overturn
 
 
 def test_choice_keeps_vote_order_within_one_area():
-    """Связанность равна — цепочка не переставляет: всплывший во всех формулировках остаётся первым."""
+    """Affinity is equal — the chain does not rearrange: the one that surfaced in all wordings stays first."""
     result = tool_find_steps(
         'разбудить | включить экран, потом снять',
         search=_search_by({'разбудить': [_rec('aa_info', where='aa_/aa_.py'),
@@ -354,8 +353,8 @@ def test_choice_keeps_vote_order_within_one_area():
 
 
 def test_affinity_move_keeps_own_top_in_more():
-    """Сдвиг по связи не выбрасывает свою находку шага из печатного списка: перенесённая —
-    в пик, исходная верхняя — первое «ещё», хвост своих находок остаётся под ними."""
+    """The affinity move does not throw the step's own hit out of the printed list: the moved one —
+    at the peak, the original top — the first «ещё», the tail of own hits stays under them."""
     result = tool_find_steps(
         'скинуть файл на прод, потом прогнать скрипт на всех узлах',
         search=_search_by({
@@ -367,21 +366,21 @@ def test_affinity_move_keeps_own_top_in_more():
                 _rec('project_submodule_bump', where='project_/project_sub.py'),
                 _rec('ssh_fleet_run', where='deploy_/deploy_fleet.py')],
         }),
-        # deploy_ ↔ web_ связь средняя (5): область deploy_precheck совпадает с областью
-        # ssh_put первого шага (10), и связанность 0.1×10 покрывает его отставание по
-        # голосам — сдвиг происходит, но свои находки шага остаются в «ещё».
+        # the deploy_ ↔ web_ link is medium (5): deploy_precheck's area matches the area of
+        # the first step's ssh_put (10), and affinity 0.1×10 covers its lag in votes —
+        # the move happens, but the step's own hits stay in «ещё».
         affinity=_table(deploy___web_=5))
     second = result['steps'][1]
     assert second['moved'] is True
     names = [hit['name'] for hit in second['found']]
-    assert names[0] == 'deploy_precheck'    # перенесённый пик — сверху
-    assert names[1] == 'web_drive_page'     # исходная верхняя шага — первое «ещё», не выброшена
-    assert 'ssh_fleet_run' in names         # хвост своих находок сдвиг не теснит из выдачи
+    assert names[0] == 'deploy_precheck'    # the moved peak — on top
+    assert names[1] == 'web_drive_page'     # the step's original top — the first «ещё», not thrown out
+    assert 'ssh_fleet_run' in names         # the move does not squeeze the tail of own hits out of the output
     assert len(names) == TOOL_FIND_STEPS_PER_STEP + 1
 
 
 def test_affinity_move_own_top_visible_at_per_step_one():
-    """Даже при per_step=1 переставленный по связи шаг печатает две: пик и свою верхнюю."""
+    """Even at per_step=1 a step rearranged by affinity prints two: the peak and its own top."""
     result = tool_find_steps(
         'скинуть файл на прод, потом прогнать скрипт на всех узлах',
         per_step=1,
@@ -398,12 +397,12 @@ def test_affinity_move_own_top_visible_at_per_step_one():
 
 
 def test_chain_does_not_take_same_record_for_two_steps():
-    """Одна запись — один шаг: связанность своей области максимальна, и без правила
-    запись соседнего шага из той же области вставала бы на два шага сразу, хотя у
-    первого шага есть своя более сильная находка."""
-    # pdf_report_build — своя №1 шага «в PDF» (голос 1.0) и кандидат шага «отчёт простым
-    # языком» (голос 0.33); своя область с собой связана на 10, и без правила дедупликации
-    # цепочка ставила бы pdf_report_build на оба шага, оттесняя text_humanize (голос 1.0).
+    """One record — one step: its own area's affinity is maximal, and without the rule a record of the
+    neighbouring step from the same area would land on two steps at once, although the first step
+    has its own stronger hit."""
+    # pdf_report_build is the own №1 of the «в PDF» step (vote 1.0) and a candidate of the «отчёт простым
+    # языком» step (vote 0.33); its own area links to itself at 10, and without the dedup rule the
+    # chain would put pdf_report_build on both steps, pushing out text_humanize (vote 1.0).
     result = tool_find_steps(
         'отчёт простым языком, потом в PDF, потом отправить в WhatsApp',
         search=_search_by({
@@ -417,14 +416,14 @@ def test_chain_does_not_take_same_record_for_two_steps():
         affinity=_table(),
     )
     picks = [s['found'][0]['name'] for s in result['steps']]
-    assert len(set(picks)) == len(picks), picks            # ни одна запись не на двух шагах
+    assert len(set(picks)) == len(picks), picks            # no record is on two steps
     assert picks == ['text_humanize', 'pdf_report_build', 'whatsapp_send']
 
 
 def test_project_record_bonus_beats_layer_affinity():
-    """Проектная находка (`project`) получает надбавку в переборе: у своего namespace
-    связанности с соседними шагами своей нет, и без надбавки связанность слойной области
-    (до 1.0) забирала бы шаг у проектного инструмента при сравнимых голосах."""
+    """A project hit (`project`) gets a bonus in the pick: its own namespace has no affinity of its own
+    with the neighbouring steps, and without the bonus a layer area's affinity (up to 1.0) would take
+    the step from the project tool at comparable votes."""
     result = tool_find_steps(
         'разовый запрос к базе, потом открыть консоль',
         search=_search_by({'разовый запрос к базе': [
@@ -435,8 +434,8 @@ def test_project_record_bonus_beats_layer_affinity():
     first = result['steps'][0]
     assert first['found'][0]['name'] == 'db_query' and first['moved'] is False
 
-    # Надбавка не переворачивает большой отрыв по голосам: находка, всплывшая в обеих
-    # формулировках, остаётся первой, даже когда проектная идёт следом.
+    # The bonus does not overturn a large vote lead: a hit that surfaced in both wordings
+    # stays first, even when the project one follows.
     result = tool_find_steps(
         'разовый запрос | запрос к базе, потом открыть консоль',
         search=_search_by({'разовый запрос': [_rec('aa_clear', where='aa_/aa.py'),
@@ -450,7 +449,7 @@ def test_project_record_bonus_beats_layer_affinity():
 
 
 def test_text_lists_steps_votes_weak_and_move():
-    """Текст: заголовок, находки шагов с «ещё:», голоса, слабое место, пустой шаг, сдвиг связанностью."""
+    """The text: header, step hits with «ещё:», votes, the weak spot, an empty step, the affinity move."""
     result = {'steps': [
         {'text': 'отчёт | текст понятным', 'variants': ['отчёт', 'текст понятным'], 'seen': 2,
          'found': [_rec('text_humanize'),
@@ -470,23 +469,23 @@ def test_text_lists_steps_votes_weak_and_move():
     assert '— nothing found' in text
 
 def test_text_one_step_grammar():
-    """Один шаг по-русски — «из 1 шага», не «из 1 шагов»."""
+    """One step uses the singular — «Chain of 1 step», not «steps»."""
     assert 'Chain of 1 step:' in tool_find_steps_text(
         {'steps': [{'text': 'просто шаг', 'found': [], 'weak': True}]})
 
 
-# ————— ленивый смысловой добор на шагах —————
+# ————— the lazy semantic top-up on steps —————
 
 
 def _steps(*found_lists):
-    """Результат на подставных шагах: для порога добора важно только `found`."""
+    """A result on substituted steps: for the top-up threshold only `found` matters."""
     return {'steps': [{'text': f'шаг {n}', 'variants': [f'шаг {n}'], 'seen': 1,
                        'found': list(hits), 'weak': False, 'moved': False}
                       for n, hits in enumerate(found_lists)]}
 
 
 def test_text_skips_semantic_on_strong_steps_and_hints_once(monkeypatch):
-    """Шаги уверенные: добор не позван ни разу, подсказка — одна строка на всю цепочку."""
+    """The steps are confident: the top-up is not called once, the hint is one line for the whole chain."""
     import tool_.tool_find_steps as steps_module
     asked = []
     monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
@@ -498,7 +497,7 @@ def test_text_skips_semantic_on_strong_steps_and_hints_once(monkeypatch):
 
 
 def test_text_calls_semantic_on_weak_step_even_amid_strong(monkeypatch):
-    """Один шаг полупуст — добор позван на нём; подсказка остаётся: уверенный шаг и был пропущен."""
+    """One step is half-empty — the top-up is called on it; the hint stays: a confident step was skipped."""
     import tool_.tool_find_steps as steps_module
     asked = []
     monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
@@ -510,7 +509,7 @@ def test_text_calls_semantic_on_weak_step_even_amid_strong(monkeypatch):
 
 
 def test_text_sem_flag_calls_completion_on_every_step(monkeypatch):
-    """`sem=True` — тот же зов, что `--sem` в CLI: добор на каждый шаг, подсказки нет."""
+    """`sem=True` is the same call as `--sem` in the CLI: the top-up on every step, no hint."""
     import tool_.tool_find_steps as steps_module
     asked = []
     monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
@@ -521,11 +520,11 @@ def test_text_sem_flag_calls_completion_on_every_step(monkeypatch):
     assert len(asked) == 2 and 'by meaning' not in text
 
 
-# ————— журнал `tool_usage` —————
+# ————— the `tool_usage` journal —————
 
 
 def test_log_lists_shown_pick_and_more_per_step(monkeypatch):
-    """Журнал цепочки: на шаг событие, в `shown` — пик и «ещё:» как печатались, а `hits` — по-прежнему модули."""
+    """The chain journal: one event per step, `shown` holds the peak and «ещё:» as printed, and `hits` — still the modules."""
     import tool_.tool_usage as usage_module
     events = []
 
@@ -542,12 +541,12 @@ def test_log_lists_shown_pick_and_more_per_step(monkeypatch):
 
     assert [e['project'] for e in events] == ['tool_find_steps'] * 2
     assert events[0]['shown'] == ['ns_.wake_now:wake_now']
-    assert events[1]['shown'] == ['shot_.capture:cap_one', 'shot_.capture:cap_two']  # пик, потом «ещё:»
-    assert events[1]['hits'] == ['shot_.capture'] and events[1]['n'] == 2            # hits — без сжатия не были
+    assert events[1]['shown'] == ['shot_.capture:cap_one', 'shot_.capture:cap_two']  # the peak, then «ещё:»
+    assert events[1]['hits'] == ['shot_.capture'] and events[1]['n'] == 2            # hits — not compressed
 
 
 def test_log_writes_session_and_respects_off(tmp_path, monkeypatch):
-    """Цепочка настоящим логгером: номер сессии — из окружения консоли, `TOOL_USAGE_OFF` — ни строки."""
+    """The chain with the real logger: the session number comes from the console environment, `TOOL_USAGE_OFF` — not a line."""
     import tool_.tool_find_steps as steps_module
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
@@ -564,14 +563,14 @@ def test_log_writes_session_and_respects_off(tmp_path, monkeypatch):
     assert len(list((tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines())) == 1
 
 
-# ————— живой репозиторий —————
+# ————— the live repository —————
 
 def test_cli_live_repo_gives_chain_of_steps():
-    """Дым: CLI на живом слое режет запрос «…, потом …, потом …» на шаги и не падает."""
+    """Smoke: the CLI on the live layer cuts the query «…, потом …, потом …» into steps and does not fall."""
     proc = subprocess.run(
         [sys.executable, '-m', 'tool_.tool_find_steps',
          'сделать отчёт человеческим языком, потом в PDF, потом отправить в WhatsApp'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},  # иначе подпроцесс пишет в настоящий журнал
+        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},  # otherwise the subprocess writes into the real journal
         capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr
@@ -580,8 +579,8 @@ def test_cli_live_repo_gives_chain_of_steps():
 
 
 def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsys):
-    """Внутри проекта шаги пробуются проектным поиском: поднятый им свой модуль — выбор
-    шага — в общем слое проигрывает по весу. Без проекта пробы остаются общими: выбор весом."""
+    """Inside a project the steps are probed by the project search: its own module lifted by it — the step's
+    pick — loses by weight in the shared layer. Without a project the probes stay common: the pick by weight."""
     import project_.project_tools as tools_module
     import tool_.tool_find as find_module
     import tool_.tool_find_project as project_module
@@ -621,38 +620,38 @@ def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(sys, 'argv', ['tool_find_steps', *argv])
     steps_module._main()
     out = capsys.readouterr().out
-    assert '→ site_shot_capture' in out                            # поднятая — первой, не весом
+    assert '→ site_shot_capture' in out                            # the lifted one — first, not by weight
     assert '→ browser_capture' not in out
 
-    monkeypatch.setattr(find_module, '_auto_roots', lambda: [])    # вне проекта
+    monkeypatch.setattr(find_module, '_auto_roots', lambda: [])    # outside the project
     steps_module._main()
-    assert '→ browser_capture' in capsys.readouterr().out          # проба общая: решает вес
+    assert '→ browser_capture' in capsys.readouterr().out          # the probe is common: weight decides
 
 
-# ————— подставные —————
+# ————— substitutes —————
 
 
 def _rec(name, where='', kind='func', coverage=0.9, weight=7.0):
-    """Запись вида записей `tool_find`: нужные поля, без остального опися."""
+    """A record of the `tool_find` record kind: the needed fields, without the rest of the inventory."""
     return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
             'summary': '', 'text': '', 'cli': False, 'subs': (),
             'coverage': coverage, 'weight': weight}
 
 
 def _search(strong=True):
-    """Поддельный поиск: на любой запрос одна запись с покрытием сильным или слабым."""
+    """A fake search: for any query one record with strong or weak coverage."""
     def search(query, limit=12, **_):
         return [_rec('ns_hit', coverage=0.9 if strong else 0.2)][:limit]
     return search
 
 
 def _search_by(mapping):
-    """Поддельный поиск по таблице «текст шага → находки»; прочее — пусто."""
+    """A fake search by the «step text → hits» table; the rest — empty."""
     def search(query, limit=12, **_):
         return mapping.get(query, [])[:limit]
     return search
 
 
 def _table(**pairs):
-    """Подставная таблица связанности: `adb__image_=9` — пара областей и оценка."""
+    """A substituted affinity table: `adb__image_=9` is a pair of areas and a score."""
     return {'pairs': {frozenset(k.split('__')): v for k, v in pairs.items()}}
