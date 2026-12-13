@@ -1,38 +1,37 @@
-# video_ — видео как материал: кадры и лица
+# video_ — a video as material: frames and faces
 
-Посмотреть видео целиком нельзя, а вопрос «кто тут и на какой секунде» —
-обычен. Модуль отвечает на него без модели: ffmpeg нарезает, YuNet ищет лица,
-лист показывает всё сразу.
+Watching a video whole is impossible, and the question "who is here and at which second" is
+usual. The module answers it without a model: ffmpeg slices, YuNet searches faces,
+a sheet shows everything at once.
 
-## 1. Как устроено
+## 1. How it is built
 
-* `video_frames` — `ffmpeg -vf fps=1/every`: кадр N лежит на секунде
-  `(N-1)·every`, это поле `sec`; каталог по умолчанию — `<видео>.frames/`
-  рядом с файлом, старые кадры затираются (повторный прогон не должен
-  мешать новые со старыми);
-* `video_faces` — проход детектором по нарезке (`width=640` — детектору
-  хватает, листу хватает, диск не пухнет); кроп — квадрат бокса с полем
-  `.55` стороны (лоб и подбородок), центр приподнят на 10% — лицо в кадре
-  сидит чуть ниже геометрического центра;
-* оценка `score = сторона × дисперсия Лапласа` — большое мыло проигрывает
-  среднему в фокусе; дубли поворота (IoU > 0.6 у кадров, разнесённых не
-  более чем на 2.5 с) схлопываются в лучший.
+* `video_frames` — `ffmpeg -vf fps=1/every`: frame N lies at second
+  `(N-1)·every`, that is the `sec` field; the default directory is `<video>.frames/`
+  next to the file, old frames are overwritten (a repeated run must not
+  mix new ones with old ones);
+* `video_faces` — a detector's pass over the slicing (`width=640` — enough for the detector,
+  enough for the sheet, the disk does not swell); a crop — a square of the box with a padding
+  of `.55` of the side (the forehead and the chin), the center is raised by 10% — a face in a frame
+  sits a bit below the geometric center;
+* the estimate `score = the side × the Laplace variance` — a large blur loses
+  to a medium one in focus; the repeats of a turn (an IoU > 0.6 of frames spaced no
+  more than 2.5 s apart) collapse into the best one.
 
-Детектор — YuNet из OpenCV (`cv2.FaceDetectorYN`), модель `yunet2023.onnx` качается с
-opencv_zoo при первом вызове и кладётся в кэш (путь держит константа `YUNET_PATH`). Для
-сверки «чьё это
-лицо» это не замена `ai_face` (там insightface-эмбединги) — здесь только
-«найти и вырезать», зато без гигабайтных весов.
+The detector — a YuNet from OpenCV (`cv2.FaceDetectorYN`), the `yunet2023.onnx` model is downloaded from the
+opencv_zoo at the first call and put into a cache (the path is held by the `YUNET_PATH` constant). For
+matching "whose face is this" it is not a replacement for `ai_face` (there are insightface embeddings
+there) — here it is only "to find and cut out", but without gigabyte weights.
 
-## 2. API
+## 2. The API
 
-| Функция | Что делает |
+| Function | What it does |
 |---------|-----------|
-| `video_duration(video)` | секунды через ffprobe (0.0 — ffmpeg не видит файл) |
-| `video_frames(video, every_sec, out, width)` | кадры `[{path, sec}]` |
-| `video_faces(video, out, every_sec, top, min_side)` | лучшие лица `[{path, sec, score, box, sheet}]` + `faces_sheet.jpg` |
+| `video_duration(video)` | seconds through ffprobe (0.0 — ffmpeg does not see the file) |
+| `video_frames(video, every_sec, out, width)` | frames `[{path, sec}]` |
+| `video_faces(video, out, every_sec, top, min_side)` | the best faces `[{path, sec, score, box, sheet}]` + `faces_sheet.jpg` |
 
-## 3. CLI
+## 3. The CLI
 
 ```bash
 python3 -m video_.video_ duration video.mp4
@@ -40,13 +39,13 @@ python3 -m video_.video_ frames video.mp4 --every 2 --width 640
 python3 -m video_.video_ faces video.mp4 --top 12 --out faces/
 ```
 
-## 4. Грабли
+## 4. Pitfalls
 
-* `every_sec` меньше секунды на длинном видео — десятки тысяч кадров гонят
-  детектор минутами; для «поймать любое лицо» 2 с — рабочий компромисс,
-  для «какое-то лицо крупно» — 5 с;
-* кропы с 360p-исходника — апскейл: разглядеть можно, в поиск по лицу
-  такое не несут (движки честнее по ≥512 px);
-* ffmpeg ищется в PATH; без него `video_frames` возвращает пустой список,
-  а не ошибку — пустой ответ листа после «успешного» прогона означает
-  обычно именно это.
+* an `every_sec` under a second on a long video — tens of thousands of frames drive
+  the detector for minutes; for "catch any face" 2 s is a working compromise,
+  for "some face large" — 5 s;
+* crops from a 360p source are an upscale: to make out one can, into a face search
+  such is not carried (the engines are fairer at ≥512 px);
+* ffmpeg is searched in the PATH; without it a `video_frames` returns an empty list,
+  not an error — an empty answer of the sheet after a "successful" run usually
+  means exactly this.

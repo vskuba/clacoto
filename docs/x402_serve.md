@@ -1,25 +1,25 @@
-# x402: платный 402-челлендж на FastAPI-маршруты (`x402_serve`)
+# x402: a paid 402-challenge onto FastAPI routes (`x402_serve`)
 
-Зачем: продаёшь данные агентам — продаёшь HTTP, а не обещание; unpaid GET
-обязан отвечать 402 с требованием оплаты, paid — телом маршрута.
+Why: you sell data to agents — you sell an HTTP, not a promise; an unpaid GET
+is obliged to answer 402 with a payment requirement, a paid one — with a route's body.
 
-## Устройство
+## The device
 
-- `x402_serve_wrap(app, routes)` — лениво поднимает `x402` (server + facilitator
-  + exact/EVM-схема), вешает middleware на app; routes — «МЕТОД /путь» → accepts.
-- `x402_serve_demo(port)` — живой тест трека: один платный маршрут, unpaid → 402.
+- `x402_serve_wrap(app, routes)` — lazily raises an `x402` (server + facilitator
+  + exact/EVM-scheme), hangs a middleware onto an app; routes — "METHOD /path" → accepts.
+- `x402_serve_demo(port)` — a live test of the track: one paid route, unpaid → 402.
 
-## Грабли
+## Pitfalls
 
-- `network` — канонический id (`eip155:84532`), не «base»: публичный facilitator
-  x402.org — testnet, mainnet не обслуживает; чужая сеть → «no supported payment
-  kinds loaded».
-- `price` — строка денег («$0.01»): float разбирается иначе, строка точна.
-- `accepts` — camelCase (`payTo`), не snake_case: pydantic-алиасы чужие.
-- schemes: без `register_exact_evm_server(server)` middleware поднимется, но
-  умрёт на первом же защищённом запросе («No scheme implementation registered»).
+- a `network` — a canonical id (`eip155:84532`), not a "base": a public x402.org facilitator
+  is a testnet, does not serve a mainnet; a foreign network → "no supported payment
+  kinds loaded".
+- a `price` — a string of money ("$0.01"): a float is parsed differently, a string is exact.
+- `accepts` — camelCase (`payTo`), not a snake_case: the pydantic aliases are someone else's.
+- schemes: without a `register_exact_evm_server(server)` a middleware will rise, but
+  will die on the very first protected query ("No scheme implementation registered").
 
-## Проверка
+## Check
 
-Одного импорта мало (ленивые импорты не проверяют `x402`): `python -m
-x402_.x402_serve demo` + curl без оплаты → 402 с `payment-required`.
+A single import is little (lazy imports do not check an `x402`): a `python -m
+x402_.x402_serve demo` + a curl without a payment → 402 with a `payment-required`.

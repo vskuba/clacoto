@@ -1,32 +1,32 @@
-# Цикл правки панели: рестарт, здоровье, запрос — в таком порядке
+# The panel's edit cycle: restart, health, query — in this order
 
-> Правка шаблона или Python'а видна контейнеру только после рестарта (Jinja
-> кэширует шаблоны в процессе). `uvicorn_dev_up()` поднимает сервис смены
-> (restart живого, up — мёртвого) и ждёт `/health`, а не `sleep 3`: готовность
-> меряют ответом панели, а не секундомером. Инструмент —
+> An edit of a template or of Python is visible to the container only after a restart (Jinja
+> caches templates in the process). `uvicorn_dev_up()` raises the shift's service
+> (restart of a live one, up — of a dead one) and waits for `/health`, not a `sleep 3`: readiness
+> is measured by the panel's answer, not by a stopwatch. The tool is
 > `.clacoto/core/uvicorn_/uvicorn_dev.py`,
-> CLI: `python3 -m uvicorn_.uvicorn_dev up|health`.
+> the CLI: `python3 -m uvicorn_.uvicorn_dev up|health`.
 
-## 1. Готовность — ответ, не таймер
+## 1. Readiness is an answer, not a timer
 
-Старт с миграциями дольше тройки секунд, а первый запрос в ещё не поднявшийся
-uvicorn — это не тест, а шум: `sleep 3` угадывает не всегда, и агент решает, что
-панель упала. `uvicorn_dev_health()` опрашивает `/health` до `timeout` и
-отдаёт внятную ошибку, чем нездоровье кончилось.
+A start with migrations is longer than three seconds, and a first query into a not-yet-raised
+uvicorn is not a test but noise: a `sleep 3` does not always guess, and the agent decides that
+the panel fell. `uvicorn_dev_health()` polls `/health` up to the `timeout` and
+gives a literate error of what the unhealthiness ended with.
 
-## 2. Цикл: указатель → рестарт → клиент → сюита
+## 2. The cycle: pointer → restart → client → suite
 
-1. `python3 -m project_.project_submodule state` — панель крутится на той же
-   линии, что и правка (см. `project_submodule.md`); иначе всё нижеследующее
-   проверяет старую версию.
-2. правка → `python3 -m uvicorn_.uvicorn_dev up` — рестарт и здоровье.
-3. `python3 -m uvicorn_.uvicorn_panel GET /api/...` — ответ под учёткой.
-4. сюита — `project_test` (см. `project_test.md`), не curl'ом.
+1. `python3 -m project_.project_submodule state` — the panel spins on the same
+   line as the edit (see `project_submodule.md`); otherwise everything below
+   checks an old version.
+2. an edit → `python3 -m uvicorn_.uvicorn_dev up` — a restart and the health.
+3. `python3 -m uvicorn_.uvicorn_panel GET /api/...` — an answer under an account.
+4. the suite — `project_test` (see `project_test.md`), not with curl.
 
-## Грабли
+## Pitfalls
 
-- **compose помнит проект от каталога**: рестарт из worktree без основной
-  выкладки в cwd даёт «service is not running» — модуль зовёт compose из
-  `project_main_root()`, руками это забывается.
-- **`--reload` uvicorn не замена**: воркеру своя смена, а reload ронял бы круги
-  смены на каждой букве; поэтому рестарт — штатный шаг цикла, а не авария.
+- **compose remembers the project from the directory**: a restart from a worktree without the main
+  deployment in cwd gives "service is not running" — the module calls compose from
+  `project_main_root()`, by hand this is forgotten.
+- **`--reload` uvicorn is not a replacement**: a worker has its own shift, and a reload would drop the shift's
+  rounds on every letter; which is why a restart is a regular step of the cycle, not an accident.

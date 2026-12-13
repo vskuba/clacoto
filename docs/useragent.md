@@ -1,114 +1,113 @@
-# User agent — профили браузеров, а не список строк
+# User agent — browser profiles, not a list of strings
 
-> Подставить случайный `User-Agent` мало. Сайт смотрит не на строку, а на
-> **набор**: заявился Chrome на Windows, а `Sec-CH-UA-Platform` говорит
-> «Linux», `Accept-Language` пуст, `Sec-Fetch-*` нет вовсе — это не человек.
-> Такой гость заметнее, чем вовсе без подмены.
+> Substituting a random `User-Agent` is little. A site looks not at the string but at the
+> **set**: Chrome on Windows showed up, but `Sec-CH-UA-Platform` says
+> "Linux", `Accept-Language` is empty, there are no `Sec-Fetch-*` at all — that is not a human.
+> Such a guest is more noticeable than one with no substitution at all.
 
-## 1. Как звать
+## 1. How to call it
 
 ```python
 from useragent_.useragent_ import useragent_pick, useragent_headers
 
-profile = useragent_pick(['chrome-win', 'safari-iphone'])   # по долям
+profile = useragent_pick(['chrome-win', 'safari-iphone'])   # by shares
 headers = useragent_headers(profile, referer='https://shop.local/')
 ```
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `useragent_list()` | все профили справочника (копии) |
-| `useragent_find(code)` | профиль по коду; нет — пустой словарь |
-| `useragent_pick(codes, rand)` | профиль по долям; `codes` сужает выбор |
-| `useragent_headers(profile, referer)` | заголовки, согласованные с профилем |
+| `useragent_list()` | all the reference's profiles (copies) |
+| `useragent_find(code)` | a profile by code; absent — an empty dictionary |
+| `useragent_pick(codes, rand)` | a profile by shares; `codes` narrows the choice |
+| `useragent_headers(profile, referer)` | headers consistent with the profile |
 
-## 2. ⚠⚠ Клиентские подсказки — только тем, кто их шлёт
+## 2. ⚠⚠ Client hints — only to those who send them
 
-`Sec-CH-UA` есть у семейства Chromium и **нет** у Safari и Firefox. Приписать
-их Safari значит выдать себя тем самым, чем прикрывались.
+`Sec-CH-UA` exists in the Chromium family and **does not** in Safari and Firefox.
+Assigning them to Safari means giving yourself away by the very thing you covered yourself with.
 
-Версия в `Sec-CH-UA` обязана совпадать с версией в строке: Chrome шлёт обе, и
-сайт, сверяющий их, видит подделку мгновенно.
+The version in `Sec-CH-UA` is obliged to match the version in the string: Chrome sends both, and a
+site reconciling them sees a forgery instantly.
 
-## 3. ⚠⚠ `Accept-Encoding` не подставляется
+## 3. ⚠⚠ `Accept-Encoding` is not substituted
 
-Его ставит сам клиент — тем, что умеет разжать. Объяви `br`, а библиотека без
-brotli — и сервер пришлёт сжатое тело, которое не развернётся: страница приедет
-двоичным мусором. Поймано на живом поиске: после подстановки заголовков разбор,
-находивший пятнадцать товаров, стал находить ноль.
+The client itself sets it — by what it can uncompress. Declare `br`, and a library without
+brotli — and the server will send a compressed body that will not unfold: the page will arrive
+as binary garbage. It was caught on a live search: after the headers' substitution, the parse that
+used to find fifteen products began finding zero.
 
-## 3.1 ⚠⚠ Набор снят с навигации — браузеру он целиком не годится
+## 3.1 ⚠⚠ The set is taken from navigation — a browser will not do for it whole
 
 `Accept: text/html,…`, `Sec-Fetch-Dest: document`, `Sec-Fetch-Mode: navigate`,
-`Upgrade-Insecure-Requests` осмысленны там, где **каждый запрос и есть
-навигация**: `http_`, `web_peek`, разбор страницы без браузера. Это и есть
-обычный случай, под него набор и собран.
+`Upgrade-Insecure-Requests` are meaningful where **every query is itself a
+navigation**: `http_`, `web_peek`, parsing a page without a browser. This is the
+ordinary case, and for it the set is assembled.
 
-Живому браузеру тот же набор отдавать **нельзя целиком**: заголовки вешаются на
-контекст, то есть на каждый стиль и скрипт, а подзапрос с заданным вручную
-`Sec-Fetch-*` Chromium не отправляет вовсе. Пул браузера фильтрует это сам
-(`browser_pool._pool_headers`), и звать его так же, как раньше, — верно; знать
-стоит, почему в сессии видно не весь набор. Разбор и замер —
+You **cannot** give the same set whole to a live browser: the headers are hung on the
+context, that is, on every style and script, and Chromium does not send a subquery with a manually set
+`Sec-Fetch-*` at all. The browser pool filters this itself
+(`browser_pool._pool_headers`), and calling it as before is — correct; it is
+worth knowing why the session shows not the whole set. The parse and the measurement —
 `browser_control.md`, §2.1.
 
-## 4. ⚠ Доли, а не поровну
+## 4. ⚠ Shares, not evenly
 
-Chrome на Windows — две трети живого трафика, Firefox на Linux — редкость.
-Ровный выбор даёт набор, где каждый десятый гость сидит на редкости, и это
-видно в любой аналитике.
+Chrome on Windows is two thirds of live traffic, Firefox on Linux is a rarity. An
+even choice gives a set where every tenth guest sits on a rarity, and this is
+visible in any analytics.
 
-## 5. ⚠ Версии стареют
+## 5. ⚠ Versions age
 
-Chrome выходит раз в месяц; профиль двухлетней давности выглядит как человек,
-не обновлявший браузер два года. Дата последней правки — `USERAGENT_UPDATED_AT`.
+Chrome comes out once a month; a profile from two years ago looks like a person who
+has not updated their browser for two years. The date of the last edit — `USERAGENT_UPDATED_AT`.
 
-## 6. Генератор: свой отпечаток каждому
+## 6. The generator: its own fingerprint to each
 
-Семь готовых профилей — семь одинаковых гостей. `useragent_make` собирает
-**уникальный набор**: версия браузера, модель устройства, порядок языков,
-размер окна, пояс.
+Seven ready profiles are seven identical guests. `useragent_make` assembles a
+**unique set**: the browser's version, the device's model, the order of languages,
+the window's size, the timezone.
 
 ```bash
 PYTHONPATH=.clacoto/core python3 -m useragent_.useragent_make 5 --seed 7
 ```
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `useragent_make(family, rand)` | один набор; пустая семья — по долям трафика |
-| `useragent_make_many(count, taken, rand)` | пачка без повторов; `taken` — что уже есть |
-| `useragent_make_fingerprint(shape)` | хеш набора: строка, язык, окно, пояс |
+| `useragent_make(family, rand)` | one set; an empty family — by traffic shares |
+| `useragent_make_many(count, taken, rand)` | a batch without repeats; `taken` — what already exists |
+| `useragent_make_fingerprint(shape)` | a hash of the set: a string, a language, a window, a timezone |
 
-### ⚠⚠ Варьируется не всё
+### ⚠⚠ Not everything varies
 
-Случайный набор даёт невозможного гостя: Chrome на iPhone, Safari с
-`Sec-CH-UA`, мобильную строку при окне 1920×1080. Такой отпечаток уникален — и
-опознаётся как поддельный мгновенно, то есть хуже повторяющегося.
+A random set gives an impossible guest: Chrome on an iPhone, Safari with a
+`Sec-CH-UA`, a mobile string with a 1920×1080 window. Such a fingerprint is unique — and
+is recognized as fake instantly, that is, worse than a repeating one.
 
-| Варьируется | Не варьируется никогда |
+| What varies | What never varies |
 |-------------|------------------------|
-| мажорная версия браузера | связь «платформа ↔ строка ↔ подсказки» |
-| версия ОС, модель устройства | наличие `Sec-CH-UA` у не-Chromium |
-| порядок и веса языков | мобильность при настольном окне |
-| размер окна, пояс | минорная часть версии Chrome (заморожена) |
+| the browser's major version | the "platform ↔ string ↔ hints" link |
+| the OS version, the device's model | the presence of `Sec-CH-UA` in non-Chromium |
+| the order and weights of languages | mobility with a desktop window |
+| the window's size, the timezone | the minor part of Chrome's version (frozen) |
 
-### ⚠⚠ Версия привязана к настоящему движку
+### ⚠⚠ The version is tied to the real engine
 
-`USERAGENT_MAKE_CHROME` — окно версий вокруг Chromium, который стоит в образе
-браузера. Заявить 155, когда движок 151, значит соврать о себе тому, кто сверит
-строку с поведением: набор поддерживаемых возможностей у версий разный, и
-проверить это со страницы ничего не стоит. **Правя образ браузера, правьте и
-это окно.**
+`USERAGENT_MAKE_CHROME` is a window of versions around the Chromium that stands in the browser's
+image. To declare 155 when the engine is 151 means to lie about yourself to whoever reconciles
+the string with the behavior: the set of supported capabilities differs between versions, and
+checking it from a page costs nothing. **You edit the browser's image, edit this
+window too.**
 
-### ⚠ Повтор — исчерпание, а не ошибка
+### ⚠ A repeat is exhaustion, not an error
 
-Сочетаний конечное число. `useragent_make_many` вернёт меньше, чем просили, и
-это честный ответ «новых не нашлось»: зовущий видит разницу по длине списка.
+There is a finite number of combinations. `useragent_make_many` will return fewer than asked, and
+this is an honest "found no new ones" answer: the caller sees the difference by the list's length.
 
-## 7. Чего здесь нет
+## 7. What is not here
 
-Подмены отпечатка холста, шрифтов и WebGL. Строка `User-Agent` говорит, кем
-гость назвался, отпечаток — кем он оказался. Модуль отвечает за первое.
+No substitution of the canvas fingerprint, fonts, and WebGL. The `User-Agent` string says whom
+the guest called itself, the fingerprint — whom it turned out to be. The module answers for the first.
 
-⚠ Браузеру профиль передают через `browser_pool_session_open(user_agent=…,
-extra_headers=…)` или `browser_scenario_execute(...)`. Заголовки ставятся на
-**контекст**, а не на запрос: их должны нести и переходы, и подзапросы
-страницы, иначе первый же XHR уедет с умолчанием образа.
+⚠ To a browser a profile is passed through `browser_pool_session_open(user_agent=…,
+extra_headers=…)`. The headers are set on the **context**, not on the query: both navigations and the
+page's subqueries must carry them, otherwise the very first XHR will leave with the image's defaults.

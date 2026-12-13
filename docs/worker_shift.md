@@ -1,160 +1,160 @@
-# Смена воркера (`tools/system/worker_/`)
+# A worker's shift (`tools/system/worker_/`)
 
-> Одно задание на всю установку, которое не задваивается: замок с коротким
-> сроком, продление изнутри задания, постоянный сторож снаружи. В сообщении
-> очереди нет ничего — работа у смены одна, и она известна заранее.
+> One job for the whole installation, which does not double: a lock with a short
+> term, a renewal from inside the job, a permanent watcher outside. There is nothing in the queue's
+> message — a shift has one job, and it is known beforehand.
 
-## 0. ⚠ Почему namespace `worker_`, а не `shift_`
+## 0. ⚠ Why the namespace is `worker_`, not `shift_`
 
-Сперва он и звался `shift_` — словом, которым смену называют оба проекта. Имя
-оказалось плохим: «смена» это **местная метафора**, и namespace читает тот, кто
-проекта не знает. `shift` без контекста — это и сдвиг бита, и пересменка, и
-смена расписания.
+At first it was also called `shift_` — by a word with which both projects call a shift. The name
+turned out bad: a "смена" (the Russian word for "shift") is a **local metaphor**, and a namespace is read by one who
+does not know the project. A `shift` without context is both a bit's shift, and a changeover, and
+a schedule's change.
 
-`worker_` называет **предметную область**: очередь `rq`, задание, замок, сторож
-над ним. Так же устроены соседи — `mysql_`, `redis_`, `http_`, `round_`:
-namespace про предмет, а не про приём.
+A `worker_` names a **subject domain**: a queue `rq`, a job, a lock, a watcher
+over it. The neighbors are built the same way — `mysql_`, `redis_`, `http_`, `round_`:
+a namespace is about a subject, not about a device.
 
-⚠ Разделение с `round_` по существу: воркер держит смену, смена крутит круги.
-Скелет «раз в N секунд, пока идёт смена» — там.
+⚠ The division with a `round_` is by essence: a worker holds a shift, a shift spins rounds.
+The skeleton "once per N seconds, while a shift goes" — is there.
 
-## 1. Что такое смена и чем отличается от задания
+## 1. What a shift is and how it differs from a job
 
-Задание конвейера — работа **над объектом**: в сообщении лежит его номер, и
-воркер берёт столько заданий, сколько их в очереди. Смена — другое: она одна на
-установку, и в сообщении ничего нет.
+A pipeline's job — is work **over an object**: its number lies in a message, and
+a worker takes as many jobs as there are in a queue. A shift — is different: it is one per
+installation, and there is nothing in a message.
 
-| | Задание | Смена |
+| | A job | A shift |
 |---|---|---|
-| в сообщении | номер объекта | ничего |
-| сколько разом | сколько в очереди | ровно одна |
-| как долго | до конца работы | фиксированный срок (часы) |
-| кто ставит следующую | тот, кто создал объект | она сама и сторож |
+| in a message | an object's number | nothing |
+| how many at once | as many as in a queue | exactly one |
+| how long | until the end of the work | a fixed term (hours) |
+| who sets the next one | the one who created the object | itself and a watcher |
 
-Смену заводят под фоновую работу, у которой нет «предмета»: держать сокеты,
-крутить круги, опрашивать внешнюю систему.
+A shift is raised under background work that has no "subject": to hold sockets,
+to spin rounds, to poll an external system.
 
-## 2. ⚠⚠ Зачем смена конечна, если работа бесконечна
+## 2. ⚠⚠ Why a shift is finite if the work is infinite
 
-Перезапуск раз в несколько часов даёт три вещи, которых не даёт бесконечное
-задание:
+A restart once in several hours gives three things an infinite
+job does not give:
 
-* **обновление кода** — без ручного рестарта контейнера;
-* **сброс накопленного** — соединений, сессий, памяти процесса;
-* **точку замены** — умерший воркер заменяется живым сам.
+* **an update of code** — without a manual restart of a container;
+* **a reset of the accumulated** — connections, sessions, a process's memory;
+* **a replacement point** — a dead worker is replaced by a live one itself.
 
-Срок по умолчанию — шесть часов (`WORKER_SHIFT_HOLD_SEC`). Меньше часа — и перезапуски
-начинают стоить дороже самой работы; больше суток — и правка кода не доезжает до
-живой смены.
+The default term — six hours (`WORKER_SHIFT_HOLD_SEC`). Under an hour — and the restarts
+begin to cost dearer than the work itself; over a day — and an edit of code does not reach
+a live shift.
 
-## 3. ⚠⚠ Замок живёт минуты, а не всю смену
+## 3. ⚠⚠ A lock lives minutes, not a whole shift
 
-Ключ `single-flight` ставится на **150 секунд** и продлевается изнутри задания
-каждую минуту (`WORKER_SHIFT_LOCK_TTL`, `WORKER_SHIFT_BEAT`).
+A `single-flight` key is set for **150 seconds** and is renewed from inside the job
+each minute (`WORKER_SHIFT_LOCK_TTL`, `WORKER_SHIFT_BEAT`).
 
-Соблазн поставить его сразу на шесть часов велик — и он ошибочен. Жёстко убитый
-воркер (`SIGKILL`, падение контейнера) запирал бы работу на все шесть часов:
-`finally` в таком случае не выполняется, и снять ключ некому.
+The temptation to set it right away for six hours is great — and it is wrong. A hard-killed
+worker (a `SIGKILL`, a container's fall) would lock the work for all six hours:
+a `finally` in such a case does not execute, and there is nobody to take the key off.
 
-Отсюда же берётся **признак жизни**: живая смена продлевает ключ, мёртвая —
-нет. Опрашивать `rq`, разбирать его состояния и гадать, чей это ключ, не нужно.
+From this also comes a **sign of life**: a live shift renews a key, a dead one —
+does not. To poll an `rq`, to parse its states and to guess whose key this is, is not needed.
 
-## 4. ⚠⚠ Сторож постоянный, а не разовый при старте
+## 4. ⚠⚠ A watcher is permanent, not one-off at a start
 
-Смена ставит себе следующую сама — но **только если доживёт** до этой строки.
-Перезапуск контейнера воркера обрывает её на полуслове, и поставить новую
-становится некому: сама она мертва, а тот, кто ставил её при старте, своё дело
-сделал и больше не вернётся.
+A shift sets the next one for itself — but **only if it lives to**
+this line. A restart of a worker's container cuts it mid-word, and to set a new one
+there is nobody left: itself is dead, and the one who set it at a start did its
+deed and will not return.
 
-Итог — установка без фоновой работы при работающей на вид панели. В журнале
-`rq` только `AbandonedJobError`.
+The outcome — an installation without background work while a panel works in appearance. In an
+`rq`'s journal there is only an `AbandonedJobError`.
 
-Разовый сторож чинит **половину**: случай «перезапустили оба контейнера». Случай
-«перезапустили один воркер» — тот же самый и куда более частый — остаётся.
-Сторожить обязан тот, кто переживает падение воркера (то есть веб-процесс), и
-сторожить всё время: `worker_shift_keep` заглядывает дважды в минуту.
+A one-off watcher fixes **a half**: the case "both containers were restarted". The case
+"one worker was restarted" — is the same and far more frequent — remains. To watch is obliged to be the one who outlives
+a worker's fall (that is, a web-process), and
+to watch all the time: a `worker_shift_keep` looks in twice a minute.
 
-⚠ Час такого простоя уже был в DatingAi, и заметили его случайно.
+⚠ An hour of such idleness already happened in DatingAi, and it was noticed by chance.
 
-⚠ Заглядывание стоит одной команды Redis, а постановка вслепую безопасна: она
-заперта тем же ключом, и при живой смене это бездействие.
+⚠ A look-in costs one Redis command, and a blind setting is safe: it is
+locked by the same key, and with a live shift it is a no-op.
 
-## 5. ⚠⚠ Точка входа остаётся в проекте, и перенести её в слой нельзя
+## 5. ⚠⚠ An entry point stays in the project, and it cannot be moved into the layer
 
-`rq` восстанавливает задание **по полному имени модуля**: воркер живёт в
-отдельном контейнере и получает из Redis ссылку, а не код.
+An `rq` restores a job **by the module's full name**: a worker lives in
+a separate container and receives a reference from a Redis, not code.
 
-Положи точку входа в слой — и воркер поднял бы `worker_.worker_shift.…`, который не
-знает, какую работу крутить. Поэтому в проекте остаются ровно две вещи:
+Put an entry point into the layer — and a worker would raise a `worker_.worker_shift.…` that does
+not know which work to spin. Which is why exactly two things remain in a project:
 
-1. функция-точка входа (её имя уезжает в Redis);
-2. шесть доводов — очередь, ключ замка, слово журнала, работа, срок смены, шаг
-   сторожа.
+1. an entry-point function (its name leaves into a Redis);
+2. six arguments — a queue, a lock's key, a journal's word, a work, a shift's term, a watcher's
+   step.
 
-Всё остальное — в слое.
+Everything else — is in the layer.
 
-## 6. Как выглядит проектная сторона
+## 6. How the project's side looks
 
 ```python
 from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
                                   worker_shift_keep_stop, worker_shift_run)
 
-QUEUE, WHAT, KEY = 'мояочередь', 'мой_воркер', 'мой_воркер:flight'
+QUEUE, WHAT, KEY = 'myqueue', 'my_worker', 'my_worker:flight'
 HOLD_SEC, KEEP_STEP = 6 * 3600, 30
 
-_keep_task = None                      # ⚠ ссылку держит проект, см. §7
+_keep_task = None                      # ⚠ the reference is held by the project, see §7
 
 
-def мой_worker_enqueue():
-    return worker_shift_enqueue(мой_worker_job_run, queue=QUEUE, key=KEY,
+def my_worker_enqueue():
+    return worker_shift_enqueue(my_worker_job_run, queue=QUEUE, key=KEY,
                          what=WHAT, hold=HOLD_SEC)
 
 
-def мой_worker_job_run():              # ⚠ не переносить в слой, см. §5
+def my_worker_job_run():               # ⚠ do not move into the layer, see §5
     return asyncio.run(worker_shift_run(_work, key=KEY, what=WHAT,
-                                 again=мой_worker_enqueue, hold=HOLD_SEC))
+                                 again=my_worker_enqueue, hold=HOLD_SEC))
 
 
 async def _work(hold_sec):
-    итог = await моя_работа(hold_sec)
-    return f'смена окончена: {итог}'
+    result = await my_work(hold_sec)
+    return f'shift finished: {result}'
 
 
-async def мой_worker_recover():        # из старта приложения, один раз
+async def my_worker_recover():         # from the application's start, once
     global _keep_task
-    _keep_task = worker_shift_keep(мой_worker_enqueue, WHAT, step=KEEP_STEP)
+    _keep_task = worker_shift_keep(my_worker_enqueue, WHAT, step=KEEP_STEP)
 
 
-async def мой_worker_keep_stop():      # на остановке сервера
+async def my_worker_keep_stop():       # on a server's stop
     worker_shift_keep_stop(_keep_task)
 ```
 
-## 7. Грабли
+## 7. Pitfalls
 
-- **⚠⚠ Ссылку на сторожа обязан держать вызывающий.** Задача без ссылки может
-  уехать в сборщик мусора, и сторож исчезнет **молча** — то есть ровно тот
-  отказ, который он призван чинить, только теперь незаметный. Слой её не
-  держит намеренно: состояние проекта живёт в проекте, как у `round_mem`.
+- **⚠⚠ The caller is obliged to hold the watcher's reference.** A task without a reference may
+  go into the garbage collector, and the watcher will disappear **silently** — that is exactly the
+  failure it is called to fix, only now unnoticed. The layer does not
+  hold it deliberately: a project's state lives in a project, like a `round_mem`.
 
-- **⚠⚠ Следующая смена ставится после `finally`, а не внутри.** Внутри её
-  поставил бы и сорвавшийся job: смена, падающая на первой секунде,
-  пересоздавала бы себя без паузы — тесный круг падений, в котором журнал
-  растёт, а работа не идёт. Снаружи сорвавшаяся ждёт сторожа, и это та самая
-  пауза.
+- **⚠⚠ The next shift is set after a `finally`, not inside.** Inside it would be set
+  also by a failed job: a shift falling in the first second
+  would recreate itself without a pause — a tight ring of falls, in which a journal
+  grows, and the work does not go. Outside, a failed one waits for a watcher, and that is the very
+  pause.
 
-- **⚠⚠ Подменять в тестах надо слой, а не проект.** `redis_conn_get` и
-  `redis_queue_get` читаются здесь, и патч по месту прежнего жительства не
-  действует вовсе — тест зеленеет, молча ходя в живой Redis и ставя настоящую
-  смену в очередь. Шаг сторожа при этом остаётся доводом проекта: он читается в
-  момент вызова, и патч до вызова работает.
+- **⚠⚠ In tests one must substitute the layer, not the project.** A `redis_conn_get` and
+  a `redis_queue_get` are read here, and a patch at the former dwelling does not
+  act at all — a test greens, silently walking into a live Redis and setting a real
+  shift into a queue. A watcher's step thereby remains a project's argument: it is read at
+  the moment of a call, and a patch before a call works.
 
-- **⚠ Ключ замка свой у каждой установки.** Один ключ на двоих означал бы, что
-  смена одного проекта запирает смену другого.
+- **⚠ A lock's key is own for each installation.** One key for two would mean
+  a shift of one project locking a shift of another.
 
-- **⚠ Сбой Redis не роняет работу.** Продление молча пишет в журнал и идёт
-  дальше: работа крутится и без ключа, а лишняя смена хуже, чем её отсутствие,
-  не будет.
+- **⚠ A Redis failure does not drop the work.** A renewal silently writes into a journal and goes
+  further: the work spins even without a key, and an extra shift will not be worse than its
+  absence.
 
-- **⚠ Потолок задания больше смены** (`WORKER_SHIFT_JOB_EXTRA_SEC`): рвать работу
-  должен её собственный срок, а не `rq` снаружи. Умолчание `rq` (180 с) сюда не
-  годится на два порядка.
+- **⚠ A job's ceiling is bigger than a shift's** (`WORKER_SHIFT_JOB_EXTRA_SEC`): the work must be torn
+  by its own term, not by an `rq` from outside. An `rq`'s default (180 s) here does not
+  serve by two orders.
