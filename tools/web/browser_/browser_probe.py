@@ -1,102 +1,102 @@
-"""Разведка страницы под сценарий: какие на ней поля, кнопки и чем их звать.
+"""Recon of a page for a scenario: what fields and buttons it has and what to call them by.
 
-Сценарий пишут по живой странице, а не по догадке из её HTML. Разметка
-интернет-магазинов наполовину собирается скриптом: форма быстрого заказа лежит
-в модалке, которой в исходном коде нет вовсе, а имена классов у темы свои.
-Открыть, нажать, посмотреть — единственный надёжный путь, и этот модуль его
-сокращает до одного вызова.
+Scenarios are written against a live page, not a guess from its HTML. The markup
+of online shops is half assembled by script: the quick-order form lies
+in a modal that is not in the source code at all, and the theme has its own class names.
+Open, click, look — the only reliable way, and this module
+cuts it down to one call.
 
-## ⚠⚠ Отвечает СЕЛЕКТОРАМИ, а не текстом
+## ⚠⚠ Answers with SELECTORS, not text
 
-Текст страницы (`read`) отвечает на вопрос «что человек видит», а сценарию
-нужно «чем это звать». Снимок доступности даёт второе: у каждого элемента есть
-роль (`textbox`, `button`), имя (подпись или placeholder) и готовый селектор.
-Из этого сценарий собирается почти механически.
+Page text (`read`) answers "what a person sees", but a scenario
+needs "what to call it by". The accessibility snapshot gives the latter: every element has
+a role (`textbox`, `button`), a name (a label or placeholder), and a ready selector.
+A scenario assembles from this almost mechanically.
 
-## ⚠ Подготовительные шаги — часть вопроса
+## ⚠ Preparatory steps are part of the question
 
-Половина форм не существует до нажатия: «Швидке замовлення» открывает модалку,
-корзина — боковую панель. Поэтому `steps` выполняются **до** снимка, в той же
-сессии, и это обычный список шагов сценария (`browser_scenario.py`).
+Half of the forms do not exist before a click: "Швидке замовлення" opens a modal,
+the cart — a side panel. That is why `steps` run **before** the snapshot, in the same
+session, and they are the ordinary scenario step list (`browser_scenario.py`).
 
-## ⚠ Роли, а не теги
+## ⚠ Roles, not tags
 
-`<div contenteditable>` — тоже поле ввода, а `<a>` с обработчиком — тоже
-кнопка. Снимок доступности видит их такими, какими их видит человек и
-скринридер; разбор по именам тегов на этом ошибается регулярно.
+A `<div contenteditable>` is an input field too, and an `<a>` with a handler is a
+button too. The accessibility snapshot sees them as a person and a
+screen reader see them; parsing by tag names trips on this regularly.
 """
 
 from browser_.browser_session import browser_session_close
 from browser_.browser_upstream import browser_upstream_request
 
-# Что интересно тому, кто пишет сценарий. ⚠ Список открытый: лишняя роль здесь
-# дешевле недостающей — отобрать из показанного человек может сам, а чего не
-# показали, того он не узнает.
+# What interests the one writing the scenario. ⚠ The list is open: an extra role here
+# is cheaper than a missing one — a person can prune what is shown by themselves, but what was not
+# shown, they will never learn of.
 BROWSER_PROBE_ROLES = (
     'textbox', 'searchbox', 'button', 'link', 'combobox', 'checkbox',
     'radio', 'listbox', 'option', 'switch', 'spinbutton',
 )
 
-# Сколько ждём ответа. Разведка идёт по живому сайту с его скриптами и
-# модалками — она медленнее обычного запроса и это нормально.
+# How long we wait for an answer. Recon goes over a live site with its scripts and
+# modals — it is slower than an ordinary request, and that is normal.
 BROWSER_PROBE_TIMEOUT = 120.0
 
 
 async def browser_probe_page(url: str, steps: list | None = None,
                              roles: tuple = BROWSER_PROBE_ROLES,
                              proxy: str = '', selector: str = '') -> dict:
-    """Что на странице: поля, кнопки и чем их звать в сценарии.
+    """What is on the page: fields, buttons, and what to call them by in a scenario.
 
     Args:
-        url: адрес страницы.
-        steps: шаги, которые надо выполнить до снимка, — тем же видом, что и в
-            сценарии (`[{'action': 'click', 'selector': '.btn-fastorder'}]`).
-            Пусто — снимок страницы как она открылась.
-        roles: какие роли показывать; пусто — все, какие есть.
-        selector: корень поддерева — снять только его. ⚠ Не удобство: снимок
-            страницы магазина **обрезается** контейнером на шестом десятке
-            элементов, и форма в модалке в него просто не попадает. Поймано на
-            первом же разборе: шаги отработали, модалка открылась, а в ответе
-            было меню и подвал.
-        proxy: адрес выхода строкой `ip:port`. ⚠ Разведка идёт туда же, куда
-            потом пойдёт сценарий: сайт может отдавать разную разметку разным
-            странам, и писать сценарий по чужой — значит писать не тот.
+        url: the page address.
+        steps: steps to run before the snapshot — the same kind as in a
+            scenario (`[{'action': 'click', 'selector': '.btn-fastorder'}]`).
+            Empty — a snapshot of the page as it opened.
+        roles: which roles to show; empty — all there are.
+        selector: the subtree root — snapshot only it. ⚠ Not a convenience: the shop
+            page's snapshot **is cut** at the sixth dozen elements by a container, and the form
+            in the modal simply does not make it in. Caught at the
+            very first parse: the steps ran, the modal opened, and the answer
+            was the menu and the footer.
+        proxy: the exit address as an `ip:port` string. ⚠ Recon goes to the same place
+            the scenario will go later: the site may serve different markup to different
+            countries, and writing a scenario off another one's — means writing the wrong one.
 
     Returns:
         `{'url', 'title', 'elements': [{'role', 'name', 'selector'}, …],
-          'error'}`. Отказ приходит полем, а не исключением: разведку зовут из
-        страницы панели, и чужой сайт не обязан отвечать.
+          'error'}`. A refusal comes as a field, not an exception: recon is called from
+        a panel page, and a foreign site is not obliged to answer.
 
-    ⚠ Элементы фильтруются по ролям, но **не** сортируются: порядок снимка —
-    порядок на странице, и по нему видно, что за чем идёт.
+    ⚠ Elements are filtered by roles but **not** sorted: the snapshot's order is
+    the page's order, and it shows what comes after what.
     """
     try:
-        # Шаги и снимок идут одной сессией: модалка, открытая шагом, к моменту
-        # снимка должна быть ещё на экране.
+        # The steps and the snapshot go in one session: a modal opened by a step must
+        # still be on screen by the time of the snapshot.
         session_id = ''
         if steps:
-            # ⚠ Переход добавляется сюда, а не ожидается от зовущего: функция
-            # получила адрес — значит она и открывает. Первый прогон без этого
-            # падал «Locator.click: Timeout» на пустой вкладке, и выглядело это
-            # как неверный селектор, а не как незагруженная страница.
+            # ⚠ The navigation is added here, not expected from the caller: the function
+            # got an address — so it is the one that opens it. The first run without this
+            # died with "Locator.click: Timeout" on an empty tab, and it looked like
+            # a wrong selector, not an unloaded page.
             walk = [{'action': 'goto', 'url': str(url or '')}] + list(steps)
             run = await browser_upstream_request(
                 'POST', '/browser/scenario/run',
-                {'scenario': {'name': 'разведка', 'goal': '', 'steps': walk},
+                {'scenario': {'name': 'probe', 'goal': '', 'steps': walk},
                  'variables': {}, 'secrets': {}, 'session_id': '',
                  'keep_session': True, 'proxy': proxy},
                 timeout=BROWSER_PROBE_TIMEOUT)
-            # ⚠ Номер читаем ДО проверки статуса: отказ на шагах приходит у
-            # уже открытой сессии (`keep_session`), и не закрытая в `finally`
-            # она держит вкладку Chromium до перезапуска контейнера.
+            # ⚠ We read the number BEFORE checking the status: a refusal at the steps comes from
+            # an already-open session (`keep_session`), and one not closed in `finally`
+            # holds a Chromium tab until the container restarts.
             session_id = str(run.get('session_id') or '')
             if run.get('status') != 'ok':
                 return {'url': url, 'title': '', 'elements': [],
-                        'error': str(run.get('error') or 'шаги не прошли')}
+                        'error': str(run.get('error') or 'steps did not pass')}
 
-        # ⚠ Прокси уходит и в снимок: без шагов `body` с прокси собирался, но
-        # не отправлялся, и разведка показывала разметку другой страны — ровно
-        # то, что докстринг обещает никогда не показывать.
+        # ⚠ The proxy goes into the snapshot too: without steps `body` with the proxy was assembled
+        # but not sent, and recon showed another country's markup — exactly
+        # what the docstring promises never to show.
         shot_payload = {'session_id': session_id, 'url': '' if session_id else url,
                         'selector': selector}
         if proxy:
@@ -108,8 +108,8 @@ async def browser_probe_page(url: str, steps: list | None = None,
         return {'url': url, 'title': '', 'elements': [], 'error': str(fault)[:200]}
     finally:
         if steps and (session_id := locals().get('session_id', '')):
-            # ⚠ Сессию закрываем всегда: брошенная держит вкладку Chromium до
-            # перезапуска контейнера, и на двадцатой разведке он кончается.
+            # ⚠ We close the session always: a dropped one holds a Chromium tab until
+            # the container restarts, and by the twentieth recon it runs out.
             await browser_session_close(session_id)
 
     return {'url': shot.get('url') or url, 'title': shot.get('title') or '',
@@ -117,10 +117,10 @@ async def browser_probe_page(url: str, steps: list | None = None,
             'error': ''}
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ─────────────────────────────────────────────────
 
 def _probe_fit(elements: list, roles: tuple) -> list:
-    """Оставить то, из чего пишут сценарий, и только нужные поля записи."""
+    """Keep what scenarios are written from, and only the needed fields of the record."""
     return [{'role': row.get('role', ''), 'name': row.get('name', ''),
              'selector': row.get('selector', '')}
             for row in elements
