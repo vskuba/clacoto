@@ -1,28 +1,28 @@
-# Image Glass — стеклянная плитка: прозрачный webp с полупрозрачной пластиной
+# Image Glass — a glass tile: transparent webp with a translucent plate
 
-> Карточка должна быть полупрозрачным стеклом поверх живых обоев, а не
-> непрозрачной заплаткой? `image_glass_plate` печёт RGBA-подложку: вне
-> скругления — ноль альфы, внутри — заливка с альфой, по контуру — тёмная
-> кромка; `image_glass_bake` кладёт сверху глифы из дампа и сохраняет
-> lossless-webp. Цвет заливки берут не на глаз, а стеклянным контрактом из
+> The card must be translucent glass over live wallpaper, not
+> an opaque patch? `image_glass_plate` bakes an RGBA underlay: outside
+> the rounding — zero alpha, inside — a fill with alpha, along the contour — a dark
+> rim; `image_glass_bake` lays glyphs from the dump on top and saves a
+> lossless webp. The fill color is taken not by eye but by the glass contract from
 > `image_tone.md`.
 
-## 1. Интерфейс
+## 1. Interface
 
 ```python
-image_glass_rounded_mask(size, rects, radius, ss=4)      # -> (h, w) float 0..1, край мягкий
-image_glass_rim_mask(size, rects, radius, rim_w=2, ss=4) # -> кольцо: внешняя маска минус внутренняя
+image_glass_rounded_mask(size, rects, radius, ss=4)      # -> (h, w) float 0..1, soft edge
+image_glass_rim_mask(size, rects, radius, rim_w=2, ss=4) # -> a ring: outer mask minus inner
 image_glass_plate(size, rects, fill, radius=0, rim=None, rim_w=2, ss=4)   # -> PIL RGBA
 image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=True,
                  ink_offset=10, ink_slope=30.0, crop=None, ss=4)
 # -> {'out', 'size', 'bytes', 'alpha_share', 'rects'}
 ```
 
-Плиты `rects` — прямоугольники холста пикселями, холл берётся с размера
-источника. Заливка и кромка — `(r, g, b, a)` с альфой 0..255 **как она
-хранится в webp** (не процент). Кромка `rim=None` — без неё; рабочая
-настройка стекла пачки — `rim=(0, 0, 0, 12)` шириной 2 px: живая карточка
-закончена тёмным чётким обводом, светлая рамка подделывает оригинал.
+The plates' `rects` are canvas rectangles in pixels, the hall is taken from the source's
+size. The fill and the rim are `(r, g, b, a)` with alpha 0..255 **as it is
+stored in webp** (not a percent). A rim `rim=None` — without one; the working
+glass setting of the batch is `rim=(0, 0, 0, 12)` 2 px wide: a living card
+is finished with a dark crisp outline, a light frame fakes the original.
 
 ```bash
 python3 -m image_.image_glass dump.png tile.webp \
@@ -31,44 +31,44 @@ python3 -m image_.image_glass dump.png tile.webp \
 python3 -m image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
 ```
 
-## 2. Куда это в работе
+## 2. Where this fits in work
 
-Стеклянная карточка в клоне интерфейсов: пиксельная картинка поверх живого
-фона не умеет следовать обоям — на светлой фазе обоев заплатка белее окружения,
-на тёмной чёрнее, и глаз видит квадрат. Правильный ответ — RGBA: плита с
-альфой, WebView сам подмешает обои.
+A glass card in an interface clone: a pixel picture over a live
+background cannot follow the wallpaper — on the wallpaper's light phase the patch is whiter than the
+surroundings, on the dark one blacker, and the eye sees a square. The right answer is RGBA: a plate with
+alpha, and the WebView itself blends the wallpaper in.
 
-Цвет и альфу не подбирают на глаз — решают стеклом из тонового контракта
-(`image_tone.md`, § «одной строкой»): меряют живой дельтой
-`image_tone_row_delta` оригинала, решают `image_tone_glass_solve(bg, delta,
-alpha)` — он отдаёт fill; после сборки сверяют живым снимком клона
-`image_tone_glass_verify`. Альфу берут ту, что держит форму глифов: чем
-меньше альфа, тем сильнее почернение «дотягивает» полупрозрачность, и
-компромисс проверяют на кромке текста.
+The color and alpha are not fitted by eye — they are decided by the glass from the tone contract
+(`image_tone.md`, § "in one line"): measure the original's live delta
+`image_tone_row_delta`, decide with `image_tone_glass_solve(bg, delta,
+alpha)` — it returns the fill; after assembly verify with a live shot of the clone
+`image_tone_glass_verify`. The alpha is taken the one that holds the glyphs' shape: the
+smaller the alpha, the harder the darkening "pulls up" the translucency, and
+the compromise is checked on the text's edge.
 
-Слой глифов (`ink=True`) поднимает из источника всё, что темнее фона плиты:
-медиана яркости поля принимается за «стекло», `ink_offset` — с какого
-почернения у глифа появляется альфа, `ink_slope` — при каком он непрозрачен.
-Фон карточки (ровно медиана) даёт альфу ноль и не портит пластину; поэтому
-окна полей для замеров и медиана глифов смотрят в один и тот же дамп.
+The glyphs' layer (`ink=True`) lifts from the source everything darker than the plate's background:
+the field's brightness median is taken for "glass", `ink_offset` — from what
+darkness a glyph starts getting alpha, `ink_slope` — at what it becomes opaque.
+The card's background (exactly the median) gives alpha zero and does not spoil the plate; therefore
+the fields' windows for measurements and the glyphs' median look into the same dump.
 
-## Грабли
+## Rakes
 
-1. **Потерочный WebP на малой альфе рисует тёмную бахрому по скруглению** —
-   сохраняем всегда `lossless=True, exact=True` (встроено в `bake`); с q90
-   край стекла лесенкой из чёрных точек, и «почини альфу» тут не поможет —
-   теряется интерполяция цветов под прозрачностью.
-2. **RGB под альфой=0 — чёрный после композита** — `alpha_composite` гасит
-   цвет там, где оба слоя прозрачны; браузер, толкующий файлы как
-   premultiplied, покажет тёмную дымку вокруг всей плиты. `bake` и `plate`
-   перекрашивают пустоту под цвет заливки (`_fill_under_alpha`).
-3. **Жёсткая маска по скруглению читается лесенкой** — Pillow рисует радиус
-   дугой без полутонов, а на 25%-альфе каждая ступень видна; маска рисуется
-   ×4 и ужимается BOX — край становится мягким на 4–5 px, как в оригинале.
-4. **`img.alpha_composite(over)` без присваивания портит базу** — метод
-   меняет приёмник и возвращает `None`; compose — модульная функция
-   `Image.alpha_composite(base, over)`, и только её результат идёт дальше.
-5. **Без ink фон дампа печётся «стеклом с текстом-призраком»** — глифы
-   дампа сами по себе имеют альфу заливки и проступают серым; слой `ink`
-   поднимает их до непрозрачности. Чистый же фон плиты (медиана) подняться
-   не должен — поэтому порог считается от медианы поля, а не от константы.
+1. **Lossy WebP at a small alpha draws a dark fringe along the rounding** —
+   we always save `lossless=True, exact=True` (built into `bake`); with q90
+   the glass's edge is a ladder of black dots, and "fix the alpha" will not help here —
+   what is lost is color interpolation under the transparency.
+2. **RGB under alpha=0 is black after compositing** — `alpha_composite` kills
+   the color where both layers are transparent; a browser interpreting files as
+   premultiplied will show a dark haze around the whole plate. `bake` and `plate`
+   repaint the emptiness to the fill's color (`_fill_under_alpha`).
+3. **A hard mask along the rounding reads as a ladder** — Pillow draws the radius
+   as an arc without halftones, and at 25% alpha every step is visible; the mask is drawn
+   ×4 and shrunk by BOX — the edge becomes soft over 4–5 px, like in the original.
+4. **`img.alpha_composite(over)` without assignment spoils the base** — the method
+   mutates the receiver and returns `None`; compose is the module function
+   `Image.alpha_composite(base, over)`, and only its result goes further.
+5. **Without ink the dump's background bakes as "glass with a ghost text"** — the dump's
+   glyphs by themselves carry the fill's alpha and show through gray; the `ink` layer
+   lifts them to opacity. The plate's clean background (the median) must not
+   lift — therefore the threshold is computed from the field's median, not from a constant.

@@ -1,147 +1,147 @@
-# Правка кадров-скриншотов: стирание запечённого текста, двумерная зачистка со стеклом, заливка окна, размытие PII-окон, штрих в альфу
+# Editing screenshot frames: erasing baked-in text, two-dimensional clearing with glass, filling a window, blurring PII windows, a stroke into alpha
 
-> Скриншот, который становится подложкой клона, надо уметь чистить: тёмный
-> текст стирается продолжением фона (`image_fix_erase`), стеклянное окно
-> затирается двумерным продолжением всех сторон с зерном
-> (`image_fix_inpaint`), окно с известным тоном заливается плоским цветом с
-> дугой угла (`image_fix_fill`), PII-окно прячется под матовое стекло с
-> сохранением раскладки (`image_fix_blur`), рукописный штрих вырезается в PNG
-> с альфой (`image_fix_strokes`). Альфа кадра проходит сквозь любую правку
-> нетронутой.
-> Инструмент — `.clacoto/core/image_` (модуль `image_fix`), CLI:
-> `python3 -m image_.image_fix`. Замеры до и после правки — `image_scan.md`.
+> A screenshot that becomes the underlay of a clone must be cleanable: dark
+> text is erased as a continuation of the background (`image_fix_erase`), a glass window
+> is wiped with a two-dimensional continuation of all sides with grain
+> (`image_fix_inpaint`), a window with a known tone is filled with a flat color with
+> a corner arc (`image_fix_fill`), a PII window is hidden under frosted glass
+> keeping the layout (`image_fix_blur`), a handwritten stroke is cut into a PNG
+> with alpha (`image_fix_strokes`). The frame's alpha passes through any edit
+> untouched.
+> The tool is `.clacoto/core/image_` (module `image_fix`), CLI:
+> `python3 -m image_.image_fix`. Measurements before and after the edit — `image_scan.md`.
 
-## 1. Стирание: `image_fix_erase`
+## 1. Erasing: `image_fix_erase`
 
-`image_fix_erase(path, out, boxes, edge=6, axis='h', quality=92)` затирает
-прямоугольники (конвенция PIL: `x1`, `y1` исключая) содержимым «продолжённого
-фона». Строка окна заполняется линейной интерполяцией между **медианами**
-узких краёвых полос слева и справа, при `axis='v'` — сверху и снизу.
+`image_fix_erase(path, out, boxes, edge=6, axis='h', quality=92)` wipes
+rectangles (PIL convention: `x1`, `y1` exclusive) with "continued
+background" content. A window's line is filled with linear interpolation between the **medians**
+of narrow edge bands on the left and right, with `axis='v'` — from above and below.
 
-Почему так, а не «закрасить средним окна»:
+Why so, and not "paint over with the window's mean":
 
-- **плоская заплата видна** — фон страниц и карточек имеет медленный
-  градиент, заплатка среднего тона темнеет к светлому краю окна;
-- **медиана, а не среднее** — в краевую полосу может попасть опечатка
-  соседнего текста (окно поставлено вплотную), среднее утянет в тёмное,
-  медиана шестипиксельной полосы её переживёт;
-- **якоря линии — середины полос**, а не границы окна: медиана отвечает за
-  уровень в центре полосы, иначе значение на краю окна сдвинуто на `edge/2`
-  px против фона и шов читается.
+- **a flat patch is visible** — the background of pages and cards has a slow
+  gradient, a patch of the mean tone darkens toward the window's light edge;
+- **the median, not the mean** — a neighboring text's typo can get into the edge
+  band (the window is placed flush), the mean would drag it into the dark,
+  a six-pixel band's median will survive it;
+- **the line's anchors are the bands' midpoints**, not the window's borders: the median answers for
+  the level in the band's center, otherwise the value at the window's edge is shifted by `edge/2`
+  px against the background and the seam reads.
 
-`axis` выбирают по направлению собственного градиента фона и форме окна:
-строку текста в широкой карточке — `h`, высокое узкое поле (колонка таблицы,
-правый край) — `v`. Окно у края кадра затирается плоским уровнем единственной
-полосы-донора; окно без обеих полос (на весь кадр) — `ValueError`, продолжения
-фона не существует.
+`axis` is chosen by the direction of the background's own gradient and the window's shape:
+a text line in a wide card — `h`, a tall narrow field (a table column,
+the right edge) — `v`. A window at the frame's edge is wiped with the flat level of the single
+donor band; a window without both bands (the whole frame) — `ValueError`, a continuation
+of the background does not exist.
 
-Формат сохранения — по расширению `out`; для webp/jpeg действует `quality`
-(92 — неотличим от исходника скриншота интерфейса).
+The save format is by `out`'s extension; for webp/jpeg `quality` applies
+(92 — indistinguishable from the source of an interface screenshot).
 
-**Альфа проходит насквозь.** Любой режим с прозрачностью — RGBA, LA, P с
-`tRNS` — сохраняется: правка живёт в RGB, альфа возвращается нетронутой, на
-выходе кадр становится RGBA. Раньше склейка альфы знала только RGBA, и LA/P
-кадр выходил RGB с потерянной прозрачностью — почерневшая матовая подложка
-там, где был просвет.
+**Alpha passes straight through.** Any mode with transparency — RGBA, LA, P with
+`tRNS` — is preserved: the edit lives in RGB, the alpha comes back untouched, at
+the output the frame becomes RGBA. Earlier the alpha splice knew only RGBA, and an LA/P
+frame came out RGB with lost transparency — a darkened frosted underlay
+where there was a gap.
 
-## 2. Двумерная зачистка со стеклом: `image_fix_inpaint`
+## 2. Two-dimensional clearing with glass: `image_fix_inpaint`
 
-`image_fix_inpaint(path, out, boxes, edge=6, sigma=2.8, quality=92)` затирает
-окно не построчно, а плоскостью: с каждой из четырёх сторон — скалярный уровень
-(медиана) из донорской полосы ширины `edge`, углы — из диагональных квадратиков
-того же размера; внутренность заполняется патчем Куна — билинейной смесью
-сторон с вычетом углов (стороны уже содержат углы, без вычета углы окна
-двойные). `erase` продолжает фон вдоль строки, `inpaint` — по всей
-плоскости: окно выше строки, диагональный градиент, стеклянная карточка, где
-фон светлеет и вширь, и ввысь.
+`image_fix_inpaint(path, out, boxes, edge=6, sigma=2.8, quality=92)` wipes a window
+not line by line but by a plane: from each of the four sides — a scalar level
+(the median) from a donor band of `edge` width, the corners — from diagonal squares
+of the same size; the interior is filled with Coons' patch — a bilinear blend of
+the sides minus the corners (the sides already contain the corners, without subtraction the window's
+corners are double). `erase` continues the background along the line, `inpaint` — across the whole
+plane: a window taller than a line, a diagonal gradient, a glass card where
+the background lightens both wider and taller.
 
-- **скалярные медианы, а не построчная интерполяция** — на градиентном фоне
-  построчный вариант требовал бы полос на каждую строку, а соседние строки
-  текста отравили бы их; медиана всей полосы их переживёт;
-- **зерно σ** — вычищенная интерполяцией область глаже, чем фон скриншота
-  (тот несёт шум lossy-кодирования), и выглаженный прямоугольник читается
-  глазом; Гауссов шум σ=2.8 (замер со стеклянных карточек ua.gov.diia.app)
-  делает заплатку неотличимой. Шум ложится на RGB, альфа — нетронута;
-- **seed зашит (0)** — тот же вход даёт побайтово тот же выход, пересборка
-  webp воспроизводима;
-- донор стороны у края кадра отсутствует — подставляется среднее доступных;
-  окно на весь кадр — `ValueError`, продолжения фона не существует.
+- **scalar medians, not line-by-line interpolation** — on a gradient background
+  the line-by-line variant would need bands per line, and neighboring text
+  lines would poison them; the median of the whole band survives them;
+- **grain σ** — an area cleared by interpolation is smoother than the screenshot's background
+  (the latter carries lossy-coding noise), and a smoothed rectangle is read by the
+  eye; Gaussian noise σ=2.8 (measured on glass cards of ua.gov.diia.app)
+  makes the patch indistinguishable. The noise lands on RGB, the alpha — untouched;
+- **the seed is hardcoded (0)** — the same input gives byte-identically the same output, a rebuild
+  of the webp is reproducible;
+- a side's donor at the frame's edge is absent — the mean of what is available is
+  substituted; a window over the whole frame — `ValueError`, a continuation of the background does not exist.
 
-Патч точен в систематике (проверено на косой плоскости: среднее смещение
-нулевое), максимум отклонения — у углов крутого градиента; на пологих
-стеклянных подложках не читается. Правило выбора: одна строка текста на
-плоском или вертикально-градиентном фоне — `erase` (проще, одно измерение),
-окно в середине плоскости, стекло, диагональный градиент — `inpaint`.
+The patch is exact in systematicity (verified on an oblique plane: the mean displacement
+is zero), the maximum deviation — at the corners of a steep gradient; on gentle
+glass underlays it does not read. The choice rule: one text line on a
+flat or vertically-gradient background — `erase` (simpler, one dimension),
+a window in the middle of a plane, glass, a diagonal gradient — `inpaint`.
 
-## 3. Плоская заливка: `image_fix_fill`
+## 3. Flat fill: `image_fix_fill`
 
 `image_fix_fill(path, out, boxes, color, radius=0, feather=2.0, quality=92)`
-красит окна сплошным замеренным `color` (`'#rrggbb'` или тройка 0-255).
-Среднее между `erase` и «закрасить на глаз»: когда тон окна известен точнее
-краёвых доноров `erase`, интерполяция лишь добавит шума к правильному цвету.
-Типовые случаи — слот фотографии цвета подложки, заглушка поля формы,
-заливка освобождённого окна перед наложением живого элемента.
+paints windows with a solid measured `color` (`'#rrggbb'` or a 0-255 triple).
+The mean between `erase` and "paint by eye": when the window's tone is known more precisely
+than `erase`'s edge donors, interpolation only adds noise to the right color.
+Typical cases — a photograph slot of the underlay's color, a form field's stub,
+filling a freed window before laying a live element on top.
 
-- **радиус — дуга, а не аргумент красоты**: окно на скруглённой карточке без
-  `radius` даёт белый ореол по углам наружу и полосу цвета под низом; дуга,
-  снятая с замера окна, совпадает с CSS `border-radius`;
-- **маска — знаковое расстояние** до скруглённого прямоугольника
-  (`image_layout.image_layout_alpha` — одна реализация SDF на пакет), край
-  размыт на `feather` px: ровно чтобы спрятать ±1 px сдвига края
-  lossy-сжатием, не порождая заметную растяжку;
-- альфа источника проходит так же, как у `erase`.
+- **the radius is an arc, not a beauty argument**: a window on a rounded card without
+  `radius` gives a white halo along the corners outward and a strip of color underneath; an arc
+  taken from the window's measurement coincides with CSS `border-radius`;
+- **the mask is a signed distance** to the rounded rectangle
+  (`image_layout.image_layout_alpha` — one SDF implementation per package), the edge
+  blurred by `feather` px: exactly enough to hide the ±1 px edge shift
+  from lossy compression without spawning a noticeable stretch;
+- the source's alpha passes the same way as in `erase`.
 
-После заливки окно контролируют тем же замером, что и нашли: `image_scan
-windows` («пусто») или `image_scan bbox --tone '#rrggbb'` (габарит залитого
-совпал с окном).
+After filling the window is controlled by the same measurement that found it: `image_scan
+windows` ("empty") or `image_scan bbox --tone '#rrggbb'` (the filled extent
+matched the window).
 
-## 4. Матовое стекло: `image_fix_blur`
+## 4. Frosted glass: `image_fix_blur`
 
-`image_fix_blur(path, out, boxes, radius=9, quality=92)` размывает окна
-гауссианой. Скриншот бэк-офиса — доказательство, а доказательство с
-открытыми email'ами и кардами клиентов наружу не отдаётся; чёрная плашка
-скрывает сам факт («здесь что-то было»), клякса сохраняет длину и место
-значения: видно, что в шапке — адрес оператора, прочесть нельзя. Поэтому
-для кадров наружу — `blur`, для удаления контента — `erase`/`fill`.
+`image_fix_blur(path, out, boxes, radius=9, quality=92)` blurs windows with
+a Gaussian. A screenshot of a back office is evidence, and evidence with
+open emails and client cards facing outside is not handed over; a black plate
+hides the very fact ("something was here"), a blot keeps the value's length and place:
+it is visible that the header holds the operator's address, unreadable. Therefore
+for frames going outside — `blur`, for removing content — `erase`/`fill`.
 
-- **σ=9** переваривает 11-px текст email'а в неразборчивые штрихи при
-  масштабе 1:1; для 6-px шрифта таблиц хватит 6, для крупного заголовка —
-  больше 14;
-- **окно размывается с соседними пикселями**: к окну под капотом добирается
-  пояс в 3σ (наружу правка не выходит), буква вплотную к краю не остаётся
-  читаемой; запас в ~1.5σ остаётся косметикой — без него по краю окна
-  заметен световой оредел; проверка та же — `image_scan windows` обязан
-  объявить окно «пустым»;
-- альфа источника проходит так же, как у `erase`.
+- **σ=9** digests 11-px email text into unreadable strokes at
+  scale 1:1; for 6-px table font 6 suffices, for a large heading —
+  more than 14;
+- **the window is blurred together with neighboring pixels**: a belt of 3σ
+  reaches the window under the hood (the edit does not go outside), a letter flush to the edge does not stay
+  readable; a reserve of ~1.5σ remains cosmetic — without it a light halo
+  is noticeable along the window's edge; the check is the same — `image_scan windows` must
+  declare the window "empty";
+- the source's alpha passes the same way as in `erase`.
 
-## 5. Штрих в альфу: `image_fix_strokes`
+## 5. A stroke into alpha: `image_fix_strokes`
 
-`image_fix_strokes(path, out, box, hi=150, span=120, color=(0,0,0))` — фото
-подписи/штампа ручкой на светлой бумаге → RGBA, где
+`image_fix_strokes(path, out, box, hi=150, span=120, color=(0,0,0))` — a photo
+of a pen signature/stamp on light paper → RGBA where
 
 ```
-alpha = (hi − lum) · 255 / span, lum = (R+G+B)/3, клампы 0..255
+alpha = (hi − lum) · 255 / span, lum = (R+G+B)/3, clamps 0..255
 ```
 
-Светлее `hi` — полностью прозрачно, `span` единиц яркости до чёрного — весь
-диапазон альфы. Антиалиасинг края превращается в плавную альфу по той же
-формуле — ручная ключевка не нужна. Пороги подобраны по реальной подписи:
-штрих ручки lum 60–110 на бумаге lum 210+, при 150/120 бумага уходит в нуль,
-штрих — в 85–255.
+Lighter than `hi` — fully transparent, `span` brightness units to black — the whole
+alpha range. The edge's antialiasing turns into smooth alpha by the same
+formula — no manual keying needed. The thresholds are fitted on a real signature:
+a pen stroke lum 60–110 on paper lum 210+; at 150/120 the paper goes to zero,
+the stroke — to 85–255.
 
-Полученный PNG CSS кладёт поверх чистой подложки: подпись больше не несёт
-серую рамку вырезанного прямоугольника.
+CSS lays the resulting PNG over a clean underlay: the signature no longer carries
+the gray frame of the cut-out rectangle.
 
-## 6. Пара с `image_scan`: цикл правки
+## 6. The pair with `image_scan`: the edit cycle
 
-Правку всегда проверяют тем же замером, которым нашли дефект:
+An edit is always checked by the same measurement with which the defect was found:
 
 ```bash
 python3 -m image_.image_fix erase card.png --out card_clean.webp \
     --box 591,150,1000,210 --box 560,1410,1050,1600
 python3 -m image_.image_scan windows card_clean.webp \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
-# оба окна «пусто» — текст стёрт, подложка цела
+# both windows "empty" — the text is erased, the underlay intact
 ```
 
 ## CLI
@@ -159,35 +159,35 @@ python3 -m image_.image_fix strokes photo.png --out sign.png \
     --box 40,60,260,90 [--hi 150] [--span 120]
 ```
 
-## Грабли
+## Rakes
 
-1. **Стирают по живому источнику** — правь копию: `erase` всегда пишет в
-   `out`, но вызвавший с `out == path` теряет оригинал без возврата.
-2. **Окно впритык к другому тексту** — краевая полоса захватывает соседние
-   глифы: медиана держит, но при `edge` больше просвета тон заплатки уедет.
-   Между окном и чужим текстом должен остаться зазор ≥ `edge`.
-3. **`axis` против градиента** — при `h` поперёк вертикального градиента
-   строки окна получают уровень только своей полосы: верх и низ высокого
-   окна разъедутся тонами. Высокое окно — `v`.
-4. **Тёмный фон** — формула штриха рассчитана на светлую подложку: на тёмном
-   фото всё станет непрозрачным. Инвертированный случай (светлый штрих на
-   тёмном) этой функцией не делается — там альфа растёт с яркостью.
-5. **webp q92 после erase — уже lossy второго поколения** — если правок
-   много, держите мастер в PNG и конвертируйте в webp один раз на финише.
-6. **`fill` с цветом «на глаз» вместо замера** — плоский тон, взявший тон с
-   соседнего пикселя, на градиентной подложке виден пятном; берите `color` из
-   того же окна модальной медианой (`image_measure`), что и заливаете. Радиус
-   вне формы угла (`radius` не с окна, а «на глаз») даёт либо срез, либо
-   незаметную, но читаемую ступеньку.
-7. **σ по фону, не по умолчанию** — зерно σ=2.8 подобрано под стеклянные
-   карточки со скриншота; на векторно-плоском фоне (PNG интерфейса без
-   lossy-шума) то же зерно читается грязью — туда `sigma=0`.
-8. **`inpaint` не чинит доноров** — патч продолжает то, что в полосах по
-    краям окна: если в донорскую полосу попадает чужая графика (рамка,
-    тень, соседний глиф), её медиана размажется по краю заплатки; зазор до
-    чужого — тот же `edge`, что у `erase`.
-9. **`blur` без соседних пикселей не размывает** — гауссиана, пущенная по
-   изолированному кропу, растягивает его кромку, и сплошное окно остаётся
-   сплошным; потому окно под капотом обрастает поясом в 3σ и размывается с
-   фоном. Окно «впритык к буквам» теперь тоже непрочитаемо; контроль —
-   `image_scan windows` объявляет окно «пустым».
+1. **They erase on the live source** — edit a copy: `erase` always writes to
+   `out`, but a caller with `out == path` loses the original without return.
+2. **A window flush against other text** — the edge band grabs neighboring
+   glyphs: the median holds, but with `edge` more slack the patch's tone will drift.
+   Between the window and foreign text a gap ≥ `edge` must remain.
+3. **`axis` against the gradient** — with `h` across a vertical gradient
+   the window's lines get only their own band's level: the top and bottom of a tall
+   window will drift apart in tone. A tall window — `v`.
+4. **A dark background** — the stroke formula is designed for a light underlay: on a dark
+   photo everything becomes opaque. The inverted case (a light stroke on
+   dark) is not done by this function — there alpha grows with brightness.
+5. **webp q92 after erase — already second-generation lossy** — if there are many
+   edits, keep the master in PNG and convert to webp once at the finish.
+6. **`fill` with a color "by eye" instead of a measurement** — a flat tone that took its tone from
+   a neighboring pixel shows as a blot on a gradient underlay; take `color` from
+   the same window by modal median (`image_measure`) as what you are filling. A radius
+   off the corner's shape (`radius` not from the window but "by eye") gives either a cut
+   or an invisible but readable step.
+7. **σ by the background, not by default** — grain σ=2.8 is fitted for glass
+   cards from a screenshot; on a vector-flat background (an interface PNG without
+   lossy noise) the same grain reads as dirt — there `sigma=0`.
+8. **`inpaint` does not fix the donors** — the patch continues what is in the bands along
+   the window's edges: if foreign graphics (a frame, a
+   shadow, a neighboring glyph) get into the donor band, its median will smear along the patch's edge; the gap to
+   the foreign thing — the same `edge` as in `erase`.
+9. **`blur` without neighboring pixels does not blur** — a Gaussian let over an
+   isolated crop stretches its edge, and a solid window stays
+   solid; therefore the window under the hood grows a belt of 3σ and is blurred with the
+   background. A window "flush to letters" is now unreadable too; the control —
+   `image_scan windows` declares the window "empty".

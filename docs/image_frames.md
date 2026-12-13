@@ -1,130 +1,130 @@
-# Скролл-кадры и анимация: дельта, полотно, «шевелится ли кадр», монтаж
+# Scroll frames and animation: delta, canvas, "is the frame moving", montage
 
-> Смещение между кадрами одного скролла ищется по high-pass профилям строк
-> (`image_frames_delta`), полотно склеивается с кроссфейдом и выбором
-> позднего кадра (`image_frames_stitch`), факт анимации — знаковым сдвигом по
-> полосам (`image_frames_drift`), скорость бегущей строки — корреляцией
-> колоночных профилей полосы (`image_frames_shift`), визуальная сверка десятка
-> кропов — монтажом (`image_frames_grid`).
-> Инструмент — `.clacoto/core/image_` (модуль `image_frames`), CLI:
-> `python3 -m image_.image_frames`. Управление самим телефоном —
-> `mobile_control.md`, серия кадров с метками времени — `mobile_device.md`
+> The shift between frames of one scroll is searched by high-pass profiles of rows
+> (`image_frames_delta`), the canvas is glued with a crossfade and a choice
+> of the later frame (`image_frames_stitch`), the fact of animation — by a signed shift over
+> bands (`image_frames_drift`), the speed of a ticker — by correlation
+> of the band's column profiles (`image_frames_shift`), a visual check of a dozen
+> crops — by a montage (`image_frames_grid`).
+> The tool is `.clacoto/core/image_` (module `image_frames`), CLI:
+> `python3 -m image_.image_frames`. Driving the phone itself —
+> `mobile_control.md`, a frame series with timestamps — `mobile_device.md`
 > (`adb_burst`).
 
-## 1. Дельта скролла: high-pass, потому что фон привязан к экрану
+## 1. Scroll delta: high-pass, because the background is pinned to the screen
 
-`image_frames_delta(a, b)` возвращает, на сколько строк контент кадра `b`
-уехал относительно `a`. Сравниваются профили яркости строк минус их
-скользящее среднее (окно 151): фон-градиент приклеен к экрану и между
-кадрами разный, а содержимое на верной дельте совпадает — прямое сравнение
-профилей сплывает на градиент.
+`image_frames_delta(a, b)` returns by how many rows frame `b`'s content
+moved relative to `a`. Compared are the brightness profiles of rows minus their
+moving average (window 151): the gradient background is glued to the screen and differs
+between frames, while the content on the right delta coincides — a direct comparison
+of profiles slides off onto the gradient.
 
-- **Полоса сравнения — от 1/6 высоты.** Выше лежит прилипающий заголовок:
-  он не ездит вместе с контентом и затягивает минимум на нулевую дельту.
-- **Поиск в два такта:** грубо шагом 4, затем поштучно ±6 вокруг лучшего —
-  на цельноэкранном кадре полный перебор по пикселю ничего не добавляет,
-  а стоит в сотни раз дороже.
+- **The comparison band — from 1/6 of the height.** Above lies the sticking header:
+  it does not travel with the content and drags the minimum toward a zero delta.
+- **Search in two beats:** roughly with step 4, then one by one ±6 around the best —
+  on a full-screen frame a full per-pixel sweep adds nothing,
+  and costs hundreds of times more.
 
-## 2. Полотно: доклеивать дельту, спорное — из позднего кадра
+## 2. Canvas: append the delta, disputed parts — from the later frame
 
 `image_frames_stitch(paths, out, crop, start_row, blend, prefer_last)` —
-из серии снимков одного скролла одно полотно; у каждого кадра отрезается
-окно `crop` (панели статуса/вкладок в полотно не входят), доклеиваются
-только последние `dy` строк следующего кадра.
+from a series of shots of one scroll into one canvas; from each frame a
+`crop` window is cut off (status/tab panels do not enter the canvas), only the last `dy` rows
+of the next frame are appended.
 
-- **Стык — косая альфа на `blend` строк** (умолчание 12): строки содержимого
-  на перекрытии и так совпадают, а ступенька градиента фона растягивается
-  с одной строки на двенадцать и с экрана уходит.
-- **`blend` не увеличивать «для гладкости», когда между кадрами контент
-  перестроился.** Приложение может перетасовать свои промо-плитки между
-  снимками — длинный кроссфейд на разных плитках даёт двоение текста;
-  короткий шов попадает в зазор между рядами и остаётся едва заметной
-  сменой оттенка обоев.
-- **`prefer_last` — против тостов.** Системный тост («Помилка з'єднання»)
-  висит поверх содержимого и прячет под собой строки; следующий снимок
-  показывает те же строки чистыми — перекрытие берётся из позднего кадра.
-  Но только ниже `start_row`: строки выше прилипающего заголовка в позднем
-  кадре — это сам заголовок, а не уехавший контент.
+- **The seam — slanted alpha over `blend` rows** (default 12): the content's rows
+  on the overlap coincide anyway, and the step of the background's gradient stretches
+  from one row to twelve and leaves the screen.
+- **Do not increase `blend` "for smoothness" when content reorganized
+  between the frames.** An app may reshuffle its promo tiles between
+  shots — a long crossfade on different tiles gives text doubling;
+  a short seam lands in the gap between rows and stays a barely noticeable
+  change of the wallpaper's tint.
+- **`prefer_last` — against toasts.** A system toast ("Помилка з'єднання")
+  hangs over the content and hides rows under itself; the next shot
+  shows the same rows clean — the overlap is taken from the later frame.
+  But only below `start_row`: rows above the sticking header in the later
+  frame are the header itself, not content that moved away.
 
-## 3. Drift: анимируется ли кадр и куда плывёт
+## 3. Drift: whether the frame animates and where it drifts
 
-`image_frames_drift(a, b, bands)` по каждой полосе отдаёт **знаковое**
-среднее смещение каналов (b − a), |Δ| в среднем и максимум. Это не вердикт
-«тон совпал» (`image_diff_zones` из `image_tooling.md`) — это направление и
-величина: «фон уходит в синий, карточка стоит».
+`image_frames_drift(a, b, bands)` returns per band a **signed**
+mean channel displacement (b − a), the mean |Δ| and the maximum. This is not a verdict
+"the tone matched" (`image_diff_zones` from `image_tooling.md`) — this is direction and
+magnitude: "the background goes blue, the card stands still".
 
-- **Живой фон проверять двумя кадрами без перезагрузки.** Снимок через
-  `adb_cdp capture` навитигирует на страницу и сбрасывает фазу CSS-анимации
-  — два «разных» кадра окажутся одним состоянием. Дельту фазы ловят голым
-  `screencap` с интервалом. Эталонная проверка: обои за 8 с — |Δ| ~30 при
-  знаке по каналам, стекло карточки — ровно 0.0; любой ненулевой drift
-  «статичного» слоя означает, что он сдвинулся вместе со страницей.
-- **Полосы задавать по смыслу разметки**, не брать кадр целиком: среднее по
-  всему кадру усредняет «светлеет верх» и «синеет низ» почти в ноль.
+- **Check a live background with two frames without a reload.** A shot through
+  `adb_cdp capture` will navigate to the page and reset the CSS animation's
+  phase — two "different" frames will turn out one state. The phase delta is caught with a bare
+  `screencap` at an interval. The reference check: the wallpaper over 8 s — |Δ| ~30 with
+  a sign per channel, the card's glass — exactly 0.0; any nonzero drift
+  of a "static" layer means it moved together with the page.
+- **Set bands by the markup's meaning**, do not take the whole frame: the mean over
+  the whole frame averages "the top lightens" and "the bottom blues" almost to zero.
 
-## 4. Shift: на сколько пикселей уехало содержимое полосы
+## 4. Shift: by how many pixels the band's content moved
 
-`image_frames_shift(a, b, band, search, dt)` — сдвиг содержимого полосы
-(бегущая строка, карусель) по колонкам: `dx`/`dy` в пикселях, корреляция и,
-при переданном `dt`, скорость px/s. Считается по **профилям** (сумма яркости
-колонок/строк полосы), не по пикселям: текст едет на субпиксель и каждый
-кадр дорисовывается с новым AA — пиксельная корреляция тонкого текста поверх
-цветного градиента на живом тикере не различала сдвиги (корреляция ~0.37 при
-верных 175 px), профильный пик острый и не врёт (0.91–1.00).
+`image_frames_shift(a, b, band, search, dt)` — the shift of a band's content
+(a ticker, a carousel) by columns: `dx`/`dy` in pixels, correlation and, with
+a passed `dt`, speed px/s. Counted by **profiles** (the sum of brightness of the band's
+columns/rows), not by pixels: text moves subpixel and each
+frame is redrawn with new AA — a pixel correlation of thin text over
+a colored gradient on a live ticker did not distinguish shifts (correlation ~0.37 at
+the correct 175 px), the profile's peak is sharp and does not lie (0.91–1.00).
 
-- **Полоса — по разметке, не треть кадра**: статичный контент вокруг
-  разбавляет профиль.
-- **`dt` — из меток кадров, не из «интервал × номер»**: `screencap` сам стоит
-  до секунды, серийные метки пишет `adb_burst_capture`.
-- **Скорость — цепочкой пар и `сумма(dx)/сумма(Δt)`**: короткая пара
-  попадает в зависший `screencap` (тот же байт-буфер → честные `dx=0`,
-  корреляция 1.00 при стоящем контенте — не путать с покоем), одиночная пара
-  на длинном шаге даёт алиасинг. На живом тикере 11 пар по ~1.9 с сошлись в
-  средние 83.7 px/s; первая же пара «на глаз» по зависшей серии наврала втрое.
-- **Корреляция < 0.7** — сдвиг не влез в `--search` или пик алиасинга.
+- **The band — by the markup, not a third of the frame**: static content around
+  dilutes the profile.
+- **`dt` — from the frames' timestamps, not from "interval × number"**: `screencap` itself
+  costs up to a second, serial timestamps are written by `adb_burst_capture`.
+- **Speed — as a chain of pairs and `sum(dx)/sum(Δt)`**: a short pair
+  lands in a hung `screencap` (the same byte buffer → honest `dx=0`,
+  correlation 1.00 with content standing still — do not mistake for rest), a single pair
+  at a long step gives aliasing. On a live ticker 11 pairs of ~1.9 s converged to
+  a mean 83.7 px/s; the very first pair "by eye" from a hung series lied threefold.
+- **Correlation < 0.7** — the shift did not fit into `--search` or it is an aliasing peak.
 
-## 5. Монтаж: десять кропов одним взглядом
+## 5. Montage: ten crops with one glance
 
-`image_frames_grid(items, out, cols, scale, pad, labels, tile_width)` — плитки
-(кадр или его box) в одну картинку с тёмной подложкой между ними: шов между
-разными кадрами не должен выглядеть продолжением картинки. Так читаются строки
-точек со всех страниц, низы слайдов, ряды карточек — глазами десять отдельных
-файлов не сверить, а одному взгляду на montage — можно.
+`image_frames_grid(items, out, cols, scale, pad, labels, tile_width)` — tiles
+(a frame or its box) into one picture with a dark underlay between them: the seam between
+different frames must not look like a continuation of the picture. That is how dot
+lines from all pages, slides' bottoms, rows of cards read — with the eyes ten separate
+files cannot be compared, but one glance at a montage — it can.
 
-`labels` — подписи по порядку плиток, поверх левого верхнего угла.
+`labels` — captions in the tiles' order, over the top-left corner.
 
-⚠⚠ **`tile_width` — когда исходники разного разрешения.** Общий `scale`
-сравнивает тогда не предмет, а масштаб: окно 220 px с кадра 2048 покрывает
-вдвое меньший кусок лица, чем те же 220 px с кадра 1024, и кожа «выглядит
-мельче зерном» просто оттого, что ближе. `tile_width` равняет КАЖДУЮ плитку
-своим множителем — брать одинаковую долю предмета в `box`, и тогда глаз
-сравнивает предмет, а не разрешение. Задан вместе со `scale` — сильнее его.
+⚠⚠ **`tile_width` — when the sources are of different resolution.** A common `scale`
+then compares not the subject but the magnification: a 220 px window from a 2048 frame covers
+a twice-smaller piece of a face than the same 220 px from a 1024 frame, and the skin "looks
+finer-grained" simply because it is closer. `tile_width` levels EACH tile
+with its own multiplier — take the same share of the subject in `box`, and then the eye
+compares the subject, not the resolution. Given together with `scale` — overrides it.
 
-⚠ Подписи кириллицей требуют шрифта в системе (`image_font`, см.
-`image_tooling.md`). В тонком контейнере его может не быть — там кириллица
-станет квадратами, а латиница прочтётся.
+⚠ Cyrillic captions require a font in the system (`image_font`, see
+`image_tooling.md`). In a thin container it may be absent — there Cyrillic
+turns into squares, while Latin will read.
 
-## 6. Цикл: за какой период кадр возвращается к первому
+## 6. Cycle: within what period the frame returns to the first
 
-`image_frames_cycle(paths, interval=None, tol=2.0, rect=None)` — серия кадров,
-снятых с равным шагом; период — первый кадр после нулевого, чей средний по
-каналам совпал с нулевым в допуске `tol`: «дыхание» обоев, webp-луп, возврат
-экрана после тоста. Возвращает `period_frames` (и `period_s`, если задан
-шаг `interval`) плюс ряд средних по кадрам — его видно глазами.
+`image_frames_cycle(paths, interval=None, tol=2.0, rect=None)` — a series of frames
+shot at an equal step; the period — the first frame after the zero one whose mean over
+channels matched the zero one within the `tol` tolerance: the wallpaper's "breathing", a webp loop, a
+screen's return after a toast. Returns `period_frames` (and `period_s` if
+the `interval` step is given) plus the series of per-frame means — it is visible by eye.
 
-Среднее по всему окну вместо попиксельного сравнения — осознанный компромисс:
-вернувшийся к началу кадр совпадает и в среднем, а среднее не сходит с ума от
-шума сжатия живых скриншотов. Отсюда два честных крайних случая:
+The mean over the whole window instead of pixel-by-pixel comparison — a deliberate compromise:
+a frame returned to the start matches in the mean too, and the mean does not go
+mad from the compression noise of live screenshots. Hence two honest edge cases:
 
-- `period_frames == 1` — соседние кадры уже равны: экран стоит или шаг
-  выборки мельче хода анимации (между двумя снимками шевеление не видно —
-  период неотличим от шага);
-- `period_frames is None` — за эту серию повтор не наступил, период длиннее
-  серии; это не «цикла нет». Увеличьте серию или уменьшите `tol`.
+- `period_frames == 1` — neighboring frames are already equal: the screen stands still or the sampling
+  step is finer than the animation's move (between two shots the motion is not visible —
+  the period is indistinguishable from the step);
+- `period_frames is None` — within this series no repeat came, the period is longer
+  than the series; this is not "there is no cycle". Increase the series or decrease `tol`.
 
-`rect` вырезает движущиеся оверлеи (часы в статус-баре, счётчик, бегунок
-загрузки) — они портят среднее и прячут фактический возврат фона; окно берут
-по неподвижной зоне контента.
+`rect` cuts out moving overlays (the clock in the status bar, a counter, a loading
+spinner) — they spoil the mean and hide the background's actual return; the window is taken
+by a motionless zone of the content.
 
 ## CLI
 
@@ -133,11 +133,11 @@ python3 -m image_.image_frames delta shot1.png shot2.png
 python3 -m image_.image_frames stitch a.jpg b.jpg c.jpg --out tall.jpg \
     --crop 91,2077 --start-row 180 --prefer-last
 python3 -m image_.image_frames drift t0.png t8.png \
-    --band 'wallpaper:0,100,1080,330' --band 'стекло:100,420,980,1620'
+    --band 'wallpaper:0,100,1080,330' --band 'glass:100,420,980,1620'
 python3 -m image_.image_frames shift tick0.png tick3.png \
-    --band 86,1297,992,1362 --dt 2.9          # скорость: dx / dt
+    --band 86,1297,992,1362 --dt 2.9          # speed: dx / dt
 python3 -m image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.jpg@0,2077,1080,2400 \
     --out bottoms.png --cols 3 --scale 0.4
 python3 -m image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
-    --interval 3.57 --rect 0,420,1080,1620     # период цикла по серии, секунды
+    --interval 3.57 --rect 0,420,1080,1620     # the cycle's period over a series, seconds
 ```
