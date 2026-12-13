@@ -1,22 +1,22 @@
 """
-Контейнер-браузер из shell: тот же HTTP-API, но без asyncio и без fastapi.
+Container browser from the shell: the same HTTP-API, but without asyncio and without fastapi.
 
-Смежный с `browser_upstream`: адреса, токен и перенос кода ответа — общие
-константы того модуля, различие только в транспорте. `browser_upstream` —
-асинхронный вход панели, где под рукой httpx и HTTPException; этому нужны
-одноразовые прогоны из shell и сюит, где втягивать fastapi ради одного POST
-неразумно, а `asyncio.run` ради одного запроса — шум.
+Adjacent to `browser_upstream`: the addresses, the token, and the answer-code pass-through are shared
+constants of that module, the difference is only in transport. `browser_upstream` is
+the panel's asynchronous entry point, where httpx and HTTPException are at hand; this one is for
+one-off runs from the shell and suites, where pulling in fastapi for a single POST
+is unreasonable, and `asyncio.run` for a single request is noise.
 
-Порядок вызова обычный: `browser_http_open` (сессия, опционально со своим
-прокси) → `browser_http_goto` → `browser_http_wait`, пока страница не сказала
-признаком, который ищем → `browser_http_read` целиком. `browser_http_wait` —
-не пауза наугад: страница с JS-рендером (TikTok, поиск картинок) приходит
-пустой, и ответ в ней появляется через секунды; ждать признака дольше таймаута
-перехода бессмысленно — это та же страница, просто не дорисовалась.
+The call order is ordinary: `browser_http_open` (a session, optionally with its own
+proxy) → `browser_http_goto` → `browser_http_wait` until the page says so with the
+sign we are looking for → `browser_http_read` in full. `browser_http_wait` is
+not a guess-the-pause: a page with JS rendering (TikTok, image search) arrives
+empty, and its answer appears seconds later; waiting for a sign longer than the goto
+timeout is pointless — it is the same page, just not finished drawing.
 
-Грабля: сессии живут на контейнере, а не здесь. Сессию, которую завёл, — гаси
-(`browser_http_close`), иначе контейнер копит висячие вкладки; у чужих сессий
-спрашивать нечего, у своего имени — спрашивать.
+Gotcha: sessions live on the container, not here. A session you started — kill it
+(`browser_http_close`), otherwise the container piles up dangling tabs; there is nothing to
+ask foreign sessions, ask your own name.
 """
 
 import base64
@@ -28,27 +28,27 @@ from pathlib import Path
 
 from config.config import config_get
 
-# Те же ключи, что у `browser_upstream`, — а не импорт его констант: тот модуль
-# втягивает httpx и fastapi, здесь их быть не должно. Источник значения один
-# (`.env`), расхождение возможно только если кто-то заведёт третий ключ.
+# The same keys as `browser_upstream` has — not an import of its constants: that module
+# pulls in httpx and fastapi, which must not be here. The value's source is one
+# (`.env`), a divergence is possible only if someone introduces a third key.
 BROWSER_HTTP_URL = config_get('BROWSER_URL', 'http://browser:8000')
 BROWSER_HTTP_TOKEN = config_get('BROWSER_API_TOKEN', '')
 
 BROWSER_HTTP_TIMEOUT = 60.0
 
-# Адрес, на котором заведена сессия: `goto`/`read`/`close` должны идти туда же,
-# куда и `open`, — иначе переопределение адреса забывается после первого шага.
+# The address a session was started on: `goto`/`read`/`close` must go there too,
+# where `open` went — otherwise an address override is forgotten after the first step.
 BROWSER_HTTP_BASES: dict = {}
 
 
 def browser_http_call(method: str, path: str, payload: dict | None = None,
                       timeout: float = BROWSER_HTTP_TIMEOUT,
                       base: str = BROWSER_HTTP_URL) -> dict:
-    """Один запрос к контейнеру; тело — словарь, чужой код ответа — исключение.
+    """One request to the container; the body is a dict, a foreign answer code — an exception.
 
-    Код >= 400 прилетает `BrowserHttpError` с `detail` контейнера: «нет такой
-    сессии» обязано оставаться «нет такой сессии», а не молча возвращаться
-    пустым словарём.
+    A code >= 400 arrives as `BrowserHttpError` with the container's `detail`: "no such
+    session" must stay "no such session", not silently return an
+    empty dict.
     """
     req = urllib.request.Request(base + path,
                                  data=json.dumps(payload).encode() if payload is not None else None,
@@ -65,13 +65,13 @@ def browser_http_call(method: str, path: str, payload: dict | None = None,
             detail = ''
         raise BrowserHttpError(e.code, detail or e.reason) from None
     except urllib.error.URLError as e:
-        raise BrowserHttpError(0, f'контейнер-браузер недоступен: {e.reason}') from None
+        raise BrowserHttpError(0, f'browser container unreachable: {e.reason}') from None
 
     return json.loads(body) if body else {}
 
 
 class BrowserHttpError(RuntimeError):
-    """Контейнер ответил кодом ошибки (code=0 — до него не достучались)."""
+    """The container answered with an error code (code=0 — couldn't reach it)."""
 
     def __init__(self, code: int, detail: str):
         super().__init__(f'[{code}] {detail}')
@@ -80,10 +80,10 @@ class BrowserHttpError(RuntimeError):
 
 
 def browser_http_open(name: str = 'cli', proxy: str = '', base: str = '') -> str:
-    """Завести сессию и вернуть её id; `proxy` — `http://host:port` или `socks5://…`.
+    """Start a session and return its id; `proxy` is `http://host:port` or `socks5://…`.
 
-    `base` — адрес контейнера, когда `.env` не наш (из-под докера виден
-    `http://browser:8000`, с хоста — проброшенный порт).
+    `base` — the container's address when `.env` was not found (from under docker you see
+    `http://browser:8000`, from the host — a forwarded port).
     """
     payload = {'name': name} | ({'proxy': proxy} if proxy else {})
     url = base or BROWSER_HTTP_URL
@@ -94,7 +94,7 @@ def browser_http_open(name: str = 'cli', proxy: str = '', base: str = '') -> str
 
 
 def browser_http_close(sid: str) -> None:
-    """Погасить сессию; отсутствующую не считать ошибкой — она могла стухнуть сама."""
+    """Kill a session; don't count a missing one as an error — it may have expired on its own."""
     try:
         browser_http_call('DELETE', f'/browser/session/{sid}', base=_base(sid))
     except BrowserHttpError as e:
@@ -106,10 +106,10 @@ def browser_http_close(sid: str) -> None:
 
 def browser_http_goto(sid: str, url: str, wait_until: str = 'load',
                       timeout_ms: int = 60000) -> dict:
-    """Открыть страницу по URL в браузере HTTP-сервиса; `wait_until` — `domcontentloaded` для медленных.
+    """Open a page by URL in the HTTP service's browser; `wait_until` — `domcontentloaded` for slow ones.
 
-    Для страниц с тяжёлым JS `load` может не наступить никогда (счётчики,
-    аналитика держат соединение) — тогда `domcontentloaded` и признак в `wait`.
+    For pages with heavy JS `load` may never come (counters,
+    analytics hold the connection) — then `domcontentloaded` and a sign in `wait`.
     """
     return browser_http_call('POST', f'/browser/session/{sid}/goto',
                              {'url': url, 'wait_until': wait_until, 'timeout_ms': timeout_ms},
@@ -117,18 +117,18 @@ def browser_http_goto(sid: str, url: str, wait_until: str = 'load',
 
 
 def browser_http_read(sid: str, selector: str = '') -> dict:
-    """Прочитать страницу: `text`, `links` (`[{href, text}]`), `url`."""
+    """Read the page: `text`, `links` (`[{href, text}]`), `url`."""
     payload = {'selector': selector} if selector else {}
     return browser_http_call('POST', f'/browser/session/{sid}/read', payload, base=_base(sid))
 
 
 def browser_http_wait(sid: str, contains: str, tries: int = 10,
                       delay: float = 2.0) -> dict:
-    """Читать, пока в тексте не появится `contains`; истощился — последний снимок.
+    """Read until `contains` appears in the text; exhausted — the last snapshot.
 
-    Возвращает как `browser_http_read`; признака нет — тот же словарь, просто
-    `contains` в его `text` отсутствует: проверяющему решать, пустая страница
-    это или ещё не дорисовалась.
+    Returns like `browser_http_read`; no sign — the same dict, it's just that
+    `contains` is absent from its `text`: the checker decides whether the page is empty
+    or just hasn't finished drawing.
     """
     page = {}
     for _ in range(tries):
@@ -145,7 +145,7 @@ def _base(sid: str) -> str:
 
 
 def browser_http_capture(sid: str, out: str) -> str:
-    """Кадр окна в файл (base64 из контейнера ложится на диск как есть)."""
+    """A window frame into a file (the base64 from the container lands on disk as is)."""
     shot = browser_http_call('POST', f'/browser/session/{sid}/capture', {},
                             timeout=90, base=_base(sid))
     Path(out).write_bytes(base64.b64decode(shot['image'].split(',', 1)[-1]))
