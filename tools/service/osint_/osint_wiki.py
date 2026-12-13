@@ -1,42 +1,43 @@
-"""Энциклопедия в сверке: Википедия там, где обычный запрос получает 403.
+"""The encyclopedia as a witness: Wikipedia where a plain request gets a 403.
 
-Сверить вывеску с настоящим владельцем бренда (чей «Ariete» — чайники, чей —
-очки), найти дату сделки по слиянию, поймать омонимию торговых имён — почти
-всё это уже написано в Википедии, но fetch'у с браузерным UA она отвечает
-403: фонд просит представиться. Отсюда и инструмент: тот же запрос, но с
-UA-представлением, плюс два API — REST-выжимка и полный текст страницы.
+Match a signboard with the real owner of a brand (whose "Ariete" makes
+kettles, whose makes glasses), find a merger deal's date, catch trademark
+homonyms — almost all of this is already written in Wikipedia, but a fetch with
+a browser UA gets a 403: the foundation asks you to introduce yourself. Hence
+the tool: the same request, but with an introducing UA, plus two APIs — the
+REST extract and the full page text.
 
-## Что здесь есть
+## What is here
 
-* `osint_wiki_summary` — выжимка (первый абзац + URL) через REST API;
-* `osint_wiki_text` — текст страницы (весь или только вступление) через
+* `osint_wiki_summary` — the extract (first paragraph + URL) via the REST API;
+* `osint_wiki_text` — the page text (all or just the intro) via
   action API, plain text.
 
-⚠ Перенаправление follows=1: `Ariete` попадёт на страницу разрешения
-неоднозначности — смотри `title` в ответе и идуй по ссылке точнее.
-⚠ Википедия — свидетель, а не арбитр: для факта в отчёт идёт ссылка на
-статью, а не пересказ.
+⚠ Redirects are follows=1: `Ariete` may land on a disambiguation page — check
+`title` in the answer and follow links more precisely.
+⚠ Wikipedia is a witness, not an arbiter: a fact in a report carries a link to
+the article, not a paraphrase.
 """
 import argparse
 import urllib.parse
 
 import httpx
 
-# Фонд просит UA с контактом; браузерный UA их WAF считает ботом и даёт 403.
+# The foundation asks for a UA with contact info; a browser UA their WAF reads as a bot and 403s.
 OSINT_WIKI_UA = {'User-Agent': 'research-script/1.0 (contact: intel@example.com)'}
 
 
 def osint_wiki_summary(lang: str, title: str, *, timeout: float = 15.0) -> dict:
-    """Выжимка статьи: заголовок, описание, первый абзац, ссылка.
+    """The article extract: title, description, first paragraph, link.
 
     Args:
-        lang: поддомен языка (`it`, `ru`, `en`, …).
-        title: название статьи (кавычки и пробелы understood — URL-кодируются).
-        timeout: секунд на запрос.
+        lang: the language subdomain (`it`, `ru`, `en`, …).
+        title: the article title (quotes and spaces are URL-encoded).
+        timeout: seconds per request.
 
     Returns:
         {'ok': bool, 'title': '…', 'extract': '…', 'url': '…',
-         'error': словами (пусто при удаче)}
+         'error': in words (empty on success)}
     """
     q = urllib.parse.quote(title.replace(' ', '_'), safe='()_-,')
     try:
@@ -56,18 +57,18 @@ def osint_wiki_summary(lang: str, title: str, *, timeout: float = 15.0) -> dict:
 
 def osint_wiki_text(lang: str, title: str, *, intro: bool = True,
                     timeout: float = 20.0) -> dict:
-    """Текст статьи plain text: вступление (`intro`) или целиком.
+    """The article text plain: the intro (`intro`) or the whole page.
 
     Args:
-        lang: поддомен языка.
-        title: название статьи.
-        intro: True — только первый абзац; False — всю страницу.
-        timeout: секунд на запрос.
+        lang: the language subdomain.
+        title: the article title.
+        intro: True — the first paragraph only; False — the whole page.
+        timeout: seconds per request.
 
     Returns:
-        {'ok': bool, 'title': '…', 'text': '…', 'error': словами}
+        {'ok': bool, 'title': '…', 'text': '…', 'error': in words}
     """
-    # exintro — признак «только вступление»; без него API отдаёт страницу целиком.
+    # exintro means "intro only"; without it the API returns the whole page.
     params = {'action': 'query', 'format': 'json', 'redirects': '1',
               'prop': 'extracts', 'explaintext': '1', 'titles': title,
               **({'exintro': '1'} if intro else {})}
@@ -83,14 +84,14 @@ def osint_wiki_text(lang: str, title: str, *, intro: bool = True,
         if p.get('extract'):
             return {'ok': True, 'title': p.get('title', title),
                     'text': p['extract'], 'error': ''}
-    return {'ok': False, 'title': title, 'text': '', 'error': 'пустая выжимка'}
+    return {'ok': False, 'title': title, 'text': '', 'error': 'empty extract'}
 
 
 if __name__ == '__main__':
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     _P.add_argument('lang')
     _P.add_argument('title')
-    _P.add_argument('--full', action='store_true', help='весь текст, не вступление')
+    _P.add_argument('--full', action='store_true', help='the full text, not the intro')
     _a = _P.parse_args()
     if _a.full:
         _res = osint_wiki_text(_a.lang, _a.title, intro=False)

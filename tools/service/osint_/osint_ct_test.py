@@ -1,18 +1,19 @@
-"""Тесты `osint_ct` — офлайн: перепись CT-имён на подставном crt.sh.
+"""Tests for `osint_ct` — offline: the CT-name census on a fake crt.sh.
 
-Сеть и паузы выключены; проверяется нормализация корней, разбор мульти-SAN,
-хлопок www, отсечение чужих имён, backoff и независимость ошибки одного корня.
+Network and pauses are off; checked are root normalization, multi-SAN parsing,
+www collapse, cutting foreign names, backoff, and one root's error staying
+independent.
 """
 import osint_.osint_ct as ct
 from osint_.osint_ct import osint_ct_names
 
-ERR_MARK = 'crt.sh: пусто, HTML-ошибка или бан корня'
+ERR_MARK = 'crt.sh: empty, HTML error or a root ban'
 
 
-# ————— имена одного корня —————
+# ————— names of one root —————
 
 def test_root_normalized_and_queried(monkeypatch):
-    """Корень моется (`%.` с краёв, регистр), запрос идёт маской `%.root`."""
+    """The root is cleaned (`%.` from the edges, case), the request uses the `%.root` mask."""
     get = _get(_Resp(rows=[_row('live.auebox.shop')]))
     _patch(monkeypatch, get)
     res = osint_ct_names(' %.AueBox.Shop ')
@@ -23,7 +24,7 @@ def test_root_normalized_and_queried(monkeypatch):
 
 
 def test_multisan_dedup_and_www_collapse(monkeypatch):
-    """Мульти-SAN построчно, дедуп по регистру; `www.` схлопнут в голое имя."""
+    """Multi-SAN line by line, dedup by case; `www.` collapsed into the bare name."""
     _patch(monkeypatch, _get(_Resp(rows=[
         _row('www.auebox.shop\nAUEBOX.shop\nSUB.auebox.shop\nsub.auebox.shop')])))
     res = osint_ct_names('auebox.shop')
@@ -31,14 +32,14 @@ def test_multisan_dedup_and_www_collapse(monkeypatch):
 
 
 def test_keep_www_keeps_both_names(monkeypatch):
-    """`keep_www=True` — `www.x` живёт отдельным именем, не схлопнутым в `x`."""
+    """`keep_www=True` — `www.x` lives as its own name, not collapsed into `x`."""
     _patch(monkeypatch, _get(_Resp(rows=[_row('www.auebox.shop\nsub.auebox.shop')])))
     res = osint_ct_names('auebox.shop', keep_www=True)
     assert res['roots']['auebox.shop']['names'] == ['sub.auebox.shop', 'www.auebox.shop']
 
 
 def test_foreign_names_are_dropped(monkeypatch):
-    """Чужие домены (и домены-ловушки с чужим хвостом) в перепись не попадают."""
+    """Foreign domains (and trap domains with a foreign tail) never enter the census."""
     _patch(monkeypatch, _get(_Resp(rows=[
         _row('evil.com\nauebox.shop.attacker.net\nok.auebox.shop')])))
     res = osint_ct_names('auebox.shop')
@@ -46,16 +47,16 @@ def test_foreign_names_are_dropped(monkeypatch):
 
 
 def test_wildcard_junk_is_not_counted_as_name(monkeypatch):
-    """Wildcard-мусор (`*.deep.root`) не должен становиться «именем» `deep.root`."""
+    """Wildcard garbage (`*.deep.root`) must not become the "name" `deep.root`."""
     _patch(monkeypatch, _get(_Resp(rows=[_row('*.deep.auebox.shop\nsub.auebox.shop')])))
     res = osint_ct_names('auebox.shop')
     assert res['roots']['auebox.shop']['names'] == ['sub.auebox.shop']
 
 
-# ————— пачка и отказы —————
+# ————— batches and refusals —————
 
 def test_broken_root_does_not_sink_the_batch(monkeypatch):
-    """Бан/HTML одного корня — ошибка в его строке; остальные корни и общий список живы."""
+    """A ban/HTML on one root — an error in its row; other roots and the shared list live."""
     def route(url, params=None, **_):
         if params['q'] == '%.banned.shop':
             return _Resp(None, status=500)
@@ -72,7 +73,7 @@ def test_broken_root_does_not_sink_the_batch(monkeypatch):
 
 
 def test_retries_backoff_and_pause_between_roots(monkeypatch):
-    """Попытки с exponential backoff на провале; между корнями — пауза workers_hint."""
+    """Tries with exponential backoff on failure; between roots a workers_hint pause."""
     naps = _naps(monkeypatch)
     _patch(monkeypatch, _get(_Resp(rows=[], status=500),
                              _Resp(rows=[], status=500),
@@ -80,13 +81,13 @@ def test_retries_backoff_and_pause_between_roots(monkeypatch):
                              _Resp(rows=[_row('y.two.shop')])))
     res = osint_ct_names(['one.shop', 'two.shop'], attempts=3, retries_wait=6.0,
                          workers_hint=1.5)
-    # первый корень: три попытки — паузы 6 и 12; затем пауза 1.5 между корнями
+    # first root: three tries — pauses 6 and 12; then a 1.5 pause between roots
     assert naps == [6.0, 12.0, 1.5]
     assert res['names'] == ['x.one.shop', 'y.two.shop']
 
 
 def test_transient_failure_then_success_clears_error(monkeypatch):
-    """Первая попытка — пустой JSON (это ещё не успех), вторая — данные: ошибки нет."""
+    """The first try — empty JSON (not success yet), the second — data: no error."""
     _naps(monkeypatch)
     _patch(monkeypatch, _get(_Resp(rows=[], status=200), _Resp(rows=[_row('a.one.shop')])))
     res = osint_ct_names('one.shop')
@@ -94,7 +95,7 @@ def test_transient_failure_then_success_clears_error(monkeypatch):
     assert res['roots']['one.shop']['names'] == ['a.one.shop']
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _row(*names):
@@ -107,12 +108,12 @@ class _Resp:
 
     def json(self):
         if self._rows is None:
-            raise ValueError('не JSON')
+            raise ValueError('not JSON')
         return self._rows
 
 
 def _get(*replies):
-    """Очередь ответов (или одна функция-маршрут); вызовы пишутся в `.calls`."""
+    """An answer queue (or one routing function); calls go into `.calls`."""
     calls, seq = [], list(replies)
 
     def fake(url, params=None, timeout=None, follow_redirects=False, **_):

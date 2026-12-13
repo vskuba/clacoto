@@ -1,23 +1,25 @@
-"""Ассортимент магазина через sitemap: что он продаёт, когда витрина закрыта.
+"""A shop's assortment through the sitemap: what it sells when the shelf is closed.
 
-`/products.json` у Shopify скрипту — 403, но `sitemap_products_1.xml` открыт
-всем: внутри `<image:title>` с названиями товаров и `<loc>` с ручками; то же у
-других движков — sitemap магазин сам строит для краулеров и за CDN не прячет.
-Для сверки вывесок (тот же «Ariete»: чей товар на чужом домене — очки или
-чайники) это единственный дешёвый способ увидеть ассортимент целиком, не
-листая витрину. Здесь — платформа, список sitemap'ов, счётчики и выборка
-названий; номера моделей — отдельной функцией из названий.
+Shopify's `/products.json` answers a script with 403, but
+`sitemap_products_1.xml` is open to all: inside are `<image:title>` entries with
+product names and `<loc>` with handles; other engines do the same — the sitemap
+is built by the shop itself for crawlers and not hidden behind the CDN. For
+signboard matching (the same "Ariete": whose goods sit on a foreign domain —
+glasses or kettles) this is the only cheap way to see the whole assortment
+without scrolling the shelf. Here — the platform, the sitemap list, counters
+and a name sample; model numbers come from names in a separate function.
 
-## Что здесь есть
+## What is here
 
-* `osint_shop_map` — платформа, sitemap'ы, число товаров, выборка названий и
-  коллекций;
-* `osint_shop_models` — номера-«артикулы» из списка названий, счётчиком.
+* `osint_shop_map` — the platform, sitemaps, the product count, name and
+  collection samples;
+* `osint_shop_models` — SKU-style numbers from a list of names, as a counter.
 
-⚠ Sitemap ≠ каталог: из него выпадает снятое с индекса, а не с сайта; молчать
-он может и при живой витрине.
-⚠ Платформа угадывается по маркерам в разметке — самописный шаблон на чужом
-движке выдаст чужой движок; сверяйте с куками и фронтом.
+⚠ Sitemap ≠ catalog: it drops what was delisted, not what was deleted; it can
+stay silent next to a live shelf.
+⚠ The platform is guessed by markup markers — a homegrown template on a
+foreign engine will report the foreign engine; cross-check with cookies and
+the front end.
 """
 import argparse
 import re
@@ -38,24 +40,24 @@ OSINT_SHOP_SITEMAP = re.compile(r'^\s*(?:Sitemap|sitemap)\s*:\s*(\S+)', re.M)
 OSINT_SHOP_LOC = re.compile(r'<loc>\s*([^<\s]+)\s*</loc>')
 OSINT_SHOP_TITLE = re.compile(r'<image:title>\s*(?:<!\[CDATA\[)?(.*?)'
                               r'(?:\]\]>)?\s*</image:title>', re.S)
-# Номер-«артикул»: 3–6 цифр, факультативный хвост через дефис/косую.
+# An SKU number: 3–6 digits, an optional tail after a dash or a slash.
 OSINT_SHOP_MODEL = re.compile(r'\b\d{3,6}(?:[-/]\d{2,4})?\b')
 
 
 def osint_shop_map(url: str, *, timeout: float = 20.0,
                    pages: int = 6) -> dict:
-    """Карта ассортимента: платформа, sitemap'ы, число товаров, выборки.
+    """The assortment map: platform, sitemaps, product count, samples.
 
     Args:
-        url: любой адрес магазина (схема нужна; голое имя — http://).
-        timeout: секунд на запрос.
-        pages: максимум product-sitemap'ов (у Shopify они постраничные).
+        url: any shop address (a scheme is needed; a bare name gets http://).
+        timeout: seconds per request.
+        pages: the most product-sitemaps to read (Shopify paginates them).
 
     Returns:
-        {'ok': хоть что-то, 'domain': …, 'platform': '…'| '',
+        {'ok': anything at all, 'domain': …, 'platform': '…'| '',
          'sitemaps': {'products': […], 'collections': […], 'other': […]},
-         'products': int, 'titles': [до 80], 'handles': [до 40],
-         'collections': [до 60], 'error': словами}
+         'products': int, 'titles': [up to 80], 'handles': [up to 40],
+         'collections': [up to 60], 'error': in words}
     """
     if '://' not in url:
         url = 'https://' + url
@@ -124,16 +126,16 @@ def osint_shop_map(url: str, *, timeout: float = 20.0,
 
 
 def osint_shop_models(titles: list) -> dict:
-    """Номера-«артикулы» из названий товаров: токен → сколько раз встречен.
+    """SKU numbers from product titles: token -> how often it occurs.
 
-    Номера вида `156`, `14960-051`, `4179` — модельная нумерация бренда;
-    повторяясь через витрины, она связывает их крепче доменов.
+    Numbers like `156`, `14960-051`, `4179` are a brand's model numbering;
+    repeating across storefronts, it ties them tighter than domains.
 
     Args:
-        titles: список названий (обычно `osint_shop_map()['titles']`).
+        titles: a list of titles (usually `osint_shop_map()['titles']`).
 
     Returns:
-        {'tokens': {номер: сколько раз}, 'count': int} — по убыванию встреч.
+        {'tokens': {number: occurrences}, 'count': int} — by descending hits.
     """
     tokens: dict[str, int] = {}
     for t in titles:
@@ -148,10 +150,10 @@ if __name__ == '__main__':
     _P.add_argument('url')
     _a = _P.parse_args()
     _res = osint_shop_map(_a.url)
-    print('платформа:', _res['platform'] or '?', '| товаров в sitemap:',
-          _res['products'], '| жетонов моделей:',
+    print('platform:', _res['platform'] or '?', '| products in sitemap:',
+          _res['products'], '| model tokens:',
           osint_shop_models(_res['titles'])['count'], '|', _res['error'])
-    print('коллекции:', ', '.join(_res['collections']) or '—')
+    print('collections:', ', '.join(_res['collections']) or '—')
     for _t in _res['titles'][:20]:
         print(' •', _t)
     raise SystemExit(0 if _res['ok'] else 1)

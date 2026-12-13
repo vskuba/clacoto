@@ -1,24 +1,24 @@
-"""Ценз имён по вкусу ответа: кто живой, кто пустой слот, кто чей.
+"""Census of names by response flavor: who is live, who an empty slot, who's whose.
 
-Сотни имён из CT-переписи (`osint_ct`) — это список подозреваемых, а не
-улика: большинство — пустые слоты генератора, снявшие сертификат и уснувшие.
-Осмотр каждого браузером дорог, curl без догадок о путях — дёшев: корень
-рассказывает о себе сам, не сходя с места. Поздравилка «сайт создан» —
-брошенный лендинг-конвейер; «домен не настроен» — чужой бокс-заглушка;
-форма с utm-куками — самописная landing-ферма; каталог с оплатой — витрина.
-Руками это каждый раз один цикл с маркерами; здесь — пачка, параллель и
-таблица классов.
+Hundreds of names from the CT census (`osint_ct`) are a suspect list, not
+evidence: most are empty generator slots that pulled a certificate and fell
+asleep. Viewing each in a browser is costly, curl without path guesses is cheap:
+a root describes itself without moving. A "site created" congratulations card is
+an abandoned landing conveyor; "domain not configured" is someone's stub box;
+a form with utm cookies is a homegrown landing farm; a catalog with checkout is
+a storefront. By hand it is one marker loop every time; here — a batch,
+parallelism, and a class table.
 
-## Что здесь есть
+## What is here
 
-* `osint_flavor_probe` — один хост: DNS, GET корня без догадок, класс по
-  маркерам + какие Set-Cookie выставил (с зондом `?utm_source=probe`);
-* `osint_flavor_sweep` — пачка имён параллельно, TSV--ready строки.
+* `osint_flavor_probe` — one host: DNS, a root GET without guesses, class by
+  markers + which Set-Cookie it sent (with a `?utm_source=probe` probe);
+* `osint_flavor_sweep` — a batch of names in parallel, TSV--ready rows.
 
-⚠ Класс по вкусу — поверхностная догадка: лендинг-ферма может отдать 404,
-а витрина — заглушку. Класс — повод копать дальше, не вывод.
-⚠ Отсутствующий ответ ≠ мёртвое имя: TLS без SNI и порт, закрытый вчера,
-выглядят как down.
+⚠ A flavor class is a shallow guess: a landing farm may answer 404 and a
+storefront — a stub. The class is a reason to dig, not a conclusion.
+⚠ No answer ≠ a dead name: TLS without SNI and a port closed yesterday both
+look like down.
 """
 from concurrent.futures import ThreadPoolExecutor
 
@@ -34,18 +34,18 @@ _FLAVOR_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 probe'
 
 
 def osint_flavor_probe(name: str, *, utm: bool = True, timeout: float = 10.0) -> dict:
-    """Один хост: чем он отвечает с корня и какие куки раздает.
+    """One host: what it answers from the root and which cookies it hands out.
 
     Args:
-        name: имя хоста (`auebox.shop`, `cooker.midorile.shop`).
-        utm: True — добавить `?utm_source=probe&utm_medium=probe` и
-            записать, какие utm-куки хост выставил (печать конвейера).
-        timeout: секунд на GET (DNS считается тем же клиентом).
+        name: the host name (`auebox.shop`, `cooker.midorile.shop`).
+        utm: True — add `?utm_source=probe&utm_medium=probe` and record which
+            utm cookies the host set (the conveyor's fingerprint).
+        timeout: seconds per GET (DNS counts within the same client).
 
     Returns:
         {'ok': bool, 'name': …, 'ip': '…'|'', 'code': int|0, 'size': int,
          'class': 'nx|dns|down|ghost|congrat|land|shop|page', 'cookies': […],
-         'error': словами (пусто при удаче)}
+         'error': in words (empty on success)}
     """
     url = f'http://{name}/' if ':' not in name else name
     try:
@@ -54,7 +54,7 @@ def osint_flavor_probe(name: str, *, utm: bool = True, timeout: float = 10.0) ->
                       follow_redirects=True, headers={'User-Agent': _FLAVOR_UA})
     except httpx.HTTPError as e:
         why = str(e).lower()
-        # закрытый порт — не DNS-проблема: хост жив и отвечает, это `down`
+        # a closed port is not a DNS problem: the host is alive and answers, this is `down`
         cls = 'nx' if 'nodename' in why or 'nameresolution' in why else 'dns' \
             if 'connect' in why and 'refused' not in why else 'down'
         return {'ok': False, 'name': name, 'ip': '', 'code': 0, 'size': 0,
@@ -78,16 +78,16 @@ def osint_flavor_probe(name: str, *, utm: bool = True, timeout: float = 10.0) ->
 
 def osint_flavor_sweep(names, *, workers: int = 12, utm: bool = True,
                        timeout: float = 10.0) -> list:
-    """Пачка имён параллельно; строки в порядке names, TSV-ready.
+    """A batch of names in parallel; rows in names order, TSV-ready.
 
     Args:
-        names: список имён (CT-перепись, список из логов).
-        workers: параллельных проверок (не разгонять — у хостеров rate-limit).
-        utm: зонд utm-куки на каждом живом хосте.
-        timeout: секунд на хост.
+        names: a list of names (CT census, a list from logs).
+        workers: parallel probes (do not speed up — hosts have rate limits).
+        utm: the utm cookie probe on every live host.
+        timeout: seconds per host.
 
     Returns:
-        список dict из `osint_flavor_probe` в порядке names.
+        a list of `osint_flavor_probe` dicts in names order.
     """
     if isinstance(names, str):
         names = [names]
@@ -99,9 +99,9 @@ def osint_flavor_sweep(names, *, workers: int = 12, utm: bool = True,
 if __name__ == '__main__':
     import argparse
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    _P.add_argument('names', nargs='*', help='имена или файл со списком')
+    _P.add_argument('names', nargs='*', help='names or a file with a list')
     _P.add_argument('--workers', type=int, default=12)
-    _P.add_argument('--no-utm', action='store_true', help='без utm-зонда')
+    _P.add_argument('--no-utm', action='store_true', help='skip the utm probe')
     _a = _P.parse_args()
     src = []
     for n in _a.names:

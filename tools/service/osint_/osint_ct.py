@@ -1,22 +1,22 @@
-"""CT-перепись: какие имена когда-либо были выпущены на корни доменов.
+"""The CT census: which names were ever issued for domain roots.
 
-CT-лог не врал про живучесть, но и про молчание тоже: имя, с которого
-снимался сертификат, либо живое имя, либо пустой слот генератора — кладбища
-нет. Перепись маской `%.<root>` по списку корней — индекс всех когда-либо
-выпущенных имён, дешевле и полнее любого собственного списка. Руками это
-каждый раз один и тот же цикл: crt.sh отвечает то HTML-ошибкой, то пустым
-JSON, а при наглости банит корень на сутки — здесь пауза между корнями,
-backoff на ошибках и дедуп имён (www, мульти-SAN, wildcard-мусор).
+The CT log lies neither about resilience nor about silence: a name that ever
+had a certificate is either a live name or an empty generator slot — there is no
+cemetery. A `%.<root>` census over a root list is an index of every name ever
+issued, cheaper and fuller than any private list. By hand it is the same loop
+every time: crt.sh answers with an HTML error or an empty JSON, and when pushed
+bans a root for a day — here a pause between roots, backoff on errors, and name
+dedup (www, multi-SAN, wildcard garbage).
 
-## Что здесь есть
+## What is here
 
-* `osint_ct_names` — пачка корней → уникальные имена каждого корня и все
-  вместе; бан Root'а виден как ошибка, остальные не трогаются.
+* `osint_ct_names` — a batch of roots → unique names per root and all of them
+  together; a root ban shows as an error, the rest stay untouched.
 
-⚠ Имя из CT — не «живой сайт», а факт «когда-то просили сертификат»:
-классифицировать живой/пустой слот нужно_http-пробой (`osint_flavor`).
-⚠ crt.sh считает уникальность по сертификатам: одно имя в двадцати
-сертификатах — двадцать строк; отсюда дедуп на выходе.
+⚠ A CT name is not a "live site" but a fact "a certificate was once requested":
+telling live from an empty slot needs an http probe (`osint_flavor`).
+⚠ crt.sh counts uniqueness per certificate: one name in twenty certificates —
+twenty rows; hence the dedup on output.
 """
 import time
 
@@ -28,19 +28,19 @@ CT_URL = 'https://crt.sh/'
 def osint_ct_names(roots, *, workers_hint: float = 1.5, attempts: int = 4,
                    timeout: float = 30.0, retries_wait: float = 6.0,
                    keep_www: bool = False) -> dict:
-    """Перепись CT-имён пачкой корней; бан одного корня не ломает пачку.
+    """A CT-name census over a batch of roots; a ban on one root does not break the batch.
 
     Args:
-        roots: строка или список корней (`auebox.shop`, `trend-house.shop`).
-        workers_hint: пауза между корнями, секунд (crt.sh не любит шустрых).
-        attempts: попыток на корень; между ними exponential backoff.
-        timeout: секунд на один запрос crt.sh.
-        retries_wait: фундамент backoff между попытками, секунд.
-        keep_www: False — `www.х` схлопнут в `х` (тот же сайт, другое имя).
+        roots: a string or a list of roots (`auebox.shop`, `trend-house.shop`).
+        workers_hint: pause between roots, seconds (crt.sh dislikes speed).
+        attempts: tries per root; exponential backoff between them.
+        timeout: seconds per crt.sh request.
+        retries_wait: the backoff base between tries, seconds.
+        keep_www: False — `www.x` collapses into `x` (same site, other name).
 
     Returns:
         {'ok': bool, 'roots': {root: {'names': […], 'error': ''|'…'}},
-         'names': [уникальные имена по всем корням, sorted]}
+         'names': [unique names over all roots, sorted]}
     """
     if isinstance(roots, str):
         roots = [roots]
@@ -60,12 +60,12 @@ def osint_ct_names(roots, *, workers_hint: float = 1.5, attempts: int = 4,
                 for row in rows:
                     for nm in str(row.get('name_value', '')).split('\n'):
                         nm = nm.strip().lower().lstrip('.')
-                        # wildcard отсекается до срезки `*.`: иначе `*.deep.root`,
-                        # лишившись звезды, входит в перепись как `deep.root`
+                        # wildcards are cut before the `*.` strip: otherwise `*.deep.root`,
+                        # losing its star, enters the census as `deep.root`
                         if nm and '*' not in nm and nm.endswith(f'.{root}'):
                             names.append(nm)
                 break
-            err = 'crt.sh: пусто, HTML-ошибка или бан корня'
+            err = 'crt.sh: empty, HTML error or a root ban'
         if not keep_www:
             names = sorted({n[4:] if n.startswith('www.') else n for n in names})
         else:
@@ -82,8 +82,8 @@ if __name__ == '__main__':
     import argparse
     import sys
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    _P.add_argument('roots', nargs='*', help='корни или файл со списком (по строке)')
-    _P.add_argument('--www', action='store_true', help='не схлопывать www.')
+    _P.add_argument('roots', nargs='*', help='roots or a file with a list (one per line)')
+    _P.add_argument('--www', action='store_true', help='do not collapse www.')
     _a = _P.parse_args()
     src = []
     for r in _a.roots:
@@ -96,5 +96,5 @@ if __name__ == '__main__':
         for nm in v['names']:
             print(f'{root}\t{nm}')
         if v['error']:
-            print(f'{root}\tОШИБКА: {v["error"]}', file=sys.stderr)
-    print(f'всего уникальных: {len(res["names"])}', file=sys.stderr)
+            print(f'{root}\tERROR: {v["error"]}', file=sys.stderr)
+    print(f'unique total: {len(res["names"])}', file=sys.stderr)

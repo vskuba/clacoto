@@ -1,7 +1,8 @@
-"""Тесты `osint_flavor` — офлайн: класс по вкусу ответа на подставном httpx.
+"""Tests for `osint_flavor` — offline: the response-flavor class on a fake httpx.
 
-Проверяется сборка URL и utm-зонда, таблица классов (ghost/congrat/shop/land/
-page и пустой 404), разбор сетевых ошибок на nx/dns/down и порядок sweep.
+Checked are URL and utm-probe assembly, the class table (ghost/congrat/shop/
+land/page and an empty 404), splitting network errors into nx/dns/down, and
+sweep order.
 """
 import httpx
 import pytest
@@ -10,10 +11,10 @@ import osint_.osint_flavor as flavor
 from osint_.osint_flavor import osint_flavor_probe, osint_flavor_sweep
 
 
-# ————— запрос и классы —————
+# ————— request and classes —————
 
 def test_url_built_and_utm_probe_sent(monkeypatch):
-    """Голое имя → `http://имя/`; utm-зонд и представление в заголовках."""
+    """A bare name → `http://name/`; the utm probe and a proper UA in headers."""
     get = _get(_Resp())
     _patch(monkeypatch, get)
     osint_flavor_probe('auebox.shop')
@@ -30,31 +31,31 @@ def test_url_built_and_utm_probe_sent(monkeypatch):
 
 
 def test_class_by_markers(monkeypatch):
-    """Каждый маркер класса узнаётся в нижнем регистре тела."""
+    """Each class marker is recognized in the lowercased body."""
     for body, cls in (('Domain not configured on this server', 'ghost'),
                       ('Домен не привязан к хостингу', 'ghost'),
                       ('Поздравляем! Сайт создан на конвейере', 'congrat'),
                       ('магазин наOkayCMS, корззина пуста', 'shop'),
                       ('<FORM action="/lead" method="post">', 'land'),
-                      ('обычная витрина без примесей', 'page')):
+                      ('plain storefront without additives', 'page')):
         _patch(monkeypatch, _get(_Resp(body=body)))
         assert osint_flavor_probe('x.shop')['class'] == cls, body
 
 
 def test_shop_and_land_need_200(monkeypatch):
-    """Магазин/лендинг — только на 200; тот же текст на 404 остаётся `page`."""
+    """Shop/landing only on 200; the same text on a 404 stays `page`."""
     _patch(monkeypatch, _get(_Resp(body='корзина OpenCart', status=404)))
     assert osint_flavor_probe('x.shop')['class'] == 'page'
 
 
 def test_empty_404_is_ghost(monkeypatch):
-    """Пустой 404 — заглушка хостера (`ghost`), непустой — `page` (см. выше)."""
+    """An empty 404 is the hoster's stub (`ghost`), a non-empty one — `page` (see above)."""
     _patch(monkeypatch, _get(_Resp(body='   ', status=404)))
     assert osint_flavor_probe('x.shop')['class'] == 'ghost'
 
 
 def test_response_fields_recorded(monkeypatch):
-    """Код, размер тела, адрес после редиректа и имена utm-кук — в ответе пробы."""
+    """Code, body size, the address after redirects and utm cookie names — in the probe answer."""
     _patch(monkeypatch, _get(_Resp(body='x' * 7, cookies=('utm_source', 'sid'),
                                    url='http://cdn.auebox.shop/')))
     res = osint_flavor_probe('auebox.shop')
@@ -64,32 +65,32 @@ def test_response_fields_recorded(monkeypatch):
     assert res['cookies'] == ['utm_source', 'sid']
 
 
-# ————— сетевые ошибки —————
+# ————— network errors —————
 
 def test_dns_nx_goes_to_nx(monkeypatch):
-    """NXDOMAIN (`nodename…`) — класс `nx`."""
+    """NXDOMAIN (`nodename…`) — class `nx`."""
     _patch(monkeypatch, _get(httpx.ConnectError('[-2] nodename nor servname provided')))
     res = osint_flavor_probe('gone.shop')
     assert not res['ok'] and res['class'] == 'nx' and res['error'] == 'ConnectError'
 
 
 def test_timeout_is_down(monkeypatch):
-    """Таймаут — `down`."""
+    """A timeout — `down`."""
     _patch(monkeypatch, _get(httpx.ReadTimeout('timed out')))
     assert osint_flavor_probe('x.shop')['class'] == 'down'
 
 
 def test_refused_port_is_down_not_dns(monkeypatch):
-    """Порт закрыт (`connection refused`) — это `down`, а не DNS-проблема."""
+    """A closed port (`connection refused`) is `down`, not a DNS problem."""
     _patch(monkeypatch, _get(httpx.ConnectError('[Errno 111] Connection refused')))
     res = osint_flavor_probe('x.shop')
     assert not res['ok'] and res['class'] == 'down'
 
 
-# ————— пачка —————
+# ————— batch —————
 
 def test_sweep_keeps_order_and_wraps_string(monkeypatch):
-    """Sweep: порядок как в names, строка — как один элемент."""
+    """Sweep: the order as in names, a row — like a single element."""
     seen = []
 
     def fake_probe(name, *, utm, timeout):
@@ -101,7 +102,7 @@ def test_sweep_keeps_order_and_wraps_string(monkeypatch):
     assert [r['name'] for r in osint_flavor_sweep('solo.shop')] == ['solo.shop']
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Resp:

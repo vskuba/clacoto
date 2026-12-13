@@ -1,22 +1,22 @@
-"""OSINT-переписи: где сеть светилась и что оттуда видно без ключей.
+"""OSINT censuses: where the network glowed and what it shows without keys.
 
-`net_` отвечает «где ты живёшь», `web_` — «каков сайт». Здесь — вопросы
-разведки к чужой инфраструктуре целиком: какие имена когда-либо выдавались
-на корни (CT), что корень отдаёт сегодня без догадок о путях (вкус
-ответа), что о нём хранил архив, что публикует telegram-витрина. Всё без
-ключей и аккаунтов; везде — пачки, паузы и устойчивость к тому, что
-безлимитные бесплатные API банят молча.
+`net_` answers "where do you live", `web_` — "what is the site like". Here sit
+the intelligence questions about foreign infrastructure as a whole: which names
+were ever issued for roots (CT), what a root serves today without path guesses
+(the response flavor), what the archive kept of it, what a telegram storefront
+publishes. All without keys or accounts; everywhere — batches, pauses, and
+resilience to unlimited free APIs banning in silence.
 
-## Что здесь есть
+## What is here
 
-* `osint_ct` — перепись имён по CT-логу (crt.sh) маской `%.<root>`;
-* `osint_flavor` — ценз имён по вкусу ответа: призрак/поздравилка/лендинг/
-  магазин + печать utm-cookie зондом;
-* `osint_arch` — архивные снимки Wayback: список, первый/последний, копия;
-* `osint_keys` — реестр идентификаторов со страницы: ключи карт, пиксели,
-  контейнеры и платёжные мерчанты — чем сайт пользуется (находка ≠ публикация);
-* `osint_shop` — карта витрины по открытым углам: платформа, sitemap,
-  витрина товаров и набор моделей без ключей к API;
-* `osint_wiki` — выжимки Википедии: кто стоит за именем бренда, по-человечески
-  через API (голый fetch вики отшивает, API — нет).
+* `osint_ct` — name census over the CT log (crt.sh) with the `%.<root>` mask;
+* `osint_flavor` — name census by response flavor: ghost/congrats/landing/
+  shop + utm-cookie fingerprinting with a probe;
+* `osint_arch` — Wayback snapshots: listing, first/last, raw copy;
+* `osint_keys` — a registry of page identifiers: map keys, pixels, containers
+  and payment merchants — what the site uses (a find ≠ a publication);
+* `osint_shop` — a storefront map from open corners: platform, sitemap, product
+  shelf and the model set without API keys;
+* `osint_wiki` — Wikipedia extracts: who stands behind a brand name, politely
+  through the API (bare fetch gets rebuffed, the API does not).
 """
