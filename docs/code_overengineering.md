@@ -1,86 +1,86 @@
-# Tool overengineering — обвязка, пережившая свою причину
+# Tool overengineering — wrapping that outlived its reason
 
-> `tools/dev/code_/code_overengineering.py` (+ `code_overengineering_php.py` для PHP): разбирает
-> `.py` деревом, `.php` — nikic/php-parser из vendor проекта, и ищет точные приметы
-> переусложнения, которое оставили правки: обёртки-переименования, опции без
-> пользователя, абстракции над одним случаем, класс ради одного вызова.
+> `tools/dev/code_/code_overengineering.py` (+ `code_overengineering_php.py` for PHP): parses
+> `.py` with a tree, `.php` — nikic/php-parser from the project's vendor, and looks for exact signs
+> of overcomplication that edits left behind: renaming wrappers, options without
+> a user, abstractions over a single case, a class for one call.
 
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto      # каталог инструментов целиком
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering a.py b.py     # файлы партии
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto --root .  # где искать наследников
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto      # the whole tools directory
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering a.py b.py     # a batch of files
+    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto --root .  # where to look for descendants
 
-Код возврата — число находок (0 — чисто). Правило, которое он сторожит, — `code_rules.md` §4.5.
+The exit code — the number of finds (0 — clean). The rule it guards — `code_rules.md` §4.5.
 
-## 1. Зачем
+## 1. Why
 
-Новый код редко пишут «на вырост» — переусложнённым его делают **правки**. Было три
-реализации, две сняли, а абстракция осталась; второй режим больше никто не включает, а
-параметр и ветка под него живут; функцию переименовали, а старое имя оставили обёрткой.
-Каждый такой след выглядит частью устройства, и читатель строит на нём рассуждение.
+New code is rarely written "for growth" — **edits** make it overcomplicated. There were three
+implementations, two were removed, and the abstraction stayed; nobody turns on the second mode anymore, but the
+parameter and the branch under it live on; a function was renamed, and the old name stayed as a wrapper.
+Each such trace looks part of the device, and a reader builds a reasoning on it.
 
-Поэтому инструмент смотрит **файл целиком, а не дифф**, и годится двумя способами:
-аудитом legacy-каталога и пунктом 8 заставы ревизии (`claude_hook_gate_code_review`), которая
-зовёт его по файлам партии правок.
+Therefore the tool looks at the **whole file, not the diff**, and is useful two ways:
+an audit of a legacy directory and point 8 of the revision gate (`claude_hook_gate_code_review`), which
+calls it over the batch's edited files.
 
-## 2. Приметы
+## 2. Signs
 
-| kind | что найдено |
+| kind | what was found |
 |------|-------------|
-| `passthrough` | функция только передаёт свои параметры другой, по порядку и без своего значения |
-| `fixed_param` | у **приватной** функции параметр с умолчанием, а вызовы в файле его не меняют — или все передают один литерал |
-| `single_impl` | абстрактный класс (ABC / Protocol / методы из `...` и `raise NotImplementedError`) с ≤1 наследником под корнем |
-| `class_as_function` | класс без баз из `__init__` и одного метода |
+| `passthrough` | a function only passes its parameters to another, in order and with no value of its own |
+| `fixed_param` | a **private** function's parameter with a default, and the calls in the file do not change it — or all pass one literal |
+| `single_impl` | an abstract class (ABC / Protocol / methods of `...` and `raise NotImplementedError`) with ≤1 descendant under the root |
+| `class_as_function` | a class with no bases, made of `__init__` and one method |
 
-Замер на всём `clacoto`: 28 кандидатов за 1,5 с.
+Measurement over all of `clacoto`: 28 candidates in 1.5 s.
 
-## 3. ⚠⚠ Что намеренно **не** находка
+## 3. ⚠⚠ What is deliberately **not** a find
 
-Каждое исключение — ложная находка с первого прогона по слою:
+Each exception — a false find from the first pass over the layer:
 
-* **dunder-методы** (`__aexit__` → вложенный объект) — протокол, а не второе имя;
-* **публичная функция, отдающая работу своей приватной** — дверь модуля по §4.3;
-* **умолчание `None`** (`_cli(argv=None)`) — точка подмены для тестов, а тесты в другом
-  файле, и «вызовы в файле» их не видят;
-* **«все передают одно» по переменной** (`_face(det_size)` трижды) — одно имя, разные
-  значения; судится только литерал;
-* **класс из одних `pass`** — намеренный null-object (тихий логгер), а не абстракция.
+* **dunder methods** (`__aexit__` → the nested object) — a protocol, not a second name;
+* **a public function handing its work to its private one** — the module's door per §4.3;
+* **the `None` default** (`_cli(argv=None)`) — a substitution point for tests, and the tests are in another
+  file, and "calls in the file" do not see them;
+* **"all pass the same one" by a variable** (`_face(det_size)` three times) — one name, different
+  values; only a literal is judged;
+* **a class of nothing but `pass`** — a deliberate null-object (a silent logger), not an abstraction.
 
-## 4. ⚠⚠ Публичные параметры не судятся
+## 4. ⚠⚠ Public parameters are not judged
 
-`fixed_param` смотрит только приватные функции: их вызывающие живут в том же файле, и
-вывод точный. Публичную функцию общего слоя зовут проекты — «здесь никто не передаёт»
-не значит ничего (та же причина, что у `code_dead --private`).
+`fixed_param` looks only at private functions: their callers live in the same file, and
+the conclusion is exact. A public function of the common layer is called by projects — "nobody passes it here"
+means nothing (the same reason as `code_dead --private`).
 
 ## 5. PHP
 
-Факты достаёт `code_overengineering_php_dump.php` одним запуском `php` на все файлы,
-правила судит Python — один словарь примет на два языка.
+The facts are extracted by `code_overengineering_php_dump.php` in one `php` run over all files,
+the rules are judged by Python — one dictionary of signs for two languages.
 
-* **Парсер — из vendor проекта** (`nikic/php-parser` ставит psalm/phpunit), без
-  composer-автозагрузчика: проектный autoload проверяет платформу и падает на хостовом
-  PHP другой версии. Подсказать путь — `CODE_OVERENGINEERING_PHP_VENDOR`. Нет `php` или
-  парсера — строка `skipped` в отчёте, а не тихое «чисто».
-* **`class_as_function` выключен**: в Symfony любой сервис — конструктор и один метод.
-* **Не находка** (шум первого прогона по acme-payment-gateway, 226 → 147): методы
-  протоколов SPL (`current`, `offsetGet`, …), фабричные методы `createX(): new X(...)`,
-  входы каркаса — PHP-атрибуты и `@Rest\Route`/`@Route` в докблоке.
-* **⚠⚠ Реализации считаются парами «файл + класс», а не именами**: у каждого провайдера
-  свой `ApiManager`, и по именам 95 реализаций `AbstractApiManager` схлопывались в одну.
-  Интерфейс, чья единственная реализация — абстрактный класс со своими детьми, не
-  находка (считается транзитивно).
-* Интерфейс с одной реализацией в Symfony часто держат ради `createMock(XInterface::class)` —
-  кандидат, а не приговор; оставляешь — причину в докблок.
+* **The parser is from the project's vendor** (`nikic/php-parser` is installed by psalm/phpunit), without the
+  composer autoloader: the project's autoload checks the platform and falls on the host's
+  PHP of another version. To hint the path — `CODE_OVERENGINEERING_PHP_VENDOR`. No `php` or
+  no parser — a `skipped` line in the report, not a silent "clean".
+* **`class_as_function` is off**: in Symfony any service is a constructor and one method.
+* **Not a find** (the noise of the first pass over acme-payment-gateway, 226 → 147): methods
+  of the SPL protocols (`current`, `offsetGet`, …), factory methods `createX(): new X(...)`,
+  framework entries — PHP attributes and `@Rest\Route`/`@Route` in the docblock.
+* **⚠⚠ Implementations are counted by "file + class" pairs, not by names**: each provider has
+  its own `ApiManager`, and by names 95 implementations of `AbstractApiManager` collapsed into one.
+  An interface whose only implementation is an abstract class with its own children is not
+  a find (counted transitively).
+* An interface with one implementation in Symfony is often kept for `createMock(XInterface::class)` —
+  a candidate, not a sentence; if you keep it — the reason into the docblock.
 
-Замер на acme-payment-gateway (2828 файлов): 3,6 с.
+Measurement on acme-payment-gateway (2828 files): 3.6 s.
 
-## 6. Грабли
+## 6. Pitfalls
 
-1. **Наследники ищутся текстом** (`class X(...Base...)`) по корню: регистрация через
-   реестр, `type()` или конфиг обманет поиск. В общем слое абстракцию наследуют
-   проекты — «ни одного наследника» там значит «ни одного здесь».
-2. **Судейское не считается**: «лишний слой», «флаг, который нигде не меняется»,
-   fallback для снятого режима — без контекста ложных находок больше, чем верных, а
-   ложное «упрости» выполняют. Эту половину пункт 8 заставы задаёт словами.
-3. **`.py` и `.php`**: для JS приметы те же (§4.5), смотрит тот, кто правил.
-4. Оставляешь находку намеренно (чужой формат, известный второй случай) — причина в
-   докстринг, иначе следующий ревизор её снимет.
+1. **Descendants are searched by text** (`class X(...Base...)`) across the root: registration through
+   a registry, `type()` or a config will fool the search. In the common layer projects inherit the
+   abstraction — "no descendants" there means "none here".
+2. **The judging itself does not count**: "an extra layer", "a flag that never changes",
+   a fallback for a removed mode — without context there are more false finds than true ones, and a
+   false "simplify" gets executed. The gate's point 8 states this half in words.
+3. **`.py` and `.php`**: for JS the signs are the same (§4.5), the one who edited looks.
+4. If you deliberately leave a find (a foreign format, a known second case) — the reason into the
+   docstring, otherwise the next revisor will remove it.

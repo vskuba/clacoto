@@ -1,131 +1,131 @@
-# Tool dead — имена, которые определены, но никто их не читает
+# Tool dead — names that are defined but nobody reads them
 
-> `tools/dev/code_/code_dead.py`: обходит дерево, берёт определения уровня модуля и спрашивает
-> про каждое — встречается ли имя где-нибудь, кроме своего определения. Три вердикта,
-> и только один из них про удаление.
+> `tools/dev/code_/code_dead.py`: walks the tree, takes module-level definitions and asks
+> each one — does the name occur anywhere besides its own definition. Three verdicts,
+> and only one of them is about deletion.
 
     PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto
-    PYTHONPATH=.clacoto/core python3 -m code_.code_dead . --private   # режим общего слоя
+    PYTHONPATH=.clacoto/core python3 -m code_.code_dead . --private   # common-layer mode
     PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto --only мёртвое
 
-Код возврата — число имён с вердиктом `мёртвое`.
+The exit code — the number of names with the `мёртвое` verdict.
 
-## 1. Зачем
+## 1. Why
 
-Мёртвый код не мешает работать — он мешает **читать**. Функция с докстрингом,
-обещающим «одно написание имени на три места», выглядит частью устройства, и
-следующий читатель строит на ней рассуждение; а зовущих у неё нет ни одного.
+Dead code does not stop work — it stops **reading**. A function with a docstring
+promising "one name spelling for three places" looks part of the device, and the
+next reader builds a reasoning on it; and it has no callers at all.
 
-Два случая за одну сессию, оба нашлись руками и случайно:
+Two cases in one session, both found by hand and by accident:
 
-| Имя | Что обещал докстринг | Как было на самом деле |
+| Name | What the docstring promised | How it really was |
 |-----|----------------------|------------------------|
-| `_history_text` | сборка переписки для промпта | остаток снятого механизма истории |
-| `mail_agent_name` | одно написание имени агента на три места | `_agent_id` рядом собирал имя сам |
+| `_history_text` | chat assembly for the prompt | a remnant of a removed history mechanism |
+| `mail_agent_name` | one agent-name spelling for three places | `_agent_id` nearby built the name itself |
 
-Глазами такое не ищут: имён в проекте сотни. `grep` отвечает, но спрашивать его надо
-про каждое имя отдельно.
+You do not look for this by eye: there are hundreds of names in a project. `grep` answers, but you must ask it
+about each name separately.
 
-## 2. ⚠⚠ Использование ищется текстом, а не графом вызовов
+## 2. ⚠⚠ Usage is searched by text, not by a call graph
 
-Граф вызовов был бы точнее и оказался бы негодным. В живом проекте:
+A call graph would be more exact and would turn out unusable. In a live project:
 
-- **476** обращений через `getattr` / `setattr`;
-- тесты подменяют даже приватные имена строкой —
+- **476** references through `getattr` / `setattr`;
+- tests substitute even private names with a string —
   `monkeypatch.setattr(answer, '_agent_ask', _ask)`.
 
-Граф назвал бы такое мёртвым, а это ровно то место, где имя обязано совпадать.
-Поэтому вопрос ставится иначе: **встречается ли имя где-нибудь, кроме своего
-определения** — по всем слоям, как у `code_impact`.
+A graph would call such things dead, and that is exactly the place where the name is obliged to match.
+So the question is phrased differently: **does the name occur anywhere besides its own
+definition** — across all layers, as in `code_impact`.
 
-## 3. ⚠⚠ Судим подкаталог, ищем по всему репозиторию
+## 3. ⚠⚠ We judge a subdirectory, we search the whole repository
 
-Главное в устройстве, и цена измерена. При поиске внутри `src` (старая раскладка; теперь это `.clacoto/tools/`) из 206 находок
-**48 оказались ложными**: зовущие лежали в `tests/`, в `main_uvicorn.py` и в доках —
-там, куда обход не заходил.
+The main thing in the device, and its price is measured. When searching inside `src` (the old layout; now it is `.clacoto/tools/`), out of 206 finds
+**48 turned out false**: the callers lay in `tests/`, in `main_uvicorn.py` and in docs —
+where the walk did not go.
 
-    судим   →  то, что назвали (`.clacoto`, файл, каталог)
-    ищем    →  весь репозиторий, в котором это лежит
+    judge   →  what you named (`.clacoto`, a file, a directory)
+    search  →  the whole repository it lies in
 
-⚠ Корень репозитория ищется по `.git` вверх по дереву, и проверяется его
-**существование**, а не «каталог ли это»: у подмодуля `.git` — файл со ссылкой.
-Иначе обход ушёл бы в родительский проект, и библиотека судилась бы вместе с ним.
+⚠ The repository root is searched by `.git` up the tree, and its **existence**
+is checked, not "is it a directory": a submodule's `.git` is a file with a link.
+Otherwise the walk would go into the parent project, and the library would be judged together with it.
 
-## 4. ⚠⚠ Комментарии и докстринги вычёркиваются, проза — нет
+## 4. ⚠⚠ Comments and docstrings are struck out, prose is not
 
-Иначе мёртвое прячется за упоминанием себя же: у `_number_check` в том же файле стоял
-комментарий «решает сервер (`_number_check`)» — одного этого хватило бы, чтобы имя
-сошло за живое. Вычёркиванием заняты готовые `tests_guard_code` (питон, разбором) и
-`tests_guard_text` (прочее, вычёркиванием).
+Otherwise dead hides behind mentioning itself: `_number_check` in the same file had a
+comment "the server decides (`_number_check`)" — that alone would have sufficed for the name
+to pass as alive. Striking out is handled by the ready `tests_guard_code` (python, by parsing) and
+`tests_guard_text` (everything else, by striking out).
 
-⚠⚠ А вот `.md` и `.txt` не вычёркиваются **вовсе**, и это не поблажка: в markdown `#`
-— заголовок, то есть содержание, а вычёркиватель принимает его за комментарий и сносит
-строку целиком. Имя, стоящее в заголовке темы, пропадало из виду, и вердикт «только
-док» не мог случиться в принципе.
+⚠⚠ But `.md` and `.txt` are not struck out **at all**, and this is no concession: in markdown `#`
+is a heading, i.e. content, and a stripper takes it for a comment and removes the
+line entirely. A name standing in a topic's heading vanished from sight, and the "doc
+only" verdict could not happen in principle.
 
-## 5. ⚠⚠ Что каркас зовёт сам — не мёртвое
+## 5. ⚠⚠ What a framework calls itself is not dead
 
-Обработчик `@router.get`, фикстура, тест, `main`, `__init__` зовутся **не по имени**:
-их берёт FastAPI, pytest, оболочка. В живом проекте таких обработчиков 176.
+A `@router.get` handler, a fixture, a test, `main`, `__init__` are called **not by name**:
+FastAPI, pytest, the shell take them. A live project has 176 such handlers.
 
-⚠⚠ Приметы сверяются с `ast.unparse`, то есть с **исходным видом** декоратора, а не с
-`ast.dump`. В дампе `@router.get('/x')` выглядит как
-`Attribute(value=Name(id='router'…), attr='get'…)` — подстроки `router.` там нет вовсе,
-и первая версия не отсеивала ни одного обработчика, хотя список примет был верный.
+⚠⚠ The signs are compared with `ast.unparse`, i.e. with the **source form** of the decorator, not with
+`ast.dump`. In a dump `@router.get('/x')` looks like
+`Attribute(value=Name(id='router'…), attr='get'…)` — the substring `router.` is not there at all,
+and the first version filtered out not a single handler, although the list of signs was right.
 
-## 6. ⚠⚠ В общем слое публичные имена судить нельзя
+## 6. ⚠⚠ In the common layer public names cannot be judged
 
-`clacoto` подключён submodule-ом в несколько проектов, и его функции зовут
-**оттуда**. «Ни одного зова здесь» для публичного имени слоя не значит ничего.
+`clacoto` is connected by submodule into several projects, and its functions are called
+**from there**. "No call here" for a layer's public name means nothing.
 
-Отсюда `--private`: в проекте судят всё, в библиотеке — только приватные. Режим
-выбирается словом, а не угадывается: ошибиться — значит предложить удалить чужой
-рабочий вход.
+Hence `--private`: in a project judge everything, in a library — only private ones. The mode
+is chosen by a word, not guessed: to err means to suggest deleting someone else's
+working entry.
 
-## 7. Три вердикта
+## 7. Three verdicts
 
-| Вердикт | Что значит | Что делать |
+| Verdict | What it means | What to do |
 |---------|------------|------------|
-| `мёртвое` | не встречается больше нигде | удалять |
-| `только тесты` | код живёт ради собственного теста | решить, нужен ли он вместе с тестом |
-| `только док` | док упоминает, код не зовёт | разошлись док и код |
+| `мёртвое` | occurs nowhere else | delete |
+| `только тесты` | the code lives for its own test | decide whether it is needed together with the test |
+| `только док` | the doc mentions it, the code does not call it | doc and code diverged |
 
-⚠ Это **кандидаты**. Имя может приезжать из базы, из workflow соседа или из шаблона
-вне дерева — решает человек.
+⚠ These are **candidates**. A name can arrive from the database, from a neighbor's workflow or from a template
+outside the tree — a human decides.
 
-## 8. Чего инструмент не видит
+## 8. What the tool does not see
 
-- **методы классов** — судятся только имена уровня модуля: метод, реализующий
-  протокол, зовут через базу, и по имени его не найти;
-- **имя, определённое дважды** (переопределение, ветка `try/except ImportError`) —
-  какое из двух мёртвое, счётчик не решает;
-- модульное состояние (`pool`, `logger`) — из присваиваний берутся только `UPPER_CASE`.
+- **class methods** — only module-level names are judged: a method implementing a
+  protocol is called through the base, and by name you will not find it;
+- **a name defined twice** (an override, a `try/except ImportError` branch) —
+  which of the two is dead is not a counter's question;
+- module state (`pool`, `logger`) — of assignments only `UPPER_CASE` are taken.
 
-## 9. Замеры
+## 9. Measurements
 
-| Дерево | Время | Найдено |
+| Tree | Time | Found |
 |--------|-------|---------|
-| DatingAi, `.clacoto` | 0,5 с | 159 `мёртвое`, 38 прочих вердиктов |
-| Clacoto, `--private` | 0,6 с | 2 |
+| DatingAi, `.clacoto` | 0.5 s | 159 `мёртвое`, 38 other verdicts |
+| Clacoto, `--private` | 0.6 s | 2 |
 
-⚠ 159 находок в живом проекте — накопленный долг, а не поломка одного дня, и вываливать
-его на каждую выкладку нельзя. Поэтому в `deploy_precheck` отбор **двойной**:
+⚠ 159 finds in a live project is an accumulated debt, not one day's breakage, and you cannot dump
+it on every deploy. So in `deploy_precheck` the selection is **double**:
 
-    определено в уезжающем файле  →  правка завела мёртвое
-    упомянуто в убранных строках  →  правка убрала последнего зовущего
+    defined in a departing file  →  the edit brought in dead code
+    mentioned in removed lines   →  the edit removed the last caller
 
-Вторая половина и решает то возражение, из-за которого проверку сперва не включили:
-убрав последний зов в файле `A`, мёртвой делаешь функцию в файле `B`, которого правка
-не касалась, — а это самый частый способ завести мёртвый код. Слова убранных строк
-берутся из `git diff -U0`, слова добавленных вычитаются (переезд функции внутри файла
-находкой не считается).
+The second half resolves that objection because of which the check was at first not turned
+on: removing the last call in file `A`, you make a function in file `B` dead — a file the edit
+did not touch — and that is the most frequent way to bring in dead code. The words of removed lines
+are taken from `git diff -U0`, the words of added ones are subtracted (a function's move within a file
+is not a find).
 
-⚠ Уровень — `взгляд`: выкладку не держит. Разовый обход всего долга —
+⚠ The level — `glance`: it does not hold a deploy. A one-off walk of the whole debt —
 `python3 -m code_.code_dead .clacoto`.
 
-## 10. Смежное
+## 10. Adjacent
 
-- `code_impact.md` — обратный вопрос: где встречается **одно** названное имя
-- `tool_find.md` — поиск инструмента по намерению
-- `deploy_precheck.md` — заставы перед записью и выкладкой
-- `code_rules.md` — правило про поиск готового до написания своего
+- `code_impact.md` — the reverse question: where does **one** named name occur
+- `tool_find.md` — searching a tool by intention
+- `deploy_precheck.md` — the gates before a commit and a deploy
+- `code_rules.md` — the rule about searching for a ready one before writing your own

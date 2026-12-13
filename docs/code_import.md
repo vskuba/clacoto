@@ -1,64 +1,64 @@
-# Tool import — импорты, которые никто в файле не читает
+# Tool import — imports that nobody in the file reads
 
-> `tools/dev/code_/code_import.py`: файл целиком на AST — имя каждого импорта и вопрос,
-> встретилось ли оно ещё хоть раз в этом же файле. Не определения (за них
-> `code_dead`), а провода: обещания зависимостей, которые никто не потянул.
+> `tools/dev/code_/code_import.py`: the whole file on AST — each import's name and the question,
+> did it occur even once more in this same file. Not definitions (`code_dead` answers for
+> those), but wires: promises of dependencies that nobody pulled.
 
     PYTHONPATH=.clacoto/core python3 -m code_.code_import src
-    PYTHONPATH=.clacoto/core python3 -m code_.code_import . ; echo $?   # сторож
+    PYTHONPATH=.clacoto/core python3 -m code_.code_import . ; echo $?   # the guard
 
-Код возврата — число кандидатов.
+The exit code — the number of candidates.
 
-## 1. Зачем
+## 1. Why
 
-Мёртвый импорт врал читателю дважды за одну сессию: `import random` в файле,
-где долю обращения убрал жребий у соседа, и `site_setting` в модуле, который
-перестал читать настройки после переезда доли в шаг `dice`. Оба нашли руками
-и случайно, попутно с другой работой; линтеров в рабочих образах нет.
+A dead import lied to a reader twice in one session: `import random` in a file
+where a neighbor's lottery removed the share of calls, and `site_setting` in a module
+that stopped reading settings after the share moved into the `dice` step. Both were found
+by hand and by accident, alongside other work; the working images have no linters.
 
-Отличие от `code_dead` принципиальное, и merging их портит оба: тот судит
-определения **по всему репозиторию** (у имени столько зовущих, сколько оно
-запомнило адресов), а импорт проверяется **внутри своего файла** — он не
-определение, а обязательство перед этим же файлом. У вердиктов разные
-основания и разная цена ложного срабатывания.
+The difference from `code_dead` is fundamental, and merging them spoils both: that one judges
+definitions **across the whole repository** (a name has as many callers as the
+addresses it remembered), while an import is checked **inside its own file** — it is not
+a definition, but an obligation to this same file. The verdicts have different
+grounds and a different price of a false positive.
 
-## 2. Устройство
+## 2. The device
 
-Порядок одного файла: разобрать дерево → собрать прочитанные имена → выписать
-импорты → оставить те, чьего имени в прочитанных нет.
+The order for one file: parse the tree → collect the read names → write out
+the imports → keep those whose name is not in the read ones.
 
-Прочитанным считается:
+Read counts as:
 
-- любое вхождение `ast.Name` — `json.dumps` читает `json`, декоратор читает
-  декорируемое, строка ф-строки читает имена внутри `{}`;
-- имя в `__all__` — реэкспорт как осознанное использование;
-- обе ветки `try: import x / except ImportError: x = None` — имя встречается,
-  живы обе, нет — мертвы обе; судится именно имя, а не строка импорта.
+- any occurrence of `ast.Name` — `json.dumps` reads `json`, a decorator reads
+  the decorated, an f-string line reads the names inside `{}`;
+- a name in `__all__` — a re-export as deliberate use;
+- both branches of `try: import x / except ImportError: x = None` — the name occurs,
+  both are alive, otherwise — both are dead; it is exactly the name that is judged, not the import line.
 
-Сознательно вне суда:
+Deliberately outside the judgment:
 
-| Что | Почему |
+| What | Why |
 |-----|--------|
-| `__init__.py` | реэкспорт — идиома пакета, читает другой файл |
-| `from __future__` | обязано молчать, имени не даёт |
-| `import *` | имен не называет, судить нечего |
-| `# noqa` на строке импорта | штатная лазейка для импорта ради побочного эффекта |
+| `__init__.py` | re-export is a package idiom, another file reads it |
+| `from __future__` | is obliged to be silent, gives no name |
+| `import *` | names no names, nothing to judge |
+| `# noqa` on an import line | the standard loophole for an import for a side effect |
 
-## Грабли
+## Pitfalls
 
-⚠ **Имя, собранное строкой, невидимо**: `getattr(mod, 'x')`,
-`importlib.import_module`, реестры каркасов. Отчёт — список кандидатов:
-решает человек или сторож сюиты, а не этот модуль; для известных мест —
+⚠ **A name built by a string is invisible**: `getattr(mod, 'x')`,
+`importlib.import_module`, framework registries. The report is a list of candidates:
+a human or a suite guard decides, not this module; for known places —
 `# noqa`.
 
-⚠ **Суд — файл целиком**, имя из другого файла здесь не нужен вовсе: импорт,
-нужный только соседнему модулю по `from модуль import имя`, законно мёртв у
-нас и живёт в том соседнем — звать его должен `code_dead`, не этот.
+⚠ **The judgment is the whole file**, a name from another file is not needed here at all: an import
+needed only by a neighboring module via `from module import name` is legitimately dead at
+ours and lives in that neighbor — `code_dead` should call it, not this one.
 
-⚠ **`skip` в `file_walk` заменяет штатный список, а не дополняет**: первая
-версия передала свои три имени и сорок секунд изучала `site-packages` вместо
-дерева проекта. К `FILE_WALK_SKIP` дописываем, не перезаписываем.
+⚠ **`skip` in `file_walk` replaces the standard list, not adds to it**: the first
+version passed its own three names and spent forty seconds studying `site-packages` instead
+of the project's tree. We append to `FILE_WALK_SKIP`, not overwrite.
 
-⚠ **Синтаксическая ошибка в файле — пропуск молча**: инструмент вспомогательный
-и падать из-за чужой недописанной правки не должен; битый файл не увидит никто,
-но и отчёт не потеряется стопкой исключений.
+⚠ **A syntax error in a file — a silent skip**: the tool is auxiliary
+and must not fall because of someone else's unfinished unfinished edit; nobody will see the broken file,
+but the report also will not be lost under a stack of exceptions.

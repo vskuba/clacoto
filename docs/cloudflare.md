@@ -1,61 +1,60 @@
-# Cloudflare — виджет Turnstile на живой странице
+# Cloudflare — the Turnstile widget on a live page
 
-> Вызов Cloudflare устроен так, что его провал не видно: страница не падает,
-> консоль молчит, спиннер просто возвращается к чекбоксу. Отсюда весь модуль:
-> виджет нужно **найти сквозь тень**, нажать **по-настоящему**, а провал
-> **объяснить по сети**, потому что на странице объяснения нет.
+> The Cloudflare call is arranged so that its failure is not visible: the page does not fall,
+> the console is silent, the spinner just returns to the checkbox. Hence the whole module:
+> the widget must be **found through the shadow**, pressed **for real**, and the failure
+> **explained by the network**, because on the page there is no explanation.
 >
-> Модуль — `cloudflare_` (`.clacoto/core/cloudflare_`). Страницу, прокси и
-> отпечаток даёт вызывающий: функции берут готовую `page` из `browser_`
-> (сессия, сценарий) или заводят свою в CLI.
+> The module — `cloudflare_` (`.clacoto/core/cloudflare_`). The page, the proxy and
+> the fingerprint are given by the caller: the functions take a ready `page` from `browser_`
+> (a session, a scenario) or raise their own in the CLI.
 
-## 1. Порядок вызовов
+## 1. The order of calls
 
 ```
-watch = cloudflare_watch(page)        # до goto: раунды вызова идут первыми
-... открыть страницу, дождаться модалки или формы ...
-box   = await cloudflare_widget_box(page)   # есть ли виджет и где
-await cloudflare_widget_click(page)         # мышь по центру чекбокса
-tok   = await cloudflare_token_wait(page)   # непустой ответ или пусто
+watch = cloudflare_watch(page)        # before goto: the call rounds go first
+... open the page, wait for the modal or the form ...
+box   = await cloudflare_widget_box(page)   # is there a widget and where
+await cloudflare_widget_click(page)         # mouse over the checkbox center
+tok   = await cloudflare_token_wait(page)   # a non-empty answer or empty
 watch['stop']()
 cloudflare_challenge_diagnose(watch['events'], tok)
 ```
 
-`verdict` у разбора пять: `passed` (токен есть), `pat-missing` (браузеру
-нечем платить токен приватности), `scored` (отклонён по очкам репутации —
-вопрос к адресу выхода), `silent` (вызов до страницы не доехал вовсе),
-`unknown` (раунды есть, признака нет).
+The parse's `verdict` has five: `passed` (there is a token), `pat-missing` (the browser
+has nothing to pay the privacy token with), `scored` (rejected by reputation score —
+the question is to the exit address), `silent` (the call to the page did not arrive at all),
+`unknown` (there are rounds, there is no sign).
 
-## 2. Грабли, в которые уже наступали
+## 2. The rakes already stepped on
 
-**Виджет живёт в чужом iframe, часто в теневом узле.**
-`document.querySelectorAll('iframe')` его не находит, `.click()` по элементу
-остаётся синтетическим событием, и managed-раунд кончается спиннером без
-ответа. Поиск через тень — `CLOUDFLARE_WIDGET_JS`, нажатие — `mouse.click`
-в центр rect'а.
+**The widget lives in a foreign iframe, often in a shadow node.**
+`document.querySelectorAll('iframe')` does not find it, `.click()` on the element
+stays a synthetic event, and the managed round ends with a spinner without
+an answer. The search through the shadow — `CLOUDFLARE_WIDGET_JS`, the press — `mouse.click`
+into the rect's center.
 
-**Токен ≠ успех.** Поле `cf-turnstile-response` появляется на странице и до
-прохождения вызова, с пустым или вчерашним значением. Годится только
-непустое **после клика** — потому `cloudflare_token_wait` и ждёт длину, а не
-существование поля.
+**Token ≠ success.** The `cf-turnstile-response` field appears on the page even before
+the call passes, with an empty or yesterday's value. Only a non-empty one **after the click** is
+fit — that is why `cloudflare_token_wait` waits for the length, not for the
+field's existence.
 
-**Сеть честнее страницы.** Раунд вызова — это `/fo/`, `/pat/`, `/i/`; ни
-одного из них на странице не видно. 401 на `/pat/` без последующего выпуска
-токена — браузеру нечем доказать приватность (Private State Token: в Chromium
-без приватных песочниц API нет), и маскировка отпечатка здесь не помогает
-**ни в какой мере**: та же страница в брендированном браузере без аттестации
-проваливается одинаково. 204 на `/i/` — норма, телеметрия дошла; правилом
-провала её не считаем.
+**The network is more honest than the page.** A call round is `/fo/`, `/pat/`, `/i/`; not
+one of them is visible on the page. A 401 on `/pat/` with no following token release — the browser has nothing to prove
+privacy with (Private State Token: in Chromium without private sandboxes there is no API), and fingerprint masking here helps
+**to no degree**: the same page in a branded browser without attestation
+fails identically. A 204 on `/i/` is the norm, the telemetry arrived; we do not count it as a failure
+rule.
 
-**Молчание — это тоже вердикт.** Ни одного ответа вызова (`silent`) означает,
-что страница даже не спросила защиту: модалка не открылась, скрипт вызова
-заблокирован CSP — искать надо до виджета, а не в нём.
+**Silence is also a verdict.** Not one call answer (`silent`) means the page did not even
+ask the protection: the modal did not open, the call script is
+blocked by CSP — one must look before the widget, not in it.
 
-## 3. Границы
+## 3. Boundaries
 
-Определение состояния по тексту (`cloudflare_widget_state`) — подсказка
-человеку, не решение: спиннер и галочка-картинка текста не имеют,
-окончательный ответ — токен плюс разбор сети. Сам вызов модуль не проходит и
-не обходит: он находит, нажимает и объясняет. Что делать с вердиктом — сменить
-адрес выхода (`scored`) или браузер с аттестацией (`pat-missing`) — решает
-вызывающий.
+State determination by text (`cloudflare_widget_state`) — a hint
+to a human, not a decision: a spinner and a picture-checkmark have no text,
+the final answer — the token plus the network parse. The module itself does not pass the call and
+does not bypass it: it finds, presses and explains. What to do with the verdict — change
+the exit address (`scored`) or a browser with attestation (`pat-missing`) — is decided
+by the caller.

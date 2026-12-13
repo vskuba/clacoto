@@ -1,139 +1,139 @@
-# Кириллица в именах кода: найти, не спутав с комментариями и строками
+# Cyrillic in code names: find it without confusing it with comments and strings
 
-> `code_cyrillic(дерево)` отвечает на вопрос, который `grep` задать не может:
-> где кириллица **в имени**, а не в тексте. Инструмент —
+> `code_cyrillic(tree)` answers the question that `grep` cannot ask:
+> where is Cyrillic **in a name**, not in text. The tool —
 > `.clacoto/core/code_/code_cyrillic.py`, CLI:
-> `python3 -m code_.code_cyrillic <путь>`; код возврата 1 — есть находки.
-> Флаг `--decls` добавляет к проверке объявления — `def`, `class`, `import ... as`,
+> `python3 -m code_.code_cyrillic <path>`; exit code 1 — there are finds.
+> The `--decls` flag adds declarations to the check — `def`, `class`, `import ... as`,
 > `global`/`nonlocal`, `except ... as`, `case ... as` (§ 5).
-> Рядом `code_cyrillic_taken(файл, функция, имя)` — занято ли имя, которым
-> собираются заменить.
+> Nearby `code_cyrillic_taken(file, function, name)` — whether the name
+> they are about to substitute with is taken.
 
-## 1. Почему `grep` не годится
+## 1. Why `grep` does not fit
 
-Правило простое: имена латиницей, кириллица только в комментариях и текстах для
-человека. Проверить его поиском по `[а-яё]` нельзя — в этих проектах комментарии
-и сообщения русские, и выдача тонет в них с первой строки.
+The rule is simple: names in Latin letters, Cyrillic only in comments and texts for
+a human. Checking it by a search for `[а-яё]` is impossible — in these projects comments
+and messages are Russian, and the output drowns in them from the first line.
 
 ```python
-итог = row['ключ']  # и комментарий по-русски, и ключ, и сообщение ниже
+итог = row['ключ']  # a Russian comment, a Russian key, and a message below
 ```
 
-Из четырёх кириллических слов в такой строке нарушение одно — `итог`. Остальное
-законно. Отличить умеет только разбор: `ast` видит `Name` и `arg`, а внутрь строк
-и комментариев не заглядывает вовсе.
+Of the four Cyrillic words in such a line, one is a violation — `итог`. The rest
+is legitimate. Only parsing can tell them apart: `ast` sees `Name` and `arg`, and does not
+look inside strings and comments at all.
 
-## 2. ⚠⚠ `col_offset` — это байты, а не символы
+## 2. ⚠⚠ `col_offset` is bytes, not characters
 
-Главная ловушка, и она стоит испорченного прохода по всем файлам разом.
+The main trap, and it costs a ruined pass over all files at once.
 
-`ast` отдаёт `col_offset` смещением в **UTF-8**, где кириллица занимает два
-байта. На строке с русским комментарием или строкой позиция уезжает ровно на
-число таких символов левее:
+`ast` gives `col_offset` as an offset in **UTF-8**, where a Cyrillic character takes two
+bytes. On a line with a Russian comment or string the position slides exactly by
+the number of such characters to the left:
 
 ```python
 raw = line.encode('utf-8')
-было = raw[col:col_end].decode('utf-8')   # так правильно
-было = line[col:col_end]                  # так уедет
+было = raw[col:col_end].decode('utf-8')   # correct
+было = line[col:col_end]                  # this slides
 ```
 
-Поймано живьём при переименовании 126 мест в DatingAi: первый проход упал на
-`answer.py:227:101` — «ждали `чужое`, нашли пустоту». Столбец 101 был за концом
-строки, потому что считался в байтах.
+Caught live while renaming 126 places in DatingAi: the first pass fell on
+`answer.py:227:101` — "waited for `чужое`, found emptiness". Column 101 was past the line's
+end, because it was counted in bytes.
 
-Поэтому находка несёт оба смещения: `col` (байты, как у `ast`) и `col_char` с
-`end_char` (символы, как режется строка).
+Therefore the find carries both offsets: `col` (bytes, as in `ast`) and `col_char` with
+`end_char` (characters, as a line is sliced).
 
-## 3. ⚠⚠ Перед переименованием — проверка на занятость
+## 3. ⚠⚠ Before renaming — a takenness check
 
-Имя, которое кажется свободным, бывает занято в той же области. Питон об этом
-**молчит**: переменная просто получает чужое значение, и ошибка вылезает там, где
-её никто не свяжет с переименованием.
+A name that seems free may be taken in the same scope. Python is silent
+about it: a variable simply gets someone else's value, and the error surfaces where
+nobody will connect it with the renaming.
 
-Дважды пойманное на той же работе:
+Caught twice on the same work:
 
 ```python
 def test_both_online_sends():
-    ушло = []                      # ← переименовали в `sent`
+    ушло = []                      # ← renamed to `sent`
     ...
-    sent = await round_._send(...)  # ← а `sent` тут уже был
+    sent = await round_._send(...)  # ← but `sent` was already here
     assert sent == 1 and ушло == ['текст']
 ```
 
-После замены утверждение сравнивало число со списком. Тест до правки работал,
-после — упал, и связь с переименованием видна не сразу.
+After the substitution the assertion compared a number with a list. The test worked before the edit,
+after it — fell, and the connection with the renaming is not seen right away.
 
-Второй случай был в JS: `лица → faces` при уже занятом параметре `faces` дало
-`const faces = faces` — там хотя бы разборщик ругнулся.
+The second case was in JS: `лица → faces` with an already taken `faces` parameter gave
+`const faces = faces` — there at least the parser complained.
 
-Оба раза правка выглядела механической и безопасной. Отсюда
-`code_cyrillic_taken`, а не расчёт на внимательность.
+Both times the edit looked mechanical and safe. Hence
+`code_cyrillic_taken`, rather than relying on attentiveness.
 
-## 4. Что инструмент НЕ делает
+## 4. What the tool does NOT do
 
-**Не переименовывает.** Имя по смыслу подбирает человек: одно слово в разных
-местах значит разное. В `profile.html` `куда` было и адресом ссылки, и сдвигом
-прокрутки — механическая замена дала бы одно слово на оба случая, а вышли `href`
-и `delta`.
+**Does not rename.** A human picks the name by meaning: one word in different
+places means different things. In `profile.html` `куда` was both a link's address and a scroll
+shift — a mechanical substitution would give one word for both cases, while out came `href`
+and `delta`.
 
-**Не смотрит в SQL внутри строк.** `SELECT ... AS сутки` — тоже код, и чинить его
-надо, но для `ast` это обычная строка. Ищется отдельно:
+**Does not look into SQL inside strings.** `SELECT ... AS сутки` — that is also code, and it must be
+fixed, but for `ast` it is an ordinary string. Searched separately:
 `grep -rn 'AS [а-яё_]' --include=*.py`.
 
-⚠ И правится **парой**: псевдоним в запросе и чтение строки (`row['сутки']`).
-Разойдись они — запрос вернёт столбец, которого код не найдёт, и узнается это
-только на живых данных. Именно так и случилось: `) AS ушло … WHERE ушло.sent_at`
-стало `AS sent … WHERE ушло.sent_at`, и пять тестов покраснели.
+⚠ And it is fixed **in a pair**: the alias in the query and the row's reading (`row['сутки']`).
+Should they diverge — the query returns a column the code will not find, and this is found out
+only on live data. That is exactly what happened: `) AS ушло … WHERE ушло.sent_at`
+became `AS sent … WHERE ушло.sent_at`, and five tests turned red.
 
-**Объявления смотрит только с `--decls`.** Без флага проверены обращения и
-параметры, и `def функция()` проходил чисто; с флагом объявление находится, но
-**не переименовывается**: за сменой имени объявления идёт весь файл, а за ним —
-вызывающие, и это отдельная работа (§ 5).
+**Looks at declarations only with `--decls`.** Without the flag the checked things are references and
+parameters, and `def функция()` passed clean; with the flag the declaration is found, but
+**not renamed**: behind a declaration's name change goes the whole file, and behind it —
+the callers, and that is a separate work (§ 5).
 
-## 5. Что добирает `--decls`
+## 5. What `--decls` adds
 
-По умолчанию модуль видит `ast.Name` и `ast.arg` — то, что правится на месте.
-Объявления молчали, и отчёт выглядел чистым на файле, где вся верхняя половина
-именована по-русски:
+By default the module sees `ast.Name` and `ast.arg` — what is fixed in place.
+Declarations were silent, and the report looked clean on a file whose whole upper half
+was named in Russian:
 
 ```python
-def перепиши(куда):        # найден только `куда`
-    global счётчик         # не найден вовсе
+def перепиши(куда):        # only `куда` is found
+    global счётчик         # not found at all
     try:
         ...
-    except ValueError as ошибочка:   # не найден вовсе
+    except ValueError as ошибочка:   # not found at all
         ...
 
 
-class Класс:               # не найден вовсе
+class Класс:               # not found at all
     ...
 ```
 
-Флаг добавляет к обходу `FunctionDef`/`AsyncFunctionDef`, `ClassDef`, `alias`
+The flag adds to the walk `FunctionDef`/`AsyncFunctionDef`, `ClassDef`, `alias`
 (`import ... as псевдоним`), `Global`/`nonlocal`, `ExceptHandler.name`,
-`MatchAs`/`MatchStar`/`MatchMapping.rest` и подписывает род находки в `kind`
+`MatchAs`/`MatchStar`/`MatchMapping.rest`, and signs the find's kind in `kind`
 (`def`, `class`, `import`, `global`, `except`, `match`).
 
-⚠ **У объявления `col_offset` указывает на ключевое слово, а не на имя.**
-`def`, `global`, `except` — у всех них смещение стоит на слове, имя правее.
-Поэтому позиция имени ищется в строке как отдельное слово (`err` внутри
-`ValueError` не считается) — иначе указатель уезжает влево на длину ключевого
-слова, и переименование режет не то.
+⚠ **A declaration's `col_offset` points at the keyword, not at the name.**
+`def`, `global`, `except` — all of them have the offset on the word, the name is to the right.
+Therefore the name's position is searched in the line as a separate word (`err` inside
+`ValueError` does not count) — otherwise the pointer slides left by the keyword's
+length, and the rename cuts the wrong thing.
 
-⚠ **Псевдоним импорта — имя этого файла, путь модуля — нет.** `import os как
-осевое` связывает русское имя здесь и попадается; `import русский.модуль` — это
-именование чужого файла, его правкой надо чинить сам файл, а не строку импорта.
+⚠ **An import alias is this file's name, the module path is not.** `import os как
+осевое` binds a Russian name here and is caught; `import русский.модуль` — that is
+naming a foreign file, and fixing it means fixing the file itself, not the import line.
 
-## Грабли
+## Pitfalls
 
-⚠ **`ё` и `Ё` не входят в диапазон `а-я`.** Регулярка без них пропускает
-`приём`, `лёгкое`, `счёт` — а это как раз частые слова.
+⚠ **`ё` and `Ё` are not in the `а-я` range.** A regex without them misses
+`приём`, `лёгкое`, `счёт` — and those are exactly frequent words.
 
-⚠ **Область имени — ближайшая функция.** Одно слово в двух функциях значит
-разное и переименовывается порознь. А вот замыкание (`ушло` во внешней функции и
-во вложенной `_send`) обязано получить **одно** имя — иначе внутренняя перестанет
-видеть внешнюю.
+⚠ **A name's scope is the nearest function.** One word in two functions means
+different things and is renamed separately. But a closure (`ушло` in an outer function and
+in a nested `_send`) must get **one** name — otherwise the inner one stops
+seeing the outer.
 
-⚠ **В JS свои единицы.** Там позиции считаются в кодовых единицах UTF-16, и
-символ вне основной плоскости (эмодзи) занимает две, а в Python — одну. Разбор
-JS этот модуль не делает; если понадобится, помнить об этом отдельно.
+⚠ **JS has its own units.** There positions are counted in UTF-16 code units, and
+a character outside the basic plane (an emoji) takes two, while in Python — one. This
+module does not parse JS; if needed, remember this separately.
