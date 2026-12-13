@@ -1,68 +1,68 @@
 """
-Застава перед выкладкой: узнать команду выкладки и не пустить её с непройденными проверками.
+Checkpoint before a deploy: recognise the deploy command and not let it through with failing checks.
 
-Работает хуком Claude Code, общим для всех проектов, и той же командой — руками:
+Works as a Claude Code hook, shared by all projects, and as the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\
       | python3 hooks/claude_hook/gate/claude_hook_gate_deploy.py
 
-## ⚠⚠ События `pre_deploy` в Claude Code нет, и это устройство, а не обход
+## ⚠⚠ There is no `pre_deploy` event in Claude Code, and this is a design, not a workaround
 
-Хуки там вешаются на **свои** события: `PreToolUse`, `PostToolUse`,
-`UserPromptSubmit`, `Stop` и прочие. Выкладка для них — обычный запуск `Bash`,
-ничем не отличимый от `ls`. Поэтому «перед выкладкой» здесь получается так:
-застава стоит на каждом `Bash`, смотрит **текст команды** и просыпается только на
-приметах выкладки (`CLAUDE_HOOK_GATE_DEPLOY_MARKS`). На всё остальное отвечает мгновенно
-и молча.
+Hooks there are hung on **their own** events: `PreToolUse`, `PostToolUse`,
+`UserPromptSubmit`, `Stop`, and others. A deploy for them is an ordinary `Bash` run,
+indistinguishable from `ls`. So "before a deploy" is achieved here like this: the
+checkpoint stands on every `Bash`, looks at the **command text**, and wakes only on the
+deploy marks (`CLAUDE_HOOK_GATE_DEPLOY_MARKS`). To everything else it answers instantly
+and silently.
 
-⚠ Отсюда цена ошибки в приметах: примета шире нужного — застава лезет в каждую
-вторую команду; уже нужного — выкладка уходит непроверенной. Список держится
-коротким и проверяемым (`--marks`).
+⚠ Hence the price of a mistake in the marks: a mark wider than needed — the checkpoint
+digs into every second command; narrower than needed — a deploy goes unchecked. The list is kept
+short and checkable (`--marks`).
 
-## Как отвечает
+## How it answers
 
-| Исход | Код | Что видит агент |
-|-------|-----|-----------------|
-| не выкладка | 0 | ничего |
-| выкладка, проверки чисты | 0 | ничего |
-| выкладка, есть `стоп` | 2 | отчёт в stderr — и **команда не запускается** |
+| Outcome | Code | What the agent sees |
+|---------|------|---------------------|
+| not a deploy | 0 | nothing |
+| deploy, checks clean | 0 | nothing |
+| deploy, has a `stop` | 2 | the report in stderr — and **the command is not run** |
 
-Код `2` — договор Claude Code: вызов отменяется, а stderr уходит агенту как
-замечание. Не `1`: единица для хука значит «сам хук сломался», и вызов проходит.
+Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as a
+remark. Not `1`: a one for a hook means "the hook itself broke", and the call passes.
 
-## ⚠⚠ Заставу можно обойти, и это намеренно
+## ⚠⚠ The checkpoint can be bypassed, and this is deliberate
 
-`CLAUDE_HOOK_GATE_DEPLOY_PASS` в окружении снимает проверку целиком. Выкладка бывает срочной —
-починка прода в три часа ночи не должна упираться в порядок функций. Но обход
-**виден**: он записан здесь, его надо назвать явно, и он не случается сам.
+`CLAUDE_HOOK_GATE_DEPLOY_PASS` in the environment releases the check entirely. A deploy can be urgent —
+fixing prod at three in the morning must not bump into the function order. But the bypass is
+**visible**: it is written here, it has to be named explicitly, and it does not happen by itself.
 
-⚠ Чего застава не делает: не гоняет сюиту, не смотрит прод, не ходит в базу.
-Она обязана отвечать за секунды — иначе её снимут вместе с пользой.
+⚠ What the checkpoint does not do: does not run the suite, does not look at prod, does not go to the database.
+It must answer in seconds — otherwise it will be removed together with its usefulness.
 
-⚠ Памяти о придирках у этой заставы нет намеренно: выкладку повторяют до успеха, и
-«второй раз пропускаем» означало бы «выложить непроверенным со второй попытки».
+⚠ The nit memory is deliberately absent from this checkpoint: a deploy is repeated until it succeeds, and
+"let it pass the second time" would mean "deploy unchecked from the second attempt onwards".
 """
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-# ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
-# слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
+# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
+# onto the search path itself, while running the file by path does, via sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and tools/* onto the path itself
 from claude_hook.claude_hook import claude_hook_run                     # noqa: E402
 from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                # noqa: E402
 
-# Имена проверок — на месте только после первой настоящей выкладки: `deploy_precheck`
-# тянет за собой `tool_find` с httpx на 0.11 с, а застава стоит на КАЖДОМ `Bash` и
-# на не-выкладке эти проверки не зовутся никогда. Тест подменяет имена здесь же —
-# загрузчик трогает только незаполненное.
+# The check names — filled only after the first real deploy: `deploy_precheck`
+# drags in `tool_find` with httpx for 0.11 s, and the checkpoint stands on EVERY `Bash` and
+# on a non-deploy these checks are never called. The test replaces the names right here —
+# the loader touches only the unfilled ones.
 deploy_precheck = deploy_precheck_stopped = deploy_precheck_format = None
 
 
 def _precheck() -> None:
-    """Заполнить имена проверок; подменённое (тестом) не трогать."""
+    """Fill the check names; do not touch a replaced one (by the test)."""
     if all(one is not None for one in (deploy_precheck, deploy_precheck_stopped,
                                        deploy_precheck_format)):
         return
@@ -73,24 +73,24 @@ def _precheck() -> None:
         if globals()[name] is None:
             globals()[name] = getattr(dp, name)
 
-# Переменная окружения, снимающая заставу. ⚠ Имя своё и длинное: клапан — договор с
-# человеком, он записан в документации и нужен в три часа ночи. Чужое короткое имя
-# однажды окажется выставленным в общем окружении по чужому делу, и застава замолчит
-# навсегда.
+# The environment variable releasing the checkpoint. ⚠ The name is its own and long: the valve is a deal with
+# the human, it is written in the documentation and is needed at three in the morning. A foreign short name
+# will someday turn out to be set in the common environment for a foreign purpose, and the checkpoint will go quiet
+# forever.
 CLAUDE_HOOK_GATE_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
-# Инструменты, на которые поставлена застава.
+# The tools the checkpoint is placed on.
 CLAUDE_HOOK_GATE_DEPLOY_TOOLS = ('Bash',)
 
-# Приметы выкладки в тексте команды.
+# Deploy marks in the command text.
 #
-# ⚠⚠ Сюда попадает только то, после чего код оказывается **на проде**. Коммита здесь
-# нет: он ничего не выкладывает, а застава на каждом коммите — это застава, которую
-# снимут к обеду.
+# ⚠⚠ Only what ends with the code landing **on prod** belongs here. Commits are not here:
+# a commit deploys nothing, and a checkpoint on every commit is a checkpoint that
+# gets removed by lunchtime.
 #
-# ⚠ Отправка в удалённый репозиторий — есть, и не только из-за самого прода: у этих
-# проектов `clacoto` подмодулем, и порядок отправок значим (сперва общий слой,
-# потом проект). Проверка в этой точке — последняя, где правка ещё дешева.
+# ⚠ A push to a remote repository counts, and not only because of the prod itself: these
+# projects have `clacoto` as a submodule, and the push order matters (the common layer first,
+# then the project). The check at this point is the last one where a fix is still cheap.
 CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
     r'\./deploy\.sh',
     r'make\s+deploy\b',
@@ -99,54 +99,53 @@ CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
     r'ssh\s+\S*prod\S*[^\n]*docker\s+compose',
 )
 
-# Начало команды: строка целиком, либо после разделителя команд оболочки.
+# The command head: a whole line, or after a shell command separator.
 #
-# ⚠⚠ Приметы ищутся **только в позиции команды**, а не где угодно в тексте. Без этого
-# застава ловила сама себя: строка с приметой внутри строкового довода — это `echo`, а
-# не выкладка, и первая же проверка заставы оказалась заблокирована собственной
-# приметой. Кавычки при этом не разбираются (полного разбора оболочки здесь не будет),
-# но «выкладка внутри довода» отсекается именно позицией.
+# ⚠⚠ The marks are searched **only in the command position**, not anywhere in the text. Without this
+# the checkpoint caught itself: a line with a mark inside a string argument is an `echo`, not a
+# deploy, and the checkpoint's very first check got blocked by its own mark. Quotes are not parsed
+# (there will be no full shell parsing here), but "a deploy inside an argument" is cut off exactly by position.
 CLAUDE_HOOK_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S+\s+)*'
 
-# Разделители команд оболочки: команда режется на сегменты, чтобы смена каталога
-# искалась до отправки, а не после неё (`git push && cd other` — отправка в каталоге
-# сессии, а не в `other`).
+# Shell command separators: the command is cut into segments so the directory change
+# is searched before the push, not after it (`git push && cd other` — the push happens in the
+# session directory, not in `other`).
 CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
 
-# Смена каталога в позиции команды: `cd <dir>` или `pushd <dir>` — обе ведут себя
-# одинаково, и застава обязана читать обе.
+# A directory change in the command position: `cd <dir>` or `pushd <dir>` — both behave
+# the same, and the checkpoint must read both.
 CLAUDE_HOOK_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S+\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
 
-# Отправка с явно названным репозиторием: `git -C <dir> push`. `-C` без `push`
-# (`git -C a status && git push`) — это каталог только для status, и отправку не меняет.
+# A push with an explicitly named repository: `git -C <dir> push`. `-C` without `push`
+# (`git -C a status && git push`) is a directory only for status and does not change the push.
 CLAUDE_HOOK_GATE_DEPLOY_PUSH = re.compile(
     r'\s*(?:[A-Z_]+=\S+\s+)*git\s+(?:-C\s+([^\s&;|]+)\s+)?push\b', re.IGNORECASE)
 
-# Проверки, которые застава не гоняет. ⚠ `pages` требует разбора всех роутеров, и
-# на нетронутых шаблонах отвечает шумом; на выкладке её зовут руками.
+# Checks the checkpoint does not run. ⚠ `pages` requires parsing all routers, and
+# on untouched templates it answers with noise; on a deploy it is called by hand.
 CLAUDE_HOOK_GATE_DEPLOY_SKIP = ()
 
 
 def claude_hook_gate_deploy(command, root='.') -> dict:
-    """Пропускать ли эту команду.
+    """Whether to let this command through.
 
     Args:
-        command: текст команды, которую собираются запустить.
-        root: каталог, из которого её запускают — у хука это каталог **сессии**.
+        command: the text of the command about to be run.
+        root: the directory it is run from — for the hook this is the **session** directory.
 
     Returns:
-        dict: `{deploy, stopped, found, why, root}` — выкладка ли это, сколько
-        находок держат, сами находки, строка о решении и репозиторий, который
-        вправду проверен. `deploy` ложно — остальные поля пусты, и это самый
-        частый ответ.
+        dict: `{deploy, stopped, found, why, root}` — whether it is a deploy, how many
+        findings hold it, the findings themselves, a line about the decision, and the repository
+        that is really checked. `deploy` false — the other fields are empty, and this is the
+        most common answer.
 
-    ⚠ Проверки запускаются **только** на приметах выкладки: застава стоит на каждом
-    `Bash`, и лишние две секунды на `ls` заметит сразу и человек, и агент.
+    ⚠ The checks are run **only** on deploy marks: the checkpoint stands on every
+    `Bash`, and two extra seconds on an `ls` will be noticed at once by both the human and the agent.
 
-    ⚠⚠ Проверяется репозиторий, в котором команда **вправду выполнится**, а не
-    каталог сессии. Хук получает `cwd` сессии, и переход в подмодуль перед отправкой
-    проверялся бы по проекту: первая же отправка общего слоя встала из-за долга
-    чужого репозитория, к выкладке отношения не имеющего.
+    ⚠⚠ The repository checked is the one the command **will really run in**, not the
+    session directory. The hook gets the session `cwd`, and a step into a submodule before the push
+    would be checked against the project: the first push of the common layer stalled because of the debt
+    of a foreign repository that had nothing to do with the deploy.
     """
     text = str(command or '')
     mark = _mark_of(text)
@@ -158,47 +157,47 @@ def claude_hook_gate_deploy(command, root='.') -> dict:
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
         return {'deploy': True, 'stopped': 0, 'found': [], 'root': where,
-                'why': f'застава снята через {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
+                'why': f'checkpoint released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
 
-    _precheck()  # сюда доходит только выкладка: на остальном выходе имена не нужны
+    _precheck()  # only a deploy reaches here: on other exits the names are not needed
     found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
     stopped = deploy_precheck_stopped(found)
 
     return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where,
-            'why': f'примета выкладки: {mark} (проверен {where})'}
+            'why': f'deploy mark: {mark} (checked {where})'}
 
 
 def claude_hook_gate_deploy_format(verdict) -> str:
-    """Замечание для агента: почему выкладка не пошла и что с этим делать."""
+    """The remark for the agent: why the deploy did not go and what to do about it."""
     if not verdict.get('stopped'):
         return ''
 
-    _precheck()  # «стоп» есть — значит выкладка, формаття на месте
+    _precheck()  # there is a "stop" — so it is a deploy, the formatting is in place
     return '\n'.join((
-        f"Выкладка остановлена заставой: находок «стоп» — {verdict['stopped']}.",
+        f"Deploy stopped by the checkpoint: \"stop\" findings — {verdict['stopped']}.",
         f"({verdict['why']})",
         '',
         deploy_precheck_format(verdict['found']),
         '',
-        'Починить найденное и повторить. Если выкладка срочная и починка ждёт — '
-        f'запустить с {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1, назвав это человеку.',
+        'Fix what was found and repeat. If the deploy is urgent and the fix can wait — '
+        f'run with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1, naming it to the human.',
     ))
 
 
 def claude_hook_gate_deploy_marks(command) -> str:
-    """Какая примета выкладки нашлась в команде. Пусто — не выкладка.
+    """Which deploy mark was found in the command. Empty — not a deploy.
 
-    ⚠ Вынесено наружу для проверки самих примет: список короткий, но ошибка в нём
-    либо глушит заставу, либо мешает каждой второй команде.
+    ⚠ Exposed outward to check the marks themselves: the list is short, but a mistake in it
+    either mutes the checkpoint or gets in the way of every second command.
     """
     return _mark_of(str(command or ''))
 
 
 def main() -> int:
-    """Хук `PreToolUse`: код 2 отменяет команду, 0 — пропускает.
+    """The `PreToolUse` hook: code 2 cancels the command, 0 lets it through.
 
-    ⚠ Разбор ввода, коды возврата и «при своей поломке пропускать» — в `claude_hook`;
-    клапан — в `claude_hook_gate`. Здесь только `--marks` и вопрос про команду.
+    ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
+    the valve — in `claude_hook_gate`. Here only `--marks` and the question about the command.
     """
     if len(sys.argv) > 1 and sys.argv[1] == '--marks':
         for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
@@ -210,28 +209,26 @@ def main() -> int:
 
 
 def _look(data: dict) -> str:
-    """Замечание по этой команде либо пусто. Вид проверки для `claude_hook_run`."""
+    """The remark for this command or empty. The check shape for `claude_hook_run`."""
     command = (data.get('tool_input') or {}).get('command', '')
 
     return claude_hook_gate_deploy_format(claude_hook_gate_deploy(command, data.get('cwd') or '.'))
 
 
 def _root_of(text: str, cwd) -> str:
-    """Репозиторий, в котором команда выкладки вправду выполнится.
+    """The repository the deploy command will really run in.
 
-    Команда режется на сегменты по разделителям оболочки и идёт слева направо:
-    `cd <dir>` / `pushd <dir>` ведут рабочий каталог (относительный — против
-    каталога хука), `git -C <dir> push` называет репозиторий самой отправки,
-    затем поднимемся до корня git-дерева. Ничего не нашлось — остаётся каталог
-    сессии.
+    The command is cut into segments by shell separators and goes left to right:
+    `cd <dir>` / `pushd <dir>` move the working directory (a relative one — against
+    the hook's directory), `git -C <dir> push` names the repository of the push itself,
+    then we climb up to the git tree root. Nothing found — the session directory stays.
 
-    ⚠ Берётся **последняя** смена каталога **до отправки**: уйдя в подмодуль перед
-    отправкой, команда выполнится там, и проверять надо его. Смены после отправки
-    (`git push && cd other`) на выбор уже не влияют — отправка случилась в каталоге
-    сессии.
+    ⚠ The **last** directory change **before the push** is taken: having stepped into a submodule before
+    the push, the command runs there, and that one must be checked. Changes after the push
+    (`git push && cd other`) no longer affect the choice — the push happened in the session directory.
 
-    ⚠ Корень git ищется `rev-parse`, а не поиском `.git` вверх по дереву: у
-    подмодуля `.git` — файл со ссылкой, и наивный поиск отдал бы родителя.
+    ⚠ The git root is searched by `rev-parse`, not by looking for `.git` up the tree: a
+    submodule's `.git` is a file with a reference, and a naive search would hand back the parent.
     """
     here = Path(str(cwd or '.'))
 
@@ -257,13 +254,13 @@ def _root_of(text: str, cwd) -> str:
 
 
 def _place_of(here: Path, word: str) -> Path:
-    """Каталог из довода команды: кавычки и `~` сняты, относительный — против `here`."""
+    """The directory from the command's argument: quotes and `~` stripped, a relative one — against `here`."""
     place = Path(word.strip('\'"')).expanduser()
     return place if place.is_absolute() else here / place
 
 
 def _mark_of(text: str) -> str:
-    """Первая примета выкладки, стоящая в позиции команды, — она же объяснение."""
+    """The first deploy mark standing in the command position — it is also the explanation."""
     for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
         if re.search(CLAUDE_HOOK_GATE_DEPLOY_HEAD + one, text, re.IGNORECASE):
             return one

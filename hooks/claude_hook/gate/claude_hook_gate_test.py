@@ -1,11 +1,11 @@
 """
-Тесты общей политики застав (`claude_hook_gate`): протухание памяти, счётчик придирок и
-выбор записываемого места — без сети, живых хуков и настоящего `~/.cache`.
+Tests of the common checkpoint policy (`claude_hook_gate`): memory rotting, the nit counter, and
+the choice of the writable place — without a network, live hooks, or a real `~/.cache`.
 
-Память — обычный json под `tmp_path`, часы — параметром `now`; единственная ветка,
-где часы некуда подставить (`claude_hook_gate_forget`), проверяется на свежей записи.
-`_git_gate_dir` проверяется под фиктивным git-каталогом в `tmp_path`, а не под
-настоящим репозиторием сюиты.
+The memory is an ordinary json under `tmp_path`, the clock — the `now` parameter; the only branch
+where the clock has nowhere to be substituted (`claude_hook_gate_forget`) is checked on a fresh record.
+`_git_gate_dir` is checked under a fictitious git directory in `tmp_path`, not under the
+real repository of the suite.
 """
 import json
 
@@ -23,22 +23,22 @@ KEY = 'session-abc'
 
 @pytest.fixture(autouse=True)
 def _no_spot_env(monkeypatch):
-    """Никаких клапанов и подмен из окружения хозяина: memory-тесты герметичны."""
+    """No valves and substitutions from the owner's environment: the memory tests are sealed."""
     monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
 
 
 def test_valve_reads_own_env_name(monkeypatch):
-    """Спускной клапан — своя длинная переменная: выставлена — застава молчит."""
+    """The release valve — its own long variable: set — the checkpoint goes silent."""
     assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is False
     monkeypatch.setenv('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS', '1')
     assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is True
 
 
 def test_note_round_trip_keeps_gate_fields(tmp_path):
-    """Записанное возвращается полем заставы; `at` ставит память, а не вызывающий.
+    """The written comes back as the checkpoint's field; `at` is set by the memory, not by the caller.
 
-    Один релиз на переименование: память под прежним именем `claude_gate_*` читается
-    под новым `claude_hook_gate_*`, а следующая запись уже кладётся под новым именем.
+    One release for the rename: the memory under the old name `claude_gate_*` is read under the
+    new `claude_hook_gate_*`, and the next write is already put under the new name.
     """
     seen = tmp_path / 'seen.json'
     claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
@@ -59,7 +59,7 @@ def test_note_round_trip_keeps_gate_fields(tmp_path):
 
 
 def test_record_expires_exactly_on_the_day_boundary(tmp_path):
-    """Сутки живём, на сутки ровно — протухло: за сессию не мешать, завтра сказать снова."""
+    """A day we live, exactly at a day — rotted: do not interfere within a session, say it again tomorrow."""
     seen = tmp_path / 'seen.json'
     claude_hook_gate_note(KEY, seen, {'asks': 1}, now=NOW)
 
@@ -69,7 +69,7 @@ def test_record_expires_exactly_on_the_day_boundary(tmp_path):
 
 
 def test_remember_increments_and_keeps_other_fields(tmp_path):
-    """Счётчик на единицу вверх, вердикт обхода под тем же ключом не стёрт."""
+    """The counter up by one, the walk verdict under the same key is not erased."""
     seen = tmp_path / 'seen.json'
     claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
     claude_hook_gate_remember(KEY, seen, now=NOW)
@@ -82,11 +82,11 @@ def test_remember_increments_and_keeps_other_fields(tmp_path):
 
 
 def test_forget_drops_episode_and_releaves_file_untouched(tmp_path):
-    """Забыли эпизод — счётчик сброшен; чужого ключа forget не трогает вовсе."""
+    """The episode is forgotten — the counter is reset; forget does not touch a foreign key at all."""
     seen = tmp_path / 'seen.json'
     claude_hook_gate_note(KEY, seen, {'asks': 1})
     claude_hook_gate_note('other-key', seen, {'asks': 5})
-    claude_hook_gate_forget('missing-key', seen)                       # чужого нет — файл цел
+    claude_hook_gate_forget('missing-key', seen)                       # the foreign one is absent — the file is intact
 
     assert set(claude_hook_gate._load(seen)) == {KEY, 'other-key'}
     claude_hook_gate_forget(KEY, seen)
@@ -96,9 +96,9 @@ def test_forget_drops_episode_and_releaves_file_untouched(tmp_path):
 
 
 def test_broken_memory_reads_empty(tmp_path):
-    """Битый json, список вместо словаря, запись не-словарь, `at` мусор — память пуста, не исключение."""
-    variants = ['{сломано', '[1, 2]', json.dumps({'a': 'не словарь',
-                                                  'b': {'at': 'вчерашний'}})]
+    """Broken json, a list instead of a dict, a non-dict record, `at` garbage — the memory is empty, not an exception."""
+    variants = ['{broken', '[1, 2]', json.dumps({'a': 'not a dict',
+                                                  'b': {'at': 'yesterday'}})]
 
     for raw in variants:
         seen = tmp_path / 'seen.json'
@@ -108,17 +108,17 @@ def test_broken_memory_reads_empty(tmp_path):
 
 
 def test_note_swallows_unwritable_spot(tmp_path):
-    """Каталог закрыт на запись — note молчит, а не роняет хук: проглотить дешевле падения."""
+    """The directory is closed for writing — note stays silent instead of dropping the hook: swallowing is cheaper than falling."""
     afile = tmp_path / 'afile'
     afile.write_text('x', encoding='utf-8')
 
-    claude_hook_gate_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # родить нечего
+    claude_hook_gate_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # nothing can be born
 
     assert claude_hook_gate_noted(KEY, afile / 'mem.json', now=NOW) == {}
 
 
 def test_spot_prefers_named_dir(tmp_path, monkeypatch):
-    """Названный `CLAUDE_HOOK_GATE_SPOT_DIR` — первое место, независимо от места автора."""
+    """The named `CLAUDE_HOOK_GATE_SPOT_DIR` — the first place, regardless of the author's place."""
     named = tmp_path / 'spot'
     monkeypatch.setenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, str(named))
 
@@ -126,12 +126,12 @@ def test_spot_prefers_named_dir(tmp_path, monkeypatch):
 
 
 def test_spot_takes_author_place_when_writable(tmp_path):
-    """Клапана нет, место автора записываемо — автор и есть, git не трогая."""
+    """No valve, the author's place is writable — the author it is, without touching git."""
     assert claude_hook_gate_spot(tmp_path / 'mem.json') == tmp_path / 'mem.json'
 
 
 def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
-    """Домашний каталог закрыт (песочница харнеса) — память уезжает в `.git/claude_gate`."""
+    """The home directory is closed (the harness sandbox) — the memory moves into `.git/claude_gate`."""
     repo = tmp_path / 'repo'
     (repo / '.git').mkdir(parents=True)
     blocked = tmp_path / 'afile'
@@ -142,7 +142,7 @@ def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
 
 
 def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
-    """Worktree: `.git` — файл со строкой `gitdir:`; память кладётся в тот каталог, куда он ведёт."""
+    """Worktree: `.git` — a file with a `gitdir:` line; the memory is put into the directory it points to."""
     main = tmp_path / 'main'
     (main / '.git').mkdir(parents=True)
     work = tmp_path / 'work'
@@ -157,16 +157,16 @@ def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
 
 
 def test_spot_returns_author_when_nothing_writable(tmp_path, monkeypatch):
-    """Ни клапана, ни записи, ни git — возвращено место автора: решают `_dump`-молчун и застава."""
+    """No valve, no write, no git — the author's place is returned: the `_dump`-silent one and the checkpoint decide."""
     blocked = tmp_path / 'afile'
     blocked.write_text('x', encoding='utf-8')
-    monkeypatch.chdir(tmp_path)                                   # не git-репозиторий
+    monkeypatch.chdir(tmp_path)                                   # not a git repository
 
     assert claude_hook_gate_spot(blocked / 'mem.json') == blocked / 'mem.json'
 
 
 def test_note_cleans_stale_entries_on_write(tmp_path):
-    """Запись чистит протухшее: файл памяти не разрастается пережитыми эпизодами."""
+    """The write cleans the rotted: the memory file does not grow with past episodes."""
     seen = tmp_path / 'seen.json'
     claude_hook_gate_note('old', seen, {'asks': 1}, now=NOW - CLAUDE_HOOK_GATE_SEEN_FOR - 1)
     claude_hook_gate_note('fresh', seen, {'asks': 1}, now=NOW)
@@ -175,7 +175,7 @@ def test_note_cleans_stale_entries_on_write(tmp_path):
 
 
 def test_writable_touches_nothing(tmp_path):
-    """Проба открытием в добавление: содержимое и mtime существующего файла не меняются."""
+    """A trial open in append mode: the content and the mtime of an existing file do not change."""
     spot = tmp_path / 'mem.json'
     spot.write_text('{"keep": 1}', encoding='utf-8')
     before = spot.stat().st_mtime_ns

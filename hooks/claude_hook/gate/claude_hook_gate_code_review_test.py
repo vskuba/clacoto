@@ -1,10 +1,10 @@
 """
-Тесты заставы ревизии кода (`claude_hook_gate_code_review`): партия правок, порог из трёх
-файлов, бюджет придирок и механические находки — на фиктивном транскрипте в
-`tmp_path`, без сети и без живой памяти хозяина.
+Tests of the code review checkpoint (`claude_hook_gate_code_review`): the batch of edits, the
+threshold of three files, the nit budget, and the mechanical findings — on a fictitious
+transcript in `tmp_path`, without a network and without the owner's live memory.
 
-Память — файл под `tmp_path`, часы настоящие (в привязке `covered` их подставить
-нельзя — проверок на протухание нет, они в `claude_hook_gate_test.py`).
+The memory — a file under `tmp_path`, the clock is real (in the `covered` binding it cannot
+be substituted — there are no rot checks here, they are in `claude_hook_gate_test.py`).
 """
 import json
 from pathlib import Path
@@ -23,20 +23,20 @@ SESSION = 'sess-code-1'
 
 @pytest.fixture(autouse=True)
 def _hermetic(monkeypatch):
-    """Ни клапана, ни подмены места из окружения хозяина."""
+    """No valve, no place replacement from the owner's environment."""
     monkeypatch.delenv(PASS, raising=False)
     monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
 
 
 def test_edits_keeps_code_files_once_each_in_order(tmp_path):
-    """Порог по файлам, не по правкам: повтор в тот же файл — одна запись, проза и свалка — мимо."""
+    """The threshold is by files, not by edits: a repeat to the same file — one entry, prose and junk — out."""
     rows = [
         _call('Edit', tmp_path / 'a.py'),
-        _call('Write', tmp_path / 'docs' / 'readme.md'),          # проза — не партия
-        _call('Edit', tmp_path / 'node_modules' / 'x' / 'lib.js'),  # чужое собранное — мимо
-        _call('Edit', tmp_path / 'a.py'),                          # повтор — не второй файл
+        _call('Write', tmp_path / 'docs' / 'readme.md'),          # prose — not a batch
+        _call('Edit', tmp_path / 'node_modules' / 'x' / 'lib.js'),  # foreign built — out
+        _call('Edit', tmp_path / 'a.py'),                          # repeat — not a second file
         _call('MultiEdit', tmp_path / 'b.js'),
-        _call('Edit', tmp_path / 'a.html'),                        # вёрстку судит не эта застава
+        _call('Edit', tmp_path / 'a.html'),                        # the markup is judged by another checkpoint
         _call('Bash', command='pytest -q'),
     ]
 
@@ -45,7 +45,7 @@ def test_edits_keeps_code_files_once_each_in_order(tmp_path):
 
 
 def test_edits_reads_notebook_and_other_harness_rows():
-    """`notebook_path` — тоже правка; форма строк другого харнеса (имя в нижнем регистре) разбирается так же."""
+    """`notebook_path` is also an edit; the row shape of another harness (name in lowercase) is parsed the same way."""
     rows = [
         {'type': 'tool/call', 'data': {'name': 'edit',
                                        'arguments': json.dumps({'file_path': 'srv/deep.py'})}, 'time': '1'},
@@ -56,31 +56,31 @@ def test_edits_reads_notebook_and_other_harness_rows():
 
 
 def test_no_code_edits_clears_episode(tmp_path):
-    """Сессия кода не трогала — эпизод забывается: счётчик вчерашних придирок не должен ждать новую партию."""
+    """The session did not touch code — the episode is forgotten: the counter of yesterday's nits must not wait for a new batch."""
     seen = tmp_path / 'seen.json'
-    claude_hook_gate.claude_hook_gate_note(SESSION, seen, {'asks': 2})                  # вчерашний долг
+    claude_hook_gate.claude_hook_gate_note(SESSION, seen, {'asks': 2})                  # yesterday's debt
     transcript = _transcript(tmp_path, [_call('Write', tmp_path / 'docs' / 'note.md')])
 
     verdict = claude_hook_gate_code_review(str(tmp_path / 'note.md'), transcript, SESSION, seen_path=seen)
 
-    assert verdict['block'] is False and verdict['why'] == 'правок кода нет'
+    assert verdict['block'] is False and verdict['why'] == 'no code edits'
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0
 
 
 def test_two_files_are_quiet_below_threshold(tmp_path):
-    """Два файла — ещё не партия: правило «три файла уже не читаются как целое» порога не берёт."""
+    """Two files are not yet a batch: the rule "three files no longer read as a whole" does not take the threshold."""
     seen = tmp_path / 'seen.json'
     files = [_touch(tmp_path, f'{name}.py') for name in ('one', 'two')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
     verdict = claude_hook_gate_code_review(str(files[1]), transcript, SESSION, seen_path=seen)
 
-    assert verdict['block'] is False and 'порог 3' in verdict['why']
-    assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0                 # вопрос не задаривался
+    assert verdict['block'] is False and 'threshold 3' in verdict['why']
+    assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0                 # the question was not over-asked
 
 
 def test_three_files_block_once_and_repeat_is_quiet(tmp_path):
-    """Партия из трёх держит вопрос ровно один раз: второй вызов той же партии молчит."""
+    """A batch of three holds the question exactly once: the second call of the same batch is silent."""
     seen = tmp_path / 'seen.json'
     files = [_touch(tmp_path, f'{name}.py') for name in ('alpha', 'beta', 'gamma')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
@@ -89,13 +89,13 @@ def test_three_files_block_once_and_repeat_is_quiet(tmp_path):
     second = claude_hook_gate_code_review(str(files[2]), transcript, SESSION, seen_path=seen)
 
     assert first['block'] is True and len(first['found']) == 3
-    assert 'файлов кода в партии: 3' in first['why']
-    assert second['block'] is False and 'новых файлов 0' in second['why']
+    assert 'code files in the batch: 3' in first['why']
+    assert second['block'] is False and '0 new files' in second['why']
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 1
 
 
 def test_batch_with_cyrillic_name_shows_finding(tmp_path):
-    """Механика говорит сама: кириллица в имени функции партии — находка с файлом и строкой в замечании."""
+    """The mechanics speak themselves: Cyrillic in a batch function name — a finding with file and line in the remark."""
     seen = tmp_path / 'seen.json'
     dirty = tmp_path / 'ai_face.py'
     dirty.write_text('def ai_лицо():\n    return 1\n', encoding='utf-8')
@@ -112,7 +112,7 @@ def test_batch_with_cyrillic_name_shows_finding(tmp_path):
 
 
 def test_budget_three_batches_then_silence(tmp_path):
-    """Три вопроса в сутки — и тишина: на четвёртую партию застава молчит, хоть порог и взят."""
+    """Three questions per day — then silence: on the fourth batch the checkpoint is silent, though the threshold is taken."""
     seen = tmp_path / 'seen.json'
     transcript = tmp_path / 'transcript.jsonl'
 
@@ -123,30 +123,30 @@ def test_budget_three_batches_then_silence(tmp_path):
         verdict = claude_hook_gate_code_review(str(files[0]), str(transcript), SESSION, seen_path=seen)
 
         if batch <= 3:
-            assert verdict['block'] is True, f'партия {batch} обязана держать вопрос'
+            assert verdict['block'] is True, f'batch {batch} must hold the question'
         else:
-            assert verdict['block'] is False and 'бюджет исчерпан' in verdict['why']
-            assert len(verdict['found']) == 3                    # партию видно, вопроса нет
+            assert verdict['block'] is False and 'budget is exhausted' in verdict['why']
+            assert len(verdict['found']) == 3                    # the batch is visible, no question
 
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 3
 
 
 def test_unwritable_memory_self_disarms(tmp_path, monkeypatch):
-    """⚠ Память не пишется — застава снимает себя сама: без счёта вопрос кричал бы на каждую правку."""
+    """⚠ The memory does not write — the checkpoint disarms itself: without the counter the question would shout at every edit."""
     afile = tmp_path / 'afile'
-    afile.write_text('x', encoding='utf-8')                      # каталога не будет
-    monkeypatch.chdir(tmp_path)                                  # и git-подсказки тоже
+    afile.write_text('x', encoding='utf-8')                      # the directory will not exist
+    monkeypatch.chdir(tmp_path)                                  # and the git hint too
     files = [_touch(tmp_path, f'{name}.py') for name in ('u1', 'u2', 'u3')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
     verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION,
                                       seen_path=afile / 'seen.json')
 
-    assert verdict['block'] is False and 'не записалась' in verdict['why']
+    assert verdict['block'] is False and 'the memory did not write' in verdict['why']
 
 
 def test_valve_releases_without_reading_transcript(tmp_path, monkeypatch):
-    """Клапан `CLAUDE_HOOK_GATE_CODE_REVIEW_PASS=1` — одна правка без вопроса, память не тронута."""
+    """The valve `CLAUDE_HOOK_GATE_CODE_REVIEW_PASS=1` — one edit without the question, the memory is untouched."""
     monkeypatch.setenv(PASS, '1')
     seen = tmp_path / 'seen.json'
     files = [_touch(tmp_path, f'{name}.py') for name in ('v1', 'v2', 'v3')]
@@ -159,25 +159,25 @@ def test_valve_releases_without_reading_transcript(tmp_path, monkeypatch):
 
 
 def test_format_names_files_and_cuts_after_six(tmp_path):
-    """В замечании — первые шесть файлов партии и честное «и ещё N»; не держим — пусто."""
+    """The remark — the first six batch files and an honest "… and N more"; not holding — empty."""
     found = [f'pkg/deep/module_{i}.py' for i in range(8)]
     text = claude_hook_gate_code_review_format({'block': True, 'found': found, 'lint': {}})
 
-    assert found[5] in text and found[6] not in text and '… и ещё 2' in text
+    assert found[5] in text and found[6] not in text and '… and 2 more' in text
     assert 'CLAUDE_GATE_CODE_REVIEW_PASS' in text
     assert claude_hook_gate_code_review_format({'block': False, 'found': found, 'lint': {}}) == ''
 
 
 def test_look_passes_on_prose_edit(tmp_path):
-    """Обвязка на не-код не тратит транскрипт: путь есть, а партии нет — замечания нет."""
+    """The wrapping on non-code does not spend the transcript: the path is there, the batch is not — no remark."""
     assert gate._look({'session_id': SESSION, 'transcript_path': str(tmp_path / 't.jsonl'),
                        'tool_input': {'file_path': str(tmp_path / 'note.md')}}) == ''
 
 
-# --- Приватные: ниже всех публичных (code_rules.md, §3) -----------------------
+# --- Private: below all publics (code_rules.md, §3) --------------------------
 
 def _call(name, path=None, command=None, notebook_path=None):
-    """Строка транскрипта Claude Code: зов инструмента правки (или `Bash`)."""
+    """A Claude Code transcript row: a call of the edit tool (or `Bash`)."""
     tool_input = {}
     if path is not None:
         tool_input['file_path'] = str(path)
@@ -210,7 +210,7 @@ if __name__ == '__main__':
 
 
 def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):
-    """В папке без слоя путь к правилам — полный, в самом слое: застава не падает молча."""
+    """In a folder without the layer the path to the rules is the full one, inside the layer itself: the checkpoint does not fall silently."""
     import claude_hook.gate.claude_hook_gate_code_review as gate
     monkeypatch.chdir(tmp_path)
     assert Path(gate._rules_rel()).is_file()
