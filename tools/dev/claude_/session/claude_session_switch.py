@@ -324,14 +324,14 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         padded = f'{name:<{CLAUDE_SESSION_SWITCH_NAME}}'
         # A hidden one (alive but without a tab) is a link, like a session line: a click puts it on
         # screen with its own tab. For a closed one there is nothing to show.
-        if orphan['state'] == 'скрыта':
+        if orphan['state'] == 'hidden':
             url = f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/switch/{orphan['owner']}"
             url += f"?pid={orphan['pid']}" if orphan['pid'] else ''
             padded = _claude_session_switch_link(url, name) + padded[len(name):]
         # "✖" on a hidden one that has a copy tab: close it entirely — all the hidden copies of the
         # conversation, leaving the visible one alone (`hidden=1`). Two clicks, as on a session line.
         close = '  '
-        if orphan['state'] == 'скрыта' and orphan['pid']:
+        if orphan['state'] == 'hidden' and orphan['pid']:
             close = _claude_session_switch_link(
                 f"http://{CLAUDE_SESSION_SWITCH_HOST}:{CLAUDE_SESSION_SWITCH_PORT}/close/{orphan['owner']}?hidden=1",
                 _claude_session_switch_cross(f"hidden:{orphan['owner']}" in armed)) + ' '

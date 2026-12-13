@@ -27,7 +27,7 @@ def _row(**over):
 def _orphan(**over):
     """An orphan without an owner on screen: the same cells as a session has, but empty."""
     row = {'owner': 's2', 'pid': 43, 'project': 'claude-shell', 'title': 'Background motor',
-           'state': 'скрыта', 'copies': 1, 'agents': []}
+           'state': 'hidden', 'copies': 1, 'agents': []}
     row.update(over)
     return row
 
