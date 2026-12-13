@@ -1,21 +1,21 @@
 """
-Dev-цикл панели: перезапустить, дождаться здоровья, не гадать вслепую.
+The panel's dev cycle: restart, wait for health, do not guess blind.
 
-Правка шаблона или Python'а живёт в контейнере, а не в голове агента: панель
-перезапускают (`docker compose restart <сервис>` из корня **основной выкладки**
-— compose помнит проект от каталога, из которого его поднимали), и ждут, когда
-она снова ответит. `sleep 3` угадывает не всегда: старт с миграциями дольше —
-агент решает, что панель упала; короче — и первый запрос бьётся в ещё не
-поднявшийся uvicorn с невнятным connection refused.
+An edit to a template or to Python lives in the container, not in the agent's head: the
+panel is restarted (`docker compose restart <service>` from the root of the **main
+checkout** — compose remembers the project by the directory it was raised from) and one
+waits for it to answer again. `sleep 3` does not always guess: a start with migrations
+takes longer — the agent decides the panel fell; shorter — and the first request bumps
+into a not-yet-raised uvicorn with a vague connection refused.
 
-Здесь цикл: `await uvicorn_dev_up()` — поднят, здоровье проверено, base url в
-руках; дальше за дело идёт `uvicorn_panel_client` (он и про перелогин после
-рестарта). Готовность — не таймер, а `/health`: пока панель не ответила,
-ничего не проверено.
+Here is the cycle: `await uvicorn_dev_up()` — raised, health checked, base url in hand;
+from there `uvicorn_panel_client` gets to work (it is also about re-login after a
+restart). Readiness is not a timer but `/health`: until the panel answers, nothing is
+checked.
 
-⚠ Шаблоны Jinja кэшируются в процессе панели: правку на диске контейнер
-увидит только после рестарта — этот модуль рестарт и есть, а не `--reload`
-uvicorn (воркеру своя смена, и reload ронял бы круги смены на каждой букве).
+⚠ Jinja templates are cached in the panel's process: the container will see an edit on
+disk only after a restart — this module is that restart, not uvicorn's `--reload` (the
+worker has its own shift, and reload would drop the shift's rounds on every letter).
 """
 import argparse
 import asyncio
@@ -28,19 +28,19 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and tools/* onto the path itself
 
 from http_.http_pool import http_pool_client
 
 
 async def uvicorn_dev_health(base: str = '', timeout: float = 30) -> str:
-    """Ждать `/health` поднятой панели; вернуть её base url.
+    """Wait for a raised panel's `/health`; return its base url.
 
     Returns:
-        base url — заодно и адрес, если звали без него (`uvicorn_panel_base`).
+        the base url — and the address too, if called without it (`uvicorn_panel_base`).
 
     Raises:
-        TimeoutError: за `timeout` панель не ответила 2xx — старт не завершился.
+        TimeoutError: within `timeout` the panel did not answer 2xx — the start did not finish.
     """
     from uvicorn_.uvicorn_panel import uvicorn_panel_base
     base = (base or await uvicorn_panel_base()).rstrip('/')
@@ -56,24 +56,24 @@ async def uvicorn_dev_health(base: str = '', timeout: float = 30) -> str:
         except Exception as err:
             last = str(err) or type(err).__name__
         if asyncio.get_running_loop().time() >= deadline:
-            raise TimeoutError(f'панель {base} не подала признаков здоровья за '
-                               f'{timeout:g} с: {last}')
+            raise TimeoutError(f'the panel {base} gave no signs of health within '
+                               f'{timeout:g} s: {last}')
         await asyncio.sleep(0.5)
 
 
 async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
                          timeout: float = 30) -> str:
-    """Поднять сервис смены (restart или up, если стоит) и дождаться здоровья.
+    """Raise the shift's service (restart, or up if it stands) and wait for health.
 
     Args:
-        service: подстрока имени compose-сервиса (по умолчанию — uvicorn-сервис).
-        restart: False — только up (ещё не поднят), True — рестарт живого.
+        service: a substring of the compose service's name (by default — the uvicorn service).
+        restart: False — only up (not raised yet), True — restart a living one.
 
     Returns:
-        base url поднятой панели — для `uvicorn_panel_client`.
+        the raised panel's base url — for `uvicorn_panel_client`.
 
     Raises:
-        RuntimeError: compose не нашёл сервиса; TimeoutError — не дождался.
+        RuntimeError: compose did not find the service; TimeoutError — did not wait it out.
     """
     from project_.project_ import project_main_root
     from uvicorn_.uvicorn_panel import uvicorn_panel_base
@@ -92,8 +92,8 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
             name = candidate
             break
     if not name:
-        raise RuntimeError(f'в compose-проекте {root.name} нет сервиса с {service!r} '
-                           f'в имени — поднят ли контейнер?')
+        raise RuntimeError(f'in the compose project {root.name} there is no service with {service!r} '
+                           f'in the name — is the container raised?')
     cmd = ['restart', name] if restart else ['up', '-d', name]
     subprocess.run(['docker', 'compose', *cmd], cwd=str(root), check=True,
                    capture_output=True, text=True, timeout=timeout)
@@ -102,13 +102,13 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Цикл разработки панели: дождаться здоровья, рестартануть и '
-                    'снова дождаться.')
+        description="The panel's development cycle: wait for health, restart and "
+                    'wait again.')
     ap.add_argument('command', choices=['health', 'up'],
-                    help='health — просто ждать; up — рестарт и ждать')
-    ap.add_argument('--service', default='uvicorn', help='подстрока имени сервиса')
-    ap.add_argument('--base', default='', help='адрес панели; пусто — сам')
-    ap.add_argument('--timeout', type=float, default=30, help='секунды')
+                    help='health — just wait; up — restart and wait')
+    ap.add_argument('--service', default='uvicorn', help='a substring of the service name')
+    ap.add_argument('--base', default='', help="the panel's address; empty — by itself")
+    ap.add_argument('--timeout', type=float, default=30, help='seconds')
     ns = ap.parse_args()
     try:
         if ns.command == 'health':
@@ -116,4 +116,4 @@ if __name__ == '__main__':
         else:
             print(asyncio.run(uvicorn_dev_up(ns.service, timeout=ns.timeout)))
     except (RuntimeError, TimeoutError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

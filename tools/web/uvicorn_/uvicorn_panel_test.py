@@ -1,9 +1,10 @@
-"""Тесты `uvicorn_panel`: адрес из compose, вход JSON-ом и автоперелогин на 401 — офлайн.
+"""Tests of `uvicorn_panel`: the address from compose, JSON login and auto re-login on 401 — offline.
 
-Docker и панель подставлены: проверяется разбор `compose ps --format json`
-(состояния, порты, публикация), приоритет явного `BASE_URL` и его игнор при `root`,
-формат входа (JSON, не форма), текст отказа (имя есть — пароля нет) и то, что
-протухшая кука чинится самим клиентом, а не вызывающим.
+Docker and the panel are substituted: what is checked is the parsing of
+`compose ps --format json` (states, ports, publishing), the priority of an explicit
+`BASE_URL` and its ignoring with `root`, the login's format (JSON, not a form), the
+refusal's text (the name is there — the password is not) and that a stale cookie is fixed
+by the client itself, not by the caller.
 """
 import asyncio
 import json
@@ -33,19 +34,19 @@ def _fake_compose(monkeypatch, stdout, cwd_seen=None):
     monkeypatch.setattr(project_mod, 'project_main_root', lambda root='': Path('/main'))
 
 
-# ————— адрес панели —————
+# ————— the panel's address —————
 
 def test_uvicorn_panel_base_prefers_explicit_url(monkeypatch):
-    """BASE_URL задан — его и отдаём, в compose не ходим; хвостовой слэш срезан."""
+    """BASE_URL is set — that is what we return, not going to compose; the trailing slash is cut."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: 'http://panel.example/' if key == 'BASE_URL' else '')
     def boom(*a, **kw):
-        raise AssertionError('к compose обращаться нельзя')
+        raise AssertionError('reaching out to compose is forbidden')
     monkeypatch.setattr(subprocess, 'run', boom)
     assert asyncio.run(uvicorn_panel_base()) == 'http://panel.example'
 
 
 def test_uvicorn_panel_base_takes_published_port(monkeypatch):
-    """Без BASE_URL — первый опубликованный порт поднятого uvicorn-сервиса."""
+    """Without BASE_URL — the first published port of a raised uvicorn service."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: '')
     rows = _compose_rows({'Service': 'app-uvicorn-1', 'State': 'running',
                           'Publishers': [{'PublishedPort': 8011, 'TargetPort': 80}]})
@@ -54,7 +55,7 @@ def test_uvicorn_panel_base_takes_published_port(monkeypatch):
 
 
 def test_uvicorn_panel_base_skips_stopped_and_zero_ports(monkeypatch):
-    """Умерший сервис и незакрытый порт 0 — не адрес: берём живой с настоящим портом."""
+    """A dead service and an unset port 0 — not an address: we take a living one with a real port."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: '')
     rows = _compose_rows(
         {'Service': 'old-uvicorn-1', 'State': 'exited', 'Publishers': [{'PublishedPort': 8010}]},
@@ -65,7 +66,7 @@ def test_uvicorn_panel_base_skips_stopped_and_zero_ports(monkeypatch):
 
 
 def test_uvicorn_panel_base_ignores_non_uvicorn_by_default(monkeypatch):
-    """Без довода ищется uvicorn-сервис: соседний nginx с портом — не панель."""
+    """Without an argument a uvicorn service is looked for: a neighboring nginx with a port is not the panel."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: '')
     rows = _compose_rows(
         {'Service': 'nginx-1', 'State': 'running', 'Publishers': [{'PublishedPort': 80}]},
@@ -75,7 +76,7 @@ def test_uvicorn_panel_base_ignores_non_uvicorn_by_default(monkeypatch):
 
 
 def test_uvicorn_panel_base_filters_by_service_and_port(monkeypatch):
-    """Доводы service/port сужают выбор; несовпадение порта — пропуск публикации."""
+    """The service/port arguments narrow the choice; a mismatched port — a skipped publication."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: '')
     rows = _compose_rows(
         {'Service': 'app-uvicorn-1', 'State': 'running',
@@ -85,17 +86,17 @@ def test_uvicorn_panel_base_filters_by_service_and_port(monkeypatch):
 
 
 def test_uvicorn_panel_base_raises_when_nothing_published(monkeypatch):
-    """Ни одного поднятого сервиса с портом — ValueError с подсказкой про контейнер."""
+    """Not one raised service with a port — a ValueError with a hint about the container."""
     monkeypatch.setattr(panel_mod, 'config_setting', lambda key, *a: '')
     _fake_compose(monkeypatch, _compose_rows({'Service': 'x-uvicorn-1', 'State': 'exited',
                                               'Publishers': []}))
     with pytest.raises(ValueError) as e:
         asyncio.run(uvicorn_panel_base())
-    assert 'поднят ли контейнер' in str(e.value)
+    assert 'is the container raised' in str(e.value)
 
 
 def test_uvicorn_panel_base_with_root_ignores_own_base_url(monkeypatch):
-    """С `root` своё BASE_URL не смотрят: сосед зовётся по порту своей выкладки."""
+    """With `root` one's own BASE_URL is not looked at: a neighbor is called by its checkout's port."""
     seen = []
     def settings(key, *a):
         seen.append(key)
@@ -108,7 +109,7 @@ def test_uvicorn_panel_base_with_root_ignores_own_base_url(monkeypatch):
     assert got == 'http://127.0.0.1:8013' and seen == []
 
 
-# ————— вход —————
+# ————— login —————
 
 def _login_client(monkeypatch, status_code=200, text=''):
     sent = []
@@ -129,7 +130,7 @@ def _login_client(monkeypatch, status_code=200, text=''):
 
 
 def test_uvicorn_panel_login_posts_json_not_form(monkeypatch):
-    """Контракт панели — JSON-тело: форма-encode дала бы 422 на верном вводе."""
+    """The panel's contract is a JSON body: a form-encode would give a 422 on correct input."""
     sent = _login_client(monkeypatch)
     got = asyncio.run(uvicorn_panel_login('http://p:1', 'admin', 'pw'))
     assert dict(got) == {'session': 'abc'}
@@ -140,7 +141,7 @@ def test_uvicorn_panel_login_posts_json_not_form(monkeypatch):
 
 
 def test_uvicorn_panel_login_failure_names_user_hides_password(monkeypatch):
-    """Отказ отказа: адрес и имя — да, пароль — никогда."""
+    """A refusal of the refusal: the address and the name — yes, the password — never."""
     _login_client(monkeypatch, status_code=401, text='nope')
     with pytest.raises(RuntimeError) as e:
         asyncio.run(uvicorn_panel_login('http://p:1', 'admin', 'secret-pw'))
@@ -149,10 +150,10 @@ def test_uvicorn_panel_login_failure_names_user_hides_password(monkeypatch):
     assert 'secret-pw' not in msg
 
 
-# ————— клиент с автоперелогин —————
+# ————— the client with auto re-login —————
 
 def test_uvicorn_panel_client_logs_in_with_env_credentials(monkeypatch):
-    """Готовый клиент: base срезан, кука с входа, учётка из настроек — на репите."""
+    """A ready client: base cut, the cookie from the login, credentials from settings — on repeat."""
     async def fake_base(root=''):
         return 'http://127.0.0.1:8011/'
     monkeypatch.setattr(panel_mod, 'uvicorn_panel_base', fake_base)
@@ -180,7 +181,7 @@ def test_uvicorn_panel_client_logs_in_with_env_credentials(monkeypatch):
 
 
 def test_uvicorn_panel_client_relogins_on_401_and_resends(monkeypatch):
-    """Кука умерла после рестарта панели: 401 — перезаход и повтор того же запроса."""
+    """The cookie died after a panel restart: 401 — log back in and repeat the same request."""
     seen = []
     def handler(request):
         seen.append(request.headers.get('cookie', ''))
@@ -208,7 +209,7 @@ def test_uvicorn_panel_client_relogins_on_401_and_resends(monkeypatch):
 
 
 def test_uvicorn_panel_client_without_credentials_returns_401(monkeypatch):
-    """Учётки нет — перелогина нет: 401 отдаётся как есть, не прячется."""
+    """There are no credentials — there is no re-login: a 401 is returned as is, not hidden."""
     calls = []
     async def fake_login(*a):
         calls.append(a)

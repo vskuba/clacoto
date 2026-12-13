@@ -1,20 +1,21 @@
 """
-Клиент запущенной панели для проверок живьём: вошёл и работает, без heredoc'ов.
+A client of the running panel for live checks: logged in and working, without heredocs.
 
-Агент проверяет панель HTTP-запросом десять раз за сессию, и каждый раз руками
-пишет одно и то же: войти (`/auth/login` **JSON**-телом — на форме-encode он
-отвечает 422), поймать куки, не перепутать `localhost` и `127.0.0.1` (кука с
-чужого домена до запроса просто не доезжает — молчаливая 401), перелогиниться
-после рестарта (куки умирают вместе с процессом). Ошибка в любом из этих шагов
-выглядит как «панель сломалась», а не как «я забыл куку».
+An agent checks the panel with an HTTP request ten times a session, and each time writes
+the same thing by hand: log in (`/auth/login` with a **JSON** body — to a form-encode it
+answers 422), catch the cookies, do not mix up `localhost` and `127.0.0.1` (a cookie from
+another host simply does not reach the request — a silent 401), re-login after a restart
+(the cookies die along with the process). A mistake in any of these steps looks like "the
+panel broke", not like "I forgot a cookie".
 
-Здесь это один вызов: `await uvicorn_panel_client()` — и в руках готовый к запросу
-клиент, который сам войдёт под учёткой из `.env` и сам перелогинится на 401.
+Here it is one call: `await uvicorn_panel_client()` — and in your hands a request-ready
+client that will log in itself under the credentials from `.env` and re-login itself on 401.
 
-`root` (и `--root` в CLI) нацеливает на панель **соседнего** checkout: адрес
-ищется в его compose, учётка берётся из его `.env`. Окружение этого процесса при
-этом не спрашивается — в нём живёт адрес и учётка своей панели, и молча подмешать
-их к соседней значило бы бить не туда.
+`root` (and `--root` in the CLI) aims at the panel of a **neighboring** checkout: the
+address is looked for in its compose, the credentials are taken from its `.env`. The
+environment of this process is not asked about — it holds the address and credentials of
+one's own panel, and quietly mixing them into a neighbor's would mean striking the wrong
+place.
 """
 import argparse
 import asyncio
@@ -26,7 +27,7 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and tools/* onto the path itself
 
 import httpx
 
@@ -35,7 +36,7 @@ from http_.http_pool import http_pool_client, http_pool_transport
 
 
 class UvicornPanelClient(httpx.AsyncClient):
-    """Клиент запущенной панели: протухшая кука чинит сам, перезаходом."""
+    """A client of the running panel: a stale cookie it fixes itself, by logging back in."""
 
     _credentials: tuple[str, str] = ('', '')
 
@@ -49,20 +50,20 @@ class UvicornPanelClient(httpx.AsyncClient):
 
 
 async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') -> str:
-    """Адрес панели снаружи: `BASE_URL`, а иначе — опубликованный порт compose.
+    """The panel's address from outside: `BASE_URL`, and otherwise — compose's published port.
 
     Args:
-        service: имя compose-сервиса; пусто — первый поднявшийся с портом.
-        port: внешний порт выбирать по нему; пусто — первый опубликованный.
-        root: checkout соседнего проекта: compose спрашивается у него. Пусто —
-            этот проект.
+        service: the compose service's name; empty — the first raised one with a port.
+        port: pick the external port by it; empty — the first published one.
+        root: a neighbor project's checkout: compose is asked of it. Empty — this project.
 
     Returns:
-        http://127.0.0.1:<порт> — всегда адрес, с которого куку видно запросу.
+        http://127.0.0.1:<port> — always an address from which the cookie is visible to the request.
 
-    ⚠ С `root` своё `BASE_URL` не смотрят нарочно: в нём адрес своей панели
-    (или прод), а сосед зовёт по опубликованному порту своей выкладки — кука
-    живёт на том хосте, с которым просят, и лишний адрес здесь только путает.
+    ⚠ With `root` one's own `BASE_URL` is deliberately not looked at: it holds one's own
+    panel's address (or prod), and a neighbor is called by the published port of its own
+    checkout — the cookie lives on the host you ask with, and an extra address here only
+    muddles things.
     """
     from project_.project_ import project_main_root
     import subprocess
@@ -76,7 +77,7 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
                           cwd=str(project_main_root(root)), capture_output=True,
                           text=True, timeout=20)
     rows = []
-    for line in (done.stdout or '').splitlines():          # JSONL: строка — сервис
+    for line in (done.stdout or '').splitlines():          # JSONL: a line — a service
         try:
             rows.append(json.loads(line))
         except ValueError:
@@ -91,23 +92,23 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
             if not host_port or host_port == '0' or (port and host_port != port):
                 continue
             return f'http://127.0.0.1:{host_port}'
-    raise ValueError(f'панель не видна в compose ps (сервис {service!r}, '
-                     f'порт {port!r}, выкладка {root or "эта"}'
-                     f') — поднят ли контейнер?')
+    raise ValueError(f'the panel is not visible in compose ps (service {service!r}, '
+                     f'port {port!r}, checkout {root or "this one"}'
+                     f') — is the container raised?')
 
 
 async def uvicorn_panel_client(base: str = '', user: str = '',
                                password: str = '', root: str = '') -> UvicornPanelClient:
-    """Вошедший клиент панели: куки правильные, 401 — сам перелогин.
+    """A logged-in panel client: the cookies are right, 401 — a re-login by itself.
 
     Args:
-        base: адрес; пусто — `uvicorn_panel_base()`.
-        user, password: учётка; пусто — ADMIN_USERNAME/ADMIN_PASSWORD из `.env`.
-        root: checkout соседнего проекта — адрес и учётка берутся оттуда.
+        base: the address; empty — `uvicorn_panel_base()`.
+        user, password: credentials; empty — ADMIN_USERNAME/ADMIN_PASSWORD from `.env`.
+        root: a neighbor project's checkout — the address and credentials are taken from there.
 
     Returns:
-        `UvicornPanelClient` (httpx.AsyncClient): .get/.post/.put/.delete —
-        готовыми к запросу, с авторетраем после перезахода.
+        `UvicornPanelClient` (httpx.AsyncClient): .get/.post/.put/.delete — request-ready,
+        with an auto retry after logging back in.
     """
     base = (base or await uvicorn_panel_base(root=root)).rstrip('/')
     user = user or config_setting('ADMIN_USERNAME', 'admin', root)
@@ -120,45 +121,46 @@ async def uvicorn_panel_client(base: str = '', user: str = '',
 
 
 async def uvicorn_panel_login(base: str, user: str, password: str) -> httpx.Cookies:
-    """Вход контрактом панели: **JSON-тело, не форма** (на форму она отвечает 422).
+    """Login by the panel's contract: **a JSON body, not a form** (to a form it answers 422).
 
-    Отдельной публичной функцией, потому что вход у панели один, а пользователей
-    у него двое: разовая проверка живьём (здесь) и обвязка сюиты
-    (`tests_/tests_panel.py`). Политика у них разная — одна перелогинивается на
-    401, вторая кэширует сессию на прогон и 401 обязана показывать как есть, — а
-    **способ войти** один, и второй копии у него быть не должно.
+    A separate public function, because the panel has one login but it has two users: a
+    one-off live check (here) and the suite's wrapper (`tests_/tests_panel.py`). Their
+    policies differ — one re-logs in on 401, the other caches the session for a run and is
+    obliged to show a 401 as is — but the **way to log in** is one, and it must not have a
+    second copy.
 
     Raises:
-        RuntimeError: войти не вышло, с кодом, учёткой и началом ответа.
+        RuntimeError: the login did not work, with the code, the account and the answer's start.
 
-    ⚠ Учётка в тексте отказа не для красоты. Когда переменные окружения с
-    учёткой автоматики пропадают (на выкладке `.env` пересобирается из секрета
-    целиком), вход молча уезжает на умолчание `ADMIN_USERNAME`/`admin`, и 401
-    без имени читается как «панель сломалась». На проде такой отказ стоял в
-    ночном E2E пять суток: имени в тексте не было, и по нему не видно было, что
-    вошли не тем. Пароля здесь нет и быть не может — только имя.
+    ⚠ The account in the refusal's text is not for looks. When the environment variables
+    with the automation's credentials disappear (on a checkout the `.env` is rebuilt from
+    the secret wholesale), the login quietly goes off to the `ADMIN_USERNAME`/`admin`
+    default, and a 401 without a name reads as "the panel broke". On prod such a refusal
+    sat in the nightly E2E for five days: there was no name in the text, and by it you
+    could not see that the login was made with the wrong account. There is no password
+    here and there cannot be one — only the name.
     """
     async with http_pool_client(timeout=15) as c:
         response = await c.post(f'{base}/auth/login',
                                 json={'username': user, 'password': password})
     if response.status_code not in (200, 201, 204):
-        raise RuntimeError(f'вход в {base} под «{user}» не удался: '
+        raise RuntimeError(f'the login to {base} as "{user}" failed: '
                            f'{response.status_code} {response.text[:200]}')
     return response.cookies
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Запрос к запущенной панели под учёткой из .env: '
-                    'метод, путь — тело как есть. Клиент с общим транспортом '
-                    'не закрывают (http_pool) — оттого без async with.')
+        description='A request to the running panel under the credentials from .env: '
+                    'method, path — the body as is. The client with the shared transport '
+                    'is not closed (http_pool) — hence no async with.')
     ap.add_argument('method', nargs='?', default='GET',
                     choices=['GET', 'POST', 'PUT', 'DELETE'])
-    ap.add_argument('path', default='/', help='путь от корня панели')
-    ap.add_argument('--body', default='', help='JSON-тело запроса')
-    ap.add_argument('--base', default='', help='адрес панели; пусто — сам')
+    ap.add_argument('path', default='/', help='a path from the panel root')
+    ap.add_argument('--body', default='', help='the request JSON body')
+    ap.add_argument('--base', default='', help="the panel's address; empty — by itself")
     ap.add_argument('--root', default='',
-                    help='checkout соседнего проекта: адрес из его compose, учётка из его .env')
+                    help="a neighbor project's checkout: address from its compose, credentials from its .env")
     ns = ap.parse_args()
     try:
         async def _go():
@@ -167,8 +169,8 @@ if __name__ == '__main__':
                                      content=ns.body or None,
                                      headers={'Content-Type': 'application/json'}
                                      if ns.body else None)
-            print(f'{r.status_code} {len(r.content)} байт')
+            print(f'{r.status_code} {len(r.content)} bytes')
             print(r.text[:4000])
         asyncio.run(_go())
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

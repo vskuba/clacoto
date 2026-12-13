@@ -1,24 +1,24 @@
 """
-Живая страница панели — целиком, для замеров и сверки раздачи.
+The panel's live page — in full, for measurements and comparing what is served.
 
-`uvicorn_panel` ходит в панель под учёткой, но печатает ответ обрезанным логом:
-страница в 30+ КБ из консоли доезжает куском, и зонд с неполным телом
-«не дописывает» сам себя. Отсюда две функции:
+`uvicorn_panel` goes to the panel under credentials but prints the answer trimmed by the
+log: a 30+ KB page barely reaches part of the way out of the console, and a probe with an
+incomplete body "under-writes" itself. Hence two functions:
 
-* `uvicorn_page_capture` — полный HTML живой страницы в файл; корневые ссылки
-  (`href="/..."`, `src="/..."`, `url(/...)`) переписаны на адрес панели, иначе
-  локальный прогон (`web_probe`, `web_shot`) теряет ассеты и мёртвая разметка
-  врёт про геометрию; на выход ставится зонд как на свою страницу;
-* `uvicorn_page_serves` — «доехала ли правка в раздачу»: маркер ищется в том,
-  что отдаёт панель (страница или статик), ответ — номер строки и сама строка;
-  вместо grep по сохранённой копии.
+* `uvicorn_page_capture` — the full HTML of a live page into a file; root links
+  (`href="/..."`, `src="/..."`, `url(/...)`) rewritten to the panel's address, otherwise a
+  local run (`web_probe`, `web_shot`) loses its assets and dead markup lies about
+  geometry; a probe is put into the output as into its own page;
+* `uvicorn_page_serves` — "did the edit reach what is served": a marker is looked for in
+  what the panel serves (a page or a static), the answer — a line number and the line
+  itself; instead of a grep over a saved copy.
 
-Грабли, из-за которых это не один `client.get`:
-* корневые ссылки локального прогона резолвятся не туда: сохранённый HTML
-  раздаётся со своего каталога, и `/static/...` уезжает в temp-корень — поэтому
-  адреса переписываются на адрес панели;
-* ответ печатают с обрезкой — полный HTML в stdout не смотрят, его кладут в
-  файл (это и делает capture).
+Rakes that keep this from being one `client.get`:
+* a local run's root links resolve to the wrong place: the saved HTML is served from its
+  own directory, and `/static/...` goes off to the temp root — which is why addresses are
+  rewritten to the panel's address;
+* the answer is printed with trimming — nobody looks at full HTML in stdout, they put it
+  into a file (that is what capture does).
 """
 import argparse
 import asyncio
@@ -28,25 +28,25 @@ import tempfile
 
 from uvicorn_.uvicorn_panel import uvicorn_panel_client
 
-# ⚠ Ссылка вида `//host/path` — не корневая, а чужой хост (протокол берётся от
-# страницы): `(?!/)` не даёт подставить к нему origin — иначе ресурс уезжает на
-# панель и отсутствует.
+# ⚠ A `//host/path` link is not root but another host (the protocol is taken from the
+# page): `(?!/)` does not let origin be substituted in front of it — otherwise the resource
+# goes off to the panel and is missing.
 _ATTR_LINK = re.compile(r'\b(href|src|action)="(/(?!/)[^"]*)"')
 _URL_LINK = re.compile(r'url\((["\']?)/(?!["\']|/)')
 
 
 async def uvicorn_page_capture(path, out='', method='GET', body=None,
                                base='') -> str:
-    """Полный HTML живой страницы — в файл; корневые ссылки переписаны на панель.
+    """The full HTML of a live page — into a file; root links rewritten to the panel.
 
     Args:
-        path: путь страницы/ресурса на панели ('/admin/photo/search').
-        out: куда положить файл; пусто — временный каталог, имя — как у path.
-        method, body: запрос (body — dict → JSON).
-        base: адрес панели; пусто — `uvicorn_panel_base()`.
+        path: the page's/resource's path on the panel ('/admin/photo/search').
+        out: where to put the file; empty — a temp directory, the name — path's own.
+        method, body: the request (body — dict → JSON).
+        base: the panel's address; empty — `uvicorn_panel_base()`.
 
     Returns:
-        путь к файлу — его можно совать `web_probe`/`web_shot` как страницу.
+        the path to the file — you can shove it into `web_probe`/`web_shot` as a page.
     """
     client = await uvicorn_panel_client(base=base)
     try:
@@ -70,16 +70,16 @@ async def uvicorn_page_capture(path, out='', method='GET', body=None,
 
 
 async def uvicorn_page_serves(marker, path='/', base='') -> dict:
-    """Доехала ли правка до раздачи: маркер ищется в ответе панели по path.
+    """Whether the edit reached what is served: the marker is looked for in the panel's answer by path.
 
     Args:
-        marker: что ищем (класс, строка шаблона — что правили).
-        path: страница или статик на панели, где правка обязана виднеться.
-        base: адрес панели; пусто — сам.
+        marker: what we look for (a class, a template line — whatever was edited).
+        path: the page or static on the panel where the edit is obliged to be visible.
+        base: the panel's address; empty — by itself.
 
     Returns:
-        {'found': bool, 'path': ..., 'line': номер строки или None,
-         'text': строка раздачи с маркером (срез, не весь ответ)}.
+        {'found': bool, 'path': ..., 'line': a line number or None,
+         'text': the served line with the marker (a slice, not the whole answer)}.
     """
     client = await uvicorn_panel_client(base=base)
     try:
@@ -97,22 +97,22 @@ async def uvicorn_page_serves(marker, path='/', base='') -> dict:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Живая страница панели: capture — полный HTML в файл для '
-                    'зонда; serves — доехал ли маркер в раздачу.')
+        description="The panel's live page: capture — the full HTML into a file for "
+                    'a probe; serves — whether the marker reached what is served.')
     ap.add_argument('mode', choices=['capture', 'serves'])
-    ap.add_argument('arg', help='capture: путь страницы; serves: маркер')
-    ap.add_argument('--path', default='', help='serves: где искать маркер')
-    ap.add_argument('--out', default='', help='capture: куда положить файл')
-    ap.add_argument('--base', default='', help='адрес панели; пусто — сам')
+    ap.add_argument('arg', help='capture: the page path; serves: a marker')
+    ap.add_argument('--path', default='', help='serves: where to look for the marker')
+    ap.add_argument('--out', default='', help='capture: where to put the file')
+    ap.add_argument('--base', default='', help="the panel's address; empty — by itself")
     ns = ap.parse_args()
 
     async def _go():
         if ns.mode == 'capture':
-            print('файл:', await uvicorn_page_capture(ns.arg, ns.out,
+            print('file:', await uvicorn_page_capture(ns.arg, ns.out,
                                                       base=ns.base))
         else:
             print(await uvicorn_page_serves(ns.arg, ns.path, base=ns.base))
     try:
         asyncio.run(_go())
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
