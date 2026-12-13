@@ -1,116 +1,127 @@
-# Mobile hardware — железо читают с устройства, а не помнят наизусть
+# Mobile hardware — the iron is read from the device, not memorized
 
-> Разрешение, плотность, версия Android и «где тут край экрана» — факты конкретного
-> устройства и машины, а память агента и заметки прошлой сессии устаревают молча.
-> Перед расчётом координат паспорт снимают командами из раздела 1; этот файл — про то,
-> **как факты получать и как не ошибиться их использованием**. Чем смотреть (`adb_`,
-> `ai_vision`) — `mobile_device.md`; как нажимать (`adb_ui`, `adb_input`) — `mobile_control.md`.
+> Resolution, density, the Android version, and "where the edge of the screen
+> is here" are facts of a specific device and machine, while the agent's memory
+> and the notes of the previous session grow stale silently. Before computing
+> coordinates, the passport is taken with commands from section 1; this file is
+> about **how to get the facts and how not to misuse them**. What to look with
+> (`adb_`, `ai_vision`) — `mobile_device.md`; how to press (`adb_ui`,
+> `adb_input`) — `mobile_control.md`.
 
-## 1. Паспорт: снять один раз за сессию
+## 1. The passport: take it once per session
 
 ```bash
-python3 -m adb_.adb_ info       # модель, Android, разрешение, плотность — разом, с живого устройства
+python3 -m adb_.adb_ info       # model, Android, resolution, density — at once, from the live device
 ```
 
-Или `adb_device_info()` из кода (`mobile_device.md`). Без clacoto — голом adb,
-там же проверка связи (`adb devices -l`): `getprop ro.product.model`,
+Or `adb_device_info()` from code (`mobile_device.md`). Without clacoto — bare
+adb, with the link check there too (`adb devices -l`): `getprop ro.product.model`,
 `getprop ro.build.version.release`, `wm size`, `wm density`.
 
-| Факт | Команда | Зачем |
+| Fact | Command | Why |
 |------|---------|-------|
-| Разрешение | `wm size` | от него считают доли экрана в жестах |
-| Плотность | `wm density` | перевод dp ↔ px, оценка мишеней (раздел 3) |
-| Версия Android | `getprop ro.build.version.release` | поведение системных диалогов и прав различается |
+| Resolution | `wm size` | screen fractions in gestures are counted from it |
+| Density | `wm density` | dp ↔ px conversion, size estimates of targets (section 3) |
+| Android version | `getprop ro.build.version.release` | the behavior of system dialogs and permissions differs |
 
-Перевод величин: `px = dp × density / 160`. На `density 480` палечная мишень 48 dp —
-это 144 px; на другом телефоне те же 48 dp — другие пиксели, зашитое число из прошлой
-сессии означает чужой экран.
+The conversion of magnitudes: `px = dp × density / 160`. On `density 480` a
+finger-sized target of 48 dp is 144 px; on another phone the same 48 dp are
+other pixels, and a number baked in from the previous session means a foreign
+screen.
 
-`wm size` при включённом масштабировании отдаёт две строки — действует **последняя
-названная** (`Override`), физическая её только описывает.
+`wm size` with scaling enabled returns two lines — the **last one named**
+(`Override`) is in effect; the physical one only describes it.
 
-## 2. Экран: координаты с глаз не брать
+## 2. The screen: do not take coordinates with your eyes
 
-Снимок устройства просматривают через инструмент, который **дожимает кадр** (увидеть
-1080×2400 целиком — значит увидеть его в уменьшенном масштабе). Координата, снятая
-глазом с просмотренной картинки, — из другой системы:
+A device screenshot is viewed through a tool that **shrinks the frame** (seeing
+1080×2400 whole means seeing it at reduced scale). A coordinate taken by eye
+from the viewed picture is from another system:
 
 ```text
-❌  «кнопка примерно на (540, 1900)» — по просмотренному изображению
-✅  координаты из `bounds` дампа (`adb_ui`) либо честный пересчёт по масштабу
+❌  "the button is roughly at (540, 1900)" — from the viewed image
+✅  coordinates from `bounds` of the dump (`adb_ui`) or an honest recomputation by scale
 ```
 
-Пересчитывать допустимо только масштаб, известный точно (размеры исходного кадра и
-полученного), а не «на глаз похоже». Надёжнее — не считать вовсе: точку нажатия по
-надписи отдаёт `adb_ui_find`, а для того, чего в дереве нет (картинка без подписи),
-есть вырезка в исходных пикселях — `adb_crop` с обратным пересчётом через
-`adb_crop_point` (`mobile_steps.md`). Пиксельные замеры (границы пилюль и полос)
-делают по **файлу в родном разрешении** библиотекой, а не по просмотренной картинке.
+Recomputing is acceptable only for a scale known exactly (the sizes of the
+original frame and the resulting one), not "looks similar by eye". More reliable
+— not to compute at all: `adb_ui_find` gives the tap point by label, and for
+what is not in the tree (an image without a caption) there is a cutout at the
+original pixels — `adb_crop` with the back conversion through `adb_crop_point`
+(`mobile_steps.md`). Pixel measurements (bounds of pills and bars) are made on
+the **file at native resolution** with a library, not on the viewed picture.
 
-## 3. Ввод: мишень, край, жест
+## 3. Input: target, edge, gesture
 
-- **Мишень.** Прикинуть размер цели до тапа: 48 dp в пикселях этого телефона
-  (раздел 1). Точка в 10 px от края элемента — промах, внешне неотличимый от
-  попадания; проверкой служит сравнение экранов до и после (`adb_state_diff`).
-- **Край.** Жест, начатый вплотную к верхней или нижней границе экрана, забирает
-  система: вместо expected — шторка уведомлений или панель навигации. Отступ обязателен.
-- **Свайп ≠ тап.** Длинный свайп по карусели перелистывает карточку, по краю —
-  переключает вкладку. Жест «прокрутить список» в области, где живёт карусель,
-  уводит на чужой экран; прокрутку задают внутри списка и коротко.
+- **Target.** Estimate the size of the target before the tap: 48 dp in the
+  pixels of this phone (section 1). A point 10 px from the edge of an element —
+  a miss, outwardly indistinguishable from a hit; the check is a comparison of
+  the screens before and after (`adb_state_diff`).
+- **Edge.** A gesture started right against the top or bottom boundary of the
+  screen is claimed by the system: instead of what you expected — the
+  notification shade or the navigation panel. A margin is mandatory.
+- **Swipe ≠ tap.** A long swipe over a carousel flips the card, over the edge —
+  switches the tab. A "scroll the list" gesture in the area where the carousel
+  lives takes you to a foreign screen; scrolling is set inside the list and kept
+  short.
 
-## 4. Системные перехватчики: они молча ломают сценарий
+## 4. System interceptors: they silently break the scenario
 
-| Перехватчик | Симптом | Что делать |
+| Interceptor | Symptom | What to do |
 |-------------|---------|------------|
-| Шторка уведомлений | тап в верхнюю полосу открыл не элемент, а шторку | закрыть (`KEYCODE_BACK`), тапать ниже; отступ — раздел 3 |
-| Блокировка / погасший экран | `mCurrentFocus` пуст | разбудить (`adb_input_wake`), разблокировать |
-| Сон во время долгой работы | дампы и тапы «не слышны», экран погас | `adb shell svc power stayon true` на время сессии, по окончании — `false` |
-| Диалог «Открыть с помощью» | внешняя ссылка увела из приложения в системный выбор | это не ошибка приложения; закрыть («Скасувати»), ссылку считать dead-end'ом сценария |
-| Клавиатура | поле видно, тап по нему не срабатывает — под палью клавиатура | свернуть (`KEYCODE_BACK` один раз закрывает клавиатуру, не экран) |
-| Биометрия / системный диалог поверх | фокус чужой, тапы уходят в диалог | `adb_app_current` называет владельца фокуса — верить ему, не скриншоту |
+| Notification shade | a tap on the top strip opened the shade, not the element | close it (`KEYCODE_BACK`), tap lower; a margin — section 3 |
+| Lock / dark screen | `mCurrentFocus` is empty | wake it up (`adb_input_wake`), unlock |
+| Sleep during a long job | dumps and taps "are not heard", the screen went dark | `adb shell svc power stayon true` for the session, `false` when done |
+| "Open with" dialog | an external link led out of the app into a system choice | it is not an app error; close it («Скасувати», "Cancel"), treat the link as a dead end of the scenario |
+| Keyboard | the field is visible, a tap on it does not fire — the keyboard is under the finger | collapse it (a single `KEYCODE_BACK` closes the keyboard, not the screen) |
+| Biometrics / a system dialog on top | the focus is foreign, taps go into the dialog | `adb_app_current` names the owner of the focus — believe it, not the screenshot |
 
-## 5. Дерево интерфейса: не у каждого приложения отдаётся
+## 5. The UI tree: not every app gives it up
 
-`uiautomator`/`adb_ui` видит дерево приложений на WebView и нативных — на Flutter в
-release-сборке дерево пустое, и это не поломка adb. Пустой дамп при живом экране —
-признак switchать на зрение (`adb_screen_describe`, `vision_llm.md`), а не копать
-глубже дамп. Dart VM Service в release недоступен — «включить semantics» из кода
-приложения нельзя.
+`uiautomator`/`adb_ui` sees the tree of WebView apps and native ones — on Flutter
+in a release build the tree is empty, and that is not an adb failure. An empty
+dump with a live screen — a sign to switch to vision (`adb_screen_describe`,
+`vision_llm.md`), not to dig deeper into the dump. The Dart VM Service is not
+available in release — "enable semantics" from the app's code is not possible.
 
-## 6. Тулчейн сборки: факты с машины, привычки — в проект
+## 6. The build toolchain: facts from the machine, habits — into the project
 
-Пути SDK, версии JDK и node — принадлежность машины, между проектами они общие, но
-всё равно читаются, а не вспоминаются:
+SDK paths, JDK and node versions — the property of the machine; they are shared
+between projects but are still read, not remembered:
 
 ```bash
 java -version && node -v && cordova -v 2>/dev/null
-echo "${ANDROID_HOME:-не задан}"      # путь SDK: читать из окружения, не помнить
+echo "${ANDROID_HOME:-not set}"      # SDK path: read from the environment, do not remember
 ```
 
-Проектные особенности (какой JDK требует конкретная обёртка, куда кладётся артефакт)
-в проектной документации; здесь — только способ получить факты.
+Project-specifics (which JDK a particular wrapper requires, where the artifact
+goes) live in the project documentation; here — only the way to get the facts.
 
-## Чек-лист «новый телефон или новая сессия»
+## Checklist "new phone or new session"
 
-1. `adb devices -l` — связь и серийник.
-2. `wm size` + `wm density` — разрешение и плотность этой сессии.
-3. `svc power stayon true` — на время длинной работы.
-4. Координаты — только из дампа (`adb_ui`), не с просмотренной картинки.
-5. После каждого действия — сравнение состояния (`adb_state_diff`, `mobile_control.md`).
+1. `adb devices -l` — the link and the serial.
+2. `wm size` + `wm density` — the resolution and density of this session.
+3. `svc power stayon true` — for the duration of a long job.
+4. Coordinates — only from the dump (`adb_ui`), not from the viewed picture.
+5. After every action — a state comparison (`adb_state_diff`,
+   `mobile_control.md`).
 
-## Грабли
+## Pitfalls
 
-1. **«Координаты с глаз» мимо на 100–200 px** — просмотренный снимок дожат, глаз
-   меряет уменьшенную копию; тапы падают в промежутки между строками, а дамп при этом
-   выглядит «тем же экраном». Координаты — из `bounds`, замеры — по файлу в родном
-   разрешении.
-2. **Зашитые числа чужого экрана** — «кроп сверху 110 px» с одного телефона
-   обесценивается на другом; перед раскроем `wm size`, а числа — в проект, не в общее.
-3. **`Override size` выше `Physical`** — кто взял первую строку `wm size`, считает
-   от неработающего разрешения; действует последняя названная.
-4. **Шторка вместо кнопки** — верхняя полоса экрана принадлежит системе; тап в неё
-   не доходит до приложения, а промах выглядит как «кнопка не нажимается».
-5. **Свайп-карусель** — длинный свайп по области карточки перелистывает её или
-   уходит во вкладку; «прокрутка» теряется, состояние меняется не то, что ждали.
-6. **Пустой дамп у живого экрана** — Flutter release без semantics; копать дамп
-   бесполезно, нужен vision.
+1. **"Coordinates with your eyes" miss by 100–200 px** — the viewed screenshot
+   is shrunk, the eye measures the reduced copy; taps fall into the gaps between
+   rows, while the dump looks like "the same screen". Coordinates come from
+   `bounds`, measurements are on the file at native resolution.
+2. **Baked-in numbers of a foreign screen** — "crop 110 px from the top" from one
+   phone loses its worth on another; before cutting, read `wm size`, and the
+   numbers go into the project, not into the shared one.
+3. **`Override size` above `Physical`** — whoever took the first line of
+   `wm size` computes from the resolution that is not in effect; the last one
+   named is the one that counts.
+4. **The shade instead of the button** — the top strip of the screen belongs to
+   the system; a tap into it never reaches the app, and the miss looks like "the
+   button does not press".
+5. **Swipe carousel** — a long swipe over the card area flips it or goes into a
+   tab; the "scroll" is lost, the state changes to something other than expected.
+6. **An empty dump with a live screen** — Flutter release without semantics;
+   digging into the dump is pointless, vision is needed.

@@ -1,76 +1,80 @@
-# Mobile emulator — устройство без телефона
+# Mobile emulator — a device without a phone
 
-> Эмулятор поднимают `adb_emu_up()` и сразу будят `adb_emu_ready()`: между
-> проверками эмулятор засыпает, а битый снимок выглядит правдоподобно.
-> Пиксельные базы разных устройств и версий Android между собой несопоставимы —
-> из-за высоты системных панелей.
+> The emulator is raised by `adb_emu_up()` and woken up right away by
+> `adb_emu_ready()`: between checks the emulator falls asleep, and a broken
+> screenshot looks plausible. Pixel baselines of different devices and Android
+> versions are not comparable with each other — because of the system panels'
+> height.
 
-## 1. Жизненный цикл — `tools/system/adb_/adb_emu.py`
+## 1. The lifecycle — `tools/system/adb_/adb_emu.py`
 
-| Функция | Назначение |
+| Function | Purpose |
 |---------|------------|
-| `adb_emu_up('имя')` | запустить AVD и дождаться настоящей загрузки; вернёт `{'serial', 'started', 'log'}`; уже запущенный — тот же сериал, не второй экземпляр |
-| `adb_emu_ready()` | разбудить экран, отключить сон, снять ключгард |
-| `adb_emu_sleep()` | вернуть управление питанием системе (отменить `stayon`) |
-| `adb_emu_kill(name='имя')` | выключить и дождаться исчезновения из `adb devices` |
+| `adb_emu_up('name')` | start the AVD and wait for a real boot; returns `{'serial', 'started', 'log'}`; already running — the same serial, not a second instance |
+| `adb_emu_ready()` | wake the screen, disable sleep, dismiss the keyguard |
+| `adb_emu_sleep()` | give power management back to the system (undo `stayon`) |
+| `adb_emu_kill(name='name')` | shut down and wait until it disappears from `adb devices` |
 
-CLI: `python3 -m adb_.adb_emu up имя | ready | sleep | kill имя`.
+CLI: `python3 -m adb_.adb_emu up name | ready | sleep | kill name`.
 
-`up` ждёт `sys.boot_completed == 1`, а не `adb wait-for-device`: транспорт
-поднимается заметно раньше системы, и команды до конца загрузки дают пустые
-ответы или падают. Headless-запуск идёт с `swiftshader` — софтверным GPU:
-кадр не зависит от видеодрайвера хозяина, и проверка, прошедшая на одной
-машине, одинакова на любой.
+`up` waits for `sys.boot_completed == 1`, not for `adb wait-for-device`: the
+transport comes up noticeably earlier than the system, and commands before the
+end of boot return empty answers or fail. The headless launch runs with
+`swiftshader` — a software GPU: the frame does not depend on the host's video
+driver, and a check that passed on one machine is the same on any.
 
-## 2. Сон экрана — главный испортитель проверок
+## 2. Screen sleep — the main spoiler of checks
 
-Эмулятор гасит яркость и уходит в сон в любой неподходящий момент — между
-двумя снимками, между тапом и съёмкой. Следствие коварнее самого факта:
-кадры выходят затемнёнными или чёрными, а проверка, сравнивающая их с
-эталоном, принимает битый снимок как обычный или чудит диффом. Симптом —
-одинаковый md5 двух заведомо разных снимков.
+The emulator dims the brightness and falls asleep at any inopportune moment —
+between two screenshots, between a tap and a capture. The consequence is more
+subtle than the fact itself: the frames come out dimmed or black, and a check
+comparing them with the reference takes a broken screenshot for an ordinary one
+or plays tricks with the diff. The symptom — the same md5 of two knowingly
+different screenshots.
 
-Правило: перед прогоном — `adb_emu_ready()` (пробуждение, `svc power stayon
-true`, `wm dismiss-keyguard`), после — `adb_emu_sleep()`. На живом телефоне
-`stayon` не оставляют: разряжает экран при каждом прогоне; возвращают
-управление питанием сразу, как закончили.
+The rule: before a run — `adb_emu_ready()` (wake up, `svc power stayon true`,
+`wm dismiss-keyguard`), after — `adb_emu_sleep()`. On a live phone `stayon` is
+not left on: it drains the screen on every run; power management goes back right
+as soon as you are done.
 
-## 3. Панели и пиксельные базы
+## 3. Panels and pixel baselines
 
-Высота статус-бара и панели навигации — свойство устройства **и** версии
-Android, измеренная величина, а не константа:
+The height of the status bar and the navigation panel is a property of the
+device **and** the Android version, a measured value, not a constant:
 
-| Устройство | Экран | Статус-бар | Панель навигации |
+| Device | Screen | Status bar | Navigation panel |
 |------------|-------|-----------|------------------|
-| телефон, Android 11 | 1080×2400 | 91 px | 123 px |
-| эмулятор, Android 16 | 1080×2400 | 66 px | 66 px |
+| phone, Android 11 | 1080×2400 | 91 px | 123 px |
+| emulator, Android 16 | 1080×2400 | 66 px | 66 px |
 
-Отсюда правило: **пиксельное сравнение снимков имеет смысл только внутри
-одного устройства и одной версии Android.** База страницы (кадр, от которого
-считаются отступы и координаты) снимается на том устройстве, где страница
-проверяется. «На эмуляторе снизу дыра, а на телефоне нет» — не дефект
-вёрстки, а разница панелей; и наоборот, страница, подогнанная под один
-кадр, на другом устройстве сдвинется сама.
+Hence the rule: **pixel comparison of screenshots makes sense only within one
+device and one Android version.** The page baseline (the frame the margins and
+coordinates are counted from) is taken on the device where the page is checked.
+"A hole at the bottom on the emulator but not on the phone" is not a layout
+defect but a panels' difference; and conversely, a page fitted to one frame will
+shift by itself on another device.
 
-## 4. Чек-лист «поднять эмулятор и проверять»
+## 4. Checklist "raise the emulator and check"
 
-1. `adb_emu_up('имя')` — дождаться возврата (не раньше): загрузка не завершена.
-2. `adb_emu_ready()` — до того, как снят первый кадр.
-3. Дальше работать как с обычным устройством: `adb_app_start`, `adb_ui`,
-   `adb_step_*`; содержимое WebView — `mobile_control.md`, § 8.
-4. По завершении: `adb_emu_sleep()`, если устройство не уничтожается, и
-   `adb_emu_kill(name='имя')`.
+1. `adb_emu_up('name')` — wait for the return (no sooner): boot is not complete.
+2. `adb_emu_ready()` — before the first frame is taken.
+3. Then work like with an ordinary device: `adb_app_start`, `adb_ui`,
+   `adb_step_*`; WebView content — `mobile_control.md`, § 8.
+4. On completion: `adb_emu_sleep()` if the device is not destroyed, and
+   `adb_emu_kill(name='name')`.
 
-## Грабли
+## Pitfalls
 
-1. **Заснувший эмулятор выдаёт битые снимки за настоящие** — затемнённый или
-   чёрный кадр неотличим от тёмной темы; одинаковый md5 разных снимков —
-   верный признак. Лечится `adb_emu_ready()` перед прогоном.
-2. **`adb wait-for-device` возвращает до конца загрузки** — транспорт раньше
-   системы; пустые `getprop` и падающие `uiautomator` в первые полминуты —
-   это она. Ждут `sys.boot_completed == 1` (в `adb_emu_up` уже сделано).
-3. **Ключгард съедает первые касания** — тап уходит в экран разблокировки,
-   сценарий жмёт «в никуда», но внешне тихо. `adb_emu_ready()` снимает его.
-4. **Разные устройства/версии — разные панели** — страница «едет» на десятки
-   пикселей при переносе между ними; сверять пиксели только внутри одной
-   базы (§ 3).
+1. **A sleeping emulator passes broken screenshots for real ones** — a dimmed or
+   black frame is indistinguishable from a dark theme; the same md5 of different
+   screenshots is the sure sign. Healed by `adb_emu_ready()` before the run.
+2. **`adb wait-for-device` returns before the end of boot** — the transport is
+   earlier than the system; empty `getprop` and failing `uiautomator` in the
+   first half minute — that is it. One waits for `sys.boot_completed == 1` (in
+   `adb_emu_up` it is already done).
+3. **The keyguard eats the first touches** — the tap goes to the unlock screen,
+   the scenario presses "into nowhere", but looks quiet from the outside.
+   `adb_emu_ready()` dismisses it.
+4. **Different devices/versions — different panels** — the page "shifts" by tens
+   of pixels when moved between them; compare pixels only within one baseline
+   (§ 3).

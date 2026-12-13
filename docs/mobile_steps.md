@@ -1,190 +1,201 @@
-# Mobile steps — шаг с проверкой вместо действия вслепую
+# Mobile steps — a step with a check instead of an action by feel
 
-> Смотреть — `mobile_device.md`, действовать — `mobile_control.md`. Здесь третье:
-> **убедиться, что действие сработало**. Промах мимо кнопки снаружи неотличим от
-> попадания — команда возвращается успешно и там, и там. Пока экраны до и после никто
-> не сравнил, промахи повторяются вслепую, и десять подряд стоят десяти кругов модели.
+> Looking is `mobile_device.md`, acting is `mobile_control.md`. Here is the third:
+> **making sure the action worked**. A miss near a button is outwardly
+> indistinguishable from a hit — the command returns successfully in both cases.
+> Until nobody compares the screens before and after, misses repeat blindly, and
+> ten in a row cost ten model rounds.
 
-## 1. Что этот слой закрывает
+## 1. What this layer covers
 
-Слой написан по разбору живой работы, где на один экран ушло около десяти холостых
-ходов. Причины оказались не в устройстве:
+The layer is written from the dissection of real work, where about ten idle moves
+went into one screen. The causes turned out not to be in the device:
 
-| Потеря | Чем закрыта |
+| Loss | Covered by |
 |--------|-------------|
-| нажатия по координатам «на глаз», промах не виден | `adb_step_*` — сравнение до и после в каждом шаге |
-| каждая проверка — четыре команды подряд и длинный однострочник | `adb_step_tap` и соседи: действие, ожидание, карта за один вызов |
-| разбор карты текстовым конвейером — пустой вывод от криво склеенной трубы | `adb_state_read` возвращает разобранное, трубы не нужны |
-| промежуточный файл потерян: каждая команда — свой процесс | `adb_state_save` / `adb_state_last` — замер переживает процесс |
-| жест с побочным действием замечен через два шага | ожидание покоя и `diff` сразу после жеста |
-| снимок уменьшен читателем, координаты домножаются «на глаз» | `adb_crop_*` — вырезка в натуральную величину |
+| taps by coordinates "by eye", the miss is not visible | `adb_step_*` — compare before and after in every step |
+| every check — four commands in a row and a long one-liner | `adb_step_tap` and neighbors: action, waiting, map in one call |
+| dissection of the map by a text pipeline — empty output from a mis-joined pipe | `adb_state_read` returns it parsed, no pipes needed |
+| the intermediate file is lost: every command — its own process | `adb_state_save` / `adb_state_last` — the measurement outlives the process |
+| a gesture with a side effect noticed two steps later | the calm wait and `diff` right after the gesture |
+| the screenshot is shrunk by the reader, coordinates multiplied "by eye" | `adb_crop_*` — a cutout at actual size |
 
-## 2. Замер экрана — `tools/system/adb_/adb_state.py`
+## 2. The screen measurement — `tools/system/adb_/adb_state.py`
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_state_read(serial='', nodes=None) -> dict` | снять состояние: приложение, карта, отпечаток |
-| `adb_state_settle(serial='', timeout=8, step=0.4) -> dict` | то же, но сперва дождаться, пока экран замрёт |
-| `adb_state_diff(before, after) -> dict` | что изменилось между двумя замерами |
-| `adb_state_diff_text(diff) -> str` | то же словами, для отчёта |
-| `adb_state_save(state, serial='') -> str` | запомнить замер на диске |
-| `adb_state_last(serial='') -> dict` | прочитать последний запомненный; `{}` — замеров не было |
+| `adb_state_read(serial='', nodes=None) -> dict` | take the state: app, map, fingerprint |
+| `adb_state_settle(serial='', timeout=8, step=0.4) -> dict` | the same, but first wait for the screen to settle |
+| `adb_state_diff(before, after) -> dict` | what changed between two measurements |
+| `adb_state_diff_text(diff) -> str` | the same in words, for the report |
+| `adb_state_save(state, serial='') -> str` | remember the measurement on disk |
+| `adb_state_last(serial='') -> dict` | read the last remembered one; `{}` — no measurements |
 
-Замер — словарь `{'time', 'package', 'activity', 'map', 'labels', 'fingerprint',
-'settled'}`. Существенны два поля:
+The measurement is a dict `{'time', 'package', 'activity', 'map', 'labels',
+'fingerprint', 'settled'}`. Two fields matter:
 
-- **`fingerprint`** — короткий хеш приложения и карты. Равные отпечатки означают, что
-  экран не шелохнулся. На этом стоит всё остальное: и «замер в покое» (два подряд
-  совпали), и «промах» (совпали до и после действия).
-- **`settled`** — `False` значит «снято на ходу»: экран так и не замер за отпущенное
-  время. Это не ошибка, а честный ответ — крутится индикатор, идёт видео, живёт
-  анимация. Карта при этом годная, но устаревает на глазах.
+- **`fingerprint`** — a short hash of the app and the map. Equal fingerprints mean
+  the screen did not budge. Everything else rests on this: both "measurement at
+  calm" (two in a row matched) and "a miss" (before and after the action matched).
+- **`settled`** — `False` means "taken on the fly": the screen never settled in
+  the given time. This is not an error but an honest answer — an indicator is
+  spinning, a video is playing, an animation is alive. The map is still valid but
+  grows stale before your eyes.
 
-Сравнение отвечает четырьмя разными словами, и путать их нельзя:
+The comparison answers in four different words, and they must not be confused:
 
-| Поле `diff` | Что произошло |
+| `diff` field | What happened |
 |-------------|---------------|
-| `same` | экран не шелохнулся — обычно промах мимо цели |
-| `app_changed` | сменилось приложение: `from` → `to` |
-| `appeared` / `gone` | появились и исчезли надписи — нормальный переход |
-| `moved` | надписи те же, координаты другие: прокрутка сработала, но нового не показала — так выглядит конец списка |
+| `same` | the screen did not budge — usually a miss near the target |
+| `app_changed` | the app changed: `from` → `to` |
+| `appeared` / `gone` | labels appeared and disappeared — a normal transition |
+| `moved` | the labels are the same, the coordinates are different: the scroll worked but showed nothing new — this is what the end of a list looks like |
 
-**Память между процессами.** Каждая команда оболочки — свой процесс, и всё, что он
-снял, умирает вместе с ним. `adb_state_save` кладёт замер в файл рядом с временными,
-по одному на устройство, и следующему вызову — хоть из другой команды, хоть через
-минуту — есть с чем сравнивать. Шаги (§ 3) сохраняют замер сами.
+**Memory between processes.** Every shell command is its own process, and
+everything it took dies with it. `adb_state_save` puts the measurement into a file
+next to the temporary ones, one per device, and the next call — whether from
+another command or a minute later — has something to compare against. The steps
+(§ 3) save the measurement themselves.
 
-## 3. Шаг целиком — `tools/system/adb_/adb_step.py`
+## 3. The whole step — `tools/system/adb_/adb_step.py`
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_step_tap(target, serial='', exact=False, shot='') -> dict` | нажать по надписи или координате |
-| `adb_step_scroll(direction='down', serial='', shot='') -> dict` | прокрутить |
-| `adb_step_key(name, serial='', shot='') -> dict` | системная клавиша |
-| `adb_step_text(value, serial='', shot='') -> dict` | напечатать в поле под курсором |
-| `adb_step_look(serial='', shot='') -> dict` | ничего не делать, только посмотреть и сравнить с прошлым |
-| `adb_step_report(step) -> str` | отчёт о шаге словами |
+| `adb_step_tap(target, serial='', exact=False, shot='') -> dict` | tap by label or coordinate |
+| `adb_step_scroll(direction='down', serial='', shot='') -> dict` | scroll |
+| `adb_step_key(name, serial='', shot='') -> dict` | a system key |
+| `adb_step_text(value, serial='', shot='') -> dict` | type into the field under the cursor |
+| `adb_step_look(serial='', shot='') -> dict` | do nothing, only look and compare with the previous |
+| `adb_step_report(step) -> str` | a wordy report about the step |
 
-Каждый шаг — это действие, ожидание покоя, сохранение замера и сравнение с прежним.
-Возврат один на всех: `{'action', 'before', 'after', 'diff', 'shot', 'note'}`.
+Every step is an action, a calm wait, saving the measurement, and comparing with
+the previous. The return is the same for all: `{'action', 'before', 'after',
+'diff', 'shot', 'note'}`.
 
-`adb_step_report` печатает всё, что нужно для следующего решения:
+`adb_step_report` prints everything needed for the next decision:
 
 ```
-нажатие «Меню» → [540,2265]
-появилось: Настройки нажать
-исчезло: Профиль нажать
+tap «Menu» → [540,2265]
+appeared: Settings tap
+gone: Profile tap
 com.example.app
-[ 540, 440] Настройки                                нажать
-[ 540,2265] Меню                                     нажать
+[ 540, 440] Settings                               tap
+[ 540,2265] Menu                                   tap
 ```
 
-Три вещи, ради которых слой и написан:
+Three things the layer is written for:
 
-- **Цель называют надписью, а не координатой.** Координата из дампа верна ровно до
-  следующей прокрутки, а надпись ищется заново на каждом шаге.
-- **Надписи нет — шаг не гадает, а отказывается**, и в тексте ошибки печатает карту
-  того, что на экране есть. Гадать координату по снимку не нужно: цель либо в дампе,
-  либо её на экране нет.
-- **Нажимают по `tap`, а не по центру надписи.** Надпись обычно лежит внутри
-  кликабельной обёртки: у «Меню» с границами `[930,2240][1010,2290]` точка нажатия —
-  `[540,2265]`, центр строки-обёртки. Нажатие по центру самой надписи уходит в никуда.
+- **The target is named by label, not by coordinate.** A coordinate from the dump
+  is valid until the next scroll, while a label is searched again at every step.
+- **No label — the step does not guess but refuses**, and prints the map of what
+  is on screen in the error text. No need to guess the coordinate from the
+  screenshot: the target is either in the dump, or it is not on screen.
+- **The tap goes at `tap`, not at the center of the label.** The label usually
+  lies inside a clickable wrapper: for «Menu» with bounds `[930,2240][1010,2290]`
+  the tap point is `[540,2265]`, the center of the wrapper row. A tap at the
+  center of the label itself goes nowhere.
 
-Снимок (`shot='...'`) — необязательный: действие уже произошло, и терять из-за
-неудавшегося снимка весь отчёт незачем. Причина едет в `note` строкой.
+The screenshot (`shot='...'`) is optional: the action already happened, and it is
+not worth losing the whole report over a failed screenshot. The reason goes into
+`note` as a string.
 
-## 4. Вырезка в натуральную величину — `tools/system/adb_/adb_crop.py`
+## 4. The cutout at actual size — `tools/system/adb_/adb_crop.py`
 
-| Функция | Контракт |
+| Function | Contract |
 |---------|----------|
-| `adb_crop_on(query, serial='', pad=24, path='', exact=False) -> dict` | вырезать элемент по надписи, с запасом вокруг |
-| `adb_crop_box(box, serial='', path='', source='') -> dict` | вырезать прямоугольник; вылезающее за край подрезается |
+| `adb_crop_on(query, serial='', pad=24, path='', exact=False) -> dict` | cut out the element by label, with a margin around |
+| `adb_crop_box(box, serial='', path='', source='') -> dict` | cut out a rectangle; what sticks out past the edge is trimmed |
 | `adb_crop_part(name='top', serial='', path='', source='') -> dict` | `top`, `bottom`, `left`, `right`, `center` |
-| `adb_crop_point(crop, x, y, seen=()) -> tuple` | точка с вырезки → координата экрана |
-| `adb_crop_describe(crop, prompt='', model_name='') -> str` | показать вырезку vision-модели |
+| `adb_crop_point(crop, x, y, seen=()) -> tuple` | a point from the cutout → screen coordinate |
+| `adb_crop_describe(crop, prompt='', model_name='') -> str` | show the cutout to the vision model |
 
-Снимок целиком читатель уменьшает под свой предел: экран 1080×2400 приходит к нему
-922×2048. Отсюда две беды сразу — мелкий текст перестаёт читаться, а всё, что на таком
-снимке замечено, живёт в чужом масштабе. Вырезка снимает обе: область берётся в
-исходных пикселях, а `adb_crop_point` переводит замеченное обратно, и множитель
-считать не нужно.
+The reader shrinks the whole screenshot to its own limit: a 1080×2400 screen comes
+to it as 922×2048. Two troubles at once follow: fine text stops reading, and
+everything noticed on such a screenshot lives in a foreign scale. The cutout
+removes both: the area is taken at the original pixels, and `adb_crop_point`
+converts what was noticed back, so the multiplier does not need to be computed.
 
 ```python
-cut = adb_crop_on('Код подтверждения')     # {'path', 'box': (906,2216,1034,2314), 'size': (128,98)}
-print(adb_crop_describe(cut))              # мелкое читается: картинку никто не ужимал
+cut = adb_crop_on('Verification code')     # {'path', 'box': (906,2216,1034,2314), 'size': (128,98)}
+print(adb_crop_describe(cut))              # the fine reads: nobody shrunk the picture
 adb_input_tap(*adb_crop_point(cut, 64, 49))
 ```
 
-`seen` нужен, когда читатель ужал и саму вырезку: `adb_crop_point(cut, x, y,
-seen=(ширина, высота))` пересчитает и это. Пусто — вырезка читалась как есть.
+`seen` is needed when the reader shrank the cutout itself: `adb_crop_point(cut, x,
+y, seen=(width, height))` converts that too. Empty — the cutout was read as is.
 
-**Когда вырезка не нужна:** элемент есть в дампе — координата у него уже точная, и
-`adb_step`/`adb_ui` дешевле и вернее. Вырезка — про то, чего в дереве нет вовсе:
-картинки, коды, номера на карточке, экраны на Canvas и WebView.
+**When the cutout is not needed:** the element is in the dump — its coordinate is
+already exact, and `adb_step`/`adb_ui` is cheaper and more accurate. The cutout is
+about what is not in the tree at all: images, codes, numbers on cards, screens on
+Canvas and WebView.
 
-## 5. Сценарий и CLI
+## 5. A scenario and the CLI
 
 ```python
 from adb_.adb_step import adb_step_look, adb_step_report, adb_step_scroll, adb_step_tap
 
-print(adb_step_report(adb_step_look()))        # с чего начинаем
-step = adb_step_tap('Войти')
+print(adb_step_report(adb_step_look()))        # where we start
+step = adb_step_tap('Sign in')
 if step['diff']['same']:
-    raise RuntimeError('нажатие не прошло')    # промах виден сразу, а не через пять шагов
-print(adb_step_report(step))                   # карта нового экрана — уже в отчёте
+    raise RuntimeError('the tap did not land')    # a miss is visible right away, not after five steps
+print(adb_step_report(step))                   # the map of the new screen — already in the report
 
 step = adb_step_scroll('down')
 if step['diff']['moved']:
-    print('конец списка: сдвинулось, нового нет')
+    print('end of the list: moved, nothing new')
 ```
 
-CLI — для ручной разведки, той самой, ради которой слой и заводился:
+The CLI — for manual scouting, the very one the layer was started for:
 
 ```bash
-python3 -m adb_.adb_step tap 'Меню'             # нажать и сразу увидеть, что изменилось
+python3 -m adb_.adb_step tap 'Menu'             # tap and immediately see what changed
 python3 -m adb_.adb_step tap 540 1200
 python3 -m adb_.adb_step scroll down
 python3 -m adb_.adb_step look --shot /tmp/now.jpg
-python3 -m adb_.adb_state settle                # дождаться покоя и сравнить с прошлым
-python3 -m adb_.adb_crop on 'Код' --out /tmp/code.jpg
+python3 -m adb_.adb_state settle                # wait for calm and compare with the previous
+python3 -m adb_.adb_crop on 'Code' --out /tmp/code.jpg
 python3 -m adb_.adb_crop part bottom
 ```
 
-## 6. Чек-лист «пройти сценарий на телефоне»
+## 6. Checklist "walk a scenario on the phone"
 
-1. `adb_step_look()` — что на экране сейчас, и запомнить это замером.
-2. Цель есть на карте → `adb_step_tap('<надпись>')`. Нет → `adb_step_scroll('down')`
-   и снова смотреть на карту, а не на снимок.
-3. После каждого шага — `diff`: `same` значит промах, дальше идти незачем.
-4. Экран нарисован полотном (карта из двух строк на богатом экране) — `adb_crop_part`
-   или `adb_crop_on`, потом `adb_crop_describe`.
-5. Замечена цель на вырезке → `adb_crop_point`, и нажимать по полученной паре.
-6. Ничего не помогает — журнал: `adb_log_crash()` (`mobile_control.md`, § 5).
+1. `adb_step_look()` — what is on screen now, and remember it with a measurement.
+2. The target is on the map → `adb_step_tap('<label>')`. Not there → `adb_step_scroll('down')`
+   and look at the map again, not at the screenshot.
+3. After every step — `diff`: `same` means a miss, there is no point going on.
+4. The screen is drawn as a canvas (a two-line map on a rich screen) — `adb_crop_part`
+   or `adb_crop_on`, then `adb_crop_describe`.
+5. A target noticed on the cutout → `adb_crop_point`, and tap the resulting pair.
+6. Nothing helps — the log: `adb_log_crash()` (`mobile_control.md`, § 5).
 
-## Грабли
+## Pitfalls
 
-1. **`bounds` выброшены на разборе дампа** — самая дорогая из всех: точные границы
-   пришли первым же вызовом `uiautomator dump`, а фильтр вытащил из XML только текст и
-   описание. Дальше десять нажатий по угаданным координатам. XML разбирают разбором
-   XML (`adb_ui_nodes`), а не `grep`.
-2. **Каждая команда оболочки — свой процесс** — снятый в ней дамп и переменные
-   умирают вместе с ней, а промежуточный файл на устройстве переписывается следующим
-   дампом. Всё, что нужно следующему вызову, кладётся на диск явно (`adb_state_save`).
-3. **Замер сразу после нажатия — это замер уходящего экрана.** `uiautomator dump`
-   отдаёт дерево в любой момент, в том числе посреди анимации. Отсюда `adb_state_settle`:
-   покой — это два одинаковых отпечатка подряд.
-4. **Длинный свайп листает не список, а экран целиком** — переворачивает карточку,
-   открывает соседнюю вкладку. Замечается только сравнением, поэтому правило одно:
-   **сначала замер, потом следующий шаг**.
-5. **Снимок ужимается на пути к читателю** — 1080×2400 приходит 922×2048, и координата
-   с такого снимка требует множителя ×1.17. Множитель «на глаз» — источник промахов;
-   вместо него `adb_crop_point`, а лучше вовсе не снимок, а дамп. Само правило «с глаз
-   координаты не брать» — `mobile_hardware.md`, § 2; `adb_crop_*` — его инструмент:
-   замер идёт по исходному разрешению файла, а пересчёт — по точно известному масштабу.
-6. **`same` — не всегда промах.** Нажатие могло попасть в выключенный элемент, а
-   экран — просто не измениться от него (переключатель уже в нужном положении,
-   кнопка ведёт на тот же экран). Отчёт называет самую частую причину, но проверять
-   стоит и `enabled` у цели.
-7. **`adb_crop_on` отказывается резать элемент без своих границ** — у подписей нижних
-   вкладок `[0,0][0,0]`, координата у них от предка. Резать такое нужно по области или
-   по точке нажатия, и ошибка это прямо говорит.
+1. **`bounds` are thrown away when parsing the dump** — the most expensive of all:
+   the exact bounds came with the first `uiautomator dump` call, and the filter
+   pulled only text and description out of the XML. Then ten taps at guessed
+   coordinates. XML is parsed with an XML parser (`adb_ui_nodes`), not `grep`.
+2. **Every shell command is its own process** — the dump and variables taken in it
+   die with it, and the intermediate file on the device is rewritten by the next
+   dump. Everything the next call needs is put on disk explicitly
+   (`adb_state_save`).
+3. **A measurement right after a tap is a measurement of a departing screen.**
+   `uiautomator dump` hands the tree at any moment, including in the middle of an
+   animation. Hence `adb_state_settle`: calm means two identical fingerprints in a
+   row.
+4. **A long swipe flips not the list but the whole screen** — it turns the card,
+   opens a neighboring tab. Noticed only by comparison, so the rule is one:
+   **measurement first, then the next step**.
+5. **The screenshot shrinks on its way to the reader** — 1080×2400 comes as
+   922×2048, and a coordinate from such a screenshot requires a ×1.17 multiplier.
+   A "by eye" multiplier is the source of misses; instead of it `adb_crop_point`,
+   and better yet not the screenshot but the dump. The rule itself "do not take
+   coordinates with your eyes" — `mobile_hardware.md`, § 2; `adb_crop_*` is its
+   tool: the measurement goes at the file's original resolution, and the
+   conversion — at an exactly known scale.
+6. **`same` is not always a miss.** The tap may have hit a disabled element, and
+   the screen simply does not change from it (the switch is already in the right
+   position, the button leads to the same screen). The report names the most common
+   cause, but `enabled` at the target is worth checking too.
+7. **`adb_crop_on` refuses to cut an element without its own bounds** — bottom tab
+   captions have `[0,0][0,0]`, their coordinate comes from the ancestor. Such a one
+   must be cut by area or by the tap point, and the error says so directly.
