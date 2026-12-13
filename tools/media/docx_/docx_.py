@@ -1,22 +1,22 @@
 """
-.docx правится стандартной библиотекой: zip + minidom, без lxml и python-docx.
+.docx is edited with the standard library: zip + minidom, no lxml, no python-docx.
 
-Word-документ — это zip с XML-частями, поэтому «поправить готовую работу» означает
-распаковать пакет, подправить `word/document.xml` и собрать обратно. Так же это делают
-руками в Word, только руками выходит медленнее и неповторимо.
+A Word document is a zip of XML parts, so "fix a finished paper" means unpacking the
+package, touching up `word/document.xml`, and packing it back. Word does the same by
+hand, only by hand it is slower and unrepeatable.
 
-Здесь лежит пакет как таковой: безопасная распаковка и сборка, чтение и запись частей,
-DOM тела, разбор ссылок и паспорт документа (секции, поля, нумерация). Оформление
-абзацев — `docx_paragraph`, страница и номера страниц — `docx_page`, строки содержания по
-рендеру — `docx_toc`, таблицы — `docx_table`.
+What lives here is the package itself: safe unpacking and packing, reading and writing
+parts, the body DOM, link parsing and a document passport (sections, margins,
+numbering). Paragraph formatting — `docx_paragraph`, page and page numbers —
+`docx_page`, table-of-contents lines via render — `docx_toc`, tables — `docx_table`.
 
 ```bash
-PYTHONPATH=. python -m docx_.docx_ info работа.docx          # паспорт словами
-PYTHONPATH=. python -m docx_.docx_ info работа.docx --json   # он же машинно
+PYTHONPATH=. python -m docx_.docx_ info работа.docx          # passport in words
+PYTHONPATH=. python -m docx_.docx_ info работа.docx --json   # the same, machine-wise
 ```
 
-⚠ Тяжёлых зависимостей в этом файле нет вовсе; PDF из `.docx` печатает LibreOffice
-(`docx_toc_render`) — без него тот вызов падает явно, а не молча.
+⚠ This file has no heavy dependencies at all; the PDF from `.docx` is printed by
+LibreOffice (`docx_toc_render`) — without it that call fails loudly, not silently.
 """
 import json
 import os
@@ -31,15 +31,15 @@ if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from tool_.tool_cli import ToolArgumentParser
 
 DOCX_MAIN = 'word/document.xml'
 DOCX_RELS = 'word/_rels/document.xml.rels'
 DOCX_TYPES = '[Content_Types].xml'
-DOCX_TWIPS_PER_MM = 1440 / 25.4         # 56.69: столько twips в одном миллиметре
-DOCX_NS = {                             # префиксы, о которых знает docx_element
+DOCX_TWIPS_PER_MM = 1440 / 25.4         # 56.69: that many twips in one millimeter
+DOCX_NS = {                             # the prefixes docx_element knows about
     'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
     'm': 'http://schemas.openxmlformats.org/officeDocument/2006/math',
     'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
@@ -53,17 +53,17 @@ _FIELD_RE = re.compile(r'<w:instrText[^>]*>([^<]*)</w:instrText>|w:instr="([^"]*
 
 
 def docx_unpack(src: str, dest_dir: str) -> str:
-    """Распаковать .docx в каталог, чтобы править XML текстом, — вход любой «чужой» работы.
+    """Unpack a .docx into a directory to edit the XML as text — the entry of any "foreign" paper.
 
     Args:
-        src: путь к .docx.
-        dest_dir: каталог назначения, создаётся при отсутствии.
+        src: a path to the .docx.
+        dest_dir: the destination directory, created if absent.
 
     Returns:
-        dest_dir — чтобы вызов читался одной строкой.
+        dest_dir — so the call reads as one line.
 
-    ⚠ Имена проверяются до записи: абсолютный путь, `..` в любом колене и симлинк внутри
-    архива — это zip-slip, распаковщик обязан отказать, а не писать в `/home`.
+    ⚠ Names are checked before writing: an absolute path, `..` in any hop, and a symlink
+    inside the archive — this is zip-slip, the unpacker must refuse, not write into `/home`.
     """
     Path(dest_dir).mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(src) as z:
@@ -80,18 +80,18 @@ def docx_unpack(src: str, dest_dir: str) -> str:
 
 
 def docx_pack(src_dir: str, out_path: str) -> str:
-    """Собрать каталог обратно в .docx — пакет, который читают Word, LibreOffice и pandoc.
+    """Pack the directory back into a .docx — a package Word, LibreOffice and pandoc read.
 
     Args:
-        src_dir: распакованный и уже поправленный пакет.
-        out_path: куда писать .docx; каталог обязан существовать.
+        src_dir: the unpacked and already fixed package.
+        out_path: where to write the .docx; the directory must exist.
 
     Returns:
         out_path.
 
-    ⚠ Записей каталогов не плодится, `[Content_Types].xml` идёт первой строкой архива:
-    `ZipFile.write` по обходу каталога добавляет и то, и другое, и часть читалок на таком
-    пакете спотыкается. Правка внутри файлов при этом не сжимается потерями — deflate.
+    ⚠ No directory entries are bred, `[Content_Types].xml` goes the first line of the
+    archive: `ZipFile.write` over a directory walk adds both, and some readers trip on
+    such a package. Edits inside files are still lossless-compressed — deflate.
     """
     names = sorted(_relative_files(src_dir), key=lambda n: (n != DOCX_TYPES, n))
     with zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -101,24 +101,24 @@ def docx_pack(src_dir: str, out_path: str) -> str:
 
 
 def docx_load(dir: str):
-    """Прочитать тело документа (`word/document.xml`) DOM-ом minidom — точка входа любой правки."""
+    """Read the document body (`word/document.xml`) as a minidom DOM — the entry of any edit."""
     return minidom.parse(os.path.join(dir, DOCX_MAIN))
 
 
 def docx_save(dom, dir: str) -> None:
-    """Записать DOM тела обратно в пакет; вызывается один раз в конце правки, не в цикле."""
+    """Write the body DOM back into the package; called once at the end of an edit, not in a loop."""
     with open(os.path.join(dir, DOCX_MAIN), 'wb') as fh:
         fh.write(dom.toxml(encoding='UTF-8'))
 
 
 def docx_part(dir: str, name: str) -> str:
-    """Часть пакета текстом (`word/footer1.xml`, `[Content_Types].xml`); нет файла — пустая строка."""
+    """A package part as text (`word/footer1.xml`, `[Content_Types].xml`); no file — an empty string."""
     path = os.path.join(dir, name)
     return Path(path).read_text(encoding='utf-8') if os.path.exists(path) else ''
 
 
 def docx_part_put(dir: str, name: str, text: str) -> str:
-    """Записать часть пакета (создавая каталог `word/…` при первом колонтитуле); возвращает путь."""
+    """Write a package part (creating the `word/…` directory at the first header); returns the path."""
     path = os.path.join(dir, name)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding='utf-8')
@@ -126,16 +126,17 @@ def docx_part_put(dir: str, name: str, text: str) -> str:
 
 
 def docx_rels_map(xml: str) -> dict:
-    """Ссылки `r:id -> цель` из `.rels`-файла; цель относительна части, а не корня пакета."""
+    """Links `r:id -> target` from a `.rels` file; the target is relative to the part, not the package root."""
     return {m.group(1): m.group(2)
             for m in re.finditer(r'<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"', xml)}
 
 
 def docx_children(node, tag: str | None = None) -> list:
-    """Дочерние элементы узла (текст и комментарии мимо), при желании — только с тегом `tag`.
+    """The node's child elements (text and comments pass by), optionally only with the `tag`.
 
-    Узла нет — пустой список, а не исключение: цепочка `docx_children(docx_child(a, 'w:tblGrid'),
-    'w:gridCol')` обязана отвечать «этого нет», разбор чужого пакета на пустом месте не падает.
+    No node — an empty list, not an exception: the chain
+    `docx_children(docx_child(a, 'w:tblGrid'), 'w:gridCol')` must answer "there is no such
+    thing"; parsing a foreign package must not fall over on nothing.
     """
     if node is None:
         return []
@@ -144,13 +145,13 @@ def docx_children(node, tag: str | None = None) -> list:
 
 
 def docx_element(dom, xml: str):
-    """Собрать элемент из XML-строки и пришить к документу dom — из одного места про все правки.
+    """Build an element from an XML string and stitch it onto the document dom — one place for all edits.
 
-    ⚠ minidom уносит за собой только объявления имён самого элемента: объявление на
-    «обёртке», под которой разбирается фрагмент, при `importNode` теряется. Префиксы,
-    каких нет на корне целевого документа (`a:`, `pic:`, `wp:` в типичном
-    `document.xml`), доразмечаются на самом элементе — иначе следующий разбор отвечает
-    «unbound prefix», и Broken XML находится только в Word.
+    ⚠ minidom carries along only the element's own name declarations: a declaration on the
+    "wrapper" under which the fragment is parsed is lost at `importNode`. Prefixes absent
+    from the target document's root (`a:`, `pic:`, `wp:` in a typical `document.xml`) are
+    declared on the element itself — otherwise the next parse answers "unbound prefix",
+    and the Broken XML is found only in Word.
     """
     declared = ' '.join(f'xmlns:{p}="{u}"' for p, u in DOCX_NS.items())
     node = dom.importNode(minidom.parseString(f'<x {declared}>{xml}</x>').documentElement.firstChild, True)
@@ -164,7 +165,7 @@ def docx_element(dom, xml: str):
 
 
 def docx_children_sort(node, order: list) -> list:
-    """Переставить детей узла по порядку схемы `order`; неизвестные уезжают в конец, порядок равных цел."""
+    """Rearrange the node's children by the `order` schema; unknowns move to the end, the order of equals holds."""
     have = docx_children(node)
     rank = {tag: i for i, tag in enumerate(order)}
     for child in have:
@@ -175,17 +176,17 @@ def docx_children_sort(node, order: list) -> list:
 
 
 def docx_child(node, tag: str):
-    """Первый дочерний элемент с тегом `tag` или None — «есть ли в секции w:pgMar».
+    """The first child element with the `tag` or None — "does the section have w:pgMar".
 
-    Узла нет — отвечает None: цепочка `docx_child(docx_child(a, 'w:pPr'), 'w:jc')` обязана
-    отвечать «этого нет», а не падать на разборе чужого пакета.
+    No node — answers None: the chain `docx_child(docx_child(a, 'w:pPr'), 'w:jc')` must
+    answer "there is no such thing", not fall over parsing a foreign package.
     """
     found = docx_children(node, tag)
     return found[0] if found else None
 
 
 def docx_attr_num(node, name: str) -> int:
-    """Числовой атрибут элемента нулём, если атрибута нет: minidom на `getAttribute` даёт пустую строку."""
+    """The element's numeric attribute as zero when absent: minidom's `getAttribute` gives an empty string."""
     if node is None:
         return 0
     raw = node.getAttribute(name)
@@ -193,13 +194,13 @@ def docx_attr_num(node, name: str) -> int:
 
 
 def docx_body_blocks(dom) -> list:
-    """Блоки тела по порядку — только w:p и w:tbl верхнего уровня, без вложенных в таблицы."""
+    """Body blocks in order — top-level w:p and w:tbl only, none nested in tables."""
     return [c for c in docx_children(dom.getElementsByTagName('w:body')[0])
             if c.tagName in ('w:p', 'w:tbl')]
 
 
 def docx_text(node) -> str:
-    """Что написано в узле словами: текст из w:t и из m:t формул, поля — как их результат."""
+    """What the node says in words: text from w:t and from m:t of formulas, fields as their result."""
     out = []
     for child in node.childNodes:
         if child.nodeType != child.ELEMENT_NODE:
@@ -212,10 +213,10 @@ def docx_text(node) -> str:
 
 
 def docx_info(path: str) -> dict:
-    """Паспорт .docx: какие секции, поля и размер страницы, есть ли номера страниц, сколько чего.
+    """A .docx passport: which sections, margins and page size, whether page numbers exist, how much of what.
 
-    Ищут словами: «какие поля у работы», «сколько секций и абзацев», «проставлены ли
-    номера страниц». Рендера нет — число напечатанных страниц видно только из
+    Search: "what margins does the paper have", "how many sections and paragraphs",
+    "are page numbers set". There is no render — the count of printed pages shows only from
     `docx_toc_render`.
 
     Returns:
@@ -223,8 +224,8 @@ def docx_info(path: str) -> dict:
         'footer', 'start', 'title_pg'}], 'section_count', 'paragraphs', 'tables',
         'images', 'headers', 'footers', 'page_numbers', 'parts'}
 
-    ⚠ Атрибута `pgMar` нет — в паспорте 0: это унаследованное из стилей значение, а не
-    настоящее поле страницы.
+    ⚠ No `pgMar` attribute — the passport shows 0: that is a value inherited from styles,
+    not an actual page margin.
     """
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
@@ -244,23 +245,23 @@ def docx_info(path: str) -> dict:
 
 
 def _member(info) -> str:
-    """Имя элемента архива, проверенное на zip-slip: без абсолютных путей, `..` и ссылок."""
+    """The archive entry name, checked for zip-slip: no absolute paths, `..`, or links."""
     name = info.filename.replace('\\', '/')
     if os.path.isabs(name) or re.match(r'^[A-Za-z]:', name) or any(p == '..' for p in name.split('/')):
-        raise ValueError(f'вредное имя в архиве: {info.filename!r}')
+        raise ValueError(f'harmful name in the archive: {info.filename!r}')
     if stat.S_ISLNK(info.external_attr >> 16):
-        raise ValueError(f'архив хочет завести симлинк: {info.filename!r}')
+        raise ValueError(f'the archive wants to create a symlink: {info.filename!r}')
     return name
 
 
 def _relative_files(root: str) -> list:
-    """Файлы каталога относительными путями, с обратными слешами как в пакете."""
+    """The directory's files as relative paths, with backslashes as in the package."""
     base = Path(root)
     return [p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file()]
 
 
 def _section_info(sect, index: int, rels: dict) -> dict:
-    """Описание одной секции для `docx_info`: размер, поля, ссылки колонтитулов, старт нумерации."""
+    """One section's description for `docx_info`: size, margins, header references, numbering start."""
     pg, mar = docx_child(sect, 'w:pgSz'), docx_child(sect, 'w:pgMar')
     return {'index': index,
             'size_twips': [docx_attr_num(pg, 'w:w'), docx_attr_num(pg, 'w:h')],
@@ -274,8 +275,8 @@ def _section_info(sect, index: int, rels: dict) -> dict:
 
 
 def _refs_text(refs) -> str:
-    """Колонтитулы секции в одну строку: «default:footer1.xml, first:footer2.xml» или «нет»."""
-    return ', '.join(f'{key}:{part}' for key, part in (refs or {}).items()) or 'нет'
+    """The section's headers as one line: "default:footer1.xml, first:footer2.xml" or "none"."""
+    return ', '.join(f'{key}:{part}' for key, part in (refs or {}).items()) or 'none'
 
 
 def _mm(twips: float) -> float:
@@ -283,7 +284,7 @@ def _mm(twips: float) -> float:
 
 
 def _references(sect, tag: str, rels: dict) -> dict:
-    """Колонтитулы секции: {'default': 'footer1.xml', 'first': …, 'even': …}, пустые — None."""
+    """The section's headers: {'default': 'footer1.xml', 'first': …, 'even': …}, empty — None."""
     out = {}
     for ref in docx_children(sect, tag):
         target = rels.get(ref.getAttribute('r:id'))
@@ -292,27 +293,27 @@ def _references(sect, tag: str, rels: dict) -> dict:
 
 
 def _has_page_field(xml: str) -> bool:
-    """Есть ли в части поле номера страницы: PAGE в коде поля, NUMPAGES не считается."""
+    """Whether the part has a page-number field: PAGE in the field code, NUMPAGES does not count."""
     return any(re.search(r'\bPAGE\b', (m.group(1) or m.group(2) or '')) for m in _FIELD_RE.finditer(xml))
 
 
 if __name__ == '__main__':
-    ap = ToolArgumentParser(description='docx_: паспорт .docx без LibreOffice и python-docx.')
-    ap.add_argument('command', choices=['info'], help='info — секции, поля, нумерация')
+    ap = ToolArgumentParser(description='docx_: a .docx passport without LibreOffice and python-docx.')
+    ap.add_argument('command', choices=['info'], help='info — sections, margins, numbering')
     ap.add_argument('file', help='.docx')
-    ap.add_argument('--json', action='store_true', help='машинный вывод')
+    ap.add_argument('--json', action='store_true', help='machine output')
     ns = ap.parse_args()
     data = docx_info(ns.file)
     if ns.json:
         print(json.dumps(data, ensure_ascii=False, indent=1))
     else:
-        print(f'{ns.file}: частей {data["parts"]}, секций {data["section_count"]}, '
-              f'абзацев {data["paragraphs"]}, таблиц {data["tables"]}, картинок {data["images"]}')
+        print(f'{ns.file}: {data["parts"]} parts, {data["section_count"]} sections, '
+              f'{data["paragraphs"]} paragraphs, {data["tables"]} tables, {data["images"]} images')
         for sec in data['sections']:
             size = '×'.join(f'{v:.0f}' for v in sec['size_mm'])
             mar = '/'.join(f'{sec["margins_mm"][k]:.0f}' for k in ('top', 'right', 'bottom', 'left'))
-            print(f'  секция {sec["index"]}: {size} мм, поля {mar}, колонтитулы '
+            print(f'  section {sec["index"]}: {size} mm, margins {mar}, headers '
                   f'{_refs_text(sec["header"])}/{_refs_text(sec["footer"])}, '
-                  f'номер {"с " + str(sec["start"]) if sec["start"] else "наследует"}')
-        print('номера страниц:', 'есть' if data['page_numbers'] else 'нет',
-              '| колонтитулы:', ', '.join(data['headers'] + data['footers']) or 'нет')
+                  f'number {"from " + str(sec["start"]) if sec["start"] else "inherited"}')
+        print('page numbers:', 'yes' if data['page_numbers'] else 'no',
+              '| headers:', ', '.join(data['headers'] + data['footers']) or 'none')
