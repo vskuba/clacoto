@@ -1,22 +1,22 @@
 """
-Поиск логов проекта: где искать среду — решает LogSource, бэкенды — чужие (opensearch_, файлы).
+The project log search: LogSource decides where to look in an environment, the backends are foreign (opensearch_, files).
 
-«Найди ошибки заказа в логах стейджа» — раньше ответ жил в трёх местах: индекс OpenSearch в
-одном скрипте, путь к файлу — в другом, cookie — в третьем. `LogSource` описывает источник
-логов один раз в `.clacoto/clacoto_/clacoto_logs.py` (какая среда, где лежит, чем
-авторизоваться, чем фильтровать сервис), а `project_logs_search` только спрашивает его и
-делегает общему бэкенду: `opensearch_.opensearch_hits` для OpenSearch, чтение файла — для
-`kind='file'`. Своих клиентов Dashboards или парсеров файла слой не заводит.
+"Find the order errors in the stage logs" used to have its answer in three places: the OpenSearch
+index in one script, the file path in another, the cookie in a third. `LogSource` describes a log
+source once in `.clacoto/clacoto_/clacoto_logs.py` (which environment, where it lies, how to
+authorize, how to filter by service), and `project_logs_search` only asks it and delegates to the
+shared backend: `opensearch_.opensearch_hits` for OpenSearch, reading a file for `kind='file'`. The
+layer starts no Dashboards clients or file parsers of its own.
 
     cct project_.project_logs "order AND timeout" --env stage --service orders
     cct project_.project_logs "5xx" --env prod --since 2h --limit 20
 
-Cookie сессии за SSO обновляют не руками: браузер «Copy as cURL» →
-`project_logs_curl_cookie(curl_text)` разбирает текст на url/заголовки/cookie; значений
-наружу модуль не печатает никогда.
+The cookie of a session behind SSO is not refreshed by hand: the browser "Copy as cURL" →
+`project_logs_curl_cookie(curl_text)` parses the text into url/headers/cookies; the module never
+prints values outward.
 
-`kind='command'` — точка расширения: исполнителя в слое нет, его объявляет сам файл
-`.clacoto/clacoto_/clacoto_logs.py` (см. docstring `LogSource`).
+`kind='command'` is an extension point: the layer has no executor, the file
+`.clacoto/clacoto_/clacoto_logs.py` declares one (see the `LogSource` docstring).
 """
 import argparse
 import json
@@ -34,33 +34,33 @@ from project_.project_keys import project_key
 from project_.project_tools import (PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NS,
                                     project_tools_declaration, project_tools_load)
 
-# Роль хоста Dashboards в EnvRegistry: откуда берут url, когда шаблон не задан.
+# The Dashboards host role in EnvRegistry: where the url comes from when no template is set.
 PROJECT_LOGS_ROLE = 'opensearch'
-# `1h`, `30m`, `2d`, `45s` — окно поиска для файлов; OpenSearch понимает их сам как `now-…`.
+# `1h`, `30m`, `2d`, `45s` — the search window for files; OpenSearch understands them itself as `now-…`.
 PROJECT_LOGS_DURATION = re.compile(r'^(\d+)([smhd])$')
 _PROJECT_LOGS_UNIT = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
-# Что считается «без фильтра»: для файла и для Lucene — одинаковые заглушки.
+# What counts as "no filter": the same placeholders for a file and for Lucene.
 PROJECT_LOGS_WILDCARD = ('all', '*', '')
 
 
 @dataclass(frozen=True)
 class LogSource:
-    """Источник логов: где искать среду, чем авторизоваться и чем резать по сервису.
+    """A log source: where to look in an environment, how to authorize and how to cut by service.
 
     Args:
-        kind: `'file'` (читать файл), `'opensearch'` (делегат `opensearch_`),
-            `'command'` — точка расширения, слой его не выполняет.
-        env: какая среда этим источником закрывается; пусто — любая (подходит последней).
-        path: `file`: путь, шаблоны `{env}` и `{name}` (сервис).
-        index_template: `opensearch`: индекс, шаблоны `{env}`/`{name}`.
-        url_template: `opensearch`: адрес Dashboards, шаблон `{env}`; пусто — роль
-            `opensearch` из реестра сред.
-        auth_key: `opensearch`: поле ключа cookie по конвенции `<PREFIX>_<ENV>_<поле>`;
-            пусто — конфиг по умолчанию самого бэкенда (`.env.local`).
-        auth_saml_key: `opensearch`: поле второй половины SAML-сессии, если установка
-            требует пару cookie.
-        service_filter: `file`: подстрока строки лога; `opensearch`: фрагмент Lucene
-            с `{name}` (`serviceName:"{name}"`). Берут из `ServiceRegistry.log_filter`.
+        kind: `'file'` (read a file), `'opensearch'` (delegate to `opensearch_`),
+            `'command'` — an extension point, the layer does not execute it.
+        env: which environment this source covers; empty — any one (it matches last).
+        path: `file`: the path, the `{env}` and `{name}` (service) templates.
+        index_template: `opensearch`: the index, the `{env}`/`{name}` templates.
+        url_template: `opensearch`: the Dashboards address, the `{env}` template; empty — the
+            `opensearch` role from the environment registry.
+        auth_key: `opensearch`: the cookie key field by the `<PREFIX>_<ENV>_<field>` convention;
+            empty — the default config of the backend itself (`.env.local`).
+        auth_saml_key: `opensearch`: the field of the second half of a SAML session, if the
+            installation needs a cookie pair.
+        service_filter: `file`: a substring of a log line; `opensearch`: a Lucene fragment
+            with `{name}` (`serviceName:"{name}"`). Taken from `ServiceRegistry.log_filter`.
     """
     kind: str = 'file'
     env: str = ''
@@ -76,28 +76,28 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
                         limit: int = 100, sources=None, env_reg=None,
                         root: str = '.') -> list[dict]:
     """
-    Найти записи в логах среды: источник ищет LogSource, данные отдаёт чужой бэкенд.
+    Find entries in the logs of an environment: LogSource says where, a foreign backend gives the data.
 
-    Ищут словами: найти ошибки в логах стейджа; логи сервиса за час; поиск по логам.
+    Search: find errors in the stage logs; the service logs over an hour; a log search.
 
     Args:
-        query: подстрока для `file` (регистронезависимо), Lucene-строка для `opensearch`;
-            `all`/`*` — без фильтра.
-        env: среда.
-        service: сервис в любом из имён (`project_service`); пусто — все сервисы.
-        since: окно: `1h`/`30m`/`2d`, `now-…`, ISO-дата или пусто.
-        limit: не больше записей (для файла — хвост).
-        sources: список `LogSource`; пусто — подгрузить из `.clacoto/clacoto_/clacoto_logs.py`.
-        env_reg: реестр сред (url/ключи); пусто — из `.clacoto/clacoto_/clacoto_env.py`.
-        root: корень проекта.
+        query: a substring for `file` (case-insensitive), a Lucene string for `opensearch`;
+            `all`/`*` — no filter.
+        env: the environment.
+        service: the service by any of its names (`project_service`); empty — all services.
+        since: the window: `1h`/`30m`/`2d`, `now-…`, an ISO date, or empty.
+        limit: no more entries (for a file — the tail).
+        sources: a list of `LogSource`; empty — load them from `.clacoto/clacoto_/clacoto_logs.py`.
+        env_reg: the environment registry (urls/keys); empty — from `.clacoto/clacoto_/clacoto_env.py`.
+        root: the project root.
 
     Returns:
-        list[dict]: хиты как у `opensearch_hits` — `{index, id, ts, _source}`; у файла
-            `_source` — `{'line': …}`; в порядке от старых к новым, хвостом `limit`.
+        list[dict]: hits as in `opensearch_hits` — `{index, id, ts, _source}`; for a file
+            `_source` is `{'line': …}`; ordered from old to new, `limit` taken from the tail.
 
     Raises:
-        ValueError: источник среды не найден, файла нет, url/ключ не собрались, или
-            `kind='command'` (расширение — на стороне проекта).
+        ValueError: the source of the environment was not found, the file is missing, the url/key
+            did not assemble, or `kind='command'` (the extension is on the project side).
     """
     sources = sources if sources is not None else project_logs_sources(root)
     source = _project_logs_pick(sources, env)
@@ -106,26 +106,26 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
     if source.kind == 'opensearch':
         return _project_logs_os_hits(source, env, service, query, since, limit,
                                      env_reg, root)
-    raise ValueError(f"kind {source.kind!r} слой не выполняет: 'command' — точка "
-                     f"расширения, выполнитель объявляет сам файл {PROJECT_TOOLS_LOGS_FILE}")
+    raise ValueError(f"the layer does not execute kind {source.kind!r}: 'command' is an "
+                     f"extension point, the executor is declared by the file {PROJECT_TOOLS_LOGS_FILE} itself")
 
 
 def project_logs_sources(root: str = '.') -> list[LogSource]:
     """
-    Источники логов из `.clacoto/clacoto_/clacoto_logs.py`, в порядке объявления; нет файла — [].
+    The log sources from `.clacoto/clacoto_/clacoto_logs.py`, in declaration order; no file — [].
 
     Args:
-        root: корень проекта.
+        root: the project root.
 
     Returns:
-        list[LogSource]: экземпляры `LogSource` из пространства имён модуля.
+        list[LogSource]: the `LogSource` instances from the module namespace.
     """
     module = project_tools_load(project_tools_declaration(Path(root), PROJECT_TOOLS_LOGS_FILE),
                                 f'{PROJECT_TOOLS_NS}clacoto_logs')
     if module is None:
         return []
-    # isinstance не годится: под диспетчером модуль живёт в двух копиях (`__main__` и
-    # импорт), и объявленный экземпляр построен копией импорта — сверяем по полям.
+    # isinstance does not work: under the dispatcher the module lives in two copies (`__main__`
+    # and an import), and the declared instance was built by the import copy — fields are compared.
     return [value for value in vars(module).values()
             if type(value).__name__ == 'LogSource'
             and {f.name for f in dataclasses.fields(value)} >= {'kind', 'env', 'path'}]
@@ -133,19 +133,19 @@ def project_logs_sources(root: str = '.') -> list[LogSource]:
 
 def project_logs_curl_cookie(curl_text: str) -> dict:
     """
-    Разобрать «Copy as cURL» из браузера на url, заголовки и cookie — сессия за SSO.
+    Parse the browser "Copy as cURL" into a url, headers and cookies — a session behind SSO.
 
-    Ищут словами: вытащить куки из curl; обновить сессию дашборда из браузера;
-    распарсить copy as curl.
+    Search: pull the cookies out of curl; refresh the dashboard session from a
+    browser; parse copy as curl.
 
     Args:
-        curl_text: текст команды из F12 → Network → Copy as cURL; кавычки `'`, `"`,
-            `$'…'` и переносы строки backslash-ом разбираются.
+        curl_text: the command text from F12 → Network → Copy as cURL; the quotes `'`, `"`,
+            `$'…'` and the backslash line continuations are parsed.
 
     Returns:
-        dict: `{'url', 'headers', 'cookies'}`; заголовки — в нижнем регистре, cookie —
-            пары из заголовка `Cookie:` и аргументов `-b`/`--cookie`. jar-файл под `-b`
-            не читается — его просто нет в результате.
+        dict: `{'url', 'headers', 'cookies'}`; headers are lowercase, cookies are pairs from the
+            `Cookie:` header and the `-b`/`--cookie` arguments. A jar file under `-b` is not read —
+            it is simply absent from the result.
     """
     tokens = _project_logs_shell_words(curl_text)
     url, headers, cookies = '', {}, {}
@@ -165,26 +165,26 @@ def project_logs_curl_cookie(curl_text: str) -> dict:
     return {'url': url, 'headers': headers, 'cookies': cookies}
 
 
-# ------------------------------------------------------------------- разборы
+# ------------------------------------------------------------------- the parses
 
 def _project_logs_pick(sources: list, env: str):
-    """Источник среды: первый с совпавшим env; если env не задан — любой без env."""
+    """The source of an environment: the first with a matching env; with no env set — any one without an env."""
     for src in sources:
         if src.env == env:
             return src
     for src in sources:
         if not src.env:
             return src
-    known = ', '.join(sorted({s.env or 'любая' for s in sources})) or 'пусто'
-    raise ValueError(f'источника логов среды {env!r} нет; объявлено: {known} '
+    known = ', '.join(sorted({s.env or 'any' for s in sources})) or 'none'
+    raise ValueError(f'there is no log source for the environment {env!r}; declared: {known} '
                      f'({PROJECT_TOOLS_LOGS_FILE})')
 
 
 def _project_logs_file_hits(source, env, service, query, since, limit) -> list[dict]:
-    """Файл: строки с подстрокой запроса и фильтра сервиса, свежих `since`, хвост limit."""
+    """A file: lines with the query substring and the service filter, fresher than `since`, the tail of limit."""
     path = Path(source.path.format(env=env, name=service)).expanduser()
     if not path.is_file():
-        raise ValueError(f'файла логов нет: {path} (источник kind=file среды {env!r})')
+        raise ValueError(f'there is no log file: {path} (the kind=file source of the environment {env!r})')
     needle = '' if query in PROJECT_LOGS_WILDCARD else query.casefold()
     filter_str = (source.service_filter.format(name=service).casefold()
                   if source.service_filter and service else '')
@@ -205,8 +205,8 @@ def _project_logs_file_hits(source, env, service, query, since, limit) -> list[d
 
 
 def _project_logs_os_hits(source, env, service, query, since, limit, env_reg, root) -> list[dict]:
-    """OpenSearch: индекс и url из источника, делегат `opensearch_.opensearch_hits`."""
-    from opensearch_.opensearch_ import opensearch_hits  # поздно: слой нужен не всем
+    """OpenSearch: the index and url from the source, the delegate is `opensearch_.opensearch_hits`."""
+    from opensearch_.opensearch_ import opensearch_hits  # late: not everyone needs the layer
 
     env_reg = env_reg if env_reg is not None else project_env_registry(root)
     cookies = {}
@@ -221,12 +221,12 @@ def _project_logs_os_hits(source, env, service, query, since, limit, env_reg, ro
         elif env_reg is not None:
             url = project_env_host(env_reg, env, PROJECT_LOGS_ROLE, scheme=True)
         else:
-            raise ValueError(f'url Dashboards негде взять: задай url_template источника '
-                             f'или реестр сред с ролью {PROJECT_LOGS_ROLE!r}')
+            raise ValueError(f'there is nowhere to take the Dashboards url: set the source url_template '
+                             f'or an environment registry with the role {PROJECT_LOGS_ROLE!r}')
         cfg = {'file': '', 'url': url.rstrip('/'), 'strategy': _project_logs_strategy(),
                'cookies': cookies}
     else:
-        cfg = None                                       # конфиг по умолчанию бэкенда
+        cfg = None                                       # the default config of the backend
     fragment = (source.service_filter.format(name=service)
                 if source.service_filter and service else '')
     if fragment and query not in PROJECT_LOGS_WILDCARD:
@@ -239,23 +239,23 @@ def _project_logs_os_hits(source, env, service, query, since, limit, env_reg, ro
 
 
 def _project_logs_strategy() -> str:
-    """Id стратегии поиска — настройка установки, не секрет; берётся из окружения."""
+    """The id of the search strategy — an installation setting, not a secret; taken from the environment."""
     return os.environ.get('OPENSEARCH_STRATEGY', '')
 
 
 def _project_logs_auth(env_reg, env: str, field: str, root) -> str:
-    """Cookie по конвенции `<PREFIX>_<ENV>_<поле>`; без реестра — поле как полное имя."""
+    """The cookie by the `<PREFIX>_<ENV>_<field>` convention; without a registry — the field as a full name."""
     if env_reg is not None:
         return project_key(env_reg.key_prefix, env, field, root=str(root) if root != '.' else '')
     from project_.project_keys import project_keys
     value = str(project_keys(str(root) if root != '.' else '').get(field.upper(), ''))
     if not value:
-        raise ValueError(f'ключа {field.upper()} нет в файлах .env/.env.local')
+        raise ValueError(f'there is no key {field.upper()} in the .env/.env.local files')
     return value
 
 
 def _project_logs_window(since: str):
-    """Окно в секундах: `1h`/`now-1h`/ISO-дата; не разобралось — None (не фильтровать)."""
+    """The window in seconds: `1h`/`now-1h`/an ISO date; unparsed — None (do not filter)."""
     text = str(since or '').strip()
     if text.startswith('now-'):
         text = text[4:]
@@ -271,7 +271,7 @@ _PROJECT_LOGS_TS = re.compile(r'^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})')
 
 
 def _project_logs_line_ts(line: str):
-    """Метка времени строки лога с начала строки; нет — None (строку не выбрасываем)."""
+    """The timestamp of a log line from the start of the line; none — None (the line is not dropped)."""
     if m := _PROJECT_LOGS_TS.match(line):
         try:
             return datetime.fromisoformat(m.group(1).replace(' ', 'T'))
@@ -281,7 +281,7 @@ def _project_logs_line_ts(line: str):
 
 
 def _project_logs_cookie_pairs(blob: str) -> dict:
-    """`a=1; b=2` → {a: '1', b: '2'}; части без `=` пропускают (jar-путь — не пара)."""
+    """`a=1; b=2` → {a: '1', b: '2'}; parts without `=` are skipped (a jar path is not a pair)."""
     pairs = {}
     for part in blob.split(';'):
         name, sep, value = part.partition('=')
@@ -300,7 +300,7 @@ _PROJECT_LOGS_WORD = re.compile(
 
 
 def _project_logs_shell_words(text: str) -> list:
-    """Токены curl-команды: переносы строк backslash-ом свёрнуты, кавычки сняты."""
+    """The tokens of a curl command: the backslash line continuations are folded, the quotes removed."""
     text = re.sub(r'\\+\n\s*', ' ', text)
     words = []
     for m in _PROJECT_LOGS_WORD.finditer(text):
@@ -320,23 +320,23 @@ def _project_logs_shell_words(text: str) -> list:
 
 
 def _project_logs_unescape(text: str) -> str:
-    """Экраны `$'…'` и `"…"`: \\n, \\r, \\t, \\', \\", \\\\."""
+    """The escapes of `$'…'` and `"…"`: \\n, \\r, \\t, \\', \\", \\\\."""
     return (text.replace('\\n', '\n').replace('\\r', '\r').replace('\\t', '\t')
                 .replace("\\'", "'").replace('\\"', '"').replace('\\\\', '\\'))
 
 
 def _main(argv=None) -> int:
-    """CLI: найти запрос в логах среды и напечатать хиты; 0 — нашлось, 1 — пусто, 2 — ошибка."""
+    """CLI: find the query in the logs of an environment and print the hits; 0 — found, 1 — empty, 2 — an error."""
     parser = argparse.ArgumentParser(
         prog=f'{project_entry_shown()} project_.project_logs',
-        description='поиск логов проекта: источник и среда — из LogSource, бэкенд — opensearch_/файл')
-    parser.add_argument('query', nargs='?', default='all', help='подстрока (file) или Lucene (opensearch)')
-    parser.add_argument('--env', default='', help='среда из источника логов')
-    parser.add_argument('--service', default='', help='сервис из реестра сервисов')
-    parser.add_argument('--since', default='1h', help='окно: 1h / 30m / 2d / ISO-дата')
-    parser.add_argument('--limit', type=int, default=100, help='максимум записей')
-    parser.add_argument('--json', action='store_true', help='хиты целиком, JSON-строками')
-    parser.add_argument('--root', default='.', help='корень проекта')
+        description='the project log search: the source and environment come from LogSource, the backend is opensearch_/a file')
+    parser.add_argument('query', nargs='?', default='all', help='a substring (file) or Lucene (opensearch)')
+    parser.add_argument('--env', default='', help='the environment from the log source')
+    parser.add_argument('--service', default='', help='the service from the service registry')
+    parser.add_argument('--since', default='1h', help='the window: 1h / 30m / 2d / an ISO date')
+    parser.add_argument('--limit', type=int, default=100, help='the maximum number of entries')
+    parser.add_argument('--json', action='store_true', help='the whole hits, as JSON lines')
+    parser.add_argument('--root', default='.', help='the project root')
     ns = parser.parse_args(argv)
     try:
         hits = project_logs_search(ns.query, ns.env, service=ns.service, since=ns.since,
@@ -350,7 +350,7 @@ def _main(argv=None) -> int:
         else:
             line = hit['_source'].get('line') or hit['_source'].get('message', '')
             print(f"{hit['ts']}  {line or hit['_source']}")
-    print(f'— {len(hits)} записей', file=sys.stderr)
+    print(f'— {len(hits)} entries', file=sys.stderr)
     return 0 if hits else 1
 
 
