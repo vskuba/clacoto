@@ -1,45 +1,46 @@
 """
-Приёмка миграций одной командой: порядок, страховки, подмены букв.
+Migration acceptance in one command: order, guards, letter swaps.
 
-Файл миграции читает yoyo по порядку имён, а человек — глазами, и глазами не
-видно, что ALTER с меткой раньше CREATE-файла лезет в таблицу, которой на свежей
-базе ещё нет (панель не стартует), что файл без information_schema-страховки
-вторым прогоном сломает данные, а смена метки уже применённого файла значит
-тихий перепрогон. Функция открывает каталог `migrations/` так, как его видит
-yoyo, и отвечает списком находок; ничего не исполняет — только читает.
+yoyo reads migration files in name order, a human reads them by eye, and the eye
+cannot see that an ALTER ahead of its CREATE file climbs into a table a fresh
+database does not have yet (the panel does not start), that a file without an
+information_schema guard breaks data on the second run, and that changing the label
+of an already applied file means a quiet rerun. The function opens the `migrations/`
+directory the way yoyo sees it and answers with a list of findings; it executes
+nothing — it only reads.
 
-Грабли, из-за которых это не grep:
-* порядок наката — лексикографический по именам файлов, сверять надо его, а не
-  дату в голове автора;
-* `_yoyo_migration` хранит migration_id применённого файла: переименованный
-  (перемеченный) файл — для yoyo новый, он применится второй раз;
-* в теле запроса опасна не кириллица, а **смешанный алфавит** и невидимые
-  знаки — разбор ниже.
+The rakes that keep this from being a grep:
+* rollout order is lexicographic by file names, and it is that one to check,
+  not the date in the author's head;
+* `_yoyo_migration` stores the migration_id of an applied file: a renamed
+  (relabeled) file is new for yoyo and will apply a second time;
+* in a query body the danger is not Cyrillic but a **mixed alphabet** and
+  invisible signs — the breakdown below.
 
-## ⚠⚠ Кириллический псевдоним законен, и проверка на него врала
+## ⚠⚠ A Cyrillic alias is legal, and the check lied about it
 
-Здесь стояло «некавытированный идентификатор MySQL принимает U+0080–U+00FF,
-кириллица (U+0400+) вне диапазона — `AS этап` есть синтаксическая ошибка».
-Диапазон назван неверно: MySQL принимает в некавытированном имени
-**U+0080–U+FFFF**, то есть `SELECT 'ДО' AS этап` отвечает `{'этап': 'ДО'}` и
-так написаны метки этапов во всех миграциях этих проектов.
+The claim here was: "an unquoted MySQL identifier accepts U+0080–U+00FF, Cyrillic
+(U+0400+) is out of range, so `AS этап` is a syntax error".
+The range was named wrong: MySQL accepts **U+0080–U+FFFF** in an unquoted name,
+so `SELECT 'ДО' AS этап` answers `{'этап': 'ДО'}`, and stage labels in every
+migration of these projects are written that way.
 
-Цена ошибки измерена: находок `non-latin-in-query` по одному каталогу миграций
-выходило **3988**, и под ними терялись две настоящие проверки — `unguarded` и
-`no-stage-markers`. Проверка, срабатывающая на законном приёме, не сообщает
-ничего, зато заставляет «починить» верный SQL.
+The cost of the mistake is measured: `non-latin-in-query` findings came out
+**3988** for one migrations directory, and under them two real checks — `unguarded`
+and `no-stage-markers` — were buried. A check that fires on a legal practice says
+nothing, and instead makes people "fix" correct SQL.
 
-Что опасно на самом деле и проверяется теперь:
+What is actually dangerous and is checked now:
 
-* **смешанный алфавит в одном слове** — подмена буквы. Кириллическая `с` в
-  `SELEСT` неотличима глазом, а запрос не применится; слово при этом выходит
-  смешанным, и это ловится;
-* **невидимые и похожие знаки** — неразрывный пробел, мягкий перенос, тире
-  вместо минуса, «ёлочки» вместо апострофа. Их не видно вовсе, а запрос от них
-  ломается молча.
+* **a mixed alphabet inside one word** — a letter swap. The Cyrillic `с` in
+  `SELEСT` is indistinguishable by eye, and the query will not apply; the word comes
+  out mixed, and that is what gets caught;
+* **invisible and lookalike signs** — a non-breaking space, a soft hyphen, a dash
+  instead of a minus, "curlies" instead of an apostrophe. They are not seen at all,
+  and the query breaks on them silently.
 
-Кириллица в комментариях `--`, в `COMMENT '...'` и в строковых литералах —
-норма, и к ней ни одна из двух проверок не придирается.
+Cyrillic in `--` comments, in `COMMENT '...'` and in string literals is the norm,
+and neither of the two checks picks at it.
 """
 import argparse
 import asyncio
@@ -54,69 +55,70 @@ _ALTER = re.compile(r'ALTER\s+TABLE\s+`?(\w+)`?', re.I)
 _GUARD = re.compile(r'IF\s+NOT\s+EXISTS|INFORMATION_SCHEMA', re.I)
 _MUTATES = re.compile(r'\b(?:ADD|DROP|MODIFY|CHANGE)\s+COLUMN|CREATE\s+TABLE',
                      re.I)
-# Метка этапа в отчёте миграции. ⚠⚠ Русские слова наравне с английскими: проекты
-# пишут `SELECT 'ДО' AS этап`, и, зная только `before`/`after`, проверка объявляла
-# «нет маркеров этапов» у 78 миграций из 78 — то есть у всех до единой. Проверка,
-# срабатывающая всегда, не сообщает ничего.
+# A stage marker in a migration report. ⚠⚠ Russian words stand equal to English
+# ones: projects write `SELECT 'ДО' AS этап`, and knowing only `before`/`after` the
+# check declared "no stage markers" for 78 of 78 migrations — every single one. A
+# check that always fires says nothing.
 _STAGE = re.compile(r"'(before|after|ДО|ПОСЛЕ)'\s+AS\s+`?\w+", re.I | re.U)
 _LABEL = re.compile(r'^(\d{14})_')
-# Алфавиты для поиска подмены буквы. ⚠ Копия таких же в `tool_/tool_typo.py`
-# осознанная (`code_rules.md`, §4.2): две копии ещё не паттерн, а общий файл
-# ради трёх символьных классов связал бы приёмку миграций с линтером прозы.
+# Alphabets for finding a letter swap. ⚠ A copy of the same in `tool_/tool_typo.py`
+# is deliberate (`code_rules.md`, §4.2): two copies are not a pattern yet, while a
+# shared file for the sake of three character classes would tie migration
+# acceptance to the prose linter.
 _CYRILLIC = re.compile(r'[а-яёА-ЯЁ]')
 _LATIN = re.compile(r'[a-zA-Z]')
 _NOT_LETTER = re.compile(r'[^a-zA-Zа-яёА-ЯЁ]+')
-# Невидимое и похожее, от чего запрос ломается молча: неразрывный и узкий
-# пробелы, мягкий перенос, тире вместо минуса, «ёлочки» вместо апострофа,
-# BOM. ⚠ Знаки рамок (U+2500) сюда не входят: они живут в комментариях.
-# ⚠ Записаны escape-последовательностями, а не самими знаками: невидимый знак
-# в исходнике этой константы не отличить от пробела — то есть ровно та беда,
-# от которой она защищает, завелась бы в ней самой.
+# Invisible and lookalike signs a query breaks on silently: non-breaking and narrow
+# spaces, a soft hyphen, a dash instead of a minus, "curlies" instead of an
+# apostrophe, BOM. ⚠ Box-drawing signs (U+2500) are not in here: they live in comments.
+# ⚠ Written as escape sequences, not as the signs themselves: an invisible sign in
+# the source of this constant cannot be told from a space — which is exactly the
+# trouble it guards against, set up inside it.
 MYSQL_MIGRATION_CHECK_INVISIBLE = frozenset(
-    '\u00a0'    # неразрывный пробел
-    '\u2007'    # пробел-цифра
-    '\u202f'    # узкий неразрывный пробел
-    '\u00ad'    # мягкий перенос
-    '\u2013'    # короткое тире вместо минуса
-    '\u2014'    # длинное тире
-    '\u2018\u2019'  # одинарные «ёлочки» вместо апострофа
-    '\u201c\u201d'  # двойные «ёлочки» вместо кавычки
+    '\u00a0'    # non-breaking space
+    '\u2007'    # figure space
+    '\u202f'    # narrow no-break space
+    '\u00ad'    # soft hyphen
+    '\u2013'    # en dash instead of a minus
+    '\u2014'    # em dash
+    '\u2018\u2019'  # single curlies instead of an apostrophe
+    '\u201c\u201d'  # double curlies instead of a quote
     '\ufeff'    # BOM
 )
-# Колонка, добавляемая этим же ALTER с не-NULL умолчанием, и новый уникальный
-# ключ.
-# ⚠⚠ Вместе они — примета падения на старте: умолчание даёт **всем накопленным
-# строкам одно значение**, и если по остальным колонкам ключа дубли уже есть,
-# ключ не построится. Миграция откатится, а приложение не поднимется — yoyo
-# пробует её на каждом старте.
-# ⚠⚠ Решает именно **не-NULL**, а не наличие `DEFAULT`: `DEFAULT NULL` ключ не
-# ломает (`_one_value_for_all`), и проверка «просто на умолчание» звала чинить
-# работающую миграцию соседа.
+# A column added by the same ALTER with a non-NULL default, and a new unique
+# key.
+# ⚠⚠ Together they mark a start-up crash: the default gives **one value to every
+# accumulated row**, and if duplicates already exist by the other key columns, the
+# key will not build. The migration rolls back, and the app does not come up —
+# yoyo retries it on every start.
+# ⚠⚠ What decides is exactly **non-NULL**, not the presence of `DEFAULT`:
+# `DEFAULT NULL` does not break the key (`_one_value_for_all`), and a check "just
+# for a default" was calling to fix a working migration of a neighbour.
 _ADD_UNIQUE = re.compile(r'ADD\s+UNIQUE\s+(?:KEY|INDEX)\s+`?\w+`?\s*\(', re.I)
-# Автор сам пересчитал повторы перед постановкой ключа — тревожить не о чем.
-# ⚠ Так защищаются на деле: `GROUP BY … HAVING COUNT(*) > 1` в @-переменную и
-# ветка «ЕСТЬ ПОВТОРЫ: ключ не поставлен». Признак берётся по подсчёту, а не по
-# словам сообщения: текст у каждого автора свой.
+# The author recounted duplicates before adding the key — nothing to raise.
+# ⚠ This is how people guard in practice: `GROUP BY … HAVING COUNT(*) > 1` into an
+# @-variable and a branch «ЕСТЬ ПОВТОРЫ: ключ не поставлен». The marker comes from
+# the counting, not from the message words: every author writes their own text.
 _COUNTS_DUPES = re.compile(r'HAVING\s+COUNT\s*\(\s*\*\s*\)\s*>\s*1', re.I)
 _ADD_COLUMN = re.compile(r'^COLUMN\s+`?(\w+)`?', re.I)
 _GENERATED = re.compile(r'GENERATED\s+ALWAYS\s+AS\s*\(', re.I)
 _COMMENT_BLOCK = re.compile(r'/\*.*?\*/', re.S)
-# COMMENT-литерал целиком (обычный '...' и удвоенный ''...'' внутри @sql,
-# с `=` и без): его содержимое — комментарий колонки, кириллица там законна.
+# A COMMENT literal in full (a plain '...' and a doubled ''...'' inside @sql,
+# with `=` and without): its content is a column comment, Cyrillic there is legal.
 _COMMENT_LITERAL = re.compile(
     r"COMMENT\s*=?\s*''(?:''|[^'])*?''|COMMENT\s*=?\s*'[^']*'", re.I)
 
 
 def mysql_migration_check_check(migrations_dir, applied_ids=()) -> list[dict]:
-    """Каталог миграций глазами yoyo: список находок {file, kind, detail}.
+    """The migrations directory through yoyo's eyes: a list of findings {file, kind, detail}.
 
     Args:
-        migrations_dir: каталог с *.sql (обходятся в порядке имён).
-        applied_ids: применённые id из `_yoyo_migration`; пусто — сверка
-            порядка без состояния базы.
+        migrations_dir: the directory with *.sql (walked in name order).
+        applied_ids: applied ids from `_yoyo_migration`; empty — an order check
+            without the database state.
 
     Returns:
-        [{'file', 'kind', 'detail'}, ...]; пусто — каталог чист.
+        [{'file', 'kind', 'detail'}, ...]; empty — the directory is clean.
     """
     files = sorted(Path(migrations_dir).glob('*.sql'))
     order = [f.name for f in files]
@@ -137,137 +139,138 @@ def mysql_migration_check_check(migrations_dir, applied_ids=()) -> list[dict]:
         for t in {x.lower() for x in _ALTER.findall(raw)}:
             if t in created and order.index(created[t]) > order.index(name):
                 note(name, 'alter-before-create',
-                     f'таблица `{t}` создаётся только {created[t]}')
-        # ⚠⚠ «Стоп»-находка: склеенная миграция не применится вовсе, а приложение
-        # упадёт на старте вместе с ней. Стоит до прочих — остальные про
-        # оформление, эта про то, доедет ли файл.
+                     f'table `{t}` is created only in {created[t]}')
+        # ⚠⚠ A "stop" finding: a merged migration will not apply at all, and the app
+        # will crash on start with it. It stands before the others — the rest are
+        # about style, this one is about whether the file gets through.
         if merged := mysql_migration_split_merged(raw):
             note(name, 'merged-statements', merged)
 
         if any(_MUTATES.search(l.split('--')[0]) for l in masked) \
                 and not any(_GUARD.search(l.split('--')[0]) for l in masked):
-            note(name, 'unguarded', 'DDL без information_schema-страховки')
+            note(name, 'unguarded', 'DDL without an information_schema guard')
         for key_cols in _unique_on_defaulted(raw):
             note(name, 'unique-on-defaulted-column',
-                 f'ключ ({key_cols}) строится на колонке, где у всех '
-                 'накопленных строк будет одно и то же значение. Спроси базу '
-                 'прода о дублях по остальным колонкам ключа — на своей их '
-                 'может не быть')
+                 f'key ({key_cols}) builds on a column where every '
+                 'accumulated row will get the same value. Ask the production '
+                 'database about duplicates by the other key columns — on your own '
+                 'there may be none')
         body = '\n'.join(l.split('--')[0] for l in masked)
         if len(_STAGE.findall(body)) < 2:
-            note(name, 'no-stage-markers', "нет пары SELECT 'before'/'after'")
-        # ⚠ Знаки ищутся по тексту, где данные и комментарии уже погашены
-        # общим разбором (`sql_split_masked`): снаружи остаётся синтаксис, и
-        # любая находка в нём настоящая. Свой разбор здесь был трижды и трижды
-        # ошибался — на многострочных литералах, на `\'` и на `--` внутри текста.
+            note(name, 'no-stage-markers', "no SELECT 'before'/'after' pair")
+        # ⚠ The signs are searched in text where data and comments are already muted
+        # by the shared parsing (`sql_split_masked`): what stays outside is syntax,
+        # and any finding in it is real. Own parsing here happened three times and
+        # was wrong all three — on multiline literals, on `\'` and on `--` in text.
         for no, query in enumerate(sql_split_masked('\n'.join(masked)).splitlines(), 1):
             if words := _letters_mixed(query):
                 note(name, 'mixed-alphabet-in-query',
-                     f'стр. {no}: ' + ', '.join(words))
+                     f'line {no}: ' + ', '.join(words))
             if marks := sorted(set(query) & MYSQL_MIGRATION_CHECK_INVISIBLE):
                 note(name, 'invisible-char-in-query',
-                     f'стр. {no}: ' + ', '.join(f'U+{ord(c):04X}' for c in marks))
+                     f'line {no}: ' + ', '.join(f'U+{ord(c):04X}' for c in marks))
     labels: dict[str, list[str]] = {}
     for name in order:
         if m := _LABEL.match(name):
             labels.setdefault(m.group(1), []).append(name)
     for names in labels.values():
         for n in names[1:]:
-            note(n, 'shared-label', f'метка {n[:14]} ещё у {names[0]}')
+            note(n, 'shared-label', f'label {n[:14]} also at {names[0]}')
 
     applied = set(applied_ids or ())
     if applied:
         for name in order:
             if name.rsplit('.', 1)[0] not in applied:
                 note(name, 're-runs-on-start',
-                     'база не помнит этот id — накатится вновь')
+                     'the database does not remember this id — it will roll on anew')
         for a in sorted(applied - {n.rsplit('.', 1)[0] for n in order}):
             findings.append({'file': a, 'kind': 'applied-not-on-disk',
-                             'detail': 'база помнит id, которого нет здесь'})
+                             'detail': 'the database remembers an id that is not here'})
     return findings
 
 
 def mysql_migration_split_merged(raw: str) -> str:
-    """Склеит ли yoyo запросы этого файла. Пусто — нарежется как написано.
+    """Whether yoyo will glue the queries of this file. Empty — it cuts as written.
 
     Args:
-        raw: текст файла миграции.
+        raw: the text of the migration file.
 
     Returns:
-        str: словами, сколько запросов потеряется. Пусто — всё в порядке (или
-        `sqlparse` не поставлен — тогда ответа нет вовсе, см. ⚠ ниже).
+        str: in words, how many queries will be lost. Empty — all is fine (or
+        `sqlparse` is not installed — then there is no answer at all, see ⚠ below).
 
-    ## ⚠⚠ Зачем: файл применяется НЕ так, как его прочитал человек
+    ## ⚠⚠ Why: the file is applied NOT the way a human read it
 
-    yoyo режет файл на запросы не сам, а `sqlparse.split()` — и тот на некоторых
-    выражениях теряет границу. Тогда два запроса уезжают в базу **одной** строкой,
-    MySQL отвечает `1064 … near 'UPDATE …'`, миграция не применяется, а стартующее
-    приложение падает вместе с ней.
+    yoyo does not cut the file into queries itself, `sqlparse.split()` does — and
+    that one loses the boundary on some expressions. Then two queries travel to the
+    database as **one** line, MySQL answers `1064 … near 'UPDATE …'`, the migration
+    does not apply, and the starting app crashes with it.
 
-    ⚠ Измерено на живой беде: файл из восьми запросов `sqlparse` 0.5.5 нарезал на
-    **два**. Прод-выкладка упала, blue-green откатил слот.
+    ⚠ Measured on a live disaster: `sqlparse` 0.5.5 cut a file of eight queries into
+    **two**. The production deploy fell, blue-green rolled the slot back.
 
-    ## ⚠⚠⚠ Почему это не ловится ни глазами, ни репетицией
+    ## ⚠⚠⚠ Why neither the eye nor a rehearsal catches this
 
-    Глазами — потому что файл синтаксически безупречен: точки с запятой на месте.
-    Репетицией (`mysql_rehearse_run`) — потому что она гоняет файл **клиентом
-    `mysql`**, а у того свой разборщик, и он то же самое принимает молча. То есть
-    единственная проверка миграции шла путём, которым прод не ходит.
+    By eye — because the file is syntactically flawless: the semicolons are in place.
+    By rehearsal (`mysql_rehearse_run`) — because it runs the file **with the
+    `mysql` client**, which has its own parser and accepts the same thing silently.
+    That is, the only migration check ran by a route production does not travel.
 
-    ## ⚠⚠ Считается РАЗНИЦА, и только в одну сторону
+    ## ⚠⚠ What counts is the DIFFERENCE, and only in one direction
 
-    Сверяем, сколько запросов вышло у `sqlparse`, со счётом точек с запятой в
-    конце строк кода — то есть с тем, как файл читает человек.
+    We compare how many queries `sqlparse` produced with the count of semicolons at
+    the end of code lines — that is, with how a human reads the file.
 
-    **Меньше** — склейка: запрос не доедет. **Больше** — не беда: `sqlparse`
-    иногда дробит мельче (два запроса в строке, `DELIMITER`), и каждый кусок при
-    этом остаётся годным.
+    **Fewer** — a merge: a query will not arrive. **More** — not a trouble:
+    `sqlparse` sometimes splits finer (two queries on a line, `DELIMITER`), and each
+    piece stays viable.
 
-    ⚠ Направление измерено, а не угадано: на 295 файлах двух проектов «больше»
-    встретилось 27 раз, «меньше» — ни разу, а сломанный файл ловится. Проверка,
-    ругающаяся на 27 живых миграций, была бы отключена в первый же день.
+    ⚠ The direction was measured, not guessed: on 295 files of two projects "more"
+    met 27 times, "less" — never, and the broken file is caught. A check barking at
+    27 live migrations would have been switched off on day one.
 
-    ⚠⚠ Виновата не «обратная косая» как таковая: `LIKE '10\\_x%'` режется верно, а
-    `REPLACE(REPLACE(x,'\\\\','\\\\\\\\'),'a','b')` — уже нет. Разница во
-    **вложенности** вызова, а её автор запроса отслеживать не обязан. Потому и
-    проверяется исход, а не стиль: спрашиваем сам `sqlparse`, что у него вышло.
+    ⚠⚠ The culprit is not a \"backslash\" as such: `LIKE '10\\_x%'` cuts correctly, while
+    `REPLACE(REPLACE(x,'\\\\','\\\\\\\\'),'a','b')` — no longer. The difference is in
+    the **nesting** of the call, and the query author is not obliged to track it.
+    That is why the outcome is checked, not the style: we ask `sqlparse` itself what
+    came out.
     """
     try:
         import sqlparse
     except ImportError:
-        # ⚠ Нет разборщика — нет и ответа. Соврать «чисто» здесь хуже, чем не
-        # сказать ничего, но и валить приёмку из-за необязательной зависимости
-        # незачем: `sqlparse` приходит с yoyo, и где есть yoyo, есть и он.
+        # ⚠ No parser — no answer either. To lie "clean" here is worse than to say
+        # nothing, but there is no reason to knock down acceptance because of an
+        # optional dependency: `sqlparse` comes with yoyo, and where yoyo is, so is it.
         return ''
 
-    # ⚠ Счёт по разбору SQL, а не по сырым строкам: `;` внутри многострочного
-    # литерала — текст значения, а не граница; по сырым строкам проверяющий
-    # выдумывал склейку в файле, где `sqlparse` резал всё верно.
+    # ⚠ The count goes by SQL parsing, not by raw lines: a `;` inside a multiline
+    # literal is value text, not a boundary; by raw lines the checker invented a
+    # merge in a file where `sqlparse` cut everything right.
     wanted = _statement_ends(raw)
     got = len(sqlparse.split(raw))
 
     if got < wanted:
-        return (f'yoyo нарежет {got} запросов вместо {wanted}: часть уедет '
-                f'одной строкой и не применится')
+        return (f'yoyo will cut {got} queries instead of {wanted}: part will travel '
+                f'as one line and will not apply')
 
     return ''
 
 
 def _statement_ends(text: str) -> int:
-    """Сколько границ запросов увидит человек: `;`, которой кончается строка
-    кода, — не внутри строки-литерала и не в комментарии.
+    """How many query boundaries a human will see: a `;` that ends a line of
+    code — not inside a string literal and not in a comment.
 
-    Кавычки сводятся наивно, слева направо: бэкслэш не съедает ничего. Именно
-    так сводит их глаз на спаренных `REPLACE`: в аварийной строке
-    `'\\','\\\\'` кавыки сходятся и `;` в хвосте настоящая, а разбор
-    парами `\\X`, как в `sql_split_masked`, утаскивает ту строку в литерал до
-    конца файла — и проверка пропускает настоящую склейку. Проверено на обеих
-    аварийных формах: многострочный литерал с `;` внутри границы не даёт,
-    вложенный `REPLACE` — даёт.
+    Quoting is collapsed naively, left to right: a backslash eats nothing. Exactly
+    that is how the eye collapses them in doubled `REPLACE`: in the accident line
+    `'\\','\\\\'` the quotes balance and the `;` at the tail is real, while a parsing
+    by `\\X` pairs, as in `sql_split_masked`, drags that line into a literal to the
+    end of the file — and the check misses the real merge. Checked on both accident
+    forms: a multiline literal with a `;` inside gives no boundary, a nested
+    `REPLACE` — does.
     """
     ends = 0
     quote = None
-    pending = False  # `;` видна; до конца строки за ней только пробелы и хвост
+    pending = False  # `;` is visible; to the line end after it only spaces and tail
     i = 0
 
     while i < len(text):
@@ -304,8 +307,8 @@ def _statement_ends(text: str) -> int:
 
 
 def _masked_lines(raw: str) -> list[str]:
-    """Строки файла, где block-комментарии и COMMENT-литералы сбиты в X
-    (номера строк целы): что осталось не-latin'ицей — та правда в запросе."""
+    """Lines of the file with block comments and COMMENT literals blanked to X
+    (line numbers intact): whatever stays non-latin is the truth in the query."""
     out = _COMMENT_LITERAL.sub(lambda m: ''.join(
         '\n' if c == '\n' else 'X' for c in m.group(0)), raw)
     out = _COMMENT_BLOCK.sub(lambda m: ''.join(
@@ -314,52 +317,54 @@ def _masked_lines(raw: str) -> list[str]:
 
 
 def _letters_mixed(query: str) -> list[str]:
-    """Слова, в которых латиница и кириллица стоят вместе, — подмена буквы.
+    """Words where Latin and Cyrillic stand together — a letter swap.
 
-    ⚠ Находка — именно смешанное слово, а не кириллица сама по себе:
-    `SELECT 'ДО' AS этап` законен (разбор в шапке файла), а `SELEСT` с
-    кириллической `с` неотличим глазом и не применится.
+    ⚠ A finding is exactly a mixed word, not Cyrillic by itself:
+    `SELECT 'ДО' AS этап` is legal (the breakdown in the file header), while `SELEСT`
+    with a Cyrillic `с` is indistinguishable by eye and will not apply.
     """
     return sorted({word for word in _NOT_LETTER.split(query)
                    if word and _CYRILLIC.search(word) and _LATIN.search(word)})
 
 
 def _unique_on_defaulted(raw: str) -> list[str]:
-    """Новые уникальные ключи, опирающиеся на колонку с умолчанием.
+    """New unique keys leaning on a column with a default.
 
     Returns:
-        список колонок каждого опасного ключа строкой; пусто — чисто.
+        the columns of each dangerous key as a string; empty — clean.
 
-    ⚠⚠ Цена пропуска измерена 31.10.2026: такая миграция уронила панель на
-    девять минут. Колонка `message_id INT NOT NULL DEFAULT 0` вошла в новый
-    `UNIQUE`, накопленные строки получили по нулю, и две старые записи одной
-    пары стали дублем — `ALTER` отказал, миграция откатилась, приложение не
-    поднялось. Репетиция этого показать не могла: на своей базе дублей нет.
+    ⚠⚠ The cost of a miss is dated 31.10.2026: such a migration dropped the panel
+    for nine minutes. The column `message_id INT NOT NULL DEFAULT 0` entered a new
+    `UNIQUE`, accumulated rows each got a zero, and two old records of one pair
+    became a duplicate — the `ALTER` refused, the migration rolled back, the app did
+    not come up. A rehearsal could not show this: on its own database there are no
+    duplicates.
 
-    ⚠⚠ Два приёма **законны, и тревоги на них нет** — проверка, срабатывающая
-    на верном решении, не сообщает ничего, и этот файл уже платил за такую
-    (3988 находок, см. шапку):
+    ⚠⚠ Two tricks are **legal and raise no alarm** — a check that fires on a
+    right decision says nothing, and this file already paid for such a one (3988
+    findings, see the header):
 
-    * гашение генерируемой колонкой — `IF(status = 'нужное', поле, NULL)`
-      убирает накопленное из ключа, потому что `NULL` в уникальном ключе
-      дублем не считается;
-    * свой подсчёт повторов в файле — автор пересчитал их сам и ветвится.
+    * muting by a generated column — `IF(status = 'нужное', поле, NULL)`
+      removes the accumulated from the key, because `NULL` in a unique key does not
+      count as a duplicate;
+    * own duplicate counting in the file — the author recounted them and branches.
 
-    Третий приём тревоги не вызывает вовсе и потому в списке не нужен:
-    колонка, допускающая `NULL` (`_one_value_for_all`), накопленных из ключа
-    не выводит — она их туда и не вносит.
+    The third trick raises no alarm at all and so needs no place in the list: a
+    column that allows `NULL` (`_one_value_for_all`) keeps the accumulated out of
+    the key — that is exactly what it does.
 
-    Избирательность измерена на 376 живых миграциях двух проектов: **ни одной
-    находки**. Срабатывает только на воспроизведённой аварии и на саботаже
-    каждой из лазеек.
+    Selectivity was measured on 376 live migrations of two projects: **not a single
+    finding**. It fires only on the reproduced accident and on sabotaging each of
+    the loopholes.
     """
     defaulted: set[str] = set()
     guarded: set[str] = set()
     if _COUNTS_DUPES.search(raw):
         return []
-    # ⚠ Разбор идёт кусками «от ADD до ADD», а не регуляркой на всю колонку:
-    # тип умеет нести запятую (`DECIMAL(10,2)`) и скобки, и выражение «имя …
-    # GENERATED» на них соскальзывает — ловит `COLUMN` вместо имени колонки.
+    # ⚠ The parsing goes in pieces "from ADD to ADD", not one regex over the whole
+    # column: a type can carry a comma (`DECIMAL(10,2)`) and parentheses, and the
+    # pattern "name … GENERATED" slips on them — catching `COLUMN` instead of the
+    # column name.
     for piece in re.split(r'\bADD\s+', raw, flags=re.I)[1:]:
         m = _ADD_COLUMN.match(piece.strip())
         if not m:
@@ -382,24 +387,24 @@ def _unique_on_defaulted(raw: str) -> list[str]:
 
 
 def _one_value_for_all(head: str) -> bool:
-    """Получат ли накопленные строки от этой колонки **одно** значение.
+    """Whether accumulated rows get **one** value from this column.
 
     Args:
-        head: объявление колонки от `ADD COLUMN` до конца запроса.
+        head: the column declaration from `ADD COLUMN` to the query end.
 
-    ⚠⚠ `DEFAULT NULL` — **не** одно значение, а отсутствие значения, и
-    уникальный ключ на такой колонке накопленных не трогает вовсе: MySQL
-    пускает сколько угодно строк, где хоть одна колонка ключа `NULL`.
-    Проверено опытом в обе стороны: `INT NULL DEFAULT NULL` ставит ключ поверх
-    живых дублей, `INT NOT NULL DEFAULT 0` на тех же данных падает `1062`.
+    ⚠⚠ `DEFAULT NULL` is **not** one value but the absence of a value, and a
+    unique key on such a column does not touch the accumulated at all: MySQL lets in
+    any number of rows where at least one key column is `NULL`.
+    Proven by experience both ways: `INT NULL DEFAULT NULL` builds a key over live
+    duplicates, `INT NOT NULL DEFAULT 0` on the same data fails with `1062`.
 
-    Цена различения названа: не зная его, проверка объявила миной живую
-    миграцию соседа (`workflow_variable_own`, `workflow_id INT NULL DEFAULT
-    NULL`) — то есть позвала чинить работающее.
+    The price of telling them apart is named: not knowing it, the check declared a
+    live migration of a neighbour (`workflow_variable_own`, `workflow_id INT NULL
+    DEFAULT NULL`) a mine — i.e. it called to fix something that works.
 
-    ⚠ `NOT NULL` без `DEFAULT` опасен тоже: `ALTER` подставит накопленным
-    неявное умолчание типа — ноль или пустую строку, — и это снова одно
-    значение на всех.
+    ⚠ `NOT NULL` without `DEFAULT` is dangerous too: the `ALTER` will put the
+    implicit type default into the accumulated — a zero or an empty string — and
+    that is one value for everyone again.
     """
     if re.search(r'\bNOT\s+NULL\b', head, re.I):
         return True
@@ -409,10 +414,10 @@ def _one_value_for_all(head: str) -> bool:
 
 
 def _brackets_inside(raw: str, at: int) -> str:
-    """Содержимое скобки, открытой в позиции `at`, со счётом вложенных.
+    """The content of a parenthesis opened at position `at`, counting the nesting.
 
-    ⚠ Не `[^)]*`: у функционального индекса внутри свои скобки
-    (`(IF(status = 'x', y, NULL))`), и жадность с ленью обе врут.
+    ⚠ Not `[^)]*`: a functional index carries its own parentheses inside
+    (`(IF(status = 'x', y, NULL))`), and greediness and laziness both lie.
     """
     depth = 0
     for no in range(at, len(raw)):
@@ -427,16 +432,16 @@ def _brackets_inside(raw: str, at: int) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Приёмка каталога migrations: порядок наката, страховки, '
-                    'подмены букв, перепрогон. Ничего не исполняет.')
+        description='Acceptance of the migrations directory: rollout order, guards, '
+                    'letter swaps, reruns. Executes nothing.')
     ap.add_argument('dir', nargs='?', default='migrations')
     ap.add_argument('--db', action='store_true',
-                    help='сверить с _yoyo_migration живой базы (из .env)')
+                    help='check against _yoyo_migration of a live database (from .env)')
     ns = ap.parse_args()
 
     async def _applied() -> list[str]:
-        """Применённые id из `_yoyo_migration`: адрес из .env, а когда он
-       контейнерный — порт, опубликованный наружу контейнером с mysql."""
+        """Applied ids from `_yoyo_migration`: the address from .env, and when it is
+       a container — the port published outward by the container holding mysql."""
         from urllib.parse import urlparse
         import subprocess
         import pymysql
@@ -477,6 +482,6 @@ if __name__ == '__main__':
         found = mysql_migration_check_check(ns.dir, ids)
         for item in found:
             print(f"{item['kind']:22} {item['file']:46} {item['detail']}")
-        print(f'находок: {len(found)}')
+        print(f'findings: {len(found)}')
     except Exception as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
