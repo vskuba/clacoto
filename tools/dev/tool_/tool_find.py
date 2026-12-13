@@ -15,9 +15,9 @@ ending stripping ("вкладку" and "вкладки" are one word), an Englis
 (snapshots, capturing, captured normalise to a common root), the synonym table
 `tool_find_synonyms.txt` ("hung" ↔ "unresponsive", "chrome" ↔ `browser`) and the docstring
 line "Search: …" (or the Russian legacy "Ищут словами: …") — the task phrased in living
-words; it is indexed under the highest weight. A Cyrillic query is translated to English
-through `tool_find_ru_en.txt` before scoring, so the search runs in English either way;
-the terminal gets one hint line. The `ё` key is not a search condition: in corpus and query
+words; it is indexed under the highest weight. A Cyrillic query is scored on both its own
+words and their English translations through `tool_find_ru_en.txt`, so a Russian or an
+English catalog answers alike; the terminal gets one hint line. The `ё` key is not a search condition: in corpus and query
 it folds to `е` — "отчёт" and "отчета" are one word even without endings. When the query
 is weakly covered and the refinements did not help, a map is printed instead of invented
 output — namespaces and documentation topics that show where to look next.
@@ -54,13 +54,13 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-# Файл запускают и путём (`python3 clacoto/tool_/tool_find.py`). Тогда первым в путях
-# лежит каталог файла, и `import tool_` находит соседний модуль вместо пакета.
+# The file is also run by path (`python3 clacoto/tool_/tool_find.py`). Then the first on
+# the path is the file's own directory, and `import tool_` finds the sibling module, not the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and tools/* onto the path by itself
 
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
@@ -89,6 +89,10 @@ TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # enough findings for the "by mea
                                                # not the only window: fewer — the lexis answered thinly
 TOOL_FIND_SYNONYM = 0.9         # a match by a synonym-group word — a bit cheaper than exact
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
+TOOL_FIND_PROJECT = 1.15        # a small bonus for a project-root finding in the flat ranking: the project's own
+                                # tool is the most specific answer to the project's query — the same idea as
+                                # TOOL_FIND_STEPS_PROJECT in the chain walk, multiplicative so the printed weight
+                                # stays the ordering key
 
 # English suffixes stripped before comparing Latin words — the same idea as
 # `TOOL_FIND_ENDINGS` for Russian: snapshots, capturing, captured normalise to a common
@@ -115,7 +119,7 @@ _WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
 TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
-# этажи выкладки внутри путей в прозе (тот же рез, что `_where_text` для поля пути)
+# the layout floors inside paths in the prose (the same cut as `_where_text` for the path field)
 TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 # Russian endings stripped before comparing words — only those after which the root
@@ -169,8 +173,8 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     Args:
         query: what needs to be done — "take a phone screenshot", "log in to the panel".
-            A Cyrillic query is translated to English through `tool_find_ru_en.txt`
-            before scoring, so the search runs in English either way.
+            A Cyrillic query is scored on both its own words and their English translations
+            through `tool_find_ru_en.txt`, so a Russian or an English catalog answers alike.
         limit: how many candidates to return.
         root: the clacoto root; empty — the one where this file lives.
         roots: extra project roots (directories whose subdirectories are namespaces);
@@ -209,16 +213,18 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     ⚠ Scoring is shared across all roots: at equal weight a project-root finding goes above
     a shared-layer finding — in roots order (project roots first, the layer last). A record
-    of a project root has the `project` mark: the step-chain walk (`tool_find_steps`) gives
-    such a finding a bonus — otherwise the connectedness of a neighbouring step would take
-    the step away from a project tool that has no connectedness of its own.
+    of a project root has the `project` mark and gets a small score bonus (`TOOL_FIND_PROJECT`)
+    in both the flat ranking and the step-chain walk (`tool_find_steps`): the project's own
+    tool is the most specific answer — otherwise the connectedness of a neighbouring step, or
+    a long shared-layer docstring, would take the find away from a project tool.
     """
     bases, skipped = _roots(roots, root)
     _warn_roots(skipped)
 
-    wanted = _tokens(tool_find_translate_ru(query)) or _tokens(query)
+    wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
     if not wanted:
         return []
+    groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
 
     records: list[dict] = []
     rank_of: list[int] = []
@@ -226,15 +232,15 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
         for record in base['records']:
             if tool_find_is_self(record['where']):
                 continue
-            record = dict(record)  # опись корня кэшируется — правки только в копии
-            record['project'] = not base['default']  # метка своего корня: перебор цепочки даёт таким находкам надбавку
+            record = dict(record)  # the root inventory is cached — the edits go only into a copy
+            record['project'] = not base['default']  # the mark of its own root: the chain walk gives such finds a bonus
             if not base['default'] or len(bases) > 1:
                 record['root'] = base['tag']
                 if record['kind'] == 'func' and (not base['default']
                                                  or _bin_runner(base['base'])):
-                    # строку запуска слоя показываем и у общего корня, когда рядом
-                    # есть вход проекта: в submodule-раскладке находку можно запустить,
-                    # и агенту честная команда нужнее догадок про `python -m`
+                    # the run line of the layer is shown also for the shared root when a
+                    # project entry sits nearby: in the submodule layout the find can be run,
+                    # and an honest command beats the agent's guesses about `python -m`
                     record['run'] = _run(base['base'], record['where'])
             records.append(record)
             rank_of.append(rank)
@@ -243,16 +249,16 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     for index, record in enumerate(records):
         if not tests and _is_test(record):
-            # файлы тестов — не слова: перенос тестов в корень (или из корня) не
-            # должен двигать частоты слов — и веса — во всех описях, как и этажи путей
+            # test files are not words: moving tests into a root (or out of it) must not
+            # move the word frequencies — and the weights — in every inventory, like the path floors
             continue
         for field, weight in TOOL_FIND_WEIGHT.items():
             text = str(record.get(field, ''))
             if field == 'where':
                 text = _where_text(text)
             elif field != 'name':
-                # в прозе путевые этажи — не слова: `tools/<тема>/pkg/` читается как `pkg/`,
-                # иначе переезд раскладки двигает частоты слов во всех описях
+                # in the prose the path floors are not words: `tools/<topic>/pkg/` reads as
+                # `pkg/`, otherwise a layout move shifts the word frequencies in every inventory
                 text = TOOL_FIND_FLOOR.sub('', text)
             for token in set(_tokens(text)):
                 owners = vocab.setdefault(token, {})
@@ -262,62 +268,68 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     score: dict[int, float] = {}
     covered: dict[int, dict] = {}
     stems = {token: _stem(token) for token in vocab}
-    # знаменатель редкости — тот корпус, что дал словарь: иначе сам факт, сколько
-    # тестов лежит (или не лежит) в корнях, сдвигает веса всей выдачи
+    # the rarity denominator is the corpus that gave the vocabulary: otherwise the very
+    # fact of how many tests lie (or do not lie) in the roots shifts the weights of the whole output
     total = len(records) if tests else sum(1 for one in records if not _is_test(one))
 
-    for want in set(wanted):
-        variants = None  # слова синонимной группы; зовутся, только если прямое родство не вышло
-        # Редкость считается один раз на слово запроса — по суммарной частоте всех
-        # его совпадений (форм и синонимов). Множитель одинаков для всех, кто подошёл
-        # этому слову: он решает, сколько весит само слово в запросе, а не какая
-        # из его форм где попала; иначе пары «публиковать/публикация», встречаясь
-        # в двух соседних описях, роняют верный ответ ниже точного совпадения.
-        hits: list[tuple[dict[int, float], float]] = []
-        df_sum = 0
-        for token, owners in vocab.items():
-            kin = _kinship(want, token, stems[token])
-            if not kin:
-                if variants is None:
-                    variants = _expand(want)
-                for word in variants:
-                    kin = _kinship(word, token, stems[token]) * TOOL_FIND_SYNONYM
-                    if kin:
-                        break
-            if not kin:
-                continue
-            df_sum += len(owners)
-            hits.append((owners, kin))
-        rarity = _idf(df_sum, total)
-        for owners, kin in hits:
-            for index, weight in owners.items():
-                score[index] = score.get(index, 0.0) + weight * rarity * kin
-                best = covered.setdefault(index, {})
-                if best.get(want, 0.0) < kin:
-                    best[want] = kin
+    for group in groups:
+        group_best: dict[int, float] = {}
+        for want in group:
+            variants = None  # the words of the synonym group; called only when the direct kinship came out empty
+            # The rarity is counted once per query word — over the total frequency of all its
+            # matches (forms and synonyms). The multiplier is the same for everyone who matched
+            # this word: it decides how much the word itself weighs in the query, not which of
+            # its forms landed somewhere; otherwise the pair "publish/publication", meeting in
+            # two neighbouring descriptions, drops the right answer below an exact match.
+            hits: list[tuple[dict[int, float], float]] = []
+            df_sum = 0
+            for token, owners in vocab.items():
+                kin = _kinship(want, token, stems[token])
+                if not kin:
+                    if variants is None:
+                        variants = _expand(want)
+                    for word in variants:
+                        kin = _kinship(word, token, stems[token]) * TOOL_FIND_SYNONYM
+                        if kin:
+                            break
+                if not kin:
+                    continue
+                df_sum += len(owners)
+                hits.append((owners, kin))
+            rarity = _idf(df_sum, total)
+            for owners, kin in hits:
+                for index, weight in owners.items():
+                    score[index] = score.get(index, 0.0) + weight * rarity * kin
+                    if kin > group_best.get(index, 0.0):
+                        group_best[index] = kin
+        for index, kin in group_best.items():
+            best = covered.setdefault(index, {})
+            if best.get(group, 0.0) < kin:
+                best[group] = kin
 
     if not tests:
         _drop_tests(records, score, covered)
 
-    unique = len(set(wanted))
+    unique = len(groups)
     coverage = {i: sum(best.values()) / unique for i, best in covered.items()}
 
-    # Вес умножается на покрытие, а не складывается с ним. Иначе одно слово,
-    # попавшее в имя функции (вес 5), перевешивает три слова, попавшие в описание
-    # темы, — и лучший ответ уезжает вниз, что и случилось на «разовый запрос к базе».
-    # третий ключ — путь без этажей: при равных весах порядок словесный,
-    # а не «кто на каком этаже живёт» (иначе переезд пакета перетасует хвост выдачи)
+    # The weight is multiplied by the coverage, not added to it. Otherwise one word that
+    # landed in the function name (weight 5) outweighs three words that landed in the topic
+    # description — and the best answer sinks down, which is what happened on "one-off database query".
+    # the third key — the path without floors: at equal weights the order is by words,
+    # not by "who lives on which floor" (otherwise a package move reshuffles the tail of the output)
     tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
-    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i], rank_of[i], tie[i]))
+    boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0) for i in score}
+    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
 
     out = []
     for index in ranked[:limit]:
         record = dict(records[index])
         record['score'] = round(score[index], 2)
         record['coverage'] = round(coverage[index], 2)
-        # `weight` — тот самый ключ порядка; печатается то же число, по чему сортировка:
-        # «67% третьей после 64%» агент читает как сломанную выдачу.
-        record['weight'] = round(score[index] * coverage[index], 2)
+        # `weight` is the very ordering key; the same number is printed that the sort is by:
+        # "67% third after 64%" reads by the agent as a broken output.
+        record['weight'] = round(score[index] * coverage[index] * boost[index], 2)
         out.append(record)
 
     return out
@@ -438,9 +450,9 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     query = ' '.join(ns.query)
-    print(_roots_line(_roots(ns.root)[0]))  # что реально ищем — слепоту видно сразу
+    print(_roots_line(_roots(ns.root)[0]))  # what is really searched — the blindness is seen at once
     if TOOL_FIND_CYRILLIC.search(query):
-        # кириллица допустима как вход — но подсказка учит спрашивать по-английски
+        # Cyrillic is allowed as input — but the hint teaches to ask in English
         print(f'translated query: {tool_find_translate_ru(query)}; '
               'for best results ask in English')
 
@@ -451,11 +463,11 @@ def main(argv: list[str] | None = None) -> None:
             print(chain)
             return
 
-    # Рецепты — над ранжированным списком: готовая цепочка под задачу дороже списка
-    # кандидатов, человек видит сначала ответ. В ветке цепочки блок едет внутри
-    # `tool_find_steps_text` — здесь он печатается только для плоской выдачи. Верхняя
-    # находка уходит в журнал поиска как «сохранённый рецепт» — поиск рецептов стоил бы
-    # второго похода к реранкеру, если звать его дважды.
+    # The recipes — above the ranked list: a ready chain for the task is worth more than a
+    # list of candidates, the human sees the answer first. In the chain branch the block rides
+    # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
+    # find goes into the search journal as a "saved recipe" — a recipe search would cost a
+    # second trip to the reranker if it were called twice.
     from tool_.recipe.tool_recipe_block import tool_recipe_show
     block, saved = tool_recipe_show(query, roots=ns.root)
     if block:
@@ -468,19 +480,19 @@ def main(argv: list[str] | None = None) -> None:
 
     if found:
         print()
-        # Карточка вместо списка: верхние три находки отделены от остального весом
-        # порядков, нижние — шум. `--all` (или `--limit` меньше трёх) — прежний список.
+        # A card instead of a list: the top three finds are separated from the rest by the
+        # weight of the orders, the lower ones are noise. `--all` (or `--limit` under three) — the old list.
         print(tool_find_text(found) if ns.all
               else tool_find_card(found, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
 
-    # Смысловой добор — после лексической выдачи, не переранжируя её: блок «по смыслу:»
-    # дописывает находки эмбеддингов, которых слова запроса не показали. Печатается и
-    # при пустом списке — тогда цепочка шагов не сработала, а смысл запроса что-то нашёл.
-    # Находки добора — ещё и кандидаты строки реранкера под выдачей.
+    # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
+    # block appends the embedding finds that the query words did not show. It is printed even
+    # for an empty list — then the step chain did not work, but the meaning of the query found something.
+    # The top-up finds are also the candidates of the reranker line under the output.
     #
-    # Зовётся лениво: кодировщик и индекс стоят процессу ~2 с, и при уверенной лексике
-    # за них платить нечем — вместо блока одна строка со ссылкой на флаг (`--sem`, как и
-    # `--all`, зовёт добор всегда).
+    # It is called lazily: the encoder and the index cost the process ~2 s, and with a confident
+    # lexis there is nothing to pay them for — instead of a block, one line pointing at the flag
+    # (`--sem`, like `--all`, calls the top-up always).
     sem_hits = []
     if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
         sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
@@ -494,10 +506,10 @@ def main(argv: list[str] | None = None) -> None:
         if hint:
             print(hint)
 
-    # Строка реранкера — добавка под выдачей: лексический порядок не трогает, говорит
-    # лишь какое имя лучше всего подходит запросу; когда реранкер выключен или молчит,
-    # строки нет вовсе (`tool_find_rerank_text` по выбору `tool_find_rerank_choice`).
-    # Тот же выбор уходит в журнал поиска: сервис реранкера зовётся один раз на запрос.
+    # The reranker line — an add-on under the output: it does not touch the lexical order, it
+    # only says which name best fits the query; when the reranker is off or silent there is
+    # no line at all (`tool_find_rerank_text` from the choice of `tool_find_rerank_choice`).
+    # The same choice goes into the search journal: the reranker service is called once per query.
     choice = tool_find_rerank_choice(query, found, sem_hits)
     rerank_line = tool_find_rerank_text(choice)
     if rerank_line:
@@ -551,7 +563,7 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'One ranked list — `--flat`; there the words of neighbouring steps '
         'mix the ranking.')
-    tool_find_journal_chain(query, result)  # печать дополнила `result` выбором реранкера и рецептом
+    tool_find_journal_chain(query, result)  # the printing enriched `result` with the reranker choice and the recipe
     return answer
 
 
@@ -689,7 +701,7 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
         skipped — the paths of the skipped **given** project roots.
     """
     default = Path(root) if root else TOOL_CATALOG_ROOT
-    if isinstance(extra, (str, Path)):  # один корень строкой не должен разбиться посимвольно
+    if isinstance(extra, (str, Path)):  # one root as a string must not break apart character by character
         extra = [extra]
     given = [item for item in (extra or []) if str(item).strip()]
     env = os.environ.get(TOOL_FIND_ROOTS_ENV, '')
@@ -698,7 +710,7 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
     bases: list[dict] = []
     skipped: list[str] = []
     seen: set[str] = set()
-    # Заданные корни отключают авто-поиск: раз человек назвал корни — порядок его.
+    # The given roots turn off the auto-search: since the human named the roots — the order is theirs.
     todo = [(item, True) for item in given]
     todo += [(item, False) for item in ([] if given else _auto_roots())]
     todo.append((default, False))
@@ -722,7 +734,7 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
             'records': records,
         })
 
-    # Порядок решает ничьи: проектные корни раньше общего слоя, внутри порядка — как даны.
+    # The order decides the ties: the project roots before the shared layer, inside the order — as given.
     bases.sort(key=lambda item: item['default'])
 
     return bases, skipped
@@ -781,10 +793,10 @@ def _tag(base: Path) -> str:
     """The short root label for the output: `acme-service-ai/.clacoto/tools`, `clacoto`."""
     base = Path(base).resolve()
     if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
-        return base.name                                    # checkout слоя: коротко, по имени
+        return base.name                                    # the layer checkout: short, by name
     if base.parent.name == CLACOTO_DIR \
             and base.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME):
-        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/tools` — два верха
+        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/tools` — two levels up
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
@@ -817,7 +829,7 @@ def _bin_runner(base: Path) -> str:
                 or _bin_executable(d / PROJECT_LEGACY_ENTRY):
             return project_entry_shown()
         if (d / '.git').exists() or d.parent == d:
-            return ''                                    # репозиторий-слой: проект не мы
+            return ''                                    # the layer repository: we are not a project
     return ''
 
 
@@ -835,7 +847,7 @@ def _namespaces(records: list[dict]) -> list[tuple]:
     for record in records:
         if record['kind'] != 'func':
             continue
-        space = tool_catalog_namespace(record['where'])  # пакет, а не этаж
+        space = tool_catalog_namespace(record['where'])  # the package, not the floor
         row = counts.setdefault(space, [0, 0])
         row[0] += 1
         row[1] += 1 if record['cli'] else 0
@@ -861,15 +873,15 @@ def _where_text(where: str) -> str:
     """
     parts = str(where).split('/')
     if parts and parts[0] == 'tools' and len(parts) > 2:
-        parts = parts[2:]                           # tools/<тема>/<пакет>/<файл> → пакет и файл
+        parts = parts[2:]                           # tools/<topic>/<package>/<file> → package and file
     elif parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
-        parts = parts[3:]                    # plugins/<плагин>/harness/<пакет>/… → пакет и файл
+        parts = parts[3:]                    # plugins/<plugin>/harness/<package>/… → package and file
     elif parts and parts[0] == 'plugins' and len(parts) > 4 and parts[2] in ('hooks', 'scripts'):
-        parts = parts[3:]              # plugins/<плагин>/<этаж>/… → пакет и файл
+        parts = parts[3:]              # plugins/<plugin>/<floor>/… → package and file
     elif parts and parts[0] in ('hooks', 'scripts') and tuple(parts[1:2]) == _WHERE_FLOORS.get(parts[0]):
-        parts = parts[1:]                  # этаж новой раскладки, свернутый за своим пакетом
+        parts = parts[1:]                  # the floor of the new layout, folded behind its package
     elif parts and parts[0] in ('harness', 'plugin') and len(parts) > 1:
-        parts = parts[1:]                 # harness/<пакет>/… → без этажа; прежний `plugin/` — ради старых путей
+        parts = parts[1:]                 # harness/<package>/… → without the floor; the old `plugin/` — for the old paths
     return '/'.join(parts)
 
 
@@ -1000,6 +1012,32 @@ def tool_find_translate_ru(query: str) -> str:
         out.extend(hit.split() if hit else [word])
 
     return ' '.join(dict.fromkeys(out)) if out else query
+
+
+def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
+    """Query words as match groups: a Cyrillic word groups with its English translations.
+
+    Each group is the original word plus the words its `tool_find_ru_en.txt` translation
+    gives (just the word when there is no Cyrillic, no map, or no entry). A record covering
+    any form of the group earns the best kinship of the group — coverage counts concepts,
+    not word forms, so a translation does not dilute it: a Russian docstring and an English
+    one each answer their own form of the same word.
+    """
+    pairs = _ru_en_map() if TOOL_FIND_CYRILLIC.search(query) else {}
+    groups: list[tuple[str, ...]] = []
+    for word in _tokens(query):
+        hit = None
+        if pairs:
+            hit = pairs.get(word) or pairs.get(_stem(word))
+            if hit is None:
+                for length in range(len(word), 3, -1):      # longest prefix key, len >= 4
+                    hit = pairs.get(word[:length])
+                    if hit is not None:
+                        break
+        group = tuple(dict.fromkeys((word, *_tokens(hit)) if hit else (word,)))
+        if group not in groups:
+            groups.append(group)
+    return groups
 
 
 def tool_find_cyrillic_lines(paths) -> list[str]:
