@@ -1,40 +1,40 @@
 """
-Разовый Python в окружении проекта — вместо `cd … && .venv/bin/python - <<'EOF'`.
+A one-off Python in the project environment — instead of `cd … && .venv/bin/python - <<'EOF'`.
 
-Заклинание из заголовка агент пишет по десять раз за сессию и ошибается в нём
-тремя способами: не тот каталог (импорт проекта не находится), системный
-интерпретатор вместо `.venv` (не находятся зависимости), пустой `PYTHONPATH`
-(не находится `clacoto`). Симптом у всех трёх один — `ModuleNotFoundError`
-на первой строке, и полный круг модели уходит на то, чтобы его прочитать.
+The agent writes the incantation from the title ten times a session and gets it wrong in three
+ways: the wrong directory (the project import is not found), the system interpreter instead of
+`.venv` (the dependencies are not found), an empty `PYTHONPATH` (`clacoto` is not found). All three
+share one symptom — `ModuleNotFoundError` on the first line, and a whole model round goes into
+reading it.
 
-Здесь это один вызов, который берёт каталог, интерпретатор и пути из
-`project_` — то есть от места самого модуля, а не от того, где стоял агент.
+Here it is one call that takes the directory, the interpreter and the paths from `project_` — that
+is, from where the module itself lies, not from where the agent happened to stand.
 
-Отдельно про `--async`: половина библиотеки асинхронная, и обёртка
-`asyncio.run(_main())` в сниппете — ещё одна строка, которую пишут наизусть и
-забывают. Флаг делает её сам, тело едет как есть.
+Separately about `--async`: half of the library is asynchronous, and the `asyncio.run(_main())`
+wrapper in the snippet is one more line written by heart and forgotten. The flag adds it itself,
+the body travels as it is.
 """
 import argparse
 import subprocess
 import sys
 from pathlib import Path
 
-# Файл запускают путём (`python3 .clacoto/core/tools/dev/project_/project_run.py`) — тогда в
-# путях лежит каталог файла, а не `clacoto`, и соседний модуль не виден. Свой
-# каталог при этом ещё и мешает: обычный модуль в нём побеждает одноимённый пакет
-# без `__init__.py` из `clacoto`. Поэтому его убираем, а не просто дописываем путь.
-# Импортированному модулю (`__package__` заполнен) правка путей не нужна и вредна.
+# The file is run by path (`python3 .clacoto/core/tools/dev/project_/project_run.py`) — then the paths
+# hold the directory of the file, not `clacoto`, and the neighbouring module is not visible. The own
+# directory also gets in the way: a plain module in it beats the same-named package without
+# `__init__.py` from `clacoto`. So it is removed, not merely appended to. An imported module (with
+# `__package__` filled) needs no path edit and is hurt by one.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 from project_.project_ import project_env, project_python, project_root
 
-# Потолок по умолчанию для CLI. Ноль — без ограничения; ставится осознанно, потому
-# что зависший разовый скрипт (забытый `await`, недоступная база) держит круг до
-# таймаута вызывающего и не говорит о себе ничего.
+# The default ceiling for the CLI. Zero means no limit; it is set deliberately, because a hung
+# one-off script (a forgotten `await`, an unreachable database) holds the round until the caller
+# times out and says nothing about itself.
 PROJECT_RUN_DEFAULT_TIMEOUT = 300.0
 
 
@@ -42,33 +42,32 @@ def project_run_python(source: str = '', path: str = '', module: str = '',
                        argv: list | None = None, is_async: bool = False,
                        timeout: float = 0, strip: tuple = ()) -> int:
     """
-    Запустить код, файл или модуль интерпретатором проекта из корня проекта.
+    Run code, a file or a module with the project interpreter from the project root.
 
-    Ровно один из `source`, `path`, `module` — что запускать. Вывод не
-    перехватывается: он идёт в те же потоки, что у вызывающего, чтобы длинный
-    скрипт было видно по ходу дела.
+    Exactly one of `source`, `path`, `module` says what to run. The output is not captured: it goes
+    to the same streams as the caller's, so a long script is visible as it runs.
 
     Args:
-        source: текст программы (как `python -c`).
-        path: путь к файлу; относительный считается от корня проекта.
-        module: имя модуля (как `python -m`) — так запускают pytest, alembic и прочее.
-        argv: аргументы программе, они же `sys.argv[1:]`.
-        is_async: обернуть `source` в `async def` и `asyncio.run` — тело пишется
-            так, будто оно уже внутри корутины.
-        timeout: секунды; 0 — без ограничения.
-        strip: имена унаследованных переменных окружения (или `ПРЕФИКС*`), которые
-            дочернему процессу не достаются — чтобы шум окружения агента не
-            вытеснял значения из `.env` проекта.
+        source: the text of the program (as `python -c`).
+        path: the path to a file; a relative one counts from the project root.
+        module: the module name (as `python -m`) — that is how pytest, alembic and the rest are run.
+        argv: the arguments to the program, which are `sys.argv[1:]`.
+        is_async: wrap `source` into `async def` and `asyncio.run` — the body is written as if it
+            were already inside a coroutine.
+        timeout: seconds; 0 — no limit.
+        strip: the names of inherited environment variables (or `PREFIX*`) the child process does
+            not get — so the noise of the agent environment does not push out the values from the
+            `.env` of the project.
 
     Returns:
-        Код возврата процесса; 124 — не уложился в `timeout` (как у `timeout(1)`).
+        The return code of the process; 124 — it did not fit into `timeout` (as in `timeout(1)`).
 
     Raises:
-        ValueError: не назван или назван больше чем один источник кода.
+        ValueError: no source of code is named, or more than one.
     """
     named = [bool(source), bool(path), bool(module)]
     if sum(named) != 1:
-        raise ValueError('нужен ровно один источник: код, файл или модуль')
+        raise ValueError('exactly one source is needed: code, a file or a module')
 
     root = project_root()
     if source:
@@ -85,35 +84,35 @@ def project_run_python(source: str = '', path: str = '', module: str = '',
                               env=project_env(strip=strip),
                               timeout=timeout or None).returncode
     except subprocess.TimeoutExpired:
-        print(f"project_run: не уложился в {timeout:g} с — процесс снят", file=sys.stderr)
+        print(f"project_run: did not fit into {timeout:g} s — the process was killed", file=sys.stderr)
         return 124
 
 
-# ── детали реализации ──
+# ── the implementation details ──
 
 def _async_wrap(source: str) -> str:
-    """Тело корутины -> самостоятельная программа: `async def _main()` и `asyncio.run`."""
+    """A coroutine body -> a standalone program: `async def _main()` and `asyncio.run`."""
     body = '\n'.join('    ' + line for line in source.splitlines()) or '    pass'
     return 'import asyncio\n\n\nasync def _main():\n' + body + '\n\n\nasyncio.run(_main())\n'
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Разовый Python в окружении проекта: свой каталог, свой .venv, свой PYTHONPATH.',
-        epilog="примеры: -c 'import sys; print(sys.path)' | -a 'print(await f())' | "
-               "-m pytest tests/ | script.py arg | - (код со stdin)")
+        description='A one-off Python in the project environment: its own directory, its own .venv, its own PYTHONPATH.',
+        epilog="examples: -c 'import sys; print(sys.path)' | -a 'print(await f())' | "
+               "-m pytest tests/ | script.py arg | - (code from stdin)")
     parser.add_argument('target', nargs='?', default='',
-                        help="файл со скриптом или `-` — читать код со stdin")
-    parser.add_argument('-c', '--code', default='', help='текст программы')
+                        help="the script file or `-` to read the code from stdin")
+    parser.add_argument('-c', '--code', default='', help='the text of the program')
     parser.add_argument('-a', '--async-code', default='',
-                        help='то же, но тело корутины: обёртка asyncio.run добавляется сама')
-    parser.add_argument('-m', '--module', default='', help='запустить модуль, как `python -m`')
+                        help='the same, but a coroutine body: the asyncio.run wrapper is added itself')
+    parser.add_argument('-m', '--module', default='', help='run a module, as `python -m`')
     parser.add_argument('-t', '--timeout', type=float, default=PROJECT_RUN_DEFAULT_TIMEOUT,
-                        help=f'секунды, 0 — без ограничения (по умолчанию {PROJECT_RUN_DEFAULT_TIMEOUT:g})')
+                        help=f'seconds, 0 — no limit ({PROJECT_RUN_DEFAULT_TIMEOUT:g} by default)')
     parser.add_argument('--strip', default='',
-                        help='не передавать дочернему процессу эти переменные '
-                             '(или ПРЕФИКСЫ с *) унаследованного окружения, через запятую')
-    parser.add_argument('args', nargs=argparse.REMAINDER, help='аргументы программе')
+                        help='do not pass these inherited environment variables '
+                             '(or PREFIXES with *) to the child process, comma separated')
+    parser.add_argument('args', nargs=argparse.REMAINDER, help='the arguments to the program')
     args = parser.parse_args()
 
     code, is_async = args.code, False
@@ -123,10 +122,10 @@ if __name__ == '__main__':
         code = sys.stdin.read()
 
     file_path = '' if args.target in ('', '-') else args.target
-    # `-m pytest tests/` и `-c '...' arg`: argparse отдаёт первое слово после
-    # источника позиционной цели, а не в REMAINDER — она объявлена раньше и
-    # берёт своё первой. Значит, при названном источнике цель — уже аргумент
-    # программе, а не файл со скриптом.
+    # `-m pytest tests/` and `-c '...' arg`: argparse gives the first word after the source to the
+    # positional target, not to REMAINDER — the target is declared earlier and takes its share
+    # first. So with a named source the target is already an argument to the program, not a script
+    # file.
     if file_path and (code or args.module):
         args.args = [file_path] + list(args.args)
         file_path = ''
@@ -135,4 +134,4 @@ if __name__ == '__main__':
                                             argv=args.args, is_async=is_async,
                                             timeout=args.timeout))
     except ValueError as err:
-        raise SystemExit(f"ошибка: {err}")
+        raise SystemExit(f"error: {err}")
