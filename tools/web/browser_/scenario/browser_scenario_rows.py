@@ -1,35 +1,35 @@
-"""Построчный сбор: список записей со страницы, а не параллельные списки.
+"""Row-by-row collecting: a list of records from the page, not parallel lists.
 
-Отдельными шагами `extract` поля приходят двумя списками — имена и номера, — и
-сшивать их клиенту приходится по позиции. Пропущенное значение сдвигает всё, что
-после, и заметить это нельзя: пустые значения из склейки выбрасываются, а перенос
-строки внутри ячейки неотличим от разделителя записей. На живом списке карточек
-две разные записи носят одинаковое имя сплошь и рядом, так что неверную пару не
-отличить и глазами.
+As separate `extract` steps the fields come as two lists — names and numbers — and
+the client has to stitch them by position. A skipped value shifts everything
+after, and this cannot be noticed: empty values from the gluing are thrown away, and a line
+break inside a cell is indistinguishable from a record separator. On a live card list
+two different records wear the same name as often as not, so the wrong pair cannot be
+told apart even by eye.
 
-Здесь поле привязано к своей строке разметкой, и сшивка структурная: строка
-списка — это запись, поля ищутся **внутри неё**.
+Here a field is tied to its own row by markup, and the stitching is structural: a row
+of the list is a record, the fields are looked for **inside it**.
 """
 
 from browser_.scenario.browser_scenario import (BROWSER_SCENARIO_ATTR_VALUE,
                                        BROWSER_SCENARIO_ROWS_LIMIT)
 
-# Сколько ждать чтения одного поля внутри уже найденной строки. Секунды хватает с
-# запасом: узел в дереве есть — наличие проверено счётом, — и остаётся прочитать.
-# Общий таймаут шага здесь не годится: он умножился бы на число строк.
+# How long we wait for reading one field inside an already found row. A second suffices with
+# room: the node is in the tree — its presence is checked by a count, — and all that is left is to read.
+# The step's overall timeout does not fit here: it would multiply by the number of rows.
 BROWSER_SCENARIO_ROWS_FIELD_TIMEOUT_MS = 1000
 
 
 async def browser_scenario_rows_collect(rows, fields, timeout: int, depth: int) -> list:
     """
-    Список записей: по строке на совпадение `rows`, поля ищутся внутри строки.
+    The list of records: one row per `rows` match, the fields are looked for inside the row.
 
-    Ждём появления первой строки, а не каждой: список либо отрисован, либо нет, и
-    ожидание по каждому элементу растянуло бы шаг на таймаут за строкой.
+    We wait for the first row to appear, not each one: a list is either drawn or it is not, and
+    a wait per element would stretch the step into a timeout per row.
 
-    Пустой список — не ошибка: «записей нет» такой же ответ, как «записей
-    тринадцать», и падать здесь значило бы заставлять клиента отличать сбой от
-    пустоты по тексту.
+    An empty list is not an error: "there are no records" is the same answer as "there are
+    thirteen records", and falling here would mean making the client tell a breakdown from
+    emptiness by the text.
     """
     try:
         await rows.first.wait_for(timeout=timeout)
@@ -43,9 +43,9 @@ async def browser_scenario_rows_collect(rows, fields, timeout: int, depth: int) 
         record, keep = {}, True
         for field in fields:
             value = await _field_value(row, field, timeout, depth)
-            # Обязательное поле пусто — строка подошла под селектор по совпадению:
-            # шапка таблицы, разделитель, рекламный блок. Записью её не считаем,
-            # иначе отличить такую от настоящей было бы нечем.
+            # A mandatory field is empty — the row fit the row selector by a substring match:
+            # a table header, a separator, an ad block. We do not count it a record,
+            # otherwise there would be nothing to tell such a row from a real one.
             if field.mandatory and not value:
                 keep = False
                 break
@@ -58,22 +58,22 @@ async def browser_scenario_rows_collect(rows, fields, timeout: int, depth: int) 
 
 async def _field_value(row, field, timeout: int, depth: int):
     """
-    Значение одного поля внутри строки: текст, атрибут или вложенный список.
+    One field's value inside a row: text, attribute, or a nested list.
 
-    **Внутри строки ничего не ждём.** Строку мы уже дождались, разметка отрисована;
-    поля, которого нет сейчас, не будет и через десять секунд. Ожидание здесь не
-    просто бесполезно — оно складывается: отсутствующее поле, умноженное на число
-    строк, даёт шаг длиной в часы. Поймано на живой странице: пробный сбор с широким
-    селектором строки не уложился и в две минуты. Поэтому наличие проверяем счётом, а
-    читаем с коротким сроком — узел уже в дереве.
+    **Inside the row we wait for nothing.** We have already waited for the row, the markup is drawn;
+    a field that is not there now will not be there in ten seconds either. Waiting here is
+    not just useless — it adds up: a missing field, multiplied by the number
+    of rows, gives a step hours long. Caught on a live page: a trial collect with a wide
+    row selector did not fit even in two minutes. So we check presence by a count, and
+    read with a short deadline — the node is already in the tree.
 
-    Отсутствие элемента — пустая строка, а не отказ: у поля без пометки
-    `mandatory` пропуск законен, и половина карточек в списке обычно чем-нибудь да
-    отличается от другой половины.
+    The absence of an element — an empty string, not a refusal: for a field without a
+    `mandatory` mark a skip is legal, and half of the cards in a list usually differ
+    from the other half by something.
 
-    Глубину считаем и здесь, хотя схема её уже проверила: сбор вызывается
-    рекурсивно, и второй счётчик стоит дешевле, чем доверие к тому, что наверху
-    ничего не поменяется.
+    We count the depth here too, although the schema has already checked it: the collect is called
+    recursively, and a second counter costs less than trusting that nothing up top
+    will change.
     """
     if field.fields and depth > 0:
         return await browser_scenario_rows_collect(
@@ -86,7 +86,7 @@ async def _field_value(row, field, timeout: int, depth: int):
 
         target = found.first
         if field.attribute == BROWSER_SCENARIO_ATTR_VALUE:
-            # Значение поля формы, а не атрибут разметки: см. пояснение у константы.
+            # The value of a form field, not a markup attribute: see the note at the constant.
             return (await target.input_value(
                 timeout=BROWSER_SCENARIO_ROWS_FIELD_TIMEOUT_MS) or '').strip()
 
