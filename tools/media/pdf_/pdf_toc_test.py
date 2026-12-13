@@ -1,4 +1,4 @@
-"""Тесты `pdf_toc` — офлайн: печать подменена PDF из pypdf с ручным текстовым слоем."""
+"""Tests for `pdf_toc` — offline: printing is swapped for a pypdf PDF with a hand-made text layer."""
 import os
 import re
 
@@ -25,7 +25,7 @@ def _html(entries, filled=()):
 
 
 def _printer(plan):
-    """print_fn: страницы строго по плану, whatever в HTML; план — список текстов."""
+    """print_fn: pages strictly per the plan, whatever in the HTML; the plan is a list of texts."""
     def print_fn(html_path, out_pdf):
         w = PdfWriter()
         for t in plan:
@@ -45,7 +45,7 @@ def test_pdf_toc_entries_берёт_текст_из_соседнего_t_span(tm
 
 
 def test_pdf_toc_entries_data_find_перебивает_t_span():
-    html = ('<li><span class="t">Совсем другое</span>'
+    html = ('<li><span class="t">Completely different</span>'
             '<span class="pg" data-for="x" data-find="Target">3</span></li>')
     assert pdf_toc_entries(html) == [{'id': 'x', 'find': 'Target'}]
 
@@ -54,7 +54,7 @@ def test_pdf_build_toc_проставляет_номера_и_сходится(t
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta'), ('s-c', 'Gamma')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
-    # страница 1 — оглавление (все заголовки разом), дальше обложка и контент
+    # page 1 is the TOC (all headings at once), then a cover and the content
     plan = ['Alpha Beta Gamma', 'cover page'] + [t for _, t in entries]
     got = pdf_build_toc(str(html), str(tmp_path / 'doc.pdf'),
                         print_fn=_printer(plan))
@@ -64,22 +64,22 @@ def test_pdf_build_toc_проставляет_номера_и_сходится(t
 
 
 def test_pdf_build_toc_не_ловит_страницу_оглавления_за_секцию(tmp_path):
-    # один и тот же заголовок и в оглавлении, и в контенте — страница с ним
-    # одна, и это не та, где больше половины строк
+    # the same heading in both the contents and the content — its page is
+    # one, and it is not the one with more than half the lines
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta'), ('s-c', 'Gamma')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
     plan = ['Alpha Beta Gamma', 'Alpha plus body'] + [t for _, t in entries[1:]]
     got = pdf_build_toc(str(html), str(tmp_path / 'doc.pdf'),
                         print_fn=_printer(plan))
-    assert got['pages']['s-a'] == 2  # контент, а не оглавление
+    assert got['pages']['s-a'] == 2  # the content, not the contents
 
 
 def test_pdf_build_toc_несходимость_видна_в_unresolved(tmp_path):
     entries = [('s-a', 'Alpha'), ('s-z', 'Zeta')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
-    plan = ['Alpha Zeta', 'Alpha body']  # 'Zeta' в контенте не встречается
+    plan = ['Alpha Zeta', 'Alpha body']  # 'Zeta' never turns up in the content
     got = pdf_build_toc(str(html), str(tmp_path / 'doc.pdf'),
                         print_fn=_printer(plan), rounds=2)
     assert got['unresolved'] == ['s-z'] and got['pages']['s-z'] is None
@@ -87,8 +87,8 @@ def test_pdf_build_toc_несходимость_видна_в_unresolved(tmp_pat
 
 
 def test_pdf_build_toc_качели_упираются_в_потолок_раундов(tmp_path):
-    # каждый следующий заход печатника расставляет секции иначе: сверка никогда
-    # не совпадает — цикл обязан упереться в rounds, а не гонять печать вечно
+    # each next printer pass arranges the sections differently: the check never
+    # matches — the loop must hit the rounds ceiling, not run printing forever
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
@@ -102,7 +102,7 @@ def test_pdf_build_toc_качели_упираются_в_потолок_рау�
 
     got = pdf_build_toc(str(html), str(tmp_path / 'd.pdf'), print_fn=print_fn, rounds=3)
     assert not got['converged'] and got['rounds'] == 3
-    assert len(calls) == 4  # rounds печатей + финальная с финального HTML
+    assert len(calls) == 4  # rounds of prints + the final one from the final HTML
 
 
 def test_pdf_build_toc_ноль_раундов_это_не_печать(tmp_path):
@@ -115,21 +115,21 @@ def test_pdf_build_toc_ноль_раундов_это_не_печать(tmp_path
 
 def test_атомарная_правка_переживает_сбой_посреди_замены(tmp_path, monkeypatch):
     src = tmp_path / 'doc.html'
-    src.write_text('полный документ', encoding='utf-8')
+    src.write_text('full document', encoding='utf-8')
 
     def _boom(*a, **k):
-        raise OSError('диск умер')
+        raise OSError('the disk died')
 
     monkeypatch.setattr(os, 'replace', _boom)
     with pytest.raises(OSError):
-        _atomic_write(str(src), 'недобитый')
-    assert src.read_text(encoding='utf-8') == 'полный документ'  # источник цел
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']  # temp вычищен
+        _atomic_write(str(src), 'half-written')
+    assert src.read_text(encoding='utf-8') == 'full document'  # the source is whole
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']  # the temp is cleaned up
 
 
 def test_атомарная_правка_не_оставляет_мусора(tmp_path):
     src = tmp_path / 'doc.html'
-    src.write_text('раз', encoding='utf-8')
-    _atomic_write(str(src), 'два')
-    assert src.read_text(encoding='utf-8') == 'два'
+    src.write_text('one', encoding='utf-8')
+    _atomic_write(str(src), 'two')
+    assert src.read_text(encoding='utf-8') == 'two'
     assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']
