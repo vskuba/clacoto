@@ -33,12 +33,13 @@ from project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DI
                                PROJECT_LEGACY_TOOLS_DIR)
 from tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
-# Пишут журнал сами (bin-скрипт — запуск с rc, поиск — `find`), повторно не считаем. Служебные
-# модули поиска и диагностики (`TOOL_USAGE_SERVICE_PREFIXES`) не считаются запусками и здесь.
+# They write the journal themselves (a bin script — a run with rc, the search — `find`), we do
+# not count them twice. The service modules of search and diagnostics (`TOOL_USAGE_SERVICE_PREFIXES`)
+# do not count as runs here either.
 TOOL_USAGE_BASH_SELF = ('tool_.tool_find', 'tool_.tool_usage', 'tool_.tool_usage_bash')
-# Корень общего слоя — проект `clacoto` в журнале.
+# The shared layer's root — the project `clacoto` in the journal.
 TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[3]
-# Сколько байт консольного скрипта читать в поисках его модуля.
+# How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 
 _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
@@ -46,8 +47,8 @@ _FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)
 _IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
 _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
 _BIN_PREFIX = '(?:' + '|'.join(re.escape(d) + '/' for d in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)) + ')?'
-_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ и прежний project_ai/
-_CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')             # вход `cct` — голый или с путём
+_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ and the former project_ai/
+_CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')             # the `cct` entry — bare or with a path
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -74,7 +75,7 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
 
     def add(name, project, via, func=''):
         key = (name, func)
-        # Служебный модуль поиска и диагностики — не запуск инструментом: не пишем в журнал.
+        # A service module of search and diagnostics is not a tool run: do not write the journal.
         if key in seen or name in TOOL_USAGE_BASH_SELF or name.startswith(TOOL_USAGE_SERVICE_PREFIXES):
             return
         seen.add(key)
@@ -87,7 +88,7 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
     for module, names in _FROM_IMPORT.findall(text):
         project = _tool_usage_bash_project(module, bases)
         for func in _tool_usage_bash_names(names) if project else ():
-            # `from пакет import модуль` — импортирован сам модуль, а не функция пакета.
+            # `from package import module` — the module itself is imported, not a function of the package.
             inner = f'{module}.{func}'
             if _tool_usage_bash_project(inner, bases):
                 add(inner, project, 'import')
@@ -157,7 +158,7 @@ def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
                for root, _ in bases for where in (root, root.parent)):
             return True
     if _CCT_CALL.search(line):
-        # вход вне проекта: `cct` из PATH или из env — и прежний файл входа у корня.
+        # an entry outside a project: `cct` from PATH or from env — and the former entry file at the root.
         cands = [where / 'cct' for root, _ in bases for where in (root, root.parent)]
         env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
         if env:
@@ -222,7 +223,7 @@ def _tool_usage_bash_project(module: str, bases: list) -> str:
     """The project where the module lies; empty — not ours (stdlib, third-party package)."""
     parts = module.split('.')
     if len(parts) < 2:
-        return ''                              # инструменты слоя и проектов живут в пакетах `x_.x_y`
+        return ''                              # layer and project tools live in `x_.x_y` packages
     from clacoto_path import clacoto_path_module_path
     for base, project in bases:
         if clacoto_path_module_path('.'.join(parts), core=base):

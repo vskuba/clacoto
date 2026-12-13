@@ -64,7 +64,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
             message = f'{message} — did you mean: {hint}?'
         super().error(message)
 
-    # ── детали реализации ──
+    # ── implementation details ──
 
     def _cli_accept_variants(self, argv: list) -> list:
         """The first name in a command position matching a known one with `_`≡`-` — is fixed."""
@@ -78,7 +78,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
         while i < len(fixed):
             tok = fixed[i]
             if tok.startswith('-') and tok != '-':
-                # значение известной опции, стоящее следующим токеном, — не кандидат
+                # a known option's value standing as the next token is not a candidate
                 opt, sep, _ = tok.partition('=')
                 nxt = fixed[i + 1] if i + 1 < len(fixed) else None
                 skip = (not sep and self._cli_option_takes_value(opt)
@@ -86,7 +86,7 @@ class ToolArgumentParser(argparse.ArgumentParser):
                 i += 2 if skip else 1
                 continue
             if tok in names:
-                break  # команда на месте: глубже в этом скане не переписываем
+                break  # the command is in place: we do not rewrite deeper in this scan
             hits = flat.get(_flat(tok))
             if hits and len(hits) == 1:
                 repl = next(iter(hits))

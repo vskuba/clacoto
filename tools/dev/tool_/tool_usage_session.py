@@ -21,10 +21,10 @@ from pathlib import Path
 
 from tool_.tool_usage import TOOL_USAGE_FILE, TOOL_USAGE_SERVICE_PREFIXES
 
-# Сколько байт хвоста журнала читать: таблица сессий зовёт счёт раз в ~2 с, журнал растёт
-# без конца — старые записи живым сессиям не принадлежат.
+# How many bytes of the journal tail to read: the session table calls the count once per ~2 s,
+# the journal grows without end — old records do not belong to live sessions.
 TOOL_USAGE_SESSION_TAIL = 4 * 1024 * 1024
-# За сколько дней общая статистика всех сессий (`tool_usage_session_overall`).
+# Over how many days the overall statistics of all sessions (`tool_usage_session_overall`).
 TOOL_USAGE_SESSION_DAYS = 7
 
 
@@ -69,7 +69,7 @@ def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DA
 
 
 def _tool_usage_session_tail(path: str) -> list:
-    # События хвоста журнала словарями; битые строки и обрывок в начале хвоста — мимо.
+    # The journal tail's events as dictionaries; broken lines and the fragment at the tail's start — skipped.
     target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
     try:
         with open(target, 'rb') as handle:
@@ -81,7 +81,7 @@ def _tool_usage_session_tail(path: str) -> list:
         return []
     lines = raw.decode('utf-8', errors='replace').splitlines()
     if size > TOOL_USAGE_SESSION_TAIL and lines:
-        lines = lines[1:]  # первая строка хвоста — обрывок
+        lines = lines[1:]  # the tail's first line is a fragment
     events = []
     for line in lines:
         try:
@@ -100,26 +100,26 @@ def _tool_usage_session_blank() -> dict:
 def _tool_usage_session_add(item: dict, event: dict) -> None:
     if event.get('kind') == 'run':
         name = str(event.get('name') or '?')
-        # Служебный модуль самого поиска и диагностики — не запуск: поиск уже учтён в `finds`.
+        # A service module of the search and diagnostics itself is not a run: the search is already counted in `finds`.
         if name.startswith(TOOL_USAGE_SERVICE_PREFIXES):
             return
         item['runs'] += 1
         item['failed'] += 1 if event.get('rc') else 0
         item['tools'][name] += 1
-        # Проект запуска: имя проекта (`cct`) или `clacoto` (хук Bash) —
-        # подсказка рисует инструменты проекта сверху, универсальные ниже.
+        # The run's project: the project name (`cct`) or `clacoto` (the Bash hook) —
+        # the hint draws the project's tools on top, the universal ones below.
         item['projects'].setdefault(str(event.get('project') or '?'), Counter())[name] += 1
     elif event.get('kind') == 'find':
         item['finds'] += 1
     elif event.get('kind') == 'recipe':
-        # Рецепт, показанный сессии в ответе поиска: по записи на рецепт (показали два — +2).
-        # В `runs`/`finds`/`tools` не входит: колонка «⚒» считает запуски, её счёт не плывёт.
+        # A recipe shown to the session in a search answer: one record per recipe (two shown — +2).
+        # Not counted in `runs`/`finds`/`tools`: the «⚒» column counts runs, its count does not drift.
         item['recipes'] += 1
 
 
 def _tool_usage_session_sorted(item: dict) -> dict:
-    # Инструменты — от самого частого: подсказка показывает верх. Проекты: общий слой
-    # (`clacoto`) последним, остальные — по числу запусков.
+    # Tools — from the most frequent: the hint shows the top. Projects: the shared layer
+    # (`clacoto`) last, the rest — by the run count.
     projects = sorted(item['projects'].items(),
                       key=lambda pair: (pair[0] in ('clacoto', 'py_modules'),
                                         -sum(pair[1].values())))

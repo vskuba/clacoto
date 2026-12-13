@@ -17,9 +17,9 @@ import sys
 import traceback
 from pathlib import Path
 
-TOOL_RUN_CRASH = 70        # EX_SOFTWARE: внутренняя ошибка программы
-TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, как у шелла
-# Требования слоя: команда починки для отсутствующей зависимости указывает на них.
+TOOL_RUN_CRASH = 70        # EX_SOFTWARE: an internal program error
+TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, as in the shell
+# The layer's requirements: the fix command for a missing dependency points at them.
 TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[3] / 'requirements.txt'
 
 
@@ -40,15 +40,15 @@ def tool_run(module: str, argv: list) -> int:
             return 0
         if isinstance(code, int):
             return code
-        print(code, file=sys.stderr)  # `SystemExit('ошибка: …')` — так же, как печатает Python
+        print(code, file=sys.stderr)  # `SystemExit('error: …')` — the same way Python prints it
         return 1
     except KeyboardInterrupt:
         return TOOL_RUN_INTERRUPT
-    except ModuleNotFoundError as miss:  # среда без зависимости: одна строка вместо трейсбека
+    except ModuleNotFoundError as miss:  # an environment without the dependency: one line instead of a traceback
         print(f'{module}: module "{miss.name}" not found — install the dependencies: '
               f'{sys.executable} -m pip install -r {TOOL_RUN_REQUIREMENTS}', file=sys.stderr)
         return TOOL_RUN_CRASH
-    except Exception:  # noqa: BLE001 — цель модуля: любое необработанное исключение = падение
+    except Exception:  # noqa: BLE001 — the module's purpose: any unhandled exception = a crash
         traceback.print_exc()
         return TOOL_RUN_CRASH
     return 0

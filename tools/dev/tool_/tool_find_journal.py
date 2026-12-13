@@ -23,7 +23,7 @@ single candidate for (`reranker_none`) is also appended to the miss registry (`t
 `docs/tool_find.md` §6.7).
 
     from tool_.tool_find_journal import tool_find_journal_flat
-    tool_find_journal_flat('снять скриншот страницы', hits, rerank=choice, saved_recipe=top)
+    tool_find_journal_flat('capture a page screenshot', hits, rerank=choice, saved_recipe=top)
 """
 import json
 import os
