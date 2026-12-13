@@ -15,7 +15,7 @@ import tool_.tool_typo as typo
 from tool_.tool_typo import tool_typo, tool_typo_cyrillic, tool_typo_prose
 
 
-# ————— смешение алфавитов —————
+# ————— alphabet mixing —————
 
 def test_swapped_letter_found_in_docstring(tmp_path):
     """`косинуc` with a Latin `c` — invisible to the eye, caught exactly without a dictionary.
@@ -60,7 +60,7 @@ def test_clean_text_is_silent(tmp_path):
     assert tool_typo(tmp_path) == []
 
 
-# ————— повтор слова подряд —————
+# ————— a word repeated in a row —————
 
 def test_doubled_word_in_line_found(tmp_path):
     """`логи логи` in a line — an insert trace; `where` — a path relative to the root."""
@@ -78,7 +78,7 @@ def test_doubled_word_across_adjacent_lines_found(tmp_path):
             Сюита теперь главная."""
     ''')
     found = [one for one in tool_typo(tmp_path) if one['kind'] == 'doubled']
-    assert len(found) == 1 and found[0]['line'] == 1      # адрес — строка `def`, владельца докстринга
+    assert len(found) == 1 and found[0]['line'] == 1      # the address is the `def` line, the docstring's owner
 
 
 def test_blank_line_between_repeat_is_normal(tmp_path):
@@ -92,7 +92,7 @@ def test_blank_line_between_repeat_is_normal(tmp_path):
     assert tool_typo(tmp_path) == []
 
 
-# ————— иероглифика и чужие вставки —————
+# ————— hieroglyphs and foreign inserts —————
 
 def test_cjk_insert_found(tmp_path):
     """A Kanji in Cyrillic prose — a trace of an insert from another source."""
@@ -125,11 +125,11 @@ def test_py_comment_scanned_but_url_inside_silent(tmp_path):
     _file(tmp_path, 'i.py', 'x = 1  # здесь mixed вword\n')
     assert [one['word'] for one in tool_typo(tmp_path)] == ['вword']
     _file(tmp_path, 'j.py', 'y = 1  # см. https://site/данныеデータ — там ссылка\n')
-    assert tool_typo(tmp_path)[-1]['kind'] == 'mixed'      # из i.py, j.py — молчит
+    assert tool_typo(tmp_path)[-1]['kind'] == 'mixed'      # from i.py; j.py — silent
     assert len(tool_typo(tmp_path)) == 1
 
 
-# ————— html и js —————
+# ————— html and js —————
 
 def test_html_script_hidden_lines_kept(tmp_path):
     """JS inside `<script>` is code, not prose; lines after the block do not shift."""
@@ -179,7 +179,7 @@ def test_js_line_comment_after_balanced_quotes_scanned(tmp_path):
     assert [one['word'] for one in tool_typo(tmp_path)] == ['косинуc']
 
 
-# ————— обход и проза —————
+# ————— the walk and prose —————
 
 def test_broken_syntax_file_skipped(tmp_path):
     """A syntax-broken file is skipped silently, the neighbour is checked as usual."""
@@ -194,7 +194,7 @@ def test_prose_lines_are_addressed(tmp_path):
     assert tool_typo_prose(tmp_path) == 'docs/a.md:1\tПервая строка\ndocs/a.md:3\tТретья строка'
 
 
-# ————— режим `--cyrillic` —————
+# ————— the `--cyrillic` mode —————
 
 CYRILLIC_FILE = '''
     def полезная_функция(параметр):
@@ -251,7 +251,7 @@ def test_key_allow_note_with_reason_suppresses(tmp_path):
 
 
 def test_key_allow_note_without_reason_still_finds(tmp_path):
-    """Пометка без причины — «замолчи», а не владение: находка остаётся, hint называет причину."""
+    """A mark without a reason is "shut up", not ownership: the finding stays, the hint names the reason."""
     _file(tmp_path, 'e.py', "link = row.get('путь')  # cyrillic-key:\n")
     found = tool_typo_cyrillic(tmp_path)
     assert [one['word'] for one in found] == ['путь']
@@ -264,7 +264,7 @@ def test_note_above_dict_covers_whole_table(tmp_path):
     assert tool_typo_cyrillic(tmp_path) == []
     _file(tmp_path, 'g.py', "TABLE = {\n    'альфа': 1,\n    'бета': 2,\n}\n")
     assert [(one['word'], one['line']) for one in tool_typo_cyrillic(tmp_path)] == \
-        [('альфа', 2), ('бета', 3)]          # ключи на своих строках, не на строке словаря
+        [('альфа', 2), ('бета', 3)]          # keys on their own lines, not on the dictionary's line
 
 
 def test_cyrillic_broken_file_skipped(tmp_path):
@@ -333,7 +333,7 @@ def test_cli_prose_mode_prints_lines(monkeypatch, capsys):
     assert capsys.readouterr().out == 'a.md:1\tтекст\n'
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _file(root: Path, rel: str, text: str) -> None:
     """A file of the future repository in `tmp_path`; indents are dedented — the root stays clean."""

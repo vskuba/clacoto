@@ -1,10 +1,10 @@
-"""Тесты `tool_catalog`: метка `[CLI]` считается по функции, а не по модулю, и
-строки «Ищут словами» в докстрингах набраны без опечатки.
+"""Tests of `tool_catalog`: the `[CLI]` mark is counted per function, not per module, and
+the «Ищут словами» lines in docstrings are typed without a typo.
 
-Фикстуры — временные деревья; живой репозиторий затрагивается двумя контрактными
-тестами: они держат формулировку дефектов, из-за которых метка переделана, а
-строки поиска — проверяются (06.12.2026 — «Ищут словами» с опечаткой в
-`acme-service-ai`: шесть таких строк молча выпадали из выдачи).
+The fixtures are temporary trees; the live repository is touched by two contract tests: they
+hold the wording of the defects the mark was reworked for, and the search lines are checked
+(06.12.2026 — «Ищут словами» with a typo in `acme-service-ai`: six such lines silently fell
+out of the output).
 """
 import sys
 import textwrap
@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.fixture
 def layer(tmp_path):
-    """Поддельный общий слой: модуль с CLI, модуль с пустым main-блоком, модуль без CLI."""
+    """A fake shared layer: a module with a CLI, a module with an empty main block, a module without a CLI."""
     base = tmp_path / 'pym'
     _write(base / 'ns_/ns_cli.py', '''
         """Модуль с CLI: команда `work` доезжает до функции, `dispatched` — только именем."""
@@ -89,29 +89,29 @@ def _by_name(root):
 
 
 def test_cli_mark_only_for_reachable_or_named(layer):
-    """`__main__` в модуле больше не метит все его функции: только доезжаемые и названные."""
+    """`__main__` in a module no longer marks all its functions: only the reachable and the named."""
     got = _by_name(layer)
-    assert got['ns_cli_doing']['cli'] is True          # граф вызовов из main-блока
-    assert got['ns_cli_dispatched']['cli'] is True     # имя совпало с подкомандой
-    assert got['ns_cli_skipped']['cli'] is False       # мёртвая для CLI функция
-    assert got['ns_plain_run']['cli'] is False         # main-блок есть, вызовов нет
-    assert got['other_doc_check']['cli'] is False      # `__main__` только в докстринге
+    assert got['ns_cli_doing']['cli'] is True          # the call graph from the main block
+    assert got['ns_cli_dispatched']['cli'] is True     # the name matched a subcommand
+    assert got['ns_cli_skipped']['cli'] is False       # a function dead for the CLI
+    assert got['ns_plain_run']['cli'] is False         # a main block exists, no calls
+    assert got['other_doc_check']['cli'] is False      # `__main__` only in the docstring
 
 
 def test_guard_recognised_in_either_operand_order(layer):
-    """`if '__main__' == __name__:` — тот же сторож, что и наоборот."""
+    """`if '__main__' == __name__:` — the same guard as the other way round."""
     assert _by_name(layer)['odd_flipped_go']['cli'] is True
 
 
 def test_subs_are_declared_vocabulary(layer):
-    """`subs` — литералы `add_parser` модуля, отсортированные; у чужих модулей — пусто."""
+    """`subs` — the module's `add_parser` literals, sorted; foreign modules — empty."""
     got = _by_name(layer)
     assert got['ns_cli_doing']['subs'] == ('dispatched', 'work')
     assert got['ns_plain_run']['subs'] == ()
 
 
 def test_repo_cli_marker_is_per_function():
-    """Живой репозиторий, тот самый дефект: `issue-create` в CLI нет, `issue-text` — есть."""
+    """The live repository, that very defect: `issue-create` is not in the CLI, `issue-text` — is."""
     got = {r['name']: r for r in tool_catalog(REPO)
            if r['kind'] == 'func' and r['where'].endswith('jira_/jira_api.py')}
     assert got['jira_api_issue_create']['cli'] is False
@@ -121,7 +121,7 @@ def test_repo_cli_marker_is_per_function():
 
 
 def test_subcommand_maps_function_name_to_command():
-    """Имя функции → команда: с префиксом модуля, без него, с дефисом и подчёркиванием."""
+    """Function name → command: with the module prefix, without it, with a hyphen and an underscore."""
     subs = ('issue', 'issue-text')
     assert tool_catalog_subcommand('jira_/jira_api.py', 'jira_api_issue_text', subs) == 'issue-text'
     assert tool_catalog_subcommand('jira_/jira_api.py', 'jira_api_issue_text', ('issue_text',)) == 'issue_text'
@@ -131,7 +131,7 @@ def test_subcommand_maps_function_name_to_command():
 
 
 def test_cli_mark_names_own_command_else_vocabulary():
-    """Печать метки: своё имя команды, просто `[CLI]`, либо словарь модуля с усечением."""
+    """Printing the mark: its own command name, just `[CLI]`, or the module vocabulary with truncation."""
     subs = ('comment', 'issue', 'issue-text', 'prod-pushed')
     off = {'cli': False, 'subs': subs, 'where': 'jira_/jira_api.py', 'name': 'jira_api_issue_move'}
     assert tool_catalog_cli_mark(off) == ''
@@ -150,7 +150,7 @@ def test_cli_mark_names_own_command_else_vocabulary():
 
 @pytest.fixture
 def search_tree(tmp_path):
-    """Два корня проверки строк поиска: `bad` — с опечатками в маркере, `clean` — без."""
+    """Two roots for the search-line check: `bad` — with typos in the marker, `clean` — without."""
     base = tmp_path / 'slt'
     _write(base / 'bad/ns_/ns_module.py', '''
         """Модуль с маркером в докстринге модуля.
@@ -214,26 +214,26 @@ def search_tree(tmp_path):
 
 
 def test_search_typos_flags_every_near_shape(search_tree):
-    """Каждая форма опечатки — находка с точным адресом: «словом» и дефис вместо двоеточия.
+    """Every typo shape is a finding with an exact address: «словом» and a hyphen instead of a colon.
 
-    Строки «Ищут словами:» и "Search:" в любом регистре — верные, находкой не считаются.
+    The lines «Ищут словами:» and "Search:" in any case are correct, not counted as a finding.
     """
     rows = tool_catalog_search_typos(search_tree / 'bad')
     assert len(rows) == 3
     assert {r['where'] for r in rows} == {'ns_/ns_module.py', 'ns_/ns_typo.py'}
-    for row in rows:  # адрес указывает ровно на битую строку исходника
+    for row in rows:  # the address points exactly at the broken source line
         source = (search_tree / 'bad' / row['where']).read_text(encoding='utf-8')
         assert row['text'] in source.splitlines()[row['line'] - 1]
     assert any('Ищут словами -' in r['text'] for r in rows)
 
 
 def test_search_typos_silent_on_clean_and_prose(search_tree):
-    """Верный маркер — не находка; проза, начинающаяся с «ищут», и решётка — тоже."""
+    """A correct marker is not a finding; prose starting with «ищут», and a hash — neither."""
     assert tool_catalog_search_typos(search_tree / 'clean') == []
 
 
 def test_search_typos_cli_exit_code(search_tree, monkeypatch, capsys):
-    """`--typos ROOT`: 1 — когда есть строки, которые поиск не увидит, 0 — когда чисто."""
+    """`--typos ROOT`: 1 — when there are lines the search will not see, 0 — when clean."""
     import tool_.tool_catalog as cat
     monkeypatch.setattr(sys, 'argv', ['tool_catalog', '--typos', str(search_tree / 'bad')])
     assert cat._main() == 1
@@ -243,34 +243,34 @@ def test_search_typos_cli_exit_code(search_tree, monkeypatch, capsys):
 
 
 def test_repo_search_lines_are_clean():
-    """Живой репозиторий: ни одной строки «Ищут словами», набранной так, что поиск её не увидит.
+    """The live repository: not a single «Ищут словами» line typed so the search will not see it.
 
-    Держит дефект 06.12.2026: «Ищут словом:» и «Ищут словами -» в
-    `acme-service-ai` ранжировщик читал как прозу — инструменты молча
-    выпадали из выдачи, а докстринг выглядел описанным.
+    Holds the defect 06.12.2026: «Ищут словом:» and «Ищут словами -» in
+    `acme-service-ai` the reranker read as prose — tools silently fell out of the
+    output while the docstring looked described.
     """
     assert tool_catalog_search_typos(REPO) == []
 
 
 def test_catalog_skips_nested_projects(tmp_path):
-    """Опись слоя не берёт вложенные проекты.
+    """The layer inventory does not take nested projects.
 
-    Дефект 12.2026: демо чужого проекта вставал №1 на запрос «собрать pdf из
-    markdown» — его докстринг написан для витрины, плотнее настоящего, и в выдаче
-    он дорожал настоящей сборки PDF. Показ (`presentation/`) с переездом в свой
-    репозиторий слайдов из слоя ушёл — отдельная обрезка под него не нужна.
+    The defect 12.2026: a foreign project's demo stood No. 1 for the query «собрать pdf из
+    markdown» — its docstring is written for a showcase, denser than the real one, and in the
+    output it outweighed the real PDF assembly. The presentation (`presentation/`) left the
+    layer with its move to its own slides repository — a separate pruning for it is not needed.
     """
     base = tmp_path / 'pym'
     _write(base / 'ns_/ns_own.py', '''
         def ns_own_do():
             """Делает своё."""
     ''')
-    _write(base / 'vendor/shop_tool/bin/project_ai', '#!/bin/sh\n')     # вход вложенного проекта
+    _write(base / 'vendor/shop_tool/bin/project_ai', '#!/bin/sh\n')     # a nested project's entry
     _write(base / 'vendor/shop_tool/src/shop_ai_/shop_report.py', '''
         def shop_ai_report():
             """Отчёт чужого проекта."""
     ''')
-    _write(base / 'tools/inner/src/clacoto_x/x_run.py', '''          # вход без бина — по namespace
+    _write(base / 'tools/inner/src/clacoto_x/x_run.py', '''          # an entry without a bin — by namespace
         def x_run():
             """Тоже чужой проект."""
     ''')
@@ -284,7 +284,7 @@ def test_catalog_skips_nested_projects(tmp_path):
 
 
 def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
-    """Свой вход `bin/project_ai` у обходимого корня опись не отменяет: корень — не ветка."""
+    """An own `bin/project_ai` entry at a walked root does not cancel the inventory: a root is not a branch."""
     _write(tmp_path / 'bin/project_ai', '#!/bin/sh\n')
     _write(tmp_path / 'ns_/ns_top.py', '''
         def ns_top_do():
@@ -294,21 +294,21 @@ def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
 
 
 def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
-    """Вложенный проект с `.clacoto/` не в описи; артефакты под ним — тоже.
+    """A nested project with `.clacoto/` is not in the inventory; artifacts under it — neither.
 
-    Раскладка 12.2026: инструменты переехали в `<проект>/.clacoto/`, и рядом с
-    ними живут артефакты (`report/`) — не код, в опись попадать не должен.
+    The layout 12.2026: the tools moved into `<project>/.clacoto/`, and next to them live
+    artifacts (`report/`) — not code, they must not enter the inventory.
     """
     root = tmp_path / '.clacoto'
     _write(root / 'ns_/ns_own.py', '''
         def ns_own_do():
             """Делает своё."""
     ''')
-    _write(root / 'report/report_gen.py', '''                         # артефакт, не инструмент
+    _write(root / 'report/report_gen.py', '''                         # an artifact, not a tool
         def report_gen_run():
             """Собрать pdf отчёт."""
     ''')
-    _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # вложенный, ещё не мигрирован
+    _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # nested, not yet migrated
     _write(root / 'vendor/shop/.clacoto/shop_/shop_do.py', '''
         def shop_do():
             """Чужой проект."""
@@ -321,17 +321,17 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
 
 
 def test_catalog_prunes_src_under_tools_dir(tmp_path):
-    """Папка `src/` под `.clacoto/` обрезана: она обходится своим корнем — дублей в описи нет.
+    """The `src/` folder under `.clacoto/` is pruned: it is walked by its own root — no duplicates in the inventory.
 
-    Ранжирование считает покрытие по всей описи, и та же тема, попавшая дважды,
-    сдвинула бы веса находок. Здесь — срез механики: из контейнера `src` не виден.
+    The ranking counts coverage over the whole inventory, and the same topic landing twice
+    would shift the hit weights. Here is a slice of the mechanics: from the container `src` is not visible.
     """
     tools = tmp_path / '.clacoto'
     _write(tools / 'src' / 'shop_' / 'shop_do.py', '''
         def shop_do():
             """Делает своё."""
     ''')
-    _write(tools / 'db_' / 'db_tool.py', '''                         # тема прежней раскладки — видна
+    _write(tools / 'db_' / 'db_tool.py', '''                         # a topic of the former layout — visible
         def db_tool():
             """К базе сходит."""
     ''')
@@ -345,7 +345,7 @@ def _write(path, body):
     path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')
 
 def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
-    """Корневая обвязка запуска слоя в опись не попадает: это пути, а не инструменты."""
+    """The layer's root launch bootstrap does not enter the inventory: these are paths, not tools."""
     base = tmp_path / 'pym'
     _write(base / 'clacoto_path.py', """
         \"\"\"Раскладка sys.path.\"\"\"
@@ -380,7 +380,7 @@ def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
 
 
 def test_catalog_order_ignores_floors(tmp_path):
-    """Очерёдность записей — по пути без этажей: переезд пакета порядок не меняет."""
+    """The record order is by path without floors: a package move does not change the order."""
     base = tmp_path / 'pym'
     _write(base / 'harness/browser_/browser_a.py', """
         \"\"\"Браузер.\"\"\"
