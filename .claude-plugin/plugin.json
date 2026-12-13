@@ -1,6 +1,6 @@
 {
   "name": "clacoto",
-  "description": "Общий слой Python-инструментов: поиск готового до правки кода (`cct find`), заставы вместо новых хелперов, навыки find/setup/tool-new и точка входа `cct` в PATH. Репозиторий — и submodule, и плагин Claude Code.",
+  "description": "A shared layer of Python tools: search for something ready before writing code (`cct find`), gates instead of new helpers, find/setup/tool-new skills, and the `cct` entry point on PATH. The repository is both a submodule and a Claude Code plugin.",
   "license": "MIT",
   "author": {
     "name": "vskuba",
@@ -16,14 +16,14 @@
   "userConfig": {
     "everywhere": {
       "type": "boolean",
-      "title": "Заставы везде",
-      "description": "Пускать заставы хуков в папках, где нет слоя Clacoto (по умолчанию — только в проектах Clacoto). Заменяет устаревшую переменную окружения CLACOTO_PLUGIN_EVERYWHERE.",
+      "title": "Gates everywhere",
+      "description": "Let hook gates run in folders where the Clacoto layer is absent (by default — only in Clacoto projects). Replaces the deprecated CLACOTO_PLUGIN_EVERYWHERE environment variable.",
       "default": false
     },
     "python": {
       "type": "file",
-      "title": "Python для хуков и cct",
-      "description": "Интерпретатор для хуков плагина и команды `cct` (необязательно). Без ответа порядок тот же: CLACOTO_PYTHON, .venv проекта, venv плагина в data-каталоге, python3. Заменяет устаревшую переменную окружения CLACOTO_PLUGIN_PYTHON."
+      "title": "Python for hooks and cct",
+      "description": "Interpreter for the plugin hooks and the `cct` command (optional). Without an answer the order is the same: CLACOTO_PYTHON, the project's .venv, the plugin venv in the data directory, python3. Replaces the deprecated CLACOTO_PLUGIN_PYTHON environment variable."
     }
   }
 }

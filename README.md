@@ -1,103 +1,103 @@
 # Clacoto
 
-**Clacoto — общий слой helper-библиотек и инструментов для разработки.** Сотни функций
-по namespace-ам (`tool_`, `web_`, `mysql_`, `ai`, `adb_`…) и их поиск по намерению:
-`cct find "отправить сообщение в telegram"` отвечает кандидатами — путь, описание,
-готовая строка запуска. Поиск работает голым `python3`: без pip, без venv, без конфигурации.
+**Clacoto — a shared layer of helper libraries and tools for development.** Hundreds of functions
+by namespace (`tool_`, `web_`, `mysql_`, `ai`, `adb_`…) and intent-based search:
+`cct find "send a message to telegram"` answers with candidates — path, description,
+ready-to-run command line. Search runs on plain `python3`: no pip, no venv, no configuration.
 
-## Установка плагина Claude Code — один раз на машину
+## Installing the Claude Code plugin — once per machine
 
 ```
 /plugin marketplace add vskuba/clacoto
 /plugin install clacoto@clacoto
 ```
 
-Запустите `/clacoto:setup` — он проверит окружение и подключит инструменты этого
-проекта. С первой сессии работают поиск `cct find` из любого каталога и заставы
-«сначала поиск». Подробно — [`docs/plugin.md`](docs/plugin.md).
+Run `/clacoto:setup` — it checks the environment and wires up this project's tools.
+From the first session the `cct find` search works from any directory, and the
+"search first" gates are active. Details — [`docs/plugin.md`](docs/plugin.md).
 
-## Установка submodule — в каждый проект
+## Installing the submodule — in every project
 
 ```bash
-cd <ваш-проект>
+cd <your-project>
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
 git commit -m "clacoto submodule"
 git submodule update --init --recursive
 ```
 
-Развернуть под ключ — `.clacoto/core/tools/dev/project_/bin/cct_setup`: заведёт
-`.clacoto/` с точкой входа `cct`, зарегистрирует хуки Claude Code и покажет чеклист
-остатка (`docs/project_tools.md`, §0). Слой живёт в `.clacoto/core/`, инструменты
-проекта — в `.clacoto/tools/<тема>_/`: в корне проекта больше ничего, кроме `.clacoto/`.
+Turnkey setup — `.clacoto/core/tools/dev/project_/bin/cct_setup`: it creates
+`.clacoto/` with a `cct` entry point, registers the Claude Code hooks, and shows a checklist
+of what is left (`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`, project
+tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
 
-Проверить, что живое (тот самый голый python3):
+Check that it is alive (that same plain python3):
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "отправить сообщение в telegram"
+PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "send a message to telegram"
 ```
 
-Не нашлось — `cct find --map` покажет карту namespace-ов: что где лежит и какими
-словами описано.
+Nothing found — `cct find --map` shows the namespace map: what lives where and under which
+descriptions.
 
-## Куда дальше
+## Where to go next
 
-- [`docs/getting_started.md`](docs/getting_started.md) — полный путь: поиск по своим
-  модулям (`ToolFindProject` + `cct`), свои инструменты рядом, рецепты, статистика,
-  хуки Claude Code, реранкер и смысловой поиск.
-- [`docs/plugin.md`](docs/plugin.md) — плагины: `clacoto` (этот слой) и механизм
-   расширений для плагинов, зависящих от clacoto.
-- [`docs/project_tools.md`](docs/project_tools.md) — механика точки входа `cct`:
-  диспетчер `project_.project_tools`, `init`, layout `.clacoto/tools/<ns>_/`.
-- [`docs/tool_find.md`](docs/tool_find.md) — как устроен сам поиск: корни, этажи, метки.
-- <https://vskuba.github.io/clacoto-slides/> — слайды и пост о слое (отдельный репозиторий слайдов).
-- [`docs/readme.md`](docs/readme.md) — оглавление всей документации.
-- [`CLAUDE.md`](CLAUDE.md) — правила для тех, кто правит сам слой.
+- [`docs/getting_started.md`](docs/getting_started.md) — the full path: search over your own
+  modules (`ToolFindProject` + `cct`), your tools side by side, recipes, statistics,
+  Claude Code hooks, reranker, and semantic search.
+- [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
+   mechanism for plugins that depend on clacoto.
+- [`docs/project_tools.md`](docs/project_tools.md) — the mechanics of the `cct` entry point:
+  the `project_.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
+- [`docs/tool_find.md`](docs/tool_find.md) — how the search itself works: roots, layers, labels.
+- <https://vskuba.github.io/clacoto-slides/> — slides and a post about the layer (a separate slides repository).
+- [`docs/readme.md`](docs/readme.md) — table of contents of all documentation.
+- [`CLAUDE.md`](CLAUDE.md) — rules for those who edit the layer itself.
 
-## Как устроен репозиторий
+## How the repository is laid out
 
 ```
 clacoto/
-├── bin/cct            точка входа: cct find / list / <модуль> --help из шелла
-├── clacoto_path.py    адрес раскладки: где корень слоя и как зовётся модуль с любого этажа
-├── sitecustomize.py   режим (a): стоит корню слоя попасть в PYTHONPATH — этажи сами на пути
-├── conftest.py        свои тесты стартуют из чистого шелла тем же механизмом
-├── hooks/             hooks.json + sh-запускатель (hook.sh) и код хуков с застав (claude_hook/, gate/)
-├── scripts/           claude_plugin/ — запускатель плагина: диспетчер хуков и точки расширения
-├── skills/            навыки: /clacoto:setup, /code-map и остальные
-├── config/            layout раскладки проектов (.clacoto/{core,tools,report})
-├── LICENSE            MIT — слой открытый
-├── tools/             универсальные пакеты, разложены по шести темам:
-│   ├── data/          базы и данные: mysql_, sql_, json_, journal_, redis_ …
-│   ├── web/           веб: web_, browser_, page_, html_, uvicorn_ …
-│   ├── media/         картинка, звук, видео: image_, pdf_, video_, translator_ …
-│   ├── service/       обвязка сервисов: telegram_, github_, whatsapp_ …
-│   ├── system/        среда: config, state, tmux_, docker_, adb_ …
-│   └── dev/           разработка: tool_, project_, ai, commit_, tests_e2e …
-├── tools/dev/claude_/ сессии и статистика Claude Code
-├── docs/              документация: тема — файл, оглавление — docs/readme.md
-└── .claude-plugin/    манифест плагина и маркетплейса
+├── bin/cct            entry point: cct find / list / <module> --help from the shell
+├── clacoto_path.py    layout address: where the layer root is and how a module is called from any layer
+├── sitecustomize.py   mode (a): once the layer root is in PYTHONPATH — layers land on the path by themselves
+├── conftest.py        our tests start from a clean shell by the same mechanism
+├── hooks/             hooks.json + sh launcher (hook.sh) and hook code with gates (claude_hook/, gate/)
+├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
+├── skills/            skills: /clacoto:setup, /code-map, and the rest
+├── config/            project layout config (.clacoto/{core,tools,report})
+├── LICENSE            MIT — the layer is open
+├── tools/             universal packages, split into six topics:
+│   ├── data/          databases and data: mysql_, sql_, json_, journal_, redis_ …
+│   ├── web/           web: web_, browser_, page_, html_, uvicorn_ …
+│   ├── media/         image, sound, video: image_, pdf_, video_, translator_ …
+│   ├── service/       service glue: telegram_, github_, whatsapp_ …
+│   ├── system/        environment: config, state, tmux_, docker_, adb_ …
+│   └── dev/           development: tool_, project_, ai, commit_, tests_e2e …
+├── tools/dev/claude_/ Claude Code sessions and statistics
+├── docs/              documentation: one topic — one file, table of contents — docs/readme.md
+└── .claude-plugin/    plugin and marketplace manifest
 ```
 
-Импорты от раскладки не меняются: `from mysql_.mysql_query import …`,
-`python -m tool_.tool_find` работают везде, где корень слоя попал на путь —
-переменной `PYTHONPATH` (режим a), `sys.path.insert` в обвязке файла (режим b) или
-`pythonpath` в pytest-ini с импортом `clacoto_path` в conftest (режим c). Этажи дописываются
-после корня слоя, поэтому собственные пакеты проекта главные: `import config` в проекте
-находит проект `config`, а не слой.
+Imports do not change with the layout: `from mysql_.mysql_query import …`,
+`python -m tool_.tool_find` work anywhere the layer root is on the path —
+the `PYTHONPATH` variable (mode a), `sys.path.insert` in a file's wrapper (mode b), or
+`pythonpath` in pytest-ini with `clacoto_path` imported in conftest (mode c). Layers are appended
+after the layer root, so the project's own packages come first: `import config` in a project
+finds the project's `config`, not the layer's.
 
-## Плагины-расширения слоя
+## Layer extension plugins
 
-Любой плагин Claude Code расширяет этот слой: если его манифест `.claude-plugin/plugin.json`
-перечисляет зависимость от `clacoto`, каталоги `hooks/` и `scripts/` установки становятся этажами плагина
-(прежний `harness/` принимается ещё один релиз) —
-точки расширения сессий (`claude_session_ext_*`) и хуков (`claude_hook_ext_*`) кладутся туда,
-механизм описан в [`docs/claude_plugin_ext.md`](docs/claude_plugin_ext.md). Этаж кладётся на путь только
-включённым плагином; адрес с этажа складывается и у выключенного. Пример такого плагина —
-`clacoto-dsh` (субагентный харнес): свой репозиторий, свой маркетплейс, в этом репозитории
-только строка-указатель.
+Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugin.json`
+lists a dependency on `clacoto`, the `hooks/` and `scripts/` directories of the installation become
+plugin layers (the former `harness/` is still accepted for one more release) —
+session extension points (`claude_session_ext_*`) and hook extension points (`claude_hook_ext_*`)
+go there; the mechanism is described in [`docs/claude_plugin_ext.md`](docs/claude_plugin_ext.md). A layer is put on the path only
+by an enabled plugin; the address from a layer is resolved even for a disabled one. An example of such a plugin —
+`clacoto-dsh` (a subagent harness): its own repository, its own marketplace; in this repository
+just a pointer line.
 
-## Для тех, кто правит слой
+## For those who edit the layer
 
-Правка здесь — правка всех проектов сразу: сигнатуры публичных функций не ломают,
-знание о конкретном проекте сюда не попадает. Правила — `CLAUDE.md` и `docs/`;
-сюита: `pytest -q -n 8` (в проекте — через `project_.project_worktree test`).
+An edit here is an edit of all projects at once: public function signatures must not break,
+knowledge of any specific project does not come here. Rules — `CLAUDE.md` and `docs/`;
+the suite: `pytest -q -n 8` (in a project — via `project_.project_worktree test`).
