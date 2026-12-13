@@ -1,68 +1,67 @@
-"""Ошибки проверки полей — человеческим языком.
+"""Field-validation errors — in human language.
 
-FastAPI на неверный ввод отвечает списком объектов: `[{"type": "string_too_short",
+FastAPI answers bad input with a list of objects: `[{"type": "string_too_short",
 "loc": ["body", "password"], "msg": "String should have at least 1 character", …}]`.
-Для клиента это исчерпывающе, для человека — нет: страница честно печатала эту
-простыню прямо в форму входа.
+For a client that is exhaustive, for a human it is not: the page honestly printed this
+sheet straight into the login form.
 
-Здесь она превращается в одну фразу: «Заполните пароль». Тот же формат, что у
-остальных отказов (`{"detail": "…"}`), поэтому страница показывает её как есть,
-ничего не разбирая.
+Here it turns into one phrase: "Fill in the password". The same format as the other
+refusals (`{"detail": "…"}`), so the page shows it as is, parsing nothing.
 
-**Перевод по смыслу, а не по словарю сообщений.** Мы смотрим на тип ошибки и имя
-поля, а не на английский текст pydantic: текст меняется от версии к версии, а тип
-и путь — нет.
+**A translation by meaning, not by the message dictionary.** We look at the error's type
+and the field's name, not at pydantic's English text: the text changes from version to
+version, the type and the path do not.
 """
 
 from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-# Как называется поле для человека. Чего нет в списке — показывается как есть:
-# «site_id» в сообщении лучше, чем молчание о том, где именно ошибка.
+# How a field is called for a human. What is not in the list is shown as is:
+# "site_id" in the message is better than silence about where exactly the error is.
 UVICORN_VALIDATION_FIELDS = {
-    'username': 'логин',
-    'password': 'пароль',
-    'login': 'логин',
-    'site_id': 'сайт',
-    'note': 'пометка',
-    'text': 'текст сообщения',
-    'to': 'номер собеседника',
-    'seconds': 'время прослушивания',
-    'scenario_id': 'сценарий',
-    'session_id': 'сессия браузера',
-    'auto_answer': 'автоответ',
-    'auto_answer_only': 'список собеседников',
-    'limit': 'количество',
+    'username': 'login',
+    'password': 'password',
+    'login': 'login',
+    'site_id': 'site',
+    'note': 'note',
+    'text': 'message text',
+    'to': 'contact number',
+    'seconds': 'listening time',
+    'scenario_id': 'scenario',
+    'session_id': 'browser session',
+    'auto_answer': 'auto-answer',
+    'auto_answer_only': 'contact list',
+    'limit': 'count',
 }
 
-# Что сказать про каждый род ошибки. `missing` и `string_too_short` с нижней
-# границей в один символ — это одно и то же для человека: поле не заполнено.
+# What to say about each kind of error. `missing` and `string_too_short` with a lower
+# bound of one character are the same thing for a human: the field is not filled in.
 UVICORN_VALIDATION_TEXTS = {
-    'missing': 'заполните {field}',
-    'string_too_short': 'заполните {field}',
-    'string_too_long': '{field}: слишком длинное значение (не больше {limit} знаков)',
-    'value_error': '{field}: неверное значение',
-    'int_parsing': '{field}: нужно число',
-    'float_parsing': '{field}: нужно число',
-    'bool_parsing': '{field}: нужно «да» или «нет»',
-    'greater_than': '{field}: значение должно быть больше {limit}',
-    'greater_than_equal': '{field}: значение не меньше {limit}',
-    'less_than_equal': '{field}: значение не больше {limit}',
-    'json_invalid': 'тело запроса не разобралось как JSON',
+    'missing': 'fill in the {field}',
+    'string_too_short': 'fill in the {field}',
+    'string_too_long': '{field}: value too long (at most {limit} characters)',
+    'value_error': '{field}: invalid value',
+    'int_parsing': '{field}: a number is required',
+    'float_parsing': '{field}: a number is required',
+    'bool_parsing': '{field}: "yes" or "no" required',
+    'greater_than': '{field}: the value must be greater than {limit}',
+    'greater_than_equal': '{field}: the value must be at least {limit}',
+    'less_than_equal': '{field}: the value must be at most {limit}',
+    'json_invalid': 'the request body did not parse as JSON',
 }
 
-# Чем отвечаем, когда род ошибки незнаком. Лучше общая фраза с именем поля, чем
-# английская простыня из pydantic.
-UVICORN_VALIDATION_FALLBACK = '{field}: неверное значение'
+# What we answer with when the error's kind is unfamiliar. A general phrase with the
+# field's name is better than pydantic's English sheet.
+UVICORN_VALIDATION_FALLBACK = '{field}: invalid value'
 
-# Сколько ошибок показываем. Больше трёх человек всё равно не читает, а форма
-# из двух полей столько и не даст.
+# How many errors we show. Past three a human does not read anyway, and a two-field
+# form would not give that many.
 UVICORN_VALIDATION_MAX = 3
 
 
 def uvicorn_validation_message(errors: list) -> str:
-    """Список ошибок pydantic → одна фраза для человека."""
+    """A list of pydantic errors → one phrase for a human."""
     parts = []
     for error in (errors or [])[:UVICORN_VALIDATION_MAX]:
         text = _error_text(error)
@@ -70,23 +69,23 @@ def uvicorn_validation_message(errors: list) -> str:
             parts.append(text)
 
     if not parts:
-        return 'проверьте заполнение полей'
+        return 'check that the fields are filled in'
 
-    # Первая буква заглавная — фраза попадает прямо в форму, а не в середину
-    # чужого предложения.
+    # The first letter capitalized — the phrase lands right in the form, not in the
+    # middle of someone else's sentence.
     message = '; '.join(parts)
 
     return message[0].upper() + message[1:]
 
 
 async def uvicorn_validation_handler(request: Request, exc: RequestValidationError):
-    """Ответ на неверный ввод: тот же `detail`, что у остальных отказов."""
+    """The answer to bad input: the same `detail` as the other refusals have."""
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                         content={'detail': uvicorn_validation_message(exc.errors())})
 
 
 def _error_text(error: dict) -> str:
-    """Одна ошибка pydantic → фраза. Не разобрались — общая, но с именем поля."""
+    """One pydantic error → a phrase. If it cannot be parsed — a general one, but with the field's name."""
     field = _field_name(error.get('loc') or ())
     kind = str(error.get('type') or '')
     template = UVICORN_VALIDATION_TEXTS.get(kind, UVICORN_VALIDATION_FALLBACK)
@@ -98,13 +97,13 @@ def _error_text(error: dict) -> str:
 
 
 def _field_name(loc) -> str:
-    """Человеческое имя поля из пути ошибки.
+    """The field's human name from the error's path.
 
-    Путь приходит целиком (`['body', 'password']`), и первый его кусок —
-    «где именно» (`body`, `query`, `path`) — человеку не нужен: он и так видит,
-    какую форму заполняет.
+    The path arrives in full (`['body', 'password']`), and its first piece — "where
+    exactly" (`body`, `query`, `path`) — a human does not need: they already see which
+    form they are filling in.
     """
     parts = [str(part) for part in loc if str(part) not in ('body', 'query', 'path', 'header')]
     name = parts[-1] if parts else ''
 
-    return UVICORN_VALIDATION_FIELDS.get(name, name or 'поле')
+    return UVICORN_VALIDATION_FIELDS.get(name, name or 'field')

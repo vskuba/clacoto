@@ -1,9 +1,9 @@
-"""Тесты `js_check`: блоки страницы, граф импортов, адрес поломки — офлайн.
+"""Tests of `js_check`: a page's blocks, the import graph, the breakage address — offline.
 
-node — системная зависимость модуля: большинство тестов подменяют `subprocess.run`
-и `shutil.which` (эмулятор node с scripted stderr); временные файлы `_check` в
-любом тесте переадресуются в tmp_path. Часть тестов гоняет настоящий node на
-чистом синтаксисе (без сети и без чужих каталогов) и пропускается, если бинаря нет.
+node is the module's system dependency: most tests replace `subprocess.run` and
+`shutil.which` (a node emulator with scripted stderr); the temp files of `_check` in
+any test are redirected into tmp_path. Some tests run the real node on clean syntax
+(no network, no foreign directories) and are skipped when the binary is missing.
 """
 import runpy
 import shutil
@@ -25,11 +25,11 @@ def _edges(body: str):
     return [m.group(2) for m in JS_CHECK_IMPORT.finditer(body)]
 
 
-# ── node-эмулятор: подмена which + run; temp-файлы _check — в tmp_path ──
+# ── node emulator: replaces which + run; _check's temp files — into tmp_path ──
 
 @pytest.fixture
 def temp_in_tmp(monkeypatch, tmp_path):
-    """Хромоножка node пишется в tmp_path, а не в системный /tmp."""
+    """node's stopwatch is written to tmp_path, not to the system /tmp."""
     real_ntf = tempfile.NamedTemporaryFile
     monkeypatch.setattr(jc.tempfile, 'NamedTemporaryFile',
                         lambda *a, suffix='', delete=True, **kw:
@@ -37,7 +37,7 @@ def temp_in_tmp(monkeypatch, tmp_path):
 
 
 class _Stub:
-    """Запуск node — шпион: помнит вызовы с телом temp-файла, ответ — scripted."""
+    """A node run — a spy: remembers calls with the temp file's body, answers as scripted."""
 
     def __init__(self, monkeypatch, which='/usr/bin/node'):
         self.calls = []
@@ -58,45 +58,45 @@ def node_stub(temp_in_tmp, monkeypatch):
 
 
 def _err_at(line, msg="SyntaxError: Unexpected token ';'"):
-    """stderr node 24: `<файл>:<строка>`, строка, каретка, класс ошибки."""
+    """node 24 stderr: `<file>:<line>`, the line, a caret, the error class."""
     def make(call):
         return 1, (f"{call['argv'][-1]}:{line}\n?\n   ^\n\n{msg}\n"
                    "    at checkSyntax (node:internal/main/check_syntax:72:5)\n")
     return make
 
 
-# ————— род inline-блока —————
+# ————— the kind of an inline block —————
 
 def test_block_kind_covers_module_classic_and_non_js():
-    """Род по атрибутам, как у браузера: module / скрипт / не-JS."""
+    """The kind by attributes, like the browser's: module / script / non-JS."""
     assert _block_kind(' type="module" defer') is True
-    assert _block_kind('') is False                          # без type — классический скрипт
+    assert _block_kind('') is False                          # no type — a classic script
     assert _block_kind(" type='text/javascript'") is False
-    assert _block_kind(' src="/static/js/app.js"') is None  # внешний — не сюда
-    assert _block_kind(' type="application/json"') is None  # JSON, importmap — браузер не парсит
+    assert _block_kind(' src="/static/js/app.js"') is None  # external — not here
+    assert _block_kind(' type="application/json"') is None  # JSON, importmap — the browser does not parse
     assert _block_kind(' type="importmap"') is None
-    assert _block_kind(' TYPE="MODULE"') is True            # регистр не важен
+    assert _block_kind(' TYPE="MODULE"') is True            # case does not matter
 
 
 def test_block_kind_unquoted_type_module_is_module():
     assert _block_kind(' type=module') is True
 
 
-# ————— разбор страницы на блоки (парсер подменён) —————
+# ————— splitting a page into blocks (the parser is replaced) —————
 
 def test_html_page_blocks_kinds_counts_and_line_offsets(monkeypatch, tmp_path):
-    """Блоки идут к парсеру своим чередом со своими номерами строк; мусор — не блоки."""
+    """Blocks reach the parser in their own order with their own line numbers; junk is not blocks."""
     page = tmp_path / 'page.html'
     page.write_text(
         '<!doctype html>\n'                                  # 1
-        '<script src="/x.js">ignored</script>\n'             # 2 — внешний, не сюда
-        '<script type="application/json">{"a":1}</script>\n'  # 3 — не JS
-        '<script>\n   \n</script>\n'                         # 4-6 — пустое тело
+        '<script src="/x.js">ignored</script>\n'             # 2 — external, not here
+        '<script type="application/json">{"a":1}</script>\n'  # 3 — not JS
+        '<script>\n   \n</script>\n'                         # 4-6 — empty body
         '<script type="module">\n'                           # 7
         "import '/static/js/a.js';\n"                        # 8
         '</script>\n'                                        # 9
         '<script>\n'                                         # 10
-        "import nope from 'never.js';\n"                     # 11 — в классическом блоке импорт не связь
+        "import nope from 'never.js';\n"                     # 11 — in a classic block an import is not an edge
         '</script>\n')                                       # 12
     seen = []
     monkeypatch.setattr(jc, '_check',
@@ -107,11 +107,11 @@ def test_html_page_blocks_kinds_counts_and_line_offsets(monkeypatch, tmp_path):
     assert [(line0, module) for line0, module, _ in seen] == [(7, True), (10, False)]
     assert r['blocks'] == {'module': 1, 'classic': 1}
     assert r['intact'] and r['what'] == '' and r['where'] == ''
-    assert r['imported_by'] == ['/static/js/a.js']           # классический блок — вне графа
+    assert r['imported_by'] == ['/static/js/a.js']           # a classic block is outside the graph
 
 
 def test_module_file_counted_and_graph_sorted_deduped(monkeypatch, tmp_path):
-    """.js — один модульный блок; дуги графа — отсортированный набор без повторов."""
+    """.js — one module block; graph edges — a sorted set without repeats."""
     js = tmp_path / 'app.js'
     js.write_text("import {b} from '/static/js/b.js';\nimport '/static/js/a.js';\n"
                   "import {a} from '/static/js/a.js';\n")
@@ -123,7 +123,7 @@ def test_module_file_counted_and_graph_sorted_deduped(monkeypatch, tmp_path):
 
 
 def test_first_broken_block_wins_reporting(monkeypatch, tmp_path):
-    """Битых блоков несколько — наружу выходит первый по файлу, не последний."""
+    """Several broken blocks — what comes out is the first in the file, not the last."""
     page = tmp_path / 'two.html'
     page.write_text('<script type="module">const first = ;</script>\n'
                     '<script>const second = ;</script>\n')
@@ -138,15 +138,15 @@ def test_first_broken_block_wins_reporting(monkeypatch, tmp_path):
     assert r['where'] == f'{page}:1' and r['blocks'] == {'module': 1, 'classic': 1}
 
 
-# ————— граф импортов: парсер строки (чистая логика) —————
+# ————— the import graph: string parser (pure logic) —————
 
 def test_import_graph_parses_bare_from_and_template_paths():
-    """Дуги — `from`, голые импорты (после), и пути из шаблона с вложенными кавычками."""
+    """Edges — `from`, bare imports (after), and template paths with nested quotes."""
     body = ('import {x} from "/static/js/dep.js";\n'
             "import '/static/js/side.js';\n"
             "import '{{ static_url(\"js/tpl.js\") }}';\n"
-            'import.meta.url;                        // не импорт\n'
-            "const s = 'import fake';                // не импорт\n")
+            'import.meta.url;                        // not an import\n'
+            "const s = 'import fake';                // not an import\n")
     assert _edges(body) == ['/static/js/dep.js', '/static/js/side.js',
                             '{{ static_url("js/tpl.js") }}']
 
@@ -156,23 +156,23 @@ def test_bare_import_before_from_import_keeps_both_edges():
     assert set(_edges(body)) == {'/static/js/a.js', '/static/js/b.js'}
 
 
-# ————— _check: аргументы node, раскладка temp-файла, разбор stderr —————
+# ————— _check: node arguments, temp-file layout, stderr parsing —————
 
 def test_check_module_uses_node_check_on_mjs(node_stub, tmp_path):
-    """Модуль — `node --check` по .mjs; тело дополнено пустыми строками до родного номера."""
-    node_stub.outcome = _err_at(8)  # 'bad();' — вторая строка тела, дополненная до строки 8
+    """A module — `node --check` on .mjs; the body padded with empty lines to its native number."""
+    node_stub.outcome = _err_at(8)  # 'bad();' — the body's second line, padded to line 8
 
     r = jc._check('ok = 1;\nbad();\n', line0=7, where='page.html', module=True)
 
     argv = node_stub.calls[0]['argv']
     assert argv[1] == '--check' and argv[2].endswith('.mjs')
-    assert node_stub.calls[0]['body'].startswith('\n' * 6)       # отступ до строки 7
+    assert node_stub.calls[0]['body'].startswith('\n' * 6)       # padding up to line 7
     assert r['what'] == "SyntaxError: Unexpected token ';'"
-    assert r['where'] == 'page.html:8' and r['chunk'] == 'bad();'  # номер — родной для файла
+    assert r['where'] == 'page.html:8' and r['chunk'] == 'bad();'  # the number is native to the file
 
 
 def test_check_classic_uses_vm_script_like_browser(node_stub):
-    """Классический блок — компиляция vm.Script по .js, а не `--check`."""
+    """A classic block — vm.Script compilation on .js, not `--check`."""
     r = jc._check('const a = 1;\n', line0=1, where='p.html', module=False)
     assert r == {}
     argv = node_stub.calls[0]['argv']
@@ -181,35 +181,35 @@ def test_check_classic_uses_vm_script_like_browser(node_stub):
 
 
 def test_check_without_node_raises_file_not_found(node_stub, monkeypatch):
-    """Нет бинаря — отдельная FileNotFoundError, а не тихий пропуск и не запуск."""
+    """No binary — a separate FileNotFoundError, not a quiet skip and not a run."""
     monkeypatch.setattr(jc.shutil, 'which', lambda name: None)
-    with pytest.raises(FileNotFoundError, match='node не найден'):
+    with pytest.raises(FileNotFoundError, match='node not found'):
         jc._check('const a = 1;', line0=1, where='p.html')
-    assert node_stub.calls == []                                   # node не звали вовсе
+    assert node_stub.calls == []                                   # node was never called
 
 
 def test_check_timeout_becomes_runtime_error(node_stub, monkeypatch):
-    """Зависший node не держит вызывающего: TimeoutExpired → RuntimeError."""
+    """A hung node does not hold the caller: TimeoutExpired → RuntimeError."""
     def boom(argv, **kw):
         raise subprocess.TimeoutExpired(argv, timeout=kw.get('timeout'))
     monkeypatch.setattr(jc.subprocess, 'run', boom)
-    with pytest.raises(RuntimeError, match='node не завершился'):
+    with pytest.raises(RuntimeError, match='node did not finish'):
         jc._check('const a = 1;', line0=1, where='p.html')
 
 
 def test_check_unknown_error_reports_raw_stderr_prefix(node_stub):
-    """stderr без известного класса — наружу первые 200 символов как есть."""
+    """stderr without a known class — the first 200 characters come out as they are."""
     node_stub.outcome = (1, 'x' * 400)
     r = jc._check('whatever;\n', line0=1, where='p.html')
-    assert r['what'] == 'x' * 200 and r['where'] == 'p.html'       # `файл:строка` нет — без номера
+    assert r['what'] == 'x' * 200 and r['where'] == 'p.html'       # no `file:line` — no number
     assert r['chunk'] == ''
 
 
-# ————— js_check целиком на подменённом node —————
+# ————— js_check whole, on a replaced node —————
 
 def test_js_check_rejects_non_code_suffix(tmp_path):
     (tmp_path / 'notes.txt').write_text('hello')
-    with pytest.raises(ValueError, match='не код'):
+    with pytest.raises(ValueError, match='not code'):
         js_check(tmp_path / 'notes.txt')
 
 
@@ -224,7 +224,7 @@ def test_js_check_reports_first_syntax_error_of_module_file(node_stub, tmp_path)
 
 # ————— CLI —————
 
-@pytest.mark.skipif(NO_NODE, reason='CLI зовёт настоящий node')
+@pytest.mark.skipif(NO_NODE, reason='the CLI calls the real node')
 def test_cli_exit_zero_on_intact_and_one_on_broken(temp_in_tmp, tmp_path, monkeypatch, capsys):
     good, bad = tmp_path / 'good.js', tmp_path / 'bad.js'
     good.write_text('const a = 1;\n')
@@ -241,13 +241,13 @@ def test_cli_exit_zero_on_intact_and_one_on_broken(temp_in_tmp, tmp_path, monkey
         _run_cli()
     assert ok.value.code == 0
     out = capsys.readouterr().out
-    assert 'цел' in out and 'good.js' in out
+    assert 'intact' in out and 'good.js' in out
 
     monkeypatch.setattr(sys, 'argv', ['js_check', str(good), str(bad)])
     with pytest.raises(SystemExit) as broken:
         _run_cli()
     assert broken.value.code == 1
-    assert 'НЕ ЦЕЛ' in capsys.readouterr().out
+    assert 'BROKEN' in capsys.readouterr().out
 
 
 def test_cli_wrong_suffix_exits_with_message(tmp_path, monkeypatch):
@@ -255,21 +255,21 @@ def test_cli_wrong_suffix_exits_with_message(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['js_check', str(tmp_path / 'x.txt')])
     with pytest.raises(SystemExit) as err:
         _run_cli()
-    assert 'ошибка' in str(err.value) and 'не код' in str(err.value)
+    assert 'error' in str(err.value) and 'not code' in str(err.value)
 
 
 def _run_cli():
-    """Прогнать модуль как скрипт, не ловя предупреждение о повторном импорте."""
+    """Run the module as a script without catching the re-import warning."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)
         return runpy.run_module('js_.js_check', run_name='__main__')
 
 
-# ————— настоящий node: как браузер, но без сети (пропускается без бинаря) —————
+# ————— real node: like a browser, but without network (skipped without the binary) —————
 
-@pytest.mark.skipif(NO_NODE, reason='node — системная зависимость, как ffmpeg в adb_rec')
+@pytest.mark.skipif(NO_NODE, reason='node is a system dependency, like ffmpeg in adb_rec')
 def test_real_node_page_maps_break_to_native_file_line(temp_in_tmp, tmp_path):
-    """Главная обещанная функция: битый блок назван адресом в самом файле, не в temp."""
+    """The main promised function: a broken block is named by an address in the file itself, not in a temp."""
     page = tmp_path / 'page.html'
     page.write_text('<!doctype html>\n<html>\n<script type="module">\n'
                     "import '/static/js/notification.js';\nconst ok = 1;\n</script>\n"
@@ -282,9 +282,9 @@ def test_real_node_page_maps_break_to_native_file_line(temp_in_tmp, tmp_path):
     assert r['imported_by'] == ['/static/js/notification.js']
 
 
-@pytest.mark.skipif(NO_NODE, reason='нужен node')
+@pytest.mark.skipif(NO_NODE, reason='node is needed')
 def test_real_node_classic_import_fails_like_browser(temp_in_tmp, tmp_path):
-    """`import` в классическом скрипте браузер роняет — роняем и мы, хоть --check и молчит."""
+    """The browser kills an `import` in a classic script — we kill it too, even though --check is silent."""
     page = tmp_path / 'imp.html'
     page.write_text('<script>\nconst a = 1;\nimport x from "/static/js/y.js";\n</script>\n')
     r = js_check(page)
@@ -292,9 +292,9 @@ def test_real_node_classic_import_fails_like_browser(temp_in_tmp, tmp_path):
     assert r['where'] == f'{page}:3' and r['chunk'].startswith('import x from')
 
 
-@pytest.mark.skipif(NO_NODE, reason='нужен node')
+@pytest.mark.skipif(NO_NODE, reason='node is needed')
 def test_real_node_intact_module_parses_clean(temp_in_tmp, tmp_path):
-    """Целостный ESM (парсинг, не разрешение импортов) — intact и пустой what."""
+    """An intact ESM (parsing, not import resolution) — intact and an empty what."""
     js = tmp_path / 'ok.mjs'
     js.write_text("import {x} from '/static/js/x.js';\nexport const y = x + `\\n`;\n")
     r = js_check(js)
@@ -302,7 +302,7 @@ def test_real_node_intact_module_parses_clean(temp_in_tmp, tmp_path):
                  'imported_by': ['/static/js/x.js'], 'blocks': {'module': 1, 'classic': 0}}
 
 
-@pytest.mark.skipif(NO_NODE, reason='нужен node')
+@pytest.mark.skipif(NO_NODE, reason='node is needed')
 def test_real_node_unquoted_module_type_stays_module(temp_in_tmp, tmp_path):
     page = tmp_path / 'uq.html'
     page.write_text('<script type=module>\nimport {x} from "/a.js";\nexport {};\n</script>\n')

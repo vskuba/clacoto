@@ -1,9 +1,9 @@
-"""Тесты `uvicorn_page`: переписка корневых ссылок и поиск маркера в раздаче — офлайн.
+"""Tests of `uvicorn_page`: rewriting root links and looking for a marker in what is served — offline.
 
-Панель подставлена фикстурами `_page_client`/`_text_client`: проверяется ровно то,
-ради чего модуль написан, — что `href/src/action="/..."` и `url(/...)` переписаны
-на адрес панели (а относительные и чужие адреса — нет), что имя файла берётся
-из path, и что `serves` называет номер строки выдачи.
+The panel is substituted with `_page_client`/`_text_client` fixtures: what is checked is
+exactly what the module was written for — that `href/src/action="/..."` and `url(/...)`
+are rewritten to the panel's address (and relative and foreign addresses — not), that the
+file name is taken from path, and that `serves` names the line number of the output.
 """
 import asyncio
 import httpx
@@ -50,10 +50,10 @@ def _client_for(monkeypatch, resp):
     return made
 
 
-# ————— capture: переписка ссылок —————
+# ————— capture: rewriting links —————
 
 def test_uvicorn_page_capture_rewrites_root_links(tmp_path, monkeypatch):
-    """Корневые href/src/action/url резолвятся на панель: иначе прогон теряет ассеты."""
+    """Root href/src/action/url resolve to the panel: otherwise the run loses assets."""
     html = ('<link href="/static/css/a.css"><img src="/img/b.png">'
             '<form action="/post"><style>.x{background:url(/img/bg.png)}</style>')
     _client_for(monkeypatch, _Resp(html))
@@ -64,11 +64,11 @@ def test_uvicorn_page_capture_rewrites_root_links(tmp_path, monkeypatch):
     assert f'src="{ORIGIN}/img/b.png"' in body
     assert f'action="{ORIGIN}/post"' in body
     assert f'url({ORIGIN}/img/bg.png)' in body
-    assert '="/' not in body and 'url(/' not in body       # корневых ссылок не осталось
+    assert '="/' not in body and 'url(/' not in body       # no root links left
 
 
 def test_uvicorn_page_capture_keeps_foreign_and_relative_links(tmp_path, monkeypatch):
-    """Чужие (http…), относительные и фрагментные ссылки не переписываются: они и так живы."""
+    """Foreign (http…), relative and fragment links are not rewritten: they are alive as is."""
     html = ('<a href="https://cdn.example/x.js">a</a>'
             '<a href="rel/z.css">c</a><a href="#top">d</a>'
             '<style>.y{background:url("img/tile.png")}</style>')
@@ -81,7 +81,7 @@ def test_uvicorn_page_capture_keeps_foreign_and_relative_links(tmp_path, monkeyp
 
 
 def test_uvicorn_page_capture_keeps_protocol_relative_links(tmp_path, monkeypatch):
-    """`//host/path` браузер читает как чужой хост — переписывать её на панель нельзя."""
+    """The browser reads `//host/path` as another host — rewriting it to the panel is forbidden."""
     html = '<script src="//cdn.example/y.js"></script>'
     _client_for(monkeypatch, _Resp(html))
     out = str(tmp_path / 'p.html')
@@ -90,7 +90,7 @@ def test_uvicorn_page_capture_keeps_protocol_relative_links(tmp_path, monkeypatc
 
 
 def test_uvicorn_page_capture_rewrites_quoted_css_url(tmp_path, monkeypatch):
-    """`url("/x")` в кавычках — та же корневая ссылка: кавычка сохраняется, путь — на панели."""
+    """`url("/x")` in quotes — the same root link: the quote is kept, the path — to the panel."""
     html = '.a{background:url("/i/one.png")}.b{background:url(\'/i/two.png\')}'
     _client_for(monkeypatch, _Resp(html))
     out = str(tmp_path / 'p.html')
@@ -100,19 +100,19 @@ def test_uvicorn_page_capture_rewrites_quoted_css_url(tmp_path, monkeypatch):
 
 
 def test_uvicorn_page_capture_posts_json_body(tmp_path, monkeypatch):
-    """dict-тело доезжает как JSON, строка — нет: страница сама решает формат."""
+    """A dict body arrives as JSON, a string — not: the page itself decides the format."""
     made = _client_for(monkeypatch, _Resp('<p>ok</p>'))
     asyncio.run(uvicorn_page_capture('/api/x', out=str(tmp_path / 'o.html'),
                                      method='POST', body={'a': 1}))
     [(method, path, kw)] = made[0].calls
     assert (method, path, kw['json']) == ('POST', '/api/x', {'a': 1})
     made = _client_for(monkeypatch, _Resp('<p>ok</p>'))
-    asyncio.run(uvicorn_page_capture('/api/x', out=str(tmp_path / 'o.html'), body='сырой текст'))
+    asyncio.run(uvicorn_page_capture('/api/x', out=str(tmp_path / 'o.html'), body='raw text'))
     assert made[0].calls[0][2]['json'] is None
 
 
 def test_uvicorn_page_capture_default_name_from_path(tmp_path, monkeypatch):
-    """Файл без `out`: имя — из последнего куска path, у корня — index, `?` отброшен."""
+    """A file without `out`: the name — from the last piece of path, at the root — index, `?` dropped."""
     _client_for(monkeypatch, _Resp('<p>ok</p>'))
     monkeypatch.setattr(page_mod.tempfile, 'mkdtemp', lambda prefix='': str(tmp_path))
     assert asyncio.run(uvicorn_page_capture('/admin/photo/girls')).endswith('/girls.html')
@@ -121,7 +121,7 @@ def test_uvicorn_page_capture_default_name_from_path(tmp_path, monkeypatch):
 
 
 def test_uvicorn_page_capture_propagates_http_error(tmp_path, monkeypatch):
-    """Панель ответила 500 —capture бросает, а не пишет файл ошибки как страницу."""
+    """The panel answered 500 — capture throws, and does not write an error file as a page."""
     _client_for(monkeypatch, _Resp('<h1>Internal</h1>', 500))
     out = tmp_path / 'never.html'
     with pytest.raises(httpx.HTTPStatusError):
@@ -130,16 +130,16 @@ def test_uvicorn_page_capture_propagates_http_error(tmp_path, monkeypatch):
 
 
 def test_uvicorn_page_capture_closes_client(tmp_path, monkeypatch):
-    """Клиент закрывается в любом случае: пул соединений не течёт на каждом capture."""
+    """The client is closed either way: the connection pool does not leak on every capture."""
     made = _client_for(monkeypatch, _Resp('<p>ok</p>'))
     asyncio.run(uvicorn_page_capture('/p', out=str(tmp_path / 'p.html')))
     assert made[0].closed
 
 
-# ————— serves: маркер в раздаче —————
+# ————— serves: a marker in what is served —————
 
 def test_uvicorn_page_serves_names_line_of_marker(monkeypatch):
-    """Правка доехала — назван номер строки и сама строка, а не просто «да»."""
+    """The edit arrived — the line number and the line itself are named, not just a "yes"."""
     text = '<html>\n<div class="a">\n<div class="new-grid">\n</html>'
     _client_for(monkeypatch, _Resp(text))
     got = asyncio.run(uvicorn_page_serves('new-grid', '/admin/p'))
@@ -148,21 +148,21 @@ def test_uvicorn_page_serves_names_line_of_marker(monkeypatch):
 
 
 def test_uvicorn_page_serves_reports_absence(monkeypatch):
-    """Маркера нет — найден False, строки нет; это «правка не доехала», не ошибка."""
+    """There is no marker — found is False, no line; this is "the edit did not arrive", not an error."""
     _client_for(monkeypatch, _Resp('<html>\n<div class="old">\n</html>'))
     got = asyncio.run(uvicorn_page_serves('new-grid', '/admin/p'))
     assert got == {'found': False, 'path': '/admin/p', 'line': None, 'text': ''}
 
 
 def test_uvicorn_page_serves_truncates_long_line(monkeypatch):
-    """Строка среза до 160 знаков: весь HTML минифицированной страницы не влезает в довод."""
+    """A line is sliced to 160 characters: the whole HTML of a minified page does not fit into an argument."""
     _client_for(monkeypatch, _Resp('<div>' + 'x' * 300 + 'MARK' + 'y' * 300 + '</div>'))
     got = asyncio.run(uvicorn_page_serves('MARK', '/min'))
     assert got['found'] and got['line'] == 1 and len(got['text']) == 160
 
 
 def test_uvicorn_page_serves_strips_line(monkeypatch):
-    """Отступ шаблона в человек-строку не тащится: строка из выдачи срезана по краям."""
+    """The template's indent is not dragged into the human line: the line from the output is trimmed at the edges."""
     _client_for(monkeypatch, _Resp('   \t  MARK   \n'))
     got = asyncio.run(uvicorn_page_serves('MARK', '/p'))
     assert got['text'] == 'MARK'

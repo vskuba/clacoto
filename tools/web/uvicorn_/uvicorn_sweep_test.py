@@ -1,9 +1,9 @@
-"""Тесты `uvicorn_sweep`: ведомость находок живой страницы — офлайн, без браузера.
+"""Tests of `uvicorn_sweep`: the roster of a live page's findings — offline, without a browser.
 
-Зеркало и `web_drive` подставлены: проверяется ровно решение обхода — чем
-«находка» и чем «цела»: зависшая «Загрузка…», пустая вкладка, JS-ошибка,
-битый ресурс, упавший модуль (только `page-error`), недоработанный обход —
-и что отказ страницы становится находкой, а не роняет обход.
+The mirror and `web_drive` are substituted: what is checked is exactly the sweep's
+decision — what is a "finding" and what "intact": a hung "Загрузка…", an empty tab, a JS
+error, a broken resource, a fallen module (only `page-error`), an unfinished sweep — and
+that a page's refusal becomes a finding, and does not fell the sweep.
 """
 import contextlib
 import json
@@ -22,7 +22,7 @@ HEALTHY = {'value': {'tabs': [{'tab': 'list', 'chars': 400}], 'errors': [],
 
 
 def _mirror(monkeypatch, url='http://127.0.0.1:9/p', fault=None, seen=None):
-    """Зеркало подставлено: отдаёт адрес копии или отказывается его открыть."""
+    """The mirror substituted: yields the copy's address or refuses to open it."""
     @contextlib.contextmanager
     def fake(page, base, user, password):
         seen.append((page, base, user, password))
@@ -34,7 +34,7 @@ def _mirror(monkeypatch, url='http://127.0.0.1:9/p', fault=None, seen=None):
 
 
 def _drive(monkeypatch, got=HEALTHY, seen=None):
-    """Браузер подставлен: отвечает ведомостью, записав адрес, скрипт и доводы."""
+    """The browser substituted: answers with a roster, having recorded the address, script and arguments."""
     def fake(url, script, **kw):
         seen.append((url, script, kw))
         return got
@@ -42,69 +42,69 @@ def _drive(monkeypatch, got=HEALTHY, seen=None):
     return seen
 
 
-# ————— решение «что finding, а что нет» —————
+# ————— the decision "what is a finding and what is not" —————
 
 def test_uvicorn_sweep_intact_page_gets_no_marks():
-    """Вкладка с текстом, без ошибок и битых ресурсов — страница цела."""
+    """A tab with text, no errors and no broken resources — the page is intact."""
     assert sweep._sweep_marks(HEALTHY) == []
 
 
 def test_uvicorn_sweep_stalled_tab_is_a_finding():
-    """«Загрузка…» не ушла — находка, даже когда знаков на вкладке достаточно."""
+    """"Загрузка…" did not go away — a finding, even when the tab has enough characters."""
     got = {'value': {'tabs': [{'tab': 'stat', 'loading': True, 'chars': 500}]}}
-    assert sweep._sweep_marks(got) == [f'stat: ЗАСТЫЛО на «{UVICORN_SWEEP_LOADING}»']
+    assert sweep._sweep_marks(got) == [f'stat: STUCK on "{UVICORN_SWEEP_LOADING}"']
 
 
 def test_uvicorn_sweep_empty_tab_and_no_tabs():
-    """Короче 20 знаков — «ПУСТО»; без вкладок меряется вся страница — «(одна)»."""
+    """Shorter than 20 characters — "EMPTY"; with no tabs the whole page is measured — "(single)"."""
     got = {'value': {'tabs': [{'tab': 'list', 'chars': 19}]}}
-    assert sweep._sweep_marks(got) == ['list: ПУСТО']
+    assert sweep._sweep_marks(got) == ['list: EMPTY']
     got = {'value': {'tabs': [{'tab': '', 'chars': 5}]}}
-    assert sweep._sweep_marks(got) == ['(одна): ПУСТО']
-    # Честное «Карточек нет» (13 знаков) пустотой не считается лишь на пороге;
-    # сам порог — 20, его и сверяем на границе:
+    assert sweep._sweep_marks(got) == ['(single): EMPTY']
+    # An honest "No cards" only counts as emptiness at the threshold's edge; the threshold
+    # itself is 20, and that is what we check at the boundary:
     got = {'value': {'tabs': [{'tab': 'x', 'chars': 20}]}}
     assert sweep._sweep_marks(got) == []
 
 
 def test_uvicorn_sweep_js_errors_and_broken_resources():
-    """Ошибка JS и битый ответ ручки — находки словами, с адресом как есть."""
+    """A JS error and a broken handler answer — findings in words, the address as is."""
     got = {'value': {'tabs': [{'tab': 'a', 'chars': 100}],
                      'errors': ['boom is not defined'],
                      'broken': ['/api/reports']}}
     assert sweep._sweep_marks(got) == ['JS: boom is not defined',
-                                       'не загрузилось: /api/reports']
+                                       'did not load: /api/reports']
 
 
 def test_uvicorn_sweep_crash_only_by_page_error_level():
-    """Модуль, упавший при разборе, — в консоли с уровнем `page-error`; `error`
-    — это битые ресурсы, по нему обход ругался бы на каждой странице."""
+    """A module that fell at parsing — in the console with the `page-error` level; `error`
+    means broken resources, and by it the sweep would complain on every page."""
     got = {'value': {'tabs': [{'tab': '', 'chars': 100}]},
            'console': [{'level': 'page-error',
                         'text': 'TypeError: x is undefined\n    at app.js:7'}]}
-    assert sweep._sweep_marks(got) == ['МОДУЛЬ УПАЛ: TypeError: x is undefined']
+    assert sweep._sweep_marks(got) == ['MODULE DIED: TypeError: x is undefined']
     got = {'value': {'tabs': [{'tab': '', 'chars': 100}]},
            'console': [{'level': 'error', 'text': 'Failed to load resource'}]}
     assert sweep._sweep_marks(got) == []
 
 
 def test_uvicorn_sweep_undeveloped_run_is_itself_a_finding():
-    """`value` не словарь — скрипт не доработал: молчание — не «цела»."""
+    """`value` is not a dict — the script did not finish: silence is not "intact"."""
     assert sweep._sweep_marks({'value': None, 'where': 'wait_ms'}) == \
-        ['обход не доработал (wait_ms)']
-    assert sweep._sweep_marks({}) == ['обход не доработал']
+        ['the sweep did not finish (wait_ms)']
+    assert sweep._sweep_marks({}) == ['the sweep did not finish']
 
 
 def test_uvicorn_sweep_short_keeps_first_line():
-    """В находку идёт первая строка: стек и адрес — дальше, их никто не читает."""
-    assert sweep._sweep_short('суть\n    at a.js:1') == 'суть'
-    assert len(sweep._sweep_short('д' * 200)) == 120
+    """The finding takes the first line: the stack and the address — after it, nobody reads them."""
+    assert sweep._sweep_short('gist\n    at a.js:1') == 'gist'
+    assert len(sweep._sweep_short('x' * 200)) == 120
 
 
-# ————— одна страница —————
+# ————— one page —————
 
 def test_uvicorn_sweep_page_drives_script_with_skips_and_budget(monkeypatch):
-    """Обход: скрипт со своими таймингами, зеркала — адрес копии, бюджет — не «как-нибудь»."""
+    """The sweep: the script with its timings, the mirror's — the copy's address, the budget — not "somehow"."""
     seen_page, seen_drive = [], []
     _mirror(monkeypatch, url='http://127.0.0.1:9/admin/x', seen=seen_page)
     _drive(monkeypatch, seen=seen_drive)
@@ -115,27 +115,27 @@ def test_uvicorn_sweep_page_drives_script_with_skips_and_budget(monkeypatch):
     [(url, script, kw)] = seen_drive
     assert url == 'http://127.0.0.1:9/admin/x'
     assert kw == {'size': (1000, 800), 'wait_ms': UVICORN_SWEEP_BUDGET_MS}
-    assert json.dumps(UVICORN_SWEEP_LOADING) in script       # подпись с многоточием
+    assert json.dumps(UVICORN_SWEEP_LOADING) in script       # the label with the ellipsis
     assert json.dumps(list(UVICORN_SWEEP_SKIP) + ['/node/list']) in script
 
 
 def test_uvicorn_sweep_page_failure_becomes_a_mark(monkeypatch):
-    """Зеркало не поднялось — находка «не открылась», а не исключение: остальные
-    страницы обхода это не прячет."""
-    _mirror(monkeypatch, fault=RuntimeError('chromedriver умер'), seen=[])
-    assert uvicorn_sweep_page('/x') == ['не открылась: chromedriver умер']
+    """The mirror did not come up — the finding "did not open", not an exception: the rest
+    of the sweep's pages this does not hide."""
+    _mirror(monkeypatch, fault=RuntimeError('chromedriver died'), seen=[])
+    assert uvicorn_sweep_page('/x') == ['did not open: chromedriver died']
 
 
 def test_uvicorn_sweep_page_failure_without_message_stays_a_mark(monkeypatch):
-    """Отказ без текста — всё равно находка, а не падение всего обхода."""
+    """A refusal without text — still a finding, not the fall of the whole sweep."""
     _mirror(monkeypatch, fault=ConnectionError(''), seen=[])
-    assert uvicorn_sweep_page('/x') == ['не открылась: ']
+    assert uvicorn_sweep_page('/x') == ['did not open: ']
 
 
-# ————— обход списка и CLI —————
+# ————— walking a list, and the CLI —————
 
 def test_uvicorn_sweep_counts_pages_with_findings(monkeypatch):
-    """Ведомость: у каждой страницы свой список, `bad` — сколько с находками."""
+    """The roster: each page its own list, `bad` — how many with findings."""
     calls = []
     def fake_page(page, *a):
         calls.append(page)
@@ -147,7 +147,7 @@ def test_uvicorn_sweep_counts_pages_with_findings(monkeypatch):
 
 
 def test_uvicorn_sweep_main_ledger_and_exit_code(monkeypatch, capsys):
-    """CLI: ✓/✗ по страницам, итог «N из M», код 1 — есть находки."""
+    """CLI: ✓/✗ over the pages, the total "N of M", code 1 — there are findings."""
     def fake(pages, base='', size=(1700, 900), skip=()):
         return {'pages': {'/a': [], '/b': ['JS: boom']}, 'bad': 1}
     monkeypatch.setattr(sweep, 'uvicorn_sweep', fake)
@@ -156,11 +156,11 @@ def test_uvicorn_sweep_main_ledger_and_exit_code(monkeypatch, capsys):
     assert sweep._sweep_main() == 1
     out = capsys.readouterr().out
     assert '✓ /a' in out and '✗ /b  JS: boom' in out
-    assert 'страниц с находками: 1 из 2' in out
+    assert 'pages with findings: 1 of 2' in out
 
 
 def test_uvicorn_sweep_main_passes_size_and_skips(monkeypatch):
-    """`--size ШxВ` и повторяемый `--skip` доезжают доводами, а не строками."""
+    """`--size WxH` and the repeatable `--skip` arrive as arguments, not strings."""
     seen = {}
     def fake(pages, base='', size=(1700, 900), skip=()):
         seen.update(pages=pages, size=size, skip=skip)

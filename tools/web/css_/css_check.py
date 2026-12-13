@@ -1,61 +1,60 @@
-"""CSS как код: доедет ли он до браузера целиком и где потерялся, если нет.
+"""CSS as code: whether it reaches the browser whole, and where it got lost if not.
 
-Сосед — `js_check`: тот про браузерный разбор JS, этот про браузерный разбор CSS.
-Нужда в отдельном инструменте та же и по той же причине: **у CSS нет исключений**.
-Сломанный файл не падает — парсер браузера выбрасывает то, чего не понял, и идёт
-дальше. Ни ошибки в консоли, ни записи в журнале, ни строчки в devtools: правило
-просто не применилось.
+The neighbor is `js_check`: that one is about the browser's JS parsing, this one
+about the browser's CSS parsing. The need for a separate tool is the same and for
+the same reason: **CSS has no exceptions**. A broken file does not crash — the
+browser's parser throws away what it did not understand and moves on. No console
+error, no journal entry, not a line in devtools: the rule simply did not apply.
 
-Измеренный случай, ради которого модуль и написан. Текст комментария уехал за
-пределы `/* … */`:
+The measured case the module was written for. Comment text ran past its `/* … */`:
 
-    ...правка в нём меняет все панели экосистемы. *​/
-       ⚠ Потолка ширины нет: сетка городов... *​/
+    ...the edit in it changes every panel of the ecosystem. *​/
+       ⚠ No width ceiling: the city grid... *​/
     .data-page { width: 100%; padding: 24px 20px; }
 
-Парсер проглотил `.data-page` целиком. Страница встала уже экрана и без
-прокрутки, `getComputedStyle` показывал `padding: 0px` при явно заданном
-`24px 20px`, а искали неделю не там — в контейнере каркаса.
+The parser swallowed `.data-page` whole. The page stood past the screen with no
+scroll, `getComputedStyle` showed `padding: 0px` though `24px 20px` was set, and
+for a week the search looked in the wrong place — in the frame's container.
 
-## ⚠ Что ищется, а что нет
+## ⚠ What is looked for, and what is not
 
-Ищутся **поломки разбора**, после которых браузер теряет правила: незакрытый
-комментарий, `*/` без начала, незакрытая или лишняя скобка. Это не линтер: ни
-про неизвестные свойства, ни про порядок, ни про вендорные префиксы здесь нет
-ни слова — для них есть stylelint, и он требует node и конфига.
+What is looked for are **parse breakages** after which the browser loses rules:
+an unclosed comment, `*/` with no opening, an unclosed or extra brace. This is
+not a linter: nothing here about unknown properties, ordering, or vendor
+prefixes — stylelint does those, and it requires node and a config.
 
-Проверка своя, а не чужой библиотекой, ровно поэтому: одна забота, ноль
-зависимостей, работает там же, где и всё остальное в слое.
+The check is our own rather than a third-party library for exactly that reason:
+one concern, zero dependencies, works where everything else in the layer works.
 
-## ⚠⚠ Строки и комментарии разбираются одним проходом
+## ⚠⚠ Strings and comments are parsed in one pass
 
-Не по очереди: `content: "/*"` — валидная строка, а `/* "незакрытая кавычка */`
-— валидный комментарий. Разбери их двумя проходами, и каждый соврёт на входе
-другого. Те же грабли описаны у `sql_split` (`docs/sql_split.md`) — там копия,
-не умевшая комментариев, разошлась с умеющей на 136 файлах миграций из 232.
+Not one after the other: `content: "/*"` is a valid string, and `/* "unclosed
+quote */` is a valid comment. Parse them in two passes and each one lies at the
+other's input. The same pitfall is documented for `sql_split`
+(`docs/sql_split.md`) — there a copy that knew nothing of comments diverged from
+one that did across 136 of 232 migration files.
 """
 import argparse
 from pathlib import Path
 
-# Сколько знаков исходника показать в месте поломки: строку видно целиком, а
-# простыню минифицированного файла в вывод не тащим.
+# How many source characters to show at the breakage: a line stays visible whole,
+# and we do not drag a minified file's wall into the output.
 CSS_CHECK_CHUNK = 120
 
 
 def css_check(path) -> dict:
-    """Доедет ли CSS до браузера целиком; где он теряется, если нет.
+    """Whether the CSS reaches the browser whole; where it is lost if not.
 
     Args:
-        path: путь к `.css`.
+        path: path to a `.css`.
 
     Returns:
-        {'intact': bool, 'what': 'что сломано' или '', 'where': 'файл:строка',
-         'chunk': кусок исходника в месте поломки, 'rules': сколько правил
-         разобралось}: у целого файла `what`/`where`/`chunk` пустые.
+        {'intact': bool, 'what': 'what is broken' or '', 'where': 'file:line',
+         'chunk': a source piece at the breakage, 'rules': how many rules
+         parsed}: in a whole file `what`/`where`/`chunk` are empty.
 
-    ⚠ `rules` полезнее, чем кажется: файл бывает «целым» и почти пустым — если
-    правил внезапно вдвое меньше, чем было, искать надо не здесь, а в том, что
-    его собирает.
+    ⚠ `rules` is more useful than it looks: a file can be "whole" and nearly
+    empty — if rules suddenly halved, look not here but in whatever builds it.
     """
     path = Path(path)
     text = path.read_text(encoding='utf-8', errors='replace')
@@ -73,27 +72,28 @@ def css_check(path) -> dict:
 
 
 def css_check_tree(root, pattern: str = '*.css') -> list:
-    """Проверить все CSS дерева; вернуть **только сломанные**.
+    """Check every CSS of a tree; return **only the broken ones**.
 
     Args:
-        root: каталог обхода.
-        pattern: маска файлов — сужается, когда в дереве лежит и чужая статика.
+        root: the directory to walk.
+        pattern: the file mask — narrowed when the tree also holds foreign statics.
 
     Returns:
-        список ответов `css_check` по сломанным файлам; пусто — все целы.
+        a list of `css_check` answers for broken files; empty — all are whole.
     """
     return [answer for file in sorted(Path(root).rglob(pattern))
             if not (answer := css_check(file))['intact']]
 
 
-# ── Приватное ──────────────────────────────────────────────────────────────
+# ── Private ────────────────────────────────────────────────────────────────
 
 def _css_scan(text: str):
-    """Первая поломка разбора: `(что, смещение)`; целый файл — `None`.
+    """The first parse breakage: `(what, offset)`; a whole file — `None`.
 
-    Один проход с тремя состояниями — комментарий, строка, глубина скобок.
-    Порядок проверок внутри важен: комментарий сильнее строки (`/* " */` — это
-    комментарий), строка сильнее скобок (`content: "}"` скобку не закрывает).
+    One pass with three states — comment, string, brace depth. The order of
+    checks inside matters: the comment outranks the string (`/* " */` is a
+    comment), the string outranks the braces (`content: "}"` does not close a
+    brace).
     """
     at, size, depth, opened = 0, len(text), 0, []
 
@@ -103,17 +103,17 @@ def _css_scan(text: str):
         if two == '/*':
             end = text.find('*/', at + 2)
             if end < 0:
-                return 'комментарий не закрыт — всё до конца файла съедено', at
+                return 'unclosed comment — everything to the end of the file is eaten', at
             at = end + 2
             continue
 
         if two == '*/':
-            return ('«*/» без начала — комментарий закрыт раньше, и его хвост '
-                    'читается как код: следующее правило браузер выбросит'), at
+            return ('`*/` with no opening — the comment closed early, and its tail '
+                    'reads as code: the browser will drop the next rule'), at
 
         if text[at:at + 4].lower() == 'url(':
-            # url-token глотает всё до `)`: маркеры комментария внутри него —
-            # текст адреса, а не комментарий (CSS Syntax, consume a url token).
+            # a url-token swallows everything up to `)`: comment markers inside it
+            # are address text, not a comment (CSS Syntax, consume a url token).
             at = _css_url_end(text, at)
             continue
 
@@ -127,24 +127,24 @@ def _css_scan(text: str):
             depth += 1
         elif char == '}':
             if not depth:
-                return 'лишняя «}» — блок закрыт дважды', at
+                return 'stray `}` — the block was closed twice', at
             depth -= 1
             opened.pop()
 
         at += 1
 
     if depth:
-        return f'«{{» не закрыта ({depth} шт.) — хвост файла внутри блока', opened[0]
+        return f'`{{` unclosed ({depth} of them) — the file tail sits inside a block', opened[0]
 
     return None
 
 
 def _css_string_end(text: str, at: int) -> int:
-    """Смещение сразу за строковым литералом, начавшимся в `at`.
+    """The offset right after the string literal that started at `at`.
 
-    ⚠ Незакрытая строка не ошибка этого модуля: браузер дочитывает её до конца
-    строки и выбрасывает одно правило, а не файл. Отсюда и выход по `\\n` —
-    иначе одна забытая кавычка объявляла бы сломанным весь хвост.
+    ⚠ An unclosed string is not this module's error: the browser reads it to the
+    end of the line and drops one rule, not the file. Hence the exit on `\\n` —
+    otherwise one forgotten quote would declare the whole tail broken.
     """
     quote, at = text[at], at + 1
     while at < len(text):
@@ -159,13 +159,13 @@ def _css_string_end(text: str, at: int) -> int:
 
 
 def _css_url_end(text: str, at: int) -> int:
-    """Смещение сразу за `url(...)`: url-token глотает всё до `)` включительно.
+    """The offset right after `url(...)`: a url-token swallows everything up to `)` inclusive.
 
-    ⚠ Маркеры `/*` и `*/` внутри url-token — текст адреса, а не комментарий:
-    `url(http://x/*y)` — валидное значение, браузер не теряет ни правила.
-    Кавычки внутри глотка — строки: `)` внутри строки url не закрывает.
+    ⚠ `/*` and `*/` markers inside a url-token are address text, not a comment:
+    `url(http://x/*y)` is a valid value, the browser loses no rule.
+    Quotes inside the swallow are strings: a `)` inside a url string does not close it.
     """
-    at += 4  # за «url(»
+    at += 4  # past `url(`
     while at < len(text):
         if text[at] in '"\'':
             at = _css_string_end(text, at)
@@ -178,7 +178,7 @@ def _css_url_end(text: str, at: int) -> int:
 
 
 def _css_rules(text: str) -> int:
-    """Сколько блоков правил в файле — грубо, по открывающим скобкам вне строк."""
+    """How many rule blocks the file has — crudely, by opening braces outside strings."""
     at, size, count = 0, len(text), 0
     while at < size:
         two = text[at:at + 2]
@@ -199,7 +199,7 @@ def _css_rules(text: str) -> int:
 
 
 def _css_chunk(text: str, at: int) -> str:
-    """Кусок исходника вокруг поломки — одной строкой, чтобы влез в вывод."""
+    """A source piece around the breakage — one line, so it fits in the output."""
     start = text.rfind('\n', 0, at) + 1
     end = text.find('\n', at)
     line = text[start:end if end > 0 else len(text)].strip()
@@ -210,10 +210,10 @@ def _css_chunk(text: str, at: int) -> str:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         prog='python3 -m css_.css_check',
-        description='Доедет ли CSS до браузера целиком: комментарии и скобки.')
-    parser.add_argument('path', help='файл .css или каталог обхода')
+        description='Whether CSS reaches the browser whole: comments and braces.')
+    parser.add_argument('path', help='a .css file or a directory to walk')
     parser.add_argument('--pattern', default='*.css',
-                        help='маска файлов при обходе каталога')
+                        help='file mask when walking a directory')
     args = parser.parse_args()
 
     target = Path(args.path)
@@ -221,10 +221,10 @@ if __name__ == '__main__':
         broken = css_check_tree(target, args.pattern)
         for row in broken:
             print(f'✗ {row["where"]} — {row["what"]}\n    {row["chunk"]}')
-        print(f'сломано файлов: {len(broken)}' if broken else 'все CSS целы')
+        print(f'broken files: {len(broken)}' if broken else 'all CSS intact')
     else:
         answer = css_check(target)
         if answer['intact']:
-            print(f'цел {target} · правил: {answer["rules"]}')
+            print(f'intact {target} · rules: {answer["rules"]}')
         else:
             print(f'✗ {answer["where"]} — {answer["what"]}\n    {answer["chunk"]}')

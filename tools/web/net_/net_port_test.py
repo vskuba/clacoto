@@ -1,14 +1,14 @@
-"""Тесты `net_port`: free — попытка подключения, wait — решение по признаку. Сокеты подставные."""
+"""Tests of `net_port`: free — a connection attempt, wait — a decision by the sign. Sockets are stand-ins."""
 import socket
 
 import net_.net_port as net_port
 from net_.net_port import net_port_free, net_port_wait
 
 
-# ————— free: занят ли порт —————
+# ————— free: whether the port is taken —————
 
 def test_free_says_busy_when_someone_accepted(monkeypatch):
-    """Соединение принято — порт занят: ответ False, и окно попытки отдано create_connection."""
+    """The connection was accepted — the port is taken: the answer is False, and the attempt window went to create_connection."""
     seen = {}
 
     def create(addr, timeout=None):
@@ -21,7 +21,7 @@ def test_free_says_busy_when_someone_accepted(monkeypatch):
 
 
 def test_free_says_free_when_refused(monkeypatch):
-    """Отказ в соединении — свободен: True (главный бытовой случай — ConnectionRefused)."""
+    """Connection refused — free: True (the main household case — ConnectionRefused)."""
     def create(addr, timeout=None):
         raise ConnectionRefusedError(111, 'Connection refused')
 
@@ -30,7 +30,7 @@ def test_free_says_free_when_refused(monkeypatch):
 
 
 def test_free_timeout_counts_as_free(monkeypatch):
-    """Таймаут попытки — тоже OSError: порт считаем свободным, а не «не знаю»."""
+    """An attempt timeout is an OSError too: the port counts as free, not "I don't know"."""
     def create(addr, timeout=None):
         raise socket.timeout('timed out')
 
@@ -38,10 +38,10 @@ def test_free_timeout_counts_as_free(monkeypatch):
     assert net_port_free(8123) is True
 
 
-# ————— wait: дождаться нужного признака —————
+# ————— wait: waiting out the needed sign —————
 
 def test_wait_up_returns_when_port_became_busy(monkeypatch):
-    """up=True: порт занялся на третьей попытке — дождались, между попытками спали step."""
+    """up=True: the port got taken on the third attempt — waited it out, slept step between attempts."""
     clock = _Clock()
     monkeypatch.setattr(net_port, 'net_port_free', _free_seq([True, True, False]))
     _patch_clock(monkeypatch, clock)
@@ -51,7 +51,7 @@ def test_wait_up_returns_when_port_became_busy(monkeypatch):
 
 
 def test_wait_up_already_busy_returns_without_sleep(monkeypatch):
-    """Порт занят с самого начала — None лишних пауз: первый же опрос решает."""
+    """The port was taken from the start — no extra pauses: the first poll decides."""
     clock = _Clock()
     monkeypatch.setattr(net_port, 'net_port_free', _free_seq([False]))
     _patch_clock(monkeypatch, clock)
@@ -61,7 +61,7 @@ def test_wait_up_already_busy_returns_without_sleep(monkeypatch):
 
 
 def test_wait_down_returns_when_port_released(monkeypatch):
-    """up=False: ждём освобождения — занят, потом свободен — дождались."""
+    """up=False: waiting for release — taken, then free — waited it out."""
     clock = _Clock()
     monkeypatch.setattr(net_port, 'net_port_free', _free_seq([False, True]))
     _patch_clock(monkeypatch, clock)
@@ -71,17 +71,17 @@ def test_wait_down_returns_when_port_released(monkeypatch):
 
 
 def test_wait_gives_up_flag_not_exception(monkeypatch):
-    """Не дождались — это False, а не исключение; цикл ровно до дедлайна."""
+    """Not waiting it out is a False, not an exception; the loop runs exactly to the deadline."""
     clock = _Clock()
     monkeypatch.setattr(net_port, 'net_port_free', _free_seq([True]))
     _patch_clock(monkeypatch, clock)
 
     assert net_port_wait(8123, up=True, timeout=1.0, step=0.25) is False
-    assert clock.slept == [0.25] * 4        # 0, .25, .5, .75 — на t=1.0 дедлайн
+    assert clock.slept == [0.25] * 4        # 0, .25, .5, .75 — the deadline is at t=1.0
 
 
 def test_wait_clamps_last_sleep_to_deadline(monkeypatch):
-    """Step больше остатка времени — спим ровно до дедлайна, не перебирая срок."""
+    """A step larger than the remaining time — sleep exactly to the deadline, without overstaying the term."""
     clock = _Clock()
     monkeypatch.setattr(net_port, 'net_port_free', _free_seq([True]))
     _patch_clock(monkeypatch, clock)
@@ -91,7 +91,7 @@ def test_wait_clamps_last_sleep_to_deadline(monkeypatch):
 
 
 def test_wait_passes_port_and_host_to_probe(monkeypatch):
-    """Опрос идёт на тот же порт и хост, что просили, — на подсети смотрим оттуда."""
+    """The poll goes to the very port and host that were asked for — for subnets we look from there."""
     clock = _Clock()
     calls = []
 
@@ -106,10 +106,10 @@ def test_wait_passes_port_and_host_to_probe(monkeypatch):
     assert calls == [(9999, '10.0.0.1')]
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Conn:
-    """Принятое соединение: контекст-менеджер без содержимого."""
+    """An accepted connection: a context manager without contents."""
 
     def __enter__(self):
         return self
@@ -119,7 +119,7 @@ class _Conn:
 
 
 class _Clock:
-    """Фальшивое время: sleep двигает стрелку, записи пауз видны тесту."""
+    """Fake time: sleep moves the hand, the pause records are visible to the test."""
 
     def __init__(self):
         self.now = 0.0
@@ -139,7 +139,7 @@ def _patch_clock(monkeypatch, clock):
 
 
 def _free_seq(seq):
-    """net_port_free по кругу из seq: последняя запись повторяется вечно."""
+    """net_port_free looping over seq: the last entry repeats forever."""
     state = {'i': 0}
 
     def free(port, host='127.0.0.1'):

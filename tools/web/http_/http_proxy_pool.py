@@ -1,22 +1,22 @@
-"""Пул прокси: скачать пачку, проверить пачку, давать чистый IP на каждую попытку.
+"""A proxy pool: download a batch, check a batch, hand out a clean IP for every attempt.
 
-`http_proxy.py` умеет разобрать строку провайдера и проверить один адрес. Здесь —
-следующий шаг: когда прокси берут из **бесплатных листов** (их десятки, живых в них
-менее половины) и когда каждый запрос должен уйти со своего адреса, потому что сайт
-считает попытки по IP.
+`http_proxy.py` can parse a provider's line and check one address. Here — the next
+step: when proxies are taken from **free lists** (there are dozens of them, fewer than
+half are alive) and when every request must leave from its own address, because the
+site counts attempts by IP.
 
-## Что здесь есть
+## What is here
 
-* `http_proxy_pool_fetch` — вытащить список `ip:port` из публичных лист-апи;
-* `http_proxy_pool_alive` — параллельно прогреть список до нужной цели и оставить
-  живые именно для неё (не «прокси вообще», а «до этого сайта»; лист деградирует
-  за минуты);
-* `http_proxy_pool_rotate` — счётчик попыток: следующий вызов выдаёт живой прокси,
-  выгоревший (замок, таймауты) — помечает и обходит.
+* `http_proxy_pool_fetch` — pull an `ip:port` list out of public list-apis;
+* `http_proxy_pool_alive` — warm a list up to a needed target in parallel and keep the
+  ones alive exactly for it (not "a proxy in general", but "up to this site"; a list
+  degrades within minutes);
+* `http_proxy_pool_rotate` — an attempt counter: the next call gives a live proxy, marks
+  a burnt one (lock, timeouts) and skips around it.
 
-⚠ **Живой чужой прокси = чужой транспорт.** Ротация отдаёт адрес наружу строкой,
-а вызывающий зовёт `http_pool_transport(proxy)`: транспорт под каждый выход свой,
-и смешивать выходы в одном соединении нельзя (`http_pool.py`).
+⚠ **A live foreign proxy = a foreign transport.** The rotation hands the address out as
+a string, and the caller calls `http_pool_transport(proxy)`: the transport is each
+exit's own, and mixing exits in one connection is forbidden (`http_pool.py`).
 """
 import asyncio
 import re
@@ -25,8 +25,8 @@ import urllib.parse
 import httpx
 
 HTTP_PROXY_POOL_SOURCES = (
-    # лист-апи без ключа: geonode/openproxylist отдают JSON, proxyscrape — строки;
-    # живых в листах ~5%, поэтому страниц несколько, а не одна
+    # list-apis without a key: geonode/openproxylist give JSON, proxyscrape — strings;
+    # about 5% are alive in the lists, which is why there are several pages, not one
     'https://proxylist.geonode.com/api/proxy-list?limit=250&page=1'
     '&sort_by=lastChecked&sort_type=desc&protocols=http%2Chttps&anonymity=high%2Celite',
     'https://proxylist.geonode.com/api/proxy-list?limit=250&page=2'
@@ -35,19 +35,19 @@ HTTP_PROXY_POOL_SOURCES = (
     '/proxy_types%5B%5D=http&format=json&limit=300',
     'https://www.proxyscrape.com/v2/?request=displayproxies&protocol=http'
     '&timeout=6000&country=all&ssl=all&anonymity=elite',
-    # гитхаб-листы: тысячи строк, обновляются каждые минуты, формат — строка на прокси
+    # github lists: thousands of lines, updated every minute, the format is a line per proxy
     'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt',
     'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt',
 )
 
-# Листы с фильтром по стране. ⚠⚠ Заведены отдельно, потому что отвечают на
-# ДРУГОЙ вопрос: общий лист даёт «живой прокси откуда угодно», а здесь нужен
-# выход из нужной страны. Украинскому магазину заказ из Эквадора виден сразу, и
-# никакой отпечаток браузера этого не прикроет.
+# Lists with a country filter. ⚠⚠ Kept separately because they answer a DIFFERENT
+# question: a general list gives "a live proxy from anywhere", and here an exit from the
+# needed country is required. A Ukrainian store sees an order from Ecuador right away,
+# and no browser fingerprint will cover that up.
 #
-# ⚠ `{country}` подставляется в нижнем или верхнем регистре по месту: у
-# proxyscrape код страны строчный, у geonode и proxifly — заглавный. Это не
-# придирка, а условие ответа: не тот регистр — пустой лист без объяснений.
+# ⚠ `{country}` is substituted in lowercase or uppercase in place: proxyscrape's country
+# code is lowercase, geonode's and proxifly's — uppercase. That is no fussiness but a
+# condition of the answer: the wrong case — an empty list without explanations.
 HTTP_PROXY_POOL_COUNTRY_SOURCES = (
     'https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies'
     '&protocol=http&country={lower}&proxy_format=ipport&format=text',
@@ -61,19 +61,19 @@ HTTP_PROXY_POOL_COUNTRY_SOURCES = (
 
 
 def http_proxy_pool_country_sources(country: str) -> tuple:
-    """Лист-апи, отдающие прокси **этой** страны.
+    """The list-apis that give proxies of **this** country.
 
     Args:
-        country: код ISO-3166 alpha-2 («UA»).
+        country: the ISO-3166 alpha-2 code ("UA").
 
     Returns:
-        кортеж URL, готовых для `http_proxy_pool_fetch`.
+        a tuple of URLs ready for `http_proxy_pool_fetch`.
 
-    ⚠⚠ Заявленная страна — не проверенная. Листы помечают адреса по своей базе
-    геолокации, и она врёт: из сотни адресов, объявленных украинскими, таковыми
-    оказались 78, остальные — Германия, Испания, Турция, Индия. Поэтому после
-    сбора страну подтверждают по самому адресу (`http_proxy_country`), а не
-    верят источнику на слово.
+    ⚠⚠ A declared country is not a verified one. The lists mark addresses by their own
+    geolocation database, and it lies: out of a hundred addresses declared Ukrainian, 78
+    turned out to be such, the rest — Germany, Spain, Turkey, India. That is why after
+    collecting, the country is confirmed by the address itself (`http_proxy_country`),
+    and the source is not taken at its word.
     """
     code = str(country or '').strip()[:2]
 
@@ -83,16 +83,16 @@ def http_proxy_pool_country_sources(country: str) -> tuple:
 
 async def http_proxy_pool_fetch(sources: tuple = HTTP_PROXY_POOL_SOURCES,
                                 limit: int = 0) -> dict:
-    """Собрать `ip:port` из публичных лист-апи (JSON-массивы и текстовые листы).
+    """Collect `ip:port` from public list-apis (JSON arrays and text lists).
 
     Args:
-        sources: адреса лист-апи; JSON с полем ip/port и простой текст по строке
-            на прокси разбираются оба.
-        limit: сколько максимум строк забрать (0 — сколько дали).
+        sources: the list-apis' addresses; both a JSON with an ip/port field and plain
+            text with a line per proxy are parsed.
+        limit: how many lines to take at most (0 — as many as they gave).
 
     Returns:
-        {'ok': хоть что-то приехало, 'count': сколько, 'proxies': ['ip:port', …],
-         'errors': откуда не удалось прочитать}
+        {'ok': something arrived, 'count': how many, 'proxies': ['ip:port', …],
+         'errors': where reading failed}
     """
     async with httpx.AsyncClient(follow_redirects=True, timeout=20) as c:
         answers = await asyncio.gather(*(c.get(u) for u in sources),
@@ -106,7 +106,7 @@ async def http_proxy_pool_fetch(sources: tuple = HTTP_PROXY_POOL_SOURCES,
                     or raw.get('member') or [])]
         except (ValueError, AttributeError, KeyError, TypeError):
             try:
-                # текстовые листы бывают 'ip:port', 'ip:port:страна' и с шапкой-комментом
+                # text lists come as 'ip:port', 'ip:port:country' and with a header comment
                 raw = re.findall(r'\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}', a.text)
             except AttributeError:
                 errors.append(urllib.parse.urlsplit(str(src)).netloc)
@@ -114,26 +114,27 @@ async def http_proxy_pool_fetch(sources: tuple = HTTP_PROXY_POOL_SOURCES,
         proxies += raw
         if not raw:
             errors.append(urllib.parse.urlsplit(str(src)).netloc)
-    proxies = list(dict.fromkeys(proxies))  # источники пересекаются, дубли режем
+    proxies = list(dict.fromkeys(proxies))  # the sources overlap, we cut the duplicates
     return {'ok': bool(proxies), 'count': len(proxies),
             'proxies': proxies[:limit or None], 'errors': errors}
 
 
 async def http_proxy_pool_alive(proxies: list, probe: str, workers: int = 40,
                                timeout: float = 6.0) -> dict:
-    """Оставить прокси, которые живы **до конкретной цели** (GET probe, своим клиентом).
+    """Keep the proxies that are alive **up to a concrete target** (GET probe, its own client).
 
     Args:
-        proxies: список `ip:port`.
-        probe: куда ходим (обычно главная мишень; GET — счётчики POST-входа не трогают).
-        workers: сколько прогревок идёт разом.
-        timeout: секунд на прокси; молчуна не ждём дольше.
+        proxies: a list of `ip:port`.
+        probe: where we go (usually the target's main page; a GET — POST-login counters
+            are not touched).
+        workers: how many warmups go at once.
+        timeout: seconds per proxy; we do not wait for a silent one longer.
 
     Returns:
-        {'alive': ['ip:port', …], 'dead': [{'proxy':…, 'error':…}], 'checked': сколько}
+        {'alive': ['ip:port', …], 'dead': [{'proxy':…, 'error':…}], 'checked': how many}
 
-    ⚠ Соединение на прогрев открывается заново: вопрос «работает ли сейчас»,
-    а не «работало ли в пуле» — потому свой клиент, а не общий пул (`http_proxy_check`).
+    ⚠ The warmup connection is opened anew: the question is "does it work now", not "did
+    it work in the pool" — hence its own client, not the shared pool (`http_proxy_check`).
     """
     sem = asyncio.Semaphore(workers)
 
@@ -145,8 +146,8 @@ async def http_proxy_pool_alive(proxies: list, probe: str, workers: int = 40,
                     r = await c.get(probe, headers={'User-Agent': 'Mozilla/5.0'})
                 if r.status_code == 200 and len(r.text) > 1000:
                     return p, ''
-                # адрес остаётся в первой позиции и в отказе: без него список
-                # мёртвых нельзя подчистить — непонятно, какой адрес выбросить
+                # the address stays in the first position and in the refusal: without it
+                # the list of the dead cannot be cleaned up — unclear which address to drop
                 return p, f'http={r.status_code} len={len(r.text)}'
             except Exception as e:
                 return p, f'{type(e).__name__}'
@@ -158,12 +159,13 @@ async def http_proxy_pool_alive(proxies: list, probe: str, workers: int = 40,
 
 
 def http_proxy_pool_rotate(proxies: list, per_ip: int = 2) -> dict:
-    """Счётчик попыток: `next()` даёт следующий живой прокси, `burn()` — сжигает сгоревший.
+    """An attempt counter: `next()` gives the next live proxy, `burn()` burns a burnt one.
 
-    Возвращает {'next': вызов -> 'http://ip:port' или '' (все сгорели),
-    'burn': вызвать с адресом — прокси вычёркивается, 'left': сколько живо}.
-    Обход по кругу: каждый прокси `per_ip` раздач, потом очередь по кругу
-    (окно антибрутфорса на сайте обычно шире — не больше пары-тройки попыток на IP).
+    Returns {'next': call -> 'http://ip:port' or '' (all burnt),
+    'burn': call with an address — the proxy is struck out, 'left': how many are alive}.
+    A round-robin walk: each proxy `per_ip` handouts, then the queue goes around (the
+    anti-bruteforce window on a site is usually wider — no more than a couple-three
+    attempts per IP).
     """
     pool = {p if '://' in p else f'http://{p}': per_ip for p in proxies}
 

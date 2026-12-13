@@ -1,9 +1,9 @@
-"""Тесты `socketio_v2`: адрес рукопожатия, разбор кадров, пинги и состояния сокета — офлайн.
+"""`socketio_v2` tests: handshake address, frame parsing, pings and socket states — offline.
 
-Живого сервера нет: `websockets.connect` подменён, сокет — подставной `_FakeWs`
-с очередью кадров и журналом отправки. Проверяется настоящее устройство протокола:
-`EIO=3` в адресе, нумерованные ack-кадры, понг на серверный пинг, пинг клиента
-в срок, отказ пространства и закрытие сокета на любом выходе.
+No live server: `websockets.connect` is replaced, the socket is a fake `_FakeWs`
+with a frame queue and a send log. What is checked is the real protocol design:
+`EIO=3` in the address, numbered ack frames, a pong for each server ping, the
+client ping on schedule, namespace refusal, and closing the socket on every exit.
 """
 import asyncio
 import json
@@ -18,77 +18,77 @@ from socketio_.socketio_v2 import (SOCKETIO_V2_FRAME_MAX, SOCKETIO_V2_OPEN_SEC,
                                    _address, _closed, _event, _handshake)
 
 
-# ————— адрес рукопожатия —————
+# ————— handshake address —————
 
 def _query_of(address):
-    """Строка запроса адреса в виде словаря — порядок пар не важен."""
+    """The address query string as a dict — pair order does not matter."""
     from urllib.parse import parse_qsl, urlsplit
 
     return dict(parse_qsl(urlsplit(address).query))
 
 
 def test_address_appends_eio3_and_websocket():
-    """Голый адрес получает `EIO=3&transport=websocket` — второе поколение, вебсокет."""
+    """A bare address gets `EIO=3&transport=websocket` — second generation, websocket."""
     addr = _address('wss://chat.example.com/socket.io/', None)
     assert addr.startswith('wss://chat.example.com/socket.io/')
     assert _query_of(addr) == {'EIO': '3', 'transport': 'websocket'}
 
 
 def test_address_keeps_own_query_and_overrides_generation():
-    """Свой токен доезжает, а чужие `EIO`/`transport` из ссылки пересилены."""
+    """One's own token arrives, and foreign `EIO`/`transport` from the link are overridden."""
     addr = _address('wss://h/socket.io/?token=abc&EIO=4&transport=polling',
                     {'token': 'xyz'})
     assert _query_of(addr) == {'token': 'xyz', 'EIO': '3', 'transport': 'websocket'}
 
 
 def test_address_drops_none_and_stringifies_values():
-    """`None` в запросе — параметра нет вовсе, числа едут текстом."""
+    """A `None` in the query — the parameter is absent entirely, numbers travel as text."""
     assert _query_of(_address('wss://h/sio', {'token': None, 'room': 7})) == \
         {'room': '7', 'EIO': '3', 'transport': 'websocket'}
 
 
 def test_address_empty_path_becomes_root_and_fragment_dropped():
-    """Пустой путь — `/`, якорь страницы в рукопожатие не летит."""
+    """An empty path becomes `/`, the page anchor never flies into the handshake."""
     addr = _address('wss://h#chat', None)
     assert addr.startswith('wss://h/?') and '#' not in addr
 
 
-# ————— разбор кадра события —————
+# ————— event frame parsing —————
 
 def test_event_plain_frame_parsed():
-    """`42["имя", доводы…]` — в пару `(имя, доводы)`."""
+    """A `42["name", args…]` — into the pair `(name, args)`."""
     assert _event('42["message",{"type":"cl_ch_all"}]') == \
         ('message', [{'type': 'cl_ch_all'}])
 
 
 def test_event_ack_number_between_head_and_body_skipped():
-    """Номер подтверждения между `42` и `[` (`427[…]`, `420[…]`) — не часть имени."""
+    """An ack number between `42` and `[` (`427[…]`, `420[…]`) is not part of the name."""
     assert _event('427["e",1]') == ('e', [1])
     assert _event('420["e"]') == ('e', [])
 
 
 def test_event_without_args_and_unicode_in_args_kept():
-    """Событие без доводов — пустой список; кириллица в доводах не экранируется."""
+    """An event without args — empty list; Cyrillic in args is not escaped."""
     assert _event('42["ping"]') == ('ping', [])
     assert _event('42["m","привет"]') == ('m', ['привет'])
 
 
 def test_event_first_element_always_stringified():
-    """Сервер прислал имя числом — имя всё равно текст, доводы на месте."""
+    """The server sent the name as a number — the name is still text, args intact."""
     assert _event('42[1,"x"]') == ('1', ['x'])
 
 
 def test_event_service_and_malformed_frames_are_none():
-    """Пинг/понг/connect/отказ, бинарный кадр, битый JSON и пустой список — не событие."""
+    """Ping/pong/connect/refusal, a binary frame, broken JSON and an empty list — not an event."""
     for raw in ('2', '3', '40', '44nope', b'42["e"]', '42', '42123',
-                '42[ошибка', '42{"a":1}', '42[]'):
+                '42[oops', '42{"a":1}', '42[]'):
         assert _event(raw) is None, raw
 
 
-# ————— параметры рукопожатия в соединении —————
+# ————— handshake parameters in the connection —————
 
 def test_socket_sid_and_ping_defaults():
-    """`sid` — текстом (и пустым при нету); `pingInterval` — из миллисекунд в секунды."""
+    """`sid` as text (and empty when absent); `pingInterval` from milliseconds to seconds."""
     async def check():
         bare = SocketIoV2(_FakeWs(), {})
         assert bare.sid == '' and bare._ping_every == 25.0
@@ -96,7 +96,7 @@ def test_socket_sid_and_ping_defaults():
         fast = SocketIoV2(_FakeWs(), {'sid': 7, 'pingInterval': 45000})
         assert fast.sid == '7' and fast._ping_every == 45.0
 
-        # ноль как «нет значения» — умолчание 25 с; слишком частый — не чаще раза в секунду
+        # zero as "no value" — the default 25 s; too frequent — no sooner than once a second
         zero = SocketIoV2(_FakeWs(), {'pingInterval': 0})
         assert zero._ping_every == 25.0
         assert SocketIoV2(_FakeWs(), {'pingInterval': 100})._ping_every == 1.0
@@ -104,14 +104,14 @@ def test_socket_sid_and_ping_defaults():
 
 
 def test_closed_exposes_real_connection_closed():
-    """`except _closed()` ловит именно `websockets.exceptions.ConnectionClosed`."""
+    """`except _closed()` catches exactly `websockets.exceptions.ConnectionClosed`."""
     assert _closed() is ConnectionClosed
 
 
-# ————— отправка события —————
+# ————— sending an event —————
 
 def test_emit_frame_shape_and_unicode():
-    """Событие — ровно один кадр `42[имя, доводы…]`, кириллица без юникод-ескейпов."""
+    """An event — exactly one frame `42[name, args…]`, Cyrillic without unicode escapes."""
     async def check():
         ws = _FakeWs()
         sock = SocketIoV2(ws, {})
@@ -124,10 +124,10 @@ def test_emit_frame_shape_and_unicode():
     asyncio.run(check())
 
 
-# ————— чтение следующего события —————
+# ————— reading the next event —————
 
 def _sock(frames=(), hello=None, ping_at='far'):
-    """Соединение с подставным сокетом; `ping_at` — far (пинг не мешает) / now."""
+    """A connection with a fake socket; `ping_at` — far (ping stays out of the way) / now."""
     sock = SocketIoV2(_FakeWs(frames), hello or {})
     if ping_at == 'far':
         sock._ping_at = float('inf')
@@ -137,7 +137,7 @@ def _sock(frames=(), hello=None, ping_at='far'):
 
 
 def test_next_returns_event_skipping_service_frames():
-    """Понг на серверный пинг, служебный `40` проглочен, событие — на выходе."""
+    """A pong for the server ping, the service `40` swallowed, the event returned."""
     async def check():
         sock = _sock(['3', '40', '42["e",{"a":1}]'])
         assert await sock.next(1) == ('e', [{'a': 1}])
@@ -146,7 +146,7 @@ def test_next_returns_event_skipping_service_frames():
 
 
 def test_next_answers_every_server_ping_with_pong():
-    """Пропущенный понг — сервер закрывает сокет: на каждый `2` обязан быть `3`."""
+    """A missed pong — the server closes the socket: every `2` must get a `3`."""
     async def check():
         sock = _sock(['2', '2', '42["e"]'])
         assert await sock.next(1) == ('e', [])
@@ -155,7 +155,7 @@ def test_next_answers_every_server_ping_with_pong():
 
 
 def test_next_sends_client_ping_when_due_and_reschedules():
-    """В Engine.IO 3 пинг шлёт клиент: срок наступил — `2` ушёл, срок сдвинулся."""
+    """In Engine.IO 3 the client sends the ping: due — `2` went out, the deadline moved."""
     async def check():
         sock = _sock(['42["e"]'], {'pingInterval': 25000}, ping_at='now')
         assert await sock.next(1) == ('e', [])
@@ -165,7 +165,7 @@ def test_next_sends_client_ping_when_due_and_reschedules():
 
 
 def test_next_timeout_raises_after_deadline():
-    """Молчаливый сервер — `asyncio.TimeoutError` по сроку, без лишней отправки."""
+    """A silent server — `asyncio.TimeoutError` at the deadline, with no extra sending."""
     async def check():
         sock = _sock([])
         with pytest.raises(asyncio.TimeoutError):
@@ -175,16 +175,16 @@ def test_next_timeout_raises_after_deadline():
 
 
 def test_next_closed_raises_socketio_error():
-    """Обрыв посреди чтения — `SocketIoV2Error`, а не голое исключение websockets."""
+    """A break mid-read — `SocketIoV2Error`, not a bare websockets exception."""
     async def check():
         sock = _sock([ConnectionClosed(None, None)])
-        with pytest.raises(SocketIoV2Error, match='закрыл'):
+        with pytest.raises(SocketIoV2Error, match='closed'):
             await sock.next(1)
     asyncio.run(check())
 
 
 def test_next_namespace_error_raises_socketio_error():
-    """`44` в середине сессии — отказ пространством, тот же путь, что при рукопожатии."""
+    """`44` mid-session — refused by the namespace, the same path as during the handshake."""
     async def check():
         sock = _sock(['44unauthorized'])
         with pytest.raises(SocketIoV2Error):
@@ -192,10 +192,10 @@ def test_next_namespace_error_raises_socketio_error():
     asyncio.run(check())
 
 
-# ————— рукопожатие —————
+# ————— handshake —————
 
 def test_handshake_returns_hello_after_open_and_connect():
-    """`0{…}` запоминается, `40` — конец; посторонние кадры до `40` не мешают."""
+    """`0{…}` is remembered, `40` is the end; stray frames before `40` do not interfere."""
     hello = '{"sid":"s1","pingInterval":25000}'
     for frames in ([f'0{hello}', '40'], ['2', f'0{hello}', '40']):
         assert asyncio.run(_handshake(_FakeWs(frames))) == \
@@ -203,33 +203,33 @@ def test_handshake_returns_hello_after_open_and_connect():
 
 
 def test_handshake_connect_without_open_is_empty_hello():
-    """Сервер не расписался до `40` — рукопожатие всё равно удалось, hello пустой."""
+    """The server never announced itself before `40` — the handshake still succeeded, hello is empty."""
     assert asyncio.run(_handshake(_FakeWs(['40']))) == {}
 
 
 def test_handshake_namespace_rejection_named():
-    """`44` — отказ с причиной, текст сервера в сообщении."""
+    """`44` — a refusal with a reason, the server text in the message."""
     with pytest.raises(SocketIoV2Error, match='NoAuth'):
         asyncio.run(_handshake(_FakeWs(['0{"sid":"s"}', '44{"message":"NoAuth"}'])))
 
 
 def test_handshake_closed_raises():
-    """Обрыв при рукопожатии — тоже `SocketIoV2Error`."""
-    with pytest.raises(SocketIoV2Error, match='рукопожатии'):
+    """A break during the handshake — also a `SocketIoV2Error`."""
+    with pytest.raises(SocketIoV2Error, match='handshake'):
         asyncio.run(_handshake(_FakeWs([ConnectionClosed(None, None)])))
 
 
 def test_handshake_timeout_raises(monkeypatch):
-    """Молчание дольше срока — «не прислал рукопожатие», срок берётся из константы."""
+    """Silence past the deadline — "sent no handshake", the deadline comes from the constant."""
     monkeypatch.setattr(mod, 'SOCKETIO_V2_OPEN_SEC', 0.05)
-    with pytest.raises(SocketIoV2Error, match='рукопожатие'):
+    with pytest.raises(SocketIoV2Error, match='handshake'):
         asyncio.run(_handshake(_FakeWs([])))
 
 
-# ————— открытие соединения —————
+# ————— opening the connection —————
 
 def _stub_connect(ws=None, error=None):
-    """Подмена `websockets.connect`: адрес и доводы — в `seen`, сокет — оттуда же."""
+    """Replace `websockets.connect`: the address and arguments land in `seen`, the socket too."""
     seen = {}
 
     async def connect(address, **kwargs):
@@ -242,7 +242,7 @@ def _stub_connect(ws=None, error=None):
 
 
 def test_open_success_yields_socket_and_closes_on_exit(monkeypatch):
-    """Сценарий целиком: рукопожатие, `sid`, лимит кадра, гарантированное закрытие."""
+    """The whole scenario: handshake, `sid`, frame cap, guaranteed close."""
     ws = _FakeWs(['0{"sid":"s1","pingInterval":25000}', '40'])
     connect, seen = _stub_connect(ws)
     monkeypatch.setattr(websockets, 'connect', connect)
@@ -255,16 +255,16 @@ def test_open_success_yields_socket_and_closes_on_exit(monkeypatch):
 
     asyncio.run(check())
     assert _query_of(seen['address']) == {'token': 't1', 'EIO': '3',
-                                         'transport': 'websocket'}
+                                          'transport': 'websocket'}
     assert seen['kwargs'] == {'additional_headers': None,
                               'max_size': SOCKETIO_V2_FRAME_MAX,
                               'open_timeout': SOCKETIO_V2_OPEN_SEC}
-    # потолок кадра выше умолчания `websockets` в 1 МБ — иначе длинная переписка рвётся
+    # the frame cap is above the 1 MB `websockets` default — otherwise a long transcript bursts
     assert SOCKETIO_V2_FRAME_MAX == 2 ** 24
 
 
 def test_open_passes_headers_and_none_for_empty(monkeypatch):
-    """Заголовки — в `additional_headers`; пустые — `None`, чтобы не слать мусор."""
+    """Headers go into `additional_headers`; empty — `None`, so as not to send junk."""
     for headers, expected in (({'Origin': 'https://h'}, {'Origin': 'https://h'}), ({}, None)):
         ws = _FakeWs(['0{}', '40'])
         connect, seen = _stub_connect(ws)
@@ -279,27 +279,27 @@ def test_open_passes_headers_and_none_for_empty(monkeypatch):
 
 
 def test_open_connect_failure_wrapped(monkeypatch):
-    """Сокет не открылся — причина и тип видны в `SocketIoV2Error`."""
+    """The socket did not open — the reason and type are visible in `SocketIoV2Error`."""
     connect, _ = _stub_connect(error=OSError('refused'))
     monkeypatch.setattr(websockets, 'connect', connect)
 
     async def check():
         async with socketio_v2_open('wss://h/sio'):
-            pytest.fail('подключиться не должно')
+            pytest.fail('must not connect')
 
     with pytest.raises(SocketIoV2Error, match='OSError.*refused'):
         asyncio.run(check())
 
 
 def test_open_refused_namespace_closes_socket(monkeypatch):
-    """Отказ пространства после рукопожатия — ошибка и закрытый сокет."""
+    """A namespace refusal after the handshake — an error and a closed socket."""
     ws = _FakeWs(['0{"sid":"s"}', '44no room'])
     connect, _ = _stub_connect(ws)
     monkeypatch.setattr(websockets, 'connect', connect)
 
     async def check():
         async with socketio_v2_open('wss://h/sio'):
-            pytest.fail('отказанное пространство не отдаёт сокет')
+            pytest.fail('a refused namespace yields no socket')
 
     with pytest.raises(SocketIoV2Error, match='no room'):
         asyncio.run(check())
@@ -307,27 +307,27 @@ def test_open_refused_namespace_closes_socket(monkeypatch):
 
 
 def test_open_closes_socket_even_when_body_raises(monkeypatch):
-    """Тело `async with` осыпалось — сокет всё равно закрыт."""
+    """The `async with` body blew up — the socket is still closed."""
     ws = _FakeWs(['0{}', '40'])
     connect, _ = _stub_connect(ws)
     monkeypatch.setattr(websockets, 'connect', connect)
 
     async def check():
         async with socketio_v2_open('wss://h/sio'):
-            raise RuntimeError('тело чата')
+            raise RuntimeError('chat body')
 
-    with pytest.raises(RuntimeError, match='тело'):
+    with pytest.raises(RuntimeError, match='chat'):
         asyncio.run(check())
     assert ws.closed
 
 
-# ————— подставной сокет —————
+# ————— fake socket —————
 
 class _FakeWs:
-    """Сокет `websockets`: очередь входящих кадров, журнал отправки, флаг закрытия.
+    """A `websockets` socket: a queue of incoming frames, a send log, a closed flag.
 
-    Элемент очереди — кадр или исключение; на пустой очереди `recv` висит,
-    как живой сокет без входящих (ожидание срежет `wait_for` вызывающего).
+    A queue item is a frame or an exception; on an empty queue `recv` blocks like
+    a live socket with nothing incoming (the caller's `wait_for` trims the wait).
     """
 
     def __init__(self, frames=()):

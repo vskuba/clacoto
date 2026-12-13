@@ -1,28 +1,29 @@
-"""HackMD-книга целиком в markdown: оглавление → заметки → index.md и all.md.
+"""A whole HackMD book in markdown: the table of contents → notes → index.md and all.md.
 
-Страница книги (`https://hackmd.io/@user/bookname`) отдаёт только оглавление,
-и руками это обходится так: сохранил оглавление, для каждой ссылки дописал
-`/download`, получил сырой markdown заметки. Ссылок в книге десятки, а закладки
-сгорают — здесь один вызов, та же механика.
+A book's page (`https://hackmd.io/@user/bookname`) hands over only the table of contents,
+and by hand it is walked like this: you saved the contents, for each link you appended
+`/download`, got the note's raw markdown. A book has dozens of links, and bookmarks burn
+out — here it is one call, the same mechanics.
 
-Грабли, из-за которых это не один regex по оглавлению:
-* оглавление книги — тоже заметка: markdown лежит по тому же адресу с
-  `/download`, а сама страница — HTML;
-* заметка в оглавлении ссылки бывает в трёх видах: относительный id
-  (`(/191T4S03TUW3_BOSw7V5zg)`), с якорем (`(/kmlhfCKWR_a6O6YIzgaKEg#anchor)` —
-  якорь снимаем, это место внутри заметки, а не другая заметка), и полный
-  адрес с закодированным id (`https://hackmd.io/@user/<book>/%2F<noteId>` —
-  `%2F` распаковывается в `/`, и id заметки начинается с косой черты);
-* одна заметка попадается в оглавлении несколько раз — качаем один раз,
-  все ссылки в `index.md` ведут в один файл;
-* 404 повтором не лечится (заметки правда нет), сетевую ошибку и 429/5xx —
-  лечится: тот же порядок, что у `web_links.py`, повтор с нарастающей паузой.
+The rakes that keep this from being one regex over the contents:
+* a book's table of contents is also a note: the markdown lies at the same address with
+  `/download`, while the page itself is HTML;
+* a note's link in the contents comes in three shapes: a relative id
+  (`(/191T4S03TUW3_BOSw7V5zg)`), with an anchor (`(/kmlhfCKWR_a6O6YIzgaKEg#anchor)` — the
+  anchor we take off, it is a spot inside the note, not another note), and a full address
+  with an encoded id (`https://hackmd.io/@user/<book>/%2F<noteId>` — `%2F` unpacks into `/`,
+  and the note's id starts with a slash);
+* one note turns up in the contents several times — we download it once, all the links in
+  `index.md` lead to one file;
+* a 404 is not cured by repeating (the note truly is gone), a network error and 429/5xx —
+  are cured: the same order as in `web_links.py`, a repeat with a growing pause.
 
-## Что здесь есть
+## What is here
 
-* `web_hackmd_book` — книга в каталог: `NN-<slug>.md` на заметку, `index.md`
-  (оглавление с местными ссылками) и `all.md` (всё одной простынёй — скармливать модели).
-* `web_hackmd_toc` — разметка оглавления: заметки в порядке следования, без якорей и дублей.
+* `web_hackmd_book` — a book into a directory: `NN-<slug>.md` per note, `index.md` (the
+  contents with local links) and `all.md` (everything on one sheet — to feed a model).
+* `web_hackmd_toc` — the markup of the contents: notes in the order they lie, without
+  anchors and duplicates.
 
 CLI:
 
@@ -37,47 +38,46 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
-# Браузерный UA без персональных контактов: HackMD отдаёт `/download` и «curl'у»,
-# но с generic-строкой меньше шансов упереться в фильтр заглушек (грань соседей:
-# `web_grab.py`).
+# A browser UA without personal contacts: HackMD gives `/download` even to "curl", but with
+# a generic string there is less chance of running into the stub filter (the neighbours'
+# edge: `web_grab.py`).
 WEB_HACKMD_UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
                  '(KHTML, like Gecko) Chrome/124.0 Safari/537.36')
-# markdown-ссылка; `(?<!!)` — картинки `![..](..)` не заметки
+# a markdown link; `(?<!!)` — the pictures `![..](..)` are not notes
 WEB_HACKMD_LINK = re.compile(r'(?<!!)\[([^\]]*)\]\(([^)\s]+)\)')
-# id заметки HackMD: base64-подобная строка; старые id начинаются с `/`
-# (в ссылках это `%2F` в начале сегмента)
+# a HackMD note id: a base64-like string; the old ids start with `/`
+# (in links that is `%2F` at the start of the segment)
 WEB_HACKMD_ID = re.compile(r'/?[A-Za-z0-9_-]{16,}')
-# fenced-код в оглавлении: примеры ссылок в нём — не заметки
+# fenced code in the contents: link examples inside it are not notes
 WEB_HACKMD_FENCE = re.compile(r'```.*?(```|$)', re.S)
 WEB_HACKMD_TIMEOUT = 30.0
-WEB_HACKMD_DELAY = 0.5  # вежливость к живому сайту: пауза между заметками
+WEB_HACKMD_DELAY = 0.5  # politeness to a live site: a pause between the notes
 
 
 def web_hackmd_book(url: str, out_dir: str, *, delay: float = WEB_HACKMD_DELAY,
                     timeout: float = WEB_HACKMD_TIMEOUT) -> list:
-    """Книгу HackMD в каталог: markdown каждой заметки + `index.md` + `all.md`.
+    """A HackMD book into a directory: each note's markdown + `index.md` + `all.md`.
 
     Args:
-        url: адрес книги (`https://hackmd.io/@user/bookname`); `/download`
-            к нему дописывает сам модуль — дописывать не нужно.
-        out_dir: каталог, куда писать (создаётся).
-        delay: пауза между запросами заметок, секунд.
-        timeout: секунд на запрос.
+        url: the book's address (`https://hackmd.io/@user/bookname`); the `/download`
+            to it the module appends itself — no need to append it.
+        out_dir: the directory to write into (it gets created).
+        delay: the pause between the note requests, seconds.
+        timeout: seconds per request.
 
     Returns:
-        [{'title', 'note_id', 'path', 'bytes'}] по заметкам в порядке оглавления;
-        у недотянутой заметки `path` пуст и `bytes` ноль — книга не должна
-        падать из-за одной снятой страницы.
+        [{'title', 'note_id', 'path', 'bytes'}] over the notes in the contents' order;
+        an unreached note has an empty `path` and zero `bytes` — the book must not fall
+        apart because of one fetched-down page.
 
-    Файлы: `NN-<slug>.md` на заметку (нумерация — порядок оглавления),
-    `index.md` — оглавление, где внешние ссылки заменены на местные, и
-    `all.md` — все заметки подряд с заголовками и адресами-источниками, чтобы
-    целиком влезать в контекст модели. Ссылки на чужие хосты в `index.md`
-    остаются как были.
+    Files: `NN-<slug>.md` per note (the numbering — the contents' order), `index.md` — the
+    contents where the external links are swapped for local ones, and `all.md` — all the
+    notes in a row with headlines and source addresses, so that the whole fits into a
+    model's context. Links to other people's hosts in `index.md` stay as they were.
     """
     parts = urlsplit(url)
     if not parts.scheme or not parts.netloc:
-        raise ValueError(f'ожидается полный адрес книги, а не «{url}»')
+        raise ValueError(f'a full book address is expected, not "{url}"')
     base = f'{parts.scheme}://{parts.netloc}'
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -94,7 +94,7 @@ def web_hackmd_book(url: str, out_dir: str, *, delay: float = WEB_HACKMD_DELAY,
             body = _web_hackmd_get(addr, timeout)
             (out / name).write_bytes(body)
         except RuntimeError as err:
-            print(f'пропуск {note["note_id"]}: {err}', file=sys.stderr)
+            print(f'skip {note["note_id"]}: {err}', file=sys.stderr)
             rows.append({'title': note['title'], 'note_id': note['note_id'],
                          'path': '', 'bytes': 0})
         else:
@@ -114,11 +114,11 @@ def web_hackmd_book(url: str, out_dir: str, *, delay: float = WEB_HACKMD_DELAY,
 
 
 def web_hackmd_toc(md: str, host: str = 'hackmd.io') -> list:
-    """Разметка оглавления книги: [{'title', 'note_id'}] в порядке следования.
+    """The markup of a book's contents: [{'title', 'note_id'}] in the order they lie.
 
-    Три вида ссылок на заметку (`/id`, `/id#anchor`, `https://host/.../%2Fid`)
-    сводятся к одному id; якоря снимаются, повторы убираются (первое вхождение
-    и его заголовок остаются), fenced-код и чужие хосты не разбираются.
+    The three shapes of a note's link (`/id`, `/id#anchor`, `https://host/.../%2Fid`) are
+    folded into one id; the anchors are taken off, the repeats removed (the first entry and
+    its headline stay), fenced code and other people's hosts are not parsed.
     """
     out, seen = [], set()
     for m in WEB_HACKMD_LINK.finditer(WEB_HACKMD_FENCE.sub('', md)):
@@ -130,14 +130,14 @@ def web_hackmd_toc(md: str, host: str = 'hackmd.io') -> list:
     return out
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _web_hackmd_get(url: str, timeout: float, retries: int = 4) -> bytes:
-    """GET с повторами: сетевую ошибку и 429/5xx пересидеть, 404 не повторять.
+    """A GET with repeats: outlast a network error and 429/5xx, do not repeat a 404.
 
-    Тот же порядок, что у `_web_links_get`: HTTP-код 4xx — настоящий (заметки
-    правда нет), а коннект-ошибка и 429/5xx — чаще троттлинг, чем смерть;
-    перед приговором `retries` заходов с нарастающей паузой.
+    The same order as `_web_links_get`: an HTTP 4xx code is real (the note truly is gone),
+    while a connect error and 429/5xx are more often throttling than death; before the
+    verdict, `retries` passes with a growing pause.
     """
     why = ''
     for n in range(retries):
@@ -158,11 +158,11 @@ def _web_hackmd_get(url: str, timeout: float, retries: int = 4) -> bytes:
 
 
 def _web_hackmd_note_id(href: str, host: str) -> str:
-    """id заметки из ссылки оглавления; '' — это не заметка книги.
+    """The note id from a contents link; '' — this is not a note of the book.
 
-    Берём последний сегмент пути и распаковываем `%2F`: относительный `/id`
-    даёт `id`, полный адрес с `%2Fid` даёт `/id`. Якорь (`#…`) отсекает
-    `urlsplit` до пути; чужой хост — не заметка.
+    We take the path's last segment and unpack `%2F`: a relative `/id` gives `id`, a full
+    address with `%2Fid` gives `/id`. The anchor (`#…`) is cut off by `urlsplit` before the
+    path; someone else's host — not a note.
     """
     parts = urlsplit(href)
     if parts.netloc and parts.netloc != host \
@@ -173,10 +173,10 @@ def _web_hackmd_note_id(href: str, host: str) -> str:
 
 
 def _web_hackmd_local(toc: str, files: dict, host: str) -> str:
-    """Оглавление с заменой заметочных ссылок на местные файлы.
+    """The contents with the note links swapped for local files.
 
-    Чужие хосты и недотянутые заметки (`files` без id) остаются как были —
-    `index.md` обязан читаться и без сети по остальным.
+    Other people's hosts and unreached notes (`files` without the id) stay as they were —
+    `index.md` must read even without the network over the rest.
     """
     def sub(m):
         note_id = _web_hackmd_note_id(m.group(2), host)
@@ -186,18 +186,18 @@ def _web_hackmd_local(toc: str, files: dict, host: str) -> str:
 
 
 def _web_hackmd_slug(title: str, note_id: str) -> str:
-    """Имя файла от заголовка: латиница и дефисы; пусто — id заметки."""
+    """A file name from the headline: latin letters and dashes; empty — the note's id."""
     slug = re.sub(r'[^A-Za-z0-9]+', '-', title).strip('-').lower()[:48].rstrip('-')
     return slug or note_id.strip('/').strip('-') or 'note'
 
 
 if __name__ == '__main__':
     _P = argparse.ArgumentParser(
-        description='HackMD-книга целиком в markdown: заметки, index.md, all.md.')
-    _P.add_argument('url', help='адрес книги, https://hackmd.io/@user/bookname')
-    _P.add_argument('--out', required=True, help='каталог, куда писать')
+        description='A whole HackMD book in markdown: the notes, index.md, all.md.')
+    _P.add_argument('url', help="the book's address, https://hackmd.io/@user/bookname")
+    _P.add_argument('--out', required=True, help='the directory to write into')
     _P.add_argument('--delay', type=float, default=WEB_HACKMD_DELAY,
-                    help='пауза между заметками, секунд')
+                    help='the pause between the notes, seconds')
     _a = _P.parse_args()
     try:
         _rows = web_hackmd_book(_a.url, _a.out, delay=_a.delay)
@@ -205,7 +205,7 @@ if __name__ == '__main__':
         sys.exit(f'hackmd: {err}')
     for _r in _rows:
         if not _r['path']:
-            print(f'не скачано: {_r["title"]} [{_r["note_id"]}]')
-    print(f'{sum(1 for _r in _rows if _r["path"])} заметок → {_a.out} '
+            print(f'not downloaded: {_r["title"]} [{_r["note_id"]}]')
+    print(f'{sum(1 for _r in _rows if _r["path"])} notes → {_a.out} '
           f'(index.md, all.md)')
     raise SystemExit(0 if all(_r['path'] for _r in _rows) else 1)

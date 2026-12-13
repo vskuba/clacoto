@@ -1,8 +1,8 @@
-"""Тесты x402_serve: paywall встраивается в реальный FastAPI-конвейер без живого x402 SDK и сети.
+"""x402_serve tests: the paywall embeds into a real FastAPI pipeline without a live x402 SDK or network.
 
-SDK x402 подменён фиктивными модулями (его в окружении нет и на рынке он живой), а
-механика starlette — настоящая: middleware обязан сидеть в стеке, гасить запрос до
-обработчика при неоплате и пропускать дальше при оплате.
+The x402 SDK is replaced with fake modules (it is absent from the environment and live on the market), while
+the starlette mechanics are real: the middleware must sit in the stack, kill the request before the
+handler when unpaid, and let it through when paid.
 """
 import asyncio
 import runpy
@@ -18,13 +18,13 @@ from starlette.responses import Response
 import x402_.x402_serve as serve
 
 
-# ————— фиктивный SDK x402 —————
+# ————— fake x402 SDK —————
 
 def _install_fake_x402(monkeypatch, middleware=None):
-    """Подмена всех модулей x402: возврат — журнал вызовов в порядке сборки стека.
+    """Replace every x402 module: the return value is a call log in stack-build order.
 
-    `middleware` — что payment_middleware вернёт вместо живой реализации (по умолчанию
-    заглушка-маркер); если None, тест проверяет только проводку, не поведение конвейера.
+    `middleware` — what payment_middleware returns instead of the live implementation (a stub
+    marker by default); if None, the test checks only the wiring, not the pipeline behaviour.
     """
     log = []
 
@@ -81,7 +81,7 @@ ROUTES = {'GET /data': {'accepts': {'scheme': 'exact', 'payTo': '0xdead',
 
 
 def _paywalled_app(monkeypatch, middleware):
-    """Настоящий FastAPI-апп с одним маршрутом, завёрнутый в paywall поверх фиктивного SDK."""
+    """A real FastAPI app with one route, wrapped in a paywall over the fake SDK."""
     _install_fake_x402(monkeypatch, middleware=middleware)
     hit = []
     app = FastAPI()
@@ -92,14 +92,14 @@ def _paywalled_app(monkeypatch, middleware):
         return {'downloads': 42}
 
     wrapped = serve.x402_serve_wrap(app, ROUTES)
-    assert wrapped is app, 'wrap обязан вернуть тот же app'
+    assert wrapped is app, 'wrap must return the same app'
     return app, hit
 
 
-# ————— проводка wrap —————
+# ————— wrap wiring —————
 
 def test_wrap_attaches_paywall_middleware_and_returns_same_app(monkeypatch):
-    """app возвращается тот же, а в стек вписан BaseHTTPMiddleware-обёртка челленджа."""
+    """The app returned is the same one, and the challenge's BaseHTTPMiddleware wrapper is in the stack."""
     _install_fake_x402(monkeypatch)
     app = FastAPI()
     wrapped = serve.x402_serve_wrap(app, ROUTES)
@@ -111,19 +111,19 @@ def test_wrap_attaches_paywall_middleware_and_returns_same_app(monkeypatch):
 
 
 def test_wrap_builds_facilitator_server_and_registers_exact_once(monkeypatch):
-    """Порядок сборки: facilitator → resource server на нём → exact-EVM на сервере."""
+    """Build order: facilitator → resource server on it → exact-EVM on the server."""
     log = _install_fake_x402(monkeypatch)
     serve.x402_serve_wrap(FastAPI(), ROUTES)
     steps = [step[0] for step in log]
     assert steps == ['client', 'server', 'register', 'mw']
     client = log[0][1]
     server = log[1][1]
-    assert server.client is client, 'server обязан строиться на том же facilitator-клиенте'
-    assert log[2][1] is server, 'exact-EVM регистрируется на том же сервере'
+    assert server.client is client, 'the server must be built on the same facilitator client'
+    assert log[2][1] is server, 'exact-EVM is registered on the same server'
 
 
 def test_wrap_passes_routes_dict_to_payment_middleware_by_identity(monkeypatch):
-    """routes доезжают до middleware тем же объектом — их никто не переписал на лету."""
+    """routes reach the middleware as the same object — nobody rewrote them on the fly."""
     log = _install_fake_x402(monkeypatch)
     serve.x402_serve_wrap(FastAPI(), ROUTES)
     mw_step = [step for step in log if step[0] == 'mw'][0]
@@ -132,8 +132,8 @@ def test_wrap_passes_routes_dict_to_payment_middleware_by_identity(monkeypatch):
 
 
 def test_dispatch_returns_middleware_verdict_and_does_not_call_handler(monkeypatch):
-    """dispatch — только `await mw(request, call_next)`: вердикт middleware идёт наружу
-    как есть, обработчик вызывается исключительно по решению mw, а не по умолчанию."""
+    """dispatch is only `await mw(request, call_next)`: the middleware's verdict goes out
+    as is, the handler runs solely by mw's decision, never by default."""
     seen = {}
     verdict = object()
 
@@ -150,14 +150,14 @@ def test_dispatch_returns_middleware_verdict_and_does_not_call_handler(monkeypat
     instance = paywall_cls(app=None)
     request, call_next = object(), object()
     out = asyncio.run(instance.dispatch(request, call_next))
-    assert out is verdict, 'ответ middleware обязан уходить наружу без подмен'
+    assert out is verdict, 'the middleware response must go out unaltered'
     assert seen['request'] is request and seen['call_next'] is call_next
 
 
-# ————— поведение в настоящем конвейере starlette —————
+# ————— behaviour in the real starlette pipeline —————
 
 def test_unpaid_request_gets_402_and_handler_never_runs(monkeypatch):
-    """Без оплаты — 402 с заголовком payment-required из middleware, маршрут не тронут."""
+    """Unpaid — 402 with the middleware's payment-required header, the route untouched."""
     async def block(request, call_next):
         return Response(status_code=402,
                         headers={'payment-required': 'eyJleHBlY3RzIjoidXMifQ=='})
@@ -167,11 +167,11 @@ def test_unpaid_request_gets_402_and_handler_never_runs(monkeypatch):
         resp = client.get('/data')
     assert resp.status_code == 402
     assert 'payment-required' in resp.headers
-    assert hit == [], 'неоплаченный запрос не обязан доходить до обработчика'
+    assert hit == [], 'an unpaid request must never reach the handler'
 
 
 def test_paid_request_passes_through_to_handler(monkeypatch):
-    """С оплатой middleware зовёт call_next — обработчик отвечает как обычно."""
+    """Paid, the middleware calls call_next — the handler answers as usual."""
     async def let_pass(request, call_next):
         return await call_next(request)
 
@@ -183,7 +183,7 @@ def test_paid_request_passes_through_to_handler(monkeypatch):
     assert hit == [1]
 
 
-# ————— демо и CLI —————
+# ————— demo and CLI —————
 
 def _stub_uvicorn(monkeypatch):
     captured = {}
@@ -197,15 +197,15 @@ def _stub_uvicorn(monkeypatch):
 
 
 def _run_cli(monkeypatch, argv):
-    """`python -m x402_.x402_serve ...` внутри процесса: __main__-ветка исполняется заново,
-    живой SDK не трогаем — он подменён в sys.modules."""
+    """`python -m x402_.x402_serve ...` inside the process: the __main__ branch runs afresh,
+    the live SDK is untouched — it is replaced in sys.modules."""
     monkeypatch.delitem(sys.modules, 'x402_.x402_serve', raising=False)
     monkeypatch.setattr(sys, 'argv', argv)
     runpy.run_module('x402_.x402_serve', run_name='__main__')
 
 
 def test_demo_listens_on_loopback_with_custom_port(monkeypatch):
-    """Демо: uvicorn зовётся на 127.0.0.1 с переданным портом, app — уже с paywall'ом."""
+    """Demo: uvicorn is called on 127.0.0.1 with the given port, the app already has the paywall."""
     _install_fake_x402(monkeypatch)
     captured = _stub_uvicorn(monkeypatch)
     serve.x402_serve_demo(port=7777)
@@ -216,7 +216,7 @@ def test_demo_listens_on_loopback_with_custom_port(monkeypatch):
 
 
 def test_cli_default_port_is_8137(monkeypatch):
-    """`python -m x402_.x402_serve demo` без --port — 8137, как в докстринге."""
+    """`python -m x402_.x402_serve demo` without --port — 8137, as in the docstring."""
     _install_fake_x402(monkeypatch)
     captured = _stub_uvicorn(monkeypatch)
     _run_cli(monkeypatch, ['x402_serve', 'demo'])
@@ -224,6 +224,6 @@ def test_cli_default_port_is_8137(monkeypatch):
 
 
 def test_cli_rejects_unknown_command(monkeypatch):
-    """Единственная команда — demo; за её пределами argparse выходит с ошибкой."""
+    """The only command is demo; anything else makes argparse exit with an error."""
     with pytest.raises(SystemExit):
         _run_cli(monkeypatch, ['x402_serve', 'charge'])

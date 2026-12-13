@@ -1,51 +1,56 @@
-"""Пропуски тестов в JS-сюитах: кто скрыт, кем выключен условием и чем это обосновано.
+"""Skipped tests in JS suites: who is hidden, switched off by which condition, and with what justification.
 
-    PYTHONPATH=clacoto python -m js_.js_test_skip specs/                # отчёт словами
-    PYTHONPATH=clacoto python -m js_.js_test_skip . --json              # машиной
+    PYTHONPATH=clacoto python -m js_.js_test_skip specs/                # report in words
+    PYTHONPATH=clacoto python -m js_.js_test_skip . --json              # machine-readable
     PYTHONPATH=clacoto python -m js_.js_test_skip specs --tag '@note' --fail-on missing_note,only
 
-Молча зелёный прогон значит ровно одно: сюита что-то проверяет. Тест с `.skip` не
-проверяет ничего и при этом не краснеет — он выглядит как работа. Через полгода
-`it.skip` в файле никто не отличит от сломанного сюитного gate, а `it.only`, забытый
-после отладки, выключает весь прогон целиком. Отсюда три категории находок:
+A silently green run means exactly one thing: the suite checks something. A test
+with `.skip` checks nothing and still does not turn red — it looks like work.
+After half a year nobody can tell an `it.skip` left in a file from a broken
+suite gate, and an `it.only` forgotten after debugging switches off the whole
+run. Hence three categories of findings:
 
-| Категория | Что это | По умолчанию |
-|-----------|---------|--------------|
-| `skip` | `it.skip`, `xit`, `this.skip()`, `pending()` — тест скрыт явно | нужен комментарий-обоснование |
-| `conditional` | выключено условием: `(isItSaturday ? describe : describe.skip)`, `config.env === prod && this.skip()` | инфо |
-| `only` | `.only`, `fit`, `fdescribe` — изолировано, остальное не пошло | ошибка |
+| Category | What it is | By default |
+|----------|------------|------------|
+| `skip` | `it.skip`, `xit`, `this.skip()`, `pending()` — a test hidden explicitly | needs a justification comment |
+| `conditional` | switched off by a condition: `(isItSaturday ? describe : describe.skip)`, `config.env === prod && this.skip()` | info |
+| `only` | `.only`, `fit`, `fdescribe` — isolated, the rest did not run | error |
 
-Обоснование — комментарий рядом со строкой пропуска, обязанный нести настроенный тег
-(`@note` по умолчанию): строкой выше или в хвосте той же строки. Просто комментарий
-рядом не считается; тег настраивается, как и то, какие категории нарушают выход.
+The justification is a comment next to the skip line, required to carry the
+configured tag (`@note` by default): on the line above or at the tail of the
+same line. A plain comment nearby does not count; the tag is configurable, as
+is which categories fail the exit code.
 
-## ⚠⚠ Свой разбор: строки, комментарии и регулярки гасятся одним проходом
+## ⚠⚠ Our own parse: strings, comments and regexes are dimmed in one pass
 
-Искать `.skip` по голому тексту нельзя: он попадает в строки (текст теста, данные),
-в регулярки и в комментарии, где его уже убрали. Гаситель — `js_mask_text`
-(`js_/js_mask.py`): литералы, шаблонные строки, `//`, `/* */` и литералы регулярок
-становятся пробелами, **длина и номера строк целы** — по ним находки и адресуются.
+Searching for `.skip` in raw text is useless: it lands in strings (test titles,
+data), in regexes and in comments, where it was already removed. The dimmer is
+`js_mask_text` (`js_/js_mask.py`): literals, template strings, `//`, `/* */` and
+regex literals become spaces, **the length and the line numbers stay intact** —
+findings are addressed by them.
 
-## ⚠ Вложенность считается по скобкам, не по AST
+## ⚠ Nesting is counted by brackets, not by AST
 
-Ноду дёргать нечем: модуль статический и офлайновый, а `grep` по файлу не знает, внутрь
-какого `describe` упал пропуск. Глубина ведётся по фигурным скобкам, и у каждой находки
-есть путь `describe "…" › it "…"`, а у `this.skip()` в хуке — ещё и `before`. Обратная
-сторона: тело, собранное не литералом-функцией (сюитная обёртка, цикл), в путь не
-встанет; сам пропуск при этом найден.
+There is no node to parse with: the module is static and offline, and a `grep`
+over the file does not know into which `describe` a skip fell. Depth is kept by
+curly braces, and each finding has a path `describe "…" › it "…"`, and a
+`this.skip()` in a hook also gets a `before`. The flip side: a body not built by
+a function literal (a suite wrapper, a loop) will not enter the path; the skip
+itself is still found.
 
-## ⚠ Копии репозитория внутри самого репозитория не считаются
+## ⚠ Repository copies inside the repository itself are not counted
 
-`file_walk` не заходит в служебное, но агентские копии дерева живут в
-`.claude/worktrees` **внутри** проверяемого репозитория: с ними 34 файла с пропусками
-становятся 82 и все числа удваиваются. В `JS_TEST_SKIP_SKIP_DIRS` они добавлены к
-списку `file_walk`.
+`file_walk` does not enter service directories, but agent copies of the tree
+live in `.claude/worktrees` **inside** the checked repository: with them 34
+files with skips become 82 and every number doubles. `JS_TEST_SKIP_SKIP_DIRS`
+adds them to the `file_walk` skip list.
 
-## ⚠ Условный пропуск бывает динамическим
+## ⚠ A conditional skip can be dynamic
 
-`const skipOn = cond ? it : it.skip` с вызовами `skipOn('title', …)` статикой не
-судится: находится место, где стоит маркер (само присваивание), а не каждый вызов через
-переменную. Так же не виден пропуск, собранный циклом или из конфига.
+`const skipOn = cond ? it : it.skip` with `skipOn('title', …)` calls cannot be
+judged statically: the spot where the marker stands (the assignment itself) is
+found, not each call through the variable. Likewise a skip built by a loop or
+from a config stays invisible.
 """
 import argparse
 import bisect
@@ -59,26 +64,27 @@ from pathlib import Path
 from file_.file_walk import FILE_WALK_SKIP, file_walk
 from js_.js_mask import js_mask_text
 
-# Тег обоснования по умолчанию: комментарий рядом со строкой пропуска обязан его нести.
+# The justification tag by default: a comment next to the skip line must carry it.
 JS_TEST_SKIP_NOTE_TAGS = ('@note',)
 
-# Явный маркер у вызова: `it.skip(`, `describe['skip'](`, `this.skip(`. Приёмник любой —
-# `customSuite.skip` тест выключает так же; известное имя влияет на имя находки и на путь.
+# An explicit marker at the call: `it.skip(`, `describe['skip'](`, `this.skip(`. The receiver can be
+# anything — `customSuite.skip` switches a test off just the same; a known name affects the finding's
+# name and the path.
 JS_TEST_SKIP_CALL = re.compile(
     r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\.\s*(skip|only)|\[\s*[\'"](skip|only)[\'"]\s*\])\s*$')
-# Скобочная форма маркера: `describe['skip']` — в разобранном тексте слов нет, читаем исходник.
+# The bracketed marker form: `describe['skip']` — in the parsed text there are no words, read the source.
 JS_TEST_SKIP_BRACKET = re.compile(r"""["']\s*(skip|only)\s*["']""")
 JS_TEST_SKIP_ALIASES = {'xit': 'skip', 'xtest': 'skip', 'xspec': 'skip', 'xdescribe': 'skip',
                         'xcontext': 'skip', 'pending': 'skip', 'fit': 'only',
                         'fspec': 'only', 'fdescribe': 'only'}
 
-# Вызовы, задающие дерево сюит (они строят путь вложенности, даже будучи без маркера).
+# Calls that build the suite tree (they build the nesting path even without a marker).
 JS_TEST_SKIP_SUITES = ('describe', 'context', 'suite', 'feature', 'scenario')
 JS_TEST_SKIP_TESTS = ('it', 'test', 'spec')
 JS_TEST_SKIP_HOOKS = ('before', 'beforeEach', 'after', 'afterEach', 'beforeAll', 'afterAll')
 JS_TEST_SKIP_TREE = JS_TEST_SKIP_SUITES + JS_TEST_SKIP_TESTS + JS_TEST_SKIP_HOOKS + ('this',)
 
-# Что выглядит как условие-выключатель: календарь, окружение, конфиг, флаг, константа.
+# What looks like a switch-off condition: calendar, environment, config, flag, constant.
 JS_TEST_SKIP_GATE = re.compile(
     r'new\s+Date\b|Date\s*\.\s*now\b|get(?:Day|Date|Month|Hours|Time)\s*\('
     r'|process\s*\.\s*env\b|\.env\b|\b[A-Z][A-Z0-9_]{2,}\b'
@@ -89,55 +95,55 @@ JS_TEST_SKIP_BY_DATE = re.compile(
 JS_TEST_SKIP_BY_ENV = re.compile(r'env|config|flag|prod|stage|dev|qa', re.I)
 
 JS_TEST_SKIP_SUFFIXES = ('.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx')
-# Служебное `file_walk` плюс копии того же дерева: их два — и все числа вдвое больше.
+# The service `file_walk` dirs plus copies of the same tree: there are two — and every number doubles.
 JS_TEST_SKIP_SKIP_DIRS = tuple(FILE_WALK_SKIP) + ('.claude', 'coverage', 'allure-results')
 JS_TEST_SKIP_CATEGORIES = ('skip', 'conditional', 'only')
-# Правила, нарушающие выход: обоснование, забытая изоляция, любое условие, любой пропуск.
+# Rules that fail the exit code: justification, forgotten isolation, any condition, any skip.
 JS_TEST_SKIP_RULES = ('missing_note', 'only', 'conditional', 'skip')
 JS_TEST_SKIP_FAIL_ON = ('missing_note', 'only')
 
 
 @dataclass(frozen=True)
 class JsTestSkip:
-    """Один пропуск (или `.only`): где стоит, откуда по дереву сюит и чем обоснован."""
+    """One skip (or `.only`): where it stands, where in the suite tree, and what justifies it."""
 
     file: str = ''
     line: int = 0
     col: int = 0
     kind: str = ''            # 'describe.skip', 'this.skip', 'xit', 'it.only'
     action: str = 'skip'      # 'skip' | 'only'
-    category: str = 'skip'    # одна из JS_TEST_SKIP_CATEGORIES
-    title: str = ''           # имя теста/сюиты у самого маркера
-    scope: str = ''           # путь вложенности: 'describe "…" › before'
-    gate: str = ''            # слова условия, если пропуск условный
+    category: str = 'skip'    # one of JS_TEST_SKIP_CATEGORIES
+    title: str = ''           # the test/suite name at the marker itself
+    scope: str = ''           # the nesting path: 'describe "…" › before'
+    gate: str = ''            # the condition's words, if the skip is conditional
     by: str = ''              # 'date' | 'env' | 'code' | ''
-    noted: bool = False       # рядом есть комментарий с тегом обоснования
-    note: str = ''            # текст обоснования (с тегом)
-    comment: str = ''         # любой комментарий рядом, даже без тега
-    code: str = ''            # строка исходника
+    noted: bool = False       # there is a comment with a justification tag nearby
+    note: str = ''            # the justification text (with the tag)
+    comment: str = ''         # any comment nearby, even without a tag
+    code: str = ''            # the source line
 
     def to_dict(self) -> dict:
-        """Находка словарём — для `--json` и для обёртки проекта."""
+        """The finding as a dict — for `--json` and for the project wrapper."""
         return asdict(self)
 
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 def js_test_skip_scan_text(text: str, *, path: str = '',
                            note_tags=JS_TEST_SKIP_NOTE_TAGS, require_tag: bool = True,
                            gate_re=JS_TEST_SKIP_GATE) -> list:
-    """Найти пропуски тестов в одном JS-тексте; ничего не читается и не пишется.
+    """Find skipped tests in one JS text; nothing is read and nothing is written.
 
     Args:
-        text: содержимое spec-файла.
-        path: как подписывать находки (в результат попадает как есть).
-        note_tags: подстроки тега обоснования; комментарий обязан содержать любую.
-        require_tag: False — обоснованием считается любой комментарий рядом.
-        gate_re: чем искать слова условия-выключателя (дни, дата, окружение).
+        text: the contents of a spec file.
+        path: how to label the findings (goes into the result as is).
+        note_tags: substrings of the justification tag; a comment must contain any.
+        require_tag: False — any comment nearby counts as a justification.
+        gate_re: what to search the switch-off condition's words with (days, date, environment).
 
     Returns:
-        list[JsTestSkip]: в порядке файловых строк; `category` — 'skip',
-        'conditional' или 'only'.
+        list[JsTestSkip]: in file-line order; `category` is 'skip',
+        'conditional' or 'only'.
     """
     masked, comments = js_mask_text(text)
     return _scan_masked(masked, text, comments, _line_starts(text), str(path),
@@ -147,17 +153,17 @@ def js_test_skip_scan_text(text: str, *, path: str = '',
 def js_test_skip_scan(paths, *, suffixes=JS_TEST_SKIP_SUFFIXES,
                       skip=JS_TEST_SKIP_SKIP_DIRS, note_tags=JS_TEST_SKIP_NOTE_TAGS,
                       require_tag: bool = True, gate_re=JS_TEST_SKIP_GATE) -> list:
-    """Найти пропуски тестов в дереве (или в отдельных файлах); только чтение.
+    """Find skipped tests in a tree (or in single files); read-only.
 
     Args:
-        paths: файл, каталог или список того и другого.
-        suffixes: какие расширения считать spec-кодом.
-        skip: имена каталогов, в которые не заходить (на любом уровне).
-        note_tags, require_tag, gate_re: см. `js_test_skip_scan_text`.
+        paths: a file, a directory, or a list of either.
+        suffixes: which extensions count as spec code.
+        skip: directory names not to enter (at any level).
+        note_tags, require_tag, gate_re: see `js_test_skip_scan_text`.
 
     Returns:
-        list[JsTestSkip]: находки всех файлов, по файлам и строкам; путь в `file` —
-        такой, каким файл найден обходом, со слэшами.
+        list[JsTestSkip]: findings of all files, by files and lines; the path in
+        `file` is as the walk found the file, with slashes.
     """
     found = []
     for one in _files(paths, suffixes, skip):
@@ -174,20 +180,20 @@ def js_test_skip_lint(roots, *, suffixes=JS_TEST_SKIP_SUFFIXES,
                       skip=JS_TEST_SKIP_SKIP_DIRS, note_tags=JS_TEST_SKIP_NOTE_TAGS,
                       require_tag: bool = True, gate_re=JS_TEST_SKIP_GATE,
                       fail_on=JS_TEST_SKIP_FAIL_ON) -> dict:
-    """Прогнать правила по дереву и отдать вердикт: числа по категориям и что нарушено.
+    """Run the rules over a tree and give a verdict: numbers by category and what is violated.
 
     Args:
-        roots: файлы и каталоги к проверке.
-        suffixes, skip, note_tags, require_tag, gate_re: см. `js_test_skip_scan`.
-        fail_on: что считать нарушением — 'missing_note' (пропуск без тега),
-            'only' (забытая изоляция), 'conditional' (любое условие-выключатель),
-            'skip' (любой пропуск вообще).
+        roots: files and directories to check.
+        suffixes, skip, note_tags, require_tag, gate_re: see `js_test_skip_scan`.
+        fail_on: what counts as a violation — 'missing_note' (a skip without a tag),
+            'only' (forgotten isolation), 'conditional' (any switch-off condition),
+            'skip' (any skip at all).
 
     Returns:
         dict: {'roots', 'files', 'findings', 'violations', 'counts', 'fail_on'}.
-        `counts` — числа по категориям плюс 'noted'/'missing_note'/'findings'/
-        'violations'/'files'; `violations` — находки с полем `why` (какое правило
-        не выдержано).
+        `counts` — numbers by category plus 'noted'/'missing_note'/'findings'/
+        'violations'/'files'; `violations` — findings with a `why` field (which
+        rule did not hold).
     """
     found = js_test_skip_scan(roots, suffixes=suffixes, skip=skip, note_tags=note_tags,
                               require_tag=require_tag, gate_re=gate_re)
@@ -213,18 +219,18 @@ def js_test_skip_lint(roots, *, suffixes=JS_TEST_SKIP_SUFFIXES,
 
 
 def js_test_skip_format(report: dict, *, limit: int = 0) -> str:
-    """Отчёт словами: числа по категориям и список находок по файлам. Пусто — «не нашлось»."""
+    """The report in words: numbers by category and the list of findings by file. Empty — "nothing found"."""
     counts = report['counts']
-    out = [f"Файлов с находками: {counts['files']}.",
+    out = [f"Files with findings: {counts['files']}.",
            f"  skip:         {counts['skip']} "
-           f"(с обоснованием {counts['noted']}, без {counts['missing_note']})",
+           f"(noted {counts['noted']}, without {counts['missing_note']})",
            f"  conditional:  {counts['conditional']}",
            f"  only:         {counts['only']}",
-           f"  нарушений:    {counts['violations']} "
-           f"(правила: {', '.join(report['fail_on']) or 'нет'})", '']
+           f"  violations:   {counts['violations']} "
+           f"(rules: {', '.join(report['fail_on']) or 'none'})", '']
 
     if not report['findings']:
-        out.append('Пропусков не нашлось.')
+        out.append('No skips found.')
         return '\n'.join(out)
 
     shown = report['findings'][:limit] if limit else report['findings']
@@ -234,31 +240,31 @@ def js_test_skip_format(report: dict, *, limit: int = 0) -> str:
             file_now = one['file']
             out.append(f'── {file_now}')
         tail = (f"  ⚠ {one['why']}" if one.get('why') else f"  ← {one['note']}" if one['note']
-                else '  ⚠ без обоснования' if one['category'] == 'skip'
-                else '  · без обоснования' if one['category'] == 'conditional' else '')
+                else '  ⚠ no note' if one['category'] == 'skip'
+                else '  · no note' if one['category'] == 'conditional' else '')
         scope = f"  [{one['scope']}]" if one['scope'] else ''
         gate = f"  gate={one['gate']}" if one['gate'] else ''
         title = f' "{one["title"]}"' if one['title'] else ''
         out.append(f"   {one['line']:>5}:{one['col']:<4}{one['category']:12}"
                    f"{one['kind']:15}{title}{scope}{gate}{tail}")
     if limit and len(report['findings']) > limit:
-        out.append(f'   … ещё {len(report["findings"]) - limit} (--limit 0 — все)')
+        out.append(f'   … {len(report["findings"]) - limit} more (--limit 0 for all)')
     return '\n'.join(out)
 
 
 def main() -> int:
-    """CLI: python -m js_.js_test_skip <файл|каталог> … [--json] [--tag @note] [--fail-on …]."""
+    """CLI: python -m js_.js_test_skip <file|directory> … [--json] [--tag @note] [--fail-on …]."""
     ap = argparse.ArgumentParser(
-        description='Пропуски тестов в mocha/wdio: где, в каком вложении и с каким обоснованием.')
-    ap.add_argument('roots', nargs='+', help='деревья spec-файлов или отдельные файлы')
-    ap.add_argument('--json', action='store_true', help='отчёт машиной')
+        description='skipped tests in mocha/wdio: where, in which nesting, with what justification.')
+    ap.add_argument('roots', nargs='+', help='spec trees or single files')
+    ap.add_argument('--json', action='store_true', help='report machine-readable')
     ap.add_argument('--tag', action='append', default=None,
-                    help='тег обоснования, повторяется (по умолчанию @note)')
+                    help='justification tag, repeatable (@note by default)')
     ap.add_argument('--any-comment', action='store_true',
-                    help='обоснованием считать любой комментарий рядом, не только с тегом')
+                    help='count any nearby comment as justification, not only one with a tag')
     ap.add_argument('--fail-on', default=','.join(JS_TEST_SKIP_FAIL_ON),
-                    help=f'что нарушает выходом 1: {", ".join(JS_TEST_SKIP_RULES)}')
-    ap.add_argument('--limit', type=int, default=25, help='строк списка в отчёте, 0 — все')
+                    help=f'what fails with exit code 1: {", ".join(JS_TEST_SKIP_RULES)}')
+    ap.add_argument('--limit', type=int, default=25, help='list lines in the report, 0 — all')
     ns = ap.parse_args()
 
     report = js_test_skip_lint(ns.roots, note_tags=tuple(ns.tag or JS_TEST_SKIP_NOTE_TAGS),
@@ -270,10 +276,10 @@ def main() -> int:
     return 1 if report['violations'] else 0
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _scan_masked(masked, raw, comments, starts, path, note_tags, require_tag, gate_re):
-    """Обход погашенного текста: скобки дают вложенность и условия, маркеры — находки."""
+    """A walk over the dimmed text: brackets give nesting and conditions, markers — findings."""
     found = []
     stack, scopes, guards = [], [], []
     last_if = None
@@ -328,7 +334,7 @@ def _scan_masked(masked, raw, comments, starts, path, note_tags, require_tag, ga
 
 def _finding(call, masked, raw, comments, starts, path, i, scopes, guards, last_if,
              note_tags, require_tag, gate_re):
-    """Находка маркера: категория, путь по дереву сюит, условие и обоснование рядом."""
+    """The marker's finding: category, path through the suite tree, condition and justification nearby."""
     line = bisect.bisect_right(starts, i)
     line_start = starts[line - 1]
     line_end = raw.find('\n', line_start)
@@ -352,7 +358,7 @@ def _finding(call, masked, raw, comments, starts, path, i, scopes, guards, last_
 
 
 def _call_of(masked, raw, i):
-    """Что за вызов начинается с `(`: имя, режим (`skip`/`only`), находка ли это."""
+    """What call starts at `(`: name, mode (`skip`/`only`), whether it is a finding."""
     base, mode, gate = _target_of(masked, raw, i)
     if not base:
         return None
@@ -371,10 +377,10 @@ def _call_of(masked, raw, i):
 
 
 def _target_of(masked, raw, i):
-    """Имя приёмника перед `(`: явный маркер, маркер-имя или селектор из тернарника.
+    """The receiver's name before `(`: an explicit marker, a marker-name, or a selector from a ternary.
 
-    Литералы в разобранном тексте выключены, поэтому скобочную форму `describe['skip']`
-    видно только по исходнику: там тот же диапазон, но со словами.
+    Literals are switched off in the parsed text, so the bracket form `describe['skip']`
+    shows only in the source: the same span, but with words.
     """
     j = _prev_code(masked, i)
     if j < 0:
@@ -407,15 +413,15 @@ def _target_of(masked, raw, i):
     if hit:
         return hit.group(1), hit.group(2) or hit.group(3), ''
 
-    # Голый вызов: `describe(`, `it(`, `before(`, `xit(` — имя несёт смысл в `JS_TEST_SKIP_*`.
+    # A bare call: `describe(`, `it(`, `before(`, `xit(` — the name carries the meaning in `JS_TEST_SKIP_*`.
     return _word_before(masked, i), '', ''
 
 
 def _body_of(masked, i, stack):
-    """Открылось тело сюиты/теста/хука — вернуть запись его вызова, иначе None.
+    """A suite/test/hook body opened — return its call's entry, else None.
 
-    Телом считается `{` после `=>` или после `)` анонимной функции; блок `if`/`for`,
-    литерал объекта и просто блок кода телом не бывают.
+    A body is a `{` after `=>` or after the `)` of an anonymous function; an
+    `if`/`for` block, an object literal, and a plain code block are never bodies.
     """
     prev = _prev_code(masked, i)
     if prev < 0:
@@ -437,7 +443,7 @@ def _body_of(masked, i, stack):
 
 
 def _match_bracket(masked, close):
-    """Индекс `[`, парной `]` слева, или -1."""
+    """The index of the `[` paired with the `]` to the left, or -1."""
     depth = 0
     for i in range(close, -1, -1):
         if masked[i] == ']':
@@ -450,19 +456,19 @@ def _match_bracket(masked, close):
 
 
 def _title_of(raw, i):
-    """Имя теста/сюиты из первого аргумента: строковый литерал или выражение."""
+    """The test/suite name from the first argument: a string literal or an expression."""
     i = _next_code(raw, i)
     hit = re.match(r"""["'`]([^"'`\n]{0,80})""", raw[i:i + 90])
     if hit:
         return hit.group(1).strip()
     hit = re.match(r'[^,)]{0,40}', raw[i:i + 40])
     expr = hit.group(0).strip() if hit else ''
-    # Тело-функция и прочее служебное именем теста не бывает — путь по нему пустой.
+    # A function body and other service text are never a test name — the path by it is empty.
     return '' if re.match(r'(function|async|\(|$)', expr) else expr
 
 
 def _note_of(comments, starts, raw, line, i, note_tags, require_tag):
-    """Комментарии рядом с пропуском: в хвосте его строки и строками выше, без разрыва кодом."""
+    """Comments next to the skip: at the tail of its line and on the lines above, with no code break."""
     lines = raw.splitlines()
     near = [one['text'] for one in comments
             if one['at'] > i and bisect.bisect_right(starts, one['at']) == line and one['text']]
@@ -489,10 +495,11 @@ def _note_of(comments, starts, raw, line, i, note_tags, require_tag):
 
 
 def _violates(finding, fail_on):
-    """Какое правило находка не выдержала; пусто — нарушений нет.
+    """Which rule the finding did not hold; empty — no violations.
 
-    Обоснование требуется явно выключенному тесту; условный пропуск — своя категория и
-    своё правило (`conditional`), иначе дежурный weekend-gate красит прогон ежедневно.
+    A justification is required of an explicitly switched-off test; a conditional
+    skip is its own category and its own rule (`conditional`), otherwise a
+    standing weekend-gate would redden the run every day.
     """
     if finding.action == 'only' and 'only' in fail_on:
         return 'only'
@@ -508,7 +515,7 @@ def _violates(finding, fail_on):
 
 
 def _gate_words(text, gate_re):
-    """Слова условия-выключателя из куска кода, без повторов, не больше трёх."""
+    """The switch-off condition's words from a piece of code, no repeats, at most three."""
     words = []
     for hit in gate_re.finditer(text):
         word = ' '.join(hit.group(0).split())
@@ -518,7 +525,7 @@ def _gate_words(text, gate_re):
 
 
 def _by(gate):
-    """Чем выключено: календарём, окружением или просто кодом."""
+    """What switched it off: the calendar, the environment, or just code."""
     if not gate:
         return ''
     if JS_TEST_SKIP_BY_DATE.search(gate):
@@ -548,7 +555,7 @@ def _next_code(text, i):
 
 
 def _match_open(masked, close):
-    """Индекс `(`, парной `)` слева, или -1."""
+    """The index of the `(` paired with the `)` to the left, or -1."""
     depth = 0
     for i in range(close, -1, -1):
         if masked[i] == ')':

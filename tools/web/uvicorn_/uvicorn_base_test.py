@@ -1,8 +1,8 @@
-"""Тесты `uvicorn_base`: базовый путь для шаблонов — ведущий слэш, без хвостового (офлайн).
+"""Tests of `uvicorn_base`: the base path for templates — a leading slash, no trailing one (offline).
 
-Константа считается на импорте из `BASE_PATH`, поэтому каждый тест пересобирает
-модуль через `importlib.reload` с подставной переменной окружения и возвращает
-импортное состояние обратно — другие тесты видят исходный снимок.
+The constant is computed at import from `BASE_PATH`, so each test rebuilds the module via
+`importlib.reload` with a substituted environment variable and returns the import state
+back — other tests see the original snapshot.
 """
 import importlib
 
@@ -10,7 +10,7 @@ import uvicorn_.uvicorn_base as base_mod
 
 
 def _path_with(monkeypatch, value) -> str:
-    """Пересчитать `UVICORN_BASE_PATH` под заданный BASE_PATH; состояние — вернуть."""
+    """Recompute `UVICORN_BASE_PATH` under a given BASE_PATH; return the state back."""
     monkeypatch.setenv('BASE_PATH', value)
     try:
         importlib.reload(base_mod)
@@ -21,43 +21,43 @@ def _path_with(monkeypatch, value) -> str:
 
 
 def test_uvicorn_base_empty_means_root(monkeypatch):
-    """Пустой BASE_PATH — панель в корне домена: пустая строка, не '/'."""
+    """An empty BASE_PATH — the panel at the domain root: an empty string, not '/'."""
     assert _path_with(monkeypatch, '') == ''
 
 
 def test_uvicorn_base_adds_leading_slash(monkeypatch):
-    """Голый «dating» получает ведущий слэш: в шаблонах пишется `{{ base }}/static`."""
+    """A bare "dating" gets a leading slash: templates write `{{ base }}/static`."""
     assert _path_with(monkeypatch, 'dating') == '/dating'
 
 
 def test_uvicorn_base_keeps_explicit_slash(monkeypatch):
-    """Уже ведущий слэш не удваивается."""
+    """An already leading slash is not doubled."""
     assert _path_with(monkeypatch, '/dating') == '/dating'
 
 
 def test_uvicorn_base_strips_trailing_slash(monkeypatch):
-    """Хвостовой слэш срезается: `{{ base }}/static` дал бы `//static` — чужой хост."""
+    """A trailing slash is cut off: `{{ base }}/static` would give `//static` — another host."""
     assert _path_with(monkeypatch, '/dating/') == '/dating'
     assert _path_with(monkeypatch, '//dating//') == '/dating'
 
 
 def test_uvicorn_base_ignores_surrounding_spaces(monkeypatch):
-    """Пробелы вокруг значения (следы .env) не попадают в путь."""
+    """Spaces around the value (traces of .env) do not get into the path."""
     assert _path_with(monkeypatch, '  /dating/  ') == '/dating'
 
 
 def test_uvicorn_base_bare_slash_is_root(monkeypatch):
-    """Один слэш после нормализации — пусто: путь в корень, а не '/'+''."""
+    """One slash after normalization — empty: the path goes to the root, not '/'+''."""
     assert _path_with(monkeypatch, '/') == ''
 
 
 def test_uvicorn_base_keeps_inner_slashes(monkeypatch):
-    """Внутренние слэши — часть пути (многоуровневый префикс), их не трогать."""
+    """Inner slashes are part of the path (a multilevel prefix), do not touch them."""
     assert _path_with(monkeypatch, '/a/b') == '/a/b'
 
 
 def test_uvicorn_base_accessors_agree(monkeypatch):
-    """Функция и константа — одно значение: шаблоны и код не разъедутся."""
+    """The function and the constant — one value: templates and code will not drift apart."""
     monkeypatch.setenv('BASE_PATH', '/dating/')
     importlib.reload(base_mod)
     try:

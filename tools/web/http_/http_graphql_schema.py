@@ -1,18 +1,18 @@
 """
-Схема GraphQL из SDL-файла: что умеют мутации и запросы, без интроспекции.
+A GraphQL schema from an SDL file: what mutations and queries can do, without introspection.
 
-Интроспекцию серверы закрывают (`introspection disabled`), а гадать имена мутаций
-перебором — вечер. Если рядом лежит исходник клиента или сервера с `schema.graphql`,
-то вся схема уже есть на диске: этот модуль разбирает её (без `graphql-core`, одной
-регуляркой по блокам) и отвечает на вопросы «какие мутации есть», «что у `deleteX`
-в аргументах», «из чего состоит `FooInput`».
+Servers close introspection (`introspection disabled`), and guessing mutation names by
+trying them through is an evening. If a client or server source with `schema.graphql` lies
+nearby, the whole schema is already on disk: this module parses it (without `graphql-core`,
+with one regex over blocks) and answers the questions "which mutations exist", "what does
+`deleteX` have in its arguments", "what is `FooInput` made of".
 
-    python -m http_.http_graphql_schema schema.graphql                       # мутации и запросы
-    python -m http_.http_graphql_schema schema.graphql --find cascad         # поиск по подстроке
-    python -m http_.http_graphql_schema schema.graphql --show createClearer  # сигнатура + input-типы
+    python -m http_.http_graphql_schema schema.graphql                       # mutations and queries
+    python -m http_.http_graphql_schema schema.graphql --find cascad         # substring search
+    python -m http_.http_graphql_schema schema.graphql --show createClearer  # signature + input types
 
-⚠ Файл схемы может отставать от сервера: сверяй дату коммита файла и пробным запросом
-(`Cannot query field` — поля на сервере нет).
+⚠ The schema file can lag behind the server: check the file's commit date and a trial query
+(`Cannot query field` — the field is not on the server).
 """
 import argparse
 import json
@@ -29,14 +29,14 @@ HTTP_GRAPHQL_SCHEMA_INTROSPECTION_BUILTINS = {'Int', 'Float', 'String', 'Boolean
 
 def http_graphql_schema_parse(sdl: str) -> dict:
     """
-    Разобрать текст SDL в словарь типов.
+    Parse SDL text into a dictionary of types.
 
     Args:
-        sdl: содержимое `schema.graphql`.
+        sdl: the `schema.graphql` content.
 
     Returns:
-        `{имя: {'kind': 'type'|'input'|'enum'|..., 'fields': {поле: {'args': {имя: тип},
-        'type': тип}}, 'values': [значения enum]}}`. Описания и комментарии отброшены.
+        `{name: {'kind': 'type'|'input'|'enum'|..., 'fields': {field: {'args': {name: type},
+        'type': type}}, 'values': [enum values]}}`. Descriptions and comments are dropped.
     """
     text = re.sub(r'"""(?:.|\n)*?"""', '', sdl)
     text = re.sub(r'^\s*"(?:[^"\\\n]|\\.)*"\s*$', '', text, flags=re.M)
@@ -60,10 +60,10 @@ def http_graphql_schema_parse(sdl: str) -> dict:
 
 def http_graphql_schema_find(types: dict, text: str, roots: tuple = HTTP_GRAPHQL_SCHEMA_ROOTS) -> list:
     """
-    Поиск по подстроке (без регистра): поля корневых типов и сами типы.
+    A substring search (case-insensitive): root types' fields and the types themselves.
 
     Returns:
-        Строки `Mutation.deleteClearer(clearerUuid: ID!): Clearer` и `input ManualCascadingInput`.
+        Strings like `Mutation.deleteClearer(clearerUuid: ID!): Clearer` and `input ManualCascadingInput`.
     """
     needle = text.lower()
     found = []
@@ -79,14 +79,14 @@ def http_graphql_schema_find(types: dict, text: str, roots: tuple = HTTP_GRAPHQL
 
 def http_graphql_schema_show(types: dict, name: str, depth: int = 2) -> str:
     """
-    Описание поля корня (`createClearer`) или типа (`ClearerInput`) с раскрытыми input-типами.
+    A root field's description (`createClearer`) or a type's (`ClearerInput`) with input types expanded.
 
     Args:
-        name: имя поля Query/Mutation или тип.
-        depth: на сколько уровней раскрывать вложенные input/enum.
+        name: a Query/Mutation field's name or a type.
+        depth: how many levels to expand nested input/enum.
 
     Raises:
-        KeyError: такого поля или типа в схеме нет.
+        KeyError: the schema has neither such a field nor such a type.
     """
     for root in HTTP_GRAPHQL_SCHEMA_ROOTS:
         field = types.get(root, {}).get('fields', {}).get(name)
@@ -99,26 +99,26 @@ def http_graphql_schema_show(types: dict, name: str, depth: int = 2) -> str:
             return '\n'.join(lines)
     if name in types:
         return '\n'.join(_http_graphql_schema_expand(types, name, depth, set()))
-    raise KeyError(f'в схеме нет ни поля {name!r}, ни типа {name!r}')
+    raise KeyError(f'the schema has neither field {name!r} nor type {name!r}')
 
 
 def http_graphql_schema_from_introspection(introspection: dict | str) -> str:
     """
-    Из результата интроспекции (ответ `{__schema{…}}` или файл JSON) собрать SDL-текст.
+    From an introspection result (an `{__schema{…}}` answer or a JSON file) build SDL text.
 
-    Нужен, когда сервер с открытой интроспекцией отдаёт схему только JSON-ом, а
-    дальше по конвейеру живут SDL (`http_graphql_schema_parse`, `http_graphql_drift`);
-    офлайн, сеть не трогает — конвертируется уже скачанный файл.
+    Needed when a server with open introspection gives the schema as JSON only, while the
+    pipeline downstream lives on SDL (`http_graphql_schema_parse`, `http_graphql_drift`);
+    offline, without touching the network — an already downloaded file is converted.
 
     Args:
-        introspection: dict или строка JSON: весь ответ, `data` или сам `__schema`.
+        introspection: a dict or a JSON string: the whole answer, `data`, or `__schema` itself.
 
     Returns:
-        Текст SDL: блок `schema {…}` с корнями, затем типы (служебные `__*` и
-        скаляры-встроенные опущены).
+        SDL text: a `schema {…}` block with the roots, then the types (service `__*` and
+        builtin scalars are omitted).
 
     Raises:
-        ValueError: в JSON нет `__schema` — это не результат интроспекции.
+        ValueError: the JSON has no `__schema` — this is not an introspection result.
     """
     raw = json.loads(introspection) if isinstance(introspection, str) else introspection
     schema = _introspection_schema(raw)
@@ -136,20 +136,20 @@ def http_graphql_schema_from_introspection(introspection: dict | str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-# ------------------------------------------------------------------- приватные функции
+# ------------------------------------------------------------------- private functions
 
 def _introspection_schema(raw: dict) -> dict:
-    """Достать `__schema` из ответа: целиком, из `data` или сам `__schema`."""
+    """Pull `__schema` out of the answer: whole, from `data`, or `__schema` itself."""
     candidates = (raw, raw.get('data'), (raw.get('data') if isinstance(raw.get('data'), dict)
                                          else raw).get('__schema'), raw.get('__schema'))
     for node in candidates:
         if isinstance(node, dict) and '__schema' in node:
             return node['__schema']
-    raise ValueError('в переданном JSON нет __schema — это не результат интроспекции')
+    raise ValueError('the passed JSON has no __schema — it is not an introspection result')
 
 
 def _introspection_type_ref(ref: dict) -> str:
-    """`{'kind': 'NON_NULL', 'ofType': …}` → `Foo!`; рекурсивно по ofType."""
+    """`{'kind': 'NON_NULL', 'ofType': …}` → `Foo!`; recursively over ofType."""
     if not ref:
         return ''
     kind, inner = ref.get('kind'), ref.get('ofType')
@@ -161,7 +161,7 @@ def _introspection_type_ref(ref: dict) -> str:
 
 
 def _introspection_field_line(field: dict, input_style: bool = False) -> str:
-    """Строка SDL для поля: `name(args): Type`, для input — без аргументов."""
+    """An SDL line for a field: `name(args): Type`; for input — without arguments."""
     args = ''
     if not input_style and field.get('args'):
         rendered = []
@@ -175,7 +175,7 @@ def _introspection_field_line(field: dict, input_style: bool = False) -> str:
 
 
 def _introspection_type_block(entry: dict) -> list:
-    """SDL-блок одного интроспектированного типа; пусто — если печатать нечего."""
+    """An SDL block of one introspected type; empty — if there is nothing to print."""
     kind, name = entry.get('kind'), entry.get('name')
     if not name or name.startswith('__') or name in HTTP_GRAPHQL_SCHEMA_INTROSPECTION_BUILTINS:
         return []
@@ -199,7 +199,7 @@ def _introspection_type_block(entry: dict) -> list:
 
 
 def _http_graphql_schema_body(text: str, start: int) -> str:
-    """Тело блока от позиции после `{` до парной `}`."""
+    """A block's body from the position after `{` to the matching `}`."""
     level = 1
     for index in range(start, len(text)):
         level += (text[index] == '{') - (text[index] == '}')
@@ -212,7 +212,7 @@ def _http_graphql_schema_args(raw: str) -> dict:
     """`a: ID!, b: [String!] = []` → `{'a': 'ID!', 'b': '[String!]'}`."""
     args = {}
     for part in re.split(r',(?![^\[]*\])', raw.replace('\n', ' ')):
-        if '{' in part or '}' in part:      # литерал-объект в дефолте — не два аргумента
+        if '{' in part or '}' in part:      # an object literal in the default — not two arguments
             continue
         if ':' in part:
             key, value = part.split(':', 1)
@@ -232,7 +232,7 @@ def _http_graphql_schema_base(type_name: str) -> str:
 
 def _http_graphql_schema_expand(types: dict, name: str, depth: int, seen: set,
                                 indent: str = '  ') -> list:
-    """Строки с полями input/type или значениями enum; уже показанное не повторяется."""
+    """Lines with input/type fields or enum values; what was already shown is not repeated."""
     entry = types.get(name)
     if not entry or name in seen or entry['kind'] == 'scalar':
         return []
@@ -250,20 +250,20 @@ def _http_graphql_schema_expand(types: dict, name: str, depth: int, seen: set,
 
 
 if __name__ == '__main__':
-    _P = argparse.ArgumentParser(description='схема GraphQL из SDL-файла')
-    _P.add_argument('file', help='путь к schema.graphql')
-    _P.add_argument('--find', default='', help='подстрока в имени поля Query/Mutation или типа')
-    _P.add_argument('--show', default='', help='поле или тип: сигнатура и input-типы')
-    _P.add_argument('--depth', type=int, default=2, help='глубина раскрытия input-типов')
+    _P = argparse.ArgumentParser(description='a GraphQL schema from an SDL file')
+    _P.add_argument('file', help='a path to schema.graphql')
+    _P.add_argument('--find', default='', help='a substring in a Query/Mutation field or type name')
+    _P.add_argument('--show', default='', help='a field or a type: the signature and input types')
+    _P.add_argument('--depth', type=int, default=2, help='the depth of expanding input types')
     _C = _P.parse_args()
     _types = http_graphql_schema_parse(Path(_C.file).read_text(encoding='utf-8'))
     if _C.show:
         try:
             print(http_graphql_schema_show(_types, _C.show, _C.depth))
         except KeyError as exc:
-            raise SystemExit(f'ошибка: {exc.args[0]}')
+            raise SystemExit(f'error: {exc.args[0]}')
     elif _C.find:
-        print('\n'.join(http_graphql_schema_find(_types, _C.find)) or 'ничего не найдено')
+        print('\n'.join(http_graphql_schema_find(_types, _C.find)) or 'nothing found')
     else:
         for _root in HTTP_GRAPHQL_SCHEMA_ROOTS:
             _names = sorted(_types.get(_root, {}).get('fields', {}))

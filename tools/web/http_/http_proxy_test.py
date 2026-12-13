@@ -1,4 +1,4 @@
-"""Тесты прокси-разбора: формы строк, экранирование, анонимность, маскировка — офлайн."""
+"""Tests of the proxy parsing: the line forms, escaping, anonymity, masking — offline."""
 import asyncio
 
 import httpx
@@ -9,7 +9,7 @@ from http_.http_proxy import (http_proxy_anonymity, http_proxy_check, http_proxy
                               http_proxy_direct_ip, http_proxy_hide, http_proxy_parse,
                               http_proxy_reach, http_proxy_url, http_proxy_ws_url)
 
-# ————— разбор строки провайдера: обе формы и отказы —————
+# ————— parsing the provider's line: both forms and refusals —————
 
 def test_parse_full_url_form():
     got = http_proxy_parse('socks5://user:pass@host.example:1080')
@@ -28,21 +28,21 @@ def test_parse_short_form_defaults_to_http():
 
 
 def test_parse_short_form_password_may_hold_colons():
-    """Разрез по первым двум двоеточиям: пароль с двоеточиями не режется."""
+    """A cut at the first two colons: a password with colons is not clipped."""
     assert http_proxy_parse('host:1080:user:p:a:ss')['password'] == 'p:a:ss'
 
 
 def test_parse_short_form_at_in_password_stays_password():
-    """`host:1080:user:p@ss` — провайдер не URL; после `@` не хост:порт, значит `@` в пароле."""
+    """`host:1080:user:p@ss` — the provider line is not a URL; after `@` there is no host:port, so the `@` is in the password."""
     got = http_proxy_parse('host:1080:user:p@ss')
     assert (got['host'], got['port'], got['password']) == ('host', 1080, 'p@ss')
 
 
 def test_parse_url_form_at_in_password_percent_encoded():
-    """В URL-форме `@` в пароле обязан быть `%40`, иначе `@` считается разделителем."""
+    """In the URL form an `@` in the password must be `%40`, otherwise `@` counts as a separator."""
     got = http_proxy_parse('http://user:p%40ss@host:8080')
     assert (got['host'], got['port'], got['username']) == ('host', 8080, 'user')
-    assert got['password'] == 'p%40ss'               # как в строке: экранирует http_proxy_url
+    assert got['password'] == 'p%40ss'               # as in the line: http_proxy_url escapes it
 
 
 def test_parse_user_without_password():
@@ -51,18 +51,18 @@ def test_parse_user_without_password():
 
 
 def test_parse_refuses_garbage():
-    for raw, why in [('', 'пустая'), ('host:abc', 'не разобрать'), ('a:b:c', 'непонятная'),
-                     ('ftp://h:21', 'схема'), ('198.51.100.7', 'не разобрать')]:
+    for raw, why in [('', 'empty'), ('host:abc', 'cannot parse'), ('a:b:c', 'unclear'),
+                     ('ftp://h:21', 'scheme'), ('198.51.100.7', 'cannot parse')]:
         with pytest.raises(ValueError, match=why):
             http_proxy_parse(raw)
 
 
-# ————— сборка url: экранирование то, что parse не переваривает иначе —————
+# ————— assembling the url: escaping is what parse cannot otherwise digest —————
 
 def test_url_escapes_confusing_chars():
     got = http_proxy_url('http', 'host', 1080, 'user@x', 'p:1')
     assert got == 'http://user%40x:p%3A1@host:1080'
-    again = http_proxy_parse(got)                    # собранное обязано читаться обратно
+    again = http_proxy_parse(got)                    # what was assembled must read back
     assert (again['host'], again['port'], again['username']) == ('host', 1080, 'user%40x')
 
 
@@ -71,26 +71,26 @@ def test_url_without_auth_has_no_at():
 
 
 def test_url_refuses_unknown_scheme():
-    with pytest.raises(ValueError, match='схема'):
+    with pytest.raises(ValueError, match='scheme'):
         http_proxy_url('ftp', 'h', 21)
 
 
-# ————— маскировка и ws-адрес —————
+# ————— masking and the ws address —————
 
 def test_hide_covers_password_but_keeps_shape():
     assert http_proxy_hide('http://u:p@host:1080') == 'http://u:•••@host:1080'
-    assert http_proxy_hide('http://u@host:1080') == 'http://u@host:1080'   # прятать нечего
+    assert http_proxy_hide('http://u@host:1080') == 'http://u@host:1080'   # nothing to hide
     assert http_proxy_hide('http://host:8080') == 'http://host:8080'
 
 
 def test_ws_url_unquotes_auth_for_proxyless_ws():
-    """%40/%3A разворачиваются: браузер в ws:// сам ничего не экранирует."""
+    """%40/%3A unfold: a browser in ws:// escapes nothing itself."""
     assert http_proxy_ws_url('http://user:p%40ss%3Aword@h:8080') == 'http://user:p@ss:word@h:8080'
     assert http_proxy_ws_url('http://h:8080') == 'http://h:8080'
     assert http_proxy_ws_url('') == ''
 
 
-# ————— внутренние решалки —————
+# ————— internal deciders —————
 
 def test_host_port_reads_shape_without_building_parts():
     assert mod._host_port('host:8080') and mod._host_port('http://h:80')
@@ -98,25 +98,25 @@ def test_host_port_reads_shape_without_building_parts():
 
 
 def test_leak_find_names_our_own_address_only():
-    """Заголовок с НАШИМ адресом — leak; просто чужой заголовок — знак посредника, не leak."""
+    """A header with OUR address — a leak; just a foreign header — a middleman's mark, not a leak."""
     leak, marks = mod._leak_find({'x-forwarded-for': '198.51.100.7', 'via': '1.1 p'}, '198.51.100.7')
     assert (leak, marks) == ('x-forwarded-for', ['via'])
     assert mod._leak_find({'via': '1.1 p'}, '198.51.100.7') == ('', ['via'])
-    assert mod._leak_find({}, '') == ('', [])        # без своего адреса leak искать нечем
+    assert mod._leak_find({}, '') == ('', [])        # without one's own address there is nothing to seek a leak with
 
 
 def test_why_prefers_exception_text_and_maps_silent_types():
-    assert mod._why(httpx.ConnectTimeout('')) == 'прокси не ответил вовремя'
-    assert mod._why(httpx.ConnectError('refused')) == 'до прокси не достучаться: refused'
+    assert mod._why(httpx.ConnectTimeout('')) == 'the proxy did not answer in time'
+    assert mod._why(httpx.ConnectError('refused')) == 'cannot reach the proxy: refused'
     long_why = mod._why(RuntimeError('x' * 500))
-    assert long_why.startswith('RuntimeError:') and len(long_why) == 200   # годится в колонку БД
+    assert long_why.startswith('RuntimeError:') and len(long_why) == 200   # fits a DB column
 
 
 def test_fail_shape_matches_success():
     assert set(mod._fail('oops', 0.0)) == {'ok', 'ip', 'country', 'ms', 'error'}
 
 
-# ————— фальшивый httpx-клиент —————
+# ————— the fake httpx client —————
 
 class _Client:
     _replies, calls = [], []
@@ -157,7 +157,7 @@ class _Resp:
 
     def json(self):
         if self._payload is None:
-            raise ValueError('не JSON')
+            raise ValueError('not JSON')
         return self._payload
 
 
@@ -170,14 +170,14 @@ def fake_http(monkeypatch):
     return start
 
 
-# ————— check: сервис определяет нас по-разному —————
+# ————— check: the service defines us differently —————
 
 def test_check_success_strips_ip_and_country(fake_http):
     fake_http(_Resp(payload={'ip': ' 203.0.113.9 ', 'country': ' ua'}))
     got = asyncio.run(http_proxy_check('http://u:p@h:8080'))
     assert got['ok'] and got['ip'] == '203.0.113.9' and got['country'] == 'UA'
     assert got['error'] == ''
-    assert _Client.calls[0][1]['proxy'] == 'http://u:p@h:8080'   # прокси в клиент, не в запрос
+    assert _Client.calls[0][1]['proxy'] == 'http://u:p@h:8080'   # the proxy goes into the client, not into the request
 
 
 def test_check_direct_has_no_proxy(fake_http):
@@ -189,27 +189,27 @@ def test_check_direct_has_no_proxy(fake_http):
 def test_check_service_without_ip_is_error(fake_http):
     fake_http(_Resp(payload={'hostname': 'x'}))
     got = asyncio.run(http_proxy_check('http://h:8080'))
-    assert not got['ok'] and 'не назвала адрес' in got['error']
+    assert not got['ok'] and 'gave no address' in got['error']
 
 
 def test_check_answer_not_json(fake_http):
     fake_http(_Resp(body=b'<html>'))
-    assert 'не похож' in asyncio.run(http_proxy_check('http://h:8080'))['error']
+    assert 'not as expected' in asyncio.run(http_proxy_check('http://h:8080'))['error']
 
 
 def test_check_proxy_silent_is_timeout(fake_http):
     fake_http(httpx.ConnectTimeout(''))
     got = asyncio.run(http_proxy_check('http://h:8080'))
-    assert not got['ok'] and got['error'] == 'прокси не ответил вовремя'
+    assert not got['ok'] and got['error'] == 'the proxy did not answer in time'
 
 
 def test_check_socks_without_socksio(fake_http, monkeypatch):
-    """ImportError из httpx — подсказка про `httpx[socks]`, а не «загадка»."""
+    """ImportError from httpx — a hint about `httpx[socks]`, not a "riddle"."""
     fake_http(ImportError('using socks:// proxies requires'))
     assert 'httpx[socks]' in asyncio.run(http_proxy_check('socks5://h:1080'))['error']
 
 
-# ————— прямой адрес: кэш на 10 минут —————
+# ————— the direct address: a cache for 10 minutes —————
 
 def _cache_off(monkeypatch, reply):
     monkeypatch.setattr(mod, '_direct', {'ip': '', 'country': '', 'at': 0.0})
@@ -227,19 +227,19 @@ def test_direct_ip_caches_success(monkeypatch):
     calls = _cache_off(monkeypatch, {'ok': True, 'ip': '198.51.100.7', 'country': 'PL'})
     assert asyncio.run(http_proxy_direct_ip())['ip'] == '198.51.100.7'
     assert asyncio.run(http_proxy_direct_ip())['country'] == 'PL'
-    assert len(calls) == 1                                  # второй раз — из кэша
+    assert len(calls) == 1                                  # the second time — from the cache
     asyncio.run(http_proxy_direct_ip(force=True))
-    assert len(calls) == 2                                  # force — мимо кэша
+    assert len(calls) == 2                                  # force — past the cache
 
 
 def test_direct_ip_failure_not_cached(monkeypatch):
     calls = _cache_off(monkeypatch, {'ok': False, 'ip': '', 'country': '', 'error': 'timeout'})
     assert not asyncio.run(http_proxy_direct_ip())['ok']
     asyncio.run(http_proxy_direct_ip())
-    assert len(calls) == 2                                  # провал не кэшируем
+    assert len(calls) == 2                                  # a failure is not cached
 
 
-# ————— достижимость сайта через прокси —————
+# ————— the site's reachability through the proxy —————
 
 def test_reach_redirect_counts_as_reachable(fake_http):
     fake_http(_Resp(status=302, body=b'x' * 10))
@@ -256,18 +256,18 @@ def test_reach_429_is_blocked(fake_http):
 def test_reach_failure_names_reason(fake_http):
     fake_http(httpx.ConnectError('refused'))
     got = asyncio.run(http_proxy_reach('http://h:8080', 'https://site.test'))
-    assert got['status'] == 0 and 'не достучаться' in got['error']
+    assert got['status'] == 0 and 'cannot reach' in got['error']
 
 
-# ————— анонимность: решение по заголовкам, а не по одному origin —————
+# ————— anonymity: the decision by headers, not by origin alone —————
 
 def test_anonymity_needs_proxy_address():
     got = asyncio.run(http_proxy_anonymity(''))
-    assert not got['ok'] and 'не задан' in got['error'] and got['anonymity'] == ''
+    assert not got['ok'] and 'not set' in got['error'] and got['anonymity'] == ''
 
 
 def test_anonymity_transparent_when_own_address_shines(fake_http):
-    """Прокси выходит чужим адресом, но шлёт `X-Forwarded-For` с нашим — сайт увидит нас."""
+    """The proxy exits with a foreign address but sends `X-Forwarded-For` with ours — the site will see us."""
     fake_http(_Resp(payload={'origin': '203.0.113.5',
                              'headers': {'x-forwarded-for': '198.51.100.7'}}))
     got = asyncio.run(http_proxy_anonymity('http://h:8080', direct_ip='198.51.100.7'))
@@ -295,7 +295,7 @@ def test_anonymity_elite_when_silent(fake_http):
 def test_anonymity_failure_has_no_verdict(fake_http):
     fake_http(httpx.ConnectError('refused'))
     got = asyncio.run(http_proxy_anonymity('http://h:8080', direct_ip='198.51.100.7'))
-    assert not got['ok'] and got['anonymity'] == '' and 'не достучаться' in got['error']
+    assert not got['ok'] and got['anonymity'] == '' and 'cannot reach' in got['error']
 
 
 def test_anonymity_asks_direct_ip_when_not_passed(fake_http, monkeypatch):
@@ -307,30 +307,30 @@ def test_anonymity_asks_direct_ip_when_not_passed(fake_http, monkeypatch):
     assert asyncio.run(http_proxy_anonymity('http://h:8080'))['anonymity'] == 'elite'
 
 
-# ————— страна выхода: батчи ip-api —————
+# ————— the exit country: ip-api batches —————
 
 def test_country_maps_query_dedupes_skips_failures(fake_http):
     fake_http(_Resp(payload=[
         {'query': '1.1.1.1', 'countryCode': 'de', 'status': 'success', 'isp': 'X'},
-        {'query': '1.1.1.1', 'countryCode': 'DE', 'status': 'success', 'isp': 'X'},   # дубль
-        {'query': '2.2.2.2', 'countryCode': 'fr', 'status': 'fail'},                  # сбойный ряд
+        {'query': '1.1.1.1', 'countryCode': 'DE', 'status': 'success', 'isp': 'X'},   # a duplicate
+        {'query': '2.2.2.2', 'countryCode': 'fr', 'status': 'fail'},                  # a failed row
     ]))
     got = asyncio.run(http_proxy_country(['1.1.1.1:3128', '1.1.1.1', '2.2.2.2']))
     assert got == {'1.1.1.1': {'country': 'DE', 'isp': 'X'}}
     posts = [c for c in _Client.calls if c[0] == 'post']
-    assert posts[0][2] == [{'query': '1.1.1.1'}, {'query': '2.2.2.2'}]   # порт отрезан, дедуп
+    assert posts[0][2] == [{'query': '1.1.1.1'}, {'query': '2.2.2.2'}]   # the port is cut off, dedup
 
 
 def test_country_batches_and_naps_between(fake_http, monkeypatch):
     fake_http(*[_Resp(payload=[])] * 2)
-    monkeypatch.setattr(mod, 'HTTP_PROXY_COUNTRY_NAP', 0)      # живую паузу в 4.2 с не ждём
+    monkeypatch.setattr(mod, 'HTTP_PROXY_COUNTRY_NAP', 0)      # we do not wait out the live 4.2 s pause
     ips = [f'10.0.{i // 100}.{i % 100}' for i in range(150)]
     asyncio.run(http_proxy_country(ips))
     assert [len(c[2]) for c in _Client.calls if c[0] == 'post'] == [100, 50]
 
 
 def test_country_empty_input_makes_no_traffic(fake_http):
-    fake_http()                                        # сеть под замком — и так тихо
+    fake_http()                                        # the network is locked — quiet anyway
     assert asyncio.run(http_proxy_country([])) == {}
     assert _Client.calls == []
 

@@ -1,8 +1,9 @@
-"""Тесты `uvicorn_validation`: список ошибок pydantic — одной фразой по-человечески.
+"""Tests of `uvicorn_validation`: a list of pydantic errors — one phrase in human words.
 
-Модуль чистый, без сети: проверяется перевод по смыслу (тип + имя поля, а не
-английский текст pydantic), имена полей из словаря и чужие как есть, отсечение
-после трёх, дедупликация, заглавная первая буква и ответ-обработчик `detail`."""
+The module is pure, without network: what is checked is the translation by meaning (the
+type + the field's name, not pydantic's English text), field names from the dictionary and
+foreign ones as is, the cut-off after three, deduplication, the capitalized first letter
+and the handler's `detail` answer."""
 import asyncio
 import json
 
@@ -19,114 +20,114 @@ def _error(kind, *loc, **ctx):
     return error
 
 
-# ————— одна ошибка —————
+# ————— one error —————
 
 def test_uvicorn_validation_missing_field_in_our_words():
-    """`missing` — «Заполните пароль»: словарь имён, а не английский msg."""
+    """`missing` — "Fill in the password": the name dictionary, not the English msg."""
     assert uvicorn_validation_message([_error('missing', 'body', 'password')]) \
-        == 'Заполните пароль'
+        == 'Fill in the password'
 
 
 def test_uvicorn_validation_too_short_is_missing():
-    """Пустая строка и `string_too_short` для человека одно и то же."""
+    """An empty string and `string_too_short` are the same thing for a human."""
     assert uvicorn_validation_message(
         [_error('string_too_short', 'body', 'username', min_length=1)]) \
-        == 'Заполните логин'
+        == 'Fill in the login'
 
 
 def test_uvicorn_validation_names_limit_of_length():
-    """Про длинное значение — с численной границей из ctx, а не «слишком длинно»."""
+    """About a long value — with the numeric bound from ctx, not "too long" bare."""
     assert uvicorn_validation_message(
         [_error('string_too_long', 'body', 'note', max_length=200)]) \
-        == 'Пометка: слишком длинное значение (не больше 200 знаков)'
+        == 'Note: value too long (at most 200 characters)'
 
 
 def test_uvicorn_validation_number_fields():
-    """Не число, меньше границы — по-русски и с именем, границы из ctx."""
+    """Not a number, below the bound — in words and with the name, bounds from ctx."""
     assert uvicorn_validation_message([_error('int_parsing', 'query', 'limit')]) \
-        == 'Количество: нужно число'
+        == 'Count: a number is required'
     assert uvicorn_validation_message(
         [_error('greater_than_equal', 'body', 'seconds', ge=0)]) \
-        == 'Время прослушивания: значение не меньше 0'
+        == 'Listening time: the value must be at least 0'
     assert uvicorn_validation_message(
         [_error('greater_than', 'body', 'seconds', gt=5)]) \
-        == 'Время прослушивания: значение должно быть больше 5'
+        == 'Listening time: the value must be greater than 5'
 
 
 def test_uvicorn_validation_unfamiliar_kind_still_names_field():
-    """Род ошибки незнаком — общая фраза, но с именем поля: молчание хуже."""
+    """The error's kind is unfamiliar — a general phrase, but with the field's name: silence is worse."""
     assert uvicorn_validation_message(
-        [_error('extra_forbidden', 'body', 'site_id')]) == 'Сайт: неверное значение'
+        [_error('extra_forbidden', 'body', 'site_id')]) == 'Site: invalid value'
 
 
 def test_uvicorn_validation_broken_json_body():
-    """Тело не JSON — про тело, а не про поле: loc тут пустой."""
+    """The body is not JSON — about the body, not about a field: loc here is empty."""
     assert uvicorn_validation_message([_error('json_invalid', 'body')]) \
-        == 'Тело запроса не разобралось как JSON'
+        == 'The request body did not parse as JSON'
 
 
-# ————— имена и пути полей —————
+# ————— field names and paths —————
 
 def test_uvicorn_validation_drops_where_and_keeps_what():
-    """`body`/`query`/`path`/`header` — «где», человеку не нужен; индекс — тоже."""
+    """`body`/`query`/`path`/`header` — "where", a human does not need it; an index — neither."""
     assert uvicorn_validation_message([_error('missing', 'header', 'site_id')]) \
-        == 'Заполните сайт'
+        == 'Fill in the site'
     assert uvicorn_validation_message(
-        [_error('missing', 'body', 'items', 0, 'to')]) == 'Заполните номер собеседника'
+        [_error('missing', 'body', 'items', 0, 'to')]) == 'Fill in the contact number'
 
 
 def test_uvicorn_validation_unknown_field_shown_as_is():
-    """Поля нет в словаре — показываем техническое имя: оно лучше «поле»."""
+    """The field is not in the dictionary — show the technical name: it is better than "field"."""
     assert uvicorn_validation_message([_error('missing', 'body', 'custom_thing')]) \
-        == 'Заполните custom_thing'
+        == 'Fill in the custom_thing'
 
 
 def test_uvicorn_validation_without_field_name():
-    """Имени нет вовсе — «поле», фраза не обрывается."""
+    """There is no name at all — "field", the phrase does not break off."""
     assert uvicorn_validation_message([_error('missing', 'body')]) \
-        == 'Заполните поле'
+        == 'Fill in the field'
 
 
-# ————— список ошибок —————
+# ————— a list of errors —————
 
 def test_uvicorn_validation_joins_distinct_parts():
-    """Несколько полей — одна фраза через точку с запятой, порядок как в ответе."""
+    """Several fields — one phrase over a semicolon, the order as in the answer."""
     got = uvicorn_validation_message([_error('missing', 'body', 'password'),
                                       _error('int_parsing', 'query', 'limit')])
-    assert got == 'Заполните пароль; количество: нужно число'
+    assert got == 'Fill in the password; count: a number is required'
 
 
 def test_uvicorn_validation_dedups_repeats():
-    """Одно и то же слово дважды — не мозолит глаза: дубликат убран."""
+    """The same phrase twice does not grate on the eye: the duplicate is dropped."""
     got = uvicorn_validation_message([_error('missing', 'body', 'username'),
                                       _error('string_too_short', 'body', 'login',
                                              min_length=1)])
-    assert got == 'Заполните логин'
+    assert got == 'Fill in the login'
 
 
 def test_uvicorn_validation_stops_after_three():
-    """Больше трёх человек не читает — показываем первые, остальные молча за бортом."""
+    """Past three a human does not read — show the first ones, the rest silently overboard."""
     got = uvicorn_validation_message([_error('missing', 'body', 'password'),
                                       _error('int_parsing', 'query', 'limit'),
                                       _error('json_invalid', 'body'),
                                       _error('missing', 'body', 'site_id')])
-    assert got.split('; ') == ['Заполните пароль', 'количество: нужно число',
-                               'тело запроса не разобралось как JSON']
-    assert 'сайт' not in got.split('; ')
+    assert got.split('; ') == ['Fill in the password', 'count: a number is required',
+                               'the request body did not parse as JSON']
+    assert 'site' not in got.split('; ')
 
 
 def test_uvicorn_validation_empty_says_something():
-    """Списка нет вовсе — не пустая строка в форму, а общая фраза."""
-    assert uvicorn_validation_message([]) == 'проверьте заполнение полей'
-    assert uvicorn_validation_message(None) == 'проверьте заполнение полей'
+    """There is no list at all — not an empty string into the form, but a general phrase."""
+    assert uvicorn_validation_message([]) == 'check that the fields are filled in'
+    assert uvicorn_validation_message(None) == 'check that the fields are filled in'
 
 
-# ————— ответ —————
+# ————— the answer —————
 
 def test_uvicorn_validation_handler_returns_detail():
-    """Ответ — те же `{'detail': …}`, что у прочих отказов: страница не разбирает."""
+    """The answer — the same `{'detail': …}` as the other refusals: the page parses nothing."""
     exc = RequestValidationError([{'type': 'missing', 'loc': ['body', 'password'],
                                    'msg': 'Field required', 'input': None}])
     response = asyncio.run(uvicorn_validation_handler(None, exc))
     assert response.status_code == 422
-    assert json.loads(response.body) == {'detail': 'Заполните пароль'}
+    assert json.loads(response.body) == {'detail': 'Fill in the password'}

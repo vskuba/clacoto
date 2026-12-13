@@ -1,7 +1,7 @@
-"""Тесты `page_contract`: сверка литералов ключей роутера и JS — офлайн, на tmp-файлах.
+"""`page_contract` tests: comparing router and JS key literals — offline, on tmp files.
 
-Ни сети, ни проекта: роутер и страница — файлы, которые тест сам пишет в
-`tmp_path`; проверяются регулярки ключей, позиции `файл:строка` и коды выхода CLI.
+No network, no project: the router and the page are files the test itself writes into
+`tmp_path`; the key regexes, `file:line` positions and CLI exit codes are what gets checked.
 """
 import subprocess
 import os
@@ -19,11 +19,11 @@ def _write(tmp_path, name, text):
     return path
 
 
-# ————— сверка ключей —————
+# ————— key comparison —————
 
 
 def test_matching_keys_are_neither_nor_but_counted(tmp_path):
-    """Ключ отдан и читается — в расхождение не попадает, но учтён в `both`."""
+    """A key is returned and read — it lands in no divergence but is counted in `both`."""
     router = _write(tmp_path, 'router.py',
                     "async def h(r):\n    return {'rows': rows, 'total': total}\n")
     js = _write(tmp_path, 'page.js',
@@ -33,7 +33,7 @@ def test_matching_keys_are_neither_nor_but_counted(tmp_path):
 
 
 def test_dead_server_key_listed_with_location(tmp_path):
-    """Ключ отдаётся и никем не читается — мёртвый контракт с позицией `файл:строка`."""
+    """A key is returned and read by nobody — a dead contract with a `file:line` position."""
     router = _write(tmp_path, 'router.py',
                     "async def h(r):\n    result = {'rows': rows}\n"
                     "    result['draft'] = d\n    return result\n")
@@ -44,7 +44,7 @@ def test_dead_server_key_listed_with_location(tmp_path):
 
 
 def test_js_key_never_emitted_listed_with_location(tmp_path):
-    """JS читает ключ, которого в ответе нет, — это `undefined` в разметке."""
+    """The JS reads a key absent from the response — that is an `undefined` in the markup."""
     router = _write(tmp_path, 'router.py', "return {'rows': rows}\n")
     js = _write(tmp_path, 'page.js', "draw(got['rows'], got['items']);\n")
     r = page_contract(router, js)
@@ -53,14 +53,14 @@ def test_js_key_never_emitted_listed_with_location(tmp_path):
 
 
 def test_assignment_style_counts_as_emitted(tmp_path):
-    """`result['rows'] = ...` кладёт ключ в ответ так же, как литерал словаря."""
+    """`result['rows'] = ...` puts a key into the response just like a dict literal."""
     router = _write(tmp_path, 'router.py', "result = {}\nresult['rows'] = rows\n")
     js = _write(tmp_path, 'page.js', "table(got['rows']);\n")
     assert page_contract(router, js)['both'] == 1
 
 
 def test_router_internal_read_is_not_a_response_key(tmp_path):
-    """Чтение `row['from_db']` в роутере — не ключ ответа: мёртвым полем не станет."""
+    """A `row['from_db']` read inside the router is not a response key: it won't become a dead field."""
     router = _write(tmp_path, 'router.py', "name = row['from_db']\nreturn {}\n")
     js = _write(tmp_path, 'page.js', "const got = await api();\n")
     r = page_contract(router, js)
@@ -68,7 +68,7 @@ def test_router_internal_read_is_not_a_response_key(tmp_path):
 
 
 def test_double_quotes_and_cyrillic_keys_match(tmp_path):
-    """Кавычки любые, ключи по-русски — литералы узнаются с обеих сторон."""
+    """Any quote style, Cyrillic keys — the literals are recognized on both sides."""
     router = _write(tmp_path, 'router.py', 'return {"ключ": 1, \'ok\': 0}\n')
     js = _write(tmp_path, 'page.js', 'if (got["ключ"] && got[\'ok\']) draw();\n')
     r = page_contract(router, js)
@@ -76,7 +76,7 @@ def test_double_quotes_and_cyrillic_keys_match(tmp_path):
 
 
 def test_several_files_merge_and_keep_their_names(tmp_path):
-    """Список файлов: ключи сводятся, позиция называет файл каждого ключа."""
+    """A list of files: keys are merged, the position names each key's file."""
     first = _write(tmp_path, 'a_router.py', "return {'alpha': 1}\n")
     second = _write(tmp_path, 'b_router.py', "return {'beta': 2}\n")
     js = _write(tmp_path, 'page.js', "use(got['alpha']);\n")
@@ -89,18 +89,18 @@ def test_several_files_merge_and_keep_their_names(tmp_path):
 
 
 def test_cli_exit_code_counts_the_gap(tmp_path):
-    """CLI: чистый контракт — 0; одно расхождение — код возврата 1, счёт в выводе."""
+    """CLI: a clean contract — 0; one divergence — exit code 1, the count in the output."""
     good_js = _write(tmp_path, 'good.js', "use(got['rows']);\n")
     router = _write(tmp_path, 'router.py', "return {'rows': rows}\n")
-    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # слой: PYTHONPATH, остальное — из наследуемых
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
     ok = subprocess.run([sys.executable, '-m', 'page_.page_contract',
                          '--router', str(router), '--js', str(good_js)],
                         cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
-    assert ok.returncode == 0 and 'совпало ключей: 1' in ok.stdout
+    assert ok.returncode == 0 and 'keys matched: 1' in ok.stdout
 
     dead_router = _write(tmp_path, 'dead.py', "return {'ghost': 1}\n")
     quiet_js = _write(tmp_path, 'quiet.js', "const got = await api();\n")
     bad = subprocess.run([sys.executable, '-m', 'page_.page_contract',
                           '--router', str(dead_router), '--js', str(quiet_js)],
                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
-    assert bad.returncode == 1 and 'расшлось: 1' in bad.stdout
+    assert bad.returncode == 1 and 'diverged: 1' in bad.stdout

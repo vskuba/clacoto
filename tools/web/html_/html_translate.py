@@ -1,19 +1,20 @@
 """
-Перевод HTML-отчёта между языками локальной моделью (GX10), секция за секцией.
+Translating an HTML report between languages with a local model (GX10), section by section.
 
-Отчёт, собранный `html_report`/`pdf_report`, переводят машинным переводом
-нельзя: в теле живут `<code>`, JSON-фрагменты, URL, uuid, имена полей и
-продуктов — переводчик, добравшись до них, ломает и текст, и разметку. Здесь
-переводит локальная модель (`~/.claude/bin/gx10`: материал через stdin,
-инструкция аргументом), но по частям и под охраной: `<head>` со стилями не
-трогается вовсе, `<body>` режется перед каждым `<h2>` (секция = кусок = запрос),
-а после каждого куска мультимножество тегов и число `<img>` сверяются с
-оригиналом — разъехалось, один повторный запрос, не сошлось снова, падение со
-списанием различий. Молча перевранный отчёт хуже упавшего.
+A report built by `html_report`/`pdf_report` cannot be machine-translated whole:
+`<code>`, JSON fragments, URLs, uuids, field and product names live in its
+body — a translator that reaches them breaks both the text and the markup. Here
+a local model translates (`~/.claude/bin/gx10`: material via stdin, instruction
+as an argument), but in pieces and under guard: `<head>` with styles is never
+touched, `<body>` is cut before every `<h2>` (section = piece = request), and
+after each piece the tag multiset and the `<img>` count are reconciled against
+the original — mismatched, one retry, mismatched again, a failure listing the
+differences. A silently mistranslated report is worse than a failed one.
 
-Термины, которым переводить нельзя или надо переводить фиксированно, задаются
-извне: `keep` — список продуктовых имён, `glossary` — пару «термин = перевод»
-файлом (`--glossary terms.txt`: JSON-объект или построчно `термин = перевод`).
+Terms that must not be translated, or must be translated fixedly, are set from
+outside: `keep` — a list of product names, `glossary` — a couple
+"term = translation" via a file (`--glossary terms.txt`: a JSON object or
+line-by-line `term = translation`).
 
 CLI:
 
@@ -32,12 +33,12 @@ from collections import Counter
 HTML_TRANSLATE_BIN = os.environ.get('GX10_BIN', os.path.expanduser('~/.claude/bin/gx10'))
 HTML_TRANSLATE_LANGS = {'ru': 'Russian', 'en': 'English', 'uk': 'Ukrainian',
                         'de': 'German', 'fr': 'French', 'es': 'Spanish', 'pl': 'Polish'}
-HTML_TRANSLATE_TOKENS = 6000   # секция отчёта с таблицей не влезает в дефолтные 4000
-HTML_TRANSLATE_TIMEOUT = 600   # секунд на кусок: локальная модель медленная, но верная
-# Место реза: перед каждым заголовком секции; `[\s>]` — чтобы `<h2x>` не резалось.
+HTML_TRANSLATE_TOKENS = 6000   # a report section with a table does not fit the default 4000
+HTML_TRANSLATE_TIMEOUT = 600   # seconds per piece: the local model is slow but faithful
+# The cut point: before each section heading; `[\s>]` so `<h2x>` is not cut.
 HTML_TRANSLATE_SPLIT = re.compile(r'(?=<h2[\s>])', flags=re.I)
-# Мультимножество тегов: `div` и `/div` считаются раздельно — закрытый тег не
-# подставит отсутствующий открывающий.
+# Tag multiset: `div` and `/div` count separately — a closing tag cannot stand in
+# for a missing opening one.
 HTML_TRANSLATE_TAG = re.compile(r'</?[a-zA-Z][a-zA-Z0-9]*')
 
 HTML_TRANSLATE_SYSTEM = """You translate HTML fragments of a {src} test report into {dst}. \
@@ -50,33 +51,35 @@ Use natural technical {dst}. Output ONLY the translated HTML fragment, no explan
 
 def html_translate_html(html_text: str, lang: str = 'ru', call=None, glossary=(),
                         keep=(), src: str = 'en', system: str = '') -> dict:
-    """Перевести HTML-отчёт по кускам; вернуть {'html', 'chunks', 'retried'}.
+    """Translate an HTML report piece by piece; return {'html', 'chunks', 'retried'}.
 
-    Кусок — часть `<body>` от одного `<h2>` до следующего (голова со стилями и
-    хвост за `</body>` не участвуют вовсе). `call(text, system)` — переводчик:
-    по умолчанию `html_translate_gx10`; подменяется в тестах. После каждого
-    куска — сверка мультимножества тегов и числа `<img>`; не сходится — кусок
-    запрашивается ещё раз, не сходится и тогда — RuntimeError со списком
-    различий (отчёт с молча потерянной разметкой не отдаётся).
+    A piece is a part of `<body>` from one `<h2>` to the next (the head with
+    styles and the tail after `</body>` never participate). `call(text, system)`
+    is the translator: `html_translate_gx10` by default; swapped out in tests.
+    After each piece — a reconciliation of the tag multiset and the `<img>`
+    count; no match — the piece is requested again, no match even then — a
+    RuntimeError listing the differences (a report with silently lost markup is
+    never handed over).
 
     Args:
-        html_text: исходный HTML целиком.
-        lang: целевой язык (`HTML_TRANSLATE_LANGS`, либо код пойдёт как есть).
-        call: `fn(text, system) -> str`; перевод одного куска.
-        glossary: {'термин': 'перевод'} или ['термин = перевод'] — фиксированные соответствия.
-        keep: слова, которые переводить нельзя (продуктовые имена).
-        src: исходный язык подсказки модели.
-        system: готовый системный промпт вместо переводческого — так то же резание
-            и та же сверка разметки служат другой правке куска (`text_humanize`).
+        html_text: the source HTML whole.
+        lang: the target language (`HTML_TRANSLATE_LANGS`, or a code passes as is).
+        call: `fn(text, system) -> str`; translates one piece.
+        glossary: {'term': 'translation'} or ['term = translation'] — fixed correspondences.
+        keep: words that must not be translated (product names).
+        src: the source language in the model's hint.
+        system: a ready system prompt instead of the translating one — that way
+            the same cutting and the same markup reconciliation serve a
+            different edit of the piece (`text_humanize`).
     """
     call = call or html_translate_gx10
     system = system or _system(lang, glossary, keep, src)
     head, _, rest = html_text.partition('<body')
     if not rest:
-        raise ValueError('в исходнике нет <body> — резать по секциям нечего')
+        raise ValueError('the source has no <body> — nothing to cut by sections')
     open_attr, gt, body_tail = rest.partition('>')
     body, closed, tail = body_tail.rpartition('</body>')
-    if not closed:  # закрытия нет — телом считается всё до конца файла
+    if not closed:  # no closing tag — the body is everything to end of file
         body, tail = body_tail, ''
     chunks = HTML_TRANSLATE_SPLIT.split(body)
     done, retried = [], []
@@ -93,7 +96,7 @@ def html_translate_html(html_text: str, lang: str = 'ru', call=None, glossary=()
                 retried.append(i)
                 out = call(chunk, system)
         if diffs:
-            raise RuntimeError(f'кусок {i}/{len(chunks)} переведён с потерей разметки: '
+            raise RuntimeError(f'chunk {i}/{len(chunks)} translated with a markup loss: '
                                + '; '.join(diffs))
         done.append(out)
     return {'html': (_set_lang(head, lang) + '<body' + open_attr + gt + ''.join(done)
@@ -103,7 +106,7 @@ def html_translate_html(html_text: str, lang: str = 'ru', call=None, glossary=()
 
 def html_translate(src_file: str, out_file: str = '', lang: str = 'ru', glossary_file: str = '',
                    keep=(), src: str = 'en', call=None) -> dict:
-    """Файл HTML-отчёта → тот же файл переведённым (`--out`, по умолчанию `<имя>.<lang>.html`)."""
+    """An HTML report file → the same file translated (`--out`, default `<name>.<lang>.html`)."""
     out_file = out_file or (os.path.splitext(src_file)[0] + f'.{lang}.html')
     glossary = _read_glossary(glossary_file) if glossary_file else ()
     with open(src_file, encoding='utf-8') as fh:
@@ -116,23 +119,23 @@ def html_translate(src_file: str, out_file: str = '', lang: str = 'ru', glossary
 
 def html_translate_gx10(text: str, system: str, bin_path: str = HTML_TRANSLATE_BIN,
                         timeout: float = HTML_TRANSLATE_TIMEOUT) -> str:
-    """Один кусок через gx10: материал в stdin, инструкция — аргументом; ответ без ограждения кода."""
+    """One piece through gx10: the material in stdin, the instruction as an argument; answer without a code fence."""
     instruction = 'Translate this HTML fragment following the rules. Keep every tag and attribute.'
     try:
         proc = subprocess.run([bin_path, '-s', system, '-t', str(HTML_TRANSLATE_TOKENS),
                                '--timeout', str(int(timeout)), instruction],
                               input=text, capture_output=True, text=True, timeout=timeout + 60)
     except FileNotFoundError:
-        raise RuntimeError(f'нет бинаря модели: {bin_path} (GX10_BIN?)') from None
+        raise RuntimeError(f'no model binary: {bin_path} (GX10_BIN?)') from None
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f'моделка молчит дольше {timeout} s — правь timeout') from None
+        raise RuntimeError(f'the model stays silent longer than {timeout} s — raise the timeout') from None
     answer = re.sub(r'^```(?:html)?\s*|\s*```\s*$', '', proc.stdout.strip())
     if not answer:
-        raise RuntimeError(f'пустой ответ модели: {proc.stderr[-300:]}')
+        raise RuntimeError(f'empty model answer: {proc.stderr[-300:]}')
     return answer
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _system(lang: str, glossary, keep, src: str) -> str:
@@ -155,13 +158,13 @@ def _glossary_lines(glossary) -> list:
 
 
 def _read_glossary(path: str) -> dict:
-    """Словарь фиксированных соответствий: JSON-объект или построчно `термин = перевод`."""
+    """A dictionary of fixed correspondences: a JSON object or line-by-line `term = translation`."""
     text = open(path, encoding='utf-8').read()
     try:
         got = json.loads(text)
         if isinstance(got, dict):
             return {str(k): str(v) for k, v in got.items()}
-        return {str(one): '' for one in got}  # массив — просто список «не трогать»
+        return {str(one): '' for one in got}  # an array — just a "do not touch" list
     except ValueError:
         pass
     pairs = {}
@@ -177,19 +180,19 @@ def _tag_multiset(text: str) -> Counter:
 
 
 def _diff(src: str, out: str) -> list:
-    """Чем переведённый кусок отличается по разметке от оригинала: пусто — цел."""
+    """How the translated piece differs from the original in markup: empty — whole."""
     diffs = []
     src_tags, out_tags = _tag_multiset(src), _tag_multiset(out)
     for tag in sorted(set(src_tags) | set(out_tags)):
         if src_tags[tag] != out_tags[tag]:
-            diffs.append(f'<{tag}>: было {src_tags[tag]}, стало {out_tags[tag]}')
+            diffs.append(f'<{tag}>: was {src_tags[tag]}, became {out_tags[tag]}')
     if src.lower().count('<img') != out.lower().count('<img'):
-        diffs.append(f'<img>: было {src.lower().count("<img")}, стало {out.lower().count("<img")}')
+        diffs.append(f'<img>: was {src.lower().count("<img")}, became {out.lower().count("<img")}')
     return diffs
 
 
 def _set_lang(head: str, lang: str) -> str:
-    """атрибут lang у <html> — целевому языку; тега нет — не выдумываем."""
+    """the lang attribute of <html> — to the target language; no tag — we do not invent one."""
     def fix(match):
         attrs = re.sub(r'\slang\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', '', match.group(1))
         return f'<html{attrs} lang="{lang}">'
@@ -198,23 +201,23 @@ def _set_lang(head: str, lang: str) -> str:
 
 def _cli(argv=None):
     ap = argparse.ArgumentParser(prog='python -m html_.html_translate',
-                                 description='перевод HTML-отчёта локальной моделью, секция за секцией')
-    ap.add_argument('src', help='файл HTML-отчёта')
-    ap.add_argument('--out', default='', help='куда лечь переводу; по умолчанию <имя>.<lang>.html')
-    ap.add_argument('--lang', default='ru', help='целевой язык (ru, en, uk, …)')
-    ap.add_argument('--src-lang', default='en', help='исходный язык подсказки модели')
+                                 description='translate an HTML report with a local model, section by section')
+    ap.add_argument('src', help='the HTML report file')
+    ap.add_argument('--out', default='', help='where the translation lands; default <name>.<lang>.html')
+    ap.add_argument('--lang', default='ru', help='target language (ru, en, uk, …)')
+    ap.add_argument('--src-lang', default='en', help="source language in the model's hint")
     ap.add_argument('--glossary', default='', metavar='FILE',
-                    help='фиксированные соответствия: JSON-объект или построчно «термин = перевод»')
+                    help='fixed correspondences: a JSON object or line-by-line "term = translation"')
     ap.add_argument('--keep', action='append', default=[],
-                    help='слово, которое переводить нельзя (продуктовое имя); можно несколько')
+                    help='a word that must not be translated (a product name); repeatable')
     ns = ap.parse_args(argv)
     try:
         got = html_translate(ns.src, ns.out, lang=ns.lang, glossary_file=ns.glossary,
                              keep=ns.keep, src=ns.src_lang)
-    except (RuntimeError, ValueError, OSError) as exc:  # отказ — строка, не трейсбек
-        print(f'отказ: {exc}', file=sys.stderr)
+    except (RuntimeError, ValueError, OSError) as exc:  # a refusal is a line, not a traceback
+        print(f'refused: {exc}', file=sys.stderr)
         return 1
-    print(f"{got['out']}: кусков {got['chunks']}, повторов {len(got['retried'])}")
+    print(f"{got['out']}: chunks {got['chunks']}, retries {len(got['retried'])}")
     return 0
 
 

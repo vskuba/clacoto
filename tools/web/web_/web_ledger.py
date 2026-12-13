@@ -1,19 +1,19 @@
-"""Реестр сделанного по ключу: журнал jsonl, последняя строка — лицо ключа.
+"""A registry of what was done, by key: a jsonl journal, the last row is the key's face.
 
-Публикации на чужих площадках и заведённые аккаунты требуют памяти: после
-любого обрыва состояние «опубликовано / на модерации / отбито» восстанавливается
-по логам наугад — а по реестру сверяется за минуту. Ключ — строка на выбор
-зующего (`vidhuky.com`, `marker.org.ua#review-123`); поля — словарь, какие
-угодно: площадка сама диктует, чем она отчитывается.
+Publications on other people's platforms and accounts set up require memory: after any
+breakage the state "published / under moderation / rebuffed" is restored from logs at
+random — while a registry is cross-checked in a minute. The key is a string at the caller's
+choice (`vidhuky.com`, `marker.org.ua#review-123`); the fields are a dict, any kind: the
+platform itself dictates what it reports with.
 
-Журнал **append-only**: правок строк нет, каждое изменение — новая строка с
-полным лицом ключа (старое лицо + свежие поля). Цена — файл растёт; выгода —
-полужурнал читается до конца, оборванная последняя строка не прячет прошлые.
+The journal is **append-only**: there are no row edits, every change is a new row with the
+key's full face (the old face + fresh fields). The price — the file grows; the gain — a
+half journal reads to the end, a torn last row does not hide the past.
 
-## Что здесь есть
+## What is here
 
-* `web_ledger_put` — upsert ключа: последняя его строка + новые поля;
-* `web_ledger_get` — лицо ключа (или весь журнал списком, `all_rows`).
+* `web_ledger_put` — an upsert of a key: its last row + new fields;
+* `web_ledger_get` — the key's face (or the whole journal as a list, `all_rows`).
 """
 import json
 import sys
@@ -21,16 +21,16 @@ from datetime import datetime, timezone
 
 
 def web_ledger_put(path: str, key: str, fields: dict | None = None) -> dict:
-    """Записать ключ в журнал: лицом = прежнее лицо + свежие поля.
+    """Write a key into the journal: the face = the former face + fresh fields.
 
     Args:
-        path: файл журнала (`.jsonl`); отсутствует — создастся.
-        key: ключ записи, на усмотрение зующего.
-        fields: свежие поля; `None`/пусто — просто повтор последнего лица.
+        path: the journal file (`.jsonl`); if absent, it gets created.
+        key: the record's key, at the caller's discretion.
+        fields: fresh fields; `None`/empty — just a repeat of the last face.
 
     Returns:
-        {'ok': True, 'row': записанное лицо (с key/seq/at)} или
-        {'ok': False, 'row': {}, 'error': словами}
+        {'ok': True, 'row': the face written (with key/seq/at)} or
+        {'ok': False, 'row': {}, 'error': in words}
     """
     face = web_ledger_get(path, key=key)
     if not face['ok']:
@@ -51,17 +51,17 @@ def web_ledger_put(path: str, key: str, fields: dict | None = None) -> dict:
 
 
 def web_ledger_get(path: str, key: str = '', all_rows: bool = False) -> dict:
-    """Прочитать журнал: лицо каждого ключа (или лица всех строк, all_rows).
+    """Read the journal: each key's face (or the faces of all rows, all_rows).
 
     Args:
-        path: файл журнала; нет файла — пустой список, не отказ.
-        key: только этот ключ; пусто — все ключи.
-        all_rows: True — весь журнал от старых к новым, без свёртки по ключам.
+        path: the journal file; no file — an empty list, not a refusal.
+        key: only this key; empty — all keys.
+        all_rows: True — the whole journal from old to new, without collapsing by keys.
 
     Returns:
-        {'ok': True, 'rows': [...]}, при отказе — {'ok': False, 'rows': [],
-        'error': словами}. Оборванная строка в конце журнала пропускается
-        молча: её половина всё равно не является лицом.
+        {'ok': True, 'rows': [...]}, on refusal — {'ok': False, 'rows': [],
+        'error': in words}. A torn row at the journal's end is skipped silently: its
+        half is not a face anyway.
     """
     try:
         with open(path, encoding='utf-8') as f:
@@ -93,8 +93,8 @@ def web_ledger_get(path: str, key: str = '', all_rows: bool = False) -> dict:
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) < 2:
-        print('употребление: python -m web_.web_ledger put ФАЙЛ КЛЮЧ [\'{"поле":"значение"}\']')
-        print('               python -m web_.web_ledger get ФАЙЛ [КЛЮЧ] [--all]')
+        print('usage: python -m web_.web_ledger put FILE KEY [\'{"field":"value"}\']')
+        print('       python -m web_.web_ledger get FILE [KEY] [--all]')
         raise SystemExit(2)
     if a[0] == 'put':
         body = json.loads(a[3]) if len(a) > 3 else {}

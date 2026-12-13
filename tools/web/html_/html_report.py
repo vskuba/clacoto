@@ -1,28 +1,28 @@
 """
-Скелет QA-отчёта для печати: обложка, легенда, оглавление, части и секции —
-с CSS, подогнанным под A4-печать Chrome.
+A printable QA-report skeleton: cover, legend, table of contents, parts and sections —
+with CSS fitted for Chrome A4 printing.
 
-Половина времени сборки PDF-документа уходила не на печать, а на разметку:
-`@page` с колонтитулами, переносы частей, оглавление точками — каждый
-документ сочинялся заново и каждый раз всплывали те же грабли (колонки
-`break-inside`, пустой колонтитул обложки). Здесь каркас одной функцией:
-`html_report(spec)` возвращает HTML, в котором остаётся писать только тела
-секций; `<span class="pg" data-for>` оглавления пустые — номера проставит
-`pdf_.pdf_toc.pdf_build_toc` при печати.
+Half the time of building a PDF document used to go not to printing but to markup:
+`@page` with running heads, part page-breaks, dotted table of contents — every
+document was composed anew and every time the same pitfalls surfaced (columns'
+`break-inside`, an empty cover running head). Here the frame is one function:
+`html_report(spec)` returns HTML in which all that is left to write is section
+bodies; the table-of-contents `<span class="pg" data-for>` are empty — page
+numbers are filled in by `pdf_.pdf_toc.pdf_build_toc` at print time.
 
-Структура spec (строки — HTML-фрагменты, экранированием занимается автор):
+Spec structure (strings are HTML fragments, escaping is the author's job):
 
-    {'title': 'E2E: план покрытия', 'meta': '26.11 · Acme · v2',
-     'lead': '<p>Что внутри и зачем</p>', 'legend': '<table>…</table>',
-     'parts': [{'id': 'p1', 'num': 'I', 'title': 'Текущее состояние',
-                'sub': 'чем живём сейчас',
-                'sections': [{'id': 's-num', 'num': '1', 'title': 'Цифры',
+    {'title': 'E2E: coverage plan', 'meta': '26.11 · Acme · v2',
+     'lead': '<p>What is inside and why</p>', 'legend': '<table>…</table>',
+     'parts': [{'id': 'p1', 'num': 'I', 'title': 'Current state',
+                'sub': 'what we live on now',
+                'sections': [{'id': 's-num', 'num': '1', 'title': 'Numbers',
                               'body': '<p>…</p>', 'page': False}]}]}
 
-⚠ `page: true` у секции ставит `break-before:page` — секция начнётся с
-новой страницы; без него они льются вплотную и экономят бумагу.
-⚠ CSS живёт в одном `<style>`: переопределение — своим `<style>` после,
-а не правкой строки в шаблоне.
+⚠ `page: true` on a section sets `break-before:page` — the section starts on a
+new page; without it sections flow tight and save paper.
+⚠ The CSS lives in a single `<style>`: override it with your own `<style>`
+after, not by editing a line in the template.
 """
 import argparse
 import json
@@ -58,7 +58,7 @@ _CSS = """
   .prod { background:var(--okbg); color:var(--ok); }
   .api { background:#e9eefc; color:var(--accent); } .ui { background:#f1e9fc; color:#6b2fd3; }
 
-  /* части и секции */
+  /* parts and sections */
   .part { break-before:page; margin:0 0 7mm; }
   .part .num { color:var(--accent); font-size:9pt; font-weight:700;
     letter-spacing:.8px; text-transform:uppercase; }
@@ -74,7 +74,7 @@ _CSS = """
     margin:0 0 4mm; break-inside:avoid; }
   .card h4 { margin:0 0 1.5mm; font-size:10pt; }
 
-  /* обложка */
+  /* cover */
   h1 { font-size:22pt; margin:6mm 0 3mm; letter-spacing:-.3px; line-height:1.22; }
   .cover-meta { color:var(--muted); font-size:9.5pt; margin-bottom:7mm; }
   .lead { background:var(--soft); border-left:3px solid var(--accent);
@@ -87,7 +87,7 @@ _CSS = """
   .legend table { margin:0; font-size:8.8pt; }
   .legend td, .legend th { padding:1.4mm 2.2mm; }
 
-  /* оглавление */
+  /* table of contents */
   .toc-title { font-size:14pt; font-weight:700; margin:2mm 0 4mm;
     padding-bottom:1.6mm; border-bottom:2px solid var(--accent); }
   .toc { list-style:none; padding:0; margin:0; }
@@ -99,7 +99,7 @@ _CSS = """
     transform:translateY(-1.2mm); }
   .toc .pg { font-variant-numeric:tabular-nums; min-width:7mm; text-align:right; }
 
-  /* цифры */
+  /* numbers */
   .stat { display:grid; grid-template-columns:repeat(4, 1fr); gap:4mm; margin:2mm 0 7mm; }
   .stat div { background:var(--soft); border-radius:3px; padding:3mm; text-align:center; }
   .stat b { display:block; font-size:16pt; color:var(--accent); }
@@ -108,18 +108,18 @@ _CSS = """
 
 
 def html_report(spec: dict) -> str:
-    """HTML-скелет печатного отчёта по `spec`; вернуть строку whole-document.
+    """HTML skeleton of a printable report from `spec`; returns a whole-document string.
 
-    Оглавление строится из частей и секций; у каждой строки пустой
-    `<span class="pg" data-for="...">` — номер проставит `pdf_build_toc`.
-    Пустые поля spec просто не рисуются (обложка без lead — только заголовок).
+    The table of contents is built from parts and sections; each row has an
+    empty `<span class="pg" data-for="...">` — `pdf_build_toc` fills the number.
+    Empty spec fields simply do not render (a cover without lead — title only).
 
     Args:
         spec: {'title', 'meta', 'lead', 'legend', 'note', 'accent', 'parts'};
-            строки — HTML-фрагменты автора, см. докстринг модуля.
+            strings are the author's HTML fragments, see the module docstring.
 
     Returns:
-        Полный HTML (doctype + style + обложка + оглавление + части).
+        full HTML (doctype + style + cover + contents + parts).
     """
     parts = spec.get('parts', [])
     css = (_CSS.replace('__ACCENT__', spec.get('accent', '#2f5bd3'))
@@ -145,7 +145,7 @@ def html_report(spec: dict) -> str:
                        f'<span class="pg" data-for="{sec["id"]}"></span></li>')
         sub = f'<p class="sub">{part["sub"]}</p>' if part.get('sub') else ''
         body.append(f'<div class="part" id="{part["id"]}">'
-                    f'<div class="num">{"Часть " + str(part["num"]) if part.get("num") else ""}</div>'
+                    f'<div class="num">{"Part " + str(part["num"]) if part.get("num") else ""}</div>'
                     f'<h2>{part["title"]}</h2>{sub}<hr></div>' + ''.join(inner))
     cover = [f'<h1>{spec.get("title", "")}</h1>']
     if spec.get('meta'):
@@ -155,23 +155,23 @@ def html_report(spec: dict) -> str:
     if spec.get('note'):
         cover.append(f'<div class="note">{spec["note"]}</div>')
     if spec.get('legend'):
-        cover.append(f'<div class="legend"><h4>Легенда</h4>{spec["legend"]}</div>')
+        cover.append(f'<div class="legend"><h4>Legend</h4>{spec["legend"]}</div>')
     return ('<!doctype html>\n<html lang="ru">\n<head>\n<meta charset="utf-8">\n'
             f'<title>{spec.get("title", "")}</title>\n<style>{css}</style>\n</head>\n'
             '<body>\n' + ''.join(cover) +
-            '<div class="page"><div class="toc-title">Содержание</div><ul class="toc">'
+            '<div class="page"><div class="toc-title">Contents</div><ul class="toc">'
             + ''.join(toc) + '</ul></div>\n' + ''.join(body) + '\n</body>\n</html>\n')
 
 
 def _footer_escape(title: str) -> str:
-    """Заголовок в CSS `content:"…"`: кавычки и бэкслэши экранировать."""
+    """The title into CSS `content:"…"`: escape quotes and backslashes."""
     return title.replace('\\', '\\\\').replace('"', '\\"')
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(prog='python -m html_.html_report',
-                                 description='HTML-скелет печатного QA-отчёта')
-    ap.add_argument('spec', help='JSON-файл со spec (см. докстринг модуля)')
+                                 description='HTML skeleton of a printable QA report')
+    ap.add_argument('spec', help='the spec JSON file (see the module docstring)')
     ap.add_argument('-o', '--out', required=True)
     ns = ap.parse_args()
     with open(ns.spec, encoding='utf-8') as fh:

@@ -1,34 +1,34 @@
 """
-Копия страницы панели как полноценный источник: тело — с прокси, всё прочее — на панель.
+A copy of the panel's page as a full-fledged origin: the body — from the proxy, everything else — to the panel.
 
-`uvicorn_page_capture` переписывает корневые ссылки на адрес панели — хорошо для
-замера геометрии сохранённого HTML, но страница на копии живёт неполно: её
-собственные `fetch` (`${base}/api/...`) уезжают в чужой temp-исток и глохнут без
-куки панели. Этот модуль делает из копии настоящий исток: скопированное тело
-отдаётся по ТОМУ ЖЕ пути, под которым страница живёт на панели, а всё остальное
-(`/static/...`, `/api/...`, любой метод) проксируется на панель вошедшим клиентом
-— та же кука, что у `uvicorn_panel_client`.
+`uvicorn_page_capture` rewrites root links to the panel's address — fine for measuring the
+geometry of saved HTML, but the page on the copy lives incompletely: its own `fetch`
+(`${base}/api/...`) go off to a foreign temp origin and stall without the panel's cookies.
+This module turns the copy into a real origin: the copied body is served by THE SAME path
+under which the page lives on the panel, and everything else (`/static/...`, `/api/...`,
+any method) is proxied to the panel by a logged-in client — the same cookie as
+`uvicorn_panel_client` has.
 
-С тех пор «посмотреть страницу глазами» — одна строка:
+Since then "look at the page with your own eyes" is one line:
 
     with uvicorn_mirror('/admin/photo/girls') as url:
-        web_probe(url, ...)              # или web_shot_capture(url, out=...)
+        web_probe(url, ...)              # or web_shot_capture(url, out=...)
 
-без symlink'ов `static`, sed-ов pathname и слёз про CORS: запросы страницы
-same-origin по построению, а `{{ base }}` и относительные ссылки внутри копии
-продолжают указывать туда же, куда указывали.
+without `static` symlinks, sed-ing the pathname and tears about CORS: the page's requests
+are same-origin by construction, and `{{ base }}` and relative links inside the copy keep
+pointing where they pointed.
 
-Грабли, из-за которых это не `web_shot_serve` + надежда:
-* панель отвечает своей страницей только вошедшему: запрос без куки увидел бы
-  login-стену вместо данных — поэтому прокси несёт куку панели, а не изобретает
-  вход;
-* проксирует ВСЕ методы: страница не только читает — загрузка материалов POST-ом,
-  и страница без этого врёт. ⚠⚠ Вместе с телом едет и `content-type`: без него
-  панель получает байты без типа, не берётся разбирать JSON и отвечает **422 на
-  исправную ручку**. Ломается это только у пишущих запросов — чтение типа не
-  несёт, — поэтому копия при этом выглядит совершенно рабочей;
-* тело копии живёт в памяти и снимается свежим при каждом входе в контекстный
-  менеджер: копия из /tmp, пережившая правку шаблона, врёт незаметно.
+Rakes that keep this from being `web_shot_serve` + hope:
+* the panel answers with its page only to someone logged in: a request without a cookie
+  would see a login wall instead of data — which is why the proxy carries the panel's
+  cookie instead of inventing a login;
+* it proxies ALL methods: a page does more than read — uploading materials goes by a POST,
+  and a page without that lies. ⚠⚠ Together with the body goes the `content-type`: without
+  it the panel receives bytes with no type, does not undertake to parse JSON and answers
+  **422 to a perfectly working handler**. This breaks only for writing requests — a read
+  carries no type — which is why the copy looks perfectly working at that;
+* the copy's body lives in memory and is taken fresh at each entry into the context
+  manager: a copy from /tmp that outlived a template edit lies unnoticed.
 """
 import argparse
 import json
@@ -44,32 +44,31 @@ import httpx
 
 def uvicorn_mirror(page: str, base: str = '', user: str = '',
                    password: str = '') -> contextlib.AbstractContextManager:
-    """Страница панели как полноценный исток; contextmanager, отдающий URL копии.
+    """The panel's page as a full-fledged origin; a contextmanager yielding the copy's URL.
 
-    Тело страницы снимается свежим и отдаётся по своему пути; `/static/`, `/api/`
-    и всё остальное проксируется на панель вошедшим клиентом.
+    The page's body is taken fresh and served by its own path; `/static/`, `/api/` and
+    everything else is proxied to the panel by a logged-in client.
 
     Args:
-        page: путь страницы на панели ('/admin/photo/girls').
-        base: адрес панели; пусто — `uvicorn_panel_base()`.
-        user, password: под кем входить; пусто — `ADMIN_USERNAME`/
-            `ADMIN_PASSWORD` из `.env`.
+        page: the page's path on the panel ('/admin/photo/girls').
+        base: the panel's address; empty — `uvicorn_panel_base()`.
+        user, password: whom to log in as; empty — `ADMIN_USERNAME`/`ADMIN_PASSWORD` from `.env`.
 
     Yields:
-        str: «http://127.0.0.1:<порт><page>» — этот URL суют `web_probe`,
-        `web_shot_capture` и `web_drive_eval` как обычную страницу.
+        str: "http://127.0.0.1:<port><page>" — this URL is shoved into `web_probe`,
+        `web_shot_capture` and `web_drive_eval` as an ordinary page.
 
-    ⚠ Учётка доводом, а не только из `.env`: `ADMIN_USERNAME` — это личность
-    **загрузочного администратора** (`panel_/panel_user.py` заводит его, когда
-    таблица пуста), и подменять её служебной учёткой автоматики нельзя. Тому,
-    кто ходит сюда своим человеком, довод и нужен.
+    ⚠ Credentials as an argument, not only from `.env`: `ADMIN_USERNAME` is the identity of
+    the **bootstrap administrator** (`panel_/panel_user.py` creates it when the table is
+    empty), and it must not be substituted with the automation's service account. For one
+    who comes here as their own person, that argument is what is needed.
     """
     return _mirror(page, base, user, password)
 
 
 async def _body_and_origin(page: str, base: str, user: str = '',
                            password: str = '') -> tuple[str, str, httpx.Cookies]:
-    """Свежая копия страницы и адрес панели с кукой входа — одним заходом."""
+    """A fresh copy of the page and the panel's address with the login cookie — in one go."""
     from uvicorn_.uvicorn_panel import uvicorn_panel_client
     client = await uvicorn_panel_client(base=base, user=user, password=password)
     origin = str(client.base_url).rstrip('/')
@@ -80,14 +79,14 @@ async def _body_and_origin(page: str, base: str, user: str = '',
 
 
 def _run_sync(coro):
-    """Дождаться корутины из синхронного кода — и когда цикл уже крутится.
+    """Await a coroutine from synchronous code — and when a loop is already spinning.
 
-    ⚠ Голый `asyncio.run` здесь падает «cannot be called from a running event
-    loop»: копию зовут не только из скрипта, но и из async-кода — кронджоба,
-    ручки панели. Цикл чужой, и вложиться в него нельзя; поэтому при живом цикле
-    корутина уезжает в отдельный поток со своим циклом. Без этого вызывающему
-    пришлось бы самому оборачивать `uvicorn_mirror` в `to_thread`, а он
-    contextmanager — обернуть его так не выходит вовсе.
+    ⚠ A bare `asyncio.run` here dies with "cannot be called from a running event loop":
+    the copy is called not only from a script but from async code too — a cron job, a
+    panel handler. The loop is foreign, and you cannot nest into it; which is why with a
+    living loop the coroutine goes off to a separate thread with its own loop. Without
+    this, the caller would have to wrap `uvicorn_mirror` in `to_thread` themselves, and it
+    is a contextmanager — wrapping it that way does not work at all.
     """
     try:
         asyncio.get_running_loop()
@@ -105,7 +104,7 @@ def _mirror(page: str, base: str, user: str = '', password: str = ''):
                       follow_redirects=True)
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        """Путь копии — скопированное тело; любой прочий запрос — панели как есть."""
+        """The copy's path — the copied body; any other request — to the panel as is."""
 
         def _handle(self):
             if self.path.split('?')[0] == page.split('?')[0]:
@@ -114,22 +113,22 @@ def _mirror(page: str, base: str, user: str = '', password: str = ''):
             else:
                 try:
                     n = int(self.headers.get('content-length', 0) or 0)
-                    # ⚠⚠ `content-type` обязан доехать до панели. Без него тело
-                    # уходит байтами без типа, FastAPI не берётся его разбирать
-                    # и отвечает 422 — на совершенно исправную ручку. Ломалось
-                    # это молча и только у пишущих запросов: чтение (GET) типа
-                    # не несёт, и копия выглядела рабочей.
+                    # ⚠⚠ `content-type` is obliged to reach the panel. Without it the body
+                    # leaves as bytes with no type, FastAPI does not undertake to parse it
+                    # and answers 422 — to a perfectly working handler. This broke silently
+                    # and only for writing requests: a read (GET) carries no type, and the
+                    # copy looked working.
                     kind = self.headers.get('content-type')
                     res = api.request(self.command, self.path,
                                       content=self.rfile.read(n) if n else None,
                                       headers={'content-type': kind} if kind else None)
-                except Exception as err:        # панель мертва — честная 502
-                    # ⚠ Текст причины (второй аргумент) идёт в строку статуса,
-                    # а она кодируется в latin-1 строго: кириллица там поднимает
-                    # UnicodeEncodeError в нити обработчика, и клиент ловит
-                    # разрыв соединения вместо 502. Пояснение — в `explain`:
-                    # тело ответа кодируется UTF-8.
-                    self.send_error(502, explain=f'панель недоступна: {type(err).__name__}')
+                except Exception as err:        # the panel is dead — an honest 502
+                    # ⚠ The reason's text (the second argument) goes into the status line,
+                    # and that is encoded in latin-1 strictly: Cyrillic there raises
+                    # UnicodeEncodeError in the handler thread, and the client catches a
+                    # connection break instead of a 502. The explanation goes into
+                    # `explain`: the answer's body is encoded UTF-8.
+                    self.send_error(502, explain=f'the panel is unavailable: {type(err).__name__}')
                     return
                 code, data = res.status_code, res.content
                 kind = res.headers.get('content-type', 'application/json')
@@ -141,7 +140,7 @@ def _mirror(page: str, base: str, user: str = '', password: str = ''):
 
         do_GET = do_POST = do_PUT = do_DELETE = _handle
 
-        def log_message(self, *a):              # шум в журнале проекта не нужен
+        def log_message(self, *a):              # noise in the project's log is not needed
             pass
 
     srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Handler)
@@ -149,14 +148,14 @@ def _mirror(page: str, base: str, user: str = '', password: str = ''):
     srv.allow_reuse_address = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        # ⚠⚠ Адрес отдаётся С query. Тело копии запрашивается у панели вместе с
-        # ним (`_body_and_origin`), а браузеру прежде доставался путь без него —
-        # и страница, читающая свой адрес (`?workflow_id=5`, `?tab=errors`),
-        # открывалась не той, что просили. Ошибки при этом нет ни одной: копия
-        # живая, просто показывает состояние по умолчанию.
+        # ⚠⚠ The address is yielded WITH the query. The copy's body is requested from the
+        # panel together with it (`_body_and_origin`), but the browser used to get a path
+        # without it — and a page reading its own address (`?workflow_id=5`, `?tab=errors`)
+        # opened not the one asked for. There is no error in this at all: the copy is
+        # alive, it just shows the default state.
         #
-        # ⚠ Отдавать можно смело: путь копии сверяется обрезанным
-        # (`_handle` выше), так что query на выбор «тело или панель» не влияет.
+        # ⚠ It can be yielded safely: the copy's path is compared trimmed
+        # (`_handle` above), so the query does not affect the "body or panel" choice.
         yield f'http://127.0.0.1:{srv.server_address[1]}{page}'
     finally:
         srv.shutdown()
@@ -165,12 +164,12 @@ def _mirror(page: str, base: str, user: str = '', password: str = ''):
 
 
 def _script(body: str, settle: int) -> str:
-    """Тело JS к запуску: выдержка до него и sentinel-return после.
+    """The JS body to run: a hold before it and a sentinel-return after.
 
-    ⚠ Без `return` внутри обёртка `web_drive` ждёт своего потолка молча: код-то
-    выполнен, но промис не закрыт — лишний wait_ms на каждый прогон вслепую.
-    Тело, которое не обещает значение, дополняется `return 1`, и прогон
-    завершается сразу по выполнении.
+    ⚠ Without a `return` inside, the `web_drive` wrapper waits for its own ceiling
+    silently: the code is executed, but the promise is not closed — an extra wait_ms on
+    every blind run. A body that does not promise a value gets `return 1` added, and the
+    run finishes right upon execution.
     """
     head = (f'await new Promise(r => setTimeout(r, {int(settle)}));\n'
             if settle > 0 else '')
@@ -180,29 +179,29 @@ def _script(body: str, settle: int) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Копия страницы панели с проксированным /api: URL для '
-                    'web_probe/web_shot/web_drive, будто ты на самой панели.')
-    ap.add_argument('page', help='путь страницы на панели, напр. /admin/photo/girls')
-    ap.add_argument('--probe', default='', help='тело async-зонда с return; '
-                    'пусто — напечатать URL копии и ждать Enter')
-    ap.add_argument('--base', default='', help='адрес панели; пусто — сам')
-    # ⚠ Скрипт стартует на load-событии, а панельный JS дорисовывает содержимое
-    # после своих fetch: без выдержки `querySelectorAll` вернёт пустоту, клик по
-    # [2] кинет TypeError — и вместо действия получишь таймаут обёртки
-    # `web_drive`. `--settle` даёт странице долю секунды договорить.
+        description="A copy of the panel's page with a proxied /api: a URL for "
+                    'web_probe/web_shot/web_drive, as if you were on the panel itself.')
+    ap.add_argument('page', help='the page path on the panel, e.g. /admin/photo/girls')
+    ap.add_argument('--probe', default='', help='an async probe body with a return; '
+                    'empty — print the copy URL and wait for Enter')
+    ap.add_argument('--base', default='', help="the panel's address; empty — by itself")
+    # ⚠ The script starts on the load event, and the panel's JS finishes drawing the
+    # content after its own fetch: without a hold `querySelectorAll` returns emptiness, a
+    # click on [2] throws a TypeError — and instead of an action you get the `web_drive`
+    # wrapper's timeout. `--settle` gives the page a fraction of a second to finish.
     ap.add_argument('--settle', type=int, default=1000,
-                    help='мс, которые страница договаривает перед скриптом; 0 — сразу')
-    # ⚠⚠ Кадр страницы за входом иначе одной командой не снять: `web_shot`
-    # по адресу панели получит login-стену, а скрипт на питоне прячет саму
-    # работу — по его команде не видно, снимали кадр или нет. И человеку, и
-    # заставе вёрстки (`claude_hook_gate_design_review_live`) нужна команда, в
-    # которой это написано.
-    ap.add_argument('--shot', default='', help='снять кадр страницы в файл')
-    ap.add_argument('--size', default='1700x900', help='вьюпорт кадра, ШxВ')
-    # ⚠ Страница открывается на вкладке из `localStorage`, а у свежего Chrome
-    # он пуст: кадр приходит с умолчательной вкладки, а не с той, которую
-    # правили. Этот JS выполняется перед съёмкой — им и переключают.
-    ap.add_argument('--js', default='', help='тело async-функции перед кадром')
+                    help='ms the page finishes talking before the script; 0 — right away')
+    # ⚠⚠ Otherwise the page's frame after login cannot be taken with one command:
+    # `web_shot` at the panel's address will get a login wall, and a Python script hides
+    # the work itself — by its command you cannot see whether a frame was taken or not.
+    # Both a human and the layout gate (`claude_hook_gate_design_review_live`) need a
+    # command in which this is written out.
+    ap.add_argument('--shot', default='', help='take the page frame into a file')
+    ap.add_argument('--size', default='1700x900', help='the frame viewport, WxH')
+    # ⚠ The page opens on the tab from `localStorage`, and a fresh Chrome's one is empty:
+    # the frame comes from the default tab, not the one you edited. This JS runs before
+    # the shot — with it you switch.
+    ap.add_argument('--js', default='', help='an async function body before the frame')
     ns = ap.parse_args()
     with uvicorn_mirror(ns.page, ns.base) as url:
         if ns.shot:
@@ -215,15 +214,15 @@ if __name__ == '__main__':
             bad = [one for one in got.get('console') or []
                    if one['level'] == 'error']
             print(ns.shot)
-            # ⚠⚠ Ответ `--js` печатается тоже: его `return` — это числа из
-            # DOM, ради которых зонд и писали. Без этого приходится снимать
-            # кадр дважды — один раз ради картинки, другой ради чисел.
+            # ⚠⚠ The `--js` answer is printed too: its `return` — those are the numbers
+            # from the DOM, for which the probe was written at all. Without this you have
+            # to take the frame twice — once for the picture, once for the numbers.
             if got.get('value') is not None:
                 print(json.dumps(got['value'], ensure_ascii=False))
-            # ⚠ Ошибки страницы печатаются рядом с кадром: кадр показывает,
-            # что человек увидел, а консоль — что при этом сломалось молча.
+            # ⚠ The page's errors print next to the frame: the frame shows what the human
+            # saw, and the console — what broke silently along with it.
             for one in bad:
-                print('консоль:', one['text'][:160])
+                print('console:', one['text'][:160])
         elif ns.probe:
             from web_.web_drive import web_drive_eval
             print(json.dumps(web_drive_eval(url, _script(ns.probe, ns.settle),
@@ -231,4 +230,4 @@ if __name__ == '__main__':
                              ensure_ascii=False))
         else:
             print(url)
-            input('Enter — закрыть ')
+            input('Enter — close ')

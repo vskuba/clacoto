@@ -1,17 +1,18 @@
-"""Auth-примитивы, общие для всех проектов.
+"""Auth primitives shared across all projects.
 
-Здесь то, что одинаково в любом сервисе с токенами и паролями: как принять токен
-из заголовков, как захешировать и сравнить пароль, как сгенерировать токен.
-Ролевые модели (кто админ, кому что можно) здесь нет — это решает каждый проект.
+Everything that is the same in any service with tokens and passwords: how to
+accept a token from headers, how to hash and compare a password, how to
+generate a token. Role models (who is an admin, who may do what) are not here —
+each project decides those itself.
 
-Токен принимается двумя способами: `Authorization: Bearer <token>` (общепринят)
-и `X-API-KEY: <token>` (привычен интеграциям). `Bearer` необязателен — голый
-токен в `Authorization` тоже принимается, так его шлют из curl чаще, чем по
-спецификации.
+A token is accepted two ways: `Authorization: Bearer <token>` (the standard)
+and `X-API-KEY: <token>` (what integrations are used to). The `Bearer` prefix
+is optional — a bare token in `Authorization` is accepted too, since curl
+sends it that way more often than the spec says.
 
-Пароли лежат хешем (`bcrypt`). Хеш-заглушка (`AUTH_DUMMY_HASH`) — для
-несуществующего логина: сравнение с ней стоит столько же, сколько с настоящим,
-и по времени ответа перебрать имена не выйдет.
+Passwords are stored as hashes (`bcrypt`). A dummy hash (`AUTH_DUMMY_HASH`)
+stands for a nonexistent login: comparing against it costs exactly as much as
+against a real one, so response timing cannot be used to enumerate usernames.
 """
 
 import secrets
@@ -20,31 +21,32 @@ import bcrypt
 from fastapi import Request
 
 
-# Заголовки, которыми принимается токен. Два, потому что `Bearer` общепринят, а
-# `X-API-KEY` привычен интеграциям.
+# Headers a token is accepted from. Two, because `Bearer` is the standard and
+# `X-API-KEY` is what integrations are used to.
 AUTH_TOKEN_HEADERS = ('authorization', 'x-api-key')
 AUTH_TOKEN_PREFIX = 'bearer '
 
-# Хеш-заглушка для несуществующего логина: сравнение с ней стоит столько же,
-# сколько с настоящим, и по времени ответа перебрать имена не выйдет.
+# Dummy hash for a nonexistent login: comparing against it costs exactly as
+# much as against a real one, so response timing cannot enumerate usernames.
 AUTH_DUMMY_HASH = bcrypt.hashpw(b'-', bcrypt.gensalt()).decode()
 
 
 def auth_password_hash(password: str) -> str:
-    """Хеш пароля для записи в базу. Открытый пароль не хранится нигде."""
+    """Hash of a password for storing in the database. The plaintext is never stored."""
     return bcrypt.hashpw(str(password).encode(), bcrypt.gensalt()).decode()
 
 
 def auth_token_new() -> str:
-    """Новый токен доступа. 32 байта случайности — перебирать нечего."""
+    """A new access token. 32 bytes of randomness — nothing to enumerate."""
     return secrets.token_urlsafe(32)
 
 
 def auth_token_of(request: Request) -> str:
-    """Токен из заголовков запроса. Нет ни одного — пустая строка.
+    """Token from request headers. None present — empty string.
 
-    `Bearer` необязателен: голый токен в `Authorization` тоже принимается — так
-    его шлют из curl чаще, чем по спецификации, и отвергать за это жестоко.
+    The `Bearer` prefix is optional: a bare token in `Authorization` is
+    accepted too — curl sends it that way more often than the spec, and
+    rejecting it would be harsh.
     """
     for name in AUTH_TOKEN_HEADERS:
         value = str(request.headers.get(name) or '').strip()
@@ -59,12 +61,13 @@ def auth_token_of(request: Request) -> str:
 
 
 async def auth_token_user(token: str, db, query: str) -> dict | None:
-    """Владелец токена по строке. Нет такого — None, решает вызывающий.
+    """Owner of a token given its string. No such owner — None; the caller decides.
 
-    `db` и `query` приходят извне: примитив сам соединение не открывает и не
-    знает схемы проекта — в какую таблицу смотреть, что выбрать (id, username,
-    role и их JOINы) решает вызывающий. От `db` ожидается только
-    `execute`/`fetchone`, это и даёт `mysql_get_db_async`.
+    `db` and `query` come from outside: the primitive opens no connection
+    itself and knows nothing of the project's schema — which table to look at,
+    what to select (id, username, role and their JOINs) is up to the caller.
+    All that is expected of `db` is `execute`/`fetchone`, which is exactly what
+    `mysql_get_db_async` provides.
     """
     await db.execute(query, (str(token),))
     row = await db.fetchone()

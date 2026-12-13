@@ -1,4 +1,4 @@
-"""Тесты heartbeat: настройка, отбор cookie, вердикты online/offline/error — офлайн, шаг подменён."""
+"""Heartbeat tests: the setting, cookie selection, online/offline/error verdicts — offline, the step is substituted."""
 import asyncio
 
 import httpx
@@ -29,7 +29,7 @@ class _Resp:
 
 
 def _step_responder(monkeypatch, by_path, seen=None):
-    """Подмена шага: ответ по `path` шага; отсутствующий path — 200 пусто."""
+    """A substituted step: an answer by the step's `path`; a missing path — 200 empty."""
     async def fake(client, config, step, cookies, values=None):
         if seen is not None:
             seen.append(step.get('path'))
@@ -38,13 +38,13 @@ def _step_responder(monkeypatch, by_path, seen=None):
     monkeypatch.setattr(hb, 'http_heartbeat_step_call', fake)
 
 
-# ————— настройка —————
+# ————— the setting —————
 
 def test_ready_needs_base_and_a_step():
     assert http_heartbeat_ready({'base': 'https://x', 'beat': {'path': '/b'}}) is True
     assert http_heartbeat_ready({'base': 'https://x', 'alive': [{'path': '/a'}]}) is True
-    assert http_heartbeat_ready({'beat': {'path': '/b'}}) is False      # некуда идти
-    assert http_heartbeat_ready({'base': 'https://x'}) is False          # куда идти есть, зачем — нет
+    assert http_heartbeat_ready({'beat': {'path': '/b'}}) is False      # nowhere to go
+    assert http_heartbeat_ready({'base': 'https://x'}) is False          # where to go is there, why — no
     assert http_heartbeat_ready(None) is False
 
 
@@ -52,7 +52,7 @@ def test_ready_empty_alive_list_is_not_ready():
     assert http_heartbeat_ready({'base': 'https://x', 'alive': []}) is False
 
 
-# ————— отбор cookie по домену —————
+# ————— cookie selection by domain —————
 
 def test_cookies_filters_by_site_domain():
     state = {'cookies': [
@@ -65,7 +65,7 @@ def test_cookies_filters_by_site_domain():
 
 def test_cookies_needs_base_or_no_state():
     assert http_heartbeat_cookies({'cookies': [{'domain': 'site.com', 'name': 'a', 'value': '1'}]},
-                                  '') == {}                             # нечего фильтровать — тихо
+                                  '') == {}                             # nothing to filter — quiet
     assert http_heartbeat_cookies({}, 'https://site.com') == {}
     assert http_heartbeat_cookies({'cookies': None}, 'https://site.com') == {}
 
@@ -78,8 +78,8 @@ def test_cookies_base_without_scheme_works():
 # ————— send —————
 
 def test_send_needs_beat_and_cookies():
-    assert asyncio.run(http_heartbeat_send(None, {}, CONFIG)) is False            # нет cookie
-    assert asyncio.run(http_heartbeat_send(None, COOKIES, {'base': 'https://x'})) is False  # нет beat
+    assert asyncio.run(http_heartbeat_send(None, {}, CONFIG)) is False            # no cookies
+    assert asyncio.run(http_heartbeat_send(None, COOKIES, {'base': 'https://x'})) is False  # no beat
 
 
 def test_send_true_and_swallows_errors(monkeypatch):
@@ -90,16 +90,16 @@ def test_send_true_and_swallows_errors(monkeypatch):
         raise httpx.ConnectError('site down')
 
     monkeypatch.setattr(hb, 'http_heartbeat_step_call', boom)
-    assert asyncio.run(http_heartbeat_send(None, COOKIES, CONFIG)) is False   # помеха — пропуск, не исход
+    assert asyncio.run(http_heartbeat_send(None, COOKIES, CONFIG)) is False   # a hindrance — a skip, not an outcome
 
 
-# ————— check: три исхода —————
+# ————— check: three outcomes —————
 
 def test_check_without_cookies_is_offline(monkeypatch):
     _step_responder(monkeypatch, {})
     out = asyncio.run(http_heartbeat_check(None, {}, CONFIG))
     assert out['status'] == 'offline' and 'cookie' in out['error']
-    assert out['unread'] == -1                       # не спрашивали — не ноль
+    assert out['unread'] == -1                       # did not ask — not zero
 
 
 def test_check_online_counts_unread(monkeypatch):
@@ -115,9 +115,9 @@ def test_check_beat_done_but_login_dropped_is_offline(monkeypatch):
     seen = []
     _step_responder(monkeypatch, {'/state': _Resp(payload={'auth': ''})}, seen)
     out = asyncio.run(http_heartbeat_check(None, COOKIES, CONFIG))
-    assert out['status'] == 'offline' and 'не признал' in out['error']
-    assert '/beat' in seen                           # «я здесь» ушёл и так — счётчик не сбрасывается
-    assert '/stats' not in seen                      # счётчик мёртвого входа не снимают
+    assert out['status'] == 'offline' and 'did not accept the login' in out['error']
+    assert '/beat' in seen                           # "I am here" went anyway — the counter is not reset
+    assert '/stats' not in seen                      # they do not take a counter off a dead login
 
 
 def test_check_any_alive_step_that_passes_means_online(monkeypatch):
@@ -126,7 +126,7 @@ def test_check_any_alive_step_that_passes_means_online(monkeypatch):
     _step_responder(monkeypatch, {'/dead': _Resp(status=404),
                                   '/state': _Resp(text='//OK')})
     out = asyncio.run(http_heartbeat_check(None, COOKIES, config))
-    assert out['status'] == 'online'                 # отказ одной кабинной ручки ничего не решает
+    assert out['status'] == 'online'                 # a refusal of one cabinet endpoint decides nothing
 
 
 def test_check_without_alive_config_beat_alone_keeps_online(monkeypatch):
@@ -157,11 +157,11 @@ def test_check_error_text_capped():
     assert len(out['error']) == 500 and set(out) == {'status', 'unread', 'error', 'ms'}
 
 
-# ————— массовый обход —————
+# ————— the mass sweep —————
 
 def test_send_many_answers_every_session(monkeypatch):
     async def fake_send(client, cookies, config, values=None):
-        return bool(cookies)                      # с cookie держим, без — не держим
+        return bool(cookies)                      # with cookies we keep, without — we do not
 
     monkeypatch.setattr(hb, 'http_heartbeat_send', fake_send)
     out = asyncio.run(http_heartbeat_send_many(None, {'a': {'sid': '1'}, 'b': {}},
@@ -172,7 +172,7 @@ def test_send_many_answers_every_session(monkeypatch):
 def test_send_many_isolated_failure_keeps_others(monkeypatch):
     async def fake_send(client, cookies, config, values=None):
         if cookies.get('bad'):
-            raise RuntimeError('сбой на ровном месте')
+            raise RuntimeError('failure out of the blue')
         return True
 
     monkeypatch.setattr(hb, 'http_heartbeat_send', fake_send)
@@ -185,10 +185,10 @@ def test_send_many_empty_is_empty():
     assert asyncio.run(http_heartbeat_send_many(None, {}, CONFIG)) == {}
 
 
-# ————— общий клиент —————
+# ————— the shared client —————
 
 def test_client_carries_browser_ua_and_no_shared_cookies():
     client = http_heartbeat_client(proxy='http://1.2.3.4:8080')
     assert client.headers['user-agent'] == hb.HTTP_HEARTBEAT_UA
-    assert dict(client.cookies) == {}                # cookie на запрос, клиент общий
+    assert dict(client.cookies) == {}                # cookies per request, the client is shared
     asyncio.run(client.aclose())

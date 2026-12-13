@@ -1,18 +1,18 @@
 """
-GraphQL-документ: разбрать текст запроса в структуру без graphql-core.
+A GraphQL document: parse a query's text into a structure without graphql-core.
 
-Проверить запрос против схемы можно, только когда из текста достали дерево: поля,
-алиасы, аргументы, фрагменты и переменные — с позициями, чтобы в отчёте назвать
-строку. `graphql-core` ради этого тянуть нечем (тяжёлая зависимость, а нужен только
-разбор), поэтому здесь маленький токенайзер + рекурсивный descent: держит запросы,
-fragments (именованные и inline), переменные с дефолтами, литералы (вложенные
-объекты и списки), директивы пропускает, блок-строки из тройных кавычек читает.
+A query can be checked against a schema only once the tree is pulled out of the text:
+fields, aliases, arguments, fragments and variables — with positions, so the report can
+name the line. Pulling `graphql-core` in for this is too heavy a dependency for what is
+needed (parsing only), so here is a small tokenizer + recursive descent: it holds queries,
+fragments (named and inline), variables with defaults, literals (nested objects and
+lists), skips directives, and reads block strings from triple quotes.
 
-Позиции в узлах — смещения в тексте документа; строку считает
+Positions in nodes — offsets in the document's text; the line is counted by
 `http_graphql_document_line(text, pos)`.
 
-⚠ Разбор формально-синтаксический: семантику (`$v` без объявления, дубли алиасов)
-модуль не проверяет — это работа `http_graphql_drift`.
+⚠ The parsing is formal-syntactic: the module does not check semantics (`$v` without a
+declaration, duplicate aliases) — that is `http_graphql_drift`'s work.
 """
 from dataclasses import dataclass, field as _dc_field
 import re
@@ -33,18 +33,18 @@ HTTP_GRAPHQL_DOCUMENT_INTERP_RE = re.compile(r'_interp_\d+_')
 
 
 class GraphQLOperationError(ValueError):
-    """Текст не разбирается как GraphQL-документ; в `.pos` — место ошибки."""
+    """The text does not parse as a GraphQL document; `.pos` — the spot of the error."""
 
     def __init__(self, message: str, pos: int = 0):
         super().__init__(message)
         self.pos = pos
 
 
-# ------------------------------------------------------------- структура документа
+# ------------------------------------------------------------- the document's structure
 
 @dataclass
 class GraphQLValue:
-    """Значение аргумента: kind ∈ scalar|enum|variable|list|object; items — содержимое."""
+    """An argument's value: kind ∈ scalar|enum|variable|list|object; items — the content."""
     kind: str
     value: object = None
     items: list = _dc_field(default_factory=list)
@@ -94,34 +94,34 @@ class GraphQLVariable:
 
 @dataclass
 class GraphQLOperation:
-    """Один документ: kind ∈ query|mutation|subscription|fragment."""
+    """One document: kind ∈ query|mutation|subscription|fragment."""
     kind: str
     name: str = ''
-    type_name: str = ''                      # только для kind == 'fragment'
+    type_name: str = ''                      # only for kind == 'fragment'
     variables: list = _dc_field(default_factory=list)
     selections: list = _dc_field(default_factory=list)
-    pos: int = 0                             # смещение начала в .text
+    pos: int = 0                             # the start's offset in .text
     text: str = ''
     file: str = ''
     parse_error: str = ''
 
     @property
     def line(self) -> int:
-        """Номер строки начала операции в её .text (1-based)."""
+        """The line number (1-based) of the operation's start in its .text."""
         return self.text.count('\n', 0, self.pos) + 1
 
 
-# ------------------------------------------------------------- публичный разбор
+# ------------------------------------------------------------- public parsing
 
 def http_graphql_document_parse(text: str) -> tuple[list, list]:
     """
-    Разобрать текст документа в (операции, фрагменты) — узлы с позициями в тексте.
+    Parse the document's text into (operations, fragments) — nodes with positions in the text.
 
     Args:
-        text: содержимое `query X { ... }` (несколько определений подряд можно).
+        text: the content of `query X { ... }` (several definitions in a row are fine).
 
     Raises:
-        GraphQLOperationError: синтаксис не расходится; `.pos` — смещение в тексте.
+        GraphQLOperationError: the syntax did not line up; `.pos` — the offset in the text.
     """
     tokens = _tokenize(text)
     parser = _Parser(tokens, text)
@@ -129,21 +129,21 @@ def http_graphql_document_parse(text: str) -> tuple[list, list]:
 
 
 def http_graphql_document_line(text: str, pos: int) -> int:
-    """Номер строки (1-based) для смещения pos в text."""
+    """The line number (1-based) for the offset pos in text."""
     return text.count('\n', 0, pos) + 1
 
 
-# ------------------------------------------------------------------ детали
+# ------------------------------------------------------------------ details
 
 class _Parser:
-    """Рекурсивный descent по списку токенов; позиция узла — pos его первого токена."""
+    """A recursive descent over the token list; a node's position is its first token's pos."""
 
     def __init__(self, tokens: list, text: str):
         self._tokens = tokens
         self._text = text
         self._at = 0
 
-    # -- поток токенов
+    # -- the token stream
 
     def _peek(self) -> tuple | None:
         return self._tokens[self._at] if self._at < len(self._tokens) else None
@@ -151,7 +151,7 @@ class _Parser:
     def _next(self) -> tuple:
         token = self._peek()
         if token is None:
-            raise GraphQLOperationError('документа не хватило', len(self._text))
+            raise GraphQLOperationError('the document ran out', len(self._text))
         self._at += 1
         return token
 
@@ -163,7 +163,7 @@ class _Parser:
         return False
 
     def _interp(self) -> bool:
-        """Пропустить токен, которым `http_graphql_script` заменил `${…}`."""
+        """Skip the token `http_graphql_script` replaced `${…}` with."""
         token = self._peek()
         if token and token[0] == 'name' and HTTP_GRAPHQL_DOCUMENT_INTERP_RE.match(token[1]):
             self._at += 1
@@ -180,16 +180,16 @@ class _Parser:
     def _expect_punct(self, char: str) -> None:
         if not self._punct(char):
             token = self._peek()
-            raise GraphQLOperationError(f'ожидался {char!r}', token[2] if token else len(self._text))
+            raise GraphQLOperationError(f'{char!r} was expected', token[2] if token else len(self._text))
 
     def _name(self) -> str:
         token = self._peek()
         if not token or token[0] != 'name':
-            raise GraphQLOperationError('ожидалось имя', token[2] if token else len(self._text))
+            raise GraphQLOperationError('a name was expected', token[2] if token else len(self._text))
         self._at += 1
         return token[1]
 
-    # -- документ
+    # -- document
 
     def document(self) -> tuple[list, list]:
         operations, fragments = [], []
@@ -200,14 +200,14 @@ class _Parser:
             if token[0] == 'punct' and token[1] == '{':
                 operations.append(self.operation('query', token[2]))
                 continue
-            if token[0] == 'string':      # описание перед определением — не часть запроса
+            if token[0] == 'string':      # a description before the definition — not part of the query
                 self._at += 1
                 continue
             if token[0] != 'name':
-                raise GraphQLOperationError('ожидалось определение операции', token[2])
+                raise GraphQLOperationError('an operation definition was expected', token[2])
             keyword = token[1]
             if keyword not in HTTP_GRAPHQL_DOCUMENT_KEYWORDS:
-                raise GraphQLOperationError(f'не определение операции: {keyword!r}', token[2])
+                raise GraphQLOperationError(f'not an operation definition: {keyword!r}', token[2])
             self._at += 1
             if keyword == 'fragment':
                 fragments.append(self.fragment(token[2]))
@@ -220,20 +220,20 @@ class _Parser:
         token = self._peek()
         if token and token[0] == 'name' and token[1] not in ('on',):
             operation.name = self._name()
-        while self._interp():                       # `query X ${дописано} {` — имя уже съедено
+        while self._interp():                       # `query X ${appended} {` — the name is already eaten
             pass
         if self._punct('('):
             while not self._punct(')'):
                 token = self._next()
                 if token[0] != 'var':
-                    raise GraphQLOperationError('ожидалась переменная', token[2])
+                    raise GraphQLOperationError('a variable was expected', token[2])
                 self._expect_punct(':')
                 type_name = self.type()
                 default = self.value() if self._punct('=') else None
                 operation.variables.append(GraphQLVariable(name=token[1][1:], type=type_name,
                                                           default=default, pos=token[2]))
                 if not self._peek():
-                    raise GraphQLOperationError('незакрытый список переменных', len(self._text))
+                    raise GraphQLOperationError('an unclosed variable list', len(self._text))
         self._directives()
         operation.selections = self.selections()
         return operation
@@ -242,13 +242,13 @@ class _Parser:
         operation = GraphQLOperation(kind='fragment', pos=pos, text=self._text)
         operation.name = self._name()
         if not self._keyword('on'):
-            raise GraphQLOperationError('в фрагменте пропущен on', pos)
+            raise GraphQLOperationError('the fragment is missing on', pos)
         operation.type_name = self._name()
         self._directives()
         operation.selections = self.selections()
         return operation
 
-    # -- тело
+    # -- body
 
     def selections(self) -> list:
         self._expect_punct('{')
@@ -256,8 +256,8 @@ class _Parser:
         while not self._punct('}'):
             token = self._peek()
             if token is None:
-                raise GraphQLOperationError('незакрытая выборка', len(self._text))
-            if token[0] == 'string':      # описание-строка перед полем — не выборка
+                raise GraphQLOperationError('an unclosed selection', len(self._text))
+            if token[0] == 'string':      # a description string before a field — not a selection
                 self._at += 1
                 continue
             if token[0] == 'spread':
@@ -265,7 +265,7 @@ class _Parser:
                 items.append(self._fragment_part(token[2]))
                 continue
             if token[0] != 'name':
-                raise GraphQLOperationError(f'в выборке лишний {token[1]!r}', token[2])
+                raise GraphQLOperationError(f'stray {token[1]!r} in the selection', token[2])
             items.append(self._field())
         return items
 
@@ -293,21 +293,21 @@ class _Parser:
                 self._expect_punct(':')
                 field.args.append(GraphQLArgument(name=name, value=self.value(), pos=arg_pos))
                 if not self._peek():
-                    raise GraphQLOperationError('незакрытые аргументы', len(self._text))
+                    raise GraphQLOperationError('unclosed arguments', len(self._text))
         self._directives()
         if self._punct('{'):
             field.selections = self.selections_rest()
         return field
 
     def selections_rest(self) -> list:
-        """Выборка, `{` которой уже снят."""
+        """A selection whose `{` is already taken off."""
         self._at -= 1
         return self.selections()
 
     def value(self) -> GraphQLValue:
         token = self._peek()
         if token is None:
-            raise GraphQLOperationError('значение не найдено', len(self._text))
+            raise GraphQLOperationError('the value was not found', len(self._text))
         kind, raw, pos = token
         if kind == 'var':
             self._at += 1
@@ -338,10 +338,10 @@ class _Parser:
                 scalar = {'true': True, 'false': False, 'null': None}[raw]
                 return GraphQLValue(kind='scalar', value=scalar, pos=pos)
             return GraphQLValue(kind='enum', value=raw, pos=pos)
-        raise GraphQLOperationError(f'значение не распознано: {raw!r}', pos)
+        raise GraphQLOperationError(f'the value was not recognized: {raw!r}', pos)
 
     def type(self) -> str:
-        """`[Foo!]!` → строка вида `[Foo!]!`."""
+        """`[Foo!]!` → a string of the `[Foo!]!` shape."""
         if self._punct('['):
             inner = self.type()
             self._expect_punct(']')
@@ -368,7 +368,7 @@ def _tokenize(text: str) -> list:
         match = HTTP_GRAPHQL_DOCUMENT_TOKEN_RE.match(text, pos)
         if not match:
             raise GraphQLOperationError(
-                f'символ не разобран: {text[pos:pos + 12]!r}', pos)
+                f'the symbol was not parsed: {text[pos:pos + 12]!r}', pos)
         pos = match.end()
         if match.lastgroup not in ('ws', 'comment'):
             tokens.append((match.lastgroup, match.group(), match.start()))
@@ -388,14 +388,14 @@ if __name__ == '__main__':
     import argparse
     import sys
 
-    _P = argparse.ArgumentParser(description='разобрать GraphQL-документ по структуре')
-    _P.add_argument('file', nargs='?', help='файл .graphql; без него — stdin')
+    _P = argparse.ArgumentParser(description='parse a GraphQL document by structure')
+    _P.add_argument('file', nargs='?', help='a .graphql file; without it — stdin')
     _C = _P.parse_args()
     _text = sys.stdin.read() if not _C.file else open(_C.file, encoding='utf-8').read()
     try:
         _ops, _frags = http_graphql_document_parse(_text)
     except GraphQLOperationError as exc:
-        raise SystemExit(f'ошибка в строке {http_graphql_document_line(_text, exc.pos)}: {exc}')
+        raise SystemExit(f'error on line {http_graphql_document_line(_text, exc.pos)}: {exc}')
     for _op in _ops + _frags:
-        print(f'{_op.kind} {_op.name} (строка {_op.line}, '
-              f'полей {len(_op.selections)}, переменных {len(_op.variables)})')
+        print(f'{_op.kind} {_op.name} (line {_op.line}, '
+              f'fields {len(_op.selections)}, variables {len(_op.variables)})')

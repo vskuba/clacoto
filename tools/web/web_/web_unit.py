@@ -1,26 +1,26 @@
 """
-Страница как юнит: инлайн-скрипт HTML-страницы исполняется на node с заглушками
-DOM/FileReader/Image, а тесты проверяют обработчики без браузера.
+The page as a unit: the HTML page's inline script runs on node with stubs for
+DOM/FileReader/Image, and the tests check the handlers without a browser.
 
-Бывает, что проверять надо логику обработчика (дефолты, нормализацию, проценты,
-мосты `window.X_SET`), а не рендеринг: `web_drive` для этого тяжеловат и
-медленен, а выковыривать скрипт из страницы в отдельный js-файл — удочка,
-которая кривится при первой правке страницы. Здесь страница читается как есть:
-её инлайн-скрипт (последний, шаблонный) дописывается тестами и исполняется с
-заглушками ровно того объёма, каким живут обработчики.
+It happens that the handler's logic (defaults, normalization, percentages, the
+`window.X_SET` bridges) needs checking, not the rendering: `web_drive` is too heavy and slow
+for that, and prying the script out of the page into a separate js file is a rod that bends
+at the first edit of the page. Here the page is read as it is: its inline script (the last,
+the template one) is appended with tests and runs with stubs of exactly the volume by which
+the handlers live.
 
-Грабли, перепроверенные на обработчике загрузки QR:
+The rakes, re-checked on the QR upload handler:
 
-- `FileReader` и `Image` обязаны стрелять колбэками асинхронно (`setTimeout`),
-  иначе тесты проходят на синхронщине, которой в браузере нет, и валят
-  настоящие же правки; тест после события делает `await tick()`.
-- `form.elements` обязан быть одним реестром с `getElementById`: два входа к
-  одному полю разъезжаются, и тест проверяет не страницу, а заглушку.
-- узлы создаются на-demand: страница тянет `getElementById('что-угодно')`,
-  заглушка не ноет, а даёт узел — как живой document для скрипта без опечаток.
+- `FileReader` and `Image` are obliged to fire their callbacks asynchronously
+  (`setTimeout`), otherwise the tests pass on a synchrony the browser does not know, and
+  they fall on the real edits; after an event the test does `await tick()`.
+- `form.elements` must be one registry with `getElementById`: two entrances to one field
+  drift apart, and the test checks not the page but the stub.
+- nodes are created on demand: the page pulls `getElementById('anything')`, the stub does
+  not whine but hands over a node — like a living document for a script without a typo.
 
-node — системная зависимость (как ffmpeg в `adb_rec`): отсутствие — отдельная
-ошибка, а не тихий пропуск.
+node — a system dependency (like ffmpeg in `adb_rec`): its absence is a separate error,
+not a silent skip.
 """
 import argparse
 import json
@@ -30,19 +30,19 @@ import shutil
 import subprocess
 import tempfile
 
-# Потолок прогона тестов, секунды: зависший await в тестах не должен держать
-# вызывающего дольше минуты.
+# The ceiling of the test run, seconds: a hung await in the tests must not hold the
+# caller for longer than a minute.
 WEB_UNIT_TIMEOUT = 60.0
 
-# Маркеры, между которыми node печатает результат; всё до них — журнал тестов.
+# Markers between which node prints the result; everything before them is the tests' log.
 _WEB_UNIT_MARK = '__WEB_UNIT_JSON__'
 
-# Каркас прогона: заглушки, затем скрипт страницы, затем тесты. Токены
-# подставляются replace'ом (в JS свои {} и %, форматирование опасно).
+# The skeleton of the run: stubs, then the page's script, then the tests. The tokens
+# are substituted by replace (JS has its own {} and %, formatting is dangerous).
 _WEB_UNIT_STUB = r"""
 'use strict';
-// Узлы реестра: страница тянет getElementById чего угодно — узел находится,
-// как в живом document для скрипта без опечаток.
+// Registry nodes: the page pulls getElementById of anything — the node is found,
+// as in a living document for a script without a typo.
 const __els = new Map();
 function mkEl(id, type) {
   const cls = new Set();
@@ -60,7 +60,7 @@ function mkEl(id, type) {
     removeAttribute(k) { delete this[k]; },
     appendChild() {}, removeChild() {}, focus() {}, blur() {}, reset() {},
     querySelector() { return null; }, querySelectorAll() { return []; },
-    // form.elements — тот же реестр, что getElementById: поле одно на два входа.
+    // form.elements — the same registry as getElementById: the field is one over two entrances.
     get elements() {
       return new Proxy({}, { get: (t, k) => {
         if (typeof k !== 'string') { return undefined; }
@@ -75,7 +75,7 @@ function el(id) {
   if (!__els.has(key)) __els.set(key, mkEl(key));
   return __els.get(key);
 }
-// Тип файлового input известен из HTML — подставляется в __FILE_IDS__.
+// The file input's type is known from HTML — substituted into __FILE_IDS__.
 for (const fid of __FILE_IDS__) { el(fid).type = 'file'; }
 global.document = {
   getElementById: el,
@@ -90,8 +90,8 @@ global.localStorage = {
   removeItem: (k) => __store.delete(String(k)),
 };
 class File {
-  // Браузерная сигнатура — (parts, name, opts); двухаргументный вариант
-  // (parts, {name,type}) тоже принимается, чтобы тесты не спотыкались.
+  // Browser signature — (parts, name, opts); the two-argument variant
+  // (parts, {name,type}) is also accepted so that the tests do not stumble.
   constructor(parts, name, opts) {
     if (name && typeof name === 'object' && opts === undefined) { opts = name; name = undefined; }
     this._parts = [].concat(parts || []);
@@ -106,7 +106,7 @@ class File {
 global.File = File;
 class FileReader {
   readAsDataURL(f) {
-    // Асинхронно, как в браузере: синхронщина прогоняет тесты, которых браузер не знает.
+    // Asynchronously, like in the browser: synchrony lets through tests the browser does not know.
     setTimeout(() => {
       this.result = 'data:' + (f.type || 'application/octet-stream') + ';base64,' + f.__bytes.toString('base64');
       if (this.onload) this.onload();
@@ -134,12 +134,12 @@ class Image {
 }
 global.Image = Image;
 global.window = global;
-// node ≥ 21 даёт navigator только геттером — не переприсваивать, а допустить
-// родной; страницы-обработчики читают из него редко и только существование.
+// node ≥ 21 gives navigator only by a getter — do not reassign it, but allow the
+// native one; the handler pages read from it rarely and only its existence.
 if (typeof global.navigator === 'undefined') { global.navigator = {}; }
 global.location = { href: 'file://unit', reload() {} };
 global.alert = () => {};
-// --- хелперы тестов ---
+// --- the tests' helpers ---
 const __results = [];
 function t(name, cond) { __results.push({ name: name, ok: !!cond }); }
 function fire(nodeOrId, type) {
@@ -148,50 +148,50 @@ function fire(nodeOrId, type) {
 }
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms));
 function storage(key) { return global.localStorage.getItem(key); }
-// --- скрипт страницы ---
+// --- the page's script ---
 __PAGE__
-// --- тесты ---
+// --- tests ---
 (async () => { __TESTS__ })().then(() => {
   console.log('__MARK__' + JSON.stringify({ results: __results }) + '__END__');
   const bad = __results.filter(r => !r.ok).length;
   process.exit(bad ? 1 : 0);
 }).catch((e) => {
-  console.error('исключение тестов: ' + (e && e.stack || e));
+  console.error('tests exception: ' + (e && e.stack || e));
   process.exit(2);
 });
 """
 
-# Скрипт страницы: последний инлайн-блок `<script>` без src (обычно шаблонный).
+# The page's script: the last inline `<script>` block without src (usually the template one).
 _SCRIPT_RE = re.compile(r'<script(?P<open>[^>]*)>(?P<body>.*?)</script>',
                         re.IGNORECASE | re.DOTALL)
 
 
 def web_unit_run(page: str, tests: str, timeout: float = WEB_UNIT_TIMEOUT) -> dict:
     """
-    Прогнать тесты на инлайн-скрипте страницы; вернуть сводку.
+    Run the tests over the page's inline script; return a summary.
 
     Args:
-        page: путь к HTML-странице (берётся последний инлайн-`<script>`) или
-            к js-файлу (берётся целиком).
-        tests: JS — тело async-функции. Хелперы: `t('имя', cond)` — проверка;
-            `el(id)` — узел; `fire(id, 'change')` — вызвать обработчиков;
-            `await tick()` — дождаться асинхронных колбэков заглушек;
+        page: a path to an HTML page (the last inline `<script>` is taken) or
+            to a js file (taken whole).
+        tests: JS — the body of an async function. Helpers: `t('name', cond)` — a check;
+            `el(id)` — a node; `fire(id, 'change')` — call the handlers;
+            `await tick()` — wait out the stubs' asynchronous callbacks;
             `storage(key)` — localStorage; `global.__image_size = url => [w,h]|null`
-            — размеры для `Image` (null — картинка битая, стреляет onerror).
+            — sizes for `Image` (null — the picture is broken, fires onerror).
 
     Returns:
-        {'passed', 'failed', 'results': [{'name','ok'}], 'log': stderr node}.
+        {'passed', 'failed', 'results': [{'name','ok'}], 'log': node's stderr}.
 
     Raises:
-        FileNotFoundError: страницы нет, node не установлен.
-        RuntimeError: тесты упали до итога или не уложились в `timeout`
-            (текст node — в сообщении).
+        FileNotFoundError: the page is absent, node is not installed.
+        RuntimeError: the tests fell before the summary or did not fit into `timeout`
+            (node's text is in the message).
     """
     node = shutil.which('node')
     if not node:
-        raise FileNotFoundError('node не найден в PATH — юниты страницы без него не бегут')
+        raise FileNotFoundError('node was not found in PATH — the page units do not run without it')
     if not os.path.isfile(page):
-        raise FileNotFoundError(f'страница не найдена: {page}')
+        raise FileNotFoundError(f'the page was not found: {page}')
 
     with open(page, encoding='utf-8', errors='replace') as fh:
         raw = fh.read()
@@ -201,16 +201,17 @@ def web_unit_run(page: str, tests: str, timeout: float = WEB_UNIT_TIMEOUT) -> di
     else:
         blocks = [m for m in _SCRIPT_RE.finditer(raw) if 'src' not in m.group('open').lower()]
         if not blocks:
-            raise RuntimeError(f'в {page} нет инлайн-<script> — тестировать нечего')
+            raise RuntimeError(f'{page} has no inline <script> — there is nothing to test')
         script = blocks[-1].group('body')
-        # порядок атрибутов в HTML свободен: ищем id внутри тега input с type="file",
-        # а не строчку с фиксированным соседством `type` перед `id`
+        # the order of attributes in HTML is free: we look for the id inside an input tag
+        # with type="file", not for a line with a fixed adjacency of `type` before `id`
         file_ids = [fid for tag in re.findall(r'<input\b[^>]*>', raw, re.I)
                     if 'type="file"' in tag.lower()
                     for fid in re.findall(r'\bid="([^"]+)"', tag, re.I)]
 
-    # Порядок замен: подставляемое ищем раньше готового — чтобы `__MARK__`
-    # не съелся маркером, случайно всплывшим в тексте страницы или тестов.
+    # The order of substitutions: the substituted thing is sought earlier than the ready
+    # one — so that `__MARK__` is not eaten by a marker accidentally surfacing in the text
+    # of the page or the tests.
     program = (_WEB_UNIT_STUB
                .replace('__FILE_IDS__', json.dumps(file_ids))
                .replace('__PAGE__', script)
@@ -225,14 +226,14 @@ def web_unit_run(page: str, tests: str, timeout: float = WEB_UNIT_TIMEOUT) -> di
             done = subprocess.run([node, path], capture_output=True, text=True,
                                   timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise RuntimeError(f'тесты не завершились за {timeout:g} с (зависший await?)')
+            raise RuntimeError(f'the tests did not finish within {timeout:g} s (a hung await?)')
     finally:
         os.unlink(path)
 
     match = re.search(re.escape(_WEB_UNIT_MARK) + r'(.*)__END__', done.stdout)
     if not match:
         tail = (done.stderr or done.stdout).strip()[-400:]
-        raise RuntimeError(f'итог не дописан (код {done.returncode}): {tail}')
+        raise RuntimeError(f'the summary was not written (code {done.returncode}): {tail}')
     results = json.loads(match.group(1))['results']
     return {'passed': sum(1 for r in results if r['ok']),
             'failed': sum(1 for r in results if not r['ok']),
@@ -241,17 +242,17 @@ def web_unit_run(page: str, tests: str, timeout: float = WEB_UNIT_TIMEOUT) -> di
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Юнит-прогон инлайн-скрипта страницы на node с заглушками DOM.')
-    ap.add_argument('page', help='HTML-страница или js-файл')
-    ap.add_argument('tests', help='js-файл с тестами (t/fire/tick/storage)')
-    ap.add_argument('--json', action='store_true', help='ответить одним JSON')
+        description='Unit run of the page inline script on node with DOM stubs.')
+    ap.add_argument('page', help='an HTML page or a js file')
+    ap.add_argument('tests', help='a js file with the tests (t/fire/tick/storage)')
+    ap.add_argument('--json', action='store_true', help='answer with one JSON')
     ns = ap.parse_args()
     try:
         with open(ns.tests, encoding='utf-8') as fh:
             tests = fh.read()
         res = web_unit_run(ns.page, tests)
     except (RuntimeError, FileNotFoundError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
     if ns.json:
         print(json.dumps(res, ensure_ascii=False))
     else:
@@ -259,5 +260,5 @@ if __name__ == '__main__':
             print('  |', line)
         for r in res['results']:
             print(('ok   ' if r['ok'] else 'FAIL ') + r['name'])
-        print(f"пройдено {res['passed']}, провалено {res['failed']}")
+        print(f"passed {res['passed']}, failed {res['failed']}")
     raise SystemExit(1 if res['failed'] else 0)

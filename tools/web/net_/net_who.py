@@ -1,23 +1,24 @@
-"""Кто хостит и где живёт адрес: DNS-записи и владелец IP, без ключей.
+"""Who hosts it and where the address lives: DNS records and the IP owner, without keys.
 
-В разведке сайта третий вопрос после «что за движок» — «кто его крутит»: NS-серверы
-и AS номера выдают хостинг, хостинг подсказывает, где кабинет и почтовый вход, а до
-порта дотягиваешься уже зная куда. `net_port` проверял порт; здесь — остальное:
-записи домена (DoH dns.google, без ключей и сидов) и AS-владелец IP (rdap.org).
+In site reconnaissance the third question after "what engine" is "who runs it": the NS
+servers and AS numbers give away the hosting, the hosting hints at where the control
+cabinet and the mail entrance are, and you reach for the port already knowing where.
+`net_port` checked the port; here — the rest: the domain's records (DoH dns.google,
+without keys and seeds) and the IP's AS owner (rdap.org).
 
-## Что здесь есть
+## What is here
 
-* `net_who_dns` — A/AAAA/NS/MX/TXT домена через DoH;
-* `net_who_aa` — что отдают сами авторитетные NS, рядом с рекурсивным ответом;
-* `net_who_ip` — ASN и держатель маршрута (RIPEstat), организация, сеть, диапазон
-  и abuse-адрес по IP (rdap bootstrap → реестр);
-* `net_who_reg` — дата регистрации/истечения и регистратор (RDAP, с запасным
-  whois-43);
-* `net_who_sweep` — пачке доменов одна таблица слоёв: адреса, NS, MX, SPF,
-  даты — веер наблюдения за сетью одним прогоном.
+* `net_who_dns` — the domain's A/AAAA/NS/MX/TXT via DoH;
+* `net_who_aa` — what the authoritative NS themselves hand out, next to the recursive answer;
+* `net_who_ip` — the ASN and the route holder (RIPEstat), the organization, network,
+  range and abuse address by IP (rdap bootstrap → registry);
+* `net_who_reg` — the registration/expiry date and the registrar (RDAP, with a
+  fallback whois-43);
+* `net_who_sweep` — for a batch of domains one table of layers: addresses, NS, MX,
+  SPF, dates — a network-watch fan in one run.
 
-⚠ DoH-ответ разбирается как есть: `net_who_dns` отдаёт сырые поля `name/value`
-по типу, ничего не додумывая — разбор у вызывающего.
+⚠ The DoH answer is parsed as is: `net_who_dns` hands out the raw `name/value` fields
+by type, inventing nothing — the parsing is on the caller.
 """
 import asyncio
 import httpx
@@ -32,15 +33,15 @@ RDAP = 'https://rdap.org'
 
 
 async def net_who_dns(domain: str, types=('A', 'AAAA', 'NS', 'MX', 'TXT')) -> dict:
-    """Записи домена через DoH (dns.google), без ключа и без локального резолвера.
+    """The domain's records via DoH (dns.google), without a key and without a local resolver.
 
     Args:
-        domain: имя домена.
-        types: какие записи снимать (A/AAAA/NS/MX/TXT/CNAME).
+        domain: the domain name.
+        types: which records to take (A/AAAA/NS/MX/TXT/CNAME).
 
     Returns:
-        {'ok': хоть что-то, 'domain': домен,
-         'records': {'A': […], 'NS': […], …}} — пусто где не нашлось.
+        {'ok': anything at all, 'domain': the domain,
+         'records': {'A': […], 'NS': […], …}} — empty where nothing was found.
     """
     out = {}
     async with httpx.AsyncClient(timeout=10) as c:
@@ -54,40 +55,40 @@ async def net_who_dns(domain: str, types=('A', 'AAAA', 'NS', 'MX', 'TXT')) -> di
     return {'ok': any(out.values()), 'domain': domain, 'records': out}
 
 
-# Рекурсивный резолвер отвечает то, что видят все; NS зоны — то, что в зоне
-# лежит на самом деле. Ответы расходятся, когда имя посреди переезда
-# делегировано на новый бокс, когда зону отдаёт бренд-защита (CSC и подобные),
-# или когда зону «забыли» в старом кабинете. Без вопроса к самим NS этого не
-# увидеть: путь
-# через корневую иерархию один. Здесь системный dig: руками DNS-пакет писать —
-# ловить чужие баги, dig написан именно для этого.
+# A recursive resolver answers what everyone sees; the zone's NS — what actually
+# lies in the zone. The answers diverge when a name mid-relocation is delegated to
+# a new box, when the zone is served by brand protection (CSC and the like), or
+# when the zone was "forgotten" in the old cabinet. Without a question to the NS
+# themselves this is invisible: the path through the root hierarchy is one. Here
+# the system dig: writing a DNS packet by hand means catching other people's bugs,
+# dig is written exactly for this.
 AA_DIG = ('dig', '+noall', '+comments', '+answer', '+time=4', '+tries=1')
 
 
 async def net_who_aa(domain: str, servers: list = (),
                      types=('A', 'AAAA')) -> dict:
-    """Что отдают авторитетные NS зоны напрямую — и расходится ли это с общим DNS.
+    """What the zone's authoritative NS hand out directly — and whether it diverges from the common DNS.
 
-    Аргументы:
-        domain: имя домена.
-        servers: NS-хосты для вопроса; пусто — те, что отдаёт `net_who_dns`.
-        types: какие записи снимать с каждого NS (A/AAAA/CNAME).
+    Args:
+        domain: the domain name.
+        servers: the NS hosts for the question; empty — the ones `net_who_dns` gives out.
+        types: which records to take from each NS (A/AAAA/CNAME).
 
-    Возвращает:
-        {'ok': хоть кто-то ответил, 'domain': …, 'ns': […],
-         'recursive': {'A': […], …} — что видят все,
-         'servers': {'ns.name': {'aa': bool, 'A': […], 'soa': 'сериал'| '',
-                                 'error': словами}},
-         'diff': разошёлся ли A авторитетный с рекурсивным,
-         'error': причина (пусто при удаче)}
+    Returns:
+        {'ok': anyone answered, 'domain': …, 'ns': […],
+         'recursive': {'A': […], …} — what everyone sees,
+         'servers': {'ns.name': {'aa': bool, 'A': […], 'soa': 'serial'| '',
+                                 'error': in words}},
+         'diff': whether the authoritative A diverged from the recursive one,
+         'error': the reason (empty on success)}
 
-    ⚠⚠ `diff` — поверхность, а не вывод: NS вправе отвечать по-разному
-    (split-horizon, геораздача, зеркала в процессе правки зоны). Польза для
-    разведки — сам факт, кому и куда указывает зона без посредников.
+    ⚠⚠ `diff` is a surface, not a conclusion: NS may answer differently
+    (split-horizon, geo-delivery, mirrors mid-zone-edit). The reconnaissance use
+    is the fact itself — whom and where the zone points to without middlemen.
     """
     if not shutil.which('dig'):
         return {'ok': False, 'domain': domain, 'ns': [], 'recursive': {},
-                'servers': {}, 'diff': False, 'error': 'в PATH нет dig'}
+                'servers': {}, 'diff': False, 'error': 'no dig in PATH'}
     rec = await net_who_dns(domain, ('NS',) + tuple(types))
     ns = list(servers) or rec['records'].get('NS', [])
     servers_out = {}
@@ -107,11 +108,11 @@ async def net_who_aa(domain: str, servers: list = (),
                for row in servers_out.values() if 'A' in row)
     return {'ok': bool(servers_out), 'domain': domain, 'ns': ns,
             'recursive': ra, 'servers': servers_out, 'diff': diff,
-            'error': '' if servers_out else 'не от кого спрашивать — NS пусты'}
+            'error': '' if servers_out else 'nobody to ask — the NS are empty'}
 
 
 def _net_who_dig(server: str, target: str, rtype: str) -> dict:
-    """Один вопрос прямо к NS зоны: авторитетно ли отвечает и что именно."""
+    """One question straight to the zone's NS: whether it answers authoritatively and what exactly."""
     try:
         r = subprocess.run([*AA_DIG, f'@{server}', target, rtype],
                            capture_output=True, text=True, timeout=20)
@@ -125,14 +126,14 @@ def _net_who_dig(server: str, target: str, rtype: str) -> dict:
         parts = ln.split()
         if ln.startswith(';') or parts[2:4] != ['IN', rtype]:
             continue
-        # у SOA значение — 7-е поле (после mname и rname идёт серийник),
-        # у остальных типов ответ — последнее поле строки.
+        # for SOA the value is the 7th field (after mname and rname comes the serial),
+        # for the other types the answer is the line's last field.
         values.append(parts[6] if rtype == 'SOA' else parts[-1].rstrip('.'))
     return {'aa': aa, 'values': values, 'error': ''}
 
 
 async def net_who_ip(ip: str) -> dict:
-    """Владелец адреса: ASN, имя организации, страна (rdap bootstrap → реестр).
+    """The address's owner: ASN, organization name, country (rdap bootstrap → registry).
 
     Args:
         ip: IPv4/IPv6.
@@ -140,14 +141,15 @@ async def net_who_ip(ip: str) -> dict:
     Returns:
         {'ok': bool, 'ip':…, 'asn':…|'', 'as_name':…|'', 'org':…|'',
          'net':…|'', 'range':…|'', 'abuse':…|'', 'country':…|'',
-         'error': причина словами (пусто при удаче)}
+         'error': the reason in words (empty on success)}
 
-    ⚠ В RDAP-ответе по IP номера AS нет: `handle` там — диапазон адресов
-    («198.51.100.0 - 198.51.100.255»), и выковыривать из него цифры значит
-    получить ASN «198». Номер и держателя маршрута отдаёт RIPEstat
-    (`prefix-overview` — по всему миру, не только RIPE). А `fn` первой сущности —
-    часто не организация, а учётка-мейнтейнер (`HOSTINGUKRAINE-MNT`): организацию
-    ищем по `kind: org`, затем по роли `registrant`, иначе берём имя сети.
+    ⚠ The RDAP answer by IP carries no AS number: the `handle` there is an address
+    range ("198.51.100.0 - 198.51.100.255"), and digging digits out of it means
+    getting ASN "198". The number and the route holder are given by RIPEstat
+    (`prefix-overview` — worldwide, not RIPE only). And the `fn` of the first
+    entity is often not an organization but a maintainer account
+    (`HOSTINGUKRAINE-MNT`): we look for the organization by `kind: org`, then by
+    the `registrant` role, otherwise we take the network's name.
     """
     out = {'ok': False, 'ip': ip, 'asn': '', 'as_name': '', 'org': '', 'net': '',
            'range': '', 'abuse': '', 'country': '', 'error': ''}
@@ -161,7 +163,7 @@ async def net_who_ip(ip: str) -> dict:
                 if asns:
                     out['asn'] = str(asns[0].get('asn', ''))
                     out['as_name'] = asns[0].get('holder', '')
-            except Exception:  # без ASN владелец сети всё равно полезен
+            except Exception:  # without an ASN the network owner is still useful
                 pass
         ents = _net_who_entities(js.get('entities', []))
         orgs = [fn for roles, kind, fn, _ in ents if kind == 'org']
@@ -179,8 +181,9 @@ async def net_who_ip(ip: str) -> dict:
 
 
 async def _net_who_json(c: httpx.AsyncClient, url: str, tries: int = 3) -> dict:
-    # rdap.org под частыми запросами иной раз отдаёт не JSON (429/HTML) — голое
-    # «JSONDecodeError» без кода ответа ничего не объясняет: повтор, потом причина словами.
+    # rdap.org under frequent requests at times answers not JSON (429/HTML) — a bare
+    # "JSONDecodeError" without the status code explains nothing: retry, then the
+    # reason in words.
     for i in range(tries):
         r = await c.get(url, headers={'Accept': 'application/rdap+json, application/json'})
         if r.status_code == 200:
@@ -190,12 +193,12 @@ async def _net_who_json(c: httpx.AsyncClient, url: str, tries: int = 3) -> dict:
                 pass
         if i < tries - 1:
             await asyncio.sleep(1.5 * (i + 1))
-    raise RuntimeError(f'{url}: HTTP {r.status_code}, не JSON: {r.text[:80]!r}')
+    raise RuntimeError(f'{url}: HTTP {r.status_code}, not JSON: {r.text[:80]!r}')
 
 
 def _net_who_entities(ents: list) -> list:
-    # Сущности вложены (abuse-контакт живёт внутри организации): плоский список
-    # (роли, kind, fn, email) с обходом в глубину.
+    # Entities are nested (the abuse contact lives inside an organization): a flat
+    # list (roles, kind, fn, email) with a depth-first walk.
     out = []
     for e in ents or []:
         card = {v[0]: v[3] for v in (e.get('vcardArray') or ['', []])[1] if len(v) > 3}
@@ -205,12 +208,12 @@ def _net_who_entities(ents: list) -> list:
     return out
 
 
-# Кто и когда зарегистрировал домен: RDAP — цивилизованный путь (JSON, без
-# парсинга простыней), но не все реестры в нём состоят (.ua среди них), поэтому
-# второй путь — живой whois на порту 43, с bootstrap-подсказкой whois.iana.org.
+# Who and when registered the domain: RDAP is the civilized path (JSON, without
+# parsing sheets), but not every registry is in it (.ua is among those), so the
+# second path is live whois on port 43, with the whois.iana.org bootstrap hint.
 WHOIS_BOOTSTRAP = 'whois.iana.org'
 WHOIS_SECOND = ('co', 'com', 'net', 'org', 'edu', 'gov', 'mil', 'in', 'ne',
-                'or', 'ac')  # второй уровень у коротких TLD: com.ua — не com
+                'or', 'ac')  # the second level for short TLDs: com.ua is not com
 WHOIS_CREATED = re.compile(r'(?i)created\D*?(\d{4}-\d{2}-\d{2})')
 WHOIS_EXPIRE = re.compile(r'(?i)expir\w*\D*?(\d{4}-\d{2}-\d{2})')
 WHOIS_REF = re.compile(r'(?i)^(?:refer|whois)\s*:\s*(\S+)')
@@ -218,18 +221,19 @@ WHOIS_REGISTRAR = re.compile(r'(?i)^registrar\s*:\s*(.+)$', re.M)
 
 
 async def net_who_reg(domain: str) -> dict:
-    """Дата регистрации и регистратор домена: RDAP, а где RDAP молчит — whois-43.
+    """The domain's registration date and registrar: RDAP, and where RDAP is silent — whois-43.
 
     Args:
-        domain: имя домена.
+        domain: the domain name.
 
     Returns:
-        {'ok': bool, 'domain': …, 'created': 'ГГГГ-ММ-ДД' | '',
+        {'ok': bool, 'domain': …, 'created': 'YYYY-MM-DD' | '',
          'expires': …| '', 'registrar': …| '', 'source': 'rdap|whois|',
-         'error': словами (пусто при удаче)}
+         'error': in words (empty on success)}
 
-    ⚠ Даты — из реестра, а не из жизни сайта: куплен в 2011, наползён в 2026.
-    Для вывода «кто вчера встал» дату берут в паре со свежим DNS-первым видением.
+    ⚠ The dates are from the registry, not from the site's life: bought in 2011,
+    filled in 2026. For the conclusion "who got up yesterday" the date is taken in
+    a pair with a fresh first DNS sighting.
     """
     try:
         async with httpx.AsyncClient(follow_redirects=True, timeout=10) as c:
@@ -260,21 +264,21 @@ async def net_who_reg(domain: str) -> dict:
         return {'ok': False, 'domain': domain, 'created': '', 'expires': '',
                 'registrar': '', 'source': '', 'error': f'{type(e).__name__}: {e}'}
     return {'ok': bool(row['created'] or row['registrar']), 'domain': domain,
-            'source': 'whois', 'error': '' if row['created'] else 'whois не отдал даты',
+            'source': 'whois', 'error': '' if row['created'] else 'whois gave no date',
             **row}
 
 
 async def net_who_sweep(domains: list,
                         types=('A', 'AAAA', 'NS', 'MX', 'TXT')) -> dict:
-    """Пачке доменов — одна таблица слоёв: адреса, NS, MX, SPF, даты регистрации.
+    """For a batch of domains — one table of layers: addresses, NS, MX, SPF, registration dates.
 
-    Веер наблюдения за сетью одним прогоном: домены идут параллельно, каждый
-    домен спрашивает и DNS, и реестр; чей домен умер — строка с `error`, веер
-    не роняет.
+    A network-watch fan in one run: the domains go in parallel, each domain asks
+    both the DNS and the registry; a domain that died — a row with `error`, the fan
+    does not drop.
 
     Args:
-        domains: список имён.
-        types: какие DNS-записи снимать (см. `net_who_dns`).
+        domains: a list of names.
+        types: which DNS records to take (see `net_who_dns`).
 
     Returns:
         {'ok': bool, 'rows': [{'domain', 'a': […], 'ns': […], 'mx': […],
@@ -285,22 +289,22 @@ async def net_who_sweep(domains: list,
     rows = []
     for d, dns, reg in zip(domains, got, regs):
         rec = dns['records']
-        # DoH (dns.google) отдаёт TXT обёрнутыми в кавычки («"v=spf1 …"») —
-        # без снятия spf не узнаётся и тонет пустым
+        # DoH (dns.google) hands out TXT wrapped in quotes ("\"v=spf1 …\"") —
+        # without taking them off, spf is unrecognizable and drowns as empty
         txt = [t.strip().strip('"') for t in rec.get('TXT', [])]
         rows.append({'domain': d, 'a': rec.get('A', []), 'ns': rec.get('NS', []),
                      'mx': rec.get('MX', []),
                      'spf': next((t for t in txt if t.startswith('v=spf1')), ''),
                      'created': reg['created'], 'expires': reg['expires'],
                      'registrar': reg['registrar'],
-                     'error': '' if dns['ok'] or reg['ok'] else 'пусто по всем слоям'})
+                     'error': '' if dns['ok'] or reg['ok'] else 'empty across all layers'})
     return {'ok': any(not r['error'] for r in rows), 'rows': rows}
 
 
 def _net_who_whois(domain: str) -> dict:
-    """Whois по-старинке: bootstrap у IANA, потом сервер TLD; разбор простыни.
+    """Whois the old-fashioned way: bootstrap at IANA, then the TLD's server; parsing the sheet.
 
-    Синхронное тело (сокеты), наружу идёт через `asyncio.to_thread`.
+    A synchronous body (sockets), goes outward through `asyncio.to_thread`.
     """
     labels = domain.split('.')
     tld = '.'.join(labels[-2:]) if len(labels) > 2 and labels[-2] in WHOIS_SECOND \
@@ -319,7 +323,7 @@ def _net_who_whois(domain: str) -> dict:
 
 
 def _net_who_socket(server: str, ask: str) -> str:
-    """Один вопрос порту 43: отправить строку, прочитать весь ответ."""
+    """One question to port 43: send a line, read the whole answer."""
     with socket.create_connection((server, 43), timeout=8) as sock:
         sock.sendall((ask + '\r\n').encode('utf-8'))
         chunks = []
@@ -333,7 +337,7 @@ if __name__ == '__main__':
 
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     _P.add_argument('cmd', choices=('dns', 'aa', 'ip', 'reg', 'sweep'))
-    _P.add_argument('targets', nargs='+', help='домены (или один IP для ip)')
+    _P.add_argument('targets', nargs='+', help='domains (or a single IP for ip)')
     _C = _P.parse_args()
     if _C.cmd == 'dns':
         _res = asyncio.run(net_who_dns(_C.targets[0]))

@@ -1,7 +1,8 @@
-"""Тесты `web_shot`: argv/headless-флаги, поиск браузера и врезка скриптов — офлайн.
+"""Tests of `web_shot`: argv/headless flags, the browser search and script splicing — offline.
 
-Chrome не запускаем (`_render` подменён), сервер не поднимаем (`web_shot_serve`
-подменён); проверяем решение об argv, разбор дампа variant-файла и кадр по PIL.
+Chrome is not launched (`_render` is substituted), the server is not raised
+(`web_shot_serve` is substituted); what is checked is the argv decision, the parsing of
+the variant file's dump and the frame by PIL.
 """
 import contextlib
 import os
@@ -20,37 +21,37 @@ def _png(path, w=6, h=4):
     Image.new('RGB', (w, h), 'white').save(str(path))
 
 
-# ————— argv headless-раннера —————
+# ————— the headless runner's argv —————
 
 def test_argv_has_browser_first_and_head_flags(monkeypatch):
-    """Бинарь первым, общие флаги на месте, окно — последней парой пикселей."""
+    """The binary first, the common flags in place, the window — the last pair of pixels."""
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
     args = web_shot_argv('/opt/chrome', (1080, 2400))
     assert args[0] == '/opt/chrome'
     assert all(f in args for f in WEB_SHOT_FLAGS)
     assert '--window-size=1080,2400' in args
-    assert '--no-sandbox' not in args                 # не root — флаг снимал бы защиту зря
+    assert '--no-sandbox' not in args                 # not root — the flag would strip protection for nothing
 
 
 def test_argv_adds_size_only_given_and_root_flag(monkeypatch):
-    """size=None — флаг окна не ставится; root (euid=0) обязан получить `--no-sandbox`."""
+    """size=None — no window flag is set; root (euid=0) must get `--no-sandbox`."""
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
     assert not any(a.startswith('--window-size') for a in web_shot_argv('/c', None))
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 0)
     assert '--no-sandbox' in web_shot_argv('/c', None)
 
 
-# ————— поиск браузера (PATH и playwright-кэш) —————
+# ————— the browser search (PATH and playwright cache) —————
 
 def test_browser_prefers_path(monkeypatch, tmp_path):
-    """Бинарь в PATH важнее кэша: что система отдаёт по имени, то и берём."""
+    """A binary in PATH outranks the cache: whatever the system gives by name, we take."""
     monkeypatch.setattr(shot.shutil, 'which',
                         lambda name: '/usr/bin/google-chrome' if name == 'google-chrome' else None)
     assert web_shot_browser() == '/usr/bin/google-chrome'
 
 
 def test_browser_from_playwright_cache_by_number(monkeypatch, tmp_path):
-    """В кэше versions-каталоги: старшая версия по ЧИСЛУ, строковая сортировка тут врёт."""
+    """In the cache the directories carry versions: the higher version by NUMBER, string sorting lies here."""
     for version, bin_name in (('999', 'chrome'), ('1234', 'chrome')):
         bindir = tmp_path / f'chromium-{version}' / 'chrome-linux'
         bindir.mkdir(parents=True)
@@ -65,11 +66,11 @@ def test_browser_from_playwright_cache_by_number(monkeypatch, tmp_path):
 def test_browser_absent_everywhere_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(shot.shutil, 'which', lambda name: None)
     monkeypatch.setenv('PLAYWRIGHT_BROWSERS_PATH', str(tmp_path))
-    with pytest.raises(FileNotFoundError, match='не найден'):
+    with pytest.raises(FileNotFoundError, match='not found'):
         web_shot_browser()
 
 
-# ————— врезка скриптов в копию страницы —————
+# ————— splicing scripts into the page's copy —————
 
 def _variant(tmp_path, html, inject_js='', head_js=''):
     src, dst = tmp_path / 'p.html', tmp_path / 'p-var.html'
@@ -79,29 +80,29 @@ def _variant(tmp_path, html, inject_js='', head_js=''):
 
 
 def test_inject_goes_before_the_last_body(tmp_path):
-    """Скрипт состояния — перед ПОСЛЕДНИМ `</body>`: раньше вложенного srcdoc нечего врезать."""
-    page, original = _variant(tmp_path, '<html><body>каркас</body><!--</body>--></body></html>',
+    """The state script — before the LAST `</body>`: earlier than a nested srcdoc there is nowhere to splice."""
+    page, original = _variant(tmp_path, '<html><body>skeleton</body><!--</body>--></body></html>',
                               inject_js='open()')
-    assert page.index('<script>open()</script>') > page.rindex('каркас')
+    assert page.index('<script>open()</script>') > page.rindex('skeleton')
     assert page.count('</body>') == 3 and '<script>open()</script></body></html>' in page
-    assert original == '<html><body>каркас</body><!--</body>--></body></html>'  # оригинал нетронут
+    assert original == '<html><body>skeleton</body><!--</body>--></body></html>'  # the original untouched
 
 
 def test_inject_without_body_appends_and_head_is_first(tmp_path):
-    """Нет `</body>` — в конец файла; head_js — сразу после `<head>`, до скриптов страницы."""
-    page, _ = _variant(tmp_path, '<html><p>фрагмент', inject_js='stop()')
-    assert page == '<html><p>фрагмент<script>stop()</script>'
+    """No `</body>` — to the file's end; head_js — right after `<head>`, before the page's scripts."""
+    page, _ = _variant(tmp_path, '<html><p>fragment', inject_js='stop()')
+    assert page == '<html><p>fragment<script>stop()</script>'
 
     page, _ = _variant(tmp_path, '<HTML><HEAD><script src=a.js></script><body></body></HTML>',
                        head_js='seed()')
     assert page.index('<script>seed()</script>') < page.index('src=a.js')
 
-    page, _ = _variant(tmp_path, '<p>обрывок', head_js='seed()')
-    assert page == '<script>seed()</script><p>обрывок'
+    page, _ = _variant(tmp_path, '<p>snippet', head_js='seed()')
+    assert page == '<script>seed()</script><p>snippet'
 
 
 def test_served_page_variant_keeps_assets(tmp_path, monkeypatch):
-    """Вариант живёт в каталоге симлинков: ассеты рядом, оригинал не тронут, tmp убран."""
+    """The variant lives in a directory of symlinks: assets nearby, the original untouched, tmp removed."""
     base = tmp_path / 'public'
     (base / 'sub').mkdir(parents=True)
     (base / 'sub' / 'app.css').write_text('body{}', encoding='utf-8')
@@ -119,30 +120,30 @@ def test_served_page_variant_keeps_assets(tmp_path, monkeypatch):
         variant_dir = pathlib.Path(served['dir'])
         assert 'go()' in (variant_dir / 'index.html').read_text(encoding='utf-8')
         assert os.path.realpath(variant_dir / 'sub') == os.path.realpath(base / 'sub')
-    assert not variant_dir.exists()                   # временный каталог убран
+    assert not variant_dir.exists()                   # the temporary directory is removed
     assert 'go()' not in (base / 'index.html').read_text(encoding='utf-8')
 
 
-# ————— capture: отказы до всякого Chrome и кадр по факту файла —————
+# ————— capture: refusals before any Chrome, and the frame by the file's fact —————
 
 def test_capture_refuses_inject_with_url():
-    """Инъекция с адресом — ValueError, а не тихий снимок «как есть»: грабли задокументированы."""
-    with pytest.raises(ValueError, match='inject_js работает только'):
+    """An injection with an address — a ValueError, not a silent shot "as is": the rakes are documented."""
+    with pytest.raises(ValueError, match='inject_js works only'):
         web_shot_capture('https://site.test/', 'x.png', inject_js='open()', chrome='/c')
 
 
 def test_capture_refuses_absent_local_file():
-    with pytest.raises(FileNotFoundError, match='страница не найдена'):
+    with pytest.raises(FileNotFoundError, match='the page was not found'):
         web_shot_capture('/no/such/page.html', 'x.png', chrome='/c')
 
 
 def test_capture_reports_real_png_and_crop(tmp_path, monkeypatch):
-    """Ширина/высота — из записанного PNG (Chrome мог дать +1 px), crop режет по-настоящему."""
+    """Width/height — from the PNG actually written (Chrome could give +1 px), crop truly cuts."""
     out = tmp_path / 'shot.png'
     _png(out, 6, 4)
 
     def fake_render(browser, url, out, size, budget):
-        pass                                     # «рендер» уже положил файл
+        pass                                     # the "render" has already laid the file
     monkeypatch.setattr(shot, '_render', fake_render)
 
     res = web_shot_capture('http://h/p.html', str(out), chrome='/c')
@@ -154,22 +155,22 @@ def test_capture_reports_real_png_and_crop(tmp_path, monkeypatch):
 
 
 def test_render_errors_are_named(monkeypatch, tmp_path):
-    """Таймаут, ненулевой код и пустой файл — три разных словами; хвост stderr в тексте."""
+    """A timeout, a nonzero code and an empty file — three different in words; the stderr tail in the text."""
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
     out = tmp_path / 's.png'
 
     def run_timeout(args, **kw):
         raise subprocess.TimeoutExpired(args, 1)
     monkeypatch.setattr(shot.subprocess, 'run', run_timeout)
-    with pytest.raises(RuntimeError, match='не завершился'):
+    with pytest.raises(RuntimeError, match='did not finish'):
         shot._render('/c', 'http://h', str(out), None, 0)
 
     monkeypatch.setattr(shot.subprocess, 'run', lambda args, **kw:
                         subprocess.CompletedProcess(args, 1, stdout='', stderr='x' * 500 + 'OOM'))
-    with pytest.raises(RuntimeError, match='кодом 1'):
+    with pytest.raises(RuntimeError, match='code 1'):
         shot._render('/c', 'http://h', str(out), None, 0)
 
     monkeypatch.setattr(shot.subprocess, 'run', lambda args, **kw:
                         subprocess.CompletedProcess(args, 0, stdout='', stderr=''))
-    with pytest.raises(FileNotFoundError, match='не записал'):
+    with pytest.raises(FileNotFoundError, match='did not write'):
         shot._render('/c', 'http://h', str(out), None, 0)

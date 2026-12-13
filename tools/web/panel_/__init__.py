@@ -1,42 +1,44 @@
-"""Скелет панели переехал: `clacoto/panel_/` → `dashboard/src/panel/`.
+"""The panel skeleton has moved: `clacoto/panel_/` → `dashboard/src/panel/`.
 
-Пакет оставлен пустым намеренно — ради одной строки в отказе. Без него импорт
-даёт `ModuleNotFoundError: No module named 'panel_'`, и это читается как
-испорченный чекаут: идут выкачивать submodule заново. С ним видно, что
-переезжать.
+The package is deliberately left empty — for a single line in the error. Without
+it, the import raises `ModuleNotFoundError: No module named 'panel_'`, which
+reads like a broken checkout: people go and re-download the submodule. With it,
+it is obvious that things moved.
 
-## Почему переехал
+## Why it moved
 
-Граница между репозиториями проходит по предмету, а не по языку: `clacoto` —
-инструменты, которыми работают откуда угодно (база, HTTP, ssh, браузер),
-`dashboard` — страницы панели целиком, вместе с их Python. Скелет панели — вход,
-люди, настройки, бэкап, раздача статики — это второе: проверено, его не зовёт ни
-один крон, воркер или бот ни в одном из трёх проектов, только веб-процесс.
+The repository boundary runs along the subject matter, not the language:
+`clacoto` is tools you use from anywhere (database, HTTP, ssh, browser),
+`dashboard` is whole panel pages together with their Python. The panel
+skeleton — login, users, settings, backup, static file serving — is the latter:
+verified, not a single cron, worker or bot in any of the three projects calls
+it, only the web process.
 
-Пока он лежал здесь, получалось расщепление: ручки настроек в слое, а сама
-страница настроек в каркасе — то самое «общая страница не целая ни в одном
-репозитории», ради устранения которого правило и меняли.
+While it sat here, a split emerged: the settings knobs in the layer, the
+settings page itself in the scaffold — exactly the "shared page incomplete in
+each repository" problem the rule change was meant to eliminate.
 
-## Что делать проекту, который сюда пришёл
+## What a project that ends up here should do
 
 ```python
-# было
+# was
 from panel_.panel_auth import panel_auth_need
-# стало
+# now
 from dashboard.src.panel.panel_auth import panel_auth_need
 ```
 
-Имена функций и констант **не менялись** — только путь. Замена механическая:
+Function and constant names **did not change** — only the path. The rename is
+mechanical:
 
     grep -rl 'panel_\\.panel_' --include=*.py . | xargs sed -i \\
         's/panel_\\.panel_/dashboard.src.panel.panel_/g'
 
-⚠ Вместе с этим двигается указатель submodule `dashboard` — модули лежат там.
-Порядок: сперва `dashboard` (он уже запушен), потом импорты, потом выкладка.
+⚠ The `dashboard` submodule pointer moves along with this — the modules live
+there. Order: first `dashboard` (already pushed), then the imports, then deploy.
 """
 
 raise ImportError(
-    'panel_ переехал в dashboard/src/panel: импорт стал '
-    '`from dashboard.src.panel.panel_auth import ...` (имена те же, сменился '
-    'только путь). Подробности и команда замены — в докстринге этого файла.'
+    'panel_ moved to dashboard/src/panel: the import became '
+    '`from dashboard.src.panel.panel_auth import ...` (same names, only the '
+    'path changed). Details and the rename command are in this file\'s docstring.'
 )

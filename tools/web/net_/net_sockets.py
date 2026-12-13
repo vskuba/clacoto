@@ -1,60 +1,61 @@
 """
-Кто держит сокеты машины: живые TCP-соединения — хост и каждый контейнер, по именам.
+Who holds the machine's sockets: live TCP connections — the host and every container, by name.
 
-Разбор «что-то висит на соединении / кто-то долбит адрес» руками стоит четырёх
-шагов: `ss -tn`, потом угадывание pid'ов, потом обход `/proc/*/fd` или docker, и
-только затем ответ «наше это или соседнее». `net_port` отвечает на «порт жив ли»
-и сознательно без владельцев; здесь другой вопрос — **чей** сокет и **куда** он
-тянется. Одна команда: таблица соединений с колонкой контейнера.
+Sorting out "something hangs on a connection / someone is pounding an address" by hand
+costs four steps: `ss -tn`, then guessing at pid's, then walking `/proc/*/fd` or docker,
+and only then the answer "is it ours or a neighbor's". `net_port` answers "is the port
+alive" and is deliberately without owners; here the question is different — **whose**
+socket and **where** it reaches. One command: a connection table with a container column.
 
-Хост видит только своё сетевое пространство: сокеты контейнера с своим netns
-наружу не видны вовсе. Поэтому инструмент ходит и в хост (`ss`), и в каждый
-поднятый контейнер (его `/proc/net/tcp*`: `ss` в рабочих образах не водится).
+The host sees only its own network namespace: a container's sockets with their own netns
+are not visible outside at all. That is why the tool walks both the host (`ss`) and each
+raised container (its `/proc/net/tcp*`: `ss` is not found in working images).
 
-## Что здесь есть
+## What is here
 
-* `net_sockets_list` — строки-соединения: состояние, адреса, процесс и контейнер.
+* `net_sockets_list` — connection rows: state, addresses, process and container.
 
-⚠ Без прав колонка процесса у чужих сокетов пуста: `ss` показывает процессы
-своего владельца. Контейнер при этом всё равно определяется — `docker` отвечает,
-а цепочка родителей в `/proc` читается у любого pid.
+⚠ Without privileges the process column of foreign sockets is empty: `ss` shows the
+processes of its own owner. The container is still identified — `docker` answers, and
+the parent chain in `/proc` is readable for any pid.
 """
 import argparse
 import json
 import re
 import subprocess
 
-# Состояния TCP: код из /proc/net/tcp к имени, которое печатает ss. Живым
-# соединением считаем всё, кроме LISTEN; TIME_WAIT — уже не соединение, его
-# видно с `all_states`.
+# TCP states: the code from /proc/net/tcp to the name ss prints. We count everything
+# except LISTEN as a live connection; TIME_WAIT is no longer a connection, it is
+# visible with `all_states`.
 NET_SOCKETS_STATE = {'01': 'ESTAB', '02': 'SYN-SENT', '03': 'SYN-RECV', '04': 'FIN-WAIT-1',
                      '05': 'FIN-WAIT-2', '06': 'TIME-WAIT', '08': 'CLOSE-WAIT',
                      '09': 'LAST-ACK', '0A': 'LISTEN', '0B': 'CLOSING'}
 NET_SOCKETS_ALIVE = tuple(name for code, name in NET_SOCKETS_STATE.items()
-                          if code not in ('0A', '06'))  # не LISTEN и не TIME-WAIT
+                          if code not in ('0A', '06'))  # not LISTEN and not TIME-WAIT
 
-# Строка `ss -tanp` с процессом и без: состояние, очереди, свой адрес, сосед,
-# опционально `users:(("cmd",pid=N,fd=M))`.
+# A `ss -tanp` line with and without a process: state, queues, own address, peer,
+# optionally `users:(("cmd",pid=N,fd=M))`.
 NET_SOCKETS_ROW = re.compile(r'^(\S+)\s+\d+\s+\d+\s+(\S+)\s+(\S+)(?:\s+users:.*?pid=(\d+).*)?$')
 
 
 def net_sockets_list(all_states: bool = False, grep: str = '',
                      containers: bool = True) -> list:
     """
-    Живые TCP-соединения машины: хост и каждый поднятый контейнер.
+    The machine's live TCP connections: the host and every raised container.
 
     Args:
-        all_states: включить LISTEN и TIME_WAIT — всё, что считает `ss -a`.
-        grep: оставить только строки с этой подстрокой в любом поле.
-        containers: обойти контейнеры (`docker exec`); False — только хост.
+        all_states: include LISTEN and TIME_WAIT — everything `ss -a` counts.
+        grep: keep only the rows with this substring in any field.
+        containers: walk the containers (`docker exec`); False — the host only.
 
     Returns:
-        Список `{'container', 'state', 'local', 'peer', 'pid', 'command'}` —
-        `container` пуст у хостовых, `pid` и `command` пусты, когда процесса
-        не видно (чужой владелец, внутренний сокет контейнера).
+        A list of `{'container', 'state', 'local', 'peer', 'pid', 'command'}` —
+        `container` is empty for host rows, `pid` and `command` are empty when the
+        process is not visible (a foreign owner, an inner socket of a container).
 
-    ⚠ Порядок строк не гарантирован: хост и контейнеры опрашиваются подряд,
-    а состояние соединения меняется между опросами. Это снимок, а не трекер.
+    ⚠ The row order is not guaranteed: the host and the containers are polled in
+    sequence, and a connection's state changes between polls. This is a snapshot,
+    not a tracker.
     """
     inits = _container_inits()
     rows = []
@@ -74,18 +75,18 @@ def net_sockets_list(all_states: bool = False, grep: str = '',
     return sorted(rows, key=lambda r: (r['container'], r['state'], r['peer']))
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _ss_host() -> list:
-    """Хостовые сокеты: `(состояние, свой адрес, сосед, pid)`; без процесса — pid 0."""
+    """Host sockets: `(state, own address, peer, pid)`; without a process — pid 0."""
     try:
         done = subprocess.run(['ss', '-tanp'], capture_output=True, text=True, timeout=15)
     except (OSError, subprocess.SubprocessError) as err:
-        raise RuntimeError(f'`ss` не запустился: {err}')
+        raise RuntimeError(f'`ss` did not start: {err}')
     rows = []
     for line in done.stdout.splitlines():
         match = NET_SOCKETS_ROW.match(line)
-        if not match:                             # заголовок и недоразобранное
+        if not match:                             # the header and unparsed leftovers
             continue
         state, local, peer, pid = match.groups()
         rows.append((state, local, peer, int(pid) if pid else 0))
@@ -93,7 +94,7 @@ def _ss_host() -> list:
 
 
 def _running() -> list:
-    """Имена поднятых контейнеров всех стеков; docker недоступен — пусто."""
+    """Names of the raised containers of all stacks; docker unavailable — empty."""
     try:
         done = subprocess.run(['docker', 'ps', '--format', '{{.Names}}'],
                               capture_output=True, text=True, timeout=15)
@@ -103,11 +104,11 @@ def _running() -> list:
 
 
 def _proc_net(name: str) -> list:
-    """Сокеты контейнера из его `/proc/net/tcp*`: `(состояние, свой адрес, сосед)`.
+    """A container's sockets from its `/proc/net/tcp*`: `(state, own address, peer)`.
 
-    Читается `cat`, а не `ss`: в рабочих образах iproute2 не водится, а proc
-    есть всегда. Отказ контейнера (упал, exec недоступен) — пустой ответ:
-    живой ответ машины важнее одного дохшего стека.
+    Read with `cat`, not `ss`: iproute2 is not found in working images, while proc
+    is always there. A container's refusal (it fell over, exec unavailable) — an
+    empty answer: the machine's live answer matters more than one dead stack.
     """
     try:
         done = subprocess.run(['docker', 'exec', name, 'cat',
@@ -120,19 +121,20 @@ def _proc_net(name: str) -> list:
         parts = line.split()
         if len(parts) < 4:
             continue
-        if parts[3] not in NET_SOCKETS_STATE:     # заголовок таблицы — не состояние
+        if parts[3] not in NET_SOCKETS_STATE:     # the table header is not a state
             continue
         rows.append((NET_SOCKETS_STATE[parts[3]], _hex_addr(parts[1]), _hex_addr(parts[2])))
     return rows
 
 
 def _hex_addr(token: str) -> str:
-    """Адрес из /proc: v4 — четыре байта наоборот; v6 — четыре слова наоборот.
+    """An address from /proc: v4 — four bytes backward; v6 — four words backward.
 
-    v4-отображённый v6 (`::ffff:...`, мост docker пишет именно так) сворачивается
-    в обычный IPv4 — иначе половина таблицы в вёрстке из 33 знаков, и адрес моста
-    не отличить от настоящего v6. Голый v6 берётся в скобки: в нём восемь групп
-    через `:`, и без скобок конец адреса и порт не разлепить глазами.
+    A v4-mapped v6 (`::ffff:...`, the docker bridge writes exactly this) folds into a
+    plain IPv4 — otherwise half the table is 33-character markup, and the bridge
+    address is indistinguishable from a real v6. A bare v6 goes into brackets: it has
+    eight groups joined by `:`, and without brackets the address's tail and the port
+    cannot be told apart by eye.
     """
     hexa, _, port = token.rpartition(':')
     port = int(port, 16)
@@ -144,24 +146,24 @@ def _hex_addr(token: str) -> str:
             flipped = bytes.fromhex(word)[::-1]
             groups += [flipped[:2].hex(), flipped[2:].hex()]
         if groups[:5] == ['0000'] * 5 and groups[5] == 'ffff':
-            return f'{_v4_net(groups[6] + groups[7])}:{port}'   # v6-обёртка v4 — это v4
+            return f'{_v4_net(groups[6] + groups[7])}:{port}'   # a v4-in-v6 wrapper is v4
         return f"[{':'.join(groups)}]:{port}"
     return f'{hexa}:{port}'
 
 
 def _v4(hexa: str) -> str:
-    """v4 из /proc/net/tcp: лежат четыре байта в порядке машины — разворачиваем."""
+    """v4 from /proc/net/tcp: four bytes lie in machine order — we flip them."""
     return '.'.join(str(byte) for byte in bytes.fromhex(hexa)[::-1])
 
 
 def _v4_net(hexa: str) -> str:
-    """v4, вписанный в v6 (`::ffff:...`): те же байты, но по-сетевому, не наоборот."""
+    """v4 written into v6 (`::ffff:...`): the same bytes, but network order, not reversed."""
     return '.'.join(str(byte) for byte in bytes.fromhex(hexa))
 
 
 def _pid_container(pid: int, inits: dict) -> str:
-    """Имя контейнера, которому принадлежит процесс: вверх по родителям до init."""
-    for _ in range(64):                           # глубина цепочки с запасом
+    """The name of the container a process belongs to: up the parents to init."""
+    for _ in range(64):                           # chain depth with a margin
         if not pid:
             return ''
         if pid in inits:
@@ -171,7 +173,7 @@ def _pid_container(pid: int, inits: dict) -> str:
 
 
 def _container_inits() -> dict:
-    """pid первых процессов поднятых контейнеров → имена (pid'ы хостовые)."""
+    """pids of the raised containers' first processes → names (the pids are host-side)."""
     names = _running()
     if not names:
         return {}
@@ -189,11 +191,11 @@ def _container_inits() -> dict:
 
 
 def _ppid(pid: int) -> int:
-    """Родитель pid'а из /proc; не видно родителя — 0."""
+    """The pid's parent from /proc; the parent is not visible — 0."""
     try:
         with open(f'/proc/{pid}/stat', 'rb') as handle:
-            # Родитель — 4-е поле; первые два по позиции считать нельзя: comm
-            # бывает с пробелом и скобками — делим после последней `)`.
+            # The parent is the 4th field; the first two cannot be counted by position:
+            # comm can hold a space and brackets — we split after the last `)`.
             return int(handle.read().rsplit(b')', 1)[1].split()[1])
     except (OSError, IndexError, ValueError):
         return 0
@@ -209,28 +211,28 @@ def _command(pid: int) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Кто держит сокеты машины: TCP-соединения хоста и контейнеров.')
-    ap.add_argument('--all', action='store_true', help='включая LISTEN и TIME-WAIT')
-    ap.add_argument('--grep', default='', help='фильтр подстрокой по любому полю')
-    ap.add_argument('--host', action='store_true', help='не обходить контейнеры')
+        description='Who holds the sockets of the machine: the TCP connections of the host and the containers.')
+    ap.add_argument('--all', action='store_true', help='including LISTEN and TIME-WAIT')
+    ap.add_argument('--grep', default='', help='a substring filter over any field')
+    ap.add_argument('--host', action='store_true', help='do not walk the containers')
     ap.add_argument('--format', default='table', choices=['table', 'json'])
     ns = ap.parse_args()
     try:
         rows = net_sockets_list(all_states=ns.all, grep=ns.grep, containers=not ns.host)
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     if ns.format == 'json':
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
-        print(f"{'КОНТЕЙНЕР':<18} {'СОСТОЯНИЕ':<12} {'СВОЙ':<26} "
-              f"{'СОСЕД':<26} ПРОЦЕСС")
+        print(f"{'CONTAINER':<18} {'STATE':<12} {'LOCAL':<26} "
+              f"{'PEER':<26} PROCESS")
         for r in rows:
             process = f'{r["command"]}({r["pid"]})' if r['pid'] else ''
-            print(f"{r['container'] or 'хост':<18} {r['state']:<12} {r['local']:<26} "
+            print(f"{r['container'] or 'host':<18} {r['state']:<12} {r['local']:<26} "
                   f"{r['peer']:<26} {process}")
         tally = {}
         for r in rows:
             tally[r['state']] = tally.get(r['state'], 0) + 1
         summary = ', '.join(f'{state} — {n}' for state, n in sorted(tally.items()))
-        print(f"(соединений: {len(rows)}; {summary})")
+        print(f"(connections: {len(rows)}; {summary})")

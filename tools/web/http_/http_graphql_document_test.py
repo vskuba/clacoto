@@ -54,8 +54,8 @@ def test_parse_kind_without_braces_is_anonymous_query():
 
 
 def test_parse_reads_block_strings_and_comments():
-    operations, _ = http_graphql_document_parse('query { # коммент\n f(t: """\n текст\n""") }')
-    assert operations[0].selections[0].args[0].value.value == '\n текст\n'
+    operations, _ = http_graphql_document_parse('query { # comment\n f(t: """\n text\n""") }')
+    assert operations[0].selections[0].args[0].value.value == '\n text\n'
 
 
 def test_parse_error_carries_position():
@@ -64,7 +64,7 @@ def test_parse_error_carries_position():
     except GraphQLOperationError as exc:
         assert http_graphql_document_line('query { a (', exc.pos) == 1
     else:
-        raise AssertionError('битый текст должен был поднять ошибку')
+        raise AssertionError('broken text should have raised an error')
 
 
 def test_line_counts_newlines_to_position():

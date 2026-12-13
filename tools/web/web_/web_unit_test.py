@@ -1,7 +1,7 @@
-"""Тесты `web_unit`: прогон инлайн-скрипта страницы на node с заглушками DOM.
+"""Tests of `web_unit`: running a page's inline script on node with DOM stubs.
 
-Структура программы проверяется без запуска node (подменённым запуском);
-поведение заглушек — настоящим node на tmp-странице: сети нет, файл tmp.
+The program's structure is checked without launching node (with a substituted run);
+the stubs' behavior — with a real node on a tmp page: no network, a tmp file.
 """
 import os
 import shutil
@@ -19,7 +19,7 @@ PAGE = """<!doctype html><html><body>
 <div id="total"></div>
 <input type="file" id="scan">
 <script src="vendor.js"></script>
-<script>var EARLY = 'не этот блок';</script>
+<script>var EARLY = 'not this block';</script>
 <script>
 function recalc() {
   var v = Number(document.getElementById('qty').value);
@@ -36,10 +36,10 @@ def _page(tmp_path, html=PAGE, name='p.html'):
     return str(f)
 
 
-# ————— сборка программы (без node) —————
+# ————— assembling the program (without node) —————
 
 def test_last_inline_script_is_the_page(tmp_path, monkeypatch):
-    """Берётся ПОСЛЕДНИЙ инлайн-`<script>`: с src-блоков и ранних блоков — молчим."""
+    """The LAST inline `<script>` is taken: from src blocks and early blocks — silence."""
     seen = {}
 
     def fake_run(args, **kw):
@@ -49,65 +49,65 @@ def test_last_inline_script_is_the_page(tmp_path, monkeypatch):
             stdout='__WEB_UNIT_JSON__{"results": []}__END__', stderr='')
     monkeypatch.setattr(unit.subprocess, 'run', fake_run)
 
-    web_unit_run(_page(tmp_path), 't("пусто", true);')
+    web_unit_run(_page(tmp_path), 't("empty", true);')
     program = seen['program']
     assert 'addEventListener' in program and 'EARLY' not in program
     assert 'vendor.js' not in program
     assert '__PAGE__' not in program and '__TESTS__' not in program
-    assert '["scan"]' in program                     # файловый input известен заглушке
-    assert "'use strict'" in program                 # каркас строгий, как браузерный модуль
+    assert '["scan"]' in program                     # the file input is known to the stub
+    assert "'use strict'" in program                 # the skeleton is strict, like a browser module
 
 
 def test_summary_parsed_from_stdout_mark(tmp_path, monkeypatch):
-    """Итог ищется между маркерами в stdout; сводка — числа passed/failed + лог node."""
+    """The result is sought between markers in stdout; the summary — passed/failed numbers + the node log."""
     monkeypatch.setattr(unit.subprocess, 'run', lambda args, **kw: subprocess.CompletedProcess(
         args, 1,
-        stdout='log noise\n__WEB_UNIT_JSON__{"results": [{"name": "а", "ok": true},'
-               ' {"name": "б", "ok": false}]}__END__', stderr='вранье компилятора'))
+        stdout='log noise\n__WEB_UNIT_JSON__{"results": [{"name": "a", "ok": true},'
+               ' {"name": "b", "ok": false}]}__END__', stderr='compiler nonsense'))
     res = web_unit_run(_page(tmp_path), 't("x", true);')
     assert res['passed'] == 1 and res['failed'] == 1
-    assert res['results'][1] == {'name': 'б', 'ok': False}
-    assert res['log'] == 'вранье компилятора'
+    assert res['results'][1] == {'name': 'b', 'ok': False}
+    assert res['log'] == 'compiler nonsense'
 
 
 def test_missing_mark_is_error_with_tail(tmp_path, monkeypatch):
-    """Node упал до итога — RuntimeError с кодом и хвостом stderr, а не пустой сводки."""
+    """Node fell before the result — a RuntimeError with the code and the stderr tail, not an empty summary."""
     monkeypatch.setattr(unit.subprocess, 'run', lambda args, **kw: subprocess.CompletedProcess(
         args, 2, stdout='', stderr='SyntaxError:unexpected'))
-    with pytest.raises(RuntimeError, match='итог не дописан.*SyntaxError'):
+    with pytest.raises(RuntimeError, match='the summary was not written.*SyntaxError'):
         web_unit_run(_page(tmp_path), 'x(')
 
 
 def test_hung_tests_raise_words(tmp_path, monkeypatch):
-    """Зависший await — RuntimeError со словом про таймаут; временный файл за собой подчищен."""
+    """A hung await — a RuntimeError with a word about the timeout; the temp file is cleaned up behind."""
     def hang(args, **kw):
         raise subprocess.TimeoutExpired(args, WEB_UNIT_TIMEOUT)
     monkeypatch.setattr(unit.subprocess, 'run', hang)
-    with pytest.raises(RuntimeError, match='зависший await'):
+    with pytest.raises(RuntimeError, match='hung await'):
         web_unit_run(_page(tmp_path), 'await new Promise(function () {});')
 
 
 def test_page_absent_and_node_absent(tmp_path, monkeypatch):
-    """Нет страницы / нет node — FileNotFoundError, каждое словами о себе."""
-    with pytest.raises(FileNotFoundError, match='страница не найдена'):
+    """No page / no node — FileNotFoundError, each one telling about itself in words."""
+    with pytest.raises(FileNotFoundError, match='the page was not found'):
         web_unit_run('/no/such/p.html', 't("x", true);')
     monkeypatch.setattr(unit.shutil, 'which', lambda name: None)
-    with pytest.raises(FileNotFoundError, match='node не найден'):
+    with pytest.raises(FileNotFoundError, match='node was not found'):
         web_unit_run(_page(tmp_path), 't("x", true);')
 
 
 def test_html_without_inline_script_refuses(tmp_path):
-    """В странице нечего исполнять — RuntimeError до запуска, а не пустой прогон."""
-    with pytest.raises(RuntimeError, match='нечего'):
+    """There is nothing to run in the page — a RuntimeError before the launch, not an empty run."""
+    with pytest.raises(RuntimeError, match='nothing to test'):
         web_unit_run(_page(tmp_path, '<html><script src="only.js"></script></html>'),
                      't("x", true);')
 
 
-# ————— поведение заглушек (настоящий node, файлы tmp) —————
+# ————— the stubs' behavior (a real node, tmp files) —————
 
-@pytest.mark.skipif(not _HAS_NODE, reason='node не установлен — заглушки не проверить')
+@pytest.mark.skipif(not _HAS_NODE, reason='node is not installed — the stubs cannot be checked')
 def test_dom_stub_runs_the_page_script(tmp_path):
-    """Скрипт страницы живёт: обработчик на fire, реестр el один на два входа."""
+    """The page script lives: a handler on fire, the el registry is one over two entrances."""
     res = web_unit_run(_page(tmp_path), """
         var q = el('qty'); q.value = '10'; fire(q, 'change');
         t('page script ran', el('total').textContent === '12');
@@ -117,9 +117,9 @@ def test_dom_stub_runs_the_page_script(tmp_path):
     assert res['failed'] == 0 and res['passed'] == 3
 
 
-@pytest.mark.skipif(not _HAS_NODE, reason='node не установлен — заглушки не проверить')
+@pytest.mark.skipif(not _HAS_NODE, reason='node is not installed — the stubs cannot be checked')
 def test_filereader_callback_is_async(tmp_path):
-    """FileReader стреляет колбэком асинхронно (как в браузере), `await tick()` дожидается."""
+    """FileReader fires its callback asynchronously (like in a browser), `await tick()` waits it out."""
     res = web_unit_run(_page(tmp_path), """
         var fr = new FileReader();
         var sync = true;
@@ -133,26 +133,26 @@ def test_filereader_callback_is_async(tmp_path):
     assert res['failed'] == 0 and res['passed'] == 2
 
 
-@pytest.mark.skipif(not _HAS_NODE, reason='node не установлен — заглушки не проверить')
+@pytest.mark.skipif(not _HAS_NODE, reason='node is not installed — the stubs cannot be checked')
 def test_failing_assertion_counts_not_crashes(tmp_path):
-    """Упавшая проверка — строчка results с ok:false и код 1 у node; сводка всё равно полная."""
+    """A fallen check — a results line with ok:false and code 1 for node; the summary is still full."""
     res = web_unit_run(_page(tmp_path), "t('deliberate fail', 1 === 2);")
     assert res['failed'] == 1 and res['passed'] == 0
     assert res['results'] == [{'name': 'deliberate fail', 'ok': False}]
 
 
-@pytest.mark.skipif(not _HAS_NODE, reason='node не установлен — заглушки не проверить')
+@pytest.mark.skipif(not _HAS_NODE, reason='node is not installed — the stubs cannot be checked')
 def test_file_input_type_from_either_attr_order(tmp_path):
-    """Порядок атрибутов в HTML свободен — файловый input узнаётся в любом."""
+    """The order of attributes in HTML is free — the file input is recognized in any of them."""
     page = _page(tmp_path, '<html><body><input id="scan" type="file">'
                      '<script>var x = 1;</script></body></html>')
     res = web_unit_run(page, "t('typed file', el('scan').type === 'file');")
     assert res['failed'] == 0
 
 
-@pytest.mark.skipif(not _HAS_NODE, reason='node не установлен — заглушки не проверить')
+@pytest.mark.skipif(not _HAS_NODE, reason='node is not installed — the stubs cannot be checked')
 def test_js_file_source_taken_whole(tmp_path):
-    """Js-файл вместо страницы — берётся целиком, и `storage`-заглушка работает."""
+    """A js file instead of a page — taken whole, and the `storage` stub works."""
     res = web_unit_run(_page(tmp_path, 'localStorage.setItem("k", "v");', name='s.js'),
                        "await tick(); t('storage kept', storage('k') === 'v');")
     assert res['passed'] == 1 and res['failed'] == 0

@@ -1,40 +1,40 @@
-"""Состояние панели точкой: ручка API → поле ответа, без curl и json-разбора.
+"""The panel's state at a point: an API handle → a field of the answer, without curl and json-parsing.
 
-Между «что в DOM» (`web_drive_page`) и «что в базе» (`state_watch`) — середина:
-«что отвечает ручка». Раньше это был каждый раз однострочник
-`curl -s -b /tmp/cj … | python3 -c "json.load…"` с jar-файлом куки, спором про
-`result` и полем по пути — четыре одинаковых куска на каждый вопрос. Здесь
-точка: адрес, поля, учётка из `.env` — значение наружу.
+Between "what is in the DOM" (`web_drive_page`) and "what is in the database" (`state_watch`)
+— the middle: "what the handle answers". Earlier this was each time a one-liner
+`curl -s -b /tmp/cj … | python3 -c "json.load…"` with a jar file of cookies, a quarrel about
+the `result` and a field by path — four identical pieces for every question. Here is the
+point: the address, the fields, the account from `.env` — the value outward.
 
-Ответ панелей этого каркаса всегда конверт `{'result': …}` — конверт снимается
-молча, человек спрашивает про содержимое.
+The answer of this skeleton's panels is always an envelope `{'result': …}` — the envelope is
+taken off silently, the person asks about the contents.
 """
 import httpx
 
 
 def web_state(url, *, params=None, method='GET', json_body=None,
               login=None, login_url='/auth/login', field='') -> object:
-    """Спросить живую панель и вернуть поле ответа (из-под конверта `result`).
+    """Ask a live panel and return a field of the answer (from under the `result` envelope).
 
     Args:
-        url: полный адрес ручки (обычно `http://localhost:<порт>/api/...`).
-        params: query-параметры (`{'persona': 'diana'}`).
+        url: the full address of the handle (usually `http://localhost:<port>/api/...`).
+        params: query parameters (`{'persona': 'diana'}`).
         method: 'GET' | 'POST' | 'PUT' | 'DELETE'.
-        json_body: тело JSON для пишущих ручек.
-        login: {'username','password'} или None — тогда `ADMIN_USERNAME`/
-            `ADMIN_PASSWORD` из `.env`; False — ручка без входа.
-        login_url: адрес ручки входа панели.
-        field: точечный путь внутри ответа (`'план.параметры.шаги'`; числа —
-            индексы списка, `'*'` — пройтись по всему списку); пусто — всё.
+        json_body: the JSON body for writing handles.
+        login: {'username','password'} or None — then `ADMIN_USERNAME`/
+            `ADMIN_PASSWORD` from `.env`; False — the handle without a login.
+        login_url: the address of the panel's login handle.
+        field: a dotted path inside the answer (`'plan.params.steps'`; numbers are
+            list indices, `'*'` — walk the whole list); empty — everything.
 
     Returns:
-        с `field` — вырезанный по пути фрагмент `result`; без него — весь
-        `result` (или весь ответ, если конверта нет).
+        with `field` — the fragment of `result` cut along the path; without it — the whole
+        `result` (or the whole answer, if there is no envelope).
 
     Raises:
-        RuntimeError: вход не прошёл или ручка ответила не 2xx — словами, как
-        ответила.
-        KeyError: поля по пути `field` в ответе нет — с именем сегмента.
+        RuntimeError: the login did not pass or the handle answered not 2xx — in words, how
+            it answered.
+        KeyError: the field along the `field` path is not in the answer — with the segment's name.
     """
     if login is None:
         from config.config import config_get
@@ -46,13 +46,13 @@ def web_state(url, *, params=None, method='GET', json_body=None,
                             headers={'Content-Type': 'application/json'},
                             content=_json(login))
             if r.status_code >= 400:
-                raise RuntimeError(f'вход не вышел: {r.status_code} {r.text}')
+                raise RuntimeError(f'login did not go through: {r.status_code} {r.text}')
         r = client.request(method, url, params=params, content=_json(json_body)
                            if json_body is not None else None,
                            headers={'Content-Type': 'application/json'}
                            if json_body is not None else None)
         if r.status_code >= 400:
-            raise RuntimeError(f'{method} {url} ответил {r.status_code}: '
+            raise RuntimeError(f'{method} {url} answered {r.status_code}: '
                               f'{r.text[:300]}')
         body = r.json()
     got = body.get('result', body) if isinstance(body, dict) else body
@@ -60,8 +60,8 @@ def web_state(url, *, params=None, method='GET', json_body=None,
 
 
 def _cut(v, segs: list):
-    """Вырезает из значения поле по сегментам: ключ словаря, число — индекс
-    списка, '*' — пройтись по списку целиком; ошибка — словами о пути."""
+    """Cuts a field out of a value along segments: a dict key, a number is a list index,
+    '*' — walk the whole list; an error — in words about the path."""
     if not segs:
         return v
     s, rest = segs[0], segs[1:]
@@ -71,13 +71,13 @@ def _cut(v, segs: list):
         try:
             nxt = v[int(s)]
         except IndexError:
-            raise KeyError(f'индекса {s!r} в ответе нет') from None
+            raise KeyError(f'the answer has no index {s!r}') from None
     elif isinstance(v, dict):
         if s not in v:
-            raise KeyError(f'поля {s!r} в ответе нет')
+            raise KeyError(f'the answer has no field {s!r}')
         nxt = v[s]
     else:
-        raise KeyError(f'дальше пути {s!r} в ответе нет (там не объект)')
+        raise KeyError(f'the path stops at {s!r} (not an object there)')
     return _cut(nxt, rest)
 
 
@@ -96,15 +96,15 @@ if __name__ == '__main__':
     import argparse
     import json as _json
     ap = argparse.ArgumentParser(
-        description='Спросить живую панель и вернуть поле ответа из-под '
-                    'конверта result (учётка — из .env проекта).')
-    ap.add_argument('url', help='полный адрес ручки')
+        description='Ask a live panel and return a field of the answer from under the '
+                    'result envelope (the account — from the project .env).')
+    ap.add_argument('url', help='the full address of the handle')
     ap.add_argument('--params', action='append', default=[],
-                    metavar='ключ=значение', help='query-параметр, повторять')
+                    metavar='NAME=value', help='a query parameter, repeat')
     ap.add_argument('--method', default='GET')
-    ap.add_argument('--body', default='', help='тело JSON для пишущих ручек')
+    ap.add_argument('--body', default='', help='the JSON body for writing handles')
     ap.add_argument('--field', default='',
-                    help='точечный путь внутри ответа, например план.параметры.шаги')
+                    help='a dotted path inside the answer, e.g. plan.params.steps')
     ns = ap.parse_args()
     print(_json.dumps(web_state(
         ns.url, params=dict(p.split('=', 1) for p in ns.params) or None,

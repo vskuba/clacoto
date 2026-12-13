@@ -1,95 +1,94 @@
-"""Обойти страницы панели и сказать, какие из них мертвы.
+"""Walk the panel's pages and say which of them are dead.
 
-Сюита проверяет домен и ручки, но не отвечает на вопрос «а человек это
-увидит?». Между зелёной сюитой и работающей страницей лежит слой, где живут
-самые неприятные дефекты: ошибка JS рвёт модуль на середине (разметка уже
-нарисована — страница выглядит живой и просто не отвечает), панель остаётся
-пустой при полной базе, «Загрузка…» висит навсегда.
+The suite checks the domain and the handlers, but does not answer the question "will a
+human see this?". Between a green suite and a working page lies a layer where the most
+unpleasant defects live: a JS error tears the module mid-way (the markup is already drawn
+— the page looks alive and simply does not respond to clicks), the panel stays empty on a
+full database, "Loading…" hangs forever.
 
 ```python
 from uvicorn_.uvicorn_sweep import uvicorn_sweep
 
 got = uvicorn_sweep(['/admin/orders', '/admin/data'])
 for page, marks in got['pages'].items():
-    print(page, marks or 'цела')
+    print(page, marks or 'intact')
 ```
 
-## ⚠⚠ Вкладки находятся САМИ, списком их не передают
+## ⚠⚠ The tabs are found BY THEMSELVES, they are not passed as a list
 
-Список вкладок в проверке — вторая копия разметки, и расходится она молча: на
-странице завели вкладку, проверка о ней не знает и говорит «цела». Обходятся
-все узлы с `data-tab`, какие на странице есть.
+A list of tabs in a check is a second copy of the markup, and it drifts apart silently: a
+tab was added to a page, the check does not know about it and says "intact". All nodes
+with `data-tab`, however many the page has, are walked.
 
-## ⚠ Три находки, и каждая поймана живьём
+## ⚠ Three findings, and each was caught live
 
-| Находка | Как выглядит человеку |
-|---------|-----------------------|
-| ошибка JS | страница нарисована и не отвечает на нажатия |
-| «Загрузка…» | висит навсегда; сервер при этом отвечает за полсекунды |
-| пустая панель | вкладка открывается в ничто |
+| Finding | How it looks to a human |
+|---------|---------------------------|
+| a JS error | the page is drawn and does not respond to clicks |
+| "Loading…" | hangs forever; the server meanwhile answers in half a second |
+| an empty panel | the tab opens into nothing |
 
-Четвёртой находки — «долго» — здесь нет намеренно: медленная страница это
-отдельный вопрос с отдельными порогами, а смешанные в одну ведомость они
-дадут шум, в котором мёртвую страницу не разглядеть.
+A fourth finding — "slow" — is deliberately absent here: a slow page is a separate
+question with separate thresholds, and mixed into one roster they would give noise in
+which a dead page cannot be made out.
 
-## ⚠ Открывается каждая страница своим заходом
+## ⚠ Every page opens with its own run
 
-Браузер поднимается на страницу и гасится; десять страниц — десять заходов,
-полторы минуты. Один заход с переходами был бы быстрее, но первая же
-упавшая страница уносила бы с собой остальные: ошибка модуля рвёт и
-навигацию.
+The browser is raised for a page and killed; ten pages — ten runs, a minute and a half.
+One run with transitions would be faster, but the very first fallen page would carry the
+rest away with it: a module error tears the navigation too.
 """
 
 import argparse
 import json
 import sys
 
-# Сколько ждать, пока страница оживёт, прежде чем щёлкать вкладки.
+# How long to wait for the page to come alive before clicking the tabs.
 #
-# ⚠ Две секунды, а не «до готовности DOM»: страницы панели рисуются своим
-# запросом после загрузки модуля, и `DOMContentLoaded` наступает задолго до
-# того, как в панели появится хоть что-то.
+# ⚠ Two seconds, not "until the DOM is ready": the panel's pages are drawn by their own
+# request after the module loads, and `DOMContentLoaded` comes long before anything at all
+# appears in the panel.
 UVICORN_SWEEP_SETTLE_MS = 2000
 
-# Сколько ждать после переключения вкладки.
+# How long to wait after switching a tab.
 #
-# ⚠ Полторы секунды: вкладка со своей ручкой (сводка, история) успевает
-# сходить на сервер, а обход десяти вкладок не растягивается на минуту.
+# ⚠ A second and a half: a tab with its own handler (a summary, a history) has time to go
+# to the server, and the sweep of ten tabs does not stretch into a minute.
 UVICORN_SWEEP_TAB_MS = 1500
 
-# Короче этого содержимое панели считается пустым.
+# Shorter than this, the panel's content counts as empty.
 #
-# ⚠ Двадцать знаков, а не ноль: пустая панель редко бывает совсем пустой —
-# в ней остаётся заголовок или «—». Двадцать отсекает их и не трогает
-# честное «Карточек нет».
+# ⚠ Twenty characters, not zero: an empty panel is rarely completely empty — a heading or
+# a "—" stays inside. Twenty cuts those off and does not touch an honest "No cards".
 UVICORN_SWEEP_EMPTY_CHARS = 20
 
-# Чьи битые ответы не считаем находкой — всегда.
+# Whose broken answers we do not count as a finding — always.
 #
-# ⚠ Фавикон у зеркала свой: его там нет по построению, и 404 на него
-# приходит на КАЖДОЙ целой странице. Без этого обход ругался бы всегда и
-# перестал бы что-либо значить.
+# ⚠ The favicon is the mirror's own: it is absent there by construction, and a 404 for it
+# comes on EVERY intact page. Without this the sweep would complain always and would stop
+# meaning anything.
 #
-# ⚠⚠ Остальное проект называет САМ (`skip` у `uvicorn_sweep`). У панели
-# бывают ручки, которых у неё нет намеренно: `optionalList` в общем слое
-# глотает их отказ, и страница живёт без них. Знать, какие именно, —
-# свойство установки, и список таких адресов в общем слое был бы знанием
-# проекта не на своём месте.
+# ⚠⚠ The project names the rest ITSELF (`skip` of `uvicorn_sweep`). The panel can have
+# handlers it deliberately does not have: `optionalList` in the common layer swallows
+# their refusal, and the page lives without them. Knowing which ones exactly is a
+# property of the installation, and a list of such addresses in the common layer would be
+# project knowledge out of place.
 UVICORN_SWEEP_SKIP = ('/favicon.ico',)
 
-# Что считаем зависшей загрузкой. ⚠ Многоточие — часть подписи: без него
-# совпало бы и обычное слово в тексте страницы.
+# What we count as a hung loading. ⚠ The ellipsis is part of the label: without it an
+# ordinary word in the page's text would match too.
+# ⚠ The value stays Russian: it must match the label the panel's own UI prints.
 UVICORN_SWEEP_LOADING = 'Загрузка…'
 
-# Сколько всего дать странице на обход. ⚠ Считается из числа вкладок: у
-# страницы с шестью вкладками честный обход дольше, чем у страницы без них.
+# How much to give a page in total for the sweep. ⚠ Computed from the number of tabs: a
+# sweep of a page with six tabs is honestly longer than of a page without them.
 UVICORN_SWEEP_BUDGET_MS = 20000
 
-# JS обхода: открыть вкладки по очереди и вернуть, что с каждой не так.
+# The sweep's JS: open the tabs one by one and return what is wrong with each.
 #
-# ⚠⚠ Слушатели вешаются ПЕРВЫМИ строками. Ошибка модуля случается при его
-# разборе — то есть до того, как мы сюда дошли; но `unhandledrejection` от
-# запросов страницы прилетает позже, и его мы ловим.
+# ⚠⚠ The listeners are attached in the FIRST lines. A module error happens at its parsing
+# — that is, before we get here; but the `unhandledrejection` from the page's requests
+# flies in later, and we catch that.
 UVICORN_SWEEP_JS = """
 const out = {tabs: [], errors: []};
 window.addEventListener('error', e => out.errors.push(String(e.message)));
@@ -106,10 +105,10 @@ const look = () => {
     return {chars: text.trim().length, loading: text.includes(%(loading)s)};
 };
 
-// ⚠⚠ Битые ресурсы — ОТСЮДА, а не из текста консоли. Консоль говорит
-// «Failed to load resource: 404» и не называет адрес; отличить рухнувший
-// скрипт страницы от фавикона зеркала по такой строке нельзя, и обход
-// ругался на каждую целую страницу.
+// ⚠⚠ Broken resources — FROM HERE, not from the console's text. The console says
+// "Failed to load resource: 404" and does not name the address; telling a fallen page
+// script from the mirror's favicon by such a line is impossible, and the sweep would
+// complain on every intact page.
 out.broken = performance.getEntriesByType('resource')
     .filter(r => r.responseStatus >= 400)
     .map(r => r.name.replace(location.origin, ''))
@@ -133,22 +132,22 @@ return out;
 def uvicorn_sweep(pages: list, base: str = '', user: str = '',
                   password: str = '', size: tuple = (1700, 900),
                   skip: tuple = ()) -> dict:
-    """Обойти страницы панели; вернуть, какие из них мертвы.
+    """Walk the panel's pages; return which of them are dead.
 
     Args:
-        pages: пути страниц (`['/admin/orders', '/']`).
-        base: адрес панели; пусто — из `.env`.
-        user, password: под кем входить; пусто — из `.env`.
-        size: вьюпорт обхода.
-        skip: адреса, чей 404 не считать находкой, — ручки, которых у этой
-            установки нет намеренно (`/node/list` у панели без узлов).
+        pages: the page paths (`['/admin/orders', '/']`).
+        base: the panel's address; empty — from `.env`.
+        user, password: whom to log in as; empty — from `.env`.
+        size: the sweep's viewport.
+        skip: addresses whose 404 not to count as a finding — handlers this installation
+            deliberately does not have (`/node/list` on a panel without nodes).
 
     Returns:
-        `{'pages': {путь: [находки словами]}, 'bad': сколько страниц с
-        находками}`. Пустой список находок — страница цела.
+        `{'pages': {path: [findings in words]}, 'bad': how many pages with
+        findings}`. An empty list of findings — the page is intact.
 
-    ⚠ Не бросает на упавшей странице: её отказ — это находка, а не беда
-    обхода. Одна мёртвая страница не должна прятать состояние остальных.
+    ⚠ Does not raise on a fallen page: its refusal is a finding, not the sweep's trouble.
+    One dead page must not hide the state of the rest.
     """
     out, bad = {}, 0
     for page in pages:
@@ -162,13 +161,13 @@ def uvicorn_sweep(pages: list, base: str = '', user: str = '',
 def uvicorn_sweep_page(page: str, base: str = '', user: str = '',
                        password: str = '', size: tuple = (1700, 900),
                        skip: tuple = ()) -> list:
-    """Обойти одну страницу и её вкладки; вернуть находки словами.
+    """Walk one page and its tabs; return the findings in words.
 
     Returns:
-        Список находок (`['stat: ЗАСТЫЛО на «Загрузка…»']`); пусто — цела.
+        A list of findings (`['stat: STUCK on "Загрузка…"']`); empty — intact.
 
-    ⚠ Отказ браузера приходит находкой, а не исключением: «страница не
-    открылась» — такой же ответ о её состоянии, как «вкладка пуста».
+    ⚠ A browser's refusal comes as a finding, not an exception: "the page did not open" is
+    the same kind of answer about its state as "the tab is empty".
     """
     from uvicorn_.uvicorn_mirror import uvicorn_mirror
     from web_.web_drive import web_drive_eval
@@ -182,75 +181,74 @@ def uvicorn_sweep_page(page: str, base: str = '', user: str = '',
         with uvicorn_mirror(page, base, user, password) as url:
             got = web_drive_eval(url, script, size=size,
                                  wait_ms=UVICORN_SWEEP_BUDGET_MS)
-    except Exception as fault:  # noqa: BLE001 — отказ страницы это находка
-        # ⚠ У отказа без текста `splitlines()` — пустой список, и `[0]` бросал
-        # IndexError: обход падал на странице вместо находки «не открылась».
-        return [f'не открылась: {(str(fault).splitlines() or [""])[0][:120]}']
+    except Exception as fault:  # noqa: BLE001 — a page's refusal is a finding
+        # ⚠ For a refusal with no text `splitlines()` is an empty list, and `[0]` threw
+        # IndexError: the sweep fell on a page instead of the finding "did not open".
+        return [f'did not open: {(str(fault).splitlines() or [""])[0][:120]}']
 
     return _sweep_marks(got)
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ─────────────────────────────────────────────────
 
 def _sweep_marks(got: dict) -> list:
-    """Ответ браузера — в находки словами; пусто, когда всё цело.
+    """The browser's answer — into findings in words; empty when everything is intact.
 
-    ⚠⚠ Пустой `value` сам по себе находка: скрипт обхода не доработал, то
-    есть страница умерла до того, как успела о себе рассказать. Молчание
-    здесь легко принять за «цела» — и мы бы принимали.
+    ⚠⚠ An empty `value` is itself a finding: the sweep script did not finish, that is, the
+    page died before it had time to tell about itself. Silence here is easily taken for
+    "intact" — and we would have been taking it.
     """
     value = got.get('value')
     if not isinstance(value, dict):
         where = got.get('where') or ''
-        return [f'обход не доработал{f" ({where})" if where else ""}']
+        return [f'the sweep did not finish{f" ({where})" if where else ""}']
 
     marks = []
     for row in value.get('tabs') or []:
-        name = row.get('tab') or '(одна)'
+        name = row.get('tab') or '(single)'
         if row.get('loading'):
-            marks.append(f'{name}: ЗАСТЫЛО на «{UVICORN_SWEEP_LOADING}»')
+            marks.append(f'{name}: STUCK on "{UVICORN_SWEEP_LOADING}"')
         elif int(row.get('chars') or 0) < UVICORN_SWEEP_EMPTY_CHARS:
-            marks.append(f'{name}: ПУСТО')
+            marks.append(f'{name}: EMPTY')
 
     marks += [f'JS: {one[:100]}' for one in value.get('errors') or []]
-    marks += [f'не загрузилось: {one}' for one in value.get('broken') or []]
+    marks += [f'did not load: {one}' for one in value.get('broken') or []]
     marks += _sweep_crashed(got)
 
     return marks
 
 
 def _sweep_crashed(got: dict) -> list:
-    """Модуль страницы, упавший при разборе; пусто — таких нет.
+    """A page's module that fell at parsing; empty — there are none.
 
-    ⚠⚠ Это ГЛАВНАЯ находка обхода, и ловится она только здесь. Ошибка
-    случается до того, как наш скрипт повесил слушатель: `window.onerror`
-    её не видит, а разметка к тому моменту нарисована — вкладки и панели на
-    месте, текст есть, и страница проходит все прочие проверки как целая.
-    Поймано на себе: нарочно сломанная страница получила «цела».
+    ⚠⚠ This is the sweep's MAIN finding, and it is caught only here. The error happens
+    before our script attached the listener: `window.onerror` does not see it, and the
+    markup is drawn by that moment — the tabs and panels are in place, there is text, and
+    the page passes all the other checks as intact. Caught on ourselves: a deliberately
+    broken page got "intact".
 
-    ⚠ Уровень `page-error`, а не `error`. Второй — это битые ресурсы
-    («Failed to load resource»), и отбор по нему пропускал ровно то, ради
-    чего обход затевался.
+    ⚠ The `page-error` level, not `error`. The latter means broken resources ("Failed to
+    load resource"), and filtering by it missed exactly what the sweep was set up for.
     """
-    return [f'МОДУЛЬ УПАЛ: {_sweep_short(one.get("text"))}'
+    return [f'MODULE DIED: {_sweep_short(one.get("text"))}'
             for one in got.get('console') or []
             if one.get('level') == 'page-error']
 
 
 def _sweep_short(text) -> str:
-    """Первая строка сообщения — в ней суть, дальше идёт адрес и стек."""
+    """The message's first line — the gist is in it, after it goes the address and the stack."""
     return str(text or '').strip().splitlines()[0][:120]
 
 
 def _sweep_main() -> int:
-    """CLI: обойти перечисленные страницы и напечатать ведомость."""
+    """CLI: walk the listed pages and print the roster."""
     ap = argparse.ArgumentParser(
-        description='Обойти страницы панели: какие из них мертвы.')
-    ap.add_argument('pages', nargs='+', help='пути страниц')
-    ap.add_argument('--base', default='', help='адрес панели')
-    ap.add_argument('--size', default='1700x900', help='вьюпорт, ШxВ')
-    ap.add_argument('--skip', action='append', default=[], metavar='АДРЕС',
-                    help='ручка, которой у установки нет намеренно; повторять')
+        description="Walk the panel's pages: which of them are dead.")
+    ap.add_argument('pages', nargs='+', help='the page paths')
+    ap.add_argument('--base', default='', help="the panel's address")
+    ap.add_argument('--size', default='1700x900', help='viewport, WxH')
+    ap.add_argument('--skip', action='append', default=[], metavar='ADDRESS',
+                    help='a handler the installation deliberately lacks; repeatable')
     ns = ap.parse_args()
 
     width, _, height = ns.size.partition('x')
@@ -262,7 +260,7 @@ def _sweep_main() -> int:
         print(('✗ ' if marks else '✓ ') + page
               + ('  ' + '; '.join(marks) if marks else ''))
 
-    print(f'\nстраниц с находками: {got["bad"]} из {len(got["pages"])}')
+    print(f'\npages with findings: {got["bad"]} of {len(got["pages"])}')
 
     return 1 if got['bad'] else 0
 

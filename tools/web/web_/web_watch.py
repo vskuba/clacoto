@@ -1,21 +1,22 @@
-"""Журнал перемен страницы: что скрипты поменяли и что от этого видно на экране.
+"""A journal of the page's changes: what the scripts changed and what of it is visible on screen.
 
-`web_probe`/`web_drive_page` отдают состояние узла, и человек читает атрибут
-`hidden` как «скрыто»… а атрибут прячет узел, только когда его `display` не
-забит author-правилом: `.ds-thumbs { display: grid }` — забор для атрибута, и
-«скрытая» сетка так и стоит на экране четвёртым блоком. Атрибут — намерение,
-раскладка — факт. Этот инструмент отдаёт факт: видимость по `display`/
-`visibility` вдоль всей цепочки предков с виновником в тексте, и что из
-атрибутов узла сменил шаг (ловушка MutationObserver со старым значением).
+`web_probe`/`web_drive_page` give the node's attribute, and a person reads the `hidden`
+attribute as "hidden"… yet the attribute hides the node only when its `display` is not
+overridden by an author rule: `.ds-thumbs { display: grid }` is a fence for the attribute,
+and the "hidden" grid still stands on screen as the fourth block. The attribute is intent,
+the layout is fact. This tool gives the fact: visibility by `display`/`visibility` along the
+whole chain of ancestors with the culprit in the text, and which of the node's attributes a
+step changed (a MutationObserver trap with the old value).
 
-Грабли, из-за которых это не однострочник:
-* читать надо `getComputedStyle` по предкам, а не `.hidden`: правило с `display`
-  перебивает атрибут, и проба, верящая атрибуту, «не видит» выделение и
-  «видит» скрытое;
-* шаг исполняется телом async-функции и видит `wait(fn, ms, base)` оболочки —
-  переключить вкладку и дождаться перерисовки можно самим шагом;
-* observer вешается на сам_watch-узел и ловит только его атрибуты: скрытие
-  предком узел в записи не светится — потому запись всегда с фактом видимости.
+The rakes that keep this from being a one-liner:
+* you must read `getComputedStyle` over the ancestors, not `.hidden`: a rule with `display`
+  overrides the attribute, and a probe trusting the attribute "does not see" the highlight
+  and "does see" the hidden thing;
+* a step runs as the body of an async function and sees the shell's `wait(fn, ms, base)` —
+  switching a tab and waiting out the repaint can be done by the step itself;
+* the observer is hung on the watched node itself and catches only its attributes: hiding by
+  an ancestor does not show up in the entry — which is why an entry always carries the fact
+  of visibility.
 """
 import argparse
 import json
@@ -25,26 +26,26 @@ from web_.web_drive_page import web_drive_page
 
 def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',
               size=()) -> dict:
-    """Что скрипты страницы поменяли и что видно после каждого шага — факт раскладки.
+    """What the page's scripts changed and what is visible after each step — the layout's fact.
 
     Args:
-        src: URL живой страницы (оболочка `web_drive_page`: вход из `.env`,
-            модуль страницы, `wait`).
-        watch: списки CSS-селекторов, за которыми следят.
-        steps: список шагов `{'step': подпись, 'js': код}`: код исполняется
-            телом async-функции после предыдущего шага (видит `wait`, `q` — сам).
-        login/init/chrome/size: как в `web_drive_page`.
+        src: the URL of a live page (the shell of `web_drive_page`: login from `.env`,
+            the page module, `wait`).
+        watch: the lists of CSS selectors to watch.
+        steps: a list of steps `{'step': caption, 'js': code}`: the code runs as the body of
+            an async function after the previous step (it sees `wait`, `q` — itself).
+        login/init/chrome/size: as in `web_drive_page`.
 
     Returns:
-        {'before': {селектор: {'visible', 'why'}}, 'steps': [{'step',
+        {'before': {selector: {'visible', 'why'}}, 'steps': [{'step',
         'changes': [{'selector', 'attribute', 'was', 'now'}], 'visible':
-        {селектор: {'visible', 'why'}}}]}. `visible` — факт раскладки
-        (display/visibility по предкам, высота), `why` — виновник, когда факта
-        нет у атрибута: правило, перебившее `hidden`, называется прямо там.
+        {selector: {'visible', 'why'}}}]}. `visible` — the layout's fact
+        (display/visibility over the ancestors, height), `why` — the culprit when the fact
+        is missing for the attribute: the rule that overrode `hidden` is named right there.
 
-    ⚠ Ключи ответа — латиницей (правило `code_rules.md`, §1.2), в том числе у
-    вложенного JS: до перевода они были русскими, и код, читавший `r['до']`,
-    обязан перейти на `r['before']`.
+    ⚠ The answer's keys — in Latin (the rule `code_rules.md`, §1.2), including the nested
+    JS: before the translation they were Russian, and code that read the Russian keys is
+    obliged to move to the Latin ones.
     """
     blocks = []
     for step in steps:
@@ -54,7 +55,7 @@ def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',
                                                 ensure_ascii=False)))
     body = """
 const q = s => document.querySelector(s);
-const fact = s => { const n = q(s); if (!n) return {visible: false, why: 'нет узла'};
+const fact = s => { const n = q(s); if (!n) return {visible: false, why: 'no node'};
     for (let e = n; e && e !== document.documentElement; e = e.parentElement) {
         const cs = getComputedStyle(e);
         if (cs.display === 'none' || cs.visibility === 'hidden')
@@ -62,8 +63,8 @@ const fact = s => { const n = q(s); if (!n) return {visible: false, why: 'нет
                     why: (e.id ? '#' + e.id : e.tagName.toLowerCase()) + ': ' + cs.display}; }
     const r = n.getBoundingClientRect();
     return {visible: r.height > 0, why: r.height > 0 && n.hasAttribute('hidden')
-        ? 'атрибут hidden есть, но правило display:' + getComputedStyle(n).display
-          + ' перебивает его' : ''}; };
+        ? 'the hidden attribute is there, but the display rule:' + getComputedStyle(n).display
+          + ' overrides it' : ''}; };
 const sel = %(watch)s;
 const log = [];
 sel.forEach(s => { const n = q(s); if (!n) return;
@@ -83,21 +84,21 @@ return {before, steps};
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Журнал перемен страницы: что скрипты поменяли и что видно '
-                    'после каждого шага (факт раскладки, не атрибут).')
-    ap.add_argument('url', help='адрес живой страницы')
+        description='A journal of the changes in a page: what the scripts changed and what '
+                    'is visible after each step (a layout fact, not the attribute).')
+    ap.add_argument('url', help='the address of a live page')
     ap.add_argument('--watch', action='append', required=True, metavar='CSS',
-                    help='селектор за ним следят, повторять')
+                    help='a selector to watch, repeat')
     ap.add_argument('--step', action='append', default=[], metavar='JS',
-                    help='шаг (тело async), повторять по порядку')
+                    help='a step (the body of async), repeat in order')
     ap.add_argument('--init', default='',
-                    help='модуль инициализации "файл|имя|аргумент"; пусто — автопоиск')
+                    help='the initialization module "file|name|argument"; empty — auto-find')
     ns = ap.parse_args()
     and_init = {}
     if ns.init:
         parts = ns.init.split('|', 2)
         if len(parts) < 2:
-            ap.error('--init: нужен "файл|имя" или "файл|имя|аргумент"')
+            ap.error('--init: need "file|name" or "file|name|argument"')
         and_init = ({'file': parts[0], 'name': parts[1]} if len(parts) < 3 else
                     {'file': parts[0], 'name': parts[1], 'argument': parts[2]})
     out = web_watch(ns.url, ns.watch, [{'step': j, 'js': j} for j in ns.step],

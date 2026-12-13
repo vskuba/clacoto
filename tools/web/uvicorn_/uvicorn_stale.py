@@ -1,15 +1,14 @@
 """
-Панель бежит правку или ещё старый код: старт контейнера против изменённых файлов.
+Whether the panel runs the edit or still old code: the container's start against changed files.
 
-У контейнера панели нет `--reload`: файл на диске изменён, а процесс внутри
-контейнера загрузил модуль на своём старте — тесты и запросы идут старому коду,
-и правка «не работает», хотя работает. Плюс мёртвые `.pyc`: у удалённого модуля
-компилированный байткод остаётся в `__pycache__` (часто root-овский, его руками
-не снять), и следующий, кто импортирует имя, получает модуль, которого в дереве
-уже нет.
+The panel's container has no `--reload`: a file on disk is changed, but the process inside
+the container loaded the module at its own start — tests and requests go to the old code,
+and the edit "does not work" although it does. Plus dead `.pyc`: a removed module's
+compiled bytecode stays in `__pycache__` (often root-owned, you cannot remove it by hand),
+and the next one to import the name gets a module that is no longer in the tree.
 
-Модуль отвечает на два вопроса: старше ли процесса панели самые свежие правки
-(нужен рестарт — `uvicorn_dev_up`) и какие `.pyc` переживи свои модули.
+The module answers two questions: are the freshest edits older than the panel's process
+(a restart is needed — `uvicorn_dev_up`), and which `.pyc` outlived their modules.
 """
 import argparse
 import subprocess
@@ -20,16 +19,16 @@ UVICORN_STALE_SKIP = ('.venv', '.git', 'node_modules')
 
 
 def uvicorn_stale_check(root='.', service='uvicorn') -> dict:
-    """Старее ли код запущенной панели и какие .pyc пережили свои модули.
+    """Whether the running panel's code is older, and which .pyc outlived their modules.
 
     Args:
-        root: корень проекта (git-дерево с изменёнными файлами).
-        service: подстрока имени compose-сервиса панели.
+        root: the project root (a git tree with changed files).
+        service: a substring of the panel's compose service name.
 
     Returns:
-        {'started': ISO время старта контейнера, 'stale': [изменённый файл,
-        изменённый позже старта], 'dead_pyc': [*.pyc без своего .py рядом],
-        'restart': bool — правки старше процесса нет, рестарт нужен}.
+        {'started': the container's start time in ISO, 'stale': [a changed file,
+        changed later than the start], 'dead_pyc': [*.pyc without their .py nearby],
+        'restart': bool — the edits are not older than the process, a restart is needed}.
     """
     base = Path(root).resolve()
     started = _started_at(service)
@@ -54,10 +53,10 @@ def uvicorn_stale_check(root='.', service='uvicorn') -> dict:
             'restart': bool(stale)}
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _started_at(service: str):
-    """Время старта контейнера сервиса; не поднят или нет docker — None."""
+    """The service container's start time; not raised or no docker — None."""
     try:
         names = subprocess.run(['docker', 'ps', '--format',
                                 '{{.Names}}\t{{.ID}}'],
@@ -80,7 +79,7 @@ def _started_at(service: str):
 
 
 def _changed(base: Path) -> list:
-    """Изменённые в git-дереве файлы без служебных каталогов."""
+    """Files changed in the git tree, without service directories."""
     done = subprocess.run(['git', 'status', '--porcelain'], cwd=str(base),
                           capture_output=True, text=True, timeout=10)
     out = []
@@ -93,18 +92,18 @@ def _changed(base: Path) -> list:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Панель бежит правку или ещё старый код: рестарт нужен?')
-    ap.add_argument('--root', default='.', help='корень проекта с изменённым кодом')
+        description='Does the panel run the edit or still old code: is a restart needed?')
+    ap.add_argument('--root', default='.', help='the project root with changed code')
     ap.add_argument('--service', default='uvicorn')
     ns = ap.parse_args()
     r = uvicorn_stale_check(ns.root, ns.service)
-    print(f'панель: с {r["started"] or "не поднята"}')
+    print(f'panel: since {r["started"] or "not raised"}')
     for f in r['stale']:
-        print(f'  старее процесса: {f}')
+        print(f'  newer than the process: {f}')
     for f in r['dead_pyc']:
-        print(f'  мёртвый байткод: {f}')
-    print('рестарт нужен: uvicorn_dev_up' if r['restart']
-          else 'панель бежит последний код')
-    # Код возврата 1 — «панель бежит старый код»: цикл правки читает его
-    # и сам зовёт рестарт, не разбирая текст.
+        print(f'  dead bytecode: {f}')
+    print('a restart is needed: uvicorn_dev_up' if r['restart']
+          else 'the panel runs the latest code')
+    # The return code 1 — "the panel runs old code": the edit loop reads it
+    # and calls a restart itself, without parsing the text.
     raise SystemExit(1 if r['restart'] else 0)

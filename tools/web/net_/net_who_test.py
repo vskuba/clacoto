@@ -1,7 +1,7 @@
-"""Тесты `net_who`: DoH-записи, dig к NS, RDAP/whois-реестры и сводная таблица.
+"""Tests of `net_who`: DoH records, dig to the NS, RDAP/whois registries and the summary table.
 
-Сеть выключена совсем: `httpx.AsyncClient`, `subprocess.run`, whois-сокет и
-`asyncio.sleep` подставные; проверяется разбор ответов и решение слоя.
+The network is off entirely: `httpx.AsyncClient`, `subprocess.run`, the whois socket and
+`asyncio.sleep` are stand-ins; the answer parsing and the layer's decision get checked.
 """
 import asyncio
 import json
@@ -13,10 +13,10 @@ import pytest
 import net_.net_who as who
 
 
-# ————— DNS через DoH —————
+# ————— DNS via DoH —————
 
 def test_dns_returns_raw_records_per_type(monkeypatch):
-    """Answer отдаётся как есть, тип за типом; где ответа нет — пустой список."""
+    """Answer is handed out as is, type by type; where there is no answer — an empty list."""
     def script(url, params):
         t = params['type']
         if t == 'A':
@@ -24,18 +24,18 @@ def test_dns_returns_raw_records_per_type(monkeypatch):
         if t == 'NS':
             return {'Answer': [{'type': 2, 'data': 'ns1.example.com.'},
                                {'type': 2, 'data': 'ns2.example.com.'}]}
-        return {'Status': 3}                                       # NXDOMAIN: Answer нет вовсе
+        return {'Status': 3}                                       # NXDOMAIN: no Answer at all
 
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(script))
     res = asyncio.run(who.net_who_dns('example.com', ('A', 'NS', 'TXT')))
     assert res['ok'] is True and res['domain'] == 'example.com'
     assert res['records']['A'] == ['93.184.216.34']
-    assert res['records']['NS'] == ['ns1.example.com.', 'ns2.example.com.']  # точка сырая
+    assert res['records']['NS'] == ['ns1.example.com.', 'ns2.example.com.']  # the dot is raw
     assert res['records']['TXT'] == []
 
 
 def test_dns_one_type_down_does_not_sink_the_rest(monkeypatch):
-    """Отказ по одному типу — [] по нему; остальные домены живые — ok True."""
+    """A refusal on one type — [] for it; the other domains are alive — ok True."""
     def script(url, params):
         if params['type'] == 'AAAA':
             raise httpx.ConnectError('dns down')
@@ -48,12 +48,12 @@ def test_dns_one_type_down_does_not_sink_the_rest(monkeypatch):
 
 
 def test_dns_all_empty_is_not_ok(monkeypatch):
-    """Ни одной записи — ok False: «домен пуст» различимо от «домен жив»."""
+    """Not a single record — ok False: "the domain is empty" stays distinct from "the domain is live"."""
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(lambda url, params: {}))
-    assert asyncio.run(who.net_who_dns('нет.такого'))['ok'] is False
+    assert asyncio.run(who.net_who_dns('no.such'))['ok'] is False
 
 
-# ————— dig прямо к NS —————
+# ————— dig straight to the NS —————
 
 DIG_A = """; <<>> DiG 9.18 <<>> +noall +comments +answer example.com A @ns1
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 42
@@ -68,7 +68,7 @@ DIG_NOAA = DIG_A.replace('flags: qr aa rd', 'flags: qr rd')
 
 
 def test_dig_reads_answers_and_aa_flag(monkeypatch):
-    """Комментарии (строки с ';') мимо, ответ — последнее поле; флаг aa из заголовка."""
+    """Comments (lines with ';') go past, the answer is the last field; the aa flag from the header."""
     seen = {}
 
     def run(cmd, **kw):
@@ -82,7 +82,7 @@ def test_dig_reads_answers_and_aa_flag(monkeypatch):
 
 
 def test_dig_soa_serial_is_seventh_field_cname_loses_dot(monkeypatch):
-    """У SOA берём серийник (7-е поле), у CNAME — значение без хвостовой точки."""
+    """For SOA we take the serial (the 7th field), for CNAME — the value without the trailing dot."""
     soa = ('example.com. 3600 IN SOA ns1.example.org. hostmaster.example.org. '
            '2026071401 7200 3600 1209600 3600\n')
     monkeypatch.setattr(who.subprocess, 'run', lambda *a, **kw: _Done(soa))
@@ -94,7 +94,7 @@ def test_dig_soa_serial_is_seventh_field_cname_loses_dot(monkeypatch):
 
 
 def test_dig_errors_come_back_as_words(monkeypatch):
-    """Таймаут и отсутствие binary — строка ошибки вместо исключения: NS-опрос не роняет веер."""
+    """A timeout and a missing binary — an error string instead of an exception: the NS poll does not drop the fan."""
     def timeout(*a, **kw):
         raise subprocess.TimeoutExpired('dig', 20)
 
@@ -109,10 +109,10 @@ def test_dig_errors_come_back_as_words(monkeypatch):
     assert who._net_who_dig('ns1', 'example.com', 'A')['error'] == 'FileNotFoundError'
 
 
-# ————— сверка авторитетных NS с рекурсивным —————
+# ————— matching the authoritative NS against the recursive —————
 
 def test_aa_compares_authors_with_recursive_and_spots_drift(monkeypatch):
-    """aa+serial сваливаются по серверам; diff — когда A автора не совпал с общим DNS."""
+    """aa+serial pile up per server; diff — when the author's A did not match the common DNS."""
     _patch_aa(monkeypatch, ns=['ns1.example.com'], rec_a=['93.184.216.34'],
               dig_a=['93.184.216.34'])
     res = asyncio.run(who.net_who_aa('example.com'))
@@ -127,14 +127,14 @@ def test_aa_compares_authors_with_recursive_and_spots_drift(monkeypatch):
 
 
 def test_aa_without_ns_is_not_ok(monkeypatch):
-    """NS пустые — спросить некого: ok False с внятной причиной."""
+    """The NS are empty — nobody to ask: ok False with a clear reason."""
     _patch_aa(monkeypatch, ns=[], rec_a=[], dig_a=[])
     res = asyncio.run(who.net_who_aa('example.com'))
-    assert res['ok'] is False and 'NS пусты' in res['error']
+    assert res['ok'] is False and 'the NS are empty' in res['error']
 
 
 def test_aa_without_dig_says_path(monkeypatch):
-    """Нет dig в PATH — ошибка словами, и DNS даже не спрашивается."""
+    """No dig in PATH — an error in words, and the DNS is not even asked."""
     monkeypatch.setattr(who.shutil, 'which', lambda name: None)
     called = []
 
@@ -144,11 +144,11 @@ def test_aa_without_dig_says_path(monkeypatch):
 
     monkeypatch.setattr(who, 'net_who_dns', dns)
     res = asyncio.run(who.net_who_aa('example.com'))
-    assert res['ok'] is False and res['error'] == 'в PATH нет dig' and called == []
+    assert res['ok'] is False and res['error'] == 'no dig in PATH' and called == []
 
 
 def test_aa_explicit_servers_skip_the_ns_lookup(monkeypatch):
-    """Серверы заданы руками — их и спрашиваем, NS из DNS не нужны."""
+    """The servers are given by hand — we ask exactly those, the NS from DNS are not needed."""
     asked = []
 
     def dig(server, target, rtype):
@@ -157,12 +157,12 @@ def test_aa_explicit_servers_skip_the_ns_lookup(monkeypatch):
 
     _patch_aa(monkeypatch, ns=[], rec_a=[], dig_a=[], dig=dig)
     res = asyncio.run(who.net_who_aa('example.com', servers=['ns9.other.net']))
-    assert res['ok'] is True                          # ответ есть, пусть и с ошибкой
+    assert res['ok'] is True                          # there is an answer, error and all
     assert res['servers']['ns9.other.net']['error'] == 'timeout'
     assert set(asked) == {'ns9.other.net'}
 
 
-# ————— RDAP: владелец IP и даты домена —————
+# ————— RDAP: the IP's owner and the domain's dates —————
 
 RDAP_IP = {'name': 'NET-ONE', 'startAddress': '198.51.100.0',
            'endAddress': '198.51.100.255', 'country': 'nl', 'entities': [
@@ -174,7 +174,7 @@ RDAP_IP = {'name': 'NET-ONE', 'startAddress': '198.51.100.0',
 
 
 def test_ip_owner_from_rdap_and_ripestast(monkeypatch):
-    """ASN и держатель маршрута — из RIPEstat, остальное из RDAP; страна в верхний регистр."""
+    """ASN and route holder — from RIPEstat, the rest from RDAP; the country in upper case."""
     def script(url, params):
         if 'rdap' in url:
             return RDAP_IP
@@ -190,11 +190,11 @@ def test_ip_owner_from_rdap_and_ripestast(monkeypatch):
 
 
 def test_ip_org_prefers_kind_org_over_maintainer_account(monkeypatch):
-    """`fn` первой сущности — мейнтейнер-учётка (*-MNT): организацию ищем по kind/roles."""
+    """The first entity's `fn` is a maintainer account (*-MNT): we look for the organization by kind/roles."""
     js = dict(RDAP_IP, entities=[{'roles': ['registrar'], 'vcardArray': ['vcard', [
                   ['kind', {}, 'text', 'individual'], ['fn', {}, 'text', 'HOSTINGUA-MNT']]]}])
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(lambda url, params: js))
-    assert asyncio.run(who.net_who_ip('198.51.100.7'))['org'] == 'NET-ONE'   # имя сети
+    assert asyncio.run(who.net_who_ip('198.51.100.7'))['org'] == 'NET-ONE'   # the network's name
 
     js['entities'] = [{'roles': ['registrant'], 'vcardArray': ['vcard',
                     [['kind', {}, 'text', 'individual'], ['fn', {}, 'text', 'Victor']]]}]
@@ -202,7 +202,7 @@ def test_ip_org_prefers_kind_org_over_maintainer_account(monkeypatch):
 
 
 def test_ip_survives_ripestast_outage_keeps_rdap(monkeypatch):
-    """RIPEstat лёг — ASN пустой, RDAP-часть всё равно полная: без ASN сеть полезна."""
+    """RIPEstat fell over — the ASN is empty, the RDAP part is still full: without an ASN the network is useful."""
     def script(url, params):
         if 'rdap' not in url:
             raise httpx.ConnectError('stat down')
@@ -214,7 +214,7 @@ def test_ip_survives_ripestast_outage_keeps_rdap(monkeypatch):
 
 
 def test_ip_rdap_down_reports_reason(monkeypatch):
-    """RDAP лёг — ok False с причиной словами, а не половину полей наугад."""
+    """RDAP fell over — ok False with the reason in words, not half the fields at random."""
     monkeypatch.setattr(who.httpx, 'AsyncClient',
                         _client(lambda url, params: httpx.ConnectError('rdap down')))
     res = asyncio.run(who.net_who_ip('198.51.100.7'))
@@ -222,7 +222,7 @@ def test_ip_rdap_down_reports_reason(monkeypatch):
 
 
 def test_json_retries_unparseable_and_raises_with_code(monkeypatch):
-    """429/не-JSON повторяется трижды с паузами; не помогло — RuntimeError с кодом."""
+    """429/not-JSON is retried three times with pauses; no help — a RuntimeError with the code."""
     slept = []
 
     async def fast(seconds):
@@ -247,7 +247,7 @@ def test_json_retries_unparseable_and_raises_with_code(monkeypatch):
 
 
 def test_json_second_try_succeeds(monkeypatch):
-    """Второй заход отдал JSON — повтор окупился, наружу чистый ответ."""
+    """The second try gave JSON — the retry paid off, a clean answer goes outward."""
     async def no_sleep(seconds):
         pass
 
@@ -267,13 +267,13 @@ def test_json_second_try_succeeds(monkeypatch):
     assert asyncio.run(go()) == {'x': 1} and len(hits) == 2
 
 
-# ————— вложенные сущности —————
+# ————— nested entities —————
 
 def test_entities_flatten_parents_before_children():
-    """vcard-карточки разворачиваются вглубь: родитель раньше abuse-ребёнка."""
+    """vcard cards unfold depth-first: the parent before the abuse child."""
     tree = [{'roles': ['registrar'], 'vcardArray': ['vcard', [
                 ['fn', {}, 'text', 'REG LLC'], ['kind', {}, 'text', 'org'],
-                ['заметка']]],                              # карточка без значения — мимо
+                ['note']]],                              # a card without a value — past it
             'entities': [{'roles': ['abuse'], 'vcardArray': ['vcard', [
                 ['fn', {}, 'text', 'abuse desk'], ['email', {}, 'text', 'a@b.example']]]}]},
             {'roles': ['registrant'], 'vcardArray': ['vcard', [['fn', {}, 'text', 'V']]]}]
@@ -284,10 +284,10 @@ def test_entities_flatten_parents_before_children():
     assert who._net_who_entities(None) == []
 
 
-# ————— даты регистрации: RDAP, а где молчит — whois-43 —————
+# ————— registration dates: RDAP, and where it is silent — whois-43 —————
 
 def test_reg_from_rdap_events_and_registrar_vcard(monkeypatch):
-    """RDAP живой: даты из events (до даты), регистратор из vcard с ролью registrar."""
+    """RDAP alive: the dates from events (up to the date), the registrar from the vcard with the registrar role."""
     js = {'events': [{'eventAction': 'registration', 'eventDate': '2011-05-04T10:00:00Z'},
                      {'eventAction': 'expiration', 'eventDate': '2030-05-04T10:00:00Z'}],
           'entities': [{'roles': ['registrar'], 'vcardArray': ['vcard',
@@ -300,7 +300,7 @@ def test_reg_from_rdap_events_and_registrar_vcard(monkeypatch):
 
 
 def test_reg_falls_back_to_whois_with_iana_bootstrap(monkeypatch):
-    """.ua без RDAP: bootstrap по tld, follow на refer-сервер, разбор простыни."""
+    """.ua without RDAP: bootstrap by tld, follow to the refer server, parsing the sheet."""
     monkeypatch.setattr(who.httpx, 'AsyncClient',
                         _client(lambda url, params: _Resp({}, status_code=404)))
     calls = []
@@ -321,7 +321,7 @@ def test_reg_falls_back_to_whois_with_iana_bootstrap(monkeypatch):
 
 
 def test_reg_rdap_expiration_only_still_falls_back(monkeypatch):
-    """RDAP отдал только истечение — этого мало: слой идёт в whois за датой регистрации."""
+    """RDAP gave only the expiration — that is little: the layer goes to whois for the registration date."""
     monkeypatch.setattr(who.httpx, 'AsyncClient', _client(
         lambda url, params: {'events': [{'eventAction': 'expiration',
                                          'eventDate': '2031-01-01T00:00:00Z'}]}))
@@ -331,17 +331,17 @@ def test_reg_rdap_expiration_only_still_falls_back(monkeypatch):
 
 
 def test_reg_empty_whois_is_not_ok(monkeypatch):
-    """Ни RDAP, ни дат в whois — ok False, но источник whois назван."""
+    """Neither RDAP nor dates in whois — ok False, but the whois source is named."""
     monkeypatch.setattr(who.httpx, 'AsyncClient',
                         _client(lambda url, params: _Resp({}, status_code=404)))
-    monkeypatch.setattr(who, '_net_who_socket', lambda server, ask: '% пусто, без refer\n')
+    monkeypatch.setattr(who, '_net_who_socket', lambda server, ask: '% empty, no refer\n')
     res = asyncio.run(who.net_who_reg('example.com'))
     assert res['ok'] is False and res['source'] == 'whois'
-    assert 'не отдал даты' in res['error']
+    assert 'whois gave no date' in res['error']
 
 
 def test_reg_socket_failure_named_by_class(monkeypatch):
-    """Порт 43 недоступен — ok False с именем ошибки: «кто не дал» различимо."""
+    """Port 43 unavailable — ok False with the error's class name: "who refused" stays distinct."""
     monkeypatch.setattr(who.httpx, 'AsyncClient',
                         _client(lambda url, params: _Resp({}, status_code=404)))
 
@@ -354,7 +354,7 @@ def test_reg_socket_failure_named_by_class(monkeypatch):
 
 
 def test_whois_tld_picks_second_level_for_com_family(monkeypatch):
-    """com.ua — не com: для составных TLD bootstrap спрашивает два уровня."""
+    """com.ua is not com: for compound TLDs the bootstrap is asked two levels."""
     asks = []
 
     def sock(server, ask):
@@ -364,19 +364,19 @@ def test_whois_tld_picks_second_level_for_com_family(monkeypatch):
     monkeypatch.setattr(who, '_net_who_socket', sock)
     who._net_who_whois('example.com.ua')      # com.ua
     who._net_who_whois('example.com')         # com
-    who._net_who_whois('shop.example.org')    # org — example не составной
+    who._net_who_whois('shop.example.org')    # org — example is not compound
     assert asks == ['com.ua', 'com', 'org']
 
 
-# ————— сводная таблица —————
+# ————— the summary table —————
 
 def test_sweep_layers_dns_and_registry_per_domain(monkeypatch):
-    """Слои сходятся в строку; мёртвый домен — строка с error, веер не роняется."""
+    """The layers meet in a row; a dead domain — a row with error, the fan is not dropped."""
     async def dns(domain, types=()):
         if domain == 'a.test':
             return {'ok': True, 'domain': domain,
                     'records': {'A': ['1.2.3.4'], 'NS': ['ns1'], 'MX': ['10 mail'],
-                                'TXT': ['v=spf1 -all', 'прочее']}}
+                                'TXT': ['v=spf1 -all', 'other']}}
         return {'ok': False, 'domain': domain,
                 'records': {'A': [], 'NS': [], 'MX': [], 'TXT': []}}
 
@@ -388,14 +388,14 @@ def test_sweep_layers_dns_and_registry_per_domain(monkeypatch):
     monkeypatch.setattr(who, 'net_who_dns', dns)
     monkeypatch.setattr(who, 'net_who_reg', reg)
     res = asyncio.run(who.net_who_sweep(['a.test', 'b.test']))
-    assert res['ok'] is True                                   # живой есть
+    assert res['ok'] is True                                   # a live one is there
     a, b = res['rows']
     assert a['spf'] == 'v=spf1 -all' and a['error'] == ''
-    assert b['error'] == 'пусто по всем слоям'
+    assert b['error'] == 'empty across all layers'
 
 
 def test_sweep_spf_from_quoted_txt_as_doh_delivers(monkeypatch):
-    """dns.google кладёт TXT в кавычки — разбор `v=spf1` должен снимать их, а не терять."""
+    """dns.google puts TXT in quotes — the `v=spf1` parse must take them off, not lose them."""
     async def dns(domain, types=()):
         return {'ok': True, 'domain': domain,
                 'records': {'A': [], 'NS': [], 'MX': [], 'TXT': ['"v=spf1 -all"']}}
@@ -410,10 +410,10 @@ def test_sweep_spf_from_quoted_txt_as_doh_delivers(monkeypatch):
     assert res['rows'][0]['spf'] == 'v=spf1 -all'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Resp:
-    """Ответ httpx: json() с правом на ValueError, status_code и text."""
+    """An httpx answer: json() with a right to ValueError, status_code and text."""
 
     def __init__(self, js, status_code=200, text=''):
         self._js = js
@@ -422,19 +422,19 @@ class _Resp:
 
     def json(self):
         if not isinstance(self._js, dict):
-            raise ValueError('не JSON')
+            raise ValueError('not JSON')
         return self._js
 
 
 class _Done:
-    """Завершённый subprocess.run: только stdout."""
+    """A finished subprocess.run: stdout only."""
 
     def __init__(self, stdout):
         self.stdout = stdout
 
 
 def _client(script):
-    """Класс-подмена httpx.AsyncClient: script(url, params) → dict | _Resp | исключение."""
+    """The stand-in class for httpx.AsyncClient: script(url, params) → dict | _Resp | exception."""
     class _Client:
         def __init__(self, *args, **kwargs):
             pass
@@ -455,7 +455,7 @@ def _client(script):
 
 
 def _patch_aa(monkeypatch, ns, rec_a, dig_a, dig=None):
-    """dig в PATH есть; рекурсивный DNS — из таблицы; ответ автора — dig_a."""
+    """dig is in PATH; the recursive DNS — from the table; the author's answer — dig_a."""
     monkeypatch.setattr(who.shutil, 'which', lambda name: '/usr/bin/dig')
 
     async def dns(domain, types):

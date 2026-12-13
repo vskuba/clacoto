@@ -1,4 +1,4 @@
-"""Тесты одного шага heartbeat: подстановка меток, разбор ответа, сборка запроса (без сети)."""
+"""Tests of one heartbeat step: substituting marks, parsing the answer, assembling the request (without network)."""
 import asyncio
 
 import pytest
@@ -16,12 +16,12 @@ class _Resp:
 
     def json(self):
         if self._payload is None:
-            raise ValueError('не JSON')
+            raise ValueError('not JSON')
         return self._payload
 
 
 class _Client:
-    """Записыватель: вместо сети — список ушедших запросов."""
+    """A recorder: instead of the network — a list of the requests that went out."""
 
     def __init__(self):
         self.calls = []
@@ -39,10 +39,10 @@ def _call(client, config, step, cookies=None, values=None):
     return asyncio.run(http_heartbeat_step_call(client, config, step, cookies, values))
 
 
-# ————— метки в адресе и теле —————
+# ————— marks in the address and the body —————
 
 def test_fill_replaces_cookie_and_value_tokens():
-    """`{cookie:NAME}` берётся из cookie, `{ИМЯ}` — из values вызывающего."""
+    """`{cookie:NAME}` is taken from cookies, `{NAME}` — from the caller's values."""
     got = step_mod._fill('/u/{uid}/beat?c={cookie:sid}', {'sid': 's3cr3t'}, {'uid': 42})
     assert got == '/u/42/beat?c=s3cr3t'
 
@@ -52,13 +52,13 @@ def test_fill_without_braces_returns_as_is():
 
 
 def test_fill_unresolved_token_raises_instead_of_sending_braces():
-    """Непогашенная метка — явный отказ: сайт прочтёт `{uid}` как битый адрес молча."""
+    """An unfulfilled mark — an explicit refusal: the site would read `{uid}` as a broken address in silence."""
     with pytest.raises(ValueError, match='uid'):
         step_mod._fill('/u/{uid}/beat', {'sid': 'x'}, {})
 
 
 def test_call_token_from_cookies_reaches_url():
-    """Метка гасится и в шаге: адрес уходит без фигурных скобок."""
+    """A mark is fulfilled right in the step: the address leaves without curly braces."""
     client = _Client()
     _call(client, {'base': 'https://site.test'},
           {'path': '/presence/{cookie:sid}'}, {'sid': 'abc'})
@@ -72,7 +72,7 @@ def test_call_unresolved_token_sends_nothing():
     assert client.calls == []
 
 
-# ————— разбор ответа: json и признаки —————
+# ————— parsing the answer: json and signs —————
 
 def test_step_json_non_json_is_empty_dict():
     assert http_heartbeat_step_json(_Resp(text='not json')) == {}
@@ -81,7 +81,7 @@ def test_step_json_non_json_is_empty_dict():
 
 
 def test_step_json_not_dict_payload_is_empty():
-    """Список на месте объекта — тоже пусто: вызывающий ждёт словарь, не тип из сети."""
+    """A list in place of an object — empty too: the caller expects a dictionary, not a type from the network."""
     class _ListResp:
         def json(self):
             return ['a']
@@ -89,7 +89,7 @@ def test_step_json_not_dict_payload_is_empty():
     assert http_heartbeat_step_json(_ListResp()) == {}
 
 
-# ————— step_ok: три приметы —————
+# ————— step_ok: three signs —————
 
 def test_ok_none_is_not_alive():
     assert http_heartbeat_step_ok({'path': '/x'}, None) is False
@@ -99,7 +99,7 @@ def test_ok_auth_field_true_and_false():
     assert http_heartbeat_step_ok({'auth_field': 'auth'},
                                   _Resp(payload={'auth': 'token'})) is True
     assert http_heartbeat_step_ok({'auth_field': 'auth'},
-                                  _Resp(payload={'auth': ''})) is False   # гость: поле пустое
+                                  _Resp(payload={'auth': ''})) is False   # a guest: the field is empty
 
 
 def test_ok_mark_in_plain_text():
@@ -108,13 +108,13 @@ def test_ok_mark_in_plain_text():
 
 
 def test_ok_default_only_two_xx_counts():
-    """Без примет: 2xx — жив, 302 на форму входа — нет (иначе гость выглядел бы вошедшим)."""
+    """Without signs: 2xx — alive, a 302 to the login form — not (otherwise a guest would look logged in)."""
     assert http_heartbeat_step_ok({'path': '/beat'}, _Resp(status=200)) is True
     assert http_heartbeat_step_ok({'path': '/beat'}, _Resp(status=302)) is False
     assert http_heartbeat_step_ok({'path': '/beat'}, _Resp(status=404)) is False
 
 
-# ————— сборка и отправка запроса —————
+# ————— assembling and sending the request —————
 
 def test_call_without_step_returns_none():
     assert _call(_Client(), {'base': 'https://site.test'}, None) is None
@@ -150,7 +150,7 @@ def test_call_merges_headers_step_wins():
           {'path': '/beat', 'headers': {'X-A': 'step'}}, {'sid': 's'})
     _, _, _, kw = client.calls[0]
     assert kw['headers'] == {'Referer': 'r', 'X-A': 'step'}
-    assert kw['cookies'] == {'sid': 's'}          # cookie — параметром запроса, не клиентом
+    assert kw['cookies'] == {'sid': 's'}          # cookies — as a request parameter, not the client
 
 
 def test_call_no_redirect_key_switches_follow():

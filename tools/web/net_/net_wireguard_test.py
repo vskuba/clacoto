@@ -1,7 +1,7 @@
-"""Тесты WireGuard-проброса: проверка конфига, сборка proxy-конфига и жизнь процесса.
+"""Tests of the WireGuard forward: config checking, proxy-config assembly and the process's life.
 
-Ни реального `wireproxy`, ни туннеля: `Popen`, свободный порт и ожидание порта
-подставные, временные файлы переезжают в tmp_path.
+Neither the real `wireproxy` nor a tunnel: `Popen`, the free port and the port wait are
+stand-ins, and the temp files move into tmp_path.
 """
 import os
 import subprocess
@@ -11,27 +11,27 @@ import pytest
 import net_.net_wireguard as wg
 
 
-# ————— поднят ли системный интерфейс —————
+# ————— whether the system interface is up —————
 
 def test_up_reads_sys_class_net(monkeypatch):
-    """Ответ берётся из /sys/class/net/<iface>: есть каталог — поднят."""
+    """The answer comes from /sys/class/net/<iface>: a directory there — it is up."""
     monkeypatch.setattr(wg, 'Path', _sysfs({'wg0'}))
     assert wg.net_wireguard_up('wg0') is True
     assert wg.net_wireguard_up('wg1') is False
-    assert wg.net_wireguard_up() is True        # по умолчанию wg0
+    assert wg.net_wireguard_up() is True        # wg0 by default
 
 
-# ————— где бинарь —————
+# ————— where the binary is —————
 
 def test_bin_prefers_env_then_path_then_home(tmp_path, monkeypatch):
-    """Порядок поиска: WIREPROXY_BIN, потом PATH, потом ~/go/bin; нет нигде — RuntimeError."""
+    """The search order: WIREPROXY_BIN, then PATH, then ~/go/bin; nowhere — RuntimeError."""
     a = tmp_path / 'from-env'
     b = tmp_path / 'from-path'
     a.write_text('')
     b.write_text('')
     monkeypatch.setenv('WIREPROXY_BIN', str(a))
     monkeypatch.setattr(wg.shutil, 'which', lambda name: str(b))
-    assert wg.net_wireguard_bin() == str(a)          # env важнее PATH
+    assert wg.net_wireguard_bin() == str(a)          # env outweighs PATH
 
     monkeypatch.setenv('WIREPROXY_BIN', '')
     assert wg.net_wireguard_bin() == str(b)
@@ -50,15 +50,15 @@ def test_bin_prefers_env_then_path_then_home(tmp_path, monkeypatch):
     monkeypatch.setattr(wg, 'Path', _Home)
     assert wg.net_wireguard_bin() == str(home_bin)
 
-    monkeypatch.setenv('WIREPROXY_BIN', str(tmp_path / 'нет-такого'))
+    monkeypatch.setenv('WIREPROXY_BIN', str(tmp_path / 'no-such'))
     with pytest.raises(RuntimeError, match='go install'):
         wg.net_wireguard_bin()
 
 
-# ————— tcp-проброс —————
+# ————— the tcp forward —————
 
 def test_tcp_writes_proxy_conf_and_yields_local_port(tmp_path, monkeypatch):
-    """Счастливая дорога: конфиг собран, процесс запущен, порт дан; на выходе — terminate."""
+    """The happy road: the config is assembled, the process started, the port given; on exit — terminate."""
     conf = tmp_path / 'peer.conf'
     conf.write_text('[Interface]\nPrivateKey = x\n')
     proc = _Popen([], events=[])
@@ -71,40 +71,40 @@ def test_tcp_writes_proxy_conf_and_yields_local_port(tmp_path, monkeypatch):
         assert 'BindAddress = 127.0.0.1:34567' in body
         assert 'Target = db.example.com:3306' in body
 
-    assert proc.events == ['terminate', 'wait']       # живой ребёнок погашен мягко
-    assert not os.path.exists(made['proxy_conf'])     # секретный temp снят
+    assert proc.events == ['terminate', 'wait']       # the live child was put out gently
+    assert not os.path.exists(made['proxy_conf'])     # the secret temp is gone
     assert made['popen_args'] == ['/bin/wp', '-s', '-c', made['proxy_conf']]
 
 
 def test_tcp_failure_dumps_stderr_and_cleans_conf(tmp_path, monkeypatch):
-    """Порт не занят — RuntimeError с хвостом stderr, процесс убит, temp снят."""
+    """The port not taken — a RuntimeError with the stderr tail, the process killed, the temp gone."""
     conf = tmp_path / 'peer.conf'
     conf.write_text('[Interface]\n')
     proc = _Popen([], err='handshake failed: bad key')
     made = _patch_tcp(monkeypatch, tmp_path, proc, port_up=False)
 
-    with pytest.raises(RuntimeError, match='не поднял.*handshake failed'):
+    with pytest.raises(RuntimeError, match='did not bring up.*handshake failed'):
         with wg.net_wireguard_tcp(str(conf), 'db.example.com', 3306):
             pass
     assert proc.events == ['kill'] and not os.path.exists(made['proxy_conf'])
 
 
 def test_tcp_without_conf_refuses_before_any_process(tmp_path, monkeypatch):
-    """Конфига нет — падаем до всякого запуска: ноль процессов, ноль temp-файлов."""
+    """No config — we fall before any launch: zero processes, zero temp files."""
     calls = []
     monkeypatch.setattr(wg, '_free_port', lambda: calls.append(1) or 34567)
 
-    with pytest.raises(RuntimeError, match='нет конфига WireGuard'):
-        with wg.net_wireguard_tcp(str(tmp_path / 'нету.conf'), 'h', 1):
+    with pytest.raises(RuntimeError, match='no WireGuard config'):
+        with wg.net_wireguard_tcp(str(tmp_path / 'missing.conf'), 'h', 1):
             pass
     assert calls == []
 
 
 def test_tcp_already_dead_child_is_just_forgotten(tmp_path, monkeypatch):
-    """Ребёнок умер сам (poll != None) — terminate не шлём, temp всё равно снимаем."""
+    """The child died on its own (poll != None) — no terminate sent, the temp is removed anyway."""
     conf = tmp_path / 'peer.conf'
     conf.write_text('[Interface]\n')
-    proc = _Popen([], code=1)                          # умер без сигнала
+    proc = _Popen([], code=1)                          # died without a signal
     made = _patch_tcp(monkeypatch, tmp_path, proc, port_up=True)
 
     with wg.net_wireguard_tcp(str(conf), 'h', 1) as got:
@@ -113,7 +113,7 @@ def test_tcp_already_dead_child_is_just_forgotten(tmp_path, monkeypatch):
 
 
 def test_tcp_stubborn_child_escalates_to_kill(tmp_path, monkeypatch):
-    """Не встал за terminate+3 с — SIGKILL; временный конфиг всё равно снимается."""
+    """It did not get up within terminate+3 s — SIGKILL; the temp config is removed anyway."""
     conf = tmp_path / 'peer.conf'
     conf.write_text('[Interface]\n')
 
@@ -129,10 +129,10 @@ def test_tcp_stubborn_child_escalates_to_kill(tmp_path, monkeypatch):
     assert proc.events == ['terminate', 'kill'] and not os.path.exists(made['proxy_conf'])
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Popen:
-    """Процесс wireproxy: события сигналов в список, stderr по запросу."""
+    """The wireproxy process: signal events into a list, stderr on request."""
 
     def __init__(self, args, events=None, code=None, err=''):
         self.args = args
@@ -145,7 +145,7 @@ class _Popen:
 
     def kill(self):
         self.events.append('kill')
-        self.code = -9                                 # после SIGKILL процесс мёртв
+        self.code = -9                                 # after SIGKILL the process is dead
 
     def terminate(self):
         self.events.append('terminate')
@@ -159,7 +159,7 @@ class _Popen:
 
 
 def _sysfs(existing):
-    """Подмена Path для `net_wireguard_up`: exists() — членство в set'е имён."""
+    """A Path stand-in for `net_wireguard_up`: exists() — membership in a set of names."""
     class _P:
         def __init__(self, *parts):
             self.name = parts[-1]
@@ -171,7 +171,7 @@ def _sysfs(existing):
 
 
 def _patch_tcp(monkeypatch, tmp_path, proc, port_up):
-    """Вся внешность tcp — в tmp_path и подменные вызовы; возвращает журнал made."""
+    """All of tcp's externals — into tmp_path and replaced calls; returns the `made` log."""
     made = {'proxy_conf': str(tmp_path / 'wireproxy-test.conf'),
             'popen_args': None}
 

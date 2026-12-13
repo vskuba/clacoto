@@ -1,11 +1,12 @@
-"""Пришёл ли запрос изнутри: адрес частный, и в цепочке прокси нет публичного.
+"""Whether the request came from inside: the address is private, and the proxy chain has no public hop.
 
-Внутренняя ручка (вход для планировщика, служебный вебхук) обычно закрыта на прокси:
-публичный вход отвечает 403, внутренний порт наружу не проброшен. Но приложение,
-целиком доверяющее сети, открывается одной ошибкой в конфиге прокси. Вторая линия —
-в самом приложении: ручка пускает, только если запрос пришёл из петли или частной сети
-**и** в `X-Forwarded-For` нет ни одного публичного адреса (прокси, пропустивший запрос
-снаружи, кладёт туда адрес настоящего клиента).
+An internal endpoint (a login for the scheduler, a service webhook) is usually closed
+at the proxy: the public entrance answers 403, the internal port is not forwarded
+outward. But an application that trusts the network wholly opens up with one mistake in
+the proxy config. The second line of defense is in the application itself: the endpoint
+lets you in only if the request came from the loop or a private network **and**
+`X-Forwarded-For` has not a single public address (a proxy that let the request in from
+outside puts the real client's address there).
 
 ```python
 from net_.net_private import net_private_request
@@ -18,13 +19,13 @@ import ipaddress
 
 
 def net_private_address(address: str) -> bool:
-    """Адрес из петли, частной сети или link-local; имя хоста и мусор — нет.
+    """The address is from the loop, a private network, or link-local; a host name and junk — no.
 
     Args:
-        address: IPv4/IPv6 строкой (IPv4 внутри IPv6 `::ffff:10.0.0.1` разворачивается).
+        address: an IPv4/IPv6 string (IPv4 inside IPv6 `::ffff:10.0.0.1` is unfolded).
 
     Returns:
-        True — адрес внутренний; False — публичный или не адрес вовсе.
+        True — the address is internal; False — public or not an address at all.
     """
     try:
         ip = ipaddress.ip_address(str(address).strip().split('%', 1)[0])
@@ -36,14 +37,14 @@ def net_private_address(address: str) -> bool:
 
 
 def net_private_request(client_host: str, forwarded_for: str = None) -> bool:
-    """Пришёл ли запрос изнутри: сам клиент внутренний и цепочка прокси без публичных.
+    """Whether the request came from inside: the client itself is internal and the proxy chain has no public hops.
 
     Args:
-        client_host: адрес того, кто подключился (`request.client.host`).
-        forwarded_for: заголовок `X-Forwarded-For` как есть; пусто — прокси не было.
+        client_host: the address of whoever connected (`request.client.host`).
+        forwarded_for: the `X-Forwarded-For` header as is; empty — there was no proxy.
 
     Returns:
-        True — запрос внутренний; False — снаружи или адрес не разобрать.
+        True — the request is internal; False — from outside, or an address cannot be parsed.
     """
     if not net_private_address(client_host):
         return False

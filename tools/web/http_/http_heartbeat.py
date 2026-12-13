@@ -1,32 +1,33 @@
-"""HTTP-heartbeat: держим чужую веб-сессию живой запросом по таймеру, без браузера.
+"""HTTP heartbeat: keeping someone else's web session alive with a timed request, without a browser.
 
-Многие сайты считают человека «в сети», пока его открытая страница шлёт им
-периодический запрос. Идёт запрос — человек в списке онлайн; перестал — через
-минуту-две пропадает оттуда. Держать ради этого вкладку браузера незачем: браузер
-нужен один раз, чтобы **войти**, а дальше хватает cookie и одного запроса раз в
-полминуты.
+Many sites count a person as "online" while their open page sends them a periodic
+request. The request goes — the person is in the online list; it stopped — in a minute
+or two they are gone from it. There is no need to keep a browser tab up for this: the
+browser is needed once, to **log in**, and after that cookies and one request every
+half minute suffice.
 
-Цена разницы решающая, и она замерена:
+The price of the difference is decisive, and it is measured:
 
-| Что держим | На одну сессию | Тысяча сессий |
-|------------|----------------|---------------|
-| вкладка Chromium | ~143 МБ | 143 ГБ — невозможно |
-| свой `httpx.AsyncClient` на сессию | ~707 КБ | 690 МБ — дорого и незачем |
-| **общий клиент, cookie на запрос** | **~4,7 КБ** | **4,5 МБ** |
+| What we keep | Per one session | A thousand sessions |
+|--------------|----------------|---------------|
+| a Chromium tab | ~143 MB | 143 GB — impossible |
+| our own `httpx.AsyncClient` per session | ~707 KB | 690 MB — expensive and pointless |
+| **a shared client, cookies per request** | **~4.7 KB** | **4.5 MB** |
 
-⚠ **Отсюда главное правило модуля: клиент общий, cookie передаются на каждый
-запрос.** Клиент на сессию кажется естественным — у каждой свои cookie, — но
-каждый несёт свой пул соединений: тысяча клиентов это тысяча пулов и тысяча
-рукопожатий TLS на круг. Общий клиент переиспользует соединения к тому же хосту,
-и от сессии остаётся только словарь cookie.
+⚠ **Hence the module's main rule: the client is shared, cookies are passed with every
+request.** A client per session seems natural — each has its own cookies — but each
+carries its own connection pool: a thousand clients are a thousand pools and a thousand
+TLS handshakes per round. A shared client reuses connections to the same host, and only
+a cookie dictionary remains of the session.
 
-⚠ **Потолок здесь не наш, а чужого сайта.** Памяти тысяча сессий стоит копейки,
-но раз в минуту это 17 запросов в секунду с одного адреса, и сайт вправе счесть
-это нападением. Частоту и `HTTP_HEARTBEAT_PARALLEL` подбирают под сайт, а не под нас.
+⚠ **The ceiling here is not ours but the foreign site's.** A thousand sessions cost a
+pittance of memory, but once a minute that is 17 requests a second from one address,
+and the site is entitled to treat this as an attack. The frequency and
+`HTTP_HEARTBEAT_PARALLEL` are tuned for the site, not for us.
 
-## Что описывает настройка
+## What the setting describes
 
-Модуль не знает ни одного сайта — куда идти, говорит настройка. Формат:
+The module knows no single site — where to go is told by the setting. The format:
 
     {
       "base": "https://site.example",
@@ -36,24 +37,26 @@
       "unread": {"path": "/api/stats", "method": "GET", "field": "unreadMail"}
     }
 
-`beat` — то самое «я здесь». `alive` — по чему видно, что вход ещё жив: сайт
-отвечает `200` и гостю, поэтому нужна примета (их разбирает `http_heartbeat_step.py`).
-`unread` — необязательный счётчик, если сайт отдаёт его попутно.
+`beat` — that very "I am here". `alive` — by what you can tell the login is still
+alive: the site answers `200` to a guest too, so a tell is needed (`http_heartbeat_step.py`
+parses them). `unread` — an optional counter, if the site hands it out along the way.
 
-`alive` может быть списком: у одного сайта разные кабинеты отвечают разными
-модулями и в разных форматах. Подошла любая проверка — вход жив.
+`alive` may be a list: on one site different cabinets answer with different modules and
+in different formats. If any check fits — the login is alive.
 
-У сайтов, где «я здесь» читается из адреса, а не из cookie (`/connection?user=...`),
-шаг несёт `{метки}` и может звать свой хост ключом `base` — разбор меток и цена
-непогашенной описаны в `http_heartbeat_step.py`. Значения меток приходят параметром
-`values` (одной сессии) или `values_map` (`{ключ сессии: значения}`) — модуль их не
-толкует, он только подставляет.
+On sites where "I am here" is read from the address rather than cookies
+(`/connection?user=...`), a step carries `{markers}` and may call its own host with the
+`base` key — parsing the markers and the price of an unextinguished one are described in
+`http_heartbeat_step.py`. The marker values come as the parameter `values` (one session)
+or `values_map` (`{session key: values}`) — the module does not interpret them, it only
+substitutes.
 
-## Чего модуль не делает
+## What the module does not do
 
-Не входит и не выходит: вход — дело браузера и сценариев, они у каждого проекта
-свои. Сюда приходят готовые cookie, а откуда они взялись — не его забота. Не
-ходит в базу, не знает расписаний и учёток: он про запрос и ответ.
+It does not log in or out: logging in is the browser's and the scenarios' business, and
+those are each project's own. Ready cookies arrive here, and where they came from is not
+its concern. It does not go to the base, knows no schedules and no accounts: it is about
+the request and the answer.
 """
 
 import asyncio
@@ -66,26 +69,28 @@ from http_.http_heartbeat_step import (http_heartbeat_step_call,
                                        http_heartbeat_step_json,
                                        http_heartbeat_step_ok)
 
-# Браузерный `User-Agent`: сайт отдаёт свои ручки тому, кто похож на его страницу.
+# A browser `User-Agent`: a site hands out its endpoints to whoever looks like its page.
 HTTP_HEARTBEAT_UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
                 '(KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36')
 
-# Ответ приходит за 0,4–2 секунды; дольше десяти ждать нечего — круг повторится.
+# The answer comes in 0.4–2 seconds; waiting longer than ten is pointless — the round
+# will repeat.
 HTTP_HEARTBEAT_TIMEOUT = 10.0
 
-# Ошибка сайта уходит наверх строкой, а не стеком: её читают глазами.
+# A site's error goes upward as a line, not a stack: people read it with their eyes.
 HTTP_HEARTBEAT_ERROR_MAX = 500
 
-# Сколько запросов идёт разом. ⚠ Предел про **чужой** сайт, а не про нас: ровный
-# поток он переносит, залп из тысячи — нет.
+# How many requests go at once. ⚠ The limit is about the **foreign** site, not about
+# us: it tolerates an even flow, a volley of a thousand — no.
 HTTP_HEARTBEAT_PARALLEL = 20
 
 
 def http_heartbeat_ready(config: dict) -> bool:
-    """Настроен ли heartbeat у этого сайта.
+    """Whether this site has a heartbeat configured.
 
-    Без настройки честнее молчать, чем показывать «не в сети»: это разные вещи, и
-    вторая соврала бы про сайт, которому мы просто ещё не объяснили, куда идти.
+    Without a setting it is fairer to stay silent than to show "not online": these are
+    different things, and the second would lie about a site we simply have not yet told
+    where to go.
     """
     data = config or {}
 
@@ -93,19 +98,19 @@ def http_heartbeat_ready(config: dict) -> bool:
 
 
 def http_heartbeat_client(proxy: str = '') -> httpx.AsyncClient:
-    """Общий клиент под все сессии **одного выхода**. Закрывать вызывающему.
+    """A shared client for all sessions of **one exit**. Closing is the caller's.
 
     Args:
-        proxy: адрес прокси (`http_proxy.py`). Пусто — прямой выход, как было.
+        proxy: the proxy address (`http_proxy.py`). Empty — a direct exit, as before.
 
-    ⚠ Он **без cookie**: они у каждой сессии свои и уходят с запросом. Клиент
-    здесь ради переиспользования соединений, а не ради состояния.
+    ⚠ It is **cookieless**: cookies are each session's own and go out with the request.
+    The client is here for connection reuse, not for state.
 
-    ⚠ **Клиент на выход, а не один на всех.** Там, где сайт считает учётки по
-    внешнему адресу, каждая сессия ходит своим прокси — и общий клиент отправил бы
-    их все через один. Вызывающий группирует сессии по выходу и держит клиента на
-    группу; переиспользование соединений от этого не страдает — оно и так имеет
-    смысл только внутри одного выхода.
+    ⚠ **A client per exit, not one for everyone.** Where a site counts accounts by the
+    external address, each session goes through its own proxy — and a shared client
+    would send them all through one. The caller groups sessions by exit and keeps a
+    client per group; connection reuse does not suffer — it only ever made sense inside
+    one exit anyway.
     """
     return httpx.AsyncClient(
         timeout=HTTP_HEARTBEAT_TIMEOUT, follow_redirects=True,
@@ -117,19 +122,20 @@ def http_heartbeat_client(proxy: str = '') -> httpx.AsyncClient:
 
 async def http_heartbeat_send(client: httpx.AsyncClient, cookies: dict,
                          config: dict, values: dict = None) -> bool:
-    """Один удар — «я на сайте». Ничего не проверяет и не читает.
+    """One beat — "I am on the site". It checks nothing and reads nothing.
 
-    Отдельно от `http_heartbeat_check`, потому что цена разная: здесь один запрос на
-    сессию, там до трёх. Тысяча сессий раз в полминуты — 33 запроса в секунду
-    против сотни.
+    Separate from `http_heartbeat_check` because the price differs: here one request per
+    session, there up to three. A thousand sessions every half minute — 33 requests a
+    second versus a hundred.
 
     Args:
-        values: чем вызывающий различает сессии в адресе (`{метки}` шага).
+        values: what the caller uses to tell sessions apart in the address (the step's
+            `{markers}`).
 
     Returns:
-        bool: ушёл ли запрос. `False` — либо нечем (нет настройки или cookie),
-        либо сайт не ответил; разбираться в причине удару не положено, для этого
-        есть `http_heartbeat_check`.
+        bool: whether the request went. `False` — either there is nothing to send with
+        (no setting or no cookies), or the site did not answer; figuring out the reason
+        is not the beat's lot, `http_heartbeat_check` is for that.
     """
     step = (config or {}).get('beat')
     if not step or not cookies:
@@ -138,7 +144,7 @@ async def http_heartbeat_send(client: httpx.AsyncClient, cookies: dict,
     try:
         await http_heartbeat_step_call(client, config, step, cookies, values)
     except Exception as e:
-        logger_info(f'[http_heartbeat] удар не прошёл: {e}')
+        logger_info(f'[http_heartbeat] the beat did not go through: {e}')
 
         return False
 
@@ -147,23 +153,24 @@ async def http_heartbeat_send(client: httpx.AsyncClient, cookies: dict,
 
 async def http_heartbeat_send_many(client: httpx.AsyncClient, sessions: dict,
                                    config: dict, values_map: dict = None) -> dict:
-    """Удар по многим сессиям разом: `{ключ: cookie}` → `{ключ: дошло ли}`.
+    """A beat over many sessions at once: `{key: cookie}` → `{key: whether it got through}`.
 
-    ⚠ **Одним клиентом и с оглядкой на сайт.** Ради этого модуль и написан:
-    тысяча сессий проходит одним пулом соединений, но не одним залпом —
-    `HTTP_HEARTBEAT_PARALLEL` держит поток ровным. Залп из тысячи запросов сайт
-    прочтёт как нападение, ровные семнадцать в секунду — как обычную посещаемость.
+    ⚠ **With one client and watching out for the site.** The module was written for
+    this: a thousand sessions pass through one connection pool, but not in one volley —
+    `HTTP_HEARTBEAT_PARALLEL` keeps the flow even. A volley of a thousand requests the
+    site will read as an attack, an even seventeen a second — as ordinary traffic.
 
-    ⚠ **Сорвавшийся удар не роняет остальные.** У каждой сессии свой ответ, и
-    одна протухшая не должна лишать сайта всех прочих; поэтому исключение здесь
-    превращается в `False`, а не летит наверх.
+    ⚠ **A failed beat does not drop the rest.** Each session has its own answer, and one
+    rotted one must not deprive the site of all the others; that is why an exception
+    here turns into `False` instead of flying upward.
 
-    Ключ — что угодно, чем вызывающий различает свои сессии: модуль его не
-    толкует и возвращает как есть.
+    The key is anything the caller uses to tell its sessions apart: the module does not
+    interpret it and returns it as is.
 
     Args:
-        values_map: `{тот же ключ: значения меток адреса}`; ключей нет — метки
-            нечем гасить, и шаг откажет словами, а не битым адресом.
+        values_map: `{the same key: address marker values}`; no keys — there is nothing
+            to extinguish the markers with, and the step will refuse in words, not with
+            a broken address.
     """
     limit = asyncio.Semaphore(HTTP_HEARTBEAT_PARALLEL)
 
@@ -173,7 +180,7 @@ async def http_heartbeat_send_many(client: httpx.AsyncClient, sessions: dict,
                 return key, await http_heartbeat_send(
                     client, cookies, config, (values_map or {}).get(key))
             except Exception as e:
-                logger_info(f'[http_heartbeat] сессия {key}: {e}')
+                logger_info(f'[http_heartbeat] session {key}: {e}')
 
                 return key, False
 
@@ -185,34 +192,36 @@ async def http_heartbeat_send_many(client: httpx.AsyncClient, sessions: dict,
 
 async def http_heartbeat_check(client: httpx.AsyncClient, cookies: dict,
                           config: dict, values: dict = None) -> dict:
-    """Полная проверка: отметиться, убедиться, что вход жив, снять счётчик.
+    """A full check: mark in, make sure the login is alive, take the counter.
 
     Args:
-        values: чем вызывающий различает сессии в адресе (`{метки}` шагов).
+        values: what the caller uses to tell sessions apart in the address (the steps'
+            `{markers}`).
 
     Returns:
-        dict: `status` — `online` | `offline` | `error`; `unread` — непрочитанных
-        (`-1` — не спрашивали, и это не то же, что ноль); `error` — причина при
-        `error`; `ms` — сколько занял заход.
+        dict: `status` — `online` | `offline` | `error`; `unread` — unread messages
+        (`-1` — we did not ask, and that is not the same as zero); `error` — the reason
+        on `error`; `ms` — how long the visit took.
 
-    ⚠ `offline` и `error` — разные исходы. Первый значит «сайт нас не признал,
-    нужен повторный вход», второй — «до сайта не достучались». Слив их в один, мы
-    гоняли бы вход браузером из-за чужой сетевой аварии.
+    ⚠ `offline` and `error` are different outcomes. The first means "the site did not
+    accept us, a re-login is needed", the second — "we could not reach the site". Merging
+    them into one, we would be running a browser login because of someone else's network
+    outage.
     """
     if not cookies:
-        return _result('offline', error='вход не выполнен: нет cookie')
+        return _result('offline', error='not logged in: no cookies')
 
     started = time.monotonic()
     try:
-        # Удар первым: он и есть «я на сайте». Ответ у него обычно пустой, поэтому
-        # смотрим только на то, что запрос состоялся.
+        # The beat first: it is exactly "I am on the site". Its answer is usually
+        # empty, so we only look at the request having happened.
         if (config or {}).get('beat'):
             await http_heartbeat_step_call(client, config, config['beat'], cookies,
                                            values)
 
         if not await _alive(client, config, cookies, values):
             return _result('offline', ms=_ms(started),
-                           error='сайт не признал вход: нужен повторный логин')
+                           error='the site did not accept the login: re-login needed')
 
         unread = await _unread(client, config, cookies, values)
     except Exception as e:
@@ -222,17 +231,18 @@ async def http_heartbeat_check(client: httpx.AsyncClient, cookies: dict,
 
 
 def http_heartbeat_cookies(storage_state, base: str) -> dict:
-    """Cookie нужного хоста из `storage_state` браузера — «имя → значение».
+    """The needed host's cookies from the browser's `storage_state` — "name → value".
 
-    ⚠ Отбор по домену обязателен. В состоянии лежат и чужие cookie (аналитика,
-    CDN), а уехав на сайт скопом, они выдают клиент, который «слишком много
-    знает»: у настоящей страницы этих имён в запросе нет.
+    ⚠ Selecting by domain is mandatory. The state also holds foreign cookies
+    (analytics, CDN), and leaving for the site in a lump gives away a client that
+    "knows too much": a real page has none of those names in the request.
     """
     host = str(base or '').split('//')[-1].split('/')[0].lower()
     if not host:
         return {}
 
-    # Домен второго уровня: сайт кладёт cookie то на `site.com`, то на `www.site.com`.
+    # The second-level domain: a site puts its cookie sometimes on `site.com`, sometimes
+    # on `www.site.com`.
     root = '.'.join(host.split('.')[-2:])
 
     found = {}
@@ -246,15 +256,15 @@ def http_heartbeat_cookies(storage_state, base: str) -> dict:
     return found
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ──────────────────────────────────────────────────────────────────
 
 async def _alive(client: httpx.AsyncClient, config: dict, cookies: dict,
                  values: dict = None) -> bool:
-    """Жив ли вход. Проверки нет — верим удару и считаем, что жив.
+    """Whether the login is alive. No check — we trust the beat and count it alive.
 
-    Проверок может быть несколько: у одного сайта разные кабинеты отвечают
-    разными модулями. Подошла любая — вход жив; отказ у остальных ничего не
-    значит, и до конца списка мы идём именно поэтому.
+    There may be several checks: on one site different cabinets answer with different
+    modules. If any fit — the login is alive; a refusal on the others means nothing,
+    and we walk to the end of the list exactly for that.
     """
     steps = (config or {}).get('alive')
     if not steps:
@@ -270,7 +280,7 @@ async def _alive(client: httpx.AsyncClient, config: dict, cookies: dict,
 
 async def _unread(client: httpx.AsyncClient, config: dict, cookies: dict,
                   values: dict = None) -> int:
-    """Счётчик непрочитанных. Не настроен — `-1`: «не спрашивали» ≠ «ноль»."""
+    """The unread counter. Not configured — `-1`: "we did not ask" ≠ "zero"."""
     step = (config or {}).get('unread')
     if not step:
         return -1
@@ -282,11 +292,11 @@ async def _unread(client: httpx.AsyncClient, config: dict, cookies: dict,
 
 
 def _result(status: str, unread: int = -1, error: str = '', ms: int = 0) -> dict:
-    """Ответ одной формы на все исходы: у вызывающего один разбор."""
+    """One answer form for all outcomes: the caller has one parser."""
     return {'status': status, 'unread': int(unread),
             'error': str(error)[:HTTP_HEARTBEAT_ERROR_MAX], 'ms': int(ms)}
 
 
 def _ms(started: float) -> int:
-    """Сколько прошло, в миллисекундах."""
+    """How much passed, in milliseconds."""
     return int((time.monotonic() - started) * 1000)

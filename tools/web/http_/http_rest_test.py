@@ -1,4 +1,4 @@
-"""Тесты REST-разведки: угадывание заголовка ключа, разбор zod-ошибки, поиск схемы."""
+"""REST reconnaissance tests: guessing the key header, parsing a zod error, hunting the schema."""
 import io
 import json
 import urllib.error
@@ -13,7 +13,7 @@ URL = 'https://api.shop.test/v1/orders'
 
 
 class _Resp:
-    """Ответ urllib: `status` и `read()` — как у настоящего HTTPResponse."""
+    """A urllib answer: `status` and `read()` — like a real HTTPResponse's."""
 
     def __init__(self, payload, status=200):
         self._raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -36,7 +36,7 @@ def _http_error(payload, code):
 
 @pytest.fixture
 def fake_net(monkeypatch):
-    """Меняет `urlopen` и кэш заголовков: запросы пишутся в список, ответы по порядку."""
+    """Swaps `urlopen` and the header cache: requests are written into a list, answers go in order."""
     monkeypatch.setattr(rest, '_http_rest_tried', {})
 
     def start(*replies):
@@ -54,7 +54,7 @@ def fake_net(monkeypatch):
     return start
 
 
-# ————— угадывание заголовка ключа —————
+# ————— guessing the key header —————
 
 def test_plain_call_sends_json_headers_without_auth(fake_net):
     sent = fake_net(_Resp({'items': []}))
@@ -84,14 +84,14 @@ def test_auth_tries_x_api_key_first(fake_net):
     sent = fake_net(_Resp({'ok': 1}))
     assert http_rest_call(URL, auth='K')['ok']
     assert len(sent) == 1
-    assert sent[0].get_header('X-api-key') == 'K'          # первый кандидат из пары
+    assert sent[0].get_header('X-api-key') == 'K'          # the first candidate of the pair
     assert sent[0].get_header('Authorization') is None
 
 
 def test_auth_falls_to_bearer_and_remembers_it(fake_net):
     sent = fake_net(_http_error({'message': 'denied'}, 401), _Resp({'ok': 1}))
     assert http_rest_call(URL, auth='K')['ok']
-    assert len(sent) == 2                                  # первый заголовок не приняли
+    assert len(sent) == 2                                  # the first header was not accepted
     assert sent[1].get_header('Authorization') == 'Bearer K'
     assert rest._http_rest_tried['api.shop.test'] == 'Authorization: Bearer'
 
@@ -100,7 +100,7 @@ def test_remembered_header_used_first_next_time(fake_net):
     rest._http_rest_tried['api.shop.test'] = 'Authorization: Bearer'
     sent = fake_net(_Resp({'ok': 1}))
     http_rest_call(URL, auth='K')
-    assert len(sent) == 1                                  # гадать заново не надо
+    assert len(sent) == 1                                  # no need to guess anew
     assert sent[0].get_header('Authorization') == 'Bearer K'
 
 
@@ -108,7 +108,7 @@ def test_both_headers_rejected_reports_last_attempt(fake_net):
     sent = fake_net(_http_error({'message': 'denied'}, 401))
     got = http_rest_call(URL, auth='K')
     assert not got['ok'] and got['status'] == 401
-    assert "ключ не принят заголовком 'Authorization: Bearer'" in got['message']
+    assert "the key was not accepted by header 'Authorization: Bearer'" in got['message']
     assert len(sent) == 2
 
 
@@ -118,10 +118,10 @@ def test_no_auth_never_sends_key_headers(fake_net):
     assert sent[0].get_header('X-api-key') is None
 
 
-# ————— ответы: от валидации до недоступности —————
+# ————— answers: from validation to unavailability —————
 
 def test_zod_error_becomes_missing_fields(fake_net):
-    """`issues` с path/expected — это скелет тела: вызывающий достроит его и повторит."""
+    """`issues` with path/expected — that is a body skeleton: the caller will finish it and repeat."""
     fake_net(_http_error({'error': {'message': 'bad body', 'issues': [
         {'path': ['body', 'email'], 'expected': 'string'},
         {'path': 'name', 'expected': 'string'},
@@ -140,7 +140,7 @@ def test_plain_error_keeps_code_and_raw(fake_net):
 
 
 def test_non_json_success_body_stays_undecoded(fake_net):
-    """На успех тело не декодируется: не-JSON приходит как есть, байтеами."""
+    """On success the body is not decoded: non-JSON comes as is, as bytes."""
     fake_net(_Resp(b'text/html page'))
     assert http_rest_call(URL)['body'] == b'text/html page'
 
@@ -151,14 +151,14 @@ def test_host_unreachable_is_status_zero(fake_net):
     assert not got['ok'] and got['status'] == 0 and 'no route' in got['message']
 
 
-# ————— схема: перебор кандидатов —————
+# ————— schema: trying candidates through —————
 
 def test_schema_stops_at_first_candidate_with_paths(monkeypatch):
     asked = []
 
     def fake_call(url, method='GET', body=None, auth=None, headers=None):
         asked.append(url)
-        if url == 'https://api.shop.test/openapi.json':     # схема не на первой подсказке
+        if url == 'https://api.shop.test/openapi.json':     # the schema is not on the first hint
             return {'ok': True, 'status': 200,
                     'body': {'paths': {'/api/orders': {'get': {}}, '/api/ping': {'get': {},
                                                                                  'post': {}}}}}
@@ -166,10 +166,10 @@ def test_schema_stops_at_first_candidate_with_paths(monkeypatch):
 
     monkeypatch.setattr(rest, 'http_rest_call', fake_call)
     got = http_rest_schema(URL)
-    assert got['found'] == 'https://api.shop.test/openapi.json'   # корень взят из url, не из ручки
+    assert got['found'] == 'https://api.shop.test/openapi.json'   # the root is taken from the url, not from the handle
     assert got['routes'] == ['GET /api/orders', 'GET /api/ping', 'POST /api/ping']
     assert asked[:2] == ['https://api.shop.test/api/openapi.json',
-                         'https://api.shop.test/openapi.json']    # порядок кандидатов соблюдён
+                         'https://api.shop.test/openapi.json']    # the candidates' order is kept
 
 
 def test_schema_without_openapi_is_honest_probe(monkeypatch):
@@ -181,7 +181,7 @@ def test_schema_without_openapi_is_honest_probe(monkeypatch):
 
     monkeypatch.setattr(rest, 'http_rest_call', fake_call)
     assert http_rest_schema(URL) == {'found': None, 'routes': []}
-    assert len(asked) == len(rest._HTTP_REST_SCHEMA_CANDIDATES)   # все стучались, ничего не нашли
+    assert len(asked) == len(rest._HTTP_REST_SCHEMA_CANDIDATES)   # knocked on all of them, found nothing
 
 
 def test_schema_openapi_without_paths_is_not_found(monkeypatch):

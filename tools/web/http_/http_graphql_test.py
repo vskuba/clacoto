@@ -1,4 +1,4 @@
-"""Тесты `http_graphql`: тело через json.dumps, ошибки сервера — значение, а не исключение (без сети)."""
+"""Tests of `http_graphql`: the body via json.dumps, the server's errors are a value, not an exception (without network)."""
 import io
 import json
 import urllib.error
@@ -10,7 +10,7 @@ import http_.http_graphql as gql
 
 
 class _Resp:
-    """Ответ urlopen: тело битами, контекстный менеджер как у настоящего."""
+    """An urlopen answer: the body as bytes, a context manager like the real one's."""
 
     def __init__(self, payload):
         self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -32,7 +32,7 @@ def _http_error(payload, code=500):
 
 @pytest.fixture
 def fake(monkeypatch):
-    """factory(*replies): по очереди отдаёт ответы или бросает ошибки; возвращает список запросов."""
+    """factory(*replies): in turn gives answers or raises errors; returns the list of requests."""
     def start(*replies):
         sent, state = [], [0]
 
@@ -54,10 +54,10 @@ QUERY = 'query { pipeline(id: "x") { "name" name } }'
 
 
 def test_body_is_json_and_quotes_survive(fake):
-    """Тело собирает json.dumps: кавычки запроса доезжают целыми, шелл не нужен."""
+    """The body is assembled by json.dumps: the query's quotes arrive intact, no shell needed."""
     sent = fake(_Resp({'data': {'ok': 1}}))
     gql.http_graphql_post('https://q.test/graphql', QUERY)
-    assert json.loads(sent[0].data.decode()) == {'query': QUERY}   # без variables не прирезано
+    assert json.loads(sent[0].data.decode()) == {'query': QUERY}   # nothing extra cut on without variables
 
 
 def test_variables_go_into_body(fake):
@@ -78,12 +78,12 @@ def test_clean_answer_has_empty_errors(fake):
     fake(_Resp({'data': {'a': 1}}))
     got = gql.http_graphql_post('https://q.test/graphql', 'q')
     assert got['data'] == {'a': 1}
-    assert got['errors'] == []                    # чисто — пустой список, не отсутствие ключа
+    assert got['errors'] == []                    # clean — an empty list, not a missing key
     assert json.loads(got['raw']) == {'data': {'a': 1}}
 
 
 def test_server_errors_are_value_not_exception(fake):
-    """Зонд схемы (`Cannot query field`) — рабочий ответ, traceback тут мешает."""
+    """A schema probe (`Cannot query field`) is a working answer, a traceback here gets in the way."""
     fake(_http_error({'errors': [{'message': 'Cannot query field "x"'}], 'data': None}))
     got = gql.http_graphql_post('https://q.test/graphql', 'q')
     assert got['errors'][0]['message'].startswith('Cannot query field')
@@ -104,13 +104,13 @@ def test_http_error_plain_text_raises(fake):
 
 def test_unreachable_endpoint_raises_value(fake):
     fake(urllib.error.URLError('no route'))
-    with pytest.raises(ValueError, match='недоступен'):
+    with pytest.raises(ValueError, match='unavailable'):
         gql.http_graphql_post('https://q.test/graphql', 'q')
 
 
 def test_answer_not_json_raises(fake):
     fake(_Resp(b'not json at all'))
-    with pytest.raises(ValueError, match='не JSON'):
+    with pytest.raises(ValueError, match='not JSON'):
         gql.http_graphql_post('https://q.test/graphql', 'q')
 
 
@@ -119,7 +119,7 @@ def test_answer_not_json_raises(fake):
 def test_cli_prints_data_on_success(fake, capsys):
     fake(_Resp({'data': 1}))
     gql._cli(['https://q.test/graphql', 'q', '-H', 'X-Key: abc', '--vars', '{"n": 1}'])
-    assert json.loads(capsys.readouterr().out) == 1     # наружу только data
+    assert json.loads(capsys.readouterr().out) == 1     # only data goes outside
 
 
 def test_cli_errors_exit_4(fake, capsys):
@@ -127,4 +127,4 @@ def test_cli_errors_exit_4(fake, capsys):
     with pytest.raises(SystemExit) as e:
         gql._cli(['https://q.test/graphql', 'q'])
     assert e.value.code == 4
-    assert 'ОШИБКИ' in capsys.readouterr().out
+    assert 'ERRORS' in capsys.readouterr().out

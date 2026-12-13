@@ -1,43 +1,43 @@
-"""Пачка ссылок → файлы на диске: тип по голове, а не по расширению, UA как у браузера.
+"""A bundle of links → files on disk: the type by the head, not by the extension, UA like a browser's.
 
-Лицо качали с стоковой галереи — половина «.jpg» оказалась Cloudflare-страницей:
-`is_file()` у таких огрызков истинен, и трейнер потом молча учился на HTML. Этот
-модуль качает так, как отдаёт: содержимое сверяется с головой (`file_check`),
-страница вместо файла — честный отказ словами, а не молчаливый `.jpg` с тегом
-`<html>` внутри; userAgent — браузерный, иначе сайты отдают заглушку; JSON-ответ
-API разворачивается по точечному пути в обычные ссылки.
+The face was downloaded from a stock gallery — half of the ".jpg" turned out to be a
+Cloudflare page: `is_file()` is true for such scraps, and a trainer later silently learned on
+HTML. This module downloads the way sites serve: the contents are checked against the head
+(`file_check`), a page instead of a file — an honest refusal in words, not a silent `.jpg`
+with a `<html>` tag inside; userAgent — a browser's, otherwise sites hand out a stub; the
+JSON answer of an API is unwound by a dotted path into ordinary links.
 """
 import httpx
 
 from file_.file_check import FILE_CHECK_MAGIC, file_check
 
-# Заглушки CDN на «curl-подобный» UA отвечают страницей вместо файла — отсюда
-# настоящий браузерный UA по умолчанию (грань та же, что у `web_peek` с маркерами).
+# CDN stubs answer "curl-like" UAs with a page instead of a file — hence a real browser UA
+# by default (the same edge as `web_peek` with its markers).
 WEB_GRAB_UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
                '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 
 
 def web_grab(urls, to='.', *, ua=WEB_GRAB_UA, path='') -> list:
-    """Скачать пачку ссылок честными файлами: тип по голове, страница — отказ.
+    """Download a bundle of links as honest files: the type by the head, a page — a refusal.
 
     Args:
-        urls: адрес или список адресов.
-        to: каталог, куда писать файлы (создаётся).
-        ua: User-Agent запроса; по умолчанию браузерный — с заглушатым сайты
-            выдают HTML вместо файла, и это потом не отличить от поломки.
-        path: точечный путь внутри JSON-ответа (`query.pages.*.imageinfo.0.thumburl`);
-            JSON без пути наружу не разворачивается и качается как файл.
+        urls: an address or a list of addresses.
+        to: the directory to write the files into (it is created).
+        ua: the request's User-Agent; by default a browser's — with a stub sites give
+            HTML instead of a file, and that is later indistinguishable from a breakage.
+        path: a dotted path inside the JSON answer (`query.pages.*.imageinfo.0.thumburl`);
+            JSON without a path is not unwound outward and is downloaded as a file.
 
     Returns:
-        список {'address', 'file', 'type', 'bytes', 'why'} на каждый скачанный
-        адрес: `type` — угадан по голове (jpg/png/webp/json/…), `why` пусто,
-        когда пришёл настоящий файл; страница вместо файла — тот же список, но
-        с `file`: '' и `why`: 'страница вместо файла…' — молча сохранять её
-        под расширением картинки нельзя.
+        a list of {'address', 'file', 'type', 'bytes', 'why'} for every downloaded
+        address: `type` — guessed by the head (jpg/png/webp/json/…), `why` is empty
+        when a real file came; a page instead of a file — the same list, but with
+        `file`: '' and `why`: 'page instead of a file…' — silently saving it under an
+        image extension is not allowed.
 
-    ⚠ Сверяется голова с расширением уже скачанного (`file_check`): если сайт
-    отдал JSON-ошибку под видом картинки — это будет видно по `why`, а не
-    молчаливым «цел».
+    ⚠ The head is checked against the extension of the already downloaded file (`file_check`):
+    if the site handed out a JSON error disguised as an image — it will show in `why`, not in
+    a silent "intact".
     """
     import json as _json
     from pathlib import Path
@@ -59,12 +59,12 @@ def web_grab(urls, to='.', *, ua=WEB_GRAB_UA, path='') -> list:
                 continue
             typ = _sniff(data)
             name = unquote(urlsplit(u).path).rsplit('/', 1)[-1]
-            entry = {'address': u, 'file': '', 'type': typ or 'не опознан',
+            entry = {'address': u, 'file': '', 'type': typ or 'unrecognized',
                      'bytes': len(data), 'why': ''}
             if head == b'<':
                 entry['type'] = 'html'
-                entry['why'] = ('страница вместо файла (сайт отрезал UA? '
-                                   'url не про файл?)')
+                entry['why'] = ('page instead of a file (did the site cut the UA? '
+                                   'is the url not about a file?)')
             else:
                 if not Path(name).suffix and typ:
                     name += '.' + typ
@@ -80,10 +80,10 @@ def web_grab(urls, to='.', *, ua=WEB_GRAB_UA, path='') -> list:
     return out
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _sniff(data: bytes) -> str:
-    """Настоящий тип по магической голове ('jpg', 'png', 'json', …); неизвестно — ''."""
+    """The real type by the magic head ('jpg', 'png', 'json', …); unknown — ''."""
     for ext, magic in FILE_CHECK_MAGIC.items():
         if data.startswith(magic) and not (
                 ext == 'webp' and data[8:12] != b'WEBP'):
@@ -92,8 +92,8 @@ def _sniff(data: bytes) -> str:
 
 
 def _cut(v, segs: list):
-    """Точечный путь внутри JSON-ответа; '*' — пройтись по списку ИЛИ по
-    значениям словаря (у MediaWiki `pages` ключи — id страниц)."""
+    """A dotted path inside the JSON answer; '*' — walk a list OR the values of a dict
+    (with MediaWiki the `pages` keys are the page ids)."""
     if not segs:
         return v
     s, rest = segs[0], segs[1:]
@@ -106,13 +106,13 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='Пачка ссылок в честные файлы: тип по голове, UA браузерный, '
-                    'страница вместо файла — отказ словами.')
-    ap.add_argument('urls', nargs='+', help='адреса')
-    ap.add_argument('--to', default='.', help='каталог назначения')
-    ap.add_argument('--ua', default=WEB_GRAB_UA, help='User-Agent запроса')
+        description='A bundle of links into honest files: the type by the head, a browser UA, '
+                    'a page instead of a file — a refusal in words.')
+    ap.add_argument('urls', nargs='+', help='addresses')
+    ap.add_argument('--to', default='.', help='the destination directory')
+    ap.add_argument('--ua', default=WEB_GRAB_UA, help="the request's User-Agent")
     ap.add_argument('--path', default='',
-                    help='точечный путь в JSON-ответе, ведущий к ссылкам')
+                    help='a dotted path in the JSON answer leading to the links')
     ns = ap.parse_args()
     print(json.dumps(web_grab(ns.urls, to=ns.to, ua=ns.ua, path=ns.path),
                      ensure_ascii=False, indent=1))

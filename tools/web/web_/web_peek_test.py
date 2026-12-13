@@ -1,7 +1,8 @@
-"""Тесты `web_peek`: разбор ответа и маркеры — клиент пула подменён, сети нет.
+"""Tests of `web_peek`: answer parsing and markers — the pool's client is substituted, no network.
 
-Проверяется то, что не видно из `httpx` само: форма ответа, `json`/`None`,
-номера строк маркеров и доводка адреса выхода без схемы.
+What is checked is what is not visible from `httpx` itself: the answer's shape,
+`json`/`None`, the markers' line numbers and the trimming of the exit's address without a
+scheme.
 """
 import asyncio
 
@@ -12,7 +13,7 @@ from web_.web_peek import _proxy_url, web_peek, web_peek_markers
 
 
 class _Resp:
-    """Подмена ответа httpx: тело байтами, `json()` бросает ValueError как настоящий."""
+    """A stand-in for the httpx answer: the body as bytes, `json()` raises ValueError like the real one."""
 
     def __init__(self, status=200, body=b'hello', headers=None, url='https://site.test/x'):
         self.status_code, self.content, self.url = status, body, url
@@ -28,7 +29,7 @@ class _Resp:
 
 
 class _Client:
-    """Подмена `http_pool_client`: вместо сети — записанные доводы запроса."""
+    """A stand-in for `http_pool_client`: instead of the network — the recorded request arguments."""
 
     def __init__(self, sink, resp):
         self.sink, self.resp = sink, resp
@@ -46,7 +47,7 @@ class _Client:
 
 
 def _pool(monkeypatch, sink, resp):
-    """Клиент-подделка + запись того, как его собрали (таймаут, proxy, redirects)."""
+    """A client fake + a record of how it was assembled (timeout, proxy, redirects)."""
     def factory(**kw):
         sink.update({'factory': kw})
         return _Client(sink, resp)
@@ -54,23 +55,23 @@ def _pool(monkeypatch, sink, resp):
     return sink
 
 
-# ————— форма ответа —————
+# ————— the answer's shape —————
 
 def test_answer_shape_is_named_in_full(monkeypatch):
-    """Статус, заголовки, длина в байтах, текст и конечный адрес — одним словарём."""
-    sink = _pool(monkeypatch, {}, _Resp(status=201, body='привет'.encode(),
+    """Status, headers, length in bytes, text and the final address — one dict."""
+    sink = _pool(monkeypatch, {}, _Resp(status=201, body='hello'.encode(),
                                         url='https://site.test/final'))
     out = asyncio.run(web_peek('https://site.test/x'))
     assert out['status'] == 201
     assert out['headers']['server'] == 'nginx'
-    assert out['length'] == len('привет'.encode())          # байты, а не символы
-    assert out['text'] == 'привет' and out['json'] is None
+    assert out['length'] == len('hello'.encode())          # bytes, not characters
+    assert out['text'] == 'hello' and out['json'] is None
     assert out['url'] == 'https://site.test/final'
     assert sink['method'] == 'GET' and sink['content'] is None
 
 
 def test_json_body_is_parsed_and_html_is_not(monkeypatch):
-    """JSON разбирается в объект; не-JSON — None, а не исключение."""
+    """JSON is parsed into an object; non-JSON — None, not an exception."""
     monkeypatch.setattr(peek_mod, 'http_pool_client',
                         lambda **kw: _Client({}, _Resp(body=b'{"a": 1}')))
     assert asyncio.run(web_peek('https://site.test/api'))['json'] == {'a': 1}
@@ -81,7 +82,7 @@ def test_json_body_is_parsed_and_html_is_not(monkeypatch):
 
 
 def test_request_arguments_reach_the_client(monkeypatch):
-    """Метод, тело и заголовки уходят запросу как есть; собранному клиенту — redirect и таймаут."""
+    """The method, body and headers go to the request as they are; the assembled client — the redirect and the timeout."""
     sink = _pool(monkeypatch, {}, _Resp())
     asyncio.run(web_peek('https://site.test/x', method='POST', content='{"a":1}',
                          headers={'X-Test': '1'}, timeout=7, follow_redirects=True))
@@ -91,34 +92,34 @@ def test_request_arguments_reach_the_client(monkeypatch):
 
 
 def test_proxy_without_scheme_gets_http_prefix(monkeypatch):
-    """`ip:port` реестров прокси httpx не понятен — доводим до `http://...`; схему не трогаем."""
+    """`ip:port` of proxy registries is unintelligible to httpx — we trim it to `http://...`; a scheme we do not touch."""
     sink = _pool(monkeypatch, {}, _Resp())
     asyncio.run(web_peek('https://site.test/x', proxy='203.0.113.7:3128'))
     assert sink['factory']['proxy'] == 'http://203.0.113.7:3128'
     asyncio.run(web_peek('https://site.test/x', proxy='socks5://h:1080'))
     assert sink['factory']['proxy'] == 'socks5://h:1080'
-    asyncio.run(web_peek('https://site.test/x'))            # выхода нет — пусто, не None
+    asyncio.run(web_peek('https://site.test/x'))            # no exit — empty, not None
     assert sink['factory']['proxy'] == ''
 
 
 @pytest.mark.parametrize('given, want', [
-    ('h:8080', 'http://h:8080'),                      # реестр прокси без схемы
-    (' h:8080 ', 'http://h:8080'),                    # пробелы из буфера обмена
-    ('user:pw@h:3128', 'http://user:pw@h:3128'),      # логин без схемы — тоже доводим
-    ('https://h:8443', 'https://h:8443'),             # схема есть — не трогаем
+    ('h:8080', 'http://h:8080'),                      # a proxy registry without a scheme
+    (' h:8080 ', 'http://h:8080'),                    # spaces from the clipboard
+    ('user:pw@h:3128', 'http://user:pw@h:3128'),      # a login without a scheme — trimmed too
+    ('https://h:8443', 'https://h:8443'),             # a scheme is there — untouched
 ])
 def test_proxy_url_normalization(given, want):
     assert _proxy_url(given) == want
 
 
-# ————— маркеры —————
+# ————— markers —————
 
 def test_markers_name_line_numbers(monkeypatch):
-    """Grep-поведение: номер строки первого вхождения, отсутствующий — None, статус рядом."""
+    """Grep behavior: the line number of the first hit, an absent one — None, the status alongside."""
     async def fake_peek(url, **kw):
-        return {'status': 200, 'text': 'шапка\n<div id="root">\nкаркас\nкаркас тоже'}
+        return {'status': 200, 'text': 'header\n<div id="root">\nskeleton\nskeleton too'}
     monkeypatch.setattr(peek_mod, 'web_peek', fake_peek)
 
     out = asyncio.run(web_peek_markers('https://site.test/',
-                                       ['<div id="root">', 'нет такого', 'каркас']))
-    assert out == {'status': 200, '<div id="root">': 2, 'нет такого': None, 'каркас': 3}
+                                       ['<div id="root">', 'nothing here', 'skeleton']))
+    assert out == {'status': 200, '<div id="root">': 2, 'nothing here': None, 'skeleton': 3}

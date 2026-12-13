@@ -92,7 +92,8 @@ BENCH_RU_FLAT = (
     ('какой репозиторий', 'circleci_api_slug'),
     ('проверить отчёт перед публикацией', ('deploy_precheck', 'project_report_check', 'pdf_report_check')),
     ('посмотреть выкладки', 'circleci_release_deploy_times'),
-    ('завантажити сторінку http get', 'web_peek'),
+    # the web_ inventory is English now — the query walks in English too
+    ('get page raw answer', 'web_peek'),
 )
 
 BENCH_RU_CHAINS = (

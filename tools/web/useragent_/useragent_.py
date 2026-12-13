@@ -1,48 +1,51 @@
-"""Профили браузеров: `User-Agent` и согласованные с ним заголовки.
+"""Browser profiles: `User-Agent` and the headers consistent with it.
 
-Подставить случайную строку `User-Agent` мало — и это главное, что про неё
-нужно знать. Сайт смотрит не на строку, а на **набор**: заявился Chrome 131 на
-Windows, а `Sec-CH-UA-Platform` говорит «Linux», `Accept-Language` пуст, а
-`Sec-Fetch-*` нет вовсе — это не человек. Такой гость заметнее, чем вовсе без
-подмены: обычный `python-httpx/0.27` хотя бы честен.
+Substituting a random `User-Agent` string is little — and that is the main thing
+to know about it. A site looks not at the string but at the **set**: Chrome 131
+on Windows shows up, yet `Sec-CH-UA-Platform` says "Linux", `Accept-Language` is
+empty, and there are no `Sec-Fetch-*` at all — that is not a human. Such a guest
+stands out more than no substitution at all: plain `python-httpx/0.27` is at
+least honest.
 
-Поэтому здесь не список строк, а **профили**: у каждого своя строка, своя
-платформа, свои клиентские подсказки и свой язык. Берут профиль целиком.
+So this is not a list of strings but **profiles**: each has its own string, its
+own platform, its own client hints, and its own language. A profile is taken
+whole.
 
-## ⚠⚠ Версии стареют, и это не ошибка списка
+## ⚠⚠ Versions age, and that is not a bug in the list
 
-Chrome выходит раз в месяц. Профиль двухлетней давности выглядит как человек,
-не обновлявший браузер два года, — таких мало, и они заметны. Список правят
-вместе с правкой кода; дата последнего обновления стоит в
-`USERAGENT_UPDATED_AT`, и по ней видно, пора ли.
+Chrome ships once a month. A profile from two years ago looks like a person who
+has not updated their browser for two years — there are few such, and they stand
+out. The list is edited together with code edits; the date of the last update is
+in `USERAGENT_UPDATED_AT`, and it shows whether it is due.
 
-## ⚠ Доли, а не поровну
+## ⚠ Weights, not equal shares
 
-Chrome на Windows — две трети живого трафика, Safari на iPhone — заметная
-часть, Firefox на Linux — редкость. Ровные доли по профилям дают набор, в
-котором каждый десятый гость сидит на Linux, и это видно в любой аналитике.
+Chrome on Windows is two thirds of live traffic, Safari on iPhone a noticeable
+part, Firefox on Linux a rarity. Equal shares per profile produce a set where
+every tenth guest sits on Linux, and that is visible in any analytics.
 
-## Чего здесь нет
+## What is not here
 
-Подмены отпечатка холста, шрифтов и WebGL. Это дело браузера, а не заголовков:
-строка `User-Agent` говорит, кем гость назвался, а отпечаток — кем он оказался.
-Модуль отвечает за первое.
+Canvas, font and WebGL fingerprint spoofing. That is the browser's business, not
+the headers': the `User-Agent` string says who the guest claimed to be, the
+fingerprint — who they turned out to be. This module owns the former.
 """
 
 import random
 
-# Когда список правили в последний раз. ⚠ Не украшение: по нему видно, что
-# версии состарились (см. шапку). Правя список, правьте и дату.
+# When the list was last edited. ⚠ Not decoration: it shows that versions have
+# aged (see the header). Edit the list — edit the date too.
 USERAGENT_UPDATED_AT = '2026-10-15'
 
-# Профили живых браузеров: строка, платформа, клиентские подсказки, язык и доля.
+# Live browser profiles: string, platform, client hints, language and weight.
 #
-# ⚠⚠ `sec_ch_ua` обязан совпадать с версией в строке. Chrome шлёт обе, и сайт,
-# сверяющий их, видит подделку мгновенно — а сверяют их все, кому это важно.
+# ⚠⚠ `sec_ch_ua` must match the version in the string. Chrome sends both, and a
+# site comparing them sees the forgery instantly — and everyone who cares does
+# compare them.
 #
-# ⚠ У Safari и Firefox клиентских подсказок НЕТ вовсе, и пустое значение здесь
-# не недоделка: их шлёт только семейство Chromium. Приписать их Safari значит
-# выдать себя тем самым, чем пытались прикрыться.
+# ⚠ Safari and Firefox have NO client hints at all, and the empty value here is
+# not unfinished work: only the Chromium family sends them. Attaching them to
+# Safari gives you away with the very thing you tried to cover with.
 USERAGENT_PROFILES = (
     {
         'code': 'chrome-win',
@@ -133,23 +136,26 @@ USERAGENT_PROFILES = (
     },
 )
 
-# Заголовки, которые шлёт всякий живой браузер при переходе по ссылке.
+# Headers every live browser sends when following a link.
 #
-# ⚠⚠ `Sec-Fetch-*` — не мелочь. Их шлёт сам браузер, подделать забывают, и
-# запрос без них при современном `User-Agent` выглядит ровно тем, чем является.
+# ⚠⚠ `Sec-Fetch-*` — not a trifle. The browser itself sends them, spoofers
+# forget to, and a request without them under a modern `User-Agent` looks
+# exactly like what it is.
 #
-# ⚠⚠ Набор снят с НАВИГАЦИИ, и живому браузеру целиком не годится: там эти
-# заголовки вешаются на контекст, то есть и на стили со скриптами, а подзапрос
-# с заданным вручную `Sec-Fetch-*` Chromium не отправляет вовсе. Пул браузера
-# фильтрует набор сам (`browser_pool._pool_headers`) — звать так же, как
-# раньше, верно; разбор — `docs/browser_control.md`, §2.1.
+# ⚠⚠ The set was taken from NAVIGATION and does not suit a live browser whole:
+# there these headers attach to the context, i.e. to styles and scripts too, and
+# Chromium will not send a subrequest with a hand-set `Sec-Fetch-*` at all. The
+# browser pool filters the set itself (`browser_pool._pool_headers`) — calling
+# it the same way as before stays correct; the breakdown is in
+# `docs/browser_control.md`, §2.1.
 #
-# ⚠⚠ `Accept-Encoding` здесь НЕТ намеренно, и это не забывчивость. Его ставит
-# сам клиент — тем, что умеет разжать. Объяви мы `br`, а библиотека без brotli
-# — и сервер пришлёт сжатое тело, которое не развернётся: страница приедет
-# двоичным мусором, разбор найдёт ноль товаров, и выглядеть это будет как
-# «магазин опустел». Поймано ровно так: после подстановки заголовков поиск,
-# находивший пятнадцать товаров, стал находить ноль.
+# ⚠⚠ `Accept-Encoding` is deliberately NOT here, and it is not forgetfulness.
+# The client sets it itself — with what it can actually decompress. If we
+# declared `br` while the library has no brotli, the server would send a
+# compressed body that never unpacks: the page arrives as binary garbage, the
+# parse finds zero products, and it looks like "the store emptied out". Caught
+# exactly that way: after the headers were substituted, a search that used to
+# find fifteen products started finding zero.
 USERAGENT_COMMON_HEADERS = {
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,'
               'image/avif,image/webp,image/apng,*/*;q=0.8,'
@@ -163,20 +169,20 @@ USERAGENT_COMMON_HEADERS = {
 
 
 def useragent_list() -> list:
-    """Все профили справочника — как они есть.
+    """All directory profiles — as they are.
 
-    ⚠ Копии, а не сами словари: зовущий складывает их в базу и правит под себя,
-    и правка не должна менять справочник для всего процесса.
+    ⚠ Copies, not the dicts themselves: the caller stores them in a database and
+    edits them, and the edit must not change the directory for the whole process.
     """
     return [dict(row) for row in USERAGENT_PROFILES]
 
 
 def useragent_find(code: str) -> dict:
-    """Профиль по коду; нет такого — пустой словарь.
+    """A profile by code; no such code — an empty dict.
 
-    Пустой словарь, а не отказ: код приезжает из базы, где строка могла
-    остаться от профиля, убранного из справочника. Это «не знаем, кем
-    представиться», а не повод ронять заказ.
+    An empty dict, not a refusal: the code comes from a database where a row may
+    have survived from a profile removed from the directory. That is "we do not
+    know who to introduce ourselves as", not a reason to drop the order.
     """
     for row in USERAGENT_PROFILES:
         if row['code'] == str(code or ''):
@@ -186,15 +192,15 @@ def useragent_find(code: str) -> dict:
 
 
 def useragent_pick(codes=(), rand: random.Random = None) -> dict:
-    """Профиль по долям; `codes` сужает выбор до перечисленных.
+    """A profile by weights; `codes` narrows the choice to the ones listed.
 
     Args:
-        codes: коды, из которых выбирать. Пусто — из всех.
-        rand: источник случайности; свой нужен тестам.
+        codes: the codes to choose from. Empty — from all of them.
+        rand: the randomness source; tests need their own.
 
-    ⚠ Доли, а не поровну: Chrome на Windows — две трети живого трафика, Firefox
-    на Linux — редкость. Ровный выбор даёт набор, где каждый десятый гость
-    сидит на редкости, и это видно в любой аналитике.
+    ⚠ Weights, not equal shares: Chrome on Windows is two thirds of live traffic,
+    Firefox on Linux a rarity. An even pick yields a set where every tenth guest
+    sits on a rarity, and that is visible in any analytics.
     """
     rand = rand or random
     pool = [row for row in USERAGENT_PROFILES
@@ -207,19 +213,19 @@ def useragent_pick(codes=(), rand: random.Random = None) -> dict:
 
 
 def useragent_headers(profile: dict, referer: str = '') -> dict:
-    """Заголовки запроса, согласованные с профилем.
+    """Request headers consistent with the profile.
 
     Args:
-        profile: словарь профиля (`useragent_pick`, `useragent_find`).
-        referer: откуда «пришли». Пусто — заход прямой, и `Sec-Fetch-Site`
-            остаётся `none`; задан — браузер прислал бы `same-origin`.
+        profile: a profile dict (`useragent_pick`, `useragent_find`).
+        referer: where we "came from". Empty — a direct visit, and `Sec-Fetch-Site`
+            stays `none`; given — a browser would send `same-origin`.
 
-    ⚠⚠ Клиентские подсказки ставятся **только** тем, кто их шлёт. У Safari и
-    Firefox их нет вовсе, и приписать их значит выдать себя тем самым, чем
-    пытались прикрыться.
+    ⚠⚠ Client hints are set **only** for those who send them. Safari and Firefox
+    have none at all, and attaching them gives you away with the very thing you
+    tried to cover with.
 
-    ⚠ Пустой профиль — пустые заголовки, а не умолчание: «не знаем, кем
-    представиться» честнее, чем представиться наугад.
+    ⚠ An empty profile — empty headers, not a default: "we do not know who to
+    introduce ourselves as" is more honest than guessing an introduction.
     """
     if not profile or not profile.get('user_agent'):
         return {}
@@ -236,7 +242,7 @@ def useragent_headers(profile: dict, referer: str = '') -> dict:
 
     if referer:
         headers['Referer'] = referer
-        # Переход внутри сайта — не прямой заход, и браузер говорит об этом.
+        # Navigating within the site is not a direct visit, and the browser says so.
         headers['Sec-Fetch-Site'] = 'same-origin'
 
     return headers

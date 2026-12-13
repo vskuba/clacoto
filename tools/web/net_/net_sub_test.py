@@ -1,14 +1,14 @@
-"""Тесты пробы поддоменов: live vs wildcard-фантом решают адреса, не факт записи; DoH подставной."""
+"""Tests of the subdomain probe: live vs wildcard-phantom is decided by addresses, not by the fact of a record; DoH is stand-in."""
 import httpx
 
 import net_.net_sub as net_sub
 from net_.net_sub import net_sub_probe
 
 
-# ————— A-запись одного имени —————
+# ————— the A record of one name —————
 
 def test_a_answers_only_addresses_skipping_cname_and_empty(monkeypatch):
-    """Из ответа DoH берутся только type=1 с непустым data: CNAME — не адрес."""
+    """Only type=1 with nonempty data is taken from the DoH answer: a CNAME is not an address."""
     def fake_get(url, params=None, timeout=None):
         return _Resp({'Answer': [{'type': 5, 'data': 'gap.hoster.net.'},
                                  {'type': 1, 'data': '1.2.3.4'},
@@ -19,7 +19,7 @@ def test_a_answers_only_addresses_skipping_cname_and_empty(monkeypatch):
 
 
 def test_a_failure_reads_as_no_address(monkeypatch):
-    """Отказ DoH — пустой список: домен молчит, перепись идёт дальше."""
+    """A DoH failure is an empty list: the domain stays silent, the sweep moves on."""
     def boom(*a, **kw):
         raise httpx.ConnectError('down')
 
@@ -27,10 +27,10 @@ def test_a_failure_reads_as_no_address(monkeypatch):
     assert net_sub._net_sub_a('dev.example.com', 8.0) == []
 
 
-# ————— вердикт по домену —————
+# ————— the verdict per domain —————
 
 def test_wildcard_zone_reports_no_live_hosts(monkeypatch):
-    """Зона с wildcard: все пробы = адрес apex → wildcard True, живых нет, ok False."""
+    """A zone with a wildcard: all probes = the apex address → wildcard True, no live ones, ok False."""
     table = {'example.com': ['1.1.1.1']} | {f'{w}.example.com': ['1.1.1.1']
                                             for w in ('dev', 'test', 'shop', 'm')}
     [row] = _probe(monkeypatch, table)['rows']
@@ -40,10 +40,10 @@ def test_wildcard_zone_reports_no_live_hosts(monkeypatch):
 
 
 def test_live_on_foreign_ip_inside_wildcard_zone(monkeypatch):
-    """Живой поддомен поверх дикой зоны: адрес не apex → в live, фантом виден рядом."""
+    """A live subdomain on top of a wild zone: the address is not the apex → into live, the phantom is seen next to it."""
     table = {'example.com': ['1.1.1.1'],
-             'dev.example.com': ['1.1.1.1'],           # фантом дикой зоны
-             'shop.example.com': ['5.6.7.8'],          # настоящая машина
+             'dev.example.com': ['1.1.1.1'],           # a phantom of the wild zone
+             'shop.example.com': ['5.6.7.8'],          # a real machine
              'test.example.com': [], 'm.example.com': []}
     res = _probe(monkeypatch, table)
     [row] = res['rows']
@@ -53,7 +53,7 @@ def test_live_on_foreign_ip_inside_wildcard_zone(monkeypatch):
 
 
 def test_partial_phantoms_below_threshold_are_not_wildcard(monkeypatch):
-    """Один фантом из четырёх — рано кричать «wildcard»: ниже порога двух третей проб."""
+    """One phantom out of four — too early to shout "wildcard": below the two-thirds threshold of probes."""
     table = {'example.com': ['1.1.1.1'], 'dev.example.com': ['1.1.1.1'],
              'test.example.com': [], 'shop.example.com': [], 'm.example.com': []}
     [row] = _probe(monkeypatch, table)['rows']
@@ -61,7 +61,7 @@ def test_partial_phantoms_below_threshold_are_not_wildcard(monkeypatch):
 
 
 def test_dead_apex_pushes_resolved_sub_into_live(monkeypatch):
-    """Apex без адреса, поддомен резолвится — сравнить не с чем, проба идёт в live."""
+    """The apex has no address, the subdomain resolves — nothing to compare against, the probe goes to live."""
     table = {'example.com': [], 'dev.example.com': ['2.2.2.2'],
              'test.example.com': [], 'shop.example.com': [], 'm.example.com': []}
     [row] = _probe(monkeypatch, table)['rows']
@@ -70,7 +70,7 @@ def test_dead_apex_pushes_resolved_sub_into_live(monkeypatch):
 
 
 def test_superset_of_apex_ips_is_live(monkeypatch):
-    """Поддомен смотрит на apex-адрес плюс чужой — это уже не чистый фантом."""
+    """The subdomain looks at the apex address plus a foreign one — that is no longer a pure phantom."""
     table = {'example.com': ['1.1.1.1'], 'dev.example.com': ['1.1.1.1', '9.9.9.9'],
              'test.example.com': [], 'shop.example.com': [], 'm.example.com': []}
     [row] = _probe(monkeypatch, table)['rows']
@@ -79,9 +79,9 @@ def test_superset_of_apex_ips_is_live(monkeypatch):
 
 
 def test_several_domains_come_as_rows_in_order(monkeypatch):
-    """Несколько доменов — строки в том же порядке, ok по любому живому в веере."""
-    table = {'a.com': ['1.1.1.1'], 'dev.a.com': ['2.2.2.2'],      # живой на чужом IP
-             'b.com': ['3.3.3.3'], 'dev.b.com': ['3.3.3.3']}      # фантом
+    """Several domains — rows in the same order, ok on any live one in the fan."""
+    table = {'a.com': ['1.1.1.1'], 'dev.a.com': ['2.2.2.2'],      # live on a foreign IP
+             'b.com': ['3.3.3.3'], 'dev.b.com': ['3.3.3.3']}      # a phantom
     monkeypatch.setattr(net_sub, '_net_sub_a', _answers(table))
     res = net_sub_probe(['a.com', 'b.com'], words=('dev',), workers=4)
 
@@ -90,10 +90,10 @@ def test_several_domains_come_as_rows_in_order(monkeypatch):
     assert res['ok'] is True
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 class _Resp:
-    """Ответ DoH: только json()."""
+    """A DoH answer: json() only."""
 
     def __init__(self, js):
         self._js = js
@@ -103,13 +103,13 @@ class _Resp:
 
 
 def _answers(table):
-    """`_net_sub_a` по таблице «имя → адреса»; чего нет — пусто."""
+    """`_net_sub_a` over a "name → addresses" table; what is absent — empty."""
     def a(name, timeout):
         return list(table.get(name, []))
     return a
 
 
 def _probe(monkeypatch, table, words=('dev', 'test', 'shop', 'm')):
-    """Проба example.com с подменой резолвера."""
+    """A probe of example.com with the resolver replaced."""
     monkeypatch.setattr(net_sub, '_net_sub_a', _answers(table))
     return net_sub_probe(['example.com'], words=words, workers=4)

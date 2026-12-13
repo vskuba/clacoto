@@ -1,8 +1,8 @@
-"""Тесты `web_signup`: разбор чужой формы, заполнение личностью и вердикты — офлайн.
+"""Tests of `web_signup`: taking someone else's form apart, filling with a person, verdicts — offline.
 
-Клиент пула и реестр подменены; проверяется решение, какие поля формы чем
-закрывать (и какие не трогать), и разделение вердиктов на wall/limit/
-duplicate/mail/fields/denied/done/busy.
+The pool's client and the registry are substituted; what is checked is the decision of which
+of the form's fields to close with what (and which not to touch), and the separation of the
+verdicts into wall/limit/duplicate/mail/fields/denied/done/busy.
 """
 import asyncio
 
@@ -33,7 +33,7 @@ class _Resp:
 
 
 def _net(monkeypatch, *responses):
-    """Клиент-подделка: очередь ответов на GET/POST и запись отправленного."""
+    """A client fake: a queue of answers for GET/POST and a record of what was sent."""
     class _Client:
         calls = []
 
@@ -60,10 +60,10 @@ def _net(monkeypatch, *responses):
     return client
 
 
-# ————— выбор формы и разбор полей —————
+# ————— picking the form and parsing the fields —————
 
 def test_form_with_password_is_the_registration():
-    """Форм несколько — регистрация та, где пароль; логин-форма без пароля — мимо."""
+    """Several forms — the registration is the one with a password; a login form without a password — past it."""
     page = ('<form><input name="q"></form>'
             + '<form class="log"><input name="login"></form>'
             + '<form><input type="password" name="pass"><button>ok</button></form>')
@@ -72,7 +72,7 @@ def test_form_with_password_is_the_registration():
 
 
 def test_kind_reads_through_brackets_and_case():
-    """`user[email]` — это email; порядок перечня решает конфликты (confirm раньше password)."""
+    """`user[email]` is an email; the list's order resolves conflicts (confirm earlier than password)."""
     assert _signup_kind('user[email]') == 'email'
     assert _signup_kind('PasswordConfirmation') == 'confirm'
     assert _signup_kind('user_name') == 'login'
@@ -80,7 +80,7 @@ def test_kind_reads_through_brackets_and_case():
 
 
 def test_fields_classify_honeypot_csrf_and_submit():
-    """Каждое поле получает ярлык: csrf унесём как есть, honeypot не трогем, submit шлёт кнопка."""
+    """Each field gets a label: csrf we carry off as is, the honeypot we do not touch, the button sends submit."""
     f = _signup_fields('<form>'
                        '<input type="hidden" name="authenticity_token" value="x">'
                        '<input type="hidden" name="website">'
@@ -104,21 +104,21 @@ def test_attr_reads_quotes_and_bare_flags():
     assert _attr('<input>', 'name') is None
 
 
-# ————— заполнение личностью —————
+# ————— filling with a person —————
 
 def test_payload_closes_fields_and_skips_what_must_stay_empty():
-    """Тело: csrf едет, honeypot и маркетинг — нет; first+last делают name; confirm = пароль."""
+    """Body: csrf goes, the honeypot and marketing — not; first+last make the name; confirm = the password."""
     body, sent, missing = _signup_payload(_signup_fields(FORM_OK), PERSON, 'pw1')
     assert body['csrf_token'] == 'T-42' and body['user[email]'] == 'a@b.test'
     assert body['user[login]'] == 'tester' and body['password'] == 'pw1'
     assert body['password_confirmation'] == 'pw1'
     assert 'website' not in body and 'marketing' not in body and 'commit' not in body
-    assert body['agree_terms'] == 'on'                # обязательное согласие — часть регистрации
+    assert body['agree_terms'] == 'on'                # a required consent — part of the registration
     assert missing == [] and 'commit' not in sent
 
 
 def test_payload_names_what_person_cannot_close():
-    """Требуемое поле без попадания в личность — вердикт будет fields по этому списку."""
+    """A required field without a hit into the person — the verdict will be fields by this list."""
     body, sent, missing = _signup_payload(
         _signup_fields('<form><input name="email" required>'
                        '<input name="tax_id" required></form>'), PERSON, '')
@@ -126,37 +126,37 @@ def test_payload_names_what_person_cannot_close():
 
 
 def test_payload_select_falls_back_to_first_option():
-    """Селект без личного попадания — первый option, чтобы форма не вернула «выберите…»."""
+    """A select without a personal hit — the first option, so that the form does not return "choose…"."""
     body, _, _ = _signup_payload(_signup_fields(
         '<form><select name="country"><option value="">—</option>'
         '<option value="ua">UA</option></select></form>'), {}, '')
-    assert body == {}                                 # пустой первый option не считается
+    assert body == {}                                 # an empty first option does not count
     body, _, _ = _signup_payload(_signup_fields(
         '<form><select name="country"><option value="ua">UA</option></select></form>'), {}, '')
     assert body == {'country': 'ua'}
 
 
-# ————— полный круг: вердикты (сеть и реестр подменены) —————
+# ————— the full round: verdicts (the network and the registry are substituted) —————
 
 def test_try_done_sends_post_to_action_from_the_page(monkeypatch):
-    """Успех: POST на action из формы, csrf тем же ходом; ответ без слов — verdict done."""
-    _net(monkeypatch, _Resp(FORM_OK), _Resp('ok, аккаунт создан'))
+    """Success: a POST to the action from the form, csrf the same run; an answer without trigger words — verdict done."""
+    _net(monkeypatch, _Resp(FORM_OK), _Resp('ok, account created'))
     out = asyncio.run(web_signup_try('https://site.test/registratura', PERSON, 'pw1'))
     assert out['ok'] and out['verdict'] == 'done' and out['status'] == 200
     assert out['error'] == '' and out['wall'] == {}
 
 
 def test_try_posts_to_urljoin_action_and_records_sent(monkeypatch):
-    """Относительный action доводится до адреса страницы; sent — имена реально посланных."""
+    """A relative action is brought up to the page's address; sent — the names actually sent."""
     client = _net(monkeypatch, _Resp(FORM_OK), _Resp('ok'))
     out = asyncio.run(web_signup_try('https://site.test/registratura', PERSON, 'pw1'))
     assert client.calls[-1][0] == 'POST' and client.calls[-1][1] == 'https://site.test/do-register'
     assert set(out['sent']) >= {'user[email]', 'password'}
-    assert client.calls[-1][2]['csrf_token'] == 'T-42'   # токен едет, но не «заполнен»
+    assert client.calls[-1][2]['csrf_token'] == 'T-42'   # the token goes, but is not "filled in"
 
 
 def test_try_wall_stops_before_pressing(monkeypatch):
-    """Капча на ответе — вердикт wall с уликами; долбить автоформой её не пробуют."""
+    """A captcha on the answer — the wall verdict with evidence; chipping at it with an autoform is not tried."""
     _net(monkeypatch, _Resp(FORM_OK),
          _Resp('<div class="g-recaptcha"></div>'))
     out = asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))
@@ -164,16 +164,17 @@ def test_try_wall_stops_before_pressing(monkeypatch):
 
 
 def test_try_limit_is_a_separate_verdict(monkeypatch):
-    """429 — не стена и не отказ: ждём, окно из заголовка."""
+    """429 — neither a wall nor a refusal: we wait, the window from the header."""
     resp = _Resp('too many requests', status=429)
     resp.headers = {'Retry-After': '90'}
     _net(monkeypatch, _Resp(FORM_OK), resp)
     out = asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))
-    assert out['verdict'] == 'limit' and 'окно ждём' in out['error']
+    assert out['verdict'] == 'limit' and 'window' in out['error']
 
 
 def test_try_duplicate_and_mail_are_not_denied(monkeypatch):
-    """«Уже есть» и «проверьте почту» — отдельные вердикты, не отказ на пустом месте."""
+    """«Already exists» and «check the mail» — separate verdicts, not a refusal on an empty spot.
+    The sample pages stay in Russian: they are data, the Russian branch of the verdict regexes."""
     _net(monkeypatch, _Resp(FORM_OK), _Resp('Пользователь уже зарегистрирован'))
     assert asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))['verdict'] == 'duplicate'
     _net(monkeypatch, _Resp(FORM_OK), _Resp('Проверьте почту: письмо отправлено'))
@@ -181,16 +182,16 @@ def test_try_duplicate_and_mail_are_not_denied(monkeypatch):
 
 
 def test_try_denied_uses_alert_text(monkeypatch):
-    """Отказ с alert — текстом из alert'а, а не просто код."""
+    """A refusal with an alert — by the text from the alert, not just a code."""
     _net(monkeypatch, _Resp(FORM_OK),
-         _Resp('<div class="alert alert-error">Заполните все поля</div>'))
+         _Resp('<div class="alert alert-error">Fill in all fields</div>'))
     out = asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))
     assert not out['ok'] and out['verdict'] == 'denied'
-    assert out['error'] == 'Заполните все поля'
+    assert out['error'] == 'Fill in all fields'
 
 
 def test_try_missing_fields_never_posts(monkeypatch):
-    """Незакрытое required поле — вердикт fields и ни одного POST: не светить половину анкеты."""
+    """An unclosed required field — the verdict fields and not a single POST: do not expose half the questionnaire."""
     page = FORM_OK.replace('name="user[login]"', 'name="tax_id"')
     client = _net(monkeypatch, _Resp(page))
     out = asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))
@@ -199,14 +200,14 @@ def test_try_missing_fields_never_posts(monkeypatch):
 
 
 def test_try_form_absent_is_denied_with_wall(monkeypatch):
-    """Формы на странице нет — отказ, а вердикт стены с GET-страницы приложен."""
+    """There is no form on the page — a refusal, and the wall verdict from the GET page is attached."""
     _net(monkeypatch, _Resp('<html>Just a moment…</html>', status=200))
     out = asyncio.run(web_signup_try('https://site.test/', PERSON))
     assert out['verdict'] == 'denied' and out['wall']['wall'] == 'challenge'
 
 
 def test_try_get_form_sends_params_in_query(monkeypatch):
-    """Метод GET на форме — параметры уходят query-строкой, тело не нужно."""
+    """The GET method on the form — the parameters go as a query string, no body is needed."""
     client = _net(monkeypatch, _Resp(FORM_OK.replace('method="post"', 'method="get"')),
                   _Resp('ok'))
     asyncio.run(web_signup_try('https://site.test/', PERSON, 'pw'))
@@ -215,7 +216,7 @@ def test_try_get_form_sends_params_in_query(monkeypatch):
 
 
 def test_try_busy_by_ledger_without_a_single_request(monkeypatch):
-    """Домен уже освоен — отказ до сети; force=True пересиливает только по решению."""
+    """The domain is already settled — a refusal before the network; force=True overrides only by a decision."""
     monkeypatch.setattr(signup, 'web_ledger_get',
                         lambda path, key: {'rows': [{'kind': 'account', 'login': 'x'}]})
     client = _net(monkeypatch)
@@ -224,7 +225,7 @@ def test_try_busy_by_ledger_without_a_single_request(monkeypatch):
 
 
 def test_form_parses_action_method_fields_and_wall(monkeypatch):
-    """`web_signup_form` — тот же разбор без отправки: action от url ответа, поля с ярлыками."""
+    """`web_signup_form` — the same parsing without a submission: the action from the answer's url, the fields with labels."""
     _net(monkeypatch, _Resp(FORM_OK))
     out = asyncio.run(web_signup_form('https://site.test/registratura'))
     assert out['ok'] and out['action'] == 'https://site.test/do-register'

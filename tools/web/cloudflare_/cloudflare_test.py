@@ -1,7 +1,8 @@
-"""Тесты `cloudflare_`: разбор диагноза, сбор сети, классификация виджета, ожидание токена — офлайн.
+"""`cloudflare_` tests: diagnosis parsing, network collection, widget classification, token waiting — offline.
 
-Страницы, фреймы и ответы Playwright подставные: проверяются решения модуля
-(какой вердикт, куда бить мышью, что считать токеном), а не живой вызов.
+The Playwright page, frames and responses are fakes: what is checked are the
+module's decisions (which verdict, where to aim the mouse, what counts as a
+token), not a live challenge.
 """
 import asyncio
 
@@ -12,81 +13,81 @@ from cloudflare_.cloudflare import (
     cloudflare_watch, cloudflare_widget_box, cloudflare_widget_click,
     cloudflare_widget_state)
 
-# Токен «длинный»: ровно порог и за порогом.
+# A "long" token: exactly the threshold and past it.
 TOKEN_OK = 'T' * (CLOUDFLARE_TOKEN_MIN_LEN + 20)
 
 
-# ————— диагноз по собранным ответам —————
+# ————— diagnosis from collected responses —————
 
 def test_nonempty_token_beats_every_event_rule():
-    """Непустой токен перекрывает всё: даже 401 на /pat/ за прошедший раунд."""
+    """A non-empty token overrides everything: even a 401 on /pat/ from a past round."""
     events = [_ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/pat/', 401)]
     assert cloudflare_challenge_diagnose(events, TOKEN_OK)['verdict'] == 'passed'
 
 
 def test_token_shorter_than_min_len_is_not_passed():
-    """Поле короче порога — то не токен: пустое/обрубленное поле не успех."""
+    """A field shorter than the threshold is not a token: an empty/truncated field is not success."""
     short = 'T' * (CLOUDFLARE_TOKEN_MIN_LEN - 1)
     assert cloudflare_challenge_diagnose([], short)['verdict'] == 'silent'
 
 
 def test_no_events_at_all_is_silent():
-    """Ни одного ответа вызова — вердикт `silent`, а не `unknown`."""
+    """Not a single challenge response — the verdict is `silent`, not `unknown`."""
     d = cloudflare_challenge_diagnose([])
-    assert d['verdict'] == 'silent' and 'ни одного' in d['why']
+    assert d['verdict'] == 'silent' and 'not a single' in d['why']
 
 
 def test_pat_401_is_missing_private_state_token():
-    """401 на redemption-вызове `/pat/` — браузеру нечем платить PST."""
+    """A 401 on the redemption call `/pat/` — the browser has nothing to pay PST with."""
     events = [_ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/pat/', 401)]
     d = cloudflare_challenge_diagnose(events)
     assert d['verdict'] == 'pat-missing' and 'Private State Token' in d['why']
 
 
 def test_401_off_the_pat_path_is_not_pat_rule():
-    """401 не на `/pat/` — не признак PST: вердикт остаётся `unknown`."""
+    """A 401 not on `/pat/` is not a PST sign: the verdict stays `unknown`."""
     events = [_ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/i/123', 401)]
     assert cloudflare_challenge_diagnose(events)['verdict'] == 'unknown'
 
 
 def test_fo_4xx_names_address_reputation():
-    """`/fo/` с 4xx — страница вызова отклонена по очкам, вопрос к адресу выхода."""
+    """`/fo/` with 4xx — the challenge page was rejected on score, the question is the exit address."""
     events = [_ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/fo/123', 403)]
     d = cloudflare_challenge_diagnose(events)
-    assert d['verdict'] == 'scored' and 'репутация' in d['why']
+    assert d['verdict'] == 'scored' and 'reputation' in d['why']
 
 
 def test_fo_2xx_is_not_scored():
-    """`/fo/` с 2xx — норма, репутацию не поминаем."""
+    """`/fo/` with 2xx — normal, we do not mention reputation."""
     events = [_ev('https://example.com/cdn-cgi/challenge-platform/h/b/fo/123', 200)]
     assert cloudflare_challenge_diagnose(events)['verdict'] == 'unknown'
 
 
 def test_pat_rule_wins_over_scored_rule():
-    """Оба признака в одном сборе: PAT стоит раньше очков по списку правил."""
+    """Both signs in one collection: PAT stands before score in the rule list."""
     events = [_ev('https://example.com/cdn-cgi/challenge-platform/h/b/fo/', 403),
               _ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/pat/', 401)]
     assert cloudflare_challenge_diagnose(events)['verdict'] == 'pat-missing'
 
 
 def test_telemetry_204_is_norm_not_verdict():
-    """204 на `/i/` — телеметрия дошла, это норма и не отдельное правило."""
+    """A 204 on `/i/` — telemetry arrived, that is normal and not a rule of its own."""
     events = [_ev('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/i/xyz', 204)]
     assert cloudflare_challenge_diagnose(events)['verdict'] == 'unknown'
 
 
 def test_unknown_verdict_counts_events():
-    """В `unknown` число собранных ответов названо в пояснении."""
+    """In `unknown` the number of collected responses is named in the explanation."""
     events = [_ev('https://challenges.cloudflare.com/a', 200),
               _ev('https://challenges.cloudflare.com/b', 500)]
     d = cloudflare_challenge_diagnose(events)
-    assert d['verdict'] == 'unknown' and '2 ответов' in d['why']
+    assert d['verdict'] == 'unknown' and '2 responses' in d['why']
 
 
-# ————— сбор сетевых ответов —————
+# ————— collecting network responses —————
 
 def test_watch_records_widget_and_platform_skips_others():
-    """Слушатель кладёт виджет и challenge-platform, чужие адреса — мимо."""
+    """The listener stores the widget and challenge-platform, foreign addresses — past it."""
     page = _WatchPage()
     state = cloudflare_watch(page)
     page.emit('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/fo/1', 403)
@@ -100,7 +101,7 @@ def test_watch_records_widget_and_platform_skips_others():
 
 
 def test_watch_strips_query_with_request_tokens():
-    """Запросные токены не попадают в сбор: после `?` ничего не хранится."""
+    """Request tokens do not enter the collection: nothing past `?` is stored."""
     page = _WatchPage()
     state = cloudflare_watch(page)
     page.emit('https://challenges.cloudflare.com/script?secret=TOKEN-VALUE', 200)
@@ -110,7 +111,7 @@ def test_watch_strips_query_with_request_tokens():
 
 
 def test_watch_truncates_long_url_to_tail():
-    """Длинный адрес хранится хвостом в 120 символов — признак пути сохраняется."""
+    """A long address is stored as its last 120 characters — the path sign survives."""
     page = _WatchPage()
     state = cloudflare_watch(page)
     url = 'https://challenges.cloudflare.com/' + 'x' * 300 + '/pat/'
@@ -121,7 +122,7 @@ def test_watch_truncates_long_url_to_tail():
 
 
 def test_watch_stop_detaches_listener():
-    """Без `stop()` слушатель переживёт сессию; после него ответы не пишутся."""
+    """Without `stop()` the listener outlives the session; after it, responses are not written."""
     page = _WatchPage()
     state = cloudflare_watch(page)
     state['stop']()
@@ -130,58 +131,58 @@ def test_watch_stop_detaches_listener():
     assert state['events'] == [] and page.listeners == []
 
 
-# ————— состояние видимого виджета —————
+# ————— the visible widget's state —————
 
 def test_state_checkbox_text_is_checkbox_case_insensitive():
-    """«Verify you are human» любым регистром — исходный чекбокс."""
+    """"Verify you are human" in any casing — the original checkbox."""
     for text in ('Verify you are human', 'VERIFY YOU ARE HUMAN'):
         assert _state([_frame_widget(text)]) == 'checkbox', text
 
 
 def test_state_ok_and_error_marks():
-    """Галочка и провал узнаются по своим английским подписям движка."""
+    """The checkmark and the failure are recognized by the engine's own English captions."""
     assert _state([_frame_widget('Success! Verified')]) == 'ok'
     assert _state([_frame_widget('Verification failed')]) == 'error'
 
 
 def test_state_error_mark_wins_over_ok_in_same_text():
-    """Обе подписи в одном тексте: `error` в списке раньше — он и отвечает."""
+    """Both captions in one text: `error` is earlier in the list — it answers."""
     assert _state([_frame_widget('success, but error happened')]) == 'error'
 
 
 def test_state_spinner_empty_text_is_pending():
-    """Пустой текст (спиннер, галочка-картинка) не классифицируется — `pending`."""
+    """Empty text (a spinner, a picture checkmark) does not classify — `pending`."""
     assert _state([_frame_widget('')]) == 'pending'
     assert _state([_frame_widget(None)]) == 'pending'
 
 
 def test_state_no_widget_frame_is_empty_string():
-    """Фрейма вызова нет вовсе — пустая строка, а не `pending`."""
+    """No challenge frame at all — an empty string, not `pending`."""
     assert _state([_Frame('https://site.example/', text='Verify you are human')]) == ''
 
 
 def test_state_unclassifiable_frame_falls_to_next_frame():
-    """Первый фрейм вызова молчит — смотрим следующий, а не сдаёмся на нём."""
+    """The first challenge frame is silent — we look at the next one, not give up on it."""
     state = _state([_frame_widget(''), _frame_widget('Verified')])
     assert state == 'ok'
 
 
 def test_state_detached_frame_does_not_break_scan():
-    """Отвалившийся фрейм (исключение) не роняет разбор: берём живой."""
+    """A detached frame (an exception) does not drop the scan: we take a live one."""
     dead = _Frame(cf.CLOUDFLARE_WIDGET_HOST + '/a', fail=True)
     assert _state([dead, _frame_widget('Success')]) == 'ok'
-    assert _state([dead]) == 'pending'  # один мёртвый — всё ещё `pending`
+    assert _state([dead]) == 'pending'  # one dead one — still `pending`
 
 
 def test_state_text_beyond_200_chars_is_not_read():
-    """За окном в 200 символов подписи не видно — остаётся `pending`."""
+    """Past the 200-character window the caption is not visible — `pending` remains."""
     assert _state([_frame_widget('a' * 250 + ' error')]) == 'pending'
 
 
-# ————— поиск виджета и клик —————
+# ————— finding the widget and clicking —————
 
 def test_widget_box_returns_rect_and_searches_through_shadow():
-    """Обход передаёт хост вызова и идёт сквозь теневые корни; rect — как есть."""
+    """The walk passes the challenge host and goes through shadow roots; the rect arrives as-is."""
     box = {'x': 10.0, 'y': 20.0, 'w': 300.0, 'h': 60.0, 'src': 'x'}
     page = _EvalPage(result=box)
     assert asyncio.run(cloudflare_widget_box(page)) == box
@@ -190,36 +191,36 @@ def test_widget_box_returns_rect_and_searches_through_shadow():
 
 
 def test_widget_box_no_widget_is_none():
-    """Виджета нет — None, а не пустой dict."""
+    """No widget — None, not an empty dict."""
     assert asyncio.run(cloudflare_widget_box(_EvalPage(result=None))) is None
 
 
 def test_widget_click_hits_center_of_the_box():
-    """Мышь бьёт в центр rect: `mouse.click`, а не синтетический клик по элементу."""
+    """The mouse hits the rect's center: `mouse.click`, not a synthetic element click."""
     page = _EvalPage(result={'x': 100.0, 'y': 50.0, 'w': 300.0, 'h': 60.0, 'src': ''})
     assert asyncio.run(cloudflare_widget_click(page)) is True
     assert page.mouse.clicks == [(250.0, 80.0)]
 
 
 def test_widget_click_without_widget_is_false():
-    """Ни box, ни клика: False и мышь не тронута."""
+    """Neither a box nor a click: False and the mouse untouched."""
     page = _EvalPage(result=None)
     assert asyncio.run(cloudflare_widget_click(page)) is False
     assert page.mouse.clicks == []
 
 
 def test_widget_click_thin_or_missing_box_is_false():
-    """Ширину меньше 2 px кликать некуда — False без клика; ровно 2 px — уже бьём."""
+    """A width under 2 px is nothing to click — False without a click; exactly 2 px — we hit."""
     for w, clicked in ((0, False), (1.5, False), (2, True)):
         page = _EvalPage(result={'x': 10.0, 'y': 20.0, 'w': w, 'h': 10.0, 'src': ''})
         assert asyncio.run(cloudflare_widget_click(page)) is clicked, w
         assert (page.mouse.clicks != []) is clicked, w
 
 
-# ————— чтение и ожидание токена —————
+# ————— reading and waiting for the token —————
 
 def test_token_read_uses_contract_selector_and_passes_value():
-    """Поле ответа ищется по договору `cf-turnstile-response`; значение — как есть."""
+    """The response field is found by the `cf-turnstile-response` contract; the value arrives as-is."""
     page = _EvalPage(result='tok-123')
     assert asyncio.run(cloudflare_token_read(page)) == 'tok-123'
     assert CLOUDFLARE_TOKEN_INPUT in page.script or page.arg == CLOUDFLARE_TOKEN_INPUT
@@ -227,7 +228,7 @@ def test_token_read_uses_contract_selector_and_passes_value():
 
 
 def test_token_wait_returns_token_once_it_is_long_enough(monkeypatch):
-    """Поле наполняется после клика — ждём ровно до этого момента и отдаём токен."""
+    """The field fills after the click — we wait exactly until then and return the token."""
     reads = ['', '', TOKEN_OK]
     naps = _patch_polling(monkeypatch, reads)
 
@@ -236,7 +237,7 @@ def test_token_wait_returns_token_once_it_is_long_enough(monkeypatch):
 
 
 def test_token_wait_short_token_is_never_a_result(monkeypatch):
-    """Короткое поле — не токен: крутимся до таймаута и возвращаем пустую строку."""
+    """A short field is not a token: spin until the timeout and return an empty string."""
     naps = _patch_polling(monkeypatch, ['short'] * 10)
     got = asyncio.run(cloudflare_token_wait(_NullPage(), timeout_ms=3000, poll_ms=1000))
 
@@ -244,7 +245,7 @@ def test_token_wait_short_token_is_never_a_result(monkeypatch):
 
 
 def test_token_wait_min_len_boundary_is_accepted(monkeypatch):
-    """Ровно `CLOUDFLARE_TOKEN_MIN_LEN` символов — уже токен, ждём один опрос меньше."""
+    """Exactly `CLOUDFLARE_TOKEN_MIN_LEN` characters — already a token, one poll less of waiting."""
     reads = ['', 'T' * CLOUDFLARE_TOKEN_MIN_LEN]
     _patch_polling(monkeypatch, reads)
 
@@ -253,22 +254,22 @@ def test_token_wait_min_len_boundary_is_accepted(monkeypatch):
 
 
 def test_token_wait_zero_timeout_gives_up_immediately(monkeypatch):
-    """Нулевой бюджет — ни одного опроса, пустая строка: не виснет."""
+    """A zero budget — not a single poll, an empty string: it does not hang."""
     naps = _patch_polling(monkeypatch, [''])
     assert asyncio.run(cloudflare_token_wait(_NullPage(), timeout_ms=0)) == ''
     assert naps.calls == 0
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 
 def _ev(url, status):
-    """Строка сбора в формате `cloudflare_watch`."""
+    """A collection row in `cloudflare_watch` format."""
     return {'url': url, 'status': status}
 
 
 class _WatchPage:
-    """Подмена страницы для `cloudflare_watch`: слушатели и ручной вызов ответов."""
+    """A page stand-in for `cloudflare_watch`: listeners and a manual response call."""
 
     def __init__(self):
         self.listeners = []
@@ -292,7 +293,7 @@ class _Response:
 
 
 class _Frame:
-    """Фрейм iframe вызова: текст на `body` или падение (отвал фрейма)."""
+    """The challenge iframe frame: text on `body` or a crash (a detached frame)."""
 
     def __init__(self, url, text='', fail=False):
         self.url = url
@@ -312,7 +313,7 @@ def _frame_widget(text, fail=False):
 
 
 def _state(frames):
-    """Один шаг `cloudflare_widget_state` на подставных фреймах."""
+    """One step of `cloudflare_widget_state` over fake frames."""
     page = _StatePage(frames)
     return asyncio.run(cloudflare_widget_state(page))
 
@@ -323,7 +324,7 @@ class _StatePage:
 
 
 class _EvalPage:
-    """Подмена страницы для `evaluate`: запись аргументов, scripted результат."""
+    """A page stand-in for `evaluate`: argument recording, a scripted result."""
 
     def __init__(self, result=None):
         self.result = result
@@ -345,11 +346,11 @@ class _Mouse:
 
 
 class _NullPage:
-    """Страница-пустышка: `cloudflare_token_read` подменён, страница не читается."""
+    """A dummy page: `cloudflare_token_read` is replaced, the page is never read."""
 
 
 class _NoSleep:
-    """Замена `asyncio.sleep` модуля: опрос без реального времени, но по такту."""
+    """A replacement for the module's `asyncio.sleep`: polling without real time, but by the tick."""
 
     def __init__(self):
         self.calls = 0
@@ -359,7 +360,7 @@ class _NoSleep:
 
 
 def _patch_polling(monkeypatch, reads):
-    """Опросы токена по списку `reads` (после конца — пусто) без сна; возврат — счётчик."""
+    """Token polls over the `reads` list (empty past its end) without sleep; returns the counter."""
     state = {'i': 0}
 
     async def fake_read(page):

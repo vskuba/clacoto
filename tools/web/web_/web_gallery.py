@@ -1,21 +1,20 @@
-"""Полноразмерные фото страницы-галереи: список и загрузка — без браузера.
+"""Full-size photos of a gallery page: a list and a download — without a browser.
 
-Анкеты и каталоги (ladadate и окрестности) отдают в HTML миниатюры с ленивой
-разметкой: `data-src`/`data-full`/`data-original`/`srcset` лежат рядом с `src`,
-а оригинал — тот же файл без суффикса миниатюры (`x-s.jpg` → `x.jpg`). Руками
-это каждый раз одна и та же выжимка regex'ом с угадыванием суффикса; здесь —
-один вызов.
+Profiles and catalogs (ladadate and surroundings) hand out in HTML thumbnails with lazy
+markup: `data-src`/`data-full`/`data-original`/`srcset` lie next to `src`, and the original
+is the same file without the thumbnail suffix (`x-s.jpg` → `x.jpg`). By hand this is each
+time the same squeeze with a regex and guessing the suffix; here it is one call.
 
-Грабли, из-за которых это не один regex по `src`:
-* `src` почти везде — миниатюра: оригинал живёт в `data-*` или в самой большой
-  ветке `srcset`; смотреть надо все кандидаты тега, а не первый;
-* суффиксы миниатюр (`-s`, `-thumb`, `-200x…`) у сайтов разные: оригинал
-  выводится отжатием, и если бес-суффиксной ссылки в дампе нет — она УГАДАНА:
-  качать надо с откатом на фактический вариант при 404;
-* имена файлов на таких сайтах — уже хеш содержимого: их и сохраняем, коллизии
-  редки и лечатся суффиксом `-1`;
-* `srcset` перечисляет варианты через запятую с дескрипторами (`640w`) — берём
-  адрес без дескриптора, дубликаты одного снимка сливаются по основанию имени.
+The rakes that keep this from being one regex over `src`:
+* `src` almost everywhere is a thumbnail: the original lives in `data-*` or in the biggest
+  `srcset` branch; you must look at all the tag's candidates, not the first one;
+* the thumbnail suffixes (`-s`, `-thumb`, `-200x…`) differ from site to site: the original is
+  derived by squeezing, and if there is no suffix-less link in the dump — it is GUESSED: you
+  must download with a rollback to the actual variant on 404;
+* the file names on such sites are already a hash of the contents: we save those too,
+  collisions are rare and cured by the `-1` suffix;
+* `srcset` lists variants comma-separated with descriptors (`640w`) — we take the address
+  without the descriptor, duplicates of one shot merge by the stem of the name.
 """
 import argparse
 import asyncio
@@ -23,12 +22,12 @@ import json
 import re
 from urllib.parse import urljoin
 
-# атрибуты ленивой загрузки: оригнал там, `src` — обычно миниатюра
+# lazy-loading attributes: the original is there, `src` is usually a thumbnail
 WEB_GALLERY_ATTRS = ('data-src', 'data-full', 'data-original', 'data-orig',
                     'data-lazy', 'src', 'srcset', 'data-srcset')
-# суффикс миниатюры перед расширением: `-s`, `-thumb`, `-200x200`, `_small`, `@2x`
+# the thumbnail suffix before the extension: `-s`, `-thumb`, `-200x200`, `_small`, `@2x`
 WEB_GALLERY_SUF = r'(?:[-_](?:s|tn|thumb|small|medium|\d{2,4}x\d{2,4})|@2x)$'
-# служебная графика страницы: логотипы и заглушки lazy-загрузки в выборку не идут
+# the page's utility graphics: logos and lazy-loading stubs do not go into the selection
 WEB_GALLERY_SKIP = ('.svg', '.ico')
 WEB_GALLERY_UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
                   '(KHTML, like Gecko) Chrome/124.0 Safari/537.36')
@@ -36,12 +35,12 @@ WEB_GALLERY_TIMEOUT = 30
 
 
 async def web_gallery(url: str) -> list[dict]:
-    """Фото страницы-галереи: [{'url': полноразмерный или угаданный оригинал,
-    'fallback': фактический вариант из дампа, если оригинал угадан}, ...].
+    """Photos of a gallery page: [{'url': the full-size or guessed original,
+    'fallback': the actual variant from the dump, if the original was guessed}, ...].
 
-    Дубликаты одного фото (миниатюра + оригинал, `src` + `srcset`) сливаются по
-    основанию имени; вариант без суффикса бьёт угаданный. Пустой список —
-    страница без галереи.
+    Duplicates of one photo (a thumbnail + the original, `src` + `srcset`) merge by the stem
+    of the name; a variant without a suffix beats a guessed one. An empty list — a page
+    without a gallery.
     """
     import httpx
     async with httpx.AsyncClient(timeout=WEB_GALLERY_TIMEOUT,
@@ -66,11 +65,11 @@ async def web_gallery(url: str) -> list[dict]:
 
 async def web_gallery_download(items: list[dict], out: str,
                                concurrency: int = 6) -> list[dict]:
-    """Скачать фото в каталог out; вернуть строки {file, url} (ошибки — {'err'}).
+    """Download the photos into the directory out; return rows {file, url} (errors — {'err'}).
 
-    Уже скачанное по имени не перекачивается, `gallery.json` дописывается.
-    Угаданный оригинал проверяется делом: 404 — берём `fallback`, а не молча
-    глохнем.
+    What is already downloaded is not re-downloaded by name, `gallery.json` is appended to.
+    The guessed original is checked by deed: on 404 we take `fallback`, rather than silently
+    falling over.
     """
     import httpx
     from pathlib import Path
@@ -116,13 +115,13 @@ async def web_gallery_download(items: list[dict], out: str,
     return rows + errs
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _original(url: str) -> tuple[str, str]:
-    """(оригинал, угадка): имя без суффикса миниатюры; угадка — сам url, если
-    бес-суффиксной ссылки в дампе не было (суффикс отжат, оригинал угадан)."""
+    """(the original, the guess): the name without the thumbnail suffix; the guess is the url
+    itself if there was no suffix-less link in the dump (the suffix squeezed, the original guessed)."""
     name = url.rsplit('/', 1)[-1]
-    if '.' not in name:  # файл без расширения (каталог `v1.2/photo`): отжимать нечего
+    if '.' not in name:  # a file without an extension (the `v1.2/photo` directory): nothing to squeeze
         return url, ''
     stem, ext = name.rsplit('.', 1)
     base = re.sub(WEB_GALLERY_SUF, '', stem)
@@ -132,18 +131,18 @@ def _original(url: str) -> tuple[str, str]:
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Фото из страницы-галереи: полноразмерные ссылки (миниатюры '
-                    'раскручиваются до оригиналов) и закачка в каталог.')
-    p.add_argument('url', help='страница с галереей')
-    p.add_argument('--out', default='', help='каталог куда качать; пусто — список')
-    p.add_argument('--limit', type=int, default=0, help='не более N фото')
+        description='Photos from a gallery page: full-size links (thumbnails are unwound '
+                    'to originals) and downloading into a directory.')
+    p.add_argument('url', help='a page with a gallery')
+    p.add_argument('--out', default='', help='the directory to download into; empty — a list')
+    p.add_argument('--limit', type=int, default=0, help='no more than N photos')
     ns = p.parse_args()
     media = asyncio.run(web_gallery(ns.url))
     if ns.limit:
         media = media[:ns.limit]
     if ns.out:
         got = asyncio.run(web_gallery_download(media, ns.out))
-        print(f'скачано: {len([g for g in got if "err" not in g])}, '
-              f'ошибок: {len([g for g in got if "err" in g])}')
+        print(f'downloaded: {len([g for g in got if "err" not in g])}, '
+              f'errors: {len([g for g in got if "err" in g])}')
     else:
         print(json.dumps(media, ensure_ascii=False, indent=1))

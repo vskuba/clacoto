@@ -1,23 +1,23 @@
-"""Профиль Instagram как источник фото: список постов и загрузка — без браузера.
+"""An Instagram profile as a photo source: a list of posts and a download — without a browser.
 
-Instagram с 2024 не отдаёт анониму ни API, ни HTML без login-стены, зато
-отдаёт полностью отрендеренный поларис-JSON crawler-у (Googlebot): в дампе
-страницы каждый пост лежит объектом `XIGPolarisMedia` со своими
-`image_versions2.candidates`. Отсюда весь приём: просим страницу под UA
-поисковика, вырезаем из неё кандидатов, берём максимальный по пикселям.
+Since 2024 Instagram gives an anonymous user neither the API nor HTML without a login wall,
+but it does give a fully rendered polaris-JSON to a crawler (Googlebot): in the page dump
+each post lies as an `XIGPolarisMedia` object with its own `image_versions2.candidates`.
+Hence the whole trick: we ask for the page under a search engine's UA, cut the candidates
+out of it, take the biggest by pixels.
 
-Грабли, из-за которых это не однострочник:
-* обычный UA получает 624 КБ login-заглушки без медиа вообще — только
-  crawler-UA отдаёт поларис с кандидатами (признак удачи: `"taken_at"` в теле);
-* `web_shot`/`web_probe` здесь не нужны: ссылки на оригиналы вшиты в дамп,
-  браузер не поднимается вовсе; скриншот — фолбэк для сайтов, где ссылок нет;
-* `\u0026` внутри JSON-строк дампа — амперсанды подписи URL: без замены на
-  `&` подпись рвётся, CDN отвечает 403;
-* ссылки подписаны по IP/UA и короткоживущие: скачал — значит сразу в файл,
-  переиспользовать url позже нельзя;
-* карусель: у каждого элемента свой `image_versions2`, а `pk` ближайшего поста
-  один на всех выше по тексту — берём последний pk перед блоком и дедупим по
-  нему, иначе дубликаты одного поста зальются пачкой.
+The rakes that keep this from being a one-liner:
+* an ordinary UA gets a 624 KB login stub without any media — only a crawler UA hands out
+  the polaris with candidates (the sign of luck: `"taken_at"` in the body);
+* `web_shot`/`web_probe` are not needed here: links to the originals are sewn into the dump,
+  the browser does not rise at all; a screenshot is a fallback for sites where there are no links;
+* `\u0026` inside the dump's JSON strings — the ampersands of the URL signature: without the
+  swap to `&` the signature tears, the CDN answers 403;
+* the links are signed by IP/UA and short-lived: downloaded means straight into a file,
+  reusing a url later is not allowed;
+* a carousel: each element has its own `image_versions2`, and the nearest post's `pk` is
+  one for all of them higher up the text — we take the last pk before the block and dedup
+  by it, otherwise duplicates of one post would pour in as a bundle.
 """
 import argparse
 import asyncio
@@ -25,16 +25,16 @@ import hashlib
 import json
 import re
 
-# UA crawler'а: под ним Instagram отдаёт поларис-дамп с медиа вместо login-стены.
+# the crawler's UA: under it Instagram hands out the polaris dump with media instead of a login wall.
 WEB_INSTA_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
 WEB_INSTA_TIMEOUT = 30
 
 
 async def web_insta_posts(url: str) -> list[dict]:
-    """Список медиа профиля/поста: {pk, taken_at, url, w, h}.
+    """The list of a profile's/post's media: {pk, taken_at, url, w, h}.
 
-    url — адрес профиля (https://www.instagram.com/<user>/) или поста. Пустой
-    список — страница без поларис-дампа (стенка): смотреть web_shot.
+    url is the address of a profile (https://www.instagram.com/<user>/) or a post. An empty
+    list — a page without a polaris dump (a wall): look at web_shot.
     """
     import httpx
     async with httpx.AsyncClient(timeout=WEB_INSTA_TIMEOUT, follow_redirects=True,
@@ -46,12 +46,12 @@ async def web_insta_posts(url: str) -> list[dict]:
 
 
 async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6) -> list[dict]:
-    """Скачать медиа постов в каталог out; вернуть строки манифеста.
+    """Download the posts' media into the directory out; return the manifest rows.
 
-    Имена — sha256[:32] содержимого (как везде в датасетах персоны), рядом
-    ложится `posts.json` со строками {file, pk, taken_at} — реестр скачанного,
-    а не манифест прогона (тот свой, словарём, пишет проект). Уже скачанное по
-    хэшу не перекачивается.
+    The names are sha256[:32] of the contents (as everywhere in a persona's datasets),
+    `posts.json` lies next to it with rows {file, pk, taken_at} — a registry of what was
+    downloaded, not a run manifest (that one is the project's own, a dict). What is
+    already downloaded by hash is not re-downloaded.
     """
     import httpx
     from pathlib import Path
@@ -90,7 +90,7 @@ async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6) 
 
 
 def _parse(html: str) -> list[dict]:
-    """Выбрать из дампа каждый медиа один раз: ближайший pk до блока медиа."""
+    """Pick each media from the dump once: the nearest pk before the media block."""
     out, seen = [], set()
     for m in re.finditer(r'"image_versions2":\{"candidates":', html):
         j = _balanced(html, m.end())
@@ -112,7 +112,7 @@ def _parse(html: str) -> list[dict]:
 
 
 def _balanced(s: str, i: int) -> int:
-    """Индекс сразу за квадратным массивом, начинающимся в i."""
+    """The index right after the square array starting at i."""
     depth = 0
     for j in range(i, len(s)):
         if s[j] == '[':
@@ -121,25 +121,25 @@ def _balanced(s: str, i: int) -> int:
             depth -= 1
             if depth == 0:
                 return j + 1
-    raise ValueError('несбалансированный массив в дампе')
+    raise ValueError('unbalanced array in the dump')
 
 
 def _seen_rows(out) -> set:
-    """Уже скачанные хэши: из имён реестра — расширение, как и в one(), не в счёт."""
+    """Already downloaded hashes: from the registry's names — the extension, as in one(), is not counted."""
     from pathlib import Path
     old = out / 'posts.json'
     return {r['file'].rsplit('.', 1)[0] for r in (json.loads(old.read_text()) if old.exists() else [])}
 
 
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description='Фото из профиля Instagram: список или загрузка.')
-    p.add_argument('url', help='профиль или пост Instagram')
-    p.add_argument('--out', default='', help='каталог куда качать; пусто — только список')
+    p = argparse.ArgumentParser(description='Photos from an Instagram profile: a list or a download.')
+    p.add_argument('url', help='an Instagram profile or post')
+    p.add_argument('--out', default='', help='the directory to download into; empty — just a list')
     ns = p.parse_args()
     media = asyncio.run(web_insta_posts(ns.url))
     if ns.out:
         got = asyncio.run(web_insta_download(media, ns.out))
-        print(f'скачано: {len([g for g in got if "err" not in g])}, '
-              f'ошибок: {len([g for g in got if "err" in g])}')
+        print(f'downloaded: {len([g for g in got if "err" not in g])}, '
+              f'errors: {len([g for g in got if "err" in g])}')
     else:
         print(json.dumps(media, ensure_ascii=False, indent=1))

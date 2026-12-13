@@ -117,7 +117,7 @@ TOOL_INSTEAD_MARKS = (
     (r'docker\s+exec[^\n]*\bmysql\b',
      ('mysql_/',), 'выполнить запрос результат'),
     (r'playwright|async_playwright|chromium\.launch|page\.goto',
-     ('web_/', 'browser_/'), 'страница скрипт снимок вход'),
+     ('web_/', 'browser_/'), 'page script shot entry'),
     (r'points/(scroll|delete|search)|:6333',
      ('qdrant_/',), 'поиск коллекция сохранение'),
     (r'\bcurl\b[^\n]*(-X\s+POST|Content-Type)|httpx\.AsyncClient\(',

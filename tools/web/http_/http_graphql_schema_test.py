@@ -5,10 +5,10 @@ from http_.http_graphql_schema import (http_graphql_schema_find, http_graphql_sc
                                         http_graphql_schema_show)
 
 SDL = '''
-# комментарий
-"""Описание типа"""
+# comment
+"""Type description"""
 type Query {
-  "описание поля"
+  "field description"
   Clearers(filter: FilterInput): [Clearer!]!
 }
 
@@ -45,7 +45,7 @@ def test_parse_collects_root_fields_with_args():
 def test_parse_keeps_enum_values_and_drops_descriptions():
     types = http_graphql_schema_parse(SDL)
     assert types['Mode']['values'] == ['A', 'B']
-    assert 'Описание' not in types and types['Query']['fields']['Clearers']['type'] == '[Clearer!]!'
+    assert 'Type description' not in types and types['Query']['fields']['Clearers']['type'] == '[Clearer!]!'
 
 
 def test_find_matches_root_fields_and_types_case_insensitive():

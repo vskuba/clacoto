@@ -1,7 +1,8 @@
-"""Тесты `web_probe`: обёртка зонда, выемка JSON из дампа и сборка команды — офлайн.
+"""Tests of `web_probe`: the probe wrapper, lifting JSON from the dump, command assembly — offline.
 
-Chrome не зовём: `_dump_dom` и `_served_page` подменены, проверяется разбор
-дампа (сущности Chrome!), отказ совать зонд в чужой адрес и argv запуска.
+Chrome is not called: `_dump_dom` and `_served_page` are substituted; what is checked is
+the dump parsing (Chrome's entities!), the refusal to shove a probe into someone else's
+address, and the launch argv.
 """
 import contextlib
 import subprocess
@@ -13,7 +14,7 @@ from web_.web_probe import WEB_PROBE_NODE, _probe_script, web_probe, web_probe_r
 
 
 def _page(monkeypatch, dom):
-    """Страница-подделка: дампа DOM нет — возвращаем заготовленный текст, argv не трогаем."""
+    """A fake page: no DOM dump — we return the prepared text, argv is untouched."""
     seen = {}
 
     @contextlib.contextmanager
@@ -27,46 +28,46 @@ def _page(monkeypatch, dom):
     return seen
 
 
-# ————— обёртка зонда —————
+# ————— the probe's wrapper —————
 
 def test_probe_script_wraps_await_and_catch():
-    """Тело зонда живёт в async-IIFE: `await` внутри, ошибка — в `__probe_error__`."""
+    """The probe's body lives in an async-IIFE: `await` inside, an error — into `__probe_error__`."""
     js = _probe_script('return await page();')
     assert 'async function' in js and 'await' in js and '__probe_error__' in js
     assert 'return await page();' in js and WEB_PROBE_NODE in js
 
 
 def test_url_source_refused_before_anything():
-    """Адрес в сети — ValueError со словами про подмену, а не «страница не дописала зонд»."""
-    with pytest.raises(ValueError, match='не подменить'):
+    """A network address — a ValueError with words about substitution, not "the page did not write the probe"."""
+    with pytest.raises(ValueError, match='cannot be substituted'):
         web_probe('https://site.test/', 'return 1;', chrome='/opt/chrome')
 
 
-# ————— выемка значения из дампа —————
+# ————— lifting the value from the dump —————
 
 def test_payload_unescapes_before_json(monkeypatch):
-    """Chrome экранирует дампом кавычки: без `html.unescape` `json.loads` бы упал."""
+    """Chrome escapes the dump's quotes: without `html.unescape` `json.loads` would fall."""
     _page(monkeypatch, '<html><pre id="__probe__">{&quot;cards&quot;: 3}</pre></html>')
     assert web_probe('page.html', 'return 1;', chrome='/opt/chrome') == {'cards': 3}
 
 
 def test_probe_error_payload_becomes_runtime_error(monkeypatch):
-    """Упавший внутри страницы зонд приезжает RuntimeError с текстом самой ошибки."""
+    """A probe that fell inside the page arrives as a RuntimeError with the error's own text."""
     _page(monkeypatch, f'<pre id="{WEB_PROBE_NODE}">'
           f'{{&quot;__probe_error__&quot;: &quot;boom: x is undefined&quot;}}</pre>')
-    with pytest.raises(RuntimeError, match='зонд упал.*x is undefined'):
+    with pytest.raises(RuntimeError, match='the probe fell.*x is undefined'):
         web_probe('page.html', 'return boom;', chrome='/opt/chrome')
 
 
 def test_missing_probe_node_names_the_real_fault(monkeypatch):
-    """Нет узла — страница не дошла до конца `<body>`: это RuntimeError, а не KeyError."""
-    _page(monkeypatch, '<html><body><p>страница умерла рано</p></body></html>')
-    with pytest.raises(RuntimeError, match='не дописала зонд'):
+    """No node — the page did not reach the end of `<body>`: that is a RuntimeError, not a KeyError."""
+    _page(monkeypatch, '<html><body><p>the page died early</p></body></html>')
+    with pytest.raises(RuntimeError, match='did not write the probe'):
         web_probe('page.html', 'return 1;', chrome='/opt/chrome')
 
 
 def test_seed_and_probe_travel_apart(monkeypatch):
-    """Посев едет отдельным доводом (после `<head>`), зонд — в конец; не смешиваются."""
+    """The seed travels as a separate argument (after `<head>`), the probe — to the end; they do not mix."""
     seen = _page(monkeypatch, '<pre id="__probe__">null</pre>')
     web_probe('page.html', 'return 2;', seed_js='localStorage.k=1', chrome='/c')
     assert 'localStorage.k=1' in seen['seed_js']
@@ -74,7 +75,7 @@ def test_seed_and_probe_travel_apart(monkeypatch):
 
 
 def test_rects_build_selector_survey_js(monkeypatch):
-    """`web_probe_rects` — тот же зонд: селекторы в JSON-массив, ответ — как пришёл."""
+    """`web_probe_rects` — the same probe: selectors into a JSON array, the answer — as it came."""
     seen = {}
 
     def fake_probe(src, probe_js, **kw):
@@ -85,13 +86,13 @@ def test_rects_build_selector_survey_js(monkeypatch):
     out = web_probe_rects('page.html', ['#hero', '.btn'], budget=999)
     assert out == {'#hero': {'x': 0.0, 'y': 88.5}}
     assert '["#hero", ".btn"]' in seen['js'] and 'getBoundingClientRect' in seen['js']
-    assert 'null' in seen['js']                        # ненайденный — null, не падение
+    assert 'null' in seen['js']                        # not found — null, not a fall
 
 
-# ————— запуск Chrome (argv и коды возврата) —————
+# ————— launching Chrome (argv and return codes) —————
 
 def test_dump_dom_argv(monkeypatch):
-    """Команда: флаги `web_shot`, бюджет виртуального времени, `--dump-dom`, адрес последним."""
+    """The command: `web_shot`'s flags, the virtual-time budget, `--dump-dom`, the address last."""
     seen = {}
 
     def fake_run(args, **kw):
@@ -104,19 +105,19 @@ def test_dump_dom_argv(monkeypatch):
     assert seen['args'][0] == '/opt/chrome' and seen['args'][-1] == 'http://h/p'
     assert '--dump-dom' in seen['args'] and '--virtual-time-budget=2000' in seen['args']
     assert '--window-size=800,600' in seen['args']
-    assert seen['encoding'] == 'utf-8'                 # значения зонда не зависят от локали
+    assert seen['encoding'] == 'utf-8'                 # the probe's values do not depend on the locale
 
 
 def test_dump_dom_failures_are_named(monkeypatch):
-    """Не нуля — код и хвост stderr; завис — таймаут словами. Пустого ответа не бывает."""
+    """Nonzero — the code and the stderr tail; hung — the timeout in words. An empty answer never happens."""
     monkeypatch.setattr(probe_mod.subprocess, 'run',
                         lambda args, **kw: subprocess.CompletedProcess(
                             args, 3, stdout='', stderr='oops ' * 400))
-    with pytest.raises(RuntimeError, match='кодом 3'):
+    with pytest.raises(RuntimeError, match='code 3'):
         probe_mod._dump_dom('/c', 'http://h', (1, 1), 0)
 
     def hang(args, **kw):
         raise subprocess.TimeoutExpired(args, 90)
     monkeypatch.setattr(probe_mod.subprocess, 'run', hang)
-    with pytest.raises(RuntimeError, match='не завершился'):
+    with pytest.raises(RuntimeError, match='did not finish'):
         probe_mod._dump_dom('/c', 'http://h', (1, 1), 0)

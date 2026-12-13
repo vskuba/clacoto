@@ -1,10 +1,10 @@
-"""Тесты карты id: уровни, кириллица, дубли, пустые спеки, сверка, переносимость параметров."""
+"""Tests of the id map: levels, Cyrillic, duplicates, empty specs, reconciliation, parameter portability."""
 import json
 
 from js_.js_spec_ids import (CaseMap, js_spec_ids_compare, js_spec_ids_expected_read,
                              js_spec_ids_files, js_spec_ids_map, js_spec_ids_titles)
 
-CYR = '\u0421'  # кириллическая С, U+0421
+CYR = '\u0421'  # Cyrillic capital Es (U+0421), a lookalike of Latin C
 
 
 def test_titles_levels_and_chain(tmp_path):
@@ -24,7 +24,7 @@ describe('C1000 Suite', function () {
     assert by_title['inner']['level'] == 'describe'
     assert by_title['C1001 does the thing']['level'] == 'it'
     assert by_title['C1001 does the thing']['chain'] == ['C1000 Suite', 'inner']
-    # id из комментария и из строки-тела в карту не попадает
+    # an id from a comment and from a body string does not enter the map
     m = js_spec_ids_map(tmp_path / 'specs')
     assert {e.case_id for e in m.entries} == {'C1000', 'C1001'}
 
@@ -75,7 +75,7 @@ def test_pattern_and_template_title_are_parameters(tmp_path):
     _spec(tmp_path, 'a.spec.js', "it(`T-77 ${dynamic} thing`, f);\n")
     m = js_spec_ids_map(tmp_path / 'specs', pattern=r'\bT-\d+\b')
     assert [e.case_id for e in m.entries] == ['T-77']
-    assert not js_spec_ids_map(tmp_path / 'specs').entries  # дефолт C\d+ молчит
+    assert not js_spec_ids_map(tmp_path / 'specs').entries  # the default C\d+ stays quiet
 
 
 def test_playwright_style_and_skipped(tmp_path):
@@ -126,7 +126,7 @@ def test_json_shape_roundtrip(tmp_path):
     assert d['ids'] == ['C1411']
 
 
-# ── детали ──
+# ── details ──
 
 def _spec(tmp_path, name, body):
     p = tmp_path / 'specs' / name

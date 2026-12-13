@@ -1,37 +1,40 @@
 """
-Карточка HTTP-вызова «запрос → ответ» картинкой PNG — для тикета или отчёта.
+A "request → response" HTTP call card as a PNG image — for a ticket or a report.
 
-Родился на задаче «покажи в Jira, что API работает»: скриншот Postman есть не
-у всех, а сырой JSON в комментарии никто не читает. Карточка — метод и адрес,
-заголовок авторизации (замазан), тело запроса слева, код и тело ответа справа,
-подпись снизу. Рендер — headless Chromium через Playwright, без сервера.
+Born on the task "show in Jira that the API works": not everyone has a Postman
+screenshot, and nobody reads raw JSON in a comment. The card is — method and
+address, the authorization header (masked), the request body on the left, the code
+and the response body on the right, a caption below. The render is headless Chromium
+via Playwright, without a server.
 
-## ⚠ Секреты
+## ⚠ Secrets
 
-Ключи из `HTTP_SHOT_MASK` (без учёта регистра с обеих сторон — и в данных, и в
-переданном наборе, — на любой глубине) заменяются на `••••••`: пароли, токены,
-секреты, CVV. Номер карты сам по себе **не** маскируется — у платёжных тестов
-это публичная тестовая карта, и её видно нарочно; боевые номера в карточку не
-класть. Добавить ключи — `--mask` или `keys=HTTP_SHOT_MASK | HTTP_SHOT_PII`
-(PII клиента: имя, телефон, адрес, карта). Что осталось незамаскированным —
-проверка `http_shot_leaks` по сырым значениям.
+Keys from `HTTP_SHOT_MASK` (case-insensitive on both sides — in the data and in the
+passed set, — at any depth) are replaced with `••••••`: passwords, tokens, secrets,
+CVV. A card number by itself is **not** masked — for payment tests it is a public
+test card, and it is shown on purpose; put no production numbers into the card. To
+add keys — `--mask` or `keys=HTTP_SHOT_MASK | HTTP_SHOT_PII` (client PII: name,
+phone, address, card). Whatever stayed unmasked — the `http_shot_leaks` check over
+the raw values.
 
-Длинные массивы и словари в ответе сворачиваются по `--collapse КЛЮЧ` в `[…]` /
-`{…}` — экран важнее полноты; полный ответ — в файле, не в картинке.
+Long arrays and dictionaries in the response collapse by `--collapse KEY` into `[…]`
+/ `{…}` — the screen matters more than completeness; the full answer is in the file,
+not in the picture.
 
-CLI (тела — файлы JSON; у ответа можно `{"status": 200, "body": {...}}`):
+CLI (the bodies are JSON files; the response may be `{"status": 200, "body": {...}}`):
 
     python -m http_.http_shot --title 'Payout methods' --method POST \\
         --url https://api.example.com/v1/payout/methods \\
-        --request req.json --response resp.json --note 'подпись' \\
+        --request req.json --response resp.json --note 'caption' \\
         --collapse apms --out shot.png
 
-Браузерный редирект (ссылка возврата бренду и т. п.) — `http_shot_redirect_html`: у него
-нет тела и авторизации, карточка — цепочка адресов и параметры итоговой ссылки с подсветкой.
+A browser redirect (the brand's return link and the like) — `http_shot_redirect_html`:
+it has no body and no authorization, the card is a chain of addresses and the
+parameters of the final link with highlighting.
 
-Метки по JSON-пути (`$.fiat_data.amount`) и spec-файл целиком — см.
-`http_card` (`http_/http_card.py`): это та же карточка для отчётов, где важны
-рамки на конкретных полях.
+Marks by JSON path (`$.fiat_data.amount`) and the spec file as a whole — see
+`http_card` (`http_/http_card.py`): it is the same card for reports, where frames on
+concrete fields matter.
 """
 import argparse
 import html
@@ -40,11 +43,11 @@ import urllib.parse
 
 HTTP_SHOT_MASK = {'password', 'passwd', 'secret', 'token', 'access_token', 'refresh_token',
                   'api_key', 'apikey', 'authorization', 'cvv', 'cvc', 'checksum',
-                  # ключи подписи и шифрования из callback-контуров: подпись
-                  # подделывают по значению, в кадр ей делать нечего
+                  # signature and encryption keys from the callback loops: a signature is
+                  # forged by value, it has no business in the frame
                   'x-api-key', 'api_token', 'encryption_key', 'signature'}
-# персональные данные клиента — отдельный пресет: в карточку для разработчика
-# телефон клиента класть нельзя, а секретов в теле может не быть вовсе
+# the client's personal data — a separate preset: you cannot put a client's phone into a
+# card for a developer, and the body may hold no secrets at all
 HTTP_SHOT_PII = {'firstName', 'lastName', 'cardHolderName', 'email', 'phone', 'phoneNumber',
                  'address', 'street', 'city', 'zip', 'dateOfBirth', 'ip', 'ipAddress',
                  'userTokenId', 'cardNumber'}
@@ -67,14 +70,14 @@ pre{margin:0;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-sp
 
 
 def http_shot_mask(data, keys: set = HTTP_SHOT_MASK, collapse: set | None = None):
-    """Замазать секреты (пароль, токен, CVV) в JSON запроса/ответа перед скриншотом; свернуть `collapse`.
+    """Mask the secrets (password, token, CVV) in the request/response JSON before the screenshot; collapse `collapse`.
 
-    Сравнение ключей — без учёта регистра **с обеих сторон**: наборы `keys` и
-    `collapse` нормализуются здесь, так что `keys={'merchantId'}` работает и
-    против `MerchantID` в данных.
+    Key comparison is case-insensitive **on both sides**: the `keys` and `collapse`
+    sets are normalized here, so `keys={'merchantId'}` works against `MerchantID` in
+    the data too.
     """
-    # регистр нормализуем именно здесь: вызывающий передаёт `merchantId`, а в
-    # данных ключи приходят в регистре бэкенда — раньше сравнивали только данные
+    # we normalize the case exactly here: the caller passes `merchantId`, and in the data
+    # the keys come in the backend's case — earlier only the data was compared
     keys = {str(k).lower() for k in keys}
     collapse = {str(k).lower() for k in collapse or ()}
     if isinstance(data, dict):
@@ -93,10 +96,10 @@ def http_shot_mask(data, keys: set = HTTP_SHOT_MASK, collapse: set | None = None
 
 
 def http_shot_leaks(masked, needles) -> list:
-    """Какие из сырых значений `needles` остались видны в замазанном JSON (страховка после `http_shot_mask`).
+    """Which of the raw `needles` values stayed visible in the masked JSON (insurance after `http_shot_mask`).
 
-    Пустой список — прятать больше нечего; непустой — ключ секретов был подобран
-    неверно (секрет ушёл под другим именем) и картинку наружу не дают.
+    An empty list — there is nothing left to hide; a non-empty one — the secret key set
+    was picked wrong (the secret left under another name) and the picture is not let out.
     """
     dump = json.dumps(masked, ensure_ascii=False)
     return [n for n in needles if n and str(n) in dump]
@@ -104,7 +107,7 @@ def http_shot_leaks(masked, needles) -> list:
 
 def http_shot_html(title: str, method: str, url: str, request, status, response,
                    note: str = '', auth: str = 'Bearer') -> str:
-    """HTML карточки «запрос и ответ API» для скриншота; тела уже замазаны (`http_shot_mask`)."""
+    """HTML card of the "request and response of the API" for a screenshot; the bodies are already masked (`http_shot_mask`)."""
     dump = lambda o: html.escape(json.dumps(o, indent=2, ensure_ascii=False)) if o is not None else '—'
     cls = 'ok' if str(status).startswith('2') else 'bad'
     auth_line = f'Authorization: {html.escape(auth)} •••••••• · ' if auth else ''
@@ -121,24 +124,25 @@ def http_shot_html(title: str, method: str, url: str, request, status, response,
 def http_shot_redirect_html(title: str, url: str, highlight=(), hops=(), note: str = '',
                             keys: set = HTTP_SHOT_MASK) -> str:
     """
-    HTML карточки браузерного редиректа: цепочка переходов и итоговая ссылка, разобранная на параметры.
+    HTML card of a browser redirect: the chain of hops and the final link, broken into parameters.
 
-    Для того, что видит не сервер, а браузер, — например, ссылки возврата бренду после 3DS:
-    у такого перехода нет тела и заголовка авторизации, и карточка «запрос → ответ» нарисовала бы
-    их выдуманными (APP-2098). Здесь — только адреса: прежние шаги строкой, итоговая ссылка —
-    адрес без query и таблица параметров, строки из `highlight` подсвечены.
+    For what not the server but the browser sees — for example, the brand's return link
+    after 3DS: such a hop has no body and no authorization header, and a "request →
+    response" card would have drawn them invented (APP-2098). Here — addresses only: the
+    previous hops as a line, the final link — the address without the query and a table
+    of parameters, the rows from `highlight` are lit up.
 
     Args:
-        title: заголовок карточки.
-        url: итоговая ссылка редиректа с параметрами.
-        highlight: имена параметров, которые подсветить (то, ради чего кадр).
-        hops: прежние переходы по порядку — `{'url', 'label'?, 'status'?}`; `status` — код,
-            которым браузер ушёл с этого адреса дальше (302 и т. п.).
-        note: подпись снизу.
-        keys: имена параметров, чьи значения замазать (без учёта регистра) — во всех адресах.
+        title: the card's title.
+        url: the redirect's final link with parameters.
+        highlight: the parameter names to highlight (the thing the frame was made for).
+        hops: the previous hops in order — `{'url', 'label'?, 'status'?}`; `status` is the
+            code the browser left this address with (302 and the like).
+        note: the caption below.
+        keys: the parameter names whose values to mask (case-insensitive) — in all addresses.
 
     Returns:
-        HTML страницы для `http_shot_render`.
+        The HTML of the page for `http_shot_render`.
     """
     lower = {k.lower() for k in keys}
     marked = set(highlight)
@@ -167,7 +171,7 @@ def http_shot_redirect_html(title: str, url: str, highlight=(), hops=(), note: s
 
 
 def http_shot_render(page_html: str, out: str, width: int = HTTP_SHOT_WIDTH) -> str:
-    """Скриншот карточки запроса и ответа API в PNG для тикета (Playwright); вернуть путь."""
+    """A screenshot of the request-and-response card into PNG for a ticket (Playwright); return the path."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -179,9 +183,10 @@ def http_shot_render(page_html: str, out: str, width: int = HTTP_SHOT_WIDTH) -> 
 
 
 def _shot_url_masked(url: str, lower: set) -> str:
-    """Адрес с замазанными значениями параметров из `lower` (имена уже в нижнем регистре).
+    """The address with masked parameter values from `lower` (the names are already lowercase).
 
-    Маска вставляется как есть: `urlencode` закодировал бы `•` в `%E2%80%A2` даже с `safe`.
+    The mask is inserted as is: `urlencode` would have encoded `•` into `%E2%80%A2` even
+    with `safe`.
     """
     parts = urllib.parse.urlsplit(url)
     query = '&'.join(f'{k}=••••••' if k.lower() in lower else urllib.parse.urlencode({k: v})
@@ -200,21 +205,21 @@ def _load(path: str):
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(description='Карточка HTTP-вызова «запрос → ответ» в PNG.')
+    ap = argparse.ArgumentParser(description='An "request → response" HTTP call card in PNG.')
     ap.add_argument('--title', required=True)
     ap.add_argument('--method', default='POST')
     ap.add_argument('--url', required=True)
-    ap.add_argument('--request', default='', help='JSON тела запроса')
-    ap.add_argument('--response', required=True, help='JSON ответа или {"status":…, "body":…}')
-    ap.add_argument('--status', default='', help='код ответа, если его нет в файле')
+    ap.add_argument('--request', default='', help='the request body JSON')
+    ap.add_argument('--response', required=True, help='the response JSON or {"status":…, "body":…}')
+    ap.add_argument('--status', default='', help='the response code, if the file has none')
     ap.add_argument('--note', default='')
-    ap.add_argument('--auth', default='Bearer', help="схема в строке Authorization; '' — не показывать")
-    ap.add_argument('--mask', action='append', default=[], help='ещё ключ для замазывания')
-    ap.add_argument('--collapse', action='append', default=[], help='ключ, который свернуть в […]/{…}')
+    ap.add_argument('--auth', default='Bearer', help="the scheme in the Authorization line; '' — do not show")
+    ap.add_argument('--mask', action='append', default=[], help='one more key to mask')
+    ap.add_argument('--collapse', action='append', default=[], help='a key to collapse into […]/{…}')
     ap.add_argument('--out', required=True)
     a = ap.parse_args(argv)
 
-    keys = HTTP_SHOT_MASK | set(a.mask)  # регистр правит http_shot_mask с обеих сторон
+    keys = HTTP_SHOT_MASK | set(a.mask)  # http_shot_mask fixes the case on both sides
     _, request = _load(a.request)
     status, response = _load(a.response)
     status = a.status or status or 200

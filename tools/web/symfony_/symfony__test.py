@@ -1,10 +1,10 @@
-"""`symfony__test`: сыск корня, сборка docker-команд и разбор compose-файла — офлайн.
+"""`symfony__test`: root finding, docker command assembly and compose-file parsing — offline.
 
-Стратегия офлайн: docker — это `subprocess.run` и `shutil.which` самого модуля, оба
-подставлены (`_docker`); на диске только `tmp_path` с `bin/console` и `docker-compose.yml`.
-Ни один тест не зовёт docker, сеть и живой контейнер. Проверяем то, что вживую видно
-только по удачному запуску: как собирается командная строка, где модуль обязан
-остановиться, не запустив процесса, и каким текстом объяснить отказ.
+Offline strategy: docker is the module's own `subprocess.run` and `shutil.which`, both
+replaced (`_docker`); on disk only a `tmp_path` with `bin/console` and `docker-compose.yml`.
+No test calls docker, the network, or a live container. What we check is what would only
+be visible live through a successful run: how the command line is built, where the module
+must stop without starting a process, and with what text it explains a refusal.
 """
 import os
 import subprocess
@@ -35,11 +35,11 @@ COMPOSE_BUILT_PHP = """services:
 """
 
 
-# ————— сыск корня проекта —————
+# ————— project root finding —————
 
 
 def test_project_root_found_from_nested_dir(tmp_path):
-    """Корень — тот, где `bin/console`, а не тот, откуда стартовали."""
+    """The root is where `bin/console` is, not where we started."""
     root = _project(tmp_path)
     start = root / 'src' / 'Payment'
     start.mkdir(parents=True)
@@ -48,7 +48,7 @@ def test_project_root_found_from_nested_dir(tmp_path):
 
 
 def test_project_root_defaults_to_current_dir(tmp_path, monkeypatch):
-    """Без `cwd` точка старта — текущий каталог процесса."""
+    """Without `cwd` the start point is the current process directory."""
     root = _project(tmp_path)
     monkeypatch.chdir(root)
 
@@ -56,7 +56,7 @@ def test_project_root_defaults_to_current_dir(tmp_path, monkeypatch):
 
 
 def test_project_root_needs_console_file_not_a_directory(tmp_path):
-    """Каталог `bin/console` корнем не считается: смотрят на файл, а не на имя."""
+    """A `bin/console` directory does not count as a root: they look at a file, not a name."""
     bin_dir = tmp_path / 'shop' / 'bin'
     (bin_dir / 'console').mkdir(parents=True)
 
@@ -65,17 +65,17 @@ def test_project_root_needs_console_file_not_a_directory(tmp_path):
 
 
 def test_project_root_error_names_start_dir_and_depth(tmp_path):
-    """Отказ обязан называть, откуда и как далеко лазили, иначе правка вслепую."""
+    """A refusal must name where we looked and how far, otherwise fixes are blind."""
     start = tmp_path / 'a' / 'b'
     start.mkdir(parents=True)
 
     found, err = mod.symfony_project_root(str(start), max_up=3)
     assert found is None
-    assert 'не сыскан' in err and 'up на 3' in err and str(start) in err
+    assert 'not found' in err and 'up to 3' in err and str(start) in err
 
 
 def test_project_root_stops_at_max_up(tmp_path):
-    """`max_up` — потолок подъёма: на шаг короче корень уже не виден."""
+    """`max_up` is the climb ceiling: one step shorter and the root is out of sight."""
     root = _project(tmp_path)
     start = root / 'a' / 'b' / 'c'
     start.mkdir(parents=True)
@@ -85,16 +85,16 @@ def test_project_root_stops_at_max_up(tmp_path):
 
 
 def test_project_root_scan_stops_at_filesystem_top():
-    """На вершине дерева цикл обрывается, а не крутится до конца жизни."""
+    """At the tree top the loop breaks, it doesn't spin for the rest of its life."""
     found, err = mod.symfony_project_root('/')
-    assert found is None and 'не сыскан' in err
+    assert found is None and 'not found' in err
 
 
-# ————— console внутри живого контейнера —————
+# ————— console inside a live container —————
 
 
 def test_console_run_composes_into_php_container(tmp_path, monkeypatch):
-    """argv ровно прежний: v2-плагин, `-T`, сервис php-fpm, путь console внутри контейнера."""
+    """argv is exactly as before: v2 plugin, `-T`, the php-fpm service, the console path inside the container."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch, stdout='[OK] Cache cleared.\n')
 
@@ -104,7 +104,7 @@ def test_console_run_composes_into_php_container(tmp_path, monkeypatch):
 
 
 def test_console_run_falls_back_to_v1_when_plugin_probe_fails(tmp_path, monkeypatch):
-    """`docker` есть, а плагина `compose` нет — v1, иначе пересоздание контейнера падает на ContainerConfig."""
+    """`docker` exists but the `compose` plugin does not — v1, otherwise container recreation dies on ContainerConfig."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch, v2=False)
 
@@ -113,7 +113,7 @@ def test_console_run_falls_back_to_v1_when_plugin_probe_fails(tmp_path, monkeypa
 
 
 def test_console_run_skips_probe_without_docker_binary(tmp_path, monkeypatch):
-    """Бинарника `docker` нет — зонд `docker compose version` не запускаем вовсе."""
+    """No `docker` binary — we do not run the `docker compose version` probe at all."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch, docker=False)
 
@@ -123,7 +123,7 @@ def test_console_run_skips_probe_without_docker_binary(tmp_path, monkeypatch):
 
 
 def test_console_run_uses_custom_container_and_console_path(tmp_path, monkeypatch):
-    """Сервис и путь бинаря — из аргументов: модуль не привязан к payment-gateway-стеку."""
+    """Service and binary path come from arguments: the module is not tied to the payment-gateway stack."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch)
 
@@ -133,20 +133,20 @@ def test_console_run_uses_custom_container_and_console_path(tmp_path, monkeypatc
 
 
 def test_console_run_forwards_timeout_and_merges_env(tmp_path, monkeypatch):
-    """Окружение дочернего процесса — os.environ плюс перекрытия; таймаут уходит процессу."""
+    """The child's environment — os.environ plus overrides; the timeout goes to the process."""
     root = _project(tmp_path)
-    monkeypatch.setenv('SYMFONY_TEST_VAR', 'из процесса')
+    monkeypatch.setenv('SYMFONY_TEST_VAR', 'from-process')
     calls = _docker(monkeypatch)
 
-    mod.symfony_console_run('list', cwd=str(root), timeout=7, env={'SYMFONY_TEST_VAR': 'перекрыто'})
+    mod.symfony_console_run('list', cwd=str(root), timeout=7, env={'SYMFONY_TEST_VAR': 'overridden'})
     kw = calls[-1][1]
     assert kw['timeout'] == 7 and kw['shell'] is True and kw['capture_output'] is True
-    assert kw['env']['SYMFONY_TEST_VAR'] == 'перекрыто'
+    assert kw['env']['SYMFONY_TEST_VAR'] == 'overridden'
     assert kw['env']['PATH'] == os.environ['PATH']
 
 
 def test_console_run_without_root_starts_no_process(tmp_path, monkeypatch):
-    """Нет `bin/console` — ни одного процесса: отказ до docker, а не после."""
+    """No `bin/console` — not a single process: refusal before docker, not after."""
     calls = _docker(monkeypatch)
 
     rc, out, err = mod.symfony_console_run('cache:clear', cwd=str(tmp_path))
@@ -155,17 +155,17 @@ def test_console_run_without_root_starts_no_process(tmp_path, monkeypatch):
 
 
 def test_console_run_error_names_rc_and_stderr(tmp_path, monkeypatch):
-    """Ненулевой код — ошибка с кодом и хвостом stderr; stdout при этом остаётся целым."""
+    """A nonzero code — an error with the code and a stderr tail; stdout stays whole."""
     root = _project(tmp_path)
     _docker(monkeypatch, returncode=1, stdout='part', stderr='There are no commands defined in the "zz" namespace.')
 
     rc, out, err = mod.symfony_console_run('zz', cwd=str(root))
     assert (rc, out) == (1, 'part')
-    assert 'вернул 1' in err and 'no commands defined' in err
+    assert 'returned 1' in err and 'no commands defined' in err
 
 
 def test_console_run_falls_back_to_stdout_when_stderr_empty(tmp_path, monkeypatch):
-    """symfony пишет фатал в stdout — текст отказа обязан прийти оттуда, а не пустотой."""
+    """symfony writes the fatal into stdout — the refusal text must come from there, not be empty."""
     root = _project(tmp_path)
     _docker(monkeypatch, returncode=255, stdout='PHP Fatal error: Allowed memory size exhausted')
 
@@ -174,7 +174,7 @@ def test_console_run_falls_back_to_stdout_when_stderr_empty(tmp_path, monkeypatc
 
 
 def test_console_run_error_text_capped_at_300_chars(tmp_path, monkeypatch):
-    """stderr на килобайты в ошибку не тащим: срез 300 символов — и он же хвост полезного."""
+    """Kilobytes of stderr do not ride into the error: a 300-char slice — which is also the useful tail."""
     root = _project(tmp_path)
     _docker(monkeypatch, returncode=1, stderr='E' * 5000)
 
@@ -183,7 +183,7 @@ def test_console_run_error_text_capped_at_300_chars(tmp_path, monkeypatch):
 
 
 def test_console_run_executes_inside_the_project_it_found(tmp_path, monkeypatch):
-    """Корень найден в `cwd`, а команда идёт из другого каталога: compose возьмёт чужой стек или откажет."""
+    """The root was found from `cwd`, but the command runs from another directory: compose would take a foreign stack or refuse."""
     root = _project(tmp_path)
     elsewhere = tmp_path / 'elsewhere'
     elsewhere.mkdir()
@@ -194,11 +194,11 @@ def test_console_run_executes_inside_the_project_it_found(tmp_path, monkeypatch)
     assert calls[-1][0].startswith(f'cd {root} && docker')
 
 
-# ————— разовый запуск console вне контейнера —————
+# ————— one-off console run outside the container —————
 
 
 def test_php84_run_takes_image_from_compose_file(tmp_path, monkeypatch):
-    """Без явного образа берётся `image:` сервиса php-fpm, монтирование и имя — как у `docker run`."""
+    """Without an explicit image, the php-fpm service's `image:` is taken; mounting and name match `docker run`."""
     root = _project(tmp_path, compose=COMPOSE_PLAIN)
     calls = _docker(monkeypatch)
 
@@ -209,7 +209,7 @@ def test_php84_run_takes_image_from_compose_file(tmp_path, monkeypatch):
 
 
 def test_php84_run_skips_compose_lookup_when_image_named(tmp_path, monkeypatch):
-    """Образ назван — compose-файл не читаем: годится и на чистом чек-ауте без docker-compose.yml."""
+    """A named image — we do not read the compose file: works even on a clean checkout without docker-compose.yml."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch)
 
@@ -218,7 +218,7 @@ def test_php84_run_skips_compose_lookup_when_image_named(tmp_path, monkeypatch):
 
 
 def test_php84_run_without_image_source_starts_no_process(tmp_path, monkeypatch):
-    """Образа нет ни в аргументе, ни в compose — отказ до всякого процесса."""
+    """No image in the argument or in compose — refusal before any process."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch)
 
@@ -228,7 +228,7 @@ def test_php84_run_without_image_source_starts_no_process(tmp_path, monkeypatch)
 
 
 def test_php84_run_passes_every_ini_flag_with_d(tmp_path, monkeypatch):
-    """Каждый php84-флаг — отдельным `-d`: без memory_limit/xdebug разовый запуск даёт фатал."""
+    """Every php84 ini flag — its own `-d`: without memory_limit/xdebug a one-off run fatals."""
     root = _project(tmp_path, compose=COMPOSE_PLAIN)
     calls = _docker(monkeypatch)
 
@@ -238,7 +238,7 @@ def test_php84_run_passes_every_ini_flag_with_d(tmp_path, monkeypatch):
 
 
 def test_php84_run_memory_limit_lands_as_ini_directive(tmp_path, monkeypatch):
-    """`memory_limit='4096M'` обязан приехать как `-d memory_limit=4096M` и отменить значение из `ini`."""
+    """`memory_limit='4096M'` must arrive as `-d memory_limit=4096M` and cancel the value from `ini`."""
     root = _project(tmp_path, compose=COMPOSE_PLAIN)
     calls = _docker(monkeypatch)
 
@@ -249,19 +249,19 @@ def test_php84_run_memory_limit_lands_as_ini_directive(tmp_path, monkeypatch):
 
 
 def test_php84_run_nonzero_reports_once_run(tmp_path, monkeypatch):
-    """Код и хвост stderr — в отказе, и пометка «разовый»: иначе непонятно, каким путём запускались."""
+    """The code and the stderr tail in the refusal, plus the "one-off" mark: otherwise it's unclear which path ran."""
     root = _project(tmp_path, compose=COMPOSE_PLAIN)
     _docker(monkeypatch, returncode=2, stderr='PHP Startup: xdebug.mode')
 
     rc, _, err = mod.symfony_console_php84_run('list', cwd=str(root))
-    assert rc == 2 and 'разовый' in err and 'вернул 2' in err and 'xdebug.mode' in err
+    assert rc == 2 and 'one-off' in err and 'returned 2' in err and 'xdebug.mode' in err
 
 
-# ————— произвольная команда в php-fpm —————
+# ————— an arbitrary command in php-fpm —————
 
 
 def test_compose_run_wraps_command_in_php_fpm_exec(tmp_path, monkeypatch):
-    """Команда уходит в тот же контейнер и из корня проекта: `cd root && compose exec -T php-fpm …`."""
+    """The command goes into the same container and from the project root: `cd root && compose exec -T php-fpm …`."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch)
 
@@ -271,7 +271,7 @@ def test_compose_run_wraps_command_in_php_fpm_exec(tmp_path, monkeypatch):
 
 
 def test_compose_run_prefers_v1_without_v2_plugin(tmp_path, monkeypatch):
-    """И здесь v1, когда плагина нет: одна и та же пара команд не должна разъезжаться по версиям."""
+    """v1 here too when the plugin is missing: the same pair of commands must not split across versions."""
     root = _project(tmp_path)
     calls = _docker(monkeypatch, v2=False)
 
@@ -280,46 +280,46 @@ def test_compose_run_prefers_v1_without_v2_plugin(tmp_path, monkeypatch):
 
 
 def test_compose_run_error_names_executable(tmp_path, monkeypatch):
-    """В отказе — имя запущенного бинаря, а не первое слово всей строки аргументов."""
+    """The refusal names the binary that ran, not the first word of the whole argument string."""
     root = _project(tmp_path)
     _docker(monkeypatch, returncode=1, stderr='There were 2 failures')
 
     rc, _, err = mod.symfony_compose_run('vendor/bin/phpunit -d --filter=x', cwd=str(root))
-    assert rc == 1 and 'vendor/bin/phpunit вернул 1' in err and 'There were 2 failures' in err
+    assert rc == 1 and 'vendor/bin/phpunit returned 1' in err and 'There were 2 failures' in err
 
 
 def test_compose_run_without_root_starts_no_process(tmp_path, monkeypatch):
-    """Тот же отказ до docker: вне Symfony-корня ничего не запускаем."""
+    """The same refusal before docker: outside a Symfony root we start nothing."""
     calls = _docker(monkeypatch)
 
     rc, out, err = mod.symfony_compose_run('php -v', cwd=str(tmp_path))
     assert (rc, out) == (None, None) and calls == []
 
 
-# ————— образ php из docker-compose.yml —————
+# ————— the php image from docker-compose.yml —————
 
 
 def test_php_image_reads_service_image(tmp_path):
-    """Образ берётся от сервиса php-fpm, а не от первого `image:` в файле."""
+    """The image comes from the php-fpm service, not from the first `image:` in the file."""
     _compose(tmp_path, COMPOSE_PLAIN)
     assert mod._symfony_php_image(str(tmp_path)) == ('registry.example/php:8.4-fpm', None)
 
 
 def test_php_image_skips_comments_before_image(tmp_path):
-    """Комментарии между именем сервиса и `image:` — обычное дело в боевом compose."""
-    _compose(tmp_path, 'services:\n    php-fpm:\n        # образ для php84\n'
-                       '        # собран из Dockerfile\n        image: php:8.4-fpm\n')
+    """Comments between the service name and `image:` are normal in a production compose."""
+    _compose(tmp_path, 'services:\n    php-fpm:\n        # image for php84\n'
+                       '        # built from Dockerfile\n        image: php:8.4-fpm\n')
     assert mod._symfony_php_image(str(tmp_path)) == ('php:8.4-fpm', None)
 
 
 def test_php_image_reads_file_with_windows_line_ends(tmp_path):
-    """CRLF из-под Windows или после `git config core.autocrlf` — разбор не рассыпается."""
+    """CRLF from Windows or after `git config core.autocrlf` — the parse does not fall apart."""
     _compose(tmp_path, 'services:\r\n    php-fpm:\r\n        image: php:8.4-fpm\r\n', binary=True)
     assert mod._symfony_php_image(str(tmp_path)) == ('php:8.4-fpm', None)
 
 
 def test_php_image_service_without_image_asks_to_add_it(tmp_path):
-    """У php-fpm только `build:` — просим добавить `image`, а не молча берём чужой (mysql)."""
+    """php-fpm has only `build:` — we ask to add `image` instead of silently taking a foreign one (mysql)."""
     _compose(tmp_path, COMPOSE_BUILT_PHP)
 
     image, err = mod._symfony_php_image(str(tmp_path))
@@ -327,7 +327,7 @@ def test_php_image_service_without_image_asks_to_add_it(tmp_path):
 
 
 def test_php_image_prefers_main_file_over_override(tmp_path):
-    """Override не перебивает основной файл: побеждает первый, где образ сыскался."""
+    """The override does not outvote the main file: the first file where the image is found wins."""
     _compose(tmp_path, COMPOSE_PLAIN, name='docker-compose.yml')
     _compose(tmp_path, 'services:\n    php-fpm:\n        image: php:local\n', name='docker-compose.override.yml')
 
@@ -335,7 +335,7 @@ def test_php_image_prefers_main_file_over_override(tmp_path):
 
 
 def test_php_image_falls_through_to_override_file(tmp_path):
-    """В основном файле образ не объявлен — ищем в override: так стек правят локально."""
+    """The main file does not declare the image — we look in the override: that is how the stack is patched locally."""
     _compose(tmp_path, COMPOSE_BUILT_PHP, name='docker-compose.yml')
     _compose(tmp_path, 'services:\n    php-fpm:\n        image: php:local\n', name='docker-compose.override.yml')
 
@@ -343,13 +343,13 @@ def test_php_image_falls_through_to_override_file(tmp_path):
 
 
 def test_php_image_reads_yaml_variant(tmp_path):
-    """`docker-compose.yaml` — тот же разбор, что и `.yml`."""
+    """`docker-compose.yaml` — the same parse as `.yml`."""
     _compose(tmp_path, COMPOSE_PLAIN, name='docker-compose.yaml')
     assert mod._symfony_php_image(str(tmp_path)) == ('registry.example/php:8.4-fpm', None)
 
 
 def test_php_image_error_lists_compose_and_service(tmp_path):
-    """Отказ называет файл и сервис — правка очевидна без чтения модуля."""
+    """The refusal names the file and the service — the fix is obvious without reading the module."""
     _compose(tmp_path, 'services:\n    php-fpm:\n        build: .\n')
 
     image, err = mod._symfony_php_image(str(tmp_path))
@@ -360,7 +360,7 @@ def test_php_image_error_lists_compose_and_service(tmp_path):
 
 
 def test_cli_root_prints_project_root(tmp_path):
-    """Дым: `root --cwd` печатает найденный корень и выходит нулём."""
+    """Smoke: `root --cwd` prints the found root and exits with zero."""
     root = _project(tmp_path)
     (root / 'web').mkdir()
 
@@ -370,17 +370,17 @@ def test_cli_root_prints_project_root(tmp_path):
 
 
 def test_cli_run_without_project_explains_and_fails(tmp_path):
-    """`run` вне проекта — «ошибка: …» в stderr и код 1; до docker дело не доходит."""
+    """`run` outside a project — "error: …" in stderr and code 1; docker is never reached."""
     proc = _cli('run', '--cwd', str(tmp_path), '--args', 'list')
     assert proc.returncode == 1
-    assert 'ошибка' in proc.stderr and 'bin/console' in proc.stderr
+    assert 'error' in proc.stderr and 'bin/console' in proc.stderr
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 
 def _project(tmp_path, compose=None):
-    """Выкладка Symfony-проекта: `bin/console`, опционально docker-compose.yml рядом."""
+    """A laid-out Symfony project: `bin/console`, optionally docker-compose.yml next to it."""
     root = tmp_path / 'shop'
     (root / 'bin').mkdir(parents=True)
     (root / 'bin' / 'console').write_text('#!/usr/bin/env php\n', encoding='utf-8')
@@ -390,7 +390,7 @@ def _project(tmp_path, compose=None):
 
 
 def _compose(where, text, name='docker-compose.yml', binary=False):
-    """Compose-файл с заданным текстом; `binary=True` — байтами, чтобы CRLF дожил до разбора."""
+    """A compose file with the given text; `binary=True` — bytes, so CRLF survives to the parse."""
     where.mkdir(parents=True, exist_ok=True)
     path = where / name
     if binary:
@@ -401,10 +401,10 @@ def _compose(where, text, name='docker-compose.yml', binary=False):
 
 
 def _docker(monkeypatch, *, docker=True, v2=True, returncode=0, stdout='', stderr=''):
-    """docker вместо процесса: список вызовов + заготовленный ответ.
+    """docker instead of a process: a call list + a prepared answer.
 
-    `docker=False` — бинарника нет, `v2=False` — плагина `docker compose` нет. Зонд версии
-    идёт тем же `subprocess.run`, поэтому роутится по подстроке `compose version`.
+    `docker=False` — no binary, `v2=False` — no `docker compose` plugin. The version probe
+    runs through the same `subprocess.run`, so it is routed by the `compose version` substring.
     """
     calls = []
 
@@ -421,7 +421,7 @@ def _docker(monkeypatch, *, docker=True, v2=True, returncode=0, stdout='', stder
 
 
 def _cli(*args):
-    """Тот же CLI, что и руками: `-m symfony_.symfony_` в изолированном каталоге, без docker."""
+    """The same CLI as by hand: `-m symfony_.symfony_` in an isolated directory, without docker."""
     return subprocess.run([sys.executable, '-m', 'symfony_.symfony_', *args],
                           cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)

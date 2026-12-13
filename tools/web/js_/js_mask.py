@@ -1,52 +1,52 @@
-"""JS-текст без шума: строки, комментарии и регулярки гасятся, позиции остаются целыми.
+"""JS text without noise: strings, comments and regexes are dimmed, positions stay intact.
 
     PYTHONPATH=.clacoto/core python -c "from js_.js_mask import js_mask_text; \\
         print(js_mask_text(open('a.spec.js').read())[0])"
 
-Нужно это затем, чтобы искать по коду, не натыкаясь на текст: `.skip` в строке (заголовок
-теста, данные), в комментарии (выключенный год назад вызов) и в регулярке — не маркер, а
-шум. Гаситель отдаёт тот же текст по длине, где вместо шума стоят пробелы, и отдельно
-список комментариев: что было выключено и где.
+This is needed to search the code without bumping into text: `.skip` in a string (a test
+title, data), in a comment (a call switched off a year ago), and in a regex — is not a
+marker, it is noise. The dimmer returns the same text by length, with spaces in place of
+the noise, plus a separate list of comments: what was switched off and where.
 
-## ⚠⚠ Свой, потому что чужой ест строки
+## ⚠⚠ Our own, because the foreign one eats strings
 
-`tests_guard_text` вычёркивает комментарии без JS-лексики: `//` внутри строки
-(`url: 'https://…'`) для него начало комментария, и вместе с «комментарием» пропадает
-остаток файла. `sql_split_masked` прикрывает кавычки, но это SQL: без шаблонных строк,
-без литералов регулярок и без `/* */`. Отсюда этот файл: одна ответственность — развить
-JS-текст так, чтобы по нему можно было считать скобки и слова.
+`tests_guard_text` crosses out comments with no JS lexicon: a `//` inside a string
+(`url: 'https://…'`) is the start of a comment for it, and the rest of the file vanishes
+along with the "comment". `sql_split_masked` covers quotes, but it is SQL: no template
+strings, no regex literals, no `/* */`. Hence this file: one responsibility — develop JS
+text so that brackets and words can be counted over it.
 
-## ⚠ Длина и номера строк сохраняются
+## ⚠ Length and line numbers are preserved
 
-Гасится содержимое, а не диапазон: символы заменяются пробелами (переносы остаются
-переносами). Поэтому позиция находки в погашенном тексте — та же позиция в исходнике,
-и адрес `файл:строка:колонка` берётся из исходника, а не пересчитывается.
+The contents are dimmed, not the range: characters are replaced with spaces (newlines
+stay newlines). So a finding's position in the dimmed text is the same position in the
+source, and the `file:line:column` address comes from the source, not from a recount.
 
-## ⚠ Регулярка опознаётся по соседу, а не по синтаксису
+## ⚠ A regex is recognized by its neighbor, not by syntax
 
-`/…/` деление или начало литерала — решает последний значимый символ слева: после
-значения это деление, после оператора или в начале строки — литерал. Ошибиться тут
-безопасно: неверно принятая за литерал регулярка просто гасится, а деление — это пара
-`a / b`, маркеров в нём нет.
+Is `/…/` a division or the start of a literal — the last meaningful character to the left
+decides: after a value it is division, after an operator or at line start — a literal.
+Being wrong here is safe: a regex mistaken for a literal is simply dimmed, and division
+is a pair `a / b`, it carries no markers.
 """
 
-# Кавычки строковых литералов; шаблонная строка читается так же, `${}` внутрь не входим.
+# Quotes of string literals; a template string is read the same way, `${}` is not entered.
 JS_MASK_QUOTES = ('"', "'", '`')
-# После этих символов `/` — начало регулярки; после остальных — деление.
+# After these characters `/` starts a regex; after the rest it is division.
 JS_MASK_BEFORE_REGEX = frozenset('(,=:[!&|?{};+-*%<>~^')
 
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 def js_mask_text(text: str) -> tuple:
-    """Погасить строки, комментарии и регулярки; позиции и длина текста целы.
+    """Dim strings, comments and regexes; positions and text length stay intact.
 
     Args:
-        text: содержимое JS-файла.
+        text: the contents of a JS file.
 
     Returns:
-        tuple: (текст той же длины, где шум — пробелы; список комментариев
-        `[{'at': позиция, 'text': содержимое}]` в порядке появления).
+        tuple: (text of the same length where noise is spaces; the list of comments
+        `[{'at': position, 'text': contents}]` in order of appearance).
     """
     out = list(text)
     comments = []
@@ -81,10 +81,10 @@ def js_mask_text(text: str) -> tuple:
     return ''.join(out), comments
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _literal_end(text, i):
-    """Конец литерала, открытого в `i`; закрывающая кавычка входит в диапазон."""
+    """The end of the literal opened at `i`; the closing quote is inside the range."""
     quote, j, n = text[i], i + 1, len(text)
     while j < n:
         if text[j] == '\\':
@@ -99,12 +99,12 @@ def _literal_end(text, i):
 
 
 def _regex_here(last):
-    """Слэш после значения — деление; после оператора или в начале — начало регулярки."""
+    """A slash after a value is division; after an operator or at the start — a regex begins."""
     return not last or last in JS_MASK_BEFORE_REGEX
 
 
 def _regex_end(text, i):
-    """Конец литерала регулярки: `/` вне класса `[...]`, в пределах строки."""
+    """The end of a regex literal: `/` outside a `[...]` class, within one line."""
     stop = text.find('\n', i)
     stop = len(text) if stop < 0 else stop
     j, klass = i + 1, False
@@ -124,7 +124,7 @@ def _regex_end(text, i):
 
 
 def _blank(out, i, stop):
-    """Выключить диапазон, оставив переносы: длина и номера строк должны остаться."""
+    """Switch off the range, keeping the newlines: length and line numbers must stay."""
     for j in range(i, stop):
         if out[j] != '\n':
             out[j] = ' '

@@ -1,9 +1,9 @@
-"""Тесты `uvicorn_stale`: правка против процесса панели и мёртвые .pyc — офлайн.
+"""Tests of `uvicorn_stale`: an edit against the panel's process and dead .pyc — offline.
 
-docker и git подставлены: проверяется разбор `docker ps`/`inspect` (UTC-время
-старта, отказ без контейнера), разбор `git status --porcelain` (переименования,
-кавычки, служебные каталоги) и само решение «старее ли процесса» по mtime,
-список .pyc, переживших свои модули.
+docker and git are substituted: what is checked is the parsing of `docker ps`/`inspect`
+(the start's UTC time, a refusal without a container), the parsing of
+`git status --porcelain` (renames, quotes, service directories) and the "older than the
+process" decision itself by mtime, and the list of .pyc that outlived their modules.
 """
 import contextlib
 import os
@@ -17,7 +17,7 @@ STARTED = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 
 
 def _touch(path, offset_s):
-    """Файл с mtime `offset_s` секунд относительно старта контейнера."""
+    """A file with mtime `offset_s` seconds relative to the container's start."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('x', encoding='utf-8')
     ts = (STARTED + timedelta(seconds=offset_s)).timestamp()
@@ -26,7 +26,7 @@ def _touch(path, offset_s):
 
 @contextlib.contextmanager
 def _fake_run(run):
-    """subprocess.run подменён на время теста — docker и git не дёргаются."""
+    """subprocess.run substituted for the test's duration — docker and git are not disturbed."""
     old = subprocess.run
     subprocess.run = run
     try:
@@ -40,10 +40,10 @@ def _scenario(monkeypatch, started, changed):
     monkeypatch.setattr(stale_mod, '_changed', lambda base: list(changed))
 
 
-# ————— решение о рестарте —————
+# ————— the restart decision —————
 
 def test_uvicorn_stale_flags_files_fresher_than_start(tmp_path, monkeypatch):
-    """Файл изменён после старта контейнера — панель бежит старый код: рестарт."""
+    """A file changed after the container's start — the panel runs old code: restart."""
     _touch(tmp_path / 'fresh.py', 60)
     _touch(tmp_path / 'old.py', -3600)
     _touch(tmp_path / 'pkg' / 'renamed.py', 10)
@@ -55,7 +55,7 @@ def test_uvicorn_stale_flags_files_fresher_than_start(tmp_path, monkeypatch):
 
 
 def test_uvicorn_stale_quiet_when_nothing_fresh(tmp_path, monkeypatch):
-    """Изменения есть, но все старше старта — панель бежит последний код."""
+    """There are changes, but all older than the start — the panel runs the latest code."""
     _touch(tmp_path / 'old.py', -10)
     _scenario(monkeypatch, STARTED, ['old.py'])
     got = uvicorn_stale_check(tmp_path)
@@ -63,17 +63,17 @@ def test_uvicorn_stale_quiet_when_nothing_fresh(tmp_path, monkeypatch):
 
 
 def test_uvicorn_stale_silent_without_container(tmp_path, monkeypatch):
-    """Панель не поднята — «старее» не бывает: сверять mtime не с чем."""
+    """The panel is not raised — there is no "older": there is nothing to compare mtime against."""
     _touch(tmp_path / 'fresh.py', 60)
     _scenario(monkeypatch, None, ['fresh.py'])
     got = uvicorn_stale_check(tmp_path)
     assert got == {'started': '', 'stale': [], 'dead_pyc': [], 'restart': False}
 
 
-# ————— мёртвые .pyc —————
+# ————— dead .pyc —————
 
 def test_uvicorn_stale_lists_only_orphaned_pyc(tmp_path, monkeypatch):
-    """.pyc без своего .py рядом — в список; живой, __init__ и кэш вне дерева — мимо."""
+    """A .pyc without its .py nearby — into the list; a live one, __init__ and cache out of the tree — past."""
     _touch(tmp_path / 'pkg' / '__init__.py', 0)
     _touch(tmp_path / 'pkg' / 'live.py', 0)
     (tmp_path / 'pkg' / '__pycache__').mkdir(parents=True, exist_ok=True)
@@ -88,10 +88,10 @@ def test_uvicorn_stale_lists_only_orphaned_pyc(tmp_path, monkeypatch):
     assert got['dead_pyc'] == ['pkg/__pycache__/ghost.cpython-311.pyc']
 
 
-# ————— время старта контейнера —————
+# ————— the container's start time —————
 
 class _Run:
-    """Подмена subprocess.run: stdout по подстроке команды; чужая команда — беда."""
+    """A stand-in for subprocess.run: stdout by a command substring; a foreign command — trouble."""
 
     def __init__(self, table, raises=None):
         self.table, self.raises, self.calls = table, raises or {}, []
@@ -105,11 +105,11 @@ class _Run:
         for key, out in self.table.items():
             if key in joined:
                 return subprocess.CompletedProcess(cmd, 0, out, '')
-        raise AssertionError(f'команда не ожидалась: {joined}')
+        raise AssertionError(f'the command was not expected: {joined}')
 
 
 def test_uvicorn_stale_reads_container_start_utc():
-    """`Z` на конце — UTC, не локальный пояс: сверка с mtime иначе врёт на часы."""
+    """A `Z` at the end — UTC, not the local zone: comparing with mtime otherwise lies by the hour."""
     run = _Run({'docker ps': 'app-uvicorn-1\tc4fe\nnginx\t9a\n',
                 'docker inspect': '2026-01-02T03:04:05Z\n'})
     with _fake_run(run):
@@ -120,7 +120,7 @@ def test_uvicorn_stale_reads_container_start_utc():
 
 
 def test_uvicorn_stale_start_none_without_matching_container():
-    """Контейнера сервиса нет — None, и inspect не дёргается вовсе."""
+    """There is no container for the service — None, and inspect is not disturbed at all."""
     run = _Run({'docker ps': 'nginx\t9a\n'})
     with _fake_run(run):
         assert stale_mod._started_at('uvicorn') is None
@@ -128,27 +128,27 @@ def test_uvicorn_stale_start_none_without_matching_container():
 
 
 def test_uvicorn_stale_start_none_when_docker_absent():
-    """Docker не установлен — не беда, а «сверить не с чем»: None, OSError внутрь."""
+    """Docker is not installed — not trouble but "nothing to compare against": None, OSError inside."""
     run = _Run({'docker ps': ''}, raises={'docker ps': FileNotFoundError()})
     with _fake_run(run):
         assert stale_mod._started_at('uvicorn') is None
 
 
 def test_uvicorn_stale_start_none_on_broken_inspect():
-    """Inspect срыкнул или опустел — None: гадать время старта незачем."""
+    """Inspect belched or came back empty — None: there is no reason to guess the start time."""
     run = _Run({'docker ps': 'app-uvicorn\t1\n', 'docker inspect': ''},
                raises={'docker inspect': subprocess.CalledProcessError(1, 'x')})
     with _fake_run(run):
         assert stale_mod._started_at('uvicorn') is None
-    run = _Run({'docker ps': 'app-uvicorn\t1\n', 'docker inspect': 'нет-дата\n'})
+    run = _Run({'docker ps': 'app-uvicorn\t1\n', 'docker inspect': 'no-date\n'})
     with _fake_run(run):
         assert stale_mod._started_at('uvicorn') is None
 
 
-# ————— изменённые файлы git-дерева —————
+# ————— changed files of the git tree —————
 
 def test_uvicorn_stale_parses_porcelain_renames_and_skips_dirs(tmp_path):
-    """Переименование — новое имя; кавычки сняты; .venv/.git/node_modules — мимо."""
+    """A rename — the new name; quotes removed; .venv/.git/node_modules — past."""
     out = (' M app.py\n?? new.py\n D deleted.py\nR  old.py -> renamed.py\n'
            ' M .venv/lib/x.py\n M node_modules/y.js\n M .git/config\n'
            'M  "my file.py"\n')
