@@ -1,6 +1,6 @@
-"""Тесты плана Goal: дерево узлов, выбор шага, вопросы на узлах, реестр, ретроспектива и циклы.
+"""Tests of the Goal plan: the tree of nodes, choosing a step, questions on nodes, the registry, a retrospective, cycles.
 
-Файл плана — во временном каталоге; настоящий `~/.cache` не трогается.
+The plan file lives in a temporary directory; the real `~/.cache` is untouched.
 """
 import pytest
 
@@ -54,7 +54,7 @@ def test_dead_branch_is_skipped():
     plan.claude_session_goal_plan_add(SID, '-', 'A')
     plan.claude_session_goal_plan_add(SID, '1', 'A1')
     plan.claude_session_goal_plan_add(SID, '-', 'B')
-    plan.claude_session_goal_plan_set(SID, '1', 'dead', 'нужна верификация')
+    plan.claude_session_goal_plan_set(SID, '1', 'dead', 'verification is needed')
     step = plan.claude_session_goal_plan_next(SID)
     assert step['node'] == '2'
 
@@ -62,10 +62,10 @@ def test_dead_branch_is_skipped():
 def test_question_holds_only_its_node():
     plan.claude_session_goal_plan_add(SID, '-', 'A')
     plan.claude_session_goal_plan_add(SID, '-', 'B')
-    plan.claude_session_goal_plan_ask(SID, '1', 'от чьего имени?')
+    plan.claude_session_goal_plan_ask(SID, '1', 'on whose behalf?')
     step = plan.claude_session_goal_plan_next(SID)
     assert step['state'] == 'node' and step['node'] == '2'
-    assert step['asks'] == ['1: от чьего имени?']
+    assert step['asks'] == ['1: on whose behalf?']
 
 
 def test_wait_when_every_open_step_asks():
@@ -79,9 +79,9 @@ def test_wait_when_every_open_step_asks():
 def test_answer_clears_question():
     plan.claude_session_goal_plan_add(SID, '-', 'A')
     plan.claude_session_goal_plan_ask(SID, '1', 'q')
-    plan.claude_session_goal_plan_set(SID, '1', 'doing', 'answer: да')
+    plan.claude_session_goal_plan_set(SID, '1', 'doing', 'answer: yes')
     node = plan.claude_session_goal_plan_get(SID)['nodes']['1']
-    assert 'ask' not in node and node['why'] == 'answer: да'
+    assert 'ask' not in node and node['why'] == 'answer: yes'
     assert plan.claude_session_goal_plan_next(SID)['node'] == '1'
 
 
@@ -107,24 +107,24 @@ def test_bad_state_fails():
 
 
 def test_tried_registry_normalizes_key():
-    assert plan.claude_session_goal_plan_tried(SID, 'Toloka:регистрация') == 'NEW'
-    plan.claude_session_goal_plan_tried(SID, 'Toloka:регистрация', 'нужен паспорт')
-    assert plan.claude_session_goal_plan_tried(SID, '  toloka:РЕГИСТРАЦИЯ ') == 'цикл 1: нужен паспорт'
+    assert plan.claude_session_goal_plan_tried(SID, 'Toloka:registration') == 'NEW'
+    plan.claude_session_goal_plan_tried(SID, 'Toloka:registration', 'a passport is needed')
+    assert plan.claude_session_goal_plan_tried(SID, '  toloka:registration ') == 'cycle 1: a passport is needed'
 
 
 def test_retro_archives_plan_and_keeps_memory():
-    plan.claude_session_goal_plan_field(SID, 'criterion', '$5 на счёте')
-    plan.claude_session_goal_plan_add(SID, '-', 'Микрозадачи')
-    plan.claude_session_goal_plan_set(SID, '1', 'dead', 'верификация')
-    plan.claude_session_goal_plan_tried(SID, 'toloka:регистрация', 'паспорт')
-    assert plan.claude_session_goal_plan_retro(SID, 'микрозадачи — тупик') == 2
+    plan.claude_session_goal_plan_field(SID, 'criterion', '$5 on the account')
+    plan.claude_session_goal_plan_add(SID, '-', 'Microtasks')
+    plan.claude_session_goal_plan_set(SID, '1', 'dead', 'verification')
+    plan.claude_session_goal_plan_tried(SID, 'toloka:registration', 'a passport')
+    assert plan.claude_session_goal_plan_retro(SID, 'microtasks — a dead end') == 2
     state = plan.claude_session_goal_plan_get(SID)
-    assert state['nodes'] == {} and state['cycle'] == 2 and state['criterion'] == '$5 на счёте'
-    assert state['retros'][0]['dead'] == ['Микрозадачи — верификация']
-    assert 'toloka:регистрация' in state['tried']
+    assert state['nodes'] == {} and state['cycle'] == 2 and state['criterion'] == '$5 on the account'
+    assert state['retros'][0]['dead'] == ['Microtasks — verification']
+    assert 'toloka:registration' in state['tried']
     assert plan.claude_session_goal_plan_next(SID)['state'] == 'empty'
     shown = plan.claude_session_goal_plan_show(SID)
-    assert 'Микрозадачи — верификация' in shown and 'toloka:регистрация' in shown
+    assert 'Microtasks — verification' in shown and 'toloka:registration' in shown
 
 
 def test_summary_counts_and_asks():
@@ -149,7 +149,7 @@ def test_broken_file_reads_as_empty(sandbox):
 
 
 def test_step_without_progress_goes_stale():
-    plan.claude_session_goal_plan_add(SID, '-', 'Пассивное наблюдение')
+    plan.claude_session_goal_plan_add(SID, '-', 'Passive observation')
     for _ in range(plan.CLAUDE_SESSION_GOAL_PLAN_STALE):
         assert plan.claude_session_goal_plan_next(SID, count=True)['state'] == 'node'
     step = plan.claude_session_goal_plan_next(SID, count=True)
