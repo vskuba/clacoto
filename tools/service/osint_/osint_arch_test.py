@@ -1,8 +1,8 @@
-"""Тесты `osint_arch` — офлайн: CDX-перепись и сырая копия на подставном httpx.
+"""Tests for `osint_arch` — offline: the CDX census and the raw copy on a fake httpx.
 
-Сеть и паузы выключены (httpx.get и time.sleep подменены); проверяется разбор
-ответа CDX (заголовок-строка, мусор, offline-заглушка), сборка параметров
-collapse/from/to/backoff и адрес сырой копии с `id_`.
+Network and pauses are off (httpx.get and time.sleep are substituted); checked
+are CDX response parsing (header line, garbage, offline stub), building
+parameters for collapse/from/to/backoff, and the raw-copy URL with `id_`.
 """
 import httpx
 
@@ -14,10 +14,10 @@ ROW_2021 = ['20210615000000', 'http://site/', '200']
 CDX_OK = [['timestamp', 'original', 'statuscode'], ROW_2020, ROW_2021]
 
 
-# ————— перепись CDX —————
+# ————— CDX census —————
 
 def test_snapshots_collapse_yearly_by_default(monkeypatch):
-    """По умолчанию — по снимку на год: collapse `timestamp:6` и limit=-1000 в запросе."""
+    """By default one snapshot per year: collapse `timestamp:6` and limit=-1000 in the request."""
     get = _get(_Resp(CDX_OK))
     _patch(monkeypatch, get)
     res = osint_arch_snapshots('site.com/x')
@@ -29,7 +29,7 @@ def test_snapshots_collapse_yearly_by_default(monkeypatch):
 
 
 def test_snapshots_all_versions_and_window_params(monkeypatch):
-    """`everything` снимает collapse/limit; `from_`/`to` едут в запрос только заданные."""
+    """`everything` drops collapse/limit; `from_`/`to` go into the request only when set."""
     get = _get(_Resp(CDX_OK))
     _patch(monkeypatch, get)
     osint_arch_snapshots('site.com', from_='2019', to='20220101', everything=True)
@@ -44,8 +44,8 @@ def test_snapshots_all_versions_and_window_params(monkeypatch):
 
 
 def test_snapshots_header_and_ragged_rows_dropped(monkeypatch):
-    """Строка заголовка и не-строки в мусоре отбрасываются; first/last — по краю списка."""
-    _patch(monkeypatch, _get(_Resp([ROW_2020, 'мусор', None, ROW_2021])))
+    """The header line and non-strings in garbage are dropped; first/last — the list edges."""
+    _patch(monkeypatch, _get(_Resp([ROW_2020, 'garbage', None, ROW_2021])))
     res = osint_arch_snapshots('site.com')
     assert res['count'] == 2
     assert res['first'] == {'ts': ROW_2020[0], 'url': ROW_2020[1], 'status': '200'}
@@ -54,18 +54,18 @@ def test_snapshots_header_and_ragged_rows_dropped(monkeypatch):
 
 
 def test_snapshots_html_stub_is_offline_retried_then_given_up(monkeypatch):
-    """HTML-заглушка вместо JSON — это offline: backoff线性, на исходе попыток ok=False с ошибкой."""
+    """An HTML stub instead of JSON means offline: backoff grows, at the end of tries ok=False with an error."""
     sleeps = _naps(monkeypatch)
     get = _get(*[_Resp(None, ctype='text/html')] * 3)
     _patch(monkeypatch, get)
     res = osint_arch_snapshots('site.com', attempts=3, retries_wait=2.0)
     assert not res['ok'] and res['count'] == 0 and res['first'] is None
-    assert res['error'] == 'CDX: offline или мусор'
+    assert res['error'] == 'CDX: offline or garbage'
     assert len(get.calls) == 3 and sleeps == [2.0, 4.0]
 
 
 def test_snapshots_recovers_after_transient_network_error(monkeypatch):
-    """Сбой сети на первой попытке — не провал: вторая попытка даёт данные, ошибка стёрта."""
+    """A network failure on the first try is not a loss: the second try brings data, the error cleared."""
     naps = _naps(monkeypatch)
     _patch(monkeypatch, _get(httpx.ConnectError('boom'), _Resp(CDX_OK)))
     res = osint_arch_snapshots('site.com', retries_wait=2.0)
@@ -73,16 +73,16 @@ def test_snapshots_recovers_after_transient_network_error(monkeypatch):
 
 
 def test_snapshots_valid_json_empty_list_is_ok_without_error(monkeypatch):
-    """Пустой, но валидный JSON — не «offline»: список снимков пуст, ошибки нет."""
+    """Empty but valid JSON is not "offline": the snapshot list is empty, no error."""
     _patch(monkeypatch, _get(_Resp([['timestamp', 'original', 'statuscode']])))
     res = osint_arch_snapshots('site.com')
     assert not res['ok'] and res['rows'] == [] and res['error'] == ''
 
 
-# ————— сырая копия —————
+# ————— the raw copy —————
 
 def test_fetch_builds_raw_url_with_modifier(monkeypatch):
-    """Ссылка копии: база + снимок + `id_` + url; без снимка — заглушка `2026`."""
+    """The copy URL: base + snapshot + `id_` + url; with no snapshot a `2026` stub."""
     get = _get(_Resp(None, text='RAW'), _Resp(None, text='RAW2'))
     _patch(monkeypatch, get)
     res = osint_arch_fetch('https://site/', '20240101120000')
@@ -95,7 +95,7 @@ def test_fetch_builds_raw_url_with_modifier(monkeypatch):
 
 
 def test_fetch_reports_status_and_network_error(monkeypatch):
-    """Не-200 — `HTTP <код>` в ошибке, тело всё равно приезжает; сетевой сбой — имя класса."""
+    """Non-200 — `HTTP <code>` in the error, the body still arrives; a network failure — the class name."""
     _patch(monkeypatch, _get(_Resp(None, status=404, text='nope')))
     res = osint_arch_fetch('https://site/', '20240101120000')
     assert not res['ok'] and res['error'] == 'HTTP 404' and res['body'] == 'nope'
@@ -105,11 +105,11 @@ def test_fetch_reports_status_and_network_error(monkeypatch):
     assert not res['ok'] and res['body'] == '' and res['error'] == 'ConnectTimeout'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Resp:
-    """Ответ как у httpx: json() только когда content-type json — как в модуле."""
+    """A response like httpx's: json() only when the content-type is json — as in the module."""
 
     def __init__(self, js=None, ctype='application/json', status=200, text=''):
         self._js = js
@@ -119,12 +119,12 @@ class _Resp:
 
     def json(self):
         if self._js is None:
-            raise ValueError('не JSON')
+            raise ValueError('not JSON')
         return self._js
 
 
 def _get(*replies):
-    """Очередь ответов get: элемент — исключение (бросается) или `_Resp`; вызовы пишутся."""
+    """A get-answer queue: an item is an exception (raised) or a `_Resp`; calls are recorded."""
     calls, seq = [], list(replies)
 
     def fake(url, params=None, timeout=None, follow_redirects=False, **_):

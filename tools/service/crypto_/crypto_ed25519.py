@@ -1,18 +1,18 @@
-"""Ed25519 ключи и подписи голыми байтами: DID-регистрации, Solana, EdDSA.
+"""Ed25519 keys and signatures as raw bytes: DID registrations, Solana, EdDSA.
 
-Возвращаем сырые байты ключей и подписи — кодирование (base58 у Solana,
-base64url у DID-сервисов, hex везде) выбирает вызывающий: у платформ свои
-требования, угадать их за вызывающего нельзя.
+Keys and signatures are returned as raw bytes — the caller picks the encoding
+(base58 for Solana, base64url for DID services, hex everywhere): each platform has
+its own requirements and guessing them for the caller is not allowed.
 """
 
 from __future__ import annotations
 
 
 def crypto_ed25519_pair(seed: bytes | None = None) -> tuple[bytes, bytes]:
-    """Сгенерировать пару (priv, pub) Ed25519; seed=None — случайный ключ.
+    """Generate an Ed25519 (priv, pub) pair; seed=None — a random key.
 
-    ⚠ seed — ровно 32 байта, а не «любимая строка»: строку сначала хешируют
-    (sha256), иначе ключ зависит от кодировки текста и не воспроизводится.
+    ⚠ seed is exactly 32 bytes, not "a favorite string": a string is hashed first
+    (sha256), otherwise the key depends on the text encoding and does not reproduce.
     """
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -20,23 +20,23 @@ def crypto_ed25519_pair(seed: bytes | None = None) -> tuple[bytes, bytes]:
         k = Ed25519PrivateKey.generate()
     else:
         if len(seed) != 32:
-            raise ValueError(f"seed ровно 32 байта, а не {len(seed)}")
+            raise ValueError(f"seed must be exactly 32 bytes, not {len(seed)}")
         k = Ed25519PrivateKey.from_private_bytes(seed)
     return k.private_bytes_raw(), k.public_key().public_bytes_raw()
 
 
 def crypto_ed25519_sign(priv: bytes | Ed25519PrivateKey, message: str | bytes) -> bytes:
-    """Подписать сообщение (строка — utf-8) приватным ключом, вернуть подпись.
+    """Sign a message (a string means utf-8) with the private key, return the signature.
 
-    ⚠ message — «exact challenge string» как есть: ни strip, ни переносов от
-    JSON-переноса; сервис сверяет подпись побайтово.
+    ⚠ message is the "exact challenge string" as given: no strip, no newlines from
+    JSON dumping; the service compares the signature byte by byte.
     """
     priv = _crypto_ed25519_load(priv)
     return priv.sign(message.encode() if isinstance(message, str) else message)
 
 
 def crypto_ed25519_verify(pub: bytes, message: str | bytes, signature: bytes) -> bool:
-    """Проверить подпись публичным ключом; True/False вместо исключения."""
+    """Verify a signature with the public key; True/False instead of an exception."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     try:
@@ -47,7 +47,7 @@ def crypto_ed25519_verify(pub: bytes, message: str | bytes, signature: bytes) ->
         return False
 
 
-# ─── приватное ──────────────────────────────────────────────────────────────
+# ─── private ────────────────────────────────────────────────────────────────
 
 def _crypto_ed25519_load(priv):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -61,17 +61,17 @@ if __name__ == '__main__':
     import hashlib
 
     ap = argparse.ArgumentParser(
-        description='Ed25519 руками: пара ключей, подпись челленджа, сверка. '
-                    'Кодирование выбирается флагом — у платформ оно разное.',
-        epilog="pair --seed-text моя-фраза --encoding base58 | "
-               "sign КЛЮЧ 'exact challenge' | verify PUB 'challenge' SIG")
+        description='Ed25519 by hand: key pair, challenge signature, check. '
+                    'The encoding is chosen by a flag — platforms differ.',
+        epilog="pair --seed-text my-phrase --encoding base58 | "
+               "sign KEY 'exact challenge' | verify PUB 'challenge' SIG")
     ap.add_argument('command', choices=['pair', 'sign', 'verify'])
-    ap.add_argument('args', nargs='*', help='ключ, сообщение, подпись — по команде')
+    ap.add_argument('args', nargs='*', help='key, message, signature — per command')
     ap.add_argument('--seed-text', default='',
-                    help='фраза вместо случайного ключа: seed = sha256(фраза), '
-                         'ровно 32 байта (голую фразу брать нельзя — см. ⚠ у pair)')
+                    help='a phrase instead of a random key: seed = sha256(phrase), '
+                         'exactly 32 bytes (a bare phrase will not do — see ⚠ under pair)')
     ap.add_argument('--encoding', default='hex', choices=['hex', 'base64url', 'base58'],
-                    help='как печатать и как читать ключи/подпись')
+                    help='how to print and how to read keys/signature')
     ns = ap.parse_args()
 
     def _enc(raw: bytes) -> str:
@@ -79,9 +79,9 @@ if __name__ == '__main__':
             return raw.hex()
         if ns.encoding == 'base64url':
             return base64.urlsafe_b64encode(raw).decode().rstrip('=')
-        # ⚠ Ведущий нулевой байт в base58 — это символ '1' в префиксе, и
-        # только он: подстраховка «пусто -> '1'» удваивала бы его на ключе,
-        # начинающемся с нуля (1 ключ из 256), давая чужой адрес Solana.
+        # ⚠ A leading zero byte in base58 is the '1' character in the prefix, and
+        # it alone: an "empty -> '1'" safety net would double it on a key starting
+        # with zero (1 key in 256), yielding somebody else's Solana address.
         alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
         number = int.from_bytes(raw, 'big')
         out = ''
@@ -108,19 +108,19 @@ if __name__ == '__main__':
             priv, pub = crypto_ed25519_pair(seed)
             print(f'priv {_enc(priv)}\npub  {_enc(pub)}')
         elif ns.command == 'sign':
-            # Самопроверка на каждом вызове — как у `evm_keys sign`: подпись,
-            # которую не принял собственный публичный ключ, наружу не уходит.
+            # Self-check on every call — like `evm_keys sign`: a signature its own
+            # public key does not accept never goes out.
             priv = _dec(ns.args[0])
             _, pub = crypto_ed25519_pair(priv)
             signature = crypto_ed25519_sign(priv, ns.args[1])
             if not crypto_ed25519_verify(pub, ns.args[1], signature):
-                raise SystemExit('ошибка: подпись не сверилась своим же ключом')
+                raise SystemExit('error: the signature failed against its own public key')
             print(_enc(signature))
         else:
             ok = crypto_ed25519_verify(_dec(ns.args[0]), ns.args[1], _dec(ns.args[2]))
-            print('подпись верна' if ok else 'ПОДПИСЬ НЕ СХОДИТСЯ')
+            print('signature is valid' if ok else 'SIGNATURE MISMATCH')
             raise SystemExit(0 if ok else 1)
     except IndexError:
-        raise SystemExit(f'ошибка: мало аргументов для «{ns.command}»')
+        raise SystemExit(f'error: too few arguments for "{ns.command}"')
     except ValueError as err:
-        raise SystemExit(f'ошибка: не разобрано как {ns.encoding}: {err}')
+        raise SystemExit(f'error: could not parse as {ns.encoding}: {err}')

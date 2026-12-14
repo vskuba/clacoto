@@ -1,1 +1,1 @@
-# OpenSearch через SAML-сессию Dashboards.
+# OpenSearch via the Dashboards SAML session.

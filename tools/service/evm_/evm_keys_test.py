@@ -1,9 +1,10 @@
-"""Тесты `evm_keys`: чистый secp256k1 — адрес, подпись digest'а, recovery (офлайн).
+"""Tests for `evm_keys`: pure secp256k1 — address, digest signing, recovery (offline).
 
-Кривая настоящая, сеть не нужна: адреса сверяются с известными векторами и с независимой
-реализацией secp256k1 из OpenSSL (cryptography), подпись — верификацией в той же
-библиотеке, арифметика точек — свойствами группы (G, −G, порядок n). Сами моки не
-проверяются: проверяется, что подписанный digest восстанавливается в адрес ключа.
+The curve is real, no network is needed: addresses are checked against known
+vectors and against the independent secp256k1 implementation from OpenSSL
+(cryptography), the signature — by verification in that same library, point
+arithmetic — by group properties (G, −G, order n). Mocks themselves are not
+checked: what is checked is that the signed digest recovers to the key's address.
 """
 import pytest
 from Crypto.Hash import keccak
@@ -15,38 +16,38 @@ from cryptography.hazmat.primitives.asymmetric.utils import (Prehashed,
 from evm_.evm_keys import (EVM_KEYS_G, EVM_KEYS_N, EVM_KEYS_P, _add, _double,
                            _mul, _recover, _y_of_x, evm_keys_address, evm_keys_sign)
 
-# Публичный вектор: ключ 1 и «жёлтобумажный» ключ (example из Ethereum docs).
+# Public vectors: key 1 and the "yellow paper" key (example from the Ethereum docs).
 PRIV_ONE = 1
 PRIV_YC = 0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318
 ADDR_ONE = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf'
 ADDR_YC = '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'
 
 
-# ————— адрес —————
+# ————— address —————
 
 def test_address_of_key_one_is_known_vector():
-    """Ключ 1 — широко известный адрес с EIP-55 смешением регистра; hex-форма равна int-форме."""
+    """Key 1 — a widely known address with EIP-55 case mixing; the hex form equals the int form."""
     assert evm_keys_address(PRIV_ONE) == ADDR_ONE
     assert evm_keys_address('0x' + '00' * 31 + '01') == ADDR_ONE
 
 
 def test_address_matches_openssl_secp256k1():
-    """Тот же адрес, что рисует OpenSSL: точка = priv·G, адрес = keccak(X‖Y)[-20:]."""
+    """The same address OpenSSL draws: point = priv·G, address = keccak(X‖Y)[-20:]."""
     nums = ec.derive_private_key(PRIV_YC, ec.SECP256K1()).public_key().public_numbers()
     expect = '0x' + _keccak(nums.x.to_bytes(32, 'big') + nums.y.to_bytes(32, 'big'))[-20:].hex()
     assert evm_keys_address(PRIV_YC).lower() == expect
 
 
 def test_address_is_eip55_checksummed_not_lowercase():
-    """EIP-55: буквы в разбросе регистра — если хеш-смешивание сломано, адрес станет строчным."""
+    """EIP-55: letters scattered in case — if the hash mixing is broken, the address goes all lowercase."""
     assert evm_keys_address(PRIV_YC) == ADDR_YC
     assert evm_keys_address(PRIV_ONE) != ADDR_ONE.lower()
 
 
-# ————— подпись —————
+# ————— signature —————
 
 def test_signature_verifies_independent_library():
-    """r,s проходят проверку OpenSSL над тем же digest'ом; v 27/28, s нормализован в low-s."""
+    """r,s pass OpenSSL verification over the same digest; v is 27/28, s is normalized to low-s."""
     digest = _keccak(b'evm_keys test digest')
     sig = evm_keys_sign(PRIV_YC, digest)
     pub = ec.derive_private_key(PRIV_YC, ec.SECP256K1()).public_key()
@@ -58,7 +59,7 @@ def test_signature_verifies_independent_library():
 
 
 def test_sign_accepts_hex_forms_of_key_and_digest():
-    """int/bytes и hex-строки (с 0x и без) — эквивалентные входы; самопроверка та же."""
+    """int/bytes and hex strings (with and without 0x) — equivalent inputs; the same self-check."""
     digest = _keccak(b'hex forms')
     sig_a = evm_keys_sign(PRIV_ONE, digest)
     sig_b = evm_keys_sign(hex(PRIV_ONE), digest.hex())
@@ -68,14 +69,14 @@ def test_sign_accepts_hex_forms_of_key_and_digest():
 
 
 def test_sign_recovers_signer_over_many_digests():
-    """На серии digest'ов recovery-id находится всегда: recovered == signer для каждого."""
+    """Over a batch of digests the recovery-id is always found: recovered == signer for each."""
     for i in range(4):
         sig = evm_keys_sign(PRIV_YC, _keccak(b'digest #%d' % i))
         assert sig['recovered'] == sig['signer'], f'digest #{i}'
 
 
 def test_recover_maps_signature_back_to_public_point():
-    """Q = r⁻¹(sR − zG): _recover с rec=v−27 возвращает точку публичного ключа."""
+    """Q = r⁻¹(sR − zG): _recover with rec=v−27 returns the public key's point."""
     digest = _keccak(b'point roundtrip')
     sig = evm_keys_sign(PRIV_ONE, digest)
     q = _recover(int.from_bytes(digest, 'big'), int(sig['s'], 16), int(sig['r'], 16),
@@ -83,10 +84,10 @@ def test_recover_maps_signature_back_to_public_point():
     assert q == _mul(PRIV_ONE, EVM_KEYS_G)
 
 
-# ————— арифметика точек —————
+# ————— point arithmetic —————
 
 def test_infinity_is_identity_and_negation_sums_to_it():
-    """None — ноль группы; P + (−P) = None; −P та же x, дополненная y."""
+    """None — the group zero; P + (−P) = None; −P keeps x, complements y."""
     p = _mul(5, EVM_KEYS_G)
     assert _mul(0, EVM_KEYS_G) is None
     assert _add(None, p) == p and _add(p, None) == p
@@ -94,26 +95,26 @@ def test_infinity_is_identity_and_negation_sums_to_it():
 
 
 def test_double_equals_add_with_itself():
-    """Удвоение совпадает с прибавлением точки к себе — наклон 3x² проверен на живом примере."""
+    """Doubling matches adding the point to itself — the 3x² slope is checked on a live example."""
     p = _mul(3, EVM_KEYS_G)
     assert _double(p) == _add(p, p) == _mul(6, EVM_KEYS_G)
     assert _double(EVM_KEYS_G) == _mul(2, EVM_KEYS_G)
 
 
 def test_multiply_by_curve_order_gives_infinity():
-    """n·G = None: арифметика согласована с порядком группы — грубая ошибка в p/n это ломает."""
+    """n·G = None: the arithmetic agrees with the group order — a gross mistake in p/n breaks this."""
     assert _mul(EVM_KEYS_N, EVM_KEYS_G) is None
 
 
 def test_small_multiples_match_openssl():
-    """5·G и 7·G пиксель-в-пиксель с OpenSSL — независимая реализация той же кривой."""
+    """5·G and 7·G pixel-perfect against OpenSSL — an independent implementation of the same curve."""
     for k in (5, 7):
         nums = ec.derive_private_key(k, ec.SECP256K1()).public_key().public_numbers()
         assert _mul(k, EVM_KEYS_G) == (nums.x, nums.y)
 
 
 def test_y_of_x_returns_on_curve_points_for_both_parities():
-    """Обе чётности y при x у G — точки кривой (y² = x³+7) и зеркальны: база для recovery-id."""
+    """Both parities of y at G's x are curve points (y² = x³+7) and mirror each other: the basis for recovery-id."""
     x = EVM_KEYS_G[0]
     y_even, y_odd = _y_of_x(x, False), _y_of_x(x, True)
     assert (y_even * y_even - x**3 - 7) % EVM_KEYS_P == 0
@@ -121,7 +122,7 @@ def test_y_of_x_returns_on_curve_points_for_both_parities():
     assert (y_even + y_odd) % EVM_KEYS_P == 0
 
 
-# ————— справочное —————
+# ————— reference —————
 
 
 def _keccak(data: bytes) -> bytes:

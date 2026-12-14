@@ -1,125 +1,125 @@
 """
-Перенести строки из одной базы в другую, переведя связи по естественному ключу.
+Carry rows from one database to another, translating links by a natural key.
 
-Задача звучит просто — «скопируй `companion` с прода к себе», — а руками делается
-долго и опасно: номера строк у баз свои, поэтому `INSERT` с чужим `id` либо
-упирается в занятый номер, либо (хуже) приклеивает строку к **чужой** записи.
-Связи надо переводить: номер у источника → естественный ключ → номер у получателя.
+The task sounds simple — "copy `companion` from production to yours" — yet by hand it is a
+long and dangerous job: databases number rows their own way, so an `INSERT` with someone else's `id` either
+bumps into a taken number or (worse) glues the row to **someone else's** record.
+Links have to be translated: the source's number → natural key → the recipient's number.
 
     PYTHONPATH=.clacoto/core python -m mysql_.mysql_carry fact \\
       --source "ssh prod 'docker exec -i db mysql -N base'" \\
       --target "docker exec -i db mysql -N base" \\
       --key document_id --translate companion_id:companion:unique_id
 
-## ⚠⚠ Номера строк не переносятся никогда
+## ⚠⚠ Row numbers are never carried
 
-`id` у баз — автоинкремент, свой у каждой. Строка `companion` под номером 42 на
-проде и локально — это два разных человека. Поэтому `id` из переноса исключается
-всегда, а всё, что на него ссылалось, переводится через `--translate`.
+`id` in databases is auto-increment, its own in each. A `companion` row numbered 42 in
+production and locally are two different people. Therefore `id` is always excluded from
+the carry, and everything that referenced it is translated via `--translate`.
 
-⚠ Именно на этом ломаются переносы, сделанные «дампом одной таблицы»: связи
-сохраняются численно и молча указывают не туда. Ошибка не всплывает до того дня,
-когда кто-то откроет карточку и увидит чужие данные.
+⚠ Exactly on this, carries made "by dumping one table" break: links
+are kept numerically and silently point somewhere wrong. The error does not surface until the day
+someone opens a card and sees foreign data.
 
-## ⚠⚠ Что не перевелось — не переносится, а называется
+## ⚠⚠ What did not translate is not carried, but named
 
-Строка, чей `companion_id` не нашёл пары у получателя, **не вставляется**, а
-попадает в отчёт. Соблазн поставить `NULL` велик и дорог: получится запись без
-хозяина, которую потом никто не опознает. Пусть лучше не будет строки, чем будет
-строка-сирота.
+A row whose `companion_id` found no pair at the recipient **is not inserted**, but
+lands in the report. The temptation to put `NULL` is great and costly: you get a record without
+an owner that later nobody will identify. Better no row than an
+orphan row.
 
-## ⚠ Повтор ничего не удваивает
+## ⚠ A repeat doubles nothing
 
-Вставка идёт `INSERT … SELECT … WHERE NOT EXISTS` по естественному ключу (`--key`),
-и проверка живёт **внутри** вставки, а не отдельным запросом перед ней. Отдельный
-запрос — это две операции, между которыми строка успевает появиться.
+The insert goes `INSERT … SELECT … WHERE NOT EXISTS` by the natural key (`--key`),
+and the check lives **inside** the insert, not as a separate query before it. A separate
+query is two operations, between which a row can appear.
 
-## ⚠⚠ Ключ обязан быть уникальным ПО СТРОКЕ, а не по смыслу
+## ⚠⚠ The key must be UNIQUE PER ROW, not by meaning
 
-`--key` — то, чем строка узнаётся. Дай ему столбец, общий у нескольких строк
-(`fact.document_id` — один на все факты человека), и поедет **только первая**:
-остальные отсечёт та самая проверка, что спасает от повторов. Потеря будет тихой —
-в отчёте напишется «поедет 30», а ляжет одна.
+`--key` is what identifies a row. Give it a column shared by several rows
+(`fact.document_id` — one across all a person's facts), and **only the first** will go:
+the rest will be cut off by that very check that saves from repeats. The loss will be quiet —
+the report will write "30 will go", and one will land.
 
-Поэтому ключ проверяется: нет на нём уникального индекса — инструмент говорит об
-этом до сборки. У таблиц вроде `fact` переносить надо не по одному столбцу, а
-отбором (`--where`) с последующей сверкой счёта.
+Therefore the key is checked: no unique index on it — the tool says so
+before building. For tables like `fact` you carry not by one column but by
+a selection (`--where`) followed by a count comparison.
 
-## ⚠⚠ По умолчанию только показывает SQL
+## ⚠⚠ By default it only shows the SQL
 
-Записывать нужно сказать словом (`--apply`). Перенос идёт в **чужую** базу, и
-увидеть текст до записи дешевле, чем разбирать последствия после. Бэкап получателя
-до записи — обязателен: правило `deploy.md`, §4.5.
+To write you must say so with a word (`--apply`). The carry goes into **someone else's** database, and
+seeing the text before writing is cheaper than untangling consequences after. A backup of the recipient
+before writing is mandatory: the `deploy.md` rule, §4.5.
 """
 import sys
 
 from pathlib import Path
 
-# Файл запускают и путём. Тогда первым в путях лежит каталог файла, и `import mysql_`
-# находит соседний модуль вместо пакета.
+# The file is also run by path. Then the file's directory sits first on the path, and `import mysql_`
+# finds the neighbouring module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 from mysql_.mysql_source import (mysql_source_ask, mysql_source_json,
                                  mysql_source_rows)
 from mysql_.sql_export import sql_export_value
 
-# Столбцы, которые не переносятся никогда. ⚠ `id` — см. ⚠⚠ в докстринге модуля.
+# Columns that are never carried. ⚠ `id` — see ⚠⚠ in the module docstring.
 MYSQL_CARRY_SKIP = ('id',)
 
-# Сколько строк просить за раз. ⚠ Ответ приходит одним JSON, и на большой таблице
-# он не влезет ни в память, ни в аргументы: отбор `--where` здесь не украшение.
+# How many rows to ask for at a time. ⚠ The answer arrives as one JSON, and on a big table
+# it will fit neither in memory nor in arguments: the `--where` selection here is no decoration.
 MYSQL_CARRY_CHUNK = 500
 
 
 def mysql_carry(table, source, target, key, translate=(), where='',
                 chunk=MYSQL_CARRY_CHUNK) -> dict:
-    """Перенести строки таблицы между базами: связи переводятся по ключу, id не едет.
+    """Carry a table's rows between databases: links are translated by a key, id does not travel.
 
     Args:
-        table: таблица — одна и та же у источника и получателя.
-        source: команда базы-источника (SQL на вход, ответ строками).
-        target: команда базы-получателя.
-        key: естественный ключ — столбец, по которому строка узнаётся в обеих
-            базах (`unique_id`, `document_id`). Им же отсекается повтор.
-        translate: переводы связей — `[(столбец, таблица, ключ), …]`: значение
-            `столбца` это номер строки в `таблице`, узнаваемой по `ключу`.
-        where: условие отбора строк у источника, без слова `WHERE`.
-        chunk: сколько строк за один запрос.
+        table: the table — the same one at the source and the recipient.
+        source: the source database command (SQL on input, rows as the answer).
+        target: the recipient database command.
+        key: the natural key — the column by which a row is recognized in both
+            databases (`unique_id`, `document_id`). It also cuts off repeats.
+        translate: link translations — `[(column, table, key), …]`: the
+            `column`'s value is a row number in the `table`, recognized by the `key`.
+        where: the row selection condition at the source, without the word `WHERE`.
+        chunk: how many rows per query.
 
     Returns:
-        dict: `{sql, carried, lost, columns}` — текст для получателя, сколько строк
-        поедет, список `{row, why}` непереносимых и перенесённые столбцы.
+        dict: `{sql, carried, lost, columns}` — the text for the recipient, how many rows
+        will go, the list of `{row, why}` uncarryables, and the carried columns.
 
     Raises:
-        RuntimeError: база не ответила; у таблицы нет `key`; `key` не уникален;
-            перевод назван для столбца, которого в таблице нет.
+        RuntimeError: the database did not answer; the table has no `key`; `key` is not unique;
+            a translation was named for a column the table does not have.
 
-    ⚠⚠ Ничего не записывает. Запись — `mysql_carry_apply`: собрать и применить
-    разделено намеренно, чтобы текст можно было прочитать до записи в чужую базу.
+    ⚠⚠ Writes nothing. Writing is `mysql_carry_apply`: building and applying are
+    split deliberately, so the text can be read before writing into someone else's database.
     """
     columns = [one for one in _columns(source, table) if one not in MYSQL_CARRY_SKIP]
     if not columns:
-        raise RuntimeError(f'{table}: столбцов не видно — база ответила пусто?')
+        raise RuntimeError(f'{table}: no columns visible — did the database answer empty?')
     if key not in columns:
-        raise RuntimeError(f'{table}: естественного ключа `{key}` нет среди столбцов')
+        raise RuntimeError(f'{table}: the natural key `{key}` is not among the columns')
 
-    # ⚠⚠ Опечатка в переводе обязана падать, а не пропускаться. Молчаливый пропуск
-    # — худший из возможных исходов: связи остаются числами источника и указывают у
-    # получателя на **чужие** строки, а отчёт при этом говорит «перенесено».
+    # ⚠⚠ A typo in a translation must fall, not pass. A silent skip
+    # is the worst of possible outcomes: links stay the source's numbers and point at the
+    # recipient to **someone else's** rows, while the report says "carried".
     unknown = [one[0] for one in translate if one[0] not in columns]
     if unknown:
-        raise RuntimeError(f"{table}: перевод назван для столбцов, которых нет: "
+        raise RuntimeError(f"{table}: a translation was named for columns that do not exist: "
                            f"{', '.join(unknown)}")
 
-    # ⚠ Уникальность ключа — см. ⚠⚠ в докстринге модуля: неуникальный отсечёт всё,
-    # кроме первой строки, и сделает это молча.
+    # ⚠ Key uniqueness — see ⚠⚠ in the module docstring: a non-unique key will cut off everything
+    # but the first row, and do it silently.
     if not _unique(source, table, key):
-        raise RuntimeError(f'{table}: на `{key}` нет уникального индекса — поедет '
-                           f'только первая строка. Нужен ключ, узнающий строку.')
+        raise RuntimeError(f'{table}: `{key}` has no unique index — only the '
+                           f'first row will go. You need a key that identifies the row.')
 
     maps = {one[0]: _translation(source, target, one[1], one[2])
             for one in translate}
@@ -139,64 +139,64 @@ def mysql_carry(table, source, target, key, translate=(), where='',
 
 
 def mysql_carry_apply(plan, target) -> dict:
-    """Применить собранный перенос к базе-получателю.
+    """Apply the built carry to the recipient database.
 
     Args:
-        plan: то, что вернул `mysql_carry`.
-        target: команда базы-получателя.
+        plan: what `mysql_carry` returned.
+        target: the recipient database command.
 
     Returns:
-        dict: `{applied, said}` — прошло ли и что сказала база.
+        dict: `{applied, said}` — whether it went and what the database said.
 
-    ⚠ Вся вставка идёт **одной** подачей: строки независимы, а сотня отдельных
-    запусков `docker exec` через ssh — это минуты вместо секунды.
+    ⚠ The whole insert goes **in one** feed: the rows are independent, and a hundred separate
+    `docker exec` runs over ssh — that is minutes instead of a second.
     """
     if not plan.get('sql'):
-        return {'applied': False, 'said': 'переносить нечего'}
+        return {'applied': False, 'said': 'nothing to carry'}
 
     got = mysql_source_ask(target, plan['sql'])
 
-    return {'applied': got['ok'], 'said': got['said'] or 'записано'}
+    return {'applied': got['ok'], 'said': got['said'] or 'written'}
 
 
 def mysql_carry_format(plan) -> str:
-    """Отчёт словами: сколько поедет, что не поедет и почему."""
-    out = [f"Поедет строк: {plan['carried']}. "
-           f"Столбцов: {len(plan['columns'])} (без `id`)."]
+    """The report in words: how many will go, what will not and why."""
+    out = [f"Rows to go: {plan['carried']}. "
+           f"Columns: {len(plan['columns'])} (without `id`)."]
 
     if plan['lost']:
-        out.append(f"\n⚠⚠ Не поедет — связь не перевелась: {len(plan['lost'])}")
+        out.append(f"\n⚠⚠ Will not go — the link did not translate: {len(plan['lost'])}")
         for one in plan['lost'][:10]:
             out.append(f"    {one['row']} — {one['why']}")
         if len(plan['lost']) > 10:
-            out.append(f"    … и ещё {len(plan['lost']) - 10}")
-        out.append('  Это не потеря: строка без хозяина хуже отсутствующей.')
+            out.append(f"    … and {len(plan['lost']) - 10} more")
+        out.append('  This is not a loss: a row without an owner is worse than a missing one.')
 
     return '\n'.join(out)
 
 
 def main() -> int:
-    """CLI: по умолчанию печатает SQL; `--apply` записывает."""
+    """CLI: by default prints the SQL; `--apply` writes."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Перенести строки между базами, переведя связи по ключу.')
-    ap.add_argument('table', help='таблица')
-    ap.add_argument('--source', required=True, help='команда базы-источника')
-    ap.add_argument('--target', required=True, help='команда базы-получателя')
-    ap.add_argument('--key', required=True, help='естественный ключ строки')
+        description='Carry rows between databases, translating links by a key.')
+    ap.add_argument('table', help='the table')
+    ap.add_argument('--source', required=True, help='the source database command')
+    ap.add_argument('--target', required=True, help='the recipient database command')
+    ap.add_argument('--key', required=True, help='the natural key of a row')
     ap.add_argument('--translate', action='append', default=[],
-                    help='связь: столбец:таблица:ключ (можно несколько раз)')
-    ap.add_argument('--where', default='', help='условие отбора у источника')
+                    help='a link: column:table:key (may repeat)')
+    ap.add_argument('--where', default='', help='the selection condition at the source')
     ap.add_argument('--chunk', type=int, default=MYSQL_CARRY_CHUNK)
-    ap.add_argument('--apply', action='store_true', help='записать в получателя')
+    ap.add_argument('--apply', action='store_true', help='write into the recipient')
     ns = ap.parse_args()
 
     links = []
     for one in ns.translate:
         parts = one.split(':')
         if len(parts) != 3:
-            print(f'Связь пишется столбец:таблица:ключ, а не «{one}»')
+            print(f'A link is written column:table:key, not «{one}»')
 
             return 2
         links.append(tuple(parts))
@@ -205,40 +205,40 @@ def main() -> int:
         plan = mysql_carry(ns.table, ns.source, ns.target, ns.key,
                            translate=links, where=ns.where, chunk=ns.chunk)
     except RuntimeError as bad:
-        print(f'Собрать перенос не вышло: {bad}')
+        print(f'Building the carry failed: {bad}')
 
         return 2
 
     print(mysql_carry_format(plan))
 
     if not ns.apply:
-        print('\n── SQL (не записано, нужен --apply) ──')
-        print(plan['sql'] or '(нечего)')
+        print('\n── SQL (not written, --apply is needed) ──')
+        print(plan['sql'] or '(nothing)')
 
         return 0
 
     got = mysql_carry_apply(plan, ns.target)
-    print(f"\n{'Записано' if got['applied'] else 'НЕ записано'}: {got['said']}")
+    print(f"\n{'Written' if got['applied'] else 'NOT written'}: {got['said']}")
 
     return 0 if got['applied'] else 1
 
 
 def _columns(source, table: str) -> list:
-    """Столбцы таблицы у источника, в порядке объявления."""
+    """The table's columns at the source, in declaration order."""
     rows = mysql_source_rows(
         source,
         'SELECT COLUMN_NAME FROM information_schema.COLUMNS '
         f"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{table}' "
-        'ORDER BY ORDINAL_POSITION', what=f'{table}: столбцы')
+        'ORDER BY ORDINAL_POSITION', what=f'{table}: columns')
 
     return [one[0].strip() for one in rows]
 
 
 def _unique(source, table: str, key: str) -> bool:
-    """Есть ли на столбце уникальный индекс — то есть узнаёт ли он строку.
+    """Whether the column has a unique index — that is, whether it identifies a row.
 
-    ⚠ Составной уникальный индекс, где `key` лишь первый столбец, уникальности
-    столбцу не даёт — отсюда проверка на индекс **из одного** столбца.
+    ⚠ A composite unique index where `key` is only the first column does not give the
+    column uniqueness — hence the check for an index **of a single** column.
     """
     rows = mysql_source_rows(
         source,
@@ -249,21 +249,21 @@ def _unique(source, table: str, key: str) -> bool:
         'AND 1 = (SELECT COUNT(*) FROM information_schema.STATISTICS t '
         '          WHERE t.TABLE_SCHEMA = s.TABLE_SCHEMA '
         '            AND t.TABLE_NAME = s.TABLE_NAME '
-        '            AND t.INDEX_NAME = s.INDEX_NAME)', what=f'{table}: индексы')
+        '            AND t.INDEX_NAME = s.INDEX_NAME)', what=f'{table}: indexes')
     head = rows[0][0].strip() if rows and rows[0] else '0'
 
     return head.isdigit() and int(head) > 0
 
 
 def _rows(source, table: str, columns: list, where: str, chunk: int) -> list:
-    """Строки источника словарями — через JSON, а не TSV.
+    """Source rows as dictionaries — via JSON, not TSV.
 
-    ⚠⚠ Именно JSON, а не TSV: в TSV `NULL` приходит словом `NULL` и неотличим от
-    строки «NULL», а числа — от строк. Для переноса это разница между пустым полем и
-    полем со словом внутри.
+    ⚠⚠ Exactly JSON, not TSV: in TSV `NULL` arrives as the word `NULL` and is indistinguishable from
+    the string "NULL", and numbers — from strings. For a carry this is the difference between an empty field and
+    a field holding a word inside.
 
-    ⚠ Обёртку в base64 и разбор делает `mysql_source_json` — там же объяснено, зачем
-    она нужна и почему переводы строк снимаются в SQL. Здесь только запрос.
+    ⚠ The base64 wrapper and parsing are done by `mysql_source_json` — there it is also explained why
+    it is needed and why line breaks are stripped in the SQL. Here there is only the query.
     """
     said = ', '.join(f"'{one}', `{one}`" for one in columns)
 
@@ -272,20 +272,20 @@ def _rows(source, table: str, columns: list, where: str, chunk: int) -> list:
         f'SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT({said})), JSON_ARRAY()) '
         f'FROM (SELECT * FROM `{table}`'
         + (f' WHERE {where}' if where else '')
-        + f' LIMIT {int(chunk)}) one', what=f'{table}: строки')
+        + f' LIMIT {int(chunk)}) one', what=f'{table}: rows')
 
 
 def _translation(source, target, table: str, key: str) -> dict:
-    """Перевод номеров: номер у источника → номер у получателя, через ключ.
+    """Number translation: the source's number → the recipient's number, via a key.
 
-    ⚠ Пара собирается из **двух** карт, а не запросом с двумя базами: базы в
-    разных местах (одна за ssh), и соединить их одним SQL нельзя.
+    ⚠ The pair is built from **two** maps, not from a query joining two databases: the databases live in
+    different places (one behind ssh), and joining them in one SQL is impossible.
     """
     here, there = {}, {}
 
-    for said, where, into in ((source, 'источник', here), (target, 'получатель', there)):
+    for said, where, into in ((source, 'source', here), (target, 'recipient', there)):
         for row in mysql_source_rows(said, f'SELECT `id`, `{key}` FROM `{table}`',
-                                     what=f'{table}: {where} не отдал ключи'):
+                                     what=f'{table}: {where} did not give the keys'):
             if len(row) < 2:
                 continue
             into[row[0].strip()] = row[1].strip()
@@ -297,7 +297,7 @@ def _translation(source, target, table: str, key: str) -> dict:
 
 
 def _translated(row: dict, maps: dict) -> tuple:
-    """Строка с переведёнными связями либо причина, почему перевести не вышло."""
+    """A row with translated links, or the reason the translation failed."""
     ready = dict(row)
 
     for column, table in maps.items():
@@ -307,7 +307,7 @@ def _translated(row: dict, maps: dict) -> tuple:
 
         now = table.get(str(was))
         if now is None:
-            return {}, f'{column} = {was}: у получателя такой записи нет'
+            return {}, f'{column} = {was}: the recipient has no such record'
 
         ready[column] = int(now)
 
@@ -315,10 +315,10 @@ def _translated(row: dict, maps: dict) -> tuple:
 
 
 def _insert(table: str, columns: list, row: dict, key: str) -> str:
-    """Одна вставка, не заводящая повтор: проверка внутри, а не перед.
+    """One insert that starts no repeat: the check inside, not before.
 
-    ⚠⚠ `WHERE NOT EXISTS` с обёрткой `(SELECT * FROM t) x`: MySQL не даёт читать
-    ту же таблицу, в которую вставляет, напрямую — а без обёртки запрос падает
+    ⚠⚠ `WHERE NOT EXISTS` with the wrapper `(SELECT * FROM t) x`: MySQL does not allow reading
+    the same table it inserts into directly — and without the wrapper the query fails with
     `You can't specify target table`.
     """
     said = ', '.join(f'`{one}`' for one in columns)

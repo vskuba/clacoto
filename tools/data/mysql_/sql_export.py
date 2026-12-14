@@ -1,12 +1,12 @@
-"""Сериализация SQL: значение в литерал и дамп таблиц в текст.
+"""SQL serialization: a value into a literal, and tables into a dump text.
 
-`sql_export_value` превращает Python-значение в SQL-литерал, `sql_export_tables`
-собирает текст дампа (DDL и строки таблица за таблицей). Экранирует драйвер
-(`pymysql.converters.escape_string`), а не мы: своё экранирование рано или поздно
-не учитывает какой-нибудь символ, и файл рвётся посередине.
+`sql_export_value` turns a Python value into a SQL literal, `sql_export_tables`
+builds the dump text (DDL and rows, table after table). The driver escapes
+(`pymysql.converters.escape_string`), not us: our own escaping will sooner or later
+miss some character, and the file tears down the middle.
 
-Подключение сюда не приходит — вызывающий сам его создаёт (см. `backup_engine`)
-и сам сжимает результат: функция возвращает текст, а не файл.
+No connection comes here — the caller creates it itself (see `backup_engine`)
+and compresses the result itself: the function returns text, not a file.
 """
 
 import io
@@ -17,7 +17,7 @@ import pymysql.converters
 
 
 def sql_export_value(value) -> str:
-    """Значение в SQL-литерал: NULL, bool в 1/0, bytes/строки через драйвер."""
+    """A value into a SQL literal: NULL, bool into 1/0, bytes and strings through the driver."""
     if value is None:
         return 'NULL'
     if isinstance(value, bool):
@@ -31,11 +31,11 @@ def sql_export_value(value) -> str:
 
 
 def sql_export_tables(connection, tables, database='') -> str:
-    """Текст дампа списка таблиц: DDL и строки таблица за таблицей.
+    """The dump text of a table list: DDL and rows, table after table.
 
-    `connection` — живое pymysql-соединение с dict-курсором (строки-словари),
-    `tables` — список имён. Возвращает текст: сжатие в файл и закрытие соединения
-    делает вызывающий. Триггеры и процедуры в нём не будут.
+    `connection` — a live pymysql connection with a dict cursor (rows as dicts),
+    `tables` — a list of names. Returns text: compressing into a file and closing the
+    connection are done by the caller. Triggers and procedures will not be in it.
     """
     buffer = io.StringIO()
     buffer.write('-- Backup (pymysql fallback)\n')
@@ -55,7 +55,7 @@ def sql_export_tables(connection, tables, database='') -> str:
 
 
 def _sql_export_table(connection, table: str) -> str:
-    """Одна таблица: DROP, CREATE и все строки одним INSERT. Пустая — только DDL."""
+    """One table: DROP, CREATE and all rows in a single INSERT. An empty one — the DDL only."""
     with connection.cursor() as cursor:
         cursor.execute(f'SHOW CREATE TABLE `{table}`')
         create = list(cursor.fetchone().values())[1]

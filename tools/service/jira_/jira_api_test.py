@@ -1,5 +1,5 @@
-"""Тесты jira_api: перевод задачи в статус и «pushed to Prod»; HTTP подменён
-(`jira_api_request`), сеть не нужна."""
+"""Tests of jira_api: moving an issue to a status and «pushed to Prod»; HTTP is replaced
+(`jira_api_request`), no network needed."""
 import sys
 
 import pytest
@@ -15,7 +15,7 @@ TRANSITIONS = {'transitions': [
 
 
 def _recorder(got):
-    """Подмена `jira_api_request`: пишет вызовы, на GET transitions отдаёт `got`."""
+    """A stand-in for `jira_api_request`: logs calls, on GET transitions gives `got`."""
     calls = []
     def request(method, path, body=None, env=None, **kw):
         calls.append((method, path, body))
@@ -24,13 +24,13 @@ def _recorder(got):
 
 
 def test_issue_move_posts_transition_id_of_target_name(monkeypatch):
-    """Имя цели → id перехода: POST на тот же transitions-эндпоинт с `{'transition': {'id': …}}`."""
+    """Target name → transition id: POST to the same transitions endpoint with `{'transition': {'id': …}}`."""
     request, calls = _recorder(TRANSITIONS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     assert jira_api.jira_api_issue_move('CORE-1635', 'Done', env=ENV) is True
 
-    # ключ прогнан через алиасы: CORE -> CORE2
+    # the key went through the aliases: CORE -> CORE2
     assert calls[0] == ('GET', 'rest/api/3/issue/CORE2-1635/transitions', None)
     assert calls[1] == ('POST', 'rest/api/3/issue/CORE2-1635/transitions',
                         {'transition': {'id': '31'}})
@@ -45,7 +45,7 @@ def test_issue_move_matches_name_case_insensitively(monkeypatch):
 
 
 def test_issue_move_false_when_status_not_adjacent(monkeypatch):
-    """Статуса нет среди доступных переходов — False, POST не было."""
+    """The status is not among the available transitions — False, there was no POST."""
     request, calls = _recorder(TRANSITIONS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -69,8 +69,8 @@ def test_issue_transitions_empty_on_empty_answer(monkeypatch):
 
 
 def test_issue_transitions_detailed_returns_transition_objects(monkeypatch):
-    """`detailed=True` — полные объекты переходов `{id, name, to, category, screen}`;
-    по умолчанию — строки целевых статусов, старые вызовы не сломаны."""
+    """`detailed=True` — full transition objects `{id, name, to, category, screen}`;
+    by default — target-status strings, old calls are not broken."""
     request, _ = _recorder(TRANSITIONS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -89,8 +89,8 @@ QA_REC = {'items': [{'field': 'status', 'fromString': 'In Progress', 'toString':
 
 
 def _prod_api(pages, reporter=None, me=ME, user=None):
-    """Подмена `jira_api_request`: история — `pages` {startAt: страница}, задача — `reporter`,
-    `myself` — `me`, `user` — `user`; любой POST (комментарий) — id 777."""
+    """A stand-in for `jira_api_request`: history — `pages` {startAt: page}, issue — `reporter`,
+    `myself` — `me`, `user` — `user`; any POST (comment) — id 777."""
     calls = []
 
     def request(method, path, body=None, params=None, env=None, **kw):
@@ -109,12 +109,12 @@ def _prod_api(pages, reporter=None, me=ME, user=None):
 
 
 def _posted(calls):
-    """Тело ADF последнего POST (комментария) — первым абзацем."""
+    """The ADF body of the last POST (comment) — as the first paragraph."""
     return calls[-1][2]['body']['content'][0]
 
 
 def test_prod_pushed_mentions_author_of_qa_verified(monkeypatch):
-    """Командный обряд: тело = mention автора последнего перевода в «QA Verified» + « I pushed to Prod»."""
+    """The team rite: body = mention of the author of the last move to «QA Verified» + « I pushed to Prod»."""
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -130,13 +130,13 @@ def test_prod_pushed_mentions_author_of_qa_verified(monkeypatch):
 
 
 def test_prod_pushed_skips_changelog_entries_without_author(monkeypatch):
-    """Без `author` запись пропускается ищется дальше (на этом ad-hoc скрипт падал KeyError'ом);
-    смена не статуса — тоже мимо."""
+    """A record without `author` is skipped and the search goes on (an ad-hoc script used to fall with a KeyError on this);
+    a change that is not of status — also passes by."""
     pages = {0: {'values': [
         QA_REC,
-        {'items': [{'field': 'status', 'toString': 'QA Verified'}]},  # без author — пропускаем
+        {'items': [{'field': 'status', 'toString': 'QA Verified'}]},  # without author — skipped
         {'items': [{'field': 'fixVersions', 'toString': 'QA Verified',
-                    'author': {'accountId': 'no', 'displayName': 'no'}}]},  # не смена статуса
+                    'author': {'accountId': 'no', 'displayName': 'no'}}]},  # not a status change
     ], 'isLast': True}}
     request, calls = _prod_api(pages)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -147,7 +147,7 @@ def test_prod_pushed_skips_changelog_entries_without_author(monkeypatch):
 
 
 def test_prod_pushed_takes_last_author_across_pages(monkeypatch):
-    """История листается `startAt`: берётся автор последнего перевода, даже в следующей странице."""
+    """The history is paged by `startAt`: the author of the last move is taken, even on the next page."""
     first = [{'items': [{'field': 'status', 'toString': 'In Progress'}]} for _ in range(100)]
     late = {'items': [{'field': 'status', 'toString': 'QA Verified',
                        'author': {'accountId': 'qa-2', 'displayName': 'Поздний QA'}}]}
@@ -162,7 +162,7 @@ def test_prod_pushed_takes_last_author_across_pages(monkeypatch):
 
 
 def test_prod_pushed_falls_back_to_reporter(monkeypatch):
-    """«QA Verified» в истории нет — упоминается репортёр; ключ прогнан через алиасы."""
+    """«QA Verified» is not in the history — the reporter is mentioned; the key went through the aliases."""
     request, calls = _prod_api({}, reporter={'accountId': 'rep-1', 'displayName': 'Репортёр'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -174,7 +174,7 @@ def test_prod_pushed_falls_back_to_reporter(monkeypatch):
 
 
 def test_issue_qa_none_when_reporter_is_token_owner(monkeypatch):
-    """Репортёр = владелец токена — QA нет; без mention публикация запрещена явной просьбой --mention."""
+    """Reporter = token owner — no QA; without mention publication is forbidden by the explicit --mention request."""
     request, calls = _prod_api({}, reporter=ME)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -187,7 +187,7 @@ def test_issue_qa_none_when_reporter_is_token_owner(monkeypatch):
 
 
 def test_prod_pushed_dry_posts_nothing(monkeypatch):
-    """dry: QA найден, текст собран — ни одного POST."""
+    """dry: QA found, text assembled — not a single POST."""
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -199,7 +199,7 @@ def test_prod_pushed_dry_posts_nothing(monkeypatch):
 
 
 def test_prod_pushed_mention_by_account_id_looks_up_name(monkeypatch):
-    """mention строкой — имя доуточняется `rest/api/3/user`, историю не листает."""
+    """mention as a string — the name is refined via `rest/api/3/user`, the history is not paged."""
     request, calls = _prod_api({}, user={'accountId': 'u-9', 'displayName': 'Ваня'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -211,7 +211,7 @@ def test_prod_pushed_mention_by_account_id_looks_up_name(monkeypatch):
 
 
 def test_cli_prod_pushed_dry_posts_nothing(monkeypatch, capsys):
-    """CLI --dry по нескольким ключам релиза: печатает кого упомянет и текст, не публикует."""
+    """CLI --dry over several release keys: prints whom it will mention and the text, does not publish."""
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -225,7 +225,7 @@ def test_cli_prod_pushed_dry_posts_nothing(monkeypatch, capsys):
 
 
 def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
-    """QA не нашёлся нигде — ненулевой выход с просьбой --mention, не опубликовано ничего."""
+    """QA was not found anywhere — a non-zero exit with a --mention request, nothing published."""
     request, calls = _prod_api({}, reporter=ME)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -244,7 +244,7 @@ def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
 
 
 def test_cli_prod_pushed_mention_fallback_once_per_run(monkeypatch, capsys):
-    """--mention закрывает ключи без QA; человека по accountId зовёт один раз на прогон."""
+    """--mention covers keys without QA; the person by accountId is called once per run."""
     request, calls = _prod_api({}, reporter=ME, user={'accountId': 'u-9', 'displayName': 'Ваня'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -260,8 +260,8 @@ def test_cli_prod_pushed_mention_fallback_once_per_run(monkeypatch, capsys):
 
 
 def test_issue_qa_skips_token_owner_in_changelog(monkeypatch):
-    """Хозяин сам перевёл задачу в «QA Verified» (APP-2210, 2026-12-02): себя не упоминаем,
-    берём более ранний перевод другого человека."""
+    """The owner moved the issue to «QA Verified» himself (APP-2210, 2026-12-02): we do not mention ourselves,
+    we take an earlier move by another person."""
     mine = {'items': [{'field': 'status', 'toString': 'QA Verified',
                        'author': {'accountId': ME['accountId'], 'displayName': 'me'}}]}
     request, _ = _prod_api({0: {'values': [QA_REC, mine], 'isLast': True}})
@@ -271,10 +271,10 @@ def test_issue_qa_skips_token_owner_in_changelog(monkeypatch):
                                                                  'displayName': 'QA Person'}
 
 
-# ── ветки задачи: панель «Development» ──────────────────────────────────────────────
+# ── issue branches: the «Development» panel ──────────────────────────────────────────────
 
-APP_TYPE = 'oAuth-com.github.integration.production'  # так «GitHub» выглядит в summary изнутри
-SUMMARY = {'summary': {  # форма живого ответа Jira Cloud (2026-12-02)
+APP_TYPE = 'oAuth-com.github.integration.production'  # this is how «GitHub» looks in the summary from inside
+SUMMARY = {'summary': {  # the form of a live Jira Cloud answer (2026-12-02)
     'issueId': '10101',
     'pullrequest': {'byInstanceType': {APP_TYPE: {'name': 'GitHub', 'type': 'pullrequest'}}},
     'branch': {'byInstanceType': {APP_TYPE: {'name': 'GitHub', 'type': 'branch'}}}}}
@@ -286,8 +286,8 @@ def _pr(repo, source, target, status, url=''):
 
 
 def _dev_api(prs=(), branches=(), summary=SUMMARY):
-    """Подмена `jira_api_request`: id задачи, summary — `summary`, detail по dataType:
-    PR'ы — как даны, ветки — пары `(repo, name)` (со своим `repository.name`, как в API)."""
+    """A stand-in for `jira_api_request`: issue id, summary — `summary`, detail by dataType:
+    PRs — as given, branches — `(repo, name)` pairs (with their own `repository.name`, as in the API)."""
     calls = []
 
     def request(method, path, body=None, params=None, env=None, **kw):
@@ -306,7 +306,7 @@ def _dev_api(prs=(), branches=(), summary=SUMMARY):
 
 
 def _cas_2097_api():
-    """APP-2097: в каждом acme-репо ветки `APP-2097` и `tempStagingS-2097` (эта — в staging)."""
+    """APP-2097: in every acme repo the branches `APP-2097` and `tempStagingS-2097` (this one — into staging)."""
     repos = ['AcmeCorp/acme-checkout', 'AcmeCorp/acme-payment']
     prs = [p for repo in repos for p in (
         _pr(repo, 'APP-2097', 'dev', 'MERGED'), _pr(repo, 'APP-2097', 'master', 'MERGED'),
@@ -315,25 +315,25 @@ def _cas_2097_api():
     return _dev_api(prs=prs, branches=branches)
 
 
-# CORE2-1632, сверено живьём 2026-12-02.
+# CORE2-1632, verified live 2026-12-02.
 CORE_1632_PRS = [
     _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'dev', 'MERGED'),
     _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'staging', 'MERGED'),
     _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
-    # acme-service-apm: в dev/staging ушло служебными ветками (прямые PR — DECLINED),
-    # в master — прямо из ветки задачи
+    # acme-service-apm: into dev/staging via service branches (direct PRs — DECLINED),
+    # into master — straight from the issue branch
     _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
     _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-dev', 'dev', 'DECLINED'),
     _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-staging', 'staging',
         'DECLINED'),
     _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'dev', 'MERGED'),
-    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'master', 'MERGED'),  # репо другой команды
+    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'master', 'MERGED'),  # another team's repo
 ]
 
 
 def test_issue_branches_folds_service_branches_into_task_branch(monkeypatch):
-    """CORE2-1632: строка на пару (репо, ветка); `feature/X-dev`/`-staging` — та же feature/X;
-    репо другой команды виден; ключ прогнан через алиасы."""
+    """CORE2-1632: a row per (repo, branch) pair; `feature/X-dev`/`-staging` — the same feature/X;
+    another team's repo is visible; the key went through the aliases."""
     request, calls = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -349,8 +349,8 @@ def test_issue_branches_folds_service_branches_into_task_branch(monkeypatch):
 
 
 def test_issue_branches_asks_detail_with_application_type_from_summary(monkeypatch):
-    """applicationType берут из summary, не по имени: «GitHub» здесь —
-    `oAuth-com.github.integration.production`; detail спрашивают и для PR'ов, и для веток."""
+    """applicationType is taken from the summary, not by name: «GitHub» here is
+    `oAuth-com.github.integration.production`; detail is asked for both PRs and branches."""
     request, calls = _dev_api(prs=CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -372,8 +372,8 @@ def test_issue_branches_empty_when_summary_has_no_integrations(monkeypatch):
 
 def test_issue_branches_queries_branch_data_with_pullrequest_type_when_no_branch_section(
         monkeypatch):
-    """Секции `branch` в summary нет — ветки всё равно спрашивают тем же типом, иначе
-    ветки панели до нас не дошли бы."""
+    """There is no `branch` section in the summary — branches are still asked with the same type, otherwise
+    the panel branches would not have reached us."""
     summary = {'response': {'pullrequest': {'byInstanceType': {APP_TYPE: {'name': 'GitHub'}}}}}
     request, calls = _dev_api(summary=summary, branches=[('AcmeCorp/acme-x', 'feature/y')])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -397,8 +397,8 @@ def test_issue_branches_raises_when_issue_id_missing(monkeypatch):
 
 
 def test_issue_branches_keeps_best_status_and_lists_live_prs(monkeypatch):
-    """В цель — лучший статус (MERGED > OPEN > DECLINED); живые PR'ы — все как есть
-    в `open_prs`, даже когда цель уже закрыта другим PR."""
+    """Per target — the best status (MERGED > OPEN > DECLINED); live PRs — all as is
+    in `open_prs`, even when the target is already closed by another PR."""
     prs = [_pr('R/a', 'b', 'dev', 'DECLINED'),
            _pr('R/a', 'b', 'dev', 'OPEN', 'https://git/pr/1'),
            _pr('R/a', 'b', 'staging', 'MERGED'),
@@ -415,7 +415,7 @@ def test_issue_branches_keeps_best_status_and_lists_live_prs(monkeypatch):
 
 
 def test_issue_branches_adds_branch_rows_without_prs(monkeypatch):
-    """Данные `branch` добавляют строки без PR'ов — с пустыми `targets`, ветка видна."""
+    """`branch` data adds rows without PRs — with empty `targets`, the branch is visible."""
     request, _ = _dev_api(prs=CORE_1632_PRS[:3],
                           branches=[('AcmeCorp/acme-service-apm', 'APP-2097')])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -429,8 +429,8 @@ def test_issue_branches_adds_branch_rows_without_prs(monkeypatch):
 
 
 def test_issue_branches_cas2097_task_and_temp_staging_branches(monkeypatch):
-    """APP-2097: в каждом репо две ветки — задача и авто-tempStaging (→ staging);
-    не выпущенным считается только tempStaging."""
+    """APP-2097: two branches in every repo — the issue and an auto-tempStaging (→ staging);
+    only the tempStaging counts as not released."""
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -503,7 +503,7 @@ def test_branches_table_puts_extra_targets_after_the_bases():
 
 
 def test_branches_table_without_rows_says_nothing_found():
-    assert jira_api.jira_api_branches_table([]) == 'нет связанных веток и PR'
+    assert jira_api.jira_api_branches_table([]) == 'no linked branches or PRs'
 
 
 def test_cli_branches_prints_table_by_repos(monkeypatch, capsys):
@@ -533,7 +533,7 @@ def test_cli_branches_gaps_lists_only_unreleased(monkeypatch, capsys):
 
 
 def test_issue_describe_embeds_attachments_as_media(monkeypatch):
-    """`!имя!` описания — узел mediaSingle с uuid вложения, а не текст."""
+    """A description `!name!` — a mediaSingle node with the attachment uuid, not text."""
     calls = []
     monkeypatch.setattr(jira_api, 'jira_api_attachments_media', lambda key, env=None: {'shot.png': 'uuid-1'})
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda method, path, body=None, env=None, **kw: calls.append((method, path, body)))
@@ -545,7 +545,7 @@ def test_issue_describe_embeds_attachments_as_media(monkeypatch):
 
 def test_issue_describe_fails_on_missing_attachment(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_attachments_media', lambda key, env=None: {})
-    monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: pytest.fail('не должно писать'))
+    monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: pytest.fail('must not write'))
     with pytest.raises(RuntimeError, match='shot.png'):
         jira_api.jira_api_issue_describe('APP-1', '!shot.png!', env=ENV)
 
@@ -564,7 +564,7 @@ def test_issue_create_with_attach_describes_with_images(monkeypatch):
 
 
 def test_adf_text_reads_media_back_as_markup():
-    """Картинка с alt → `!имя!`: прочитанное описание пишется обратно без потери картинок."""
+    """An image with alt → `!name!`: a read description is written back without losing images."""
     doc = jira_api.jira_api_text_adf('Before.\n\n!shot.png!\n\nAfter.', {'shot.png': 'uuid-1'})
     text = jira_api.jira_api_adf_text(doc)
     assert '!shot.png!' in text and 'Before.' in text and 'After.' in text
@@ -573,7 +573,7 @@ def test_adf_text_reads_media_back_as_markup():
 
 
 def test_attach_sends_one_request_per_file(monkeypatch, tmp_path):
-    """Несколько файлов одним телом висли — каждый файл уходит своим запросом."""
+    """Several files in one body used to hang — every file goes by its own request."""
     files = []
     for name in ('a.png', 'b.png', 'c.png'):
         (tmp_path / name).write_bytes(b'x')
@@ -587,7 +587,7 @@ def test_attach_sends_one_request_per_file(monkeypatch, tmp_path):
     assert calls == [1, 1, 1] and [a['id'] for a in got] == ['1', '2', '3']
 
 
-# ── текст задачи по CLI ───────────────────────────────────────────────────────
+# ── issue text via the CLI ───────────────────────────────────────────────────────
 
 ISSUE_TEXT = {'key': 'CORE2-1635', 'fields': {
     'summary': 'Отваливается платёж', 'issuetype': {'name': 'Story'},
@@ -604,7 +604,7 @@ ISSUE_TEXT = {'key': 'CORE2-1635', 'fields': {
 
 
 def test_cli_issue_text_prints_task_as_text(monkeypatch, capsys):
-    """CLI `issue-text KEY` — читаемый текст: шапка, описание, комментарии; ключ — через алиасы."""
+    """CLI `issue-text KEY` — readable text: header, description, comments; the key — through the aliases."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue-text', 'CORE-1635'])
@@ -613,12 +613,12 @@ def test_cli_issue_text_prints_task_as_text(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert 'CORE2-1635' in out and '[Story]' in out and 'Отваливается платёж' in out
-    assert '## Описание' in out and 'Шлюз отвечает 502.' in out
-    assert '## Комментарии (1)' in out and 'Проверил, работает.' in out
+    assert '## Description' in out and 'Шлюз отвечает 502.' in out
+    assert '## Comments (1)' in out and 'Проверил, работает.' in out
 
 
 def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
-    """`issue_text` вместо `issue-text` — не отказ: вариант с `_` принимается сам."""
+    """`issue_text` instead of `issue-text` — not a refusal: the `_` variant is accepted by itself."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_text', 'CORE-1635'])
@@ -630,7 +630,7 @@ def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
 
 
 def test_cli_wrong_subcommand_says_did_you_mean(monkeypatch, capsys):
-    """Опечатка в подкоманде: отказ кода 2 и подсказка `did you mean: issue-text`."""
+    """A typo in a subcommand: refusal code 2 and the hint `did you mean: issue-text`."""
     monkeypatch.setattr(sys, 'argv', ['jira_.jira_api', 'issue_textx', 'CORE-1635'])
 
     with pytest.raises(SystemExit) as gone:
@@ -639,14 +639,14 @@ def test_cli_wrong_subcommand_says_did_you_mean(monkeypatch, capsys):
     assert gone.value.code == 2
     err = capsys.readouterr().err
     assert 'invalid choice' in err and 'did you mean: issue-text' in err
-# ── move через промежуточные статусы (APP-1761) ────────────────────────────────
+# ── move through intermediate statuses (APP-1761) ────────────────────────────────
 
 STATUSES = ('Backlog', 'Ready for Dev', 'In Progress', 'Code Review',
             'Developer Verification', 'Ready for QA')
 QA_SCREEN = {'customfield_10207': {'required': True, 'name': 'Deployment plan'},
              'customfield_10385': {'required': True, 'name': 'Migrations'},
              'timespent': {'required': True, 'name': 'Time Spent'}}
-# схемы — как их отдаёт живой `rest/api/3/field` (сверено 2026-12-05 на APP-2175)
+# schemas — as the live `rest/api/3/field` gives them (verified 2026-12-05 on APP-2175)
 TEXTAREA = 'com.atlassian.jira.plugin.system.customfieldtypes:textarea'
 FIELDS_META = [
     {'id': 'customfield_10207', 'name': 'Deployment plan',
@@ -684,8 +684,8 @@ def _t(tid, name, to, category='indeterminate', screen=None):
     return t
 
 
-# workflow'а Task из In Progress в Ready for QA нет прямого — только через Code
-# Review и Developer Verification; back-переходы существуют, но к цели не ведут
+# the Task workflow has no direct In Progress → Ready for QA — only through Code
+# Review and Developer Verification; back transitions exist but do not lead to the target
 CHAIN = {
     'In Progress': [_t('2', 'To Backlog', 'Backlog', 'new'),
                     _t('11', 'Ready for Dev', 'Ready for Dev', 'new'),
@@ -702,9 +702,9 @@ CHAIN = {
 
 
 def _chain_api(start: str, chain: dict, workflow=None, project='ABC', itype='10001'):
-    """Подмена `jira_api_request` для move: переходы зависят от текущего статуса (или от
-    параметра `status` — на нём обход планируется до первых POST), POST передвигает модель
-    задачи; workflow=None — `workflow/search` 403 (нет scope)."""
+    """A stand-in for `jira_api_request` for move: transitions depend on the current status (or on
+    the `status` parameter — the walk is planned on it before the first POSTs), POST moves the issue
+    model; workflow=None — `workflow/search` 403 (no scope)."""
     tid_to_to = {t['id']: t['to']['name'] for ts in chain.values() for t in ts}
     state, calls = {'cur': start}, []
 
@@ -730,7 +730,7 @@ def _chain_api(start: str, chain: dict, workflow=None, project='ABC', itype='100
             if workflow is None:
                 raise RuntimeError('403 GET rest/api/3/workflow/search: no scope')
             return workflow
-        raise AssertionError(f'неожидаемый запрос {method} {path}')
+        raise AssertionError(f'unexpected request {method} {path}')
 
     return request, calls, state
 
@@ -744,9 +744,9 @@ def _workflow(from_to: list) -> dict:
 
 
 def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch, capsys):
-    """workflow не читается — жадный ход вперёд: In Progress → Code Review →
-    Developer Verification → Ready for QA; каждый шаг печатается, ADF-поля завёрнуты,
-    worklog один раз — на шаге с time-полем (финал)."""
+    """The workflow is unreadable — a greedy forward move: In Progress → Code Review →
+    Developer Verification → Ready for QA; every step is printed, ADF fields wrapped,
+    worklog once — on the step with a time field (the final)."""
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -757,19 +757,19 @@ def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch, capsys):
     assert ok is True and state['cur'] == 'Ready for QA'
     posts = [c[2] for c in calls if c[0] == 'POST']
     assert [p['transition']['id'] for p in posts] == ['51', '61', '71']
-    # экран промежуточных шагов неизвестен — им уходят все данные поля (ADF-обёрнутые)
+    # the intermediate step screens are unknown — all given fields go to them (ADF-wrapped)
     assert posts[0]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
-    assert all('update' not in p for p in posts[:-1])  # worklog — один раз, на финале
+    assert all('update' not in p for p in posts[:-1])  # worklog — once, on the final
     assert posts[-1]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
     assert posts[-1]['update'] == {'worklog': [{'add': {'timeSpent': '4h'}}]}
-    out = capsys.readouterr().out  # каждый шаг напечатан
+    out = capsys.readouterr().out  # every step printed
     assert 'APP-1761: In Progress → Code Review · «Submit for Review»' in out
     assert 'APP-1761: Developer Verification → Ready for QA · «Send to QA»' in out
 
 
 def test_issue_move_missing_required_fields_names_them(monkeypatch):
-    """Полей финального перехода нет — RuntimeError со списком «Имя» (id) и где встали;
-    промежуточные шаги сделаны, POST неудачного перехода не было."""
+    """The final transition fields are missing — a RuntimeError with a list of «Name» (id) and where it stopped;
+    intermediate steps made, there was no POST of the failed transition."""
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -778,13 +778,13 @@ def test_issue_move_missing_required_fields_names_them(monkeypatch):
 
     msg = str(err.value)
     assert '«Deployment plan» (customfield_10207)' in msg and '«Migrations» (customfield_10385)' in msg
-    assert '«Time Spent» (timespent)' in msg and 'остановлено в «Developer Verification»' in msg
+    assert '«Time Spent» (timespent)' in msg and 'stopped at «Developer Verification»' in msg
     assert [c[2]['transition']['id'] for c in calls if c[0] == 'POST'] == ['51', '61']
     assert state['cur'] == 'Developer Verification'
 
 
 def test_issue_move_checks_required_before_first_post(monkeypatch):
-    """Прямой переход требует полей — сверка до всякого POST, задача не тронута."""
+    """A direct transition requires fields — checked before any POST, the issue untouched."""
     request, calls, state = _chain_api('Developer Verification', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -796,7 +796,7 @@ def test_issue_move_checks_required_before_first_post(monkeypatch):
 
 
 def test_issue_move_time_spent_counts_as_time_field(monkeypatch):
-    """Time Spent закрыт worklog-записью в update — поля экрана не требуются."""
+    """Time Spent is covered by a worklog record in update — screen fields are not required."""
     request, calls, state = _chain_api('Developer Verification', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -805,7 +805,7 @@ def test_issue_move_time_spent_counts_as_time_field(monkeypatch):
                                       update={'worklog': [{'add': {'timeSpent': '4h'}}]})
 
     assert ok is True
-    # поля отданы по id — имена не разбираются, но ADF-обёртка всё равно по метаданным поля
+    # fields given by id — names are not parsed, but the ADF wrapper still by field metadata
     assert [c[2]['transition']['id'] for c in calls if c[0] == 'POST'] == ['71']
     assert [c for c in calls if c[0] == 'POST'][-1][2]['fields']['customfield_10207'] \
         == jira_api.jira_api_text_adf('No')
@@ -820,8 +820,8 @@ def test_issue_move_true_when_already_in_target(monkeypatch):
 
 
 def test_issue_move_bfs_avoids_backward_shortcut(monkeypatch):
-    """Кратчайший путь лежит через Backlog — BFS его не берёт и едет вперёд;
-    workflow читается один раз, задача им не двигается."""
+    """The shortest path lies through Backlog — BFS does not take it and goes forward;
+    the workflow is read once, the issue is not moved by it."""
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA'),
                           ('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA')])
@@ -838,7 +838,7 @@ def test_issue_move_bfs_avoids_backward_shortcut(monkeypatch):
 
 
 def test_issue_move_false_when_only_backward_path(monkeypatch):
-    """До цели только через Backlog — False, задача не тронута."""
+    """To the target only through Backlog — False, the issue untouched."""
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA')])
     request, calls, state = _chain_api('In Progress', CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -848,7 +848,7 @@ def test_issue_move_false_when_only_backward_path(monkeypatch):
 
 
 def test_issue_move_greedy_dead_end_says_where_it_stopped(monkeypatch):
-    """Вперёд из Code Review хода нет — RuntimeError с точкой остановки и списком путей."""
+    """No forward move from Code Review — a RuntimeError with the stop point and a list of paths."""
     chain = {'In Progress': [_t('51', 'Submit for Review', 'Code Review')],
              'Code Review': [_t('2', 'To Backlog', 'Backlog', 'new'),
                              _t('11', 'Ready for Dev', 'Ready for Dev', 'new')]}
@@ -858,13 +858,13 @@ def test_issue_move_greedy_dead_end_says_where_it_stopped(monkeypatch):
     with pytest.raises(RuntimeError) as err:
         jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV)
 
-    assert 'остановлено в «Code Review»' in str(err.value)
+    assert 'stopped at «Code Review»' in str(err.value)
     assert 'In Progress → Code Review' in str(err.value) and 'Backlog, Ready for Dev' in str(err.value)
     assert state['cur'] == 'Code Review'
 
 
 def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
-    """Статуса нет в workflow этого типа — False, задача не тронута."""
+    """The status is not in the workflow of this type — False, the issue untouched."""
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -872,9 +872,9 @@ def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
 
 
-# workflow'а Bug из In Progress в Ready for QA — три шага, и на каждом своём экране своё
-# обязательное поле: Request Code Review требует Resolution, Send to QA — Deployment plan,
-# Migrations и Time Spent (реальный путь CAS-2215)
+# the Bug workflow from In Progress to Ready for QA — three steps, and on each its own screen its own
+# required field: Request Code Review requires Resolution, Send to QA — Deployment plan,
+# Migrations and Time Spent (the real CAS-2215 path)
 CAS_CODE_SCREEN = {'resolution': {'required': True, 'name': 'Resolution'}}
 CAS_CHAIN = {
     'In Progress': [_t('21', 'To Backlog', 'Backlog', 'new'),
@@ -890,9 +890,9 @@ CAS_CHAIN = {
 
 
 def test_cas_move_walks_three_steps_with_per_step_fields(monkeypatch, capsys):
-    """CAS-2215 (Bug, In Progress → Ready for QA): три шага — Request Code Review (на экране
-    Resolution, значения не задано — дефолт «Done»), Approve Code (экран неизвестен — все поля),
-    Send to QA (Deployment plan, Migrations, Time Spent); worklog — один раз, на шаге с time-полем."""
+    """CAS-2215 (Bug, In Progress → Ready for QA): three steps — Request Code Review (on the screen
+    Resolution, no value given — default «Done»), Approve Code (screen unknown — all fields),
+    Send to QA (Deployment plan, Migrations, Time Spent); worklog — once, on the step with a time field."""
     workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA'), ('In Progress', 'Backlog'),
                           ('Backlog', 'Ready for QA')])
@@ -907,25 +907,25 @@ def test_cas_move_walks_three_steps_with_per_step_fields(monkeypatch, capsys):
     assert ok is True and state['cur'] == 'Ready for QA'
     posts = [c[2] for c in calls if c[0] == 'POST']
     assert [p['transition']['id'] for p in posts] == ['31', '42', '51']
-    # шаг 1: экран требует только Resolution — на него уходит дефолт, поля экрана не видны
+    # step 1: the screen requires only Resolution — the default goes to it, screen fields not visible
     assert posts[0]['fields'] == {'resolution': {'name': 'Done'}}
-    assert 'update' not in posts[0]  # worklog — не здесь
-    # шаг 2: экран неизвестен — уходят все данные поля
+    assert 'update' not in posts[0]  # worklog — not here
+    # step 2: the screen is unknown — all given fields go
     assert posts[1]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
     assert posts[1]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
-    # шаг 3: экран QA — подмножество + worklog здесь и только здесь
+    # step 3: the QA screen — a subset + worklog here and only here
     assert posts[2]['fields']['customfield_10207'] == jira_api.jira_api_text_adf('No')
     assert posts[2]['fields']['customfield_10385'] == jira_api.jira_api_text_adf('No')
     assert posts[2]['update'] == {'worklog': [{'add': {'timeSpent': '1h'}}]}
-    out = capsys.readouterr().out  # каждый шаг напечатан, дефолт Resolution отмечен
+    out = capsys.readouterr().out  # every step printed, the Resolution default noted
     assert 'CAS-2215: In Progress → Code Review · «Request Code Review»' in out
-    assert 'Resolution не задан — взят «Done»' in out
+    assert 'Resolution not given — «Done» taken' in out
     assert 'CAS-2215: Developer Verification → Ready for QA · «Send to QA»' in out
 
 
 def test_cas_move_stops_before_any_post_when_later_step_missing_fields(monkeypatch):
-    """Migrations и Time Spent не заданы — все шаги сверены до первого POST: список нехватки
-    по шагам, задача не тронута (ни один переход не сделан наполовину)."""
+    """Migrations and Time Spent not given — all steps checked before the first POST: a missing list
+    by steps, the issue untouched (not a single transition half-made)."""
     workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA')])
     request, calls, state = _chain_api('In Progress', CAS_CHAIN, workflow=workflow,
@@ -937,13 +937,13 @@ def test_cas_move_stops_before_any_post_when_later_step_missing_fields(monkeypat
                                      fields={'Deployment plan': 'No'})
 
     msg = str(err.value)
-    assert 'шаг 3: Developer Verification → Ready for QA («Send to QA»)' in msg
+    assert 'step 3: Developer Verification → Ready for QA («Send to QA»)' in msg
     assert '«Migrations» (customfield_10385)' in msg and '«Time Spent» (timespent)' in msg
     assert [c for c in calls if c[0] == 'POST'] == [] and state['cur'] == 'In Progress'
 
 
 def test_cli_move_sends_fields_and_time_spent(monkeypatch, capsys):
-    """CLI move: имена полей → id, ADF-обёртка, worklog из --time-spent."""
+    """CLI move: field names → ids, ADF wrapper, worklog from --time-spent."""
     request, calls, state = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -974,8 +974,8 @@ def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
 
 
 def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
-    """CLI `transitions KEY`: шапка с текущим статусом, дальше каждый переход `имя → цель`;
-    команда читает только — задача не двигается."""
+    """CLI `transitions KEY`: a header with the current status, then every transition `name → target`;
+    the command only reads — the issue does not move."""
     request, calls, _ = _chain_api('In Progress', CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -984,7 +984,7 @@ def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'APP-1761 · сейчас в «In Progress»' in out
+    assert 'APP-1761 · now in «In Progress»' in out
     for line in ('To Backlog → Backlog', 'Ready for Dev → Ready for Dev',
                  'Pause → Dev Paused', 'Submit for Review → Code Review'):
         assert line in out
@@ -992,7 +992,7 @@ def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
 
 
 def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
-    """Путь к цели только через Backlog — move отказом со списком доступных сейчас статусов."""
+    """The path to the target only through Backlog — move refuses with a list of currently available statuses."""
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA')])
     request, calls, _ = _chain_api('In Progress', CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -1003,13 +1003,13 @@ def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
         jira_api._jira_main()
 
     msg = str(err.value)
-    assert 'Ready for QA' in msg  # цель названа
+    assert 'Ready for QA' in msg  # the target is named
     for reachable in ('Backlog', 'Ready for Dev', 'Dev Paused', 'Code Review'):
         assert reachable in msg
     assert [c for c in calls if c[0] == 'POST'] == []
 
 
-# ── дописать абзацы в комментарий (ссылка на PDF в конец комментария с картинками) ──────
+# ── append paragraphs to a comment (a PDF link to the end of a comment with images) ──────
 
 COMMENT_BODY = {'type': 'doc', 'version': 1, 'content': [
     {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Старое тело.'}]},
@@ -1020,8 +1020,8 @@ PDF_URL = 'https://site.test/secure/filedata/1012/1/report.pdf?oauth_consumer_ke
 
 
 def _comment_api(comment=COMMENT_BODY, attached=(), updated=None):
-    """Подмена `jira_api_request`: GET комментария — `comment`, PUT — `updated`; вложения —
-    `attached` отдаёт подменённый `jira_api_attach` (без multipart и файлов)."""
+    """A stand-in for `jira_api_request`: GET comment — `comment`, PUT — `updated`; attachments —
+    `attached` gives the replaced `jira_api_attach` (without multipart and files)."""
     calls = []
 
     def request(method, path, body=None, env=None, **kw):
@@ -1038,12 +1038,12 @@ def _comment_api(comment=COMMENT_BODY, attached=(), updated=None):
 
 
 def _put_doc(calls):
-    """Документ ADF последнего PUT."""
+    """The ADF document of the last PUT."""
     return [c for c in calls if c[0] == 'PUT'][-1][2]['body']
 
 
 def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
-    """Тело комментария остаётся узел в узел, после него — абзац со ссылкой на content URL PDF."""
+    """The comment body stays node for node, after it — a paragraph with a link to the PDF content URL."""
     request, attach, calls = _comment_api(
         attached=[{'id': '1012', 'filename': 'report.pdf', 'content': PDF_URL}])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -1053,10 +1053,10 @@ def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
                                            paths=['/tmp/report.pdf'], env=ENV)
 
     assert got == {'id': '256359'}
-    assert ('ATTACH', 'CORE2-1635', ('/tmp/report.pdf',)) in calls  # ключ — через алиасы
+    assert ('ATTACH', 'CORE2-1635', ('/tmp/report.pdf',)) in calls  # the key — through the aliases
     assert calls[1][:2] == ('GET', 'rest/api/3/issue/CORE2-1635/comment/256359')
     doc = _put_doc(calls)
-    assert doc['content'][:2] == COMMENT_BODY['content']  # старое тело не тронуто
+    assert doc['content'][:2] == COMMENT_BODY['content']  # the old body untouched
     assert doc['content'][2:] == [{'type': 'paragraph', 'content': [
         {'type': 'text', 'text': 'Отчёт: '},
         {'type': 'text', 'text': 'report.pdf',
@@ -1064,7 +1064,7 @@ def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
 
 
 def test_comment_append_without_paths_edits_body_in_place(monkeypatch):
-    """Без файлов — только GET/PUT, пустая строка в тексте даёт второй абзац."""
+    """Without files — only GET/PUT, an empty line in the text gives a second paragraph."""
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
@@ -1079,7 +1079,7 @@ def test_comment_append_without_paths_edits_body_in_place(monkeypatch):
 
 
 def test_comment_append_image_placeholder_uses_fresh_media(monkeypatch):
-    """`!имя!` добавленного текста — картинка из загруженного в этом вызове файла."""
+    """A `!name!` of the added text — an image from the file uploaded in this call."""
     request, attach, calls = _comment_api(
         attached=[{'id': '2001', 'filename': 'fix.png', 'content': 'https://site.test/c/2001'}])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -1096,11 +1096,11 @@ def test_comment_append_image_placeholder_uses_fresh_media(monkeypatch):
 
 
 def test_comment_append_missing_placeholder_raises_before_publish(monkeypatch):
-    """[^файл] в тексте, файла не приложили — RuntimeError, задача не тронута ни разу."""
+    """[^file] in the text, the file not attached — a RuntimeError, the issue not touched once."""
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach',
-                        lambda *a, **kw: pytest.fail(' attach до сверки имён не идёт'))
+                        lambda *a, **kw: pytest.fail(' attach does not go before the name check'))
 
     with pytest.raises(RuntimeError, match='gone.pdf'):
         jira_api.jira_api_comment_append('APP-1', '7', '[^gone.pdf]', paths=['other.pdf'], env=ENV)
@@ -1108,11 +1108,11 @@ def test_comment_append_missing_placeholder_raises_before_publish(monkeypatch):
 
 
 def test_text_adf_file_placeholder_without_links_stays_text():
-    """`[^файл]` без links — буквальный текст, а не битая ссылка; с links — ссылка на URL."""
+    """`[^file]` without links — literal text, not a broken link; with links — a link to the URL."""
     plain = jira_api.jira_api_text_adf('См. [^report.pdf]')
     nodes = plain['content'][0]['content']
     assert ''.join(n['text'] for n in nodes) == 'См. [^report.pdf]'
-    assert all('marks' not in n for n in nodes)  # ни одной ссылки в никуда
+    assert all('marks' not in n for n in nodes)  # not a single link to nowhere
 
     doc = jira_api.jira_api_text_adf('См. [^report.pdf]', links={'report.pdf': PDF_URL})
     assert doc['content'][0]['content'][1] == {'type': 'text', 'text': 'report.pdf',
@@ -1120,7 +1120,7 @@ def test_text_adf_file_placeholder_without_links_stays_text():
 
 
 def test_text_adf_file_placeholder_keeps_mention_link_and_code():
-    """Новая альтернатива не сломала старые: mention, [текст](url), `код` и голый URL — как были."""
+    """The new alternative did not break the old: mention, [text](url), `code` and a bare URL — as they were."""
     line = '[~accountid:u-1|Ваня] [доки](https://site.test/d) `cmd` https://site.test/x'
     nodes = jira_api.jira_api_text_adf(line)['content'][0]['content']
     assert nodes[0] == {'type': 'mention', 'attrs': {'id': 'u-1', 'text': '@Ваня'}}
@@ -1130,7 +1130,7 @@ def test_text_adf_file_placeholder_keeps_mention_link_and_code():
 
 
 def test_cli_comment_append_uses_attach_and_puts(monkeypatch, capsys):
-    """CLI `comment KEY TEXT --append ID --attach file`: ключ — через алиасы, PUT на id, id в выводе."""
+    """CLI `comment KEY TEXT --append ID --attach file`: the key — through the aliases, PUT to the id, id in the output."""
     request, attach, calls = _comment_api(
         attached=[{'id': '1012', 'filename': 'report.pdf', 'content': PDF_URL}])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
@@ -1143,12 +1143,12 @@ def test_cli_comment_append_uses_attach_and_puts(monkeypatch, capsys):
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'комментарий 256359' in out and 'CORE2-1635' in out
+    assert 'comment 256359' in out and 'CORE2-1635' in out
     assert _put_doc(calls)['content'][-1]['content'][1]['marks'][0]['attrs']['href'] == PDF_URL
 
 
 def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
-    """--edit и --append вместе — отказ argparse (код 2), ни одного запроса."""
+    """--edit and --append together — an argparse refusal (code 2), not a single request."""
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
@@ -1162,17 +1162,17 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
 
 
 def test_text_adf_markdown_table_becomes_adf_table():
-    """`| a | b |` + `|---|---|` → table: шапка tableHeader, ячейки с инлайном, текст вокруг цел."""
+    """`| a | b |` + `|---|---|` → table: a tableHeader header, cells with inline, the text around intact."""
     doc = jira_api.jira_api_text_adf('Итог:\n\n| Service | Tag |\n|---|:-:|\n| deposit | `v3.1.4` |\n| cts |\n\nКонец')
     kinds = [b['type'] for b in doc['content']]
     assert kinds == ['paragraph', 'table', 'paragraph']
     rows = doc['content'][1]['content']
     assert [c['type'] for c in rows[0]['content']] == ['tableHeader', 'tableHeader']
     assert rows[1]['content'][1]['content'][0]['content'][0]['marks'] == [{'type': 'code'}]
-    assert len(rows[2]['content']) == 2                      # короткая строка добита пустой ячейкой
+    assert len(rows[2]['content']) == 2                      # the short row padded with an empty cell
 
 
 def test_text_adf_pipe_line_without_rule_stays_text():
-    """Строка с `|` без разделителя шапки — обычный абзац, не таблица."""
+    """A line with `|` without a header separator — a plain paragraph, not a table."""
     doc = jira_api.jira_api_text_adf('| не | таблица |')
     assert doc['content'][0]['type'] == 'paragraph'

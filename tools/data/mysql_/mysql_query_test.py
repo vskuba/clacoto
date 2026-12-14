@@ -1,8 +1,8 @@
-"""`mysql_query_test`: разовый запрос к базе — соединение подставлено, всё остальное своё.
+"""`mysql_query_test`: one-off query to the database — the connection is substituted, everything else is own.
 
-Стратегия офлайн: `pymysql.connect` и маршрут — подменные; а разбор «читающий
-ли запрос», сборка адресов из `.env`-ключей, форматирование выдачи и ожидание
-перемены — чистая логика модуля, её и проверяем по результату.
+Offline strategy: `pymysql.connect` and the route are stand-ins; while the parsing "is it a
+read-only query", the address assembly from `.env` keys, the output formatting and the waiting
+for a change — the module's pure logic, and that is what we check by the result.
 """
 import contextlib
 import csv as _csv_mod
@@ -15,12 +15,12 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pymysql
 import pytest
@@ -28,7 +28,7 @@ import pytest
 import mysql_.mysql_query as mod
 
 
-# ————— читающий запрос —————
+# ————— a read-only query —————
 
 
 @pytest.mark.parametrize('sql,expected', [
@@ -36,21 +36,21 @@ import mysql_.mysql_query as mod
     ('  select now()', True),
     ('SHOW TABLES', True),
     ('WITH x AS (SELECT 1) SELECT * FROM x', True),
-    # Точка с запятой внутри строки — не разделитель: иначе честный читальщик
-    # получает отказ «меняет данные».
+    # A semicolon inside a string is not a separator: otherwise an honest reader
+    # gets refused as "changes data".
     ("SELECT * FROM t WHERE output LIKE '%;%'", True),
-    ('-- комментарий\nSELECT 1', True),
+    ('-- comment\nSELECT 1', True),
     ('SELECT 1; SELECT 2', True),
     ('SELECT 1; UPDATE t SET a = 1', False),
     ('UPDATE t SET a = 1', False),
     ('', False),
-    ('# только комментарий', False),
+    ('# comment only', False),
 ])
 def test_read_only(sql, expected):
     assert mod.mysql_query_read_only(sql) is expected
 
 
-# ————— адрес: своя база и профиль —————
+# ————— the address: own database and profile —————
 
 
 def test_target_own_base_from_env(monkeypatch):
@@ -72,16 +72,16 @@ def test_target_profile_reads_prefixed_keys(monkeypatch):
 
     assert got['host'] == 'remote.db' and got['port'] == 3307 and got['ssl'] is True
     assert got['wireguard'] == 'stage.conf'
-    assert set(roots) == {'.'}  # ключи профиля — из текущего каталога, не у соседа
+    assert set(roots) == {'.'}  # the profile keys come from the current directory, not from a neighbour
 
 
 def test_target_profile_without_host_raises(monkeypatch):
     _env(monkeypatch, {})
-    with pytest.raises(RuntimeError, match='профиль stage не заведён.*MYSQL_STAGE_HOST'):
+    with pytest.raises(RuntimeError, match='profile stage is not set.*MYSQL_STAGE_HOST'):
         mod.mysql_query_target(profile='stage')
 
 
-# ————— маршрут —————
+# ————— the route —————
 
 
 def test_route_direct_when_answers(monkeypatch):
@@ -94,7 +94,7 @@ def test_route_direct_when_answers(monkeypatch):
 def test_route_silent_about_vpn_when_silent_address(monkeypatch):
     monkeypatch.setattr(mod, 'mysql_host_reachable', lambda *a, **kw: False)
 
-    with pytest.raises(RuntimeError, match='не отвечает — VPN включён?'):
+    with pytest.raises(RuntimeError, match='does not answer — is the VPN up?'):
         with mod.mysql_query_route(_target()):
             pass
 
@@ -116,11 +116,11 @@ def test_route_raises_own_tunnel_when_wireguard_down(monkeypatch):
 
 
 def test_route_skips_tunnel_when_system_wireguard_up(monkeypatch):
-    # Тот же ключ дважды рвал бы обоих — при поднятом wg0 идём напрямую.
+    # The same key twice would tear both of them — with wg0 up we go directly.
     monkeypatch.setattr(mod, 'net_wireguard_up', lambda: True)
 
     def no_tunnel(*a, **kw):
-        raise AssertionError('туннель не нужен')
+        raise AssertionError('the tunnel is not needed')
 
     monkeypatch.setattr(mod, 'net_wireguard_tcp', no_tunnel)
     monkeypatch.setattr(mod, 'mysql_host_reachable', lambda *a, **kw: True)
@@ -129,16 +129,16 @@ def test_route_skips_tunnel_when_system_wireguard_up(monkeypatch):
         assert route == ('db', 3306)
 
 
-# ————— выполнение —————
+# ————— execution —————
 
 
 def test_run_returns_columns_rows_and_closes(monkeypatch):
-    connection = _connection(rows=[{'id': 1, 'name': 'привет'.encode()}], description=[('id',), ('name',)])
+    connection = _connection(rows=[{'id': 1, 'name': 'hello'.encode()}], description=[('id',), ('name',)])
     seen = _run_sensors(monkeypatch, connection)
 
     got = mod.mysql_query_run('SELECT * FROM t', (5,))
 
-    assert got == {'columns': ['id', 'name'], 'rows': [{'id': 1, 'name': 'привет'}],
+    assert got == {'columns': ['id', 'name'], 'rows': [{'id': 1, 'name': 'hello'}],
                    'affected': 2}
     assert seen['connect']['autocommit'] is True
     assert seen['connect']['database'] == 'project'
@@ -152,7 +152,7 @@ def test_run_overrides_and_ssl(monkeypatch):
     mod.mysql_query_run('SELECT 1', database='other')
 
     assert seen['connect']['database'] == 'other'
-    assert seen['connect']['ssl'] == {'check_hostname': False}  # TLS без проверки сертификата
+    assert seen['connect']['ssl'] == {'check_hostname': False}  # TLS without certificate verification
 
 
 def test_run_sends_none_for_empty_params(monkeypatch):
@@ -184,7 +184,7 @@ def test_run_connection_refused_says_not_let_in(monkeypatch):
 
     _run_sensors(monkeypatch, _connection(), connect=refuse)
 
-    with pytest.raises(RuntimeError, match=r'База db:3306 не пустила: .*Access denied'):
+    with pytest.raises(RuntimeError, match=r'Database db:3306 did not admit: .*Access denied'):
         mod.mysql_query_run('SELECT 1')
 
 
@@ -192,16 +192,16 @@ def test_run_rejected_query_closes_connection(monkeypatch):
     connection = _connection(fail='1064 syntax error')
     _run_sensors(monkeypatch, connection)
 
-    with pytest.raises(RuntimeError, match='Запрос отвергнут'):
+    with pytest.raises(RuntimeError, match='Query rejected'):
         mod.mysql_query_run('SELCT 1')
     assert connection.closed == ['closed']
 
 
-# ————— ожидание перемены —————
+# ————— waiting for a change —————
 
 
 def test_await_refuses_write_query():
-    with pytest.raises(RuntimeError, match='await ставится только на читающий'):
+    with pytest.raises(RuntimeError, match='await is only for a read-only'):
         mod.mysql_query_await('UPDATE t SET a = 1')
 
 
@@ -231,27 +231,27 @@ def test_await_timeout_is_error_value_not_exception(monkeypatch):
     got = mod.mysql_query_await('SELECT MAX(id) AS m FROM t', after='5', timeout=5, interval=1)
 
     assert got['ok'] is False
-    assert got['error'] == 'без перемены за 5 с'
-    assert got['rounds'] == 6 and clock.now == 5  # sleeps не сжигают контекст зря
+    assert got['error'] == 'no change in 5s'
+    assert got['rounds'] == 6 and clock.now == 5  # the sleeps do not burn the context in vain
 
 
-# ————— показ результата —————
+# ————— showing the result —————
 
 
 def test_format_table_pads_and_counts():
     result = {'columns': ['id', 'name'],
-              'rows': [{'id': 1, 'name': 'раз\nдва'}, {'id': 22, 'name': None}]}
+              'rows': [{'id': 1, 'name': 'one\ntwo'}, {'id': 22, 'name': None}]}
     out = mod.mysql_query_format(result)
     lines = out.splitlines()
 
     assert lines[1] == '--  -------'
-    assert lines[2] == '1   раз два'  # перевод строки не ломит сетку
-    assert lines[3].rstrip() == '22'  # None — пустая клетка
-    assert lines[4] == '(строк: 2)'
+    assert lines[2] == '1   one two'  # a line break does not break the grid
+    assert lines[3].rstrip() == '22'  # None — an empty cell
+    assert lines[4] == '(rows: 2)'
 
 
 def test_format_without_columns_reports_affected():
-    assert mod.mysql_query_format({'columns': [], 'rows': [], 'affected': 7}) == 'строк изменено: 7'
+    assert mod.mysql_query_format({'columns': [], 'rows': [], 'affected': 7}) == 'rows changed: 7'
 
 
 def test_format_json_roundtrip_cyrillic():
@@ -261,27 +261,27 @@ def test_format_json_roundtrip_cyrillic():
 
 
 def test_format_csv_quotes_only_when_needed():
-    result = {'columns': ['a', 'b'], 'rows': [{'a': 'прост', 'b': 'сказал "привет, мир"'}]}
+    result = {'columns': ['a', 'b'], 'rows': [{'a': 'plain', 'b': 'said "hello, world"'}]}
     out = mod.mysql_query_format(result, style='csv')
 
     assert out.splitlines()[0] == 'a,b'
-    assert _csv_mod.reader([out.splitlines()[1]]).__next__() == ['прост', 'сказал "привет, мир"']
+    assert _csv_mod.reader([out.splitlines()[1]]).__next__() == ['plain', 'said "hello, world"']
 
 
 def test_cell_caps_at_column_width():
-    assert len(mod._cell('х' * 200)) == mod.MYSQL_QUERY_CELL_WIDTH
-    assert mod._cell('х' * mod.MYSQL_QUERY_CELL_WIDTH) == 'х' * mod.MYSQL_QUERY_CELL_WIDTH
+    assert len(mod._cell('x' * 200)) == mod.MYSQL_QUERY_CELL_WIDTH
+    assert mod._cell('x' * mod.MYSQL_QUERY_CELL_WIDTH) == 'x' * mod.MYSQL_QUERY_CELL_WIDTH
 
 
 def test_row_json_safe_stringifies_exotic():
     row = {'d': datetime(2026, 2, 5, 9, 30), 'n': Decimal('1.50'),
-           'b': 'да'.encode(), 'i': None}
+           'b': 'yes'.encode(), 'i': None}
 
     assert mod._row_json_safe(row) == {'d': '2026-02-05 09:30:00', 'n': '1.50',
-                                       'b': 'да', 'i': None}
+                                       'b': 'yes', 'i': None}
 
 
-# ————— запуск как программы —————
+# ————— running it as a program —————
 
 
 def test_cli_help_exits_zero():
@@ -292,7 +292,7 @@ def test_cli_help_exits_zero():
     assert got.returncode == 0 and 'usage' in got.stdout.lower()
 
 
-# ————— помощники —————
+# ————— helpers —————
 
 
 def _target(**over):
@@ -314,7 +314,7 @@ def _connection(rows=(), description=(), affected=2, fail=''):
 
 
 def _run_sensors(monkeypatch, connection, connect=None, ssl=False):
-    """Заглушки подключения и маршрута; возвращает журнал аргументов `connect`."""
+    """Stubs of the connection and the route; returns the log of `connect` arguments."""
     seen = {}
     _target_patch = _target(ssl=ssl)
 
@@ -371,7 +371,7 @@ class _Conn:
 
 
 def _clock(monkeypatch):
-    """Время по требованию: await-тесты считаются на псевдо-секундах, не по стенке."""
+    """Time on demand: the await tests count in pseudo-seconds, not on the wall clock."""
     clock = _FakeTime()
     monkeypatch.setattr(mod, 'time', clock)
     return clock

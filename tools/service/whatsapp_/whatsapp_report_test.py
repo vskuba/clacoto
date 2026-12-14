@@ -1,4 +1,4 @@
-"""Тесты `whatsapp_report` — офлайн: печать PDF и модель подменены."""
+"""Tests for `whatsapp_report` — offline: PDF printing and the model are faked."""
 import pytest
 
 from whatsapp_ import whatsapp_ as wa
@@ -39,9 +39,9 @@ def test_no_humanize_keeps_text_and_skips_diff(tmp_path):
 
 def test_missing_report_and_model_failure_stop_everything(tmp_path):
     with pytest.raises(ValueError):
-        m.whatsapp_report_prepare(str(tmp_path / 'нет.html'), '380501234567')
+        m.whatsapp_report_prepare(str(tmp_path / 'gone.html'), '380501234567')
     src = tmp_path / 'r.html'
     src.write_text(HTML, encoding='utf-8')
     with pytest.raises(RuntimeError):
-        m.whatsapp_report_prepare(str(src), '380501234567', call=lambda t, s: (_ for _ in ()).throw(RuntimeError('модель молчит')))
-    assert not (tmp_path / 'drafts').exists()   # черновика нет: недопереписанный отчёт не уходит
+        m.whatsapp_report_prepare(str(src), '380501234567', call=lambda t, s: (_ for _ in ()).throw(RuntimeError('the model is silent')))
+    assert not (tmp_path / 'drafts').exists()   # no draft: an under-rewritten report never goes

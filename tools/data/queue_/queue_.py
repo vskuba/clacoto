@@ -6,17 +6,17 @@ _queues_cache: Dict[str, queue.Queue] = {}
 
 
 def queue_init(queues: list[str]):
-    """Завести очереди списком имён — на старте приложения, разом.
+    """Create queues by a list of names — at application start, all at once.
 
     Args:
-        queues: имена очередей; существующие не пересоздаются.
+        queues: queue names; existing ones are not recreated.
 
     Returns:
-        Весь реестр «имя → очередь», включая заведённые прежде.
+        The whole registry "name → queue", including previously created ones.
 
-    ⚠ Реестр лежит в модульной переменной — один на процесс, и очереди из него
-    переживают вызов. Это очереди `queue.Queue` внутри процесса, а не брокер:
-    соседний контейнер их не увидит (для этого — `redis_queue`).
+    ⚠ The registry lives in a module variable — one per process, and its queues outlive
+    the call. These are in-process `queue.Queue`s, not a broker: a neighbouring
+    container will not see them (for that — `redis_queue`).
     """
     for name in queues:
         if name not in _queues_cache:
@@ -26,7 +26,7 @@ def queue_init(queues: list[str]):
 
 
 def queue_get(name: str) -> queue.Queue:
-    """Очередь по имени — заводится при первом спросе, `queue_init` не обязателен."""
+    """Queue by name — created on first ask, `queue_init` is not required."""
     if name not in _queues_cache:
         _queues_cache[name] = queue.Queue()
 
@@ -34,8 +34,8 @@ def queue_get(name: str) -> queue.Queue:
 
 
 def queue_get_all() -> dict[str, queue.Queue]:
-    """Весь реестр очередей «имя → очередь» — для обхода и диагностики.
+    """The whole queue registry "name → queue" — for iteration and diagnostics.
 
-    ⚠ Возвращается **сам** словарь, а не копия: правка результата меняет реестр.
+    ⚠ **The dict itself** is returned, not a copy: editing the result changes the registry.
     """
     return _queues_cache

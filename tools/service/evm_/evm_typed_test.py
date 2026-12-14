@@ -1,9 +1,11 @@
-"""Тесты `evm_typed`: EIP-712 без eth_account — typeHash, домен, digest, encode (офлайн).
+"""Tests for `evm_typed`: EIP-712 without eth_account — typeHash, domain, digest, encode (offline).
 
-Константы сверяются с первоисточниками: typeHash домена — со спецификацией EIP-712,
-typeHash'ы структур — с контрактом Circle (contracts/v2/EIP3009.sol), domainSeparator —
-с примером «Ether Mail» из той же спецификации. Digest пересобирается в тесте независимым
-keccak'ом по каноническому порядку полей: подмена порядка или префикса 0x1901 видна сразу.
+Constants are checked against primary sources: the domain typeHash against the
+EIP-712 specification, the struct typeHashes against Circle's contract
+(contracts/v2/EIP3009.sol), the domainSeparator against the "Ether Mail" example
+of that same specification. The digest is reassembled in the test with an
+independent keccak in the canonical field order: a swapped order or a wrong
+0x1901 prefix shows at once.
 """
 import subprocess
 import sys
@@ -17,7 +19,7 @@ from evm_.evm_typed import (_encode, evm_typed_digest, evm_typed_domain,
 
 REPO = Path(__file__).resolve().parents[3]
 
-# Из спецификации EIP-712 (раздел про domainSeparator) и из Circle EIP3009.sol.
+# From the EIP-712 spec (the domainSeparator section) and from Circle's EIP3009.sol.
 EIP712_DOMAIN_TYPEHASH = '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f'
 ETHER_MAIL_SEPARATOR = '0xf2cee375fa42b42143804025fc449deafd50cc031ca257e0b194a650a912090f'
 RECEIVE_TYPEHASH = '0xd099cc98ef71107a616c4f0f941f04c322d8e254fe26b3c6668db87aae413de8'
@@ -31,12 +33,12 @@ PAYMENT_TYPE = 'Payment(address payer,address payee,uint256 amount,bytes32 ref,b
 # ————— typeHash —————
 
 def test_type_hash_matches_eip712_spec_constant():
-    """typeHash домена — побайтово как в спецификации EIP-712: keccak канонической строки."""
+    """The domain typeHash is byte-for-byte as in the EIP-712 spec: keccak of the canonical string."""
     assert evm_typed_type_hash(DOMAIN_SIG) == EIP712_DOMAIN_TYPEHASH
 
 
 def test_type_hash_matches_circle_contract_constants():
-    """typeHash'ы Receive/TransferWithAuthorization — равны константам из EIP3009.sol Circle."""
+    """The Receive/TransferWithAuthorization typeHashes equal the constants from Circle's EIP3009.sol."""
     assert evm_typed_type_hash(RECEIVE_TYPE) == RECEIVE_TYPEHASH
     assert evm_typed_type_hash(
         RECEIVE_TYPE.replace('Receive', 'Transfer')) == TRANSFER_TYPEHASH
@@ -45,14 +47,14 @@ def test_type_hash_matches_circle_contract_constants():
 # ————— domainSeparator —————
 
 def test_domain_separator_matches_spec_example():
-    """Домен примера «Ether Mail» из EIP-712 — известный domainSeparator, а не самоподтверждение."""
+    """The "Ether Mail" example domain from EIP-712 — a known domainSeparator, not self-confirmation."""
     sep = evm_typed_domain('Ether Mail', '1', 1,
                            '0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC')
     assert sep == ETHER_MAIL_SEPARATOR
 
 
 def test_domain_separator_changes_with_chain_and_contract():
-    """Смена chainId или контракта обязана двигать домен — иначе подпись уедет в чужой домен."""
+    """Changing chainId or the contract must move the domain — otherwise the signature would travel in the wrong domain."""
     base = evm_typed_domain('USD Coin', '2', 8453,
                             '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')
     assert evm_typed_domain('USD Coin', '2', 1,
@@ -60,14 +62,14 @@ def test_domain_separator_changes_with_chain_and_contract():
     assert evm_typed_domain('USD Coin', '2', 8453,
                             '0x' + 'ab' * 20) != base
     assert base == evm_typed_domain('USD Coin', '2', 8453,
-                                    '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')  # детерминизм
+                                    '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')  # determinism
 
 
 # ————— digest —————
 
 def test_digest_rebuilds_1901_prefix_and_canonical_field_order():
-    """Digest = keccak(0x1901 ‖ домен ‖ keccak(typeHash ‖ слова полей)); пересборка — своим keccak'ом."""
-    fields = {'amount': 2800000,            # порядок вставки словаря — намеренно не по типу
+    """Digest = keccak(0x1901 ‖ domain ‖ keccak(typeHash ‖ field words)); rebuilt with our own keccak."""
+    fields = {'amount': 2800000,            # dict insertion order — deliberately not the type's
               'ref': '0x' + 'ab' * 32,
               'memo': True,
               'payer': '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23',
@@ -80,7 +82,7 @@ def test_digest_rebuilds_1901_prefix_and_canonical_field_order():
 
 
 def test_digest_field_order_follows_type_signature_not_dict():
-    """Порядок задаёт строка типа: dict с обратным порядком вставки даёт тот же digest, swap в типе — другой."""
+    """The type string sets the order: a dict with reverse insertion order gives the same digest, a swap in the type — a different one."""
     fields = {'payer': '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23',
               'payee': '0x356b4D2c8F3B9e2d1e1A0eF0c8b5cB1aE6F0d123',
               'amount': 1, 'ref': '0x' + 'ab' * 32, 'memo': False}
@@ -94,16 +96,16 @@ def test_digest_field_order_follows_type_signature_not_dict():
 
 
 def test_digest_missing_field_names_the_field():
-    """Нет значения для поля типа — KeyError с его именем: подписывать неполным — сбой, не тишина."""
+    """No value for a type field — KeyError with its name: signing incomplete is a failure, not silence."""
     with pytest.raises(KeyError, match='owner'):
         evm_typed_digest('Permit(address owner,uint256 value)', {'value': 1},
                          ETHER_MAIL_SEPARATOR)
 
 
-# ————— encode полей —————
+# ————— field encoding —————
 
 def test_encode_bool_and_numeric_forms():
-    """bool — 0/1 словом; uint принимает и int, и цифровую строку; address — hex в любое."""
+    """bool — 0/1 as a word; uint takes both int and a digit string; address — hex into anything."""
     assert _encode('bool', True) == (1).to_bytes(32, 'big')
     assert _encode('bool', 0) == (0).to_bytes(32, 'big')
     assert _encode('uint256', '123') == _encode('uint256', 123)
@@ -115,31 +117,31 @@ def test_encode_bool_and_numeric_forms():
 
 
 def test_encode_rejects_unsupported_type():
-    """Неизвестный тип — ValueError с именем: молча проглотить поле дороже, чем осыпаться."""
+    """An unknown type — ValueError with the name: silently swallowing a field costs more than falling apart."""
     with pytest.raises(ValueError, match='bytes1'):
         _encode('bytes1', '0x11')
 
 
 def test_bytes32_hex_must_be_left_padded_to_thirty_two_bytes():
-    """bytes32 по EIP-712 — значение, дополненное слева нулями; hex без ведущих нулей не исключение."""
+    """bytes32 per EIP-712 — the value padded with zeros on the left; hex without leading zeros is no exception."""
     assert _encode('bytes32', '0x' + 'ab' * 31) == (int('ab' * 31, 16)).to_bytes(32, 'big')
     assert _encode('bytes32', '0xa' + 'ab' * 31) == (int('a' + 'ab' * 31, 16)).to_bytes(32, 'big')
 
 
 def test_bytes_field_hashes_value_not_stuffs_it_whole():
-    """Поле типа bytes кодируется как keccak от значения (EIP-712), а не сырыми байтами."""
+    """A bytes field is encoded as keccak of the value (EIP-712), not as raw bytes."""
     assert _encode('bytes', b'\x01\x02') == _ref_keccak(b'\x01\x02')
 
 
 def test_negative_int256_encodes_two_complement():
-    """int256 = −1 по EIP-712 — слово из ff; сейчас — OverflowError."""
+    """int256 = −1 per EIP-712 — a word of ff; for now — OverflowError."""
     assert _encode('int256', -1) == b'\xff' * 32
 
 
 # ————— CLI —————
 
 def test_cli_typehash_prints_hash():
-    """Дым CLI: `python -m evm_.evm_typed typehash …` печатает тот же typeHash, что и API."""
+    """CLI smoke: `python -m evm_.evm_typed typehash …` prints the same typeHash as the API."""
     proc = subprocess.run(
         [sys.executable, '-m', 'evm_.evm_typed', 'typehash', DOMAIN_SIG],
         cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
@@ -147,7 +149,7 @@ def test_cli_typehash_prints_hash():
     assert proc.stdout.strip() == EIP712_DOMAIN_TYPEHASH
 
 
-# ————— подставное и справочное —————
+# ————— stand-ins and references —————
 
 def _ref_keccak(data: bytes) -> bytes:
     h = keccak.new(digest_bits=256)
@@ -164,7 +166,7 @@ def _ref_word(t: str, v) -> bytes:
         return (1 if v else 0).to_bytes(32, 'big')
     if t.startswith('uint'):
         return int(v).to_bytes(32, 'big')
-    raise AssertionError(f'референс не знает тип {t}')
+    raise AssertionError(f'the reference does not know type {t}')
 
 
 def _ref_digest(type_sig: str, words: list, domain_sep: str) -> str:

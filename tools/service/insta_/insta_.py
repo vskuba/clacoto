@@ -1,21 +1,22 @@
-"""Профиль Instagram как предмет путешествия: сначала изучить, потом качать только то, что зацепило.
+"""An Instagram profile as a travel subject: study first, download only what hooked you.
 
-Путешествие без браузера и без login: с 2024 Instagram анониму-краулеру отдаёт
-только поларис-дамп **страницы профиля** под UA поисковика — карточку (имя,
-био, счётчики подписчиков/подписок, is_private) и медиа с подписями постов.
-Парсер дампа и скачивание — в `web_insta` (media, посты, реестр `posts.json`);
-здесь только карточка, которой там не было, и «осмотр» целиком: посмотреть
-профиль → по био и счётчикам решить, интересен ли он → `insta_pull` забрать
-кадры: интересен — качаем, нет — идём дальше по списку URL.
+Travel without a browser and without login: since 2024 Instagram gives an
+anonymous crawler only the polaris dump of the **profile page** under a
+search-engine UA — the card (name, bio, follower/following counters,
+is_private) and media with post captions. The dump parser and downloading
+live in `web_insta` (media, posts, the `posts.json` register); here is only
+the card that was missing there, and the whole "look": view the profile →
+decide by bio and counters → `insta_pull` takes frames: interesting — download,
+not — move on along the URL list.
 
-Что за стеной — и не ждём:
+What is behind the wall — and we do not wait:
 
-* списки подписчиков и подписок анониму не отдаются (401 require_login,
-  проверено прямым запросом) — видны только **числа**: `insta_followers` и
-  `insta_following` честно возвращают счётчик, а не список имён;
-* страницы тегов и постов краулеру — login-заглушка без медиа (проверено):
-  путешествовать нужно списком ссылок на профили, а не графом ссылок;
-* дамп отдаётся только crawler-UA (см. web_insta): обычный UA — стена.
+* follower and following lists are not given to an anonymous crawler (401
+  require_login, checked by a direct request) — only the **numbers** show:
+  `insta_followers` and `insta_following` honestly return the counter, not names;
+* tag and post pages for a crawler are a login stub without media (checked):
+  travel by a list of profile links, not by a link graph;
+* the dump is served only to a crawler UA (see web_insta): a plain UA is a wall.
 """
 import argparse
 import asyncio
@@ -26,16 +27,16 @@ from web_.web_insta import WEB_INSTA_UA, web_insta_download, web_insta_posts
 
 
 async def insta_profile(url: str, proxy: str = '') -> dict:
-    """Карточка профиля из дампа страницы: имя, био, счётчики, закрыт ли.
+    """The profile card from the page dump: name, bio, counters, whether private.
 
     Returns:
         dict: {username, full_name, biography, follower_count, following_count,
-        is_private, pk} — поля, по которым решают «интересен ли профиль»;
-        чего нет в дампе — пусто/0, а не выдумка.
+        is_private, pk} — the fields one uses to decide "is it interesting";
+        what the dump lacks is empty/0, never invented.
     """
     html = await _page(url, proxy)
-    # поля профиля лежат рядом с follower_count; окно вокруг них, чтобы не
-    # схватить full_name первого попавшегося поста из этого же дампа
+    # profile fields lie next to follower_count; the window around them keeps
+    # from grabbing the full_name of the first post in the same dump
     i = html.find('"follower_count"')
     w = html[max(0, i - 3000):i + 3000] if i >= 0 else html
 
@@ -60,25 +61,25 @@ async def insta_profile(url: str, proxy: str = '') -> dict:
 
 
 async def insta_followers(url: str, proxy: str = '') -> dict:
-    """Сколько у профиля подписчиков; список имён анониму не отдаётся (стена)."""
+    """How many followers the profile has; the name list is not given (the wall)."""
     card = await insta_profile(url, proxy)
     return {'username': card['username'], 'count': card['follower_count'],
             'users': [], 'wall': True}
 
 
 async def insta_following(url: str, proxy: str = '') -> dict:
-    """На сколько профилей подписан сам; имена подписок — тоже за стеной."""
+    """How many profiles it follows; the following names are behind the wall too."""
     card = await insta_profile(url, proxy)
     return {'username': card['username'], 'count': card['following_count'],
             'users': [], 'wall': True}
 
 
 async def insta_look(url: str, proxy: str = '', limit: int = 0) -> dict:
-    """Осмотр профиля одним движением: карточка + что он выкладывает.
+    """A one-move profile look: the card plus what it posts.
 
-    limit — первые N медиа для пробы (0 — все). Медиа нести импортом из
-    `web_insta`, не перепарсить здесь: второй парсер дампа разёлся бы с
-    первым на первой же правке.
+    limit — the first N media to taste (0 — all). Carry media by import from
+    `web_insta`, do not re-parse here: a second dump parser would diverge
+    from the first one at the first edit.
     """
     card = await insta_profile(url, proxy)
     media = await web_insta_posts(url)
@@ -87,13 +88,13 @@ async def insta_look(url: str, proxy: str = '', limit: int = 0) -> dict:
 
 
 async def insta_pull(url: str, out: str, proxy: str = '', limit: int = 0) -> list[dict]:
-    """Что зацепило — забрать: медиа профиля в каталог out (как в web_insta)."""
+    """What hooked you — take it: the profile media into the out directory (as web_insta)."""
     media = await web_insta_posts(url)
     return await web_insta_download(media[:limit or None], out)
 
 
 async def _page(url: str, proxy: str) -> str:
-    """Страница профиля глазами краулера: UA поисковика, прокси по желанию."""
+    """The profile page through crawler eyes: a search-engine UA, proxy if wanted."""
     import httpx
     async with httpx.AsyncClient(timeout=30, follow_redirects=True, proxy=proxy or None,
                                  headers={'User-Agent': WEB_INSTA_UA}) as c:
@@ -105,24 +106,24 @@ async def _page(url: str, proxy: str) -> str:
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Профиль Instagram: осмотр (карточка, счётчики, медиа) и загрузка.')
-    p.add_argument('url', help='профиль Instagram (ссылка или @имя)')
-    p.add_argument('--out', default='', help='куда качать; пусто — только осмотр')
-    p.add_argument('--limit', type=int, default=0, help='первые N медиа (0 — все)')
-    p.add_argument('--proxy', default='', help='socks5://… если прямой выход упирается в лимит')
+        description='Instagram profile: look (card, counters, media) and download.')
+    p.add_argument('url', help='the Instagram profile (link or @name)')
+    p.add_argument('--out', default='', help='where to download; empty — look only')
+    p.add_argument('--limit', type=int, default=0, help='the first N media (0 — all)')
+    p.add_argument('--proxy', default='', help='socks5://… if the direct route hits the limit')
     p.add_argument('--what', default='look',
                    choices=['look', 'profile', 'followers', 'following'],
-                   help='look — карточка и медиа (умолчание); profile — только '
-                        'карточка без похода за медиа; followers/following — счётчик')
+                   help='look — card and media (default); profile — the card '
+                        'only, without fetching media; followers/following — the counter')
     ns = p.parse_args()
     if ns.out:
         rows = asyncio.run(insta_pull(ns.url, ns.out, ns.proxy, ns.limit))
-        print(f'скачано: {len([r for r in rows if "err" not in r])}, '
-              f'ошибок: {len([r for r in rows if "err" in r])}')
+        print(f'downloaded: {len([r for r in rows if "err" not in r])}, '
+              f'errors: {len([r for r in rows if "err" in r])}')
     else:
-        # Три из пяти публичных функций были доступны только импортом. `profile`
-        # отдельно от `look` не для полноты: `look` всегда идёт ещё и за медиа,
-        # а «кто это и сколько у него подписчиков» — один запрос страницы.
+        # Three of the five public functions were import-only. `profile` sits
+        # apart from `look` not for completeness: `look` always also fetches
+        # media, while "who is this and how many followers" is one page request.
         ask = {'look': lambda: insta_look(ns.url, ns.proxy, ns.limit),
                'profile': lambda: insta_profile(ns.url, ns.proxy),
                'followers': lambda: insta_followers(ns.url, ns.proxy),

@@ -1,8 +1,8 @@
-"""Тесты `email_.email_`: имя → адрес — офлайн, на seed'ованном случайнике.
+"""Tests for `email_.email_`: name -> address — offline, on a seeded random.
 
-Почты и сети здесь нет: формы имени, хвосты, веса доменов — чистая логика.
-Случайность передаём доводом (`rand=Random(seed)`) — ответы повторяемы, а
-вывод не зависит от того, что скажет глобальный `random`.
+There is no mail or network here: name shapes, tails, domain weights — pure
+logic. Randomness is passed as an argument (`rand=Random(seed)`) — answers are
+reproducible, and the output does not depend on what the global `random` says.
 """
 import random
 import re
@@ -18,52 +18,52 @@ from email_.email_ import (EMAIL_TAILS, EMAIL_TAILS_FORCED, EMAIL_YEAR_FROM,
 
 REPO = Path(__file__).resolve().parents[3]
 
-# Хвост: один разделитель (чаще всего пустой) и до четырёх цифр — год длиннее всего.
+# The tail: one separator (usually empty) and up to four digits — the year is the longest.
 TAIL = r'(?:[._-]?\d{1,4})?'
 
 
-# ————— транслитерация имени —————
+# ————— name transliteration —————
 
 def test_latin_keeps_letters_and_drops_the_rest():
-    """Нижний регистр, латиница; пробелы, скобки и цифры из поля «имя» — вон."""
+    """Lowercase, Latin; spaces, brackets and digits from the "name" field — out."""
     assert email_latin('Anna 95 :)') == 'anna'
-    assert email_latin('anna95') == 'anna'      # цифры — не часть имени, а хвост чужого ника
+    assert email_latin('anna95') == 'anna'      # digits are not part of a name but the tail of someone's nickname
     assert email_latin('IVAN') == 'ivan'
     assert email_latin('') == '' and email_latin(None) == '' and email_latin(2007) == ''
 
 
 def test_cyrillic_goes_through_common_table():
-    """Кириллица — транслитом общего слоя, буква в букву (таблица `i18n_translit_cyr`)."""
-    assert email_latin('Василь') == 'vasil'     # ь отбрасывается
+    """Cyrillic goes through the common-layer transliteration, letter for letter (table `i18n_translit_cyr`).."""
+    assert email_latin('Василь') == 'vasil'     # ь is dropped
     assert email_latin('Пупкин') == 'pupkin'
-    assert email_latin('Юрій') == 'yuriy'       # украинские і/й
+    assert email_latin('Юрій') == 'yuriy'       # Ukrainian і/й
     assert email_latin('Хвиля') == 'khvilya'
     assert email_latin('Щука') == 'shchuka'
-    assert email_latin('Ёлка') == 'yolka'       # русские ё
+    assert email_latin('Ёлка') == 'yolka'       # Russian ё
 
 
-# ————— левая часть адреса —————
+# ————— the left side of the address —————
 
 def test_local_shape_stays_a_clean_address():
-    """Любая форма: только `[a-z0-9._-]`, без пустого адреса, без двух разделителей подряд."""
+    """Any shape: only `[a-z0-9._-]`, never empty, no two separators in a row."""
     for seed in range(150):
         local = email_local('ivan', 'petrov', random.Random(seed))
         assert local and local == local.lower()
         assert re.fullmatch(r'[a-z0-9]([a-z0-9._-]*[a-z0-9])?', local), local
-        assert not re.search(r'[._-]{2}', local), local            # `v..petrov` не встречается у людей
+        assert not re.search(r'[._-]{2}', local), local            # `v..petrov` does not occur among people
         assert len(local) <= mod.EMAIL_LOCAL_MAX, local
 
 
 def test_all_declared_shapes_show_up_and_only_them():
-    """За 200 бросков формы покрываются почти все, и ни одна не сворачивает за список."""
+    """Over 200 draws nearly all shapes are covered, and none falls out of the list."""
     families = _families('ivan', 'petrov')
     seen = _seen_families((email_local('ivan', 'petrov', random.Random(seed))
                            for seed in range(200)), families)
-    assert len(seen) >= 8, seen   # веса таковы, что за 200 бросков не выпасть бы двум-трём
+    assert len(seen) >= 8, seen   # the weights are such that two or three could miss 200 draws
 
 
 def test_bare_first_name_always_gets_a_tail():
-    """⚠ Голое имя без различителя — не адрес, а чужой ящик: хвост обязателен всегда."""
+    """⚠ A bare name without a distinguisher is not an address but someone else's box: a tail is always mandatory."""
     for seed in range(200):
         local = email_local('sergey', '', random.Random(seed))
         assert local != 'sergey', seed
@@ -71,13 +71,13 @@ def test_bare_first_name_always_gets_a_tail():
 
 
 def test_bare_shape_from_the_full_list_gets_a_tail_too():
-    """Форма `first` из полного списка — тот же случай: признак «совпало с именем», не дорога."""
+    """The `first` shape from the full list — same case: the tell is "matched the name", not the road."""
     for seed in range(200):
         assert email_local('ivan', 'petrov', random.Random(seed)) != 'ivan', seed
 
 
 def test_local_is_truncated_at_the_cap():
-    """Имя длиннее потолка режется по `EMAIL_LOCAL_MAX` — и без разделителя на конце."""
+    """A name past the ceiling is cut at `EMAIL_LOCAL_MAX` — and without a trailing separator."""
     for seed in range(20):
         assert email_local('a' * 40, '', random.Random(seed)) == 'a' * 30
 
@@ -88,7 +88,7 @@ def test_empty_names_give_empty_local():
 
 
 def test_shape_apply_maps_every_declared_shape():
-    """Каждая форма из `EMAIL_SHAPES` собирается по своему шаблону; незнакомая — голое имя."""
+    """Every shape in `EMAIL_SHAPES` builds by its own pattern; an unknown one — the bare name."""
     got = {shape: mod._shape_apply(shape, 'ivan', 'petrov') for shape, _ in mod.EMAIL_SHAPES}
     assert got == {
         'first': 'ivan', 'first.last': 'ivan.petrov', 'firstlast': 'ivanpetrov',
@@ -100,14 +100,14 @@ def test_shape_apply_maps_every_declared_shape():
 
 
 def test_forced_tails_drop_only_the_empty_variant():
-    """Таблица «хвост обязателен» выводится из основной — веса не разъезжаются."""
+    """The "tail forced" table derives from the main one — weights cannot drift apart."""
     assert tuple(k for k, _ in EMAIL_TAILS_FORCED) == tuple(k for k, _ in EMAIL_TAILS if k)
 
 
-# ————— цифровые хвосты —————
+# ————— digit tails —————
 
 def test_tail_kinds_stay_in_declared_bands():
-    """Год — из взрослых лет, `year2` — всегда ровно две цифры (с ведущим нулём), остальное по диапазону."""
+    """The year comes from adult years, `year2` is always exactly two digits (leading zero kept), the rest by range."""
     for seed in range(60):
         dice = random.Random(seed)
         assert EMAIL_YEAR_FROM <= int(mod._tail_make('year', dice)) <= EMAIL_YEAR_TO
@@ -118,15 +118,15 @@ def test_tail_kinds_stay_in_declared_bands():
 
 
 def test_year_two_keeps_the_leading_zero():
-    """2000 → `00`, а не `0`: по два знака — и для ведёрка `ivan00@`."""
+    """2000 -> `00`, not `0`: two characters — and the bucket reads `ivan00@`."""
     assert mod._tail_make('year2', _Fixed(2000)) == '00'
     assert mod._tail_make('year', _Fixed(2000)) == '2000'
 
 
-# ————— адрес целиком —————
+# ————— the whole address —————
 
 def test_make_composes_local_and_domain():
-    """Справа — домен из выданных, слева — форма из списка; ничего постороннего."""
+    """Right — a domain from those given, left — a shape from the list; nothing foreign."""
     fam = _families('ivan', 'petrov')
     pattern = '|'.join(f'(?:{p}@gmail\\.com|{p}@ukr\\.net)' for p in fam.values())
     for seed in range(60):
@@ -136,18 +136,18 @@ def test_make_composes_local_and_domain():
 
 
 def test_make_without_domains_is_empty():
-    """Домены не выдумываем: пусто на входе — пусто на выходе."""
+    """Domains are never invented: empty input — empty output."""
     assert email_make('ivan', 'petrov', [], rand=random.Random(1)) == ''
     assert email_make('ivan', 'petrov', {'': 3}, rand=random.Random(1)) == ''
 
 
 def test_make_with_untransliterable_name_is_empty():
-    """Из имени без единой латинской буквы адреса не выходит — и это ответ, а не отказ."""
+    """A name without a single Latin letter yields no address — and that is an answer, not a refusal."""
     assert email_make('🔥💧', '', ['gmail.com'], rand=random.Random(3)) == ''
 
 
 def test_make_is_repeatable_with_a_seed():
-    """Тот же seed — тот же набор; разные seeds — не один и тот же адрес на всех."""
+    """The same seed — the same set; different seeds — not one address for all."""
     one = [email_make('иван', 'петров', {'gmail.com': 2, 'ukr.net': 1},
                       [], random.Random(7)) for _ in range(4)]
     assert one[0] == one[1] == one[2] == one[3]
@@ -157,7 +157,7 @@ def test_make_is_repeatable_with_a_seed():
 
 
 def test_domain_weights_shift_the_share():
-    """Словарь `{домен: вес}` — доля в выдаче; список — поровну (см. `email_make`)."""
+    """A dict `{domain: weight}` sets the share of output; a list — equal shares (see `email_make`).."""
     counts = {'bulk.com': 0, 'rare.com': 0}
     for seed in range(400):
         _, _, domain = email_make('bob', 'ross', {'bulk.com': 19, 'rare.com': 1},
@@ -167,21 +167,21 @@ def test_domain_weights_shift_the_share():
 
 
 def test_domains_weighted_normalizes_input():
-    """Пустые имена доменов вон, вес не меньше единицы; список — все с весом 1."""
+    """Empty domain names are out, weight is never below one; a list — all at weight 1."""
     assert mod._domains_weighted({'': 5, 'a.com': 0}) == (('a.com', 1),)
     assert mod._domains_weighted(['x.com', '']) == (('x.com', 1),)
     assert mod._domains_weighted({}) == () and mod._domains_weighted([]) == ()
 
 
 def test_cyrillic_input_arrives_transliterated():
-    """«Вася Пупкин» — адрес из форм `vasya`/`pupkin`, не из исходных букв."""
+    """"Вася Пупкин" gives an address from the `vasya`/`pupkin` shapes, not the source letters."""
     fam = _families('vasya', 'pupkin')
     _seen_families((email_make('Вася', 'Пупкин', ['gmail.com'], [], random.Random(seed))
                     .partition('@')[0] for seed in range(120)), fam)
 
 
 def test_taken_address_is_retried_until_free(monkeypatch):
-    """Занятое совпадение — попытка заново; дошедший до свободного адрес отдаётся."""
+    """A taken collision retries; the address is handed back once it reaches a free one."""
     gives = iter(['dup', 'dup', 'fresh'])
     monkeypatch.setattr(mod, 'email_local', lambda first, last, rand=None: next(gives))
 
@@ -189,7 +189,7 @@ def test_taken_address_is_retried_until_free(monkeypatch):
 
 
 def test_taken_exhaustion_returns_the_last_try(monkeypatch):
-    """Десять попыток — и адрес отдаётся как есть: пустой строкой имени не платят."""
+    """Ten tries and the address goes back as is: a name is never paid for with an empty string."""
     calls = []
 
     def always(first, last, rand=None):
@@ -199,13 +199,14 @@ def test_taken_exhaustion_returns_the_last_try(monkeypatch):
     monkeypatch.setattr(mod, 'email_local', always)
 
     assert email_make('ivan', 'petrov', ['x.com'], {'same@x.com'}, random.Random(0)) == 'same@x.com'
-    assert len(calls) == 10   # ровно заявленный потолок попыток
+    assert len(calls) == 10   # exactly the promised try ceiling
 
 
 def test_surname_alone_should_still_build_an_address():
-    """Имя — мусор, фамилия даёт буквы: пустая строка против договора («нет ни одной
-    латинской буквы» — из фамилии они вышли). На части seed'ов форма `first` по пустому
-    имени даёт пустую локальную часть, и `email_make` выходит с "" без повторов."""
+    """The name is garbage, the surname carries the letters: an empty string would break the
+    contract ("no Latin letter at all" — they came out of the surname). On some seeds
+    the `first` shape over an empty name yields an empty local part, and `email_make`
+    comes back with "" without retries."""
     made = [email_make('2007', 'Ivanov', ['gmail.com'], [], random.Random(seed))
             for seed in range(60)]
     assert all(made), [s for s, m in enumerate(made) if not m]
@@ -214,7 +215,7 @@ def test_surname_alone_should_still_build_an_address():
 # ————— CLI —————
 
 def test_cli_with_seed_repeats_the_same_batch():
-    """`--seed` обещает повторяемый ответ: вывод CLI совпадает с тем же прогоном в процессе."""
+    """`--seed` promises a reproducible answer: CLI output matches the same run in-process."""
     proc = subprocess.run(
         [sys.executable, '-m', 'email_.email_', 'Вася', 'Пупкин',
          '--domains', 'gmail.com', '-n', '3', '--seed', '5'],
@@ -227,10 +228,10 @@ def test_cli_with_seed_repeats_the_same_batch():
     assert proc.stdout.strip().splitlines() == expected
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 def _families(first: str, last: str) -> dict:
-    """Узнаватель формы локальной части: регулярка на каждую форму из `EMAIL_SHAPES`."""
+    """The local-part shape recognizer: one regex per shape in `EMAIL_SHAPES`."""
     f, l = re.escape(first), re.escape(last)
     return {
         'first': fr'{f}{TAIL}',
@@ -248,18 +249,18 @@ def _families(first: str, last: str) -> dict:
 
 
 def _seen_families(locals_, families: dict) -> set:
-    """Каждая локальная часть обязана узнаваться хотя бы в одной форме; возвращает множество форм."""
+    """Every local part must be recognized by at least one shape; returns the set of shapes."""
     seen = set()
     for local in locals_:
         hit = {name for name, pattern in families.items() if re.fullmatch(pattern, local)}
-        assert hit, f'не похоже ни на одну объявленную форму: {local!r}'
+        assert hit, f'matches no declared shape: {local!r}'
         seen |= hit
 
     return seen
 
 
 class _Fixed:
-    """Случайность, всегда отвечающая одно и то же число — для проверки формата хвоста."""
+    """Randomness that always answers the same number — for checking the tail format."""
 
     def __init__(self, value: int):
         self.value = value

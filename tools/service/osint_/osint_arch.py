@@ -1,23 +1,23 @@
-"""Архивные снимки: что сайт показывал раньше, когда ныне мёртв.
+"""Archive snapshots: what the site showed before, now that it is dead.
 
-Wayback — единственный свидетель, который не спорит и не выключается: у
-домена, чей origin сдох за CDN (SSL 525 на всех путях), у витрины, снятой
-на конвейер, у лендинга, прожившего неделю, — у всех них есть копия в
-архиве, с датой. Руками это каждый раз одна возня: CDX лежит «Temporarily
-Offline» на часы и сутки, JSON приходится отличать от HTML-заглушки, а
-сырую копию надо звать с `id_`, иначе архив подмешает свою обвязку. Здесь —
-перепись снимков с retry и загрузка ровно той версии, что названа.
+Wayback is the one witness that neither argues nor switches off: a domain whose
+origin died behind a CDN (SSL 525 on every path), a storefront taken down by a
+conveyor, a landing that lived a week — all of them have a copy in the archive,
+with a date. By hand it is the same fuss every time: CDX sits "Temporarily
+Offline" for hours and days, JSON has to be told apart from an HTML stub, and a
+raw copy must be called with `id_` or the archive mixes in its own chrome. Here —
+a snapshot census with retry and loading exactly the version you named.
 
-## Что здесь есть
+## What is here
 
-* `osint_arch_snapshots` — перепись снимков URL: первый, последний, год за
-  годом (или все), только 200-е по умолчанию;
-* `osint_arch_fetch` — сырая копия версии (без архивной обвязки).
+* `osint_arch_snapshots` — a URL's snapshot census: first, last, year by year
+  (or all), 200s only by default;
+* `osint_arch_fetch` — the raw copy of a version (without archive chrome).
 
-⚠ Архив ловит то, что проиндексировал краулер: тёмные страницы лендинга
-там может не быть вовсе — это не «страницы не существовало».
-⚠ Первый снимок — потолок возраста витрины, не дата её запуска: между
-появлением и первым визитом краулера — недели.
+⚠ The archive catches what the crawler indexed: dark landing pages may be
+missing entirely — which does not mean "the page never existed".
+⚠ The first snapshot is a ceiling on the storefront's age, not its launch date:
+between appearing and the crawler's first visit lie weeks.
 """
 import time
 
@@ -31,20 +31,20 @@ def osint_arch_snapshots(url: str, *, from_: str = '', to: str = '',
                          everything: bool = False, attempts: int = 5,
                          retries_wait: float = 10.0,
                          timeout: float = 30.0) -> dict:
-    """Перепись снимков URL; «Temporarily Offline» пересидивается backoff'ом.
+    """Snapshot census of a URL; "Temporarily Offline" is waited out with backoff.
 
     Args:
-        url: адрес (без схемы тоже понимается).
-        from_, to: границы, `ГГГГ` или `ГГГГММДД`.
-        everything: True — все версии; False — по снимку на год (collapse).
-        attempts: попыток (CDX бывает offline — это пауза, не ошибка).
-        retries_wait: фундамент backoff между попытками, секунд.
-        timeout: секунд на запрос.
+        url: the address (also understood without a scheme).
+        from_, to: bounds, `YYYY` or `YYYYMMDD`.
+        everything: True — all versions; False — one snapshot per year (collapse).
+        attempts: tries (CDX goes offline — that is a pause, not an error).
+        retries_wait: the backoff base between tries, seconds.
+        timeout: seconds per request.
 
     Returns:
         {'ok': bool, 'url': …, 'count': int,
          'first': {'ts','status','url'}|None, 'last': …|None,
-         'rows': […], 'error': словами (пусто при удаче)}
+         'rows': […], 'error': in words (empty on success)}
     """
     rows, err = [], ''
     for n in range(attempts):
@@ -63,12 +63,12 @@ def osint_arch_snapshots(url: str, *, from_: str = '', to: str = '',
         except (httpx.HTTPError, ValueError):
             js = None
         if isinstance(js, list):
-            # первой строкой CDX всегда отдаёт заголовок «timestamp original…»
+            # CDX always returns the header line "timestamp original…" first
             rows = [x for x in js if isinstance(x, list)
                     and not (x and x[0] == 'timestamp')]
             err = ''
             break
-        err = 'CDX: offline или мусор'
+        err = 'CDX: offline or garbage'
     slim = [{'ts': x[0], 'url': x[1], 'status': x[2]} for x in rows]
     return {'ok': bool(slim), 'url': url, 'count': len(slim),
             'first': slim[0] if slim else None,
@@ -76,15 +76,15 @@ def osint_arch_snapshots(url: str, *, from_: str = '', to: str = '',
 
 
 def osint_arch_fetch(url: str, ts: str = '', *, timeout: float = 45.0) -> dict:
-    """Сырая копия версии (`ts` — из `osint_arch_snapshots`); без обвязки архива.
+    """The raw copy of a version (`ts` — from `osint_arch_snapshots`); no archive chrome.
 
     Args:
-        url: адрес.
-        ts: снимок, `ГГГГММДДГГММСС`; пусто — ближайший к нашему времени.
-        timeout: секунд на загрузку.
+        url: the address.
+        ts: the snapshot, `YYYYMMDDHHMMSS`; empty — nearest to our time.
+        timeout: seconds per download.
 
     Returns:
-        {'ok': bool, 'url': …, 'ts': …, 'body': '…', 'error': словами}
+        {'ok': bool, 'url': …, 'ts': …, 'body': '…', 'error': in words}
     """
     full = f'{ARCH_BASE}{ts or "2026"}id_/{url}'
     try:
@@ -103,8 +103,8 @@ if __name__ == '__main__':
     _P.add_argument('--from', dest='from_', default='')
     _P.add_argument('--to', default='')
     _P.add_argument('--all', dest='everything', action='store_true')
-    _P.add_argument('--get', default='', help='снимок для сырой копии')
-    _P.add_argument('--out', default='', help='файл для копии')
+    _P.add_argument('--get', default='', help='snapshot for the raw copy')
+    _P.add_argument('--out', default='', help='file for the copy')
     _a = _P.parse_args()
     if _a.get:
         res = osint_arch_fetch(_a.url, _a.get)
@@ -116,10 +116,10 @@ if __name__ == '__main__':
                 import sys
                 sys.stdout.write(res['body'])
         else:
-            print('не вышло:', res['error'])
+            print('failed:', res['error'])
     else:
         res = osint_arch_snapshots(_a.url, from_=_a.from_, to=_a.to,
                                    everything=_a.everything)
-        print('снимков:', res['count'], res['error'])
+        print('snapshots:', res['count'], res['error'])
         for x in res['rows']:
             print(x['ts'], x['status'], x['url'])

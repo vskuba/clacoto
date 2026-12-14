@@ -1,1 +1,1 @@
-"""EVM-криптография без eth-библиотек: ключ, адрес, EIP-712, EIP-3009."""
+"""EVM cryptography without eth libraries: key, address, EIP-712, EIP-3009."""

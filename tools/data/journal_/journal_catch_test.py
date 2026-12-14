@@ -1,20 +1,20 @@
-"""Тесты заставы `journal_catch`: выбор кадра, контекст, круг и установка — офлайн.
+"""Tests for the `journal_catch` gate: frame selection, context, reentrancy and install — offline.
 
-Никакой базы: `write` — собирающий замыкающий объект. Проверяется решение, а не
-обвязка: какой кадр трассировки покажется в строке журнала, что считает
-исключением, и ставится ли обработчик ровно один раз.
+No database: `write` is a collecting closure. The decision is checked, not the plumbing:
+which traceback frame shows up in the journal line, what counts as an exception, and
+whether the handler is installed exactly once.
 """
 import logging
 import sys
 from pathlib import Path
 from traceback import FrameSummary
 
-# pytest подсовывает в sys.path каталог этого файла; разворачиваем пути так же,
-# как делают сами модули слоя.
+# pytest puts this file's directory into sys.path; we rearrange the paths the same
+# way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
@@ -23,14 +23,14 @@ from journal_.journal_catch import (JournalCatch, journal_catch_context,
                                     journal_catch_failed, journal_catch_install,
                                     journal_catch_remove, journal_catch_traceback)
 
-LAYER_FILE = '/home/proj/clacoto/mysql_/mysql_.py'          # общий слой
-PROJECT_FILE = '/home/proj/shop/services/sync.py'              # код проекта
-LIB_FILE = '/usr/lib/python3.11/site-packages/pymysql/err.py'  # чужая библиотека
+LAYER_FILE = '/home/proj/clacoto/mysql_/mysql_.py'          # common layer
+PROJECT_FILE = '/home/proj/shop/services/sync.py'              # project code
+LIB_FILE = '/usr/lib/python3.11/site-packages/pymysql/err.py'  # foreign library
 
 
 @pytest.fixture(autouse=True)
 def _no_handler_left():
-    """Обработчик процесса — глобальный: тестируем став и снимаем за собой."""
+    """The process handler is global: we install in the test and remove it after."""
     journal_catch_remove()
     yield
     journal_catch_remove()
@@ -53,10 +53,10 @@ def _exc_info():
         return sys.exc_info()
 
 
-# ————— что считается исключением —————
+# ————— what counts as an exception —————
 
 def test_placeholder_exc_info_is_not_a_failure():
-    """`logger_exception` вне except даёт `(None, None, None)` — это не ошибка."""
+    """`logger_exception` outside except gives `(None, None, None)` — that is not an error."""
     assert not journal_catch_failed(_rec(exc_info=(None, None, None)))
     assert not journal_catch_failed(_rec())
 
@@ -65,7 +65,7 @@ def test_real_exception_is_a_failure():
     assert journal_catch_failed(_rec(exc_info=_exc_info()))
 
 
-# ————— трассировка —————
+# ————— traceback —————
 
 def test_traceback_formatting_keeps_the_exception():
     text = journal_catch_traceback(_rec(exc_info=_exc_info()))
@@ -73,7 +73,7 @@ def test_traceback_formatting_keeps_the_exception():
 
 
 def test_placeholder_exc_info_gives_no_none_traceback():
-    """Иначе в журнал легла бы строка `NoneType: None` вместо пустоты."""
+    """Otherwise the line `NoneType: None` would land in the journal instead of emptiness."""
     assert journal_catch_traceback(_rec(exc_info=(None, None, None))) == ''
 
 
@@ -83,30 +83,30 @@ def test_stack_info_is_kept_when_no_exception():
     assert journal_catch_traceback(_rec()) == ''
 
 
-# ————— выбор кадра: проект → слой → библиотека —————
+# ————— frame selection: project → layer → library —————
 
 def test_frame_empty_frames_is_none():
     assert mod._frame([]) is None
 
 
 def test_frame_last_own_wins_over_trailing_library():
-    """Последний кадр — `pymysql/err.py`, показать надо строку проекта, что её позвала."""
+    """The last frame is `pymysql/err.py`; show the project line that called it."""
     frames = [FrameSummary(PROJECT_FILE, 42, 'sync_users'),
               FrameSummary(LIB_FILE, 154, 'raise_mysql_exception')]
     assert mod._frame(frames).filename == PROJECT_FILE
 
 
 def test_frame_prefers_project_over_layer():
-    """Кадр общего слоя (`mysql_.py execute`) одинаков у всех запросов — не показ."""
+    """The common-layer frame (`mysql_.py execute`) is identical for all queries — not worth showing."""
     frames = [FrameSummary(LAYER_FILE, 111, 'execute'),
               FrameSummary(PROJECT_FILE, 20, 'sync_users')]
     assert mod._frame(frames).filename == PROJECT_FILE
-    # порядок внутри «своего» берётся последний, даже если слой стоит позже проекта
+    # within "own" the last wins, even if the layer stands after the project
     assert mod._frame(list(reversed(frames))).filename == PROJECT_FILE
 
 
 def test_frame_falls_back_to_layer_then_foreign():
-    """Своего нет — берём слой; и только совсем чужое — последний кадр как есть."""
+    """No own frame — take the layer; only fully foreign — the last frame as is."""
     layer = [FrameSummary(LAYER_FILE, 111, 'execute'),
              FrameSummary('/x/clacoto/logging_/logging_.py', 49, 'logger_exception')]
     assert mod._frame(layer).filename.endswith('logging_.py')
@@ -114,7 +114,7 @@ def test_frame_falls_back_to_layer_then_foreign():
     assert mod._frame(foreign).filename == '/dist-packages/z.py'
 
 
-# ————— контекст —————
+# ————— context —————
 
 def test_context_without_exception_uses_record_fields():
     context = journal_catch_context(_rec())
@@ -126,14 +126,14 @@ def test_context_without_exception_uses_record_fields():
 
 
 def test_context_with_exception_points_at_raise_site():
-    """Место берётся из трассировки: поля записи показали бы обёртку, а не провал."""
+    """The location comes from the traceback: record fields would show the wrapper, not the failure."""
     context = journal_catch_context(_rec(exc_info=_exc_info()))
     assert Path(context['file']).name == Path(__file__).name
     assert context['func'] == '_raise_here'
 
 
 def test_context_prefers_project_frame_from_real_traceback():
-    """Кадры из живого трассировочного списка: строка проекта важнее кадра теста."""
+    """Frames from a live traceback list: the project line beats the test frame."""
     try:
         exec(compile('raise ValueError("deep")', PROJECT_FILE, 'exec'), {})
     except ValueError:
@@ -153,11 +153,11 @@ def test_context_carries_trace_id_as_text():
 
 def test_emit_calls_write_with_full_row():
     rows = []
-    handler = JournalCatch('воркер', lambda **kw: rows.append(kw))
+    handler = JournalCatch('worker', lambda **kw: rows.append(kw))
     handler.emit(_rec(name='app.sync'))
 
     [row] = rows
-    assert row['source'] == 'воркер'
+    assert row['source'] == 'worker'
     assert row['message'] == 'boom'
     assert row['level'] == 'ERROR'
     assert row['logger_name'] == 'app.sync'
@@ -167,29 +167,29 @@ def test_emit_calls_write_with_full_row():
 
 def test_emit_skips_logger_by_prefix():
     rows = []
-    handler = JournalCatch('с', lambda **kw: rows.append(kw), skip=('app.journal',))
+    handler = JournalCatch('s', lambda **kw: rows.append(kw), skip=('app.journal',))
     handler.emit(_rec(name='app.journal.writer'))
     handler.emit(_rec(name='app.sync'))
     assert [one['logger_name'] for one in rows] == ['app.sync']
 
 
 def test_handle_without_logger_does_not_filter_by_level():
-    """Фильтр по уровню — не в `emit`: прогоняя запись мимо логгера, обработчик пишет."""
+    """Level filtering is not in `emit`: run past the logger, the handler still writes."""
     rows = []
-    handler = JournalCatch('с', lambda **kw: rows.append(kw))
+    handler = JournalCatch('s', lambda **kw: rows.append(kw))
     handler.handle(_rec(msg='meh', level=logging.WARNING))
     assert [one['message'] for one in rows] == ['meh']
 
 
 def test_warning_through_logger_never_reaches_journal():
-    """Через настоящий логгер уровень фильтруется: WARNING — не ошибка, строк нет."""
+    """Through a real logger the level is filtered: WARNING is not an error, no lines."""
     rows = []
     logger = logging.getLogger('journal_test_levels')
-    handler = JournalCatch('с', lambda **kw: rows.append(kw))
+    handler = JournalCatch('s', lambda **kw: rows.append(kw))
     logger.propagate = False
     logger.addHandler(handler)
     try:
-        logger.warning('странно, но работаем')
+        logger.warning('strange, but working')
         logger.error('bang')
     finally:
         logger.removeHandler(handler)
@@ -197,22 +197,22 @@ def test_warning_through_logger_never_reaches_journal():
 
 
 def test_emit_never_raises_out():
-    """Записывающий код не должен падать из-за недоступного журнала."""
+    """The writing code must not fail because of an unavailable journal."""
     def bad_write(**kw):
         raise RuntimeError('base down')
 
-    handler = JournalCatch('с', bad_write)
-    handler.emit(_rec())  # handleError печатает в stderr, но не бросает наружу
+    handler = JournalCatch('s', bad_write)
+    handler.emit(_rec())  # handleError prints to stderr but does not raise outward
 
 
 def test_emit_reentrancy_guard_breaks_the_circle():
-    """Неудача записи, пожаловавшаяся в тот же логгер, не зовёт write второй раз."""
+    """A write failure complaining to the same logger does not call write a second time."""
     calls = []
-    handler = JournalCatch('с', lambda **kw: calls.append(kw))
+    handler = JournalCatch('s', lambda **kw: calls.append(kw))
 
     def write_and_log(**kw):
         calls.append('write')
-        handler.emit(_rec(msg='inner'))  # та же запись изнутри записи
+        handler.emit(_rec(msg='inner'))  # same record from inside a record
 
     handler.write = write_and_log
     handler.emit(_rec(msg='outer'))
@@ -220,7 +220,7 @@ def test_emit_reentrancy_guard_breaks_the_circle():
     assert not getattr(mod._busy, 'flag', False)
 
 
-# ————— установка и снятие —————
+# ————— install and removal —————
 
 def test_install_adds_root_and_detached_only_once():
     root = logging.getLogger()
@@ -229,13 +229,13 @@ def test_install_adds_root_and_detached_only_once():
     saved = (detached.propagate, connected.propagate)
     try:
         detached.propagate, connected.propagate = False, True
-        handler = journal_catch_install('сервер', write=lambda **kw: None)
+        handler = journal_catch_install('server', write=lambda **kw: None)
         assert handler is not None
         assert handler in root.handlers
         assert handler in detached.handlers
-        assert handler not in connected.handlers  # до корня доходит сам — не задвоить
+        assert handler not in connected.handlers  # reaches the root itself — do not double
 
-        assert journal_catch_install('сервер', write=lambda **kw: None) is None
+        assert journal_catch_install('server', write=lambda **kw: None) is None
         assert root.handlers.count(handler) == 1
     finally:
         journal_catch_remove()
@@ -250,13 +250,13 @@ def test_remove_without_install_is_silent():
 
 
 def test_end_to_end_error_lands_in_journal_once():
-    """Через настоящий логгер: `error` — одна строка журнала, `warning` — ни одной."""
+    """Through a real logger: `error` — one journal line, `warning` — none."""
     rows = []
-    journal_catch_install('тест', write=lambda **kw: rows.append(kw))
+    journal_catch_install('test', write=lambda **kw: rows.append(kw))
 
     logging.getLogger('app.sync').error('boom %s', 'end')
-    logging.getLogger('app.sync').warning('странно, но работаем')
+    logging.getLogger('app.sync').warning('strange, but working')
 
     assert [one['message'] for one in rows] == ['boom end']
     assert rows[0]['level'] == 'ERROR'
-    assert rows[0]['source'] == 'тест'
+    assert rows[0]['source'] == 'test'

@@ -1,9 +1,10 @@
-"""Тесты `circleci_api_pipeline` — офлайн: подменён `circleci_api_get`, HTTP не трогается.
+"""Tests of `circleci_api_pipeline` — offline: `circleci_api_get` is replaced, HTTP is untouched.
 
-Ценность поиска пайплайна в двух ловушках, их и проверяем: теговый пайплайн
-фильтром `branch=` не отдаётся (у него пустая ветка и имя в `vcs.tag`), и
-фильтр по ветке доверять нельзя — сравниваем на месте. Сюда же цепочка
-`circleci_api_latest_jobs`, которая ищет этим же поиском.
+The value of the pipeline search lies in two traps, and we check them: a tag
+pipeline is not served by the `branch=` filter (its branch is empty and the name
+is in `vcs.tag`), and the branch filter cannot be trusted — we compare on the
+spot. The chain `circleci_api_latest_jobs` belongs here too; it searches with the
+very same search.
 """
 import io
 import urllib.error
@@ -21,7 +22,7 @@ _MASTER_PIPE = {'id': 'pipe-686', 'number': 686, 'state': 'executed',
 
 
 class _Get:
-    """`circleci_api_get` из очереди ответов на path: вызовы записаны, дальше — пусто."""
+    """`circleci_api_get` from an answer queue by path: calls are logged, past the end — empty."""
 
     def __init__(self, **responses):
         self.responses = {path: list(items) for path, items in responses.items()}
@@ -33,12 +34,12 @@ class _Get:
         return queue.pop(0) if queue else {'items': []}
 
     def branches(self) -> list:
-        """Какие `branch` уходили в запросы списков пайплайнов — по порядку."""
+        """Which `branch` values went into pipeline-list requests — in order."""
         return [c.get('branch') for c in self.calls if c['_path'] == _PIPE_URL]
 
 
 def test_pipeline_by_tag_repeats_request_without_filter(monkeypatch):
-    """С фильтром по тегу API отдал чужие пайплайны — второй заход без фильтра."""
+    """With the tag filter the API served foreign pipelines — a second pass without the filter."""
     got = _Get(**{_PIPE_URL: [{'items': [_MASTER_PIPE]}, {'items': [_TAG_PIPE]}]})
     monkeypatch.setattr(api, 'circleci_api_get', got)
 
@@ -49,18 +50,18 @@ def test_pipeline_by_tag_repeats_request_without_filter(monkeypatch):
 
 
 def test_pipeline_by_branch_checked_on_place(monkeypatch):
-    """Фильтр соврал и притащил чужую ветку первой — берётся та, что названа."""
+    """The filter lied and brought a foreign branch first — the named one is taken."""
     got = _Get(**{_PIPE_URL: [{'items': [_TAG_PIPE, _MASTER_PIPE]}]})
     monkeypatch.setattr(api, 'circleci_api_get', got)
 
     found = api.circleci_api_pipeline(_SLUG, branch='master')
 
     assert found['id'] == 'pipe-686'
-    assert got.branches() == ['master']  # второй заход не нужен: совпадение нашлось в первом
+    assert got.branches() == ['master']  # no second pass needed: the match was found in the first
 
 
 def test_pipeline_by_number_walks_pages(monkeypatch):
-    """По номеру — обход страниц по `next_page_token`, пока номер не найдётся."""
+    """By number — pages are walked via `next_page_token` until the number turns up."""
     got = _Get(**{_PIPE_URL: [{'items': [_MASTER_PIPE], 'next_page_token': 'p2'},
                               {'items': [_TAG_PIPE]}]})
     monkeypatch.setattr(api, 'circleci_api_get', got)
@@ -72,7 +73,7 @@ def test_pipeline_by_number_walks_pages(monkeypatch):
 
 
 def test_pipeline_number_as_string_from_cli(monkeypatch):
-    """Номер строкой (из CLI) — тот же поиск, а не промах по типу."""
+    """A number as a string (from the CLI) — the same search, not a type miss."""
     monkeypatch.setattr(api, 'circleci_api_get', _Get(**{_PIPE_URL: [{'items': [_TAG_PIPE]}]}))
 
     assert api.circleci_api_pipeline(_SLUG, number='687')['id'] == 'pipe-687'
@@ -87,7 +88,7 @@ def test_pipeline_unknown_returns_empty_without_raising(monkeypatch):
 
 
 def test_latest_jobs_walks_chain_of_tag_pipeline(monkeypatch):
-    """Цепочка за теговым пайплайном: workflow → джобы — тем же поиском, что и карточка."""
+    """The chain behind a tag pipeline: workflows → jobs — with the same search as the card."""
     got = _Get(**{
         _PIPE_URL: [{'items': [_MASTER_PIPE]}, {'items': [_TAG_PIPE]}],
         'pipeline/pipe-687/workflow': [{'items': [{'id': 'wf-1', 'name': 'build-n-deploy',
@@ -110,8 +111,8 @@ def test_latest_jobs_empty_branch_returns_empty(monkeypatch):
 
 
 def test_latest_jobs_marks_workflow_404_with_pipeline_card(monkeypatch):
-    """404 на workflow приходит с карточкой пайплайна на исключении — наличие
-    карточки говорит ждущим: пайплайн есть, workflow ещё не читаются (lag)."""
+    """404 on workflows comes with the pipeline card on the exception — the card tells
+    the waiters: the pipeline exists, workflows are not readable yet (lag)."""
     def fake_get(path, params=None, **over):
         if path.endswith('/workflow'):
             raise api.CircleCiNotFound(404, f'https://circleci.com/api/v2/{path}',
@@ -127,8 +128,8 @@ def test_latest_jobs_marks_workflow_404_with_pipeline_card(monkeypatch):
 
 
 def test_latest_jobs_marks_jobs_404_with_pipeline_card(monkeypatch):
-    """404 с `workflow/<uuid>/job` — та же история: исключение тоже с карточкой,
-    иначе ждущий примет lag за отказ по чужому эндпоинту и выбросит трейсбэк."""
+    """404 with `workflow/<uuid>/job` — the same story: the exception carries the card
+    too, otherwise a waiter would take the lag for a foreign-endpoint refusal and raise a traceback."""
     def fake_get(path, params=None, **over):
         if path.endswith('/job'):
             raise api.CircleCiNotFound(404, f'https://circleci.com/api/v2/{path}',
@@ -146,7 +147,7 @@ def test_latest_jobs_marks_jobs_404_with_pipeline_card(monkeypatch):
 
 
 def test_get_404_raises_not_found_which_stays_runtime_error(monkeypatch):
-    """404 различим кодом и url (гонка workflow), но для старых `except RuntimeError` — тот же RuntimeError."""
+    """404 is distinguishable by code and url (the workflow race), yet for old `except RuntimeError` it is the same RuntimeError."""
     def fake_open(req, timeout=0):
         raise urllib.error.HTTPError(req.full_url, 404, 'Not Found', {},
                                      io.BytesIO(b'{"message":"Pipeline run not found"}'))
@@ -176,7 +177,7 @@ def test_get_500_raises_plain_circleci_error(monkeypatch):
 
 
 def test_cli_underscore_variant_of_command_is_accepted(monkeypatch, capsys):
-    """`job_log` вместо `job-log` — принимается как вариант с `_`≡`-`, джоба та же."""
+    """`job_log` instead of `job-log` — accepted as the `_`≡`-` variant, the same job."""
     monkeypatch.setattr(api, 'circleci_api_slug', lambda path=None: 'gh/o/r')
     seen = {}
 
@@ -194,7 +195,7 @@ def test_cli_underscore_variant_of_command_is_accepted(monkeypatch, capsys):
 
 
 def test_cli_wrong_command_says_did_you_mean(capsys):
-    """`job_logs` — обычный отказ (код 2) плюс `did you mean: job-log`."""
+    """`job_logs` — the usual refusal (code 2) plus `did you mean: job-log`."""
     with pytest.raises(SystemExit) as gone:
         api._cli(['job_logs'])
 

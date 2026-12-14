@@ -1,14 +1,14 @@
 """
-Рабочий с sqlite-файлами чужих приложений: read-only открытие заблокированных БД, raw-скан BLOB.
+Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.
 
-SQLite не даёт читать файл БД, который приложение держит открытым на запись, а
-`file:...?mode=ro` на таком файле дает «attempt to write a readonly database»:
-движок для read-only режима все равно требует прав на запись. Вход один: снять
-копию в tmp и открыть копию — отсюда и `immutable` на копии: с неё никто не пишет.
+SQLite does not let you read a DB file that an application keeps open for writing, and
+`file:...?mode=ro` on such a file gives "attempt to write a readonly database":
+the engine still requires write rights even for read-only mode. There is one way in: take
+a copy into tmp and open the copy — hence the `immutable` on the copy: nobody writes to it.
 
-Рядом лежит разбор BLOB'ов localStorage Firefox («data» с типом 2: `key` — raw
-байты в начале Blob'а, и `typeof(value)` врет 'text'/'blob' от сборки к сборке) —
-тот же механизм читают `browser_/browser_profile.py` и `slack_/slack_.py`.
+Next to it lies the parsing of Firefox localStorage BLOBS ("data" with type 2: `key` — raw
+bytes at the start of the Blob, and `typeof(value)` lies 'text'/'blob' from build to build) —
+the same mechanism is read by `browser_/browser_profile.py` and `slack_/slack_.py`.
 """
 import hashlib
 import json
@@ -16,22 +16,22 @@ import os
 import shutil
 import sqlite3
 
-# ── константы ──
+# ── constants ──
 
-SQLLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # каталог read-only копий; не в /tmp без прав 0700
+SQLLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # directory of read-only copies; not in /tmp without 0700 rights
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 
 def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
-    """Открыть чужую БД read-only: копию в tmp, открытую с `mode=ro`.
+    """Open a foreign DB read-only: a copy in tmp, opened with `mode=ro`.
 
     Args:
-        db_path: путь к файлу БД чужого приложения.
-        tmp_dir: каталог для копий; создается при надобности.
+        db_path: path to the DB file of a foreign application.
+        tmp_dir: directory for the copies; created when needed.
 
     Returns:
-        (connection, None) либо (None, 'текст ошибки').
+        (connection, None) or (None, 'error text').
     """
     tmp_path, err = sqllite3_copy_readonly(db_path, tmp_dir)
     if err:
@@ -40,30 +40,30 @@ def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> 
         conn = sqlite3.connect(f'file:{tmp_path}?mode=ro', uri=True)
         return conn, None
     except sqlite3.Error as err:
-        return None, f'read-only копия не открылась ({tmp_path}): {err}'
+        return None, f'read-only copy did not open ({tmp_path}): {err}'
 
 
 def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
-    """Собрать read-only копию БД в tmp и вернуть путь к ней.
+    """Assemble a read-only copy of the DB in tmp and return its path.
 
-    Копия снимается один раз и служит всем последующим чтениям: файл БД чужого
-    приложения заблокирован на запись, а `mode=ro` с прямой файл не спасает.
+    The copy is taken once and serves all subsequent reads: the DB file of a foreign
+    application is locked for writing, and `mode=ro` with the direct file does not save you.
 
     Args:
-        db_path: путь к исходному (возможно, заблокированному) файлу.
-        tmp_dir: каталог для копий.
+        db_path: path to the source (possibly locked) file.
+        tmp_dir: directory for the copies.
 
     Returns:
-        (путь копии, None) либо (None, 'текст ошибки').
+        (copy path, None) or (None, 'error text').
     """
     if not os.path.isfile(db_path):
-        return None, f'нет файла БД: {db_path}'
+        return None, f'no DB file: {db_path}'
     if not os.path.isdir(tmp_dir):
         try:
             os.makedirs(tmp_dir, exist_ok=True)
             os.chmod(tmp_dir, 0o700)
         except OSError as err:
-            return None, f'tmp-каталог не собрался ({tmp_dir}): {err}'
+            return None, f'tmp directory did not assemble ({tmp_dir}): {err}'
     tmp_path = os.path.join(tmp_dir, os.path.basename(db_path) + '.' +
                             hashlib.sha256(db_path.encode('utf-8')).hexdigest()[:12] + '.ro')
     if not os.path.isfile(tmp_path):
@@ -77,25 +77,25 @@ def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tup
                 os.unlink(staged)
             except OSError:
                 pass
-            return None, f'копия не снялась: {err}'
+            return None, f'copy failed: {err}'
     return tmp_path, None
 
 
 def sqllite3_kv_extract(blob) -> tuple:
-    """Вытащить пары «ключ → значение» из BLOB'а localStorage (v10-формат Firefox).
+    """Extract "key → value" pairs from a localStorage BLOB (Firefox v10 format).
 
-    Формат записи: `\\x01 ключ \\x00 значение \\x00 expiration:f64le lastAccess:f64le`
-    подряд, где `key` — raw байты в начале Blob'а, и `typeof(value)` врет
-    'text'/'blob' от сборки к сборке — поэтому скан сырыми байтами.
+    Record format: `\\x01 key \\x00 value \\x00 expiration:f64le lastAccess:f64le`
+    in a row, where `key` is raw bytes at the start of the Blob, and `typeof(value)` lies
+    'text'/'blob' from build to build — hence the scan over raw bytes.
 
     Args:
-        blob: байты из колонки (bytes/bytearray/memoryview) либо None.
+        blob: bytes from the column (bytes/bytearray/memoryview) or None.
 
     Returns:
-        (dict, None) либо (None, 'текст ошибки').
+        (dict, None) or (None, 'error text').
     """
     if blob is None:
-        return None, 'BLOB пуст (NULL): колоноку с данными не нашли?'
+        return None, 'BLOB is empty (NULL): did we not find the data column?'
     data = bytes(blob) if not isinstance(blob, (bytes, bytearray, memoryview)) else blob
     out = {}
     pos, size = 0, len(data)
@@ -111,21 +111,21 @@ def sqllite3_kv_extract(blob) -> tuple:
         value = data[pos:nul].decode('utf-8', 'ignore')
         pos = nul + 1
         out[key] = value
-        pos += 16  # expiration и lastAccess — два f64 LE
+        pos += 16  # expiration and lastAccess — two f64 LE
     return out, None
 
 
 def sqllite3_read_localstorage(db_path: str) -> tuple:
-    """Прочитать localStorage из `storage/default/*/ls/data.sqlite` профиля Firefox.
+    """Read localStorage from `storage/default/*/ls/data.sqlite` of a Firefox profile.
 
-    Ключи в «data» BLOB'а лежат raw байтами в начале Blob'а; `typeof()` врет,
-    поэтому строки с типом blob и text разбираются одинаково — v10-разбором.
+    Keys in the "data" BLOB lie as raw bytes at the start of the Blob; `typeof()` lies,
+    so strings with blob and text types are parsed the same way — with the v10 parser.
 
     Args:
-        db_path: путь к `data.sqlite` внутри профиля.
+        db_path: path to `data.sqlite` inside the profile.
 
     Returns:
-        ({ключ: значение}, None) либо (None, 'текст ошибки').
+        ({key: value}, None) or (None, 'error text').
     """
     conn, err = sqllite3_connect_readonly(db_path)
     if err:
@@ -145,7 +145,7 @@ def sqllite3_read_localstorage(db_path: str) -> tuple:
                 out[row[0]] = '' if row[2] is None else str(row[2])
         return out, None
     except sqlite3.Error as err:
-        return None, f'localStorage не прочитался: {err}'
+        return None, f'localStorage did not read: {err}'
     finally:
         conn.close()
 
@@ -153,23 +153,23 @@ def sqllite3_read_localstorage(db_path: str) -> tuple:
 def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
                        table: str = '', limit: int = 20,
                        tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
-    """Найти подстроку в BLOB'ах таблицы, не расшифровывая формат: raw-скан `instr()`.
+    """Find a substring in table BLOBS without decoding the format: raw scan with `instr()`.
 
-    «Key в Blob'е лежит raw байтами в начале Blob'а, typeof(value) врет 'text'»
-    — `LIKE` по BLOB-колонке плывет от сборки к сборке, `instr(BLOB, x'..')` —
-    нет: сравнивает байты как есть, и JSON-разбор не нужен, потому что Blob не JSON.
+    "The key in the Blob lies as raw bytes at the start of the Blob, typeof(value) lies 'text'"
+    — `LIKE` on a BLOB column drifts from build to build, `instr(BLOB, x'..')` does not:
+    it compares bytes as they are, and JSON parsing is not needed because the Blob is not JSON.
 
     Args:
-        db_path: путь к БД (копии).
-        pattern: байты для поиска (b'xoxc-', b'd='...).
-        column: имя BLOB-колонки; пусто — искать по всем колонкам BLOB.
-        table: имя таблицы; пусто — искать по всем таблицам с BLOB-колонкой.
-        limit: сколько находок вернуть.
-        tmp_dir: каталог для read-only копий.
+        db_path: path to the DB (copy).
+        pattern: bytes to search for (b'xoxc-', b'd='...).
+        column: name of the BLOB column; empty — search across all BLOB columns.
+        table: table name; empty — search across all tables with a BLOB column.
+        limit: how many findings to return.
+        tmp_dir: directory for the read-only copies.
 
     Returns:
         ([{'table', 'key', 'offset', 'length', 'value_prefix'}], None) —
-        `value_prefix` обрезан до 10 байтов: дампы с токенами не плодят секреты.
+        `value_prefix` is cut to 10 bytes: dumps with tokens do not breed secrets.
     """
     conn, err = sqllite3_connect_readonly(db_path, tmp_dir)
     if err:
@@ -200,17 +200,17 @@ def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
                         return rows, None
         return rows, None
     except sqlite3.Error as err:
-        return None, f'raw-скан BLOB не удался: {err}'
+        return None, f'raw BLOB scan failed: {err}'
     finally:
         conn.close()
 
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _sqllite3_blob_key(blob) -> str:
-    """Ключ записи v10: raw байты после первого 0x01-байта до первого 0x00."""
+    """v10 record key: raw bytes after the first 0x01 byte up to the first 0x00."""
     try:
         raw = bytes(blob) if blob else b''
     except Exception:
@@ -225,41 +225,41 @@ def _sqllite3_blob_key(blob) -> str:
 
 
 def _sqllite3_json_map(text: str) -> dict:
-    """Разобрать JSON-мап из value (старые сборки Firefox клали JSON прямо в BLOB)."""
+    """Parse a JSON map from the value (old Firefox builds put JSON straight into the BLOB)."""
     try:
         return {str(k): str(v) for k, v in json.loads(text).items()}
     except (ValueError, TypeError, AttributeError):
         return {}
 
 
-if __name__ == '__main__':  # py-codex-hist load-line: правь shell-строку, не трогай код выше
+if __name__ == '__main__':  # py-codex-hist load-line: edit the shell string, do not touch the code above
     import argparse
     import sys
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
-    _P.add_argument('--db', help='файл БД чужого приложения')
-    _P.add_argument('--grep', help='сырая подстрока для raw-скана BLOB, напр. b"xoxc-"')
-    _P.add_argument('--table', default='', help='таблица; пусто — все с BLOB-колонокой')
-    _P.add_argument('--column', default='value', help='BLOB-колока')
-    _P.add_argument('--kv', action='store_true', help='показать kv из localStorage-BLOB')
+    _P.add_argument('--db', help='DB file of a foreign application')
+    _P.add_argument('--grep', help='raw substring for the raw BLOB scan, e.g. b"xoxc-"')
+    _P.add_argument('--table', default='', help='table; empty — all with a BLOB column')
+    _P.add_argument('--column', default='value', help='BLOB column')
+    _P.add_argument('--kv', action='store_true', help='show kv from the localStorage BLOB')
     _C = _P.parse_args()
     if not _C.db:
-        raise SystemExit('ошибка: укажи --db с путём к БД')
+        raise SystemExit('error: give --db with the path to the DB')
     if not _C.kv and not _C.grep:
-        raise SystemExit('ошибка: для скана укажи --grep, для kv — --kv')
+        raise SystemExit('error: for a scan give --grep, for kv — --kv')
     if _C.kv:
         _kv, _err = sqllite3_read_localstorage(_C.db)
         if _err:
-            raise SystemExit(f'ошибка: {_err}')
+            raise SystemExit(f'error: {_err}')
         for _k, _v in sorted(_kv.items()):
-            print(f'{_k[:64]:<64} = {_v[:10]}… ({len(_v)}б)')
+            print(f'{_k[:64]:<64} = {_v[:10]}… ({len(_v)}b)')
     else:
         _rows, _err = sqllite3_scan_blob(_C.db, _C.grep.encode('utf-8', 'ignore'),
                                          _C.column, _C.table)
         if _err:
-            raise SystemExit(f'ошибка: {_err}')
+            raise SystemExit(f'error: {_err}')
         if not _rows:
-            raise SystemExit(f'ошибка: в {_C.table or "всех BLOB-колоках"} нет {_C.grep!r}')
+            raise SystemExit(f'error: no {_C.grep!r} in {_C.table or "all BLOB columns"}')
         for _r in _rows:
             print(f"{_r['table']}.{_r['key'][:48]:<48} offset={_r['offset']} "
                   f"len={_r['length']} value={_r['value_prefix']!r}")

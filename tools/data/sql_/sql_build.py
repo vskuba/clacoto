@@ -1,34 +1,34 @@
 """
-Текст SQL с длинными значениями: собрать так, чтобы ничего не слиплось.
+SQL text with long values: build it so nothing sticks together.
 
-Перенести строки между базами подстановкой `%s` нельзя: это не запрос к живому
-соединению, а **файл**, который кто-то выполнит потом — миграция, разовый
-скрипт, заготовка для прода. Значения приходится класть прямо в текст, и там их
-подстерегает всё сразу: кавычки, обратные слэши, переносы строк, `NULL` против
-пустой строки, чужое сличение.
+Moving rows between databases with `%s` substitution is impossible: it is not a query
+to a live connection, but a **file** someone will run later — a migration, a one-off
+script, a template for production. Values have to go right into the text, and there
+everything awaits them at once: quotes, backslashes, line breaks, `NULL` against the
+empty string, a foreign collation.
 
-## ⚠⚠ Зачем `FROM_BASE64`, а не экранирование
+## ⚠⚠ Why `FROM_BASE64` and not escaping
 
-Экранирование надо делать безошибочно **каждый раз**; base64 — ни разу. В нём нет
-ни кавычек, ни переносов, ни национальных букв, и он одинаково переживает
-`mysql -e`, файл миграции и передачу через ssh.
+Escaping must be done flawlessly **every time**; base64 — not once. It has no quotes,
+no line breaks, no national letters, and it survives `mysql -e`, a migration file and
+an ssh transfer alike.
 
-Цена вопроса измерена. Самодельная сборка через `CONCAT_WS('\\x1e', …)` испортила
-девять записей разом: MySQL принял `\\x1e` за **текст «x1e»**, а не за разделитель,
-и все поля слиплись в первое. Восстанавливать пришлось из бэкапа.
+The price is measured. A handmade build via `CONCAT_WS('\\x1e', …)` spoiled nine
+records at once: MySQL took `\\x1e` for the **text "x1e"**, not a separator, and all
+fields stuck into the first one. Restoring had to come from a backup.
 
-## ⚠ Одно поле — одно присваивание
+## ⚠ One field — one assignment
 
-Соблазн собрать значения в строку и разобрать на месте велик, но разделителя,
-который безопасен и в SQL, и в данных, не существует. Поэтому `sql_build_update`
-делает по присваиванию на поле: команд больше, слипаться нечему.
+The temptation to gather values into one string and unpack on the spot is great, but a
+separator safe in both SQL and data does not exist. That is why `sql_build_update`
+makes one assignment per field: more commands, nothing can stick together.
 
-## ⚠ `NULL` — это не пустая строка
+## ⚠ `NULL` is not an empty string
 
-`IFNULL(x, '')` теряет разницу между «значения нет» и «значение пусто», а она
-бывает существенной: у `input`-переменной workflow пустая строка значит «ничего
-не прислали», а `NULL` — «спросить умолчание». Поэтому `None` кладётся именно
-`NULL`, а не пустым литералом.
+`IFNULL(x, '')` loses the difference between "no value" and "empty value", and it can
+matter: a workflow `input` variable's empty string means "nothing was sent", while
+`NULL` means "ask for the default". That is why `None` is stored exactly as `NULL`,
+not an empty literal.
 """
 import argparse
 import base64
@@ -36,31 +36,31 @@ import json
 import re
 import sys
 
-# Имя объекта базы: буквы, цифры, подчёркивание. ⚠ Не «на всякий случай»:
-# идентификатор в SQL подстановкой не передашь, и это единственная защита от
-# чужого текста в запросе к боевой схеме.
+# Database object name: letters, digits, underscore. ⚠ Not "just in case": an
+# identifier cannot be passed by substitution in SQL, and this is the only defence
+# against foreign text in a query to a production schema.
 SQL_BUILD_NAME_RE = re.compile(r'[A-Za-z0-9_]+')
 
-# Длина значения, после которой кладём base64 вместо литерала. Короткие строки
-# читаются глазами, и заворачивать их — прятать смысл от человека.
+# Value length after which we store base64 instead of a literal. Short strings are
+# read by eyes, and wrapping them hides the meaning from the human.
 SQL_BUILD_INLINE_MAX = 60
 
 
 def sql_build_value(value, collate: str = '') -> str:
     """
-    Значение как кусок SQL: литерал, `NULL` или `FROM_BASE64(…)`.
+    A value as an SQL piece: literal, `NULL` or `FROM_BASE64(…)`.
 
     Args:
-        value: что положить. `None` даёт `NULL`.
-        collate: имя сличения — приписать `COLLATE`. ⚠ Нужно только там, где
-            значение **сравнивается** со столбцом; для записи не нужно и вредно.
+        value: what to store. `None` gives `NULL`.
+        collate: collation name — to append `COLLATE`. ⚠ Only needed where the value
+            is **compared** with a column; not needed and harmful for writing.
 
     Returns:
-        Кусок SQL, готовый к подстановке в текст.
+        An SQL piece, ready to be substituted into the text.
 
-    ⚠ Короткие строки идут литералом с экранированием, длинные — base64: файл
-    миграции читают глазами, и строка из ста шестидесяти знаков base64 вместо
-    слова «привет» делает его нечитаемым без выигрыша.
+    ⚠ Short strings go as an escaped literal, long ones — base64: a migration file is
+    read by eyes, and a one-hundred-sixty-character base64 string instead of the word
+    "hello" makes it unreadable for no gain.
     """
     if value is None:
         return 'NULL'
@@ -86,27 +86,28 @@ def sql_build_value(value, collate: str = '') -> str:
 def sql_build_update(table: str, values: dict, where: dict,
                      collate: str = '') -> list:
     """
-    Собрать UPDATE: по одному присваиванию на поле, длинный текст безопасно.
+    Build an UPDATE: one assignment per field, long text safely.
 
     Args:
-        table: таблица.
-        values: что записать; `None` кладётся как `NULL`.
-        where: чем опознать строку.
-        collate: сличение для сравнений в `WHERE` — когда базы расходятся.
+        table: the table.
+        values: what to write; `None` is stored as `NULL`.
+        where: how to identify the row.
+        collate: collation for comparisons in `WHERE` — when databases diverge.
 
     Returns:
-        Список готовых команд, по одной на поле.
+        A list of ready commands, one per field.
 
     Raises:
-        ValueError: негодное имя таблицы или столбца.
+        ValueError: an unfit table or column name.
 
-    ⚠ **Список, а не одна команда.** Слить их в `SET a=…, b=…` можно, и соблазн
-    велик, но тогда одна ошибка в длинном значении портит всю строку разом —
-    ровно так и слиплись девять агентов. Раздельно ошибка стоит одного поля.
+    ⚠ **A list, not one command.** Fusing them into `SET a=…, b=…` is possible, and
+    the temptation is great, but then one error in a long value spoils the whole row
+    at once — exactly how nine agents stuck together. Separately an error costs one
+    field.
     """
     _name_check(table)
     if not where:
-        raise ValueError('нужен `where`: UPDATE без условия правит всю таблицу')
+        raise ValueError('`where` is required: an UPDATE without a condition edits the whole table')
 
     tail = ' AND '.join(
         f'`{_name_check(key)}` = {sql_build_value(val, collate)}'
@@ -119,19 +120,19 @@ def sql_build_update(table: str, values: dict, where: dict,
 
 def sql_build_insert(table: str, rows: list, ignore: bool = False) -> list:
     """
-    `INSERT` по строке на запись.
+    An `INSERT` per row to write.
 
     Args:
-        table: таблица.
-        rows: список словарей «столбец → значение».
-        ignore: `INSERT IGNORE` — пропускать те, что уже есть.
+        table: the table.
+        rows: a list of dicts "column → value".
+        ignore: `INSERT IGNORE` — skip those already there.
 
     Returns:
-        Список команд.
+        A list of commands.
 
-    ⚠ По команде на строку, а не одна с `VALUES (…), (…)`: у второй ошибка в
-    одной записи отменяет все, а при переносе данных это худший исход — половина
-    строк уехала, половина нет, и какая именно, неизвестно.
+    ⚠ One command per row, not one with `VALUES (…), (…)`: in the second one an error
+    in a single record cancels all, and when moving data that is the worst outcome —
+    half the rows left, half did not, and which exactly is unknown.
     """
     _name_check(table)
     word = 'INSERT IGNORE' if ignore else 'INSERT'
@@ -148,35 +149,35 @@ def sql_build_insert(table: str, rows: list, ignore: bool = False) -> list:
 
 
 def _name_check(name: str) -> str:
-    """Имя таблицы или столбца — или отказ.
+    """    A table or column name — or a refusal.
 
-    ⚠ Идентификатор подстановкой не передаётся ни в одной базе, поэтому
-    единственная защита — проверка на входе. Пропустить её здесь значит впустить
-    чужой SQL в файл, который потом выполнят на проде.
+    ⚠ An identifier is not passed by substitution in any database, so the only
+    defence is the check at the entry. Skipping it here means letting foreign SQL
+    into a file that is later run on production.
     """
     text = str(name)
     if not SQL_BUILD_NAME_RE.fullmatch(text):
-        raise ValueError(f'негодное имя: {text!r}')
+        raise ValueError(f'invalid name: {text!r}')
 
     return text
 
 
 def _tricky(text: str) -> bool:
-    """Есть ли в строке то, что переживает экранирование плохо."""
+    """    Whether the string holds something that survives escaping poorly."""
     return any(ch in text for ch in ('\n', '\r', '\t', '\\', "'", '"', '\x00'))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Собрать UPDATE или INSERT с длинными значениями безопасно.')
+        description='Build an UPDATE or INSERT with long values safely.')
     parser.add_argument('command', choices=['update', 'insert'])
     parser.add_argument('table')
     parser.add_argument('--values', default='',
-                        help='JSON «столбец: значение»; пусто — читаем stdin')
+                        help='JSON "column: value"; empty — read stdin')
     parser.add_argument('--where', default='',
-                        help='JSON «столбец: значение» для UPDATE')
+                        help='JSON "column: value" for the UPDATE')
     parser.add_argument('--collate', default='',
-                        help='сличение для сравнений в WHERE')
+                        help='collation for comparisons in WHERE')
     parser.add_argument('--ignore', action='store_true', help='INSERT IGNORE')
     args = parser.parse_args()
 
@@ -185,7 +186,7 @@ if __name__ == '__main__':
 
         if args.command == 'update':
             if not args.where:
-                raise SystemExit('ошибка: для update нужен --where')
+                raise SystemExit('error: --where is required for update')
             lines = sql_build_update(args.table, payload,
                                      json.loads(args.where), args.collate)
         else:
@@ -194,4 +195,4 @@ if __name__ == '__main__':
 
         print('\n'.join(lines))
     except (ValueError, json.JSONDecodeError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

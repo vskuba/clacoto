@@ -1,57 +1,58 @@
 """
-Sentry HTTP API (v0): регион организации, issues, теги, события — без ручного тыка в эндпоинты.
+Sentry HTTP API (v0): org region, issues, tags, events — no poking at endpoints by hand.
 
-Модуль родился там, где нужно смотреть поток ошибок чужого проекта извне его:
-ловушки API описаны так, что с ходу не найдёшь, а выглядят они как сломанный
-эндпоинт. Карта ловушек — в docstring, она и есть половина ценности модуля.
+The module was born where one must watch, from outside, the error stream of a
+foreign project: the API traps are written so you would not spot them right
+away, and they look like a broken endpoint. The trap map is in the docstring —
+that is half of the module's value.
 
-## Карта API (проверено живыми запросами, 2026-12-10)
+## API map (verified with live requests, 2026-12-10)
 
-* **Организация живёт в регионе.** `GET https://sentry.io/api/0/organizations/`
-  отдаёт организации с `links.regionUrl` (например `https://us.sentry.io`), и
-  все org-scoped вызовы обязаны идти на
-  `<regionUrl>/api/0/organizations/<org>/…`. На `de.sentry.io` американская
-  организация не нашлась вовсе — список вернулся `[]`, и это выглядит как
-  «токен не видит организаций», а это просто чужой регион. Считает и помнит
-  регион `sentry_api_region` (кэш на процесс).
-* **Авторизация** — заголовок `Authorization: Bearer <token>`.
-* **Read-only токен на записи даёт 403** `{"detail":"You do not have permission
-  to perform this action."}` — проверено на `PUT /organizations/<org>/issues/<id>/`:
-  resolve требует scope `event:write`. `sentry_api_issue_resolve` поднимает
-  `SentryForbidden` с объяснением scope, а не голый 403.
-* **Issue по короткому id**: `GET /organizations/<org>/issues/?query=<SHORT-ID>
-  &shortIdLookup=1&project=-1` — список, берётся первый; пустой — issue нет.
-* **Топ issues**: `GET /organizations/<org>/issues/?query=is:unresolved
-  &statsPeriod=72h&sort=freq&limit=N&project=<id|-1>`; у items — `id`,
-  `shortId`, `title`, `culprit`, `count` (строка!), `userCount`, `firstSeen`,
+* **An organization lives in a region.** `GET https://sentry.io/api/0/organizations/`
+  returns orgs with `links.regionUrl` (e.g. `https://us.sentry.io`), and every
+  org-scoped call must go to `<regionUrl>/api/0/organizations/<org>/…`. On
+  `de.sentry.io` the American organization was not found at all — the list came
+  back `[]`, and that reads as "the token sees no organizations" while it is
+  simply a foreign region. `sentry_api_region` computes and remembers the region
+  (a per-process cache).
+* **Authorization** — the `Authorization: Bearer <token>` header.
+* **A read-only token on a write answers 403** `{"detail":"You do not have permission
+  to perform this action."}` — verified on `PUT /organizations/<org>/issues/<id>/`:
+  resolve needs the `event:write` scope. `sentry_api_issue_resolve` raises
+  `SentryForbidden` explaining the scope, not a bare 403.
+* **Issue by short id**: `GET /organizations/<org>/issues/?query=<SHORT-ID>
+  &shortIdLookup=1&project=-1` — a list, take the first; empty — no issue.
+* **Top issues**: `GET /organizations/<org>/issues/?query=is:unresolved
+  &statsPeriod=72h&sort=freq&limit=N&project=<id|-1>`; items carry `id`,
+  `shortId`, `title`, `culprit`, `count` (a string!), `userCount`, `firstSeen`,
   `lastSeen`, `level`, `project.slug`.
-* **Теги issue**: `GET /organizations/<org>/issues/<id>/tags/?limit=N` → список
+* **Issue tags**: `GET /organizations/<org>/issues/<id>/tags/?limit=N` → a list
   `{key, topValues:[{value,count}]}`.
-* **Последнее событие**: `GET /organizations/<org>/issues/<id>/events/latest/` →
+* **Latest event**: `GET /organizations/<org>/issues/<id>/events/latest/` →
   `entries[type=exception].data.values[].{type,value,stacktrace.frames[]
-  {filename,lineNo,function}}`; `tags` — список `{key,value}`.
-* **Счётчики событий (Discover)**: `GET /organizations/<org>/events/?field=release
+  {filename,lineNo,function}}`; `tags` — a `{key,value}` list.
+* **Event counters (Discover)**: `GET /organizations/<org>/events/?field=release
   &field=issue&field=count()&query=<q>&project=<id>&start=<ISO>&end=<ISO>` →
   `{"data":[{"release":…, "issue":"SHORT-ID", "issue.id":…, "count()": N}]}`;
-  пустое окно → `data: []`. ⚠ считаются только принятые события: rate-limited
-  не сохраняются и в счётчик не попадают.
-* **Resolve**: `PUT /organizations/<org>/issues/<id>/` телом `{"status":
-  "resolved"}` или `{"status":"resolved","statusDetails":{"inRelease":"<release>"}}`.
-* **Проекты**: `GET /organizations/<org>/projects/` → `[{slug, id}]`.
+  an empty window → `data: []`. ⚠ only accepted events are counted: rate-limited
+  ones are not stored and never reach the counter.
+* **Resolve**: `PUT /organizations/<org>/issues/<id>/` with body `{"status":
+  "resolved"}` or `{"status":"resolved","statusDetails":{"inRelease":"<release>"}}`.
+* **Projects**: `GET /organizations/<org>/projects/` → `[{slug, id}]`.
 
-## Что здесь есть
+## What is here
 
-* `sentry_api_token` — токен из окружения или `~/.config/sentry_token`.
-* `sentry_api_request` — запрос к API; params списком пар ради повтора `field=`.
-* `sentry_api_region` — base-адрес региона организации (кэш на процесс).
-* `sentry_api_projects` — проекты организации (`slug`, `id`).
-* `sentry_api_issue` — карточка issue по короткому id (`<PROJECT>-123`).
-* `sentry_api_issues_top` — топ issues по частоте за окно.
-* `sentry_api_issue_tags` — теги issue с частыми значениями.
-* `sentry_api_issue_latest` — последнее событие: исключение, фреймы, теги.
-* `sentry_api_event_counts` — счётчики событий за окно (Discover).
-* `sentry_api_issue_resolve` — resolve issue, в т.ч. как fixed in release.
-* `sentry_api_format_issues` — топ issues читаемыми строками.
+* `sentry_api_token` — the token from the environment or `~/.config/sentry_token`.
+* `sentry_api_request` — an API request; params as a list of pairs for repeated `field=`.
+* `sentry_api_region` — the org region base address (a per-process cache).
+* `sentry_api_projects` — the org projects (`slug`, `id`).
+* `sentry_api_issue` — the issue card by short id (`<PROJECT>-123`).
+* `sentry_api_issues_top` — top issues by frequency over a window.
+* `sentry_api_issue_tags` — issue tags with frequent values.
+* `sentry_api_issue_latest` — the latest event: exception, frames, tags.
+* `sentry_api_event_counts` — event counters over a window (Discover).
+* `sentry_api_issue_resolve` — resolve an issue, incl. as fixed in release.
+* `sentry_api_format_issues` — top issues as readable lines.
 
 CLI:
 
@@ -61,8 +62,8 @@ CLI:
     python -m sentry_.sentry_api resolve <SHORT-ID> --org <org> [--in-release vX]
     python -m sentry_.sentry_api projects --org <org>
 
-⚠ Модуль не знает ни одного проекта: организации, id проектов и имена — только
-аргументами; в примерах `<org>`, `<project>` — заглушки, не реальные значения.
+⚠ The module knows no project: organizations, project ids and names come only as
+arguments; in the examples `<org>` and `<project>` are placeholders, not real values.
 """
 import argparse
 import json
@@ -75,14 +76,14 @@ from tool_.tool_cli import ToolArgumentParser
 
 BASE = 'https://sentry.io/api/0'
 
-# Кэш «org -> base-адрес региона» на процесс: регион у организации не меняется,
-# а без кэша каждый org-scoped вызов спрашивал бы /organizations/ заново.
+# A per-process "org -> region base address" cache: an org's region never changes,
+# and without the cache every org-scoped call would ask /organizations/ again.
 _ORG_REGIONS: dict[str, str] = {}
 
 
 class SentryError(RuntimeError):
-    """HTTP-отказ Sentry: код, адрес и кусок тела — потомок RuntimeError, чтобы
-    старые `except RuntimeError` не разъехались, а новые читатели различали коды."""
+    """An HTTP failure of Sentry: code, address and a piece of body — a RuntimeError
+    descendant so old `except RuntimeError` did not scatter, and new readers tell codes apart."""
 
     def __init__(self, code: int, url: str, body: str = ''):
         super().__init__(f'{code} {url}: {body}')
@@ -92,26 +93,26 @@ class SentryError(RuntimeError):
 
 
 class SentryForbidden(SentryError):
-    """403: токен принят, но прав (scope) на действие нет. У write-вызовов к
-    issues (resolve) read-only токен даёт именно это — сообщение объясняет scope,
-    иначе 403 читают как «сломанный эндпоинт» и идут править url."""
+    """403: the token was accepted but lacks the scope for the action. Write calls to
+    issues (resolve) answer a read-only token with exactly this — the message explains
+    the scope, otherwise 403 is read as "a broken endpoint" and people go fix the url."""
 
     def __init__(self, code: int, url: str, body: str = ''):
         super().__init__(code, url, body)
-        self.args = (f'{self.args[0]}\n→ прав нет: изменять issues требует scope'
-                     ' event:write; перечитай токен в настройках организации',)
+        self.args = (f'{self.args[0]}\n→ no permission: changing issues needs the'
+                     ' event:write scope; reissue the token in the org settings',)
 
 
 class SentryNotFound(SentryError):
-    """404: нет такого пути или объекта (org, project, issue) — чаще всего чужой
-    регион: на `de.sentry.io` американскую организацию не видно вовсе."""
+    """404: no such path or object (org, project, issue) — most often a foreign
+    region: on `de.sentry.io` the American organization is not visible at all."""
 
 
 def sentry_api_token(env_var: str = 'SENTRY_API_TOKEN') -> str:
-    """Токен Sentry: из переменной `env_var`, иначе из `~/.config/sentry_token`.
+    """The Sentry token: from the `env_var` variable, else from `~/.config/sentry_token`.
 
     Raises:
-        RuntimeError: токена нет ни там, ни там.
+        RuntimeError: no token in either place.
     """
     tok = os.environ.get(env_var, '').strip()
     if tok:
@@ -119,28 +120,28 @@ def sentry_api_token(env_var: str = 'SENTRY_API_TOKEN') -> str:
     path = os.path.expanduser('~/.config/sentry_token')
     if os.path.exists(path):
         return open(path).read().strip()
-    raise RuntimeError(f'токена Sentry нет: задай {env_var} или ~/.config/sentry_token')
+    raise RuntimeError(f'no Sentry token: set {env_var} or ~/.config/sentry_token')
 
 
 def sentry_api_request(method: str, url_or_path: str, params: dict | list | None = None,
                        body: dict | None = None, token: str | None = None,
                        base: str = BASE, timeout: float = 30):
-    """Запрос к Sentry API; возвращает разобранный JSON (пустое тело → {}).
+    """A request to the Sentry API; returns parsed JSON (empty body → {}).
 
     Args:
         method: 'GET', 'PUT', …
-        url_or_path: полный адрес либо путь после `base` (`organizations/<org>/issues/`).
-        params: query-параметры: dict (пустые значения отбрасываются) или список
-            пар — только список передаёт повторяющиеся ключи вроде
-            `field=release&field=issue`, dict их не умеет.
-        body: JSON-тело (для PUT/POST).
-        token: перебивает `sentry_api_token`.
-        base: адрес API региона; см. `sentry_api_region`.
+        url_or_path: a full address or the path after `base` (`organizations/<org>/issues/`).
+        params: query parameters: a dict (empty values are dropped) or a list of
+            pairs — only a list carries repeating keys like
+            `field=release&field=issue`; a dict cannot.
+        body: the JSON body (for PUT/POST).
+        token: overrides `sentry_api_token`.
+        base: the region API address; see `sentry_api_region`.
 
     Raises:
-        SentryForbidden: 403 — не хватает scope у токена (потомок RuntimeError).
+        SentryForbidden: 403 — the token lacks a scope (a RuntimeError descendant).
         SentryNotFound: 404.
-        SentryError: прочие HTTP-отказы.
+        SentryError: other HTTP failures.
     """
     tok = token or sentry_api_token()
     pairs = ([(k, v) for k, v in params.items() if v not in (None, '')]
@@ -163,22 +164,22 @@ def sentry_api_request(method: str, url_or_path: str, params: dict | list | None
 
 
 def sentry_api_region(org: str, token: str | None = None) -> str:
-    """Base-адрес API региона организации, напр. `https://us.sentry.io/api/0`.
+    """The organization's region base API address, e.g. `https://us.sentry.io/api/0`.
 
-    Регион берётся из `links.regionUrl` глобального `GET /organizations/` и
-    помнится на процесс: в чужом регионе организация не видна (список `[]`),
-    и это выглядит как отказ токена, а не как чужой регион.
+    The region comes from `links.regionUrl` of the global `GET /organizations/` and
+    is remembered per process: in a foreign region the organization is not visible
+    (the list is `[]`), and that reads like a token refusal, not a foreign region.
 
     Raises:
-        SentryError: HTTP-отказ.
-        RuntimeError: организации нет среди видимых токену.
+        SentryError: an HTTP failure.
+        RuntimeError: the organization is not among the token-visible ones.
     """
     if org not in _ORG_REGIONS:
         found = [o for o in sentry_api_request('GET', 'organizations/', token=token)
                  if o.get('slug') == org]
         if not found:
-            raise RuntimeError(f'организация {org} не видна за этим токеном'
-                               ' (список организаций пуст или без неё)')
+            raise RuntimeError(f'organization {org} is not visible to this token'
+                               ' (the org list is empty or lacks it)')
         host = (found[0].get('links') or {}).get('regionUrl')
         _ORG_REGIONS[org] = f'{host.rstrip("/")}/api/0' if host else BASE
     return _ORG_REGIONS[org]
@@ -186,39 +187,39 @@ def sentry_api_region(org: str, token: str | None = None) -> str:
 
 def sentry_api_projects(org: str, token: str | None = None,
                         base: str | None = None) -> list:
-    """Проекты организации: `[{slug, id}, …]`."""
+    """The org projects: `[{slug, id}, …]`."""
     return sentry_api_request('GET', f'organizations/{org}/projects/', token=token,
                               base=base or sentry_api_region(org, token))
 
 
 def sentry_api_issue(org: str, short_id: str, token: str | None = None,
                      base: str | None = None) -> dict:
-    """Карточка issue по короткому id (`<PROJECT>-123`) — поиск по всей организации.
+    """The issue card by short id (`<PROJECT>-123`) — a search across the whole org.
 
     Raises:
-        RuntimeError: issue с таким коротким id нет.
+        RuntimeError: no issue with that short id.
     """
     found = sentry_api_request('GET', f'organizations/{org}/issues/',
                                {'query': short_id, 'shortIdLookup': 1, 'project': -1},
                                token=token, base=base or sentry_api_region(org, token))
     if not found:
-        raise RuntimeError(f'issue {short_id} в организации {org} не найден')
+        raise RuntimeError(f'issue {short_id} not found in organization {org}')
     return found[0]
 
 
 def sentry_api_issues_top(org: str, project: str | int = -1, period: str = '24h',
                           query: str = 'is:unresolved', limit: int = 15,
                           token: str | None = None, base: str | None = None) -> list:
-    """Топ issues по частоте (`sort=freq`) за окно `period` (`24h`, `72h`, `7d`).
+    """Top issues by frequency (`sort=freq`) over the `period` window (`24h`, `72h`, `7d`).
 
     Args:
-        project: id проекта или -1 — по всем.
-        period: окно статистики, формат Sentry (`24h`, `7d`, `30d`).
+        project: the project id or -1 — across all.
+        period: the stats window, Sentry format (`24h`, `7d`, `30d`).
 
     Returns:
-        Карточки issues: `id`, `shortId`, `title`, `culprit`, `count` (строка),
+        Issue cards: `id`, `shortId`, `title`, `culprit`, `count` (a string),
         `userCount`, `firstSeen`, `lastSeen`, `level`, `project.slug`;
-        построчный вывод — `sentry_api_format_issues`.
+        line-by-line output is `sentry_api_format_issues`.
     """
     return sentry_api_request('GET', f'organizations/{org}/issues/',
                               {'query': query, 'statsPeriod': period, 'sort': 'freq',
@@ -228,10 +229,10 @@ def sentry_api_issues_top(org: str, project: str | int = -1, period: str = '24h'
 
 def sentry_api_issue_tags(org: str, issue_id, keys: tuple = (), limit: int = 8,
                           token: str | None = None, base: str | None = None) -> dict:
-    """Теги issue с частыми значениями: `{key: [(значение, сколько раз), …]}`.
+    """Issue tags with frequent values: `{key: [(value, how many times), …]}`.
 
     Args:
-        keys: оставить только эти теги; пусто — все, что вернул API.
+        keys: keep only these tags; empty — everything the API returned.
     """
     got = sentry_api_request('GET', f'organizations/{org}/issues/{issue_id}/tags/',
                              {'limit': limit}, token=token,
@@ -243,13 +244,13 @@ def sentry_api_issue_tags(org: str, issue_id, keys: tuple = (), limit: int = 8,
 
 def sentry_api_issue_latest(org: str, issue_id, token: str | None = None,
                             base: str | None = None) -> dict:
-    """Последнее событие issue: `{title, message, exception, tags}`.
+    """The latest issue event: `{title, message, exception, tags}`.
 
     Returns:
-        `exception` — список `{'type', 'value', 'frames'}`, `frames` — кортежи
-        `(filename, lineNo, function)`, последние 12 (нижняя часть стека);
-        `tags` — dict `{key: value}`; `message` — текст message-entry, если он
-        есть (для чисто исключительных событий — '').
+        `exception` — a `{'type', 'value', 'frames'}` list, `frames` — tuples
+        `(filename, lineNo, function)`, the last 12 (the bottom of the stack);
+        `tags` — a `{key: value}` dict; `message` — the message-entry text if
+        present (for pure exception events — '').
     """
     ev = sentry_api_request('GET', f'organizations/{org}/issues/{issue_id}/events/latest/',
                             token=token, base=base or sentry_api_region(org, token))
@@ -273,15 +274,15 @@ def sentry_api_issue_latest(org: str, issue_id, token: str | None = None,
 def sentry_api_event_counts(org: str, project, start: str, end: str, query: str = '',
                             fields: tuple = ('release', 'issue'),
                             token: str | None = None, base: str | None = None) -> list:
-    """Счётчики событий за окно (Discover): `[{<поля>, 'count': N}, …]`.
+    """Event counters over a window (Discover): `[{<fields>, 'count': N}, …]`.
 
     Args:
-        project: id проекта.
-        start, end: границы окна в ISO (`2026-12-01T00:00:00`).
-        fields: что группировать (`release`, `issue`, …); счётчик добавляется сам.
+        project: the project id.
+        start, end: window bounds in ISO (`2026-12-01T00:00:00`).
+        fields: what to group by (`release`, `issue`, …); the counter is added itself.
 
-    ⚠ Считаются только принятые события: rate-limited Sentry не хранит, и в
-    счётчик они не попадают — расхождение с «сколько было» объясняется так.
+    ⚠ Only accepted events are counted: Sentry does not store rate-limited ones and
+    they never reach the counter — that explains a gap against "how many there were".
     """
     params = [('field', f) for f in fields] + [('field', 'count()')]
     if query:
@@ -295,11 +296,11 @@ def sentry_api_event_counts(org: str, project, start: str, end: str, query: str 
 
 def sentry_api_issue_resolve(org: str, issue_id, in_release: str = '',
                              token: str | None = None, base: str | None = None) -> dict:
-    """Resolve issue; с `in_release` — как resolved в релизе.
+    """Resolve an issue; with `in_release` — as resolved in a release.
 
     Raises:
-        SentryForbidden: у токена нет scope `event:write` (read-only токен записи
-            не делает) — в сообщении назван требуемый scope.
+        SentryForbidden: the token lacks the `event:write` scope (a read-only token
+            does not write) — the message names the required scope.
     """
     body = {'status': 'resolved'}
     if in_release:
@@ -310,7 +311,7 @@ def sentry_api_issue_resolve(org: str, issue_id, in_release: str = '',
 
 
 def sentry_api_format_issues(rows: list) -> str:
-    """Топ issues строками: `count users firstSeen lastSeen project shortId | culprit | title`."""
+    """Top issues as lines: `count users firstSeen lastSeen project shortId | culprit | title`."""
     out = []
     for r in rows:
         proj = r.get('project')
@@ -324,7 +325,7 @@ def sentry_api_format_issues(rows: list) -> str:
 
 
 def _num(value, default: int = 0) -> int:
-    """Число из строки CLI; мусор — `default`."""
+    """A number from a CLI string; junk — `default`."""
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -334,34 +335,34 @@ def _num(value, default: int = 0) -> int:
 def _cli(argv=None):
     ap = ToolArgumentParser(description=__doc__.split('\n')[1])
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--org', required=True, help='слаг организации; регион найдёт сам')
+    common.add_argument('--org', required=True, help='the org slug; it finds its own region')
     common.add_argument('--token-env', default='SENTRY_API_TOKEN',
-                        help='переменная с токеном; иначе ~/.config/sentry_token')
+                        help='the token env var; else ~/.config/sentry_token')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
-    p = sub.add_parser('top', parents=[common], help='топ issues по частоте')
-    p.add_argument('--project', default='-1', help='id проекта или -1 (все)')
-    p.add_argument('--period', default='24h', help='окно статистики: 24h, 72h, 7d…')
+    p = sub.add_parser('top', parents=[common], help='top issues by frequency')
+    p.add_argument('--project', default='-1', help='the project id or -1 (all)')
+    p.add_argument('--period', default='24h', help='the stats window: 24h, 72h, 7d…')
     p.add_argument('--limit', type=int, default=15)
     p.add_argument('--query', default='is:unresolved')
 
-    p = sub.add_parser('issue', parents=[common], help='карточка issue по SHORT-ID')
-    p.add_argument('short_id', help='короткий id вида <PROJECT>-123')
-    p.add_argument('--tags', action='store_true', help='дополнить тегами с частыми значениями')
-    p.add_argument('--latest', action='store_true', help='дополнить исключением и фреймами')
+    p = sub.add_parser('issue', parents=[common], help='the issue card by SHORT-ID')
+    p.add_argument('short_id', help='a short id like <PROJECT>-123')
+    p.add_argument('--tags', action='store_true', help='add tags with frequent values')
+    p.add_argument('--latest', action='store_true', help='add the exception and frames')
 
-    p = sub.add_parser('counts', parents=[common], help='счётчики событий за окно (Discover)')
-    p.add_argument('--project', required=True, help='id проекта')
-    p.add_argument('--start', required=True, help='начало окна, ISO')
-    p.add_argument('--end', required=True, help='конец окна, ISO')
+    p = sub.add_parser('counts', parents=[common], help='event counters over a window (Discover)')
+    p.add_argument('--project', required=True, help='the project id')
+    p.add_argument('--start', required=True, help='the window start, ISO')
+    p.add_argument('--end', required=True, help='the window end, ISO')
     p.add_argument('--query', default='')
-    p.add_argument('--fields', default='release,issue', help='через запятую')
+    p.add_argument('--fields', default='release,issue', help='comma separated')
 
-    p = sub.add_parser('resolve', parents=[common], help='resolve issue по SHORT-ID')
-    p.add_argument('short_id', help='короткий id вида <PROJECT>-123')
-    p.add_argument('--in-release', default='', help='resolve как fixed in release')
+    p = sub.add_parser('resolve', parents=[common], help='resolve an issue by SHORT-ID')
+    p.add_argument('short_id', help='a short id like <PROJECT>-123')
+    p.add_argument('--in-release', default='', help='resolve as fixed in release')
 
-    sub.add_parser('projects', parents=[common], help='проекты организации')
+    sub.add_parser('projects', parents=[common], help='the org projects')
 
     a = ap.parse_args(argv)
     tok = sentry_api_token(a.token_env)

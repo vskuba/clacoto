@@ -1,8 +1,9 @@
-"""Тесты `osint_twin` — офлайн: слои проб и кластеризация близнецов.
+"""Tests for `osint_twin` — offline: probe layers and twin clustering.
 
-DNS (net_who_dns) и httpx.Client подставные; проверяются отсечение хоста,
-/24 из A-записи, правила хеширования слоёв (200 vs мусор, 404-тело), подписи
-из разметки (в скриптах при deep) и union-find в `osint_twin_group`.
+DNS (net_who_dns) and httpx.Client are stand-ins; checked are host cutting,
+/24 from the A record, layer hashing rules (200 vs garbage, the 404 body),
+signatures from markup (in scripts under deep) and union-find in
+`osint_twin_group`.
 """
 import hashlib
 
@@ -14,16 +15,16 @@ from osint_.osint_twin import (_get, _scripts, _sha, osint_twin_group,
                                osint_twin_probe, OSINT_TWIN_404)
 
 
-# ————— мелочь —————
+# ————— small stuff —————
 
 def test_sha_empty_and_prefix():
-    """Пустое — пусто; иначе — 12 первых символов sha1."""
+    """Empty — empty; otherwise — the first 12 sha1 characters."""
     assert _sha(b'') == ''
     assert _sha(b'abc') == hashlib.sha1(b'abc').hexdigest()[:12]
 
 
 def test_get_falls_back_to_http_and_reports_failure():
-    """https упал — тот же адрес по http; оба упали — (None, b'')."""
+    """https failed — the same address over http; both failed — (None, b'')."""
     calls = []
     client = _Client({
         'https://h.example/robots.txt': httpx.ConnectError('tls down'),
@@ -37,7 +38,7 @@ def test_get_falls_back_to_http_and_reports_failure():
 
 
 def test_scripts_same_host_only_dedup_and_limit():
-    """Берутся скрипты только того же хоста, дедуп, срез по limit."""
+    """Only same-host scripts are taken, deduped, cut at limit."""
     html = b'''<script src="/a.js"></script><script src="/a.js"></script>
         <script src="sub/b.js"></script>
         <script src="https://cdn.io/c.js"></script>'''
@@ -47,7 +48,7 @@ def test_scripts_same_host_only_dedup_and_limit():
     assert len(_scripts(many, 'https://h.example', limit=6)) == 6
 
 
-# ————— проба одного сайта —————
+# ————— probing one site —————
 
 def _probe_table(host='a.example', home=b'<p>clean</p>', robots=(200, b'User-agent: *'),
                  favicon=(200, b'ICON'), nf=(404, b'404 page'), **extra):
@@ -76,38 +77,38 @@ def table_key_host(table):
 
 
 def test_probe_layers_and_net_slice(monkeypatch):
-    """Хост срезан из url; /24 из A-записи; слои хешируются по своим правилам."""
+    """The host is cut from the url; /24 from the A record; layers hash by their own rules."""
     res = _run_probe(monkeypatch, _probe_table(
         home=b'<footer>Created by Studio X</footer>'))
     assert res['target'] == 'a.example' and res['error'] == ''
     assert res['ip'] == '1.2.3.4' and res['net'] == '1.2.3.0/24'
     assert res['robots'] == _sha(b'User-agent: *')
     assert res['favicon'] == _sha(b'ICON')
-    assert res['notfound'] == _sha(b'404 page')     # 404 — не причина молчать
+    assert res['notfound'] == _sha(b'404 page')     # a 404 is no reason to stay silent
     assert res['marks'] == ['created by studio x']
     assert res['footer'] == _sha(b'created by studio x')
     assert res['ok']
 
 
 def test_probe_blank_and_missing_layers_stay_empty(monkeypatch):
-    """Пустые тела и 404-слои — пустые хеши; ok держится на живом слое."""
+    """Empty bodies and 404 layers — empty hashes; ok rides on a live layer."""
     res = _run_probe(monkeypatch, _probe_table(robots=(200, b'   '),
                                                favicon=(404, b'nope'),
                                                nf=(None, b''),
                                                home=b'<html>body</html>'))
     assert res['robots'] == '' and res['favicon'] == '' and res['notfound'] == ''
-    assert res['footer'] == '' and res['ok']          # ip есть
+    assert res['footer'] == '' and res['ok']          # the ip is there
 
 
 def test_probe_dns_failure_does_not_stop_layers(monkeypatch):
-    """DoH упал — ошибка `dns: …` в строке, но побайтные слои сняты, ok=True."""
+    """DoH failed — a `dns: …` error in the row, but the byte layers are taken, ok=True."""
     res = _run_probe(monkeypatch, _probe_table(), dns='fail')
     assert res['error'] == 'dns: doh down' and res['ip'] == '' and res['net'] == ''
     assert res['robots'] == _sha(b'User-agent: *') and res['ok']
 
 
 def test_probe_deep_pulls_footer_from_host_script(monkeypatch):
-    """SPA: подвала в html нет, но он в скрипте того же хоста — deep его достаёт."""
+    """SPA: the footer is not in the html but in a same-host script — deep pulls it out."""
     home = b'<html><script src="/app.js"></script></html>'
     table = _probe_table(home=home,
                          **{'https://a.example/app.js':
@@ -118,10 +119,10 @@ def test_probe_deep_pulls_footer_from_host_script(monkeypatch):
     assert _run_probe(monkeypatch, table, deep=False)['marks'] == []
 
 
-# ————— кластеризация —————
+# ————— clustering —————
 
 def _fake_table(**layers):
-    """Пробы-подделка: target → слои; остальное по умолчанию пусто/ok."""
+    """Fake probes: target -> layers; the rest defaults to empty/ok."""
     def fake(target, *, timeout, deep):
         return {'ok': True, 'target': target, 'ip': '', 'net': '', 'robots': '',
                 'favicon': '', 'notfound': '', 'footer': '', 'marks': [], 'error': '',
@@ -130,7 +131,7 @@ def _fake_table(**layers):
 
 
 def test_group_unions_chains_and_lists_shares(monkeypatch):
-    """A= robots с B, B= favicon с C → один кластер из трёх; соло-хеши из shares выпали."""
+    """A matches B on robots, B matches C on favicon -> one cluster of three; solo hashes dropped from shares."""
     table = _fake_table(
         a={'robots': 'R'},
         b={'robots': 'R', 'favicon': 'F'},
@@ -147,7 +148,7 @@ def test_group_unions_chains_and_lists_shares(monkeypatch):
 
 
 def test_group_clusters_sorted_big_first_and_string_input(monkeypatch):
-    """Крупный кластер раньше; одиночная строка — проба без кластеров."""
+    """The bigger cluster first; a lone row — a probe with no clusters."""
     table = _fake_table(
         w1={'robots': 'W'}, w2={'robots': 'W'},
         x1={'net': 'X'}, x2={'net': 'X'}, x3={'net': 'X'},
@@ -163,24 +164,24 @@ def test_group_clusters_sorted_big_first_and_string_input(monkeypatch):
 
 
 def test_group_failed_probe_stays_out_of_clusters(monkeypatch):
-    """Не-ок проба в union-find не попадает: с ней пачка не падает и не склеивается."""
+    """A not-ok probe never enters union-find: the batch neither crashes nor glues on it."""
     def fake(target, *, timeout, deep):
-        # у живой пробы один слой, у мёртвой — пустота (так и у probe: слой ⇒ ok)
+        # the live probe has one layer, the dead one nothing (same as in probe: a layer ⇒ ok)
         return {'ok': target == 'alive', 'target': target, 'ip': '', 'net': '',
                 'robots': 'R' if target == 'alive' else '', 'favicon': '',
                 'notfound': '', 'footer': '', 'marks': [], 'error': ''}
 
     monkeypatch.setattr(twin, 'osint_twin_probe', fake)
     res = osint_twin_group(['alive', 'dead'])
-    assert res['shares']['robots'] == {}     # хеш в единственном числе — не shared
+    assert res['shares']['robots'] == {}     # a hash of one is not shared
     assert res['clusters'] == []
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Client:
-    """httpx.Client-подделка: таблица url → (status, bytes) | исключение; прочее — ConnectError."""
+    """A fake httpx.Client: a url table -> (status, bytes) | an exception; anything else — ConnectError."""
 
     def __init__(self, table, calls):
         self.table, self.calls = table, calls

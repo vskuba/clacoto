@@ -1,33 +1,32 @@
-"""Запись журнала: синхронная, своим соединением, и никогда не бросает.
+"""Journal write: synchronous, with its own connection, and never raises.
 
-## ⚠⚠ Почему синхронная, хотя всё вокруг асинхронное
+## ⚠⚠ Why synchronous while everything around is asynchronous
 
-Логгер зовут откуда угодно: из обработчика запроса, из потока `rq`, из
-кронджоба, у которого цикл событий вот-вот закроется. Асинхронная запись «в
-фоне» в двух последних случаях **теряется молча** — задача не успевает
-выполниться до конца процесса, и ошибка, ради которой журнал заведён, исчезает.
+The logger is called from anywhere: from a request handler, from an `rq` thread, from
+a cron job whose event loop is about to close. Asynchronous "background" writes in
+the last two cases are **silently lost** — the task does not finish before the process
+ends, and the error the journal exists for disappears.
 
-Несколько миллисекунд на ошибке, которая и так случается редко, дешевле
-потерянной записи.
+A few milliseconds per error that happens rarely anyway is cheaper than a lost record.
 
-## ⚠⚠ Почему своё соединение, а не пул
+## ⚠⚠ Why its own connection instead of a pool
 
-Пул принадлежит приложению и живёт в его цикле событий; поток `rq` и кронджоб
-до него не дотянутся. Поэтому здесь одно соединение `pymysql` на процесс под
-замком: пишут из разных потоков, а соединение не потокобезопасно.
+The pool belongs to the application and lives in its event loop; the `rq` thread and
+the cron job cannot reach it. So here is one `pymysql` connection per process under a
+lock: writes come from different threads, and a connection is not thread-safe.
 
-⚠ Перед каждой записью соединение пингуется. База рвёт простаивающие по
-`wait_timeout`, а журнал молчит сутками: без пинга первая же ночная ошибка ушла
-бы в закрытый сокет.
+⚠ The connection is pinged before every write. The database drops idle ones by
+`wait_timeout`, and the journal is silent for days: without a ping the first nightly
+error would go into a closed socket.
 
-## ⚠⚠ Не бросает ничего, и жалуется только на уровне INFO
+## ⚠⚠ Raises nothing, and complains only at INFO level
 
-Запись ошибки не должна ронять то, что эту ошибку поймало: иначе недоступная
-база превращала бы «не отправилось письмо» в «упал процесс».
+Writing an error must not break what caught that error: otherwise an unavailable
+database would turn "the email did not send" into "the process fell".
 
-А жалоба идёт через `logger_info`, а не `logger_exception`, потому что застава
-журнала слушает ERROR: жалоба на недоступную базу пошла бы записываться в ту же
-недоступную базу, и так по кругу.
+And the complaint goes through `logger_info`, not `logger_exception`, because the
+journal gate listens to ERROR: a complaint about an unavailable database would go on
+being written to the same unavailable database, and so on around the circle.
 """
 
 import threading
@@ -37,27 +36,28 @@ import pymysql
 from logging_.logging_ import logger_info
 from mysql_.mysql_ import mysql_conn_get
 
-# Замок на запись: пишут из разных потоков, а соединение не потокобезопасно.
+# Lock for the write: writes come from different threads, and the connection is not thread-safe.
 _lock = threading.Lock()
 
-# Соединение процесса. Заводится при первой записи, поднимается после обрыва.
+# The process connection. Created on the first write, re-established after a drop.
 _conn: pymysql.Connection | None = None
 
 
 def journal_sink_write(sql: str, row: tuple, what: str = 'journal') -> bool:
-    """Выполнить запрос журнала и зафиксировать. Отказ — `False`, без исключения.
+    """Execute a journal query and commit. Failure — `False`, without an exception.
 
     Args:
-        sql: запрос проекта — его таблица и его столбцы. Слой про них не знает
-            и знать не должен: универсальна здесь дисциплина записи, а не схема.
-        row: значения подстановки.
-        what: чей журнал — словом, для строки жалобы.
+        sql: the project query — its table and its columns. The layer knows nothing
+            about them and should not: what is universal here is the write discipline,
+            not the schema.
+        row: substitution values.
+        what: whose journal — in a word, for the complaint line.
 
     Returns:
-        `True` — записали; `False` — не вышло, и об этом сказано в `app.log`.
+        `True` — written; `False` — did not work out, and this is said in `app.log`.
 
-    ⚠ После неудачи соединение забывается: следующая запись заведёт новое.
-    Иначе один оборванный сокет хоронил бы журнал до конца процесса.
+    ⚠ After a failure the connection is forgotten: the next write creates a new one.
+    Otherwise one broken socket would bury the journal until the end of the process.
     """
     with _lock:
         try:
@@ -69,25 +69,25 @@ def journal_sink_write(sql: str, row: tuple, what: str = 'journal') -> bool:
             return True
         except Exception as e:
             _drop()
-            logger_info(f'[{what}] ошибка не записалась в журнал: {e}')
+            logger_info(f'[{what}] error did not reach the journal: {e}')
 
             return False
 
 
 def journal_sink_close() -> None:
-    """Закрыть соединение журнала. Нужно разовым скриптам и тестам.
+    """Close the journal connection. Needed by one-off scripts and tests.
 
-    ⚠ Приложению звать не надо: соединение живёт столько же, сколько процесс, и
-    закрывать его на остановке незачем — он всё равно кончается.
+    ⚠ The app does not need to call it: the connection lives as long as the process,
+    and closing it on shutdown is pointless — the process ends anyway.
     """
     with _lock:
         _drop()
 
 
 def _connection() -> pymysql.Connection:
-    """Живое соединение: заводит при первом обращении, поднимает после обрыва.
+    """A live connection: created on first use, re-established after a drop.
 
-    ⚠ Зовётся только под замком.
+    ⚠ Called only under the lock.
     """
     global _conn
 
@@ -100,7 +100,7 @@ def _connection() -> pymysql.Connection:
 
 
 def _drop() -> None:
-    """Забыть соединение после неудачи. ⚠ Зовётся только под замком."""
+    """Forget the connection after a failure. ⚠ Called only under the lock."""
     global _conn
 
     if _conn is not None:

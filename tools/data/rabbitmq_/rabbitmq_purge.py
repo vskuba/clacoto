@@ -1,47 +1,47 @@
 """
-Слить N сообщений из очереди (DLQ) — предпросмотр без значений и удаление с проверкой глубины.
+Drain N messages from a queue (DLQ) — a preview without values and a removal with a depth check.
 
-Ищут словами: удалить сообщения из DLQ; почистить dead letter очередь; purge queue.
+Searched by words: remove messages from a DLQ; clean a dead letter queue; purge queue.
 
-Чистят обычно DLQ: в основную очередь консьюмеры вернут сообщения теми же
-смертями, а мёртвые лежат в `_dl` и будят алерты. `rabbitmq_queue_purge`
-(`DELETE …/contents`) стирает очередь ЦЕЛИКОМ без единой проверки — здесь тот
-же `POST …/get`, что у `rabbitmq_peek`, но с `ackmode: ack_requeue_false`:
-выданные сообщения удаляются, и ровно `expect` штук.
+Usually DLQs are cleaned: in the main queue the consumers will return the messages
+with the same deaths, and the dead ones lie in `_dl` and wake up alerts. `rabbitmq_queue_purge`
+(`DELETE …/contents`) erases the queue WHOLESALE without a single check — here it is the
+same `POST …/get` as in `rabbitmq_peek`, but with `ackmode: ack_requeue_false`:
+the handed-out messages are removed, and exactly `expect` of them.
 
-## Что здесь
+## What is here
 
-* `rabbitmq_purge_preview` — глубина очереди + до `sample` сообщений БЕЗ значений
-  payload (routing_key, exchange, имена верхних ключей, длина): значения в DLQ
-  лежат живыми кредитиалами и токенами — в терминал им нельзя;
-* `rabbitmq_purge_drain` — удаляет ровно `expect` сообщений, но только пройдя
-  заставы (порядок — до первого запроса к брокеру):
-  1. среды нет в `allow_envs` — отказ (прод открывается только явным
-     `allow_envs=('prod', ...)` со стороны вызывающего);
-  2. имя очереди не `_dl`-хвост и не `unroutable` — отказ, сними сам
-     `allow_any_queue` только понимая, что чистшь;
-  3. текущий `ready != expect` — глубина уползла между preview и drain, снимай
-     preview заново (кто-то публиковал или консюмер успел взять);
-  4. у очереди живые консьюмеры — drain будет тянуть сообщения из-под них,
-     снятие с живой очереди — не сюда.
+* `rabbitmq_purge_preview` — the queue depth + up to `sample` messages WITHOUT payload
+  values (routing_key, exchange, top-level key names, length): values in a DLQ
+  lie with live credentials and tokens — they must not go to the terminal;
+* `rabbitmq_purge_drain` — removes exactly `expect` messages, but only after passing
+  the gates (the order — before the first request to the broker):
+  1. the environment is not in `allow_envs` — refusal (prod is opened only by an explicit
+     `allow_envs=('prod', ...)` from the caller's side);
+  2. the queue name is not a `_dl`-suffix and not `unroutable` — refusal; take
+     `allow_any_queue` yourself only understanding what you are cleaning;
+  3. the current `ready != expect` — the depth has drifted between preview and drain, take
+     a fresh preview (someone published or a consumer managed to take);
+  4. the queue has live consumers — drain would pull messages from under them,
+     taking from a live queue — not here.
 
-⚠ Peek (`rabbitmq_peek`) сообщения **оставляет**, drain — **удаляет**: ackmode
-противоположный. Не переноси `ack_requeue_true` из peek в drain и наоборот —
-аргумент выведен в `DRAIN_ACKMODE`, наружу не отдаётся.
+⚠ Peek (`rabbitmq_peek`) messages it **leaves**, drain — **removes**: the ackmode is
+opposite. Do not move `ack_requeue_true` from peek to drain and back —
+the argument is drawn out into `DRAIN_ACKMODE` and is not given outwards.
 
-⚠ `removed` может оказаться меньше `expect`, если между GET глубины и POST get
-очередь оскудела: считаемся с фактом, возвращаем столько, сколько реально ушло.
+⚠ `removed` may turn out less than `expect` if the queue shrank between the depth GET and the
+POST get: we count by the fact and return as many as actually went.
 
-Конфиг доступов и порт — как у `rabbitmq_fleet` (`~/.config/rabbitmq_mgmt.json`,
-scheme='https'), peek-запросы идут через `rabbitmq_peek` — одна механика соединения.
+The access config and port are as in `rabbitmq_fleet` (`~/.config/rabbitmq_mgmt.json`,
+scheme='https'); peek requests go through `rabbitmq_peek` — one connection mechanic.
 
 CLI:
 
-    # предпросмотр (ничего не удаляет)
+    # preview (removes nothing)
     python3 -m rabbitmq_.rabbitmq_purge prod acme_accounts apm_transaction_dl
-    # удалить ровно 5 сообщений
+    # remove exactly 5 messages
     python3 -m rabbitmq_.rabbitmq_purge prod acme_accounts apm_transaction_dl --expect 5 --yes
-    # прод открывается явным флагом; чужие имена очередей — --any-queue
+    # prod is opened by an explicit flag; foreign queue names — --any-queue
     python3 -m rabbitmq_.rabbitmq_purge prod acme_accounts some_queue --expect 2 --yes \\
         --allow-prod --any-queue --conf ./rabbitmq_mgmt.json
 """
@@ -54,33 +54,33 @@ from rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
 from rabbitmq_.rabbitmq_peek import PEEK_TRUNCATE, rabbitmq_peek
 from rabbitmq_.rabbitmq_stats import rabbitmq_stats_row
 
-DRAIN_ACKMODE = 'ack_requeue_false'  # выданные drain'ом сообщения удаляются с брокера
-DLQ_SUFFIX = '_dl'                   # те же хвосты, что у rabbitmq_stats
-SAFE_QUEUES = ('unroutable',)        # очередь без DLQ-хвоста, но по смыслу — мусорная
+DRAIN_ACKMODE = 'ack_requeue_false'  # messages taken by drain are removed from the broker
+DLQ_SUFFIX = '_dl'                   # the same suffixes as in rabbitmq_stats
+SAFE_QUEUES = ('unroutable',)        # a queue without a DLQ suffix, but by meaning — a junk one
 
 
 def rabbitmq_purge_preview(env: str, vhost: str, queue: str, conf: dict,
                            sample: int = 5) -> dict:
-    """Глубина очереди + витрина head БЕЗ значений payload (ничего не удаляет).
+    """Queue depth + a head showcase WITHOUT payload values (removes nothing).
 
-    Ищут словами: посмотреть, что в DLQ, перед удалением; предпросмотр очереди
-    без вывода секретов.
+    Searched by words: look at what is in the DLQ before deleting; a queue preview
+    without printing secrets.
 
     Args:
-        env: среда из конфига (`prod`/`stage`/`dev`).
-        vhost: виртуальный хост.
-        queue: очередь (обычно DLQ).
-        conf: конфиг сред (`rabbitmq_fleet_conf`); None — файл по умолчанию.
-        sample: сколько сообщений head показать; 0 — только глубина.
+        env: the environment from the config (`prod`/`stage`/`dev`).
+        vhost: the virtual host.
+        queue: the queue (usually a DLQ).
+        conf: the environments config (`rabbitmq_fleet_conf`); None — the default file.
+        sample: how many head messages to show; 0 — depth only.
 
     Returns:
         {'env', 'vhost', 'queue', 'depth': {'messages', 'ready', 'unacked',
         'consumers'}, 'sample': [{'routing_key', 'exchange', 'payload_keys',
         'payload_length'}]}.
 
-    ⚠ Значения payload в ответе отсутствуют по построению: берутся только имена
-    верхних ключей и длина. Не добавляй в вывод значения — в DLQ лежат чужие
-    креды ровно потому, что туда сваливают то, что не сумели разобрать.
+    ⚠ Payload values are absent from the answer by construction: only the top-level
+    key names and the length are taken. Do not add values to the output — DLQs hold
+    foreign creds precisely because whatever could not be parsed lands there.
     """
     conf = conf or rabbitmq_fleet_conf()
     one = _conn(env, conf)
@@ -96,48 +96,48 @@ def rabbitmq_purge_preview(env: str, vhost: str, queue: str, conf: dict,
 def rabbitmq_purge_drain(env: str, vhost: str, queue: str, conf: dict, expect: int,
                         allow_envs: tuple = ('dev', 'stage'),
                         allow_any_queue: bool = False) -> dict:
-    """Удалить ровно `expect` сообщений из очереди; заставы — до первого запроса.
+    """Remove exactly `expect` messages from a queue; the gates — before the first request.
 
-    Ищут словами: удалить сообщения из DLQ; почистить dead letter очередь;
+    Searched by words: remove messages from a DLQ; clean a dead letter queue;
     purge queue.
 
     Args:
-        env: среда; `prod` проходит только если он в `allow_envs` (вызывающий
-            решает сам, прод ли он открыл).
-        vhost: виртуальный хост.
-        queue: очередь; без `allow_any_queue` проходят только `_dl`-хвост и
-            `unroutable`.
-        conf: конфиг сред (`rabbitmq_fleet_conf`); None — файл по умолчанию.
-        expect: сколько сообщений удалить; сверяется с живым `ready`.
-        allow_envs: среды, которым разрешено удаление; по умолчанию прод закрыт.
-        allow_any_queue: True — отключить проверку имени очереди.
+        env: the environment; `prod` passes only if it is in `allow_envs` (the caller
+            decides itself whether it opened prod).
+        vhost: the virtual host.
+        queue: the queue; without `allow_any_queue` only a `_dl`-suffix and
+            `unroutable` pass.
+        conf: the environments config (`rabbitmq_fleet_conf`); None — the default file.
+        expect: how many messages to remove; compared against the live `ready`.
+        allow_envs: the environments where removal is allowed; by default prod is closed.
+        allow_any_queue: True — disable the queue-name check.
 
     Returns:
         {'env', 'vhost', 'queue', 'removed', 'depth_before': {...},
-        'messages': [{'routing_key', 'payload_keys'}]} — сводка без значений,
-        `removed` — сколько реально ушло.
+        'messages': [{'routing_key', 'payload_keys'}]} — a summary without values,
+        `removed` — how many actually went.
 
-    ⚠ Эндпоинт — `POST …/get` с `ack_requeue_false`, а НЕ `DELETE …/contents`:
-    second стирает очередь целиком и без проверок.
+    ⚠ The endpoint is `POST …/get` with `ack_requeue_false`, NOT `DELETE …/contents`:
+    the second erases the queue wholly and without checks.
     """
     conf = conf or rabbitmq_fleet_conf()
     one = _conn(env, conf)
     if env not in allow_envs:
-        raise RuntimeError(f'среда {env!r} не в allow_envs={list(allow_envs)} — '
-                           f'удаление закрыто; прод открывается вызывающим явно '
+        raise RuntimeError(f'environment {env!r} is not in allow_envs={list(allow_envs)} — '
+                           f'removal is closed; prod is opened by the caller explicitly '
                            f'(allow_envs=({env!r}, ...))')
     if not allow_any_queue and not (queue.endswith(DLQ_SUFFIX) or queue in SAFE_QUEUES):
-        raise RuntimeError(f'очередь {queue!r} не похожа на DLQ (хвост {DLQ_SUFFIX!r} '
-                           f'или имя из {list(SAFE_QUEUES)}); чужие очереди — только с '
+        raise RuntimeError(f"queue {queue!r} does not look like a DLQ (suffix {DLQ_SUFFIX!r} "
+                           f"or a name from {list(SAFE_QUEUES)}); foreign queues — only with "
                            f'allow_any_queue=True')
     depth = _depth(one, vhost, queue)
     if depth['ready'] != int(expect):
         raise RuntimeError(f'depth changed, re-preview: ready={depth["ready"]} ≠ '
-                           f'expect={int(expect)} — глубина уползла с момента preview')
+                           f'expect={int(expect)} — the depth has drifted since preview')
     if depth['consumers'] > 0:
-        raise RuntimeError(f'у очереди {queue!r} консьюмеры '
-                           f'(consumers={depth["consumers"]}) — drain снял бы сообщения '
-                           f'из-под них; дождись или останови консьюмеров')
+        raise RuntimeError(f"queue {queue!r} has consumers "
+                           f'(consumers={depth["consumers"]}) — drain would take messages '
+                           f'from under them; wait or stop the consumers')
     path = (f'queues/{urllib.parse.quote(vhost, safe="")}/'
             f'{urllib.parse.quote(queue, safe="")}/get')
     body = {'count': int(expect), 'ackmode': DRAIN_ACKMODE, 'encoding': 'auto',
@@ -154,19 +154,19 @@ def rabbitmq_purge_drain(env: str, vhost: str, queue: str, conf: dict, expect: i
                          for m in msgs]}
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _conn(env: str, conf: dict) -> dict:
-    """Креды среды из конфига; тот же текст отказа, что у соседей по кроличьему слою."""
+    """Environment credentials from the config; the same refusal text as the rabbit layer neighbours."""
     if env not in conf:
-        raise RuntimeError(f'среды {env!r} нет в конфиге; есть: '
+        raise RuntimeError(f'environment {env!r} is not in the config; available: '
                            f'{", ".join(sorted(conf))}')
     return conf[env]
 
 
 def _depth(one: dict, vhost: str, queue: str) -> dict:
-    """GET очереди → {'messages','ready','unacked','consumers'} (разбор — у rabbitmq_stats)."""
+    """GET a queue → {'messages','ready','unacked','consumers'} (parsing — in rabbitmq_stats)."""
     path = f'queues/{urllib.parse.quote(vhost, safe="")}/{urllib.parse.quote(queue, safe="")}'
     got, err = rabbitmq_mgmt_request('GET', one['host'], path, one['user'], one['password'],
                                      one['port'], scheme='https')
@@ -178,7 +178,7 @@ def _depth(one: dict, vhost: str, queue: str) -> dict:
 
 
 def _payload_keys(payload) -> list:
-    """Имена верхних ключей json-payload'а; не json или не объект — [] (значения не трогаем)."""
+    """Top-level key names of a json payload; not json or not an object — [] (values are not touched)."""
     try:
         data = json.loads(payload)
     except (ValueError, TypeError):
@@ -191,11 +191,11 @@ def _main() -> None:
     ap.add_argument('env')
     ap.add_argument('vhost')
     ap.add_argument('queue')
-    ap.add_argument('--expect', type=int, default=0, help='сколько удалить (нужен с --yes)')
-    ap.add_argument('--yes', action='store_true', help='удалить; без него — только preview')
-    ap.add_argument('--allow-prod', action='store_true', help="добавить 'prod' в allow_envs")
-    ap.add_argument('--any-queue', action='store_true', help='разрешить очереди не-DLQ')
-    ap.add_argument('--conf', default='', help='json-файл конфига сред; по умолчанию ~/.config/rabbitmq_mgmt.json')
+    ap.add_argument('--expect', type=int, default=0, help='how many to remove (required with --yes)')
+    ap.add_argument('--yes', action='store_true', help='remove; without it — preview only')
+    ap.add_argument('--allow-prod', action='store_true', help="add 'prod' to allow_envs")
+    ap.add_argument('--any-queue', action='store_true', help='allow non-DLQ queues')
+    ap.add_argument('--conf', default='', help='json file of the environments config; default ~/.config/rabbitmq_mgmt.json')
     args = ap.parse_args()
     try:
         conf = rabbitmq_fleet_conf(args.conf)
@@ -207,16 +207,16 @@ def _main() -> None:
             print(f"  [{n}] routing_key={m['routing_key']!r} exchange={m['exchange']!r} "
                   f"keys={m['payload_keys']} len={m['payload_length']}")
         if not args.yes:
-            print('только предпросмотр: ничего не удалено; для удаления — --expect '
+            print('preview only: nothing was deleted; to remove — --expect '
                   f"{view['depth']['ready']} --yes")
             raise SystemExit(0)
         if not args.expect:
-            raise RuntimeError('с --yes нужен --expect N (N = готовый к удалению ready из preview)')
+            raise RuntimeError('--yes requires --expect N (N = the ready count from preview up for removal)')
         out = rabbitmq_purge_drain(args.env, args.vhost, args.queue, conf, args.expect,
                                    allow_envs=tuple(['dev', 'stage'] + (['prod'] if args.allow_prod else [])),
                                    allow_any_queue=args.any_queue)
     except RuntimeError as exc:
-        raise SystemExit(f'ошибка: {exc}')
+        raise SystemExit(f'error: {exc}')
     print(f"removed={out['removed']}")
     for n, m in enumerate(out['messages'], 1):
         print(f"  [{n}] routing_key={m['routing_key']!r} keys={m['payload_keys']}")

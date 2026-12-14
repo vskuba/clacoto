@@ -1,38 +1,38 @@
-"""Опубликовать локальную HTML-страницу как публичную страницу GitHub Pages.
+"""Publish a local HTML page as a public GitHub Pages page.
 
-Страница живёт у автора (папка с html и картинками), а гость открывает ссылку
-`https://OWNER.github.io/NAME/` — без аккаунта, без входа, с телефона. Публичная
-публикация необратима в том смысле, что ссылка уже разойлась: поэтому по умолчанию
-инструмент показывает **пробный прогон** (dry run) — цель, список файлов, размеры —
-и ничего не создаёт, пока явнно не сказано `--yes`.
+The page lives with the author (a folder with html and images), and a guest
+opens the link `https://OWNER.github.io/NAME/` — no account, no login, from a
+phone. Public publishing is irreversible in the sense that the link has
+already traveled: therefore by default the tool shows a **dry run** — the
+target, the file list, sizes — and creates nothing until `--yes` is said.
 
-## Что здесь есть
+## What is here
 
-* `github_pages_publish` — собрать страницу (doctype/lang/charset/viewport, robots,
-  `.nojekyll`), отсканировать текстовые файлы на секреты и `--forbid`-регулярки,
-  закоммитить под noreply-адресом GitHub, создать публичный репозиторий (или
-  докоммитить поверх своего), запушить по HTTPS через gh-креденшал, включить Pages
-  и дождаться, пока каждый файл отдастся новой версией.
-* `github_pages_status` — сводка только для чтения: есть ли репозиторий,
-  публичный ли, стоит ли метка этого инструмента, включён ли Pages и какой url.
+* `github_pages_publish` — build the page (doctype/lang/charset/viewport, robots,
+  `.nojekyll`), scan text files for secrets and `--forbid` regexes,
+  commit under the GitHub noreply address, create a public repository (or
+  commit on top of its own), push over HTTPS via the gh credential helper,
+  enable Pages, and wait until every file serves its new version.
+* `github_pages_status` — read-only summary: whether the repository exists,
+  is it public, does this tool's marker sit there, is Pages on and what url.
 
 CLI:
 
-    python -m github_.github_pages publish <каталог или файл.html> --repo NAME \
+    python -m github_.github_pages publish <directory or file.html> --repo NAME \
         [--title TEXT] [--lang ru] [--index-ok] [--forbid REGEX ...] [--yes]
     python -m github_.github_pages status --repo NAME
 
-⚠ Публикация в публичный репозиторий — ссылка становится публичной навсегда:
-всё, что попало в коммит, видно каждому и могло бы быть закешировано. Поэтому
-пробный прогон — режим по умолчанию, а `--yes` просит явного согласия.
+⚠ Publishing to a public repository makes the link public forever: everything
+that entered the commit is visible to everyone and may have been cached.
+Hence the dry run is the default mode, and `--yes` asks for explicit consent.
 
-⚠ Push именно по HTTPS с хелпером `!gh auth git-credential`: SSH на этой машине
-отваливается с «Permission denied (publickey)», а `set -e`-подобная уверенность не
-проверяет код возврата — каждый шаг проверяется, первая неудача останавливает.
+⚠ Push exactly over HTTPS with the `!gh auth git-credential` helper: SSH on this
+machine falls off with "Permission denied (publickey)", and `set -e`-like
+confidence checks no exit code — every step is checked, the first failure stops.
 
-⚠ Картинки на секреты не сканируются: в бинарных png/jpeg нет строк, которые
-умеет чистить `logging_secret_clean`. Текстовые файлы (html/css/js/json/svg/txt)
-сканируются построчно, и находка останавливает публикацию до единого вызова git.
+⚠ Images are not scanned for secrets: binary png/jpeg hold no lines that
+`logging_secret_clean` can clean. Text files (html/css/js/json/svg/txt) are
+scanned line by line, and a hit stops publication before a single git call.
 """
 import html
 import json
@@ -51,75 +51,75 @@ from pathlib import Path
 from logging_.logging_secret import logging_secret_clean
 from tool_.tool_cli import ToolArgumentParser
 
-# Метка в корне репозитория: по ней следующий запуск узнаёт «свой» Pages-репозиторий
-# и докоммитит поверх, а чужой репозиторий отвергнет, чтобы не перезаписать чужое.
+# The marker in the repository root: the next run recognizes "its own" Pages repo
+# by it and commits on top, and rejects a foreign one to avoid overwriting.
 GITHUB_PAGES_MARKER = '.pages-publish'
 
-# Сколько секунд ждём, пока Pages соберётся и начнёт отдавать 200, и с каким шагом.
+# How many seconds to wait for Pages to build and start serving 200, and the step.
 GITHUB_PAGES_WAIT_TIMEOUT = 180.0
 GITHUB_PAGES_POLL_INTERVAL = 5.0
 
-# Картинки и прочие бинарники: копируются, но на секреты не сканируются. Всё остальное
-# считается текстом: незнакомое расширение проверяется, а не проскакивает молча.
+# Images and other binaries: copied, but not scanned for secrets. Everything else
+# counts as text: an unknown extension is checked, not skipped in silence.
 GITHUB_PAGES_IMAGE_EXT = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico',
                           '.bmp', '.avif', '.woff', '.woff2', '.ttf', '.mp3',
                           '.mp4', '.webm'}
 
-# Типичные формы токенов, которые `logging_secret_clean` не вычленит сам.
+# Typical token shapes that `logging_secret_clean` will not extract itself.
 GITHUB_PAGES_SECRET_PATTERNS = (
     re.compile(r'ghp_[A-Za-z0-9]{20,}'),                 # GitHub personal token
     re.compile(r'AKIA[0-9A-Z]{16}'),                     # AWS access key id
     re.compile(r'eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}'),  # JWT (header.…)
-    re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),   # закрытый ключ
+    re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),   # private key
 )
 
-# Ссылки, которые не являются локальным файлом (в staging не копируются).
+# References that are not a local file (not copied into staging).
 GITHUB_PAGES_EXTERNAL_REF = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//|#)', re.IGNORECASE)
 
 
 class GithubPagesError(RuntimeError):
-    """Публикация остановлена: пробный прогон нельзя показать, шаг не удался.
+    """Publication stopped: the dry run cannot be shown, a step failed.
 
-    Сообщение всегда говорит, **что** и **где** не так, но не печатает сам секрет.
+    The message always says **what** and **where** went wrong, but never prints
     """
 
 
 def github_pages_publish(source, repo_name, title=None, index_ok=False, forbid=(),
                          lang='ru', yes=False, wait_timeout=GITHUB_PAGES_WAIT_TIMEOUT) -> dict:
-    """Собрать HTML-страницу и выложить её публичной страницей GitHub Pages.
+    """Build an HTML page and publish it as a public GitHub Pages page.
 
-    Ищут словами: опубликовать html страницу публично; github pages; gitlab pages; публичная ссылка; страница без входа; открыть другим людям; поделиться страницей.
+    Searched by words: publish html page publicly; github pages; gitlab pages; public link; page without login; open to other people; share a page.
 
-    По умолчанию (`yes=False`) — **пробный прогон**: ничего не создаётся и не
-    пушится, печатаются цель, список файлов с размерами и напоминание, что это
-    станет публичным. С `yes=True` — настоящая публикация: git-репозиторий с
-    noreply-адресом, публичный репозиторий на GitHub (или докоммит поверх своего),
-    push по HTTPS, включение Pages и ожидание HTTP 200 у каждого файла.
+    By default (`yes=False`) it is a **dry run**: nothing is created or
+    pushed; the target, the file list with sizes and a reminder that this
+    will become public are printed. With `yes=True` — real publication: a git
+    repository with the noreply address, a public GitHub repository (or a
+    commit on top of its own), HTTPS push, enabling Pages, HTTP 200 per file.
 
     Args:
-        source: каталог со страницей (нужен `index.html` либо единственный
-            `*.html`) или путь к одному `.html`-файлу.
-        repo_name: имя репозитория без владельца (`NAME` в `OWNER/NAME`).
-        title: заголовок для `<title>` и сообщения коммита; пусто — `repo_name`.
-        index_ok: True — разрешить индексацию поисковикам; иначе ставится
+        source: the page directory (needs `index.html` or a single
+            `*.html`) or a path to one `.html` file.
+        repo_name: the repository name without owner (`NAME` in `OWNER/NAME`).
+        title: the heading for `<title>` and the commit message; empty — `repo_name`.
+        index_ok: True — allow search indexing; otherwise a
             `<meta name="robots" content="noindex,nofollow">`.
-        forbid: регулярные выражения (регистронезависимо); совпадение в любом
-            текстовом файле останавливает публикацию до создания репозитория.
-        lang: значение `lang` у `<html>` при обёртке без doctype; по умолчанию `ru`.
-        yes: False — пробный прогон; True — настоящая публикация.
-        wait_timeout: сколько секунд ждать, пока Pages начнёт отдавать 200.
+        forbid: regular expressions (case-insensitive); a match in any text
+            file stops publication before the repository is created.
+        lang: the `lang` value of `<html>` when wrapping without doctype; default `ru`.
+        yes: False — a dry run; True — a real publication.
+        wait_timeout: seconds to wait for Pages to start serving 200.
 
     Returns:
-        dict: `{'dry_run', 'url', 'repo', 'files'}` — пробный прогон или итог.
+        dict: `{'dry_run', 'url', 'repo', 'files'}` — the dry run or the result.
 
     Raises:
-        GithubPagesError: исходник не найден, нет html-входа, есть отсутствующий
-            или сбегающий из каталога адрес, найден секрет/`--forbid`-hit, любой
-            шаг git/gh/Pages упал с ненулевым кодом возврата.
+        GithubPagesError: source not found, no html entry, a missing or
+            escaping reference exists, a secret/`--forbid` hit was found, any
+            git/gh/Pages step failed with a nonzero exit code.
     """
     source = Path(source)
     if not source.exists():
-        raise GithubPagesError(f'источник не найден: {source}')
+        raise GithubPagesError(f'source not found: {source}')
 
     title = title or repo_name
     stage, files = _pages_stage(source, title, index_ok, lang)
@@ -133,57 +133,57 @@ def github_pages_publish(source, repo_name, title=None, index_ok=False, forbid=(
             print(_pages_dry_report(url, stage, files))
             return {'dry_run': True, 'url': url, 'repo': repo_full, 'files': files}
 
-        message = f'Публикация страницы «{title}» через github_pages'
+        message = f'Publish page "{title}" via github_pages'
         repo_url = f'https://github.com/{repo_full}.git'
         info = _pages_repo_get(repo_full)
         if info is None:
-            print(f'создаю публичный репозиторий {repo_full} …')
+            print(f'creating public repository {repo_full} …')
             _pages_run(['gh', 'repo', 'create', repo_full, '--public'])
             _pages_git_commit(stage, repo_url, owner, email, message)
             _pages_git_push(stage)
         else:
             if info.get('private'):
                 raise GithubPagesError(
-                    f'репозиторий {repo_full} не публичный — отказ (публичная '
-                    f'публикация требует --public; удалите или переименейте его)')
+                    f'repository {repo_full} is not public — refusing (public '
+                    f'publication needs --public; delete or rename it)')
             if not _pages_has_marker(repo_full):
                 raise GithubPagesError(
-                    f'{repo_full} чужой: нет метки {GITHUB_PAGES_MARKER} — этот '
-                    f'инструмент его не создавал, отказываюсь перезаписывать')
-            print(f'репозиторий {repo_full} уже есть — докоммичу поверх …')
+                    f'{repo_full} is foreign: no marker {GITHUB_PAGES_MARKER} — '
+                    f'this tool did not create it, refusing to overwrite')
+            print(f'repository {repo_full} exists — committing on top …')
             _pages_git_commit(stage, repo_url, owner, email, message, existing=True)
             _pages_git_push(stage)
 
-        print('включаю GitHub Pages …')
+        print('enabling GitHub Pages …')
         _pages_enable(repo_full)
-        print(f'жду, пока {url} начнёт отдавать 200 …')
+        print(f'waiting for {url} to start serving 200 …')
         _pages_wait_and_verify(url, stage, files, wait_timeout)
-        print(f'готово, страница публична: {url}')
+        print(f'done, the page is public: {url}')
         return {'dry_run': False, 'url': url, 'repo': repo_full, 'files': files}
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
 def github_pages_status(repo_name) -> dict:
-    """Сводка только для чтения о Pages-репозитории: есть ли, публичный ли, свой ли, какой url.
+    """Read-only summary of a Pages repo: exists, public, ours, and what url.
 
-    Ищут словами: статус github pages; включён ли pages; какой публичный url у
-    страницы; мой ли репозиторий под pages.
+    Searched by words: github pages status; is pages enabled; what public url
+    the page has; is my repo behind pages.
 
     Args:
-        repo_name: имя репозитория без владельца (`NAME` в `OWNER/NAME`).
+        repo_name: the repository name without owner (`NAME` in `OWNER/NAME`).
 
     Returns:
         dict: `{'repo', 'exists', 'public', 'marker', 'pages', 'url'}`.
 
     Raises:
-        GithubPagesError: репозитория нет или gh-запрос упал.
+        GithubPagesError: no such repository or the gh request failed.
     """
     owner, _ = _pages_identity()
     repo_full = f'{owner}/{repo_name}'
     info = _pages_repo_get(repo_full)
     if info is None:
-        raise GithubPagesError(f'репозитория {repo_full} нет — сначала github_pages_publish')
+        raise GithubPagesError(f'repository {repo_full} does not exist — run github_pages_publish first')
 
     pages = None
     try:
@@ -204,33 +204,33 @@ def github_pages_status(repo_name) -> dict:
 
 
 def main(argv=None) -> int:
-    """CLI-вход: `publish` (пробный прогон либо с `--yes`) и `status`.
+    """CLI entry: `publish` (dry run, or real with `--yes`) and `status`.
 
     Args:
-        argv: список аргументов; None — взять из `sys.argv`.
+        argv: the argument list; None — take `sys.argv`.
 
     Returns:
-        int: код возврата — 0 успех, 1 ошибка публикации, 2 не та подкоманда.
+        int: exit code — 0 success, 1 publication error, 2 wrong subcommand.
     """
     parser = ToolArgumentParser(
-        description='Публикация локальной HTML-страницы на GitHub Pages: публичная '
-                    'ссылка, открываемая без аккаунта.')
+        description='Publish a local HTML page on GitHub Pages: a public link '
+                    'openable without an account.')
     sub = parser.add_subparsers(dest='cmd')
 
-    publish = sub.add_parser('publish', help='опубликовать страницу (по умолчанию — пробный прогон)')
-    publish.add_argument('source', help='каталог со страницей или путь к .html-файлу')
-    publish.add_argument('--repo', required=True, help='имя репозитория без владельца (NAME)')
-    publish.add_argument('--title', default=None, help='заголовок страницы (по умолчанию — имя репозитория)')
-    publish.add_argument('--lang', default='ru', help='lang у <html> при обёртке без doctype (по умолчанию ru)')
+    publish = sub.add_parser('publish', help='publish the page (dry run by default)')
+    publish.add_argument('source', help='the page directory or a path to a .html file')
+    publish.add_argument('--repo', required=True, help='repository name without owner (NAME)')
+    publish.add_argument('--title', default=None, help='page title (default — the repository name)')
+    publish.add_argument('--lang', default='ru', help='lang of <html> when wrapping without doctype (default ru)')
     publish.add_argument('--index-ok', action='store_true',
-                         help='разрешить индексацию поисковикам (иначе noindex,nofollow)')
+                         help='allow search indexing (otherwise noindex,nofollow)')
     publish.add_argument('--forbid', action='append', default=[],
-                         help='регулярка запрещённого слова; совпадение останавливает публикацию (можно несколько)')
+                         help='regex of a forbidden word; a match stops publication (repeatable)')
     publish.add_argument('--yes', action='store_true',
-                         help='настоящая публикация (без него — только пробный прогон, ничего не меняется)')
+                         help='real publication (without it — dry run only, nothing changes)')
 
-    status = sub.add_parser('status', help='read-only сводка о Pages-репозитории')
-    status.add_argument('--repo', required=True, help='имя репозитория без владельца (NAME)')
+    status = sub.add_parser('status', help='read-only summary of the Pages repository')
+    status.add_argument('--repo', required=True, help='repository name without owner (NAME)')
 
     args = parser.parse_args(argv)
 
@@ -244,28 +244,28 @@ def main(argv=None) -> int:
             github_pages_status(args.repo)
             return 0
     except GithubPagesError as err:
-        print(f'остановлено: {err}', file=sys.stderr)
+        print(f'stopped: {err}', file=sys.stderr)
         return 1
 
     parser.print_help()
     return 2
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _pages_stage(source: Path, title: str, index_ok: bool, lang: str) -> tuple:
-    """Собрать чистый staging-каталог: только index.html и то, на что он ссылается.
+    """Build a clean staging directory: only index.html and what it links to.
 
-    Возвращает `(stage_dir, files)`. Ничего не трогает на GitHub — это чистая
-    локальная подготовка: обёртка html, копия всех ссылочных файлов, `.nojekyll`
-    и метка. Отсутствующий или сбегающий из каталога адрес — ошибка.
+    Returns `(stage_dir, files)`. Touches nothing on GitHub — this is pure
+    local preparation: the html wrapper, a copy of every referenced file,
+    `.nojekyll` and the marker. A missing or escaping reference is an error.
     """
     root = source if source.is_dir() else source.parent
     entry = _pages_entry(source)
     entry_text = entry.read_text(encoding='utf-8', errors='replace')
 
-    planned = {}   # относительный путь -> абсолютный исходник
-    missing = []   # адреса, на которые ссылка есть, а файла нет
+    planned = {}   # relative path -> absolute source
+    missing = []   # references that exist while the file does not
     pending = [entry]
     seen = set()
     while pending:
@@ -279,21 +279,21 @@ def _pages_stage(source: Path, title: str, index_ok: bool, lang: str) -> tuple:
                 continue
             if ref.startswith('/'):
                 raise GithubPagesError(
-                    f'ссылка «{ref}» в {current.name} от корня сайта — на Pages страница лежит '
-                    f'в подкаталоге, нужен относительный адрес')
+                    f'reference "{ref}" in {current.name} from the site root — on Pages the page '
+                    f'sits in a subdirectory, a relative address is needed')
             ref = urllib.parse.unquote(ref)
             rel = _pages_rel(root, current, ref)
             if rel is None:
                 raise GithubPagesError(
-                    f'ссылка «{ref}» в {current.name} уходит из каталога страницы — '
-                    f'такой файл не копируется')
+                    f'reference "{ref}" in {current.name} leaves the page directory — '
+                    f'such a file is not copied')
             target = root / rel
             if not target.is_file():
                 missing.append(f'{current.name}: {ref}')
                 continue
             _pages_check_target(target)
             if not target.resolve().is_relative_to(root.resolve()):
-                raise GithubPagesError(f'файл «{ref}» лежит вне каталога страницы')
+                raise GithubPagesError(f'file "{ref}" lies outside the page directory')
             if target == entry:
                 continue
             planned.setdefault(rel, target)
@@ -301,7 +301,7 @@ def _pages_stage(source: Path, title: str, index_ok: bool, lang: str) -> tuple:
                 pending.append(target)
 
     if missing:
-        raise GithubPagesError('страница ссылается на отсутствующие файлы: '
+        raise GithubPagesError('the page links to missing files: '
                                + '; '.join(missing))
 
     stage = Path(tempfile.mkdtemp(prefix='github_pages_'))
@@ -321,34 +321,34 @@ def _pages_stage(source: Path, title: str, index_ok: bool, lang: str) -> tuple:
 
 
 def _pages_dry_report(url: str, stage: Path, files: list) -> str:
-    """Текст пробного прогона: цель, файлы с размерами, что это станет публичным."""
+    """The dry run text: the target, files with sizes, that this becomes public."""
     lines = [
-        'ПРОБНЫЙ ПРОГОН (dry run) — ничего не создаётся и не пушится.',
-        'Чтобы опубликовать по-настоящему, добавьте --yes.',
+        'DRY RUN — nothing is created and nothing is pushed.',
+        'To publish for real, add --yes.',
         '',
-        f'Цель: {url}',
-        'Это станет публичным: страницу откроет любой человек без аккаунта,',
-        'и ссылка разойдётся — публичная публикация необратима.',
+        f'Target: {url}',
+        'This will become public: anyone can open the page without an account',
+        'and the link will travel — public publication is irreversible.',
         '',
-        'Файлы (относительный путь и размер):',
+        'Files (relative path and size):',
     ]
     for rel in files:
         size = (stage / rel).stat().st_size
-        lines.append(f'  {size:>9} байт  {rel}')
+        lines.append(f'  {size:>9} bytes  {rel}')
     lines += [
         '',
-        'Картинки и бинарники на секреты не сканируются — проверяются только',
-        'текстовые файлы (html/css/js/json/svg/txt) построчно.',
+        'Images and binaries are not scanned for secrets — only text files',
+        '(html/css/js/json/svg/txt) are, line by line.',
     ]
     return '\n'.join(lines)
 
 
 def _pages_html_final(text: str, title: str, lang: str, index_ok: bool) -> str:
-    """Итоговый html: обёртка без doctype либо вставка robots в готовый head.
+    """Final html: a full wrapper without doctype, or robots into an existing head.
 
-    Без doctype оборачиваем целиком: doctype, `lang`, charset, viewport, title,
-    `body{margin:0}` и robots (если не `index_ok`). С doctype — не ломаем автора,
-    а лишь добавляем robots-мету в head, если её нет и не `index_ok`.
+    Without doctype we wrap it whole: doctype, `lang`, charset, viewport, title,
+    `body{margin:0}` and robots (unless `index_ok`). With doctype — do not break
+    the author, only add the robots meta to head if absent and not `index_ok`.
     """
     robots = '' if index_ok else '<meta name="robots" content="noindex,nofollow">'
     if '<!doctype' in text.lower():
@@ -382,17 +382,17 @@ def _pages_html_final(text: str, title: str, lang: str, index_ok: bool) -> str:
 
 
 def _pages_scan(stage: Path, forbid: list) -> None:
-    """Построчно отсканировать текстовые файлы на секреты и `--forbid`-регулярки.
+    """Scan text files line by line for secrets and `--forbid` regexes.
 
-    Секрет или совпадение с forbid бросает `GithubPagesError` с именем файла и
-    номером строки, **не печатая сам секрет**. Картинки и бинарники не сканируются.
+    A secret or a forbid match raises `GithubPagesError` with the file name and
+    line number, **without printing the secret itself**. Images and binaries
     """
     patterns = []
     for raw in forbid:
         try:
             patterns.append((raw, re.compile(raw, re.IGNORECASE)))
         except re.error as err:
-            raise GithubPagesError(f'--forbid «{raw}» — неверное регулярное выражение: {err}')
+            raise GithubPagesError(f'--forbid "{raw}" is an invalid regular expression: {err}')
 
     for path in sorted(stage.rglob('*')):
         if not path.is_file() or path.suffix.lower() in GITHUB_PAGES_IMAGE_EXT:
@@ -402,43 +402,43 @@ def _pages_scan(stage: Path, forbid: list) -> None:
             text = path.read_text(encoding='utf-8')
         except (UnicodeDecodeError, OSError):
             raise GithubPagesError(
-                f'{rel}: не читается как текст, на секреты не проверить — публикация остановлена')
+                f'{rel}: does not read as text, cannot be secret-checked — publication stopped')
         for number, line in enumerate(text.splitlines(), start=1):
             secret = logging_secret_clean(line) != line
             token = any(pattern.search(line) for pattern in GITHUB_PAGES_SECRET_PATTERNS)
             if secret or token:
                 raise GithubPagesError(
-                    f'{rel}:{number}: найден секрет — публикация остановлена '
-                    f'(значение не печатается)')
+                    f'{rel}:{number}: secret found — publication stopped '
+                    f'(the value is not printed)')
             for raw, pattern in patterns:
                 if pattern.search(line):
                     raise GithubPagesError(
-                        f'{rel}:{number}: совпало --forbid «{raw}» — публикация остановлена')
+                        f'{rel}:{number}: matched --forbid "{raw}" — publication stopped')
 
 
 def _pages_json(cmd: list):
-    """Выполнить gh-команду и разобрать вывод как JSON; невнятный вывод — ошибка."""
+    """Run a gh command and parse its output as JSON; unclear output is an error."""
     try:
         return json.loads(_pages_run(cmd))
     except (GithubPagesError, ValueError) as err:
-        raise GithubPagesError(f'{" ".join(cmd)}: неожиданный вывод: {err}')
+        raise GithubPagesError(f'{" ".join(cmd)}: unexpected output: {err}')
 
 
 def _pages_identity() -> tuple:
-    """(login, noreply-email) текущего аккаунта gh; email никогда не настоящий."""
+    """(login, noreply-email) of the current gh account; the email is never real."""
     try:
         user = _pages_json(['gh', 'api', 'user'])
     except GithubPagesError as err:
-        raise GithubPagesError(f'не удалось прочитать аккаунт gh (нужен вход: gh auth login): {err}')
+        raise GithubPagesError(f'cannot read the gh account (login required: gh auth login): {err}')
     login = user.get('login')
     if not login:
-        raise GithubPagesError('gh api user не вернул login — проверьте gh auth status')
+        raise GithubPagesError('gh api user returned no login — check gh auth status')
     email = f"{user.get('id')}+{login}@users.noreply.github.com"
     return login, email
 
 
 def _pages_repo_get(repo_full: str):
-    """Информация о репозитории либо None, если его нет (404)."""
+    """Repository information, or None if it does not exist (404)."""
     try:
         return _pages_json(['gh', 'api', f'repos/{repo_full}'])
     except GithubPagesError as err:
@@ -448,7 +448,7 @@ def _pages_repo_get(repo_full: str):
 
 
 def _pages_has_marker(repo_full: str) -> bool:
-    """Есть ли в корне репозитория метка `GITHUB_PAGES_MARKER` (создавал ли этот инструмент)."""
+    """Whether `GITHUB_PAGES_MARKER` sits in the repo root (did this tool create it)."""
     try:
         _pages_run(['gh', 'api', f'repos/{repo_full}/contents/{GITHUB_PAGES_MARKER}'])
         return True
@@ -458,23 +458,23 @@ def _pages_has_marker(repo_full: str) -> bool:
 
 def _pages_git_commit(stage: Path, repo_url: str, owner: str, email: str,
                       message: str, existing: bool = False) -> None:
-    """Git-репозиторий в staging: init main, noreply-автор, коммит; для существующего — поверх."""
+    """Git repo in staging: init main, noreply author, commit; for existing — on top."""
     _pages_run(['git', '-C', str(stage), 'init', '-b', 'main'])
     _pages_run(['git', '-C', str(stage), 'config', 'user.name', owner])
     _pages_run(['git', '-C', str(stage), 'config', 'user.email', email])
     _pages_run(['git', '-C', str(stage), 'remote', 'add', 'origin', repo_url])
     if existing:
-        # Докоммит поверх текущего main: без force push, общая история сохраняется.
+        # Commit on top of the current main: no force push, shared history kept.
         _pages_run(['git', '-C', str(stage), 'fetch', 'origin', 'main'])
         _pages_run(['git', '-C', str(stage), 'reset', '--soft', 'FETCH_HEAD'])
     _pages_run(['git', '-C', str(stage), 'add', '-A'])
     if not _pages_run(['git', '-C', str(stage), 'status', '--porcelain']).strip():
-        raise GithubPagesError('страница не изменилась — публиковать нечего')
+        raise GithubPagesError('the page did not change — nothing to publish')
     _pages_run(['git', '-C', str(stage), 'commit', '-m', message])
 
 
 def _pages_git_push(stage: Path) -> None:
-    """Push по HTTPS через gh-креденшал (SSH на этой машине отваливается)."""
+    """Push over HTTPS via the gh credential helper (SSH falls off on this machine)."""
     _pages_run(['git', '-C', str(stage),
                 '-c', 'credential.helper=',
                 '-c', 'credential.helper=!gh auth git-credential',
@@ -482,7 +482,7 @@ def _pages_git_push(stage: Path) -> None:
 
 
 def _pages_enable(repo_full: str) -> None:
-    """Включить Pages из ветки main в корне; 409 (уже включён) — не ошибка."""
+    """Enable Pages from branch main at the root; 409 (already on) is not an error."""
     cmd = ['gh', 'api', '-X', 'POST', f'repos/{repo_full}/pages',
            '-f', 'source[branch]=main', '-f', 'source[path]=/']
     try:
@@ -493,10 +493,10 @@ def _pages_enable(repo_full: str) -> None:
 
 
 def _pages_wait_and_verify(url: str, stage: Path, files: list, timeout: float) -> str:
-    """Ждать, пока каждый файл отдастся ровно тем, что опубликовано.
+    """Wait until every file serves exactly what was published.
 
-    ⚠ Кода 200 мало: при обновлении старая страница отвечает 200 сразу, и инструмент
-    рапортовал бы «готово» по прежней версии.
+    ⚠ Code 200 is not enough: on an update the old page answers 200 at once, and
+    the tool would report "done" about the previous version.
     """
     deadline = time.monotonic() + timeout
     for rel in (f for f in files if not f.startswith('.')):
@@ -505,16 +505,16 @@ def _pages_wait_and_verify(url: str, stage: Path, files: list, timeout: float) -
         while _pages_http_body(address) != want:
             if time.monotonic() > deadline:
                 raise GithubPagesError(
-                    f'за {timeout:.0f} с не появилась новая версия файла: {address}')
+                    f'no new version of the file appeared within {timeout:.0f} s: {address}')
             time.sleep(GITHUB_PAGES_POLL_INTERVAL)
     return url
 
 
 def _pages_entry(source: Path) -> Path:
-    """Html-вход: сам файл, либо index.html в каталоге, либо единственный *.html."""
+    """The html entry: the file itself, or index.html in a directory, or the lone *.html."""
     if source.is_file():
         if source.suffix.lower() not in ('.html', '.htm'):
-            raise GithubPagesError(f'ожидался .html-файл или каталог, получено: {source}')
+            raise GithubPagesError(f'a .html file or a directory was expected, got: {source}')
         return source
     index = source / 'index.html'
     if index.is_file():
@@ -522,16 +522,16 @@ def _pages_entry(source: Path) -> Path:
     htmls = sorted(p for p in source.glob('*.html') if p.is_file())
     htmls += sorted(p for p in source.glob('*.htm') if p.is_file())
     if not htmls:
-        raise GithubPagesError(f'в каталоге {source} нет ни index.html, ни одного *.html')
+        raise GithubPagesError(f'directory {source} has neither index.html nor any *.html')
     if len(htmls) > 1:
         raise GithubPagesError(
-            f'в каталоге {source} несколько html-файлов — укажите файл или назовите '
-            f'главный index.html: ' + ', '.join(p.name for p in htmls))
+            f'directory {source} has several html files — name the file or the '
+            f'main one index.html: ' + ', '.join(p.name for p in htmls))
     return htmls[0]
 
 
 def _pages_refs(current: Path, text: str) -> list:
-    """Адреса, на которые ссылается файл: src/href у html, url(...) у css."""
+    """The references a file holds: src/href in html, url(...) in css."""
     if current.suffix.lower() == '.css':
         return _pages_css_refs(text)
     collector = _PagesRefCollector()
@@ -541,12 +541,12 @@ def _pages_refs(current: Path, text: str) -> list:
 
 
 def _pages_css_refs(text: str) -> list:
-    """Адреса из `url(...)` в css."""
+    """The references from `url(...)` in css."""
     return re.findall(r'url\(\s*[\'"]?([^\'")]+)[\'"]?\s*\)', text)
 
 
 def _pages_rel(root: Path, current: Path, ref: str):
-    """Относительный posix-путь от root для ссылки ref; None, если уходит из каталога."""
+    """Relative posix path from root for ref; None if it leaves the directory."""
     clean = ref.split('#')[0].split('?')[0].strip()
     if not clean:
         return None
@@ -559,25 +559,25 @@ def _pages_rel(root: Path, current: Path, ref: str):
 
 
 def _pages_check_target(target: Path) -> None:
-    """Отвергнуть симлинк и имена, похожие на ключ/секрет (.env*, *key*, *secret*, *token*)."""
+    """Reject symlinks and names like a key/secret (.env*, *key*, *secret*, *token*)."""
     if target.is_symlink():
-        raise GithubPagesError(f'символическая ссылка не принимается: {target.name}')
+        raise GithubPagesError(f'symbolic link is not accepted: {target.name}')
     low = target.name.lower()
     if low.startswith('.env') or any(word in low for word in ('key', 'secret', 'token')):
-        raise GithubPagesError(f'имя файла похоже на ключ или секрет: {target.name}')
+        raise GithubPagesError(f'file name looks like a key or secret: {target.name}')
 
 
 def _pages_run(cmd: list) -> str:
-    """Выполнить git/gh-команду и вернуть stdout; ненулевой код возврата — ошибка.
+    """Run a git/gh command and return stdout; a nonzero exit code is an error.
 
-    ⚠ Каждая команда проверяется: `FileNotFoundError` (нет gh/git) и ненулевой код
-    превращаются в `GithubPagesError` с хвостом stderr, чтобы публикация остановилась
-    на первом сбое, а не поехала дальше по упавшему шагу.
+    ⚠ Every command is checked: `FileNotFoundError` (no gh/git) and a nonzero
+    exit code become a `GithubPagesError` with the stderr tail, so publication
+    stops at the first failure instead of driving over a fallen step.
     """
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, check=True)
     except FileNotFoundError:
-        raise GithubPagesError(f'команда не найдена: {cmd[0]} (установите её и повторите)')
+        raise GithubPagesError(f'command not found: {cmd[0]} (install it and retry)')
     except subprocess.CalledProcessError as err:
         tail = (err.stderr or err.stdout or '').strip()[:300]
         raise GithubPagesError(f'{" ".join(cmd)}: {tail}')
@@ -585,7 +585,7 @@ def _pages_run(cmd: list) -> str:
 
 
 def _pages_http_body(url: str):
-    """Тело ответа 200 мимо кэша; None — не 200 или нет соединения."""
+    """The body of a 200 answer past the cache; None — not 200 or no connection."""
     try:
         with urllib.request.urlopen(f'{url}?t={time.time_ns()}', timeout=10) as response:
             return response.read() if response.status == 200 else None
@@ -594,7 +594,7 @@ def _pages_http_body(url: str):
 
 
 class _PagesRefCollector(HTMLParser):
-    """Собрать все локальные src/href из html-разметки (внешние отсеивает вызывающий)."""
+    """Collect all local src/href from html markup (the caller drops external)."""
 
     def __init__(self):
         super().__init__()

@@ -1,19 +1,19 @@
-"""Тесты `circleci_blame` — офлайн: API и логи подменены, живого CircleCI нет.
+"""Tests of `circleci_blame` — offline: the API and logs are replaced, no live CircleCI.
 
-Диагноз строится по меткам вывода, и это проверяем на настоящих срезах лога:
-behat-блок берётся только после `--- Failed scenarios:` (до метки упоминания
-feature — просто комментарии шагов), счёт по строке итога, дедупликация и
-обрезки; phpunit — нумерованные тесты и `Failed asserting`; apt — сетевые
-строки; метки разбираются по приоритету карты. Плюс карта догадок по
-длительности с её границами и разбор пайплайна: в `failed` попадают только
-failed/errored/canceled, у deploy лог не спрашивают вовсе.
+The diagnosis is built from output markers, and we check it on real log slices:
+the behat block is taken only after `--- Failed scenarios:` (before the mark,
+feature mentions are just step comments), the tally from the summary line,
+deduplication and capping; phpunit — numbered tests and `Failed asserting`; apt
+— network lines; markers are resolved by the map's priority. Plus the duration
+guess map with its boundaries, and the pipeline breakdown: `failed` gets only
+failed/errored/canceled, deploy's log is never asked.
 """
 import pytest
 
 import circleci_.circleci_blame as blame
 
 _BEHAT_LOG = """
-Приложение поднято
+Application booted
     Then I see the cart                # features/cart.feature:10
 --- Failed scenarios:
 
@@ -47,7 +47,7 @@ W: Temporary failure resolving 'deb.debian.org'
 
 
 def _log_by_number(logs: dict):
-    """Подмена `circleci_api_job_log`: лог по номеру джобы, чужие номера — 404."""
+    """A `circleci_api_job_log` stand-in: the log by job number, foreign numbers — 404."""
     calls = []
 
     def fetch(slug, job_number, step='', all_steps=False):
@@ -59,35 +59,35 @@ def _log_by_number(logs: dict):
     return fetch, calls
 
 
-# ————— догадка по длительности —————
+# ————— the duration guess —————
 
 def test_blame_guess_maps_plain_job_duration_card():
-    """Границы карты для обычных джоб: 60 — ещё «встала до сборки», 260 — уже
-    «глубже», 500 — «после сборки, тесты»; ровно на границе — следующая зона."""
-    assert blame._guess(0, 'app-tests') == 'встала до сборки: конфиг/авторизация'
-    assert blame._guess(60, 'app-tests') == 'встала до сборки: конфиг/авторизация'
-    assert blame._guess(61, 'app-tests') == 'сборка образа сорвалась на сетевом слое (apt/загрузки)'
-    assert blame._guess(259, 'app-tests') == 'сборка образа сорвалась на сетевом слое (apt/загрузки)'
-    assert blame._guess(260, 'app-tests') == 'сборка сорвалась глубже (зависимости, скрипты образа)'
-    assert blame._guess(499, 'app-tests') == 'сборка сорвалась глубже (зависимости, скрипты образа)'
-    assert blame._guess(500, 'app-tests') == 'провал после сборки — тесты'
-    assert blame._guess(3600, 'app-tests') == 'провал после сборки — тесты'
+    """The map boundaries for regular jobs: 60 — still "stopped before the build",
+    260 — already "deeper", 500 — "after the build, tests"; exactly at the border — the next zone."""
+    assert blame._guess(0, 'app-tests') == 'stopped before the build: config/authorization'
+    assert blame._guess(60, 'app-tests') == 'stopped before the build: config/authorization'
+    assert blame._guess(61, 'app-tests') == 'image build failed at the network layer (apt/downloads)'
+    assert blame._guess(259, 'app-tests') == 'image build failed at the network layer (apt/downloads)'
+    assert blame._guess(260, 'app-tests') == 'build failed deeper (dependencies, image scripts)'
+    assert blame._guess(499, 'app-tests') == 'build failed deeper (dependencies, image scripts)'
+    assert blame._guess(500, 'app-tests') == 'failure after the build — tests'
+    assert blame._guess(3600, 'app-tests') == 'failure after the build — tests'
 
 
 def test_blame_guess_maps_deploy_phases():
-    """У deploy своя карта минут: до часа — readiness-wait, дальше — rollout."""
-    assert blame._guess(30, 'deploy-dev') == 'деплой встал до действий: доступ/контекст кластера'
-    assert blame._guess(59, 'deploy-dev') == 'деплой встал до действий: доступ/контекст кластера'
-    assert blame._guess(60, 'deploy-dev').startswith('деплой отработал и отменился')
-    assert blame._guess(599, 'deploy-dev').startswith('деплой отработал и отменился')
-    assert blame._guess(600, 'deploy-dev') == 'деплой висел на rollout-таймауте — смотреть поды стенда'
+    """Deploy has its own minute map: under an hour — readiness-wait, beyond — rollout."""
+    assert blame._guess(30, 'deploy-dev') == 'deploy stopped before acting: cluster access/context'
+    assert blame._guess(59, 'deploy-dev') == 'deploy stopped before acting: cluster access/context'
+    assert blame._guess(60, 'deploy-dev').startswith('deploy ran and rolled back')
+    assert blame._guess(599, 'deploy-dev').startswith('deploy ran and rolled back')
+    assert blame._guess(600, 'deploy-dev') == 'deploy hung on the rollout timeout — check the stand pods'
 
 
-# ————— длительность джобы —————
+# ————— the job duration —————
 
 def test_blame_seconds_from_job_card(monkeypatch):
-    """Карточка джобы с `Z`-временами — целые секунды; без карточки и при
-    перепутанных временах — 0, без срыва разбора."""
+    """A job card with `Z` times — whole seconds; without the card and with swapped
+    times — 0, without breaking the breakdown."""
     monkeypatch.setattr(blame, 'circleci_api_job', lambda job_id: {
         'started_at': '2026-12-05T10:00:00Z', 'stopped_at': '2026-12-05T10:05:30Z'})
 
@@ -96,31 +96,31 @@ def test_blame_seconds_from_job_card(monkeypatch):
     monkeypatch.setattr(blame, 'circleci_api_job',
                         lambda job_id: {'started_at': '2026-12-05T10:05:30Z',
                                         'stopped_at': '2026-12-05T10:00:00Z'})
-    assert blame._seconds('j1') == 0  # stop раньше start — отрицательной длительности нет
+    assert blame._seconds('j1') == 0  # stop before start — no negative duration
 
     def _gone(job_id):
         raise RuntimeError('404 jobs/j1')
 
     monkeypatch.setattr(blame, 'circleci_api_job', _gone)
-    assert blame._seconds('j1') == 0  # карточка недоступна — 0, разбор живёт дальше
+    assert blame._seconds('j1') == 0  # the card is unavailable — 0, the breakdown lives on
 
 
-# ————— разбор behat-блока —————
+# ————— the behat block breakdown —————
 
 def test_blame_behat_tally_prefers_summary_line():
-    assert blame._behat_tally('36 scenarios (34 passed, 2 failed)') == '2 из 36 сценариев'
-    assert blame._behat_tally('behat ran but no summary here') == 'упали сценарии'
+    assert blame._behat_tally('36 scenarios (34 passed, 2 failed)') == '2 of 36 scenarios'
+    assert blame._behat_tally('behat ran but no summary here') == 'scenarios failed'
 
 
 def test_blame_behat_scenarios_take_only_block_after_mark():
-    """До метки `features/...` — комментарии шагов, не падения; берём блок после
-    метки, до строки итога: дедуп, `(on line N)` сохраняется, больше 8 не выписываем."""
+    """Before the `features/...` mark — step comments, not failures; we take the block
+    after the mark, up to the summary line: dedup, `(on line N)` is kept, no more than 8 are listed."""
     got = blame._behat_scenarios(_BEHAT_LOG)
 
     assert got == ['features/cart.feature:72 (on line 72)',
                    'features/cart.feature:72',
                    'features/checkout.feature:14']
-    assert all('cart.feature:10' not in s for s in got)  # из комментария шага — не берём
+    assert all('cart.feature:10' not in s for s in got)  # from a step comment — not taken
 
 
 def test_blame_behat_scenarios_capped_at_eight():
@@ -130,10 +130,10 @@ def test_blame_behat_scenarios_capped_at_eight():
     assert len(blame._behat_scenarios(log)) == 8
 
 
-# ————— причина провала джобы из лога —————
+# ————— the job failure reason from the log —————
 
 def test_blame_failure_deploy_does_not_ask_the_log(monkeypatch):
-    """У deploy лог короткий и про helm/kubectl — тестовых меток не ждём, не звоним."""
+    """Deploy's log is short and about helm/kubectl — no test markers expected, no call made."""
     fetch, calls = _log_by_number({9: _PHPUNIT_LOG})
     monkeypatch.setattr(blame, 'circleci_api_job_log', fetch)
 
@@ -159,19 +159,19 @@ def test_blame_failure_behat_marks_report_scenarios(monkeypatch):
 
     got = blame.circleci_blame_failure('gh/o/r', 2, 'app-tests')
 
-    assert got['cause'] == 'behat: 2 из 3 сценариев' and got['from_log'] is True
+    assert got['cause'] == 'behat: 2 of 3 scenarios' and got['from_log'] is True
     assert got['evidence'][0] == 'features/cart.feature:72 (on line 72)'
 
 
 def test_blame_failure_phpunit_collects_tests_capped_at_four(monkeypatch):
-    """Evidence phpunit — заголовки `N)` и строки `Failed asserting`: дедуп по
-    месту, больше четырёх строк не выписываем."""
+    """Phpunit evidence — the `N)` headers and `Failed asserting` lines: dedup in
+    place, no more than four lines are listed."""
     monkeypatch.setattr(blame, 'circleci_api_job_log',
                         _log_by_number({2: _PHPUNIT_LOG})[0])
 
     got = blame.circleci_blame_failure('gh/o/r', 2, 'phpunit-tests')
 
-    assert got['cause'] == 'phpunit: падения'
+    assert got['cause'] == 'phpunit: failures'
     assert got['evidence'] == ['1) CartTest::test_total',
                                'Failed asserting that 3 matches expected 4.',
                                '2) CartTest::test_price',
@@ -179,18 +179,18 @@ def test_blame_failure_phpunit_collects_tests_capped_at_four(monkeypatch):
 
 
 def test_blame_failure_apt_network_marked(monkeypatch):
-    """Сеть при apt видно по `E: Failed to fetch` / `Temporary failure resolving`."""
+    """The network during apt is visible via `E: Failed to fetch` / `Temporary failure resolving`."""
     monkeypatch.setattr(blame, 'circleci_api_job_log',
                         _log_by_number({1: _APT_LOG})[0])
 
     got = blame.circleci_blame_failure('gh/o/r', 1, 'build')
 
-    assert got['cause'] == 'сборка: сеть при загрузке пакетов'
+    assert got['cause'] == 'build: network while fetching packages'
     assert got['evidence'] == [_APT_LOG.splitlines()[2], _APT_LOG.splitlines()[3]]
 
 
 def test_blame_failure_behat_wins_over_phpunit_when_both_marked(monkeypatch):
-    """Порядок карты меток — приоритет: behat раньше phpunit, обе метки в логе — виноват behat."""
+    """The marker map order is the priority: behat before phpunit; both marks in the log — behat is to blame."""
     log = _PHPUNIT_LOG + '\n' + _BEHAT_LOG
     monkeypatch.setattr(blame, 'circleci_api_job_log', _log_by_number({2: log})[0])
 
@@ -200,21 +200,21 @@ def test_blame_failure_behat_wins_over_phpunit_when_both_marked(monkeypatch):
 
 
 def test_blame_failure_without_marks_returns_last_lines(monkeypatch):
-    """Меток нет — последние непустые строки лога как они есть, пустые не в счёт."""
+    """No markers — the last non-empty log lines as they are, empty ones do not count."""
     log = 'step one\nstep two\n\n   \nstep three\nstep four\n'
     monkeypatch.setattr(blame, 'circleci_api_job_log', _log_by_number({2: log})[0])
 
     got = blame.circleci_blame_failure('gh/o/r', 2, 'app-tests')
 
-    assert got['cause'] == 'меток нет — последние строки лога'
+    assert got['cause'] == 'no markers — the last log lines'
     assert got['evidence'] == ['step two', 'step three', 'step four']
 
 
-# ————— разбор последнего пайплайна —————
+# ————— the last pipeline breakdown —————
 
 def _latest(monkeypatch, workflows: dict, number: int = 687, wf_status: str = 'failed') -> dict:
-    """Подмена цепочки API: пайплайн с `workflows`, карточки джоб — по 404,
-    кроме перечисленных в `cards`; логи — по `logs`."""
+    """An API chain stand-in: a pipeline with `workflows`, job cards — 404,
+    except those listed in `cards`; logs — from `logs`."""
     logs = {'app-tests': _BEHAT_LOG, 'setup': _APT_LOG}
     fetch, log_calls = _log_by_number(
         {n: logs[name] for name, n in (('app-tests', 2), ('setup', 1)) if name in logs})
@@ -240,8 +240,8 @@ def _j(name, status, number, job_id):
 
 
 def test_blame_latest_collects_failed_jobs_with_causes(monkeypatch):
-    """В `failed` — только failed/errored/canceled по порядку словаря; к догадке
-    по длительности добавляется причина из лога, у deploy лог не спрашивают."""
+    """In `failed` — only failed/errored/canceled in dict order; the duration guess
+    gets the reason from the log, deploy's log is not asked."""
     log_calls = _latest(monkeypatch, {
         **_j('setup', 'errored', 1, 'j1'),
         **_j('app-tests', 'failed', 2, 'j2'),
@@ -253,14 +253,14 @@ def test_blame_latest_collects_failed_jobs_with_causes(monkeypatch):
 
     assert [f['name'] for f in got['failed']] == ['setup', 'app-tests', 'deploy-dev']
     setup, tests, deploy = got['failed']
-    assert setup['seconds'] == 0  # карточка недоступна — догадываемся по 0
-    assert setup['guess'] == 'встала до сборки: конфиг/авторизация'
-    assert setup['cause'] == 'сборка: сеть при загрузке пакетов'
+    assert setup['seconds'] == 0  # the card is unavailable — we guess from 0
+    assert setup['guess'] == 'stopped before the build: config/authorization'
+    assert setup['cause'] == 'build: network while fetching packages'
     assert tests['seconds'] == 330 and tests['from_log'] is True
-    assert tests['cause'] == 'behat: 2 из 3 сценариев'
+    assert tests['cause'] == 'behat: 2 of 3 scenarios'
     assert deploy['cause'] == '' and deploy['from_log'] is False
-    assert deploy['guess'] == 'деплой встал до действий: доступ/контекст кластера'
-    assert log_calls == [1, 2]  # deploy (3) — лог не трогали
+    assert deploy['guess'] == 'deploy stopped before acting: cluster access/context'
+    assert log_calls == [1, 2]  # deploy (3) — the log was untouched
     assert got['status'] == 'failed'
     assert got['jobs'] == {'setup': 'errored', 'app-tests': 'failed',
                            'deploy-dev': 'canceled', 'docs': 'success'}
@@ -296,8 +296,8 @@ def test_blame_latest_slug_falls_back_to_git_remote(monkeypatch):
 # ————— CLI —————
 
 def test_blame_cli_prints_cause_and_guess_fallback(monkeypatch, capsys):
-    """CLI: строка probe первой, затем по джобе; у deploy `cause` пуст — строка
-    с догадкой `догадка:` вместо причины из лога."""
+    """CLI: the probe line first, then per job; deploy's `cause` is empty — a line
+    with the `guess:` hint instead of the reason from the log."""
     _latest(monkeypatch, {
         **_j('app-tests', 'failed', 2, 'j2'),
         **_j('deploy-dev', 'canceled', 3, 'j3'),
@@ -309,7 +309,7 @@ def test_blame_cli_prints_cause_and_guess_fallback(monkeypatch, capsys):
 
     out = capsys.readouterr().out.splitlines()
     assert out[0] == 'dev#687 w=failed'
-    assert '  dev #687 app-tests: 330с — behat: 2 из 3 сценариев' in out
+    assert '  dev #687 app-tests: 330s — behat: 2 of 3 scenarios' in out
     assert '      features/cart.feature:72 (on line 72)' in out
-    assert ('  dev #687 deploy-dev: 0с — догадка: деплой встал до действий: '
-            'доступ/контекст кластера') in out
+    assert ('  dev #687 deploy-dev: 0s — guess: deploy stopped before acting: '
+            'cluster access/context') in out

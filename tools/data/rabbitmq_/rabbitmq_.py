@@ -1,17 +1,17 @@
 """
-RabbitMQ-инфраструктура проекта: management-API :15672 без менедж-клиента (stdlib).
+Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).
 
-Два входа в RabbitMQ, оба без пипакетов:
-- `rabbitmq_mgmt_get` / `rabbitmq_mgmt_request` — HTTP-менеджмент-API :15672
-  (`guest/guest`) для диагностики очередей (`messages_ready`, `consumer_details`)
-  и для `vhost:mapping:create`;
-- `rabbitmq_queue_publish` — publish в очередь тем же management-API
-  (`POST /api/queues/{vhost}/{routing_key}/publish`): сырой AMQP 0-9-1
-  сокет-клиент на stdlib не писался — кадровый кодировщик без живого брокера
-  не проверить, а management-API отдаёт тот же publish по HTTP.
+Two entrances into RabbitMQ, both without pip packages:
+- `rabbitmq_mgmt_get` / `rabbitmq_mgmt_request` — the HTTP management API :15672
+  (`guest/guest`) for queue diagnostics (`messages_ready`, `consumer_details`)
+  and for `vhost:mapping:create`;
+- `rabbitmq_queue_publish` — publish to a queue through the same management API
+  (`POST /api/queues/{vhost}/{routing_key}/publish`): a raw AMQP 0-9-1
+  socket client on stdlib was not written — a frame encoder cannot be verified
+  without a live broker, and the management API serves the same publish over HTTP.
 
-Пароли из env-файлов (.env.local) в дамп не кладут: модуль читает креды из
-аргументов, а не из `.env*`, и наружу пишет только префиксы значений (≤10 символов).
+Passwords from env files (.env.local) are not put into the dump: the module reads
+credentials from arguments, not from `.env*`, and writes out only value prefixes (≤10 chars).
 """
 import base64
 import json
@@ -20,47 +20,47 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# ── константы ──
+# ── constants ──
 
 RABBITMQ_MGMT_PORT = 15672
-RABBITMQ_MGMT_AUTH = ('guest', 'guest')  # дефолт-креды: хост и юзер берутся из env проекта
+RABBITMQ_MGMT_AUTH = ('guest', 'guest')  # default credentials: host and user come from the project env
 RABBITMQ_MGMT_TIMEOUT = 10
-RABBITMQ_MGMT_USER_AGENT = 'python-urllib (clacoto tool)'  # «User-Agent вида python-urllib/3.x»
+RABBITMQ_MGMT_USER_AGENT = 'python-urllib (clacoto tool)'  # "User-Agent like python-urllib/3.x"
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 
 def rabbitmq_mgmt_request(method: str, host: str = 'rabbitmq', path: str = 'overview',
                           user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                           port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                           body: dict = None, scheme: str = 'http') -> tuple:
-    """HTTP-запрос management-API :15672 (basic-auth `guest/guest`, stdlib urllib).
+    """HTTP request to the management API :15672 (basic-auth `guest/guest`, stdlib urllib).
 
-    «Vhost payment_gateway/payment_gateway_test, yml rabbitmq/payment_gateway_vhost.yml,
-    `vhost:mapping:create -Hrabbitmq -uguest -pguest`» — креды дефолтными гостями,
-    vhost в URL кодируется (`/` → `%2F`).
+    "Vhost payment_gateway/payment_gateway_test, yml rabbitmq/payment_gateway_vhost.yml,
+    `vhost:mapping:create -Hrabbitmq -uguest -pguest`" — credentials default to guests,
+    the vhost in the URL is encoded (`/` → `%2F`).
 
-    ⚠ Облачные консоли (prod/stage/dev) — это `scheme='https'`, порт 443 и свой
-    набор кредов на каждую среду; сертификат внутренний, системным store не
-    проверяется — для https проверка TLS отключена (диагностика, не секреты).
+    ⚠ Cloud consoles (prod/stage/dev) are `scheme='https'`, port 443 and their own
+    set of credentials per environment; the certificate is internal and is not
+    checked against the system store — for https the TLS check is disabled (diagnostics, not secrets).
 
     Args:
         method: 'GET' | 'PUT' | 'DELETE' | 'POST'.
-        host: хост менеджмент-API (из env/CLAUDE.md, напр. 'rabbitmq').
-        path: путь после /api/ (`overview`, `queues`, `queues/%2Fpay/contents`...).
-        user, password: креды.
-        port: порт management-API; 15672 — дефолт.
-        timeout: таймаут коннекта, сек.
-        body: тело JSON; None — без тела.
-        scheme: 'http' (docker-брокер) | 'https' (облачные консоли).
+        host: the management API host (from env/CLAUDE.md, e.g. 'rabbitmq').
+        path: the path after /api/ (`overview`, `queues`, `queues/%2Fpay/contents`...).
+        user, password: credentials.
+        port: the management API port; 15672 is the default.
+        timeout: connect timeout, sec.
+        body: JSON body; None — no body.
+        scheme: 'http' (docker broker) | 'https' (cloud consoles).
 
     Returns:
-        (parsed, None) — parsed dict|list|str; либо (None, 'текст ошибки с телом').
+        (parsed, None) — parsed dict|list|str; or (None, 'error text with the body').
     """
     url = f'{scheme}://{host}:{port}/api/{path.lstrip("/")}'
     auth = base64.b64encode(f'{user}:{password}'.encode('utf-8')).decode('ascii')
-    # ⚠ `Accept: */*`, а не `application/json`: на DELETE (purge, удаление) API отвечает
-    # 204 без тела и при `Accept: application/json` даёт 406 — purge прод-DLQ так и не шёл.
+    # ⚠ `Accept: */*`, not `application/json`: on DELETE (purge, deletion) the API answers
+    # 204 without a body and with `Accept: application/json` gives 406 — the prod-DLQ purge never went through.
     headers = {'Authorization': f'Basic {auth}', 'User-Agent': RABBITMQ_MGMT_USER_AGENT,
                'Accept': '*/*'}
     data = None
@@ -76,9 +76,9 @@ def rabbitmq_mgmt_request(method: str, host: str = 'rabbitmq', path: str = 'over
         return None, f'{method.upper()} {url} -> HTTP {err.code}: ' \
                      f'{err.read().decode("utf-8", "ignore")[:240]}'
     except urllib.error.URLError as err:
-        return None, f'{method.upper()} {url} -> не достать: {err.reason}'
+        return None, f'{method.upper()} {url} -> unreachable: {err.reason}'
     except OSError as err:
-        return None, f'{method.upper()} {url} -> обрыв коннекта: {err}'
+        return None, f'{method.upper()} {url} -> connection dropped: {err}'
     try:
         return (json.loads(payload) if payload.strip() else None), None
     except ValueError:
@@ -89,21 +89,21 @@ def rabbitmq_mgmt_get(host: str = 'rabbitmq', path: str = 'overview',
                       user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                       port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                       scheme: str = 'http') -> tuple:
-    """GET management-API :15672 для диагностики очередей (обёртка rabbitmq_mgmt_request).
+    """GET the management API :15672 for queue diagnostics (wrapper around rabbitmq_mgmt_request).
 
     Args:
-        host: хост менеджмент-API.
-        path: путь после /api/ (`overview`, `queues`, `aliveness/test/%2F/pay`, ...).
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
-        scheme: 'http' | 'https' (см. rabbitmq_mgmt_request).
+        host: the management API host.
+        path: the path after /api/ (`overview`, `queues`, `aliveness/test/%2F/pay`, ...).
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
+        scheme: 'http' | 'https' (see rabbitmq_mgmt_request).
 
     Returns:
-        (parsed, None) либо (None, 'текст ошибки').
+        (parsed, None) or (None, 'error text').
     """
     return rabbitmq_mgmt_request('GET', host, path, user, password, port, timeout,
-                                scheme=scheme)
+                                 scheme=scheme)
 
 
 def rabbitmq_queue_publish(host: str = 'rabbitmq', vhost: str = '', routing_key: str = '',
@@ -111,29 +111,29 @@ def rabbitmq_queue_publish(host: str = 'rabbitmq', vhost: str = '', routing_key:
                            user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                            port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                            message_properties: dict = None) -> tuple:
-    """Опубликовать сообщение в очередь management-API: POST /api/queues/{vhost}/{rout}/publish.
+    """Publish a message to a queue via the management API: POST /api/queues/{vhost}/{rout}/publish.
 
-    «Publish в очередь, когда консюмер-сервис (swarrot) не поднят» — тот же
-    publish, что `swarrot:publish`, но из Python без PHP-консоли; `delivery_mode=2`
+    "Publish to a queue when the consumer service (swarrot) is not up" — the same
+    publish as `swarrot:publish`, but from Python without the PHP console; `delivery_mode=2`
     = persistent.
 
     Args:
-        host: хост менеджмент-API.
-        vhost: виртуальный хост ('payment_gateway'); '' — дефолтный '/'.
-        routing_key: ключ роутинга (= имя очереди для default exchange).
-        body: текст сообщения; dict — кладется JSON-телом.
-        exchange: имя exchange ('' — default).
-        properties: поля publish ({'delivery_mode': 2, ...}); поверх дефолтов.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
-        message_properties: то же, что properties (для совместимости вызовов).
+        host: the management API host.
+        vhost: the virtual host ('payment_gateway'); '' — the default '/'.
+        routing_key: the routing key (= the queue name for the default exchange).
+        body: the message text; a dict is stored as a JSON body.
+        exchange: the exchange name ('' — default).
+        properties: publish fields ({'delivery_mode': 2, ...}); on top of the defaults.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
+        message_properties: the same as properties (for call compatibility).
 
     Returns:
-        (resp, None) либо (None, 'текст ошибки').
+        (resp, None) or (None, 'error text').
     """
     if not routing_key:
-        return None, 'нужен routing_key (для очереди = её имя); пусто — не публиковать'
+        return None, 'need a routing_key (for a queue = its name); empty — do not publish'
     payload = {'vhost': vhost or '/', 'routing_key': routing_key,
                'payload': json.dumps(body, ensure_ascii=False) if isinstance(body, dict) else body,
                'payload_encoding': 'string',
@@ -153,28 +153,28 @@ def rabbitmq_queue_declare(host: str = 'rabbitmq', vhost: str = '', queue: str =
                            password: str = RABBITMQ_MGMT_AUTH[1], port: int = RABBITMQ_MGMT_PORT,
                            timeout: int = RABBITMQ_MGMT_TIMEOUT, arguments: dict = None,
                            auto_delete: bool = False) -> tuple:
-    """Создать/проверить очередь: PUT /api/queues/{vhost}/{queue}/{args} (durable=x).
+    """Create/check a queue: PUT /api/queues/{vhost}/{queue}/{args} (durable=x).
 
-    «Очередь `payment_gateway.delayed-payment` с аргументами x-delayed-*
-    создаётся `swarrot:exchange:create`/`vhost:mapping:create`» — тот же путь
-    через management-API, когда PHP-консоль недоступна (контейнер не поднят).
+    "The queue `payment_gateway.delayed-payment` with x-delayed-* arguments
+    is created by `swarrot:exchange:create`/`vhost:mapping:create`" — the same path
+    through the management API when the PHP console is unavailable (the container is not up).
 
     Args:
-        host: хост менеджмент-API.
-        vhost: виртуальный хост.
-        queue: имя очереди.
-        durable: durable=true в query.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
-        arguments: аргументы x-arguments (напр. {'x-delayed-type': 'delayed-message'}).
-        auto_delete: auto-delete для топиков.
+        host: the management API host.
+        vhost: the virtual host.
+        queue: the queue name.
+        durable: durable=true in the query.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
+        arguments: x-arguments (e.g. {'x-delayed-type': 'delayed-message'}).
+        auto_delete: auto-delete for topics.
 
     Returns:
-        (True, None) либо (False, 'текст ошибки').
+        (True, None) or (False, 'error text').
     """
     if not queue:
-        return None, 'нужен queue (имя очереди)'
+        return None, 'need a queue (the queue name)'
     path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
     if arguments is not None:
         path += '/' + urllib.parse.quote(json.dumps(arguments), safe='')
@@ -189,22 +189,22 @@ def rabbitmq_queue_purge(host: str = 'rabbitmq', vhost: str = '', queue: str = '
                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                          scheme: str = 'http') -> tuple:
-    """Полный дрейн очереди: DELETE /api/queues/{vhost}/{queue}/contents.
+    """Full drain of a queue: DELETE /api/queues/{vhost}/{queue}/contents.
 
     Args:
-        host: хост менеджмент-API.
-        vhost: виртуальный хост.
-        queue: имя очереди.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
-        scheme: 'http' (docker-брокер) | 'https' (облачные консоли, порт 443).
+        host: the management API host.
+        vhost: the virtual host.
+        queue: the queue name.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
+        scheme: 'http' (docker broker) | 'https' (cloud consoles, port 443).
 
     Returns:
-        (True, None) либо (False, 'текст ошибки').
+        (True, None) or (False, 'error text').
     """
     if not queue:
-        return False, 'нужен queue (имя очереди)'
+        return False, 'need a queue (the queue name)'
     path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
     _, err = rabbitmq_mgmt_request('DELETE', host, path + '/contents', user, password, port, timeout,
                                    scheme=scheme)
@@ -215,28 +215,28 @@ def rabbitmq_queue_delete(host: str = 'rabbitmq', vhost: str = '', queue: str = 
                           user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                           port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                           scheme: str = 'http', if_unused: bool = True) -> tuple:
-    """Удалить очередь целиком (с привязками и сообщениями): DELETE /api/queues/{vhost}/{queue}.
+    """Delete a queue entirely (with bindings and messages): DELETE /api/queues/{vhost}/{queue}.
 
-    «Очередь-сирота без консьюмера копит сообщения и будит алерт каждую ночь» — purge
-    лечит до следующего наполнения, привязка к exchange остаётся; удаление снимает и её.
-    ⚠ Необратимо: сообщения пропадают — снимите копию (`rabbit_ peek`) до вызова.
+    "An orphan queue without a consumer piles up messages and wakes the alert every night" — a purge
+    treats it until the next fill, the exchange binding stays; the delete removes it too.
+    ⚠ Irreversible: the messages are lost — take a copy (`rabbit_ peek`) before the call.
 
     Args:
-        host: хост менеджмент-API.
-        vhost: виртуальный хост.
-        queue: имя очереди.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
-        scheme: 'http' (docker-брокер) | 'https' (облачные консоли, порт 443).
-        if_unused: True — брокер откажет, если у очереди есть консьюмер (защита от
-            удаления живой очереди); False — удалить в любом случае.
+        host: the management API host.
+        vhost: the virtual host.
+        queue: the queue name.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
+        scheme: 'http' (docker broker) | 'https' (cloud consoles, port 443).
+        if_unused: True — the broker refuses if the queue has a consumer (protection against
+            deleting a live queue); False — delete in any case.
 
     Returns:
-        (True, None) либо (False, 'текст ошибки').
+        (True, None) or (False, 'error text').
     """
     if not queue:
-        return False, 'нужен queue (имя очереди)'
+        return False, 'need a queue (the queue name)'
     path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
     if if_unused:
         path += '?if-unused=true'
@@ -247,27 +247,27 @@ def rabbitmq_queue_delete(host: str = 'rabbitmq', vhost: str = '', queue: str = 
 def rabbitmq_queue_depth(host: str = 'rabbitmq', vhost: str = '', queue: str = '',
                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
-    """Счетчики очереди: GET /api/queues/{vhost}/{queue} — messages_ready, consumers.
+    """Queue counters: GET /api/queues/{vhost}/{queue} — messages_ready, consumers.
 
     Args:
-        host: хост менеджмент-API.
-        vhost: виртуальный хост.
-        queue: имя очереди.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
+        host: the management API host.
+        vhost: the virtual host.
+        queue: the queue name.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
 
     Returns:
-        ({'messages', 'messages_ready', 'consumers', ...}, None) либо (None, 'ошибка').
+        ({'messages', 'messages_ready', 'consumers', ...}, None) or (None, 'error').
     """
     if not queue:
-        return None, 'нужен queue (имя очереди)'
+        return None, 'need a queue (the queue name)'
     path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
     data, err = rabbitmq_mgmt_request('GET', host, path, user, password, port, timeout)
     if err:
         return None, err
     if not isinstance(data, dict) or 'message_stats' not in data:
-        return None, f'брокер ответил не очередью: {str(data)[:120]}'
+        return None, f'broker did not answer with a queue: {str(data)[:120]}'
     return {'messages': data.get('messages'), 'messages_ready': data.get('messages_ready'),
             'messages_unacknowledged': data.get('messages_unacknowledged'),
             'consumers': data.get('consumers'), 'consumer_details': data.get('consumer_details'),
@@ -277,23 +277,23 @@ def rabbitmq_queue_depth(host: str = 'rabbitmq', vhost: str = '', queue: str = '
 def rabbitmq_vhost_create(host: str = 'rabbitmq', vhost: str = '', user: str = RABBITMQ_MGMT_AUTH[0],
                           password: str = RABBITMQ_MGMT_AUTH[1], port: int = RABBITMQ_MGMT_PORT,
                           timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
-    """Создать vhost и дать юзеру полный контроль: PUT /api/vhosts + /api/permissions.
+    """Create a vhost and give the user full control: PUT /api/vhosts + /api/permissions.
 
-    «Vhost payment_gateway/payment_gateway_test; `vhost:mapping:create -Hrabbitmq
-    -uguest -pguest`» — тот же путь без PHP-консоли.
+    "Vhost payment_gateway/payment_gateway_test; `vhost:mapping:create -Hrabbitmq
+    -uguest -pguest`" — the same path without the PHP console.
 
     Args:
-        host: хост менеджмент-API.
-        vhost: имя создаваемого vhost.
-        user, password: креды.
-        port: порт management-API.
-        timeout: таймаут коннекта, сек.
+        host: the management API host.
+        vhost: the name of the vhost being created.
+        user, password: credentials.
+        port: the management API port.
+        timeout: connect timeout, sec.
 
     Returns:
-        (True, None) либо (False, 'текст ошибки').
+        (True, None) or (False, 'error text').
     """
     if not vhost:
-        return False, 'нужен vhost (имя создаваемого vhost)'
+        return False, 'need a vhost (the name of the vhost being created)'
     quote_vhost = urllib.parse.quote(vhost, safe='')
     _, err = rabbitmq_mgmt_request('PUT', host, f'vhosts/{quote_vhost}', user, password,
                                    port, timeout, body={})
@@ -313,11 +313,11 @@ if __name__ == '__main__':
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     _P.add_argument('cmd', choices=('overview', 'queues', 'depth', 'publish', 'declare', 'purge',
-                                    'vhost-create'), help='что показать')
-    _P.add_argument('--host', default='rabbitmq', help='хост менеджмент-API')
-    _P.add_argument('--vhost', default='', help='виртуальный хост')
-    _P.add_argument('--queue', default='', help='имя очереди')
-    _P.add_argument('--routing-key', default='', help='ключ роутинга (publish)')
+                                    'vhost-create'), help='what to show')
+    _P.add_argument('--host', default='rabbitmq', help='the management API host')
+    _P.add_argument('--vhost', default='', help='the virtual host')
+    _P.add_argument('--queue', default='', help='the queue name')
+    _P.add_argument('--routing-key', default='', help='the routing key (publish)')
     _C = _P.parse_args()
     if _C.cmd in ('overview', 'queues'):
         _out, _err = rabbitmq_mgmt_get(_C.host, {'overview': 'overview',
@@ -333,7 +333,7 @@ if __name__ == '__main__':
     else:
         _out, _err = rabbitmq_vhost_create(_C.host, _C.vhost)
     if _err:
-        print(f'ошибка: {_err}', file=sys.stderr)
+        print(f'error: {_err}', file=sys.stderr)
         raise SystemExit(1)
     print(json.dumps(_out, ensure_ascii=False, indent=1, default=str)[:4000] if _out is not None
           else 'ok')

@@ -1,97 +1,97 @@
-"""Строка запроса для журнала: та же, но без секретов в значениях.
+"""The query line for the journal: the same, but without secrets in the values.
 
-## Зачем
+## Why
 
-Журнал печатает каждый запрос вместе со значениями (`| Args: (...)`), и это
-правильно: без значений строка «UPDATE ... WHERE id = %s» не отвечает ни на один
-вопрос отладки. Но через те же значения в журнал уезжает всё, чем машина
-авторизуется:
+The journal prints every query together with its values (`| Args: (...)`), and this is
+right: without values the line "UPDATE ... WHERE id = %s" answers none of the
+debugging questions. But through those same values the journal receives everything the machine
+authorizes itself with:
 
-* пароль учётки на чужом сайте — обычным аргументом `INSERT`;
-* набор cookie после входа (`storage_state`) — целиком, килобайтами;
-* пароли и ключи внутри JSON-колонки настроек;
-* строка подключения к прокси вместе с паролем канала.
+* an account password on someone else's site — as a plain `INSERT` argument;
+* the cookie set after a login (`storage_state`) — whole, by kilobytes;
+* passwords and keys inside a JSON settings column;
+* a proxy connection string together with the channel password.
 
-Журнал при этом уходит дальше самой машины: его читают в консоли, копируют в
-переписку, отдают в поддержку и хранят месяцами. Секрет, попавший туда, считается
-раскрытым — сменить его дешевле, чем доказывать обратное.
+The journal also travels beyond the machine itself: it is read in consoles, copied into
+chats, handed to support and stored for months. A secret that gets there is considered
+disclosed — rotating it is cheaper than proving otherwise.
 
-## Как решается
+## How it is solved
 
-Два способа узнать секрет, и работают они вместе.
+Two ways to recognize a secret, and they work together.
 
-**По имени столбца.** Разбираем запрос и сопоставляем каждому `%s` имя столбца,
-в который он едет: `SET password = %s` — третий аргумент, `INSERT INTO t (a, b)
-VALUES (%s, %s)` — по списку столбцов. Имя из `MYSQL_LOG_SECRET_COLUMNS` —
-значение заменяется меткой целиком.
+**By column name.** We parse the query and match each `%s` with the column name
+it goes into: `SET password = %s` — the third argument, `INSERT INTO t (a, b)
+VALUES (%s, %s)` — by the column list. A name from `MYSQL_LOG_SECRET_COLUMNS` —
+the value is replaced by the mark in full.
 
-**По содержимому.** Столбец `settings` секретным не назовёшь — в нём и адреса, и
-сроки, — но `"api_password": "…"` внутри него секрет. Такие пары в JSON и пароль
-в `scheme://user:pass@host` вырезаются из любого значения, куда бы оно ни ехало.
+**By content.** The `settings` column is hardly secret — it holds addresses and
+deadlines — but `"api_password": "…"` inside it is. Such pairs in JSON and the password
+in `scheme://user:pass@host` are cut out of any value, wherever it goes.
 
-⚠ **Пустое значение остаётся пустым, а не превращается в метку.** «Пароль не
-доехал» — самая частая беда в этих местах, и отличать её надо с одного взгляда.
-Длину при этом не показываем: она сама по себе подсказка тому, кто подбирает.
+⚠ **An empty value stays empty instead of turning into the mark.** "The password did not
+arrive" is the most common trouble in these places, and it must be told apart at a glance.
+The length is not shown either: by itself it is a hint to whoever guesses.
 
-⚠ **Разбор запроса не обязан быть полным.** Не узнали столбец — значение
-печатается как есть, и это осознанно: журнал не должен молчать там, где разбор
-споткнулся о незнакомую форму запроса. Защиту это не ослабляет — секреты по
-содержимому ловятся всё равно.
+⚠ **The query parsing need not be complete.** If the column is not recognized, the value
+is printed as is, and this is deliberate: the journal must not fall silent where parsing
+tripped over an unfamiliar query shape. This does not weaken protection — secrets by
+content are caught anyway.
 """
 
 import re
 
-# Чем заменяем секрет. Три точки, а не звёздочки: звёздочка встречается в самих
-# значениях, и «***» в журнале читалось бы как часть данных.
+# What replaces a secret. Three dots, not asterisks: an asterisk occurs in the values
+# themselves, and "***" in the journal would read as part of the data.
 MYSQL_LOG_MARK = '•••'
 
-# Столбцы, значение которых секретно **всегда**, чем бы оно ни было. Список по
-# смыслу, а не по проекту: имена одни и те же везде, где вообще есть учётки.
+# Columns whose value is secret **always**, whatever it is. The list is by meaning,
+# not by project: the names are the same everywhere accounts exist at all.
 MYSQL_LOG_SECRET_COLUMNS = ('password', 'passwd', 'pass_hash', 'password_hash',
                             'secret', 'token', 'api_key', 'apikey', 'private_key',
                             'cookie', 'cookies', 'storage_state', 'proxy_url',
                             'credentials', 'auth')
 
-# Ключи внутри JSON, значение которых секретно. Тот же список по смыслу; ищется
-# вхождением, поэтому `companion_password` и `api_password` подходят оба.
+# Keys inside JSON whose value is secret. The same list by meaning; searched by
+# containment, so both `companion_password` and `api_password` match.
 MYSQL_LOG_SECRET_KEYS = ('password', 'passwd', 'secret', 'token', 'api_key',
                          'apikey', 'private_key', 'cookie')
 
-# ⚠ Имя столбца берём **вплотную** перед `%s`: `SET password = %s`. Точка в имени
-# (`g.password`) и обратные кавычки срезаются — сравнивается только имя.
+# ⚠ The column name is taken **right** before `%s`: `SET password = %s`. A dot in the name
+# (`g.password`) and backticks are trimmed — only the name is compared.
 _BEFORE = re.compile(r'[`"\[]?([A-Za-z_][\w.]*)[`"\]]?\s*(?:=|<=>|<>|!=|>=|<=|>|<|\bLIKE\b)\s*$',
                      re.IGNORECASE)
 
-# Список столбцов у `INSERT`: по нему раскладываются `%s` внутри `VALUES`.
+# The column list of an `INSERT`: the `%s` inside `VALUES` are spread over it.
 _INSERT = re.compile(r'INSERT\s+(?:IGNORE\s+)?INTO\s+[`"\w.]+\s*\(([^()]*)\)\s*VALUES',
                      re.IGNORECASE)
 
-# Пара «ключ: значение» в JSON. Кавычки бывают экранированными (`\"`), когда JSON
-# лежит строкой внутри JSON, — отсюда `\\?` в трёх местах.
+# A "key: value" pair in JSON. The quotes may be escaped (`\"`), when the JSON
+# sits as a string inside JSON — hence `\\?` in three places.
 _JSON_PAIR = re.compile(
     r'(\\?"[^"\\]*(?:' + '|'.join(MYSQL_LOG_SECRET_KEYS) + r')[^"\\]*\\?"\s*:\s*\\?")'
     r'([^"\\]+)(\\?")', re.IGNORECASE)
 
-# Хвост вставки, чьи `%s` к списку столбцов не относятся.
+# The insert tail whose `%s` do not belong to the column list.
 _ON_DUPLICATE = re.compile(r'\bON\s+DUPLICATE\s+KEY\b', re.IGNORECASE)
 
-# Пароль в строке подключения: `scheme://user:pass@host`.
+# The password in a connection string: `scheme://user:pass@host`.
 _URL_AUTH = re.compile(r'(://[^\s/@:]+:)([^\s/@]+)(@)')
 
 
 def mysql_log_line(query, args=None) -> str:
-    """Готовая строка для журнала: запрос и значения, где секреты заменены меткой.
+    """The finished line for the journal: the query and the values, with secrets replaced by the mark.
 
     Args:
-        query: сам запрос, как он уйдёт в базу.
-        args: кортеж значений либо `None`.
+        query: the query itself, as it goes to the database.
+        args: a tuple of values or `None`.
 
     Returns:
-        str: `[MySQL SQL]: <запрос> | Args: (...)`; без значений — только запрос.
+        str: `[MySQL SQL]: <query> | Args: (...)`; without values — the query alone.
 
-    ⚠ **Ничего не бросает.** Это журнал: он обязан напечатать строку при любом
-    входе, включая тот, о котором разбор не думал. Споткнулись — печатаем как
-    было, лишь бы запрос не потерялся.
+    ⚠ **It throws nothing.** This is a journal: it must print a line for any
+    input, including one parsing never expected. If it trips — we print as it
+    was, as long as the query is not lost.
     """
     if not args:
         return f'[MySQL SQL]: {query}'
@@ -105,22 +105,22 @@ def mysql_log_line(query, args=None) -> str:
 
 
 def mysql_log_args(query, args):
-    """Значения запроса с вырезанными секретами. Форма — как у входа.
+    """The query values with the secrets cut out. The shape — the same as the input's.
 
-    Отдельно от `mysql_log_line`: значения нужны и тому, кто печатает их сам —
-    в отчёте, в трассе, в тексте отказа.
+    Separate from `mysql_log_line`: the values are needed by whoever prints them itself —
+    in a report, in a trace, in a refusal text.
 
-    Кортеж и список разбираются по позициям; всё прочее (словарь именованных
-    параметров, одиночное значение) чистится по содержимому — сопоставить их со
-    столбцами нечем.
+    A tuple and a list are parsed by position; everything else (a dict of named
+    parameters, a single value) is cleaned by content — there is nothing to match
+    them to columns with.
     """
     if isinstance(args, (list, tuple)):
         names = _names(str(query), len(args))
         out = [_value(one, names[i] if i < len(names) else '')
                for i, one in enumerate(args)]
 
-        # Кортеж собираем обратно кортежем, а не `type(args)(...)`: у именованных
-        # кортежей конструктор берёт поля по одному, и список туда не заходит.
+        # The tuple is rebuilt as a tuple, not `type(args)(...)`: a named
+        # tuple's constructor takes fields one by one, and a list does not fit there.
         return tuple(out) if isinstance(args, tuple) else out
 
     if isinstance(args, dict):
@@ -130,28 +130,28 @@ def mysql_log_args(query, args):
 
 
 def mysql_log_secret(name: str) -> bool:
-    """Секретен ли столбец с таким именем. Пригодится и вне журнала.
+    """Whether a column with such a name is secret. Useful outside the journal too.
 
-    Сравнение вхождением: `api_password`, `password_hash` и `user_token`
-    подходят все три — иначе список пришлось бы дописывать под каждый проект, а
-    он общий.
+    Comparison by containment: `api_password`, `password_hash` and `user_token`
+    all three match — otherwise the list would have to be amended for every project, and
+    it is a shared one.
     """
     low = str(name or '').rsplit('.', 1)[-1].strip('`"[] ').lower()
 
     return any(one in low for one in MYSQL_LOG_SECRET_COLUMNS)
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ────────────────────────────────────────────────────────────────
 
 def _names(query: str, count: int) -> list[str]:
-    """Имя столбца для каждого `%s` по порядку. Не разобрали — пустая строка.
+    """The column name for each `%s`, in order. Not parsed — an empty string.
 
-    Две формы, и обе встречаются в каждом проекте:
+    Two forms, and both occur in every project:
 
-    * `INSERT INTO t (a, b) VALUES (%s, %s)` — по списку столбцов. Список
-      повторяется по кругу: многострочная вставка перечисляет `VALUES` пачками, а
-      столбцы у них одни и те же;
-    * всё остальное (`SET a = %s`, `WHERE b = %s`) — по тексту перед `%s`.
+    * `INSERT INTO t (a, b) VALUES (%s, %s)` — by the column list. The list
+      repeats in a circle: a multi-row insert enumerates `VALUES` in batches, and
+      their columns are the same ones;
+    * everything else (`SET a = %s`, `WHERE b = %s`) — by the text before `%s`.
     """
     out, columns = [], []
     values_from, values_to = -1, -1
@@ -160,9 +160,9 @@ def _names(query: str, count: int) -> list[str]:
     if found:
         columns = [one.strip().strip('`"[] ') for one in found.group(1).split(',')]
         values_from = found.end()
-        # ⚠ Хвост `ON DUPLICATE KEY UPDATE x = %s` из области `VALUES` исключаем:
-        # его `%s` стоят после списка столбцов, но к нему отношения не имеют, и
-        # раскладывать их по кругу значило бы назвать секретным что попало.
+        # ⚠ The `ON DUPLICATE KEY UPDATE x = %s` tail is excluded from the `VALUES` area:
+        # its `%s` stand after the column list but have nothing to do with it, and
+        # spreading them in a circle would mean declaring anything and everything secret.
         dup = _ON_DUPLICATE.search(query, values_from)
         values_to = dup.start() if dup else len(query)
 
@@ -180,9 +180,9 @@ def _names(query: str, count: int) -> list[str]:
 
 
 def _value(one, name: str):
-    """Одно значение: секретное — меткой, прочее — с вычищенным содержимым."""
+    """One value: a secret one gets the mark, the rest — with its content scrubbed."""
     if mysql_log_secret(name):
-        # Пустое остаётся пустым: «не доехало» и «не показываем» — разные вещи.
+        # An empty stays empty: "did not arrive" and "not shown" are different things.
         return one if one in (None, '', b'') else MYSQL_LOG_MARK
 
     if isinstance(one, str):
@@ -198,13 +198,13 @@ def _value(one, name: str):
 
 
 def _clean(text: str) -> str:
-    """Вырезает секреты из содержимого — общими правилами, а не своими.
+    """Cuts secrets out of the content — with the shared rules, not its own.
 
-    ⚠ **Правила живут в `logging_/logging_secret.py`**, потому что нужны не только
-    журналу базы: тело ответа чужого сайта тоже уходит в журнал и тоже может
-    нести пароль. Две копии этих регулярок разошлись бы в первый же день, когда
-    список ключей пополнят, — и разошлись бы молча: журнал выглядел бы
-    вычищенным.
+    ⚠ **The rules live in `logging_/logging_secret.py`**, because they are needed not only
+    by the database journal: someone else's site response body also goes into the journal and may also
+carry a password. Two copies of these regexes would diverge the very first day someone
+    extends the key list — and would diverge silently: the journal would look
+    scrubbed.
     """
     from logging_.logging_secret import logging_secret_clean
 

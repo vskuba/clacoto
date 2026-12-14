@@ -1,65 +1,65 @@
 """
-Чем устройство одной базы отличается от другой: столбцы, типы, сличения, индексы, связи.
+How the layout of one database differs from another: columns, types, collations, indexes, links.
 
-«Локально работает, на проде падает» — это почти всегда расхождение схемы, и
-искать его глазами дорого: столбцов в этих базах под тысячу. Инструмент спрашивает
-`information_schema` у обеих и показывает разницу.
+"Works locally, falls over in production" — this is almost always a schema divergence, and
+hunting it by eye is expensive: these databases hold close to a thousand columns. The tool asks
+`information_schema` of both and shows the difference.
 
     PYTHONPATH=.clacoto/core python -m mysql_.mysql_schema_diff \\
       --left  "docker exec -i db mysql -N base" \\
       --right "ssh prod 'docker exec -i db mysql -N base'"
 
-## ⚠⚠ Сличения — не мелочь оформления, а причина падений
+## ⚠⚠ Collations — not a formatting trifle, but a cause of failures
 
-Сегодняшняя цена вопроса: прод `utf8mb4_0900_ai_ci`, локально
-`utf8mb4_general_ci`. Миграция, дважды прошедшая локально, на копии прода упала
-`Illegal mix of collations` — и упала бы на живом проде. Причина тонкая:
-**строковые литералы** приводятся к сличению столбца, а **пользовательские
-переменные** — нет, их сличение «неявное». Поэтому расхождение видно только там,
-где сравнивают переменную со столбцом.
+Today's price of the question: production has `utf8mb4_0900_ai_ci`, locally
+`utf8mb4_general_ci`. A migration that passed locally twice fell over on a copy of production
+with `Illegal mix of collations` — and would fall over on live production. The reason is subtle:
+**string literals** are coerced to the column's collation, while **user
+variables** are not — theirs is "implicit". So the divergence is visible only where
+a variable is compared with a column.
 
-Отсюда сличения здесь — находка первого разряда, наравне с отсутствующим
-столбцом, а не примечание.
+Hence collations here are a first-class finding, on par with a missing
+column, not a footnote.
 
-## Что сравнивается
+## What is compared
 
-| Вид | Почему это ломает |
+| Kind | Why it breaks |
 |-----|-------------------|
-| `нет столбца` | запрос падает `Unknown column` |
-| `тип` | `int` против `bigint` — тихое усечение на больших числах |
-| `сличение` | `Illegal mix of collations` там, где сравнивают с переменной |
-| `null` | `NOT NULL` без умолчания на проде — вставка падает |
-| `умолчание` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` раздал всем строкам время `ALTER` |
-| `нет индекса` | запрос работает, но полным проходом — находится под нагрузкой |
-| `связь` | `ON DELETE` разный — строки-сироты либо каскад, которого не ждали |
+| `missing column` | the query falls over with `Unknown column` |
+| `type` | `int` against `bigint` — quiet truncation on large numbers |
+| `collation` | `Illegal mix of collations` where a variable is compared |
+| `null` | `NOT NULL` without a default in production — the insert falls over |
+| `default` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` handed every row the time of `ALTER` |
+| `missing index` | the query works but with a full scan — it is found under load |
+| `link` | different `ON DELETE` — orphan rows or a cascade nobody expected |
 
-⚠ `нет таблицы` не выносится в отдельный вид: таблицы нет — не будет и её
-столбцов, и они скажут об этом сами. Отдельная строка удвоила бы отчёт.
+⚠ `missing table` is not made a separate kind: no table — no
+columns of it either, and those will speak for themselves. A separate line would double the report.
 
-## ⚠ Сторона «слева» — своя, «справа» — та, куда выкладывают
+## ⚠ The "left" side is yours, the "right" one is where deploys go
 
-Порядок значим только для чтения отчёта: «слева есть, справа нет» читается как
-«уедет и сломается». Поменяй стороны — тот же список прочтётся наоборот.
+The order matters only for reading the report: "here it is, there it is not" reads as
+"it will leave and break". Swap the sides — the same list reads the other way round.
 """
 import sys
 
 from pathlib import Path
 
-# Файл запускают и путём. Тогда первым в путях лежит каталог файла, и `import mysql_`
-# находит соседний модуль вместо пакета.
+# The file is also run by path. Then the file's directory sits first on the path, and `import mysql_`
+# finds the neighbouring module instead of the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 from mysql_.mysql_source import mysql_source_rows
 
-# Что снимается с базы. ⚠⚠ Один запрос на вид, а не один на всё: `UNION` свёл бы
-# столбцы с индексами в одну плоскую таблицу, и разбор стал бы угадыванием.
+# What is taken off the database. ⚠⚠ One query per kind, not one for everything: a `UNION` would
+# merge columns with indexes into one flat table, and parsing would become guessing.
 #
-# ⚠ `TABLE_SCHEMA = DATABASE()` — база берётся из самой команды `source`, а не
-# доводом: команда уже содержит имя базы, и второе его написание разошлось бы.
+# ⚠ `TABLE_SCHEMA = DATABASE()` — the database is taken from the `source` command itself, not
+# by an argument: the command already carries the database name, and a second spelling would diverge.
 MYSQL_SCHEMA_DIFF_SQL = {
     'columns': """
         SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME), COLUMN_TYPE,
@@ -90,32 +90,32 @@ MYSQL_SCHEMA_DIFF_SQL = {
          ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME""",
 }
 
-# Поля снимка по видам — ими же названы находки.
+# Snapshot fields by kind — the findings are named by them too.
 MYSQL_SCHEMA_DIFF_FIELDS = {
-    'columns': ('тип', 'сличение', 'null', 'умолчание', 'extra'),
-    'indexes': ('столбцы', 'не-уникальный'),
-    'keys': ('на что', 'правила'),
+    'columns': ('type', 'collation', 'null', 'default', 'extra'),
+    'indexes': ('columns', 'non-unique'),
+    'keys': ('references', 'rules'),
 }
 
-# Виды находок, требующие внимания в первую очередь: они ломают запрос, а не
-# замедляют его. ⚠ Порядок в отчёте задаётся этим списком.
-MYSQL_SCHEMA_DIFF_HEAVY = ('нет', 'тип', 'сличение', 'null')
+# Kinds of findings that need attention first: they break the query rather than
+# slow it down. ⚠ The report order is set by this list.
+MYSQL_SCHEMA_DIFF_HEAVY = ('missing', 'type', 'collation', 'null')
 
 
 def mysql_schema_diff(left, right) -> list[dict]:
-    """Сравнить схемы двух баз: столбцы, типы, сличения, индексы, связи.
+    """Compare the schemas of two databases: columns, types, collations, indexes, links.
 
     Args:
-        left: снимок от `mysql_schema_diff_read` — своя сторона.
-        right: снимок другой базы — та, куда выкладывают.
+        left: a snapshot from `mysql_schema_diff_read` — your side.
+        right: a snapshot of the other database — the one deploys go to.
 
     Returns:
-        list[dict]: записи `{kind, what, where, left, right}` — вид (`columns`,
-        `indexes`, `keys`), что разошлось (`нет`, `тип`, `сличение`…), место и оба
-        значения. Пусто — устройство совпадает.
+        list[dict]: records `{kind, what, where, left, right}` — the kind (`columns`,
+        `indexes`, `keys`), what diverged (`missing`, `type`, `collation`…), the place and both
+        values. Empty — the layouts match.
 
-    ⚠ Тяжёлые находки идут первыми (`MYSQL_SCHEMA_DIFF_HEAVY`): отсутствующий
-    столбец и разное сличение ломают запрос, а недостающий индекс лишь замедляет.
+    ⚠ Heavy findings come first (`MYSQL_SCHEMA_DIFF_HEAVY`): a missing
+    column and a differing collation break the query, while a missing index only slows it.
     """
     out = []
 
@@ -124,10 +124,10 @@ def mysql_schema_diff(left, right) -> list[dict]:
 
         for name in sorted(set(here) | set(there)):
             if name not in there:
-                out.append(_note(kind, 'нет', name, 'есть', 'нет'))
+                out.append(_note(kind, 'missing', name, 'present', 'missing'))
                 continue
             if name not in here:
-                out.append(_note(kind, 'нет', name, 'нет', 'есть'))
+                out.append(_note(kind, 'missing', name, 'missing', 'present'))
                 continue
 
             for index, field in enumerate(fields):
@@ -142,19 +142,19 @@ def mysql_schema_diff(left, right) -> list[dict]:
 
 
 def mysql_schema_diff_read(source) -> dict:
-    """Снимок устройства базы: столбцы, индексы, связи.
+    """A snapshot of the database layout: columns, indexes, links.
 
     Args:
-        source: команда, принимающая SQL на вход и печатающая ответ строками
-            (как у `mysql_collate_of`): `docker exec -i db mysql -N base`.
+        source: a command that takes SQL on input and prints the answer as lines
+            (like in `mysql_collate_of`): `docker exec -i db mysql -N base`.
 
     Returns:
-        dict: `{вид: {имя: (значения…)}}` по видам из `MYSQL_SCHEMA_DIFF_SQL`.
+        dict: `{kind: {name: (values…)}}` over the kinds from `MYSQL_SCHEMA_DIFF_SQL`.
 
     Raises:
-        RuntimeError: база не ответила. ⚠ Здесь бросаем, а не возвращаем пусто:
-            пустой снимок сравнился бы с полным и объявил, что «на проде нет
-            ничего» — отчёт на тысячу строк, весь неверный.
+        RuntimeError: the database did not answer. ⚠ Here we raise rather than return empty:
+            an empty snapshot would compare against a full one and declare that production
+            holds "nothing" — a thousand-line report, all wrong.
     """
     out = {}
 
@@ -166,12 +166,12 @@ def mysql_schema_diff_read(source) -> dict:
 
 
 def mysql_schema_diff_format(found, show=40) -> str:
-    """Отчёт словами. Пусто — устройство баз совпадает."""
+    """The report in words. Empty — the database layouts match."""
     if not found:
-        return 'Устройство баз совпадает.'
+        return 'The database layouts match.'
 
     heavy = sum(1 for one in found if one['what'] in MYSQL_SCHEMA_DIFF_HEAVY)
-    out = [f'Расхождений: {len(found)}, из них ломающих запрос: {heavy}.']
+    out = [f'Divergences: {len(found)}, of them query-breaking: {heavy}.']
     kind_now = ''
 
     for one in found[:show]:
@@ -183,27 +183,27 @@ def mysql_schema_diff_format(found, show=40) -> str:
                    f"{one['left']} │ {one['right']}")
 
     if len(found) > show:
-        out.append(f'\n… и ещё {len(found) - show}')
+        out.append(f'\n… and {len(found) - show} more')
 
     return '\n'.join(out)
 
 
 def main() -> int:
-    """CLI: код возврата 1 — есть ломающие запрос расхождения; 0 — нет."""
+    """CLI: exit code 1 — query-breaking divergences exist; 0 — none."""
     import argparse
 
     ap = argparse.ArgumentParser(
-        description='Чем устройство одной базы отличается от другой.')
-    ap.add_argument('--left', required=True, help='команда своей базы')
-    ap.add_argument('--right', required=True, help='команда той базы')
-    ap.add_argument('--full', action='store_true', help='все расхождения')
+        description='How the layout of one database differs from another.')
+    ap.add_argument('--left', required=True, help='the command of your database')
+    ap.add_argument('--right', required=True, help='the command of that database')
+    ap.add_argument('--full', action='store_true', help='all divergences')
     ns = ap.parse_args()
 
     try:
         found = mysql_schema_diff(mysql_schema_diff_read(ns.left),
                                   mysql_schema_diff_read(ns.right))
     except RuntimeError as bad:
-        print(f'Сравнить не вышло: {bad}')
+        print(f'The comparison failed: {bad}')
 
         return 2
 
@@ -213,7 +213,7 @@ def main() -> int:
 
 
 def _note(kind, what, where, left, right) -> dict:
-    """Одна находка: вид, что разошлось, место и оба значения."""
+    """One finding: the kind, what diverged, the place and both values."""
     return {'kind': kind, 'what': what, 'where': where,
             'left': left or '—', 'right': right or '—'}
 

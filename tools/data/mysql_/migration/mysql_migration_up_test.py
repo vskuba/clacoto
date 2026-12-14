@@ -1,20 +1,21 @@
-"""`mysql_migration_up`: накат на старте приложения — mysql и yoyo подставлены.
+"""`mysql_migration_up`: the apply at application start — mysql and yoyo are stood in for.
 
-Ни базы, ни yoyo: `pymysql.connect`, `get_backend`, `read_migrations` подменены.
-Проверяем решения модуля: разбор адреса, умолчания соединения, путь миграций от файла,
-переживание отказа `CREATE DATABASE` и то, что накат идёт под блокировкой.
+Neither a database nor yoyo: `pymysql.connect`, `get_backend`, `read_migrations` are
+substituted. We check the module's decisions: address parsing, connection defaults, the
+migration path from the file, surviving a `CREATE DATABASE` failure, and that the apply
+goes under a lock.
 """
 import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-# pytest подсовывает в sys.path каталог этого файла; разворачиваем пути так же,
-# как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path; we unfold the paths the same
+# way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import pytest
 
@@ -61,7 +62,7 @@ class _Backend:
         return _Lock()
 
     def apply_migrations(self, migrations):
-        # фиксируем, был ли lock взят в момент наката
+        # record whether the lock was taken at the moment of the apply
         self.log.append(('apply', migrations, bool(LOCKED)))
 
 
@@ -80,7 +81,7 @@ LOCKED = []
 
 def _run(monkeypatch, log, url='mysql://u:p@h:3307/appdb',
          migrations='some', to_apply='same', create_fails=False):
-    """Вызов модуля с подставленными mysql/yoyo: лог вызовов и строк журнала."""
+    """A module call with mysql/yoyo stood in: a log of calls and of journal lines."""
     LOCKED.clear()
     migs = [SimpleNamespace(path='/proj/migrations/20240101_x.sql')] \
         if migrations == 'some' else []
@@ -100,20 +101,20 @@ def _run(monkeypatch, log, url='mysql://u:p@h:3307/appdb',
 
 
 def test_database_created_before_yoyo_from_url(monkeypatch):
-    """Адрес разбирается: имя базы — из пути URL, соединение — по хосту и порту."""
+    """The address is parsed: the database name from the URL path, the connection by host and port."""
     log = []
     _run(monkeypatch, log)
     connect = next(t[1] for t in log if t[0] == 'connect')
     assert connect == {'host': 'h', 'user': 'u', 'password': 'p', 'port': 3307}
     sql = next(t[1] for t in log if t[0] == 'sql')
     assert 'CREATE DATABASE IF NOT EXISTS `appdb`' in sql
-    # тот же адрес уходит бэкенду yoyo, порядок: сначала база, потом backend
+    # the same address goes to the yoyo backend, the order: first the database, then the backend
     assert [k for k, *_ in log] == ['connect', 'sql', 'close', 'backend',
                                     'read_migrations', 'to_apply', 'apply']
 
 
 def test_connect_defaults_when_url_bare(monkeypatch):
-    """Голый URL — умолчания mysql/developer/password/3306, а не падение."""
+    """A bare URL — the mysql/developer/password/3306 defaults, not a crash."""
     log = []
     _run(monkeypatch, log, url='mysql:///appdb')
     connect = next(t[1] for t in log if t[0] == 'connect')
@@ -122,46 +123,46 @@ def test_connect_defaults_when_url_bare(monkeypatch):
 
 
 def test_database_create_failure_is_survived(monkeypatch):
-    """Отказ CREATE DATABASE — строка в журнал, yoyo идёт своим путём дальше."""
+    """A CREATE DATABASE failure — a line into the log, yoyo goes its own way on."""
     log = []
     logs = _run(monkeypatch, log, create_fails=True)
-    assert any('ошибка при создании базы' in m for m in logs)
-    assert 'apply' in [k for k, *_ in log]        # yoyo дошёл до наката, несмотря на отказ
-    assert 'Все миграции успешно применены' in logs
+    assert any('error creating the database' in m for m in logs)
+    assert 'apply' in [k for k, *_ in log]        # yoyo reached the apply despite the failure
+    assert 'All migrations applied successfully' in logs
 
 
 def test_no_migration_files_says_so(monkeypatch):
-    """Каталог пуст — «Миграции не найдены», бэкенд не спрашивают о накате."""
+    """The directory is empty — "No migrations found", the backend is not asked about the apply."""
     log = []
     logs = _run(monkeypatch, log, migrations='none')
-    assert 'Миграции не найдены' in logs
+    assert 'No migrations found' in logs
     assert not [k for k, *_ in log if k in ('to_apply', 'apply')]
     assert LOCKED == []
 
 
 def test_all_already_applied_skips_lock(monkeypatch):
-    """Новых нет — блокировку не берём: чужой накат не ждёт и не мешает."""
+    """None new — we take no lock: it neither waits for another's apply nor hinders one."""
     log = []
     logs = _run(monkeypatch, log, to_apply='none')
-    assert 'Новых миграций для применения нет' in logs
+    assert 'No new migrations to apply' in logs
     assert not [k for k, *_ in log if k == 'apply']
     assert LOCKED == []
 
 
 def test_apply_runs_under_lock(monkeypatch):
-    """Накат — под lock() backend'а, ровно тем списком, что вернул to_apply."""
+    """The apply — under the backend's lock(), with exactly the list that to_apply returned."""
     log = []
     logs = _run(monkeypatch, log)
     to_apply = next(t[1] for t in log if t[0] == 'to_apply')
     applied, locked = next((t[1], t[2]) for t in log if t[0] == 'apply')
     assert applied == to_apply and applied
-    assert locked and LOCKED == []        # накат был под lock, к возврату лок отпущен
-    assert 'Будет применено миграций: 1' in logs
-    assert any('Применение: 20240101_x.sql' in m for m in logs)
+    assert locked and LOCKED == []        # the apply was under lock, by the return the lock is released
+    assert 'Migrations to be applied: 1' in logs
+    assert any('Applying: 20240101_x.sql' in m for m in logs)
 
 
 def test_migrations_path_is_from_file_not_cwd(monkeypatch, tmp_path):
-    """Путь к миграциям отсчитан от файла: смена cwd его не двигает."""
+    """The migration path counts from the file: changing cwd does not move it."""
     log = []
     monkeypatch.chdir(tmp_path)
     _run(monkeypatch, log)
@@ -169,5 +170,5 @@ def test_migrations_path_is_from_file_not_cwd(monkeypatch, tmp_path):
     expected = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(mod.__file__)),
                                             '..', '..', '..', 'migrations'))
     assert got == expected
-    # и это ровно каталог `migrations` через три уровня вверх от файла модуля
+    # and this is exactly the `migrations` directory three levels up from the module file
     assert Path(got) == Path(mod.__file__).resolve().parents[3] / 'migrations'

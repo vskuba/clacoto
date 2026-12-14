@@ -1,8 +1,8 @@
-"""Тесты `osint_wiki` — офлайн: REST-выжимка и action-API на подставном httpx.
+"""Tests for `osint_wiki` — offline: the REST extract and the action API on a fake httpx.
 
-Проверяются представление перед фондом (UA), кодирование заголовка в url REST,
-сборка параметров action-API (`exintro` только для вступления), разбор pages
-и ошибки HTTP/сети.
+Checked are introducing yourself to the foundation (UA), title encoding in the
+REST url, action-API parameter building (`exintro` only for the intro), pages
+parsing, and HTTP/network errors.
 """
 import httpx
 
@@ -16,10 +16,10 @@ SUMMARY_JS = {
 }
 
 
-# ————— REST-выжимка —————
+# ————— the REST extract —————
 
 def test_summary_title_quoted_and_introduced(monkeypatch):
-    """Пробелы → `_`, скобки остаются; фонд видит нескриптовый UA; поля разобраны."""
+    """Spaces -> `_`, brackets stay; the foundation sees a non-scripty UA; fields parsed."""
     get = _get(_Resp(SUMMARY_JS))
     _patch_summary(monkeypatch, get)
     res = osint_wiki_summary('it', 'Ariete (company)')
@@ -33,20 +33,20 @@ def test_summary_title_quoted_and_introduced(monkeypatch):
 
 
 def test_summary_without_content_urls_gives_empty_link(monkeypatch):
-    """Нет ключа content_urls — пустая ссылка, а не падение."""
+    """No content_urls key — an empty link, not a crash."""
     _patch_summary(monkeypatch, _get(_Resp({'title': 'X', 'extract': 'e'})))
     assert osint_wiki_summary('ru', 'X')['url'] == ''
 
 
 def test_summary_200_without_extract_is_not_ok(monkeypatch):
-    """200 без `extract` (страница разрешает неоднозначность) — ok=False, ошибки нет."""
+    """200 without `extract` (a disambiguation page) — ok=False, no error."""
     _patch_summary(monkeypatch, _get(_Resp({'title': 'Ariete (chiarimenti)'})))
     res = osint_wiki_summary('it', 'Ariete')
     assert not res['ok'] and res['error'] == ''
 
 
 def test_summary_reports_http_and_network_error(monkeypatch):
-    """403 фонда — `HTTP 403`, ok=False; сетевой сбой — имя класса."""
+    """A foundation 403 — `HTTP 403`, ok=False; a network failure — the class name."""
     _patch_summary(monkeypatch, _get(_Resp({'message': 'denied'}, status=403)))
     res = osint_wiki_summary('it', 'Ariete')
     assert not res['ok'] and res['error'] == 'HTTP 403'
@@ -56,18 +56,18 @@ def test_summary_reports_http_and_network_error(monkeypatch):
     assert not res['ok'] and res['error'] == 'ConnectError'
 
 
-# ————— текст страницы —————
+# ————— the page text —————
 
 def test_text_intro_flag_drives_exintro(monkeypatch):
-    """`intro=True` шлёт `exintro`, `intro=False` — нет; redirects/explaintext на месте."""
-    pages = {'1': {'title': 'Ariete', 'extract': 'вступление'}}
+    """`intro=True` sends `exintro`, `intro=False` does not; redirects/explaintext are there."""
+    pages = {'1': {'title': 'Ariete', 'extract': 'the intro'}}
     get = _get(_Resp({'query': {'pages': pages}}))
     _patch_text(monkeypatch, get)
     res = osint_wiki_text('ru', 'Ariete')
     params = get.calls[0]['params']
     assert params['exintro'] == '1' and params['redirects'] == '1'
     assert params['titles'] == 'Ariete' and params['explaintext'] == '1'
-    assert res == {'ok': True, 'title': 'Ariete', 'text': 'вступление', 'error': ''}
+    assert res == {'ok': True, 'title': 'Ariete', 'text': 'the intro', 'error': ''}
 
     get2 = _get(_Resp({'query': {'pages': pages}}))
     _patch_text(monkeypatch, get2)
@@ -76,15 +76,15 @@ def test_text_intro_flag_drives_exintro(monkeypatch):
 
 
 def test_text_skips_empty_pages_and_reports_none(monkeypatch):
-    """Страница без extract пропускается; из пустых pages — «пустая выжимка»."""
-    pages = {'-1': {'missing': ''}, '7': {'title': 'Ariete', 'extract': 'весь текст'}}
+    """A page without extract is skipped; empty pages give "empty extract"."""
+    pages = {'-1': {'missing': ''}, '7': {'title': 'Ariete', 'extract': 'the full text'}}
     _patch_text(monkeypatch, _get(_Resp({'query': {'pages': pages}})))
     res = osint_wiki_text('ru', 'Ariete', intro=False)
-    assert res == {'ok': True, 'title': 'Ariete', 'text': 'весь текст', 'error': ''}
+    assert res == {'ok': True, 'title': 'Ariete', 'text': 'the full text', 'error': ''}
 
     _patch_text(monkeypatch, _get(_Resp({'query': {'pages': {}}})))
-    res = osint_wiki_text('ru', 'Нет такой')
-    assert not res['ok'] and res['text'] == '' and res['error'] == 'пустая выжимка'
+    res = osint_wiki_text('ru', 'No Such')
+    assert not res['ok'] and res['text'] == '' and res['error'] == 'empty extract'
 
 
 def test_text_network_error_reports_class(monkeypatch):
@@ -93,7 +93,7 @@ def test_text_network_error_reports_class(monkeypatch):
     assert not res['ok'] and res['error'] == 'ReadTimeout'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Resp:

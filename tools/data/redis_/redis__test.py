@@ -1,20 +1,20 @@
-"""`redis__test`: адрес клиента и чтение строк — офлайн, без Redis-сервера.
+"""`redis__test`: the client address and string reading — offline, without a Redis server.
 
-Сервер не поднимается: `Redis.from_url` заводится молча, сокет не открывается (это
-отдельный тест-страховка), а `redis_text` — чистая функция над тем, что вернул `get`.
-Проверяется то, что в живом Redis всплывает только чужим `401`: значение обязано
-приходить строкой, а не питоновским `b'…'`, и клиент на процесс один.
+The server is not started: `Redis.from_url` is set up silently, the socket is not opened (that
+is a separate safety-net test), and `redis_text` is a pure function over what `get` returned.
+What is checked is what surfaces in a live Redis only as a foreign `401`: the value must
+come as a string, not a Python `b'…'`, and there is one client per process.
 """
 import socket
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import redis_` спотыкается
-# о соседний `redis_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips this file's directory into sys.path, and `import redis_` trips
+# over the neighbouring `redis_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
@@ -22,59 +22,59 @@ import redis_.redis_ as mod
 from redis_.redis_ import redis_conn_get, redis_text
 
 
-# ————— строка из того, что вернул get —————
+# ————— a string from what get returned —————
 
 
 def test_redis_text_returns_decoded_bytes_not_their_repr():
-    """Главная грабля модуля: `str(b'token')` — это `b'token'` с буквой `b`, а не значение."""
+    """The module's main trap: `str(b'token')` is `b'token'` with the letter `b`, not the value."""
     raw = b'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9'
     assert redis_text(raw) == 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9'
     assert redis_text(raw) != str(raw) and not redis_text(raw).startswith("b'")
 
 
 def test_redis_text_keeps_non_ascii():
-    """UTF-8 из Redis доезжает как есть, без `\\x…`-лесенки и без потерь."""
+    """UTF-8 from Redis arrives as it is, without a `\\x…` ladder and without losses."""
     assert redis_text('токен-панель'.encode('utf-8')) == 'токен-панель'
 
 
 def test_redis_text_broken_bytes_replace_instead_of_raising():
-    """Битая кодировка — символ замены, а не `UnicodeDecodeError`: чтение кэша не роняет запрос."""
+    """Broken encoding — a replacement character, not `UnicodeDecodeError`: reading the cache does not drop the request."""
     assert redis_text(b'caf\xe9') == 'caf\ufffd'
 
 
 def test_redis_text_none_and_empty_become_default():
-    """`None` (ключа нет) и пустое значение — `default`; без него пустая строка."""
+    """`None` (no such key) and an empty value — `default`; without it an empty string."""
     assert redis_text(None) == '' and redis_text(b'') == '' and redis_text('') == ''
-    assert redis_text(None, default='<нет>') == '<нет>'
-    assert redis_text(b'', default='<нет>') == '<нет>'
+    assert redis_text(None, default='<none>') == '<none>'
+    assert redis_text(b'', default='<none>') == '<none>'
 
 
 def test_redis_text_scalars_come_out_as_text():
-    """Число — текст значения: `0` это `'0'`, а не пустота, `default` сюда не подставляется."""
+    """A number — the value's text: `0` is `'0'`, not emptiness, `default` is not substituted here."""
     assert redis_text(42) == '42'
     assert redis_text(0) == '0'
-    assert redis_text(b'0', default='<нет>') == '0'
+    assert redis_text(b'0', default='<none>') == '0'
 
 
-# ————— клиент: адрес из окружения, один на процесс —————
+# ————— the client: address from the environment, one per process —————
 
 
 def test_redis_conn_get_falls_back_to_default_address(monkeypatch):
-    """Без `REDIS_URL` — адрес по умолчанию из докстринга: хост `redis`, порт 6379."""
+    """Without `REDIS_URL` — the default address from the docstring: host `redis`, port 6379."""
     _fresh_client(monkeypatch)
     kw = redis_conn_get().connection_pool.connection_kwargs
     assert (kw['host'], kw['port']) == ('redis', 6379)
 
 
 def test_redis_conn_get_reads_url_from_env(monkeypatch):
-    """`REDIS_URL` разбирается целиком: хост, порт и номер базы доезжают до пула."""
+    """`REDIS_URL` is parsed whole: host, port and database number reach the pool."""
     _fresh_client(monkeypatch, 'redis://cache-host:6380/3')
     kw = redis_conn_get().connection_pool.connection_kwargs
     assert (kw['host'], kw['port'], kw.get('db', 0)) == ('cache-host', 6380, 3)
 
 
 def test_redis_conn_get_makes_one_client_per_process(monkeypatch):
-    """Клиент лежит в модульной переменной: второй вызов отдаёт тот же объект, даже если адрес поменяли."""
+    """The client lies in a module variable: a second call returns the same object, even if the address changed."""
     _fresh_client(monkeypatch, 'redis://first-host:6379')
     first = redis_conn_get()
     monkeypatch.setenv('REDIS_URL', 'redis://second-host:6379')
@@ -82,31 +82,31 @@ def test_redis_conn_get_makes_one_client_per_process(monkeypatch):
 
 
 def test_redis_conn_get_client_returns_bytes_by_design(monkeypatch):
-    """Клиент заведён без `decode_responses` — поэтому строки из него читают только через `redis_text`."""
+    """The client is set up without `decode_responses` — therefore strings from it are read only through `redis_text`."""
     _fresh_client(monkeypatch)
     assert redis_conn_get().connection_pool.connection_kwargs.get('decode_responses', False) is False
 
 
 def test_redis_conn_get_empty_url_fails_loud_and_is_not_remembered(monkeypatch):
-    """Пустая `REDIS_URL` умолчанием молча не подменяется: адрес не разобран — явная ошибка."""
+    """An empty `REDIS_URL` is not silently replaced by a default: the address is not parsed — an explicit error."""
     _fresh_client(monkeypatch, '')
     with pytest.raises(ValueError, match='must specify one of the following schemes'):
         redis_conn_get()
-    assert mod._conn is None  # сломанный клиент в модуле не остался — починят env, заработает
+    assert mod._conn is None  # the broken client did not stay in the module — fix the env, it will work
 
 
 def test_redis_client_setup_opens_no_socket(monkeypatch):
-    """Страховка офлайна: `from_url` сокет не открывает — адрес в env может быть и живым."""
+    """The offline safety net: `from_url` does not open a socket — the address in env may be live too."""
     _fresh_client(monkeypatch, 'redis://127.0.0.1:6379')
     _no_sockets(monkeypatch)
     assert redis_conn_get() is not None
 
 
-# ————— помощники —————
+# ————— helpers —————
 
 
 def _fresh_client(monkeypatch, url=None):
-    """Клиент с нуля: кэш модуля обнулён (вернётся после теста), `REDIS_URL` задана или снята."""
+    """The client from scratch: the module cache is reset (it returns after the test), `REDIS_URL` is set or removed."""
     monkeypatch.setattr(mod, '_conn', None)
     if url is None:
         monkeypatch.delenv('REDIS_URL', raising=False)
@@ -115,9 +115,9 @@ def _fresh_client(monkeypatch, url=None):
 
 
 def _no_sockets(monkeypatch):
-    """Любой выход в сеть в этом тесте — сразу ошибка, а не тихий запрос к живому серверу."""
+    """Any way out to the network in this test — an immediate error, not a quiet request to a live server."""
     def _boom(*_args, **_kwargs):
-        raise AssertionError('тест полез в сеть')
+        raise AssertionError('test touched the network')
 
     monkeypatch.setattr(socket, 'socket', _boom)
     monkeypatch.setattr(socket, 'create_connection', _boom)

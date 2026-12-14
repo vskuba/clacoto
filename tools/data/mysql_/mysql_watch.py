@@ -1,46 +1,46 @@
-"""Счётчик запросов к базе: что спрашивали, сколько это стоило и что вернулось.
+"""The database query counter: what was asked, what it cost, and what came back.
 
-## Зачем
+## Why
 
-Журнал запросов (`mysql_log_line`) отвечает на вопрос «что сейчас спросили» — и
-для отладки этого хватает. На вопрос «куда уходит время базы» он не отвечает
-вовсе: строк в нём тысячи в минуту, они одинаковые, и сложить их глазами нельзя.
-Замерено на живом сервере: воркер писал 6832 строки в минуту, из них 6809 — эти
-самые печати.
+The query log (`mysql_log_line`) answers the question "what was asked just now" — and
+for debugging that is enough. To the question "where does the database time go" it answers
+not at all: it holds thousands of lines a minute, they are identical, and one cannot sum
+them by eye. Measured on a live server: a worker wrote 6832 lines a minute, 6809 of them
+were those very prints.
 
-Здесь то же самое, но сложенное: строка не на прогон запроса, а на **вид**
-запроса, с числами. Сколько раз спросили, сколько всего на это ушло, сколько
-занял самый долгий случай и сколько строк вернулось.
+Here is the same thing, but summed: a line not per query run but per query **kind**,
+with numbers. How many times it was asked, how much time went into it in total, how long
+the slowest case took, and how many rows came back.
 
-## ⚠ Строка одна на отпечаток — иначе счётчик становится второй бедой
+## ⚠ One line per fingerprint — otherwise the counter becomes the second disaster
 
-Соблазн писать строку на каждое выполнение велик, и он ложный: при шести тысячах
-запросов в минуту это десять миллионов строк в сутки и удвоенная нагрузка на ту
-самую базу, которую этим счётчиком и собирались чинить. Поэтому накопление идёт
-**в памяти процесса**, а наружу отдаётся пачкой (`mysql_watch_drain`) — кто и
-куда её денет, модуль не знает и знать не должен.
+The temptation to write a line per execution is great, and it is false: at six thousand
+queries a minute that is ten million lines a day and a doubled load on that very database
+one meant to fix with this counter. Therefore accumulation goes **in the process
+memory**, and goes out in a batch (`mysql_watch_drain`) — who will put it where, the module
+does not know and should not know.
 
-Тот же приём, что у журнала ошибок: одна строка на отпечаток, повторы в счётчик.
+The same trick as in the error journal: one line per fingerprint, repeats into the counter.
 
-## Что такое «вид запроса»
+## What a query "kind" is
 
-Текст запроса с плейсхолдерами, каким его написали в коде: значения в нём и так
-не участвуют — они едут отдельно, в `args`. Приводится к одному виду только то,
-что меняется от вызова к вызову у одного и того же места кода:
+The query text with placeholders, as it was written in code: its values do not take part
+anyway — they travel separately, in `args`. Only what changes from call to call at the
+same place of code is reduced to one kind:
 
-* пробелы и переводы строк — запрос, собранный из склеенных строк, и он же в одну
-  строку это один вид;
-* длина списка в `IN (%s, %s, %s)` — число плейсхолдеров там равно числу
-  элементов, и без сведения один и тот же отбор давал бы новый вид на каждый
-  размер списка;
-* то же для пачек в `VALUES (...), (...)`.
+* spaces and line breaks — a query assembled from concatenated strings, and that same
+  one on a single line, is one kind;
+* the length of the list in `IN (%s, %s, %s)` — the number of placeholders there equals the
+  number of elements, and without folding the same selection would give a new kind for each
+  list size;
+* the same for batches in `VALUES (...), (...)`.
 
-## ⚠ Значения хранятся от **самого долгого** случая, а не от последнего
+## ⚠ Values are kept from the **slowest** case, not from the last one
 
-Вопрос, ради которого счётчик заводят, звучит «почему этот запрос иногда
-медленный». Отвечают на него аргументы того прогона, который и был медленным;
-аргументы последнего к нему отношения не имеют. Секреты из них вырезаны
-(`mysql_log_args`) — правила общие с журналом запросов, см. `docs/observability_rules.md`, §10.
+The question for which the counter is started sounds like "why is this query sometimes
+slow". The answer is the arguments of the run that was the slow one; the arguments of the
+last run have no bearing on it. Secrets are cut out of them (`mysql_log_args`) — the rules
+are shared with the query journal, see `docs/observability_rules.md`, §10.
 """
 
 import hashlib
@@ -51,74 +51,73 @@ from datetime import datetime, timezone
 
 from mysql_.mysql_log import mysql_log_args
 
-# Длина текста запроса, которую храним. Длиннее — обрезается: вид запроса
-# узнаётся по началу, а целиком он есть в коде.
+# The query text length we keep. Longer is truncated: a query kind is recognized
+# by its beginning, and in full it lives in the code.
 MYSQL_WATCH_QUERY_MAX = 4000
 
-# Длина строки аргументов. Значения бывают килобайтными (снимок переменных,
-# тело страницы), и счётчику незачем становиться их хранилищем.
+# The length of the arguments line. Values come kilobyte-sized (a variable snapshot,
+# a page body), and the counter has no reason to become their storage.
 MYSQL_WATCH_ARGS_MAX = 2000
 
-# Сколько знаков одного значения вообще доходит до разбора.
+# How many characters of a single value reach the parsing at all.
 #
-# ⚠⚠ Это не украшение, а потолок цены. Разбор стоит времени, пропорционального
-# длине, и идёт синхронно в цикле событий: 500 КБ — 65 мс, за которые стоит всё
-# приложение. Отсюда правило: длинное значение режется ДО разбора.
+# ⚠⚠ This is not decoration but a price ceiling. Parsing costs time proportional to
+# length and goes synchronously in the event loop: 500 KB is 65 ms, during which the whole
+# application stands. Hence the rule: a long value is cut BEFORE parsing.
 #
-# Вдвое больше `MYSQL_WATCH_ARGS_MAX`, потому что разбор добавляет кавычки и
-# запятые: срез ровно по потолку мог бы не дотянуть до него после разбора.
+# Twice `MYSQL_WATCH_ARGS_MAX`, because parsing adds quotes and commas: a slice cut
+# exactly at the ceiling might fall short of it after parsing.
 MYSQL_WATCH_VALUE_SCAN = MYSQL_WATCH_ARGS_MAX * 2
 
-# Сколько разных видов запроса помним. Потолок — от утечки: вид запроса берётся
-# из текста, а текст бывает собран по месту, и при неудачной сборке их станет
-# сколько угодно. Переполнение молча перестаёт заводить новые виды, уже
-# заведённые продолжают считаться.
+# How many different query kinds we remember. The ceiling is against a leak: a query kind
+# is taken from text, and text is sometimes assembled on the spot, and a botched assembly
+# would yield as many as one likes. On overflow it silently stops starting new kinds;
+# the ones already started keep being counted.
 MYSQL_WATCH_SHAPES_MAX = 2000
 
 
 def mysql_watch_enabled() -> bool:
-    """Считаем ли запросы. Выключен — `mysql_watch_note` возвращается сразу."""
+    """Whether queries are being counted. Off — `mysql_watch_note` returns at once."""
     return _watch['on']
 
 
 def mysql_watch_on(source: str = '') -> None:
-    """Включить счётчик, назвав процесс.
+    """Turn the counter on, naming the process.
 
     Args:
-        source: чей это процесс — попадёт в каждую строку пачки. Пусто —
-            останется пустым, разбираться будет вызывающий.
+        source: whose process this is — goes into every line of the batch. Empty —
+            it stays empty, the caller will sort it out.
 
-    ⚠ Включает **только счёт в памяти**. Куда девать накопленное, модуль не
-    решает: забирает его `mysql_watch_drain`, и зовёт её тот, кто знает, куда
-    писать.
+    ⚠ Turns on **counting in memory only**. Where to put the accumulated, the module does
+    not decide: `mysql_watch_drain` takes it away, and whoever knows where to write calls it.
     """
     _watch['on'] = True
     _watch['source'] = str(source or '')
 
 
 def mysql_watch_off() -> None:
-    """Выключить счётчик и забыть накопленное."""
+    """Turn the counter off and forget the accumulated."""
     with _lock:
         _watch['on'] = False
         _shapes.clear()
 
 
 def mysql_watch_note(query, args, ms: float, rows: int) -> None:
-    """Записать один прогон запроса.
+    """Record one query run.
 
     Args:
-        query: сам запрос, как он ушёл в базу.
-        args: значения запроса либо `None`.
-        ms: сколько занял прогон, миллисекунды.
-        rows: сколько строк вернул (или затронул).
+        query: the query itself, as it went to the database.
+        args: the query values or `None`.
+        ms: how long the run took, milliseconds.
+        rows: how many rows it returned (or touched).
 
-    ⚠ **Ничего не бросает и ничего не ждёт.** Это счётчик: он обязан быть дешевле
-    того, что считает. Любая его неудача — молчаливая, иначе сломанный счётчик
-    ронял бы запросы приложения.
+    ⚠ **Throws nothing and awaits nothing.** It is a counter: it must be cheaper than
+    what it counts. Any failure of it is silent, otherwise a broken counter would drop
+    the application's queries.
 
-    ⚠ Во время сброса (`mysql_watch_hold`) не считает ничего: сброс сам ходит в
-    базу теми же запросами, и без этого счётчик считал бы собственную работу — и
-    на каждом сбросе заводил бы её заново.
+    ⚠ During a drain (`mysql_watch_hold`) nothing counts: the drain itself goes to the
+    database with the same queries, and without this the counter would count its own
+    work — and would start a line for it anew at every drain.
     """
     if not _watch['on'] or getattr(_busy, 'flag', False):
         return
@@ -130,25 +129,24 @@ def mysql_watch_note(query, args, ms: float, rows: int) -> None:
         ms = float(ms)
         rows = max(0, int(rows or 0))
 
-        # ⚠⚠ Значения разбираются ДО лока и только когда они вправду нужны.
-        # Разбор — не присваивание: он гоняет регулярки по каждому значению, а
-        # значения в этом слое бывают в сотни килобайт (снимок переменных
-        # прогона, отрендеренный шаг, тело ответа). Замерено: 3 КБ — 2.8 мс,
-        # 100 КБ — 27 мс, 500 КБ — 65 мс.
+        # ⚠⚠ Values are parsed BEFORE the lock and only when they are truly needed.
+        # Parsing is not an assignment: it runs regexes over every value, and values in
+        # this layer come in hundreds of kilobytes (a run's variable snapshot, a rendered
+        # step, a response body). Measured: 3 KB is 2.8 ms, 100 KB is 27 ms, 500 KB is 65 ms.
         #
-        # Держать такое под `_lock` нельзя вдвойне. Во-первых, лок потоковый, и
-        # соседние потоки встают в очередь. Во-вторых и хуже — зовут счётчик из
-        # цикла событий, а цикл однопоточный: 65 мс синхронной работы
-        # останавливают ВСЁ приложение, включая ответы уже принятым клиентам.
-        # Живьём (прод, 2026-09-29): запросы перестали успевать, клиенты начали
-        # обрывать их, отменённые корутины не вернули соединения в пул — и через
-        # десять отмен пул кончился, а с ним встали и LLM, и вход в панель. В
-        # логах при этом ни одной ошибки: исчерпанный пул не роняет запрос, а
-        # ждёт вечно.
+        # Holding such a thing under `_lock` is doubly forbidden. First, the lock is
+        # per-thread, and neighbouring threads queue up. Second and worse — the counter is
+        # called from the event loop, and the loop is single-threaded: 65 ms of synchronous
+        # work stops the WHOLE application, including answers to already accepted clients.
+        # Live (production, 2026-09-29): queries stopped keeping up, clients began dropping
+        # them, cancelled coroutines did not return connections to the pool — and after ten
+        # cancellations the pool ran out, and with it the LLM and the panel login stood
+        # still. The logs meanwhile held no error at all: an exhausted pool does not drop a
+        # query, it waits forever.
         #
-        # `_slow_wins` читает `slow_ms` без лока намеренно: гонка здесь стоит
-        # лишнего разбора раз в жизни строки, а лок вокруг разбора — простоя
-        # всего приложения. Окончательное решение принимается уже под локом.
+        # `_slow_wins` reads `slow_ms` without a lock deliberately: a race here costs
+        # one extra parse in a line's lifetime, while a lock around parsing — the whole
+        # application standing. The final decision is made under the lock anyway.
         text = _args_text(query, args) if _slow_wins(mark, ms) else None
 
         with _lock:
@@ -171,32 +169,32 @@ def mysql_watch_note(query, args, ms: float, rows: int) -> None:
             one['max_rows'] = max(one['max_rows'], rows)
             one['last_at'] = now
 
-            # Значения — от самого долгого случая: он и есть предмет вопроса.
-            # ⚠ `text is not None` обязательно: пока шёл разбор, другой поток мог
-            # записать свой, ещё более долгий прогон. Тогда наш разбор устарел, и
-            # затирать им чужой, более правдивый ответ нельзя.
+            # Values — from the slowest run: it is the very subject of the question.
+            # ⚠ `text is not None` is mandatory: while the parsing went on, another thread
+            # could record its own, even longer run. Then our parse has gone stale, and
+            # overwriting a truer answer with it is forbidden.
             if ms > one['slow_ms'] and text is not None:
                 one['slow_ms'] = ms
                 one['slow_rows'] = rows
                 one['slow_args'] = text
                 one['slow_at'] = now
     except Exception:
-        # Счётчик молчит о своих бедах: жаловаться ему некуда, а ронять
-        # вызывающего он не вправе.
+        # The counter is silent about its troubles: it has nowhere to complain, and it
+        # has no right to drop the caller.
         pass
 
 
 def mysql_watch_drain() -> list[dict]:
-    """Забрать накопленное и обнулить счёт.
+    """Take the accumulated away and zero the count.
 
     Returns:
-        list[dict]: по строке на вид запроса — `fingerprint`, `query`, `source`,
+        list[dict]: one line per query kind — `fingerprint`, `query`, `source`,
         `hits`, `total_ms`, `max_ms`, `total_rows`, `max_rows`, `slow_ms`,
         `slow_rows`, `slow_args`, `slow_at`, `first_at`, `last_at`.
 
-    ⚠ **Забирает, а не копирует.** Второй вызов подряд вернёт пустой список:
-    накопленное отдано, и складывать его дальше должен тот, кто взял. Так
-    сделано, чтобы пачка не уехала в базу дважды при двух сбросах подряд.
+    ⚠ **Takes away, not copies.** The second call in a row returns an empty list: the
+    accumulated is given away, and holding it further is the taker's job. This is so that
+    the batch does not travel to the database twice under two drains in a row.
     """
     with _lock:
         out = list(_shapes.values())
@@ -206,19 +204,19 @@ def mysql_watch_drain() -> list[dict]:
 
 
 def mysql_watch_hold():
-    """Не считать запросы внутри блока — `with mysql_watch_hold():`.
+    """Do not count queries inside the block — `with mysql_watch_hold():`.
 
-    Нужно тому, кто сбрасывает накопленное: сброс ходит в базу обычными
-    запросами, и без этого счётчик считал бы сам себя.
+    Needed by whoever drains the accumulated: the drain goes to the database with ordinary
+    queries, and without this the counter would count itself.
     """
     return _Hold()
 
 
 def mysql_watch_shape(query) -> str:
-    """Вид запроса: текст без того, что меняется от вызова к вызову.
+    """The query kind: the text without what changes from call to call.
 
-    Сводятся пробелы и длина списков плейсхолдеров (шапка модуля). Значения в
-    тексте не участвуют — они едут в `args` отдельно.
+    Spaces and the length of placeholder lists are folded (module header). Values do not
+    take part in the text — they travel in `args` separately.
     """
     text = ' '.join(str(query or '').split())
     text = _IN_LIST.sub(lambda m: f'{m.group(1)} (%s)', text)
@@ -228,32 +226,32 @@ def mysql_watch_shape(query) -> str:
 
 
 def mysql_watch_fingerprint(shape: str) -> str:
-    """Отпечаток вида запроса — 32 знака md5. По нему повтор находит свою строку."""
+    """The fingerprint of a query kind — 32 md5 characters. By it a repeat finds its line."""
     return hashlib.md5(str(shape or '').encode('utf-8', errors='ignore')).hexdigest()
 
 
-# ── Приватное ────────────────────────────────────────────────────────────────
+# ── Private ──────────────────────────────────────────────────────────────────
 
-# Состояние счётчика на процесс и замок к нему: считают из разных потоков —
-# обработчик запроса, поток `rq`, фоновая задача.
+# The counter state per process and the lock to it: counting happens from different
+# threads — a query handler, an `rq` thread, a background task.
 _watch = {'on': False, 'source': ''}
 _shapes: dict[str, dict] = {}
 _lock = threading.Lock()
 
-# «Мы внутри сброса» — свой на поток, как у журнала ошибок: сбрасывать могут
-# из разных, и глобальный флаг погасил бы счёт чужому.
+# "We are inside a drain" — one per thread, as in the error journal: drains can happen
+# from different ones, and a global flag would silence counting for someone else's.
 _busy = threading.local()
 
-# Список плейсхолдеров после `IN`: длина его равна длине списка значений.
+# The placeholder list after `IN`: its length equals the length of the values list.
 _IN_LIST = re.compile(r'\b(IN|NOT\s+IN)\s*\(\s*%s(?:\s*,\s*%s)+\s*\)', re.IGNORECASE)
 
-# Пачка строк во вставке: `VALUES (%s, %s), (%s, %s), ...`.
+# A batch of rows in an insert: `VALUES (%s, %s), (%s, %s), ...`.
 _VALUES_ROWS = re.compile(r'\bVALUES\s*\(\s*%s(?:\s*,\s*%s)*\s*\)'
                           r'(?:\s*,\s*\(\s*%s(?:\s*,\s*%s)*\s*\))*', re.IGNORECASE)
 
 
 class _Hold:
-    """Тело `mysql_watch_hold`: поднимает флаг потока и опускает его обратно."""
+    """The body of `mysql_watch_hold`: raises the thread flag and lowers it back."""
 
     def __enter__(self):
         self._was = getattr(_busy, 'flag', False)
@@ -266,13 +264,13 @@ class _Hold:
 
 
 def _slow_wins(mark: str, ms: float) -> bool:
-    """Похоже ли, что этот прогон — новый рекорд по времени. Без лока.
+    """Whether this run looks like a new time record. Without a lock.
 
-    Нужна, чтобы не разбирать значения там, где они всё равно не пригодятся:
-    рекорд случается единицы раз за жизнь строки, а прогонов тысячи.
+    Needed to avoid parsing values where they will not come in handy anyway: a record
+    happens a handful of times in a line's lifetime, while runs are thousands.
 
-    ⚠ Ответ приблизительный и таким задуман: точное сравнение всё равно делается
-    под локом, а лишний разбор раз в жизни строки дешевле, чем лок вокруг него.
+    ⚠ The answer is approximate and is meant to be: the exact comparison happens under
+    the lock anyway, and one extra parse in a line's lifetime is cheaper than a lock around it.
     """
     one = _shapes.get(mark)
 
@@ -280,23 +278,23 @@ def _slow_wins(mark: str, ms: float) -> bool:
 
 
 def _args_text(query, args) -> str:
-    """Значения запроса строкой, с вырезанными секретами и обрезанным хвостом.
+    """The query values as a line, with secrets cut out and a truncated tail.
 
-    ⚠ Вырезает их `mysql_log_args` — тот же код, что чистит журнал запросов.
-    Вторая копия правил разошлась бы с первой в первый же день, когда список
-    секретных имён пополнят, и разошлась бы молча.
+    ⚠ Cuts them with `mysql_log_args` — the same code that cleans the query journal.
+    A second copy of the rules would diverge from the first on the very day the list of
+    secret names is extended, and it would diverge silently.
 
-    ⚠⚠ **Длинные значения режутся ДО разбора, а не после.** В базу всё равно
-    уезжает `MYSQL_WATCH_ARGS_MAX` знаков, а разбор стоит времени, пропорционального
-    длине: 500 КБ — 65 мс синхронной работы в цикле событий. Резать после разбора
-    (как было) значит заплатить полную цену за выброшенный хвост.
+    ⚠⚠ **Long values are cut BEFORE parsing, not after.** The database still receives
+    `MYSQL_WATCH_ARGS_MAX` characters, while parsing costs time proportional to length:
+    500 KB is 65 ms of synchronous work in the event loop. Cutting after parsing (as it
+    was) means paying the full price for the discarded tail.
 
-    Режем с запасом (`MYSQL_WATCH_VALUE_SCAN`), а не ровно по потолку: разбор
-    добавляет кавычки и запятые, а метка секрета короче самого секрета — по
-    ровному срезу до вырезания хвост мог бы не дотянуть до потолка.
+    We cut with a margin (`MYSQL_WATCH_VALUE_SCAN`), not exactly at the ceiling: parsing
+    adds quotes and commas, and a secret mark is shorter than the secret itself — by an
+    even slice, before cutting, the tail might fall short of the ceiling.
 
-    ⚠ Обрезанное значение помечается `…`, и это не косметика: строка `{"a": "xx`
-    без пометки читается как настоящее значение, а не как его начало.
+    ⚠ A truncated value is marked with `…`, and this is not cosmetics: the line
+    `{"a": "xx` without a mark reads as a real value, not as its beginning.
     """
     if not args:
         return ''
@@ -310,24 +308,24 @@ def _args_text(query, args) -> str:
     if len(text) <= MYSQL_WATCH_ARGS_MAX:
         return text
 
-    # ⚠ Пометка ставится по итоговой строке, а не по отдельному значению.
-    # Значение режется дважды: сначала до разбора (`_args_cut`), потом вместе со
-    # всей строкой здесь — и вторая обрезка съедает пометку первой, если та не
-    # влезла в потолок. Без этой строки в журнале лежал бы обрывок, неотличимый
-    # от целого значения.
-    return text[:MYSQL_WATCH_ARGS_MAX] + '…[обрезано]'
+    # ⚠ The mark is put over the resulting line, not over a single value. A value is
+    # cut twice: first before parsing (`_args_cut`), then together with the whole line
+    # here — and the second trim eats the first mark if it did not fit into the ceiling.
+    # Without this line the journal would hold a fragment indistinguishable from a whole
+    # value.
+    return text[:MYSQL_WATCH_ARGS_MAX] + '…[cut]'
 
 
 def _args_cut(args):
-    """Значения, укороченные до разбора. Форма — как у входа.
+    """Values, shortened before parsing. The shape is as at the entrance.
 
-    Режутся только строки и байты: числа, даты и `None` длины не имеют.
+    Only strings and bytes get cut: numbers, dates and `None` have no length.
     """
     if isinstance(args, (list, tuple)):
         out = [_value_cut(one) for one in args]
 
-        # Кортеж собираем кортежем, а не `type(args)(...)`: у именованных
-        # кортежей конструктор берёт поля по одному — та же оговорка, что в
+        # We build the tuple with a tuple, not `type(args)(...)`: a named tuple's
+        # constructor takes its fields one by one — the same caveat as in
         # `mysql_log_args`.
         return tuple(out) if isinstance(args, tuple) else out
 
@@ -338,11 +336,11 @@ def _args_cut(args):
 
 
 def _value_cut(one):
-    """Одно значение, укороченное до `MYSQL_WATCH_VALUE_SCAN` с пометкой."""
+    """One value, shortened to `MYSQL_WATCH_VALUE_SCAN` with a mark."""
     if isinstance(one, str) and len(one) > MYSQL_WATCH_VALUE_SCAN:
-        return one[:MYSQL_WATCH_VALUE_SCAN] + f'…[{len(one)} знаков]'
+        return one[:MYSQL_WATCH_VALUE_SCAN] + f'…[{len(one)} chars]'
 
     if isinstance(one, (bytes, bytearray)) and len(one) > MYSQL_WATCH_VALUE_SCAN:
-        return bytes(one[:MYSQL_WATCH_VALUE_SCAN]) + f'…[{len(one)} байт]'.encode()
+        return bytes(one[:MYSQL_WATCH_VALUE_SCAN]) + f'…[{len(one)} bytes]'.encode()
 
     return one

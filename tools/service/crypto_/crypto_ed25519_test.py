@@ -1,9 +1,10 @@
-"""Тесты `crypto_ed25519`: ключи и подписи голыми байтами — офлайн, против векторов RFC 8032.
+"""Tests for `crypto_ed25519`: keys and signatures as raw bytes — offline, against RFC 8032 vectors.
 
-Всё считается локально, сети нет. Мерило — векторы RFC 8032 (§7.1), а не «как посчитал
-сам код»: подпись и публичный ключ сверяются байт в байт с эталоном. CLI гоняется
-подпроцессом на своём дереве, а base58/base64url в нём сверяются с независимой эталонной
-кодировкой из конца файла.
+Everything is computed locally, no network. The yardstick is the RFC 8032 vectors
+(§7.1), not "as the code itself counted": the signature and the public key are
+compared byte for byte with the reference. The CLI runs as a subprocess on this
+tree, and base58/base64url there are checked against independent reference
+encodings from the end of the file.
 """
 import base64
 import subprocess
@@ -16,7 +17,7 @@ from crypto_.crypto_ed25519 import crypto_ed25519_pair, crypto_ed25519_sign, cry
 
 REPO = Path(__file__).resolve().parents[3]
 
-# RFC 8032 §7.1, векторы 1 и 2: seed → pub → подпись, взяты из стандарта.
+# RFC 8032 §7.1, vectors 1 and 2: seed -> pub -> signature, taken from the standard.
 RFC_SEED_1 = bytes.fromhex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')
 RFC_PUB_1 = bytes.fromhex('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
 RFC_SIG_1 = bytes.fromhex(
@@ -30,10 +31,10 @@ RFC_SIG_2 = bytes.fromhex(
     '3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00')
 
 
-# ————— пара ключей —————
+# ————— key pair —————
 
 def test_pair_with_seed_matches_rfc8032():
-    """Seed из RFC → ровно те приватный и публичный байты, что названы в стандарте."""
+    """An RFC seed -> exactly the private and public bytes the standard names."""
     priv, pub = crypto_ed25519_pair(RFC_SEED_1)
     assert priv == RFC_SEED_1 and pub == RFC_PUB_1
     priv, pub = crypto_ed25519_pair(RFC_SEED_2)
@@ -41,7 +42,7 @@ def test_pair_with_seed_matches_rfc8032():
 
 
 def test_pair_random_differs_and_roundtrips():
-    """seed=None — случайная пара 32+32 байта; две подряд разные, своя подпись своя."""
+    """seed=None — a random 32+32-byte pair; two in a row differ, each signature fits its own key."""
     priv_a, pub_a = crypto_ed25519_pair()
     priv_b, pub_b = crypto_ed25519_pair()
     assert len(priv_a) == 32 and len(pub_a) == 32
@@ -51,30 +52,30 @@ def test_pair_random_differs_and_roundtrips():
 
 
 def test_pair_rejects_seed_of_wrong_length():
-    """Seed — ровно 32 байта; 31 и 0 — ValueError, в тексте фигурирует 32."""
+    """Seed — exactly 32 bytes; 31 and 0 — ValueError with 32 in the text."""
     for bad in (b'', b'x' * 31, b'x' * 33):
         with pytest.raises(ValueError) as err:
             crypto_ed25519_pair(bad)
         assert '32' in str(err.value), bad
 
 
-# ————— подпись —————
+# ————— signing —————
 
 def test_sign_matches_rfc8032():
-    """Подпись побайтово как в RFC 8032; пустое сообщение — тоже вектор."""
+    """The signature is byte-for-byte as in RFC 8032; an empty message is a vector too."""
     assert crypto_ed25519_sign(RFC_SEED_1, b'') == RFC_SIG_1
     assert crypto_ed25519_sign(RFC_SEED_2, RFC_MSG_2) == RFC_SIG_2
 
 
 def test_sign_encodes_str_message_as_utf8():
-    """Строка и её utf-8 байты подписываются одинаково — переносов и strip нет."""
+    """A string and its utf-8 bytes sign identically — no newlines and no strip."""
     assert crypto_ed25519_sign(RFC_SEED_2, 'r') == crypto_ed25519_sign(RFC_SEED_2, b'r')
     assert crypto_ed25519_sign(RFC_SEED_2, 'привет') == crypto_ed25519_sign(
         RFC_SEED_2, 'привет'.encode())
 
 
 def test_sign_accepts_key_object_like_raw_bytes():
-    """Криптографический объект ключа и его 32 байта дают одну и ту же подпись."""
+    """The cryptographic key object and its 32 bytes give the same signature."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     key = Ed25519PrivateKey.from_private_bytes(RFC_SEED_2)
@@ -82,21 +83,21 @@ def test_sign_accepts_key_object_like_raw_bytes():
 
 
 def test_sign_rejects_key_of_wrong_length():
-    """Ключ не 32 байта — ValueError из загрузчика, а не подпись мусором."""
+    """A key of not 32 bytes — ValueError from the loader, not a signature made of garbage."""
     with pytest.raises(ValueError):
         crypto_ed25519_sign(b'x' * 31, 'm')
 
 
-# ————— сверка —————
+# ————— verification —————
 
 def test_verify_accepts_rfc8032_vectors():
-    """Эталонные подписи сходятся эталонными ключами — и байтами, и строкой сообщения."""
+    """Reference signatures verify with reference keys — both as bytes and as a message string."""
     assert crypto_ed25519_verify(RFC_PUB_1, b'', RFC_SIG_1) is True
     assert crypto_ed25519_verify(RFC_PUB_2, 'r', RFC_SIG_2) is True
 
 
 def test_verify_rejects_tampered_message_signature_and_key():
-    """Сообщено, подпись или ключ подменены — False, не исключение."""
+    """Message, signature or key tampered with — False, not an exception."""
     sig = crypto_ed25519_sign(RFC_SEED_2, 'r')
     assert crypto_ed25519_verify(RFC_PUB_2, 'R', sig) is False
     assert crypto_ed25519_verify(RFC_PUB_2, 'r', bytes(sig)[:-1] + bytes([sig[-1] ^ 1])) is False
@@ -104,14 +105,14 @@ def test_verify_rejects_tampered_message_signature_and_key():
 
 
 def test_verify_returns_false_on_garbage_instead_of_raising():
-    """Мусор вместо ключа/подписи — False; ни одного исключения наружу."""
+    """Garbage instead of the key/signature — False; no exception escapes."""
     assert crypto_ed25519_verify(b'short', 'm', b'x' * 64) is False
     assert crypto_ed25519_verify(RFC_PUB_2, 'm', b'x' * 64) is False
     assert crypto_ed25519_verify(RFC_PUB_2, 'm', b'to-short') is False
 
 
 def test_verify_accepts_public_key_object():
-    """Ветка isinstance: публичный ключ объектом тоже сверяется."""
+    """The isinstance branch: a public key as an object verifies too."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     pub_key = Ed25519PublicKey.from_public_bytes(RFC_PUB_2)
@@ -121,11 +122,11 @@ def test_verify_accepts_public_key_object():
 # ————— CLI —————
 
 def test_cli_pair_is_deterministic_and_encodings_agree():
-    """Один --seed-text — один ключ; hex/base64url/base58 печатают одни байты по-разному."""
-    one = _cli('pair', '--seed-text', 'моя-фраза')
-    two = _cli('pair', '--seed-text', 'моя-фраза')
-    assert one.stdout == two.stdout, 'ключ от seed не детерминирован'
-    raw = {enc: _cli('pair', '--seed-text', 'моя-фраза', '--encoding', enc).stdout
+    """One --seed-text — one key; hex/base64url/base58 print the same bytes differently."""
+    one = _cli('pair', '--seed-text', 'my-phrase')
+    two = _cli('pair', '--seed-text', 'my-phrase')
+    assert one.stdout == two.stdout, 'the key from the seed is not deterministic'
+    raw = {enc: _cli('pair', '--seed-text', 'my-phrase', '--encoding', enc).stdout
            for enc in ('hex', 'base64url', 'base58')}
     priv_hex, pub_hex = _pair_lines(raw['hex'])
     b64_priv, b64_pub = _pair_lines(raw['base64url'])
@@ -137,28 +138,28 @@ def test_cli_pair_is_deterministic_and_encodings_agree():
 
 
 def test_cli_sign_prints_rfc8032_signature_in_hex():
-    """CLI sign на RFC-ключе печатает ровно эталонную подпись (hex, без 0x)."""
+    """CLI sign on an RFC key prints exactly the reference signature (hex, no 0x)."""
     proc = _cli('sign', RFC_SEED_2.hex(), 'r')
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == RFC_SIG_2.hex()
 
 
 def test_cli_verify_roundtrip_and_mismatch_exit_codes():
-    """Своя цепочка pair→sign→verify: 0 и «подпись верна»; чужое сообщение — код 1."""
-    priv, pub = _pair_lines(_cli('pair', '--seed-text', 'cli-проверка').stdout)
+    """A private pair->sign->verify chain: 0 and "signature is valid"; a foreign message — exit code 1."""
+    priv, pub = _pair_lines(_cli('pair', '--seed-text', 'cli-check').stdout)
     sig = _cli('sign', priv, 'exact challenge').stdout.strip()
     ok = _cli('verify', pub, 'exact challenge', sig)
-    assert ok.returncode == 0 and 'подпись верна' in ok.stdout
+    assert ok.returncode == 0 and 'signature is valid' in ok.stdout
     bad = _cli('verify', pub, 'exact Challenge', sig)
-    assert bad.returncode == 1 and 'НЕ СХОДИТСЯ' in bad.stdout
+    assert bad.returncode == 1 and 'SIGNATURE MISMATCH' in bad.stdout
 
 
 def test_cli_verify_base58_with_leading_zero_pub():
-    """Ведущий ноль публичного ключа — ровно один '1' в base58; разберёт криво — код 1.
+    """A leading zero of the public key — exactly one '1' in base58; parsed crookedly — exit code 1.
 
-    Ключ подобран заранее: pub = 00542b…, т.е. base58 начинается с одного '1'.
-    Поддстраховка «пусто -> 1» добавила бы второй ноль на входе — подпись перестала
-    бы сходить, и CLI вернулся бы с кодом 1.
+    The key is picked in advance: pub = 00542b…, i.e. base58 starts with a single '1'.
+    An "empty -> 1" safety net would add a second zero on input — the signature would
+    stop verifying and the CLI would return exit code 1.
     """
     pub = _b58_encode(bytes.fromhex('00542b15edd87af4aa4f06d47150601ba6e428a96218386e47'
                                     'd05b6b7068b9f3'))
@@ -171,42 +172,42 @@ def test_cli_verify_base58_with_leading_zero_pub():
 
 
 def test_cli_missing_args_says_which_command():
-    """Знак без подписи — внятная ошибка про команду, а не traceback IndexError."""
+    """Sign without a signature — a legible error about the command, not an IndexError traceback."""
     proc = _cli('sign', RFC_SEED_1.hex())
     assert proc.returncode != 0
-    assert 'мало аргументов' in proc.stderr and 'sign' in proc.stderr
+    assert 'too few arguments' in proc.stderr and 'sign' in proc.stderr
 
 
 def test_cli_unparsable_key_names_the_encoding():
-    """Ключ, не разобранный ни в какой кодировке, называет encoding из флага."""
+    """A key that parses in no encoding names the encoding from the flag."""
     proc = _cli('--encoding', 'base58', 'sign', '0O0l', 'msg')
     assert proc.returncode != 0
-    assert 'не разобрано как base58' in proc.stderr
+    assert 'could not parse as base58' in proc.stderr
 
 
-# ————— подставные и эталонные —————
+# ————— stand-ins and references —————
 
 
 def _cli(*args) -> subprocess.CompletedProcess:
-    """CLI модуля подпроцессом на этом же дереве — без сети и внешних файлов."""
+    """The module's CLI as a subprocess on this same tree — no network, no external files."""
     return subprocess.run(
         [sys.executable, '-m', 'crypto_.crypto_ed25519', *args],
         cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
 
 
 def _pair_lines(out: str) -> tuple[str, str]:
-    """Строки `priv …`/`pub  …` печати pair → (ключ, ключ) в выбранной кодировке."""
+    """The pair print's `priv …`/`pub  …` lines -> (key, key) in the chosen encoding."""
     priv, pub = out.strip().splitlines()
     return priv.split()[1], pub.split()[1]
 
 
 def _b64url_decode(text: str) -> bytes:
-    """base64url без «=» — эталонное декодирование с доклейкой дополнения."""
+    """base64url without "=" — reference decoding with the padding glued back."""
     return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
 
 
 def _b58_encode(raw: bytes) -> str:
-    """base58 Bitcoin-алфавитом — независимо от CLI, включая «1» за каждый ведущий ноль."""
+    """base58 in the Bitcoin alphabet — independent of the CLI, including a "1" per leading zero."""
     alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
     number = int.from_bytes(raw, 'big')
     out = ''
@@ -217,7 +218,7 @@ def _b58_encode(raw: bytes) -> str:
 
 
 def _b58_decode(text: str) -> bytes:
-    """Обратная эталонная операция: ведущие «1» — ведущие нули байтов."""
+    """The reverse reference operation: leading "1"s are the bytes' leading zeros."""
     alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
     number = 0
     for ch in text:

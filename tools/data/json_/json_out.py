@@ -1,23 +1,23 @@
-r"""JSON наружу человеку: строки с кириллицей живой, а не `\uXXXX`.
+r"""JSON out to a human: Cyrillic strings live, not `\uXXXX`.
 
-Обратная половина `json_from_string`: та разбирает текст в объект, эта объекта
-отдаёт строкой. Каждый модульный CLI кончается одним и тем же — `json.dumps`
-с одними и теми же тремя аргументами, которые в каждом `__main__` пишут
-заново и иногда забывают `ensure_ascii`.
+The reverse half of `json_from_string`: that one parses text into an object, this
+one hands the object back as a string. Every module CLI ends the same way — a
+`json.dumps` with the same three arguments, rewritten in each `__main__` and
+sometimes missing `ensure_ascii`.
 """
 import json
 from typing import Any
 
 
 def json_out(obj: Any, indent: int = 1) -> str:
-    r"""Объект Python человекочитаемым JSON: кириллица буквами, даты путём.
+    r"""A Python object as human-readable JSON: Cyrillic as letters, dates by path.
 
     Args:
-        obj: что показать — dict, list, что угодно сериализуемое; Path,
-            datetime и прочие уезжают `str()`-ом, а не отказом.
-        indent: отступ вложенности; 0 — одной строкой.
+        obj: what to show — dict, list, anything serializable; Path,
+            datetime and others go through `str()` rather than a refusal.
+        indent: nesting indent; 0 — a single line.
 
     Returns:
-        str: JSON-текст; `ensure_ascii=False` — `\u0410` вместо «А» не мусорит.
+        str: JSON text; `ensure_ascii=False` — no `\u0410` junk instead of "А".
     """
     return json.dumps(obj, ensure_ascii=False, indent=indent or None, default=str)

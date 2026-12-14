@@ -5,42 +5,42 @@ from logging_.logging_ import logger_info
 
 
 def json_from_string(string: str, raise_on_error: bool = False) -> dict:
-    """Вынуть JSON-объект из ответа LLM, не рассчитывая на его чистоту.
+    """Extract a JSON object from an LLM response without trusting its cleanliness.
 
-    Модель предваряет объект болтовнёй («Готово, бла-бла. {…}»), заворачивает его
-    в ```json и дописывает текст после закрывающей скобки. Функция режет всё до
-    первой `{`, а хвост отбрасывает по балансу скобок.
+    The model precedes the object with chatter ("Done, blah-blah. {…}"), wraps it
+    in ```json and appends text after the closing brace. The function cuts everything
+    before the first `{` and drops the tail by brace balance.
 
     Args:
-        string: текст ответа; готовый `dict` возвращается как есть.
-        raise_on_error: поднимать исключение вместо тихого `{}`.
+        string: response text; a ready `dict` is returned as is.
+        raise_on_error: raise an exception instead of a quiet `{}`.
 
     Returns:
-        dict: разобранный объект; при неудаче — пустой словарь.
+        dict: the parsed object; on failure — an empty dict.
 
-    ⚠ Годится **только объект**. Массив верхнего уровня и примитив считаются
-    ошибкой и дают `{}` — молча, если не поднят `raise_on_error`.
+    ⚠ Works for an **object only**. A top-level array and primitives count as an
+    error and yield `{}` — silently, unless `raise_on_error` is set.
     """
-    # 1. Если уже пришел словарь, сразу возвращаем его
+    # 1. If a dict already arrived, return it right away
     if isinstance(string, dict):
         return string
 
-    # 2. Если пришла не строка (например, None, int, list)
+    # 2. If a non-string arrived (e.g. None, int, list)
     if not isinstance(string, str):
         if raise_on_error:
-            raise ValueError(f"Ожидалась строка или словарь, получен тип: {type(string).__name__}")
+            raise ValueError(f"Expected a string or dict, got type: {type(string).__name__}")
         return {}
 
     try:
-        # Убираем лишние пробелы по краям перед парсингом
+        # Strip extra whitespace at the edges before parsing
         string_clean = string.strip()
         if not string_clean:
             return {}
 
-        # LLM часто предваряет объект текстом: «Готово, бла-бла. {"plan": ...}»,
-        # и для парсера это ошибка с первого же символа. Режем всё до первой '{' —
-        # заодно снимается и обёртка ```json, а текст после объекта добирает
-        # ветка 'Extra data' ниже.
+        # An LLM often precedes the object with text: "Done, blah-blah. {"plan": ...}",
+        # which is a parser error from the very first character. Cut everything before
+        # the first '{' — the ```json wrapper goes away too, and the text after the
+        # object is picked up by the 'Extra data' branch below.
         if not string_clean.startswith('{'):
             brace_pos = string_clean.find('{')
             if brace_pos > 0:
@@ -48,21 +48,21 @@ def json_from_string(string: str, raise_on_error: bool = False) -> dict:
 
         parsed = json.loads(string_clean, strict=False)
 
-        # Гарантируем, что результат парсинга — это именно словарь (dict)
+        # Guarantee that the parse result is exactly a dict
         if isinstance(parsed, dict):
             return parsed
 
-        # Если распарсился массив [ ... ] или примитив
-        error_msg = f"Ожидался JSON-объект (dict), но получен {type(parsed).__name__}."
+        # If an array [ ... ] or a primitive was parsed
+        error_msg = f"Expected a JSON object (dict), got {type(parsed).__name__}."
         if raise_on_error:
             raise TypeError(error_msg)
 
-        logger_info(f"⚠️ {error_msg} Текст: {string}")
+        logger_info(f"⚠️ {error_msg} Text: {string}")
         return {}
 
     except json.JSONDecodeError as e:
-        # LLM часто добавляет текст после JSON — ищем matching закрывающую '}'
-        # для первого '{'. Это покрывает: `{"plan": {...}}\n\nПроверь: ...`
+        # An LLM often appends text after the JSON — find the matching closing '}'
+        # for the first '{'. This covers: `{"plan": {...}}\n\nCheck: ...`
         if 'Extra data' in str(e):
             depth = 0
             match_end = -1
@@ -97,11 +97,11 @@ def json_from_string(string: str, raise_on_error: bool = False) -> dict:
 
         backtrace = traceback.format_exc()
         logger_info(
-            f"❌ Не удалось распарсить json: {e}, string: {string}\n"
-            f"Полный стек вызовов:\n{backtrace}"
+            f"❌ Failed to parse json: {e}, string: {string}\n"
+            f"Full traceback:\n{backtrace}"
         )
 
-        # Если включен флаг, пробрасываем ошибку дальше
+        # If the flag is set, re-raise the error
         if raise_on_error:
             raise
 

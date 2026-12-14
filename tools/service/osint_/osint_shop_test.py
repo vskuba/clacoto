@@ -1,8 +1,8 @@
-"""Тесты `osint_shop` — офлайн: карта ассортимента по sitemap'ам на подставном httpx.
+"""Tests for `osint_shop` — offline: the assortment map over sitemaps on a fake httpx.
 
-Проверяются угадывание платформы по маркерам, разбор robots и sitemapindex,
-разкладка sitemap'ов по kind'ам, счётчики/выборки с дедупом и лимитом `pages`,
-ошибки сети и номера-артикулы из названий.
+Checked are platform guessing by markers, robots and sitemapindex parsing,
+sitemap sorting by kind, counters/samples with dedup and the `pages` limit,
+network errors, and SKU numbers from titles.
 """
 import httpx
 import pytest
@@ -42,16 +42,16 @@ def _shopify_table():
     }
 
 
-# ————— карта —————
+# ————— the map —————
 
 def test_map_shopify_index_products_and_titles(monkeypatch):
-    """Индекс из robots: товары, названия (CDATA в т.ч.) и ручки собраны, платформы угадана."""
+    """The index from robots: products, titles (CDATA too) and handles collected, the platform guessed."""
     _patch(monkeypatch, _get(_shopify_table()))
     res = osint_shop_map('shop-a.example/cart')
     assert res['error'] == '' and res['ok']
     assert res['domain'] == 'shop-a.example' and res['platform'] == 'shopify'
     assert res['products'] == 3
-    assert res['titles'] == ['Ariete 156', 'Ariete 201']        # дедуп с сохранением порядка
+    assert res['titles'] == ['Ariete 156', 'Ariete 201']        # dedup keeping order
     assert res['handles'] == ['item-156', 'item-201', 'tea-99']
     assert res['sitemaps'] == {
         'products': [ROOT + '/sitemap_products_1.xml', ROOT + '/sitemap_products_2.xml'],
@@ -60,7 +60,7 @@ def test_map_shopify_index_products_and_titles(monkeypatch):
 
 
 def test_map_robots_absent_falls_back_to_default_sitemap(monkeypatch):
-    """Без `Sitemap:` в robots — обход `/sitemap.xml`; индекс по `.xml` в loc'ах угадается."""
+    """No `Sitemap:` in robots — walk `/sitemap.xml`; an index is guessed by `.xml` in locs."""
     _patch(monkeypatch, _get({
         ROOT: '<html>index.php?route=common/home</html>',  # opencart
         ROOT + '/robots.txt': 'User-agent: *\n',
@@ -75,7 +75,7 @@ def test_map_robots_absent_falls_back_to_default_sitemap(monkeypatch):
 
 
 def test_map_direct_named_sitemap_without_index(monkeypatch):
-    """robots указывает сразу на product-sitemap (не индекс) — он тоже считается и разбирается."""
+    """robots points straight at a product-sitemap (not an index) — it counts too and parses."""
     _patch(monkeypatch, _get({
         ROOT: '<html>prestashop</html>',
         ROOT + '/robots.txt': 'Sitemap: ' + ROOT + '/sitemap_products_1.xml\n',
@@ -88,14 +88,14 @@ def test_map_direct_named_sitemap_without_index(monkeypatch):
 
 
 def test_map_collections_excludes_the_collections_root_itself(monkeypatch):
-    """Из коллекций выпадает служебный loc `.../collections`, остаются ярлыки."""
+    """The service loc `.../collections` drops out of collections, labels remain."""
     _patch(monkeypatch, _get(_shopify_table()))
     res = osint_shop_map('shop-a.example/')
     assert res['collections'] == ['kitchen']
 
 
 def test_map_pages_limits_product_sitemaps(monkeypatch):
-    """`pages=2` — третий product-sitemap не зовётся, счётчик только по двум."""
+    """`pages=2` — the third product-sitemap is never called, the counter covers two."""
     table = _shopify_table()
     table[ROOT + '/sitemap.xml'] = INDEX.replace(
         '</sitemapindex>',
@@ -109,7 +109,7 @@ def test_map_pages_limits_product_sitemaps(monkeypatch):
 
 
 def test_map_network_error_short_circuits(monkeypatch):
-    """Сбой на первой загрузке — `{error: ConnectError}`, ok=False, дальше никто не зовётся."""
+    """A failure on the first load — `{error: ConnectError}`, ok=False, nothing else is called."""
     get = _get({}, always=httpx.ConnectError('unreachable'))
     _patch(monkeypatch, get)
     res = osint_shop_map(ROOT)
@@ -117,7 +117,7 @@ def test_map_network_error_short_circuits(monkeypatch):
 
 
 def test_map_titles_cap_at_eighty(monkeypatch):
-    """Выборка названий режется лимитом 80 — память не раздувается на гигантских каталогах."""
+    """The title sample is cut at the limit of 80 — memory does not balloon on giant catalogs."""
     big = '<urlset>' + ''.join(
         f'<url><loc>{ROOT}/products/p{n}</loc><image:title>T{n}</image:title></url>'
         for n in range(90)) + '</urlset>'
@@ -130,15 +130,15 @@ def test_map_titles_cap_at_eighty(monkeypatch):
     assert len(res['titles']) == 80 and res['products'] == 90
 
 
-# ————— артикулы —————
+# ————— SKUs —————
 
 def test_models_counts_tokens_sorted_by_hits():
-    """Артикул — 3–6 цифр (факультативный хвост); счёт по убыванию встреч."""
+    """An SKU is 3–6 digits (optional tail); counted by descending hits."""
     res = osint_shop_models(['Ariete 156 Da V', 'Ariete 156 Compact',
-                             'Filicori 14960-051', 'мелочь 12 шт', 'long 1234567 id'])
+                             'Filicori 14960-051', 'trinkets 12 pcs', 'long 1234567 id'])
     assert res['count'] == 2
     assert res['tokens']['156'] == 2 and res['tokens']['14960-051'] == 1
-    assert list(res['tokens']) == ['156', '14960-051']   # по убыванию встреч
+    assert list(res['tokens']) == ['156', '14960-051']   # by descending hits
     assert '12' not in res['tokens'] and '1234567' not in res['tokens']
 
 
@@ -146,7 +146,7 @@ def test_models_empty_input_is_zero():
     assert osint_shop_models([]) == {'tokens': {}, 'count': 0}
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 def _get(table, always=None):

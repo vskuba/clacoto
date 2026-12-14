@@ -1,37 +1,36 @@
-"""Сверка колонок INSERT/SELECT, разбросанных по коду: списки одним голосом.
+"""Cross-check INSERT/SELECT columns scattered across code: lists in one voice.
 
-Живой ритуал «добавить колонку в снимок» оставляет три места, где колонки
-перечислены руками: список `INSERT INTO t (…)` в сохранителе, список `SELECT …`
-в читателе и счёт `%s` в `VALUES`. Забыл одно — и тест, читающий кортеж по
-индексу, молча сдвигается на соседнюю колонку: `row[17]` вместо счёта вдруг
-читает пустой диапазон, и провал теста враньём про данные выглядит ровно так
-же, как настоящий провал. Счётчик `%s` расходится с длиной списка — запрос
-падает уже на живой базе.
+The living ritual "add a column to a snapshot" leaves three places where columns are
+listed by hand: the `INSERT INTO t (…)` list in the saver, the `SELECT …` list in the
+reader and the `%s` count in `VALUES`. Forget one — and a test reading the tuple by
+index silently shifts to a neighbouring column: `row[17]` instead of a count suddenly
+reads an empty range, and a data-flavoured test failure looks exactly like a real one.
+The `%s` count diverges from the list length — the query fails on a live database.
 
-## Что сверяется
+## What is checked
 
-- **внутри одного файла**, по имени таблицы: списки **равной длины** — множество
-  колонок (пропала/лишняя) и порядок (переставили); длина списка `INSERT`
-  против числа значений в `VALUES`;
-- сверка текстом, не графом: запросы живут в строковых литералах, порою
-  склеенных из кусков — `'INSERT INTO t (a, ' 'b) VALUES'`, поэтому текст файла
-  сперва сшивается (`_joined`), а не разбирается деревом.
+- **within one file**, by table name: lists of **equal length** — the column set
+  (missing/extra) and order (reordered); the `INSERT` list length against the number
+  of values in `VALUES`;
+- checked as text, not a graph: queries live in string literals, sometimes glued from
+  pieces — `'INSERT INTO t (a, ' 'b) VALUES'`, so the file text is first stitched
+  together (`_joined`), not parsed as a tree.
 
-## ⚠ Что молча пропускается
+## ⚠ What is silently skipped
 
-- **SELECT с выражениями** (`COUNT(*)`, `MAX(x)`, алиасы, подзапросы) — это не
-  список колонок, сверять нечего.
-- **SELECT другой длины**: `SELECT at, price` из таблицы, куда сохранитель
-  пишет пять колонок, — штатное чтение подзадачей, а не расхождение.
-- запросы, собранные строкой в цикле или f-строкой с `{…}` внутри колонок:
-  список не разобрать — молчание, не находка.
-- **межфайльные** пары: один файл пишет, другой читает — это уже чужой
-  договор, не этот модуль.
+- **SELECTs with expressions** (`COUNT(*)`, `MAX(x)`, aliases, subqueries) — not a
+  column list, nothing to compare.
+- **SELECTs of another length**: `SELECT at, price` from a table where the saver
+  writes five columns — a normal sub-task read, not a mismatch.
+- queries built as a string in a loop or an f-string with `{…}` inside the columns:
+  the list cannot be parsed — silence, not a finding.
+- **cross-file** pairs: one file writes, another reads — that is a foreign contract,
+  not this module.
 
-## ⚠ Это не проверка схемы
+## ⚠ This is not a schema check
 
-`mysql_schema` сверяет таблицы с миграциями; здесь сверяются **два списка
-одной таблицы внутри кода**. Таблицы в базе могут вообще не быть — не помеха.
+`mysql_schema` compares tables with migrations; here **two lists of one table inside
+the code** are compared. The tables may not exist in the database at all — no obstacle.
 """
 import argparse
 import re
@@ -39,34 +38,33 @@ import sys
 
 from file_.file_walk import file_walk
 
-# Котёл SQL внутри питоновских строк: кавычки и конкатенация срезаются до
-# разбора, иначе `'…(a, ' 'b)…'` даст колонку `a` и огрызок `` `b``.
+# SQL pot inside python strings: quotes and concatenation are cut away before
+# parsing, else `'…(a, ' 'b)…'` gives column `a` and the stub `` `b``.
 SQL_ALIGN_JOIN = re.compile(r"'\s*\+?\s*'|\"\s*\+?\s*\"|'\s*'", re.S)
 SQL_ALIGN_INSERT = re.compile(
     r"\binsert\s+(?:ignore\s+)?into\s+[`'\"]?(\w+)[`'\"]?\s*\((.*?)\)\s*(?:on\s+duplicate\s+key[\s\S]{0,400}?)?values\s*\((.*?)\)",
     re.I)
 SQL_ALIGN_SELECT = re.compile(r"\bselect\s+([\s\S]{1,4000}?)\s+from\s+[`'\"]?(\w+)", re.I)
 
-# Колонка — голое имя; всё остальное в списке (функции, `*`, алиасы, `a.b`) —
-# не список колонок, а выражения: сверять нечего.
+# A column is a bare name; everything else in the list (functions, `*`, aliases,
+# `a.b`) is not a column list but expressions: nothing to compare.
 SQL_ALIGN_BARE = re.compile(r'^\w+$')
 
 
 def sql_align(root: str = '.', table: str = '') -> list[dict]:
-    """Найти расхождение колонок и плейсхолдеров между запросами одного файла.
+    """Find column and placeholder mismatches between queries of one file.
 
     Args:
-        root: каталог-корень; судятся `.py` файлы.
-        table: сверять только эту таблицу; пусто — все найденные.
+        root: root directory; `.py` files are judged.
+        table: check only this table; empty — all found.
 
     Returns:
-        Находки `{'file', 'table', 'kind', 'detail'}`; `kind` — `missing`,
-        `extra`, `order`, `placeholders`. Пустой список — списки согласованы.
+        Findings `{'file', 'table', 'kind', 'detail'}`; `kind` is `missing`,
+        `extra`, `order`, `placeholders`. An empty list — the lists agree.
 
-    ⚠ Порядок сверяется между списками одного файла, а не со схемной: колонка,
-    добавленная в конец таблицы, но вписанная в `INSERT` в середину, безопасна
-    для именованного запроса и смертельна для чтения по индексу — вот это
-    порядок и ловит.
+    ⚠ Order is checked between lists of one file, not against the schema: a column
+    added to the end of the table but written into the `INSERT` in the middle is safe
+    for a named query and fatal for index-based reading — that is what order catches.
     """
     findings: list[dict] = []
     for path in file_walk(root, suffixes=('.py',)):
@@ -82,11 +80,11 @@ def sql_align(root: str = '.', table: str = '') -> list[dict]:
                 continue
             name = match.group(1).lower()
             inserts.setdefault(name, []).append(cols)
-            if not table or name == table.lower():  # фильтр по таблице распространяется и на плейсхолдеры
+            if not table or name == table.lower():  # the table filter also covers placeholders
                 _count(findings, path, name, cols, match.group(3))
         for match in SQL_ALIGN_SELECT.finditer(joined):
-            # Захват не должен тащить чужие select/from: жадный до первого
-            # `from` захват подхватывает и подзапрос — такой список не список.
+            # The capture must not drag in foreign select/from: a greedy-to-first-
+            # `from` capture also picks up a subquery — such a list is not a list.
             if re.search(r'\b(?:select|from|join)\b', match.group(1), re.I):
                 continue
             cols = _columns(match.group(1))
@@ -99,15 +97,15 @@ def sql_align(root: str = '.', table: str = '') -> list[dict]:
     return findings
 
 
-# ── детали реализации ─────────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────────
 
 def _joined(text: str) -> str:
-    """Склеенные литералы — в один текст: SQL не обязан жить в одной строке."""
+    """    Glued literals into one text: SQL does not have to live on one line."""
     return SQL_ALIGN_JOIN.sub(' ', text)
 
 
 def _columns(chunk: str) -> list | None:
-    """Список — в имена; выражение внутри — None (сверять нечего)."""
+    """    A list into names; an expression inside — None (nothing to compare)."""
     items = [item.strip().strip('`').strip() for item in chunk.split(',')]
     items = [item for item in items if item]
     if not items or not all(SQL_ALIGN_BARE.match(item) for item in items):
@@ -116,21 +114,21 @@ def _columns(chunk: str) -> list | None:
 
 
 def _count(findings: list, path: str, table: str, cols: list, values: str) -> None:
-    """Длина списка против числа значений `VALUES` — рассогласование роняет запрос на базе."""
+    """    List length against the number of `VALUES` values — a mismatch drops the query on the database."""
     tokens = [item.strip() for item in values.split(',') if item.strip()]
     if not tokens or any('(' in item for item in tokens):
-        return  # функции с аргументами — считать нечего, делёж по запятой врёт
+        return  # functions with arguments — nothing to count, comma split lies
     if len(tokens) != len(cols):
         findings.append({'file': path, 'table': table, 'kind': 'placeholders',
-                         'detail': f'колонок {len(cols)}, значений {len(tokens)}'})
+                         'detail': f'columns {len(cols)}, values {len(tokens)}'})
 
 
 def _compare(path: str, table: str, lists: list) -> list[dict]:
-    """Списки одной таблицы равной длины — к первому: множества и порядок.
+    """    Lists of one table of equal length — against the first: sets and order.
 
-    Разная длина — штатное чтение подзадачей: `SELECT at, price FROM …` там же,
-    где сохранитель пишет пять колонок. Сверять эти списки — значит кричать на
-    каждый ридер половинных выборок.
+    Different length is a normal sub-task read: `SELECT at, price FROM …` where the
+    saver writes five columns. Comparing those lists would mean shouting at every
+    reader of partial selections.
     """
     out = []
     base = lists[0]
@@ -141,25 +139,25 @@ def _compare(path: str, table: str, lists: list) -> list[dict]:
         added = [name for name in other if name not in base]
         if gone:
             out.append({'file': path, 'table': table, 'kind': 'missing',
-                        'detail': 'нет в списке: ' + ', '.join(gone)})
+                        'detail': 'not in the list: ' + ', '.join(gone)})
         if added:
             out.append({'file': path, 'table': table, 'kind': 'extra',
-                        'detail': 'лишние в списке: ' + ', '.join(added)})
+                        'detail': 'extra in the list: ' + ', '.join(added)})
         if not gone and not added and base != other:
             out.append({'file': path, 'table': table, 'kind': 'order',
-                        'detail': 'один и тот же набор, разный порядок'})
+                        'detail': 'same set, different order'})
     return out
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Сверка списков колонок INSERT/SELECT в коде.')
-    parser.add_argument('root', nargs='?', default='.', help='каталог-корень')
-    parser.add_argument('--table', default='', help='сверять только эту таблицу')
+    parser = argparse.ArgumentParser(description='Cross-check INSERT/SELECT column lists in code.')
+    parser.add_argument('root', nargs='?', default='.', help='root directory')
+    parser.add_argument('--table', default='', help='check only this table')
     args = parser.parse_args()
 
     hits = sql_align(args.root, table=args.table)
     if not hits:
-        print('списки согласованы')
+        print('lists are consistent')
     for hit in hits:
         print(f"{hit['file']}  {hit['table']}  {hit['kind']}: {hit['detail']}")
     sys.exit(1 if hits else 0)

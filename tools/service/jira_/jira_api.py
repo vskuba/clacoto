@@ -1,94 +1,94 @@
 """
-Jira Cloud REST v3: задача по ключу, поиск по JQL, комментарий — из терминала.
+Jira Cloud REST v3: issue by key, JQL search, comment — from the terminal.
 
-Родился, чтобы агент читал задачи, номера которых ему дают словами, и отвечал
-в них комментарием, не открывая браузер.
+Born so an agent could read issues whose numbers it is given in words, and answer
+in them with a comment without opening a browser.
 
-## Доступ (проверено на company.atlassian.net, 2026-11)
+## Access (verified on company.atlassian.net, 2026-11)
 
-Ключи — в `.env.local` проекта (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`),
-читаются `config_env`, в `os.environ` не подмешиваются; переменные окружения
-процесса перебивают файл. Авторизация — basic `email:token`.
+The keys live in the project's `.env.local` (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`),
+read by `config_env`, not mixed into `os.environ`; the process environment
+variables override the file. Authorization — basic `email:token`.
 
-* **Токен бывает двух видов, и ошибка у них разная.** Классический (без
-  scopes) работает на `JIRA_URL`. Scoped-токен на `JIRA_URL` отвечает
-  `401 Client must be authenticated` — будто неверный пароль, — а работает
-  только через шлюз `https://api.atlassian.com/ex/jira/{cloudId}`. Там же
-  токен без Jira-scopes даёт `401 Unauthorized; scope does not match`: почта
-  и токен верны, не хватает областей (`read:jira-work`, `write:jira-work`,
-  `read:jira-user`). `jira_api_request` пробует прямой адрес, а на 401 —
-  шлюз; `cloudId` берётся без авторизации из `{JIRA_URL}/_edge/tenant_info`.
-* **Нет задачи и нет прав — один и тот же 404** («Issue does not exist or you
-  do not have permission to see it»). Прежде чем решить «нет прав», проверь
-  ключ: в git-ветках Acme задачи зовутся `CORE-1635`, а в Jira это
-  `CORE2-1635`. `jira_api_key` переводит по `JIRA_KEY_ALIASES` из env
-  (`CORE:CORE2,ABC:ABC2` — знание проекта, в слое его нет).
-* **Поиск — `POST /rest/api/3/search/jql`**: старый `/rest/api/3/search`
-  Atlassian выключил (410). Пагинация — `nextPageToken`, не `startAt`; поля
-  надо перечислить явно, иначе вернутся только id.
-* **Описание и комментарии — ADF** (JSON-дерево), не текст. Читаем через
-  `jira_api_adf_text`, пишем через `jira_api_text_adf` (абзацы, списки `- `,
-  блоки ``` ```, картинки `!имя!`, ссылки `[^файл]` на вложения).
-* **В нужный статус путь бывает не соседний** (APP-1761: из In Progress в Ready for
-  QA — только через Code Review и Developer Verification; CAS-2215: из In Progress
-  в Ready for QA — через Code Review и Developer Verification, и на каждом экране
-  своё обязательное поле). `jira_api_issue_move` сам строит путь: рёбра — из
-  `workflow/search` (Read workflow — админский scope, без него fallback на жадный
-  ход вперёд), обязательные поля перехода — из `transitions?expand=transitions.fields`,
-  без них Jira отвечает `400 Field … is required` уже после частичного прохода.
-  Обход планируется до первого POST: обязательные поля каждого шага сверяются
-  заранее (не хватает — список по шагам, задача не тронута), поля пользователя
-  раскладываются по экранам шагов, worklog — на первый шаг с time-полем (иначе на
-  последний), обязательный Resolution без явного значения — «Done»; каждый шаг
-  печатается (`key: из → куда · «имя перехода»`).
+* **The token comes in two kinds, and their errors differ.** The classic one (without
+  scopes) works on `JIRA_URL`. A scoped token on `JIRA_URL` answers
+  `401 Client must be authenticated` — as if the password were wrong — while it works
+  only through the gateway `https://api.atlassian.com/ex/jira/{cloudId}`. There too
+  a token without Jira scopes gives `401 Unauthorized; scope does not match`: the email
+  and token are right, the scopes are missing (`read:jira-work`, `write:jira-work`,
+  `read:jira-user`). `jira_api_request` tries the direct address, and on 401 —
+  the gateway; `cloudId` is taken without authorization from `{JIRA_URL}/_edge/tenant_info`.
+* **No issue and no rights are the same 404** («Issue does not exist or you
+  do not have permission to see it»). Before deciding «no rights», check the
+  key: in Acme git branches issues are called `CORE-1635`, while in Jira it is
+  `CORE2-1635`. `jira_api_key` translates via `JIRA_KEY_ALIASES` from env
+  (`CORE:CORE2,ABC:ABC2` — project knowledge, the layer does not have it).
+* **Search is `POST /rest/api/3/search/jql`**: the old `/rest/api/3/search`
+  Atlassian switched off (410). Pagination — `nextPageToken`, not `startAt`; fields
+  must be listed explicitly, otherwise only ids come back.
+* **Description and comments are ADF** (a JSON tree), not text. We read via
+  `jira_api_adf_text`, write via `jira_api_text_adf` (paragraphs, `- ` lists,
+  ``` ``` blocks, `!name!` images, `[^file]` links to attachments).
+* **The path to the needed status is sometimes not adjacent** (APP-1761: from In Progress to Ready for
+  QA — only through Code Review and Developer Verification; CAS-2215: from In Progress
+  to Ready for QA — through Code Review and Developer Verification, and on every screen
+  its own required field). `jira_api_issue_move` builds the path itself: edges — from
+  `workflow/search` (Read workflow is an admin scope, without it a fallback to a greedy
+  forward move), required transition fields — from `transitions?expand=transitions.fields`,
+  without them Jira answers `400 Field … is required` already after a partial walk.
+  The walk is planned before the first POST: required fields of every step are checked
+  in advance (missing — a list by steps, the issue untouched), user fields
+  are laid out over the step screens, worklog — onto the first step with a time field (else the
+  last), a required Resolution without an explicit value — «Done»; every step
+  is printed (`key: from → to · «transition name»`).
 
-## Что здесь есть
+## What is here
 
-* `jira_api_env` — url/email/token и псевдонимы ключей из `.env.local`.
-* `jira_api_key` — ключ из «CORE-1635», ветки `fix/CORE-1635-x`, ссылки.
-* `jira_api_request` — запрос с выбором прямого адреса или шлюза.
-* `jira_api_issue` / `jira_api_issue_text` — задача сырым JSON / читаемым текстом;
-  в CLI — `issue` и `issue-text` (второе — то же без `--json`, но явно текстом).
-* `jira_api_issue_branches` — ветки и PR панели «Development» по всем репозиториям;
-  `jira_api_release_gaps` — что дошло до dev/staging, но ещё не в master;
-  `jira_api_branches_table` — читаемая таблица.
-* `jira_api_issue_qa` — QA задачи для упоминания при выкладке: автор последнего перевода
-  в «QA Verified», иначе репортёр (если не владелец токена).
-* `jira_api_issue_move` / `jira_api_issue_transitions` — перевод задачи в статус по имени:
-  соседний или через промежуточные (BFS по workflow, откатные статусы не пересекает);
-  каждый шаг получает подмножество своих полей экрана, worklog — шаг с time-полем,
-  обязательный Resolution по умолчанию — «Done», нехватка поля видна до первого POST;
-  доступные прямо сейчас — вторым вызовом (по умолчанию строки целевых статусов,
-  `detailed=True` — полные объекты переходов); в CLI — подкоманда `transitions`.
-* `jira_api_search` — JQL, свежие сверху.
-* `jira_api_comment` — добавить комментарий (⚠ публикация от имени владельца токена).
-* `jira_api_prod_pushed` — «@QA I pushed to Prod»: командный обряд выкладки (⚠ публикация).
-* `jira_api_attach` — приложить файлы к задаче (⚠ тоже публикация).
-* `jira_api_comment_update` / `jira_api_attachments_media` — правка комментария с картинками задачи.
-* `jira_api_comment_append` — дописать абзацы в конец комментария, не трогая его тело;
-  `[^файл]` в тексте — ссылка на скачивание свежеприложенного файла.
-* `jira_api_media_id` — media-uuid вложения для картинки в комментарии (только из 303 `Location`).
-* `jira_api_adf_text` / `jira_api_text_adf` — ADF ↔ текст.
+* `jira_api_env` — url/email/token and key aliases from `.env.local`.
+* `jira_api_key` — a key from «CORE-1635», a `fix/CORE-1635-x` branch, a link.
+* `jira_api_request` — a request choosing the direct address or the gateway.
+* `jira_api_issue` / `jira_api_issue_text` — the issue as raw JSON / readable text;
+  in the CLI — `issue` and `issue-text` (the second is the same without `--json`, but explicitly text).
+* `jira_api_issue_branches` — branches and PRs of the «Development» panel across all repositories;
+  `jira_api_release_gaps` — what reached dev/staging but is not yet in master;
+  `jira_api_branches_table` — a readable table.
+* `jira_api_issue_qa` — the issue QA to mention at deployment: the author of the last move
+  to «QA Verified», else the reporter (if not the token owner).
+* `jira_api_issue_move` / `jira_api_issue_transitions` — moving an issue to a status by name:
+  adjacent or through intermediate ones (BFS over the workflow, backward statuses not crossed);
+  every step gets the subset of its screen fields, worklog — the step with a time field,
+  a required Resolution defaults to «Done», a missing field is visible before the first POST;
+  the ones available right now — by a second call (by default target-status strings,
+  `detailed=True` — full transition objects); in the CLI — the `transitions` subcommand.
+* `jira_api_search` — JQL, the fresh on top.
+* `jira_api_comment` — add a comment (⚠ publication on behalf of the token owner).
+* `jira_api_prod_pushed` — «@QA I pushed to Prod»: the team deployment rite (⚠ publication).
+* `jira_api_attach` — attach files to an issue (⚠ also a publication).
+* `jira_api_comment_update` / `jira_api_attachments_media` — editing a comment with the issue images.
+* `jira_api_comment_append` — append paragraphs to the end of a comment without touching its body;
+  `[^file]` in the text — a download link to a freshly attached file.
+* `jira_api_media_id` — the attachment media-uuid for an image in a comment (only from the 303 `Location`).
+* `jira_api_adf_text` / `jira_api_text_adf` — ADF ↔ text.
 
 CLI:
 
-    python -m jira_.jira_api issue CORE-1635                 # описание + комментарии
-    python -m jira_.jira_api issue CORE2-1637 --json         # сырой JSON
-    python -m jira_.jira_api issue-text CORE2-1637           # то же читаемым текстом, без --json
-    python -m jira_.jira_api branches CORE-1632              # куда ушли ветки задачи
+    python -m jira_.jira_api issue CORE-1635                 # description + comments
+    python -m jira_.jira_api issue CORE2-1637 --json         # raw JSON
+    python -m jira_.jira_api issue-text CORE2-1637           # the same as readable text, without --json
+    python -m jira_.jira_api branches CORE-1632              # where the issue branches went
     python -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme- --gaps
     python -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
-    python -m jira_.jira_api comment CORE2-1637 'Текст'      # или '-' — текст из stdin
-    python -m jira_.jira_api comment CORE2-1637 - --attach a.png b.png   # `!a.png!` в тексте — картинка
-    python -m jira_.jira_api comment CORE2-1637 - --edit 256359 --attach c.png  # правка, старые картинки — по имени
-    python -m jira_.jira_api comment CORE2-1637 'Отчёт: [^report.pdf]' --append 256359 --attach report.pdf  # дописать в конец, тело комментария целое
-    python -m jira_.jira_api prod-pushed APP-2193 APP-2197   # «@QA I pushed to Prod» по всем задачам релиза
-    python -m jira_.jira_api prod-pushed APP-2193 --dry      # кого упомянет и что опубликует, не публикуя
+    python -m jira_.jira_api comment CORE2-1637 'Text'      # or '-' — text from stdin
+    python -m jira_.jira_api comment CORE2-1637 - --attach a.png b.png   # `!a.png!` in the text — an image
+    python -m jira_.jira_api comment CORE2-1637 - --edit 256359 --attach c.png  # an edit, old images — by name
+    python -m jira_.jira_api comment CORE2-1637 'Report: [^report.pdf]' --append 256359 --attach report.pdf  # append to the end, the comment body intact
+    python -m jira_.jira_api prod-pushed APP-2193 APP-2197   # «@QA I pushed to Prod» for all release issues
+    python -m jira_.jira_api prod-pushed APP-2193 --dry      # whom it will mention and what it will publish, without publishing
     python -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
-    python -m jira_.jira_api transitions APP-1761            # текущий статус и доступные переходы
-    python -m jira_.jira_api myself                          # проверка доступа
+    python -m jira_.jira_api transitions APP-1761            # the current status and available transitions
+    python -m jira_.jira_api myself                          # an access check
 
-`--root` — каталог проекта с `.env.local` (по умолчанию текущий).
+`--root` — the project directory with `.env.local` (the current one by default).
 """
 import argparse
 import base64
@@ -106,33 +106,33 @@ from config.config import config_env
 ISSUE_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'priority', 'issuetype',
                 'created', 'updated', 'description', 'comment', 'labels', 'parent']
 QA_VERIFIED_STATUS = 'QA Verified'
-PROD_PUSHED_TEXT = ' I pushed to Prod'  # командное тело после mention; сверено на APP-2159, APP-2193, APP-2197, CORE2-1606
-BRANCH_STATUS_RANK = {'MERGED': 3, 'OPEN': 2, 'DECLINED': 1}  # «лучший» статус ветки в цель; прочее — как OPEN
-BRANCH_TASK_SUFFIXES = ('-dev', '-staging')  # feature/X-dev — та же задача, что feature/X (проверено на CORE2-1632)
-RELEASE_TARGETS = ('dev', 'staging', 'master')  # колодки таблицы веток и смысл «ещё не выпущено»
-BACKWARD_STATUSES = ('Backlog', 'Ready for Dev', 'Dev Paused', 'Reopened')  # к цели сквозь них не едут (APP-1761)
-CATEGORY_RANK = {'new': 0, 'indeterminate': 1, 'done': 2}  # ход «вперёд» — не откат по категории статуса
-TIME_FIELD_IDS = ('timespent', 'worklog')  # Time Spent на экране перехода отдаётся через update.worklog
-_FIELD_ID_RE = re.compile(r'customfield_\d+|[a-z][a-z0-9]*')  # ключ fields и так уже id поля
+PROD_PUSHED_TEXT = ' I pushed to Prod'  # the team body after the mention; verified on APP-2159, APP-2193, APP-2197, CORE2-1606
+BRANCH_STATUS_RANK = {'MERGED': 3, 'OPEN': 2, 'DECLINED': 1}  # the «best» branch status per target; anything else — as OPEN
+BRANCH_TASK_SUFFIXES = ('-dev', '-staging')  # feature/X-dev is the same issue as feature/X (verified on CORE2-1632)
+RELEASE_TARGETS = ('dev', 'staging', 'master')  # the branch table columns and the meaning of «not yet released»
+BACKWARD_STATUSES = ('Backlog', 'Ready for Dev', 'Dev Paused', 'Reopened')  # not crossed on the way to the target (APP-1761)
+CATEGORY_RANK = {'new': 0, 'indeterminate': 1, 'done': 2}  # a «forward» move is no rollback by status category
+TIME_FIELD_IDS = ('timespent', 'worklog')  # Time Spent on a transition screen is given via update.worklog
+_FIELD_ID_RE = re.compile(r'customfield_\d+|[a-z][a-z0-9]*')  # a fields key is already a field id
 _GATEWAY_CACHE: dict = {}
 
 
 def jira_api_env(root: str = '.') -> dict:
-    """Доступ к Jira: `url`, `email`, `token`, `aliases`, `forward` — окружение процесса, иначе `.env.local`.
+    """Jira access: `url`, `email`, `token`, `aliases`, `forward` — the process environment, else `.env.local`.
 
-    `aliases` — из `JIRA_KEY_ALIASES` (`CORE:CORE2,…`), пустой словарь, если не задано.
-    `forward` — из `JIRA_FORWARD_STATUSES` (`Code Review,Developer Verification,…`): порядок
-    «вперёд» для `jira_api_issue_move`, когда рёбра workflow не читаются; пустой список, если не задано.
+    `aliases` — from `JIRA_KEY_ALIASES` (`CORE:CORE2,…`), an empty dict if not set.
+    `forward` — from `JIRA_FORWARD_STATUSES` (`Code Review,Developer Verification,…`): the order
+    «forward» for `jira_api_issue_move` when the workflow edges are unreadable; an empty list if not set.
 
     Raises:
-        RuntimeError: каких-то ключей нет.
+        RuntimeError: some keys are missing.
     """
     file_env = config_env(root)
     env = {k: os.environ.get(f'JIRA_{k.upper()}') or file_env.get(f'JIRA_{k.upper()}', '')
            for k in ('url', 'email', 'api_token')}
     missing = [f'JIRA_{k.upper()}' for k, v in env.items() if not v]
     if missing:
-        raise RuntimeError(f'нет {", ".join(missing)} ни в окружении, ни в {root}/.env.local')
+        raise RuntimeError(f'no {", ".join(missing)} in the environment or in {root}/.env.local')
     raw_aliases = os.environ.get('JIRA_KEY_ALIASES') or file_env.get('JIRA_KEY_ALIASES', '')
     aliases = dict(pair.split(':', 1) for pair in raw_aliases.replace(' ', '').split(',') if ':' in pair)
     raw_forward = os.environ.get('JIRA_FORWARD_STATUSES') or file_env.get('JIRA_FORWARD_STATUSES', '')
@@ -142,16 +142,16 @@ def jira_api_env(root: str = '.') -> dict:
 
 
 def jira_api_key(text: str, aliases: dict | None = None) -> str:
-    """Ключ задачи из строки: `CORE-1635`, `fix/CORE-1635-foo`, ссылки `/browse/…`.
+    """An issue key from a string: `CORE-1635`, `fix/CORE-1635-foo`, `/browse/…` links.
 
-    Префиксы из `aliases` переводятся (`{'CORE': 'CORE2'}`: `CORE-1635` → `CORE2-1635`).
+    Prefixes from `aliases` are translated (`{'CORE': 'CORE2'}`: `CORE-1635` → `CORE2-1635`).
 
     Raises:
-        ValueError: ключа в строке нет.
+        ValueError: no key in the string.
     """
     match = re.search(r'\b([A-Z][A-Z0-9]+)-(\d+)\b', text.upper())
     if not match:
-        raise ValueError(f'в «{text}» нет ключа задачи вида ABC-123')
+        raise ValueError(f'no issue key like ABC-123 in «{text}»')
     project = (aliases or {}).get(match.group(1), match.group(1))
     return f'{project}-{match.group(2)}'
 
@@ -160,19 +160,19 @@ def jira_api_request(method: str, path: str, body: dict | None = None,
                      params: dict | None = None, env: dict | None = None,
                      timeout: float = 20, product: str = 'jira',
                      raw: bytes | None = None, headers: dict | None = None):
-    """Запрос к REST Jira; вернёт разобранный JSON (или None на пустой ответ).
+    """A request to the Jira REST; returns parsed JSON (or None on an empty answer).
 
-    Сначала прямой `JIRA_URL`, на 401 — шлюз `api.atlassian.com` (scoped-токен);
-    удачный вариант запоминается на процесс.
+    First the direct `JIRA_URL`, on 401 — the `api.atlassian.com` gateway (a scoped token);
+    the successful variant is remembered for the process.
 
     Args:
-        path: путь от корня, напр. `rest/api/3/myself` (Confluence — `wiki/api/v2/...`).
-        product: `jira` или `confluence` — у шлюза разные префиксы
-            (`/ex/jira/{cloudId}`, `/ex/confluence/{cloudId}`); сайт и токен общие.
-        raw, headers: готовое тело (напр. multipart) и свои заголовки вместо JSON `body`.
+        path: the path from the root, e.g. `rest/api/3/myself` (Confluence — `wiki/api/v2/...`).
+        product: `jira` or `confluence` — the gateway has different prefixes
+            (`/ex/jira/{cloudId}`, `/ex/confluence/{cloudId}`); the site and token are shared.
+        raw, headers: a ready body (e.g. multipart) and own headers instead of the JSON `body`.
 
     Raises:
-        RuntimeError: HTTP-ошибка — код и начало ответа в сообщении.
+        RuntimeError: an HTTP error — the code and the start of the answer in the message.
     """
     env = env or jira_api_env()
     query = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v not in (None, '')})
@@ -195,31 +195,31 @@ def jira_api_request(method: str, path: str, body: dict | None = None,
 
 
 def jira_api_issue(key: str, env: dict | None = None) -> dict:
-    """Задача сырым JSON с полями `ISSUE_FIELDS` (ключ пропускается через `jira_api_key`)."""
+    """The issue as raw JSON with the `ISSUE_FIELDS` fields (the key goes through `jira_api_key`)."""
     env = env or jira_api_env()
     return jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                             params={'fields': ','.join(ISSUE_FIELDS)}, env=env)
 
 
 def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
-    """Задача читаемым текстом: шапка, описание, комментарии по времени."""
+    """The issue as readable text: header, description, comments by time."""
     f = issue.get('fields', {})
     name = lambda user: (user or {}).get('displayName', '—')
     lines = [
         f"{issue['key']}  [{(f.get('issuetype') or {}).get('name', '')}]  {f.get('summary', '')}",
-        f"статус: {(f.get('status') or {}).get('name', '')} · исполнитель: {name(f.get('assignee'))}"
-        f" · автор: {name(f.get('reporter'))} · приоритет: {(f.get('priority') or {}).get('name', '')}",
-        f"создана {f.get('created', '')[:16]} · обновлена {f.get('updated', '')[:16]}",
+        f"status: {(f.get('status') or {}).get('name', '')} · assignee: {name(f.get('assignee'))}"
+        f" · author: {name(f.get('reporter'))} · priority: {(f.get('priority') or {}).get('name', '')}",
+        f"created {f.get('created', '')[:16]} · updated {f.get('updated', '')[:16]}",
     ]
     if f.get('parent'):
-        lines.append(f"родитель: {f['parent']['key']} {f['parent']['fields'].get('summary', '')}")
+        lines.append(f"parent: {f['parent']['key']} {f['parent']['fields'].get('summary', '')}")
     if f.get('labels'):
-        lines.append('метки: ' + ', '.join(f['labels']))
+        lines.append('labels: ' + ', '.join(f['labels']))
     if base_url:
         lines.append(f"{base_url}/browse/{issue['key']}")
-    lines += ['', '## Описание', jira_api_adf_text(f.get('description')) or '—']
+    lines += ['', '## Description', jira_api_adf_text(f.get('description')) or '—']
     comments = (f.get('comment') or {}).get('comments', [])
-    lines += ['', f'## Комментарии ({len(comments)})']
+    lines += ['', f'## Comments ({len(comments)})']
     for c in comments:
         lines += ['', f"— {name(c.get('author'))}, {c.get('created', '')[:16]}:",
                   jira_api_adf_text(c.get('body'))]
@@ -227,31 +227,31 @@ def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
 
 
 def jira_api_issue_branches(key: str, env: dict | None = None) -> list:
-    """Ветки и PR, привязанные к задаче (панель «Development») — по всем репозиториям сразу.
+    """Branches and PRs linked to the issue (the «Development» panel) — across all repositories at once.
 
-    Строка на каждую пару (репозиторий, ветка задачи), отсортированы по репо и
-    ветке:
-    `{'repo', 'branch', 'targets': {ветка_цели: лучший_статус}, 'open_prs': [...]}`;
-    в `targets` статус MERGED > OPEN > DECLINED, `open_prs` — живые PR'ы строки
-    (`{'url', 'source', 'target', 'status'}`). Ветки `<name>-dev`/`<name>-staging`
-    того же репозитория — та же ветка задачи (в acme-service-apm dev и staging
-    сливали именно через них, CORE2-1632), сворачиваются в строку родительской
-    ветки; ветки из данных `branch` без PR'ов дают строку с пустыми `targets`.
+    A line per (repository, issue branch) pair, sorted by repo and
+    branch:
+    `{'repo', 'branch', 'targets': {target_branch: best_status}, 'open_prs': [...]}`;
+    in `targets` the status MERGED > OPEN > DECLINED, `open_prs` — the row's live PRs
+    (`{'url', 'source', 'target', 'status'}`). Branches `<name>-dev`/`<name>-staging`
+    of the same repository are the same issue branch (in acme-service-apm dev and staging
+    were merged exactly through them, CORE2-1632), folded into the parent branch
+    row; branches from `branch` data without PRs give a row with empty `targets`.
 
-    applicationType не захардкожен: какая интеграция подключена — знает summary
-    (`rest/dev-status/latest/issue/summary`); в Acme GitHub прячется под
-    `oAuth-com.github.integration.production`, а тип «GitHub» не возвращает ничего
-    (сверено живьём 2026-12-02).
+    applicationType is not hardcoded: which integration is connected is known to the summary
+    (`rest/dev-status/latest/issue/summary`); in Acme GitHub hides under
+    `oAuth-com.github.integration.production`, while the «GitHub» type returns nothing
+    (verified live 2026-12-02).
 
     Raises:
-        RuntimeError: id задачи не пришёл — панель не опросить.
+        RuntimeError: the issue id did not arrive — cannot query the panel.
     """
     env = env or jira_api_env()
     issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                              params={'fields': 'summary'}, env=env) or {}
     issue_id = issue.get('id')
     if not issue_id:
-        raise RuntimeError(f'{key}: id задачи не пришёл — панель «Development» не опросить')
+        raise RuntimeError(f'{key}: the issue id did not arrive — cannot query the «Development» panel')
     summary = jira_api_request('GET', 'rest/dev-status/latest/issue/summary',
                                params={'issueId': issue_id}, env=env) or {}
     prs = _dev_status_pullrequests(issue_id, summary, env)
@@ -260,10 +260,10 @@ def jira_api_issue_branches(key: str, env: dict | None = None) -> list:
 
 def jira_api_release_gaps(rows: list, base: str = 'master',
                           from_: tuple = ('dev', 'staging')) -> list:
-    """Строки веток, дошедших в `from_` (слитых туда), но не в `base` — «ещё не выпущено».
+    """Branch rows that reached `from_` (merged there) but not `base` — «not yet released».
 
-    Ветки, слитые в `base`, и те, что в `from_` не сливались (например, везде
-    DECLINED), в список не попадают.
+    Branches merged into `base`, and those never merged into `from_` (e.g. DECLINED
+    everywhere), do not get into the list.
     """
     return [row for row in rows
             if any(row['targets'].get(t) == 'MERGED' for t in from_)
@@ -271,11 +271,11 @@ def jira_api_release_gaps(rows: list, base: str = 'master',
 
 
 def jira_api_branches_table(rows: list, owner: str = '', prefix: str = '') -> str:
-    """Читаемая таблица `repo | branch | dev | staging | master`; прочие ветки-цели —
-    колонками правее. Репозитории вне `owner`/`prefix` — чужие, помечаются `*` и
-    остаются видны: к задаче законно привязаны чужие ветки (ng-* другой команды)."""
+    """A readable table `repo | branch | dev | staging | master`; other target branches —
+    as columns to the right. Repositories outside `owner`/`prefix` are foreign, marked `*` and
+    stay visible: foreign branches are legitimately linked to an issue (ng-* of another team)."""
     if not rows:
-        return 'нет связанных веток и PR'
+        return 'no linked branches or PRs'
     cols = list(RELEASE_TARGETS) + sorted({t for r in rows for t in r['targets']}
                                           - set(RELEASE_TARGETS))
     head = ['repo', 'branch', *cols]
@@ -289,22 +289,22 @@ def jira_api_branches_table(rows: list, owner: str = '', prefix: str = '') -> st
     lines = ['  '.join(str(c).ljust(w) for c, w in zip(cells, width)).rstrip()
              for cells in [head, *table]]
     if foreign:
-        lines.append('\n* — репозиторий не под --owner/--prefix: чужая команда, '
-                     'показан для полноты')
+        lines.append('\n* — repository not under --owner/--prefix: another team, '
+                     'shown for completeness')
     return '\n'.join(lines)
 
 
 def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
-    """Кого упоминать при выкладке в Прод — `{accountId, displayName}` или None: автор
-    последнего перевода задачи в «QA Verified», иначе репортёр — оба, только если это не
-    владелец токена.
+    """Whom to mention at a Prod deployment — `{accountId, displayName}` or None: the author
+    of the last move of the issue to «QA Verified», else the reporter — both only if it is not
+    the token owner.
 
-    ⚠ Владелец токена пропускается и в истории: Хозяин сам переводит статусы своих задач
-    (2026-12-02 APP-2210 в «QA Verified» перевёл он), и упоминание самого себя — не QA.
+    ⚠ The token owner is skipped in the history too: the owner moves the statuses of his own issues
+    (2026-12-02 APP-2210 was moved to «QA Verified» by him), and mentioning oneself is not QA.
 
-    История — `rest/api/3/issue/{key}/changelog`, листается сам; у части записей смены
-    статуса `author` отсутствует — такая запись пропускается, поиск идёт дальше
-    (ad-hoc разбор на этом падал KeyError'ом).
+    The history is `rest/api/3/issue/{key}/changelog`, paged by itself; some status-change
+    records lack `author` — such a record is skipped, the search goes on
+    (an ad-hoc breakdown used to fall with a KeyError on this).
     """
     env = env or jira_api_env()
     issue_key = jira_api_key(key, env['aliases'])
@@ -318,16 +318,16 @@ def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
     if not reporter.get('accountId'):
         return None
     if reporter['accountId'] == me:
-        return None  # репортёр — сам автор токена: упоминать некого
+        return None  # the reporter is the token author themselves: nobody to mention
     return {'accountId': reporter['accountId'],
             'displayName': reporter.get('displayName') or reporter['accountId']}
 
 
 def jira_api_issue_transitions(key: str, env: dict | None = None, detailed: bool = False) -> list:
-    """Статусы, куда задача может перейти прямо сейчас (`…/transitions`).
+    """The statuses the issue can move to right now (`…/transitions`).
 
-    По умолчанию — строки целевых статусов (`to.name`); `detailed=True` — полные
-    объекты переходов `_jira_transitions`: `{id, name, to, category, screen}`.
+    By default — target-status strings (`to.name`); `detailed=True` — full
+    transition objects of `_jira_transitions`: `{id, name, to, category, screen}`.
     """
     env = env or jira_api_env()
     trans = _jira_transitions(jira_api_key(key, env['aliases']), env)
@@ -337,33 +337,33 @@ def jira_api_issue_transitions(key: str, env: dict | None = None, detailed: bool
 def jira_api_issue_move(key: str, status: str, env: dict | None = None,
                         fields: dict | None = None, update: dict | None = None,
                         max_hops: int = 5) -> bool:
-    """Перевести задачу в статус `status`: соседний или через промежуточные (регистр имени не важен).
+    """Move an issue to status `status`: adjacent or through intermediate ones (name case does not matter).
 
-    Ищут словами: перевести тикет в другой статус; перенести задачу в статус;
-    смена статуса задачи через transitions, без тыканья в jira.
+    People search by words: move a ticket to another status; transfer an issue to a status;
+    changing an issue status via transitions, without poking at jira.
 
-    Прямой переход ищется в `transitions` текущего статуса; если цели там нет — путь
-    строится BFS по рёбрам workflow'а (`workflow/search`, читается один раз, задача
-    не двигается), а когда workflow недоступен — жадный ход вперёд по предпочтениям
-    `JIRA_FORWARD_STATUSES` (без них — по категории статуса). Сквозь откатные статусы
-    `BACKWARD_STATUSES` не едет, если цель — не один из них; глубина — `max_hops` шагов.
+    A direct transition is looked for in `transitions` of the current status; if the target is not there — a path
+    is built by BFS over the workflow edges (`workflow/search`, read once, the issue
+    does not move), and when the workflow is unavailable — a greedy forward move by the
+    `JIRA_FORWARD_STATUSES` preferences (without them — by status category). Through backward statuses
+    `BACKWARD_STATUSES` it does not go if the target is not one of them; depth — `max_hops` steps.
 
-    `fields`/`update` — поля экрана перехода (имя или id поля): обход планируется до
-    первого POST — обязательные поля каждого шага сверяются с метаданными
-    `expand=transitions.fields` заранее, не хватает — `RuntimeError` со списком по
-    шагам (задача не тронута, ни один переход не сделан); простая строка для
-    ADF-текстового поля оборачивается в ADF сама. Каждый шаг получает только то
-    подмножество полей, что есть на его экране (экран шага неизвестен — все); Time
-    Spent отдаётся через `update={'worklog': [{'add': {'timeSpent': '4h'}}]}` (в CLI —
-    `--time-spent`): worklog встаёт на первый шаг, у которого на экране есть
-    time-поле, иначе на последний, и уходит один раз; обязательный Resolution без
-    явного значения — «Done» (отмечается в печати шага).
+    `fields`/`update` — transition screen fields (a field name or id): the walk is planned before
+    the first POST — required fields of every step are checked against the
+    `expand=transitions.fields` metadata in advance, missing — a `RuntimeError` with a list by
+    steps (the issue untouched, not a single transition made); a plain string for
+    an ADF text field is wrapped into ADF by itself. Every step gets only the
+    subset of fields present on its screen (the step screen unknown — all); Time
+    Spent is given via `update={'worklog': [{'add': {'timeSpent': '4h'}}]}` (in the CLI —
+    `--time-spent`): the worklog lands on the first step whose screen has a
+    time field, else on the last, and goes once; a required Resolution without
+    an explicit value — «Done» (noted in the step print).
 
-    False — такого статуса в workflow нет или путь отрезан откатными статусами;
-    шаг требует незаданных полей — `RuntimeError` со списком «Имя» (customfield_…)
-    по шагам; каждый пройденный шаг печатается (`key: из → куда · «имя перехода»`).
+    False — no such status in the workflow or the path is cut off by backward statuses;
+    a step requires unset fields — a `RuntimeError` with a list of «Name» (customfield_…)
+    by steps; every passed step is printed (`key: from → to · «transition name»`).
 
-    ⚠ Меняет задачу — звать только по прямой просьбе.
+    ⚠ Changes the issue — call only on a direct request.
     """
     env = env or jira_api_env()
     issue_key = jira_api_key(key, env['aliases'])
@@ -372,31 +372,31 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
     if hit:
         s = _jira_plan_step('', hit, fields, update, env, {}, True)
         if s['missing']:
-            raise RuntimeError(f'переход «{hit["name"]}» в «{hit["to"]}» требует поля: '
-                               + ', '.join(s['missing']) + '; передай fields/update '
-                               '(в CLI — --field "Имя=значение", --time-spent 4h)')
+            raise RuntimeError(f'transition «{hit["name"]}» to «{hit["to"]}» requires fields: '
+                               + ', '.join(s['missing']) + '; pass fields/update '
+                               '(in CLI — --field "Name=value", --time-spent 4h)')
         _jira_step_print(issue_key, s)
         _jira_post_step(issue_key, s, env)
         return True
     info = _jira_issue_info(issue_key, env)
     if info['status'].lower() == status.lower():
-        return True  # задача уже там
+        return True  # the issue is already there
     known, wf_name = _jira_status_names(env, info['project'], info['type'])
     wf_names, edges = _jira_workflow(env, info['project'], wf_name)
     if status.lower() not in known | wf_names:
-        return False  # такого статуса в этом workflow нет — задачу не трогаем
+        return False  # no such status in this workflow — the issue is not touched
     if any(info['status'].lower() in {f.lower() for f in e['from']} for e in edges):
         path = _jira_bfs_path(info['status'], status, edges, max_hops)
         if path is None:
-            return False  # статически достижимо только через откатные статусы
+            return False  # statically reachable only through backward statuses
         return _jira_walk(issue_key, info['status'], path, trans, fields, update, env)
     return _jira_greedy(issue_key, info, status, trans, fields, update, env, max_hops)
 
 
 def _jira_transitions(issue_key: str, env: dict, status: str = '') -> list:
-    """Переходы статуса с обязательными полями экрана (`expand=transitions.fields`);
-    `status` — о каком статусе спросить (живой API отвечает только текущим, но параметр
-    ему не вредит; подстановка в тестах отдаёт переходы запрошенного статуса)."""
+    """Status transitions with required screen fields (`expand=transitions.fields`);
+    `status` — which status to ask about (the live API answers only the current one, but the parameter
+    does it no harm; the test stand-in gives the transitions of the requested status)."""
     params = {'expand': 'transitions.fields', **({'status': status} if status else {})}
     got = jira_api_request('GET', f'rest/api/3/issue/{issue_key}/transitions',
                            params=params, env=env)
@@ -408,7 +408,7 @@ def _jira_transitions(issue_key: str, env: dict, status: str = '') -> list:
 
 
 def _jira_screen(meta) -> dict:
-    """Поля экрана перехода: id → {required, name}; ответ бывает списком либо словарём."""
+    """Transition screen fields: id → {required, name}; the answer comes as a list or a dict."""
     if isinstance(meta, dict):
         return {fid: {'required': bool(m.get('required')), 'name': m.get('name') or fid}
                 for fid, m in meta.items() if isinstance(m, dict)}
@@ -424,7 +424,7 @@ def _jira_pick(trans: list, name: str) -> dict | None:
 
 
 def _jira_issue_info(issue_key: str, env: dict) -> dict:
-    """Текущий статус (с категорией), проект и тип задачи — по ним ищется workflow."""
+    """The current status (with category), project and issue type — the workflow is looked up by them."""
     got = jira_api_request('GET', f'rest/api/3/issue/{issue_key}',
                            params={'fields': 'status,project,issuetype'}, env=env)
     f = (got or {}).get('fields') or {}
@@ -435,8 +435,8 @@ def _jira_issue_info(issue_key: str, env: dict) -> dict:
 
 
 def _jira_status_names(env: dict, project_key: str, type_id: str = '') -> tuple:
-    """Имена статусов проекта (все его workflow'ы) и имя workflow этого типа из
-    отображения `statuses`; пусто — если отображение не читается (например, 403)."""
+    """The project status names (all its workflows) and the workflow name of this type from
+    the `statuses` mapping; empty — if the mapping is unreadable (e.g. 403)."""
     try:
         got = jira_api_request('GET', 'rest/api/3/statuses', env=env)
     except RuntimeError:
@@ -456,9 +456,9 @@ def _jira_status_names(env: dict, project_key: str, type_id: str = '') -> tuple:
 
 
 def _jira_workflow(env: dict, project_key: str, wf_name: str = '') -> tuple:
-    """Имена статусов и рёбра (`from`/`to` — имена статусов) workflow'а задачи;
-    ([], []) — недоступен. Читается один раз, в отличие от BFS по `transitions`,
-    где каждый шаг — настоящий перевод задачи."""
+    """The status names and edges (`from`/`to` — status names) of the issue workflow;
+    ([], []) — unavailable. Read once, unlike BFS over `transitions`,
+    where every step is a real issue move."""
     wfs, token = [], None
     for _ in range(10):
         params = {'expand': 'transitions,statuses', 'maxResults': 200,
@@ -504,14 +504,14 @@ def _jira_workflow(env: dict, project_key: str, wf_name: str = '') -> tuple:
         frm = [frm] if isinstance(frm, (str, int)) else list(frm or [])
         to = [to] if isinstance(to, (str, int)) else list(to or [])
         if not frm and t.get('type') == 'global':
-            frm = sorted(names)  # global-переход — из любого статуса
+            frm = sorted(names)  # a global transition — from any status
         edges.append({'from': [name_of(f) for f in frm], 'to': [name_of(x) for x in to]})
     return names, edges
 
 
 def _jira_bfs_path(cur: str, target: str, edges: list, max_hops: int) -> list | None:
-    """Кратчайший путь статусов (без `cur`, с `target`) по рёбрам workflow'а; None — недостижимо.
-    Сквозь `BACKWARD_STATUSES` не проходит, если цель — не один из них."""
+    """The shortest status path (without `cur`, with `target`) over the workflow edges; None — unreachable.
+    Does not pass through `BACKWARD_STATUSES` if the target is not one of them."""
     adj, disp = {}, {}
     for e in edges:
         for f in e['from']:
@@ -536,11 +536,11 @@ def _jira_bfs_path(cur: str, target: str, edges: list, max_hops: int) -> list | 
 
 def _jira_walk(issue_key: str, cur: str, path: list, trans0: list, fields, update,
                env: dict) -> bool:
-    """Пройти запланированный путь: сначала все шаги планируются — обязательные поля
-    каждого сверяются до первого POST (не хватает — `RuntimeError` со списком по шагам,
-    задача не тронута); потом шаги выполняются по порядку и печатаются. Экран шага,
-    неизвестный при планировании (живой API отвечает только текущим статусом),
-    проверяется на месте — перед POST этого шага."""
+    """Walk the planned path: first all steps are planned — required fields
+    of each checked before the first POST (missing — a `RuntimeError` with a list by steps,
+    the issue untouched); then the steps are executed in order and printed. A step screen,
+    unknown at planning (the live API answers only the current status),
+    is checked on the spot — before the POST of that step."""
     state, steps, walked = {}, [], [cur]
     for i, nxt in enumerate(path):
         frm = walked[-1]
@@ -551,21 +551,21 @@ def _jira_walk(issue_key: str, cur: str, path: list, trans0: list, fields, updat
         walked.append(nxt)
     missing = [(i, s) for i, s in enumerate(steps, 1) if s.get('missing')]
     if missing:
-        lines = [f'  шаг {i}: {s["frm"]} → {s["t"]["to"]} («{s["t"]["name"]}»): '
+        lines = [f'  step {i}: {s["frm"]} → {s["t"]["to"]} («{s["t"]["name"]}»): '
                  + ', '.join(s['missing']) for i, s in missing]
-        raise RuntimeError('не хватает обязательных полей — переходы не начаты, задача не тронута:\n'
-                           + '\n'.join(lines) + '\nпередай --field "Имя=значение" и --time-spent 4h')
+        raise RuntimeError('required fields are missing — transitions not started, the issue is untouched:\n'
+                           + '\n'.join(lines) + '\npass --field "Name=value" and --time-spent 4h')
     for i, s in enumerate(steps):
-        if s['t'] is None:  # экран шага был неизвестен при планировании — сверяем перед POST
+        if s['t'] is None:  # the step screen was unknown at planning — check before the POST
             t = _jira_pick(_jira_transitions(issue_key, env), s['nxt'])
             if not t:
-                raise RuntimeError(f'из «{s["frm"]}» не нашлось перехода в «{s["nxt"]}» '
-                                   f'(план: {cur} → {" → ".join(path)})')
+                raise RuntimeError(f'no transition from «{s["frm"]}» to «{s["nxt"]}» found '
+                                   f'(plan: {cur} → {" → ".join(path)})')
             s = _jira_plan_step(s['frm'], t, fields, update, env, state, i == len(steps) - 1)
             if s['missing']:
-                raise RuntimeError(f'переход «{t["name"]}» в «{t["to"]}» требует поля: '
-                                   + ', '.join(s['missing']) + '; передай --field "Имя=значение" '
-                                   f'и --time-spent 4h — остановлено в «{s["frm"]}», шаг не выполнен')
+                raise RuntimeError(f'transition «{t["name"]}» to «{t["to"]}» requires fields: '
+                                   + ', '.join(s['missing']) + '; pass --field "Name=value" '
+                                   f'and --time-spent 4h — stopped at «{s["frm"]}», the step was not made')
         _jira_step_print(issue_key, s)
         _jira_post_step(issue_key, s, env)
     return True
@@ -573,10 +573,10 @@ def _jira_walk(issue_key: str, cur: str, path: list, trans0: list, fields, updat
 
 def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, update,
                  env: dict, max_hops: int) -> bool:
-    """Workflow недоступен — шаг за шагом вперёд: без отката по категории статуса,
-    без откатных статусов и без повторов; предпочтения — `JIRA_FORWARD_STATUSES`.
-    Поля экрана, worklog и Resolution по умолчанию — те же, что в обходе по workflow
-    (`_jira_plan_step`); нехватка обязательного поля видна до POST каждого шага."""
+    """The workflow is unavailable — step by step forward: no rollback by status category,
+    no backward statuses and no repeats; preferences — `JIRA_FORWARD_STATUSES`.
+    Screen fields, worklog and the default Resolution are the same as in the workflow walk
+    (`_jira_plan_step`); a missing required field is visible before the POST of every step."""
     hint = [s.lower() for s in (env.get('forward') or [])]
     blocked = {s.lower() for s in BACKWARD_STATUSES if s.lower() != target.lower()}
     cur, walked, visited = info['status'], [info['status']], {info['status'].lower()}
@@ -590,8 +590,8 @@ def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, u
                        and t['to'].lower() not in blocked
                        and CATEGORY_RANK.get(t['category'], 1) >= rank]
             if not options:
-                raise RuntimeError(f'из «{cur}» хода вперёд нет; остановлено в «{cur}», пройдено: '
-                                   f'{" → ".join(walked)}; куда вообще можно: '
+                raise RuntimeError(f'no forward move from «{cur}»; stopped at «{cur}», walked: '
+                                   f'{" → ".join(walked)}; where you can go at all: '
                                    f'{", ".join(sorted(t["to"] for t in trans)) or "—"}')
             best, final = min(options, key=lambda t: (hint.index(t['to'].lower())
                                                       if t['to'].lower() in hint else len(hint),
@@ -599,9 +599,9 @@ def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, u
                                                       t['to'].lower())), False
         s = _jira_plan_step(cur, best, fields, update, env, state, final)
         if s['missing']:
-            raise RuntimeError(f'переход «{best["name"]}» в «{best["to"]}» требует поля: '
-                               + ', '.join(s['missing']) + '; передай --field "Имя=значение" '
-                               f'и --time-spent 4h — остановлено в «{cur}», шаг не выполнен')
+            raise RuntimeError(f'transition «{best["name"]}» to «{best["to"]}» requires fields: '
+                               + ', '.join(s['missing']) + '; pass --field "Name=value" '
+                               f'and --time-spent 4h — stopped at «{cur}», the step was not made')
         _jira_step_print(issue_key, s)
         _jira_post_step(issue_key, s, env)
         if final:
@@ -610,20 +610,20 @@ def _jira_greedy(issue_key: str, info: dict, target: str, trans: list, fields, u
         visited.add(cur.lower())
         walked.append(cur)
         trans = _jira_transitions(issue_key, env)
-    raise RuntimeError(f'до «{target}» не дошёл за {max_hops} шагов; остановлено в «{cur}», '
-                       f'пройдено: {" → ".join(walked)}')
+    raise RuntimeError(f'did not reach «{target}» in {max_hops} steps; stopped at «{cur}», '
+                       f'walked: {" → ".join(walked)}')
 
 
 def _jira_plan_step(frm: str, t: dict, fields: dict | None, update: dict | None, env: dict,
                     state: dict, final: bool) -> dict:
-    """План одного шага обхода: какие поля уходят на экран перехода, чей тут worklog,
-    каких обязательных полей не хватает.
+    """The plan of one walk step: which fields go to the transition screen, whose worklog is here,
+    which required fields are missing.
 
-    Экран шага получает подмножество пользовательских полей, что есть на этом экране
-    (экран неизвестен — все). Worklog встаёт на первый шаг с time-полем на экране,
-    иначе на последний, и уходит один раз (`state['update_sent']`). Обязательный
-    Resolution без явного значения — «Done», если он среди допустимых (заметка в
-    `notes` для печати). Поля резолвятся один раз на весь обход (`state['given']`)."""
+    The step screen gets the subset of user fields present on that screen
+    (the screen unknown — all). The worklog lands on the first step with a time field on the screen,
+    else on the last, and goes once (`state['update_sent']`). A required
+    Resolution without an explicit value — «Done» if it is among the allowed (a note in
+    `notes` for printing). Fields are resolved once for the whole walk (`state['given']`)."""
     if 'given' not in state:
         state['given'] = _jira_resolve_fields(fields, _jira_field_meta(env)) if fields else {}
     screen = t['screen']
@@ -633,7 +633,7 @@ def _jira_plan_step(frm: str, t: dict, fields: dict | None, update: dict | None,
     if 'resolution' in required and 'resolution' not in sent \
             and _jira_resolution_allowed('Done', env, state):
         sent['resolution'] = {'name': 'Done'}
-        notes.append('Resolution не задан — взят «Done»')
+        notes.append('Resolution not given — «Done» taken')
     missing = [f'«{m.get("name") or fid}» ({fid})' for fid, m in required.items()
                if fid not in sent and not (_jira_is_time(fid, m) and _jira_has_worklog(update))]
     with_update = bool(_jira_has_worklog(update)) and not state.get('update_sent') \
@@ -645,7 +645,7 @@ def _jira_plan_step(frm: str, t: dict, fields: dict | None, update: dict | None,
 
 
 def _jira_step_print(issue_key: str, s: dict) -> None:
-    """Напечатать шаг обхода: из статуса в статус, имя перехода, заметки (дефолты полей)."""
+    """Print a walk step: from status to status, the transition name, notes (field defaults)."""
     t = s['t']
     arrow = f'{s["frm"]} → ' if s['frm'] else ''
     print(f'{issue_key}: {arrow}{t["to"]} · «{t["name"]}»'
@@ -653,7 +653,7 @@ def _jira_step_print(issue_key: str, s: dict) -> None:
 
 
 def _jira_post_step(issue_key: str, s: dict, env: dict) -> None:
-    """POST спланированного шага: переход, подмножество полей экрана, worklog — если его место здесь."""
+    """POST of a planned step: the transition, the screen field subset, worklog — if its place is here."""
     body = {'transition': {'id': s['t']['id']}}
     if s['sent']:
         body['fields'] = s['sent']
@@ -663,8 +663,8 @@ def _jira_post_step(issue_key: str, s: dict, env: dict) -> None:
 
 
 def _jira_resolution_allowed(name: str, env: dict, state: dict) -> bool:
-    """Есть ли `name` среди допустимых Resolution (`rest/api/3/resolution`); список
-    недоступен или пуст — считаем, что есть (лучше перевести, чем заблокировать ход)."""
+    """Whether `name` is among the allowed Resolutions (`rest/api/3/resolution`); the list
+    unavailable or empty — we assume it is (better to move than to block the walk)."""
     if 'resolutions' not in state:
         try:
             got = jira_api_request('GET', 'rest/api/3/resolution', env=env)
@@ -676,7 +676,7 @@ def _jira_resolution_allowed(name: str, env: dict, state: dict) -> bool:
 
 
 def _jira_field_meta(env: dict) -> dict:
-    """Поля сайта: id → {name, type} и имя → id (`rest/api/3/field`)."""
+    """Site fields: id → {name, type} and name → id (`rest/api/3/field`)."""
     by_id, by_name = {}, {}
     for f in jira_api_request('GET', 'rest/api/3/field', env=env) or []:
         if not isinstance(f, dict) or not f.get('id'):
@@ -690,19 +690,19 @@ def _jira_field_meta(env: dict) -> dict:
 
 
 def _jira_resolve_fields(fields: dict, meta: dict) -> dict:
-    """Имена полей → id; простую строку приводит к форме, которую ждёт тип поля.
+    """Field names → ids; a plain string is brought to the form the field type expects.
 
-    Многострочное текстовое (`…:textarea`, системные `description`/`environment`) — в ADF:
-    с текстом прямо Jira отвечает 400 «Operation value must be an Atlassian Document».
-    `resolution`/`priority` — `{'name': …}`, выпадающий список (`option`) — `{'value': …}`:
-    голой строкой Jira отвечает 400 «Specify the Resolution (id or name)». Признак берётся
-    из `schema` поля (`rest/api/3/field`): тип textarea там `string` + `custom`, не свой тип.
+    A multiline text one (`…:textarea`, system `description`/`environment`) — into ADF:
+    with plain text Jira answers 400 «Operation value must be an Atlassian Document».
+    `resolution`/`priority` — `{'name': …}`, a dropdown (`option`) — `{'value': …}`:
+    with a bare string Jira answers 400 «Specify the Resolution (id or name)». The mark is taken
+    from the field `schema` (`rest/api/3/field`): the textarea type there is `string` + `custom`, not its own type.
     """
     out = {}
     for name, value in fields.items():
         fid = name if name in meta['by_id'] else meta['by_name'].get(name.strip().lower(), '')
         if not fid and not _FIELD_ID_RE.fullmatch(name):
-            raise RuntimeError(f'поле «{name}» не найдено среди полей сайта — передай его id '
+            raise RuntimeError(f'field «{name}» not found among the site fields — pass its id '
                                f'(customfield_NNNNN)')
         fid = fid or name
         out[fid] = _jira_field_value(value, meta['by_id'].get(fid, {}))
@@ -710,7 +710,7 @@ def _jira_resolve_fields(fields: dict, meta: dict) -> dict:
 
 
 def _jira_field_value(value, schema: dict):
-    """Строку — в форму поля по его схеме (см. `_jira_resolve_fields`); не строку — как есть."""
+    """A string — into the field form by its schema (see `_jira_resolve_fields`); not a string — as is."""
     if not isinstance(value, str):
         return value
     kind = schema.get('type', '')
@@ -736,7 +736,7 @@ def _jira_has_worklog(update: dict | None) -> bool:
 
 def jira_api_search(jql: str, fields: list | None = None, limit: int = 50,
                     env: dict | None = None) -> list:
-    """Задачи по JQL (до `limit`), листает `nextPageToken` сам."""
+    """Issues by JQL (up to `limit`), pages `nextPageToken` by itself."""
     issues, token = [], None
     while len(issues) < limit:
         body = {'jql': jql, 'maxResults': min(100, limit - len(issues)),
@@ -753,14 +753,14 @@ def jira_api_search(jql: str, fields: list | None = None, limit: int = 50,
 
 def jira_api_comment(key: str, text: str, env: dict | None = None,
                      media: dict | None = None) -> dict:
-    """Добавить комментарий к задаче; вернёт созданный комментарий (`id`, `self`).
+    """Add a comment to an issue; returns the created comment (`id`, `self`).
 
-    Ищут словами: написать комментарий в Jira; новый комментарий к задаче; добавить комментарий к тикету.
+    People search by words: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
 
-    `media` — {имя файла: media-uuid} для строк `!имя!` в тексте (см. `jira_api_text_adf`);
-    собирается `jira_api_attach` + `jira_api_media_id`, CLI делает это сам (`--attach`).
+    `media` — {file name: media-uuid} for `!name!` lines in the text (see `jira_api_text_adf`);
+    assembled by `jira_api_attach` + `jira_api_media_id`, the CLI does it itself (`--attach`).
 
-    ⚠ Публикация от имени владельца токена — звать только по прямой просьбе.
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
     """
     env = env or jira_api_env()
     return jira_api_request('POST', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment",
@@ -769,10 +769,10 @@ def jira_api_comment(key: str, text: str, env: dict | None = None,
 
 def jira_api_comment_update(key: str, comment_id: str, text: str, env: dict | None = None,
                             media: dict | None = None) -> dict:
-    """Заменить текст комментария целиком (`PUT …/comment/{id}`); правило `!имя!` то же.
+    """Replace the comment text entirely (`PUT …/comment/{id}`); the `!name!` rule is the same.
 
-    ⚠ Правка опубликованного — тоже публикация. Картинки прежней версии не
-    подтягиваются сами: их имена должны быть в `media` (`jira_api_attachments_media`).
+    ⚠ Editing a published one is also a publication. Images of the previous version are not
+    pulled in by themselves: their names must be in `media` (`jira_api_attachments_media`).
     """
     env = env or jira_api_env()
     return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment/{comment_id}",
@@ -781,20 +781,20 @@ def jira_api_comment_update(key: str, comment_id: str, text: str, env: dict | No
 
 def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | None = None,
                             env: dict | None = None) -> dict:
-    """Дописать абзацы в конец комментария, оставив его тело как было; вернёт изменённый комментарий.
+    """Append paragraphs to the end of a comment, leaving its body as it was; returns the changed comment.
 
-    `jira_api_comment_update` переписывает комментарий целиком и теряет прежнее
-    оформление (картинки, списки); здесь — GET `rest/api/3/issue/{key}/comment/{id}`,
-    к `body.content` дописываются абзацы из `text` (`jira_api_text_adf`) и тело
-    возвращается PUT'ом. `paths` сперва крепятся к задаче (`jira_api_attach`):
-    `!имя!` в `text` — картинка из этих загрузок, `[^имя]` — ссылка на URL скачивания
-    вложения (`content` ответа attach — так же делают репорт-тулы Acme с PDF).
-    Если имени из `text` нет среди `paths` — `RuntimeError` до всякой публикации.
+    `jira_api_comment_update` rewrites the comment entirely and loses the previous
+    formatting (images, lists); here — GET `rest/api/3/issue/{key}/comment/{id}`,
+    paragraphs from `text` (`jira_api_text_adf`) are appended to `body.content` and the body
+    is returned by PUT. `paths` are first attached to the issue (`jira_api_attach`):
+    `!name!` in `text` — an image from those uploads, `[^name]` — a link to the download URL
+    of the attachment (the `content` of the attach answer — the same way Acme report tools do with PDF).
+    If a name from `text` is not among `paths` — a `RuntimeError` before any publication.
 
-    Ищут словами: дописать ссылку на отчёт в конец комментария с картинками; appending a
+    People search by words: append a report link to the end of a comment with images; appending a
     report link to the end of an existing Jira comment.
 
-    ⚠ Правка опубликованного комментария и вложение файлов — тоже публикация.
+    ⚠ Editing a published comment and attaching files are also a publication.
     """
     env = env or jira_api_env()
     issue_key = jira_api_key(key, env['aliases'])
@@ -803,8 +803,8 @@ def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | 
     given = {os.path.basename(p) for p in paths or []}
     missing = sorted((want_media | want_links) - given)
     if missing:
-        raise RuntimeError(f'{issue_key}: нет вложений {", ".join(missing)} среди приложенных — '
-                           f'приложи их этим же вызовом (в CLI — --append ID --attach файл)')
+        raise RuntimeError(f'{issue_key}: attachments {", ".join(missing)} are not among the attached — '
+                           f'attach them in this same call (in CLI — --append ID --attach file)')
     attached = jira_api_attach(issue_key, paths, env) if paths else []
     by_name = {a['filename']: a for a in attached}
     media = {n: jira_api_media_id(by_name[n]['id'], env) for n in want_media}
@@ -819,18 +819,18 @@ def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | 
 
 def jira_api_prod_pushed(key: str, mention: dict | str | None = None, env: dict | None = None,
                          dry: bool = False) -> dict:
-    """Опубликовать в задаче «@QA I pushed to Prod» — так команда отмечает выкладку в Прод.
+    """Publish «@QA I pushed to Prod» in the issue — this is how the team marks a Prod deployment.
 
-    Тело комментария — ровно упоминание QA и текст ` I pushed to Prod`, без точки и без
-    других слов (так в APP-2159, APP-2193, APP-2197, CORE2-1606). `mention` —
-    `{accountId, displayName}` или просто accountId (имя доуточнится `rest/api/3/user`);
-    без него QA ищется сам — `jira_api_issue_qa`. `dry` — собрать и вернуть, не публикуя.
-    Вернёт `{'key', 'qa', 'text', 'comment'}`, на `dry` комментарий — None.
+    The comment body is exactly the QA mention and the text ` I pushed to Prod`, without a period and without
+    other words (so in APP-2159, APP-2193, APP-2197, CORE2-1606). `mention` —
+    `{accountId, displayName}` or just an accountId (the name is refined via `rest/api/3/user`);
+    without it QA is found by itself — `jira_api_issue_qa`. `dry` — assemble and return without publishing.
+    Returns `{'key', 'qa', 'text', 'comment'}`, on `dry` the comment is None.
 
-    ⚠ Публикация от имени владельца токена — звать только по прямой просьбе.
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
 
     Raises:
-        RuntimeError: QA не найден и `mention` не дан — без упоминания не публикует.
+        RuntimeError: QA not found and `mention` not given — it does not publish without a mention.
     """
     env = env or jira_api_env()
     issue_key = jira_api_key(key, env['aliases'])
@@ -838,8 +838,8 @@ def jira_api_prod_pushed(key: str, mention: dict | str | None = None, env: dict 
         mention = _user_get_by(mention, env)
     qa = mention or jira_api_issue_qa(issue_key, env)
     if not qa:
-        raise RuntimeError(f'{issue_key}: QA не найден — передай mention=<accountId> '
-                           f'(в CLI: --mention <accountId>)')
+        raise RuntimeError(f'{issue_key}: QA not found — pass mention=<accountId> '
+                           f'(in CLI: --mention <accountId>)')
     text = f"[~accountid:{qa['accountId']}|{qa.get('displayName') or qa['accountId']}]{PROD_PUSHED_TEXT}"
     return {'key': issue_key, 'qa': qa, 'text': text,
             'comment': None if dry else jira_api_comment(issue_key, text, env)}
@@ -849,17 +849,17 @@ def jira_api_issue_create(project: str, summary: str, description: str = '',
                           issue_type: str = 'Task', assign_me: bool = True,
                           fields: dict | None = None, env: dict | None = None,
                           attach: list | None = None) -> dict:
-    """Завести задачу; вернёт `{'id', 'key', 'self'}` созданной.
+    """Create an issue; returns `{'id', 'key', 'self'}` of the created one.
 
-    `description` — обычный текст (абзацы через пустую строку, разметка `jira_api_text_adf`).
-    `attach` — пути картинок: крепятся к задаче, и строки `!имя файла!` описания становятся
-    картинками **в самом описании** (`jira_api_issue_describe`) — просто приложенные файлы в
-    описании не видны (APP-2214, 03.12). `assign_me` — исполнитель = владелец токена;
-    `fields` — дополнительные поля как есть (`priority`, `labels`, …).
+    `description` — plain text (paragraphs via an empty line, markup `jira_api_text_adf`).
+    `attach` — image paths: attached to the issue, and `!file name!` lines of the description become
+    images **in the description itself** (`jira_api_issue_describe`) — just attached files are
+    not visible in the description (APP-2214, 03.12). `assign_me` — assignee = the token owner;
+    `fields` — additional fields as is (`priority`, `labels`, …).
 
-    Ищут словами: завести задачу в jira со скриншотами; баг с картинками в описании.
+    People search by words: create an issue in jira with screenshots; a bug with images in the description.
 
-    ⚠ Публикация от имени владельца токена — звать только по прямой просьбе.
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
     """
     env = env or jira_api_env()
     body = {'project': {'key': project}, 'summary': summary, 'issuetype': {'name': issue_type}}
@@ -877,29 +877,29 @@ def jira_api_issue_create(project: str, summary: str, description: str = '',
 
 
 def jira_api_issue_describe(key: str, text: str, env: dict | None = None) -> dict:
-    """Заменить описание задачи; строки `!имя файла!` — картинки из вложений задачи.
+    """Replace the issue description; `!file name!` lines — images from the issue attachments.
 
-    Описание хранится в ADF: картинка там — узел `media` с media-uuid вложения, а не имя
-    файла, поэтому сначала крепят (`jira_api_attach`), потом описывают. Имени нет среди
-    вложений — ошибка, а не тихая строка `!имя!` в тексте.
+    The description is stored in ADF: an image there is a `media` node with the attachment media-uuid, not a file
+    name, so first attach (`jira_api_attach`), then describe. A name not among the
+    attachments — an error, not a silent `!name!` string in the text.
 
-    Ищут словами: вставить картинки в описание задачи jira; скриншоты в description;
-    поправить описание задачи.
+    People search by words: insert images into a jira issue description; screenshots in description;
+    fix an issue description.
 
-    ⚠ Публикация от имени владельца токена — звать только по прямой просьбе.
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
     """
     env = env or jira_api_env()
     names = set(re.findall(r'^\s*!([^!\n]+)!\s*$', text, re.M))
     media = jira_api_attachments_media(key, env) if names else {}
     missing = sorted(names - set(media))
     if missing:
-        raise RuntimeError(f'{key}: нет вложений {", ".join(missing)} — сначала jira_api_attach')
+        raise RuntimeError(f'{key}: no attachments {", ".join(missing)} — jira_api_attach first')
     return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                             body={'fields': {'description': jira_api_text_adf(text, media)}}, env=env)
 
 
 def jira_api_attachments_media(key: str, env: dict | None = None) -> dict:
-    """{имя файла: media-uuid} для всех вложений задачи — чтобы снова вставить их в текст."""
+    """{file name: media-uuid} for all issue attachments — to insert them into text again."""
     env = env or jira_api_env()
     issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                              params={'fields': 'attachment'}, env=env)
@@ -907,15 +907,15 @@ def jira_api_attachments_media(key: str, env: dict | None = None) -> dict:
 
 
 def jira_api_media_id(attachment_id: str, env: dict | None = None) -> str:
-    """UUID файла в Media Services по id вложения — его ждёт ADF-узел `media`.
+    """The Media Services file UUID by attachment id — the ADF `media` node expects it.
 
-    В метаданных вложения (`rest/api/3/attachment/{id}`) этого UUID нет. Он есть
-    только в `Location` ответа 303 на `rest/api/3/attachment/content/{id}`
-    (`…api.media.atlassian.com/file/<uuid>/binary…`), поэтому редирект не выполняем.
-    С `?redirect=false` Jira отдаёт сам файл — UUID не узнать.
+    The attachment metadata (`rest/api/3/attachment/{id}`) does not have this UUID. It is
+    only in the `Location` of the 303 answer to `rest/api/3/attachment/content/{id}`
+    (`…api.media.atlassian.com/file/<uuid>/binary…`), so we do not follow the redirect.
+    With `?redirect=false` Jira gives the file itself — the UUID cannot be learned.
     """
     env = env or jira_api_env()
-    jira_api_request('GET', 'rest/api/3/myself', env=env)  # выбрать прямой адрес или шлюз
+    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
     base = _GATEWAY_CACHE[(env['url'], 'jira')]
     auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
 
@@ -931,25 +931,25 @@ def jira_api_media_id(attachment_id: str, env: dict | None = None) -> str:
         match = re.search(r'/file/([0-9a-f-]{36})/', err.headers.get('Location') or '')
         if err.code in (301, 302, 303, 307) and match:
             return match.group(1)
-        raise RuntimeError(f'{err.code} attachment/content/{attachment_id}: нет media-uuid в Location')
-    raise RuntimeError(f'attachment/content/{attachment_id}: ждали 303, пришёл файл')
+        raise RuntimeError(f'{err.code} attachment/content/{attachment_id}: no media-uuid in Location')
+    raise RuntimeError(f'attachment/content/{attachment_id}: expected 303, got the file')
 
 
 def jira_api_download(key: str, out_dir: str, names: list | None = None,
                       env: dict | None = None) -> list:
-    """Скачать вложения задачи в `out_dir`; вернёт пути сохранённых файлов.
+    """Download issue attachments into `out_dir`; returns the saved file paths.
 
-    `names` — имена файлов (подстрока, без регистра); пусто — все вложения.
-    Файл берётся по `rest/api/3/attachment/content/{id}?redirect=false`: так Jira отдаёт
-    само содержимое, а не 303 на Media Services (тот требует другую авторизацию).
-    ⚠ Вложения задач нередко несут креды (staging info) — каталог только локальный,
-    права 600, в git и отчёты не класть.
+    `names` — file names (a substring, case-insensitive); empty — all attachments.
+    The file is taken via `rest/api/3/attachment/content/{id}?redirect=false`: this way Jira gives
+    the content itself, not a 303 to Media Services (that one needs another authorization).
+    ⚠ Issue attachments often carry creds (staging info) — the directory is local only,
+    rights 600, do not put into git and reports.
     """
     env = env or jira_api_env()
     issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                              params={'fields': 'attachment'}, env=env)
     wanted = [n.lower() for n in names or []]
-    jira_api_request('GET', 'rest/api/3/myself', env=env)  # выбрать прямой адрес или шлюз
+    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
     base = _GATEWAY_CACHE[(env['url'], 'jira')]
     auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
@@ -971,15 +971,15 @@ def jira_api_download(key: str, out_dir: str, names: list | None = None,
 
 
 def jira_api_attach(key: str, paths: list, env: dict | None = None) -> list:
-    """Приложить файлы к задаче; вернёт список вложений (`id`, `filename`, `content`).
+    """Attach files to an issue; returns the attachment list (`id`, `filename`, `content`).
 
-    ⚠ Публикация: вложение видно всем, кто видит задачу, — звать только по просьбе.
-    Multipart на `rest/api/3/issue/{key}/attachments` с `X-Atlassian-Token: no-check`
-    (без него Jira отвечает 403 XSRF check failed).
+    ⚠ Publication: an attachment is visible to everyone who sees the issue — call only on request.
+    Multipart to `rest/api/3/issue/{key}/attachments` with `X-Atlassian-Token: no-check`
+    (without it Jira answers 403 XSRF check failed).
 
-    ⚠ Каждый файл — своим запросом: семь кадров (~800 КБ) одним телом повисли на 5+ минут
-    без ответа (таймаут urllib — на чтение сокета, а не на весь запрос), а по одному те же
-    файлы ушли за 1–2 с каждый (APP-2214, 03.12).
+    ⚠ Every file by its own request: seven frames (~800 KB) in one body hung for 5+ minutes
+    without an answer (the urllib timeout is on socket read, not the whole request), while one by one the same
+    files went in 1–2 s each (APP-2214, 03.12).
     """
     env = env or jira_api_env()
     path = f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/attachments"
@@ -991,13 +991,13 @@ def jira_api_attach(key: str, paths: list, env: dict | None = None) -> list:
 
 
 def jira_api_multipart(paths: list) -> tuple:
-    """Тело multipart (поле `file` на каждый путь) и заголовки для загрузки вложений Atlassian.
+    """The multipart body (a `file` field per path) and headers for an Atlassian attachment upload.
 
-    Общая для Jira (`issue/{key}/attachments`) и Confluence (`content/{id}/child/attachment`):
-    обоим нужен `X-Atlassian-Token: no-check`, иначе 403 XSRF check failed.
+    Shared by Jira (`issue/{key}/attachments`) and Confluence (`content/{id}/child/attachment`):
+    both need `X-Atlassian-Token: no-check`, else 403 XSRF check failed.
 
     Returns:
-        `(raw, headers)` — готовые аргументы `jira_api_request(..., raw=, headers=)`.
+        `(raw, headers)` — ready arguments of `jira_api_request(..., raw=, headers=)`.
     """
     boundary = 'jira-api-' + base64.b16encode(os.urandom(8)).decode().lower()
     parts = []
@@ -1015,7 +1015,7 @@ def jira_api_multipart(paths: list) -> tuple:
 
 
 def jira_api_adf_text(node) -> str:
-    """ADF (описание, комментарий) → простой текст; None → ''."""
+    """ADF (description, comment) → plain text; None → ''."""
     if not node:
         return ''
     if isinstance(node, str):
@@ -1024,14 +1024,14 @@ def jira_api_adf_text(node) -> str:
 
 
 def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None = None) -> dict:
-    """Текст → ADF-документ: абзацы по пустой строке, `- ` — список, ``` — код,
-    markdown-таблица (`| a | b |` + строка `|---|---|`) — таблица, первая строка — шапка.
+    """Text → an ADF document: paragraphs by an empty line, `- ` — a list, ``` — code,
+    a markdown table (`| a | b |` + a `|---|---|` line) — a table, the first line — the header.
 
-    Строка `!имя!` (имя из `media`) — картинка (`mediaSingle`); внутри строки
-    `[~accountid:ID|Имя]` — упоминание (Jira уведомит человека, как при «@Имя» в
-    браузере), `[текст](url)` и голый `https://…` — ссылка, `` `…` `` — код.
-    `[^имя]` (имя из `links`, имя → URL скачивания вложения) — ссылка на файл;
-    имени в `links` нет — placeholder остаётся текстом, не ссылкой в никуда.
+    A `!name!` line (a name from `media`) — an image (`mediaSingle`); inside a line
+    `[~accountid:ID|Name]` — a mention (Jira will notify the person, as with «@Name» in
+    the browser), `[text](url)` and a bare `https://…` — a link, `` `…` `` — code.
+    `[^name]` (a name from `links`, name → attachment download URL) — a file link;
+    a name not in `links` — the placeholder stays text, not a link to nowhere.
     """
     media = media or {}
     content, para, items = [], [], []
@@ -1097,7 +1097,7 @@ def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None =
 
 
 def _jira_table_row(line: str) -> list | None:
-    """`| a | b |` → ['a', 'b']; не строка таблицы → None."""
+    """`| a | b |` → ['a', 'b']; not a table line → None."""
     s = line.strip()
     if len(s) < 2 or not (s.startswith('|') and s.endswith('|')):
         return None
@@ -1105,13 +1105,13 @@ def _jira_table_row(line: str) -> list | None:
 
 
 def _jira_table_rule(line: str) -> bool:
-    """Разделитель шапки markdown-таблицы: `|---|:--:|`."""
+    """A markdown table header separator: `|---|:--:|`."""
     cells = _jira_table_row(line)
     return bool(cells) and all(re.fullmatch(r':?-+:?', c) for c in cells)
 
 
 def _jira_table(rows: list, links: dict | None = None) -> dict:
-    """Строки ячеек → ADF table; первая строка — шапка (tableHeader)."""
+    """Cell lines → an ADF table; the first line — the header (tableHeader)."""
     def cell(kind, text):
         inline = _jira_inline(text, links) if text else []
         return {'type': kind, 'content': [{'type': 'paragraph', 'content': inline}]}
@@ -1123,12 +1123,12 @@ def _jira_table(rows: list, links: dict | None = None) -> dict:
 
 
 def _jira_inline(line: str, links: dict | None = None) -> list:
-    """Строка → ADF-узлы: текст, упоминания, ссылки и код.
+    """A line → ADF nodes: text, mentions, links and code.
 
-    `[~accountid:ID|Имя]` — упоминание; `[текст](https://…)` и голый `https://…` —
-    ссылка (иначе Jira показывает адрес простым текстом, по нему не кликнуть);
-    `[^имя]` — ссылка на вложение из `links` (URL берётся из `content` ответа
-    `jira_api_attach`, как в репорт-туле Acme); `` `…` `` — моноширинный код.
+    `[~accountid:ID|Name]` — a mention; `[text](https://…)` and a bare `https://…` —
+    a link (otherwise Jira shows the address as plain text, not clickable);
+    `[^name]` — a link to an attachment from `links` (the URL is taken from the `content` of the
+    `jira_api_attach` answer, as in the Acme report tool); `` `…` `` — monospace code.
     """
     pattern = re.compile(r'\[~accountid:([^|\]]+)\|([^\]]+)\]'
                          r'|\[([^\]]+)\]\((https?://[^)\s]+)\)'
@@ -1198,13 +1198,13 @@ def _jira_adf_walk(node) -> str:
         return attrs.get('url', '')
     if kind == 'emoji':
         return attrs.get('text') or attrs.get('shortName', '')
-    # Картинка с именем файла (`alt`) читается как `!имя!` — той же разметкой, что пишет
-    # `jira_api_text_adf`: «прочитать описание → дописать → `jira_api_issue_describe`» картинки
-    # не теряет (APP-2214: две потерялись, пока здесь было «[вложение]»).
+    # An image with a file name (`alt`) reads as `!name!` — the same markup that
+    # `jira_api_text_adf` writes: «read description → append → `jira_api_issue_describe`» does not lose
+    # images (APP-2214: two were lost while this was «[attachment]»).
     if kind == 'media':
-        return f"!{attrs['alt']}!" if attrs.get('alt') else '[вложение]'
+        return f"!{attrs['alt']}!" if attrs.get('alt') else '[attachment]'
     if kind in ('mediaSingle', 'mediaGroup') and not node.get('content'):
-        return '[вложение]'
+        return '[attachment]'
     inner = ''.join(_jira_adf_walk(c) for c in node.get('content', []))
     if kind == 'mediaSingle' or kind == 'mediaGroup':
         return f'{inner}\n\n'
@@ -1224,11 +1224,11 @@ def _jira_adf_walk(node) -> str:
 
 
 def _qa_from_changelog(issue_key: str, env: dict, skip: str | None = None) -> dict | None:
-    """Автор последнего перевода в `QA_VERIFIED_STATUS` по истории задачи; листает сам.
+    """The author of the last move to `QA_VERIFIED_STATUS` by the issue history; pages by itself.
 
-    Идём по всем страницам и помним последнюю удачную находку: записи идут старые → новые,
-    без `author` записи пропускаем (бывают), искать дальше нельзя — «последний» перевод
-    мог оказаться и в следующей странице.
+    We go through all pages and remember the last successful find: records go old → new,
+    records without `author` we skip (they happen), we cannot stop searching — the «last» move
+    could turn out to be on the next page.
     """
     found, start = None, 0
     while True:
@@ -1249,9 +1249,9 @@ def _qa_from_changelog(issue_key: str, env: dict, skip: str | None = None) -> di
 
 
 def _dev_status_types(summary: dict, kind: str) -> list:
-    """applicationType'ы с данными `kind` (`pullrequest` — PR'ы, `branch` — ветки) из summary
-    панели «Development»: не угадываем, читаем — «GitHub» там живёт под своим id."""
-    # Живой ответ Jira Cloud (2026-12-02): `{"summary": {"pullrequest": {"byInstanceType": …}}}`.
+    """applicationTypes with `kind` data (`pullrequest` — PRs, `branch` — branches) from the summary
+    of the «Development» panel: we do not guess, we read — «GitHub» lives there under its own id."""
+    # A live Jira Cloud answer (2026-12-02): `{"summary": {"pullrequest": {"byInstanceType": …}}}`.
     for body in (summary.get('summary') or {}, summary.get('response') or summary.get('data') or {},
                  summary):
         section = body.get(kind)
@@ -1261,7 +1261,7 @@ def _dev_status_types(summary: dict, kind: str) -> list:
 
 
 def _dev_status_pullrequests(issue_id: str, summary: dict, env: dict) -> list:
-    """PR'ы, привязанные к задаче: `detail[].pullRequests[]` каждого applicationType из summary."""
+    """PRs linked to the issue: `detail[].pullRequests[]` of every applicationType from the summary."""
     prs = []
     for app_type in _dev_status_types(summary, 'pullrequest'):
         got = jira_api_request('GET', 'rest/dev-status/latest/issue/detail', env=env,
@@ -1279,8 +1279,8 @@ def _dev_status_pullrequests(issue_id: str, summary: dict, env: dict) -> list:
 
 
 def _dev_status_branches(issue_id: str, summary: dict, env: dict) -> list:
-    """Ветки без PR'ов (`dataType=branch`); типы — из секции `branch`, а секции нет —
-    те же, что у PR'ов (иначе ветки панели до нас не дошли бы)."""
+    """Branches without PRs (`dataType=branch`); the types — from the `branch` section, and if there is no section —
+    the same as for PRs (otherwise the panel branches would not have reached us)."""
     types = _dev_status_types(summary, 'branch') or _dev_status_types(summary, 'pullrequest')
     branches = []
     for app_type in types:
@@ -1297,8 +1297,8 @@ def _dev_status_branches(issue_id: str, summary: dict, env: dict) -> list:
 
 
 def _branch_rows(prs: list, branches: list) -> list:
-    """Группировка PR'ов и веток в строки (репозиторий, ветка задачи); служебные
-    `<name>-dev`/`<name>-staging` сворачиваются в родителя, когда он есть в данных."""
+    """Grouping PRs and branches into (repository, issue branch) rows; the service
+    `<name>-dev`/`<name>-staging` fold into the parent when it is in the data."""
     known = {(p['repo'], p['source']) for p in prs} | {(b['repo'], b['name']) for b in branches}
 
     def canon(repo: str, branch: str) -> str:
@@ -1322,7 +1322,7 @@ def _branch_rows(prs: list, branches: list) -> list:
         best = r['targets'].get(pr['target'])
         if best is None or BRANCH_STATUS_RANK.get(pr['status'], 2) > BRANCH_STATUS_RANK.get(best, 2):
             r['targets'][pr['target']] = pr['status']
-        if pr['status'] not in ('MERGED', 'DECLINED'):  # живой PR — показываем ссылкой
+        if pr['status'] not in ('MERGED', 'DECLINED'):  # a live PR — shown as a link
             seen = pr['url'] or (pr['source'], pr['target'], pr['status'])
             if seen not in listed_open[(pr['repo'], r['branch'])]:
                 listed_open[(pr['repo'], r['branch'])].add(seen)
@@ -1334,8 +1334,8 @@ def _branch_rows(prs: list, branches: list) -> list:
 
 
 def _repo_home(repo: str, owner: str, prefix: str) -> bool:
-    """Свой ли репозиторий: владелец до слэша — `owner`, имя после слэша начинается с
-    `prefix`; непоставленный параметр не ограничивает."""
+    """Whether the repository is own: the owner before the slash is `owner`, the name after the slash starts with
+    `prefix`; an unset parameter does not restrict."""
     if owner and repo.rpartition('/')[0] != owner:
         return False
     if prefix and not repo.rpartition('/')[2].startswith(prefix):
@@ -1344,64 +1344,64 @@ def _repo_home(repo: str, owner: str, prefix: str) -> bool:
 
 
 def _user_get_by(account_id: str, env: dict) -> dict:
-    """`{accountId, displayName}` человека по accountId (`rest/api/3/user`)."""
+    """`{accountId, displayName}` of a person by accountId (`rest/api/3/user`)."""
     user = jira_api_request('GET', 'rest/api/3/user', params={'accountId': account_id},
                             env=env) or {}
     return {'accountId': account_id, 'displayName': user.get('displayName') or account_id}
 
 
 def _jira_main():
-    parser = ToolArgumentParser(description='Jira Cloud: задача, поиск, комментарий.')
-    parser.add_argument('--root', default='.', help='каталог проекта с .env.local')
+    parser = ToolArgumentParser(description='Jira Cloud: issue, search, comment.')
+    parser.add_argument('--root', default='.', help='the project directory with .env.local')
     sub = parser.add_subparsers(dest='cmd', required=True)
-    p_issue = sub.add_parser('issue', help='задача по ключу')
+    p_issue = sub.add_parser('issue', help='an issue by key')
     p_issue.add_argument('key')
-    p_issue.add_argument('--json', action='store_true', help='сырой JSON')
-    p_issue_text = sub.add_parser('issue-text', help='задача читаемым текстом: шапка, описание, комментарии')
+    p_issue.add_argument('--json', action='store_true', help='raw JSON')
+    p_issue_text = sub.add_parser('issue-text', help='the issue as readable text: header, description, comments')
     p_issue_text.add_argument('key')
-    p_search = sub.add_parser('search', help='задачи по JQL')
+    p_search = sub.add_parser('search', help='issues by JQL')
     p_search.add_argument('jql')
     p_search.add_argument('--limit', type=int, default=50)
-    p_comment = sub.add_parser('comment', help='добавить комментарий (публикация!)')
+    p_comment = sub.add_parser('comment', help='add a comment (publication!)')
     p_comment.add_argument('key')
-    p_comment.add_argument('text', help="текст или '-' — из stdin")
+    p_comment.add_argument('text', help="text or '-' — from stdin")
     p_comment.add_argument('--attach', nargs='+', default=[],
-                           help='файлы: приложить к задаче; строка `!имя!` в тексте вставит картинку, '
-                                '`[^имя]` — ссылку на скачивание файла')
+                           help='files: attach to the issue; a `!name!` line in the text inserts an image, '
+                                '`[^name]` — a file download link')
     p_edit = p_comment.add_mutually_exclusive_group()
-    p_edit.add_argument('--edit', default='', help='id комментария: заменить его текст целиком, ничего не сохраняя')
+    p_edit.add_argument('--edit', default='', help='comment id: replace its text entirely, keeping nothing')
     p_edit.add_argument('--append', default='',
-                        help='id комментария: дописать абзацы в его конец, тело комментария остаётся как было')
-    p_pushed = sub.add_parser('prod-pushed', help='комментарий «@QA I pushed to Prod» (публикация!)')
-    p_pushed.add_argument('key', nargs='+', help='ключи всех задач этого релиза')
+                        help='comment id: append paragraphs to its end, the comment body stays as it was')
+    p_pushed = sub.add_parser('prod-pushed', help='the «@QA I pushed to Prod» comment (publication!)')
+    p_pushed.add_argument('key', nargs='+', help='keys of all issues of this release')
     p_pushed.add_argument('--mention', default='',
-                          help='accountId, кого упомянуть там, где QA не нашёлся сам')
+                          help='accountId, whom to mention where QA was not found by itself')
     p_pushed.add_argument('--dry', action='store_true',
-                          help='показать, кого упомянет и что опубликует, не публикуя')
-    sub.add_parser('myself', help='проверка доступа')
-    p_download = sub.add_parser('download', help='скачать вложения задачи в каталог (права 600)')
+                          help='show whom it will mention and what it will publish, without publishing')
+    sub.add_parser('myself', help='an access check')
+    p_download = sub.add_parser('download', help='download issue attachments into a directory (rights 600)')
     p_download.add_argument('key')
     p_download.add_argument('out_dir')
-    p_download.add_argument('--name', nargs='+', default=[], help='подстроки имён файлов; пусто — все')
-    p_branches = sub.add_parser('branches', help='ветки/PR панели «Development» задачи — по всем репозиториям')
+    p_download.add_argument('--name', nargs='+', default=[], help='file name substrings; empty — all')
+    p_branches = sub.add_parser('branches', help='branches/PRs of the issue «Development» panel — across all repositories')
     p_branches.add_argument('key')
-    p_branches.add_argument('--owner', default='', help='владелец своих репозиториев, напр. AcmeCorp')
-    p_branches.add_argument('--prefix', default='', help='префикс имени своих репозиториев, напр. acme-')
+    p_branches.add_argument('--owner', default='', help='the owner of own repositories, e.g. AcmeCorp')
+    p_branches.add_argument('--prefix', default='', help='the name prefix of own repositories, e.g. acme-')
     p_branches.add_argument('--gaps', action='store_true',
-                            help='только те, что дошли до dev/staging, но ещё не в master')
-    p_trans = sub.add_parser('transitions', help='доступные переходы задачи: текущий статус и куда ведёт каждый')
+                            help='only those that reached dev/staging but are not yet in master')
+    p_trans = sub.add_parser('transitions', help='available issue transitions: the current status and where each leads')
     p_trans.add_argument('key')
-    p_move = sub.add_parser('move', help='перевести задачу в статус — соседний или через '
-                                         'промежуточные; обход планируется до первого POST '
-                                         '(публикация!)')
+    p_move = sub.add_parser('move', help='move an issue to a status — adjacent or through '
+                                         'intermediate ones; the walk is planned before the first POST '
+                                         '(publication!)')
     p_move.add_argument('key')
     p_move.add_argument('status')
-    p_move.add_argument('--field', action='append', default=[], metavar='ИМЯ=ЗНАЧЕНИЕ',
-                        help='поле экрана перехода по имени или id; ADF-текстовое оборачивается '
-                             'само; каждый шаг получает только поля своего экрана')
+    p_move.add_argument('--field', action='append', default=[], metavar='NAME=VALUE',
+                        help='a transition screen field by name or id; an ADF text one is wrapped '
+                             'by itself; every step gets only its own screen fields')
     p_move.add_argument('--time-spent', default='', metavar='4h',
-                        help='Time Spent — запись в worklog: на первый шаг с time-полем на '
-                             'экране, иначе на последний')
+                        help='Time Spent — a worklog record: onto the first step with a time field on '
+                             'the screen, else the last')
     args = parser.parse_args()
 
     env = jira_api_env(args.root)
@@ -1421,7 +1421,7 @@ def _jira_main():
             text = sys.stdin.read() if args.text == '-' else args.text
             key = jira_api_key(args.key, env['aliases'])
             if args.append:
-                # загрузка вложений, сборка абзацев и PUT — внутри jira_api_comment_append
+                # attachment upload, paragraph assembly and PUT — inside jira_api_comment_append
                 made = jira_api_comment_append(key, args.append, text, args.attach, env)
             else:
                 if args.attach:
@@ -1429,11 +1429,11 @@ def _jira_main():
                 media = jira_api_attachments_media(key, env) if (args.attach or args.edit) else {}
                 made = (jira_api_comment_update(key, args.edit, text, env, media) if args.edit
                         else jira_api_comment(key, text, env, media))
-            print(f"комментарий {made['id']}: {env['url']}/browse/{key}"
+            print(f"comment {made['id']}: {env['url']}/browse/{key}"
                   f"?focusedCommentId={made['id']}")
         elif args.cmd == 'prod-pushed':
-            # сначала разбор всех ключей: без упоминания не публикуется, у одного ключа
-            # без QA — не опубликован ни один, иначе повтор с --mention задвоит комменты
+            # first parse all keys: without a mention nothing is published, for one key
+            # without QA — not a single one is published, else a repeat with --mention would double the comments
             planned, missing, fallback = [], [], None
             for k in args.key:
                 qa = jira_api_issue_qa(k, env)
@@ -1446,12 +1446,12 @@ def _jira_main():
                 else:
                     missing.append(jira_api_key(k, env['aliases']))
             if missing:
-                sys.exit('jira: ' + ', '.join(missing) + ' — QA не найден, не опубликовано ничего; '
-                                                        'перезапусти с --mention <accountId>')
+                sys.exit('jira: ' + ', '.join(missing) + ' — QA not found, nothing published; '
+                                                        'rerun with --mention <accountId>')
             if not args.dry:
                 for k, qa in planned:
                     made = jira_api_prod_pushed(k, mention=qa, env=env)
-                    print(f"{made['key']} · комментарий {made['comment']['id']}: "
+                    print(f"{made['key']} · comment {made['comment']['id']}: "
                           f"{env['url']}/browse/{made['key']}?focusedCommentId={made['comment']['id']}")
         elif args.cmd == 'download':
             for path in jira_api_download(args.key, args.out_dir, args.name, env):
@@ -1466,25 +1466,25 @@ def _jira_main():
             print(jira_api_branches_table(rows, owner=args.owner, prefix=args.prefix))
         elif args.cmd == 'transitions':
             key = jira_api_key(args.key, env['aliases'])
-            print(f"{key} · сейчас в «{_jira_issue_info(key, env)['status']}»")
+            print(f"{key} · now in «{_jira_issue_info(key, env)['status']}»")
             trans = jira_api_issue_transitions(key, env, detailed=True)
             for t in trans:
                 print(f'  {t["name"]} → {t["to"]}')
             if not trans:
-                print('  — переходов нет: статус заморожен или не хватает прав')
+                print('  — no transitions: the status is frozen or rights are missing')
         elif args.cmd == 'move':
             pairs = [f.split('=', 1) for f in args.field]
             if any(len(p) != 2 for p in pairs):
-                sys.exit('jira: --field — в формате "Имя=значение"')
+                sys.exit('jira: --field — in the "Name=value" format')
             fields = dict(pairs)
             update = {'worklog': [{'add': {'timeSpent': args.time_spent}}]} if args.time_spent else None
             key = jira_api_key(args.key, env['aliases'])
             if not jira_api_issue_move(key, args.status, env, fields or None, update):
                 avail = jira_api_issue_transitions(key, env)
-                sys.exit(f'jira: {key} — в «{args.status}» не попасть: такого статуса нет в этом '
-                         f'workflow или путь отрезан откатными; сейчас можно: '
+                sys.exit(f'jira: {key} — cannot get to «{args.status}»: no such status in this '
+                         f'workflow or the path is cut off by backward ones; available now: '
                          f'{", ".join(avail) if avail else "—"}')
-            print(f'{key} · переведено в «{args.status}»')
+            print(f'{key} · moved to «{args.status}»')
     except RuntimeError as err:
         sys.exit(f'jira: {err}')
 

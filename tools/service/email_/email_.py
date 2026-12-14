@@ -1,33 +1,33 @@
-"""Адрес почты из имени человека — такой, каким его заводят люди.
+"""A mail address from a person's name — the way people actually create them.
 
-Задача выглядит как «склеить имя с доменом», и в этом виде решается одной
-строкой. Беда в том, что одна строка даёт **однообразие**, а однообразие видно
-сразу: пятьсот адресов вида `ivan.petrov7@gmail.com` отличаются только цифрой и
-читаются как список, сделанный скриптом.
+The task looks like "glue a name to a domain", and in that form it is one line.
+The trouble is that one line gives **sameness**, and sameness shows at once: five
+hundred addresses like `ivan.petrov7@gmail.com` differ only in a digit and read
+like a list made by a script.
 
-Люди заводят почту по-разному: кто-то одним именем, кто-то через точку, кто-то
-инициалом, кто-то добавляет год, кто-то нет. Этот модуль перебирает ровно те
-формы, которые встречаются живьём, и смешивает их случайно.
+People create mail differently: some with one name, some with a dot, some with
+an initial, some add a year, some do not. This module uses exactly the shapes
+that occur in the wild and mixes them at random.
 
-## ⚠⚠ Хвостовое подчёркивание в имени пакета обязательно
+## ⚠⚠ A trailing underscore in the package name is mandatory
 
-`email` — **модуль стандартной библиотеки**. Пакет без подчёркивания перекрыл бы
-его для всего процесса: `import email.mime` после такого соседства приводит не
-туда, и ломается это не здесь, а у того, кто отправляет письма. То же правило,
-что у `queue_` и `mysql_` (`code_rules.md`, §1).
+`email` is **a standard-library module**. A package without the underscore would
+override it for the whole process: `import email.mime` after such neighbors
+lands somewhere else, and it breaks not here but at whoever sends mail. Same rule
+as `queue_` and `mysql_` (`code_rules.md`, §1).
 
-## ⚠ Почему `rand` — довод, а не глобальный `random`
+## ⚠ Why `rand` is an argument, not the global `random`
 
-Разнообразие проверяют счётом: «на ста именах вышло столько-то разных форм».
-Такой проверке нужен повторяемый источник случайности, иначе тест то проходит, то нет.
-Передал `random.Random(42)` — получил тот же набор; не передал — обычный
-случай.
+Variety is checked by counting: "a hundred names produced so many distinct
+shapes". Such a check needs a reproducible randomness source, otherwise the test
+passes and fails by turn. Pass `random.Random(42)` — get the same set; pass
+nothing — plain randomness.
 
-## Чего здесь нет
+## What is not here
 
-Проверки, что адрес **существует**. Модуль про то, как адрес выглядит, а не про
-то, доходит ли до него письмо: доставка — дело `mail_box.py` и почтового
-сервера.
+Checking that an address **exists**. The module is about how an address looks,
+not about whether mail arrives: delivery is the business of `mail_box.py` and
+the mail server.
 """
 import argparse
 import random
@@ -35,65 +35,64 @@ import re
 
 from i18n_.i18n_ import i18n_translit_cyr
 
-# Формы локальной части — то, что стоит слева от собачки. Доли подобраны по
-# тому, как выглядят живые списки: имя с фамилией через точку встречается чаще
-# всего, «фамилия вперёд» — заметно реже.
+# Local-part shapes — what sits left of the at sign. Shares are tuned to how
+# live lists look: name-dot-surname is the commonest, "surname first" clearly
+# rarer.
 #
-# ⚠ Форма с одним именем (`ivan`) нужна, но её мало: короткие адреса давно
-# разобраны, и человек, заводящий почту сегодня, почти всегда добавляет к имени
-# что-то ещё. Поставь её наравне с прочими — список начнёт выглядеть старым.
+# ⚠ The single-name shape (`ivan`) is needed but rare: short addresses were taken
+# long ago, and a person creating mail today almost always adds something to the
+# name. Rate it like the rest and the list starts looking old.
 EMAIL_SHAPES = (
     ('first.last', 22), ('firstlast', 16), ('first_last', 10),
     ('flast', 10), ('f.last', 9), ('first', 8), ('last.first', 6),
     ('lastfirst', 5), ('first-last', 4), ('first.l', 4), ('lastf', 3),
 )
 
-# Как к имени добавляют цифры. Пусто — не добавляют вовсе; это самый частый
-# случай у живых адресов с фамилией, и именно он чаще всего забывается в
-# генераторах.
+# How digits get added to a name. Empty means none at all; that is the commonest
+# case for live addresses with a surname, and it is exactly what generators forget.
 EMAIL_TAILS = (
     ('', 34), ('digits', 26), ('year', 22), ('year2', 10), ('number', 8),
 )
 
-# То же, но без пустого варианта — для адреса из одного имени (см.
-# `email_local`). Собирается из основного списка, а не вторым набором весов:
-# две таблицы разошлись бы при первой правке долей.
+# The same without the empty variant — for a single-name address (see
+# `email_local`). Built from the main table rather than a second weight set: two
+# tables would drift at the first edit of shares.
 EMAIL_TAILS_FORCED = tuple((kind, weight) for kind, weight in EMAIL_TAILS if kind)
 
-# Разделитель перед цифрами: чаще всего его нет.
+# The separator before digits: usually there is none.
 EMAIL_TAIL_SEPARATORS = (('', 74), ('.', 13), ('_', 13))
 
-# Годы рождения, которые встречаются у взрослого покупателя. Не «любой год»:
-# `ivan1932` выглядит ошибкой, а не почтой.
+# Birth years of an adult buyer. Not "any year": `ivan1932` looks like an error,
+# not mail.
 EMAIL_YEAR_FROM = 1972
 EMAIL_YEAR_TO = 2006
 
-# Потолок локальной части. Формально RFC разрешает 64, но адреса длиннее
-# тридцати знаков у людей не встречаются — только у генераторов.
+# The local-part ceiling. RFC formally allows 64, but people never have addresses
+# longer than thirty characters — generators do.
 EMAIL_LOCAL_MAX = 30
 
 
 def email_make(first: str = '', last: str = '', domains=(), taken=(),
                rand: random.Random = None) -> str:
-    """Собрать адрес почты из имени и фамилии.
+    """Build a mail address from a first and last name.
 
     Args:
-        first: имя — кириллицей или латиницей, регистр любой.
-        last: фамилия; пусто — адрес соберётся из одного имени.
-        domains: домены. Отображение `{домен: вес}` — вес задаёт долю в выдаче;
-            простой список — все поровну. Пусто — вернётся пустая строка:
-            выдумывать домен за вызывающего модуль не станет.
-        taken: адреса, которые уже заняты. Совпавший собирается заново с
-            другими цифрами — до десяти попыток, потом отдаётся как есть.
-        rand: источник случайности; свой нужен тестам (см. шапку).
+        first: the first name — Cyrillic or Latin, any case.
+        last: the surname; when empty the address is built from the first name alone.
+        domains: the domains. A mapping `{domain: weight}` — the weight sets the
+            share of output; a plain list — all equal. When empty an empty string
+            comes back: the module will not invent a domain for the caller.
+        taken: addresses already taken. A collision is rebuilt with different
+            digits — up to ten tries, then handed back as is.
+        rand: the randomness source; tests pass their own (see the header).
 
     Returns:
-        Адрес строкой, либо **пустая строка**, если из имени не вышло ни одной
-        латинской буквы (эмодзи, одни знаки) или не дали доменов.
+        The address as a string, or an **empty string** if the name yielded no
+        Latin letter at all (emoji, only punctuation) or no domains were given.
 
-    ⚠ Пустая строка — не отказ, а ответ: имена в собранных базах бывают
-    любыми, и ронять на них весь прогон нельзя. Вызывающий считает пропуски и
-    показывает их числом.
+    ⚠ An empty string is not a refusal but an answer: names in collected bases
+    can be anything, and a whole run must not crash on them. The caller counts
+    the skips and reports them as a number.
     """
     rand = rand or random
     weighted = _domains_weighted(domains)
@@ -118,20 +117,21 @@ def email_make(first: str = '', last: str = '', domains=(), taken=(),
 
 
 def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
-    """Левая часть адреса: форма имени плюс, иногда, цифры.
+    """The left side of the address: a name shape plus, sometimes, digits.
 
-    Имя и фамилия ожидаются **уже латиницей** (`email_latin`): отдельная
-    функция затем, чтобы вызывающий мог взять только форму, не трогая домен.
+    The name and surname are expected **already Latin** (`email_latin`): a
+    separate function so the caller can take just the shape, without a domain.
 
-    ⚠ Фамилии нет — формы с ней выпадают сами: `flast` без фамилии дал бы одну
-    букву, а `last.first` — имя с лишней точкой впереди. Симметрично и с
-    пустым именем: голая форма `first` по нему дала бы пустую локальную часть.
+    ⚠ With no surname the shapes holding it drop out on their own: `flast` without
+    a surname would give one letter, `last.first` — a name with a stray leading
+    dot. Symmetric for an empty first name: the bare `first` shape would yield an
+    empty local part.
     """
     rand = rand or random
     shapes = EMAIL_SHAPES if last else (('first', 1),)
     if not first:
-        # Та же логика, что у «фамилии нет», только зеркально: форма, живущая
-        # одним именем, без имени пуста — её выкидываем до розыгрыша.
+        # The same logic as for "no surname", only mirrored: a shape that lives on
+        # the first name alone is empty without it — dropped before the draw.
         shapes = tuple(shape for shape in shapes if shape[0] != 'first')
         if not shapes:
             return ''
@@ -139,48 +139,47 @@ def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
     if not local:
         return ''
 
-    # ⚠⚠ Голое имя без различителя не бывает занятым — оно бывает ЧУЖИМ.
-    # `sergey@gmail.com` и `anton@ukr.net` разобрали два десятка лет назад, и
-    # человек, заводящий ящик сегодня, такого не получит ни на одном крупном
-    # домене. Поэтому форме из одного имени хвост обязателен: пустой вариант из
-    # `EMAIL_TAILS` для неё выбрасывается.
+    # ⚠⚠ A bare name without a distinguisher is never taken — it is SOMEONE
+    # ELSE'S. `sergey@gmail.com` and `anton@ukr.net` were claimed two decades ago,
+    # and a person creating a box today cannot get either on any big domain. So a
+    # single-name shape must have a tail: its empty `EMAIL_TAILS` variant is dropped.
     #
-    # ⚠ Признак — совпадение с самим именем, а не выпавшая форма: `first`
-    # приходит и от списка форм, и от ветки «фамилии нет», и проверять надо
-    # результат, а не дорогу к нему.
+    # ⚠ The tell is the match with the name itself, not the shape drawn: `first`
+    # arrives both from the shape list and from the "no surname" branch, so what
+    # is checked is the result, not the road to it.
     tails = EMAIL_TAILS if local != first else EMAIL_TAILS_FORCED
     tail = _tail_make(_pick(tails, rand), rand)
     if tail:
         local += _pick(EMAIL_TAIL_SEPARATORS, rand) + tail
 
-    # Два разделителя подряд и разделитель по краям адреса не встречаются у
-    # живых ящиков, а собраться могут: `v..petrov` из пустой фамилии и точки.
+    # Two separators in a row and separators at the edges never occur in live
+    # boxes, yet they can be built: `v..petrov` out of an empty surname and a dot.
     local = re.sub(r'[._-]{2,}', lambda m: m.group(0)[0], local).strip('._-')
 
     return local[:EMAIL_LOCAL_MAX].strip('._-')
 
 
 def email_latin(text: str) -> str:
-    """Имя в вид, пригодный для адреса: латиница в нижнем регистре, без прочего.
+    """The name fit for an address: lowercase Latin, nothing else.
 
-    Кириллица уходит в транслит общего слоя (`i18n_translit_cyr` — буква в
-    букву, ровно то, что нужно для идентификатора). Всё, что не латинская
-    буква, выбрасывается: в собранных базах имена бывают с эмодзи, точками и
-    скобками, и тащить это в адрес нельзя.
+    Cyrillic goes through the common-layer transliteration (`i18n_translit_cyr` —
+    letter for letter, exactly what an identifier needs). Anything that is not a
+    Latin letter is dropped: collected bases hold names with emoji, dots and
+    brackets, and none of that may ride into the address.
 
-    ⚠ Цифры тоже выбрасываются, хотя в адресе они законны: `anna95` в поле
-    «имя» — это не часть имени, а хвост чужого ника, и повторять его в адресе
-    значит выдавать источник.
+    ⚠ Digits are dropped too, although the address allows them: `anna95` in the
+    "name" field is not part of a name but the tail of someone's nickname, and
+    repeating it in the address would betray the source.
     """
     latin = i18n_translit_cyr(str(text or '')).lower()
 
     return re.sub(r'[^a-z]', '', latin)
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ────────────────────────────────────────────────────
 
 def _domains_weighted(domains) -> tuple:
-    """Домены к общему виду `((домен, вес), …)`; пусто — пустой кортеж."""
+    """Domains to the common shape `((domain, weight), …)`; empty gives an empty tuple."""
     if not domains:
         return ()
     if isinstance(domains, dict):
@@ -191,7 +190,7 @@ def _domains_weighted(domains) -> tuple:
 
 
 def _pick(weighted, rand: random.Random):
-    """Случайный элемент из `((значение, вес), …)` с учётом весов."""
+    """A random element of `((value, weight), …)`, honoring the weights."""
     values = [value for value, _ in weighted]
     weights = [weight for _, weight in weighted]
 
@@ -199,7 +198,7 @@ def _pick(weighted, rand: random.Random):
 
 
 def _shape_apply(shape: str, first: str, last: str) -> str:
-    """Форма локальной части по её имени — без цифр и без домена."""
+    """The local-part shape by its name — no digits and no domain."""
     parts = {
         'first': first,
         'first.last': f'{first}.{last}',
@@ -218,7 +217,7 @@ def _shape_apply(shape: str, first: str, last: str) -> str:
 
 
 def _tail_make(kind: str, rand: random.Random) -> str:
-    """Цифровой хвост выбранного вида; `''` — хвоста нет."""
+    """The digit tail of the chosen kind; `''` — no tail."""
     if kind == 'digits':
         return str(rand.randint(1, 999))
     if kind == 'year':
@@ -234,15 +233,15 @@ def _tail_make(kind: str, rand: random.Random) -> str:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         prog='python3 -m email_.email_',
-        description='Адрес почты из имени: формы и домены вперемешку.')
-    parser.add_argument('first', help='имя (кириллица или латиница)')
-    parser.add_argument('last', nargs='?', default='', help='фамилия')
+        description='Mail address from a name: shapes and domains mixed.')
+    parser.add_argument('first', help='the name (Cyrillic or Latin)')
+    parser.add_argument('last', nargs='?', default='', help='the surname')
     parser.add_argument('--domains', default='gmail.com,ukr.net,i.ua',
-                        help='домены через запятую; «домен:вес» задаёт долю')
+                        help='domains comma-separated; "domain:weight" sets the share')
     parser.add_argument('-n', '--count', type=int, default=1,
-                        help='сколько адресов показать')
+                        help='how many addresses to show')
     parser.add_argument('--seed', type=int, default=0,
-                        help='источник случайности для повторяемого ответа')
+                        help='randomness seed for a reproducible answer')
     args = parser.parse_args()
 
     shelf = {}

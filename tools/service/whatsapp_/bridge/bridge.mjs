@@ -1,9 +1,9 @@
-// Мост к WhatsApp (Baileys): login | status | send. Вызывается из whatsapp_/whatsapp_.py.
-// Вывод — строки JSON в stdout; QR и журнал — в stderr. Слушатель (listen.mjs) держит номер один:
-// пока он жив, status и send идут через его сокет, а не вторым подключением (оно бы выбило первое).
+// Bridge to WhatsApp (Baileys): login | status | send. Called from whatsapp_/whatsapp_.py.
+// Output — JSON lines to stdout; QR and the log — to stderr. The listener (listen.mjs) keeps the number single:
+// while it lives, status and send go through its socket, not a second connection (that would kick the first out).
 //
 //   node bridge.mjs login | status
-//   node bridge.mjs send --to 380501234567 [--text "…"] [--file путь]… [--caption "…"]
+//   node bridge.mjs send --to 380501234567 [--text "…"] [--file path]… [--caption "…"]
 import net from 'node:net';
 import {connect, die, flush, hasCreds, out, sendTo, SOCK} from './core.mjs';
 
@@ -19,7 +19,7 @@ function parse(argv) {
     return got;
 }
 
-// Спросить живой слушатель; null — слушателя нет (сокета нет или мёртвый).
+// Ask a live listener; null — no listener (no socket or a dead one).
 function viaListener(req) {
     return new Promise((resolve) => {
         const conn = net.connect(SOCK);
@@ -35,11 +35,11 @@ try {
     if (cmd === 'login') {
         const sock = await connect({qr: true, timeout: LOGIN_TIMEOUT_MS});
         await flush();
-        if (!hasCreds()) die('вход не сохранился (creds.json пуст) — повторите `login`');
+        if (!hasCreds()) die('login was not saved (creds.json empty) — repeat `login`');
         out({ok: true, me: sock.user?.id});
         sock.end();
     } else if (cmd === 'status' || cmd === 'send') {
-        if (!hasCreds()) die('сессии нет — сначала `login`', 2);
+        if (!hasCreds()) die('no session — `login` first', 2);
         const opt = parse(rest);
         const live = await viaListener({cmd, ...opt});
         if (live) out(live);
@@ -50,6 +50,6 @@ try {
                 await flush();
             } finally { sock.end(); }
         }
-    } else die('команда: login | status | send');
+    } else die('command: login | status | send');
     process.exit(0);
 } catch (e) { die(String(e.message || e)); }

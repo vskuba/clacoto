@@ -1,43 +1,44 @@
 """
-Confluence Cloud (REST v2): страница текстом, дерево пространства, выгрузка, поиск CQL.
+Confluence Cloud (REST v2): page as text, space tree, export, CQL search.
 
-Родился, чтобы пройти пространство ABC (Acme) целиком и сверить с ним
-локальную документацию: в браузере 200 страниц не прочитать, а API отдаёт
-тело в storage-формате (XHTML с макросами `ac:`), который глазами не читается.
+It was born to traverse the whole ABC (Acme) space and reconcile local
+documentation against it: 200 pages cannot be read in a browser, and the API
+serves the body in storage format (XHTML with `ac:` macros), which the eye cannot
+read.
 
-## Доступ (проверено на company.atlassian.net/wiki, 2026-11)
+## Access (verified on company.atlassian.net/wiki, 2026-11)
 
-Тот же сайт и тот же токен, что у Jira: `JIRA_URL`, `JIRA_EMAIL`,
-`JIRA_API_TOKEN` из `.env.local`, запросы — `jira_api_request(...,
-product='confluence')` (прямой адрес `{JIRA_URL}/wiki/...`, на 401 — шлюз
-`api.atlassian.com/ex/confluence/{cloudId}`). Классический токен (без
-scopes) Confluence видит сразу; scoped — только с confluence-scopes.
+The same site and the same token as Jira: `JIRA_URL`, `JIRA_EMAIL`,
+`JIRA_API_TOKEN` from `.env.local`, requests via `jira_api_request(...,
+product='confluence')` (direct address `{JIRA_URL}/wiki/...`, on 401 the gateway
+`api.atlassian.com/ex/confluence/{cloudId}`). A classic token (without scopes)
+Confluence sees at once; a scoped one only with confluence-scopes.
 
-* **Номер в ссылке — это id страницы**: `/wiki/spaces/ABC/pages/1019904001/…`
-  → `1019904001`; `confluence_api_page_id` вынимает его из ссылки.
-* **Список страниц — `/spaces/{id}/pages`, а id пространства — не ключ**:
-  `ABC` переводится в числовой id запросом `/spaces?keys=ABC`.
-* **Пагинация — `_links.next`** (курсор), относительный путь от сайта.
-* **Тело — `body-format=storage`**: таблицы, макросы кода (`ac:structured-macro
-  ac:name="code"`), ссылки на страницы (`ac:link` → `ri:page`). Перевод в
-  markdown-подобный текст — `confluence_api_storage_text`; вложения и
-  картинки становятся пометкой `[вложение: имя]`.
-* Поиск — v1 `rest/api/search?cql=` (в v2 CQL нет).
+* **The number in a link is the page id**: `/wiki/spaces/ABC/pages/1019904001/…`
+  → `1019904001`; `confluence_api_page_id` pulls it out of the link.
+* **The page list is `/spaces/{id}/pages`, and a space id is not the key**:
+  `ABC` is translated to a numeric id by the `/spaces?keys=ABC` request.
+* **Pagination — `_links.next`** (a cursor), a relative path from the site.
+* **The body is `body-format=storage`**: tables, code macros (`ac:structured-macro
+  ac:name="code"`), page links (`ac:link` → `ri:page`). The translation into
+  markdown-like text is `confluence_api_storage_text`; attachments and pictures
+  become a `[attachment: name]` marker.
+* Search — v1 `rest/api/search?cql=` (v2 has no CQL).
 
-## Что здесь есть
+## What is here
 
-* `confluence_api_page_id` — id из ссылки или строки.
-* `confluence_api_space` — пространство по ключу (`id`, `name`).
-* `confluence_api_pages` — все текущие страницы пространства (id, title, parentId, версия).
-* `confluence_api_page` / `confluence_api_page_text` — страница сырым JSON / текстом.
-* `confluence_api_tree` — дерево страниц отступами.
-* `confluence_api_export` — всё пространство в каталог: `<id>.md` + `index.tsv`.
-* `confluence_api_search` — CQL-поиск.
-* `confluence_api_storage_text` — storage XHTML → текст.
-* `confluence_api_page_create` / `confluence_api_page_update` / `confluence_api_attach` — создать, обновить страницу и приложить файлы (публикация — только по просьбе).
-* `confluence_api_page_appearance` — ширина страницы (полные свойства, идемпотентно).
-* `confluence_api_markdown_storage` / `confluence_api_markdown_title` — markdown → storage XHTML и заголовок из H1.
-* `confluence_api_markdown_publish` — опубликовать .md-файл как страницу (создать или обновить).
+* `confluence_api_page_id` — an id from a link or a string.
+* `confluence_api_space` — the space by key (`id`, `name`).
+* `confluence_api_pages` — all current pages of a space (id, title, parentId, version).
+* `confluence_api_page` / `confluence_api_page_text` — a page as raw JSON / as text.
+* `confluence_api_tree` — the page tree by indentation.
+* `confluence_api_export` — the whole space into a directory: `<id>.md` + `index.tsv`.
+* `confluence_api_search` — CQL search.
+* `confluence_api_storage_text` — storage XHTML → text.
+* `confluence_api_page_create` / `confluence_api_page_update` / `confluence_api_attach` — create, update a page and attach files (publishing — only on request).
+* `confluence_api_page_appearance` — page width (full properties, idempotent).
+* `confluence_api_markdown_storage` / `confluence_api_markdown_title` — markdown → storage XHTML and the title from H1.
+* `confluence_api_markdown_publish` — publish a .md file as a page (create or update).
 
 CLI:
 
@@ -48,7 +49,7 @@ CLI:
     python -m confluence_.confluence_api publish doc.md --space ABC --parent 1019904001
     python -m confluence_.confluence_api publish doc.md --page 777 --dry
 
-`--root` — каталог проекта с `.env.local` (по умолчанию текущий).
+`--root` — the project directory with `.env.local` (current by default).
 """
 import argparse
 import html
@@ -65,32 +66,32 @@ from tool_.tool_cli import ToolArgumentParser
 
 
 def confluence_api_page_id(text: str) -> str:
-    """id страницы из ссылки `…/pages/<id>/…`, `?pageId=<id>` или голого числа.
+    """A page id from a link `…/pages/<id>/…`, `?pageId=<id>`, or a bare number.
 
     Raises:
-        ValueError: числа в строке нет.
+        ValueError: the string holds no number.
     """
     match = re.search(r'/pages/(\d+)', text) or re.search(r'pageId=(\d+)', text) \
         or re.fullmatch(r'\s*(\d+)\s*', text)
     if not match:
-        raise ValueError(f'в «{text}» нет id страницы Confluence')
+        raise ValueError(f'"{text}" holds no Confluence page id')
     return match.group(1)
 
 
 def confluence_api_space(key: str, env: dict | None = None) -> dict:
-    """Пространство по ключу (`ABC`): `id`, `key`, `name`, `homepageId`.
+    """The space by key (`ABC`): `id`, `key`, `name`, `homepageId`.
 
     Raises:
-        RuntimeError: пространства нет или нет прав.
+        RuntimeError: no such space or no permission.
     """
     found = _confluence_get('wiki/api/v2/spaces', {'keys': key}, env).get('results', [])
     if not found:
-        raise RuntimeError(f'пространство {key} не найдено или недоступно')
+        raise RuntimeError(f'space {key} not found or unavailable')
     return found[0]
 
 
 def confluence_api_pages(space_key: str, env: dict | None = None) -> list:
-    """Все текущие страницы пространства: `id`, `title`, `parentId`, `version`, `updated`."""
+    """All current pages of the space: `id`, `title`, `parentId`, `version`, `updated`."""
     space = confluence_api_space(space_key, env)
     pages, path, params = [], f"wiki/api/v2/spaces/{space['id']}/pages", {'limit': 250, 'status': 'current'}
     while path:
@@ -104,15 +105,15 @@ def confluence_api_pages(space_key: str, env: dict | None = None) -> list:
 
 
 def confluence_api_page(page: str, env: dict | None = None) -> dict:
-    """Страница сырым JSON с телом в storage-формате; `page` — id или ссылка."""
+    """A page as raw JSON with the body in storage format; `page` — an id or a link."""
     return _confluence_get(f'wiki/api/v2/pages/{confluence_api_page_id(page)}',
                            {'body-format': 'storage'}, env)
 
 
 def confluence_api_page_text(page: dict, base_url: str = '') -> str:
-    """Страница текстом: заголовок, версия, ссылка, тело."""
+    """A page as text: title, version, link, body."""
     head = [f"# {page['title']}",
-            f"id {page['id']} · версия {page.get('version', {}).get('number')} · "
+            f"id {page['id']} · version {page.get('version', {}).get('number')} · "
             f"{page.get('version', {}).get('createdAt', '')[:10]}"]
     if base_url:
         head.append(f"{base_url}/wiki/pages/viewpage.action?pageId={page['id']}")
@@ -121,7 +122,7 @@ def confluence_api_page_text(page: dict, base_url: str = '') -> str:
 
 
 def confluence_api_tree(pages: list) -> str:
-    """Дерево страниц отступами (по `parentId`); сироты — от корня."""
+    """The page tree by indentation (over `parentId`); orphans hang from the root."""
     ids = {p['id'] for p in pages}
     children: dict = {}
     for p in pages:
@@ -139,9 +140,9 @@ def confluence_api_tree(pages: list) -> str:
 
 
 def confluence_api_export(space_key: str, out_dir: str, env: dict | None = None) -> list:
-    """Всё пространство в каталог: `<id>.md` на страницу, `index.tsv` (id, parent, версия, дата, путь заголовков).
+    """The whole space into a directory: `<id>.md` per page, `index.tsv` (id, parent, version, date, title path).
 
-    Возвращает список страниц (как `confluence_api_pages`) с полем `path`.
+    Returns the page list (as `confluence_api_pages`) with a `path` field.
     """
     env = env or jira_api_env()
     os.makedirs(out_dir, exist_ok=True)
@@ -155,7 +156,7 @@ def confluence_api_export(space_key: str, out_dir: str, env: dict | None = None)
         p['path'] = ' / '.join(reversed(chain))
         text = confluence_api_page_text(confluence_api_page(p['id'], env), env['url'])
         with open(os.path.join(out_dir, f"{p['id']}.md"), 'w') as fh:
-            fh.write(f"путь: {p['path']}\n{text}\n")
+            fh.write(f"path: {p['path']}\n{text}\n")
     with open(os.path.join(out_dir, 'index.tsv'), 'w') as fh:
         for p in sorted(pages, key=lambda x: x['path']):
             fh.write(f"{p['id']}\t{p['parentId'] or ''}\t{p['version']}\t{p['updated'][:10]}\t{p['path']}\n")
@@ -163,7 +164,7 @@ def confluence_api_export(space_key: str, out_dir: str, env: dict | None = None)
 
 
 def confluence_api_search(cql: str, limit: int = 50, env: dict | None = None) -> list:
-    """CQL-поиск (v1 `rest/api/search`): `id`, `title`, `space`, `excerpt`, `url`."""
+    """CQL search (v1 `rest/api/search`): `id`, `title`, `space`, `excerpt`, `url`."""
     found = _confluence_get('wiki/rest/api/search', {'cql': cql, 'limit': limit}, env)
     out = []
     for r in found.get('results', []):
@@ -177,13 +178,15 @@ def confluence_api_search(cql: str, limit: int = 50, env: dict | None = None) ->
 
 def confluence_api_page_create(space_key: str, parent_id: str, title: str, storage: str,
                                env: dict | None = None, appearance: str = '') -> dict:
-    """Создать страницу под `parent_id`; тело — storage XHTML. Вернёт JSON страницы (`id`, `_links`).
+    """Create a page under `parent_id`; the body is storage XHTML. Returns the page JSON (`id`, `_links`).
 
-    ⚠ Публикация: страницу видят все, кому видно пространство, — звать только по просьбе.
-    Картинка из вложения в теле — `<ac:image><ri:attachment ri:filename="x.png"/></ac:image>`;
-    само вложение кладёт `confluence_api_attach` (можно и после создания — ссылка по имени).
-    `appearance` (`full-width` / `fixed-width`) — ширина страницы: это не разметка, а свойства
-    `content-appearance-published` и `-draft`; без них страница узкая, по центру.
+    ⚠ Publishing: everyone who sees the space sees the page — call only on request.
+    An attached picture in the body is `<ac:image><ri:attachment ri:filename="x.png"/></ac:image>`;
+    the attachment itself is placed by `confluence_api_attach` (it may go after creation —
+    the link works by name).
+    `appearance` (`full-width` / `fixed-width`) is the page width: not markup but the
+    `content-appearance-published` and `-draft` properties; without them the page is
+    narrow, centered.
     """
     env = env or jira_api_env()
     space = confluence_api_space(space_key, env)
@@ -197,10 +200,10 @@ def confluence_api_page_create(space_key: str, parent_id: str, title: str, stora
 
 def confluence_api_page_update(page_id: str, storage: str, title: str = '', message: str = '',
                                env: dict | None = None) -> dict:
-    """Заменить тело страницы (storage XHTML) новой версией; заголовок — прежний, если не задан.
+    """Replace the page body (storage XHTML) with a new version; the title stays unless given.
 
-    ⚠ Публикация, как и создание. Номер версии берётся из текущей страницы (+1): v2 без него
-    отвечает 409. Вложения не трогаются — картинки по имени продолжают работать.
+    ⚠ Publishing, like creation. The version number comes from the current page (+1):
+    v2 answers 409 without it. Attachments are untouched — pictures by name keep working.
     """
     env = env or jira_api_env()
     current = confluence_api_page(page_id, env)
@@ -213,13 +216,13 @@ def confluence_api_page_update(page_id: str, storage: str, title: str = '', mess
 
 def confluence_api_page_appearance(page_id: str, appearance: str = 'full-width',
                                    env: dict | None = None) -> dict:
-    """Ширину страницы (`full-width` / `fixed-width`) — идемпотентно, обоим свойствам.
+    """Set the page width (`full-width` / `fixed-width`) — idempotently, for both properties.
 
-    Ширина — не разметка, а свойства `content-appearance-draft` и `content-appearance-published`;
-    без них страница узкая, по центру. Существующее другое значение получает новую версию (PUT),
-    отсутствующее — POST; равное целевому не трогается вовсе.
+    Width is not markup but the `content-appearance-draft` and `content-appearance-published`
+    properties; without them the page is narrow, centered. An existing different value gets a
+    new version (PUT), a missing one — POST; a value equal to the target is not touched.
 
-    Возвращает `{ключ свойства: значение}` после изменений.
+    Returns `{property key: value}` after the changes.
     """
     env = env or jira_api_env()
     props = _confluence_get(f'wiki/api/v2/pages/{page_id}/properties', None, env).get('results', [])
@@ -239,10 +242,10 @@ def confluence_api_page_appearance(page_id: str, appearance: str = 'full-width',
 
 
 def confluence_api_attach(page_id: str, paths: list, env: dict | None = None) -> list:
-    """Приложить файлы к странице; вернёт вложения (`id`, `title`).
+    """Attach files to a page; returns the attachments (`id`, `title`).
 
-    ⚠ Публикация, как и страница. В v2 загрузки нет — v1 `rest/api/content/{id}/child/attachment`
-    с тем же multipart, что у Jira (`jira_api_multipart`).
+    ⚠ Publishing, like the page. v2 has no upload — v1 `rest/api/content/{id}/child/attachment`
+    with the same multipart as Jira (`jira_api_multipart`).
     """
     env = env or jira_api_env()
     raw, headers = jira_api_multipart(paths)
@@ -252,14 +255,14 @@ def confluence_api_attach(page_id: str, paths: list, env: dict | None = None) ->
 
 
 def confluence_api_markdown_storage(md: str) -> str:
-    """Markdown → Confluence storage XHTML: таблицы, fenced code, вложенные списки.
+    """Markdown → Confluence storage XHTML: tables, fenced code, nested lists.
 
-    Движок — python-markdown (`markdown` импортируется внутри функции — нужен только
-    для публикации), расширения `tables`, `fenced_code`, `sane_lists`, вывод — XHTML.
-    Fenced-блоки (```lang) становятся макросом `code` с параметром `language` (без него
-    код едет обычным текстом); `<pre><code>` без языка — тот же макрос без параметра.
-    Инлайн-код остаётся `<code>`. Результат — well-formed XML: битый storage
-    Confluence отклоняет при сохранении.
+    The engine is python-markdown (`markdown` is imported inside the function — it is
+    needed only for publishing), extensions `tables`, `fenced_code`, `sane_lists`,
+    output — XHTML. Fenced blocks (```lang) become the `code` macro with a `language`
+    parameter (without it code travels as plain text); `<pre><code>` without a language
+    — the same macro without the parameter. Inline code stays `<code>`. The result is
+    well-formed XML: broken storage Confluence rejects on save.
     """
     import markdown
 
@@ -269,9 +272,9 @@ def confluence_api_markdown_storage(md: str) -> str:
 
 
 def confluence_api_markdown_title(md: str) -> tuple[str, str]:
-    """Заголовок из первой непустой строки `# Title` и markdown без неё (с левым сдвигом).
+    """The title from the first non-empty `# Title` line and markdown without it (left-shifted).
 
-    Без H1 первой строкой — `('', md)`: заголовок тогда берут параметром.
+    Without a leading H1 line — `('', md)`: the title is then taken as a parameter.
     """
     lines = md.split('\n')
     for i, line in enumerate(lines):
@@ -288,26 +291,26 @@ def confluence_api_markdown_publish(source: str, space_key: str = '', parent_id:
                                     page_id: str = '', title: str = '',
                                     appearance: str = 'full-width', message: str = '',
                                     env: dict | None = None) -> dict:
-    """Опубликовать Markdown-файл (или сам markdown) как страницу: создать или обновить.
+    """Publish a Markdown file (or markdown itself) as a page: create or update.
 
-    ⚠ Публикация: страницу увидят все, кому видно пространство, — звать только по просьбе.
-    Ширина по умолчанию `full-width` — узкие страницы по центру не нужны; `appearance=''` —
-    не трогать текущую.
+    ⚠ Publishing: everyone who sees the space will see the page — call only on request.
+    The default width is `full-width` — narrow centered pages are not wanted;
+    `appearance=''` — leave the current one.
 
-    `source` — путь к .md-файлу или markdown текстом (файл, если `os.path.isfile`).
-    Заголовок: явный `title`, иначе H1 из текста (тогда он убран из тела), при
-    обновлении без них — прежний. Ровно один адресат: `page_id` (id или ссылка) —
-    обновить, `space_key` + `parent_id` — создать под родителем.
+    `source` — a path to a .md file or markdown as text (a file if `os.path.isfile`).
+    Title: explicit `title`, else the H1 from the text (then it is removed from the
+    body); on update without either — the old one. Exactly one addressee: `page_id`
+    (id or link) — update, `space_key` + `parent_id` — create under the parent.
 
-    Возвращает `{'id', 'title', 'url', 'action': 'created'|'updated'}`.
+    Returns `{'id', 'title', 'url', 'action': 'created'|'updated'}`.
 
     Raises:
-        ValueError: адресат не один (или ни одного), либо у новой страницы нет заголовка.
+        ValueError: not exactly one addressee, or the new page has no title.
     """
     env = env or jira_api_env()
     if bool(page_id) == bool(space_key and parent_id):
-        raise ValueError('нужен ровно один адресат: `page_id` (обновить) '
-                         'или `space_key` с `parent_id` (создать)')
+        raise ValueError('exactly one addressee is needed: `page_id` (update) '
+                         'or `space_key` with `parent_id` (create)')
     md = _confluence_md_text(source)
     md_title, body = confluence_api_markdown_title(md)
     title = title or md_title
@@ -320,7 +323,7 @@ def confluence_api_markdown_publish(source: str, space_key: str = '', parent_id:
         action = 'updated'
     else:
         if not title:
-            raise ValueError('заголовка нет: в тексте нет H1 строки `# Title`, а `title` не задан')
+            raise ValueError('no title: the text has no `# Title` H1 line, and `title` is not set')
         page = confluence_api_page_create(space_key, confluence_api_page_id(parent_id), title,
                                          storage, env=env, appearance=appearance)
         action = 'created'
@@ -330,7 +333,7 @@ def confluence_api_markdown_publish(source: str, space_key: str = '', parent_id:
 
 
 def confluence_api_storage_text(storage: str) -> str:
-    """Storage XHTML Confluence → markdown-подобный текст."""
+    """Storage XHTML of Confluence → markdown-like text."""
     soup = BeautifulSoup(storage or '', 'html.parser')
     text = _confluence_node(soup)
     return re.sub(r'\n{3,}', '\n\n', text).strip()
@@ -372,11 +375,11 @@ def _confluence_node(node) -> str:
         return f"[{(label.get_text() if label else '') or title}]"
     if name == 'ac:image':
         att = node.find('ri:attachment')
-        return f"[картинка: {att.get('ri:filename', '') if att else ''}]"
+        return f"[picture: {att.get('ri:filename', '') if att else ''}]"
     if name in ('ri:attachment',):
-        return f"[вложение: {node.get('ri:filename', '')}]"
+        return f"[attachment: {node.get('ri:filename', '')}]"
     if name == 'ac:adf-extension':
-        # ADF-панель: содержимое в ac:adf-content, ac:adf-fallback — его же HTML-дубль
+        # the ADF panel: content lives in ac:adf-content, ac:adf-fallback is its HTML twin
         kind = node.find('ac:adf-attribute', {'key': 'panel-type'})
         content = node.find('ac:adf-content')
         inner = _confluence_children(content).strip() if content else ''
@@ -423,16 +426,16 @@ _CONFLUENCE_FENCE_RE = re.compile(r'<pre><code(?: class="language-([^"\s]+)")?>(
 
 
 def _confluence_code_macro(match) -> str:
-    """`<pre><code class="language-X">` из fenced_code → макрос `code` с CDATA."""
+    """`<pre><code class="language-X">` from fenced_code → the `code` macro with CDATA."""
     lang, code = match.group(1), html.unescape(match.group(2))
-    code = code.replace(']]>', ']]]]><![CDATA[>')  # `]]>` закрыл бы CDATA раньше времени
+    code = code.replace(']]>', ']]]]><![CDATA[>')  # `]]>` would close the CDATA too early
     param = f'<ac:parameter ac:name="language">{lang}</ac:parameter>' if lang else ''
     return (f'<ac:structured-macro ac:name="code">{param}'
             f'<ac:plain-text-body><![CDATA[{code}]]></ac:plain-text-body></ac:structured-macro>')
 
 
 def _confluence_md_text(source: str) -> str:
-    """Markdown из `source`: содержимое файла, если это путь к нему, иначе сама строка."""
+    """Markdown from `source`: the file content if it is a path, otherwise the string itself."""
     if os.path.isfile(source):
         with open(source) as fh:
             return fh.read()
@@ -440,30 +443,30 @@ def _confluence_md_text(source: str) -> str:
 
 
 def _confluence_main():
-    parser = ToolArgumentParser(description='Confluence Cloud: страница, дерево, выгрузка, поиск.')
-    parser.add_argument('--root', default='.', help='каталог проекта с .env.local')
+    parser = ToolArgumentParser(description='Confluence Cloud: page, tree, export, search.')
+    parser.add_argument('--root', default='.', help='the project directory with .env.local')
     sub = parser.add_subparsers(dest='cmd', required=True)
-    p_page = sub.add_parser('page', help='страница текстом')
-    p_page.add_argument('page', help='id или ссылка')
+    p_page = sub.add_parser('page', help='the page as text')
+    p_page.add_argument('page', help='an id or a link')
     p_page.add_argument('--json', action='store_true')
-    p_tree = sub.add_parser('tree', help='дерево пространства')
+    p_tree = sub.add_parser('tree', help='the space tree')
     p_tree.add_argument('space')
-    p_export = sub.add_parser('export', help='всё пространство в каталог')
+    p_export = sub.add_parser('export', help='the whole space into a directory')
     p_export.add_argument('space')
     p_export.add_argument('out_dir')
-    p_search = sub.add_parser('search', help='CQL-поиск')
+    p_search = sub.add_parser('search', help='CQL search')
     p_search.add_argument('cql')
     p_search.add_argument('--limit', type=int, default=50)
-    p_publish = sub.add_parser('publish', help='опубликовать Markdown-файл как страницу')
-    p_publish.add_argument('file', help='.md-файл или markdown текстом')
-    p_publish.add_argument('--space', default='', help='ключ пространства (создание)')
-    p_publish.add_argument('--parent', default='', help='родитель: id или ссылка (создание)')
-    p_publish.add_argument('--page', default='', help='страница: id или ссылка (обновление)')
-    p_publish.add_argument('--title', default='', help='заголовок вместо H1 из файла')
+    p_publish = sub.add_parser('publish', help='publish a Markdown file as a page')
+    p_publish.add_argument('file', help='a .md file or markdown as text')
+    p_publish.add_argument('--space', default='', help='the space key (creation)')
+    p_publish.add_argument('--parent', default='', help='the parent: id or link (creation)')
+    p_publish.add_argument('--page', default='', help='the page: id or link (update)')
+    p_publish.add_argument('--title', default='', help='a title instead of the file H1')
     p_publish.add_argument('--width', default='full-width', choices=['full-width', 'fixed-width', 'none'],
-                           help='ширина страницы; none — не трогать')
-    p_publish.add_argument('--message', default='', help='комментарий к версии (обновление)')
-    p_publish.add_argument('--dry', action='store_true', help='заголовок и storage XHTML, без запросов к API')
+                           help='page width; none — leave it alone')
+    p_publish.add_argument('--message', default='', help='the version comment (update)')
+    p_publish.add_argument('--dry', action='store_true', help='the title and storage XHTML, no API calls')
     args = parser.parse_args()
 
     try:
@@ -481,14 +484,14 @@ def _confluence_main():
             print(confluence_api_tree(confluence_api_pages(args.space, env)))
         elif args.cmd == 'export':
             pages = confluence_api_export(args.space, args.out_dir, env)
-            print(f'{len(pages)} страниц → {args.out_dir} (index.tsv)')
+            print(f'{len(pages)} pages → {args.out_dir} (index.tsv)')
         elif args.cmd == 'search':
             rows = list(confluence_api_search(args.cql, args.limit, env))
             for r in rows:
                 print(f"{r['id']}\t{r['space']}\t{r['title']}\t{r['excerpt'][:120]}")
-            # Сводка нужна и при нуле: молчаливый пустой вывод неотличим от зависшего поиска.
-            note = f' (лимит {args.limit})' if len(rows) == args.limit else ''
-            print(f'итого: {len(rows)} страниц{note}')
+            # the summary is needed even at zero: silent empty output is indistinguishable from a hung search.
+            note = f' (limit {args.limit})' if len(rows) == args.limit else ''
+            print(f'total: {len(rows)} pages{note}')
         elif args.cmd == 'publish':
             result = confluence_api_markdown_publish(
                 args.file, space_key=args.space, parent_id=args.parent, page_id=args.page,

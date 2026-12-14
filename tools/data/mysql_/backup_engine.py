@@ -1,15 +1,15 @@
-"""Съёмка дампа и восстановление базы по параметрам подключения.
+"""Taking a dump and restoring the database by connection parameters.
 
-Подключение приходит аргументами — host/port/user/password/db, без привязки к
-конкретной установке: проект сам тянет их из конфига и передаёт сюда.
+The connection arrives as arguments — host/port/user/password/db, without a tie to
+a particular deployment: the project pulls them from the config itself and passes them here.
 
-Дамп сначала снимает штатной утилитой `mysqldump`; если её нет в образе —
-запасным путём на самом pymysql (через `sql_export_tables`). Восстановление
-подаёт дамп клиенту `mysql`: без клиента залить нечем, и это обнаруживается
-ровно тогда, когда восстановление и требуется.
+The dump is first taken by the standard utility `mysqldump`; if the image lacks it —
+by the fallback path on pymysql itself (through `sql_export_tables`). Restoring feeds
+the dump to the `mysql` client: without the client there is nothing to load with, and
+that turns out exactly when the restore is needed.
 
-Пароль уходит в утилиту через `MYSQL_PWD`, а не аргументом: аргументы видны в
-`ps` любому, кто зашёл в контейнер.
+The password goes to the utility through `MYSQL_PWD`, not as an argument: arguments are
+visible in `ps` to anyone who got into the container.
 """
 
 import gzip
@@ -21,27 +21,27 @@ import pymysql
 from logging_.logging_ import logger_info
 from mysql_.sql_export import sql_export_tables
 
-# Снять дамп быстрее, чем залить его обратно: заливка проигрывает весь файл
-# построчно и на живой базе идёт в разы дольше. Отсюда и разные потолки.
+# Dumping is faster than loading the file back: loading replays the whole file
+# line by line and on a live database takes many times longer. Hence the different ceilings.
 BACKUP_ENGINE_DUMP_TIMEOUT = 300
 BACKUP_ENGINE_RESTORE_TIMEOUT = 600
 
 
 def backup_engine_dump(path: str, host: str, port: int, user: str,
                        password: str, db: str) -> None:
-    """Снимает дамп в файл: сначала штатной утилитой, при её отсутствии — драйвером."""
+    """Takes a dump into a file: first by the standard utility, in its absence — by the driver."""
     try:
         _backup_engine_dump_mysqldump(path, host, port, user, password, db)
     except FileNotFoundError:
-        logger_info('[backup_engine] mysqldump не найден — снимаем драйвером, без триггеров и процедур')
+        logger_info('[backup_engine] mysqldump not found — dumping with the driver, without triggers or procedures')
         _backup_engine_dump_pymysql(path, host, port, user, password, db)
 
 
 def backup_engine_restore(path: str, host: str, port: int, user: str,
                           password: str, db: str) -> None:
-    """Распаковывает дамп и подаёт клиенту MySQL на вход.
+    """Unpacks the dump and feeds it to the MySQL client on stdin.
 
-    Клиент обязателен: без него дамп снимается, а восстановиться из него нечем.
+    The client is mandatory: without it a dump can be taken but there is nothing to restore from it.
     """
     with gzip.open(path, 'rb') as archive:
         sql = archive.read()
@@ -55,7 +55,7 @@ def backup_engine_restore(path: str, host: str, port: int, user: str,
              '--default-character-set=utf8mb4', db],
             input=sql, stderr=subprocess.PIPE, env=env, timeout=BACKUP_ENGINE_RESTORE_TIMEOUT)
     except FileNotFoundError:
-        raise RuntimeError('клиента mysql нет в образе — залить дамп нечем')
+        raise RuntimeError('the mysql client is not in the image — there is nothing to load the dump with')
 
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode('utf-8', errors='replace').strip())
@@ -63,8 +63,8 @@ def backup_engine_restore(path: str, host: str, port: int, user: str,
 
 def _backup_engine_dump_mysqldump(path: str, host: str, port: int, user: str,
                                   password: str, db: str) -> None:
-    """Штатный путь. `--single-transaction` — чтобы снимок был согласованным и
-    не запирал таблицы: панель в это время продолжает работать."""
+    """The standard path. `--single-transaction` — so the snapshot is consistent and
+    does not lock the tables: the panel keeps working meanwhile."""
     env = os.environ.copy()
     env['MYSQL_PWD'] = password
 
@@ -83,8 +83,8 @@ def _backup_engine_dump_mysqldump(path: str, host: str, port: int, user: str,
 
 def _backup_engine_dump_pymysql(path: str, host: str, port: int, user: str,
                                 password: str, db: str) -> None:
-    """Запасной путь: DDL и строки таблица за таблицей. Триггеров и процедур в нём
-    не будет — полагаться на то, что их нет, в общем случае нельзя."""
+    """The fallback path: DDL and rows, table after table. It will hold no triggers or
+    procedures — in general one cannot rely on their absence."""
     connection = pymysql.connect(
         host=host, port=port, user=user, password=password, db=db,
         cursorclass=pymysql.cursors.DictCursor)

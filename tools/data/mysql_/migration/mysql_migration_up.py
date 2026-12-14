@@ -9,25 +9,25 @@ from mysql_.mysql_ import mysql_get_url
 
 
 def mysql_migration_up():
-    """Накатить миграции yoyo, а если базы ещё нет — сперва завести её.
+    """Apply the yoyo migrations, and if the database does not exist yet — create it first.
 
-    Зовётся на старте приложения. Миграции берутся из `migrations/` в корне проекта
-    и применяются под блокировкой backend'а: параллельный процесс подождёт, а не
-    накатит их вторым.
+    Called at application start. Migrations are taken from `migrations/` in the project
+    root and applied under the backend's lock: a parallel process will wait rather than
+    apply them a second time.
 
-    ⚠ База создаётся отдельным соединением **без выбранной базы**, и ошибка этого
-    шага переживается молча — только строкой в журнале. Дальше yoyo всё равно
-    пойдёт подключаться и упадёт уже своим исключением.
+    ⚠ The database is created by a separate connection **without a chosen database**, and
+    an error of this step is survived silently — only a line in the log. Further on yoyo
+    will go to connect anyway and fail with its own exception.
 
-    ⚠ Путь к миграциям отсчитывается от файла — `<корень>/migrations`. В
-    самостоятельной выкачке clacoto это каталог **над** репозиторием, а не в нём.
+    ⚠ The path to migrations counts from the file — `<root>/migrations`. In a
+    standalone checkout of clacoto that is the directory **above** the repository, not inside it.
     """
     mysql_url = mysql_get_url()
 
     parsed = urlparse(mysql_url)
     db_name = parsed.path.lstrip('/')
 
-    logger_info(f'Yoyo: проверка наличия базы данных {db_name}...')
+    logger_info(f'Yoyo: checking whether the database {db_name} exists...')
 
     try:
         conn = pymysql.connect(
@@ -41,10 +41,10 @@ def mysql_migration_up():
                 f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
         conn.close()
     except Exception as e:
-        logger_info(f"Yoyo: ошибка при создании базы: {e}")
+        logger_info(f"Yoyo: error creating the database: {e}")
 
-    # 2. Теперь запускаем стандартный процесс yoyo
-    logger_info('Yoyo: миграции mysql старт')
+    # 2. Now we start the standard yoyo process
+    logger_info('Yoyo: mysql migrations start')
 
     current_dir = os.path.dirname(os.path.abspath(__file__))
     migrations_path = os.path.abspath(os.path.join(current_dir, "..", "..", "..", "migrations"))
@@ -53,22 +53,22 @@ def mysql_migration_up():
     migrations = read_migrations(migrations_path)
 
     if not migrations:
-        logger_info("Миграции не найдены")
+        logger_info("No migrations found")
         return
 
-    # Получаем список миграций, которые еще не применены
+    # Get the list of migrations that are not applied yet
     to_apply = backend.to_apply(migrations)
 
     if not to_apply:
-        logger_info("Новых миграций для применения нет")
+        logger_info("No new migrations to apply")
     else:
-        logger_info(f"Будет применено миграций: {len(to_apply)}")
-        # Выводим список файлов
+        logger_info(f"Migrations to be applied: {len(to_apply)}")
+        # Print the list of files
         for m in to_apply:
-            logger_info(f" - Применение: {os.path.basename(m.path)}")
+            logger_info(f" - Applying: {os.path.basename(m.path)}")
 
         with backend.lock():
             backend.apply_migrations(to_apply)
-            logger_info("Все миграции успешно применены")
+            logger_info("All migrations applied successfully")
 
-    logger_info('Yoyo: миграции mysql завершено')
+    logger_info('Yoyo: mysql migrations finished')

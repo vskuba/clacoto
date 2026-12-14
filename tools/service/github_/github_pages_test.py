@@ -1,8 +1,8 @@
-"""Тесты `github_/github_pages.py`: пробный прогон, секреты, forbid, сборка и git-шаги.
+"""Tests for `github_/github_pages.py`: dry run, secrets, forbid, build and git steps.
 
-Сеть и git/gh не дёргаются вовсе: `_pages_run` и `_pages_wait_and_verify` подменяются
-фейком, который пишет каждый вызов в список — по нему тесты и судят, что сделано
-и чего не сделано (ни одного реального репозитория, пуша и вызова записи GitHub).
+Network and git/gh are never touched: `_pages_run` and `_pages_wait_and_verify`
+are replaced by a fake that logs every call into a list — the tests judge by
+it what was done and what was not (no real repository, push, or write call).
 """
 import json
 import re
@@ -14,25 +14,25 @@ import github_.github_pages as gp
 
 
 def test_dry_run_touches_nothing(tmp_path, monkeypatch, capsys):
-    """Пробный прогон: только чтение `gh api user`, ничего не создано и не запушено."""
+    """Dry run: only `gh api user` is read, nothing created and nothing pushed."""
     calls = _fake(monkeypatch)
     result = gp.github_pages_publish(_site(tmp_path), 'demo')
 
     assert result['dry_run'] is True
     assert result['url'] == 'https://vasyl.github.io/demo/'
     assert result['repo'] == 'vasyl/demo'
-    assert calls == [['gh', 'api', 'user']]  # единственное чтение, ни одной записи
+    assert calls == [['gh', 'api', 'user']]  # the only read, not a single write
 
     out = capsys.readouterr().out
-    assert 'ПРОБНЫЙ ПРОГОН' in out
+    assert 'DRY RUN' in out
     assert 'https://vasyl.github.io/demo/' in out
-    assert 'публичн' in out            # сказано, что станет публичным
-    assert 'style.css' in out          # список файлов с размерами
-    assert 'не сканируются' in out     # сказано, что картинки на секреты не смотрят
+    assert 'public' in out            # it says this will become public
+    assert 'style.css' in out          # the file list with sizes
+    assert 'not scanned' in out     # it says images are not checked for secrets
 
 
 def test_secret_stops_publish(tmp_path, monkeypatch):
-    """Секрет в html — остановка до единого git-вызова; имя файла и строка названы, значение нет."""
+    """A secret in html stops before a single git call; file and line named, value not."""
     calls = _fake(monkeypatch)
     root = _site(tmp_path)
     (root / 'index.html').write_text(
@@ -43,13 +43,13 @@ def test_secret_stops_publish(tmp_path, monkeypatch):
         gp.github_pages_publish(root, 'demo')
 
     message = str(err.value)
-    assert re.search(r'index\.html:\d+: найден секрет', message)  # файл и строка названы
-    assert 'supersecret123' not in message    # само значение не напечатано
-    assert calls == []                        # секрет проверяется до gh и git — ничего не вызвано
+    assert re.search(r'index\.html:\d+: secret found', message)  # file and line are named
+    assert 'supersecret123' not in message    # the value itself is not printed
+    assert calls == []                        # the secret is checked before gh and git — nothing was called
 
 
 def test_token_shape_stops_publish(tmp_path, monkeypatch):
-    """Токен в форме `ghp_…` без имени рядом — всё равно находка (формы, а не имена)."""
+    """A `ghp_…` shaped token with no name nearby is still a hit (shapes, not names)."""
     _fake(monkeypatch)
     root = _site(tmp_path)
     (root / 'style.css').write_text('/* ghp_abcdefghijklmnopqrstuvwx */', encoding='utf-8')
@@ -59,7 +59,7 @@ def test_token_shape_stops_publish(tmp_path, monkeypatch):
 
 
 def test_forbid_stops_publish(tmp_path, monkeypatch):
-    """Совпадение с `--forbid` (регистронезависимо) — остановка до создания репозитория."""
+    """A `--forbid` match (case-insensitive) stops before the repository is created."""
     calls = _fake(monkeypatch)
     root = _site(tmp_path)
     (root / 'index.html').write_text('<p>Отчёт за 2024 год</p>', encoding='utf-8')
@@ -67,18 +67,18 @@ def test_forbid_stops_publish(tmp_path, monkeypatch):
     with pytest.raises(gp.GithubPagesError, match='forbid'):
         gp.github_pages_publish(root, 'demo', forbid=['отчёт'])
 
-    assert calls == []  # ни одного вызова: forbid проверяется ещё до gh
+    assert calls == []  # not a single call: forbid is checked even before gh
 
 
 def test_unreferenced_file_not_copied(tmp_path):
-    """В staging копируются только index.html и то, на что страница ссылается."""
+    """Staging copies only index.html and what the page links to."""
     stage, files = gp._pages_stage(_site(tmp_path), 'Demo', False, 'ru')
     try:
-        assert not (stage / 'extra_unreferenced.txt').exists()  # ни на что не ссылается
+        assert not (stage / 'extra_unreferenced.txt').exists()  # nothing links to it
         assert (stage / 'index.html').exists()
-        assert (stage / 'style.css').exists()                   # href из html
-        assert (stage / 'pic.png').exists()                     # src из html
-        assert (stage / 'bg.gif').exists()                      # url() внутри css
+        assert (stage / 'style.css').exists()                   # href from html
+        assert (stage / 'pic.png').exists()                     # src from html
+        assert (stage / 'bg.gif').exists()                      # url() inside css
         assert (stage / '.nojekyll').exists()
         assert (stage / gp.GITHUB_PAGES_MARKER).exists()
         assert sorted(files) == sorted(['index.html', 'style.css', 'pic.png', 'bg.gif',
@@ -88,7 +88,7 @@ def test_unreferenced_file_not_copied(tmp_path):
 
 
 def test_missing_referenced_file_errors(tmp_path):
-    """Ссылка на отсутствующий файл — ошибка со списком недостающего."""
+    """A link to a missing file — an error listing what is missing."""
     root = _site(tmp_path)
     (root / 'index.html').write_text('<img src="ghost.png" alt="x">', encoding='utf-8')
 
@@ -97,10 +97,10 @@ def test_missing_referenced_file_errors(tmp_path):
 
 
 def test_escaping_and_dangerous_refs_rejected(tmp_path):
-    """Ссылка, уходящая из каталога, симлинк и `.env*` — каждая своя ошибка."""
+    """A link leaving the directory, a symlink and `.env*` — each its own error."""
     root = _site(tmp_path)
     (root / 'index.html').write_text('<img src="../outside.png">', encoding='utf-8')
-    with pytest.raises(gp.GithubPagesError, match='уходит из каталога'):
+    with pytest.raises(gp.GithubPagesError, match='leaves the page directory'):
         gp.github_pages_publish(root, 'demo')
 
     root2 = tmp_path / 'site2'
@@ -109,33 +109,33 @@ def test_escaping_and_dangerous_refs_rejected(tmp_path):
     (root2 / 'real.png').write_bytes(b'\x89PNG')
     import os
     os.symlink(root2 / 'real.png', root2 / 'link.png')
-    with pytest.raises(gp.GithubPagesError, match='символическая ссылка'):
+    with pytest.raises(gp.GithubPagesError, match='symbolic link'):
         gp.github_pages_publish(root2, 'demo')
 
     root3 = tmp_path / 'site3'
     root3.mkdir()
     (root3 / 'index.html').write_text('<link href=".env.local" as="style">', encoding='utf-8')
     (root3 / '.env.local').write_text('X=1', encoding='utf-8')
-    with pytest.raises(gp.GithubPagesError, match='ключ или секрет'):
+    with pytest.raises(gp.GithubPagesError, match='key or secret'):
         gp.github_pages_publish(root3, 'demo')
 
 
 def test_push_failure_stops_before_pages(tmp_path, monkeypatch):
-    """Неудачный push — публикация встаёт до вызова включения Pages."""
+    """A failed push stops publication before the Pages-enable call."""
     calls = _fake(monkeypatch, push_fails=True)
 
     with pytest.raises(gp.GithubPagesError):
         gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
 
-    assert any('push' in cmd for cmd in calls)                    # push пробовали
-    assert not any(cmd[:3] == ['gh', 'api', '-X'] for cmd in calls)  # Pages не включали
+    assert any('push' in cmd for cmd in calls)                    # push was tried
+    assert not any(cmd[:3] == ['gh', 'api', '-X'] for cmd in calls)  # Pages was not enabled
 
 
 def test_foreign_repo_refused(tmp_path, monkeypatch):
-    """Существующий чужой репозиторий (без метки) — отказ, без push и без создания."""
+    """An existing foreign repo (no marker) — refusal, no push and no creation."""
     calls = _fake(monkeypatch, repo_exists=True, marker=False)
 
-    with pytest.raises(gp.GithubPagesError, match='чужой'):
+    with pytest.raises(gp.GithubPagesError, match='is foreign'):
         gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
 
     assert not any('push' in cmd for cmd in calls)
@@ -143,15 +143,15 @@ def test_foreign_repo_refused(tmp_path, monkeypatch):
 
 
 def test_private_repo_refused(tmp_path, monkeypatch):
-    """Существующий приватный репозиторий — отказ: публичная публикация требует public."""
+    """An existing private repo — refusal: public publication requires public."""
     _fake(monkeypatch, repo_exists=True, private=True, marker=True)
 
-    with pytest.raises(gp.GithubPagesError, match='не публичный'):
+    with pytest.raises(gp.GithubPagesError, match='is not public'):
         gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
 
 
 def test_noreply_email_used(tmp_path, monkeypatch):
-    """Коммит идёт под noreply-адресом GitHub, а не под настоящим email пользователя."""
+    """The commit goes under the GitHub noreply address, not the real user email."""
     calls = _fake(monkeypatch)
     gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
 
@@ -161,18 +161,18 @@ def test_noreply_email_used(tmp_path, monkeypatch):
 
 
 def test_own_repo_updated_on_top(tmp_path, monkeypatch):
-    """Свой репозиторий (есть метка) — докоммит поверх: fetch + reset --soft, без force."""
+    """Our repo (marker present) — commit on top: fetch + reset --soft, no force."""
     calls = _fake(monkeypatch, repo_exists=True, marker=True)
     gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
 
     assert any('fetch' in cmd for cmd in calls)
     assert any('reset' in cmd and '--soft' in cmd for cmd in calls)
     assert not any('--force' in cmd for cmd in calls)
-    assert not any(cmd[:2] == ['gh', 'repo'] for cmd in calls)  # не создавали заново
+    assert not any(cmd[:2] == ['gh', 'repo'] for cmd in calls)  # not re-created
 
 
 def test_html_wrapped_without_doctype():
-    """Без doctype — обёртка: lang, charset, viewport, robots, title, margin."""
+    """Without doctype — a wrapper: lang, charset, viewport, robots, title, margin."""
     html = gp._pages_html_final('<h1>Hi</h1>', 'Demo', 'ru', index_ok=False)
     assert html.startswith('<!DOCTYPE html>')
     assert '<html lang="ru">' in html
@@ -181,11 +181,11 @@ def test_html_wrapped_without_doctype():
     assert 'noindex,nofollow' in html
     assert '<title>Demo</title>' in html
     assert 'body{margin:0}' in html
-    assert '<h1>Hi</h1>' in html  # исходное содержимое сохранено
+    assert '<h1>Hi</h1>' in html  # the original content is preserved
 
 
 def test_html_doctype_variants():
-    """С doctype — не трогаем автора; robots добавляется, если не --index-ok."""
+    """With doctype — the author is untouched; robots is added unless --index-ok."""
     wrapped = gp._pages_html_final(
         '<!DOCTYPE html>\n<html><head><title>t</title></head><body>x</body></html>',
         'Demo', 'ru', index_ok=False)
@@ -198,7 +198,7 @@ def test_html_doctype_variants():
 
 
 def test_single_file_entry(tmp_path):
-    """Один html-файл без каталога index.html — тот же сбор, вход становится index.html."""
+    """A lone html file — the same build, the entry becomes index.html."""
     root = tmp_path / 'one'
     root.mkdir()
     (root / 'page.html').write_text('<link href="a.css">', encoding='utf-8')
@@ -206,19 +206,19 @@ def test_single_file_entry(tmp_path):
 
     stage, files = gp._pages_stage(root / 'page.html', 'One', True, 'en')
     try:
-        assert (stage / 'index.html').exists()   # вход переименован в index.html
-        assert (stage / 'a.css').exists()        # ссылочный файл скопирован
+        assert (stage / 'index.html').exists()   # the entry is renamed to index.html
+        assert (stage / 'a.css').exists()        # the referenced file is copied
         assert 'robots' not in (stage / 'index.html').read_text(encoding='utf-8')
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
 def test_cli_status_and_publish(tmp_path, monkeypatch, capsys):
-    """CLI: publish без --yes — пробный прогон (код 0); status печатает сводку."""
+    """CLI: publish without --yes — dry run (code 0); status prints the summary."""
     _fake(monkeypatch, repo_exists=True, marker=True)
     assert gp.main(['publish', str(_site(tmp_path)), '--repo', 'demo']) == 0
     out = capsys.readouterr().out
-    assert 'ПРОБНЫЙ ПРОГОН' in out
+    assert 'DRY RUN' in out
 
     assert gp.main(['status', '--repo', 'demo']) == 0
     out = capsys.readouterr().out
@@ -226,21 +226,21 @@ def test_cli_status_and_publish(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_without_command_returns_2(capsys):
-    """Без подкоманды — подсказка и код возврата 2."""
+    """Without a subcommand — the hint and exit code 2."""
     assert gp.main([]) == 2
     assert 'publish' in capsys.readouterr().out
 
 
 def test_unchanged_page_is_not_pushed(tmp_path, monkeypatch):
-    """Повтор без изменений — внятный отказ, без пустого коммита и push."""
+    """A repeat with no changes — a clear refusal, no empty commit and no push."""
     calls = _fake(monkeypatch, repo_exists=True, marker=True, unchanged=True)
-    with pytest.raises(gp.GithubPagesError, match='не изменилась'):
+    with pytest.raises(gp.GithubPagesError, match='did not change'):
         gp.github_pages_publish(_site(tmp_path), 'demo', yes=True)
     assert not any('push' in cmd for cmd in calls)
 
 
 def test_waits_for_new_content_not_just_200(tmp_path, monkeypatch):
-    """Старая страница отвечает 200 сразу — ждём именно новое содержимое."""
+    """The old page answers 200 at once — we wait for the new content exactly."""
     (tmp_path / 'index.html').write_bytes(b'new')
     bodies = [b'old', None, b'new']
     monkeypatch.setattr(gp, '_pages_http_body', lambda url: bodies.pop(0))
@@ -249,12 +249,12 @@ def test_waits_for_new_content_not_just_200(tmp_path, monkeypatch):
     assert bodies == []
 
     monkeypatch.setattr(gp, '_pages_http_body', lambda url: b'old')
-    with pytest.raises(gp.GithubPagesError, match='новая версия'):
+    with pytest.raises(gp.GithubPagesError, match='new version'):
         gp._pages_wait_and_verify('https://x/', tmp_path, ['index.html'], 0)
 
 
 def test_unreadable_and_unknown_files_do_not_slip_past_scan(tmp_path):
-    """Незнакомое расширение проверяется, нечитаемый файл останавливает публикацию."""
+    """An unknown extension is checked; an unreadable file stops publication."""
     root = _site(tmp_path)
     (root / 'index.html').write_text('<a href="notes.cfg">x</a>', encoding='utf-8')
     (root / 'notes.cfg').write_text('ghp_abcdefghijklmnopqrstuvwx', encoding='utf-8')
@@ -262,12 +262,12 @@ def test_unreadable_and_unknown_files_do_not_slip_past_scan(tmp_path):
         gp.github_pages_publish(root, 'demo')
 
     (root / 'notes.cfg').write_bytes(b'\xff\xfe\x00\x81')
-    with pytest.raises(gp.GithubPagesError, match='не читается'):
+    with pytest.raises(gp.GithubPagesError, match='read as text'):
         gp.github_pages_publish(root, 'demo')
 
 
 def test_inline_style_srcset_and_poster_are_collected(tmp_path):
-    """Картинки из <style>, srcset и poster тоже едут на страницу; якоря и ?query не мешают."""
+    """Images from <style>, srcset and poster ride along too; anchors and ?query do not hinder."""
     root = _site(tmp_path)
     (root / 'index.html').write_text(
         '<style>body{background:url(bg.gif)}</style><a href="#top">x</a><a href="?a=1">y</a>'
@@ -280,13 +280,13 @@ def test_inline_style_srcset_and_poster_are_collected(tmp_path):
 
 
 def test_own_title_is_kept():
-    """Заголовок самой страницы не задваивается, чужой — экранируется."""
+    """The page title is not doubled; a foreign one is escaped."""
     assert gp._pages_html_final('<title>Моё</title>', 'Demo', 'ru', False).count('<title') == 1
     assert '<title>a&lt;b</title>' in gp._pages_html_final('<p>x</p>', 'a<b', 'ru', False)
 
 
 def test_gh_failure_is_not_missing_repo(monkeypatch):
-    """Сбой сети — ошибка, а не «репозитория нет»."""
+    """A network failure is an error, not "the repository does not exist"."""
     def broken(cmd):
         raise gp.GithubPagesError('repos/vasyl/demo404: timeout')
     monkeypatch.setattr(gp, '_pages_run', broken)
@@ -295,7 +295,7 @@ def test_gh_failure_is_not_missing_repo(monkeypatch):
 
 
 def _site(tmp_path):
-    """Каталог страницы: index.html + style.css + две картинки + лишний файл."""
+    """The page directory: index.html + style.css + two images + one extra file."""
     root = tmp_path / 'site'
     root.mkdir()
     (root / 'index.html').write_text(
@@ -305,13 +305,13 @@ def _site(tmp_path):
     (root / 'style.css').write_text('body { background: url(bg.gif); }', encoding='utf-8')
     (root / 'pic.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 20)
     (root / 'bg.gif').write_bytes(b'GIF89a' + b'0' * 20)
-    (root / 'extra_unreferenced.txt').write_text('никто на этот файл не ссылается', encoding='utf-8')
+    (root / 'extra_unreferenced.txt').write_text('nobody links to this file', encoding='utf-8')
     return root
 
 
 def _fake(monkeypatch, repo_exists=False, private=False, marker=False, push_fails=False,
           unchanged=False):
-    """Подменить `_pages_run`/`_pages_wait_and_verify` фейком, пишущим вызовы в `calls`."""
+    """Replace `_pages_run`/`_pages_wait_and_verify` with a fake logging calls into `calls`."""
     calls = []
 
     def run(cmd):

@@ -1,24 +1,24 @@
-"""Письмо-подтверждение: дождаться на ящике, вынуть ссылку, провести тем же выходом.
+"""Confirmation letter: wait for it on the box, pull the link, follow it through the same exit.
 
-Регистрация на площадке часто заканчивается не `done`, а «проверьте почту»:
-ссылка активационная живёт в письме, и её ещё надо поймать (письмо идёт минуты),
-достать из тела (у `mail_box_letters` ссылки из introText, полноценное тело —
-в сырой записи письма) и провести **тем же выходом**, что и регистрация: многие
-площадки привязывают токен подтверждения к IP.
+Registration on a platform often ends not with `done` but "check your email":
+the activation link lives in the letter, and it must be caught (letters take
+minutes), pulled out of the body (`mail_box_letters` gives links from introText,
+the full body is in the raw letter record) and followed **through the same
+exit** as the registration: many platforms bind the confirmation token to the IP.
 
-## Что здесь есть
+## What is here
 
-* `mail_wait_letter` — дождаться письма на ящике и вынуть из него ссылки;
-* `mail_wait_follow` — провести ссылку одним честным GET и вынести вердикт.
+* `mail_wait_letter` — wait for a letter on the box and pull its links out;
+* `mail_wait_follow` — follow the link with one honest GET and return a verdict.
 
-⚠ Ссылка подтверждения **одноразовая**: `mail_wait_follow` звать ровно один
-раз, повтор — отказ площадки, а не повод долбить. Если письмо дошло до нас уже
-сожжённым (сканер почты в mail.tm кликает ссылки сам) — не повторять, а идти
-на площадку и просить «отправить письмо ещё раз».
+⚠ The confirmation link is **single-use**: call `mail_wait_follow` exactly once;
+a repeat is the platform's refusal, not a reason to pound. If the letter already
+reached us burned (mail.tm's mail scanner clicks links by itself) — do not retry,
+go to the platform and ask to "send the letter again".
 
-⚠ Часть площадок по ссылке только **показывает** страницу с кнопкой «подтвердить»
-(защита от сканеров почты). Вердикт `button` говорит об этом честно: дальше
-только настоящий клик в браузере, автоматизма ссылкой тут нет.
+⚠ Some platforms only **show** a page with a "confirm" button behind the link
+(defense against mail scanners). The `button` verdict says so honestly: from there
+only a real click in a browser, no link automation here.
 """
 import asyncio
 import re
@@ -29,7 +29,7 @@ from http_.http_pool import http_pool_client
 from mail_.mail_box import API, mail_box_letters, mail_box_links
 from web_.web_wall import WEB_WALL_UA, web_wall_scan
 
-# страница «нажми кнопку»: ссылка одна не завершает подтверждение
+# the "press the button" page: the link alone does not finish confirmation
 WEB_MAIL_BUTTON = re.compile(r'<(?:button|input[^>]*type="submit")[^>]*>'
                              r'|onclick[^>]*(confirm|verify)', re.I)
 WEB_MAIL_ASK = re.compile(r'confirm|verify|подтверд|підтверд|активир', re.I)
@@ -37,19 +37,19 @@ WEB_MAIL_ASK = re.compile(r'confirm|verify|подтверд|підтверд|а�
 
 async def mail_wait_letter(box: dict, contains: str = '', timeout: float = 180,
                            every: float = 4, seen=()) -> dict:
-    """Дождаться письма на ящике: свежее, подходящее, со ссылками из полного тела.
+    """Wait for a letter on the box: fresh, matching, with links from the full body.
 
     Args:
-        box: {'login','token'} из `mail_box_new`.
-        contains: подстрока от/темы/приветствия (домен площадки) — пустом ждём
-            любое свежее письмо.
-        timeout: секунд ожидания; площадка пишет и минуту, и пять.
-        every: пауза между опросами ящика.
-        seen: id прошлых писем — чтобы не принять вчерашнее за сегодняшнее.
+        box: {'login','token'} from `mail_box_new`.
+        contains: a substring of from/subject/greeting (the platform domain) — when
+            empty any fresh letter is awaited.
+        timeout: seconds to wait; a platform writes in a minute, or five.
+        every: the pause between box polls.
+        seen: ids of past letters — so yesterday's is not mistaken for today's.
 
     Returns:
         {'ok': bool, 'found': bool, 'id', 'from', 'subject', 'links': [...],
-         'seen': [id для следующего захода], 'error': словами}
+         'seen': [ids for the next pass], 'error': in words}
     """
     deadline = time.monotonic() + timeout
     read = set(seen)
@@ -73,22 +73,22 @@ async def mail_wait_letter(box: dict, contains: str = '', timeout: float = 180,
         await asyncio.sleep(every)
     return {'ok': True, 'found': False, 'id': '', 'from': '', 'subject': '',
             'links': [], 'seen': sorted(read),
-            'error': f'письма нет за {int(timeout)} с — увеличь окно или сверь адрес'}
+            'error': f'no letter within {int(timeout)} s — widen the window or check the address'}
 
 
 async def mail_wait_follow(url: str, proxy: str = '', timeout: float = 15) -> dict:
-    """Провести ссылку подтверждения одним GET и вынести вердикт.
+    """Follow the confirmation link with one GET and return a verdict.
 
     Args:
-        url: ссылка из письма.
-        proxy: выход, тем же что и регистрация (токены привязывают к IP).
+        url: the link from the letter.
+        proxy: the exit, the same one as the registration used (tokens bind to IP).
 
     Returns:
-        {'ok': bool, 'verdict': 'done'|'button'|'wall'|'denied', 'status': код,
-         'url': финальный, 'wall': словарь из `web_wall_scan`, 'error': словами}
+        {'ok': bool, 'verdict': 'done'|'button'|'wall'|'denied', 'status': the code,
+         'url': the final one, 'wall': the dict from `web_wall_scan`, 'error': in words}
 
-    ⚠ Один вызов на ссылку: повторная попытка сожжёт её второй раз и вернёт
-    уже отказ. Нужен второй заход — проси перевыпуск письма на площадке.
+    ⚠ One call per link: a second attempt would burn it again and return a refusal
+    already. Need another pass — ask the platform to reissue the letter.
     """
     async with http_pool_client(timeout=timeout, proxy=proxy, follow_redirects=True,
                                 headers={'User-Agent': WEB_WALL_UA}) as c:
@@ -97,19 +97,19 @@ async def mail_wait_follow(url: str, proxy: str = '', timeout: float = 15) -> di
     out = {'status': r.status_code, 'url': str(r.url), 'wall': wall}
     if wall['wall']:
         return {**out, 'ok': False, 'verdict': 'wall',
-                'error': 'стена на подтверждении: ' + '; '.join(wall['evidence'])}
+                'error': 'wall on confirmation: ' + '; '.join(wall['evidence'])}
     if r.status_code >= 400:
         return {**out, 'ok': False, 'verdict': 'denied',
-                'error': f'status {r.status_code} — возможно ссылка уже сожжена, '
-                         'нужен перевыпуск письма'}
+                'error': f'status {r.status_code} — the link may already be burned, '
+                         'the letter needs reissuing'}
     if WEB_MAIL_BUTTON.search(r.text) and WEB_MAIL_ASK.search(r.text):
         return {**out, 'ok': False, 'verdict': 'button',
-                'error': 'страница ждёт настоящего клика по кнопке — ссылкой не взять'}
+                'error': 'the page waits for a real click on the button — a link will not do'}
     return {**out, 'ok': True, 'verdict': 'done', 'error': ''}
 
 
 async def _wait_raw(box: dict, msg_id: str) -> list:
-    """Полное тело письма: introText у списка неполный, ссылки лезут из тела."""
+    """The full letter body: the list's introText is partial, links come from the body."""
     import httpx
     try:
         async with httpx.AsyncClient(timeout=15) as c:
@@ -126,9 +126,9 @@ if __name__ == '__main__':
     import asyncio
     a = sys.argv[1:]
     if len(a) < 2:
-        print('употребление: python -m mail_.mail_wait wait ЛОГИН ТОКЕН'
-              ' [--contains подстрока] [--timeout сек]')
-        print('               python -m mail_.mail_wait follow ССЫЛКА [--proxy адрес]')
+        print('usage: python -m mail_.mail_wait wait LOGIN TOKEN'
+              ' [--contains substring] [--timeout secs]')
+        print('               python -m mail_.mail_wait follow LINK [--proxy addr]')
         raise SystemExit(2)
     kv = {a[i]: a[i + 1] for i in range(len(a) - 1) if a[i].startswith('--')}
     if a[0] == 'wait':

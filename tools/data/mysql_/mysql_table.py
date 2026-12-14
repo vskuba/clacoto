@@ -3,8 +3,8 @@ from mysql_.mysql_ import mysql_get_db_async
 
 async def mysql_table_metadata_get(table_name: str) -> dict:
     """
-    Получает описание полей таблицы, парсит комментарии и возвращает словарь
-    с метаданными для каждого поля.
+    Gets the table column descriptions, parses the comments, and returns a
+    dictionary with metadata for each column.
     """
     result = {}
     query = f"SHOW FULL COLUMNS FROM `{table_name}`"
@@ -18,10 +18,10 @@ async def mysql_table_metadata_get(table_name: str) -> dict:
                 field_name = col.get('Field')
                 raw_comment = col.get('Comment') or ""
 
-                # Парсинг метаданных из строки комментария
+                # Parsing metadata from the comment string
                 metadata = {}
                 if raw_comment:
-                    # Разделяем по '|', затем по ':'
+                    # Split by '|', then by ':'
                     parts = raw_comment.split('|')
                     for part in parts:
                         if ':' in part:
@@ -33,7 +33,7 @@ async def mysql_table_metadata_get(table_name: str) -> dict:
                     "comment_metadata": metadata
                 }
     except Exception as e:
-        print(f"Ошибка при получении структуры таблицы {table_name}: {e}")
+        print(f"Error getting the structure of table {table_name}: {e}")
         return {}
 
     return result

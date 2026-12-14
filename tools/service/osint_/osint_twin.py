@@ -1,27 +1,28 @@
-"""Байт-в-байт близнецы: какие сайты — одна рука, даже под разными вывесками.
+"""Byte-for-byte twins: which sites are one hand, even under different signboards.
 
-`osint_flavor` отвечает «что это за хост», `web_fingerprint` — «на чём движок».
-Здесь третий вопрос — «чей»: сеть прячется за десятком доменов, но robots.txt,
-favicon, страница 404 и подпись в подвале генерирует один шаблон, и они
-совпадают побайтно. Осмотр N сайтов руками — каждый раз curl + md5 по каждому
-слою, таблица на пол-экрана и риск сравнить не то; здесь — один проход:
-пять слоёв на хост и кластеризация хостов в группы байт-близнецов (union-find
-через любой общий слой).
+`osint_flavor` answers "what kind of host", `web_fingerprint` — "what engine".
+Here is the third question — "whose": a network hides behind a dozen domains,
+but robots.txt, the favicon, the 404 page and the footer signature are generated
+by one template, and they match byte for byte. Inspecting N sites by hand means
+curl + md5 per layer every time, a half-screen table and the risk of comparing
+the wrong things; here — one pass: five layers per host and clustering hosts
+into byte-twin groups (union-find through any shared layer).
 
-## Что здесь есть
+## What is here
 
-* `osint_twin_probe` — один сайт: A-запись и /24 (через DoH — локальный DNS
-  врёт и молчит), sha robots.txt, sha favicon, sha страницы 404, подписи из
-  разметки («Створено», «Created by», «© …»); с `deep=True` заглядывает и в
-  скрипты того же хоста — SPA-шаблон держит подвал именно там;
-* `osint_twin_group` — пачка: пробы параллельно, карта «слой → хеш → хосты»
-  и clusters — связные группы близнецов с указанием, каким слоем склеены.
+* `osint_twin_probe` — one site: the A record and /24 (via DoH — local DNS
+  lies and stays silent), sha of robots.txt, sha of favicon, sha of the 404
+  page, signatures from markup ("Створено", "Created by", "© …"); with
+  `deep=True` it also peeks into same-host scripts — SPA templates keep the
+  footer exactly there;
+* `osint_twin_group` — a batch: probes in parallel, a "layer -> hash -> hosts"
+  map, and clusters — connected twin groups with the gluing layer named.
 
-⚠ Штатный favicon или robots движка (дефолт OpenCart, Tilda) склеит в кластер
-несвязанные сайты — смотри населённость слоя в `shares`: тридцать хостов на
-одной фавиконке — не родство, а общий движок.
-⚠ CDN (Cloudflare) закрывает и IP, и свою 404-страницу — эти слои молчат или
-врут; robots и подвал обычно остаются родные.
+⚠ A stock engine favicon or robots (the OpenCart, Tilda default) will glue
+unrelated sites into a cluster — check layer population in `shares`: thirty
+hosts on one favicon is a shared engine, not kinship.
+⚠ A CDN (Cloudflare) fronts both the IP and its own 404 page — those layers
+stay silent or lie; robots and the footer usually stay native.
 """
 import asyncio
 import hashlib
@@ -34,7 +35,7 @@ import httpx
 from net_.net_who import net_who_dns
 
 OSINT_TWIN_UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120'}
-OSINT_TWIN_404 = '/osint-twin-404-7c3f'  # заведомо мертвый путь: ответ = печать 404-страницы
+OSINT_TWIN_404 = '/osint-twin-404-7c3f'  # a knowingly dead path: the answer is the 404 page's print
 OSINT_TWIN_SIGN = re.compile(
     r'(?:створено|створен[оіу]?|створен[оіу]?\s+сайти?|created\s+(?:by|with)|made\s+(?:by|with)'
     r'|powered\s+by|розробка|разработка|design(?:ed|s)?\s+by|©)'
@@ -46,7 +47,7 @@ def _sha(data: bytes) -> str:
 
 
 def _get(client: httpx.Client, url: str) -> tuple:
-    """GET с падением http://; вернёт (status, bytes) или (None, b'')."""
+    """GET falling back to http://; returns (status, bytes) or (None, b'')."""
     for candidate in (url, url.replace('https://', 'http://', 1)):
         try:
             r = client.get(candidate, follow_redirects=True)
@@ -60,7 +61,7 @@ OSINT_TWIN_SCRIPT = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.I)
 
 
 def _scripts(html: bytes, base: str, limit: int = 6) -> list:
-    """Скрипты того же хоста из разметки: внешние CDN — не подпись автора."""
+    """Same-host scripts from the markup: external CDNs are not the author's signature."""
     found, seen = [], set()
     for src in OSINT_TWIN_SCRIPT.findall(html.decode('utf-8', 'replace')):
         url = urljoin(base + '/', src)
@@ -71,17 +72,17 @@ def _scripts(html: bytes, base: str, limit: int = 6) -> list:
 
 
 def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) -> dict:
-    """Один сайт: сетевой слой и четыре побайтных отпечатка.
+    """One site: the network layer and four byte-for-byte fingerprints.
 
     Args:
-        target: домен или URL (схема не важна, берётся хост).
-        timeout: секунд на слой.
-        deep: залезть и в скрипты того же хоста — у SPA подвал живёт там.
+        target: a domain or URL (the scheme does not matter, the host is taken).
+        timeout: seconds per layer.
+        deep: also climb into same-host scripts — an SPA keeps its footer there.
 
     Returns:
         {'ok', 'target', 'ip', 'net': 'a.b.c.0/24', 'robots', 'favicon',
-         'notfound', 'footer': sha по множеству подписей, 'marks': [подписи],
-         'error'} — хеш пустой, где слой не ответил.
+         'notfound', 'footer': sha over the signature set, 'marks': [signatures],
+         'error'} — a hash is empty wherever a layer did not answer.
     """
     host = re.sub(r'^https?://', '', target).split('/')[0]
     out = {'ok': False, 'target': host, 'ip': '', 'net': '', 'robots': '',
@@ -92,7 +93,7 @@ def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) 
         out['ip'] = ips[0] if ips else ''
         if out['ip']:
             out['net'] = '.'.join(out['ip'].split('.')[:3]) + '.0/24'
-    except Exception as exc:  # DoH недоступен — сетевой слой молчит, дальше идём
+    except Exception as exc:  # DoH unavailable — the network layer stays silent, we move on
         out['error'] = f'dns: {exc}' if not out['error'] else out['error']
     base = f'https://{host}'
     with httpx.Client(headers=OSINT_TWIN_UA, timeout=timeout,
@@ -120,18 +121,18 @@ def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) 
 
 def osint_twin_group(targets, *, workers: int = 8, timeout: float = 12.0,
                      deep: bool = False) -> dict:
-    """Пачка проб и кластеры байт-близнецов.
+    """A batch of probes and byte-twin clusters.
 
     Args:
-        targets: список доменов/URL (или один строкой).
-        workers: параллельных проб (хостеры не любят гонку).
-        timeout: секунд на слой внутри пробы.
-        deep: пробы с заходом в скрипты (медленнее, но подвал SPA не молчит).
+        targets: a list of domains/URLs (or one string).
+        workers: parallel probes (hosters dislike a race).
+        timeout: seconds per layer inside a probe.
+        deep: probes that also read scripts (slower, but the SPA footer speaks).
 
     Returns:
-        {'ok', 'probes': [dict из `osint_twin_probe`],
-         'shares': {слой: {хеш: [цели]}},          # только хеши с 2+ целями
-         'clusters': [{'members': […], 'via': {слой: хеш}}]}  # union-find, size ≥ 2
+        {'ok', 'probes': [dicts from `osint_twin_probe`],
+         'shares': {layer: {hash: [targets]}},      # only hashes with 2+ targets
+         'clusters': [{'members': […], 'via': {layer: hash}}]}  # union-find, size ≥ 2
     """
     if isinstance(targets, str):
         targets = [targets]
@@ -180,10 +181,10 @@ def osint_twin_group(targets, *, workers: int = 8, timeout: float = 12.0,
 if __name__ == '__main__':
     import argparse
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    _P.add_argument('targets', nargs='*', help='домены или файл со списком')
+    _P.add_argument('targets', nargs='*', help='domains or a file with a list')
     _P.add_argument('--workers', type=int, default=8)
     _P.add_argument('--timeout', type=float, default=12.0)
-    _P.add_argument('--deep', action='store_true', help='подвал искать и в скриптах хоста')
+    _P.add_argument('--deep', action='store_true', help='hunt the footer in host scripts too')
     _a = _P.parse_args()
     src = []
     for n in _a.targets:
@@ -197,6 +198,6 @@ if __name__ == '__main__':
         print(f"{p['target']}\t{p['ip']}\t{p['net']}\t{p['robots']}\t{p['favicon']}"
               f"\t{p['notfound']}\t{p['footer']}\t{'; '.join(p['marks'][:3])}")
     for c in got['clusters']:
-        print(f"\nкластер ×{len(c['members'])}: {', '.join(c['members'])}")
+        print(f"\ncluster ×{len(c['members'])}: {', '.join(c['members'])}")
         for layer, h in c['via'].items():
             print(f"  {layer} = {h}")

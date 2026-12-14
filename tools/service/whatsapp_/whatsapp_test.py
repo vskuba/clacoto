@@ -1,4 +1,4 @@
-"""Тесты `whatsapp_` — офлайн: мост подменён, в WhatsApp ничего не уходит."""
+"""Tests for `whatsapp_` — offline: the bridge is faked, nothing goes to WhatsApp."""
 import pytest
 
 from whatsapp_ import whatsapp_ as m
@@ -15,7 +15,7 @@ def _data(tmp_path, monkeypatch):
 def test_send_refused_until_approved(_data):
     draft = m.whatsapp_draft('+380 50 123-45-67', text='Добрый день')
     assert draft['to'] == '380501234567' and draft['approved'] is False
-    assert 'не одобрен' in m.whatsapp_send(draft['id'])['error'] and _data == []
+    assert 'not approved' in m.whatsapp_send(draft['id'])['error'] and _data == []
     m.whatsapp_approve(draft['id'])
     assert m.whatsapp_send(draft['id'])['ok'] and len(_data) == 1
 
@@ -24,24 +24,24 @@ def test_second_send_of_same_draft_is_refused(_data):
     draft = m.whatsapp_draft('380501234567', text='Отчёт готов')
     m.whatsapp_approve(draft['id'])
     m.whatsapp_send(draft['id'])
-    assert 'уже отправлен' in m.whatsapp_send(draft['id'])['error'] and len(_data) == 1
+    assert 'already sent' in m.whatsapp_send(draft['id'])['error'] and len(_data) == 1
 
 
 def test_failed_send_not_marked_sent(monkeypatch):
     draft = m.whatsapp_draft('380501234567', text='Привет')
     m.whatsapp_approve(draft['id'])
-    monkeypatch.setattr(m, '_bridge', lambda argv: {'ok': False, 'error': 'обрыв'})
+    monkeypatch.setattr(m, '_bridge', lambda argv: {'ok': False, 'error': 'a drop'})
     assert not m.whatsapp_send(draft['id'])['ok'] and m.whatsapp_show(draft['id'])['sent'] is None
 
 
 def test_bad_input_refused_early(tmp_path):
-    with pytest.raises(ValueError, match='номер'):
+    with pytest.raises(ValueError, match='number'):
         m.whatsapp_draft('123', text='x')
-    with pytest.raises(ValueError, match='пустое'):
+    with pytest.raises(ValueError, match='empty message'):
         m.whatsapp_draft('380501234567')
     empty = tmp_path / 'r.pdf'
     empty.write_bytes(b'')
-    with pytest.raises(ValueError, match='пуст'):
+    with pytest.raises(ValueError, match='not found or empty'):
         m.whatsapp_draft('380501234567', files=[str(empty)])
 
 

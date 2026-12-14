@@ -1,1 +1,1 @@
-# Пакет инструментов GitHub: публикация страниц, репозитории, Pages.
+# GitHub tool package: page publishing, repositories, Pages.

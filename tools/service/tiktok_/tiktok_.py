@@ -1,27 +1,27 @@
 """
-TikTok без входа: существует ли ручка, карточка профиля, поиск людей.
+TikTok without login: whether a handle exists, the profile card, people search.
 
-TikTok отдаёт анониму ровно три вещи, и этот модуль умеет все три:
+TikTok gives an anonymous exactly three things, and this module does all three:
 
-* **существует ли ручка** — endpoint oembed: `200` с `author_name` — профиль
-  жив, `400` — такой ручки нет. Ни браузера, ни капчи, один запрос на проверку,
-  так что пачку из двадцати гипотез (`liudmyla_aqua`, `aqua_tech_ch`, …)
-  прогоняет за десять секунд;
-* **карточка профиля** — страница `/@ручка` через контейнер-браузер: имя,
-  био, счётчики (подписчики/подписки/ролики). Прямые переходы по `/@…`
-  TikTok иногда разворачивает на слайдер-капчу — переживает её только тот,
-  кто пришёл из поиска, поэтому `tiktok_profile` идёт обход: сначала
-  `search/user?q=ручка` (поиск капчу не ловит), и только по его результатам
-  открывается сам профиль;
-* **поиск по имени/городу** — `search/user?q=`: ссылки `/@ручка` с страницы,
-  там же имена и счётчики. Это ответ на «ищи человека по имени и городу»
-  без входа; выдача ранжируется не по точности, так что полный список —
-  кандидаты, а не вердикт.
+* **does the handle exist** — the oembed endpoint: `200` with `author_name` — the
+  profile is alive, `400` — there is no such handle. No browser, no captcha, one
+  request per check, so a batch of twenty guesses (`liudmyla_aqua`,
+  `aqua_tech_ch`, …) runs in ten seconds;
+* **the profile card** — the `/@handle` page through the container browser: name,
+  bio, counters (followers/following/videos). Direct visits to `/@…` sometimes
+  get redirected by TikTok into a slider captcha — only someone who arrived from
+  search survives it, so `tiktok_profile` takes the detour: first
+  `search/user?q=handle` (search never catches the captcha), and only after its
+  results does the profile itself open;
+* **search by name/city** — `search/user?q=`: `/@handle` links from the page,
+  names and counters there too. This answers "find a person by name and city"
+  without login; the results rank by something other than exactness, so the
+  full list is candidates, not a verdict.
 
-Сессия контейнера заводится на каждый вызов и гасится в конце; `proxy` —
-когда адрес своего хоста TikTok уже знает в лицо.
+The container session starts for each call and dies at the end; `proxy` is for
+when TikTok already recognizes your host's address by sight.
 
-Родственное: `insta_` (то же про Instagram), `browser_http` (транспорт).
+Related: `insta_` (the same for Instagram), `browser_http` (the transport).
 """
 
 import argparse
@@ -38,21 +38,22 @@ from tool_.tool_cli import ToolArgumentParser
 TIKTOK_URL = 'https://www.tiktok.com'
 TIKTOK_UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
              '(KHTML, like Gecko) Chrome/124 Safari/537.36')
-# Поиск дорисовывается на глазу: 'Followers' появляется, когда список собран.
+# Search renders live: 'Followers' appears once the list is complete.
 TIKTOK_WAIT = 'Followers'
 
-# Строка кандидата в тексте страницы: аватар с alt, имя, ручка, счётчики.
-# Ссылок с href карточка не даёт (клик вешается на обработчик), — читают текст.
+# A candidate row in the page text: an avatar with alt, name, handle, counters.
+# The card gives no href links (the click hangs on a handler) — read the text.
 TIKTOK_ROW = re.compile(
     r'!\[Avatar for ([^\]]+)\]\n([^\n]*)\n([^\n]*)\n([\d.,KM]+)\nFollowers'
     r'(?:\s*·\s*\n([\d.,KM]+)\nLikes)?')
 
 
 def tiktok_exists(handles: list) -> dict:
-    """Живы ли ручки: `{ручка: True/False}` через oembed, по одному запросу.
+    """Whether the handles are alive: `{handle: True/False}` via oembed, one request each.
 
-    400 — ручки нет; любой другой ответ (461, таймаут) — не «нет», а «не
-    спросили»: такие ручки в словаре нет, отличая отсутствие от неизвестности.
+    400 means the handle does not exist; any other answer (461, timeout) is not
+    "no" but "not asked": such handles are absent from the dict, telling
+    absence from unknown.
     """
     out = {}
     for h in handles:
@@ -72,12 +73,12 @@ def tiktok_exists(handles: list) -> dict:
 
 
 def tiktok_search(query: str, proxy: str = '', browser: str = '') -> list:
-    """Кандидаты по имени/городу: `[{handle, text}]` со страницы `search/user`.
+    """Candidates by name/city: `[{handle, text}]` from the `search/user` page.
 
-    Строка карточки читается из текста (ссылок с href страница не даёт):
-    `{handle, name, followers, likes}`. Порода выдачи шумная: близко сидящие
-    по буквам имена всплывают выше точного совпадения — полный список это
-    кандидаты, а не вердикт.
+    The card row is read from the text (the page gives no href links):
+    `{handle, name, followers, likes}`. The result feed is noisy: names close
+    in letters surface above the exact match — the full list is candidates,
+    not a verdict.
     """
     sid = browser_http_open('tiktok-search', proxy, browser)
     try:
@@ -97,12 +98,13 @@ def tiktok_search(query: str, proxy: str = '', browser: str = '') -> list:
 
 
 def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
-    """Карточка профиля: `{handle, found, name, bio, followers, following, videos}`.
+    """The profile card: `{handle, found, name, bio, followers, following, videos}`.
 
-    Идёт прямиком на `/@ручка`; если адрес её ловит на слайдер-капчу (бывает
-    на адресе, который TikTok уже знает), второй заход через `search/user?q=`
-    — поиск капчу не раздаёт. `following` — «в подписках»: для OSINT поле
-    часто ценнее подписчиков (локальный граф человека).
+    Goes straight to `/@handle`; if that trips the slider captcha (it happens on
+    an address TikTok already knows), the second attempt runs through
+    `search/user?q=` — search never hands out the captcha. `following` — who it
+    follows: for OSINT this field is often worth more than followers (a
+    person's local graph).
     """
     sid = browser_http_open('tiktok-profile', proxy, browser)
     try:
@@ -111,8 +113,8 @@ def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
         if 'Followers' not in text:
             if not _search_hit(sid, handle):
                 return {'handle': handle, 'found': False}
-            # страница открылась только со второго захода — читаем свежий снимок,
-            # старый (капча) к разбору не годится
+            # the page opened only on the second attempt — read the fresh snapshot,
+            # the old one (captcha) is unparseable
             text = browser_http_wait(sid, 'Followers', tries=8).get('text') or ''
 
         return {'handle': handle, 'found': True, **_profile_fields(text)}
@@ -121,7 +123,7 @@ def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
 
 
 def _search_hit(sid: str, handle: str) -> bool:
-    """Тот же адрес, но из поиска: капча пропускает пришедших с `search/user`."""
+    """The same address but from search: the captcha admits those from `search/user`."""
     browser_http_goto(sid, f'{TIKTOK_URL}/search/user?q=' + urllib.parse.quote(handle),
                       'load', 60000)
     browser_http_wait(sid, TIKTOK_WAIT, tries=8)
@@ -131,7 +133,7 @@ def _search_hit(sid: str, handle: str) -> bool:
 
 
 def _profile_fields(text: str) -> dict:
-    """Поля со страницы профиля: имена в `##`-заголовках, счётчики слиты с числами."""
+    """Fields from the profile page: names in `##` headings, counters fused with numbers."""
     heads = [l[3:].strip() for l in text.splitlines() if l.startswith('## ')]
 
     return {'name': heads[0] if heads else '', 'bio': heads[1] if len(heads) > 1 else '',
@@ -141,18 +143,18 @@ def _profile_fields(text: str) -> dict:
 
 
 def tiktok_main(argv: list[str] | None = None) -> int:
-    parser = ToolArgumentParser(description='tiktok без входа')
+    parser = ToolArgumentParser(description='tiktok without login')
     sub = parser.add_subparsers(dest='command', required=True)
 
-    ex = sub.add_parser('exists', help='живы ли ручки (oembed, без браузера)')
+    ex = sub.add_parser('exists', help='whether the handles are alive (oembed, no browser)')
     ex.add_argument('handles', nargs='+')
 
-    se = sub.add_parser('search', help='кандидаты по имени/городу')
+    se = sub.add_parser('search', help='candidates by name/city')
     se.add_argument('query')
     se.add_argument('--proxy', default='')
-    se.add_argument('--browser', default='', help='адрес контейнера, если не из .env')
+    se.add_argument('--browser', default='', help='the container address, if not from .env')
 
-    pr = sub.add_parser('profile', help='карточка профиля')
+    pr = sub.add_parser('profile', help='the profile card')
     pr.add_argument('handle')
     pr.add_argument('--proxy', default='')
     pr.add_argument('--browser', default='')
@@ -160,10 +162,10 @@ def tiktok_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == 'exists':
         for h, ok in tiktok_exists(args.handles).items():
-            print(f'{h:30} {"жив" if ok else "нет"}')
+            print(f'{h:30} {"alive" if ok else "missing"}')
     elif args.command == 'search':
         for r in tiktok_search(args.query, args.proxy, args.browser):
-            print(f"@{r['handle']:25} {r['name']:28} {r['followers']:>8} подп.")
+            print(f"@{r['handle']:25} {r['name']:28} {r['followers']:>8} followers")
     else:
         print(json.dumps(tiktok_profile(args.handle, args.proxy, args.browser),
                          ensure_ascii=False, indent=1))
@@ -174,11 +176,11 @@ def tiktok_main(argv: list[str] | None = None) -> int:
 
 
 def _num(text: str, pattern: str = '') -> int:
-    """Число из «24.5K» или из строки по шаблону; TikTok пишет K и M.
+    """A number from "24.5K" or from a line by pattern; TikTok writes K and M.
 
-    Суффикс читается до снятия точки: «24.5K» — двадцать четыре с половиной
-    тысячи, а не двести сорок пять. Нет совпадения с шаблоном — счётчика на
-    странице нет, это нуль, а не сломанная страница.
+    The suffix is read before dropping the dot: "24.5K" is twenty-four and a
+    half thousand, not two hundred forty-five. No pattern match means the
+    page carries no counter — that is zero, not a broken page.
     """
     if pattern:
         m = re.search(pattern, text, re.I)

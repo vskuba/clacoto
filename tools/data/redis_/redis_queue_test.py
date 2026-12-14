@@ -1,9 +1,9 @@
-"""`redis_queue_test`: кэш очередей RQ — одно имя один объект, заводится по спросу (без Redis).
+"""`redis_queue_test`: the RQ queue cache — one name one object, created on demand (without Redis).
 
-Redis не поднимается: `Queue` из rq — обёртка над именем и соединением, конструктор сокета
-не открывает (последний тест это проверяет страховкой). Смотрим на то, что в живом воркере
-видно только по задвоению задач и по поехавшему соединению: повторный `init` очередь не
-пересоздаёт, а `get` за уже заведённое имя соединение не переспрашивает.
+Redis is not started: `Queue` from rq is a wrapper over a name and a connection, the constructor
+opens no socket (the last test checks that with a safety net). We look at what in a live worker
+shows up only as doubled tasks and a drifting connection: a repeated `init` does not recreate the
+queue, and `get` for an already created name does not ask for the connection again.
 """
 import socket
 import sys
@@ -11,22 +11,22 @@ from pathlib import Path
 
 from rq import Queue
 
-# pytest подсовывает в sys.path каталог этого файла, и `import redis_` спотыкается
-# о соседний `redis_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips this file's directory into sys.path, and `import redis_` trips
+# over the neighbouring `redis_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import redis_.redis_queue as mod
 from redis_.redis_queue import redis_queue_get, redis_queue_get_all, redis_queue_init
 
 
-# ————— заведение списком —————
+# ————— creation by a list —————
 
 
 def test_redis_queue_init_creates_queue_per_name(monkeypatch):
-    """`init` заводит обёртку на каждое имя; соединение — одно на все очереди."""
+    """`init` creates a wrapper for every name; the connection — one for all queues."""
     conns = _wire(monkeypatch)
     cache = redis_queue_init(['emails', 'sms'])
 
@@ -36,37 +36,37 @@ def test_redis_queue_init_creates_queue_per_name(monkeypatch):
 
 
 def test_redis_queue_init_keeps_queue_created_earlier(monkeypatch):
-    """Старт приложения прошёл дважды: существующая очередь не пересоздаётся, объект тот же."""
+    """The app start ran twice: an existing queue is not recreated, the object is the same."""
     _wire(monkeypatch)
     first = redis_queue_init(['emails'])['emails']
     assert redis_queue_init(['emails'])['emails'] is first
 
 
 def test_redis_queue_init_returns_whole_cache_not_a_copy(monkeypatch):
-    """`init` отдаёт весь кэш процесса — те же самые словари, что и `get_all`."""
+    """`init` returns the whole process cache — the very same dictionaries as `get_all`."""
     _wire(monkeypatch)
     assert redis_queue_init(['a']) is redis_queue_get_all() is redis_queue_get_all()
 
 
-# ————— ленивое заведение по одному имени —————
+# ————— lazy creation by a single name —————
 
 
 def test_redis_queue_get_creates_queue_on_first_demand_only(monkeypatch):
-    """`queue_init` не обязателен: `get` заводит очередь сам и ровно один раз на имя."""
+    """`queue_init` is not required: `get` creates the queue itself, exactly once per name."""
     conns = _wire(monkeypatch)
     queue = redis_queue_get('emails')
 
     assert isinstance(queue, Queue) and queue.name == 'emails'
     assert queue.connection is conns[0]
     assert redis_queue_get('emails') is queue
-    assert len(conns) == 1  # за готовой очередью соединение не ходят
+    assert len(conns) == 1  # a ready queue does not go for the connection
 
     redis_queue_get('sms')
-    assert len(conns) == 2  # новое имя — одно новое обращение за соединением
+    assert len(conns) == 2  # a new name — one new request for the connection
 
 
 def test_redis_queue_get_all_shows_what_init_missed(monkeypatch):
-    """Диагностика видит и то, что `init` не заводил: очередь, о которую просто спросили."""
+    """Diagnostics sees what `init` did not create too: a queue simply asked for."""
     _wire(monkeypatch)
     redis_queue_init(['a'])
     redis_queue_get('later')
@@ -75,7 +75,7 @@ def test_redis_queue_get_all_shows_what_init_missed(monkeypatch):
 
 
 def test_redis_queue_init_empty_list_keeps_cache(monkeypatch):
-    """Пустой список очередей — не ошибка: кэш остаётся таким, каким был."""
+    """An empty queue list is not an error: the cache stays as it was."""
     _wire(monkeypatch)
     redis_queue_init(['a'])
 
@@ -83,18 +83,18 @@ def test_redis_queue_init_empty_list_keeps_cache(monkeypatch):
 
 
 def test_redis_queue_setup_opens_no_socket(monkeypatch):
-    """Страховка офлайна: обёртка `Queue` сокета не открывает — имя очереди безопасно любое."""
+    """The offline safety net: the `Queue` wrapper opens no socket — the queue name can be anything safely."""
     _wire(monkeypatch)
     _no_sockets(monkeypatch)
 
     assert redis_queue_init(['emails'])['emails'] is not None
 
 
-# ————— помощники —————
+# ————— helpers —————
 
 
 def _wire(monkeypatch):
-    """Кэш очередей с нуля и соединение-подделка; возвращает список обращений за ним."""
+    """The queue cache from scratch and a connection stand-in; returns the list of requests for it."""
     monkeypatch.setattr(mod, '_redis_queues_cache', {})
     conn = _Conn()
     conns = []
@@ -109,13 +109,13 @@ def _wire(monkeypatch):
 
 
 def _no_sockets(monkeypatch):
-    """Любой выход в сеть в этом тесте — сразу ошибка, а не тихий запрос к живому серверу."""
+    """Any way out to the network in this test — an immediate error, not a quiet request to a live server."""
     def _boom(*_args, **_kwargs):
-        raise AssertionError('тест полез в сеть')
+        raise AssertionError('test touched the network')
 
     monkeypatch.setattr(socket, 'socket', _boom)
     monkeypatch.setattr(socket, 'create_connection', _boom)
 
 
 class _Conn:
-    """Место соединения: у очередей обязано быть то же самое, что отдал `redis_conn_get`."""
+    """A stand-in for the connection: the queues must have the very thing `redis_conn_get` gave."""

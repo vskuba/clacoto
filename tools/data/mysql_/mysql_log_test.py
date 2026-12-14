@@ -1,26 +1,26 @@
-"""`mysql_log_test`: журнал запросов — чистая разборка текста, база не нужна.
+"""`mysql_log_test`: the query journal — pure text parsing, no database needed.
 
-Стратегия офлайн: `mysql_log_line` и его помощники ничего не знают о базе —
-на входе текст запроса и значения, на выходе строка. Проверяем сам текст:
-что секрет закрыт меткой, что не секрет дошёл до конца строки целым, и что
-форма значений (кортеж/список/словарь) на выходе осталась своей.
+Offline strategy: `mysql_log_line` and its helpers know nothing about the database —
+the query text and values in, a line out. We check the text itself:
+that a secret is covered by the mark, that a non-secret reached the end of the line intact, and that
+the value shape (tuple/list/dict) stayed its own.
 """
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import mysql_` спотыкается
-# о соседний `mysql_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest slips the directory of this file into sys.path, and `import mysql_` stumbles
+# over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
 import mysql_.mysql_log as mod
 
 MARK = mod.MYSQL_LOG_MARK
 
 
-# ————— строка целиком —————
+# ————— the whole line —————
 
 
 def test_line_without_args_is_query_as_is():
@@ -28,18 +28,18 @@ def test_line_without_args_is_query_as_is():
 
 
 def test_empty_args_do_not_add_tail():
-    # Пустой кортеж ложен — хвоста `| Args:` не будет, и это намеренно.
+    # An empty tuple is false — there will be no `| Args:` tail, and that is deliberate.
     assert mod.mysql_log_line('SELECT 1', ()) == '[MySQL SQL]: SELECT 1'
 
 
 def test_never_raises_on_weird_input():
-    # Журнал обязан печатать при любом входе: тут и None, и не-строка запросом.
+    # The journal must print for any input: here both None and a non-string query.
     assert mod.mysql_log_line(None, None) == '[MySQL SQL]: None'
     line = mod.mysql_log_line('SELECT %s', ({'a': 1},))
     assert line.startswith('[MySQL SQL]: SELECT %s | Args: ')
 
 
-# ————— секреты по имени столбца —————
+# ————— secrets by column name —————
 
 
 def test_set_password_masked_other_value_visible():
@@ -59,7 +59,7 @@ def test_insert_maps_values_by_column_list():
 
 
 def test_insert_multirow_cycles_columns():
-    # Пачка `VALUES (%s,%s),(%s,%s)` — столбцы повторяются по кругу.
+    # The batch `VALUES (%s,%s),(%s,%s)` — the columns repeat in a circle.
     line = mod.mysql_log_line('INSERT INTO t (id, password) VALUES (%s, %s), (%s, %s)',
                               (1, 'p1', 2, 'p2'))
     assert 'p1' not in line and 'p2' not in line
@@ -67,8 +67,8 @@ def test_insert_multirow_cycles_columns():
 
 
 def test_on_duplicate_tail_named_from_its_own_text():
-    # `%s` после `ON DUPLICATE` не из списка столбцов — имя берётся из текста
-    # прямо перед ним, и `token` всё равно узнаётся как секрет.
+    # The `%s` after `ON DUPLICATE` is not from the column list — the name comes from the text
+    # right before it, and `token` is still recognized as a secret.
     line = mod.mysql_log_line('INSERT INTO t (id, name) VALUES (%s, %s)'
                               ' ON DUPLICATE KEY UPDATE token = %s',
                               (1, 'note', 'abcd'))
@@ -82,7 +82,7 @@ def test_dict_args_masked_by_key_name():
 
 
 def test_secret_column_empty_stays_empty():
-    # «Не доехало» и «не показываем» — разные вещи: пустое не прячут.
+    # "Did not arrive" and "not shown" are different things: an empty is not hidden.
     line = mod.mysql_log_line('UPDATE t SET password = %s WHERE id = %s', ('', 9))
     assert MARK not in line
     assert "''" in line
@@ -94,11 +94,11 @@ def test_bytes_under_secret_column_masked():
     assert safe == (MARK,)
 
 
-# ————— содержимое чистят общие правила logging_secret —————
+# ————— the content is scrubbed by the shared logging_secret rules —————
 
 
 def test_url_password_scrubbed_in_ordinary_value():
-    # Столбец не секретный, но пароль в строке подключения вырезается по содержимому.
+    # The column is not secret, but the password in a connection string is cut by content.
     assert mod.mysql_log_args('SELECT 1', 'socks5://user:pw@host') == 'socks5://user:' + MARK + '@host'
 
 
@@ -125,7 +125,7 @@ def test_bytes_under_plain_column_stay_bytes():
     assert safe == (b'plain',)
 
 
-# ————— имена столбцов: секрет или нет —————
+# ————— column names: secret or not —————
 
 
 def test_secret_name_by_substring():

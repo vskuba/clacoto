@@ -1,29 +1,29 @@
 """
-Заглянуть в сообщение очереди, не потеряв его.
+Peek into a queue message without losing it.
 
-`POST /api/queues/{vhost}/{queue}/get` — коварный эндпоинт: с
-`ackmode: ack_requeue_false` он **удаляет** выданные сообщения. На живом прод-DLQ это
-уже стоило расследования: первый peek показал вину, второй зашёл пустым —
-доказательство исчезло. Здесь `ack_requeue_true` зашит в код и наружу не
-отдаётся: сообщения возвращаются, но остаются в очереди.
+`POST /api/queues/{vhost}/{queue}/get` — a tricky endpoint: with
+`ackmode: ack_requeue_false` it **removes** the handed-out messages. On a live prod-DLQ this
+already cost an investigation: the first peek showed the guilt, the second came empty —
+the evidence was gone. Here `ack_requeue_true` is hardcoded and not exposed:
+messages come back, but stay in the queue.
 
-## Что здесь
+## What is here
 
-* `rabbitmq_peek(env, vhost, queue, count)` — head очереди payload'ами;
-  `x-death` из properties раскладывается в читаемую `deaths`-ленту
-  (`reason @ время -> очередь`) — кто и когда сбросил сообщение в DLQ.
+* `rabbitmq_peek(env, vhost, queue, count)` — the queue head by payloads;
+  `x-death` from properties unfolds into a readable `deaths` strip
+  (`reason @ time -> queue`) — who and when dropped the message into the DLQ.
 
-⚠ Peek берёт **head** очереди (старейшие). «Последнее» сообщение — это когда
-ready посчитан с конца; для DLQ обычно берут `count=ready` и смотрят хвост.
-⚠ Peek увеличивает счётчик deliver'ов — в `message_stats` будет рост,
-сообщения при этом целы.
-⚠⚠ **Эндпоинт — `POST …/get` с JSON-телом**, а не `GET …/get_messages` (такого в
-management API нет). Раньше здесь стоял второй, и его 404/406 по всем средам
-приняли за запрет облачного балансировщика — «тело ищи в логах». Проверено
-2026-11-19 на prod: `POST …/get` через тот же балансировщик отдаёт сообщение с
-`x-death`, очередь после peek того же размера.
+⚠ Peek takes the queue **head** (the oldest). The "last" message is when
+ready is counted from the end; for a DLQ usually `count=ready` is taken and the tail is looked at.
+⚠ Peek increases the deliver counter — `message_stats` will grow,
+the messages stay intact.
+⚠⚠ **The endpoint is `POST …/get` with a JSON body**, not `GET …/get_messages` (which does not
+exist in the management API). There used to be a second one here, and its 404/406 on all environments
+were taken for a cloud load balancer ban — "look for the body in the logs". Verified
+2026-11-19 on prod: `POST …/get` through the same load balancer returns the message with
+`x-death`, the queue after peek is of the same size.
 
-Конфиг доступов — тот же, что у `rabbitmq_fleet` (`~/.config/rabbitmq_mgmt.json`).
+The access config is the same as `rabbitmq_fleet`'s (`~/.config/rabbitmq_mgmt.json`).
 
 CLI:
 
@@ -37,36 +37,36 @@ import urllib.parse
 from rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
 from rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
 
-PEEK_TRUNCATE = 8192  # payload длиннее обрежется — для DLQ-разборов хватает с запасом
+PEEK_TRUNCATE = 8192  # a longer payload is truncated — enough with a margin for DLQ analysis
 
 
 def rabbitmq_peek(env: str, vhost: str, queue: str, count: int = 1,
                   conf: dict | None = None) -> list:
-    """Head очереди словами: [{'payload','routing_key','exchange','deaths'}].
+    """The queue head in words: [{'payload','routing_key','exchange','deaths'}].
 
-    Ищут словами: заглянуть в голову очереди; посмотреть, что в начале
-    очереди, ничего не снимая с брокера.
+    Searched by words: peek into the head of the queue; see what is at the beginning
+    of the queue without taking anything off the broker.
 
     Args:
-        env: среда из конфига (`prod`/`stage`/`dev`).
-        vhost: виртуальный хост.
-        queue: очередь (обычная или DLQ).
-        count: сколько сообщений забрать (head, oldest-first).
+        env: the environment from the config (`prod`/`stage`/`dev`).
+        vhost: the virtual host.
+        queue: the queue (ordinary or DLQ).
+        count: how many messages to take (the head, oldest-first).
 
     Returns:
-        список сообщений; `payload` — текст (utf-8), `deaths` — лента смертей
-        из `x-death` ([] у живых сообщений).
+        a list of messages; `payload` — text (utf-8), `deaths` — the death strip
+        from `x-death` ([] for live messages).
 
-    ⚠ `ack_requeue_true` зашит: сообщения остаются в очереди. Не добавляй
-    параметр «забрать навсегда» — он уже стоил одному DLQ доказательств.
+    ⚠ `ack_requeue_true` is hardcoded: messages stay in the queue. Do not add
+    a "take forever" parameter — it already cost one DLQ evidence.
     """
     conf = conf or rabbitmq_fleet_conf()
     if env not in conf:
-        raise RuntimeError(f'среды {env!r} нет в конфиге; есть: '
+        raise RuntimeError(f'environment {env!r} is not in the config; available: '
                            f'{", ".join(sorted(conf))}')
     one = conf[env]
-    # Эндпоинт — `POST /api/queues/{vhost}/{queue}/get` с JSON-телом. `GET …/get_messages`
-    # в management API нет вовсе: его 404/406 принимали за запрет балансировщика.
+    # The endpoint is `POST /api/queues/{vhost}/{queue}/get` with a JSON body. `GET …/get_messages`
+    # does not exist in the management API at all: its 404/406 were taken for a load balancer ban.
     path = (f'queues/{urllib.parse.quote(vhost, safe="")}/'
             f'{urllib.parse.quote(queue, safe="")}/get')
     body = {'count': int(count), 'ackmode': 'ack_requeue_true', 'encoding': 'auto',
@@ -85,7 +85,7 @@ def rabbitmq_peek(env: str, vhost: str, queue: str, count: int = 1,
 
 
 def _deaths(msg: dict) -> list:
-    """`properties.x-death` -> ['reason @ время -> очередь'] (свежие первыми)."""
+    """`properties.x-death` -> ['reason @ time -> queue'] (fresh ones first)."""
     out = []
     for entry in (msg.get('properties') or {}).get('x-death') or []:
         for queue, events in entry.items():
@@ -106,19 +106,19 @@ if __name__ == '__main__':
         msgs = rabbitmq_peek(_C.env, _C.vhost, _C.queue, _C.count,
                              rabbitmq_fleet_conf(_C.config))
     except RuntimeError as exc:
-        raise SystemExit(f'ошибка: {exc}')
+        raise SystemExit(f'error: {exc}')
     for n, m in enumerate(msgs, 1):
-        print(f'--- сообщение {n}/{len(msgs)} '
+        print(f'--- message {n}/{len(msgs)} '
               f'(routing_key={m["routing_key"]!r} exchange={m["exchange"]!r} '
               f'redelivered={m["redelivered"]})')
         for line in m['deaths']:
-            print(f'    смерть: {line}')
+            print(f'    death: {line}')
         payload = m['payload']
-        try:  # json красиво, остальное как есть
+        try:  # json pretty, the rest as-is
             payload = json.dumps(json.loads(payload), ensure_ascii=False, indent=1)
         except ValueError:
             pass
         print(payload)
     if not msgs:
-        print('пусто: в head очереди сообщений нет')
+        print('empty: the head of the queue has no messages')
     raise SystemExit(0)

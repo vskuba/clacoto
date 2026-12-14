@@ -1,22 +1,22 @@
-"""Ключи наружу: что страница отдаёт миру в скриптах — пиксели, капчи, карты, платежи.
+"""Keys outward: what a page hands the world in its scripts — pixels, captchas, maps, payments.
 
-Витрины сети интересны не только вывеской: в их JS лежат sitekey капчи, ключи
-карт, id пикселей, формы Tilda и реквизиты платёжных шлюзов. Один и тот же
-formskey кормит два корня, один пиксель — две фермы: ключ связывает то, что
-разъехалось по доменам. Собирать это руками — охотиться за регулярками каждый
-заход заново; здесь — реестр масок и один вызов на страницу.
+Web storefronts are interesting for more than their signboards: their JS holds
+captcha sitekeys, map keys, pixel ids, Tilda forms and payment gateway
+credentials. The same formskey feeds two roots, one pixel — two farms: a key
+ties together what scattered across domains. Collecting this by hand means
+hunting regexes anew each time; here — a mask registry and one call per page.
 
-## Что здесь есть
+## What is here
 
-* `osint_keys_harvest` — страница (и, по желанию, её внешние скрипты) → словарь
-  найденных ключей по типам;
-* `osint_keys_sweep` — пачке URL та же охота, строкой на каждый.
+* `osint_keys_harvest` — a page (and, if asked, its external scripts) → a dict
+  of found keys by type;
+* `osint_keys_sweep` — the same hunt over a batch of URLs, one row per URL.
 
-⚠⚠ Находка — не публикация: часть id (GTM, AdRiver, телефонные номера) по
-договорённости в отчёты не выносится; решение, что публиковать, остаётся за
-аналитиком — инструмент только находит.
-⚠ Ключи из минифицированных бандлов могут дублироваться в нескольких формах —
-типы схлопнуты в множества, порядок внутри не показан.
+⚠⚠ A find is not a publication: some ids (GTM, AdRiver, phone numbers) are by
+agreement left out of reports; what to publish stays the analyst's call — the
+tool only finds.
+⚠ Keys from minified bundles may appear in several forms — types are collapsed
+into sets, order inside is not shown.
 """
 import argparse
 import re
@@ -25,11 +25,11 @@ from urllib.parse import urljoin
 import httpx
 
 OSINT_KEYS_UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120'}
-# Внешних скриптов на страницу в deep-режиме: больше — уже не витрина, а портал.
+# External scripts per page in deep mode: more is a portal, not a storefront.
 OSINT_KEYS_DEEP_MAX = 12
 OSINT_KEYS_SRC = re.compile(r'<script[^>]*\bsrc\s*=\s*["\']?([^"\'\s>]+)', re.I)
 
-# Тип → маски; первая непустая группа — значение, без групп — вся находка.
+# Type → masks; the first non-empty group is the value, with no groups — the whole find.
 OSINT_KEYS = {
     'recaptcha': (r'sitekey["\']?\s*[=:]\s*["\']([A-Za-z0-9_-]{20,})',
                   r'recaptcha/api\.js\?render=([A-Za-z0-9_-]{20,})',
@@ -45,7 +45,7 @@ OSINT_KEYS = {
                 r'clarity\.ms/([a-z0-9]{6,12})/js'),
     'tiktok': (r"ttq\.load\(\s*['\"]([A-Za-z0-9]{6,})['\"]",
                r"pixelId['\"]?\s*[=:]\s*['\"]?(\d{10,})"),
-    # штатный сниппет — `.../c/hotjar-<id>.js`, старая раскладка — `.../<n>/<id>`
+    # the standard snippet is `.../c/hotjar-<id>.js`, the old layout — `.../<n>/<id>`
     'hotjar': (r'static\.hotjar\.com/(?:\d+/|c/hotjar-)(\d{4,10})',),
     'tilda_forms': (r'forms\.tilda\.cc/forms/([a-z0-9-]{6,48})/submit',),
     'gateway': (r'((?:auth|pay)\.pay\.ua|api\.payport\.ua|secure\.wayforpay\.com'
@@ -62,17 +62,17 @@ OSINT_KEYS = {
 
 def osint_keys_harvest(url: str, *, deep: bool = False,
                        timeout: float = 20.0) -> dict:
-    """Одна страница: ключи из разметки и, если `deep`, из её внешних скриптов.
+    """One page: keys from the markup and, if `deep`, from its external scripts.
 
     Args:
-        url: адрес страницы.
-        deep: подтянуть внешние `<script src>` (до `OSINT_KEYS_DEEP_MAX`) и
-            искать и в них тоже.
-        timeout: секунд на запрос.
+        url: the page address.
+        deep: pull the external `<script src>` (up to `OSINT_KEYS_DEEP_MAX`) and
+            search inside them too.
+        timeout: seconds per request.
 
     Returns:
-        {'ok': хоть что-то, 'url': …, 'found': {тип: [значения]},
-         'sources': [{url, kinds: [типы]}], 'error': словами}
+        {'ok': anything at all, 'url': …, 'found': {type: [values]},
+         'sources': [{url, kinds: [types]}], 'error': in words}
     """
     found: dict[str, list] = {}
     sources = []
@@ -113,15 +113,15 @@ def osint_keys_harvest(url: str, *, deep: bool = False,
 
 def osint_keys_sweep(urls: list, *, deep: bool = False,
                      timeout: float = 20.0) -> dict:
-    """Пачке URL — охота по очереди; строка на каждый, банов не наживаем.
+    """A batch of URLs — the hunt one by one; one row each, farming no bans.
 
     Args:
-        urls: адреса страниц.
-        deep: см. `osint_keys_harvest`.
-        timeout: секунд на запрос.
+        urls: the page addresses.
+        deep: see `osint_keys_harvest`.
+        timeout: seconds per request.
 
     Returns:
-        {'ok': хоть где-то хоть что-то, 'rows': [{url, found, error}]}
+        {'ok': anything anywhere, 'rows': [{url, found, error}]}
     """
     rows = []
     for u in urls:
@@ -135,7 +135,7 @@ if __name__ == '__main__':
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     _P.add_argument('url')
     _P.add_argument('--deep', action='store_true',
-                    help='заглянуть во внешние скрипты')
+                    help='peek into external scripts')
     _a = _P.parse_args()
     _res = osint_keys_harvest(_a.url, deep=_a.deep)
     for _k, _vals in sorted(_res['found'].items()):
@@ -144,5 +144,5 @@ if __name__ == '__main__':
     for _s in _res['sources']:
         print('#', _s['url'], '→', ','.join(_s['kinds']))
     if _res['error']:
-        print('не вышло:', _res['error'])
+        print('failed:', _res['error'])
     raise SystemExit(0 if _res['ok'] else 1)

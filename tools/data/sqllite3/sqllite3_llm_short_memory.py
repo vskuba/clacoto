@@ -15,13 +15,13 @@ conn = sqlite3.connect(db_path, check_same_thread=False)
 
 
 def sqllite3_llm_short_memory_init():
-    """Создать таблицу коротких сообщений, если её ещё нет.
+    """Create the short-messages table if it does not exist yet.
 
-    Отдельно звать не нужно: запись и чтение начинают с неё сами.
+    No need to call it separately: writing and reading start from it on their own.
 
-    ⚠ Соединение открывается **на импорте модуля**, с `check_same_thread=False` —
-    одно на процесс и общее для всех потоков. Файл базы кладётся по `data_dir` из
-    настроек, каталог создаётся тем же импортом.
+    ⚠ The connection opens **at module import**, with `check_same_thread=False` —
+    one per process and shared by all threads. The DB file is placed by `data_dir` from
+    the settings, the directory is created by the same import.
     """
     cursor = conn.cursor()
     cursor.execute('''
@@ -38,16 +38,16 @@ def sqllite3_llm_short_memory_init():
 
 
 def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
-    """Дописать реплику в короткую память агента.
+    """Append a reply to the agent's short memory.
 
     Args:
-        user_id: с кем идёт разговор.
-        role: чья реплика — роль в терминах модели.
-        agent: какой агент помнит; память у каждого своя.
-        content: текст реплики целиком.
+        user_id: who the conversation is with.
+        role: whose reply — the role in the model's terms.
+        agent: which agent remembers; each has its own memory.
+        content: the reply text in full.
 
-    ⚠ Старое не вытесняется: таблица растёт без предела, обрезает только чтение
-    своим `limit`.
+    ⚠ Old entries are not evicted: the table grows without limit, only the reading
+    trims it with its own `limit`.
     """
     sqllite3_llm_short_memory_init()
     cursor = conn.cursor()
@@ -59,18 +59,18 @@ def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
 
 
 def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
-    """Последние реплики агента — от старых к новым, готовыми к подстановке в промпт.
+    """The agent's latest replies — from old to new, ready to be substituted into a prompt.
 
     Args:
-        user_id: с кем идёт разговор.
-        agent: чью память читаем.
-        limit: сколько последних реплик взять.
+        user_id: who the conversation is with.
+        agent: whose memory we read.
+        limit: how many latest replies to take.
 
     Returns:
-        list: тексты реплик — **только `content`**, без ролей и времени.
+        list: reply texts — **only `content`**, without roles and times.
 
-    ⚠ Отбираются последние `limit` записей, после чего порядок переворачивается:
-    наружу идёт хронология, а не `ORDER BY id DESC` запроса.
+    ⚠ The last `limit` records are selected, after which the order is reversed:
+    the outside sees chronology, not the query's `ORDER BY id DESC`.
     """
     sqllite3_llm_short_memory_init()
     cursor = conn.cursor()
@@ -81,10 +81,10 @@ def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
         LIMIT ?
     ''', (user_id, agent, limit))
 
-    # Переворачиваем, чтобы история шла от старых к новым
+    # Reverse so the history goes from old to new
     rows = cursor.fetchall()
 
-    # Генератор списка: берем msg[0] из каждой строки
+    # List generator: take msg[0] from each row
     history = [row[0] for row in reversed(rows)]
 
     return history

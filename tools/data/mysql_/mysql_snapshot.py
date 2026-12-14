@@ -1,61 +1,64 @@
 """
-Одни и те же данные в двух базах: что разошлось, если отбросить автономера.
+The same data in two databases: what diverged, if you drop the auto-numbers.
 
-Сверять прод с рабочей базой приходится постоянно — промпты, настройки, реестры
-правят и там, и там. Наивное сравнение не работает: `id` у баз свои, и строки,
-одинаковые по смыслу, отличаются каждым числом. Поэтому сравнение идёт **по
-ключу** (то, чем строка опознаётся: имя, позиция), а ссылки между строками
-приводятся к тому же ключу.
+Comparing production with the working database is needed constantly — prompts, settings, and
+registries are edited both here and there. A naive comparison does not work: the bases have their
+own `id`s, and rows identical in meaning differ by every number. Therefore comparison goes
+**by key** (what identifies a row: a name, a position), and references between rows
+are reduced to that same key.
 
-Живая цена вопроса. Сверка двенадцати workflow дала «различаются все» — на деле
-различался один номер шага внутри JSON. Ручной отпечаток через `GROUP_CONCAT`
-соврал иначе: он молча режет результат на килобайте, и два разных набора шагов
-дали одинаковый хеш.
+The live price of the question. Checking twelve workflows gave "all differ" — in fact
+one step number inside JSON differed. A manual fingerprint via `GROUP_CONCAT`
+lied differently: it silently cuts the result at a kilobyte, and two different step sets
+gave the same hash.
 
-## Что такое «ссылка»
+## What a "reference" is
 
-Строка может указывать на другую строку той же таблицы: `step_id` в JSON
-перехода, номер внутри имени переменной (`tool_45_result_str`). После переноса
-между базами такая ссылка ведёт в пустоту, и это **самая тихая** из поломок:
-переменной нет — секция промпта просто исчезает, а ответ выглядит обычным.
+A row may point at another row of the same table: a `step_id` in a transition's JSON,
+a number inside a variable's name (`tool_45_result_str`). After a move
+between databases such a reference leads into emptiness, and this is the **quietest**
+of breakages: the variable is not there — a section of the prompt simply disappears,
+and the answer looks ordinary.
 
-`--ref` описывает, где их искать. Без него сверка покажет ложное различие на
-каждой ссылке. Замер на живой задаче: 23 «различия» без него и 2 настоящих с ним.
+`--ref` describes where to look for them. Without it the check will show a false difference
+at every reference. Measured on a live task: 23 "differences" without it and 2 real ones with it.
 
-⚠ **Ссылок обычно несколько видов, и найти их можно только по остатку.** Порядок
-работы такой: прогнать без `--ref`, посмотреть, чем отличаются строки, и на
-каждый вид номера добавить свой. У workflow их вышло три:
+⚠ **There are usually several kinds of references, and you find them only by the residue.**
+The order of work is: run without `--ref`, look at how the rows differ, and add
+your own for each kind of number. For workflows there came out three:
 
-    --ref 'metadata:_(\\d+)_result'          # номер шага в имени переменной
-    --ref 'metadata:"step_id":\\s*"(\\d+)"'   # ссылка перехода
-    --ref 'metadata:"workflow_id":\\s*(\\d+)' # вызов сабворкфлоу
+    --ref 'metadata:_(\\d+)_result'          # a step number in a variable name
+    --ref 'metadata:"step_id":\\s*"(\\d+)"'   # a transition's reference
+    --ref 'metadata:"workflow_id":\\s*(\\d+)' # a subworkflow call
 
-## ⚠⚠ Сверка баз не ловит поломку, одинаковую в обеих
+## ⚠⚠ Comparing the bases does not catch a breakage that is the same in both
 
-Это второй вопрос, и он **не сводится к первому**. Живой случай: у трёх шагов из
-семи список внутри JSON лежал строкой вместо массива, движок падал на каждом
-заходе — а сверка молчала, потому что прод и рабочая были испорчены **одинаково**.
-Совпадение баз не означает, что обе верны; оно означает только, что они одинаковы.
+This is the second question, and it **does not reduce to the first**. A live case: for three
+steps out of seven the list inside JSON lay as a string instead of an array, the engine fell
+over at every visit — while the check was silent, because production and the working one were
+broken **identically**. The bases matching does not mean both are correct; it means
+only that they are identical.
 
-Поэтому есть `mysql_snapshot_shape` — осмотр формы **внутри одной** базы, без
-второй. Он спрашивает не «что разошлось», а «что здесь не как у соседей»:
+That is why there is `mysql_snapshot_shape` — an inspection of the shape **inside one**
+database, without the second one. It asks not "what diverged" but "what here is unlike
+its neighbours":
 
-    разнотипица  один путь JSON, а виды значений у строк разные
-                 (7 строк ARRAY, 3 строки STRING — эти три и сломаны)
-    проглочено   строка, которая сама разбирается как объект или массив
-                 (контейнер, свёрнутый в текст: `"[{\\"a\\": 1}]"`)
+    type mix     one JSON path, but rows have different value kinds
+                 (7 rows ARRAY, 3 rows STRING — those three are broken)
+    swallowed    a string that itself parses as an object or an array
+                 (a container folded into text: `"[{\\"a\\": 1}]"`)
 
-⚠ Вторая примета сильнее первой и нужна отдельно: если поле есть **только** у
-сломанных строк, большинства нет и сравнивать не с чем, а «строка, внутри которой
-JSON» видна сама по себе.
+⚠ The second tell is stronger than the first and is needed separately: if the field exists
+**only** in the broken rows, there is no majority and nothing to compare against, while
+"a string with JSON inside" is visible on its own.
 
-## Чего он не делает
+## What it does not do
 
-Не переносит. Показывает, что разошлось, — решение принимает человек; половина
-расхождений оказывается правкой, которую как раз и не нужно затирать.
+It does not carry. It shows what diverged — the human decides; half of the
+differences turn out to be an edit that is exactly what must not be overwritten.
 
-Не судит и о форме: «разнотипица» бывает законной (поле то пусто, то заполнено).
-Инструмент называет место, человек решает.
+It also does not judge the shape: a type mix can be legitimate (a field is then empty, then
+filled). The tool names the place, the human decides.
 """
 import argparse
 import base64
@@ -65,55 +68,55 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Файл запускают путём (`python3 clacoto/mysql_/mysql_snapshot.py`). Тогда в
-# путях первым лежит каталог файла, а в нём — `mysql_.py`; при поиске
-# `import mysql_` обычный модуль побеждает пакет без `__init__.py`. Поэтому свой
-# каталог из путей убираем, а `clacoto` ставим в начало.
+# The file is run by path (`python3 clacoto/mysql_/mysql_snapshot.py`). Then
+# the file's directory sits first on the path, and in it — `mysql_.py`; when searching,
+# `import mysql_` the plain module beats the package without `__init__.py`. Therefore we
+# remove our own directory from the paths and put `clacoto` at the front.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path
 
-# Предел склейки у MySQL по умолчанию — 1024 знака, и `GROUP_CONCAT` режет молча.
-# Отпечаток из обрезанной строки совпадает у разных наборов: так уже теряли
-# различие в трёх шагах из двадцати четырёх.
+# MySQL's concat limit by default is 1024 characters, and `GROUP_CONCAT` cuts silently.
+# A fingerprint from a truncated string matches across different sets: that is how
+# a difference in three steps out of twenty-four was once lost.
 MYSQL_SNAPSHOT_CONCAT_MAX = 100_000_000
 
-# Сколько знаков значения показывать в отчёте. Дальше читать всё равно нечего:
-# промпт на три килобайта глазами не сличают, для этого есть `--full`.
+# How many characters of a value to show in the report. Further there is nothing
+# to read anyway: a three-kilobyte prompt is not compared by eye, for that there is `--full`.
 MYSQL_SNAPSHOT_VALUE_CUT = 70
 
-# Насколько глубоко осматривать форму JSON. Два уровня — не компромисс, а мера:
-# `$.llm_to_json_variable` лежит на первом, `$.workflow_invoke.outputs_map` — на
-# втором, а глубже начинаются данные, где разнотипица законна.
+# How deep to inspect the JSON shape. Two levels is not a compromise but a measure:
+# `$.llm_to_json_variable` sits on the first, `$.workflow_invoke.outputs_map` on the
+# second, and deeper the data begins, where a type mix is legal.
 MYSQL_SNAPSHOT_SHAPE_DEPTH = 2
 
-# Сколько строк-примеров называть на каждый вид. Больше не нужно: по трём видно,
-# что это за группа, а полный список — в базе.
+# How many example rows to name per kind. More is not needed: three show what
+# the group is, and the full list is in the database.
 MYSQL_SNAPSHOT_SHAPE_SHOW = 3
 
 
 def mysql_snapshot_take(table: str, key: str, where: str = '',
                         source: str = '') -> dict:
     """
-    Снять срез таблицы: сравнить базы между собой, строки по ключу.
+    Take a slice of the table: compare databases with each other, rows by key.
 
     Args:
-        table: таблица.
-        key: поля ключа через запятую — чем строка опознаётся в обеих базах
-            (`name` или `workflow_id,position`). ⚠ Не `id`: автономера у баз
-            свои, и по ним не совпадёт ни одна строка.
-        where: условие отбора без слова `WHERE`.
-        source: пусто — своя база; иначе команда, печатающая TSV
-            (например, поход на прод по ssh).
+        table: the table.
+        key: key fields comma-separated — what identifies a row in both bases
+            (`name` or `workflow_id,position`). ⚠ Not `id`: the bases have their own
+            auto-numbers, and by them no row will match.
+        where: a selection condition without the word `WHERE`.
+        source: empty — the local base; otherwise a command printing TSV
+            (for example, a trip to production over ssh).
 
     Returns:
-        `{'rows': {ключ: {поле: значение}}, 'ids': {id: ключ}}`.
-        `ids` нужен, чтобы приводить ссылки: в нём номер строки этой базы.
+        `{'rows': {key: {field: value}}, 'ids': {id: key}}`.
+        `ids` is needed to reduce references to keys: it holds the row number of this base.
 
     Raises:
-        RuntimeError: запрос не выполнился.
+        RuntimeError: the query did not execute.
     """
     return _rows_read(table, _key_fields(key), where, source)
 
@@ -121,38 +124,38 @@ def mysql_snapshot_take(table: str, key: str, where: str = '',
 def mysql_snapshot_sql(table: str, key: str, where: str = '',
                        columns: tuple = ()) -> str:
     """
-    Запрос, которым снимает срез **вторая** база: её команду пишет человек.
+    The query by which the slice is taken from the **second** base: its command is written by the human.
 
     Args:
-        table: таблица.
-        key: поля ключа через запятую.
-        where: условие отбора без слова `WHERE`.
-        columns: имена столбцов; пусто — спросим у своей базы.
+        table: the table.
+        key: key fields comma-separated.
+        where: a selection condition without the word `WHERE`.
+        columns: column names; empty — we will ask the local base.
 
     Returns:
-        Готовый SQL, печатающий три столбца TSV: `id`, ключ в base64, тело в
-        base64 — ровно то, что ждёт `--other`.
+        Ready SQL printing three TSV columns: `id`, the key in base64, the body in
+        base64 — exactly what `--other` expects.
 
     Raises:
-        RuntimeError: столбцов не дали и своя база о таблице не знает.
+        RuntimeError: no columns were given and the local base does not know the table.
 
-    ⚠⚠ **Раньше этот запрос собирался, молча выбрасывался и вдобавок был
-    неверен.** `_rows_read` получал его доводом и ни разу не использовал, а
-    внутри стояло `CAST(таблица AS JSON)` — конструкция, которой в MySQL **нет**:
-    `Unknown column 'agent_workflow' in 'field list'`. Мёртвый код при этом
-    выглядел контрактом, и человек списывал с него команду для второй базы.
-    Непрогоняемый код не проверяет никто — это его свойство, а не случайность.
+    ⚠⚠ **Earlier this query was built, silently discarded, and moreover was
+    wrong.** `_rows_read` received it as an argument and never used it, while
+    inside stood `CAST(table AS JSON)` — a construct that does **not exist** in MySQL:
+    `Unknown column 'agent_workflow' in 'field list'`. Dead code meanwhile
+    looked like a contract, and the human copied the second base's command off it.
+    Nobody checks unrunnable code — that is its property, not an accident.
 
-    ⚠ Строка собирается `JSON_OBJECT` по именам столбцов: другого способа
-    превратить строку таблицы в JSON у MySQL нет. Имена берутся у своей базы —
-    схема у баз общая, иначе сверять было бы нечего.
+    ⚠ The row is assembled by `JSON_OBJECT` over the column names: there is no other
+    way to turn a table row into JSON in MySQL. The names are taken from the local base —
+    the bases share a schema, otherwise there would be nothing to compare.
 
-    ⚠⚠ `id` в тело **не входит**, и это обязательно: автономера у баз свои, и
-    попади он внутрь — различие показала бы каждая строка. Своя сторона его тоже
-    выбрасывает (`_rows_read`), правило одно на обе.
+    ⚠⚠ `id` does **not** enter the body, and this is mandatory: the bases have their own
+    auto-numbers, and had it gotten inside — every row would have shown a difference. The local
+    side drops it too (`_rows_read`), the rule is one for both.
 
-    ⚠ `CHAR(30)` разделителем ключа, а не `'\\x1e'`: MySQL прочитал бы второе как
-    текст «x1e» — та же ловушка, что испортила девять записей в `sql_build`.
+    ⚠ `CHAR(30)` as the key separator, not `'\\x1e'`: MySQL would have read the second as
+    the text "x1e" — the same trap that spoiled nine records in `sql_build`.
     """
     fields = _key_fields(key)
     names = [str(one) for one in columns] or _columns_of(table)
@@ -167,21 +170,21 @@ def mysql_snapshot_sql(table: str, key: str, where: str = '',
 
 def mysql_snapshot_diff(left: dict, right: dict, refs: tuple = ()) -> list:
     """
-    Чем срезы отличаются по смыслу, с приведением ссылок к ключам.
+    How the slices differ in meaning, with references reduced to keys.
 
     Args:
-        left: срез первой базы (обычно прод).
-        right: срез второй.
-        refs: поля-ссылки в виде `поле` или `поле:выражение`, где выражение —
-            регулярка с одной группой-номером. Пример:
+        left: the first base's slice (usually production).
+        right: the second base's slice.
+        refs: reference fields as `field` or `field:expression`, where the expression is
+            a regex with one number group. Example:
             `('metadata:"step_id":\\s*"(\\d+)"',)`.
 
     Returns:
-        Список записей `{'key', 'field', 'left', 'right', 'kind'}`; `kind` —
-        `only_left`, `only_right` или `changed`.
+        A list of records `{'key', 'field', 'left', 'right', 'kind'}`; `kind` is
+        `only_left`, `only_right`, or `changed`.
 
-    ⚠ Ссылки приводятся **до** сравнения, а не после: иначе каждая из них даст
-    ложное различие, и настоящее утонет среди них.
+    ⚠ References are reduced **before** comparing, not after: otherwise each of them would
+    give a false difference, and the real one would drown among them.
     """
     left_rows = _refs_resolve(left, refs)
     right_rows = _refs_resolve(right, refs)
@@ -206,11 +209,11 @@ def mysql_snapshot_diff(left: dict, right: dict, refs: tuple = ()) -> list:
     return out
 
 
-def mysql_snapshot_format(diff: list, left_name: str = 'левая',
-                          right_name: str = 'правая', full: bool = False) -> str:
-    """Отчёт о различиях словами. Пусто — совпадают."""
+def mysql_snapshot_format(diff: list, left_name: str = 'left',
+                          right_name: str = 'right', full: bool = False) -> str:
+    """The differences report in words. Empty — they match."""
     if not diff:
-        return 'совпадают полностью'
+        return 'they match completely'
 
     lines, seen = [], None
     for item in diff:
@@ -218,17 +221,17 @@ def mysql_snapshot_format(diff: list, left_name: str = 'левая',
             seen = item['key']
             lines.append(f"\n── {item['key']}")
         if item['kind'] == 'only_left':
-            lines.append(f'   только в «{left_name}»')
+            lines.append(f'   only in "{left_name}"')
             continue
         if item['kind'] == 'only_right':
-            lines.append(f'   только в «{right_name}»')
+            lines.append(f'   only in "{right_name}"')
             continue
         lines.append(f"   {item['field']}:")
         lines.append(f"     {left_name}:  {_cut(item['left'], full)}")
         lines.append(f"     {right_name}: {_cut(item['right'], full)}")
 
     changed = len({one['key'] for one in diff})
-    lines.append(f'\nстрок с различиями: {changed}')
+    lines.append(f'\nrows with differences: {changed}')
 
     return '\n'.join(lines).lstrip('\n')
 
@@ -236,21 +239,21 @@ def mysql_snapshot_format(diff: list, left_name: str = 'левая',
 def mysql_snapshot_shape(snapshot: dict,
                          depth: int = MYSQL_SNAPSHOT_SHAPE_DEPTH) -> list:
     """
-    Осмотр формы JSON внутри **одной** базы: что здесь не как у соседей.
+    An inspection of the JSON shape inside **one** database: what here is unlike its neighbours.
 
     Args:
-        snapshot: срез от `mysql_snapshot_take`.
-        depth: до какого уровня вложенности смотреть.
+        snapshot: a slice from `mysql_snapshot_take`.
+        depth: up to what nesting level to look.
 
     Returns:
-        Список записей `{'kind', 'field', 'path', 'types', 'keys'}`, где `kind` —
-        `conflict` (один путь, разные виды значений) или `swallowed` (строка, в
-        которой лежит объект или массив).
+        A list of records `{'kind', 'field', 'path', 'types', 'keys'}`, where `kind` is
+        `conflict` (one path, different value kinds) or `swallowed` (a string that
+        holds an object or an array).
 
-    ⚠⚠ **Отсутствие пути — не разнотипица.** У шага-инструмента есть
-    `$.tool_invoke`, у шага модели его нет вовсе, и это норма: сравниваются
-    только те строки, где путь **есть**. Считай иначе — половина отчёта окажется
-    шумом, и читать его перестанут.
+    ⚠⚠ **The absence of a path is not a type mix.** A tool step has
+    `$.tool_invoke`, a model step does not have it at all, and this is the norm: only
+    the rows where the path **is present** are compared. Count otherwise and half the
+    report turns out to be noise, and people stop reading it.
     """
     kinds, swallowed = {}, {}
 
@@ -278,9 +281,9 @@ def mysql_snapshot_shape(snapshot: dict,
 
 
 def mysql_snapshot_shape_format(found: list, full: bool = False) -> str:
-    """Отчёт об осмотре формы словами. Пусто — придраться не к чему."""
+    """The shape-inspection report in words. Empty — nothing to nitpick."""
     if not found:
-        return 'форма ровная: разнотипицы и проглоченных контейнеров нет'
+        return 'the shape is even: no type mix and no swallowed containers'
 
     lines = []
 
@@ -290,28 +293,28 @@ def mysql_snapshot_shape_format(found: list, full: bool = False) -> str:
 
         if item['kind'] == 'swallowed':
             keys = item['keys'] if full else item['keys'][:MYSQL_SNAPSHOT_SHAPE_SHOW]
-            lines.append(f'\n── {where}: строка, а внутри JSON')
-            lines.append(f"   строк: {len(item['keys'])}"
+            lines.append(f'\n── {where}: a string, and JSON inside')
+            lines.append(f"   rows: {len(item['keys'])}"
                          f" — {_keys_show(item['keys'], keys)}")
             continue
 
-        lines.append(f'\n── {where}: виды значений не сходятся')
+        lines.append(f'\n── {where}: value types do not agree')
         for name, keys in sorted(item['types'].items(),
                                  key=lambda pair: (-len(pair[1]), pair[0])):
             show = keys if full else keys[:MYSQL_SNAPSHOT_SHAPE_SHOW]
             lines.append(f'   {name}: {len(keys)} — {_keys_show(keys, show)}')
 
-    lines.append(f'\nмест с подозрением: {len(found)}')
+    lines.append(f'\nsuspicious spots: {len(found)}')
 
     return '\n'.join(lines).lstrip('\n')
 
 
 def _json_container(value):
-    """Значение как объект или массив — или `None`, если это не контейнер.
+    """The value as an object or an array — or `None` if it is not a container.
 
-    ⚠ Столбец JSON приезжает то разобранным, то строкой: из своей базы через
-    драйвер он строка, из чужой команды — уже разобранный. Читаем оба вида, иначе
-    осмотр работал бы только с одной стороны и молчал бы с другой.
+    ⚠ A JSON column arrives sometimes parsed, sometimes a string: from the local base through
+    the driver it is a string, from a foreign command — already parsed. We read both kinds, otherwise
+    the inspection would work from one side only and be silent from the other.
     """
     if isinstance(value, (dict, list)):
         return value
@@ -333,11 +336,11 @@ def _json_container(value):
 
 def _shape_walk(node, field: str, path: str, row_key: str, depth: int,
                 kinds: dict, swallowed: dict) -> None:
-    """Пройти уровень JSON, отмечая вид каждого пути и проглоченные контейнеры.
+    """Walk a JSON level, noting each path's kind and the swallowed containers.
 
-    ⚠ В массивы не спускаемся: путь с номером (`$.items[7]`) сравнивать не с чем
-    — у соседней строки под тем же номером лежит другой элемент. Массив
-    отмечается целиком, видом `ARRAY`.
+    ⚠ We do not descend into arrays: a path with a number (`$.items[7]`) has nothing to compare
+    against — under the same number a neighbouring row holds another element. The array
+    is noted whole, with kind `ARRAY`.
     """
     if depth <= 0 or not isinstance(node, dict):
         return
@@ -347,9 +350,9 @@ def _shape_walk(node, field: str, path: str, row_key: str, depth: int,
         kinds.setdefault((field, here), {}).setdefault(
             _json_kind(value), set()).add(row_key)
 
-        # ⚠ Проглоченный контейнер ищем **внутри** разобранного JSON, а не у
-        # столбца целиком: сам столбец — законная строка с JSON, и считать его
-        # приметой значило бы поднимать тревогу на каждой строке таблицы.
+        # ⚠ We look for a swallowed container **inside** the parsed JSON, not at the
+        # column as a whole: the column itself is a legitimate string with JSON, and counting
+        # it as a tell would mean raising an alarm at every row of the table.
         if isinstance(value, str) and _json_container(value) is not None:
             swallowed.setdefault((field, here), set()).add(row_key)
 
@@ -358,13 +361,13 @@ def _shape_walk(node, field: str, path: str, row_key: str, depth: int,
 
 
 def _json_kind(value) -> str:
-    """Вид значения теми же словами, что говорит `JSON_TYPE` у MySQL.
+    """The value's kind in the same words MySQL's `JSON_TYPE` uses.
 
-    ⚠ Слова не свои намеренно: найдя в отчёте `STRING`, человек проверяет находку
-    запросом `SELECT JSON_TYPE(…)` слово в слово, без перевода.
+    ⚠ The words are deliberately not our own: finding `STRING` in the report, the human checks
+    the finding with a `SELECT JSON_TYPE(…)` query word for word, without translation.
 
-    ⚠ `bool` проверяется **до** `int`: в Python он его наследник, и порядок
-    наоборот назвал бы `true` целым числом.
+    ⚠ `bool` is checked **before** `int`: in Python it is int's subclass, and the
+    reverse order would call `true` an integer.
     """
     if value is None:
         return 'NULL'
@@ -385,14 +388,14 @@ def _json_kind(value) -> str:
 
 
 def _keys_show(all_keys: list, show: list) -> str:
-    """Перечисление ключей с хвостом «и ещё N»."""
+    """An enumeration of keys with an "and N more" tail."""
     tail = len(all_keys) - len(show)
 
-    return ', '.join(show) + (f' и ещё {tail}' if tail > 0 else '')
+    return ', '.join(show) + (f' and {tail} more' if tail > 0 else '')
 
 
 def _columns_of(table: str) -> list:
-    """Имена столбцов таблицы в своей базе."""
+    """The column names of a table in the local base."""
     from mysql_.mysql_query import mysql_query_run
 
     got = mysql_query_run(
@@ -403,38 +406,38 @@ def _columns_of(table: str) -> list:
 
     if not names:
         raise RuntimeError(
-            f'своя база не знает таблицы `{table}` — передай столбцы доводом')
+            f'the local base does not know the table `{table}` — pass the columns as an argument')
 
     return names
 
 
 def _key_fields(key: str) -> list:
-    """Поля ключа списком — или отказ, если ключа нет."""
+    """The key fields as a list — or a refusal if there is no key."""
     fields = [one.strip() for one in str(key).split(',') if one.strip()]
 
     if not fields:
-        raise RuntimeError('нужен ключ: чем строка опознаётся в обеих базах')
+        raise RuntimeError('a key is needed: what identifies a row in both bases')
 
     return fields
 
 
 def _rows_read(table: str, fields: list, where: str, source: str) -> dict:
-    """Выполнить запрос здесь или через чужую команду и разобрать TSV."""
+    """Run the query here or through a foreign command and parse the TSV."""
     if source and source.startswith('@'):
-        # Срез, снятый заранее: `--other @файл`. Безопасный путь и единственный,
-        # если вторая база за семью дверями, — команду туда пишет человек, а сюда
-        # приносит готовый TSV.
+        # A slice taken in advance: `--other @file`. The safe path and the only one
+        # if the second base is behind seven doors — the command there is written by the human,
+        # while a ready TSV is carried here.
         lines = Path(source[1:]).read_text(encoding='utf-8').splitlines()
     elif source:
-        # ⚠ `shell=True` здесь намеренно: `source` — команда, которую оператор
-        # набрал бы сам (`ssh хост "docker exec … mysql -e '…'"`), с кавычками в
-        # три слоя. Разобрать её списком аргументов нельзя, не отняв у инструмента
-        # смысл. Чужого ввода тут нет: строка приходит из своей же командной
-        # строки. Где это смущает — есть `--other @файл`.
+        # ⚠ `shell=True` here is deliberate: `source` is a command the operator
+        # would type themselves (`ssh host "docker exec … mysql -e '…'"`), with quotes
+        # three layers deep. Parsing it as an argument list is impossible without taking the
+        # tool's meaning away. There is no foreign input here: the string comes from our own
+        # command line. Where this bothers — there is `--other @file`.
         raw = subprocess.run(source, shell=True, capture_output=True,
                              text=True, timeout=300)
         if raw.returncode:
-            raise RuntimeError(f'источник не ответил: {raw.stderr.strip()[:200]}')
+            raise RuntimeError(f'the source did not answer: {raw.stderr.strip()[:200]}')
         lines = raw.stdout.splitlines()
     else:
         from mysql_.mysql_query import mysql_query_run
@@ -457,9 +460,9 @@ def _rows_read(table: str, fields: list, where: str, source: str) -> dict:
         try:
             body = json.loads(_unb64(body_b64))
         except ValueError:
-            # ⚠ Тело не разобралось как JSON — кладём как есть, под служебным ключом.
-            # Имя латиницей: кириллица в идентификаторах и ключах запрещена
-            # (`code_rules.md`, §1.2), и проверка `tool_typo --cyrillic` его видела.
+            # ⚠ The body did not parse as JSON — we put it in as is, under a service key.
+            # The name is in Latin: Cyrillic in identifiers and keys is forbidden
+            # (`code_rules.md`, §1.2), and the `tool_typo --cyrillic` check saw it.
             body = {'_raw': _unb64(body_b64)}
         rows[key] = body
         ids[int(row_id)] = key
@@ -468,7 +471,7 @@ def _rows_read(table: str, fields: list, where: str, source: str) -> dict:
 
 
 def _select_plain(table: str, fields: list, where: str) -> str:
-    """Запрос для своей базы: разбирать будем на стороне Python."""
+    """The query for the local base: we will parse on the Python side."""
     return (f'SELECT * FROM `{table}`' + (f' WHERE {where}' if where else ''))
 
 
@@ -477,7 +480,7 @@ def _join_key(row: dict, fields: list) -> str:
 
 
 def _refs_resolve(snapshot: dict, refs: tuple) -> dict:
-    """Заменить номера строк на их ключи — во всех полях-ссылках."""
+    """Replace row numbers with their keys — in all reference fields."""
     ids = snapshot.get('ids') or {}
     rows = {k: dict(v) for k, v in (snapshot.get('rows') or {}).items()}
     if not refs:
@@ -503,13 +506,13 @@ def _b64(text: str) -> str:
 
 
 def _unb64(text: str) -> str:
-    """Разбор base64, каким его печатает MySQL.
+    """The base64 parsing as MySQL prints it.
 
-    ⚠ `TO_BASE64` **переносит строку каждые 76 знаков**, а в TSV перенос
-    приезжает как литерал `\\n`. Оба вида пробельного мусора убираем здесь, а не
-    в вызывающем: иначе каждый, кто снимает срез, споткнётся об это сам —
-    сообщение об ошибке («485 не может быть на 1 больше кратного 4») о причине
-    не говорит ничего.
+    ⚠ `TO_BASE64` **breaks the line every 76 characters**, and in TSV the break
+    arrives as a literal `\\n`. We remove both kinds of whitespace garbage here, not
+    in the caller: otherwise everyone taking a slice would stumble on this themselves —
+    the error message ("485 cannot be 1 more than a multiple of 4") says nothing
+    about the reason.
     """
     raw = re.sub(r'\s|\\n', '', str(text))
 
@@ -522,30 +525,30 @@ def _cut(value, full: bool) -> str:
     text = ' '.join(str(value).split())
 
     return text if full or len(text) <= MYSQL_SNAPSHOT_VALUE_CUT \
-        else text[:MYSQL_SNAPSHOT_VALUE_CUT] + f'… ({len(text)} зн)'
+        else text[:MYSQL_SNAPSHOT_VALUE_CUT] + f'… ({len(text)} chars)'
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Сверка одной таблицы в двух базах по смыслу, а не по id.')
-    parser.add_argument('table', help='таблица')
+        description='Checking one table in two databases by meaning, not by id.')
+    parser.add_argument('table', help='the table')
     parser.add_argument('--key', required=True,
-                        help='чем строка опознаётся: `name` или `wf_id,position`')
-    parser.add_argument('--where', default='', help='условие отбора без WHERE')
+                        help='what identifies a row: `name` or `wf_id,position`')
+    parser.add_argument('--where', default='', help='a selection condition without WHERE')
     parser.add_argument('--other', default='',
-                        help='команда, печатающая срез второй базы в TSV '
-                             '(id, ключ base64, тело base64); не нужна для '
-                             '--sql и --shape')
+                        help='a command printing the second base slice in TSV '
+                             '(id, key base64, body base64); not needed for '
+                             '--sql and --shape')
     parser.add_argument('--ref', action='append', default=[],
-                        help='поле-ссылка: `поле` или `поле:регулярка-с-группой`')
+                        help='a reference field: `field` or `field:regex-with-a-group`')
     parser.add_argument('--shape', action='store_true',
-                        help='осмотр формы JSON внутри базы, без второй: '
-                             'разнотипица и проглоченные контейнеры')
+                        help='an inspection of the JSON shape inside a base, without the second one: '
+                             'a type mix and swallowed containers')
     parser.add_argument('--depth', type=int, default=MYSQL_SNAPSHOT_SHAPE_DEPTH,
-                        help='глубина осмотра формы')
+                        help='the depth of the shape inspection')
     parser.add_argument('--sql', action='store_true',
-                        help='напечатать запрос для второй базы и выйти')
-    parser.add_argument('--full', action='store_true', help='не обрезать значения')
+                        help='print the query for the second base and exit')
+    parser.add_argument('--full', action='store_true', help='do not cut values')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
@@ -556,8 +559,8 @@ if __name__ == '__main__':
 
         here = mysql_snapshot_take(args.table, args.key, args.where)
 
-        # ⚠ Осмотр формы идёт **до** сверки и сам по себе: второй базы он не
-        # требует, а поломка, одинаковая в обеих, видна только ему.
+        # ⚠ The shape inspection goes **before** the comparing and on its own: it does not
+        # need the second base, and a breakage identical in both is visible to it only.
         if args.shape:
             found = mysql_snapshot_shape(here, args.depth)
             print(json.dumps(found, ensure_ascii=False, indent=2, default=str)
@@ -565,15 +568,15 @@ if __name__ == '__main__':
             raise SystemExit(0)
 
         if not args.other:
-            raise SystemExit('ошибка: нужен --other (или --shape / --sql)')
+            raise SystemExit('error: --other is needed (or --shape / --sql)')
 
         there = mysql_snapshot_take(args.table, args.key, args.where, args.other)
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')
 
     got = mysql_snapshot_diff(there, here, tuple(args.ref))
 
     if args.json:
         print(json.dumps(got, ensure_ascii=False, indent=2, default=str))
     else:
-        print(mysql_snapshot_format(got, 'та база', 'эта база', args.full))
+        print(mysql_snapshot_format(got, 'that base', 'this base', args.full))
