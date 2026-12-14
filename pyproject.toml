@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=70", "wheel>=0.40"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clacoto"
+version = "0.1.0"
+description = "The shared library layer: universal tools, hooks and docs, one directory in site-packages"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+dynamic = ["dependencies", "optional-dependencies"]
+
+[project.scripts]
+cct = "clacoto_cct:clacoto_cct_main"
+
+# One package directory: the whole layer tree ships under site-packages/clacoto/,
+# the floors are laid by clacoto.pth at interpreter start (setup.py's build_py).
+[tool.setuptools]
+packages = ["clacoto"]
+package-dir = {clacoto = "."}

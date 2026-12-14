@@ -66,6 +66,43 @@ assert a is b, 'module loaded twice — different state'
 **The accepted form is the short one, without the layer folder's prefix (`clacoto.`)** It is also the prevailing
 one in the code.
 
+### pip install — the layer as a package
+
+The submodule mode above stays; a venv can also take the layer as a pip package — the same
+runtime, no `PYTHONPATH` lines:
+
+```bash
+pip install "clacoto @ git+https://github.com/vskuba/clacoto@<sha>"          # a pin, like the submodule sha
+pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # with the agent-tools half
+```
+
+| What lands | What it does |
+|-----|--------------|
+| `site-packages/clacoto/` | the whole layer tree — ONE directory, no hundred top-level packages |
+| `site-packages/clacoto.pth` | puts `site-packages/clacoto` on `sys.path` and lays the floors (`hooks/`, `scripts/`, `tools/<topic>/`) AFTER the existing entries — the project's own packages stay primary |
+| `<venv>/bin/cct` | the console twin of `bin/cct`: finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `project_.project_tools` |
+
+The extras map to the requirements halves: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the core
+(Pillow, numpy, cryptography, pycryptodome) installs always. The project root under pip comes
+from cwd — `CLACOTO_PROJECT_ROOT` override, then the `.clacoto/` and `.git` markers up the tree,
+never a directory inside site-packages (`project_.project_root()`).
+
+⚠ `sitecustomize.py` is NOT in the wheel: a top-level `sitecustomize` in site-packages would
+hijack (or race) the system one in every interpreter of the machine. The `.pth` import line
+replaces it for the pip mode; the checkout keeps it for the `PYTHONPATH`/submodule mode.
+
+**Dev mode — a checkout, not a wheel.** `pip install -e` is refused with a hint: setuptools'
+editable path never runs the layer's build hook, so it would lay no floors and the imports would
+die. The explicit step instead — it writes the same `clacoto.pth` pointing at the checkout:
+
+```bash
+PYTHONPATH=<checkout> python3 -m project_.project_venv pth-install --venv <venv>   # link the checkout
+PYTHONPATH=<checkout> python3 -m project_.project_venv pth-remove --venv <venv>    # take it back
+```
+
+`--layer` names another checkout (the default — the one the module runs from). Edits are live at
+the next interpreter start, no reinstall; both modes lay the same floors in the same order.
+
 ## 3. What is inside
 
 ### Storage and data

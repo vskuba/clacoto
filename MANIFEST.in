@@ -1,0 +1,14 @@
+# The sdist ships the same tree as the wheel (setup.py's build hook): the five
+# directories plus the root modules and data. Plugin-only files (skills/,
+# .claude-plugin/, .claude/, the root bin/ launcher) are not grafted and stay out;
+# sitecustomize.py rides along as source — the wheel excludes it (clacoto_boot.py).
+graft tools
+graft hooks
+graft scripts
+graft docs
+graft config
+include clacoto_path.py clacoto_boot.py clacoto_cct.py sitecustomize.py
+include requirements.txt requirements-tools.txt requirements-doc.txt requirements-vision.txt requirements-rerank.txt
+include .spell-allow LICENSE README.md MANIFEST.in
+global-exclude *_test.py conftest.py *.pyc
+prune tools/service/whatsapp_/bridge/node_modules

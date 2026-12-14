@@ -17,17 +17,26 @@ itself. So the dependencies are put in place by `setup`, not by a person:
 An install refusal is a separate red line and a non-zero setup return code; the files are laid out
 all the same. It prints every action before doing it.
 
+The dev mode of a pip install lives here too: `pth-install` writes `clacoto.pth` pointing at a
+layer checkout into a venv's site-packages — the same activation the wheel's `.pth` does
+(`pip install -e` itself is refused by the build hook: it would lay no floors); `pth-remove`
+takes the file back.
+
     python3 -m project_.project_venv [root]        # show what is up with .venv
+    python3 -m project_.project_venv pth-install [--layer <checkout>] [--venv <dir>]
+    python3 -m project_.project_venv pth-remove [--venv <dir>]
 
 The module is deliberately on bare stdlib: system python3 calls it, which holds nothing yet — the
 install begins with it.
 """
+import argparse
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from clacoto_boot import CLACOTO_BOOT_PTH, clacoto_boot_pth_text
 from project_.project_ import clacoto_submodule_dirs, clacoto_tool_dirs
 
 # The Clacoto directory: it gives the path to requirements-tools.txt wherever the project stands.
@@ -165,6 +174,109 @@ def project_venv_probe(py: str, root='.'):
     return True, ''
 
 
+def project_venv_pth_install(layer=None, venv=PROJECT_VENV_DIR, say=None) -> dict:
+    """
+    Point a venv at a layer checkout: write `clacoto.pth` into its site-packages (the dev mode).
+
+    Search: dev mode pip install; link a layer checkout into a venv; write clacoto.pth.
+
+    `pip install -e` does not work for the layer: setuptools' editable path never runs the build
+    hook, so no floors are laid and the imports die. This explicit step replaces it: the `.pth`
+    puts the checkout root on `sys.path` at every interpreter start and runs the boot
+    (`clacoto_boot`) — the floors land after the existing entries, exactly like the wheel's `.pth`.
+    Edits in the checkout are live at the next start, no reinstall. Idempotent: an identical file
+    is left as it is.
+
+    Args:
+        layer: the layer checkout root (the directory holding `clacoto_path.py`);
+            empty — this layer's own checkout.
+        venv: the virtual environment directory; its `lib/python*/site-packages` receives the file.
+        say: where to print the actions; the process stderr by default.
+
+    Returns:
+        dict: {'state': 'written' | 'ok' | 'failed',
+               'pth': the written file's path (or ''),
+               'lines': [the lines of what was done/reported],
+               'error': the red refusal line or ''}.
+    """
+    say = say or (lambda text: print(text, file=sys.stderr, flush=True))
+    out = {'state': '', 'pth': '', 'lines': [], 'error': ''}
+
+    def report(line):
+        out['lines'].append(line)
+        say(line)
+
+    layer = Path(layer).resolve() if layer else PROJECT_VENV_MODULES_DIR
+    if not (layer / 'clacoto_path.py').is_file():
+        out['state'] = 'failed'
+        out['error'] = f'{layer} is not a layer checkout: no clacoto_path.py in it'
+        report(f'+ {out["error"]}')
+        return out
+    site = _project_venv_site_packages(Path(venv).resolve())
+    if site is None:
+        out['state'] = 'failed'
+        out['error'] = (f'{venv} has no site-packages (lib/python*/site-packages) — '
+                        'create the venv first: python3 -m venv ' + str(venv))
+        report(f'+ {out["error"]}')
+        return out
+    pth = site / CLACOTO_BOOT_PTH
+    text = clacoto_boot_pth_text(str(layer))
+    out['pth'] = str(pth)
+    if pth.is_file() and pth.read_text(encoding='utf-8') == text:
+        out['state'] = 'ok'
+        report(f'+ {pth} already points at {layer}')
+        return out
+    pth.write_text(text, encoding='utf-8')
+    out['state'] = 'written'
+    report(f'+ {pth} -> {layer}')
+    return out
+
+
+def project_venv_pth_remove(venv=PROJECT_VENV_DIR, say=None) -> dict:
+    """
+    Take the dev-mode `clacoto.pth` out of a venv: the checkout stops being the layer there.
+
+    Search: remove clacoto.pth; unlink a layer checkout from a venv; undo pth-install.
+
+    Only the file this layer writes is touched (`clacoto.pth` in the venv's site-packages);
+    a missing file is not an error — the state says `absent`. The wheel install of the same
+    name is a different file in a different venv: `pip uninstall clacoto` removes that one.
+
+    Args:
+        venv: the virtual environment directory.
+        say: where to print the actions; the process stderr by default.
+
+    Returns:
+        dict: {'state': 'removed' | 'absent' | 'failed',
+               'pth': the file's path (or ''),
+               'lines': [the lines of what was done/reported],
+               'error': the red refusal line or ''}.
+    """
+    say = say or (lambda text: print(text, file=sys.stderr, flush=True))
+    out = {'state': '', 'pth': '', 'lines': [], 'error': ''}
+
+    def report(line):
+        out['lines'].append(line)
+        say(line)
+
+    site = _project_venv_site_packages(Path(venv).resolve())
+    if site is None:
+        out['state'] = 'failed'
+        out['error'] = f'{venv} has no site-packages (lib/python*/site-packages)'
+        report(f'+ {out["error"]}')
+        return out
+    pth = site / CLACOTO_BOOT_PTH
+    out['pth'] = str(pth)
+    if not pth.is_file():
+        out['state'] = 'absent'
+        report(f'+ {pth} is not there — nothing to remove')
+        return out
+    pth.unlink()
+    out['state'] = 'removed'
+    report(f'+ {pth} removed')
+    return out
+
+
 # ----------------------------------------------------------------------- below
 
 def _project_venv_create(root: Path, py: Path, report) -> bool:
@@ -212,7 +324,37 @@ def _project_venv_tail(done) -> str:
     return lines[-1] if lines else f'the return code {done.returncode}'
 
 
+def _project_venv_site_packages(venv: Path):
+    """The venv's site-packages by the standard layout; None — no such directory.
+
+    The layout is the venv module's own (`lib/pythonX.Y/site-packages`, `lib64` on some
+    distributions, `Lib/site-packages` on Windows) — no interpreter run is needed, so the
+    answer is the same on a machine where the venv's python does not execute yet.
+    """
+    for pattern in ('lib/python*/site-packages', 'lib64/python*/site-packages',
+                    'Lib/site-packages'):
+        hits = sorted(venv.glob(pattern))
+        if hits:
+            return hits[0]
+    return None
+
+
 if __name__ == '__main__':
-    got = project_venv_ensure(sys.argv[1] if len(sys.argv) > 1 else '.')
+    argv = sys.argv[1:]
+    if argv and argv[0] in ('pth-install', 'pth-remove'):
+        parser = argparse.ArgumentParser(
+            prog=f'project_venv {argv[0]}',
+            description='the dev mode of a pip install: clacoto.pth pointing at a layer checkout')
+        parser.add_argument('--venv', default=PROJECT_VENV_DIR,
+                            help='the virtual environment directory (default: .venv)')
+        if argv[0] == 'pth-install':
+            parser.add_argument('--layer', default=str(PROJECT_VENV_MODULES_DIR),
+                                help='the layer checkout root (default: this checkout)')
+        args = parser.parse_args(argv[1:])
+        got = (project_venv_pth_install(args.layer, args.venv) if argv[0] == 'pth-install'
+               else project_venv_pth_remove(args.venv))
+        print(f"state={got['state']} pth={got['pth']}")
+        sys.exit(1 if got['error'] else 0)
+    got = project_venv_ensure(argv[0] if argv else '.')
     print(f"state={got['state']} reboot={got['reboot']} python={got['python']}")
     sys.exit(1 if got['error'] else 0)

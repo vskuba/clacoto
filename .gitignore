@@ -12,3 +12,7 @@ __pycache__/
 .vscode/
 # the WhatsApp bridge: dependencies are installed by npm install
 tools/service/whatsapp_/bridge/node_modules/
+# pip packaging traces: an in-tree build leaves these (the wheel ships without them)
+build/
+dist/
+*.egg-info/
