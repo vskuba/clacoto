@@ -1,9 +1,9 @@
-"""Тесты `apk_`: список записей, фильтр дампа, разбор xmltree, выбор aapt2 — офлайн.
+"""`apk_` tests: the entry list, the dump filter, xmltree parsing, aapt2 choice — offline.
 
-APK — настоящий zip, собранный в tmp_path: `apk_entries`/`apk_extract` работают с
-ним без подделок. `aapt2` в CI нет и быть не может — его вывод подменяем точкой
-`_aapt2_run`, а проверяем свою логику: контекст строк дампа, угадывание пути
-записи, склейка перенесённых значений pathData, выбор свежей версии build-tools.
+An APK is a real zip built in tmp_path: `apk_entries`/`apk_extract` work with
+it without fakes. `aapt2` is not in CI and cannot be — its output is replaced at the
+`_aapt2_run` point, and our own logic is checked: the dump lines' context, guessing the entry
+path, gluing the moved pathData values, picking the fresh build-tools version.
 """
 import os
 import shutil
@@ -17,10 +17,10 @@ import pytest
 import apk_.apk_ as mod
 
 
-# ————— общие заготовки —————
+# ————— common blanks —————
 
 def _make_apk(tmp_path, names, root='app.apk'):
-    """Настоящий zip-«APK» с указанными записями; возвращает путь к файлу."""
+    """A real zip «APK» with the given entries; returns the file path."""
     apk = tmp_path / root
     with zipfile.ZipFile(apk, 'w') as zf:
         for name in names:
@@ -29,7 +29,7 @@ def _make_apk(tmp_path, names, root='app.apk'):
 
 
 def _fake_aapt2_run(monkeypatch, out='', args_box=None):
-    """Подмена запуска aapt2: фиксированный вывод, вызов аргументов — в box."""
+    """The aapt2 launch substitute: fixed output, the argument calls — into box."""
     def fake(args):
         if args_box is not None:
             args_box.append(list(args))
@@ -38,7 +38,7 @@ def _fake_aapt2_run(monkeypatch, out='', args_box=None):
 
 
 def _fake_pil(monkeypatch, calls):
-    """PIL-подделка: `open(...).convert(...).save(path)` пишет заглушку и помнит путь."""
+    """The PIL fake: `open(...).convert(...).save(path)` writes a stub and remembers the path."""
     pil = ModuleType('PIL')
 
     class _Image:
@@ -57,10 +57,10 @@ def _fake_pil(monkeypatch, calls):
     monkeypatch.setitem(sys.modules, 'PIL', pil)
 
 
-# ————— apk_entries: список и фильтры —————
+# ————— apk_entries: the list and filters —————
 
 def test_apk_entries_sorted_whole_list(tmp_path):
-    """Без фильтра — все записи, отсортированные по имени."""
+    """Without a filter — all entries, sorted by name."""
     apk = _make_apk(tmp_path, ['resources.arsc', 'AndroidManifest.xml', 'classes.dex',
                                'res/drawable/ic_a.xml', 'assets/data.json'])
     assert mod.apk_entries(apk) == ['AndroidManifest.xml', 'assets/data.json', 'classes.dex',
@@ -68,7 +68,7 @@ def test_apk_entries_sorted_whole_list(tmp_path):
 
 
 def test_apk_entries_pattern_filters_by_fnmatch(tmp_path):
-    """fnmatch-шаблон: `res/drawable*/` ловит и dpi-варианты, чужие имена — нет."""
+    """The fnmatch pattern: `res/drawable*/` catches the dpi variants too, foreign names — not."""
     apk = _make_apk(tmp_path, ['res/drawable/ic_a.xml', 'res/drawable-hdpi/ic_b.webp',
                                'res/layout/activity.xml', 'assets/drawable_notes.txt'])
     assert mod.apk_entries(apk, 'res/drawable*/ic_*') == ['res/drawable-hdpi/ic_b.webp',
@@ -76,27 +76,27 @@ def test_apk_entries_pattern_filters_by_fnmatch(tmp_path):
 
 
 def test_apk_entries_base_only_drops_apk_junk(tmp_path):
-    """base_only оставляет res/ и assets/, выбрасывая META-INF, dex и arsc."""
+    """base_only keeps res/ and assets/, throwing out META-INF, dex, and arsc."""
     apk = _make_apk(tmp_path, ['META-INF/CERT.SF', 'classes.dex', 'resources.arsc',
                                'res/mipmap/ic.webp', 'assets/app.so'])
     assert mod.apk_entries(apk, base_only=True) == ['assets/app.so', 'res/mipmap/ic.webp']
 
 
 def test_apk_entries_missing_file_raises(tmp_path):
-    """Файла нет — FileNotFoundError, а не пустой список."""
-    with pytest.raises(FileNotFoundError, match='APK не найден'):
+    """The file is not there — a FileNotFoundError, not an empty list."""
+    with pytest.raises(FileNotFoundError, match='APK not found'):
         mod.apk_entries(str(tmp_path / 'nope.apk'))
 
 
 def test_apk_entries_not_a_zip_raises(tmp_path):
-    """Файл есть, но это не zip — ValueError (не перепутать с «нет файла»)."""
+    """The file is there but is not a zip — a ValueError (not to be confused with «no file»)."""
     junk = tmp_path / 'junk.apk'
     junk.write_bytes(b'not a zip at all')
-    with pytest.raises(ValueError, match='не является APK'):
+    with pytest.raises(ValueError, match='is not an APK'):
         mod.apk_entries(str(junk))
 
 
-# ————— apk_dump: grep с контекстом и фильтр конфигурации —————
+# ————— apk_dump: grep with context and the configuration filter —————
 
 DUMP = """packages:
 package com.example id=0x7f
@@ -119,7 +119,7 @@ def _dump(monkeypatch, grep, config='default'):
 
 
 def test_apk_dump_without_grep_returns_all_lines(monkeypatch):
-    """Пустой grep — дамп целиком, строка за строкой; apk передан aapt2."""
+    """An empty grep — the whole dump, line by line; the apk went to aapt2."""
     box = []
     _fake_aapt2_run(monkeypatch, out='one\ntwo\n', args_box=box)
     assert mod.apk_dump('app.apk') == ['one', 'two']
@@ -127,7 +127,7 @@ def test_apk_dump_without_grep_returns_all_lines(monkeypatch):
 
 
 def test_apk_dump_value_match_carries_resource_header(monkeypatch):
-    """Значение без имени ресурса бесполезно — заголовок `resource` приклеен к нему."""
+    """A value without a resource name is useless — the `resource` header is glued to it."""
     out = _dump(monkeypatch, 'offset 190', config='')
     assert out == ['    resource 0x7f020001 drawable/splash_icon',
                    '      (xxhdpi) config=xxhdpi: (file) res/drawable-xxhdpi/splash.png '
@@ -135,13 +135,13 @@ def test_apk_dump_value_match_carries_resource_header(monkeypatch):
 
 
 def test_apk_dump_resource_name_match_not_duplicated(monkeypatch):
-    """Совпало имя ресурса — ровно одна строка, без дубля заголовка; регистр всеяден."""
+    """The resource name matched — exactly one line, without a header duplicate; the case is all-eating."""
     out = _dump(monkeypatch, 'SPLASH_ICON', config='')
     assert out == ['    resource 0x7f020001 drawable/splash_icon']
 
 
 def test_apk_dump_header_printed_once_for_several_values(monkeypatch):
-    """Два совпадения под одним ресурсом — заголовок один раз перед обоими."""
+    """Two matches under one resource — the header once before both."""
     out = _dump(monkeypatch, 'string8', config='')
     assert out == ['    resource 0x7f030000 string/title',
                    '      (default) config=default: (string8) "Hello"',
@@ -149,7 +149,7 @@ def test_apk_dump_header_printed_once_for_several_values(monkeypatch):
 
 
 def test_apk_dump_config_filters_value_lines(monkeypatch):
-    """config='default' режет строки чужих конфигураций; config='' оставляет все."""
+    """config='default' cuts the lines of foreign configurations; config='' keeps all."""
     kept = _dump(monkeypatch, 'splash', config='default')
     assert kept == ['    resource 0x7f020001 drawable/splash_icon',
                     '      (default) config=default: (file) res/drawable/splash.xml '
@@ -159,14 +159,14 @@ def test_apk_dump_config_filters_value_lines(monkeypatch):
 
 
 def test_apk_dump_no_match_returns_empty(monkeypatch):
-    """Ничего не совпало — пустой список, без мусора из заголовков."""
+    """Nothing matched — an empty list, without junk from the headers."""
     assert _dump(monkeypatch, 'nonexistent_token') == []
 
 
-# ————— apk_xml: путь записи и угадывание —————
+# ————— apk_xml: the entry path and guessing —————
 
 def test_apk_xml_exact_entry_passed_to_aapt2(tmp_path, monkeypatch):
-    """Точное имя записи уходит в aapt2 как есть, вывод возвращается целиком."""
+    """The exact entry name goes into aapt2 as is, the output is returned whole."""
     apk = _make_apk(tmp_path, ['AndroidManifest.xml'])
     box = []
     _fake_aapt2_run(monkeypatch, out='E: manifest (line=1)\n', args_box=box)
@@ -175,7 +175,7 @@ def test_apk_xml_exact_entry_passed_to_aapt2(tmp_path, monkeypatch):
 
 
 def test_apk_xml_guesses_single_res_candidate(tmp_path, monkeypatch):
-    """«ic_logo.xml» без res/ угадывается, если кандидат ровно один."""
+    """«ic_logo.xml» without res/ is guessed if there is exactly one candidate."""
     apk = _make_apk(tmp_path, ['AndroidManifest.xml', 'res/drawable/ic_logo.xml'])
     box = []
     _fake_aapt2_run(monkeypatch, out='E: vector (line=2)\n', args_box=box)
@@ -184,7 +184,7 @@ def test_apk_xml_guesses_single_res_candidate(tmp_path, monkeypatch):
 
 
 def test_apk_xml_ambiguous_guess_raises_with_candidates(tmp_path, monkeypatch):
-    """Два кандидата под одним именем — ValueError, и оба имени названы в сообщении."""
+    """Two candidates under one name — a ValueError, and both names are named in the message."""
     apk = _make_apk(tmp_path, ['res/drawable/ic_logo.xml', 'res/drawable-v21/ic_logo.xml'])
     _fake_aapt2_run(monkeypatch, out='')
     with pytest.raises(ValueError) as err:
@@ -194,26 +194,26 @@ def test_apk_xml_ambiguous_guess_raises_with_candidates(tmp_path, monkeypatch):
 
 
 def test_apk_xml_absent_without_lookalikes_says_none(tmp_path, monkeypatch):
-    """Похожих записей нет — так и написано, aapt2 не зовётся вовсе."""
+    """There are no similar entries — so it is written, aapt2 is not even called."""
     apk = _make_apk(tmp_path, ['AndroidManifest.xml', 'classes.dex'])
     box = []
     _fake_aapt2_run(monkeypatch, out='', args_box=box)
-    with pytest.raises(ValueError, match='похожих нет'):
+    with pytest.raises(ValueError, match='no similar ones'):
         mod.apk_xml(apk, 'res/drawable/ghost.xml')
     assert box == []
 
 
-# ————— apk_pathdata: разбор xmltree —————
+# ————— apk_pathdata: parsing the xmltree —————
 
 def _pathdata(tmp_path, monkeypatch, tree, entry='res/drawable/ic.xml'):
-    """zip с нужной записью + фиксированный xmltree; apk_pathdata на этой паре."""
+    """A zip with the wanted entry + a fixed xmltree; apk_pathdata on this pair."""
     apk = _make_apk(tmp_path, [entry])
     _fake_aapt2_run(monkeypatch, out=tree)
     return mod.apk_pathdata(apk, entry)
 
 
 def test_apk_pathdata_keeps_only_elements_with_pathdata(tmp_path, monkeypatch):
-    """`vector` без pathData выпадает, `path` остаётся с укороченными именами атрибутов."""
+    """A `vector` without pathData drops out, a `path` stays with the shortened attribute names."""
     tree = ('E: vector (line=2)\n'
             '  A: http://schemas.android.com/apk/res/android:width(0x01010140)=108dp\n'
             '  A: http://schemas.android.com/apk/res/android:viewportWidth(0x01010142)=108.000000\n'
@@ -226,14 +226,14 @@ def test_apk_pathdata_keeps_only_elements_with_pathdata(tmp_path, monkeypatch):
 
 
 def test_apk_pathdata_raw_copy_is_cut_from_value(tmp_path, monkeypatch):
-    """Копия `(Raw: ...)` отсечена: короткое значение не разрывается пополам."""
+    """The `(Raw: ...)` copy is cut off: a short value does not break in half."""
     tree = ('E: path (line=3)\n'
             '  A: android:pathData(0x1)="M 0,0 Z" (Raw: "M 0,0 Z")\n')
     assert _pathdata(tmp_path, monkeypatch, tree)[0]['attrs']['pathData'] == 'M 0,0 Z'
 
 
 def test_apk_pathdata_rejoins_multiline_value(tmp_path, monkeypatch):
-    """Длинный pathData перенесён aapt2 на строки — значения склеены в одну."""
+    """A long pathData was moved by aapt2 onto lines — the values are glued into one."""
     tree = ('E: path (line=9)\n'
             '  A: android:pathData(0x1)="M 0,0 C 20,0\n'
             '    40,20 40,40 C 40,60 20,80\n'
@@ -243,7 +243,7 @@ def test_apk_pathdata_rejoins_multiline_value(tmp_path, monkeypatch):
 
 
 def test_apk_pathdata_document_order_kept(tmp_path, monkeypatch):
-    """Порядок — документный: первый path рисуется под остальными."""
+    """The order is the documentary one: the first path is drawn under the rest."""
     tree = ('E: path (line=2)\n'
             '  A: android:pathData(0x1)="FIRST"\n'
             'E: path (line=4)\n'
@@ -252,10 +252,10 @@ def test_apk_pathdata_document_order_kept(tmp_path, monkeypatch):
         ['FIRST', 'SECOND']
 
 
-# ————— apk_extract: извлечение и webp→png —————
+# ————— apk_extract: extraction and webp→png —————
 
 def test_apk_extract_writes_file_into_new_dir(tmp_path):
-    """Запись выезжает в out_dir плоским именем; каталог создаётся, байты целые."""
+    """The entry moves into out_dir with a flat name; the directory is created, the bytes are intact."""
     apk = _make_apk(tmp_path, ['res/mipmap-xxxhdpi/ic_launcher.webp'])
     out_dir = tmp_path / 'out' / 'deeper'
     got = mod.apk_extract(apk, 'res/mipmap-xxxhdpi/ic_launcher.webp', out_dir=str(out_dir))
@@ -264,7 +264,7 @@ def test_apk_extract_writes_file_into_new_dir(tmp_path):
 
 
 def test_apk_extract_missing_entry_raises(tmp_path):
-    """Записи нет — RuntimeError с именем записи, ничего не создаётся."""
+    """The entry is not there — a RuntimeError with the entry name, nothing is created."""
     apk = _make_apk(tmp_path, ['AndroidManifest.xml'])
     out_dir = tmp_path / 'out'
     with pytest.raises(RuntimeError, match='ghost.png'):
@@ -272,7 +272,7 @@ def test_apk_extract_missing_entry_raises(tmp_path):
 
 
 def test_apk_extract_webp_to_png_converts_that_source(tmp_path, monkeypatch):
-    """png=True: webp сконвертирован именно с извлечённого файла, суффикс выхода — .png."""
+    """png=True: the webp is converted from exactly the extracted file, the output suffix — .png."""
     calls = []
     _fake_pil(monkeypatch, calls)
     apk = _make_apk(tmp_path, ['res/mipmap-xxxhdpi/ic_launcher.webp'])
@@ -284,7 +284,7 @@ def test_apk_extract_webp_to_png_converts_that_source(tmp_path, monkeypatch):
 
 
 def test_apk_extract_png_flag_ignores_non_webp(tmp_path, monkeypatch):
-    """png=True не трогает xml: конвертера нет, файл выходит как есть."""
+    """png=True does not touch xml: no converter, the file comes out as is."""
     calls = []
     _fake_pil(monkeypatch, calls)
     apk = _make_apk(tmp_path, ['res/drawable/ic.xml'])
@@ -292,16 +292,16 @@ def test_apk_extract_png_flag_ignores_non_webp(tmp_path, monkeypatch):
     assert got.endswith('ic.xml') and calls == []
 
 
-# ————— _aapt2: где взять бинарь —————
+# ————— _aapt2: where to take the binary —————
 
 def test_apk_aapt2_prefers_path_hit(monkeypatch):
-    """aapt2 в PATH — SDK не ищем вовсе."""
+    """aapt2 in PATH — the SDK is not searched at all."""
     monkeypatch.setattr(shutil, 'which', lambda exe: '/opt/bin/aapt2')
     assert mod._aapt2() == '/opt/bin/aapt2'
 
 
 def test_apk_aapt2_picks_highest_build_tools_numerically(tmp_path, monkeypatch):
-    """build-tools: 36.0.0 свежее 9.0.0, хотя по алфавиту «9» впереди."""
+    """build-tools: 36.0.0 is fresher than 9.0.0, although alphabetically «9» comes first."""
     for ver in ('9.0.0', '36.0.0', '34.0.0'):
         tools = tmp_path / 'sdk' / 'build-tools' / ver
         tools.mkdir(parents=True)
@@ -313,18 +313,18 @@ def test_apk_aapt2_picks_highest_build_tools_numerically(tmp_path, monkeypatch):
 
 
 def test_apk_aapt2_missing_everywhere_raises_file_error(tmp_path, monkeypatch):
-    """Ни PATH, ни SDK — FileNotFoundError с подсказкой, а не пустой путь."""
+    """Neither PATH nor SDK — a FileNotFoundError with a hint, not an empty path."""
     monkeypatch.setattr(shutil, 'which', lambda exe: None)
     monkeypatch.setenv('ANDROID_HOME', '')
     monkeypatch.setattr(os.path, 'expanduser', lambda p: str(tmp_path / 'no-home'))
-    with pytest.raises(FileNotFoundError, match='aapt2 не найден'):
+    with pytest.raises(FileNotFoundError, match='aapt2 not found'):
         mod._aapt2()
 
 
-# ————— _aapt2_run: запуск и ошибки —————
+# ————— _aapt2_run: the launch and the errors —————
 
 def test_apk_aapt2_run_returns_stdout_on_zero(monkeypatch):
-    """Успех — stdout целиком, аргументы доехали до subprocess.run бинарем впереди."""
+    """Success — the whole stdout, the arguments reached subprocess.run with the binary in front."""
     box = []
 
     def fake_run(cmd, **kw):
@@ -338,7 +338,7 @@ def test_apk_aapt2_run_returns_stdout_on_zero(monkeypatch):
 
 
 def test_apk_aapt2_run_failure_names_command_and_stderr_tail(monkeypatch):
-    """Ненулевой выход — RuntimeError с командой и ХВОСТОМ stderr (300 символов)."""
+    """A nonzero exit — a RuntimeError with the command and the TAIL of stderr (300 characters)."""
     long_err = 'E' * 299 + 'BADFILE'
 
     def fake_run(cmd, **kw):
@@ -354,7 +354,7 @@ def test_apk_aapt2_run_failure_names_command_and_stderr_tail(monkeypatch):
 
 
 def test_apk_aapt2_run_failure_falls_back_to_stdout(monkeypatch):
-    """stderr пуст — хвост берётся из stdout, а не заглушка."""
+    """stderr is empty — the tail is taken from stdout, not a stub."""
     def fake_run(cmd, **kw):
         return SimpleNamespace(returncode=2, stdout='boom: bad apk', stderr='')
 
