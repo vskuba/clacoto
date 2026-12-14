@@ -72,3 +72,21 @@ def _tree(tmp_path):
     _write(base / 'jira_/jira_x.py', 'import json\n')
     _imports.cache_clear()
     return base
+
+
+def test_pip_owner_maps_every_layout(tmp_path):
+    """Without clacoto_path the package area comes from the path shape itself."""
+    from clacoto.tool_.tool_find_affinity import _pip_owner
+    assert _pip_owner(tmp_path, tmp_path / 'src' / 'clacoto' / 'mysql_' / 'mysql_query.py') == 'mysql_'
+    assert _pip_owner(tmp_path, tmp_path / 'tools' / 'data' / 'mysql_' / 'mysql_query.py') == 'mysql_'
+    assert _pip_owner(tmp_path, tmp_path / 'hooks' / 'claude_hook' / 'claude_hook.py') == 'claude_hook'
+    assert _pip_owner(tmp_path, tmp_path / 'db_' / 'db_query.py') == 'db_'
+
+
+def test_pip_layer_dirs_of_a_src_checkout(tmp_path):
+    """A checkout root lists the src/clacoto packages and the hooks/scripts packages."""
+    from clacoto.tool_.tool_find_affinity import _pip_layer_dirs
+    for path in ('src/clacoto/mysql_', 'hooks/claude_hook', 'scripts/claude_plugin', 'docs'):
+        (tmp_path / path).mkdir(parents=True)
+    names = [p.name for p in _pip_layer_dirs(tmp_path)]
+    assert names == ['claude_hook', 'claude_plugin', 'docs', 'mysql_']

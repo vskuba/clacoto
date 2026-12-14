@@ -112,6 +112,46 @@ def tool_find_wraps(roots=None) -> dict:
 # ── implementation details ──
 
 
+def _pip_layer_dirs(base) -> list:
+    """Namespace directories of a root without `clacoto_path`: the pip layouts.
+
+    A checkout root with `src/clacoto/` — the packages under it plus the root's own
+    non-floor children and the `hooks/`/`scripts/` packages; a plain root (the project's
+    `.clacoto/tools`, an installed `clacoto/` package dir) — its child directories.
+    """
+    base = Path(base)
+    src = base / 'src' / 'clacoto'
+    if not src.is_dir():
+        return sorted((p for p in base.iterdir()
+                       if p.is_dir() and not p.name.startswith(('__', '.'))),
+                      key=lambda p: p.name)
+    floors = {'src', 'tools', 'hooks', 'scripts', 'harness', 'plugin', 'plugins'}
+    dirs = [p for p in base.iterdir()
+            if p.is_dir() and p.name not in floors and not p.name.startswith(('__', '.'))]
+    dirs += [p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
+    for floor in ('hooks', 'scripts'):
+        f = base / floor
+        if f.is_dir():
+            dirs += [p for p in f.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
+    return sorted(set(dirs), key=lambda p: p.name)
+
+
+def _pip_owner(base, path) -> str:
+    """The package area of a file under a root without `clacoto_path`.
+
+    `src/clacoto/<pkg>/…` → `<pkg>`, `tools/<topic>/<pkg>/…` → `<pkg>` (the old layout),
+    `hooks/<pkg>/…`/`scripts/<pkg>/…` → `<pkg>`, a flat path — the first component.
+    """
+    parts = Path(path).relative_to(base).parts
+    if parts[:2] == ('src', 'clacoto'):
+        return parts[2] if len(parts) > 3 else ''
+    if parts and parts[0] == 'tools':
+        return parts[2] if len(parts) > 3 else ''
+    if parts and parts[0] in ('hooks', 'scripts') and len(parts) > 2:
+        return parts[1]
+    return parts[0] if parts else ''
+
+
 def _norm(name: str) -> str:
     return (name or '').strip().lower()
 
@@ -130,7 +170,7 @@ def _imports(bases: tuple) -> Counter:
     try:
         from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
     except ImportError:
-        return Counter()    # a wheel: no layer layout, no affinity to count
+        clacoto_path_layer_dirs, clacoto_path_owner = _pip_layer_dirs, _pip_owner
     known = {p.name for base in bases for p in clacoto_path_layer_dirs(base)}
     found = Counter()
     for base in bases:
@@ -175,7 +215,7 @@ def _wraps(bases: tuple) -> dict:
     try:
         from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
     except ImportError:
-        return {}           # a wheel: no layer layout, no wrapper edges
+        clacoto_path_layer_dirs, clacoto_path_owner = _pip_layer_dirs, _pip_owner
     found = {}
     for base in bases:
         known = {p.name for p in clacoto_path_layer_dirs(base)}

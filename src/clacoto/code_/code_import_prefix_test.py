@@ -3,7 +3,7 @@ import textwrap
 
 from clacoto.code_.code_import_prefix import (code_import_prefix, code_import_prefix_file,
                                       code_import_prefix_format, code_import_prefix_names_dir,
-                                      code_import_rename_file)
+                                      code_import_prefix_modules_file, code_import_rename_file)
 
 NAMES = {'mysql_', 'config', 'jira_'}
 
@@ -375,6 +375,85 @@ def test_rename_module_level_rebind_refused(tmp_path):
 
     assert row['unrewritten'] == [] or any('rebound' in u for u in row['unrewritten'])
     assert 'project = None' not in row['text']
+
+
+MODULES = {'jira_.jira_api', 'slack_.slack_', 'slack_.slack_alerts', 'sentry_.sentry_api'}
+
+
+def test_modules_from_module_gains_the_prefix(tmp_path):
+    path = _file(tmp_path, 'a.py', 'from jira_.jira_api import jira_api_env\n')
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert row['text'] == 'from clacoto.jira_.jira_api import jira_api_env\n'
+    assert row['changes'] == 1
+    assert row['unrewritten'] == []
+
+
+def test_modules_from_package_of_layer_module(tmp_path):
+    path = _file(tmp_path, 'a.py', 'from jira_ import jira_api\nfrom slack_ import slack_ as m\n')
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert row['text'] == ('from clacoto.jira_ import jira_api\n'
+                           'from clacoto.slack_ import slack_ as m\n')
+    assert row['changes'] == 2
+
+
+def test_modules_project_module_stays(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from jira_.jira_branches import gh_json
+        import jira_.jira_branches as jb
+        from sentry_ import sentry_ as mod
+        from slack_ import slack_env
+    '''))
+
+    assert code_import_prefix_modules_file(path, MODULES) is None
+
+
+def test_modules_mixed_import_reported(tmp_path):
+    path = _file(tmp_path, 'a.py', 'from jira_ import jira_api, jira_branches\n')
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert row['changes'] == 0
+    assert any('mixed import' in u for u in row['unrewritten'])
+    assert row['text'] == 'from jira_ import jira_api, jira_branches\n'
+
+
+def test_modules_aliased_import_rewrites_token_only(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        import jira_.jira_api as jira_api
+        x = jira_api.jira_api_env()
+    '''))
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert row['text'] == ('import clacoto.jira_.jira_api as jira_api\n'
+                           'x = jira_api.jira_api_env()\n')
+
+
+def test_modules_bare_import_reported(tmp_path):
+    path = _file(tmp_path, 'a.py', 'import jira_.jira_api\n')
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert row['changes'] == 0
+    assert any('bare import' in u for u in row['unrewritten'])
+
+
+def test_modules_dotted_string_and_project_string(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        TARGET = 'jira_.jira_api.jira_api_env'
+        OWN = 'jira_.jira_branches'
+        DOC = 'slack_.slack_alerts'
+    '''))
+
+    row = code_import_prefix_modules_file(path, MODULES)
+
+    assert "TARGET = 'clacoto.jira_.jira_api.jira_api_env'" in row['text']
+    assert "OWN = 'jira_.jira_branches'" in row['text']
+    assert row['changes'] == 2
 
 
 def _file(tmp_path, rel, text):

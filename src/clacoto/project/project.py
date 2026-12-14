@@ -589,8 +589,31 @@ def project_path_in_install(path) -> bool:
 
 
 def _project_in_pip() -> bool:
-    """The layer runs from a pip install: its root is inside the running Python install."""
-    return project_path_in_install(CLACOTO_MODULES_DIR)
+    """The layer runs from a pip install: a wheel inside the running Python install, or an
+    editable install (PEP 660) of THIS checkout — the code lives outside site-packages, but
+    the distribution's `direct_url.json` names the very directory the module runs from, so
+    the project is still found by cwd. A foreign checkout (the tests' fake ones) is not an
+    install of itself: the URL must match the running module's own root."""
+    if project_path_in_install(CLACOTO_MODULES_DIR):
+        return True
+    import json
+    from importlib.metadata import PackageNotFoundError, distribution
+    from urllib.parse import unquote, urlparse
+    try:
+        dist = distribution('clacoto')
+    except PackageNotFoundError:
+        return False
+    raw = dist.read_text('direct_url.json')
+    if not raw:
+        return False
+    try:
+        url = json.loads(raw).get('url', '')
+    except ValueError:
+        return False
+    if not url.startswith('file://'):
+        return False
+    source = Path(unquote(urlparse(url).path)).resolve()
+    return source == Path(CLACOTO_MODULES_DIR).resolve()
 
 
 def _project_root_from_cwd() -> Path:

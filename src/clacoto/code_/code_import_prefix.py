@@ -27,6 +27,14 @@ function-local `state` variable next to `import state.state` keeps its own usage
 the module-level ones gain the prefix. Relative imports are left alone — they
 already follow their package.
 
+`--modules` is the module-address mode for packages a project owns TOO: only the
+listed dotted modules (`jira_.jira_api,slack_.slack_`) gain the prefix, the
+project's own modules in the same package (`jira_.jira_branches`) stay. It covers
+`from jira_.jira_api import …`, `from jira_ import jira_api` (every imported name
+a listed module), aliased `import jira_.jira_api as …` and dotted strings; a mixed
+`from jira_ import jira_api, jira_branches` or a bare `import jira_.jira_api` is
+reported for a human instead of guessed.
+
 ⚠ The rewrite is by source spans, not by `ast.unparse`: comments, formatting and
 quote styles survive; only the named tokens change.
 """
@@ -173,6 +181,158 @@ def code_import_prefix_names_dir(directory) -> set:
     return names
 
 
+def code_import_prefix_modules(roots, modules, prefix='clacoto', strings=True, exclude=()) -> list:
+    """The module-address rewrite over a tree: rows as in `code_import_prefix`.
+
+    Args:
+        roots: files or directories to walk (`.py` only in directories).
+        modules: dotted module addresses to prefix (`jira_.jira_api`); the rest of
+            each named package stays untouched — the mode for shared package names.
+        prefix: the new first part of the module address (`clacoto`).
+        strings: rewrite dotted string literals too (patch targets, import names).
+        exclude: path globs to skip.
+    """
+    import fnmatch
+    modules = set(modules)
+    rows = []
+    seen = set()
+    for root in roots:
+        for path in file_walk(root, ('.py',), skip=FILE_WALK_SKIP):
+            text_path = str(path)
+            if text_path in seen:
+                continue
+            seen.add(text_path)
+            if any(fnmatch.fnmatch(text_path, glob) for glob in exclude):
+                continue
+            row = code_import_prefix_modules_file(path, modules, prefix, strings)
+            if row is not None:
+                rows.append(row)
+    return rows
+
+
+def code_import_prefix_modules_file(path, modules, prefix='clacoto', strings=True):
+    """The module-address rewrite of one file; None — nothing to do.
+
+    Only the listed dotted modules gain the prefix: `from jira_.jira_api import …`,
+    `from jira_ import jira_api` (when every imported name is a listed module),
+    aliased `import jira_.jira_api as …`, and dotted strings naming a listed module.
+    A mixed from-import or a bare (non-aliased) import is reported, not rewritten:
+    the bound root would need usage rewriting the package mode owns.
+    """
+    path = Path(path)
+    try:
+        source = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError) as exc:
+        return {'file': str(path), 'text': '', 'changes': 0,
+                'unrewritten': [f'{path}:0 unreadable: {exc}']}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return {'file': str(path), 'text': source, 'changes': 0,
+                'unrewritten': [f'{path}:{exc.lineno} syntax error, not rewritten']}
+    modules = set(modules)
+    edits = []
+    unrewritten = []
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                continue
+            if node.module in modules:
+                _modules_from_edit(source, lines, starts, node, prefix, edits)
+                continue
+            wanted = [a for a in node.names if f'{node.module}.{a.name}' in modules]
+            if not wanted:
+                continue
+            if len(wanted) == len(node.names):
+                _modules_from_edit(source, lines, starts, node, prefix, edits)
+            else:
+                unrewritten.append(f'{path}:{node.lineno} mixed import from {node.module}: '
+                                   'layer and project modules in one statement — split by hand')
+        elif isinstance(node, ast.Import):
+            begin = _offset(starts, lines, node.lineno, node.col_offset)
+            end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+            segment = source[begin:end]
+            taken = 0
+            for alias in node.names:
+                hit = (alias.name in modules
+                       or any(alias.name.startswith(m + '.') for m in modules))
+                if not hit:
+                    continue
+                if not alias.asname:
+                    unrewritten.append(f'{path}:{node.lineno} bare import {alias.name} — '
+                                       'usages need the prefix too, rewrite by hand')
+                    continue
+                found = re.search(r'(?<![\w.])' + re.escape(alias.name) + r'(?![\w.])',
+                                  segment[taken:])
+                if not found:
+                    continue
+                at = begin + taken + found.start()
+                edits.append((at, at + len(alias.name), f'{prefix}.{alias.name}'))
+                taken += found.end()
+    if strings:
+        _modules_string_edits(tree, source, modules, prefix, path, edits, unrewritten)
+    text = _apply_edits(source, edits)
+    if not edits and not unrewritten:
+        return None
+    return {'file': str(path), 'text': text, 'changes': len(edits),
+            'unrewritten': unrewritten}
+
+
+def _modules_from_edit(source, lines, starts, node, prefix, edits) -> None:
+    """The span of the module part on a `from X…` line, prefixed."""
+    col = _char_col(lines[node.lineno - 1], node.col_offset)
+    found = re.match(r'from\s+([\w.]+)', lines[node.lineno - 1][col:])
+    if not found:
+        return
+    begin = starts[node.lineno - 1] + col + found.start(1)
+    edits.append((begin, begin + len(node.module), f'{prefix}.{node.module}'))
+
+
+def _modules_string_edits(tree, source, modules, prefix, path, edits, unrewritten) -> None:
+    """Dotted string literals naming a listed module: the same guards as the package mode."""
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    docstrings = set()
+    fstring_parts = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (node.body and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)):
+                docstrings.add(id(node.body[0].value))
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant):
+                    fstring_parts.add(id(part))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            continue
+        value = node.value
+        hit = value in modules or any(value.startswith(m + '.') for m in modules)
+        if not hit or '.' not in value:
+            continue
+        if value.endswith(CODE_IMPORT_PREFIX_FILE_EXT):
+            continue
+        if id(node) in docstrings:
+            continue
+        if id(node) in fstring_parts:
+            unrewritten.append(f'{path}:{node.lineno} f-string literal {value!r} — rewrite by hand')
+            continue
+        if not CODE_IMPORT_PREFIX_DOTTED.match(value):
+            if CODE_IMPORT_PREFIX_NEAR.match(value):
+                unrewritten.append(f'{path}:{node.lineno} string {value!r} has a non-name tail')
+            continue
+        begin = _offset(starts, lines, node.lineno, node.col_offset)
+        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+        literal = source[begin:end]
+        replaced = literal.replace(value, f'{prefix}.{value}', 1)
+        if replaced == literal:
+            unrewritten.append(f'{path}:{node.lineno} string {value!r} — escaped spelling, by hand')
+            continue
+        edits.append((begin, end, replaced))
+
+
 def main() -> int:
     """CLI: python3 -m code_.code_import_prefix ROOT… --names-dir src/clacoto [--apply]."""
     ap = argparse.ArgumentParser(
@@ -181,6 +341,9 @@ def main() -> int:
     ap.add_argument('roots', nargs='*', default=['.'], help='files or trees to rewrite')
     ap.add_argument('--prefix', default='clacoto', help='the new first name part')
     ap.add_argument('--names', default='', help='comma-separated top-level package names')
+    ap.add_argument('--modules', default='',
+                    help='comma-separated dotted module addresses (jira_.jira_api) — the '
+                         'mode for packages the project owns too; only these modules move')
     ap.add_argument('--names-dir', default='',
                     help='a directory whose children name the packages (src/clacoto)')
     ap.add_argument('--no-strings', action='store_true',
@@ -203,6 +366,19 @@ def main() -> int:
             rename[old.strip()] = new.strip()
         rows = code_import_rename(ns.roots or ['.'], rename,
                                   strings=not ns.no_strings, exclude=ns.exclude)
+        print(code_import_prefix_format(rows))
+        if ns.apply:
+            for row in rows:
+                if row['changes']:
+                    Path(row['file']).write_text(row['text'], encoding='utf-8')
+            print(f'\nwritten: {sum(1 for row in rows if row["changes"])} file(s)')
+        elif any(row['changes'] for row in rows):
+            print('\ndry-run: pass --apply to write')
+        return 0
+    if ns.modules:
+        modules = {one.strip() for one in ns.modules.split(',') if one.strip()}
+        rows = code_import_prefix_modules(ns.roots or ['.'], modules, ns.prefix,
+                                          strings=not ns.no_strings, exclude=ns.exclude)
         print(code_import_prefix_format(rows))
         if ns.apply:
             for row in rows:
