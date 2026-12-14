@@ -315,7 +315,7 @@ def test_cli_chain_sem_flag_reaches_steps(project, monkeypatch, capsys):
     """`--sem` reaches the chain steps: the top-up is called on each, although the steps' lexicon is correct."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     strong = [_shared('db_query', 'db_/db_query.py', weight=6.0)]
-    _layer_by(monkeypatch, {'разовый запрос к базе': strong * 3, 'какой CI собирает': strong * 3})
+    _layer_by(monkeypatch, {'разовый запрос к базе': strong * 3, 'какой CI собирает': strong * 3})  # cyrillic-key: Russian query phrases — test data for the Russian search
     _offline_affinity(monkeypatch)
     asked = []
     monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
@@ -356,7 +356,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
     The base does not implement the chain — it hands it to `tool_find_steps`; the gluing is checked:
     a local-index record without `kind` enters the step, and the step's shared layer did not sink in
     the neighbour's words."""
-    calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],
+    calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                                     'какой CI собирает': []})
     _offline_affinity(monkeypatch)
     mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
@@ -378,7 +378,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
 
 def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
     """The chain in the journal — one event per step, as in `tool_find_steps`: not the whole query and not twice."""
-    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],
+    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                             'какой CI собирает': []})
     _offline_affinity(monkeypatch)
     events = _journal(monkeypatch)
@@ -400,7 +400,7 @@ def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
 
 def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
     """A single-step query — output and journal as before chains: `main` does not distinguish them."""
-    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')]})
+    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')]})  # cyrillic-key: Russian query phrases — test data for the Russian search
     _offline_affinity(monkeypatch)
     events = _journal(monkeypatch)
     finder = _Finder([project], [_mine('db_query', project / 'db_/db_query.py')])
@@ -418,7 +418,7 @@ def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
 
 def test_cli_flat_flag_keeps_list_for_multi_step_query(project, monkeypatch, capsys):
     """`--flat` on the same query — the old behavior: the chain is not built and not searched by steps."""
-    calls = _layer_by(monkeypatch, {'разовый запрос к базе потом какой CI собирает':
+    calls = _layer_by(monkeypatch, {'разовый запрос к базе потом какой CI собирает':  # cyrillic-key: Russian query phrases — test data for the Russian search
                                     [_shared('db_query', 'db_/db_query.py')]})
     _offline_affinity(monkeypatch)
 
@@ -442,7 +442,7 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
             """Сколько строк в логах за смену."""
             from opensearch_.opensearch_ import opensearch_count
     ''')
-    _layer_by(monkeypatch, {
+    _layer_by(monkeypatch, {  # cyrillic-key: Russian query phrases — test data for the Russian search
         'посчитать ошибки в логах': [_shared('opensearch_count', 'opensearch_/opensearch_.py',
                                              weight=5.0),
                                      {**_shared('logs_count', 'logs_/logs_.py', weight=2.0),
@@ -468,7 +468,7 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
 def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
     """The step's candidates are ordered by weight: a weak own hit does not go ahead of a strong
     shared-layer function just because it is its own."""
-    _layer_by(monkeypatch, {'покажи поды на проде':
+    _layer_by(monkeypatch, {'покажи поды на проде':  # cyrillic-key: Russian query phrases — test data for the Russian search
                             [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=16.0)],
                             'сверь дашборд': []})
     _offline_affinity(monkeypatch)
@@ -486,7 +486,7 @@ def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
 def test_chain_step_winner_matches_flat_find_when_module_is_lifted(project, monkeypatch, capsys):
     """The same words — the same winner: what the flat search lifted first (its own module that the
     layer showed somewhere at the bottom of the list), the step takes too — despite the weight of the layer's top."""
-    _layer_by(monkeypatch, {'разовый запрос к базе':
+    _layer_by(monkeypatch, {'разовый запрос к базе':  # cyrillic-key: Russian query phrases — test data for the Russian search
                             [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
                              _shared('db_helper', 'db_/db_query.py', weight=5.0)],
                             'сверь дашборд': []})
@@ -601,6 +601,63 @@ def test_doc_dirs_reach_shared_search_as_roots(project, tmp_path, monkeypatch):
     assert calls['roots'] == [str(project), str(docs)]
 
 
+def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
+    """A layer module the project replaced with its own leaves the output; the rest — as it was."""
+    import clacoto.tool_.tool_find_project as tfp
+
+    hits = [{'where': 'project/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
+            {'where': 'mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'база'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['clacoto.project.project_db']
+
+    mine, shared, failed = Find()._halves('база', 5)
+    assert failed is None and mine == []
+    assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']
+
+
+def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
+    """A name in `shadowed()` knows no floors: a `tools/<topic>/…` record leaves the same way."""
+    import clacoto.tool_.tool_find_project as tfp
+
+    hits = [{'where': 'src/clacoto/project/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
+            {'where': 'plugins/pp/harness/pp_/pp_wait.py', 'name': 'pp_wait', 'summary': 'логи'},
+            {'where': 'src/clacoto/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['clacoto.project.project_logs', 'pp_.pp_wait']
+
+    _, shared, failed = Find()._halves('логи', 5)
+    assert failed is None
+    assert [hit['where'] for hit in shared] == ['src/clacoto/mysql_/mysql_query.py']
+
+
+def test_show_card_flag_matches_shared_cli(project, monkeypatch):
+    """The project output follows the same law as the common CLI: without a flag a card, with `--all` a list."""
+    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]
+    _layer(monkeypatch, shared)
+    finder = _Finder([project])
+
+    card = finder.show(finder.search('разовый запрос к базе'), full=False)
+
+    assert '2 more — `--all`' in card
+    for hit in shared[:3]:
+        assert f"🔧 {hit['where']}:{hit['name']}" in card
+    assert f"🔧 {shared[4]['where']}" not in card
+
+    whole = finder.show(finder.search('разовый запрос к базе'))          # by default — as it was
+
+    assert 'more' not in whole
+    assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
+    assert tool_find_text(shared) in whole
+
+
+# ————— private helpers —————
+
 @pytest.fixture(autouse=True)
 def _no_env_roots(monkeypatch):
     """A foreign machine's environment variable must not mix its roots into the tests."""
@@ -693,61 +750,6 @@ def _journal(monkeypatch):
 
     monkeypatch.setattr(usage_module, 'tool_usage_log', fake)
     return events
-
-
-def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
-    """A layer module the project replaced with its own leaves the output; the rest — as it was."""
-    import clacoto.tool_.tool_find_project as tfp
-
-    hits = [{'where': 'project/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
-            {'where': 'mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'база'}]
-    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
-
-    class Find(tfp.ToolFindProject):
-        def roots(self): return []
-        def shadowed(self): return ['clacoto.project.project_db']
-
-    mine, shared, failed = Find()._halves('база', 5)
-    assert failed is None and mine == []
-    assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']
-
-
-def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
-    """A name in `shadowed()` knows no floors: a `tools/<topic>/…` record leaves the same way."""
-    import clacoto.tool_.tool_find_project as tfp
-
-    hits = [{'where': 'src/clacoto/project/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
-            {'where': 'plugins/pp/harness/pp_/pp_wait.py', 'name': 'pp_wait', 'summary': 'логи'},
-            {'where': 'src/clacoto/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
-    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
-
-    class Find(tfp.ToolFindProject):
-        def roots(self): return []
-        def shadowed(self): return ['clacoto.project.project_logs', 'pp_.pp_wait']
-
-    _, shared, failed = Find()._halves('логи', 5)
-    assert failed is None
-    assert [hit['where'] for hit in shared] == ['src/clacoto/mysql_/mysql_query.py']
-
-
-def test_show_card_flag_matches_shared_cli(project, monkeypatch):
-    """The project output follows the same law as the common CLI: without a flag a card, with `--all` a list."""
-    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]
-    _layer(monkeypatch, shared)
-    finder = _Finder([project])
-
-    card = finder.show(finder.search('разовый запрос к базе'), full=False)
-
-    assert '2 more — `--all`' in card
-    for hit in shared[:3]:
-        assert f"🔧 {hit['where']}:{hit['name']}" in card
-    assert f"🔧 {shared[4]['where']}" not in card
-
-    whole = finder.show(finder.search('разовый запрос к базе'))          # by default — as it was
-
-    assert 'more' not in whole
-    assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
-    assert tool_find_text(shared) in whole
 
 
 @pytest.fixture(autouse=True)

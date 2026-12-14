@@ -42,24 +42,6 @@ def test_duration_unreadable_is_zero(monkeypatch):
 
 # ————— ffmpeg: cutting frames —————
 
-def _fake_ffmpeg(monkeypatch, files, rc=0):
-    """An ffmpeg double: writes files by the `f_%04d.jpg` pattern from the command arguments."""
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd)
-        for i in range(1, len(files) + 1):
-            files[i - 1](Path(cmd[-1] % i))
-        return subprocess.CompletedProcess(cmd, rc, stdout='', stderr='')
-
-    monkeypatch.setattr(video.subprocess, 'run', run)
-    monkeypatch.setattr(video.shutil, 'which', lambda name: '/usr/bin/ffmpeg')
-    return calls
-
-
-def _touch(p):
-    p.write_bytes(b'x')
-
 
 def test_frames_without_ffmpeg_returns_empty(monkeypatch):
     """No ffmpeg binary — an empty list, we launch nothing."""
@@ -149,10 +131,6 @@ def test_iou_degenerate_boxes_no_crash():
     assert _iou((0, 0, 0), (5, 5, 10)) == 0.0
 
 
-def _found(sec, box, score):
-    return {'sec': sec, 'box': box, 'score': score}
-
-
 def test_same_turn_dup_keeps_higher_score():
     """The same turn in a neighboring frame — only the best-quality frame stays."""
     a, b = _found(0.0, (10, 10, 90), 50), _found(2.0, (10, 10, 90), 80)
@@ -178,12 +156,6 @@ def test_other_turn_or_far_frame_kept_whole():
     far_same_place = _found(4.0, (0, 0, 100), 50)     # past the 2.5 s window
     kept = _drop_same_turns([near_turn, other_place, far_same_place])
     assert kept == [near_turn, other_place, far_same_place]
-
-
-def _textured(size=200):
-    """A frame with texture (slanted stripes): the Laplacian filter gives nonzero sharpness."""
-    g = (np.indices((size, size)).sum(axis=0) * 3 % 200).astype('uint8')
-    return np.dstack([g] * 3)
 
 
 def test_crop_centered_square_shifted_up():
@@ -212,44 +184,6 @@ def test_crop_outside_frame_is_none():
 
 
 # ————— the YuNet detector: the model and parsing rows —————
-
-class _FakeDet:
-    def __init__(self, rows):
-        self.rows = rows
-        self.sizes = []
-
-    def setInputSize(self, size):
-        self.sizes.append(size)
-
-    def detect(self, img):
-        return 0, self.rows
-
-
-class _FakeCv2:
-    """Only the detector factory; the rest of cv2 is not called in `_yunet_faces`."""
-
-    def __init__(self, rows):
-        self.dets = []
-        self.models = []
-        self._rows = rows
-
-    def FaceDetectorYN_create(self, *a, **k):
-        det = _FakeDet(self._rows)
-        self.dets.append(det)
-        self.models.append(a[0] if a else '')
-        return det
-
-
-def _model_at(monkeypatch, tmp_path, name='yunet2023.onnx', exists=True):
-    p = tmp_path / 'models' / name
-    if exists:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b'onnx')
-    monkeypatch.setattr(video, 'YUNET_PATH', p)
-    # the old home cache — into a nonexistent tmp: tests must not see the
-    # live machine's model where a layer-cache download is expected
-    monkeypatch.setattr(video, 'YUNET_PATH_OLD', tmp_path / 'no-old-cache' / 'm.onnx')
-    return p
 
 
 def test_yunet_reuses_cached_model(monkeypatch, tmp_path):
@@ -313,29 +247,6 @@ def test_yunet_no_faces_is_empty(monkeypatch, tmp_path):
 
 
 # ————— video_faces: the whole path on synthetics —————
-
-def _img(patches=(), shape=(360, 640)):
-    """A frame blank: a linear gradient + optional checker patches (a face "in focus")."""
-    h, w = shape
-    yy = np.tile(np.linspace(0, 255, h).astype('uint8')[:, None], (1, w))
-    img = np.dstack([yy[..., None]] * 3).copy()
-    for x, y, s in patches:
-        tile = (np.indices((s, s)).sum(axis=0) // 10 % 2 * 200).astype('uint8')
-        img[y:y + s, x:x + s] = tile[..., None]
-    return img
-
-
-def _faces_env(monkeypatch, tmp_path, patches_per_frame, rows_per_frame):
-    """A video fake: frames are written by the ffmpeg double, faces come from the YuNet double."""
-    video_file = tmp_path / 'v.mp4'
-    video_file.write_bytes(b'')
-    frames = [_img(p) for p in patches_per_frame]
-    _fake_ffmpeg(monkeypatch, [lambda p, im=fr: cv2.imwrite(str(p), im) for fr in frames])
-    _model_at(monkeypatch, tmp_path)
-    monkeypatch.setattr(video.urllib.request, 'urlretrieve', lambda *a: pytest.fail('download'))
-    it = iter(rows_per_frame)
-    monkeypatch.setattr(cv2, 'FaceDetectorYN_create', lambda *a, **k: _FakeDet(next(it)))
-    return video_file
 
 
 def test_faces_dedupes_and_ranks_best(monkeypatch, tmp_path):
@@ -468,6 +379,100 @@ def test_cli_defaults_passed_through(monkeypatch):
 def test_cli_without_subcommand_exits():
     with pytest.raises(SystemExit):
         video_main([])
+
+
+# ————— private helpers —————
+
+def _fake_ffmpeg(monkeypatch, files, rc=0):
+    """An ffmpeg double: writes files by the `f_%04d.jpg` pattern from the command arguments."""
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        for i in range(1, len(files) + 1):
+            files[i - 1](Path(cmd[-1] % i))
+        return subprocess.CompletedProcess(cmd, rc, stdout='', stderr='')
+
+    monkeypatch.setattr(video.subprocess, 'run', run)
+    monkeypatch.setattr(video.shutil, 'which', lambda name: '/usr/bin/ffmpeg')
+    return calls
+
+
+def _touch(p):
+    p.write_bytes(b'x')
+
+
+def _found(sec, box, score):
+    return {'sec': sec, 'box': box, 'score': score}
+
+
+def _textured(size=200):
+    """A frame with texture (slanted stripes): the Laplacian filter gives nonzero sharpness."""
+    g = (np.indices((size, size)).sum(axis=0) * 3 % 200).astype('uint8')
+    return np.dstack([g] * 3)
+
+
+class _FakeDet:
+    def __init__(self, rows):
+        self.rows = rows
+        self.sizes = []
+
+    def setInputSize(self, size):
+        self.sizes.append(size)
+
+    def detect(self, img):
+        return 0, self.rows
+
+
+class _FakeCv2:
+    """Only the detector factory; the rest of cv2 is not called in `_yunet_faces`."""
+
+    def __init__(self, rows):
+        self.dets = []
+        self.models = []
+        self._rows = rows
+
+    def FaceDetectorYN_create(self, *a, **k):
+        det = _FakeDet(self._rows)
+        self.dets.append(det)
+        self.models.append(a[0] if a else '')
+        return det
+
+
+def _model_at(monkeypatch, tmp_path, name='yunet2023.onnx', exists=True):
+    p = tmp_path / 'models' / name
+    if exists:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b'onnx')
+    monkeypatch.setattr(video, 'YUNET_PATH', p)
+    # the old home cache — into a nonexistent tmp: tests must not see the
+    # live machine's model where a layer-cache download is expected
+    monkeypatch.setattr(video, 'YUNET_PATH_OLD', tmp_path / 'no-old-cache' / 'm.onnx')
+    return p
+
+
+def _img(patches=(), shape=(360, 640)):
+    """A frame blank: a linear gradient + optional checker patches (a face "in focus")."""
+    h, w = shape
+    yy = np.tile(np.linspace(0, 255, h).astype('uint8')[:, None], (1, w))
+    img = np.dstack([yy[..., None]] * 3).copy()
+    for x, y, s in patches:
+        tile = (np.indices((s, s)).sum(axis=0) // 10 % 2 * 200).astype('uint8')
+        img[y:y + s, x:x + s] = tile[..., None]
+    return img
+
+
+def _faces_env(monkeypatch, tmp_path, patches_per_frame, rows_per_frame):
+    """A video fake: frames are written by the ffmpeg double, faces come from the YuNet double."""
+    video_file = tmp_path / 'v.mp4'
+    video_file.write_bytes(b'')
+    frames = [_img(p) for p in patches_per_frame]
+    _fake_ffmpeg(monkeypatch, [lambda p, im=fr: cv2.imwrite(str(p), im) for fr in frames])
+    _model_at(monkeypatch, tmp_path)
+    monkeypatch.setattr(video.urllib.request, 'urlretrieve', lambda *a: pytest.fail('download'))
+    it = iter(rows_per_frame)
+    monkeypatch.setattr(cv2, 'FaceDetectorYN_create', lambda *a, **k: _FakeDet(next(it)))
+    return video_file
 
 
 @pytest.fixture(autouse=True, scope='module')

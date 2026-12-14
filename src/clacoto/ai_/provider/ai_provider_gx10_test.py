@@ -55,18 +55,6 @@ def test_raw_model_gx10_fallback(monkeypatch):
     assert provider.raw_model('qwen-large') == 'qwen-large'
 
 
-class _Resp:
-    status_code = 200
-
-    @staticmethod
-    def json():
-        return {'choices': [{'message': {'content': 'ok'}}]}
-
-    @staticmethod
-    def raise_for_status():
-        pass
-
-
 def test_ask_uses_raw_model_and_no_retry(monkeypatch):
     """`_ask`: the strategy name in the body, one request is enough — `/models` not called."""
     monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
@@ -88,23 +76,6 @@ def test_ask_uses_raw_model_and_no_retry(monkeypatch):
     assert tr._ask('gx10/qwen-large', 'question', 5) == 'ok'
     assert len(posts) == 1
     assert posts[0][1]['model'] == 'served-x'
-
-
-class _FakeAsyncClient:
-    """`httpx.AsyncClient` stub for `ai_vision`: the same contract, without network."""
-
-    def __init__(self, **_kw):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_exc):
-        return False
-
-    async def post(self, url, json=None, **_kw):
-        _FakeAsyncClient.sent.append(json)
-        return _Resp()
 
 
 def test_vision_body_uses_raw_model(monkeypatch):
@@ -172,6 +143,37 @@ def test_model_get_gx10_common_key_fallback(monkeypatch):
     """Not a single `GX10_<SIZE>_API_KEY` — the common key goes into the provider."""
     kwargs = _gx10_provider_kwargs(monkeypatch, per_size_key='')
     assert kwargs['api_key'] == 'common-k'
+
+
+# ————— private helpers —————
+
+class _Resp:
+    status_code = 200
+
+    @staticmethod
+    def json():
+        return {'choices': [{'message': {'content': 'ok'}}]}
+
+    @staticmethod
+    def raise_for_status():
+        pass
+
+
+class _FakeAsyncClient:
+    """`httpx.AsyncClient` stub for `ai_vision`: the same contract, without network."""
+
+    def __init__(self, **_kw):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def post(self, url, json=None, **_kw):
+        _FakeAsyncClient.sent.append(json)
+        return _Resp()
 
 
 def _gx10_extra_body(monkeypatch, gbnf: str) -> dict:

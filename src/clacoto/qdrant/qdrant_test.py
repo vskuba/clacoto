@@ -40,48 +40,6 @@ if 'fastembed' not in sys.modules:
 # ————— stand-ins —————
 
 
-class _Arr:
-    """A mini `numpy.array`: only `.tolist()`, like the real fastembed outputs."""
-
-    def __init__(self, items):
-        self._items = list(items)
-
-    def tolist(self):
-        return list(self._items)
-
-
-class _SparseOut:
-    def __init__(self, indices, values):
-        self.indices = _Arr(indices)
-        self.values = _Arr(values)
-
-
-class _Encoder:
-    def __init__(self, out):
-        self._out = out
-
-    def embed(self, texts):
-        yield self._out
-
-
-class _NamedVectors:
-    """Like `VectorsConfig` for named vectors: it has the `.map` attribute."""
-
-    def __init__(self, mapping):
-        self.map = mapping
-
-
-class _Params:
-    def __init__(self, vectors, sparse):
-        self.vectors = vectors
-        self.sparse_vectors = sparse
-
-
-class _ColInfo:
-    def __init__(self, vectors, sparse):
-        self.config = types.SimpleNamespace(params=_Params(vectors, sparse))
-
-
 class FakeClient:
     """A Qdrant client with call recording: `self.calls` are the names, `self.kwargs` by name."""
 
@@ -138,24 +96,12 @@ METADATA = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _quiet(monkeypatch):
-    """We silence the module log: the check goes by structured data, not by logs."""
-    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: None)
-
-
 @pytest.fixture
 def client(monkeypatch):
     """The module thinks the client is already created by the singleton; in fact it is a stand-in."""
     fake = FakeClient()
     monkeypatch.setattr(mod, '_qdrant_db_get_client', lambda: fake)
     return fake
-
-
-def _patch_encoders(monkeypatch):
-    monkeypatch.setattr(mod, '_init_encoders', lambda: None)
-    monkeypatch.setattr(mod, 'dense_encoder', _Encoder(_Arr([0.1, 0.2, 0.3])))
-    monkeypatch.setattr(mod, 'sparse_encoder', _Encoder(_SparseOut([1, 2], [0.5, 0.25])))
 
 
 # ————— import and client singleton —————
@@ -264,13 +210,6 @@ def test_save_add_failure_becomes_runtime_error(client):
 # ————— qdrant_search: the must/should split —————
 
 
-def _run_search(monkeypatch, client, metadata_filter, limit=5):
-    _patch_encoders(monkeypatch)
-    result = asyncio.run(mod.qdrant_search('query', 'facts', METADATA, metadata_filter,
-                                          limit=limit))
-    return client.kwargs['query_points'], result
-
-
 def test_search_missing_collection_returns_empty(client, monkeypatch):
     """No collection — an empty list and not a single request beyond the existence check."""
     client.exists = False
@@ -354,6 +293,69 @@ def test_remove_all_conditions_are_must_and(client):
     assert [(c.key, c.match.value) for c in must] == [
         ('id', 5), ('tags', 'a'), ('tags', 'b'), ('category', 'x'),
     ]
+
+
+# ————— private helpers —————
+
+class _Arr:
+    """A mini `numpy.array`: only `.tolist()`, like the real fastembed outputs."""
+
+    def __init__(self, items):
+        self._items = list(items)
+
+    def tolist(self):
+        return list(self._items)
+
+
+class _SparseOut:
+    def __init__(self, indices, values):
+        self.indices = _Arr(indices)
+        self.values = _Arr(values)
+
+
+class _Encoder:
+    def __init__(self, out):
+        self._out = out
+
+    def embed(self, texts):
+        yield self._out
+
+
+class _NamedVectors:
+    """Like `VectorsConfig` for named vectors: it has the `.map` attribute."""
+
+    def __init__(self, mapping):
+        self.map = mapping
+
+
+class _Params:
+    def __init__(self, vectors, sparse):
+        self.vectors = vectors
+        self.sparse_vectors = sparse
+
+
+class _ColInfo:
+    def __init__(self, vectors, sparse):
+        self.config = types.SimpleNamespace(params=_Params(vectors, sparse))
+
+
+@pytest.fixture(autouse=True)
+def _quiet(monkeypatch):
+    """We silence the module log: the check goes by structured data, not by logs."""
+    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: None)
+
+
+def _patch_encoders(monkeypatch):
+    monkeypatch.setattr(mod, '_init_encoders', lambda: None)
+    monkeypatch.setattr(mod, 'dense_encoder', _Encoder(_Arr([0.1, 0.2, 0.3])))
+    monkeypatch.setattr(mod, 'sparse_encoder', _Encoder(_SparseOut([1, 2], [0.5, 0.25])))
+
+
+def _run_search(monkeypatch, client, metadata_filter, limit=5):
+    _patch_encoders(monkeypatch)
+    result = asyncio.run(mod.qdrant_search('query', 'facts', METADATA, metadata_filter,
+                                          limit=limit))
+    return client.kwargs['query_points'], result
 
 
 @pytest.fixture(autouse=True, scope='module')
