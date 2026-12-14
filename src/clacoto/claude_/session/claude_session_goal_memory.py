@@ -9,12 +9,12 @@ disposable, memory is precious. An entry is the key of an entity (a domain, a pl
 empty), a kind, a text, tags, the source goal, a usefulness counter and a **meaning vector**. The search is mixed:
 
 * **key** — an exact check of the entity: "bounty.example" before any action with the site;
-* **meaning** — the cosine of vectors of a multilingual model (the same MiniLM as in Qdrant RhapsodyAi):
+* **meaning** — the cosine of vectors of a multilingual model (the same MiniLM as in Qdrant OtherAi):
   the same trap in other words and in another language is found;
 * **words** — FTS5, an addition to the score when words match.
 
 ⚠ No Qdrant server is needed: hundreds to thousands of entries, walking vectors in memory takes
-milliseconds, and the memory does not depend on whether the RhapsodyAi stack is up.
+milliseconds, and the memory does not depend on whether the OtherAi stack is up.
 ⚠ The system Python has no model: the command restarts itself in its own environment
 (`CLAUDE_SESSION_GOAL_MEMORY_VENV`, fastembed); the weights are local (`…_MODELS`), without the network.
 ⚠ Duplicates: an entry close to an existing one (the same key, or a meaning above

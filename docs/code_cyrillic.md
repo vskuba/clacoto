@@ -37,7 +37,7 @@ raw = line.encode('utf-8')
 было = line[col:col_end]                  # this slides
 ```
 
-Caught live while renaming 126 places in DatingAi: the first pass fell on
+Caught live while renaming 126 places in ExampleAi: the first pass fell on
 `answer.py:227:101` — "waited for `чужое`, found emptiness". Column 101 was past the line's
 end, because it was counted in bytes.
 

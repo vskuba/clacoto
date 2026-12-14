@@ -105,7 +105,7 @@ outside the tree — a human decides.
 
 | Tree | Time | Found |
 |--------|-------|---------|
-| DatingAi, `.clacoto` | 0.5 s | 159 `dead`, 38 other verdicts |
+| ExampleAi, `.clacoto` | 0.5 s | 159 `dead`, 38 other verdicts |
 | Clacoto, `--private` | 0.6 s | 2 |
 
 ⚠ 159 finds in a live project is an accumulated debt, not one day's breakage, and you cannot dump

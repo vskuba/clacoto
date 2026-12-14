@@ -233,7 +233,7 @@ waits. From outside the server even "answers" — where the path does not go to 
 it). In MySQL those connections are visible as plain `Sleep`: the database does not hold them, the count of
 busy ones on the application side does.
 
-Live (2026-09-29, RhapsodyAi): the model status handle spun a loop over models inside the block,
+Live (2026-09-29, OtherAi): the model status handle spun a loop over models inside the block,
 each turn calling `setting_get` with its own connection. The page polled the handle
 once per second. Prod stood for half an hour: panel login, LLM calls and a neighboring
 project's work stopped, nothing in the logs.

@@ -231,7 +231,7 @@ image_.image_hotspot`) finishes two loose ends without duplicating `image_frac`:
 window**: `boxes` takes the record `(x0, y0, x1, y1)` (the same as `crop`,
 `image_grain_measure(box=…)` and `ai_landmark_zones`) has, `points` draws the
 landmarks the window was built from. One picture answers both "is the window in
-place" and "why is it there". The skin measurement window in PersonaAI stood for half a year not on
+place" and "why is it there". The skin measurement window in AnotherAi stood for half a year not on
 a cheek but on an eye — caught only by this.
 
 ## 14. The caption font on a picture: `image_font`
@@ -241,7 +241,7 @@ for reading by eye becomes unreadable. `image_font(size)`
 picks DejaVu from the system, otherwise gives the built-in one.
 
 ⚠ **In a thin container there may be no font at all** (verified: on the host
-DejaVu is there, in `persona_photo_gen` — not). The sign: the object has no `path`
+DejaVu is there, in `app_photo_gen` — not). The sign: the object has no `path`
 attribute. It is cured by a line in the image (`fonts-dejavu-core`); until it is cured —
 write captions in Latin.
 

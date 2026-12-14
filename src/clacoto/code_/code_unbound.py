@@ -10,7 +10,7 @@ line:
         ...
         seed = p['seed'] or random()  # ...but bound a hundred lines below
 
-The price of this is a run. In PersonaAI this is how run №745 fell: the change looked
+The price of this is a run. In AnotherAi this is how run №745 fell: the change looked
 working, the suite did not touch it (the function goes to the farm), and the free-names
 watcher stayed silent — `seed` is bound in the function, just lower in the text. It seeks
 names bound NOWHERE and knows nothing about order; here it is exactly about order.

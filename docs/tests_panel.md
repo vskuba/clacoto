@@ -77,7 +77,7 @@ def no_outside_calls(monkeypatch, request):
     tests_net_guard(monkeypatch, request.node.name,
                      ports=(3313,),                       # the database's port outward
                      pairs=[(h, 8021) for h in TESTS_NET_LOOPBACK],
-                     hint='External — only through a stub: `rhapsody_fake.py`.')
+                     hint='External — only through a stub: `hub_fake.py`.')
 ```
 
 | | what it sees | what it does not see |

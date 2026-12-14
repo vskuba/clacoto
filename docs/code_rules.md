@@ -289,7 +289,7 @@ more leaf objects with a chain of three or more — the next folder is introduce
 `http/log/json/http_log_json_stream.py`, `…_batch.py`, `…_line.py`.
 
 ⚠ Earlier this section prescribed the opposite — to hoist the common word into the path and **remove** it from the
-name (`dating/favorite/favorite_mail.py`). The rule was replaced: code laid out the
+name (`app/favorite/favorite_mail.py`). The rule was replaced: code laid out the
 old way is renamed when it is being edited anyway (below), not in a separate pass.
 
 #### Why "more than two", not "when it becomes many"

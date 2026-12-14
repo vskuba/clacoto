@@ -100,7 +100,7 @@ does not replace them, but closes the upper half of the same acceptance.
 
 The `deploy_precheck`'s `cyrillic` check looked **only at names**
 (`code_cyrillic`), while a dictionary key for the tree is a string literal, not a name. Because of
-this, `{'текст': '', 'ссылка': ''}` stood for years in the DatingAi panel's table parser
+this, `{'текст': '', 'ссылка': ''}` stood for years in the ExampleAi panel's table parser
 with a green gate: the rule was there, the tool could, but the one who holds
 the deployment asked the wrong thing.
 

@@ -99,9 +99,9 @@ def test_ops_logs_refusal_is_not_journal(monkeypatch):
 def test_logs_grep_no_container_says_so(monkeypatch):
     fake, _ = _docker(cid='')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
-    got = ops.docker_compose_logs_grep('persona_uvicorn')
+    got = ops.docker_compose_logs_grep('app_uvicorn')
     assert got == {'lines': [], 'total': 0,
-                   'error': 'the service container «persona_uvicorn» is not found'}
+                   'error': 'the service container «app_uvicorn» is not found'}
 
 
 def test_logs_grep_filters_counts_before_tail(monkeypatch):

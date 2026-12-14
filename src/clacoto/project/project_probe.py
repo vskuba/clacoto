@@ -3,7 +3,7 @@ Domain code from outside the container: with the same environment of the task pa
 
 Running a domain function by a one-off script needs the same environment as the panel has:
 `MYSQL_HOST`, `REDIS_URL`... Only, inside the container they point at service names
-(`persona_mysql`), outside those names do not resolve, and the internal port is not the published
+(`app_mysql`), outside those names do not resolve, and the internal port is not the published
 one. Assembling this loop by hand is error after error: a guessed variable name, an internal
 address instead of the external one, a port not from the publication table.
 

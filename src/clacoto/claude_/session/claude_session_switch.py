@@ -272,7 +272,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         elif goal and (goal.get('kind') or 'loop') == 'loop' and row['status'] not in ('busy', 'waiting'):
             color, state = _CLAUDE_SESSION_SWITCH_LOOK['shell' if row.get('shells') or row['agents'] else 'idle']
         # "Project: title" — the title is the one in the tab header; while there is none (a fresh
-        # session) — "New session", not a service name like "cyberai-61". The project is the folder name.
+        # session) — "New session", not a service name like "myapp-61". The project is the folder name.
         # A long project name (acme-service-payment-gateway) would eat the title — shorter.
         project = _claude_session_switch_short(os.path.basename(row['cwd'].rstrip('/')) or '—',
                                                CLAUDE_SESSION_SWITCH_PROJECT)

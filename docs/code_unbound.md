@@ -24,7 +24,7 @@ def collect(p):
 - tests are silent if the function goes outward (the farm, the network, the database) and is not in
   the suite.
 
-The price in PersonaAI — run №745: the edit looked working, the slot caught fire, the farm
+The price in AnotherAi — run №745: the edit looked working, the slot caught fire, the farm
 stood a while, the work fell with zero frames.
 
 ## 2. What it pays for exactness: scopes, not line numbers

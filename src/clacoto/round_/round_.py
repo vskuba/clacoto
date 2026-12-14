@@ -83,7 +83,7 @@ def round_prefix(name: str = '') -> str:
 
 
 def round_prefix_set(name: str) -> str:
-    """Name the installation in the log: `[dating]`, `[persona]`, `[crypto]`.
+    """Name the installation in the log: `[app]`, `[shop]`, `[site]`.
 
     Args:
         name: the word without brackets.

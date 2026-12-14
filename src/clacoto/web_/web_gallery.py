@@ -1,6 +1,6 @@
 """Full-size photos of a gallery page: a list and a download — without a browser.
 
-Profiles and catalogs (ladadate and surroundings) hand out in HTML thumbnails with lazy
+Profiles and catalogs (Acme and surroundings) hand out in HTML thumbnails with lazy
 markup: `data-src`/`data-full`/`data-original`/`srcset` lie next to `src`, and the original
 is the same file without the thumbnail suffix (`x-s.jpg` → `x.jpg`). By hand this is each
 time the same squeeze with a regex and guessing the suffix; here it is one call.

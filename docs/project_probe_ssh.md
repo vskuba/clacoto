@@ -5,8 +5,8 @@
 > network. The answer — stdout; a foreign exit code — a `RuntimeError` with the tail of stderr.
 
     PYTHONPATH=.clacoto/core python3 src/clacoto/project/project_probe_ssh.py \
-        -a "from src.dating.site_setting import SITE_KNOWN as S; print(len(S))" \
-        --target rhapsody-prod --container uvicorn
+        -a "from src.app.site_setting import SITE_KNOWN as S; print(len(S))" \
+        --target example-prod --container uvicorn
 
 ## 1. Why
 
@@ -36,7 +36,7 @@ Three ways to run the domain code, and confusing them is expensive:
 The code arrives through stdin (`printf %s "$CLACOTO_CODE" > tmp`), not as an argument:
 quotes of any sort arrive whole. The container is searched in two steps — an exact name
 via `docker inspect`, otherwise a substring among the raised ones (`uvicorn` will find
-`dating_uvicorn`). The interpreter is chosen inside the container: `python`, if not —
+`app_uvicorn`). The interpreter is chosen inside the container: `python`, if not —
 `python3`, images on slim-without-`python` do not break this.
 
 A body with `await` is wrapped into a coroutine by the same rule as `project_probe`'s.

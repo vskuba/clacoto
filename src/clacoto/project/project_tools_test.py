@@ -1245,7 +1245,7 @@ def test_conftest_ignores_the_layer_dir(tmp_path):
 def test_migrate_testpaths_keeps_tests_and_adds_tools(tmp_path):
     """pytest `testpaths` after the move: `tests` stays (it does hold tests), topics are added.
 
-    The cashier's plot: the topics with tests moved to `.clacoto/tools/`, the project's tests stayed
+    The live plot: the topics with tests moved to `.clacoto/tools/`, the project's tests stayed
     in `tests/`. A pytest-ini the move did not touch collects only `tests` — the topics' tests
     silently stop taking part in the run.
     """

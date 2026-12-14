@@ -240,7 +240,7 @@ the command `bash -ic 'claude; exec bash -i'`: an interactive shell pulls in PAT
 ## 7. The title in the table and an ordinary click
 
 - In the name column — the **session's title**, the same as in the tab header (`custom-title`,
-  otherwise `ai-title`); until the model gave it — a service name (`rhapsodyai-07`). The title
+  otherwise `ai-title`); until the model gave it — a service name (`otherai-07`). The title
   is collected by the same incremental pass as the tokens: rereading transcripts entirely
   once per 2 s is expensive.
 - **A click without Ctrl** — only inside tmux: `~/.tmux.conf` hangs on `MouseDown1Pane`
@@ -398,8 +398,8 @@ line for the window is drawn by the background process** (`claude.exe`, not `cla
 ## 17. The name: "Project: title"
 
 Before the title — the session's project (its folder's name) in its own color: "MyApp: …",
-"RhapsodyAi: …". A fresh session without a title — "New session", not a service name
-(`cyberai-61`). The name column — 80 characters, the project — up to 32.
+"OtherAi: …". A fresh session without a title — "New session", not a service name
+(`myapp-61`). The name column — 80 characters, the project — up to 32.
 
 ## 18. Order: your project, your IDE, a foreign IDE
 
@@ -623,6 +623,6 @@ The module — `claude_session_goal_memory`, the data — one SQLite file
 
 ```bash
 D=~/.local/share/claude-goal; mkdir -p $D/models
-docker cp uvicorn:/root/.cache/fastembed/. $D/models/      # weights from the RhapsodyAi container, without the network
+docker cp uvicorn:/root/.cache/fastembed/. $D/models/      # weights from the OtherAi container, without the network
 uv venv $D/venv --python 3.12 && uv pip install --python $D/venv/bin/python fastembed==0.8.0 numpy
 ```

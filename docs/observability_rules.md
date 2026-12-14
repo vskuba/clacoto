@@ -142,7 +142,7 @@ This does not weaken the protection, content secrets are caught anyway.
 ⚠ **The trimming rules live apart from the database log** — in
 `src/clacoto/logging_/logging_secret.py`, and they can be called from anywhere. It
 is done this way because text goes outward not only from it: the body of a foreign
-site's refusal also goes into the log and can also carry a password (`DatingAi`, the
+site's refusal also goes into the log and can also carry a password (`ExampleAi`, the
 "Requests" tab). A second copy of these regular expressions would diverge from the
 first on the very first day the key list is extended — and would diverge **silently**:
 the log would look cleaned.

@@ -35,7 +35,7 @@ launch throws them away, and the login flies off at every browser close. With th
 Sites — the `BROWSER_LOGIN_CHECK_SITES` dict; your own site is added by the `sites` parameter.
 
 ```bash
-PYTHONPATH=. python -m browser_.browser_login_check --profile ~/.freelanceai-chrome  # without a browser
+PYTHONPATH=. python -m browser_.browser_login_check --profile ~/.app-chrome  # without a browser
 PYTHONPATH=. python -m browser_.browser_login_check                 # all known sites
 PYTHONPATH=. python -m browser_.browser_login_check upwork --force  # one of them, past the lock
 ```

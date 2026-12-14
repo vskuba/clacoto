@@ -7,10 +7,10 @@
 > the live prod.
 
     PYTHONPATH=.clacoto/core python3 src/clacoto/mysql_/mysql_remote.py 'SELECT NOW()' \
-        --target rhapsody-prod --container dating_mysql --env .env.prod --dir datingai
+        --target example-prod --container app_mysql --env .env.prod --dir appdir
     PYTHONPATH=.clacoto/core python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
-        print(mysql_remote_find('rhapsody-prod', 'first', container='dating_mysql', \
-        env_file='.env.prod', app_dir='datingai'))"
+        print(mysql_remote_find('example-prod', 'first', container='app_mysql', \
+        env_file='.env.prod', app_dir='appdir'))"
 
 ## 1. Why
 

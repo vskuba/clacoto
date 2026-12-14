@@ -251,8 +251,8 @@ needed: of the three projects only one has it.
 A project that uses a neighbor adds its address and token:
 
 ```bash
-RHAPSODY_URL=            # the address of the hub project
-RHAPSODY_TOKEN=          # the token of a service account with narrow rights
+HUB_URL=            # the address of the hub project
+HUB_TOKEN=          # the token of a service account with narrow rights
 ```
 
 **The service account is narrow.** Not an admin: the neighbor gets a role exactly

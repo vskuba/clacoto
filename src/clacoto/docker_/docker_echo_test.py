@@ -29,10 +29,10 @@ def test_echo_maps_project_path_into_container(monkeypatch):
     """The project path is placed under app_dir without double slashes; grep is called with -c -e."""
     fake, calls = _fake_x({'ge=1': {'code': 0, 'output': '2\n', 'error': ''}})
     monkeypatch.setattr(de, 'compose_x', fake)
-    got = de.docker_echo('svc/pkg/model.py', ['ge=1'], service='persona_uvicorn')
-    assert got == {'file': 'svc/pkg/model.py', 'service': 'persona_uvicorn',
+    got = de.docker_echo('svc/pkg/model.py', ['ge=1'], service='app_uvicorn')
+    assert got == {'file': 'svc/pkg/model.py', 'service': 'app_uvicorn',
                    'matches': {'ge=1': 2}}
-    assert calls == [('persona_uvicorn',
+    assert calls == [('app_uvicorn',
                       ['grep', '-c', '-e', 'ge=1', '/app/svc/pkg/model.py'])]
 
 
@@ -103,7 +103,7 @@ def test_cli_exit_counts_unseen_markers(monkeypatch, capsys):
     """The exit code — how many marks the container did not see (0 and null both count as invisible)."""
     code, out = _cli(monkeypatch, capsys,
                      ['app/model.py', '--must', 'ge=1', '--must', 'steps',
-                      '--must', 'gone', '--service', 'persona_uvicorn'],
+                      '--must', 'gone', '--service', 'app_uvicorn'],
                      {'ge=1': {'code': 0, 'output': '2\n', 'error': ''},
                       'steps': {'code': 0, 'output': '0\n', 'error': ''},
                       'gone': {'code': 2, 'output': '', 'error': 'No such file'}})

@@ -85,7 +85,7 @@ def project_test_scope(modules: tuple = (), root: str = '',
 
     out = []
     for one in modules:
-        # The module name is the last word of the path: `src/dating/answer.py` is called in tests by
+        # The module name is the last word of the path: `src/app/answer.py` is called in tests by
         # the word `answer` (import, setattr), and by that same word we look for them.
         token = Path(one).stem if Path(one).suffix else Path(one).name
         if token.startswith('test_'):         # the test itself changed — it is the target

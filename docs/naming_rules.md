@@ -100,13 +100,13 @@ still falls through to the harness.
 | `json_` | `json` | stdlib |
 | `logging_` | `logging` | stdlib |
 | `queue_` | `queue` | stdlib |
-| `tests_` | `tests` | top-level `tests` installed by sdists (Reserve, RhapsodyAi) |
-| `auth_` | `auth` | installed (RhapsodyAi) |
-| `github_` | `github` | PyGithub, installed + required (RhapsodyAi) |
-| `mcp_` | `mcp` | installed (cashier, PersonaAI, Reserve, RhapsodyAi) |
-| `mysql_` | `mysql` | mysql-connector-python, installed (RhapsodyAi) |
-| `redis_` | `redis` | installed (cashier, DatingAi, PersonaAI, RhapsodyAi) |
-| `tool_` | `tool` | installed (RhapsodyAi) |
+| `tests_` | `tests` | top-level `tests` installed by sdists (several consumer venvs) |
+| `auth_` | `auth` | installed (a consumer venv) |
+| `github_` | `github` | PyGithub, installed + required (a consumer venv) |
+| `mcp_` | `mcp` | installed (several consumer venvs) |
+| `mysql_` | `mysql` | mysql-connector-python, installed (a consumer venv) |
+| `redis_` | `redis` | installed (several consumer venvs) |
+| `tool_` | `tool` | installed (a consumer venv) |
 | `uvicorn_` | `uvicorn` | installed (9 venvs) |
 | `telegram_` | `telegram` | python-telegram-bot (well-known import name) |
 | `docx_` | `docx` | python-docx |

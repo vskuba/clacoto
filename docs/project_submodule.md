@@ -53,7 +53,7 @@ So the answer carries two more fields:
 | `dirty` | an edit in the checkout's working tree that is in neither the line nor the pointer (counting untracked files) | **stop**: the deployment will not see it |
 | `behind` | by how many commits the tip has fallen behind its origin branch | a glance: falling behind can be deliberate |
 
-⚠⚠ **The price of blindness was measured on 27.10.2026 on DatingAi.** The edit of `src/clacoto/round_/round_slot.py`
+⚠⚠ **The price of blindness was measured on 27.10.2026 on ExampleAi.** The edit of `src/clacoto/round_/round_slot.py`
 (the new `every` argument of `round_slot_due`) lay unsaved in the submodule's working tree,
 while in the common layer's origin the same code was already a separate commit —
 that is, the checkout was three behind. The project's commit that used this argument
@@ -144,7 +144,7 @@ conflict in the tree, on a foreign commit and with a hanging `_psm-tmp`, and the
 `Command '[...]' returned non-zero exit status 128` — neither what happened, nor where
 his line is now. Worse, the tail broke the **next** visit: `branch` on
 a taken name fell, and the cause looked entirely different. Measured on a live
-divergence of DatingAi ↔ RhapsodyAi on 01.10.2026; the damaged checkout of PersonaAI
+divergence of ExampleAi ↔ OtherAi on 01.10.2026; the damaged checkout of AnotherAi
 stood on a commit of someone else's repository.
 
 ⚠ Before the work the tool removes the tail of the last failure itself — a visit after
@@ -152,8 +152,8 @@ a failure no longer stumbles on a taken branch name.
 
 ### `--from` takes the project root, not only the path to the layer
 
-"Take the line from DatingAi" — a natural formulation, and keeping
-`…/DatingAi/.clacoto/core` in mind is not required of a human. The tool descends into the layer's subfolder
+"Take the line from ExampleAi" — a natural formulation, and keeping
+`…/ExampleAi/.clacoto/core` in mind is not required of a human. The tool descends into the layer's subfolder
 itself if it is there; a direct path to the checkout also works.
 
 ⚠⚠ **Before, the project root silently broke the whole dance.** `fetch` pulled the line of

@@ -39,7 +39,7 @@ def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str
             coroutine itself.
         target: where to go — an ssh alias or `user@host`.
         container: the container whose environment to run with; an exact name or a substring among
-            the raised ones (`uvicorn` finds `dating_uvicorn`).
+            the raised ones (`uvicorn` finds `app_uvicorn`).
 
     Returns:
         The stdout of the process.

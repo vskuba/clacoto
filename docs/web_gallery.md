@@ -1,6 +1,6 @@
 # Photos from a gallery page: full-size links and a download without a browser
 
-> Questionnaires and catalogs (ladadate and surroundings) give out in HTML thumbnails with a lazy
+> Questionnaires and catalogs (Acme and surroundings) give out in HTML thumbnails with a lazy
 > markup, and the original — is the same file without a suffix. A `web_gallery(url)` squeezes
 > full-size links out of a dump and knows which of them is guessed; a `web_gallery_download`
 > downloads with a rollback to the actual variant on a 404. The tool is

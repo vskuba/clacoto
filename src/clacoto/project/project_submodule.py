@@ -160,7 +160,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     checkout stayed with a conflict in the tree, on someone else's commit and with a dangling
     `_psm-tmp` branch, and a person saw `Command '[...]' returned non-zero exit status 128` and
     knew neither what happened nor where their line now is. Measured on a live divergence
-    DatingAi ↔ RhapsodyAi 01.10.2026.
+    ExampleAi ↔ OtherAi 01.10.2026.
 
     ⚠⚠ **A checkout on a branch is not a bump target, and since 05.12.2026 a bump does not move it.**
     The live case: the command was called from the project directory while PYTHONPATH pointed at
@@ -238,7 +238,7 @@ def _dirty(sub: Path) -> list:
     blindness is measured.** An edit of the shared layer lay unsaved in the submodule working
     tree; the gitlink and the tip matched, and `state` answered `synced: true`, `files: []` — that
     is, "all right". The project commit that used this edit went to production alone; a deployment
-    pulls the submodule **by gitlink** and knows nothing about the disk. Nine DatingAi rounds fell
+    pulls the submodule **by gitlink** and knows nothing about the disk. Nine ExampleAi rounds fell
     there with `TypeError: unexpected keyword argument 'every'` every tick for ten hours — inbound
     mail was not picked up — while the tool started exactly against diverging lines stayed silent.
 
@@ -391,7 +391,7 @@ def _layer_of(where: Path) -> Path:
     """The shared layer checkout by the path a person named.
 
     ⚠⚠ **People usually name the project root**, not the layer itself: "take the line from
-    DatingAi" is the natural wording, and a person need not keep the path to `…/DatingAi/clacoto`
+    ExampleAi" is the natural wording, and a person need not keep the path to `…/ExampleAi/clacoto`
     in their head. We take the subfolder if it exists.
 
     Without this, `fetch` pulled the **project's own** line: foreign history arrived,

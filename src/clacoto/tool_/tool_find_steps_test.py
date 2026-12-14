@@ -117,7 +117,7 @@ def test_soft_split_rejects_part_weaker_than_whole():
 
 def test_verb_parts_split_below_strong():
     """A part starting with an action is a task even at coverage below STRONG, as long as it is not weak
-    and not worse than the whole. A live miss 06.12.2026 (the cashier dashboard): «войти в дашборд stage,
+    and not worse than the whole. A live miss 06.12.2026 (a consumer dashboard): «войти в дашборд stage,
     найти транзакцию по uuid, снять скриншот для отчёта» was glued by the 0.75 rule, although the parts
     are three different actions. The numbers are from the project search over the dashboard modules."""
     query = 'войти в дашборд stage, найти транзакцию по uuid, снять скриншот для отчёта'

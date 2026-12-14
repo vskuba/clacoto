@@ -62,11 +62,11 @@ class TestWhatItWatches:
         ('Write', {'file_path': '/p/docs/a.md'}, ''),
         ('Write', {'file_path': '/tmp/claude-1/scratchpad/t.py'}, ''),
         # ⚠⚠ The road the session of 02.12.2026 took: editing code through Bash.
-        ('Bash', {'command': "python3 - <<'EOF'\np='src/dating/send.py'; s=open(p).read()\n"
+        ('Bash', {'command': "python3 - <<'EOF'\np='src/app/send.py'; s=open(p).read()\n"
                              "open(p,'w').write(s)\nEOF"}, 'code'),
         ('Bash', {'command': "sed -i 's/a/b/' src/x.py"}, 'code'),
         ('Bash', {'command': 'cat > tools/run.sh <<EOF\necho\nEOF'}, 'code'),
-        ('Bash', {'command': 'ssh rhapsody-prod "docker exec dating_mysql mysql -e \'SELECT 1\'"'},
+        ('Bash', {'command': 'ssh example-prod "docker exec app_mysql mysql -e \'SELECT 1\'"'},
          'a foreign machine'),
         ('Bash', {'command': 'gh run list -L 3'}, 'a foreign machine'),
         # Reading and running code — not a write.

@@ -10,7 +10,7 @@ the call, until the search happens.
 ## ⚠⚠ Why, when there is `claude_hook_gate_tool_exists_check`
 
 That gate stands on `Write`/`Edit` and looks at **marks** in the text. The 02–03.12.2026 session
-in DatingAi passed right past it: the code was edited through `Bash` (`python3 - <<EOF` with
+in ExampleAi passed right past it: the code was edited through `Bash` (`python3 - <<EOF` with
 `open(p, 'w')`, `sed -i`), the prod was queried with a bare `ssh … docker exec mysql`, the rollout
 was awaited in a loop over `gh run list` — while for the latter two the layer has `mysql_remote` and
 `deploy_wait`. The status counter showed "0 searches" on nine launches. The human said
@@ -23,7 +23,7 @@ not "look at the candidates", but **the search itself**.
 ## ⚠⚠ The search mark — the transcript, not the `tool_usage` journal
 
 The journal is written by `tool_find` itself, but only by the copy of the layer where there is `tool_usage`. In
-a project with a lagging submodule (`DatingAi/clacoto` on 03.12.2026) the search works,
+a project with a lagging submodule (`ExampleAi/clacoto` on 03.12.2026) the search works,
 but the record silently does not happen — a gate by the journal would never have passed it. The transcript
 of the session sees the call itself, whatever the copy is.
 

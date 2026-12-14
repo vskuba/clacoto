@@ -190,7 +190,7 @@ def _reads(block: str) -> set:
 
 
 def _dotted(src: Path) -> str:
-    """`.clacoto/dating/x.py` → `.clacoto.dating.x` — how the module is called from outside."""
+    """`.clacoto/app/x.py` → `.clacoto.app.x` — how the module is called from outside."""
     parts = [p for p in Path(src).with_suffix('').parts if p not in ('/', '\\')]
     return '.'.join(parts)
 

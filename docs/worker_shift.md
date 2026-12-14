@@ -74,7 +74,7 @@ A one-off watcher fixes **a half**: the case "both containers were restarted". T
 a worker's fall (that is, a web-process), and
 to watch all the time: a `worker_shift_keep` looks in twice a minute.
 
-⚠ An hour of such idleness already happened in DatingAi, and it was noticed by chance.
+⚠ An hour of such idleness already happened in ExampleAi, and it was noticed by chance.
 
 ⚠ A look-in costs one Redis command, and a blind setting is safe: it is
 locked by the same key, and with a live shift it is a no-op.

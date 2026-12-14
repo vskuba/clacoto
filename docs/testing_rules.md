@@ -138,7 +138,7 @@ tasks a test does not wait for (an endpoint answers right away, and takes the da
 task lives until the next test or until the run's end — when the watcher, removed together
 with its own test, no longer stands.
 
-⚠ **This is not theory.** In DatingAi a socket watcher stood on each test and was
+⚠ **This is not theory.** In ExampleAi a socket watcher stood on each test and was
 green, while the suite **four times per run** logged into a live dating site under
 live accounts — and fed its failed-login counter, because of which the site
 closed the whole project address. They saw this only when they started a log of external

@@ -20,7 +20,7 @@ def docker_echo(path, must, *, service, app_dir='/app') -> dict:
         must: the edit marks — the strings that must live in the file of the
             container (`['ge=1', 'steps']`).
         service: the name of the compose-stack service that runs this code
-            (`persona_uvicorn`, `persona_photo_gen`, …).
+            (`app_uvicorn`, `app_photo_gen`, …).
         app_dir: the root of the code in the container (`/app`).
 
     Returns:

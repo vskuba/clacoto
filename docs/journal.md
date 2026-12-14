@@ -11,7 +11,7 @@ gets filled exactly until the first forgotten branch. The writing code is busy w
 the line about the journal in it must be **remembered** — and a reminder depending on the memory
 of the one it is addressed to does not work.
 
-The price was measured in two projects. In DatingAi `logger_exception` stood in five places
+The price was measured in two projects. In ExampleAi `logger_exception` stood in five places
 — the server's error middleware, three cronjobs, a worker-shift insurance — and its
 records did not land **anywhere** except `data/log/app.log` inside the container. So
 a cronjob that fell over night was learned about from a person with the words "something is not
@@ -43,8 +43,8 @@ write(source=..., message=..., level=..., logger_name=...,
       traceback_text=..., context=...)
 ```
 
-What to do with it is entirely the project's business: RhapsodyAi writes into its own
-`journal` table, DatingAi — as a fifth source into the existing `error`. The second case
+What to do with it is entirely the project's business: OtherAi writes into its own
+`journal` table, ExampleAi — as a fifth source into the existing `error`. The second case
 is telling: starting a table for failures is not required if a fitting one exists.
 
 ## 2. The outpost — `journal_catch`
@@ -82,7 +82,7 @@ ERROR — a record about an unavailable database would go into that same unavail
 ⚠ **Below ERROR nothing is written.** `WARNING` usually means "strange, but we work", and
 the journal would be flooded with it.
 
-⚠ **Where this outpost must NOT be put** — into a process without a database. RhapsodyAi's
+⚠ **Where this outpost must NOT be put** — into a process without a database. OtherAi's
 container-browser has no database, and the outpost there would silently accumulate writing
 failures.
 
@@ -137,7 +137,7 @@ Counting it is not enough — by it a repeat must **find its line**. If the
 table's unique key does not contain the fingerprint, all failures merge into one line,
 and a broken cronjob overwrites a fallen server with itself.
 
-In DatingAi the unique key of `error` is `(source, site_id)`, and for a failure
+In ExampleAi the unique key of `error` is `(source, site_id)`, and for a failure
 `site_id = 0`. Therefore the fingerprint there went **into `source`**:
 `crash:uvicorn:e39650de`. The solution is not elegant, but it is the only one without a migration, and
 it shows that one must check exactly the key, not the presence of a call.
@@ -145,7 +145,7 @@ it shows that one must check exactly the key, not the presence of a call.
 ## 4. Writing — `journal_sink`
 
 ```python
-journal_sink_write(sql, row, what='dating')     # True / False, does not throw
+journal_sink_write(sql, row, what='app')     # True / False, does not throw
 ```
 
 ⚠⚠ **Synchronous, though everything around is asynchronous.** The logger is called from anywhere: from
@@ -197,7 +197,7 @@ days" carried nothing away on fresh rows. You need `NOW(3)`.
 4. A call next to `logging_init()` in **every** entry point — and none in
    a process without a database.
 5. The process caption for a human — **with one function**, not a dictionary: the key with
-   a fingerprint is new every time, and a dictionary will not answer for it. In DatingAi the page
+   a fingerprint is new every time, and a dictionary will not answer for it. In ExampleAi the page
    and the feed diverged exactly here: the first showed "Server crash", the second —
    the raw `crash:uvicorn:e39650de`.
 6. Cleaning failures by time, not touching domain rejections (§5).

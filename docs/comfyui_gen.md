@@ -151,7 +151,7 @@ The box does not rotate its axes, and on a tilted head the point "0.25 width, 0.
 height" leaves the cheek **onto the eye**: eyelashes go into the texture measurement, the
 whites of the eye into the color reference. The error is systematic, not noise: selfies are almost always
 tilted, generations almost always upright, and an eyelash gets compared with a cheek. That is how
-the skin measurement lived for half a year in PersonaAI, and it was caught only by drawing the window
+the skin measurement lived for half a year in AnotherAi, and it was caught only by drawing the window
 over the face.
 
 ⚠ There is deliberately no chin among the zones: the vertical measure "eyes→mouth" compresses

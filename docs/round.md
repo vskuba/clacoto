@@ -25,8 +25,8 @@ sleep bound, catch `except Exception` together with `CancelledError` (the worker
 will stop switching off) or, on the contrary — catch nothing, and one failure will drop
 the whole shift.
 
-The price was measured, not assumed. In `DatingAi` twenty
-rounds of one shift go through this skeleton; in `PersonaAI` its **verbatim
+The price was measured, not assumed. In `ExampleAi` twenty
+rounds of one shift go through this skeleton; in `AnotherAi` its **verbatim
 duplicate** lay next, 65 lines long — the same `min/max`, the same catch-all, the same rereading of the belt, only
 the log prefix different. The second variant was not written out of laziness: they did not find the first one.
 
@@ -68,7 +68,7 @@ of work and what people already stumbled on.
 ```python
 from round_.round_ import round_prefix_set
 
-round_prefix_set('dating')          # the log lines become `[dating] round …`
+round_prefix_set('app')          # the log lines become `[app] round …`
 ```
 
 ⚠ **The call is placed at the level of the module that imports all the project's rounds
@@ -125,7 +125,7 @@ async def mailing_round_run(offset_hours: int = 0) -> dict:
     for _, result in await round_pass_run(
             await _sites(), offset_hours=offset_hours,
             gate=_gate, every=_every, work=_work,
-            key='dating:mailing:round:{id}', what='mailing',
+            key='app:mailing:round:{id}', what='mailing',
             unit_of=lambda row: int(row['site_id'])):
         made += int((result or {}).get('made') or 0)
 

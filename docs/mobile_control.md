@@ -306,7 +306,7 @@ re-reads the bus at startup — the next step (a screenshot, a diff) must give
 the page time to draw.
 
 **The target is chosen by address, not by order.** After the printing loop a
-second, offscreen WebView lives in the app (for Reserve — `evod_pdf.html`), and
+second, offscreen WebView lives in the app (for one banking app — `evod_pdf.html`), and
 it is visible to `pages()` too; "the first page with a ws" turns out to be it,
 navigating into it bumps into `chrome-error://chromewebdata/` and does not heal
 with retries — only `adb_app_stop`. Hence the rule: in multi-target apps always
@@ -330,7 +330,7 @@ content offset toward the center of the screen (`x0`, `y0`) is not derived from
 `screen_h − dpr·css_h`: that formula assumes all the leftover space is on top,
 but on a phone the top is the status bar, the bottom is the navigation panel, and
 the remainder is split between them. `adb_cdp_viewport` takes the rectangle of
-the largest WebView node from the uiautomator dump; on the Reserve emulator this
+the largest WebView node from the uiautomator dump; on the example emulator this
 is (0, 66) — the status bar, on a phone with its own panels — its own numbers,
 and there is no point guessing them.
 
@@ -400,7 +400,7 @@ CLI: `python3 -m clacoto.adb_.adb_doc save --dir Download`.
     and the "tapped — opened" check turns into an irreducible race. In WebView
     the tap is delivered by a CDP event (`adb_cdp_tap`); the native one stays for
     screens without debugging.
-11. **A tap in the middle of an animation hits a neighbor** — the Reserve shade
+11. **A tap in the middle of an animation hits a neighbor** — the example app's shade
     travels for 0.28 s, and the button's center at that moment stands where the
     dimming backdrop still lies: a tap on it closes the shade. A waiting test
     checks the target's rectangle twice and moves when the measurements match.
