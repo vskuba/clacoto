@@ -1,12 +1,17 @@
+from __future__ import annotations
+
 import asyncio
 import time
 
 import pymysql
 import pymysql.cursors
-import aiomysql
 
 from typing import Optional
-from aiomysql.pool import _create_pool, Pool
+
+# aiomysql (~12 MB RSS) is imported on first pool use, not here: this module is imported
+# by the whole browser/mysql family, and every pytest worker collects every test file —
+# a top-level import would land in all workers at once. The type names below live in
+# annotations only (strings, via __future__); `_create_pool` at the bottom forwards to it.
 
 from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_info
@@ -285,6 +290,7 @@ async def mysql_pool_get(host: str = '', port: int = 0) -> Pool:
     """
     global pool
     if pool is None:
+        import aiomysql
         async with pool_lock:
             loop = asyncio.get_running_loop()
             pool = await _create_pool(
@@ -316,3 +322,14 @@ async def mysql_pool_close():
         pool.close()
         await pool.wait_closed()
         pool = None
+
+
+async def _create_pool(**kwargs):
+    """The aiomysql pool factory, imported on first use (the library costs ~12 MB RSS).
+
+    A module-level name on purpose: the tests substitute it with a fake via
+    `monkeypatch.setattr(mod, '_create_pool', ...)`, and the production call in
+    `mysql_pool_get` goes through this same global.
+    """
+    from aiomysql.pool import _create_pool as _aiomysql_create_pool
+    return await _aiomysql_create_pool(**kwargs)

@@ -36,9 +36,6 @@ if 'fastembed' not in sys.modules:
     _stub.SparseTextEmbedding = _NoModel
     sys.modules['fastembed'] = _stub
 
-import clacoto.qdrant.qdrant as mod
-from qdrant_client.http import models
-
 
 # ————— stand-ins —————
 
@@ -357,3 +354,16 @@ def test_remove_all_conditions_are_must_and(client):
     assert [(c.key, c.match.value) for c in must] == [
         ('id', 5), ('tags', 'a'), ('tags', 'b'), ('category', 'x'),
     ]
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _qdrant_modules():
+    """The heavy imports at run time, not at collection: `qdrant_client` costs ~70 MB,
+    and every xdist worker collects every file — a collection-time import would land in
+    all workers at once. With `--dist loadfile` only the worker that owns this file pays.
+    The fastembed stub above is already in `sys.modules` before the module import.
+    """
+    global mod, models
+    import clacoto.qdrant.qdrant as mod
+    from qdrant_client.http import models
+    yield

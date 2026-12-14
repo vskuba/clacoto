@@ -748,3 +748,14 @@ def test_show_card_flag_matches_shared_cli(project, monkeypatch):
     assert 'more' not in whole
     assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
     assert tool_find_text(shared) in whole
+
+
+@pytest.fixture(autouse=True)
+def _semantic_offline(monkeypatch):
+    """The top-up is stubbed: these tests check the gluing and the CLI, not the bge-m3 model.
+
+    Without the stub a weak query warms the real encoder (~1 GB RSS, kept for the whole
+    process). A test that exercises the top-up overrides the stub with its own monkeypatch.
+    """
+    monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: [])
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: [])

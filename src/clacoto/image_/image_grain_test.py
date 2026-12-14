@@ -3,8 +3,6 @@ import numpy as np
 import pytest
 from PIL import Image
 
-cv2 = pytest.importorskip('cv2')
-
 from clacoto.image_.image_grain import image_grain_match, image_grain_measure, image_grain_ref
 
 SKIN_BGR = (70, 120, 165)
@@ -158,3 +156,14 @@ def test_ref_flags_smooth_background(tmp_path):
 def test_ref_rejects_missing_photo(tmp_path):
     with pytest.raises(ValueError, match='cannot read the frame'):
         image_grain_ref(str(tmp_path / 'nope.png'), (0, 0, 10, 10))
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _cv2():
+    """cv2 at run time, not at collection: every xdist worker collects every file, and a
+    collection-time importorskip loads opencv into all workers at once. With
+    `--dist loadfile` only the worker that owns this file pays; no cv2 — the tests skip.
+    """
+    global cv2
+    cv2 = pytest.importorskip('cv2')
+    yield
