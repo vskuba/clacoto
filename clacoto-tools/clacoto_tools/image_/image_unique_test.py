@@ -10,8 +10,6 @@ COMMON pixels after a crop.
 import numpy as np
 import pytest
 
-cv2 = pytest.importorskip('cv2')
-
 from clacoto.image_.image_unique import image_unique_cost, image_unique_diff, image_unique_hash
 
 FLAT_GRAY = 120
@@ -208,3 +206,14 @@ def test_cost_unreadable_frame_raises(tmp_path):
         image_unique_cost(good, str(tmp_path / 'nope.png'))
     with pytest.raises(ValueError, match='cannot read one of the frames'):
         image_unique_cost(str(tmp_path / 'nope.png'), good)
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _cv2():
+    """cv2 at run time, not at collection: every xdist worker collects every file, and a
+    collection-time importorskip loads opencv into all workers at once. With
+    `--dist loadfile` only the worker that owns this file pays; no cv2 — the tests skip.
+    """
+    global cv2
+    cv2 = pytest.importorskip('cv2')
+    yield

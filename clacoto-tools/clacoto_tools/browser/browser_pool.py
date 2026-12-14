@@ -15,13 +15,18 @@ DOM watcher (`watch`), the console journal (`console`). That way the state dies 
 session by itself and doesn't spawn a second registry that would need synchronizing.
 """
 
+from __future__ import annotations
+
 import asyncio
 import json
 import time
 import uuid
 from urllib.parse import unquote
 
-from playwright.async_api import async_playwright, Browser, Playwright
+# playwright is imported inside `browser_pool_start`: the library costs ~20 MB RSS, and
+# this module is imported by the whole browser family — a top-level import would load it
+# into every process that merely touches the pool (including every pytest worker at
+# collection). The type names below live in annotations only (strings, via __future__).
 
 from clacoto.config_.config_ import config_get
 from clacoto.http_.http_proxy import http_proxy_hide
@@ -161,6 +166,8 @@ async def browser_pool_start():
 
     if _browser is not None:
         return
+
+    from playwright.async_api import async_playwright   # lazily: the import costs ~20 MB RSS
 
     headless = _pool_headless()
     args = BROWSER_POOL_LAUNCH_ARGS + ([] if headless else BROWSER_POOL_HEADFUL_ARGS)

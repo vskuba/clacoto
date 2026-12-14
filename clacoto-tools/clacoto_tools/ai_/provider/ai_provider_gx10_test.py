@@ -24,13 +24,6 @@ from PIL import Image
 
 import httpx
 
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-import clacoto.ai_.provider.ai_provider_gx10 as gx10
-from clacoto.ai_.provider.ai_provider_gx10 import AI_PROVIDER_GX10_THINKING_BUDGET
-from clacoto.ai_.vision import ai_vision
-from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
-import clacoto.translate_.translate_review as tr
-
 
 def test_raw_model_other_provider_passthrough():
     """Foreign services put the registry name into the request unchanged."""
@@ -225,3 +218,20 @@ def _gx10_provider_kwargs(monkeypatch, per_size_key: str) -> dict:
     ai_provider_registry_get('gx10/qwen4').model_get(
         'qwen4', run)
     return seen
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _gx10_modules():
+    """The pydantic_ai chain (openai, anthropic — ~60 MB) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all
+    workers at once. With `--dist loadfile` only the worker that owns this file pays.
+    """
+    global AiFrameworkModel, gx10, AI_PROVIDER_GX10_THINKING_BUDGET
+    global ai_vision, ai_provider_registry_get, tr
+    from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+    import clacoto.ai_.provider.ai_provider_gx10 as gx10
+    from clacoto.ai_.provider.ai_provider_gx10 import AI_PROVIDER_GX10_THINKING_BUDGET
+    from clacoto.ai_.vision import ai_vision
+    from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
+    import clacoto.translate_.translate_review as tr
+    yield

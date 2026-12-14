@@ -12,8 +12,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-cv2 = pytest.importorskip('cv2')
-
 import clacoto.video.video as video
 from clacoto.video.video import (_drop_same_turns, _face_crop, _iou, _yunet_faces,
                            video_duration, video_faces, video_frames, video_main)
@@ -470,3 +468,14 @@ def test_cli_defaults_passed_through(monkeypatch):
 def test_cli_without_subcommand_exits():
     with pytest.raises(SystemExit):
         video_main([])
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _cv2():
+    """cv2 at run time, not at collection: every xdist worker collects every file, and a
+    collection-time importorskip loads opencv into all workers at once. With
+    `--dist loadfile` only the worker that owns this file pays; no cv2 — the tests skip.
+    """
+    global cv2
+    cv2 = pytest.importorskip('cv2')
+    yield
