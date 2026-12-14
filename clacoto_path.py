@@ -14,6 +14,15 @@ Entries are written later than the layer root: the project's own packages remain
 primary, `import config` in a project finds the project's `config`, not the layer's (the shadow of
 `pkgutil.extend_path` still works as before).
 
+A package of the same name found in several directories of the path is glued into one
+automatically: `clacoto_path_merge_install` puts a finder at the front of `sys.meta_path`,
+and a top-level package gets the union of all its directories into `__path__`, in
+`sys.path` order — the project first, the layer after. The hand-written
+`extend_path` glue keeps working: the finder spells locations the same way `PathFinder`
+does, so the glue adds no duplicate entries. What the merge does not fix — the same-named
+files inside such a package — is what `clacoto_path_conflicts` reports; `cct doctor`
+and the tool gate read the report.
+
 Three questions answered here, in one place:
     where the layer root is      → `layer_root` (also accepts the old flat layout),
     which directories to put     → `topic_dirs` (for paths), `layer_dirs` (for listings),
@@ -169,6 +178,272 @@ def clacoto_path_expand(core=None) -> list:
             _insert_after(core_entry, entry)
             have.add(os.path.realpath(entry))
     return added
+
+
+# ------------------------------------------------- automatic merge of same-named packages
+
+
+class _ClacotoMergeFinder:
+    """Meta-path finder: a top-level package of the same name in several path directories
+    becomes one package with all those directories in `__path__`, in `sys.path` order.
+
+    Without it two rules of the import machinery decide by accident: the first directory
+    with `__init__.py` swallows a same-named directory without one (its modules are not
+    visible at all), and plain directories assemble into a namespace package only when no
+    `__init__.py` exists anywhere. With the finder both cases give the same result: the
+    union of the directories, an earlier file wins.
+
+    Only top-level names and only packages: a plain module or a name found in one place
+    passes through untouched (`None`), so `BuiltinImporter`, `FrozenImporter` and finders
+    registered after `PathFinder` keep their ordinary say.
+    """
+
+    _clacoto_merge_finder = True      # marker: the finder is installed once per process
+    _path_finder = None               # `importlib.machinery.PathFinder`, primed once
+    _loading = False                  # re-entry guard for the priming import
+
+    def find_spec(self, fullname, path=None, target=None):
+        if '.' in fullname or path is not None or self._loading:
+            return None               # not top-level: the parent's `__path__` decides the rest
+        if self._path_finder is None:
+            self._path_finder = _prime_path_finder()
+            if self._path_finder is None:
+                return None           # the machinery failed to load: the usual chain decides
+        spec = self._path_finder.PathFinder.find_spec(fullname, None)
+        if spec is None:
+            return None                       # not on the path: the rest of meta_path decides
+        locations = spec.submodule_search_locations
+        if locations is None:
+            return None                       # a module, not a package
+        merged = _merged_locations(fullname, locations)
+        if merged is None:
+            return None                       # one home, or the namespace is already whole
+        spec.submodule_search_locations = merged
+        return spec
+
+
+def _prime_path_finder():
+    """`importlib.machinery` for the finder: from `sys.modules`, importing only under the guard.
+
+    ⚠ The import inside `find_spec` is dangerous: loading a module from the finder re-enters
+    `sys.meta_path` — and this very finder. The `_loading` guard makes that re-entry a
+    pass-through, so the machinery can be brought in once here and the finder body never
+    imports again. In practice `sys.modules` usually has it already (`site` pulls the
+    importlib machinery in during startup).
+    """
+    machinery = sys.modules.get('importlib.machinery')
+    if machinery is None:
+        _ClacotoMergeFinder._loading = True
+        try:
+            import importlib.machinery as machinery_mod      # noqa: F811 — once, guarded
+            machinery = machinery_mod
+        except ImportError:
+            machinery = None
+        finally:
+            _ClacotoMergeFinder._loading = False
+    return machinery if getattr(machinery, 'PathFinder', None) is not None else None
+
+
+def _merged_locations(name: str, locations) -> list:
+    """All `<sys.path entry>/<name>` directories in `sys.path` order; None — nothing to add.
+
+    The spelling is `os.path.join(entry, name)` from the raw path entry, the same spelling
+    `PathFinder` and `pkgutil.extend_path` use (the empty entry and `.` stand for the
+    working directory there too): a hand-written `extend_path` compares entries as
+    strings, so after our merge it adds no duplicates. Locations the path scan cannot
+    reach (a package inside a zip archive) stay at the end.
+    """
+    homes = []
+    for entry in sys.path:
+        if not isinstance(entry, str):
+            continue
+        base = os.getcwd() if entry in ('', os.curdir) else entry
+        cand = os.path.join(base, name)
+        try:
+            if not os.path.isdir(cand):
+                continue
+        except (OSError, ValueError):           # a broken path entry — nothing to merge here
+            continue
+        if not any(os.path.normcase(one) == os.path.normcase(cand) for one in homes):
+            homes.append(cand)
+    try:
+        own = [str(one) for one in locations]
+    except TypeError:                           # a namespace path recalculation raced with us
+        return None
+    # The verdict is by EXTRAS, not by list equality: a namespace `__path__` lists one
+    # duplicate per sys.path entry, and a plain comparison would "improve" — i.e. replace —
+    # a perfectly calculated `_NamespacePath`. No new directories — we say nothing.
+    keys = [os.path.normcase(one) for one in own]
+    extras = [one for one in homes if os.path.normcase(one) not in keys]
+    if not extras:
+        return None
+    return homes + [one for one in own
+                    if not any(os.path.normcase(one) == os.path.normcase(h) for h in homes)]
+
+
+def clacoto_path_merge_install() -> bool:
+    """Put the same-name merge finder at the front of `sys.meta_path`, once per process.
+
+    Returns True when the finder was added by this call. The check is by the marker on the
+    finder itself, not by a flag in this module: different copies of `clacoto_path` (a
+    checkout and a plugin clone) import as separate modules, and each would install a
+    second finder.
+
+    Idempotent and cheap: repeated calls are one pass over `sys.meta_path`.
+    """
+    for finder in sys.meta_path:
+        if getattr(finder, '_clacoto_merge_finder', False):
+            return False
+    sys.meta_path.insert(0, _ClacotoMergeFinder())
+    return True
+
+
+def clacoto_path_conflicts(roots) -> list:
+    """Where same-named packages from different path directories still lose content: a report.
+
+    The merge finder glues the directories together, and after it two kinds of loss stay
+    silent — the report lists exactly them:
+      (a) kind `module` — the same-named `.py` in a same-named package directory: an
+          earlier file wins, the later copy is never imported by that name;
+      (b) kind `init` — a package `__init__.py` with real code that no import ever runs,
+          because an earlier directory of the same name has its own `__init__.py`
+          (a glue-only file with docstring and `pkgutil.extend_path` lines is not real
+          code: shadowing such a file is exactly what the glue is for).
+
+    Args:
+        roots: path directories in priority order — the project's floors first, the
+            layer's floors after (the order the import machinery sees).
+
+    Returns:
+        list: rows {'kind', 'package', 'winner', 'hidden'}; empty — the merge is clean.
+            The same directory under two spellings (a symlinked root) is not a conflict.
+
+    ⚠ Reads the directories (one `scandir` per package directory); not for the import
+    path — for `cct doctor`, the tool gate and the tests.
+    """
+    homes = {}
+    for root in roots:
+        try:
+            with os.scandir(str(root)) as it:
+                entries = [(entry.name, entry.path) for entry in it]
+        except OSError:
+            continue
+        for name, spot in sorted(entries):
+            if name.startswith(('__', '.')):
+                continue
+            try:
+                if os.path.isdir(spot):
+                    homes.setdefault(name, []).append(spot)
+            except OSError:
+                continue
+    rows = []
+    for name, spots in homes.items():
+        rows.extend(_conflict_rows(name, spots))
+    return sorted(rows, key=lambda row: (row['package'], row['kind'], row['hidden']))
+
+
+def clacoto_path_shadowing(file, roots=None) -> list:
+    """Rows about one file being created, same shape as `clacoto_path_conflicts`.
+
+    The tool gate asks: `file` does not exist yet (or exists half-way); the rows say what
+    its creation would hide (the file is earlier on the path) or what would hide it (a
+    same-named file in an earlier directory, a shadowed package `__init__.py` with code).
+
+    Args:
+        file: the .py file being created or edited.
+        roots: path directories in priority order; empty — `sys.path` as it stands.
+
+    Returns:
+        list: rows where `file` is the winner or the hidden side; empty — no shadow.
+    """
+    where = os.path.abspath(str(file))
+    base = os.path.basename(where)
+    pkg = os.path.basename(os.path.dirname(where))
+    if not base.endswith('.py') or not pkg or pkg.startswith(('__', '.')):
+        return []
+    spots = []
+    for root in (roots if roots is not None else sys.path):
+        try:
+            spot = os.path.join(os.path.abspath(str(root)), pkg)
+            if os.path.isdir(spot) and not any(one == spot for one in spots):
+                spots.append(spot)
+        except (ValueError, TypeError):
+            continue
+    own = os.path.dirname(where)
+    if not any(os.path.realpath(one) == os.path.realpath(own) for one in spots):
+        spots.append(own)
+    return [row for row in _conflict_rows(pkg, spots, pending=(own, base))
+            if row['winner'] == where or row['hidden'] == where]
+
+
+def _conflict_rows(name: str, spots, pending=None) -> list:
+    """Conflicts of one package name across its directories, earlier spot wins.
+
+    `pending=(spot, file)` pretends that `spot/file` exists: the tool gate asks about a
+    file that is being created and is not on the disk yet.
+    """
+    uniq = []
+    for spot in spots:
+        if not any(os.path.realpath(one) == os.path.realpath(spot) for one in uniq):
+            uniq.append(spot)
+    if len(uniq) < 2:
+        return []
+    files = []
+    for spot in uniq:
+        try:
+            with os.scandir(spot) as it:
+                names = {entry.name for entry in it}
+        except OSError:
+            names = set()
+        if pending and pending[0] == spot:
+            names = names | {pending[1]}
+        files.append(names)
+    rows = []
+    for i, later in enumerate(uniq[1:], start=1):
+        for one in sorted(files[i]):
+            if not one.endswith('.py'):
+                continue
+            winner = None
+            for j in range(i):
+                if one in files[j]:
+                    winner = uniq[j]
+                    break
+            if winner is None:
+                continue
+            if one == '__init__.py':
+                if _init_is_code(os.path.join(later, one)):
+                    rows.append({'kind': 'init', 'package': name,
+                                 'winner': os.path.join(winner, one),
+                                 'hidden': os.path.join(later, one)})
+            else:
+                rows.append({'kind': 'module', 'package': name,
+                             'winner': os.path.join(winner, one),
+                             'hidden': os.path.join(later, one)})
+    return rows
+
+
+def _init_is_code(where) -> bool:
+    """Whether the package `__init__.py` holds more than a docstring and `extend_path` glue."""
+    try:
+        import ast      # lazily: the conflict report needs it, the layer startup does not
+        with open(where, encoding='utf-8', errors='replace') as fh:
+            tree = ast.parse(fh.read())
+    except (OSError, ValueError):
+        return True                             # unreadable is not glue
+    body = list(tree.body)
+    if (body and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)):
+        body = body[1:]                         # the module docstring
+    for node in body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue                            # `from pkgutil import extend_path`
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == '__path__'):
+            continue                            # `__path__ = extend_path(__path__, __name__)`
+        return True
+    return False
 
 
 def clacoto_path_layer_root(start=None):
@@ -565,5 +840,6 @@ def _child_dirs(base):
 
 # The import already happened (a second entry in the same process) — we do not touch the path.
 if not getattr(sys.modules[__name__], _SETUP_DONE, False):
+    clacoto_path_merge_install()
     clacoto_path_expand()
     setattr(sys.modules[__name__], _SETUP_DONE, True)

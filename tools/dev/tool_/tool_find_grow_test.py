@@ -17,9 +17,10 @@ QUERY = 'rewrite bureaucratic language more plainly'
 
 @pytest.fixture(autouse=True)
 def _hermetic(monkeypatch, tmp_path):
-    """No external roots, no foreign journal and no working directory behind the window."""
+    """No external roots, no foreign journal, no learned cache and no working directory behind the window."""
     monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    monkeypatch.setattr(tool_find_mod, 'TOOL_FIND_SYNONYMS_CACHE', tmp_path / 'no-cache.txt')
     monkeypatch.chdir(tmp_path)
     tool_find_mod._synonym_groups.cache_clear()
 
@@ -140,3 +141,41 @@ def test_grow_walks_journal(tmp_path, monkeypatch):
 
     assert tool_find_grow(call=call, root=REPO) == []
     assert asked and 'bureaucratic' in asked[0]
+
+
+def test_apply_writes_the_cache_without_duplicates(tmp_path, monkeypatch):
+    """`--apply` law: new lines only, the directory is created, the group is seen right away."""
+    import tool_.tool_find as tf
+    from tool_.tool_find_grow import tool_find_grow_apply
+
+    cache = tmp_path / 'learned' / 'tool_find_synonyms.txt'
+    monkeypatch.setattr(tf, 'TOOL_FIND_SYNONYMS_CACHE', cache)
+    tf._synonym_groups.cache_clear()
+
+    spot = tool_find_grow_apply(['новая; готовая', 'новая; готовая', 'empty; vacant'], cache=cache)
+    assert spot == cache and cache.read_text(encoding='utf-8').splitlines() == \
+        ['новая; готовая', 'empty; vacant']
+    assert any('новая' in group and 'готовая' in group for group in tf._synonym_groups())
+
+    tool_find_grow_apply(['новая; готовая', '# comment'], cache=cache)
+    assert len(cache.read_text(encoding='utf-8').splitlines()) == 2      # dedup against the table
+
+
+def test_cli_apply_writes_the_cache(tmp_path, monkeypatch, capsys):
+    """CLI: without `--apply` nothing is written; with it the proposal lines land in the cache."""
+    import tool_.tool_find as tf
+    import tool_.tool_find_grow as grow
+
+    cache = tmp_path / 'learned' / 'tool_find_synonyms.txt'
+    monkeypatch.setattr(tf, 'TOOL_FIND_SYNONYMS_CACHE', cache)
+    monkeypatch.setattr(grow, 'tool_find_grow_propose',
+                        lambda query, **kw: {'query': query, 'lines': ['новая; готовая'],
+                                            'before': {'coverage': 0.0, 'top': ''},
+                                            'after': {'coverage': 0.4, 'top': 'go_tool'}})
+
+    assert grow._main(['--query', 'новая']) == 0
+    assert not cache.exists()
+    capsys.readouterr()
+    assert grow._main(['--query', 'новая', '--apply']) == 0
+    assert cache.read_text(encoding='utf-8') == 'новая; готовая\n'
+    assert str(cache) in capsys.readouterr().out

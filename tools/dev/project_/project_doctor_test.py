@@ -146,3 +146,55 @@ def test_cli_only_narrows_and_passes(project):
 
 def test_cli_without_anything_is_usage_error(tmp_path):
     assert _main(['--root', str(tmp_path)]) == 2
+
+
+# --------------------------------------------------------------- shadowing check
+
+def _shadow_floors(tmp_path):
+    """Project and layer floors with one colliding file: the layer's copy is the loser."""
+    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
+    (proj / 'jira_').mkdir(parents=True)
+    (lay / 'jira_').mkdir(parents=True)
+    (proj / 'jira_' / 'jira_branches.py').write_text('A = 1\n', encoding='utf-8')
+    (lay / 'jira_' / 'jira_branches.py').write_text('A = 2\n', encoding='utf-8')
+    return proj, lay
+
+
+def _stub_roots(monkeypatch, lay):
+    """The layer in the check's eyes — one floor, the tmp one: no live repository is scanned."""
+    import clacoto_path
+    import project_.project_doctor as project_doctor
+    monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [])
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [str(lay)])
+
+
+def test_shadowing_check_names_the_hidden_file(tmp_path, monkeypatch):
+    """The layout check sees the merge's silent losses: names, directions, and the way it went quiet."""
+    from project_.project_doctor import project_doctor_shadowing
+    proj, lay = _shadow_floors(tmp_path)
+    _stub_roots(monkeypatch, lay)
+
+    got = project_doctor_shadowing(str(proj))
+    assert (got.name, got.group) == ('tool shadowing', 'layout')
+    ok, detail = got.run()
+    assert ok is False and 'jira_branches.py' in detail and 'hidden by' in detail
+
+    (lay / 'jira_' / 'jira_branches.py').unlink()
+    ok, detail = got.run()
+    assert ok is True and detail == 'the merge is clean'
+
+
+def test_cli_runs_shadow_check_even_declared(project, tmp_path, monkeypatch, capsys):
+    """The shadow check joins the run even when the project declared its own checks: `--only` reaches it."""
+    import project_.project_doctor as project_doctor
+    proj, lay = _shadow_floors(tmp_path)
+    monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [proj])
+    import clacoto_path
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [])
+
+    assert _main(['--root', str(project), '--only', 'shadow']) == 1   # jira_branches is hidden
+    (lay / 'jira_' / 'jira_branches.py').unlink()
+    assert _main(['--root', str(project), '--only', 'shadow']) == 0
+    assert 'tool shadowing' in capsys.readouterr().out

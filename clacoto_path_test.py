@@ -401,3 +401,228 @@ def test_layer_dirs_lists_packages_of_both_floors(tmp_path):
     names = [p.name for p in clacoto_path_layer_dirs(core)]
     assert 'pkg_a' in names and 'pkg_s' in names and 'pkg_b' in names
     assert 'tools' not in names and 'hooks' not in names and 'scripts' not in names
+
+
+# ————— same-name merge of packages —————
+
+GLUE = 'from pkgutil import extend_path\n__path__ = extend_path(__path__, __name__)\n'
+
+
+def _merge_code(extra: str, tail: str) -> str:
+    return 'import sys\n' + extra + tail
+
+
+def test_merge_glue_package_sees_the_plain_dir(tmp_path):
+    """Project's `__init__.py` + glue, the layer's directory without one: after the merge both modules import.
+
+    Without the finder the first `__init__.py` in the path swallows the same-named
+    directory: the layer's `sub` is not even looked at. With it — the union of directories.
+    """
+    core = _layer(tmp_path)
+    twin = core / 'tools' / 't1' / 'pkg_t'
+    twin.mkdir(parents=True)
+    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / 'pkg_t').mkdir(parents=True)
+    (proj / 'pkg_t' / '__init__.py').write_text(GLUE, encoding='utf-8')
+    (proj / 'pkg_t' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                       'import pkg_t.own, pkg_t.sub\n'
+                       'print(pkg_t.own.MARK, pkg_t.sub.MARK, '
+                       'len(set(pkg_t.__path__)) == len(list(pkg_t.__path__)))\n')
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['proj', 'layer', 'True']
+
+
+def test_merge_layer_init_package_gains_the_project_dir(tmp_path):
+    """The project's directory without `__init__.py` beside the layer's living package: the project's modules are visible.
+
+    This is the silent swallowing, now undone: before, `pkg_u` settled on the layer's
+    `__init__.py` and the project's `own.py` was simply not there for the import.
+    """
+    core = _layer(tmp_path)
+    twin = core / 'tools' / 't1' / 'pkg_u'
+    twin.mkdir(parents=True)
+    (twin / '__init__.py').write_text('MARK = "layer-init"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / 'pkg_u').mkdir(parents=True)
+    (proj / 'pkg_u' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                       'import pkg_u, pkg_u.own\nprint(pkg_u.MARK, pkg_u.own.MARK)\n')
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['layer-init', 'proj']
+
+
+def test_merge_leaves_the_namespace_package_namespace(tmp_path):
+    """Two directories without `__init__.py` — the namespace machinery does its job; the finder must not replace it."""
+    core = _layer(tmp_path)
+    twin = core / 'tools' / 't1' / 'pkg_v'
+    twin.mkdir(parents=True)
+    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / 'pkg_v').mkdir(parents=True)
+    (proj / 'pkg_v' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                       'import pkg_v.own, pkg_v.sub\nprint(type(pkg_v.__path__).__name__)\n')
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == '_NamespacePath'
+
+
+def test_merge_does_not_touch_plain_modules(tmp_path):
+    """The same-named module (not package) of two floors: the earlier wins as before, the finder passes through."""
+    core = _layer(tmp_path)
+    (core / 'tools' / 't1' / 'modx.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    (proj / 'modx.py').write_text('MARK = "proj"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                       'import modx, os\nprint(modx.MARK, os.path.dirname(modx.__file__) == {0!r})\n'
+                       .format(str(proj)))
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['proj', 'True']
+
+
+def test_merge_install_is_idempotent(tmp_path):
+    """Installing the finder twice more changes nothing: the marker counts one finder per process."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import sys, clacoto_path\n'
+            'count = lambda: sum(1 for f in sys.meta_path '
+            "if getattr(f, '_clacoto_merge_finder', False))\n"
+            'print(count(), clacoto_path.clacoto_path_merge_install(), count())\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['1', 'False', '1']
+
+
+def test_floors_land_after_the_project_root(tmp_path):
+    """Append semantics, verified (the promise of the module docstring): project root, then the layer, then the floors."""
+    core = _layer(tmp_path)
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    env = {**CLEAN, 'PYTHONPATH': os.pathsep.join([str(proj), str(core)])}
+    code = ('import os, sys\n'
+            'proj, core = os.environ["PYTHONPATH"].split(os.pathsep)\n'
+            'floors = [os.path.join(core, *part) for part in '
+            "[('hooks',), ('scripts',), ('tools', 't1')]]\n"
+            'print(sys.path.index(proj) < sys.path.index(core) '
+            '< min(sys.path.index(one) for one in floors))\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == 'True'
+
+
+def test_merge_relative_entry_glue_adds_no_duplicates(tmp_path):
+    """A floor written relatively (as a consumer's `pythonpath` writes it): the glue must add no second copy.
+
+    The finder spells locations exactly as `extend_path` does — `os.path.join(raw entry, name)`
+    — otherwise the hand-written glue would compare strings and duplicate the directory.
+    """
+    core = _layer(tmp_path)
+    tools = tmp_path / 'proj' / '.clacoto' / 'tools'
+    pkg = tools / 'pkg_w'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text(GLUE, encoding='utf-8')
+    (pkg / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
+    twin = core / 'tools' / 't1' / 'pkg_w'
+    twin.mkdir(parents=True)
+    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code("sys.path.insert(0, '.clacoto/tools')\n",
+                       'import pkg_w.own, pkg_w.sub\n'
+                       'print(len(pkg_w.__path__) == len(set(pkg_w.__path__)), '
+                       'pkg_w.own.MARK, pkg_w.sub.MARK)\n')
+    done = _run(code, env, cwd=tools.parent.parent)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'proj', 'layer']
+
+
+# ————— the conflict report —————
+
+
+def _pkg(base: Path, name: str, files: dict) -> Path:
+    where = base / name
+    where.mkdir(parents=True)
+    for one, text in files.items():
+        (where / one).write_text(text, encoding='utf-8')
+    return where
+
+
+def test_conflicts_names_module_and_init_losses(tmp_path):
+    """The report sees exactly the two silent losses and nothing else."""
+    from clacoto_path import clacoto_path_conflicts
+
+    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
+    _pkg(proj, 'jira_', {'__init__.py': GLUE, 'jira_branches.py': 'A = 1\n'})
+    _pkg(lay, 'jira_', {'__init__.py': GLUE, 'jira_branches.py': 'A = 2\n', 'jira_api.py': 'A = 1\n'})
+    _pkg(proj, 'panel_', {'__init__.py': GLUE})
+    _pkg(lay, 'panel_', {'__init__.py': '"""Panel."""\nPANEL = True\n'})
+    _pkg(proj, 'db_', {'db_.py': 'A = 1\n'})
+    _pkg(lay, 'db_', {'__init__.py': 'MARK = True\n', 'side.py': 'B = 2\n'})   # earlier dir without init — the merge copes
+    _pkg(proj, 'clean_', {'a.py': 'A = 1\n'})
+    _pkg(lay, 'clean_', {'b.py': 'B = 2\n'})
+
+    got = {(one['kind'], one['package'], Path(one['hidden']).relative_to(lay).as_posix())
+           for one in clacoto_path_conflicts([proj, lay])}
+    assert ('module', 'jira_', 'jira_/jira_branches.py') in got
+    assert ('init', 'panel_', 'panel_/__init__.py') in got
+    assert not [one for one in got if one[1] in ('db_', 'clean_')
+                or one == ('module', 'jira_', 'jira_/jira_api.py')]
+
+
+def test_conflicts_quiet_on_the_layer_config_showcase(tmp_path):
+    """`config` in the layer itself (a data directory + a package) — the merge is harmless, the report silent."""
+    from clacoto_path import clacoto_path_conflicts
+
+    lay = tmp_path / 'lay'
+    (lay / 'config').mkdir(parents=True)
+    (lay / 'config' / 'layout.json').write_text('{}', encoding='utf-8')
+    _pkg(lay / 'tools' / 'system', 'config', {'__init__.py': 'MARK = True\n'})
+
+    assert clacoto_path_conflicts([lay, lay / 'tools' / 'system']) == []
+
+
+def test_conflicts_same_directory_under_two_spellings_is_not_a_conflict(tmp_path):
+    """A symlinked root: the same directory entered twice is the same directory, no rows."""
+    from clacoto_path import clacoto_path_conflicts
+
+    lay = tmp_path / 'lay'
+    _pkg(lay, 'pk_', {'a.py': 'A = 1\n'})
+    alias = tmp_path / 'alias'
+    alias.symlink_to(lay)
+    assert clacoto_path_conflicts([lay, alias]) == []
+
+
+def test_shadowing_answers_about_a_file_being_created(tmp_path):
+    """The gate's question: this very file — what does it hide or what hides it."""
+    from clacoto_path import clacoto_path_shadowing
+
+    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
+    _pkg(proj, 'jira_', {'jira_branches.py': 'A = 1\n'})
+    _pkg(lay, 'jira_', {'jira_branches.py': 'A = 2\n'})
+    _pkg(lay, 'panel_', {'__init__.py': 'PANEL = True\n'})
+    _pkg(proj, 'clean_', {'a.py': 'A = 1\n'})
+
+    rows = clacoto_path_shadowing(proj / 'jira_' / 'jira_branches.py', [proj, lay])
+    assert [(one['kind'], one['package']) for one in rows] == [('module', 'jira_')]
+    assert Path(rows[0]['winner']) == proj / 'jira_' / 'jira_branches.py'
+
+    creating = proj / 'panel_' / '__init__.py'                  # not on the disk yet
+    rows = clacoto_path_shadowing(creating, [proj, lay])
+    assert [(one['kind'], one['package']) for one in rows] == [('init', 'panel_')]
+
+    assert clacoto_path_shadowing(proj / 'clean_' / 'new.py', [proj, lay]) == []
+    assert clacoto_path_shadowing(proj / 'clean_' / 'notes.md', [proj, lay]) == []

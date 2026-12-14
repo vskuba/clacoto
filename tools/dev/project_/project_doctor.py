@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from net_.net_port import NET_PORT_PROBE, net_port_free
-from project_.project_ import project_entry_shown
+from project_.project_ import clacoto_tool_dirs, project_entry_shown
 from project_.project_env import project_env_host, project_env_key, project_env_registry
 from project_.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
                                     project_tools_declaration, project_tools_legacy_notice,
@@ -240,6 +240,45 @@ def project_doctor_file(name: str = '', path: str = '') -> DoctorCheck:
                        hint='check the mount and the path in the check declaration')
 
 
+# Lines of the shadowing report that fit into one doctor line.
+PROJECT_DOCTOR_SHADOW_LINES = 8
+
+
+def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
+    """
+    Whether same-named packages of the project and the layer still hide content from each other.
+
+    Same-named packages merge automatically (`clacoto_path.clacoto_path_merge_install`), but two
+    kinds of silent loss survive the merge: a same-named `.py` file in a same-named package — the
+    earlier copy wins, the later one is never imported — and a package `__init__.py` with real
+    code behind the project's own `__init__.py` — its code never runs. The check is the report of
+    `clacoto_path.clacoto_path_conflicts` over the project's floors first and the layer's floors
+    after — exactly the priority the import machinery sees.
+
+    Args:
+        root: the project root.
+
+    Returns:
+        DoctorCheck: group `layout`; the detail lists the hidden files, values are paths, no secrets.
+    """
+    def run():
+        import clacoto_path    # the layer layout answers the layout questions
+        roots = [str(root), *[str(one) for one in clacoto_tool_dirs(root)]]
+        roots.append(str(clacoto_path.clacoto_path_layer_root()))
+        roots += clacoto_path.clacoto_path_topic_dirs()
+        rows = clacoto_path.clacoto_path_conflicts(roots)
+        if not rows:
+            return True, 'the merge is clean'
+        shown = '; '.join(f"{one['hidden']} hidden by {one['winner']}"
+                          for one in rows[:PROJECT_DOCTOR_SHADOW_LINES])
+        extra = f' (+{len(rows) - PROJECT_DOCTOR_SHADOW_LINES} more)' \
+            if len(rows) > PROJECT_DOCTOR_SHADOW_LINES else ''
+        return False, f'{len(rows)} hidden: {shown}{extra}'
+    return DoctorCheck(name='tool shadowing', run=run, group='layout',
+                       hint='rename the file, fold the code into the visible one, or move the '
+                            'package into a namespace of its own — the hidden copy is never imported')
+
+
 def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list:
     """
     The shared checks from the environment registry: hosts resolve, the mysql credentials are declared where there are databases.
@@ -336,6 +375,9 @@ def _main(argv=None) -> int:
             print(f'there are no checks: declare {PROJECT_TOOLS_DOCTOR_FILE} '
                   f'(clacoto_doctor_checks) or an environment registry', file=sys.stderr)
             return 2
+    # The layout check belongs to every project, declared or not: a hidden tool file is a silent
+    # loss whether or not the project declared its keys. The `--only` filter can still drop it.
+    checks = [*checks, project_doctor_shadowing(root)]
     results = project_doctor_run(checks, only=ns.only)
     print(project_doctor_text(results))
     return project_doctor_rc(results)

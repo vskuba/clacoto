@@ -829,3 +829,23 @@ def test_equal_weights_keep_floorless_word_order(tmp_path):
     hits = tool_find('открыть окно', root=base, limit=50)
 
     assert [h['name'] for h in hits] == ['browser_tab_open', 'pager_tab_open']
+
+
+def test_synonym_table_reads_shipped_plus_learned_cache(tmp_path, monkeypatch):
+    """The read of the table is two files: what was shipped, then what the machine learned."""
+    import tool_.tool_find as tf
+
+    shipped, cache = tmp_path / 'shipped.txt', tmp_path / 'cache' / 'tool_find_synonyms.txt'
+    shipped.write_text('zephyr; mirage\n', encoding='utf-8')
+    monkeypatch.setattr(tf, 'TOOL_FIND_SYNONYMS_FILE', shipped)
+    monkeypatch.setattr(tf, 'TOOL_FIND_SYNONYMS_CACHE', cache)
+    tf._synonym_groups.cache_clear()
+
+    assert tf.tool_find_synonym_lines() == ['zephyr; mirage']      # no cache — the shipped one alone
+    cache.parent.mkdir(parents=True)
+    cache.write_text('quartz; feldspar\n', encoding='utf-8')
+    assert tf.tool_find_synonym_lines() == ['zephyr; mirage', 'quartz; feldspar']   # shipped first
+    groups = tf._synonym_groups()
+    assert any('zephyr' in g and 'mirage' in g for g in groups)
+    assert any('quartz' in g and 'feldspar' in g for g in groups)
+    tf._synonym_groups.cache_clear()

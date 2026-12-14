@@ -17,6 +17,7 @@ import claude_hook.claude_hook_tool_usage as tool_usage
 import claude_hook.gate.claude_hook_gate_deploy as deploy
 import claude_hook.gate.claude_hook_gate_find_first as find_first
 import claude_hook.gate.claude_hook_gate_tool_exists_check as tool_exists
+import claude_hook.gate.claude_hook_gate_tool_shadow as tool_shadow
 
 BASH = {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': '.'}
 WRITE = {'tool_name': 'Edit', 'tool_input': {'file_path': 'a.py'}, 'cwd': '.'}
@@ -39,6 +40,8 @@ def test_check_tools_match_their_own_gate():
         == find_first.CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['tool_exists']['tools'] \
         == tool_exists.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS
+    assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['tool_shadow']['tools'] \
+        == tool_shadow.CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['deploy']['tools'] \
         == deploy.CLAUDE_HOOK_GATE_DEPLOY_TOOLS
 
@@ -64,13 +67,14 @@ def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
 
 
 def test_checks_run_in_table_order(monkeypatch):
-    """The order of checks in a group — the table's order: "search first" before "is there a ready one"."""
+    """The order of checks in a group — the table's order: "search first", "is there a ready one", then the twins."""
     calls = []
     monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or '')
     monkeypatch.setattr(tool_exists, '_look', lambda data: calls.append('exists') or '')
+    monkeypatch.setattr(tool_shadow, '_look', lambda data: calls.append('shadow') or '')
 
     assert dispatch.claude_hook_dispatch_run('pre-write', WRITE) == 0
-    assert calls == ['find', 'exists']
+    assert calls == ['find', 'exists', 'shadow']
 
 
 def test_other_tool_passes_without_touching_checks(monkeypatch):
@@ -78,7 +82,7 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
     def _never(data):
         raise AssertionError('should not have been called')
 
-    for gate in (find_first, tool_exists, deploy):
+    for gate in (find_first, tool_exists, tool_shadow, deploy):
         monkeypatch.setattr(gate, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0

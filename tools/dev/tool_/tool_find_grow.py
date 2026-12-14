@@ -1,15 +1,16 @@
 """
-Growing the synonym table from weak queries: proposals only, no edits whatsoever.
+Growing the synonym table from weak queries: proposals by default, an accepted run writes the cache.
 
 `tool_find` searches lexically and goes deaf to words that are not in the catalog: the
 `tool_usage` journal accumulates such queries with a `weak` mark (coverage below the confidence
 threshold). This module reads the journal, finds orphan words in the queries — the ones that do
 not appear in tool names and summaries — asks the local model `gx10` to pick synonyms for them
 from the words of the catalog itself, and measures against the live output whether a table row
-would shift the result. Good rows are printed for the human; `tool_find_synonyms.txt` is never
-edited here.
+would shift the result. Good rows are printed for the human; the shipped `tool_find_synonyms.txt`
+is never edited here — an installed layer is read-only anyway. `--apply` appends the lines to the
+writable copy under `~/.cache/clacoto/`, and the search reads shipped + cache as one table.
 
-    python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]
+    python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."] [--apply]
 
 Search: synonym table growth; weak query mining; orphan word suggestions; search vocabulary expansion.
 """
@@ -45,8 +46,9 @@ TOOL_FIND_GROW_MIN_WORD = 4      # a word shorter — not an orphan, but a fragm
 TOOL_FIND_GROW_LIMIT = 20        # weak queries per run
 TOOL_FIND_GROW_TIMEOUT = 120     # seconds per one model question
 TOOL_FIND_GROW_STOP = frozenset(tool_find_mod.TOOL_FIND_STOP) | {'чтобы', 'через', 'если', 'когда'}
-TOOL_FIND_GROW_HINT = ('Accepted lines are appended to tool_/tool_find_synonyms.txt by hand — '
-                       'the file itself is not edited here.')
+TOOL_FIND_GROW_HINT = ('Accepted lines go into the writable copy of the table, '
+                       '~/.cache/clacoto/tool_find_synonyms.txt, with --apply — '
+                       'the shipped tool_/tool_find_synonyms.txt is not edited here.')
 
 
 def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, root=None) -> list:
@@ -307,28 +309,61 @@ def _json_object(text) -> dict:
 @contextlib.contextmanager
 def _synonym_plus(lines: list):
     """
-    A temporary refinement of the synonym table: the working file is untouched, the groups cache stays.
+    A temporary refinement of the synonym table: the working files are untouched, the groups cache stays.
 
-    A copy of `TOOL_FIND_SYNONYMS_FILE` with the appended lines is laid into a temporary
-    directory; for the time of the measurement the module constant points at the copy, and the
-    `_synonym_groups` cache — it reads the file once — is reset. The way back in `finally`: the
-    constant back in place, the cache reset, so nobody sniffs a group from an already deleted file.
+    A copy of the merged table (`tool_find_synonym_lines()`: shipped + cache) with the appended
+    lines is laid into a temporary directory; for the time of the measurement the module
+    constant points at the copy, the cache is pointed at nothing, and the `_synonym_groups`
+    cache — it reads the files once — is reset. The way back in `finally`: the constants in
+    place, the cache reset, so nobody sniffs a group from an already deleted file.
     """
     original = tool_find_mod.TOOL_FIND_SYNONYMS_FILE
+    original_cache = tool_find_mod.TOOL_FIND_SYNONYMS_CACHE
     with tempfile.TemporaryDirectory(prefix='tool_find_grow_') as folder:
         patched = Path(folder) / 'tool_find_synonyms.txt'
-        try:
-            base = Path(original).read_text(encoding='utf-8')
-        except OSError:
-            base = ''
-        patched.write_text('\n'.join([base.rstrip('\n'), *lines, '']), encoding='utf-8')
+        patched.write_text('\n'.join([*tool_find_mod.tool_find_synonym_lines(), *lines, '']),
+                           encoding='utf-8')
         tool_find_mod.TOOL_FIND_SYNONYMS_FILE = patched
+        tool_find_mod.TOOL_FIND_SYNONYMS_CACHE = patched.parent / 'no-cache-here.txt'
         tool_find_mod._synonym_groups.cache_clear()
         try:
             yield patched
         finally:
             tool_find_mod.TOOL_FIND_SYNONYMS_FILE = original
+            tool_find_mod.TOOL_FIND_SYNONYMS_CACHE = original_cache
             tool_find_mod._synonym_groups.cache_clear()
+
+
+def tool_find_grow_apply(lines, cache=None) -> Path:
+    """
+    Accept proposal lines into the writable copy of the table.
+
+    Args:
+        lines: rows of the form `orphan; word; word` — what `tool_find_grow_propose` measured.
+        cache: the file; empty — `TOOL_FIND_SYNONYMS_CACHE`.
+
+    Returns:
+        Path: where the run wrote; a line already present in the table is not repeated.
+
+    ⚠ The shipped `tool_find_synonyms.txt` is not touched — an installed layer is read-only,
+    the cache is the place for accepted rows; the read merges them (see `tool_find_synonym_lines`).
+    """
+    spot = Path(cache or tool_find_mod.TOOL_FIND_SYNONYMS_CACHE).expanduser()
+    have = {one.strip().casefold() for one in tool_find_mod.tool_find_synonym_lines()}
+    fresh = []
+    for one in lines:
+        line = str(one).strip()
+        key = line.casefold()
+        if not line or line.startswith('#') or key in have or key in {f.casefold() for f in fresh}:
+            continue
+        fresh.append(line)
+    if fresh:
+        spot.parent.mkdir(parents=True, exist_ok=True)
+        with spot.open('a', encoding='utf-8') as fh:
+            fh.write('\n'.join(fresh) + '\n')
+    tool_find_mod._synonym_groups.cache_clear()
+
+    return spot
 
 
 def _gx10(system: str, prompt: str) -> str:
@@ -342,15 +377,18 @@ def _gx10(system: str, prompt: str) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: `python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."]`."""
+    """CLI: `python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."] [--apply]`."""
     ap = argparse.ArgumentParser(
         prog='python3 -m tool_.tool_find_grow',
         description='Synonym table row proposals from the weak queries of the journal; '
-                    'the table file is not edited.')
+                    'the shipped table file is not edited, with --apply the accepted lines go '
+                    'to the writable copy under ~/.cache/clacoto/.')
     ap.add_argument('--days', type=int, default=0, help='journal window in days; 0 — the whole journal')
     ap.add_argument('--limit', type=int, default=TOOL_FIND_GROW_LIMIT,
                     help=f'maximum weak queries per run (default {TOOL_FIND_GROW_LIMIT})')
     ap.add_argument('--query', default='', help='consider a single query without looking into the journal')
+    ap.add_argument('--apply', action='store_true',
+                    help='instead of printing, append the proposal lines to the writable copy of the table')
     args = ap.parse_args(argv)
 
     if args.query:
@@ -360,7 +398,12 @@ def _main(argv=None) -> int:
     if not proposals:
         print('No proposals: either there are no weak queries, or the rows do not move the output.')
         return 0
-    print(tool_find_grow_text(proposals))
+    if not args.apply:
+        print(tool_find_grow_text(proposals))
+        return 0
+    lines = [line for one in proposals for line in one['lines']]
+    spot = tool_find_grow_apply(lines)
+    print(f'{len(lines)} proposed line(s) went through {spot}; the search now reads them.')
     return 0
 
 

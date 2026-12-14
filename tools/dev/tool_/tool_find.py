@@ -89,6 +89,11 @@ TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # enough findings for the "by mea
                                                # not the only window: fewer — the lexis answered thinly
 TOOL_FIND_SYNONYM = 0.9         # a match by a synonym-group word — a bit cheaper than exact
 TOOL_FIND_SYNONYMS_FILE = Path(__file__).resolve().parent / 'tool_find_synonyms.txt'
+# Where the accepted rows land: an installed layer (pip, a plugin cache) is read-only, so the
+# write cannot go into the shipped file. On read the cache merges with the shipped table — the
+# same law as the merge of same-named packages: the shipped file is not edited, the additions
+# are laid beside it. `tool_find_grow --apply` writes here; a checkout keeps working as before.
+TOOL_FIND_SYNONYMS_CACHE = Path.home() / '.cache' / 'clacoto' / 'tool_find_synonyms.txt'
 TOOL_FIND_PROJECT = 1.15        # a small bonus for a project-root finding in the flat ranking: the project's own
                                 # tool is the most specific answer to the project's query — the same idea as
                                 # TOOL_FIND_STEPS_PROJECT in the chain walk, multiplicative so the printed weight
@@ -922,21 +927,31 @@ def _stem(word: str) -> str:
     return word
 
 
+def tool_find_synonym_lines() -> list:
+    """The synonym table as it is read: the shipped file plus the learned cache, in that order.
+
+    Missing files are simply not there — an empty machine reads as an empty refinement.
+    """
+    lines = []
+    for where in (TOOL_FIND_SYNONYMS_FILE, TOOL_FIND_SYNONYMS_CACHE):
+        try:
+            lines += Path(where).read_text(encoding='utf-8').splitlines()
+        except OSError:
+            continue
+
+    return lines
+
+
 @lru_cache(maxsize=None)
 def _synonym_groups() -> tuple[tuple[str, ...], ...]:
-    """Synonym groups from `tool_find_synonyms.txt`; no file — an empty refinement.
+    """Synonym groups of `tool_find_synonym_lines()`; no files — an empty refinement.
 
     Each line is a group of words via `;`; the words are broken down by the same `_tokens`,
     so spaces and case in the table do not matter. Empty lines and lines with `#` are
     skipped.
     """
-    try:
-        lines = TOOL_FIND_SYNONYMS_FILE.read_text(encoding='utf-8').splitlines()
-    except OSError:
-        return ()
-
     groups = []
-    for line in lines:
+    for line in tool_find_synonym_lines():
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         words = []

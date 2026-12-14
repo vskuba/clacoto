@@ -13,7 +13,7 @@ find — into stderr, code `2` as before, on own breakage — pass.
 
 | Group       | Event + tool         | Checks, in order                    |
 |-------------|----------------------|-------------------------------------|
-| `pre-write` | PreToolUse, edit     | search-first, tool-exists           |
+| `pre-write` | PreToolUse, edit     | search-first, tool-exists, shadow gate |
 | `pre-bash`  | PreToolUse, Bash     | search-first, deploy gate           |
 | `post-bash` | PostToolUse, Bash    | recipe hint, journal                |
 
@@ -62,6 +62,9 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},
+    'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
+                    'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
+                    'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},
     'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                'module': 'claude_hook.gate.claude_hook_gate_deploy',
                'look': '_look', 'tools': ('Bash',)},
@@ -75,7 +78,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
 
 # Order of checks for one event. The group names are written to settings.json by project_setup.
 CLAUDE_HOOK_DISPATCH_GROUPS = {
-    'pre-write': ('find_first', 'tool_exists'),
+    'pre-write': ('find_first', 'tool_exists', 'tool_shadow'),
     'pre-bash': ('find_first', 'deploy'),
     'post-bash': ('recipe_show', 'tool_usage'),
 }

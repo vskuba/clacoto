@@ -51,7 +51,8 @@ CLAUDE_PLUGIN_LAUNCHER_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules
 # so the hook does not pull the heavy `project_setup` import on every call).
 CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
     'pre-write': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
-                  'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py'),
+                  'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
+                  'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py'),
     'pre-bash': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                  'hooks/claude_hook/gate/claude_hook_gate_deploy.py'),
     'post-bash': ('hooks/claude_hook/claude_hook_recipe_show.py',
