@@ -8,6 +8,7 @@ git is called only locally and only for reference (`rev-parse`).
 """
 import os
 import re
+import site
 import sys
 from pathlib import Path
 
@@ -178,3 +179,151 @@ def test_clacoto_dir(tmp_path):
     """Layer artifacts live in .clacoto/ inside the given root; the subfolder is appended."""
     assert mod.clacoto_dir(tmp_path) == tmp_path / mod.CLACOTO_DIR
     assert mod.clacoto_dir(tmp_path, 'report') == tmp_path / mod.CLACOTO_DIR / 'report'
+
+
+# ————— the root rule: CLACOTO_ROOT / submodule / pip install / standalone —————
+
+def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
+    """A pip-like layout: the layer inside a fake `site-packages`, a project beside it.
+
+    The interpreter's prefix and site dirs are pointed at the fake venv so the layer
+    counts as installed; `mod.__file__` and `CLACOTO_MODULES_DIR` move into it too, so
+    `project_root()` resolves the layer by the fake place, not the real checkout.
+    """
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    (layer / 'tools' / 'dev' / 'project_').mkdir(parents=True)
+    proj = tmp_path / 'proj'
+    if marker == '.clacoto':
+        (proj / '.clacoto' / 'tools').mkdir(parents=True)
+    elif marker == '.git':
+        (proj / '.git').mkdir(parents=True)
+    else:
+        proj.mkdir(parents=True)
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(mod, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.setattr(sys, 'prefix', str(venv))
+    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
+    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    return venv, sp, layer, proj
+
+
+def test_root_clacoto_root_override_wins(tmp_path, monkeypatch):
+    """An absolute `CLACOTO_ROOT` beats every other rule, whatever the cwd."""
+    forced = tmp_path / 'forced'
+    forced.mkdir()
+    monkeypatch.setenv('CLACOTO_ROOT', str(forced))
+    monkeypatch.chdir(tmp_path)
+    assert mod.project_root() == forced
+
+
+def test_root_clacoto_root_relative_is_ignored(tmp_path, monkeypatch):
+    """A relative override is not an absolute path — the normal rule applies unchanged."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('CLACOTO_ROOT', 'relative/path')
+    got = mod.project_root()
+    monkeypatch.delenv('CLACOTO_ROOT')
+    assert got == mod.project_root()
+
+
+def test_root_submodule_layout_by_place(tmp_path, monkeypatch):
+    """`<root>/.clacoto/core` — the root is two floors above the layer, cwd takes no part."""
+    root = tmp_path / 'consumer'
+    core = root / '.clacoto' / 'core'
+    fake = core / 'tools' / 'dev' / 'project_' / 'project_.py'
+    fake.parent.mkdir(parents=True)
+    monkeypatch.setattr(mod, '__file__', str(fake))
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', core)
+    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert mod.project_root() == root
+
+
+def test_root_standalone_checkout_by_place(tmp_path, monkeypatch):
+    """A standalone checkout (not installed, not a submodule) — the folder above the layer."""
+    checkout = tmp_path / 'clacoto'
+    fake = checkout / 'tools' / 'dev' / 'project_' / 'project_.py'
+    fake.parent.mkdir(parents=True)
+    monkeypatch.setattr(mod, '__file__', str(fake))
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
+    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    assert mod.project_root() == checkout.parent
+
+
+def test_root_pip_finds_clacoto_project_from_deep_cwd(tmp_path, monkeypatch):
+    """Installed layer: the first cwd ancestor holding `.clacoto/` is the project."""
+    _, _, _, proj = _fake_install(monkeypatch, tmp_path, '.clacoto')
+    deep = proj / 'a' / 'b'
+    deep.mkdir(parents=True)
+    monkeypatch.chdir(deep)
+    assert mod.project_root() == proj
+
+
+def test_root_pip_falls_back_to_git(tmp_path, monkeypatch):
+    """No `.clacoto/` anywhere — the first ancestor holding `.git`."""
+    _, _, _, proj = _fake_install(monkeypatch, tmp_path, '.git')
+    sub = proj / 'sub'
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    assert mod.project_root() == proj
+
+
+def test_root_pip_no_marker_returns_cwd(tmp_path, monkeypatch):
+    """Neither marker above the cwd — the working directory itself."""
+    _, _, _, proj = _fake_install(monkeypatch, tmp_path, None)
+    monkeypatch.chdir(proj)
+    assert mod.project_root() == proj
+
+
+def test_root_pip_never_returns_a_directory_inside_site_packages(tmp_path, monkeypatch):
+    """A decoy `.clacoto/` inside the distribution is skipped; an outer `.git` wins."""
+    _, _, layer, _ = _fake_install(monkeypatch, tmp_path, '.clacoto')
+    (layer / '.clacoto').mkdir()                       # decoy inside site-packages
+    (tmp_path / '.git').mkdir()                        # real marker outside the install
+    monkeypatch.chdir(layer / 'tools' / 'dev')         # cwd inside the distribution
+    assert mod.project_root() == tmp_path
+
+
+def test_in_consumer_true_for_submodule(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', tmp_path / 'p' / '.clacoto' / 'core')
+    assert mod._project_in_consumer() is True
+
+
+def test_in_consumer_true_for_pip(tmp_path, monkeypatch):
+    _fake_install(monkeypatch, tmp_path)
+    assert mod._project_in_consumer() is True
+
+
+def test_in_consumer_false_for_standalone(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', tmp_path / 'clacoto')
+    assert mod._project_in_consumer() is False
+
+
+def test_path_in_install_detects_the_prefix(tmp_path, monkeypatch):
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'site-packages'
+    pkg = sp / 'clacoto'
+    pkg.mkdir(parents=True)
+    monkeypatch.setattr(sys, 'prefix', str(venv))
+    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
+    assert mod.project_path_in_install(pkg) is True
+    assert mod.project_path_in_install(tmp_path / 'elsewhere') is False
+
+
+def test_python_pip_is_the_running_interpreter(tmp_path, monkeypatch):
+    """Installed layer: the venv is the running interpreter, not a probe under a root."""
+    _fake_install(monkeypatch, tmp_path)
+    monkeypatch.setenv('VIRTUAL_ENV', str(tmp_path / 'other'))
+    assert mod.project_python() == Path(sys.executable)
+
+
+def test_env_pip_omits_the_installed_layer(tmp_path, monkeypatch):
+    """`site-packages/clacoto` never reaches PYTHONPATH; the project root and inherited stay."""
+    _, _, layer, proj = _fake_install(monkeypatch, tmp_path)
+    monkeypatch.chdir(proj)
+    monkeypatch.setenv('PYTHONPATH', '/inherited')
+    parts = mod.project_env()['PYTHONPATH'].split(os.pathsep)
+    assert str(proj) in parts
+    assert str(layer) not in parts
+    assert '/inherited' in parts

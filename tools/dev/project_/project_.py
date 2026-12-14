@@ -4,12 +4,16 @@ Where the project root is, which Python runs in it, and with what environment.
 The module answers three questions every one-off script works out again from
 scratch — and gets wrong in the same way.
 
-**Where the root is.** Walking up from the working directory knows nothing about
-repository boundaries and finds someone else's `.env` in the home directory — the
-same trouble that led `config` to count on its own (see its header). The root is
-taken from the module's own location: `<root>/.clacoto/core/tools/dev/project_/`
-(the previous layout had no floors), and that holds however the process was
-started.
+**Where the root is.** The root comes from the module's own location whenever that
+location is inside the project: the submodule `<root>/.clacoto/core/tools/dev/project_/`
+(the previous layout had no floors) and a standalone checkout both resolve by place,
+however the process was started. Walking up from the working directory is reserved for
+the one case where the place says nothing about the project — a pip install, where the
+layer lies in `site-packages/clacoto` and the project is wherever the process runs. That
+walk is bounded by project markers (`.clacoto/`, then `.git`) and never returns a
+directory inside `site-packages`, so it cannot drift into someone else's repository or
+a foreign `.env` in the home directory (the trouble that led `config` to count on its
+own — see its header). An explicit `CLACOTO_ROOT` overrides every case.
 
 **What to run it with.** The system `python3` does not see the project's
 dependencies — they live in `.venv`. Hence `ModuleNotFoundError` on the very
@@ -188,20 +192,31 @@ def project_root() -> Path:
     """
     The root of the project Clacoto is attached to.
 
-    Computed from the module's location (`__file__`), not by walking up from the
-    working directory: that walk leads into someone else's repository. The layout
-    says how many folders up: under the fresh layout the layer is hidden in a
-    container — `<root>/.clacoto/core/tools/dev/project_/project_.py` (two floors
-    deeper); under the old ones it sits at the root —
-    `<root>/.clacoto/core/project_/project_.py` (likewise `<root>/py_modules/...`).
-    In Clacoto's own checkout the layer is the root.
+    The rule, in order:
+
+    1. `CLACOTO_ROOT` — an explicit absolute path wins over everything (the entry
+       point and the plugin pass the project they found; a one-off run can pin it).
+    2. The submodule, by place: the layer at `<root>/.clacoto/core/` → `<root>`.
+       Exact, and independent of the working directory.
+    3. A pip install: the layer lies inside the running Python install
+       (`site-packages/clacoto`), so its place says nothing about the project. The
+       root is the first ancestor of the working directory holding `.clacoto/`, or
+       failing that `.git`; never a directory inside `site-packages`; nothing found
+       — the working directory itself.
+    4. Otherwise (a standalone Clacoto checkout, a plugin clone) — by place, as
+       before: the folder above the layer.
 
     Returns:
         Absolute path to the root. For a worktree — the worktree's own root.
     """
+    override = os.environ.get('CLACOTO_ROOT', '').strip()
+    if override and Path(override).is_absolute():
+        return Path(override)
     layer = Path(__file__).resolve().parents[project_layer_up(__file__)]
     if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
         return layer.parent.parent                      # `<root>/.clacoto/core/`
+    if _project_in_pip():
+        return _project_root_from_cwd()                 # installed layer — the project is by cwd
     return layer.parent                                 # `<root>/clacoto/` or a checkout
 
 
@@ -435,6 +450,10 @@ def project_python() -> Path:
     Returns:
         Path to the interpreter executable.
     """
+    if _project_in_pip():
+        # The layer is installed into the project's own environment: the running
+        # interpreter IS that environment's python — no probe under a foreign root.
+        return Path(sys.executable)
     venv = os.environ.get('VIRTUAL_ENV')
     if venv and _executable(Path(venv) / 'bin' / 'python'):
         return Path(venv) / 'bin' / 'python'
@@ -469,7 +488,12 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
     root = project_root()
     layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — where we lie ourselves
-    parts = [str(root)] if str(root) == layer else [str(root), layer]
+    if _project_in_pip():
+        # The floors are laid by `clacoto.pth` at every interpreter start; putting
+        # `site-packages/clacoto` on PYTHONPATH would only re-add its `config/` shadow.
+        parts = [str(root)]
+    else:
+        parts = [str(root)] if str(root) == layer else [str(root), layer]
     inherited = os.environ.get('PYTHONPATH')
     if inherited:
         parts.append(inherited)
@@ -516,9 +540,81 @@ def project_git(cwd, *args: str) -> str:
 
 # ── implementation details ──
 
+def _site_packages_dirs() -> list:
+    """Resolved `site-packages` directories of the running interpreter (system, venv and user)."""
+    import site
+    names = []
+    try:
+        names.extend(site.getsitepackages())
+    except AttributeError:                              # a virtualenv without the global helper
+        pass
+    try:
+        names.append(site.getusersitepackages())
+    except AttributeError:
+        pass
+    out = []
+    for name in names:
+        try:
+            out.append(Path(name).resolve())
+        except (OSError, RuntimeError):
+            continue
+    return out
+
+
+def project_path_in_install(path) -> bool:
+    """Whether `path` lies inside the running Python install (`sys.prefix` or a `site-packages`).
+
+    The pip-install test for the layer: an installed layer lives at
+    `site-packages/clacoto`, so its place is inside the interpreter's own prefix —
+    unlike a submodule (`.clacoto/core`) or a standalone checkout, which are not.
+    """
+    try:
+        target = Path(path).resolve()
+        roots = [Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()]
+    except (OSError, RuntimeError):
+        return False
+    roots.extend(_site_packages_dirs())
+    return any(target == base or base in target.parents for base in roots)
+
+
+def _project_in_pip() -> bool:
+    """The layer runs from a pip install: its root is inside the running Python install."""
+    return project_path_in_install(CLACOTO_MODULES_DIR)
+
+
+def _project_root_from_cwd() -> Path:
+    """The project root by the working directory — for an installed layer only.
+
+    The first ancestor holding `.clacoto/` (the project's own tools folder, the mark
+    the plugin launcher uses), or failing that the first holding `.git`. Ancestors
+    inside `site-packages` are skipped: the distribution is never the project. No
+    marker anywhere — the working directory itself.
+    """
+    from clacoto_path import _ancestors                 # the layer's own ancestor walk, reused
+    cwd = Path.cwd()
+    chain = [Path(one) for one in _ancestors(str(cwd))]
+    installed = _site_packages_dirs()
+
+    def outside_install(base: Path) -> bool:
+        return not any(base == sp or sp in base.parents for sp in installed)
+
+    for base in chain:
+        if outside_install(base) and (base / CLACOTO_DIR).is_dir():
+            return base
+    for base in chain:
+        if outside_install(base) and (base / '.git').exists():
+            return base
+    return cwd
+
+
 def _project_in_consumer() -> bool:
-    """The layer runs from a consumer project: this checkout is the project's `.clacoto/core`."""
-    return f'/{CLACOTO_SUBMODULE_HOME}/' in CLACOTO_MODULES_DIR.as_posix() + '/'
+    """The layer runs from a consumer project: a submodule (`.clacoto/core`) or a pip install.
+
+    Both attach the layer to someone else's project, so the entry point is `cct` and
+    the project root is the consumer's — not the layer's own folder.
+    """
+    return (f'/{CLACOTO_SUBMODULE_HOME}/' in CLACOTO_MODULES_DIR.as_posix() + '/'
+            or _project_in_pip())
 
 
 def _project_in_plugin() -> bool:
