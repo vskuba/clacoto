@@ -1,57 +1,61 @@
-"""Смена воркера: одно задание на установку, и оно не задваивается.
+"""A worker shift: one job per installation, and it does not double.
 
-Namespace — `worker_`, то есть предметная область: очередь `rq`, задание,
-замок и сторож над ним. Круги, которые смена крутит **внутри** себя, — это
-соседний `round_`: там скелет «раз в N секунд, пока идёт смена».
+The namespace is `worker_`, i.e. the domain: the `rq` queue, the job, the lock
+and the keeper over it. The rounds a shift spins **inside** itself are the
+neighbouring `round_`: the skeleton "once every N seconds while the shift runs"
+lives there.
 
-Это не «работа над объектом», как у конвейера задач: в сообщении очереди нет
-ничего. Один job поднимает фоновую работу установки — сокеты, круги, что
-угодно, — держит её несколько часов и завершается, поставив себе следующую.
+This is not "work on an object" like a task pipeline: the queue message carries
+nothing. One job raises the installation's background work — sockets, rounds,
+anything — holds it for several hours and finishes by queuing its own successor.
 
-Такая смена заведена в двух проектах независимо, и совпала она до числа: срок
-смены, потолок задания, срок замка, темп его продления, шаг сторожа. Различались
-имя очереди, имя ключа, слово журнала и сама работа — всё остальное было копией.
+Such a shift was started in two projects independently, and it matched down to
+the number: shift length, job ceiling, lock term, its renewal pace, keeper step.
+What differed was the queue name, the key name, the journal word and the work
+itself — everything else was a copy.
 
-## ⚠⚠ Зачем смена конечна, если работа бесконечна
+## ⚠⚠ Why the shift is finite when the work is infinite
 
-Перезапуск раз в несколько часов даёт три вещи, которых не даёт бесконечный job:
-обновление кода без ручного рестарта, сброс накопленных соединений и
-естественную точку, где умерший воркер заменяется живым.
+A restart every few hours gives three things an infinite job does not: code
+updates without a manual restart, a reset of accumulated connections, and a
+natural point where a dead worker is replaced by a live one.
 
-## ⚠⚠ Замок живёт минуты, а не всю смену
+## ⚠⚠ The lock lives minutes, not the whole shift
 
-Срок ключа короткий, и смена продлевает его **изнутри** job'а. Поставь мы его
-сразу на шесть часов — жёстко убитый воркер (`SIGKILL`, падение контейнера)
-запирал бы работу на все шесть: `finally` в таком случае не выполняется, и
-снять ключ некому.
+The key's term is short, and the shift extends it **from inside** the job. Were
+we to set it for six hours at once — a hard-killed worker (`SIGKILL`, a container
+crash) would lock the work for all six: `finally` does not run in that case, and
+there is no one to remove the key.
 
-Отсюда же признак жизни: живая смена продлевает ключ, мёртвая — нет. Опрашивать
-`rq` и гадать, чей это ключ, не нужно.
+Hence also the liveness marker: a live shift extends the key, a dead one does
+not. No need to poll `rq` and guess whose key it is.
 
-## ⚠⚠ Сторож постоянный, а не разовый при старте
+## ⚠⚠ The keeper is permanent, not a one-shot at startup
 
-Смена ставит себе следующую сама — но только если доживёт до этой строки.
-Перезапуск контейнера воркера обрывает её на полуслове, и поставить новую
-становится некому: сама она мертва, а тот, кто ставил её при старте, своё дело
-сделал и больше не вернётся. Установка остаётся без фоновой работы при
-работающей на вид панели.
+The shift queues its successor itself — but only if it lives to reach that line.
+A worker container restart cuts it mid-word, and there is no one left to queue a
+new one: the shift itself is dead, and whoever queued it at startup has done
+their deed and will not return. The installation is left without background
+work while the panel looks alive.
 
-Разовый сторож чинит только случай «перезапустили оба контейнера». Случай
-«перезапустили один воркер» — тот же самый и куда более частый — остаётся.
-Сторожить обязан тот, кто переживает падение воркера, и сторожить всё время.
+A one-shot keeper only fixes the case "both containers restarted". The case "one
+worker restarted" — the same one and far more frequent — remains. The keeper
+must be someone who survives the worker's crash, and it must keep watch all the
+time.
 
-Час такого простоя уже был в DatingAi, и заметили его случайно.
+An hour of such downtime already happened in DatingAi, and it was noticed by
+accident.
 
-## ⚠⚠ Точка входа остаётся в проекте, и перенести её сюда нельзя
+## ⚠⚠ The entry point stays in the project and cannot be moved here
 
-`rq` восстанавливает job **по полному имени модуля** из Redis: воркер живёт в
-отдельном контейнере и получает ссылку, а не код. Положи точку входа сюда — и
-воркер поднял бы `worker_.worker_shift.…`, который не знает, какую
-работу крутить.
+`rq` restores a job **by the full module name** from Redis: the worker lives in a
+separate container and receives a reference, not code. Put the entry point here —
+and the worker would raise `worker_.worker_shift.…`, which does not know what
+work to spin.
 
-Поэтому в проекте остаются ровно две вещи: функция-точка входа (её имя уезжает в
-Redis) и шесть доводов — очередь, ключ, слово журнала, работа, срок смены, шаг
-сторожа. Всё прочее здесь.
+So exactly two things stay in the project: the entry-point function (its name
+goes to Redis) and six arguments — queue, key, journal word, work, shift length,
+keeper step. Everything else is here.
 """
 
 import asyncio
@@ -61,48 +65,49 @@ from mysql_.mysql_ import mysql_pool_close
 from redis_.redis_ import redis_conn_get
 from redis_.redis_queue import redis_queue_get
 
-# Длина смены. Меньше часа — и перезапуски начинают стоить дороже самой работы;
-# больше суток — и правка кода не доезжает до живой смены.
+# Shift length. Less than an hour — and restarts start costing more than the work
+# itself; more than a day — and a code edit does not reach a live shift.
 WORKER_SHIFT_HOLD_SEC = 6 * 3600
 
-# Насколько потолок задания больше смены. Рвать работу должен её собственный
-# срок, а не `rq` снаружи; умолчание `rq` (180 с) сюда не годится на два порядка.
+# How much the job ceiling exceeds the shift. The work must be torn by its own
+# term, not by `rq` from outside; the `rq` default (180 s) is two orders of
+# magnitude unfit here.
 WORKER_SHIFT_JOB_EXTRA_SEC = 600
 
 WORKER_SHIFT_RESULT_TTL = 3600
 
-# Срок замка и темп его продления — см. ⚠⚠ в заголовке. Продлеваем заметно чаще,
-# чем он гаснет: одна пропущенная отметка не должна отпирать работу.
+# Lock term and its renewal pace — see the ⚠⚠ in the header. We renew noticeably
+# more often than it expires: one missed beat must not unlock the work.
 WORKER_SHIFT_LOCK_TTL = 150
 WORKER_SHIFT_BEAT = 60
 
-# Как часто сторож заглядывает, жива ли смена. Заглядывание стоит одной команды
-# Redis, а постановка вслепую безопасна — она заперта тем же ключом. Полминуты —
-# с запасом чаще срока замка.
+# How often the keeper checks whether the shift is alive. A check costs one Redis
+# command, and queuing blind is safe — it is locked by the same key. Half a
+# minute — comfortably more often than the lock term.
 WORKER_SHIFT_KEEP_STEP = 30
 
 
 def worker_shift_lock(key: str, ttl: float = WORKER_SHIFT_LOCK_TTL) -> bool:
-    """Занять замок смены. `False` — она уже работает или ждёт очереди.
+    """Take the shift lock. `False` — it is already running or waiting in the queue.
 
     Args:
-        key: ключ замка в Redis, свой у каждой установки.
-        ttl: срок ключа в секундах.
+        key: the lock key in Redis, its own per installation.
+        ttl: the key term in seconds.
 
-    ⚠ Срок короткий намеренно: пока смена идёт, она продлевает ключ сама
-    (`worker_shift_beat`). Умерший воркер перестаёт продлевать, и место освобождается
-    через минуты, а не через смену.
+    ⚠ The term is short on purpose: while the shift runs, it extends the key itself
+    (`worker_shift_beat`). A dead worker stops extending, and the place frees up in
+    minutes, not in a shift.
     """
     return bool(redis_conn_get().set(key, '1', nx=True, ex=int(ttl)))
 
 
 def worker_shift_unlock(key: str) -> None:
-    """Освободить замок. Повторный вызов безвреден."""
+    """Release the lock. A repeated call is harmless."""
     redis_conn_get().delete(key)
 
 
 def worker_shift_busy(key: str) -> bool:
-    """Идёт ли смена прямо сейчас — по этому и видно, нужна ли новая."""
+    """Whether a shift is running right now — this is how you see if a new one is needed."""
     return bool(redis_conn_get().exists(key))
 
 
@@ -110,27 +115,27 @@ def worker_shift_enqueue(job, *, queue: str, key: str, what: str,
                   hold: float = WORKER_SHIFT_HOLD_SEC,
                   ttl: float = WORKER_SHIFT_LOCK_TTL,
                   result_ttl: float = WORKER_SHIFT_RESULT_TTL) -> str | None:
-    """Поставить смену в очередь. `None` — смена уже идёт.
+    """Queue a shift. `None` — a shift is already running.
 
     Args:
-        job: функция-точка входа. ⚠ Обязана быть импортируемой по полному имени
-            модуля: в Redis уезжает ссылка, а не код (см. ⚠⚠ в заголовке).
-        queue: имя очереди `rq`.
-        key: ключ замка.
-        what: чья смена — словом, для журнала.
-        hold: длина смены; из неё считается потолок задания.
-        ttl: срок замка.
-        result_ttl: сколько `rq` хранит исход — удачный и неудачный.
+        job: the entry-point function. ⚠ Must be importable by its full module
+            name: a reference goes to Redis, not code (see the ⚠⚠ in the header).
+        queue: the `rq` queue name.
+        key: the lock key.
+        what: whose shift — in a word, for the journal.
+        hold: shift length; the job ceiling is computed from it.
+        ttl: the lock term.
+        result_ttl: how long `rq` keeps the outcome — successful and failed.
 
     Returns:
-        Номер задания либо `None`, если смена уже есть.
+        The job id or `None` if a shift already exists.
 
     Raises:
-        Exception: что бросила очередь. Замок при этом **освобождается**: ключ
-            занят, а задания нет — работа заперлась бы до истечения срока.
+        Exception: whatever the queue raised. The lock is **released** in that case:
+            the key taken but no job — the work would stay locked until the term expired.
 
-    ⚠ Безопасно звать откуда угодно и как угодно часто: замок делает повторный
-    вызов бездействием, а не второй сменой на ту же работу.
+    ⚠ Safe to call from anywhere and as often as you like: the lock makes a repeated
+    call a no-op, not a second shift for the same work.
     """
     if not worker_shift_lock(key, ttl):
         return None
@@ -146,7 +151,7 @@ def worker_shift_enqueue(job, *, queue: str, key: str, what: str,
         worker_shift_unlock(key)
         raise
 
-    logger_info(f'{what}: смена поставлена в очередь [{placed.id[:8]}]')
+    logger_info(f'{what}: shift queued [{placed.id[:8]}]')
 
     return placed.id
 
@@ -155,32 +160,32 @@ async def worker_shift_run(work, *, key: str, what: str, again=None,
                     hold: float = WORKER_SHIFT_HOLD_SEC,
                     ttl: float = WORKER_SHIFT_LOCK_TTL,
                     beat: float = WORKER_SHIFT_BEAT) -> str:
-    """Одна смена целиком: продление замка, работа, уборка, следующая смена.
+    """One whole shift: lock renewal, work, cleanup, the next shift.
 
     Args:
-        work: `await work(hold)` — сама работа; что вернёт, то и уедет в исход
-            задания. Строкой: её читает человек в журнале `rq`.
-        key: ключ замка.
-        what: чья смена — словом, для журнала.
-        again: чем поставить следующую; `None` — не ставить.
-        hold: длина смены, уезжает в `work`.
-        ttl, beat: срок замка и темп продления.
+        work: `await work(hold)` — the work itself; whatever it returns goes into
+            the job outcome. As a string: a human reads it in the `rq` journal.
+        key: the lock key.
+        what: whose shift — in a word, for the journal.
+        again: how to queue the next one; `None` — do not queue.
+        hold: shift length, passed into `work`.
+        ttl, beat: the lock term and renewal pace.
 
     Returns:
-        То, что вернула работа.
+        What the work returned.
 
-    ⚠ Своя мини-инфраструктура (`logging_init`, закрытие пула MySQL): отдельный
-    процесс `rq` не получает старта приложения, и утечка соединений на каждой
-    смене за сутки упёрлась бы в предел сервера.
+    ⚠ Own mini-infrastructure (`logging_init`, closing the MySQL pool): a separate
+    `rq` process does not get the application startup, and a connection leak on
+    every shift would hit the server limit within a day.
 
-    ⚠⚠ Следующая смена ставится **после** `finally`, а не внутри него, и это
-    решение. Внутри её поставил бы и сорвавшийся job: смена, падающая на первой
-    секунде, пересоздавала бы себя без паузы — тесный круг падений, в котором
-    журнал растёт, а работа не идёт. Снаружи сорвавшаяся смена ждёт сторожа, то
-    есть полминуты, и это та самая пауза.
+    ⚠⚠ The next shift is queued **after** `finally`, not inside it, and that is a
+    decision. Inside, a crashed job would queue it too: a shift falling on its
+    first second would recreate itself without a pause — a tight crash loop where
+    the journal grows and the work does not run. Outside, a crashed shift waits
+    for the keeper, i.e. half a minute, and that is exactly the pause.
 
-    Удачная смена ставит следующую сама: между ними иначе зияет дыра до
-    ближайшего захода сторожа, а дыра — это пропущенная работа.
+    A successful shift queues the next one itself: otherwise a gap yawns between
+    them until the keeper's nearest visit, and a gap is missed work.
     """
     logging_init()
     beating = asyncio.create_task(worker_shift_beat(key, what, ttl=ttl, every=beat))
@@ -199,68 +204,69 @@ async def worker_shift_run(work, *, key: str, what: str, again=None,
 
 async def worker_shift_beat(key: str, what: str, ttl: float = WORKER_SHIFT_LOCK_TTL,
                      every: float = WORKER_SHIFT_BEAT) -> None:
-    """Продлевать замок, пока смена жива. Бесконечная — снимают отменой задачи.
+    """Extend the lock while the shift is alive. Infinite — removed by cancelling the task.
 
-    ⚠ Сбой Redis не роняет работу: она идёт и без ключа, а лишняя смена хуже,
-    чем её отсутствие, не будет.
+    ⚠ A Redis failure does not drop the work: it runs even without the key, and an
+    extra shift will not be worse than its absence.
     """
     while True:
         try:
             redis_conn_get().set(key, '1', ex=int(ttl))
         except Exception as e:
-            logger_info(f'{what}: ключ смены не продлился: {e}')
+            logger_info(f'{what}: shift key not extended: {e}')
 
         await asyncio.sleep(every)
 
 
 def worker_shift_keep(enqueue, what: str,
                      step: float = WORKER_SHIFT_KEEP_STEP) -> asyncio.Future:
-    """Завести сторожа: возвращает смену, когда её не стало.
+    """Start a keeper: brings the shift back when it is gone.
 
     Args:
-        enqueue: чем поставить смену — зовётся вслепую, замок разберётся.
-        what: чья смена — словом, для журнала.
-        step: как часто заглядывать.
+        enqueue: how to queue the shift — called blind, the lock will sort it out.
+        what: whose shift — in a word, for the journal.
+        step: how often to check.
 
     Returns:
-        Задача сторожа. ⚠ **Ссылку обязан держать вызывающий**: задача без
-        ссылки может уехать в сборщик мусора, и сторож исчезнет молча — то есть
-        ровно тот отказ, который он и призван чинить, только теперь незаметный.
+        The keeper task. ⚠ **The caller must hold the reference**: a task without a
+        reference can go to the garbage collector, and the keeper would vanish
+        silently — i.e. exactly the failure it is meant to fix, only now invisible.
 
-    ⚠ Смену ставим сразу, не дожидаясь первого захода: при старте её обычно нет,
-    и ждать полминуты незачем.
+    ⚠ We queue the shift immediately, not waiting for the first visit: at startup
+    it is usually absent, and there is no reason to wait half a minute.
     """
-    _quietly(enqueue, what, 'смена поднята при старте')
+    _quietly(enqueue, what, 'shift started at startup')
 
     return asyncio.ensure_future(_keep(enqueue, what, step))
 
 
 def worker_shift_keep_stop(task) -> None:
-    """Снять сторожа. Звать на остановке сервера — он бесконечный."""
+    """Dismiss the keeper. Call on server shutdown — it is infinite."""
     if task is not None and not task.done():
         task.cancel()
 
 
 def _quietly(enqueue, what: str, why: str) -> None:
-    """Поставить смену, если её нет. Не бросает и не шумит.
+    """Queue the shift if it is absent. Does not raise and does not make noise.
 
-    ⚠ Молчание при живой смене намеренное: сторож заглядывает дважды в минуту, и
-    строка на каждый заход утопила бы журнал — а вместе с ним и ту единственную
-    строку, ради которой сторож заведён.
+    ⚠ Silence while the shift is alive is deliberate: the keeper checks twice a
+    minute, and a line per visit would drown the journal — and with it the one
+    line the keeper was started for.
 
-    ⚠ Сбой тоже не повод падать: сторож — фоновая задача, и исключение в ней
-    утонуло бы в логе `asyncio` без следа, заодно убив сторожа насовсем.
+    ⚠ A failure is no reason to fall either: the keeper is a background task, and
+    an exception in it would sink into the `asyncio` log without a trace, killing
+    the keeper for good at the same time.
     """
     try:
         if enqueue():
             logger_info(f'{what}: {why}')
     except Exception as e:
-        logger_info(f'{what}: смену поставить не вышло: {e}')
+        logger_info(f'{what}: could not queue the shift: {e}')
 
 
 async def _keep(enqueue, what: str, step: float) -> None:
-    """Тело сторожа: спит и возвращает смену, когда её не стало."""
+    """The keeper's body: sleeps and brings the shift back when it is gone."""
     while True:
         await asyncio.sleep(step)
         _quietly(enqueue, what,
-                              'смена поднята заново — прежняя не вернулась')
+                              'shift restarted — the previous one did not return')
