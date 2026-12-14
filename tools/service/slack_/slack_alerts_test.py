@@ -1,4 +1,4 @@
-"""Тесты разбора алертов slack_alerts и refresh bot-токена (без сети)."""
+"""Tests for slack_alerts alert parsing and bot-token refresh (no network)."""
 import sys
 
 import slack_.slack_alerts as alerts
@@ -36,52 +36,52 @@ LONG_BODY = {'ts': '1795060300.0', 'subtype': 'bot_message', 'username': 'elasta
              'attachments': [{'title': '[prod] Long Alert',
                               'text': 'x' * 300 + '\n' + 'y' * 300 + '\n' + 'z' * 300
                                       + '\n' + 'w' * 300}]}
-HUMAN = {'ts': '1795000000.0', 'user': 'U1', 'text': 'глянь алерты, тут письмо a@b.c'}
+HUMAN = {'ts': '1795000000.0', 'user': 'U1', 'text': 'look at the alerts, here is an email a@b.c'}
 
 
 def test_slack_alerts_events_split_firing_n_into_alerts():
-    """[FIRING:2] с двумя блоками *Alert:* — два события с разными очередями."""
+    """[FIRING:2] with two *Alert:* blocks — two events with different queues."""
     events = alerts.slack_alerts_events([FIRING_2])
     assert [(e['state'], e['subject']) for e in events] == [
         ('FIRING', 'worker_import_dl'), ('FIRING', 'worker_reports_dl')]
 
 
 def test_slack_alerts_events_elastalert_keeps_only_ticks_of_first_line():
-    """У elastalert предмет — `…`-значения первой строки; тело — до трёх строк,
-    ссылка свёрнута в подпись; sender — username бота."""
+    """For elastalert the subject is the first line's `…` values; the body — up to three
+    lines, a link collapsed into its caption; sender — the bot's username."""
     (event,) = alerts.slack_alerts_events([ELASTALERT])
     assert (event['name'], event['subject'], event['sender']) == (
         '[prod] Import Worker Failed', 'acme-agent', 'elastalert')
     assert event['text'] == ['Worker `acme-agent` / link', 'customer email: someone@example.com']
-    assert 'https://x' not in ' '.join(event['text'])  # ссылка — подписью, не url
+    assert 'https://x' not in ' '.join(event['text'])  # the link is its caption, not the url
 
 
 def test_slack_alerts_events_alertmanager_attachment_style():
-    """Alertmanager: [FIRING:1] в заголовке, предмет — очередь, тело — описание и метки."""
+    """Alertmanager: [FIRING:1] in the title, subject — the queue, body — description and labels."""
     (event,) = alerts.slack_alerts_events([ALERTMANAGER])
     assert (event['state'], event['name'], event['subject'], event['sender']) == (
         'FIRING', 'HttpErrorRate500', 'http', 'Alertmanager')
     assert event['text'] == ['At least 20 requests got status code 500 within 30 minutes',
-                             'Queue: `http` Num messages: `20`']  # двойной пробел схлопнут
+                             'Queue: `http` Num messages: `20`']  # the double space is collapsed
 
 
 def test_slack_alerts_events_blocks_only_message():
-    """Пост без вложений, только blocks: header — заголовок с состоянием, секции — тело."""
+    """A post without attachments, blocks only: the header carries the state, sections — the body."""
     (event,) = alerts.slack_alerts_events([ALERTMANAGER_BLOCKS])
     assert (event['state'], event['name'], event['subject']) == ('FIRING', 'DiskWillFill', 'disk')
     assert event['text'] == ['Disk will fill up in 4 hours', 'Queue: `disk`']
 
 
 def test_slack_alerts_body_capped_three_lines_160_chars():
-    """Длинное тело: не больше трёх строк, каждая не длиннее 160 символов."""
+    """A long body: no more than three lines, none longer than 160 characters."""
     (event,) = alerts.slack_alerts_events([LONG_BODY])
     assert len(event['text']) <= 3
     assert all(len(line) <= 160 for line in event['text'])
-    assert event['text'][0].endswith('…')  # 300 символов обрезаны с многоточием
+    assert event['text'][0].endswith('…')  # 300 characters truncated with an ellipsis
 
 
 def test_slack_alerts_event_lines_body_indented_unless_brief():
-    """Лента: строка события + отступленные строки «отправитель: тело»; brief — одна строка."""
+    """The feed: an event line + indented "sender: body" lines; brief — a single line."""
     events = alerts.slack_alerts_events([ALERTMANAGER])
     lines = alerts.slack_alerts_event_lines(events)
     assert lines[0] == ('11-19 03:48  FIRING   ' + 'HttpErrorRate500'.ljust(50) + ' http')
@@ -91,7 +91,7 @@ def test_slack_alerts_event_lines_body_indented_unless_brief():
 
 
 def test_slack_alerts_main_events_header_and_body(tmp_path, monkeypatch, capsys):
-    """--events: шапка «время UTC», на событие строка и тело с отправителем."""
+    """--events: the "UTC time" header, per event a line and a body with the sender."""
     env = tmp_path / '.env'
     env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=4102444800\n'
                    'SLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
@@ -99,11 +99,11 @@ def test_slack_alerts_main_events_header_and_body(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(sys, 'argv', ['slack_alerts', '--env-file', str(env), '--events'])
     alerts._main()
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == 'время UTC' and len(out) == 4  # шапка + строка события + две строки тела
+    assert out[0] == 'UTC time' and len(out) == 4  # header + event line + two body lines
 
 
 def test_slack_alerts_main_summary_header_without_body(tmp_path, monkeypatch, capsys):
-    """Сводка (без --events): та же шапка «время UTC», строки групп — как раньше."""
+    """The summary (no --events): the same "UTC time" header, group lines — as before."""
     env = tmp_path / '.env'
     env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=4102444800\n'
                    'SLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
@@ -111,17 +111,17 @@ def test_slack_alerts_main_summary_header_without_body(tmp_path, monkeypatch, ca
     monkeypatch.setattr(sys, 'argv', ['slack_alerts', '--env-file', str(env)])
     alerts._main()
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == 'время UTC' and len(out) == 2
+    assert out[0] == 'UTC time' and len(out) == 2
     assert out[1].startswith('11-19 03:48 .. 11-19 03:48  fired=1   resolved=0   FIRING')
 
 
 def test_slack_alerts_events_skip_human_messages():
-    """Реплики людей не алерты — их текст в события не идёт."""
+    """Human replies are not alerts — their text never reaches the events."""
     assert alerts.slack_alerts_events([HUMAN]) == []
 
 
 def test_slack_alerts_summary_first_last_repeats_resolved():
-    """Группа (имя, очередь): первый/последний FIRING, повторы, RESOLVED, итоговое состояние."""
+    """A group (name, queue): first/last FIRING, repeats, RESOLVED, the final state."""
     rows = alerts.slack_alerts_summary(alerts.slack_alerts_events([FIRING_2, FIRING_1, RESOLVED]))
     dlq = next(r for r in rows if r['subject'] == 'worker_import_dl')
     assert (dlq['first'], dlq['fired'], dlq['resolved'], dlq['state']) == (
@@ -129,7 +129,7 @@ def test_slack_alerts_summary_first_last_repeats_resolved():
 
 
 def test_slack_alerts_bot_token_live_token_no_refresh(tmp_path, monkeypatch):
-    """Токен жив — сеть не трогается."""
+    """The token is live — the network is untouched."""
     env = tmp_path / '.env'
     env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=2000\n')
     monkeypatch.setattr(alerts, 'slack_api_call', lambda *a, **k: (_ for _ in ()).throw(AssertionError))
@@ -137,7 +137,7 @@ def test_slack_alerts_bot_token_live_token_no_refresh(tmp_path, monkeypatch):
 
 
 def test_slack_alerts_bot_token_refresh_writes_both_halves(tmp_path, monkeypatch):
-    """Протух — refresh, новые access и одноразовый refresh записаны в файл."""
+    """Stale — refresh, the new access and the single-use refresh are written into the file."""
     env = tmp_path / '.env'
     env.write_text('OTHER=1\nSLACK_BOT_TOKEN=old\nSLACK_REFRESH_TOKEN=r1\n'
                    'SLACK_BOT_TOKEN_EXPIRES_AT=100\nSLACK_CLIENT_ID=c\nSLACK_CLIENT_SECRET=s\n')

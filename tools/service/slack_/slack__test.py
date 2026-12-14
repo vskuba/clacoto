@@ -1,6 +1,6 @@
-"""Тесты slack_ (RPC-клиент, хранилище токенов, чтение профиля) — офлайн.
+"""Tests for slack_ (RPC client, token store, profile reading) — offline.
 
-Сеть подменяется на уровне build_opener, профили браузера — каталоги и sqlite в tmp_path.
+The network is replaced at the build_opener level; browser profiles — directories and sqlite in tmp_path.
 """
 import gzip
 import http.client
@@ -34,7 +34,7 @@ from slack_.slack_ import (
 XOX = 'xoxc-2527843389306-3567131571341-abcdef0123456789abcdef01'
 
 
-# ————— префикс секрета —————
+# ————— secret prefix —————
 
 def test_token_prefix_caps_and_tolerates_junk():
     assert slack_token_prefix('xoxc-1234567890abcdef') == 'xoxc-12345'
@@ -44,18 +44,18 @@ def test_token_prefix_caps_and_tolerates_junk():
     assert slack_token_prefix(12345) == ''
 
 
-# ————— файл токенов (0600) —————
+# ————— token file (0600) —————
 
 def test_token_save_writes_sorted_pairs_and_locks_modes(tmp_path):
     path, err = slack_token_save({'xoxc': XOX, 'd': 'DVAL'}, str(tmp_path / 'box'))
     assert err is None and path == str(tmp_path / 'box' / 'tokens')
     assert open(path).read() == f'd=DVAL\nxoxc={XOX}\n'
-    assert stat.S_IMODE(os.stat(path).st_mode) & 0o077 == 0, 'файл не 0600'
-    assert stat.S_IMODE(os.stat(tmp_path / 'box').st_mode) & 0o077 == 0, 'каталог не 0700'
+    assert stat.S_IMODE(os.stat(path).st_mode) & 0o077 == 0, 'file is not 0600'
+    assert stat.S_IMODE(os.stat(tmp_path / 'box').st_mode) & 0o077 == 0, 'directory is not 0700'
 
 
 def test_token_save_rejects_empty_or_non_string_values(tmp_path):
-    assert slack_token_save({}, str(tmp_path / 'box')) == (None, 'пустой набор токенов')
+    assert slack_token_save({}, str(tmp_path / 'box')) == (None, 'empty token set')
     _path, err = slack_token_save({'b': 5, 'xoxc': '', 'd': 'ok'}, str(tmp_path / 'box'))
     assert 'b, xoxc' in err and 'x' not in str(_path)
 
@@ -83,14 +83,14 @@ def test_token_load_keeps_values_and_drops_strangers(tmp_path):
 
 
 def test_token_load_missing_file_and_empty_file(tmp_path):
-    assert 'нет файла токенов' in slack_token_load(str(tmp_path / 'none'))[1]
+    assert 'no token file' in slack_token_load(str(tmp_path / 'none'))[1]
     box = tmp_path / 'box'
     box.mkdir()
-    (box / 'tokens').write_text('просто текст\n')
-    assert 'нет строк' in slack_token_load(str(box))[1]
+    (box / 'tokens').write_text('just text\n')
+    assert 'no "<key>=<value>"' in slack_token_load(str(box))[1]
 
 
-# ————— транспорт: разбора нет — запрос строит и ошибкой пахнет —————
+# ————— transport: no parsing — builds the request and smells of error —————
 
 class _Headers:
     def __init__(self, d):
@@ -101,7 +101,7 @@ class _Headers:
 
 
 class _Response:
-    """Ответ urllib-подставы: тело как в сети, заголовки как в curl -v."""
+    """Response of the urllib stub: body as on the wire, headers as in curl -v."""
 
     def __init__(self, payload, hdrs):
         self._payload = payload
@@ -118,7 +118,7 @@ class _Response:
 
 
 class _Opener:
-    """opener.open ничего не шлёт: Request и timeout пишутся в seen, exc — если задан."""
+    """opener.open sends nothing: the Request and timeout are written to seen, exc — when set."""
 
     def __init__(self, seen, payload, hdrs, exc):
         self._seen, self._payload, self._hdrs, self._exc = seen, payload, hdrs, exc
@@ -141,8 +141,8 @@ def test_api_call_rejects_url_or_empty_method(monkeypatch):
     seen = _stub_transport(monkeypatch)
     for bad in ('', 'https://api.slack.com/api/auth.test'):
         parsed, err = slack_api_call(bad)
-        assert parsed is None and 'имя метода' in err
-    assert seen == [], 'до валидации имени в транспорт ходить нельзя'
+        assert parsed is None and 'not a URL' in err
+    assert seen == [], 'the name must be validated before the transport is touched'
 
 
 def test_api_call_without_token_and_params_is_bare_get(monkeypatch):
@@ -164,9 +164,9 @@ def test_api_call_posts_params_and_token_in_body(monkeypatch):
     assert request.get_method() == 'POST' and timeout == 7
     assert json.loads(request.data) == {'channel': 'C0123456789', 'limit': '200', 'token': 'xoxc-1'}
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
-    assert query == {'channel': ['C0123456789'], 'limit': ['200']}, 'токен в теле, не в query'
+    assert query == {'channel': ['C0123456789'], 'limit': ['200']}, 'token in the body, not in the query'
     assert request.get_header('Authorization') == 'Bearer xoxc-1'
-    # Content-Type обязан быть с `;charset=utf-8` — без него Slack отвечает invalid_json.
+    # Content-Type must carry `;charset=utf-8` — without it Slack answers invalid_json.
     assert request.get_header('Content-type') == 'application/json;charset=utf-8'
     assert request.get_header('Cookie') == 'd=DVAL; b=BVAL'
     assert request.get_header('Origin') == 'https://slack.com'
@@ -200,16 +200,16 @@ def test_api_call_http_error_keeps_code_and_body_hides_token(monkeypatch):
     _stub_transport(monkeypatch, exc=exc)
     parsed, err = slack_api_call('auth.test', token='xoxc-1234567890abcdef')
     assert parsed is None and 'HTTP 401' in err and 'invalid_auth' in err
-    assert 'xoxc-1234567890abcdef' not in err, 'секрет не должен утекать в отпечаток ошибки'
+    assert 'xoxc-1234567890abcdef' not in err, 'a secret must not leak into the error print'
 
 
 def test_api_call_network_errors_report_without_query(monkeypatch):
-    for exc, needle in ((urllib.error.URLError('no route'), 'не достать'),
-                        (http.client.RemoteDisconnected('closed'), 'обрыв коннекта')):
+    for exc, needle in ((urllib.error.URLError('no route'), 'cannot reach'),
+                        (http.client.RemoteDisconnected('closed'), 'connection dropped')):
         _stub_transport(monkeypatch, exc=exc)
         parsed, err = slack_api_call('auth.test', token='xoxc-1234567890abcdef', token_in_body='')
         assert parsed is None and needle in err
-        assert '?' not in err and 'xoxc-1234567890abcdef' not in err, 'query с токеном не печатается'
+        assert '?' not in err and 'xoxc-1234567890abcdef' not in err, 'the query with the token is not printed'
 
 
 def test_api_call_ok_false_is_answer_not_error(monkeypatch):
@@ -218,13 +218,13 @@ def test_api_call_ok_false_is_answer_not_error(monkeypatch):
     assert err is None and parsed == {'ok': False, 'error': 'ratelimited'}
 
 
-# ————— разбор ответа —————
+# ————— response parsing —————
 
 def test_parse_payload_json_html_and_raw():
     assert _slack_parse_payload('[1, 2]', 'm') == [1, 2]
     assert _slack_parse_payload('{bad json', 'm') == {'raw': '{bad json'}
     parsed = _slack_parse_payload('<html><head>cf</head></html>', 'auth.test')
-    assert parsed['ok'] is False and 'html вместо JSON на auth.test' in parsed['error']
+    assert parsed['ok'] is False and 'html instead of JSON for auth.test' in parsed['error']
     assert _slack_parse_payload('plain', 'm') == {'raw': 'plain'}
 
 
@@ -233,10 +233,10 @@ def test_decode_body_deflate_and_passthrough():
     assert _slack_decode_body(b'{"ok": true}', 'identity') == '{"ok": true}'
 
 
-# ————— профиль браузера: localStorage и куки —————
+# ————— browser profile: localStorage and cookies —————
 
 def _profile_with_ls(tmp_path, host_dir='https+++app.slack.com', with_table=True, value=None):
-    """Профиль-подделка: storage/default/<host_dir>/ls/data.sqlite (реальный sqlite)."""
+    """Fake profile: storage/default/<host_dir>/ls/data.sqlite (a real sqlite)."""
     ls_dir = tmp_path / 'profile' / 'storage' / 'default' / host_dir / 'ls'
     ls_dir.mkdir(parents=True)
     db = ls_dir / 'data.sqlite'
@@ -259,8 +259,8 @@ def test_ls_db_path_finds_dir_when_host_named_with_scheme(tmp_path):
 
 
 def test_ls_db_path_default_host_finds_real_firefox_dir(tmp_path):
-    """host по умолчанию `app.slack.com` обязан собирать каталог `https+++app.slack.com` —
-    так написано в SLACK_LS_DB_PATH и в docstring (`storage/default/https+++<host>`)."""
+    """The default host `app.slack.com` must build the directory `https+++app.slack.com` —
+    as written in SLACK_LS_DB_PATH and in the docstring (`storage/default/https+++<host>`)."""
     prof, db = _profile_with_ls(tmp_path)
     path, err = _slack_ls_db_path(prof, 'app.slack.com')
     assert path == db, err
@@ -268,11 +268,11 @@ def test_ls_db_path_default_host_finds_real_firefox_dir(tmp_path):
 
 def test_ls_db_path_reports_missing_storage(tmp_path):
     path, err = _slack_ls_db_path(str(tmp_path), 'app.slack.com')
-    assert path is None and 'нет хранилища localStorage' in err
+    assert path is None and 'no localStorage store' in err
 
 
 def _readonly_in_tmp(monkeypatch, tmp_path):
-    """Read-only копии sqllite3_ — в tmp_path: дефолт /tmp/.clacoto-sqlite наружу писать не должен."""
+    """sqllite3_ read-only copies — in tmp_path: the default /tmp/.clacoto-sqlite must not be written."""
     monkeypatch.setattr(slack, 'sqllite3_connect_readonly',
                         lambda db, tmp_dir=None: sqllite3_mod.sqllite3_connect_readonly(
                             db, str(tmp_path / 'ro')))
@@ -282,11 +282,11 @@ def test_scan_blob_reports_missing_data_table(tmp_path, monkeypatch):
     _readonly_in_tmp(monkeypatch, tmp_path)
     _prof, db = _profile_with_ls(tmp_path, with_table=False)
     rows, err = _slack_scan_blob(db)
-    assert rows == [] and "нет таблицы 'data'" in err
+    assert rows == [] and "has no 'data' table" in err
 
 
 def test_scan_blob_extracts_tokens_from_json_envelopes(tmp_path, monkeypatch):
-    """BLOB {key,value} с `xoxc-…` внутри — пара ('xoxc', полный токен); дубли — один раз."""
+    """A BLOB {key,value} with `xoxc-…` inside — the pair ('xoxc', full token); duplicates — once."""
     _readonly_in_tmp(monkeypatch, tmp_path)
     envelope = json.dumps({'key': 'slack-session', 'value': XOX, 'ms': 0}).encode()
     _prof, db = _profile_with_ls(tmp_path, value=envelope)
@@ -296,7 +296,7 @@ def test_scan_blob_extracts_tokens_from_json_envelopes(tmp_path, monkeypatch):
 
 
 def _fake_conn(monkeypatch, db_returned, row=None, fail=None):
-    """sqllite3_connect_readonly -> (conn, None) с курсором-подставкой; вернёт журнал SQL."""
+    """sqllite3_connect_readonly -> (conn, None) with a stub cursor; returns the SQL log."""
     calls = []
     conn = _FakeConn(_Cursor(calls, row, fail))
     monkeypatch.setattr(slack, 'sqllite3_connect_readonly', lambda db, tmp=None: (conn, None))
@@ -338,7 +338,7 @@ def test_extract_cookie_firefox_moz_cookies_bytes_decoded(tmp_path, monkeypatch)
     assert (value, err) == ('DVALé', None)
     assert calls == [('SELECT value FROM "moz_cookies" WHERE "host"=? AND name=?',
                       ('app.slack.com', 'd'))]
-    assert conn.closed, 'соединение обязано закрываться'
+    assert conn.closed, 'the connection must close'
 
 
 def test_extract_cookie_chromium_uses_host_key(tmp_path, monkeypatch):
@@ -359,18 +359,18 @@ def test_extract_cookie_absent_is_empty_string_not_error(tmp_path, monkeypatch):
 
 
 def test_extract_cookie_errors_are_named(tmp_path, monkeypatch):
-    assert slack_extract_cookie(str(tmp_path / 'nope'), 'd')[1].startswith('нет профиля')
+    assert slack_extract_cookie(str(tmp_path / 'nope'), 'd')[1].startswith('no profile')
     prof = tmp_path / 'profile'
     prof.mkdir()
     monkeypatch.setattr(slack, 'browser_profile_cookies_db', lambda p: '')
-    assert 'нет кук' in slack_extract_cookie(str(prof), 'd')[1]
+    assert 'has no cookies' in slack_extract_cookie(str(prof), 'd')[1]
     _calls, conn = _fake_conn(monkeypatch, '/x/cookies.sqlite', fail=sqlite3.Error('locked'))
     parsed, err = slack_extract_cookie(str(prof), 'd')
-    assert parsed is None and 'не читается' in err and 'locked' in err
+    assert parsed is None and 'cannot be read' in err and 'locked' in err
     assert conn.closed
 
 
-# ————— slack_extract_tokens: поток целиком, хранилища подставные —————
+# ————— slack_extract_tokens: the whole flow, stores are stubs —————
 
 def _no_network_storage(monkeypatch, scan_rows):
     monkeypatch.setattr(slack, '_slack_scan_blob', lambda tmp: scan_rows)
@@ -379,7 +379,7 @@ def _no_network_storage(monkeypatch, scan_rows):
 def test_extract_tokens_needs_existing_profile(tmp_path, monkeypatch):
     _no_network_storage(monkeypatch, ([], None))
     assert slack_extract_tokens(str(tmp_path / 'nope'), tmp_dir=str(tmp_path / 'ro')) == \
-        ({}, f"нет профиля: {tmp_path / 'nope'}")
+        ({}, f"no profile: {tmp_path / 'nope'}")
 
 
 def test_extract_tokens_no_storage_in_profile(tmp_path, monkeypatch):
@@ -387,7 +387,7 @@ def test_extract_tokens_no_storage_in_profile(tmp_path, monkeypatch):
     (tmp_path / 'profile').mkdir()
     tokens, err = slack_extract_tokens(str(tmp_path / 'profile'), cookie_names=(),
                                        tmp_dir=str(tmp_path / 'ro'))
-    assert tokens == {} and 'нет хранилища localStorage' in err
+    assert tokens == {} and 'no localStorage store' in err
 
 
 def test_extract_tokens_merges_blob_and_cookie_values(tmp_path, monkeypatch):
@@ -416,12 +416,12 @@ def test_extract_tokens_lists_all_misses(tmp_path, monkeypatch):
     tokens, err = slack_extract_tokens(str(tmp_path / 'profile'), host='https://app.slack.com',
                                        cookie_names=('d', 'b'), tmp_dir=str(tmp_path / 'ro'))
     assert tokens == {}
-    assert "кука 'd' не найдена" in err and "кука 'b' не найдена" in err
+    assert "cookie 'd' not found" in err and "cookie 'b' not found" in err
 
 
 def test_extract_tokens_blob_error_propagates(tmp_path, monkeypatch):
     _profile_with_ls(tmp_path)
-    _no_network_storage(monkeypatch, (None, 'копия не снялась'))
+    _no_network_storage(monkeypatch, (None, 'copy not made'))
     assert slack_extract_tokens(str(tmp_path / 'profile'), host='https://app.slack.com',
                                 cookie_names=(), tmp_dir=str(tmp_path / 'ro')) == \
-        ({}, 'копия не снялась')
+        ({}, 'copy not made')

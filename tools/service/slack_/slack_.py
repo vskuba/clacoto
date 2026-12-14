@@ -1,18 +1,18 @@
 """
-Slack-веб-клиент (api.slack.com/api/*) под сессию управляемого браузера: extract токенов, реплей RPC.
+Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.
 
-«Логин в управляемом Firefox был, а агент ходит в сайт уже своим HTTP-клиентом:
-fetch из консоли браузера не годен (CSP `fetch` в console-eval не резолвится,
-а из Python 403 cf-mit — Cloudflare)» — вход: вынуть сессионные токены из
-профиля с диска и тем же клиентом реплейнить RPC. Токены и куки сессии —
-секреты: в отпечатках и дампах наружу не более 10 символов значения, полные
-значения — только в файлах 0600 и в аргументах вызова.
+"The login happened in the managed Firefox, but the agent visits the site with its own HTTP
+client: a fetch from the browser console is useless (CSP makes `fetch` in console-eval never
+resolve, and from Python it is 403 cf-mit — Cloudflare)" — the way in: pull the session tokens
+out of the profile off the disk and replay the RPC with the same client. Tokens and session
+cookies are secrets: no more than 10 characters of a value in prints and dumps, full values
+only in 0600 files and in call arguments.
 
-Хранилища Firefox (`data` BLOB'ы в `storage/default/https+++app.slack.com/ls/data.sqlite`,
-куки в `cookies.sqlite`) читаются с read-only копий (см. `sqllite3/sqllite3_.py`);
-BLOB-«data» — JSON-обёртка `{key, value, ms, db, dbf, pk}` (type 2), value лежит
-raw-байтами и `typeof(value)` врет «text», потому value режется regex-ом по
-сырым байтам read-only копии.
+Firefox stores (`data` BLOBs in `storage/default/https+++app.slack.com/ls/data.sqlite`,
+cookies in `cookies.sqlite`) are read from read-only copies (see `sqllite3/sqllite3_.py`);
+the BLOB "data" is a JSON envelope `{key, value, ms, db, dbf, pk}` (type 2), value sits as
+raw bytes and `typeof(value)` lies "text", so value is sliced out by regex over the raw bytes
+of the read-only copy.
 """
 import gzip
 import http.client
@@ -27,31 +27,31 @@ import zlib
 from browser_.browser_profile import browser_profile_cookies_db
 from sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_copy_readonly
 
-# ── константы ──
+# ── constants ──
 
-SLACK_API_BASE = 'https://api.slack.com/api'  # api.slack.com/api/<method>, НЕ slack.com
-SLACK_WEB_BASE = 'https://slack.com'  # Origin/Referer управляемого браузера
-SLACK_TOKEN_DIR = '/tmp/.clacoto-slack'  # каталог тикетницы; каталог 0700, файлы 0600
+SLACK_API_BASE = 'https://api.slack.com/api'  # api.slack.com/api/<method>, NOT slack.com
+SLACK_WEB_BASE = 'https://slack.com'  # Origin/Referer of the managed browser
+SLACK_TOKEN_DIR = '/tmp/.clacoto-slack'  # token box directory; directory 0700, files 0600
 SLACK_TOKEN_DIR_MODE = 0o700
-SLACK_TOKEN_FILE = 'tokens'  # имя файла токенов в каталоге
+SLACK_TOKEN_FILE = 'tokens'  # token file name inside the directory
 SLACK_TOKEN_MODE = 0o600
-SLACK_TOKEN_PREFIX_LEN = 10  # «значение обрезать до <=10 символов»
-SLACK_TMP_DIR = '/tmp/.clacoto-slack-profile'  # read-only копии хранилищ
+SLACK_TOKEN_PREFIX_LEN = 10  # "truncate a value to <=10 characters"
+SLACK_TMP_DIR = '/tmp/.clacoto-slack-profile'  # read-only copies of the stores
 SLACK_TOKEN_KEYS = ('xoxc', 'xoxb', 'xoxp', 'xoxa', 'xoxe', 'xoxd', 'd', 'b', 'x', 'ss')
-# «channel >100k сообщений → list=2000+ сообщений не впихнуть в один
-#  tool_execute — реплей по oldest+latest=true,inclusive=true пока не упёрся»
+# "channel with >100k messages → list=2000+ messages do not fit into one
+#  tool_execute — replay with oldest+latest=true,inclusive=true until it stops"
 SLACK_HISTORY_LIMIT = 2000
 SLACK_LS_DB_PATH = 'storage/default/https+++app.slack.com/ls/data.sqlite'
-SLACK_COOKIE_NAMES = ('d', 'b', 'x', 'ss')  # имена кук сессии в cookies.sqlite
+SLACK_COOKIE_NAMES = ('d', 'b', 'x', 'ss')  # session cookie names in cookies.sqlite
 SLACK_SECRET_VALUE_RE = re.compile(
     r'(?P<secret>\b(?:xox[a-z]-[A-Za-z0-9\-]{16,}|(?:dc|hc|ct|ssda|ss)-[A-Za-z0-9.\-_]{16,}'
     r'|[dbxs]{1,2}=\d{10,}-[A-Za-z0-9]{8,}))')
 
-# ── публичный API модуля ──
+# ── public API of the module ──
 
 
 def slack_token_prefix(token: str, length: int = SLACK_TOKEN_PREFIX_LEN) -> str:
-    """Префикс секрета для отпечатков/дампов: не более `length` первых символов."""
+    """Secret prefix for prints/dumps: at most the first `length` characters."""
     if not isinstance(token, str):
         return ''
     return token[:length]
@@ -60,31 +60,31 @@ def slack_token_prefix(token: str, length: int = SLACK_TOKEN_PREFIX_LEN) -> str:
 def slack_extract_tokens(profile_dir: str, host: str = 'app.slack.com',
                          cookie_names: 'tuple | list' = SLACK_COOKIE_NAMES,
                          tmp_dir: str = SLACK_TMP_DIR) -> tuple:
-    """Вытащить сессионные токены управляемого браузера из persistent-профиля.
+    """Extract the managed browser's session tokens from a persistent profile.
 
-    «Логины в закладках и `auth-cookie` в закладках не пишутся, а `xoxc-…` —
-    BLOB «data» (type 2) в `storage/default/https+++app.slack.com/ls/data.sqlite`,
-    ключи в JSON-обёртке {key,value,ms,db,dbf,pk}; typeof(value) врет 'text'» —
-    потому value режется regex-ом по сырым байтам read-only копии.
+    "Logins are not written to bookmarks and `auth-cookie` is not in bookmarks either, and
+    `xoxc-…` is a BLOB «data» (type 2) in `storage/default/https+++app.slack.com/ls/data.sqlite`,
+    keys in a JSON envelope {key,value,ms,db,dbf,pk}; typeof(value) lies 'text'" — so value is
+    sliced out by regex over the raw bytes of the read-only copy.
 
     Args:
-        profile_dir: каталог persistent-профиля (`launchPersistentContext(USER_FIREFOX, ...)`).
-        host: хост сайта в пути `storage/default/https+++<host>`.
-        cookie_names: имена кук (`d`,`b`,`x`,`ss`) либо () — только BLOB-скан.
-        tmp_dir: каталог read-only копий.
+        profile_dir: persistent-profile directory (`launchPersistentContext(USER_FIREFOX, ...)`).
+        host: site host in the `storage/default/https+++<host>` path.
+        cookie_names: cookie names (`d`,`b`,`x`,`ss`) or () — BLOB scan only.
+        tmp_dir: read-only copies directory.
 
     Returns:
-        ({'xoxc'|'xoxd'|'xoxa'|'xoxb'|'xoxe'|'d'|'b'|'x'|'ss': 'полный токен'}, None)
-        — полные токены в возвращаемом dict; в отпечаток/дамп — только
-        slack_token_prefix(); либо ({}, 'текст ошибки').
+        ({'xoxc'|'xoxd'|'xoxa'|'xoxb'|'xoxe'|'d'|'b'|'x'|'ss': 'full token'}, None)
+        — full tokens in the returned dict; into a print/dump — only
+        slack_token_prefix(); or ({}, 'error text').
     """
     if not os.path.isdir(profile_dir):
-        return {}, f'нет профиля: {profile_dir}'
+        return {}, f'no profile: {profile_dir}'
     if not os.path.isdir(tmp_dir):
         try:
             os.makedirs(tmp_dir, mode=SLACK_TOKEN_DIR_MODE, exist_ok=True)
         except OSError as err:
-            return {}, f'каталог {tmp_dir} не создан: {err}'
+            return {}, f'directory {tmp_dir} not created: {err}'
     tokens = {}
     misses = []
     ls_db, err = _slack_ls_db_path(profile_dir, host)
@@ -92,7 +92,7 @@ def slack_extract_tokens(profile_dir: str, host: str = 'app.slack.com',
         return {}, err
     tmp, err = sqllite3_copy_readonly(ls_db, tmp_dir)
     if tmp is None:
-        return {}, f'хранилище localStorage не копируется в read-only ({ls_db}): {err}'
+        return {}, f'localStorage store cannot be copied read-only ({ls_db}): {err}'
     rows, err = _slack_scan_blob(tmp)
     if rows is None:
         return {}, err
@@ -105,34 +105,34 @@ def slack_extract_tokens(profile_dir: str, host: str = 'app.slack.com',
         if found:
             tokens[name] = found
         else:
-            misses.append(f'кука {name!r} не найдена')
+            misses.append(f"cookie {name!r} not found")
     if not tokens:
-        return {}, '; '.join(misses) if misses else f'в профиле нет токенов: {ls_db}'
+        return {}, '; '.join(misses) if misses else f'no tokens in the profile: {ls_db}'
     return tokens, None
 
 
 def slack_extract_cookie(profile_dir: str, name: str, host: str = 'app.slack.com',
                          tmp_dir: str = SLACK_TMP_DIR) -> tuple:
-    """Прочитать куку `d`/`b`/`x`/`ss` сессии (value raw-байтами в moz_cookies/cookies).
+    """Read a session cookie `d`/`b`/`x`/`ss` (value as raw bytes in moz_cookies/cookies).
 
     Args:
-        profile_dir: каталог persistent-профиля.
-        name: имя куки (`d`, `b`, `x`, `ss`).
-        host: хост сайта.
-        tmp_dir: каталог read-only копии.
+        profile_dir: persistent-profile directory.
+        name: cookie name (`d`, `b`, `x`, `ss`).
+        host: site host.
+        tmp_dir: read-only copy directory.
 
     Returns:
-        (значение куки, None) либо (None, 'текст ошибки'); ('', None) — куки нет.
+        (cookie value, None) or (None, 'error text'); ('', None) — no such cookie.
     """
     if not os.path.isdir(profile_dir):
-        return None, f'нет профиля: {profile_dir}'
+        return None, f'no profile: {profile_dir}'
     db = browser_profile_cookies_db(profile_dir)
     if not db:
-        return None, (f'в профиле {profile_dir} нет кук '
-                      f'(ни cookies.sqlite, ни Network/Cookies)')
+        return None, (f'profile {profile_dir} has no cookies '
+                      f'(neither cookies.sqlite nor Network/Cookies)')
     conn, err = sqllite3_connect_readonly(db, tmp_dir)
     if conn is None:
-        return None, f'хранилище кук не читается ({db}): {err}'
+        return None, f'cookie store cannot be read ({db}): {err}'
     try:
         cur = conn.cursor()
         if os.path.basename(db) == 'cookies.sqlite':  # Firefox: moz_cookies(host)
@@ -147,58 +147,58 @@ def slack_extract_cookie(profile_dir: str, name: str, host: str = 'app.slack.com
         return (row[0].decode('latin-1') if isinstance(row[0], bytes)
                 else str(row[0] or '')), None
     except Exception as err:
-        return None, f'хранилище кук не читается ({db}): {err}'
+        return None, f'cookie store cannot be read ({db}): {err}'
     finally:
         conn.close()
 
 
 def slack_token_save(tokens: dict, directory: str = SLACK_TOKEN_DIR,
                      force: bool = False) -> tuple:
-    """Сохранить токены файлом 0600 (каталог 0700) — «пароли/API-ключи в дамп не кладут».
+    """Save tokens as a 0600 file (directory 0700) — "passwords/API keys do not go into a dump".
 
     Args:
-        tokens: {'xoxc': 'xoxc-…', 'd': '…'} — полные значения (секреты).
-        directory: каталог тикетницы.
-        force: перезаписать существующий файл.
+        tokens: {'xoxc': 'xoxc-…', 'd': '…'} — full values (secrets).
+        directory: token box directory.
+        force: overwrite an existing file.
 
     Returns:
-        (путь, None) либо (None, 'текст ошибки').
+        (path, None) or (None, 'error text').
     """
     if not tokens:
-        return None, 'пустой набор токенов'
+        return None, 'empty token set'
     bad = [key for key, value in tokens.items() if not value or not isinstance(value, str)]
     if bad:
-        return None, f'пустые/не строковые значения у ключей: {", ".join(sorted(bad))}'
+        return None, f'empty or non-string values for keys: {", ".join(sorted(bad))}'
     try:
         os.makedirs(directory, mode=SLACK_TOKEN_DIR_MODE, exist_ok=True)
     except OSError as err:
-        return None, f'каталог {directory} не создан: {err}'
+        return None, f'directory {directory} not created: {err}'
     path = os.path.join(directory, SLACK_TOKEN_FILE)
     if os.path.exists(path) and not force:
-        return None, f'{path} уже есть: force=True либо другой directory'
+        return None, f'{path} already exists: force=True or another directory'
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, SLACK_TOKEN_MODE)
         with os.fdopen(fd, 'w', encoding='utf-8') as fh:
             fh.write(''.join(f'{key}={value}\n' for key, value in sorted(tokens.items())))
     except OSError as err:
-        return None, f'файл токенов не записан ({path}): {err}'
+        return None, f'token file not written ({path}): {err}'
     return path, None
 
 
 def slack_token_load(directory: str = SLACK_TOKEN_DIR) -> tuple:
-    """Читать сохранённые токены (файл 0600): {префикс-ключ: полный токен}.
+    """Read the saved tokens (0600 file): {prefix key: full token}.
 
-    Возвращает полные значения: в отпечаток/дамп — только slack_token_prefix().
+    Returns full values: into a print/dump — only slack_token_prefix().
 
     Args:
-        directory: каталог тикетницы.
+        directory: token box directory.
 
     Returns:
-        (tokens, None) либо (None, 'текст ошибки').
+        (tokens, None) or (None, 'error text').
     """
     path = os.path.join(directory, SLACK_TOKEN_FILE)
     if not os.path.isfile(path):
-        return None, f'нет файла токенов: {path} (сначала slack_token_save либо --extract)'
+        return None, f'no token file: {path} (run slack_token_save or --extract first)'
     try:
         tokens = {}
         for line in open(path, 'r', encoding='utf-8').read().splitlines():
@@ -206,44 +206,44 @@ def slack_token_load(directory: str = SLACK_TOKEN_DIR) -> tuple:
                 key, value = line.split('=', 1)
                 tokens[key.strip()] = value
         if not tokens:
-            return None, f'в {path} нет строк «<ключ>=<значение>»'
+            return None, f'{path} has no "<key>=<value>" lines'
         return tokens, None
     except OSError as err:
-        return None, f'файл токенов не читается ({path}): {err}'
+        return None, f'token file cannot be read ({path}): {err}'
 
 
 def slack_api_call(method: str, token: str = '', params: dict = None,
                     d_cookie: str = '', b_cookie: str = '', x_cookie: str = '',
                     ss_cookie: str = '', base: str = SLACK_API_BASE, token_in_body: str = 'token',
                     timeout: int = 30) -> tuple:
-    """Вызвать RPC Slack своим HTTP-клиентом (браузер не годен: CSP fetch + Cloudflare 403).
+    """Call a Slack RPC with our own HTTP client (the browser is useless: CSP fetch + Cloudflare 403).
 
-    «Параметры Slack в query string + токен в JSON-теле (иначе
-    `missing required field: channel`); Content-Type без `;charset=utf-8` дает
-    `invalid_json`» — заодно `Authorization: Bearer`, `token` в теле и куки
-    `d=`/`b=` в одном вызове; `latest=true`+`inclusive=true` и `oldest` в params.
+    "Slack parameters in the query string + the token in the JSON body (otherwise
+    `missing required field: channel`); Content-Type without `;charset=utf-8` gives
+    `invalid_json`" — plus `Authorization: Bearer`, `token` in the body and the
+    `d=`/`b=` cookies in a single call; `latest=true`+`inclusive=true` and `oldest` in params.
 
     Args:
-        method: имя метода (`conversations.history`) — уйдёт в URL.
-        token: сессионный токен (`xoxc-…`); пустой — запрос без токена.
+        method: method name (`conversations.history`) — goes into the URL.
+        token: session token (`xoxc-…`); empty — request without a token.
         params: {'oldest': '1754640000.000000', 'latest': 'true', 'inclusive': 'true',
-            'channel': 'C0123456789', 'limit': '200'} — уходят в query-строку.
-        d_cookie, b_cookie, x_cookie, ss_cookie: значения кук сессии.
-        base: базовый URL; '' — SLACK_API_BASE.
-        token_in_body: имя ключа токена в JSON-теле; '' — токен только в заголовке.
-        timeout: таймаут коннекта, сек.
+            'channel': 'C0123456789', 'limit': '200'} — go into the query string.
+        d_cookie, b_cookie, x_cookie, ss_cookie: session cookie values.
+        base: base URL; '' — SLACK_API_BASE.
+        token_in_body: token key name in the JSON body; '' — token only in the header.
+        timeout: connect timeout, seconds.
 
     Returns:
-        (parsed, None) — parsed dict|str (ok:false тоже в parsed, err None);
-        либо (None, 'текст ошибки с телом ответа').
+        (parsed, None) — parsed dict|str (ok:false is also in parsed, err None);
+        or (None, 'error text with the response body').
     """
     if not method or method.startswith('http'):
-        return None, f'method — имя метода (conversations.history), а не URL: {method!r}'
+        return None, f'method must be a name (conversations.history), not a URL: {method!r}'
     base = base or SLACK_API_BASE
     url = f'{base.rstrip("/")}/{method.strip("/")}'
     query = {key: str(value) for key, value in (params or {}).items()}
     if token and not token_in_body:
-        query['token'] = token  # токен только в query: тот же «missing required field» паттерн
+        query['token'] = token  # token only in the query: same "missing required field" pattern
     url_full = url + ('?' + urllib.parse.urlencode(query) if query else '')
     body = {key: str(value) for key, value in (params or {}).items()}
     if token and token_in_body:
@@ -278,52 +278,52 @@ def slack_api_call(method: str, token: str = '', params: dict = None,
             detail = err.read().decode('utf-8', 'ignore')[:240]
         except OSError:
             detail = str(err)[:240]
-        return None, (f'{method} -> HTTP {err.code}: {detail} (частый признак: токен/куки '
-                      f'не в теле и не в query — см. docstring)')
+        return None, (f'{method} -> HTTP {err.code}: {detail} (common cause: the token/cookies '
+                      f'are neither in the body nor in the query — see the docstring)')
     except urllib.error.URLError as err:
-        return None, (f'{method} -> не достать {url_full.split("?")[0]}: '
+        return None, (f'{method} -> cannot reach {url_full.split("?")[0]}: '
                       f'{getattr(err, "reason", err)}')
     except (http.client.HTTPException, OSError) as err:
-        return None, f'{method} -> обрыв коннекта на {url_full.split("?")[0]}: {err}'
+        return None, f'{method} -> connection dropped at {url_full.split("?")[0]}: {err}'
     return _slack_parse_payload(payload, method), None
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _slack_ls_db_path(profile_dir: str, host: str) -> tuple:
-    """Найти `ls/data.sqlite` хоста в профиле (storage/default, permanent, temporary).
+    """Find the host's `ls/data.sqlite` in the profile (storage/default, permanent, temporary).
 
-    Каталог назван по схеме: host без схемы (`app.slack.com`) Firefox хранит как
-    `https+++app.slack.com` — в localStorage Slack ходит только по https.
+    The directory is named by scheme: Firefox stores the scheme-less host (`app.slack.com`)
+    as `https+++app.slack.com` — Slack localStorage only exists over https.
     """
     host_dir = host.replace('://', '+++') if '://' in host else f'https+++{host}'
     for root in ('storage/default', 'storage/permanent', 'storage/temporary'):
         path = os.path.join(profile_dir, root, host_dir, 'ls', 'data.sqlite')
         if os.path.isfile(path):
             return path, None
-    return None, (f'в профиле {profile_dir} нет хранилища localStorage '
-                  f'(ожидался {SLACK_LS_DB_PATH})')
+    return None, (f'profile {profile_dir} has no localStorage store '
+                  f'({SLACK_LS_DB_PATH} was expected)')
 
 
 def _slack_scan_blob(tmp_db: str) -> tuple:
-    """Сырой скан read-only копии localStorage: [(имя, полный токен), …] без дублей.
+    """Raw scan of the read-only localStorage copy: [(name, full token), …] without duplicates.
 
-    Имя ключа — префикс токена (`xoxc-`, `d=`…); полные токены возвращаются
-    наружу только через slack_extract_tokens(), в отпечаток — slack_token_prefix().
+    The key name is the token prefix (`xoxc-`, `d=`…); full tokens reach the outside only
+    through slack_extract_tokens(); into a print — slack_token_prefix().
     """
     conn, err = sqllite3_connect_readonly(tmp_db)
     if conn is None:
-        return None, f'read-only копия localStorage не читается ({tmp_db}): {err}'
+        return None, f'read-only localStorage copy cannot be read ({tmp_db}): {err}'
     try:
         cur = conn.cursor()
         cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND lower(name)='data'")
         if not cur.fetchone():
-            return [], f"в {tmp_db} нет таблицы 'data' (хранилище localStorage)"
+            return [], f"{tmp_db} has no 'data' table (the localStorage store)"
         cur.execute('SELECT key, value FROM data')
         found = {}
         for _key, value in cur.fetchall():
-            # регулярка строковая: BLOB'ы localStorage приходят байтами — декодируем
+            # the regex is a string one: localStorage BLOBs arrive as bytes — decode them
             text = value.decode('latin-1', 'ignore') if isinstance(value, (bytes, bytearray)) \
                 else str(value or '')
             for match in SLACK_SECRET_VALUE_RE.finditer(text):
@@ -332,13 +332,13 @@ def _slack_scan_blob(tmp_db: str) -> tuple:
                 found.setdefault(head, secret)
         return list(found.items()), None
     except Exception as err:
-        return None, f'read-only копия localStorage не читается ({tmp_db}): {err}'
+        return None, f'read-only localStorage copy cannot be read ({tmp_db}): {err}'
     finally:
         conn.close()
 
 
 def _slack_decode_body(raw: bytes, encoding: str) -> str:
-    """Тело ответа в текст: заголовки просят gzip/deflate — urllib сам не распаковывает."""
+    """Response body to text: the headers ask for gzip/deflate — urllib does not unpack itself."""
     encoding = (encoding or '').lower()
     if encoding == 'gzip' or raw[:2] == b'\x1f\x8b':
         raw = gzip.decompress(raw)
@@ -348,14 +348,14 @@ def _slack_decode_body(raw: bytes, encoding: str) -> str:
 
 
 def _slack_parse_payload(payload: str, method: str) -> object:
-    """Разобрать ответ: JSON (ok:false — тоже данные, err None) либо html-глушилку."""
+    """Parse the response: JSON (ok:false — also data, err None) or an html stub."""
     if payload[:1] in ('{', '['):
         try:
             return json.loads(payload)
         except ValueError:
             pass
     if '<html' in payload[:200].lower():
-        return {'ok': False, 'error': f'html вместо JSON на {method}: {payload[:200]}'}
+        return {'ok': False, 'error': f'html instead of JSON for {method}: {payload[:200]}'}
     return {'raw': payload}
 
 
@@ -364,15 +364,15 @@ if __name__ == '__main__':
     import sys
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
-    _P.add_argument('cmd', choices=('extract', 'token', 'call'), help='что показать')
+    _P.add_argument('cmd', choices=('extract', 'token', 'call'), help='what to show')
     _P.add_argument('--profile', default=os.path.join(SLACK_TOKEN_DIR, 'profile'),
-                    help=f'persistent-профиль (по умочалению {SLACK_TOKEN_DIR}/profile)')
-    _P.add_argument('--host', default='app.slack.com', help='хост в пути хранилищ')
+                    help=f'persistent profile (by default {SLACK_TOKEN_DIR}/profile)')
+    _P.add_argument('--host', default='app.slack.com', help='host in the store paths')
     _P.add_argument('--dir', default=SLACK_TOKEN_DIR,
-                    help=f'каталог тикетницы (файл {SLACK_TOKEN_FILE}, 0600)')
-    _P.add_argument('--method', default='', help='метод RPC для call')
-    _P.add_argument('--params', nargs='*', default=None, metavar='КЛЮЧ=ЗНАЧЕНИЕ',
-                    help='параметры в query-строку')
+                    help=f'token box directory (file {SLACK_TOKEN_FILE}, 0600)')
+    _P.add_argument('--method', default='', help='RPC method for call')
+    _P.add_argument('--params', nargs='*', default=None, metavar='KEY=VALUE',
+                    help='parameters into the query string')
     _C = _P.parse_args()
     if _C.cmd in ('extract', 'token'):
         if _C.cmd == 'extract':
@@ -380,18 +380,18 @@ if __name__ == '__main__':
         else:
             _tokens, _err = slack_token_load(_C.dir)
         if not _tokens and _err:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         for _name in sorted(_tokens or {}):
             print(f'{_name:<6} = {_tokens[_name][:SLACK_TOKEN_PREFIX_LEN]!r}… '
-                  f'({len(_tokens[_name])} симв.)')
+                  f'({len(_tokens[_name])} chars)')
     else:
         if not _C.method:
-            print('ошибка: для call нужен --method', file=sys.stderr)
+            print('error: call needs --method', file=sys.stderr)
             raise SystemExit(1)
         _tokens, _err = slack_token_load(_C.dir)
         if _tokens is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         _params = dict(p.split('=', 1) for p in (_C.params or []))
         _body, _err = slack_api_call(_C.method, token=_tokens.get('xoxc', ''), params=_params,
@@ -399,7 +399,7 @@ if __name__ == '__main__':
                                      x_cookie=_tokens.get('x', ''), ss_cookie=_tokens.get('ss', ''),
                                      timeout=30)
         if _body is None or (isinstance(_body, dict) and _body.get('ok') is False):
-            print(f'ошибка: {_err or _body}', file=sys.stderr)
+            print(f'error: {_err or _body}', file=sys.stderr)
             raise SystemExit(1)
         print(json.dumps(_body, ensure_ascii=False)[:4000])
     raise SystemExit(0)
