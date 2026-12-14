@@ -14,7 +14,7 @@ def _canvas(tmp_path, mode='RGB'):
     return str(src)
 
 
-def test_image_fix_blur_размывает_край_и_не_трогает_чистое(tmp_path):
+def test_image_fix_blur_softens_edge_and_keeps_clean_area(tmp_path):
     src = _canvas(tmp_path)
     out = str(tmp_path / 'blurred.png')
     got = image_fix_blur(src, out, [(40, 30, 80, 70)], radius=6)
@@ -26,7 +26,7 @@ def test_image_fix_blur_размывает_край_и_не_трогает_чи�
     assert px[10, 10] == (255, 255, 255)  # outside the window — untouched
 
 
-def test_image_fix_blur_держит_альфу(tmp_path):
+def test_image_fix_blur_keeps_alpha(tmp_path):
     src = _canvas(tmp_path, mode='RGBA')
     out = str(tmp_path / 'blurred.png')
     image_fix_blur(src, out, [(40, 30, 80, 70)], radius=6)
@@ -35,7 +35,7 @@ def test_image_fix_blur_держит_альфу(tmp_path):
     assert got.getpixel((10, 10))[3] == 255 and got.getpixel((70, 40))[3] == 255
 
 
-def test_image_fix_blur_окно_за_краем_не_считается(tmp_path):
+def test_image_fix_blur_window_outside_frame_is_ignored(tmp_path):
     src = _canvas(tmp_path)
     got = image_fix_blur(src, str(tmp_path / 'b.png'),
                          [(500, 0, 700, 10), (0, 0, 5, 5)], radius=4)
