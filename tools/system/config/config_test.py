@@ -66,3 +66,88 @@ def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
 def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+
+
+# ————— pip install: the layer is in site-packages, the project is by cwd —————
+
+def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
+    """An installed layer resolves through `project_root()` — the consumer, not site-packages."""
+    import site
+    import project_.project_ as pj
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    (layer / 'tools' / 'dev' / 'project_').mkdir(parents=True)
+    proj = tmp_path / 'proj'
+    (proj / '.clacoto').mkdir(parents=True)
+    monkeypatch.setattr(sys, 'prefix', str(venv))
+    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
+    monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.chdir(proj)
+    assert cfg._base_dir(layer) == proj
+
+
+def test_base_dir_pip_honors_clacoto_root(tmp_path, monkeypatch):
+    """`CLACOTO_ROOT` wins for the installed layer's `.env` lookup too."""
+    import site
+    import project_.project_ as pj
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    layer.mkdir(parents=True)
+    forced = tmp_path / 'forced'
+    forced.mkdir()
+    monkeypatch.setattr(sys, 'prefix', str(venv))
+    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
+    monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.setenv('CLACOTO_ROOT', str(forced))
+    assert cfg._base_dir(layer) == forced
+
+
+def test_config_pip_layout_reads_project_env(tmp_path):
+    """End to end: config copied into a fake `site-packages/clacoto` reads the project's `.env`.
+
+    The subprocess points its prefix and site dirs at the fake venv, stands in a deep
+    project cwd, and imports the copied layer — `ENV_BASE_DIR` must be the project, and
+    the key must come from the project's `.env`, not from `.clacoto/` or the distribution.
+    """
+    layer_src = Path(cfg.__file__).resolve().parents[3]
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    ignore = shutil.ignore_patterns('__pycache__')
+    (layer / 'tools' / 'system').mkdir(parents=True)
+    (layer / 'tools' / 'dev').mkdir(parents=True)
+    shutil.copytree(layer_src / 'tools' / 'system' / 'config',
+                    layer / 'tools' / 'system' / 'config', ignore=ignore)
+    shutil.copytree(layer_src / 'tools' / 'dev' / 'project_',
+                    layer / 'tools' / 'dev' / 'project_', ignore=ignore)
+    shutil.copy2(layer_src / 'clacoto_path.py', layer / 'clacoto_path.py')
+    (layer / 'config').mkdir()
+    shutil.copy2(layer_src / 'config' / 'layout.json', layer / 'config' / 'layout.json')
+    proj = tmp_path / 'proj'
+    (proj / '.clacoto').mkdir(parents=True)
+    (proj / '.env').write_text('CFG_PIP_PROBE=project\n')
+    (proj / '.clacoto' / '.env').write_text('CFG_PIP_PROBE=wrong\n')
+    deep = proj / 'sub'
+    deep.mkdir()
+    code = (
+        'import sys, site, os\n'
+        f'sys.prefix = {str(venv)!r}\n'
+        f'site.getsitepackages = lambda: [{str(sp)!r}]\n'
+        f'os.chdir({str(deep)!r})\n'
+        'import clacoto_path\n'
+        'import config.config as c\n'
+        'print(c.ENV_BASE_DIR)\n'
+        'print(c.config_get("CFG_PIP_PROBE"))\n'
+    )
+    env = {'PYTHONPATH': str(layer), 'PATH': '/usr/bin:/bin', 'HOME': str(tmp_path / 'home')}
+    done = subprocess.run([sys.executable, '-c', code], cwd='/', capture_output=True,
+                          text=True, env=env, timeout=120)
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.strip().splitlines()
+    assert lines[0] == str(proj), done.stdout
+    assert lines[1] == 'project', done.stdout
