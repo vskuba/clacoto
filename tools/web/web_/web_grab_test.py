@@ -86,7 +86,7 @@ def test_grab_deletes_file_when_head_lies(tmp_path, monkeypatch):
     """Отдали мусор под .jpg — файл удалён, why от file_check, не «цел».  """
     _patch(monkeypatch, {'http://x/bad.jpg': b'not an image at all'})
     [row] = web_grab.web_grab('http://x/bad.jpg', to=str(tmp_path))
-    assert row['file'] == '' and 'голова' in row['why']
+    assert row['file'] == '' and 'head is not' in row['why']
     assert not (tmp_path / 'bad.jpg').exists()
 
 
