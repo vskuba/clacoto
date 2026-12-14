@@ -1,42 +1,43 @@
-"""Круг: делать раз в N секунд, пока идёт смена.
+"""Round: do the thing once every N seconds while the shift runs.
 
-Круг — это «просыпаться каждые N секунд и делать дело, пока не кончится смена».
-Написанный руками, он всегда одни и те же четыре строки: сон, отмеренный до конца
-смены; работа; отказ в журнал; снова сон. Копии таких четырёх строк разъезжаются
-молча — где-то забыт потолок сна, где-то нижняя граница, где-то `except` поймал
-не всё, — и расходятся они не в день правки, а через месяц, когда смена встала.
+A round is "wake up every N seconds and do the work until the shift ends".
+Written by hand, it is always the same four lines: sleep measured down to the end
+of the shift; work; a failure to the log; sleep again. Copies of those four lines
+drift apart silently — one forgets the sleep ceiling, another the floor, another
+catches too little in `except` — and they diverge not on the day of the edit, but
+a month later, when the shift stalls.
 
-## ⚠ Отказ одного круга не конец смены
+## ⚠ A failed round does not end the shift
 
-Смена стоит часами, и за это время у чужого сервиса бывает и перезапуск, и окно
-техработ. Поэтому ловим **всё** `Exception`, а не перечисленные исключения:
-уронить смену случайной `KeyError` из разбора чужого ответа дороже, чем круг
-молчания до следующего тика.
+A shift runs for hours, and in that time a foreign service may restart or have a
+maintenance window. So we catch **every** `Exception`, not an enumerated list:
+dropping the shift on a random `KeyError` from parsing a foreign response costs
+more than a silent round until the next tick.
 
-⚠⚠ `asyncio.CancelledError` при этом **не ловится** — он наследник
-`BaseException`, а не `Exception`. Это не случайность, а условие выключения:
-остановка смены приходит именно отменой задачи, и проглоти мы её — процесс не
-закончился бы вовсе.
+⚠⚠ `asyncio.CancelledError` is **not** caught — it descends from
+`BaseException`, not `Exception`. That is not an accident but the shutdown
+condition: stopping a shift arrives precisely as task cancellation, and swallowing
+it would leave the process running forever.
 
-## ⚠ Дедлайн монотонный, а не по часам
+## ⚠ The deadline is monotonic, not wall-clock
 
-Конец смены считается `time.monotonic()`. Перевод системного времени или поправка
-от NTP сдвинули бы его на произвольную величину, в том числе назад, — и смена
-либо кончилась бы мгновенно, либо не кончилась никогда. Готовый дедлайн даёт
-`round_deadline`; звать его, а не складывать `time.time()` руками.
+The end of the shift is computed with `time.monotonic()`. A system time change or
+an NTP correction would shift it by an arbitrary amount, backward included — and
+the shift would either end instantly or never end. A ready deadline comes from
+`round_deadline`; call it instead of adding `time.time()` by hand.
 
-## Что здесь есть, а чего нет
+## What is here, and what is not
 
-Здесь только скелет. Отметка «этой единице уже ходили» — в `round_slot.py`
-(общая память, переживает смену) и `round_mem.py` (память процесса, не
-переживает); обход единиц одним заходом — `round_pass.py`; суточная норма —
-`round_day.py`.
+Only the skeleton is here. The "this unit was already visited" mark lives in
+`round_slot.py` (shared memory, survives the shift) and `round_mem.py` (process
+memory, does not survive); walking the units in one pass — `round_pass.py`; the
+daily quota — `round_day.py`.
 
-**Смены здесь нет намеренно.** Смена — это «кто крутится и сколько», то есть
-набор кругов конкретного проекта плюс его собственное хозяйство: у одного это
-три круга и `asyncio.gather`, у другого двадцать один плюс держатель сокетов и
-ожидание служебных задач. Общего у них ровно один вызов `round_deadline`.
-Подробности — `docs/round.md`.
+**There is no shift here on purpose.** A shift is "who runs and how often", that
+is, a set of rounds of a concrete project plus its own household: one has three
+rounds and `asyncio.gather`, another twenty-one plus a socket holder and awaiting
+service tasks. They share exactly one call: `round_deadline`. Details —
+`docs/round.md`.
 """
 
 import asyncio
@@ -47,29 +48,31 @@ from datetime_.datetime_ import datetime_offset_hours
 from logging_.logging_ import logger_exception
 from setting_.setting_ import setting_get
 
-# Слово в квадратных скобках перед каждой строкой журнала круга. Смысл его один:
-# в общем журнале сервера, где пишут несколько установок, по нему отбирают свои
-# строки. Меняется один раз на процесс — `round_prefix_set`.
+# The word in square brackets before every log line of a round. Its meaning is
+# one: in the shared server log, where several installations write, you filter
+# your own lines by it. Changed once per process — `round_prefix_set`.
 ROUND_PREFIX = 'round'
 
-# Имя настройки часового пояса. То же, что читает `datetime_now` общего слоя:
-# два имени для одного вопроса разошлись бы, и объяснить, почему расписание
-# анкеты и показ времени живут в разных поясах, стало бы нечем.
+# Name of the timezone setting. The same one `datetime_now` of the shared layer
+# reads: two names for one question would drift apart, and there would be no way
+# to explain why the questionnaire schedule and the time display live in different
+# zones.
 ROUND_TIMEZONE_SETTING = 'timezone'
 
-# Нижняя граница сна. ⚠ Остаток до дедлайна бывает долей секунды, и без границы
-# цикл крутился бы вплотную, съедая процессор на пустых заходах.
+# Floor of the sleep. ⚠ The remainder to the deadline can be a fraction of a
+# second, and without a floor the loop would spin tight, burning the CPU on empty
+# passes.
 ROUND_SLEEP_MIN_SEC = 1.0
 
 
 def round_prefix(name: str = '') -> str:
-    """Слово журнала: без довода — прочитать, с доводом — задать и вернуть.
+    """Log word: read it when no argument, set and return it when there is one.
 
     Args:
-        name: новое слово. Пусто — только чтение.
+        name: the new word. Empty — read only.
 
     Returns:
-        Слово, которое круги ставят в квадратных скобках.
+        The word rounds put in square brackets.
     """
     global ROUND_PREFIX
 
@@ -80,57 +83,59 @@ def round_prefix(name: str = '') -> str:
 
 
 def round_prefix_set(name: str) -> str:
-    """Назвать установку в журнале: `[dating]`, `[persona]`, `[crypto]`.
+    """Name the installation in the log: `[dating]`, `[persona]`, `[crypto]`.
 
     Args:
-        name: слово без скобок.
+        name: the word without brackets.
 
     Returns:
-        То же слово — удобно писать в одну строку с проверкой.
+        The same word — handy to write in one line with a check.
 
-    ⚠ **Зовётся один раз на процесс**, и лучше всего — на уровне модуля, который
-    круги проекта и так все импортируют (у проекта это его собственный адаптер
-    над слоем). Привяжи вызов к точке входа, и его придётся повторить в каждой:
-    у воркера своя, у веб-приложения своя, у разового скрипта третья — забытая
-    даст в журнале безымянный `[round]` ровно там, где строку будут искать.
+    ⚠ **Called once per process**, best of all at the level of the module that
+    all the project's rounds already import (for a project that is its own
+    adapter over the layer). Tie the call to the entry point and you will have to
+    repeat it in each one: the worker has its own, the web application its own, a
+    one-off script a third — a forgotten one gives an anonymous `[round]` in the
+    log exactly where the lines will be searched for.
     """
     return round_prefix(name)
 
 
 def round_deadline(hold_sec: float) -> float:
-    """Момент конца смены для `round_loop`: монотонные часы плюс выдержка.
+    """Moment the shift ends for `round_loop`: monotonic clock plus the hold.
 
     Args:
-        hold_sec: сколько секунд держится смена.
+        hold_sec: how many seconds the shift is held.
 
     Returns:
-        Значение в шкале `time.monotonic()`.
+        A value on the `time.monotonic()` scale.
 
-    ⚠ Функция в одну строку заведена ради одной ошибки, которую она исключает:
-    `time.time() + hold_sec` выглядит так же и работает так же — до первой
-    поправки часов. Сравнивать монотонное с календарным нельзя, а разницы на
-    глаз не видно: оба `float`, оба «секунды».
+    ⚠ A one-line function kept for the one mistake it rules out:
+    `time.time() + hold_sec` looks the same and works the same — until the first
+    clock correction. A monotonic value must not be compared with a calendar one,
+    and the difference is invisible: both are `float`, both "seconds".
     """
     return time.monotonic() + float(hold_sec)
 
 
 async def round_loop(deadline: float, tick_sec: float, name: str,
                      body: Callable[[], Awaitable[None]]) -> None:
-    """Крутит `body` до `deadline` с тиком `tick_sec`; отказ круга — в журнал.
+    """Runs `body` until `deadline` with tick `tick_sec`; a round failure goes to the log.
 
     Args:
-        deadline: момент по `time.monotonic()`, после которого круг кончается
+        deadline: moment on `time.monotonic()` after which the round ends
             (`round_deadline`).
-        tick_sec: пауза между заходами.
-        name: имя круга для журнала — по нему отказ ищут.
-        body: сама работа. Что вернёт — не смотрим, исключения ловятся здесь.
+        tick_sec: pause between passes.
+        name: round name for the log — the failure is searched by it.
+        body: the work itself. Whatever it returns, we do not look at; exceptions
+            are caught here.
 
-    Сначала сон, потом работа: смена только что поднялась, и начинать тяжёлое в
-    первую её секунду незачем — а перезапуск, случившийся во время работы,
-    повторил бы её немедленно.
+    Sleep first, then work: the shift has just come up, and there is no point in
+    starting something heavy in its first second — while a restart that happened
+    during the work would repeat it immediately.
 
-    ⚠ Сон обрезаем остатком до дедлайна: тик крупнее остатка — и смена кончилась
-    бы позже срока, а за ней в очереди стоит следующая.
+    ⚠ The sleep is clipped to the remainder of the deadline: a tick larger than
+    the remainder would end the shift late, and the next one is queued behind it.
     """
     while time.monotonic() < deadline:
         left = max(ROUND_SLEEP_MIN_SEC, deadline - time.monotonic())
@@ -139,29 +144,29 @@ async def round_loop(deadline: float, tick_sec: float, name: str,
         try:
             await body()
         except Exception as e:
-            # Не просто текст: «'NoneType' object has no attribute 'get'» без
-            # кадров не показывает, кто именно вернул не то.
-            logger_exception(f'[{ROUND_PREFIX}] круг {name}: {e}', exc=e)
+            # Not just the text: "'NoneType' object has no attribute 'get'"
+            # without frames does not show who exactly returned the wrong thing.
+            logger_exception(f'[{ROUND_PREFIX}] round {name}: {e}', exc=e)
 
 
 async def round_offset_loop(deadline: float, tick_sec: float, name: str,
                             body: Callable[[int], Awaitable[None]],
                             setting: str = '') -> None:
-    """То же, но `body` получает часовое смещение — перечитанным каждым кругом.
+    """Same, but `body` gets the hour offset — re-read by every round.
 
     Args:
-        deadline: момент по `time.monotonic()`, после которого круг кончается.
-        tick_sec: пауза между заходами.
-        name: имя круга для журнала.
-        body: работа; получает смещение целым числом часов.
-        setting: имя настройки пояса. Пусто — `ROUND_TIMEZONE_SETTING`.
+        deadline: moment on `time.monotonic()` after which the round ends.
+        tick_sec: pause between passes.
+        name: round name for the log.
+        body: the work; it gets the offset as a whole number of hours.
+        setting: name of the timezone setting. Empty — `ROUND_TIMEZONE_SETTING`.
 
-    ⚠ Смещение читаем **каждый круг**, а не один раз на смену: настройку правят
-    на ходу, и запомненное значение означало бы расписание по старому поясу до
-    конца смены — то есть часы.
+    ⚠ The offset is read **every round**, not once per shift: the setting is
+    edited on the fly, and a memorised value would mean a schedule on the old
+    timezone until the end of the shift — that is, for hours.
 
-    ⚠ Отказ чтения настройки сюда не просачивается: он случается внутри `body`
-    по месту вызова и ловится общим `except` `round_loop`.
+    ⚠ A failure to read the setting does not leak through here: it happens inside
+    `body` at the call site and is caught by the general `except` of `round_loop`.
     """
     key = str(setting or ROUND_TIMEZONE_SETTING)
 

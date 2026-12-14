@@ -1,8 +1,8 @@
-"""Тесты `proc_mem`: разбор `/proc/meminfo` — байты, `mem_used`, пути-исключения — офлайн.
+"""Tests for `proc_mem`: parsing `/proc/meminfo` — bytes, `mem_used`, edge paths — offline.
 
-Настоящий `/proc/meminfo` подменяется файлом в `tmp_path` через `builtins.open`:
-проверяется реальный парсинг, а не вызов мока. Дымовой CLI-тест читает живой
-`/proc/meminfo` только на Linux — чтение, никаких записей и сети.
+The real `/proc/meminfo` is replaced with a file in `tmp_path` via `builtins.open`:
+what is checked is the real parsing, not a mock call. The smoke CLI test reads the live
+`/proc/meminfo` only on Linux — read-only, no writes and no network.
 """
 import json
 import subprocess
@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def _stub_meminfo(monkeypatch, tmp_path, text=None, missing=False):
-    """Файл-подделка вместо `/proc/meminfo`: текст, либо `missing` — файла нет (не Linux)."""
+    """A stub file in place of `/proc/meminfo`: text, or `missing` — the file is absent (not Linux)."""
     path = tmp_path / 'meminfo'
     if not missing:
         path.write_text(text, encoding='utf-8')
@@ -46,7 +46,7 @@ MEMINFO = (
 
 
 def test_stat_reads_wanted_fields_as_bytes_and_counts_used(monkeypatch, tmp_path):
-    """Поля из meminfo — в байты (kB×1024), а `mem_used` — total минус available."""
+    """Fields from meminfo — in bytes (kB×1024), and `mem_used` is total minus available."""
     _stub_meminfo(monkeypatch, tmp_path, MEMINFO)
     assert proc_mem_stat() == {
         'mem_total': 1000000 * 1024,
@@ -58,58 +58,58 @@ def test_stat_reads_wanted_fields_as_bytes_and_counts_used(monkeypatch, tmp_path
 
 
 def test_stat_ignores_fields_that_were_not_asked(monkeypatch, tmp_path):
-    """`MemFree`, `Buffers`, `Cached` в ответ не попадают: мерило — `MemAvailable`."""
+    """`MemFree`, `Buffers`, `Cached` do not reach the answer: the measure is `MemAvailable`."""
     _stub_meminfo(monkeypatch, tmp_path, MEMINFO)
     assert set(proc_mem_stat()) == {'mem_total', 'mem_available', 'mem_used',
                                     'swap_total', 'swap_free'}
 
 
 def test_stat_without_available_counts_everything_as_used(monkeypatch, tmp_path):
-    """Ядро без `MemAvailable` (старое): занято — вся total, ключа available нет."""
+    """A kernel without `MemAvailable` (old): used — the whole total, no available key."""
     _stub_meminfo(monkeypatch, tmp_path, 'MemTotal: 1000 kB\nSwapTotal: 0 kB\n')
     out = proc_mem_stat()
     assert out['mem_used'] == 1000 * 1024 and 'mem_available' not in out
 
 
 def test_stat_without_total_carries_no_used_key(monkeypatch, tmp_path):
-    """`mem_used` считается только при известной total; своп сам по себе — без занятого."""
+    """`mem_used` is counted only when total is known; swap alone — with no used."""
     _stub_meminfo(monkeypatch, tmp_path, 'SwapTotal: 10 kB\nSwapFree: 4 kB\n')
     assert proc_mem_stat() == {'swap_total': 10240, 'swap_free': 4096}
 
 
 def test_stat_empty_file_is_empty_dict(monkeypatch, tmp_path):
-    """Файл есть, но пустой — пустой словарь, а не `{'mem_used': 0}` на пустом месте."""
+    """The file exists but is empty — an empty dict, not a fabricated `{'mem_used': 0}`."""
     _stub_meminfo(monkeypatch, tmp_path, '')
     assert proc_mem_stat() == {}
 
 
 def test_stat_missing_file_is_empty_dict(monkeypatch, tmp_path):
-    """Не Linux (macOS): файла нет — пустой ответ вместо падения, как обещано докстрингом."""
+    """Not Linux (macOS): no file — an empty answer instead of a crash, as the docstring promises."""
     _stub_meminfo(monkeypatch, tmp_path, missing=True)
     assert proc_mem_stat() == {}
 
 
 def test_stat_non_numeric_value_is_empty_dict(monkeypatch, tmp_path):
-    """Не-число в kB (`ValueError`) — весь ответ пуст, а не половина разобранной сводки."""
+    """A non-number in kB (`ValueError`) — the whole answer is empty, not half a parsed summary."""
     _stub_meminfo(monkeypatch, tmp_path, 'MemTotal: 1000 kB\nSwapFree: nan kB\n')
     assert proc_mem_stat() == {}
 
 
 def test_stat_line_without_value_is_empty_dict(monkeypatch, tmp_path):
-    """Строка «SwapFree:» без числа (`IndexError`) — тоже пустой ответ, не traceback."""
+    """A line «SwapFree:» without a number (`IndexError`) — also an empty answer, not a traceback."""
     _stub_meminfo(monkeypatch, tmp_path, 'MemAvailable: 1 kB\nSwapFree:\n')
     assert proc_mem_stat() == {}
 
 
 def test_stat_is_all_or_nothing_when_a_line_breaks_midway(monkeypatch, tmp_path):
-    """Разбор атомарный: битая строка после валидной — пустой ответ целиком."""
+    """The parsing is atomic: a broken line after a valid one — the whole answer is empty."""
     _stub_meminfo(monkeypatch, tmp_path, 'MemTotal: 1024 kB\nSwapFree: broken kB\n')
     assert proc_mem_stat() == {}
 
 
-@pytest.mark.skipif(sys.platform != 'linux', reason='живой /proc/meminfo только на Linux')
+@pytest.mark.skipif(sys.platform != 'linux', reason='live /proc/meminfo only on Linux')
 def test_cli_prints_json_summary_and_exits_zero():
-    """Дым: `python -m proc_.proc_mem` на живой машине — JSON с той же арифметикой, код 0."""
+    """Smoke: `python -m proc_.proc_mem` on a live machine — JSON with the same arithmetic, code 0."""
     proc = subprocess.run([sys.executable, '-m', 'proc_.proc_mem'],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)

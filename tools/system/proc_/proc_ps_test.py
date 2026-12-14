@@ -1,9 +1,9 @@
-"""Тесты `proc_ps`: лист, дерево, контакты, порт-держатели и сухой kill — из фейкового `/proc`.
+"""Tests for `proc_ps`: the list, the tree, contacts, port holders, and the dry kill — from a fake `/proc`.
 
-Каждая публичная функция принимает `root`, поэтому живой `/proc` не нужен вовсе:
-под `tmp_path` строится дерево `pid/comm|cmdline|stat|status|fd`, а разбор,
-сортировка, обход предков и решения `kill` — настоящие. Мок — только там,
-где код смотрит в реальную машину: `os.kill`, свой pid, живой `/proc` в CLI.
+Every public function takes `root`, so a live `/proc` is not needed at all:
+a `pid/comm|cmdline|stat|status|fd` tree is built under `tmp_path`, while the parsing,
+the sorting, the ancestor walk, and the `kill` decisions are real. Mocks only where
+the code looks at the real machine: `os.kill`, your own pid, the live `/proc` in the CLI.
 """
 import os
 import subprocess
@@ -23,12 +23,12 @@ TCP_HEADER = ('  sl  local_address rem_address   st tx_queue rx_queue '
 
 
 def _tcp_row(local_hex, st, inode):
-    """Строка `/proc/net/tcp`: `0100007F:1F90` + состояние + inode в 10-м поле."""
+    """A `/proc/net/tcp` line: `0100007F:1F90` + state + inode in field 10."""
     return f'   0: {local_hex} 00000000:0000 {st} 00000000:00000000 00:00000000 00000000  1000 0 {inode} 1'
 
 
 def _proc_tree(root, procs):
-    """Фейковый `/proc`: `{pid: {'comm','cmdline','ppid','utime','stime','threads','state',
+    """A fake `/proc`: `{pid: {'comm','cmdline','ppid','utime','stime','threads','state',
     'VmRSS','uid','stat_raw','no_comm','fds'}}`."""
     root.mkdir(parents=True, exist_ok=True)
     for pid, p in procs.items():
@@ -68,10 +68,10 @@ def _net(root, **files):
         (net / name).write_text('\n'.join([TCP_HEADER] + rows) + '\n', encoding='utf-8')
 
 
-# ————— лист —————
+# ————— list —————
 
 def test_list_sorts_pids_numerically_and_joins_cmdline(tmp_path):
-    """`5` раньше `10` (числом, не строкой); NUL в cmdline — пробелы, comm без перевода строки."""
+    """`5` before `10` (numerically, not as a string); NULs in cmdline become spaces, comm without a newline."""
     root = _proc_tree(tmp_path / 'proc', {
         5: {'comm': 'worker', 'cmdline': ['python', '-m', 'pytest']},
         10: {'comm': 'logger', 'cmdline': ['tail', '-f', '/var/log/sys.log']},
@@ -83,14 +83,14 @@ def test_list_sorts_pids_numerically_and_joins_cmdline(tmp_path):
 
 
 def test_list_positive_limit_caps_from_the_lowest_pid(tmp_path):
-    """`limit=2` — ровно две строки, и это младшие pid'ы: срез после числовой сортировки."""
+    """`limit=2` — exactly two rows, and they are the youngest pids: the cut comes after the numeric sort."""
     root = _proc_tree(tmp_path / 'proc', {pid: {} for pid in (3, 11, 200, 4)})
     rows, err = proc_ps_list(limit=2, root=str(root))
     assert err is None and [r['pid'] for r in rows] == [3, 4]
 
 
 def test_list_zero_and_negative_limit_return_everything(tmp_path):
-    """`limit<=0` — «все процессы» по докстрингу, а не пустота."""
+    """`limit<=0` — "all processes" per the docstring, not an empty list."""
     root = _proc_tree(tmp_path / 'proc', {pid: {} for pid in (2, 3, 4)})
     for lim in (0, -1):
         rows, err = proc_ps_list(limit=lim, root=str(root))
@@ -98,7 +98,7 @@ def test_list_zero_and_negative_limit_return_everything(tmp_path):
 
 
 def test_list_skips_dead_processes_and_non_digit_entries(tmp_path):
-    """Нет `comm` — процесс сдох между listdir и чтением: мимо выдачи; `self` — не pid."""
+    """No `comm` — the process died between listdir and reading: out of the result; `self` — not a pid."""
     root = _proc_tree(tmp_path / 'proc', {7: {}, 8: {'no_comm': True}})
     (root / 'self').mkdir()
     rows, err = proc_ps_list(root=str(root))
@@ -106,7 +106,7 @@ def test_list_skips_dead_processes_and_non_digit_entries(tmp_path):
 
 
 def test_list_reports_error_when_root_missing(tmp_path):
-    """Нет каталога — `(None, ошибка)` с указанием root, а не пустой список молча."""
+    """No directory — `(None, error)` naming the root, not a silently empty list."""
     rows, err = proc_ps_list(root=str(tmp_path / 'nope'))
     assert rows is None and str(tmp_path / 'nope') in err
 
@@ -114,29 +114,29 @@ def test_list_reports_error_when_root_missing(tmp_path):
 # ————— find —————
 
 def test_find_matches_comm_or_cmdline_ignoring_case(tmp_path):
-    """Подстрока ищется по comm и cmdline разом и без учёта регистра."""
+    """The substring is searched over comm and cmdline at once and case-insensitively."""
     root = _proc_tree(tmp_path / 'proc', {
         5: {'comm': 'python', 'cmdline': ['python', 'run.py']},
         6: {'comm': 'java', 'cmdline': ['java', '-jar', 'SERVER.jar']},
         7: {'comm': 'nginx', 'cmdline': ['nginx']},
     })
     hits, err = proc_ps_find('py', root=str(root))
-    assert err is None and [h['pid'] for h in hits] == [5]          # по comm
+    assert err is None and [h['pid'] for h in hits] == [5]          # by comm
     hits, err = proc_ps_find('server', root=str(root))
-    assert err is None and [h['pid'] for h in hits] == [6]          # только в cmdline, в верхнем регистре
+    assert err is None and [h['pid'] for h in hits] == [6]          # only in cmdline, in upper case
     hits, _ = proc_ps_find('PY', root=str(root))
-    assert [h['pid'] for h in hits] == [5]                          # регистр паттерна не важен
+    assert [h['pid'] for h in hits] == [5]                          # the pattern's case does not matter
 
 
 def test_find_no_match_is_empty_list_not_error(tmp_path):
-    """Никого — пустой список с `err=None`: «нет процессов» ≠ «поломка»."""
+    """Nobody — an empty list with `err=None`: "no processes" is not "breakage"."""
     root = _proc_tree(tmp_path / 'proc', {5: {'comm': 'alive'}})
     rows, err = proc_ps_find('absent', root=str(root))
     assert rows == [] and err is None
 
 
 def test_find_propagates_root_error(tmp_path):
-    """Не читаемый root — та же пара `(None, 'ошибка')`, что у list."""
+    """An unreadable root — the same `(None, 'error')` pair as list."""
     rows, err = proc_ps_find('x', root=str(tmp_path / 'gone'))
     assert rows is None and err
 
@@ -144,7 +144,7 @@ def test_find_propagates_root_error(tmp_path):
 # ————— stat —————
 
 def test_stat_parses_jiffies_state_threads_rss_uid(tmp_path):
-    """utime/stime/state/threads из stat, VmRSS и Uid из status — числа, а не строки."""
+    """utime/stime/state/threads from stat, VmRSS and Uid from status — numbers, not strings."""
     root = _proc_tree(tmp_path / 'proc', {
         42: {'comm': 'app', 'ppid': 7, 'utime': 500, 'stime': 60,
              'threads': 3, 'state': 'R', 'VmRSS': 2048, 'uid': 1000},
@@ -156,7 +156,7 @@ def test_stat_parses_jiffies_state_threads_rss_uid(tmp_path):
 
 
 def test_stat_survives_closing_paren_inside_comm(tmp_path):
-    """Comm вида `a)b`: границы ищутся по последней `)` — поля не съезжают."""
+    """A comm like `a)b`: the boundaries are found by the last `)` — the fields do not slide."""
     root = _proc_tree(tmp_path / 'proc', {
         7: {'comm': 'a)b', 'stat_raw': '7 (a)b) S 3 0 0 0 0 0 0 0 0 0 11 22 0 0 20 0 4 0 1234 0\n'},
     })
@@ -167,29 +167,29 @@ def test_stat_survives_closing_paren_inside_comm(tmp_path):
 
 
 def test_stat_truncates_when_stat_line_is_short(tmp_path):
-    """Обрубленная stat (меньше 21 поля после `)`) — ни jiffies, ни traceback: info пуст, `err=None`."""
+    """A truncated stat (fewer than 21 fields after `)`) — no jiffies, no traceback: info is empty, `err=None`."""
     root = _proc_tree(tmp_path / 'proc', {9: {'comm': 'zombie', 'stat_raw': '9 (zombie) Z 1\n'}})
     info, err = proc_ps_stat(9, root=str(root))
     assert err is None and 'utime_jiffies' not in info
 
 
 def test_stat_survives_unreadable_status(tmp_path):
-    """Нет `status` — контакты из stat приходят, rss/uid просто отсутствуют."""
+    """No `status` — the contacts from stat come through, rss/uid are simply absent."""
     root = _proc_tree(tmp_path / 'proc', {11: {'comm': 'no-status', 'utime': 5}})
     info, err = proc_ps_stat(11, root=str(root))
     assert err is None and info['utime_jiffies'] == 5 and 'rss_kb' not in info
 
 
 def test_stat_reports_error_when_pid_gone(tmp_path):
-    """Процесс исчез — `(None, 'ошибка')` с pid в тексте."""
+    """The process is gone — `(None, 'error')` with the pid in the text."""
     rows, err = proc_ps_stat(4242, root=str(tmp_path))
     assert rows is None and '4242' in err
 
 
-# ————— предки —————
+# ————— ancestors —————
 
 def test_ancestors_chain_stops_before_init(tmp_path):
-    """100←50←7←1: цепочка [50, 7], init не включается."""
+    """100←50←7←1: the chain is [50, 7], init is not included."""
     root = _proc_tree(tmp_path / 'proc', {
         100: {'ppid': 50}, 50: {'ppid': 7}, 7: {'ppid': 1}, 1: {'ppid': 0},
     })
@@ -197,20 +197,20 @@ def test_ancestors_chain_stops_before_init(tmp_path):
 
 
 def test_ancestors_breaks_on_ppid_cycle(tmp_path):
-    """Ядро врёт и ppid'ы кольцом (200→300→200): обход рвётся, а не крутится вечно."""
+    """The kernel lies and the ppid's form a ring (200→300→200): the walk breaks instead of spinning forever."""
     root = _proc_tree(tmp_path / 'proc', {200: {'ppid': 300}, 300: {'ppid': 200}})
-    assert proc_ps_ancestors(200, root=str(root)) == [300, 200]   # кольцо: рвётся на повторе
+    assert proc_ps_ancestors(200, root=str(root)) == [300, 200]   # ring: breaks on the repeat
 
 
 def test_ancestors_empty_when_parent_is_init_or_gone(tmp_path):
-    """Родитель — init (1) или уже сдох (-1): пустая цепочка."""
+    """The parent is init (1) or already dead (-1): an empty chain."""
     root = _proc_tree(tmp_path / 'proc', {310: {'ppid': 1}})
     assert proc_ps_ancestors(310, root=str(root)) == []
     assert proc_ps_ancestors(999999, root=str(root)) == []
 
 
 def test_depth_cap_holds_chain_short(tmp_path):
-    """`depth` — потолок длины: длинная цепочка режется, а не разрастается."""
+    """`depth` is the length ceiling: a long chain is cut, not allowed to grow."""
     procs = {1: {'ppid': 0}}
     for pid in range(2, 14):
         procs[pid] = {'ppid': pid - 1}
@@ -218,10 +218,10 @@ def test_depth_cap_holds_chain_short(tmp_path):
     assert len(proc_ps_ancestors(13, depth=4, root=str(root))) == 4
 
 
-# ————— дерево потомков —————
+# ————— the tree of descendants —————
 
 def test_tree_lists_direct_children_only(tmp_path):
-    """Потомки pid — прямые (PPID == pid): внуки в этот список не лезут."""
+    """The descendants of a pid are the direct ones (PPID == pid): grandchildren do not reach this list."""
     root = _proc_tree(tmp_path / 'proc', {
         10: {'comm': 'parent', 'ppid': 1},
         11: {'comm': 'kid', 'ppid': 10},
@@ -234,31 +234,31 @@ def test_tree_lists_direct_children_only(tmp_path):
 
 
 def test_tree_propagates_root_error(tmp_path):
-    """Не читаемый root — `(None, 'ошибка')` и здесь."""
+    """An unreadable root — `(None, 'error')` here too."""
     rows, err = proc_ps_tree(1, root=str(tmp_path / 'nope'))
     assert rows is None and err
 
 
-# ————— держатели порта —————
+# ————— port holders —————
 
 def test_port_owners_finds_tcp_listener_via_socket_inode(tmp_path):
-    """LISTEN на 8080 (hex 1F90, st 0A) → inode 999 → владелец по symlink fd/socket:[999]."""
+    """LISTEN on 8080 (hex 1F90, st 0A) → inode 999 → the owner by the symlink fd/socket:[999]."""
     root = _proc_tree(tmp_path / 'proc', {
         42: {'comm': 'uvicorn', 'fds': {'7': 'socket:[999]'}},
-        43: {'comm': 'bystander', 'fds': {'3': 'socket:[555]'}},   # чужой сокет
-        44: {'comm': 'nofds'},                                      # нет каталога fd
+        43: {'comm': 'bystander', 'fds': {'3': 'socket:[555]'}},   # someone else's socket
+        44: {'comm': 'nofds'},                                      # no fd directory
     })
     _net(root, tcp=[
-        _tcp_row('00000000:1F90', '0A', '999'),                    # наш LISTEN
-        _tcp_row('0100007F:1F90', '01', '555'),                    # тот же порт, ESTABLISHED
-        _tcp_row('00000000:2B31', '0A', '777'),                    # LISTEN чужого порта
+        _tcp_row('00000000:1F90', '0A', '999'),                    # our LISTEN
+        _tcp_row('0100007F:1F90', '01', '555'),                    # the same port, ESTABLISHED
+        _tcp_row('00000000:2B31', '0A', '777'),                    # LISTEN on someone else's port
     ])
     rows, err = proc_ps_port_owners(8080, root=str(root))
     assert err is None and [r['pid'] for r in rows] == [42]
 
 
 def test_port_owners_includes_udp_regardless_of_state(tmp_path):
-    """UDP не знает LISTEN: сокет порта — уже держатель, состояние не спрашивается."""
+    """UDP does not know LISTEN: the port's socket is already a holder, the state is not asked."""
     root = _proc_tree(tmp_path / 'proc', {50: {'comm': 'dnsmasq', 'fds': {'4': 'socket:[123]'}}})
     _net(root, udp=[_tcp_row('00000000:0035', '07', '123')])   # 53 = 0x0035
     rows, err = proc_ps_port_owners(53, root=str(root))
@@ -266,7 +266,7 @@ def test_port_owners_includes_udp_regardless_of_state(tmp_path):
 
 
 def test_port_owners_finds_ipv6_listener(tmp_path):
-    """LISTEN в tcp6 (32-символьный hex-адрес, тот же порт в хвосте) тоже считается."""
+    """A LISTEN in tcp6 (a 32-character hex address, the same port at the tail) counts too."""
     root = _proc_tree(tmp_path / 'proc', {60: {'comm': 'caddy', 'fds': {'5': 'socket:[313]'}}})
     _net(root, tcp6=[_tcp_row('00000000000000000000000000000000:1F90', '0A', '313')])
     rows, err = proc_ps_port_owners(8080, root=str(root))
@@ -274,7 +274,7 @@ def test_port_owners_finds_ipv6_listener(tmp_path):
 
 
 def test_port_owners_free_port_is_empty_list(tmp_path):
-    """Порт пуст (файлы есть, записей нет) — `([], None)`, обход fd даже не начинается."""
+    """The port is free (the files exist, no records) — `([], None)`, the fd walk does not even start."""
     root = _proc_tree(tmp_path / 'proc', {70: {'comm': 'idle', 'fds': {'3': 'socket:[999]'}}})
     _net(root, tcp=[_tcp_row('00000000:2B31', '0A', '999')])
     rows, err = proc_ps_port_owners(8080, root=str(root))
@@ -282,7 +282,7 @@ def test_port_owners_free_port_is_empty_list(tmp_path):
 
 
 def test_port_owners_reports_error_when_net_unreadable(tmp_path):
-    """Ни одного `/proc/net/tcp*` — `(None, 'ошибка')`: «не сыскано» ≠ «свободно»."""
+    """Not a single `/proc/net/tcp*` — `(None, 'error')`: "not found" is not "free"."""
     root = _proc_tree(tmp_path / 'proc', {80: {'comm': 'x'}})
     rows, err = proc_ps_port_owners(8080, root=str(root))
     assert rows is None and 'net/tcp' in err
@@ -291,28 +291,28 @@ def test_port_owners_reports_error_when_net_unreadable(tmp_path):
 # ————— kill —————
 
 def test_kill_requires_pattern_or_port():
-    """Ни селектора — пустые мишени и `error`, никакой обход не начинается."""
+    """No selector — empty targets and an `error`, no walk starts."""
     out = proc_ps_kill()
     assert out['targets'] == [] and 'error' in out
 
 
 def test_kill_dry_run_skips_self_ancestors_and_init(tmp_path, monkeypatch):
-    """Сухой прогон: чужие — мишени; свои (я, предок) и pid<=1 — в skipped, сигнал не слан."""
+    """Dry run: strangers are targets; yours (me, an ancestor) and pid<=1 go to skipped, no signal is sent."""
     root = _proc_tree(tmp_path / 'proc', {
         4200001: {'comm': 'job-self'}, 4200005: {'comm': 'job-parent'},
         4200002: {'comm': 'job-stranger'}, 1: {'comm': 'job-init'},
     })
     monkeypatch.setattr(proc_ps, '_proc_ps_me_and_ancestors',
                         lambda *_, **__: {4200001, 4200005})
-    monkeypatch.setattr(proc_ps.os, 'kill', lambda *_: pytest.fail('dry run не шлёт сигналов'))
+    monkeypatch.setattr(proc_ps.os, 'kill', lambda *_: pytest.fail('a dry run sends no signals'))
     out = proc_ps_kill(pattern='job', kill=False, root=str(root))
-    assert [t['pid'] for t in out['targets']] == [4200002]        # чужой — мишень
+    assert [t['pid'] for t in out['targets']] == [4200002]        # a stranger — a target
     assert out['killed'] == [] and out['failed'] == []
     assert {s['pid'] for s in out['skipped']} == {1, 4200001, 4200005}
 
 
 def test_kill_sends_signals_and_records_failures(tmp_path, monkeypatch):
-    """`kill=True`: сигнал каждой мишени; неубиваемый — в failed, убитые — в killed."""
+    """`kill=True`: a signal to every target; the unkillable goes to failed, the killed to killed."""
     root = _proc_tree(tmp_path / 'proc', {
         4200010: {'comm': 'job-a'}, 4200011: {'comm': 'job-b'},
     })
@@ -332,7 +332,7 @@ def test_kill_sends_signals_and_records_failures(tmp_path, monkeypatch):
 
 
 def test_kill_dedupes_pid_matched_by_pattern_and_port(tmp_path, monkeypatch):
-    """Пойманный и по pattern, и по порту — одна мишень и один сигнал, не два."""
+    """Caught by both pattern and port — one target and one signal, not two."""
     root = _proc_tree(tmp_path / 'proc', {
         4200020: {'comm': 'worker', 'fds': {'3': 'socket:[999]'}},
     })
@@ -345,14 +345,14 @@ def test_kill_dedupes_pid_matched_by_pattern_and_port(tmp_path, monkeypatch):
 
 
 def test_kill_propagates_port_error(tmp_path):
-    """Port-селектор на нечитаемом net — `error` из port_owners, без мишеней."""
+    """The port selector on an unreadable net — the `error` from port_owners, no targets."""
     root = _proc_tree(tmp_path / 'proc', {})
     out = proc_ps_kill(port=8080, root=str(root))
     assert out['targets'] == [] and 'error' in out
 
 
 def test_kill_ancestor_chain_must_come_from_the_given_root(tmp_path, monkeypatch):
-    """root=фейк: предок своего pid (4200031←4200032) обязан быть в skipped, а не в мишенях."""
+    """root=fake: the ancestor of your own pid (4200031←4200032) must be in skipped, not in targets."""
     root = _proc_tree(tmp_path / 'proc', {
         4200031: {'comm': 'job-main', 'ppid': 4200032},
         4200032: {'comm': 'job-wrapper', 'ppid': 1},
@@ -366,7 +366,7 @@ def test_kill_ancestor_chain_must_come_from_the_given_root(tmp_path, monkeypatch
 # ————— CLI —————
 
 def test_cli_list_prints_rows_from_the_given_root(tmp_path):
-    """`-m proc_.proc_ps list --root фейк` — pid и comm в stdout, код 0."""
+    """`-m proc_.proc_ps list --root fake` — pid and comm in stdout, code 0."""
     root = _proc_tree(tmp_path / 'proc', {5: {'comm': 'demo', 'cmdline': ['demo', '--run']}})
     proc = subprocess.run([sys.executable, '-m', 'proc_.proc_ps', 'list', '--root', str(root)],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)},
@@ -376,7 +376,7 @@ def test_cli_list_prints_rows_from_the_given_root(tmp_path):
 
 
 def test_cli_stat_without_pid_explains_and_exits_one():
-    """`stat` без `--pid` — внятная ошибка в stderr и код 1, а не traceback."""
+    """`stat` without `--pid` — a clear error in stderr and code 1, not a traceback."""
     proc = subprocess.run([sys.executable, '-m', 'proc_.proc_ps', 'stat'],
                           cwd=REPO, env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)

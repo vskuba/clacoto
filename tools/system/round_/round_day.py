@@ -1,32 +1,35 @@
-"""Суточная норма: сколько уже сделано за местные календарные сутки.
+"""Daily quota: how much is already done for the local calendar day.
 
-Третий способ придержать круг, рядом со слотом и темпом, и отвечает он на другой
-вопрос. Слот говорит «не чаще, чем раз в N секунд», темп — то же, но дешевле;
-норма говорит «не больше, чем N штук за сутки». Первые два — про частоту, третий
-— про количество, и подменять их друг другом нельзя: пауза в минуту не мешает
-уйти тысяче писем, а норма в сто штук не мешает им уйти за одну минуту.
+The third way to hold a round back, next to the slot and the pace, and it answers
+a different question. The slot says "no more often than once every N seconds", the
+pace — the same but cheaper; the quota says "no more than N pieces per day". The
+first two are about frequency, the third — about count, and they cannot stand in
+for each other: a minute pause does not keep a thousand letters from going out,
+and a quota of a hundred does not keep them from going out in a single minute.
 
-## ⚠ Сутки местные, а не серверные
+## ⚠ The day is local, not server
 
-База живёт по UTC, а смены и панель — по местному времени. Считай мы норму по
-серверным суткам, при смещении в три часа она кончалась бы в три ночи — и
-человек, которому обещали «сто писем в сутки», получал бы их в непонятных ему
-границах.
+The database lives on UTC, while shifts and panels run on local time. Counting the
+quota by server days, with a three-hour offset, it would end at three in the
+morning — and a person promised "a hundred letters a day" would get them inside
+boundaries they do not understand.
 
-## ⚠ Дата считается один раз, а не дважды
+## ⚠ The date is computed once, not twice
 
-Два запроса, и `NOW()` внутри каждого, разошлись бы на границе суток: первый
-успел бы ответить «вчера», второй сказал бы «сегодня». Редко — но именно на
-границе это и важно, потому что там норма обнуляется.
+Two queries, each with its own `NOW()` inside, would disagree at the day boundary:
+the first would manage to answer "yesterday", the second would say "today". Rare —
+but exactly at the boundary this matters, because that is where the quota resets.
 
-## ⚠⚠ Что значит сбой — решает круг, а не слой
+## ⚠⚠ What a failure means — the round decides, not the layer
 
-Сбой чтения возвращает `unknown`, и выбор этого числа принципиален. Нулём его
-ставят там, где лучше пойти (норму считают по журналу, пропущенный заход дороже
-лишнего); потолком (`10 ** 6`) — там, где лучше промолчать: не ответила база,
-значит счёта нет, а слать живым людям «сколько получится» нельзя.
+A read failure returns `unknown`, and the choice of this number is principled.
+With zero it is set where it is better to go (the quota is counted by the log, a
+missed pass costs more than an extra); with a ceiling (`10 ** 6`) — where it is
+better to stay silent: the database did not answer, so there is no count, and you
+cannot send living people "as many as we could manage".
 
-Слой не угадывает: у него нет ни знания про занятие, ни права решать за него.
+The layer does not guess: it has neither knowledge about the activity nor the
+right to decide for it.
 """
 
 from logging_.logging_ import logger_info
@@ -39,30 +42,31 @@ from round_.round_ import round_prefix
 async def round_day_count(table: str, where: dict, *,
                           date_column: str, offset_hours: int = 0,
                           unknown: int = 0, what: str = '') -> int:
-    """Сколько строк таблицы попадает в местные календарные сутки.
+    """How many rows of the table fall into the local calendar day.
 
     Args:
-        table: таблица.
-        where: чем отобрать строки — «столбец: значение», сравнение через `=`.
-            Пусто не бывает: норма без отбора считала бы всю установку разом.
-        date_column: столбец с датой события, по которому идёт отбор суток.
-        offset_hours: часовое смещение местного времени.
-        unknown: что вернуть при сбое чтения (см. заголовок файла).
-        what: чья норма — словом, для журнала.
+        table: the table.
+        where: what to filter the rows by — "column: value", compared with `=`.
+            Never empty: a quota without a filter would count the whole
+            installation at once.
+        date_column: the column with the event date the day filter runs on.
+        offset_hours: the hour offset of the local time.
+        unknown: what to return on a read failure (see the file header).
+        what: whose quota — in words, for the log.
 
     Returns:
-        Число строк либо `unknown`, если спросить не удалось.
+        The number of rows, or `unknown` if asking failed.
 
     Raises:
-        ValueError: негодное имя таблицы или столбца, либо пустой `where`.
+        ValueError: a bad table or column name, or an empty `where`.
 
-    ⚠ Имена таблицы и столбцов уезжают в запрос **текстом** — идентификатор
-    подстановкой не передаётся ни в одной базе. Поэтому они проверяются на
-    входе, и это единственная защита от чужого текста в запросе к боевой схеме.
-    Значения `where` при этом идут подстановкой, как положено.
+    ⚠ Table and column names travel into the query **as text** — an identifier is
+    not passed by substitution in any database. So they are checked at the entrance,
+    and this is the only protection against foreign text in a query to the live
+    schema. The `where` values go by substitution, as they should.
     """
     if not where:
-        raise ValueError('нужен `where`: норма без отбора считает всю установку')
+        raise ValueError('`where` is required: a quota without a filter counts the whole installation')
 
     name = _name(table)
     date_name = _name(date_column)
@@ -76,12 +80,13 @@ async def round_day_count(table: str, where: dict, *,
                              (hours,))
             today = ((await db.fetchone()) or {}).get('d')
 
-            # ⚠⚠ Диапазоном по **чистому** столбцу, а не `DATE(столбец + …) = …`:
-            # выражение над столбцом индекс не берёт, и каждый вызов перебирал
-            # все строки отбора. Замер DatingAi 30.11.2026: таблица инвайтов в
-            # 47 тысяч строк, сто вызовов в минуту — 1331 секунда базы за 35
-            # минут, больше половины ядра. Смысл тот же: местные сутки
-            # `[today, today + 1)` — это серверное `[today − h, today + 1 − h)`.
+            # ⚠⚠ A range over the **plain** column, not `DATE(column + …) = …`:
+            # an expression over a column does not take the index, and every call
+            # walked all the filtered rows. DatingAi measurement 30.11.2026: an
+            # invitations table of 47 thousand rows, a hundred calls a minute —
+            # 1331 seconds of database time over 35 minutes, more than half a
+            # core. The sense is the same: local day `[today, today + 1)` is the
+            # server `[today − h, today + 1 − h)`.
             await db.execute(
                 f'SELECT COUNT(*) AS n FROM `{name}`'
                 f' WHERE {tail}'
@@ -91,7 +96,7 @@ async def round_day_count(table: str, where: dict, *,
                 (*where.values(), today, hours, today, hours))
             row = await db.fetchone()
     except Exception as e:
-        logger_info(f'[{round_prefix()}] дневной счёт {what} не спросился: {e}')
+        logger_info(f'[{round_prefix()}] day count {what} could not be asked: {e}')
 
         return int(unknown)
 
@@ -99,13 +104,13 @@ async def round_day_count(table: str, where: dict, *,
 
 
 def _name(name: str) -> str:
-    """Имя таблицы или столбца — или отказ.
+    """A table or column name — or a refusal.
 
-    ⚠ Правило и выражение те же, что у `sql_build`: второй свой список
-    разрешённых знаков разошёлся бы с первым молча.
+    ⚠ The rule and the expression are the same as in `sql_build`: a second own
+    list of allowed characters would silently drift from the first.
     """
     text = str(name)
     if not SQL_BUILD_NAME_RE.fullmatch(text):
-        raise ValueError(f'негодное имя: {text!r}')
+        raise ValueError(f'bad name: {text!r}')
 
     return text

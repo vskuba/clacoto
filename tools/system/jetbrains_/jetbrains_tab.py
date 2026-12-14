@@ -1,43 +1,43 @@
-"""Вкладка терминала JetBrains IDE по заголовку — вывести на экран из любого процесса.
+"""A JetBrains IDE terminal tab by title — bring it to the screen from any process.
 
-Работает через плагин Claude Tab Switch (`claude-shell/jetbrains/claude-tab`): он вешает
-`GET /api/claude-tab?title=…` на встроенный сервер IDE. У каждой запущенной IDE свой
-порт — 63342, 63343, … по порядку запуска, поэтому опрашиваются все подряд.
+Works through the Claude Tab Switch plugin (`claude-shell/jetbrains/claude-tab`): it hangs
+`GET /api/claude-tab?title=…` on the IDE's built-in server. Every running IDE has its own
+port — 63342, 63343, … in start order, so all of them are polled one after another.
 
 ```bash
-PYTHONPATH=. python -m jetbrains_.jetbrains_tab select «Заголовок вкладки»
+PYTHONPATH=. python -m jetbrains_.jetbrains_tab select "Tab Title"
 PYTHONPATH=. python -m jetbrains_.jetbrains_tab list
-PYTHONPATH=. python -m jetbrains_.jetbrains_tab new ПАПКА       # вкладка с Claude Code
+PYTHONPATH=. python -m jetbrains_.jetbrains_tab new FOLDER       # a tab with Claude Code
 ```
 
-⚠ Без плагина IDE отвечает на этот адрес 404 — для вызывающего это «вкладки нет».
-⚠ Заголовок сравнивается без значков в начале (крутилка Claude Code «✳», «⠂»).
+⚠ Without the plugin the IDE answers 404 at this address — for the caller that is "no tab".
+⚠ The title is compared without the leading icons (the Claude Code spinner "✳", "⠂").
 """
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
-# Порты встроенного сервера IDE: первый и сколько подряд пробовать.
+# Built-in IDE server ports: the first one and how many consecutive ones to try.
 JETBRAINS_TAB_PORT = 63342
 JETBRAINS_TAB_PORTS = 10
 
 
 def jetbrains_tab_select(title: str, project: str = '') -> str:
-    """Выбрать вкладку терминала с этим заголовком в той IDE, где она открыта.
+    """Select the terminal tab with this title in the IDE where it is open.
 
-    Сопоставление — здесь, по списку вкладок плагина, а плагину уходит точное имя найденной:
-    так оно правится без пересборки плагина и перезапуска IDE.
+    The matching is here, from the plugin's tab list, and the plugin gets the exact name of the found one:
+    that way it can be changed without rebuilding the plugin or restarting the IDE.
 
     Args:
-        project: проект сессии (имя папки) — среди одинаковых вкладок («Claude Code» у всех
-            свежих сессий) берётся вкладка этого проекта.
+        project: the session's project (the folder name) — among identical tabs ("Claude Code" for all
+            fresh sessions) the tab of this project is taken.
 
-    ⚠ Шапку вкладки сокращают и **посередине** («Площадки для…ажи IT-проектов») — сравнение
-    по началу и концу вокруг «…».
+    ⚠ The tab header is shortened and **in the middle** ("Venues for…events of IT-projects") — the comparison
+    is by the beginning and the end around the "…".
 
     Returns:
-        Имя проекта, где вкладка нашлась и выбрана; пусто — ни в одной IDE её нет.
+        The project name where the tab was found and selected; empty — it is in no IDE.
     """
     want = _jetbrains_tab_norm(title)
     found = [tab for tab in jetbrains_tab_list() if _jetbrains_tab_match(_jetbrains_tab_norm(tab['title']), want)]
@@ -51,39 +51,39 @@ def jetbrains_tab_select(title: str, project: str = '') -> str:
 
 
 def jetbrains_tab_new(cwd: str) -> str:
-    """Открыть новую вкладку терминала с Claude Code в IDE, где открыт проект этой папки.
+    """Open a new terminal tab with Claude Code in the IDE where this folder's project is open.
 
-    Сначала все IDE спрашиваются строго — «открыт ли у тебя проект этой папки»; ни одна
-    не узнала папку — вкладка открывается в первой живой IDE, в проекте последнем в фокусе.
+    First all IDEs are asked strictly — "do you have this folder's project open"; if none
+    recognized the folder — the tab opens in the first alive IDE, in the last-focused project.
 
     Returns:
-        Имя проекта, где открыта вкладка; пусто — ни одной IDE с плагином.
+        The project name where the tab opened; empty — no IDE with the plugin.
     """
     return _jetbrains_tab_open('new', {'cwd': cwd})
 
 
 def jetbrains_tab_attach(cwd: str, tmux_session: str, strict_only: bool = False) -> str:
-    """Открыть новую вкладку терминала, подключённую к сессии tmux, — в IDE проекта этой папки.
+    """Open a new terminal tab attached to a tmux session — in the IDE of this folder's project.
 
-    Нужна, когда сессию tmux не показывает ни одна вкладка: так она выходит на экран своей
-    вкладкой, а не уводит чужую (`tmux_focus(steal=False)`). IDE выбирается, как у
-    `jetbrains_tab_new`: сначала строго по папке, потом первая живая.
+    Needed when no tab shows the tmux session: this way it comes to the screen as its own
+    tab instead of taking over someone else's (`tmux_focus(steal=False)`). The IDE is chosen as in
+    `jetbrains_tab_new`: first strictly by folder, then the first alive one.
 
-    ⚠ Нужен плагин Claude Tab Switch с адресом `/api/claude-tab/attach`. Старый отвечает 404 —
-    это пустой ответ здесь, а не вкладка с новой сессией.
+    ⚠ Requires the Claude Tab Switch plugin with the `/api/claude-tab/attach` address. An old one answers 404 —
+    that is an empty answer here, not a tab with a new session.
 
     Args:
-        strict_only: только IDE, где открыт проект этой папки; нет такой — пусто, вкладка
-            в чужой IDE не открывается (подъём сессий после перезагрузки).
+        strict_only: only the IDE where this folder's project is open; if there is none — empty, the tab
+            is not opened in someone else's IDE (raising sessions after a reboot).
 
     Returns:
-        Имя проекта, где открыта вкладка; пусто — ни одной IDE с таким плагином.
+        The project name where the tab opened; empty — no IDE with such a plugin.
     """
     return _jetbrains_tab_open('attach', {'cwd': cwd, 'session': tmux_session}, strict_only)
 
 
 def jetbrains_tab_list() -> list:
-    """Все вкладки терминала всех IDE с плагином: `[{port, project, title}]`."""
+    """All terminal tabs of all IDEs with the plugin: `[{port, project, title}]`."""
     rows = []
     for port in _jetbrains_tab_ports():
         for line in _jetbrains_tab_get(port, '/api/claude-tab/list').splitlines():
@@ -93,7 +93,7 @@ def jetbrains_tab_list() -> list:
 
 
 def _jetbrains_tab_norm(text: str) -> str:
-    # Без значков Claude Code в начале (✳, крутилка) и пробелов по краям.
+    # Without the Claude Code icons at the start (✳, spinner) and the spaces at the edges.
     text = text or ''
     start = 0
     while start < len(text) and not text[start].isalnum():
@@ -117,8 +117,8 @@ def _jetbrains_tab_ports() -> range:
 
 
 def _jetbrains_tab_open(action: str, params: dict, strict_only: bool = False) -> str:
-    # Открыть вкладку — общий обход IDE для `new` и `attach`: сначала строго (проект этой
-    # папки), потом в первой живой IDE. Ответ плагина — «opened <проект>».
+    # Opening a tab — the shared IDE walk for `new` and `attach`: first strictly (this
+    # folder's project), then in the first alive IDE. The plugin's answer is "opened <project>".
     for strict in ('1',) if strict_only else ('1', '0'):
         query = urllib.parse.urlencode({**params, 'strict': strict})
         for port in _jetbrains_tab_ports():
@@ -139,11 +139,11 @@ def _jetbrains_tab_get(port: int, path: str) -> str:
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == 'select':
         found = jetbrains_tab_select(sys.argv[2])
-        print(found or 'вкладки нет')
+        print(found or 'no tab')
         sys.exit(0 if found else 1)
     if len(sys.argv) > 2 and sys.argv[1] == 'new':
         found = jetbrains_tab_new(sys.argv[2])
-        print(found or 'ни одной IDE с плагином')
+        print(found or 'no IDE with the plugin')
         sys.exit(0 if found else 1)
     if len(sys.argv) > 1 and sys.argv[1] == 'list':
         for item in jetbrains_tab_list():

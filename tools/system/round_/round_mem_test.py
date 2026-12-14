@@ -1,36 +1,36 @@
-"""Тесты `round_mem`: темп в словаре процесса — первый заход, срок, составной ключ.
+"""Tests for `round_mem`: the pace in a process dict — first pass, term, composite key.
 
-Никаких подмен, кроме часов: модуль и есть две строки чистого сравнения. Проверяем
-решения, а не синтаксис: пустой ключ всегда «пора», отметка до дела держит темп,
-составной ключ одного занятия не съедает темп соседнего.
+No substitutions except the clock: the module is just two lines of pure comparison.
+We check decisions, not syntax: an empty key is always "due", a mark before the work
+holds the pace, a composite key of one activity does not eat the pace of a neighbour.
 """
 
-# импорт `round_` спотыкается о соседний `round_.py`, когда pytest выставляет каталог
-# в `sys.path`; разворачиваем пути так же, как делает `mysql_/mysql__test.py`.
+# importing `round_` stumbles over the neighbouring `round_.py` when pytest puts
+# the directory into `sys.path`; we unfold the paths the way `mysql_/mysql__test.py` does.
 import sys
 from pathlib import Path
 
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — itself lays out hooks/, scripts/ and tools/* on the path
 
 import time
 
 from round_.round_mem import round_mem_due, round_mem_mark
 
 
-# ————— первый заход и срок —————
+# ————— first pass and term —————
 
 
 def test_unknown_key_is_always_due():
-    """Ключа нет — заходов не было: первый всегда «пора», при любом сроке."""
+    """No key — no passes: the first is always "due", at any term."""
     assert round_mem_due({}, 'letter', 3600) is True
-    assert round_mem_due({}, None, 999) is True          # ключом бывает и None
+    assert round_mem_due({}, None, 999) is True          # None can be a key too
 
 
 def test_fresh_mark_holds_the_tempo():
-    """Отмечен только что — темп держится, повторному заходу не пройти."""
+    """Just marked — the pace holds, a repeat pass does not get through."""
     mem = {}
     round_mem_mark(mem, 'letter')
 
@@ -38,33 +38,33 @@ def test_fresh_mark_holds_the_tempo():
 
 
 def test_expired_term_is_due_again():
-    """Отметка старше срока — снова пора; срок читается из того же словаря."""
+    """Mark older than the term — due again; the term is read from the same dict."""
     mem = {'feed': time.time() - 61}
 
     assert round_mem_due(mem, 'feed', 60) is True
 
 
 def test_term_boundary_counts_as_due():
-    """Ровно `every` — уже пора: сравнение `>=`, иначе круг врал бы на целый тик."""
+    """Exactly `every` — already due: the comparison is `>=`, otherwise the round would lie by a whole tick."""
     mem = {'feed': time.time() - 60.0}
 
     assert round_mem_due(mem, 'feed', 60) is True
 
 
 def test_remark_moves_the_deadline():
-    """Отметка ставится до дела и отсчитывает срок от себя, а не от прошлого раза."""
-    mem = {'feed': time.time() - 65}                # срок в 60 уже истёк
+    """The mark is set before the work and counts the term from itself, not from the past time."""
+    mem = {'feed': time.time() - 65}                # the 60 term is already expired
     assert round_mem_due(mem, 'feed', 60) is True
 
-    round_mem_mark(mem, 'feed')                     # отметка до дела —
-    assert round_mem_due(mem, 'feed', 60) is False  # и срок поехал от неё заново
+    round_mem_mark(mem, 'feed')                     # mark before the work —
+    assert round_mem_due(mem, 'feed', 60) is False  # and the term moved from it anew
 
 
-# ————— нулевой и отсутствующий срок —————
+# ————— zero and missing term —————
 
 
 def test_zero_term_is_always_due():
-    """Срок 0 (и `None`, и строка `'0'`) — темпа нет: пущем каждым тиком."""
+    """Term 0 (and `None`, and the string `'0'`) — no pace: we let every tick through."""
     mem = {'a': time.time()}
 
     assert round_mem_due(mem, 'a', 0) is True
@@ -72,11 +72,11 @@ def test_zero_term_is_always_due():
     assert round_mem_due(mem, 'a', '0') is True
 
 
-# ————— ключ: составной и независимый —————
+# ————— key: composite and independent —————
 
 
 def test_composite_keys_keep_separate_tempos():
-    """Пара `(сайт, занятие)` — свой темп у каждого занятия: быстрое не съедает медленное."""
+    """A `(site, activity)` pair — a pace of its own per activity: the fast does not eat the slow."""
     mem = {}
     round_mem_mark(mem, ('site-a', 'fast'))
 
@@ -86,7 +86,7 @@ def test_composite_keys_keep_separate_tempos():
 
 
 def test_mark_stores_calendar_time_and_key_types_survive():
-    """Отметка — текущее календарное время; ключом живёт что угодно хешируемое."""
+    """The mark — the current calendar time; anything hashable lives as a key."""
     mem = {}
     before = time.time()
     for key in (7, 'a', ('a', 1), frozenset({'x'})):

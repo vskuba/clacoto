@@ -1,31 +1,31 @@
 """
-Процессы машины без `ps`: лист и дерево из `/proc/<pid>/`, CPU-такты из `/proc/<pid>/stat`.
+The machine's processes without `ps`: the list and the tree from `/proc/<pid>/`, CPU ticks from `/proc/<pid>/stat`.
 
-`ps aux` агенту негоден так же, как `free`: разбор колонок под каждую версию
-procps — отдельная работа, а лист процессов читается прямо из `/proc/<pid>/`
-без шелла и без зависимости от утилит. Здесь — «кто есть» и «кто что жрет по
-процессорному времени», память — у `proc_mem`.
+`ps aux` is no good for an agent either, just like `free`: parsing columns for every
+procps version is a separate job, while the process list is read straight from
+`/proc/<pid>/` without a shell and without a dependency on the utility. Here —
+"who is there" and "who eats what in processor time"; memory — at `proc_mem`.
 """
 import os
 
-# ── публичный API модуля ──
+# ── the module's public API ──
 
 
 def proc_ps_list(limit: int = 30, root: str = '/proc') -> tuple:
-    """Лист процессов: pid, comm, cmdline — с верха списка (первые pid — старее).
+    """The process list: pid, comm, cmdline — from the top of the list (the earliest pid is the oldest).
 
     Args:
-        limit: сколько процессов вернуть; 0 или меньше — все процессы.
-        root: корень proc-файловой системы (в контейнере — другой).
+        limit: how many processes to return; 0 or less — all processes.
+        root: the root of the proc filesystem (a different one inside a container).
 
     Returns:
-        ([{'pid': int, 'comm': str, 'cmdline': str}], None) либо (None, 'ошибка').
+        ([{'pid': int, 'comm': str, 'cmdline': str}], None) or (None, 'error').
     """
     rows = []
     try:
         pids = sorted((d for d in os.listdir(root) if d.isdigit()), key=int)
     except OSError as err:
-        return None, f'лист процессов не снят ({root}): {err}'
+        return None, f'process list could not be read ({root}): {err}'
     for pid in pids:
         comm, cmdline = _proc_ps_read_cmdline(root, pid)
         if comm is None:
@@ -37,14 +37,14 @@ def proc_ps_list(limit: int = 30, root: str = '/proc') -> tuple:
 
 
 def proc_ps_find(pattern: str, root: str = '/proc') -> tuple:
-    """Найти процессы по подстроке в comm/cmdline: pgrep-style без procps.
+    """Find processes by substring in comm/cmdline: pgrep-style without procps.
 
     Args:
-        pattern: подстрока (регистр не трогается); ищет по comm и cmdline разом.
-        root: корень proc-файловой системы.
+        pattern: the substring (case is not touched); searches comm and cmdline at once.
+        root: the root of the proc filesystem.
 
     Returns:
-        ([{'pid', 'comm', 'cmdline'}], None) либо (None, 'ошибка').
+        ([{'pid', 'comm', 'cmdline'}], None) or (None, 'error').
     """
     rows, err = proc_ps_list(limit=0, root=root)
     if err:
@@ -55,21 +55,21 @@ def proc_ps_find(pattern: str, root: str = '/proc') -> tuple:
 
 
 def proc_ps_stat(pid: int, root: str = '/proc') -> tuple:
-    """Процесс-такты и резидент процесса: utime/stime из stat, VmRSS из status.
+    """The process's ticks and resident size: utime/stime from stat, VmRSS from status.
 
     Args:
-        pid: идентификатор процесса.
-        root: корень proc-файловой системы.
+        pid: the process identifier.
+        root: the root of the proc filesystem.
 
     Returns:
         ({'utime_jiffies', 'stime_jiffies', 'rss_kb', 'threads', 'state', 'uid'}, None)
-        либо (None, 'ошибка').
+        or (None, 'error').
     """
     info = {}
     try:
         stat = open(f'{root}/{pid}/stat', 'r', encoding='utf-8', errors='ignore').read()
     except OSError as err:
-        return None, f'процесс {pid} не читается: {err}'
+        return None, f'process {pid} cannot be read: {err}'
     body = stat[stat.rfind(')') + 2:]
     fields = body.split()
     if len(fields) > 20:
@@ -90,29 +90,29 @@ def proc_ps_stat(pid: int, root: str = '/proc') -> tuple:
 
 
 def proc_ps_ancestors(pid: int, depth: int = 16, root: str = '/proc') -> list:
-    """Цепочка предков процесса — от родителя вверх: кто его запустил (терминал, IDE, tmux).
+    """The chain of the process's ancestors — from the parent upward: who started it (terminal, IDE, tmux).
 
     Returns:
-        `[pid родителя, pid деда, …]` без init (1); процесс исчез — обрывается.
+        `[parent pid, grandparent pid, …]` without init (1); a vanished process — the chain breaks.
     """
     chain, current = [], int(pid)
     for _ in range(depth):
         current = _proc_ps_ppid(root, current)
         if current <= 1 or current in chain:
-            break
+            break                       # init — the chain is over; a cycle — an early stop
         chain.append(current)
     return chain
 
 
 def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
-    """Дерево потомков pid: кто породился от него — по PPID из `/proc/<pid>/stat`.
+    """The tree of pid's descendants: who was born from it — by PPID from `/proc/<pid>/stat`.
 
     Args:
-        pid: идентификатор родителя.
-        root: корень proc-файловой системы.
+        pid: the parent's identifier.
+        root: the root of the proc filesystem.
 
     Returns:
-        ([{'pid', 'comm', 'cmdline'}], None) либо (None, 'ошибка').
+        ([{'pid', 'comm', 'cmdline'}], None) or (None, 'error').
     """
     rows, err = proc_ps_list(limit=0, root=root)
     if err:
@@ -121,14 +121,14 @@ def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
 
 
 def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
-    """Кто держит TCP-порт: inode сокета из `/proc/net/tcp` → владелец из fd/.
+    """Who holds a TCP port: the socket's inode from `/proc/net/tcp` → the owner from fd/.
 
     Args:
-        port: номер порта.
-        root: корень proc-файловой системы.
+        port: the port number.
+        root: the root of the proc filesystem.
 
     Returns:
-        ([{'pid', 'comm', 'cmdline'}], None) либо (None, 'ошибка').
+        ([{'pid', 'comm', 'cmdline'}], None) or (None, 'error').
     """
     inodes, err = _proc_ps_port_inodes(root, port)
     if err:
@@ -143,7 +143,7 @@ def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
                 try:
                     link = os.readlink(os.path.join(fd_dir, fd))
                 except OSError:
-                    continue  # fd мог сдохнуть между listdir и readlink — процесс просто пропускаем
+                    continue  # the fd may have died between listdir and readlink — just skip the process
                 if link.startswith('socket:[') and link[8:-1] in inodes:
                     comm, cmdline = _proc_ps_read_cmdline(root, pid)
                     owners.append({'pid': int(pid), 'comm': comm, 'cmdline': cmdline})
@@ -155,30 +155,30 @@ def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
 
 def proc_ps_kill(pattern: str = '', port: int = 0, sig: int = 15,
                  kill: bool = False, root: str = '/proc') -> dict:
-    """Убить найденное по подстроке или по держателю порта — не трогая себя.
+    """Kill what was found by substring or by port holder — without touching yourself.
 
-    Сухой прогон по умолчанию: без `kill=True` только список тех, кто был бы
-    убит. Из мишеней вычёркиваются свой pid и вся цепочка предков: `kill $(pgrep -f шаблон)`
-    из шелла снимает и сам шелл, и его обёртку — шаблон живёт в их собственной
-    cmdline (проверено: обёртка bash умирала по SIGTERM раньше сервера).
+    Dry run by default: without `kill=True`, only the list of who would be killed.
+    The targets exclude your own pid and the whole chain of ancestors: `kill $(pgrep -f pattern)`
+    from a shell also drops the shell itself and its wrapper — the pattern lives in their own
+    cmdline (verified: the bash wrapper died by SIGTERM before the server).
 
     Args:
-        pattern: подстрока comm/cmdline, как в `proc_ps_find`.
-        port: кого убивать по держателю TCP-порта (`proc_ps_port_owners`).
-        sig: номер сигнала (15 — по-хорошему, 9 — сейчас).
-        kill: False — только мишени (сухо), True — послать сигнал.
-        root: корень proc-файловой системы.
+        pattern: comm/cmdline substring, like in `proc_ps_find`.
+        port: whom to kill by the TCP-port holder (`proc_ps_port_owners`).
+        sig: the signal number (15 — polite, 9 — now).
+        kill: False — targets only (dry), True — send the signal.
+        root: the root of the proc filesystem.
 
     Returns:
-        {'targets': [цели с pid/comm/cmdline], 'killed': [pid],
+        {'targets': [targets with pid/comm/cmdline], 'killed': [pid],
          'failed': [{'pid', 'error'}], 'skipped': [{'pid', 'why'}]} —
-         skipped объясняет каждого снятого из мишеней (сам, предок);
-         хотя бы один селектор обязателен, иначе `targets` пуст и `error`.
+         skipped explains each dropped target (self, ancestor);
+         at least one selector is required, otherwise `targets` is empty and `error`.
     """
     out: dict = {'targets': [], 'killed': [], 'failed': [], 'skipped': []}
     rows: list = []
     if not pattern and not port:
-        out['error'] = 'нужен pattern или port'
+        out['error'] = 'pattern or port is required'
         return out
     if port:
         got, err = proc_ps_port_owners(port, root)
@@ -196,10 +196,10 @@ def proc_ps_kill(pattern: str = '', port: int = 0, sig: int = 15,
     mine = {row['pid'] for row in rows}
     for pid in sorted(mine):
         if pid <= 1:
-            out['skipped'].append({'pid': pid, 'why': 'ядро/инициализатор'})
+            out['skipped'].append({'pid': pid, 'why': 'kernel/init'})
             continue
         if pid in kin:
-            out['skipped'].append({'pid': pid, 'why': 'я сам или мой предок'})
+            out['skipped'].append({'pid': pid, 'why': 'me or my ancestor'})
             continue
         comm, cmdline = _proc_ps_read_cmdline(root, str(pid))
         out['targets'].append({'pid': pid, 'comm': comm, 'cmdline': cmdline})
@@ -212,11 +212,11 @@ def proc_ps_kill(pattern: str = '', port: int = 0, sig: int = 15,
     return out
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 
 def _proc_ps_me_and_ancestors(root: str = '/proc') -> set:
-    """Свой pid и вся цепочка предков — их убивать нельзя по определению."""
+    """Your own pid and the whole chain of ancestors — killing them is by definition not allowed."""
     kin, pid = {os.getpid()}, os.getpid()
     while True:
         pid = _proc_ps_ppid(root, pid)
@@ -226,7 +226,7 @@ def _proc_ps_me_and_ancestors(root: str = '/proc') -> set:
 
 
 def _proc_ps_read_cmdline(root: str, pid: str) -> tuple:
-    """Comm и cmdline процесса; None, comm — процесс сдохл между listdir и чтением."""
+    """The process's comm and cmdline; `(None, '')` — the process died between listdir and reading."""
     try:
         comm = open(f'{root}/{pid}/comm', 'r', encoding='utf-8').read().strip()
         raw = open(f'{root}/{pid}/cmdline', 'rb').read()
@@ -236,7 +236,7 @@ def _proc_ps_read_cmdline(root: str, pid: str) -> tuple:
 
 
 def _proc_ps_ppid(root: str, pid: int) -> int:
-    """PPID процесса из /proc/<pid>/stat (поле 4, имя в скобках ломает split)."""
+    """The process's PPID from /proc/<pid>/stat (field 4, the name in parentheses breaks split)."""
     try:
         stat = open(f'{root}/{pid}/stat', 'r', encoding='utf-8', errors='ignore').read()
         return int(stat[stat.rfind(')') + 2:].split()[1])
@@ -245,7 +245,7 @@ def _proc_ps_ppid(root: str, pid: int) -> int:
 
 
 def _proc_ps_port_inodes(root: str, port: int) -> tuple:
-    """Inode'ы сокетов, слушающих port: разбор hex-портов из /proc/net/tcp{,6}."""
+    """The inodes of the sockets listening on port: parsing hex ports from /proc/net/tcp{,6}."""
     inodes = set()
     hex_port = f'{port:04X}'
     found_any = False
@@ -261,7 +261,7 @@ def _proc_ps_port_inodes(root: str, port: int) -> tuple:
                     (proto.startswith('udp') or fields[3] == '0A'):
                 inodes.add(fields[9])
     if not found_any:
-        return None, f'{root}/net/tcp не читается: LISTEN-сокеты не сысканы'
+        return None, f'{root}/net/tcp cannot be read: LISTEN sockets not found'
     return inodes, None
 
 
@@ -271,61 +271,61 @@ if __name__ == '__main__':
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     _P.add_argument('cmd', choices=('list', 'find', 'stat', 'tree', 'ports', 'kill'),
-                    help='что показать из /proc')
-    _P.add_argument('--pattern', default='', help='подстрока comm/cmdline для find')
-    _P.add_argument('--pid', type=int, default=None, help='pid для stat/tree')
-    _P.add_argument('--port', type=int, default=None, help='порт для ports')
-    _P.add_argument('--limit', type=int, default=30, help='сколько строк печатать')
-    _P.add_argument('--root', default='/proc', help='корень proc-файловой системы')
-    _P.add_argument('--sig', type=int, default=15, help='сигнал для kill')
+                    help='what to show from /proc')
+    _P.add_argument('--pattern', default='', help='comm/cmdline substring for find')
+    _P.add_argument('--pid', type=int, default=None, help='pid for stat/tree')
+    _P.add_argument('--port', type=int, default=None, help='port for ports')
+    _P.add_argument('--limit', type=int, default=30, help='how many rows to print')
+    _P.add_argument('--root', default='/proc', help='root of the proc filesystem')
+    _P.add_argument('--sig', type=int, default=15, help='signal for kill')
     _P.add_argument('--now', action='store_true',
-                    help='для kill: не только список, а послать сигнал')
+                    help='for kill: not just a list, but send the signal')
     _C = _P.parse_args()
     if _C.cmd == 'kill':
         _res = proc_ps_kill(_C.pattern, _C.port or 0, _C.sig, _C.now, _C.root)
         if 'error' in _res:
-            print(f"ошибка: {_res['error']}", file=sys.stderr)
+            print(f"error: {_res['error']}", file=sys.stderr)
             raise SystemExit(1)
         for _t in _res['targets']:
-            print(f"  мишень pid={_t['pid']} {_t['comm'][:24]}: {_t['cmdline'][:64]}")
+            print(f"  target pid={_t['pid']} {_t['comm'][:24]}: {_t['cmdline'][:64]}")
         for _s in _res['skipped']:
-            print(f"  снят pid={_s['pid']}: {_s['why']}")
+            print(f"  skipped pid={_s['pid']}: {_s['why']}")
         if not _res['targets'] and not _res['skipped']:
-            print('ни одной мишени')
+            print('no targets')
         for _f in _res['failed']:
-            print(f"  не удалось pid={_f['pid']}: {_f['error']}", file=sys.stderr)
-        print(('убиты: ' + ', '.join(map(str, _res['killed']))) if _C.now
-              else 'сухой прогон: добавь --now')
+            print(f"  failed pid={_f['pid']}: {_f['error']}", file=sys.stderr)
+        print(('killed: ' + ', '.join(map(str, _res['killed']))) if _C.now
+              else 'dry run: add --now')
         raise SystemExit(1 if _res['failed'] else 0)
     if _C.cmd == 'list':
         _rows, _err = proc_ps_list(_C.limit, _C.root)
     elif _C.cmd == 'find':
         if not _C.pattern:
-            print('ошибка: для find нужен --pattern', file=sys.stderr)
+            print('error: find needs --pattern', file=sys.stderr)
             raise SystemExit(1)
         _rows, _err = proc_ps_find(_C.pattern, _C.root)
     elif _C.cmd == 'tree':
         if _C.pid is None:
-            print('ошибка: для tree нужен --pid', file=sys.stderr)
+            print('error: tree needs --pid', file=sys.stderr)
             raise SystemExit(1)
         _rows, _err = proc_ps_tree(_C.pid, _C.root)
     elif _C.cmd == 'stat':
         if _C.pid is None:
-            print('ошибка: для stat нужен --pid', file=sys.stderr)
+            print('error: stat needs --pid', file=sys.stderr)
             raise SystemExit(1)
         _row, _err = proc_ps_stat(_C.pid, _C.root)
         if _row is None:
-            print(f'ошибка: {_err}', file=sys.stderr)
+            print(f'error: {_err}', file=sys.stderr)
             raise SystemExit(1)
         print(f"pid={_C.pid} " + ' '.join(f'{k}={v}' for k, v in _row.items()))
         raise SystemExit(0)
     else:
         if _C.port is None:
-            print('ошибка: для ports нужен --port', file=sys.stderr)
+            print('error: ports needs --port', file=sys.stderr)
             raise SystemExit(1)
         _rows, _err = proc_ps_port_owners(_C.port, _C.root)
     if _rows is None:
-        print(f'ошибка: {_err}', file=sys.stderr)
+        print(f'error: {_err}', file=sys.stderr)
         raise SystemExit(1)
     for _r in (_rows or [])[:_C.limit]:
         if _C.cmd in ('stat', 'tree'):

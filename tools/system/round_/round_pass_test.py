@@ -1,20 +1,21 @@
-"""Тесты `round_pass`: скелет захода — шлюз, отметка до дела, отказ единицы. Офлайн.
+"""Tests for `round_pass`: the pass skeleton — gate, mark before the work, unit failure. Offline.
 
-Слот и часы суток подставлены: проверяется порядок внутри скелета, а не Redis.
-Решения, которые тут проверяют: шлюз решает за всех сразу; минуты суток
-считаются один раз на заход; отметка ставится до дела своим сроком единицы;
-отказ одной единицы по умолчанию роняет обход, а с `keep_going` — только её.
+The slot and the day hours are stubbed: what is checked is the order inside the
+skeleton, not Redis. The decisions checked here: the gate decides for everyone at
+once; the day minutes are counted once per pass; the mark is set before the work at
+the unit's own term; a failure at one unit drops the walk by default, and with
+`keep_going` — only that unit.
 """
 
-# импорт `round_` спотыкается о соседний `round_.py`, когда pytest выставляет каталог
-# в `sys.path`; разворачиваем пути так же, как делает `mysql_/mysql__test.py`.
+# importing `round_` stumbles over the neighbouring `round_.py` when pytest puts
+# the directory into `sys.path`; we unfold the paths the way `mysql_/mysql__test.py` does.
 import sys
 from pathlib import Path
 
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — itself lays out hooks/, scripts/ and tools/* on the path
 
 import asyncio
 
@@ -23,11 +24,11 @@ import pytest
 import round_.round_pass as mod
 
 
-# ————— проверка входа —————
+# ————— input check —————
 
 
 def test_key_without_every_is_rejected(monkeypatch):
-    """Задан `key` без `every`: срок отметки взять негде — отказ до первого ряда."""
+    """`key` given without `every`: nowhere to take the mark term — refused before the first row."""
     calls = []
     _wire(monkeypatch, marks=calls)
 
@@ -37,11 +38,11 @@ def test_key_without_every_is_rejected(monkeypatch):
     assert calls == []
 
 
-# ————— обход и шлюз —————
+# ————— walk and gate —————
 
 
 def test_rows_without_key_return_pairs(monkeypatch):
-    """Без слота: ответ — пары `(строка, итог)` по всем строкам, в исходном порядке."""
+    """Without a slot: the answer — `(row, result)` pairs for all rows, in the original order."""
     calls = []
     _wire(monkeypatch, marks=calls)
     rows = [{'id': 1}, {'id': 2}]
@@ -53,14 +54,14 @@ def test_rows_without_key_return_pairs(monkeypatch):
 
 
 def test_none_rows_is_empty_pass(monkeypatch):
-    """`rows=None` (запрос ничего не вернул) — пустой заход, а не падение."""
+    """`rows=None` (the query returned nothing) — an empty pass, not a fall."""
     _wire(monkeypatch, marks=[])
 
     assert asyncio.run(mod.round_pass_run(None, work=_work([]))) == []
 
 
 def test_gate_filters_without_running_work(monkeypatch):
-    """Не прошёл шлюз — единицы нет в ответе вовсе, и дело её не звалось."""
+    """A unit that did not pass the gate is not in the answer at all, and its work was never called."""
     calls = []
     _wire(monkeypatch, marks=calls)
 
@@ -74,21 +75,21 @@ def test_gate_filters_without_running_work(monkeypatch):
     assert ('gate', 1) in calls and ('work', {'id': 1}) not in calls
 
 
-# ————— минуты суток —————
+# ————— day minutes —————
 
 
 def test_day_minutes_counted_once_per_pass(monkeypatch):
-    """Минуты считались дважды, и на границе суток соседние единицы жили бы в разных днях."""
+    """If minutes were counted twice, at the day boundary neighbouring units would live in different days."""
     marks = []
     stub = _wire(monkeypatch, marks=marks, minutes=601)
     asyncio.run(mod.round_pass_run([{'id': 1}, {'id': 2}], work=_work(marks)))
 
-    assert stub.calls == [0]                 # один расчёт на весь заход
+    assert stub.calls == [0]                 # one calculation for the whole pass
     assert all(m == 601 for m in stub.values)
 
 
 def test_offset_hours_reach_the_minutes_calc(monkeypatch):
-    """Смещение доходит до расчёта суток — шлюз и дело живут местным временем."""
+    """The offset reaches the day calculation — the gate and the work live on local time."""
     marks = []
     stub = _wire(monkeypatch, marks=marks, minutes=601)
     asyncio.run(mod.round_pass_run([{'id': 1}], work=_work(marks), offset_hours='+3'))
@@ -96,11 +97,11 @@ def test_offset_hours_reach_the_minutes_calc(monkeypatch):
     assert stub.calls == ['+3']
 
 
-# ————— слот: отметка до дела —————
+# ————— slot: mark before the work —————
 
 
 def test_mark_is_set_before_the_work_runs(monkeypatch):
-    """Отметка — до дела: соседний тик не заведёт второе поверх первого."""
+    """The mark — before the work: a neighbouring tick will not start a second on top of the first."""
     events = []
     _wire(monkeypatch, marks=events)
 
@@ -119,48 +120,48 @@ def test_mark_is_set_before_the_work_runs(monkeypatch):
 
 
 def test_unit_default_and_custom_pick(monkeypatch):
-    """Единица: `id` у словаря, сама строка у прочего; `unit_of` — как скажут."""
+    """The unit: `id` for a dict, the row itself for anything else; `unit_of` — as told."""
     marks = []
     _wire(monkeypatch, marks=marks)
 
     asyncio.run(mod.round_pass_run([{'id': 5}, 7], work=_quiet, key='k:{id}',
                                    every=_every_const))
 
-    assert [m[2] for m in marks] == [5, 7]      # `id` у словаря, строка у прочего
+    assert [m[2] for m in marks] == [5, 7]      # `id` for a dict, the row for anything else
     asyncio.run(mod.round_pass_run([{'site': 'a'}], work=_quiet, key='k:{id}',
                                    every=_every_const, unit_of=lambda row: row['site']))
 
-    assert [m[2] for m in marks][-1] == 'a'     # а с `unit_of` — как скажут
+    assert [m[2] for m in marks][-1] == 'a'     # with `unit_of` — as told
 
 
-# ————— отказ единицы —————
+# ————— unit failure —————
 
 
 def test_failure_aborts_pass_by_default(monkeypatch):
-    """Умолчание — роняет: отказ у одной обычно значит отказ у всех, зачем собирать ту же ошибку ещё девять раз."""
+    """The default — drops: a failure at one usually means a failure at all, why collect the same error nine more times."""
     calls = []
     _wire(monkeypatch, marks=calls)
 
     async def work(row, minutes):
         calls.append(('work', row['id']))
         if row['id'] == 1:
-            raise RuntimeError('база легла')
+            raise RuntimeError('db is down')
 
-    with pytest.raises(RuntimeError, match='база легла'):
+    with pytest.raises(RuntimeError, match='db is down'):
         asyncio.run(mod.round_pass_run([{'id': 1}, {'id': 2}], work=work))
 
-    assert ('work', 2) not in calls          # остальные не трогали
+    assert ('work', 2) not in calls          # the rest were not touched
 
 
 def test_keep_going_logs_and_skips_only_that_unit(monkeypatch):
-    """`keep_going=True`: отказ — в журнал, обход продолжается, битая единица мимо ответа."""
+    """`keep_going=True`: the failure — to the log, the walk continues, the broken unit past the answer."""
     events, logs = [], []
     _wire(monkeypatch, marks=events, logs=logs)
 
     async def work(row, minutes):
         events.append(('work', row['id']))
         if row['id'] == 1:
-            raise RuntimeError('вёрстка сменилась')
+            raise RuntimeError('markup changed')
         return 'ok'
 
     out = asyncio.run(mod.round_pass_run([{'id': 1}, {'id': 2}], work=work, keep_going=True,
@@ -168,11 +169,11 @@ def test_keep_going_logs_and_skips_only_that_unit(monkeypatch):
 
     assert out == [({'id': 2}, 'ok')]
     assert ('work', 2) in events
-    assert logs and 'cleaning' in logs[0][0] and 'единица #1' in logs[0][0]
+    assert logs and 'cleaning' in logs[0][0] and 'unit #1' in logs[0][0]
 
 
 def test_broken_unit_of_names_unit_as_question(monkeypatch):
-    """`unit_of` упал на самой строке — журнал всё равно выходит: единица как `?`."""
+    """`unit_of` fell on the row itself — the log still comes out: the unit as `?`."""
     logs = []
     _wire(monkeypatch, marks=[], logs=logs)
 
@@ -183,42 +184,42 @@ def test_broken_unit_of_names_unit_as_question(monkeypatch):
                                   keep_going=True))
 
     assert out == []
-    assert logs and 'единица #?' in logs[0][0]
+    assert logs and 'unit #?' in logs[0][0]
 
 
 def test_work_failure_without_what_has_no_stray_space(monkeypatch):
-    """Названия занятия нет — в журнале нет и висящего пробела перед запятой."""
+    """No activity name — no hanging space before the comma in the log either."""
     logs = []
     _wire(monkeypatch, marks=[], logs=logs)
 
     async def work(row, minutes):
-        raise ValueError('мелочь')
+        raise ValueError('minor thing')
 
     asyncio.run(mod.round_pass_run([{'id': 3}], work=work, keep_going=True))
 
-    assert logs and 'заход, единица #3:' in logs[0][0]
+    assert logs and 'pass, unit #3:' in logs[0][0]
 
 
 def test_gate_failure_honours_keep_going_too(monkeypatch):
-    """Отказ шлюза — тоже отказ единицы: с `keep_going` пропускаем её и идём дальше."""
+    """A gate failure — also a unit failure: with `keep_going` we skip it and go on."""
     logs = []
     _wire(monkeypatch, marks=[], logs=logs)
 
     async def gate(row, minutes):
-        raise ConnectionError('шлюз не ответил')
+        raise ConnectionError('gate did not answer')
 
     out = asyncio.run(mod.round_pass_run([{'id': 4}, {'id': 5}], work=_work([]), gate=gate,
                                   keep_going=True))
 
-    assert out == []                      # шлюз не пускает никого — но и не роняет
+    assert out == []                      # the gate lets nobody in — but also does not drop
     assert len(logs) == 2
 
 
-# ————— подставные —————
+# ————— stubs —————
 
 
 class _Stub:
-    """`datetime_day_minutes`-подделка: помнит, с какими смещениями звались, и что вернули."""
+    """`datetime_day_minutes`-substitute: remembers with which offsets it was called, and what it returned."""
 
     def __init__(self, value):
         self.value = value
@@ -232,7 +233,7 @@ class _Stub:
 
 
 def _wire(monkeypatch, marks, logs=None, minutes=600):
-    """Слот — в список событий, журнал — в список строк, сутки — в счётчик."""
+    """The slot — into the events list, the log — into the lines list, the day — into the counter."""
     stub = _Stub(minutes)
     monkeypatch.setattr(mod, 'datetime_day_minutes', stub)
 

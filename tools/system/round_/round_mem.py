@@ -1,68 +1,71 @@
-"""Темп в памяти процесса: когда этот ключ ходил в последний раз.
+"""Pace in process memory: when this key was visited last.
 
-Самый дешёвый способ развести «как часто просыпаемся» и «как часто идём»:
-словарь `{ключ: время}` и сравнение двух чисел. Ни запроса, ни сети, ни отказа,
-который надо обрабатывать.
+The cheapest way to separate "how often we wake up" from "how often we go": a
+`{key: time}` dict and a comparison of two numbers. No request, no network, no
+failure to handle.
 
-## ⚠ Чем платим: перезапуск забывает темп
+## ⚠ What we pay: a restart forgets the pace
 
-Словарь живёт в памяти процесса. Поднялась новая смена — он пуст, и первый же
-тик считает, что идти пора всем. Для занятий, где лишний заход стоит одной
-лишней строки или одного лишнего запроса, это правильный размен: простота против
-точности на границе смены. Там, где лишний заход стоит письма живому человеку
-или вкладки браузера, нужен `round_slot.py` — его отметка перезапуск переживает.
+The dict lives in the memory of the process. A new shift came up — it is empty,
+and the very first tick thinks it is time to go for everyone. For activities
+where an extra pass costs one extra row or one extra request, this is the right
+trade: simplicity against precision at the shift boundary. Where an extra pass
+costs a letter to a living person or a browser tab, `round_slot.py` is needed —
+its mark survives a restart.
 
-## ⚠ Ключ произвольный, и это важнее, чем кажется
+## ⚠ The key is arbitrary, and that matters more than it seems
 
-Ключом бывает не только единица обхода: у круга, который ведёт несколько
-занятий по одной единице, темп у каждого свой, и ключ составной — `(сайт,
-таблица)`. Один ключ на двоих означал бы, что быстрое занятие съедает срок
-медленного, и объяснить, почему письмо ушло на двадцать минут позже, было бы
-нечем.
+The key is not only the walked unit: a round that runs several activities on one
+unit has a pace of its own for each, and the key is composite — `(site,
+table)`. One key shared by two would mean the fast activity eats the term of the
+slow one, and there would be no way to explain why the letter went out twenty
+minutes late.
 
-## ⚠⚠ Отметка ставится до дела, по той же причине, что у слота
+## ⚠⚠ The mark is set before the work, for the same reason as with the slot
 
-Отправка идёт секунды, а тик бывает и секундным: не отметь мы сразу, соседний
-тик взял бы ту же работу, пока первый ждёт ответа. Разница со слотом только в
-том, где лежит отметка, — правило одно.
+Sending takes seconds, and the tick can be a second long too: if we did not mark
+right away, the neighbouring tick would take the same work while the first waits
+for the answer. The difference from the slot is only where the mark lives — the
+rule is the same one.
 
-## Часы здесь календарные, а не монотонные
+## The clock here is calendar, not monotonic
 
-`time.time()`, а не `time.monotonic()`: словарь переживает отдельные заходы, но
-не процесс, и сравнивать его значения с монотонными часами другого процесса всё
-равно не придётся. Цена поправки часов — один сдвинутый заход; цена путаницы
-двух шкал в одном словаре — заход, не случившийся никогда.
+`time.time()`, not `time.monotonic()`: the dict survives individual passes but
+not the process, and comparing its values with the monotonic clock of another
+process is something we will not have to do anyway. The price of a clock
+correction is one shifted pass; the price of mixing two scales in one dict is a
+pass that never happens.
 """
 
 import time
 
 
 def round_mem_due(mem: dict, key, every: float) -> bool:
-    """Вышел ли темп этого ключа: с прошлого захода прошло не меньше `every`.
+    """Has the pace of this key come due: at least `every` since the last pass.
 
     Args:
-        mem: словарь темпа — свой у каждого круга, заводится на уровне модуля.
-        key: что отмечаем. Единица обхода, пара «единица и занятие», имя
-            занятия — что угодно хешируемое.
-        every: срок в секундах.
+        mem: the pace dict — one per round, created at module level.
+        key: what we mark. The walked unit, a "unit and activity" pair, an
+            activity name — anything hashable.
+        every: the term in seconds.
 
     Returns:
-        `True` — пора.
+        `True` — time to go.
 
-    ⚠ Первый заход — всегда пора: ключа в словаре нет, а значит не было ещё ни
-    одного захода. Это не «ошибка в сторону лишней работы», а единственное
-    верное чтение пустоты.
+    ⚠ The first pass is always due: the key is not in the dict yet, which means
+    no pass has happened yet. This is not "an error towards extra work", but the
+    only correct reading of emptiness.
     """
     return time.time() - mem.get(key, 0.0) >= float(every or 0)
 
 
 def round_mem_mark(mem: dict, key) -> None:
-    """Запомнить момент захода — темп отсчитывается от него.
+    """Remember the moment of the pass — the pace is counted from it.
 
     Args:
-        mem: тот же словарь, что у `round_mem_due`.
-        key: тот же ключ.
+        mem: the same dict as in `round_mem_due`.
+        key: the same key.
 
-    ⚠ Зовётся **до** дела, а не после (см. заголовок файла).
+    ⚠ Called **before** the work, not after (see the file header).
     """
     mem[key] = time.time()
