@@ -9,23 +9,23 @@ async def setting_get(
         user_id: int | None = None,
         node_id: int | None = None
 ) -> Any | None:
-    """Прочитать настройку из базы — в своей области: общей, пользователя или узла.
+    """Read a setting from the database — in its own scope: general, user or node.
 
     Args:
-        key: имя настройки.
-        default: чем ответить, когда строки нет.
-        user_id: область пользователя; пусто — общая настройка.
-        node_id: область узла; пусто — общая настройка.
+        key: setting name.
+        default: what to answer when the row is missing.
+        user_id: user scope; empty — a general setting.
+        node_id: node scope; empty — a general setting.
 
     Returns:
-        Значение так, как оно лежит в базе, иначе `default`.
+        The value as it lies in the database, otherwise `default`.
 
-    ⚠ Область задаётся парой `(user_id, node_id)`, и пустое значение здесь означает
-    `IS NULL`, а не «любой»: общая настройка и пользовательская — разные строки, и
-    запрос без `user_id` пользовательскую не найдёт.
+    ⚠ The scope is set by the pair `(user_id, node_id)`, and an empty value here means
+    `IS NULL`, not "any": a general setting and a user one are different rows, and a
+    query without `user_id` will not find the user one.
 
-    ⚠ Значения хранятся строками (`setting_set` делает `str(value)`): число и
-    булево вернутся как `'1'`, а не как `1` или `True`.
+    ⚠ Values are stored as strings (`setting_set` does `str(value)`): a number and a
+    boolean come back as `'1'`, not as `1` or `True`.
     """
     async with mysql_get_db_async() as db:
         condition, params = _scope_condition(user_id, node_id)
@@ -48,31 +48,31 @@ async def setting_set(
         node_id: int | None = None,
         dynamic: int = 0,
 ) -> bool:
-    """Записать настройку — обновить существующую либо завести новую.
+    """Write a setting — update an existing one or create a new one.
 
     Args:
-        key: имя настройки.
-        value: значение; приводится к строке.
-        user_id: область пользователя; пусто — общая настройка.
-        node_id: область узла; пусто — общая настройка.
-        dynamic: пометка «значение ведёт программа, а не человек» — см. `setting_state`.
+        key: setting name.
+        value: the value; converted to a string.
+        user_id: user scope; empty — a general setting.
+        node_id: node scope; empty — a general setting.
+        dynamic: the mark "the value is driven by a program, not a human" — see `setting_state`.
 
     Returns:
-        bool: всегда `True`; неуспех приходит исключением.
+        bool: always `True`; failure arrives as an exception.
 
-    ⚠ Upsert собран руками: уникальный индекс не ловит дубли, когда в колонках
-    области стоит `NULL`. Отсюда порядок «UPDATE → проверить наличие → INSERT», и
-    при гонке двух процессов строка всё же может задвоиться.
+    ⚠ The upsert is assembled by hand: the unique index does not catch duplicates when
+    the scope columns hold `NULL`. Hence the order "UPDATE → check presence → INSERT",
+    and under a race of two processes the row can still double.
     """
     async with mysql_get_db_async() as db:
-        # Уникальный индекс не ловит дубли при NULL в scope-колонках — свой upsert
+        # The unique index does not catch duplicates with NULL in the scope columns — own upsert
         condition, params = _scope_condition(user_id, node_id)
         await db.execute(
             f"UPDATE setting SET value = %s, dynamic = %s WHERE `key` = %s AND {condition}",
             [str(value), dynamic, key, *params]
         )
         if not db.rowcount:
-            # rowcount 0 и при неизменившемся значении — проверяем наличие строки
+            # rowcount is 0 also when the value did not change — check the row's presence
             await db.execute(
                 f"SELECT id FROM setting WHERE `key` = %s AND {condition}",
                 [key, *params]
@@ -91,18 +91,18 @@ async def setting_delete(
         user_id: int | None = None,
         node_id: int | None = None
 ) -> bool:
-    """Удалить настройку в своей области — общую, пользователя или узла.
+    """Delete a setting in its own scope — general, user or node.
 
     Args:
-        key: имя настройки.
-        user_id: область пользователя; пусто — общая настройка.
-        node_id: область узла; пусто — общая настройка.
+        key: setting name.
+        user_id: user scope; empty — a general setting.
+        node_id: node scope; empty — a general setting.
 
     Returns:
-        bool: всегда `True`, в том числе когда удалять было нечего.
+        bool: always `True`, including when there was nothing to delete.
 
-    ⚠ Пустые `user_id`/`node_id` означают `IS NULL`, а не «любой»: вызов без них
-    сносит общую настройку и не трогает пользовательские.
+    ⚠ Empty `user_id`/`node_id` mean `IS NULL`, not "any": a call without them
+    removes the general setting and does not touch user ones.
     """
     async with mysql_get_db_async() as db:
         condition, params = _scope_condition(user_id, node_id)
@@ -115,7 +115,7 @@ async def setting_delete(
 
 
 def _scope_condition(user_id: int | None, node_id: int | None) -> tuple[str, list]:
-    """Условие области настройки: пара (user_id, node_id), где None означает IS NULL."""
+    """Setting scope condition: the pair (user_id, node_id), where None means IS NULL."""
     conditions = []
     params: list = []
 
