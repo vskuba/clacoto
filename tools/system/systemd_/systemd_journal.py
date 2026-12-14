@@ -36,8 +36,8 @@ def systemd_journal_tail(unit: str = '', *, pid: int = 0,
                          timeout: float = SYSTEMD_JOURNAL_TIMEOUT) -> dict:
     """Fetch the last journal lines — own ones or from a farm host.
 
-    Search: logs after deploy; what is in the logs after a release; how many
-    errors in the log in the last hour; view a unit's journal; journalctl tail;
+    Search: logs after a rollout; what the logs say after a rollout; error
+    count in the log over the last hour; read a unit's journal; journalctl tail;
     systemd service logs.
 
     Args:
