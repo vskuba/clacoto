@@ -1,26 +1,27 @@
 """
-Дождаться CI-выкладки ветки и одним взглядом увидеть, чем кончилась.
+Wait out the branch's CI outcome and see in one glance how it ended.
 
-`deploy_.deploy_wait` стережёт GitHub Actions и спрашивает сам сервер; здесь та
-же задача для CircleCI, где сервера спросишь не всегда (k8s, чужие стенды), а
-источник правды — пайплайн: push в ветку, и через минуты ясно, дошли ли
-`build → tests → deploy` или встали.
+`deploy_.deploy_wait` guards GitHub Actions and asks the server itself; here is the
+same task for CircleCI, where the server cannot always be asked (k8s, foreign
+stands) and the source of truth is the pipeline: push into a branch, and in
+minutes it is clear whether `build → tests → deploy` finished or stopped.
 
-Два способа смотреть, для двух ритмов:
+Two ways to look, for two rhythms:
 
-* `circleci_watch_probe` — **один** снимок словами (`dev#687
-  build-n-deploy=failed deploy-dev=failed ...`). Годится вслепую: его строкой
-  зовут сторожа (sentinel/command, interval ~60) — тот спит между заходами и
-  будит только на перемену. Вручную — то же: глянул и ушёл.
-* `circleci_watch_branch` — сидит и ждёт терминального состояния, вернёт разбор
-  по джобам. Для «запушил и жду ответа».
+* `circleci_watch_probe` — **one** snapshot in words (`dev#687
+  build-n-deploy=failed deploy-dev=failed ...`). Fine for blind use: its line is
+  what the watchman (sentinel/command, interval ~60) is called with — it sleeps
+  between checks and wakes you only on a change. By hand — the same: glance and
+  leave.
+* `circleci_watch_branch` — sits and waits for a terminal state, returns the breakdown
+  per job. For "pushed and waiting for an answer".
 
-⚠ Статусы пайплайна и workflow перемешаны по времени: workflow бывает `running`,
-когда его уже упавшие джобы расставлены — терминальным считают себя сам
-workflow, джобы читают как есть.
-⚠ Не путай с `deploy_.deploy_wait`: тот про «доехал ли код на сервер», этот
-про «что решил CI». Зелёный CI ещё не значит «прод живой» — за зелёным
-смотри deploy_wait/deploy_proof.
+⚠ Pipeline and workflow statuses interleave in time: a workflow can be `running`
+while its jobs have already failed and settled — the workflows themselves are
+taken as the terminal signal, the jobs are read as they are.
+⚠ Do not confuse with `deploy_.deploy_wait`: that one is about "did the code reach
+the server", this one about "what did CI decide". Green CI does not yet mean
+"prod is alive" — after green look at deploy_wait/deploy_proof.
 """
 import argparse
 import sys
@@ -29,33 +30,33 @@ import time
 from circleci_.circleci_api import circleci_api_latest_jobs, circleci_api_slug
 from tool_.tool_cli import ToolArgumentParser
 
-# Реже — узнаёшь об отказе с опозданием в лишний шаг; чаще — стучишь впустую:
-# пайплайн идёт минутами.
+# Rarer — you learn of a failure a step late; more often — you knock in vain:
+# pipelines run for minutes.
 CIRCLECI_WATCH_EVERY = 30
 
-# Долше получаса ждать не стоит: висящий workflow — повод смотреть глазами, а
-# не экраном.
+# Waiting over half an hour is not worth it: a hung workflow is a reason to look
+# with eyes, not at the screen.
 CIRCLECI_WATCH_LIMIT = 1800
 
-# Конченые состояния workflow. `on_hold` — ждёт approvals, не кончено.
+# Final workflow states. `on_hold` — waiting for approvals, not final.
 CIRCLECI_WATCH_FINAL = ('success', 'failed', 'errored', 'canceled', 'not_run')
 
 
 def circleci_watch_probe(slug: str = '', branches=('dev', 'staging')) -> str:
-    """Снимок последних пайплайнов веток — по строке на ветку.
+    """A snapshot of the branches' last pipelines — one line per branch.
 
-    Формат строки ровно тот, на чём удобно ловить сторожа перемену и регуляркой
-    `build-n-deploy=(success|failed)`:
+    The line format is exactly the one where a watchman catches the change
+    comfortably, with a `build-n-deploy=(success|failed)` regex:
 
         dev#687 build-n-deploy=failed deploy-dev=failed app-tests-dev=success
         staging#685 build-n-deploy=running deploy-stage=not_run
 
     Args:
-        slug: `gh/org/repo`; пусто — из git-remote каталога.
-        branches: ветки по порядку.
+        slug: `gh/org/repo`; empty — from the git-remote of the directory.
+        branches: the branches in order.
 
     Returns:
-        Текст снимка; пустых веток (ни пайплайна) не бывает — там `—`.
+        The snapshot text; empty branches (no pipeline at all) — there is `—` there.
     """
     slug = slug or circleci_api_slug()
     lines = []
@@ -77,20 +78,20 @@ def circleci_watch_branch(slug: str = '', branch: str = 'dev',
                           every: int = CIRCLECI_WATCH_EVERY,
                           limit: int = CIRCLECI_WATCH_LIMIT,
                           expect_sha: str = '') -> dict:
-    """Дождаться терминального состояния последнего пайплайна ветки.
+    """Wait for the terminal state of the branch's last pipeline.
 
     Args:
-        slug: `gh/org/repo`; пусто — из git-remote.
-        branch: ветка.
-        every: пауза, сек.
-        limit: предел, сек; за него — статус `таймаут`.
-        expect_sha: какой revision ждёшь; чужой (например, CI ещё не поднял
-            новый push) ждётся молча — ждём именно свой, а не «последний
-            когда-нибудь».
+        slug: `gh/org/repo`; empty — from git-remote.
+        branch: the branch.
+        every: the pause, seconds.
+        limit: the cap, seconds; past it — the status is `timeout`.
+        expect_sha: which revision you wait for; a foreign one (e.g. CI has not
+            picked up the new push yet) is waited through silently — we wait for
+            ours, not for "the last one whenever".
 
     Returns:
-        Разбор `circleci_api_latest_jobs` плюс `waited` и `status`
-        (`success`/`failed`/... — по первому workflow; `таймаут`).
+        The `circleci_api_latest_jobs` breakdown plus `waited` and `status`
+        (`success`/`failed`/... — by the first workflow; `timeout`).
     """
     slug = slug or circleci_api_slug()
     started = time.monotonic()
@@ -106,19 +107,19 @@ def circleci_watch_branch(slug: str = '', branch: str = 'dev',
                                   else 'failed')
                 return last
         if waited >= limit:
-            last = {**last, 'waited': waited, 'status': 'таймаут'}
+            last = {**last, 'waited': waited, 'status': 'timeout'}
             return last
         time.sleep(every)
 
 
 def _cli(argv=None):
-    ap = ToolArgumentParser(description='Снимок или ожидание CI-пайплайнов CircleCI.')
+    ap = ToolArgumentParser(description='A snapshot of, or a wait for, CircleCI CI pipelines.')
     ap.add_argument('--slug', default='')
-    ap.add_argument('--branches', default='dev,staging', help='для --probe')
-    ap.add_argument('--branch', default='dev', help='для ожидания')
-    ap.add_argument('--sha', default='', help='ждать пайплайна этой ревизии')
+    ap.add_argument('--branches', default='dev,staging', help='for --probe')
+    ap.add_argument('--branch', default='dev', help='for waiting')
+    ap.add_argument('--sha', default='', help='wait for the pipeline of this revision')
     ap.add_argument('--probe', action='store_true',
-                    help='один снимок; код 0 всё success, 4 есть failed, 3 ещё идёт')
+                    help='one snapshot; code 0 all success, 4 some failed, 3 still running')
     a = ap.parse_args(argv)
 
     if a.probe:
@@ -131,8 +132,8 @@ def _cli(argv=None):
         sys.exit(0)
 
     got = circleci_watch_branch(a.slug, a.branch, expect_sha=a.sha)
-    print(f"пайплайн #{got.get('number')} {got.get('status', '')} "
-          f"({got.get('waited', 0)}с) rev {got.get('revision', '')[:7]}")
+    print(f"pipeline #{got.get('number')} {got.get('status', '')} "
+          f"({got.get('waited', 0)}s) rev {got.get('revision', '')[:7]}")
     for name, w in got.get('workflows', {}).items():
         print(f'  {name}: {w["status"]}')
         for jn, j in w['jobs'].items():

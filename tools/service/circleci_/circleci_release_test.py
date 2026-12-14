@@ -1,11 +1,12 @@
-"""Тесты `circleci_release` — офлайн: `git` и API подменены, реального репозитория и сети нет.
+"""Tests of `circleci_release` — offline: `git` and the API are replaced, no real repository or network.
 
-Ценность тега — порядок: `fetch` до разбора sha (иначе `git tag -a <tag> <sha>`
-на clone без свежих объектов падает `fatal: bad object type`). Ценность трассы —
-три решения: порядок строк по времени старта с уходом безвременных джоб в
-конец, дочитывание времён из карточки джобы (в списке джоб их часто нет) и то,
-что джоба без `started_at` — queued или зажавшийся на approvals `hold-prod` —
-не роняет разбор. Плюс формат итога: к `RESULT=` ключи только добавляются.
+The value of the tag is the order: `fetch` before the sha lookup (otherwise
+`git tag -a <tag> <sha>` on a clone without fresh objects fails with
+`fatal: bad object type`). The value of the trace is three decisions: lines
+ordered by start time with the timeless jobs moving to the end, reading times
+out of the job card (the job list often lacks them), and that a job without
+`started_at` — queued or an approvals-stuck `hold-prod` — does not crash the
+breakdown. Plus the outcome format: keys only get appended to `RESULT=`.
 """
 import pytest
 
@@ -18,7 +19,7 @@ _PIPE = 687
 
 def _job(name: str, status: str = 'success', start: str = '', stop: str = '',
          number: int = 0, **over) -> dict:
-    """Карточка джобы из `circleci_api_jobs`; времени нет — ключа нет, как в API."""
+    """The job card from `circleci_api_jobs`; no time — no key, as in the API."""
     job = {'name': name, 'status': status, 'job_number': number, 'id': name}
     if start:
         job['started_at'] = start
@@ -29,10 +30,10 @@ def _job(name: str, status: str = 'success', start: str = '', stop: str = '',
 
 def _api(monkeypatch, jobs: dict, cards: dict | None = None,
          fetched: list | None = None) -> list:
-    """API трассы подменён: `jobs` — {workflow: [джобы]}, `cards` — карточки джоб по uuid.
+    """The trace API is replaced: `jobs` — {workflow: [jobs]}, `cards` — job cards by uuid.
 
-    Джобе, карточки которой нет в `cards`, эндпоинт отвечает 404 — так же, как
-    недоступная карточка в жизни. Возвращает список вызовов за карточками.
+    To a job whose card is not in `cards` the endpoint answers 404 — the same way
+    an unavailable card does in life. Returns the list of calls for the cards.
     """
     calls = fetched if fetched is not None else []
     cards = cards or {}
@@ -59,10 +60,10 @@ def _lines(rows: list) -> list:
     return [release.circleci_release_timeline_line(r) for r in rows]
 
 
-# ── тег: порядок git-команд ──
+# ── the tag: the order of git commands ──
 
 def _fake_run(calls, refs):
-    """`_run` как origin из одного ответа: ls-remote отдаёт `refs`, прочее — пусто."""
+    """`_run` as an origin from one answer: ls-remote gives `refs`, everything else — empty."""
     def run(argv):
         calls.append(argv)
         if 'ls-remote' in argv:
@@ -72,7 +73,7 @@ def _fake_run(calls, refs):
 
 
 def test_release_tag_fetches_before_resolving_sha(monkeypatch):
-    """Первая команда — `git fetch origin --tags`; метка идёт на sha из свежего ls-remote."""
+    """The first command is `git fetch origin --tags`; the tag goes onto the sha from the fresh ls-remote."""
     calls = []
     monkeypatch.setattr(release, '_run',
                         _fake_run(calls, {'refs/heads/master': _SHA, 'refs/tags/v3.7.41': 'b' * 40}))
@@ -86,33 +87,33 @@ def test_release_tag_fetches_before_resolving_sha(monkeypatch):
 
 
 def test_release_tag_unknown_sha_raises_after_fetch(monkeypatch):
-    """Рефа нет даже после fetch — RuntimeError прямо говорит про неизвестный sha."""
+    """No ref even after fetch — RuntimeError says straight about the unknown sha."""
     calls = []
     monkeypatch.setattr(release, '_run', _fake_run(calls, {'refs/heads/main': _SHA}))
 
-    with pytest.raises(RuntimeError, match='sha рефа .* неизвестна'):
+    with pytest.raises(RuntimeError, match='the sha of ref .* unknown'):
         release.circleci_release_tag('/repo', tag='v3.7.42', ref='refs/heads/release')
 
     assert 'fetch' in calls[0]
-    assert not any('tag' == argv[3] for argv in calls)  # метку не ставили
+    assert not any('tag' == argv[3] for argv in calls)  # the tag was not put
 
 
 def test_release_tag_existing_tag_raises_without_tagging(monkeypatch):
-    """Тег уже на origin — ошибка до fetch-лишних действий с меткой."""
+    """The tag is already on origin — an error before any needless actions with the tag."""
     calls = []
     monkeypatch.setattr(release, '_run',
                         _fake_run(calls, {'refs/heads/master': _SHA, 'refs/tags/v3.7.42': 'b' * 40}))
 
-    with pytest.raises(RuntimeError, match='уже на origin'):
+    with pytest.raises(RuntimeError, match='already on origin'):
         release.circleci_release_tag('/repo', tag='v3.7.42')
 
     assert not any('tag' == argv[3] for argv in calls)
 
 
-# ── трасса ──
+# ── the trace ──
 
 def test_timeline_orders_jobs_by_start_over_workflows(monkeypatch):
-    """Строки по времени старта, а не по порядку workflow; безвременные — в конец."""
+    """Lines by start time, not by workflow order; the timeless — to the end."""
     _api(monkeypatch, {
         'setup': [_job('setup', start='2026-11-18T09:30:00Z', stop='2026-11-18T09:30:41Z',
                        number=1)],
@@ -133,12 +134,12 @@ def test_timeline_orders_jobs_by_start_over_workflows(monkeypatch):
         'deploy-prod success 2026-11-18T09:41:15Z..2026-11-18T09:45:02Z (3m47s)',
         'tests queued -..- (-)',
     ]
-    # длительность длиннее часа — часами, минуты двумя цифрами
+    # a duration longer than an hour — by hours, minutes with two digits
     assert release._dur_text(7384) == '2h03m'
 
 
 def test_timeline_milliseconds_and_offset_normalized_to_utc(monkeypatch):
-    """Дробные секунды и смещение: в строке один формат UTC, порядок не ломается."""
+    """Fractional seconds and an offset: one UTC format in the line, the order does not break."""
     _api(monkeypatch, {'wf': [
         _job('build', start='2026-11-18T09:31:02.417Z', stop='2026-11-18T09:32:11.900Z'),
         _job('late', start='2026-11-18T12:32:12+03:00', stop='2026-11-18T09:33:12Z'),
@@ -148,12 +149,12 @@ def test_timeline_milliseconds_and_offset_normalized_to_utc(monkeypatch):
 
     assert [r['name'] for r in rows] == ['build', 'late']
     assert rows[0]['started_at'] == '2026-11-18T09:31:02Z'
-    assert rows[0]['seconds'] == 69  # 1m08s, а не 1m09s от округления вверх
+    assert rows[0]['seconds'] == 69  # 1m08s, not 1m09s from rounding up
     assert rows[1]['started_at'] == '2026-11-18T09:32:12Z'
 
 
 def test_timeline_jobs_without_start_do_not_crash(monkeypatch):
-    """Queued и зажавшийся на approvals hold без времён — строка с `-`, карточку не зовём."""
+    """Queued and an approvals-stuck hold without times — a line with `-`, the card is not called."""
     calls = _api(monkeypatch, {'wf': [
         _job('build', status='success', start='2026-11-18T09:31:02Z',
              stop='2026-11-18T09:36:02Z', number=2),
@@ -163,14 +164,14 @@ def test_timeline_jobs_without_start_do_not_crash(monkeypatch):
 
     rows = release.circleci_release_timeline(_SLUG, _PIPE)
 
-    # хвост без старта сортируется по имени: порядок строк от ответа API не зависит
+    # the tail without a start sorts by name: the line order does not depend on the API answer
     assert _lines(rows)[1:] == ['deploy-prod not_run -..- (-)', 'hold-prod blocked -..- (-)']
     assert [r['seconds'] for r in rows[1:]] == [None, None]
-    assert calls == []  # у не начинавшихся джоб карточку не выпрашиваем
+    assert calls == []  # for unstarted jobs the card is not begged for
 
 
 def test_timeline_stop_read_from_job_card(monkeypatch):
-    """В списке джоб только старт — стоп и длительность дочитываются из карточки джобы."""
+    """The job list has only the start — the stop and duration are read out of the job card."""
     calls = _api(monkeypatch,
                  {'wf': [_job('deploy-prod', start='2026-11-18T09:41:15Z', number=4)]},
                  cards={'deploy-prod': {'started_at': '2026-11-18T09:41:15Z',
@@ -185,7 +186,7 @@ def test_timeline_stop_read_from_job_card(monkeypatch):
 
 
 def test_timeline_unreachable_job_card_leaves_row_without_times(monkeypatch):
-    """Карточка джобы недоступна — трасса всё равно сходится, джоба остаётся без времён."""
+    """The job card is unavailable — the trace still comes together, the job stays without times."""
     _api(monkeypatch, {'wf': [_job('deploy-prod', start='2026-11-18T09:41:15Z')]})
 
     rows = release.circleci_release_timeline(_SLUG, _PIPE)
@@ -194,7 +195,7 @@ def test_timeline_unreachable_job_card_leaves_row_without_times(monkeypatch):
 
 
 def test_timeline_duration_from_api_field_when_stop_absent(monkeypatch):
-    """Длительность из ответа API (`duration`) не выдумывает стоп: его может и не быть."""
+    """The duration from the API answer (`duration`) does not invent a stop: there may be none."""
     _api(monkeypatch, {'wf': [_job('build', status='running',
                                   start='2026-11-18T09:31:00Z', duration=95)]})
 
@@ -204,17 +205,17 @@ def test_timeline_duration_from_api_field_when_stop_absent(monkeypatch):
 
 
 def test_timeline_unknown_pipeline_raises(monkeypatch):
-    """Номера пайплайна нет — RuntimeError с внятным текстом, а не пустой список."""
+    """No pipeline number — a RuntimeError with a clear text, not an empty list."""
     monkeypatch.setattr(release, 'circleci_api_pipeline', lambda *a, **k: {})
 
-    with pytest.raises(RuntimeError, match='не видно'):
+    with pytest.raises(RuntimeError, match='not visible'):
         release.circleci_release_timeline(_SLUG, 999)
 
 
-# ── времена выкладки ──
+# ── the deployment times ──
 
 def test_deploy_times_take_latest_successful_deploy(monkeypatch):
-    """`deployed_at` — стоп последней успешной `deploy*`; провалившуюся не считаем."""
+    """`deployed_at` — the stop of the latest successful `deploy*`; a failed one is not counted."""
     rows = [
         {'name': 'deploy-dev', 'status': 'success', 'stopped_at': '2026-11-18T09:20:00Z'},
         {'name': 'deploy-stage', 'status': 'failed', 'stopped_at': '2026-11-18T09:25:00Z'},
@@ -227,22 +228,22 @@ def test_deploy_times_take_latest_successful_deploy(monkeypatch):
 
 
 def test_deploy_times_empty_while_hold_waits(monkeypatch):
-    """Пайплайн встал на одобрение: ни выкладки, ни кнопки — ключей нет вовсе."""
+    """The pipeline stood for approval: neither a deployment nor a button — no keys at all."""
     rows = [{'name': 'hold-prod', 'status': 'blocked', 'stopped_at': ''}]
 
     assert release.circleci_release_deploy_times(rows) == {}
 
 
-# ── ожидание: итог плюс трасса ──
+# ── waiting: the outcome plus the trace ──
 
 def _last(**statuses) -> dict:
-    """Снимок пайплайна таким, каким его отдаёт `circleci_api_latest_jobs`."""
+    """A pipeline snapshot as `circleci_api_latest_jobs` serves it."""
     return {'number': _PIPE, 'state': 'executed', 'revision': 'a' * 40,
             'workflows': {n: {'status': s, 'jobs': {}} for n, s in statuses.items()}}
 
 
 def test_wait_until_done_adds_timeline_and_deployed_at(monkeypatch):
-    """Дошёл до success — в результате есть трасса и `deployed_at` со `hold_approved_at`."""
+    """Reached success — the result has the trace and `deployed_at` with `hold_approved_at`."""
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
                         lambda slug, branch: _last(**{'build-n-deploy': 'success'}))
     _api(monkeypatch, {'wf': [
@@ -259,7 +260,7 @@ def test_wait_until_done_adds_timeline_and_deployed_at(monkeypatch):
 
 
 def test_wait_on_hold_has_no_deployed_at(monkeypatch):
-    """Встали на approvals: `deployed_at` в результате нет, трасса есть."""
+    """Stood on approvals: no `deployed_at` in the result, the trace is there."""
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
                         lambda slug, branch: _last(**{'build-n-deploy': 'on_hold'}))
     _api(monkeypatch, {'wf': [_job('build', start='2026-11-18T09:31:00Z',
@@ -274,7 +275,7 @@ def test_wait_on_hold_has_no_deployed_at(monkeypatch):
 
 
 def test_wait_keeps_state_when_timeline_api_fails(monkeypatch):
-    """Трасса недоступна — ожидание не падает и исход не меняет, причина названа."""
+    """The trace is unavailable — the waiting does not crash, the outcome does not change, the reason is named."""
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
                         lambda slug, branch: _last(**{'build-n-deploy': 'failed'}))
     monkeypatch.setattr(release, 'circleci_api_pipeline',
@@ -286,14 +287,14 @@ def test_wait_keeps_state_when_timeline_api_fails(monkeypatch):
     assert '404' in got['timeline_error']
 
 
-# ── CLI: формат итога ──
+# ── CLI: the outcome format ──
 
 def _cli_ready(monkeypatch):
     monkeypatch.setattr(release, 'circleci_api_slug', lambda repo='.': _SLUG)
 
 
 def test_cli_wait_appends_keys_after_pipeline(monkeypatch, capsys):
-    """Строка итога совместима: `RESULT=… tag=… pipeline=…` без изменений, ключи — в конце."""
+    """The outcome line is compatible: `RESULT=… tag=… pipeline=…` unchanged, keys — at the end."""
     _cli_ready(monkeypatch)
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
                         lambda slug, branch: _last(**{'build-n-deploy': 'success'}))
@@ -314,7 +315,7 @@ def test_cli_wait_appends_keys_after_pipeline(monkeypatch, capsys):
 
 
 def test_cli_hold_result_keeps_code_five_and_no_deploy_keys(monkeypatch, capsys):
-    """Hold: код 5 и в итоге нет ни `deployed_at`, ни `hold_approved_at`."""
+    """Hold: code 5 and the outcome has neither `deployed_at` nor `hold_approved_at`."""
     _cli_ready(monkeypatch)
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
                         lambda slug, branch: _last(**{'build-n-deploy': 'on_hold'}))
@@ -329,7 +330,7 @@ def test_cli_hold_result_keeps_code_five_and_no_deploy_keys(monkeypatch, capsys)
 
 
 def test_cli_timeline_by_tag_prints_rows_and_times(monkeypatch, capsys):
-    """`timeline --tag` сам находит пайплайн тега и печатает трассу с временами выкладки."""
+    """`timeline --tag` finds the tag pipeline itself and prints the trace with deployment times."""
     _cli_ready(monkeypatch)
     calls = _api(monkeypatch, {'wf': [
         _job('deploy-prod', start='2026-11-18T09:41:15Z', stop='2026-11-18T09:45:02Z'),
@@ -339,7 +340,7 @@ def test_cli_timeline_by_tag_prints_rows_and_times(monkeypatch, capsys):
     release._cli(['timeline', '--repo', '/repo', '--tag', 'v3.1.72'])
 
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == f'пайплайн #{_PIPE} {_SLUG}'
+    assert out[0] == f'pipeline #{_PIPE} {_SLUG}'
     assert out[1] == '  hold-prod success 2026-11-18T09:32:14Z..2026-11-18T09:41:12Z (8m58s)'
     assert out[-1] == '  deployed_at=2026-11-18T09:45:02Z hold_approved_at=2026-11-18T09:41:12Z'
     assert calls == []
@@ -355,5 +356,5 @@ def test_cli_timeline_without_visible_pipeline_stops(monkeypatch):
     _cli_ready(monkeypatch)
     monkeypatch.setattr(release, 'circleci_api_pipeline', lambda slug, branch='': {})
 
-    with pytest.raises(SystemExit, match='не видно'):
+    with pytest.raises(SystemExit, match='not visible'):
         release._cli(['timeline', '--repo', '/repo', '--tag', 'v3.1.72'])

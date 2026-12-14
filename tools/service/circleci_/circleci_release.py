@@ -1,57 +1,61 @@
 """
-Релиз тегом до hold: следующий тег, аннотированная метка на master, ожидание пайплайна.
+A tag release up to hold: the next tag, an annotated tag on master, waiting for the pipeline.
 
-Продакшен выкладывается push'ем тега (`v3.1.72`): CircleCI поднимает теговый
-пайплайн, доходит до `hold-prod` и **ждёт ручного одобрения**. Ручная часть
-повторялась каждый раз одинаково и весь прошлый релиз: сочинить следующий тег
-по `git tag`, поставить аннотированную метку на master, push, а потом
-вслепую опрашивать API — «пайплайн-то теговый, фильтром по ветке не
-находится». Здесь это один вызов; одобрение остаётся ручным (кнопка у хозяина).
+Production is deployed by pushing a tag (`v3.1.72`): CircleCI brings up a tag
+pipeline, runs to `hold-prod` and **waits for manual approval**. The manual part
+repeated itself identically through the whole last release: compose the next tag
+by `git tag`, put an annotated tag on master, push, then poll the API blind —
+"the pipeline is a tag one, the branch filter will not find it". Here it is one
+call; the approval stays manual (the button is the owner's).
 
-## Что здесь
+## What is here
 
-* `circleci_release_next_tag(root)` — следующий `vMAJOR.MINOR.PATCH` по тегам origin;
-* `circleci_release_tag(root, tag)` — аннотированная метка на `origin/master` + push;
-* `circleci_release_wait(slug, tag)` — опрос тегового пайплайна до `hold`
-  (встал на одобрение), `success` или `failed`;
-* `circleci_release_timeline(slug, pipeline_number)` — трасса джоб пайплайна:
-  по строке на джобу, по времени старта, UTC.
+* `circleci_release_next_tag(root)` — the next `vMAJOR.MINOR.PATCH` from origin tags;
+* `circleci_release_tag(root, tag)` — an annotated tag on `origin/master` + push;
+* `circleci_release_wait(slug, tag)` — polls the tag pipeline to `hold`
+  (stood for approval), `success` or `failed`;
+* `circleci_release_timeline(slug, pipeline_number)` — the pipeline job trace:
+  one line per job, by start time, UTC.
 
-Трасса родилась из сверки релиза с продом: `RESULT=SUCCESS` отвечает «пайплайн
-закончился», а спрашивают другое — **в какую минуту отработал `deploy-prod`**, чтобы
-рядом положить логи и срезы базы. Раньше на это уходил ad-hoc скрипт поверх
-`circleci_api_pipelines`/`workflows`/`jobs`; теперь те же вызовы собраны в одну
-строку на джобу, а `deployed_at` и `hold_approved_at` доезжают сами.
+The trace was born from reconciling a release with prod: `RESULT=SUCCESS` answers
+"the pipeline finished", while people ask another thing — **at what minute did
+`deploy-prod` run** — to lay the logs and database slices next to it. It used to
+take an ad-hoc script over `circleci_api_pipelines`/`workflows`/`jobs`; now the
+same calls are assembled into one line per job, and `deployed_at` and
+`hold_approved_at` arrive on their own.
 
-⚠ Тег ставится на **`origin/master`**, а не на локальную голову: локаль может
-отставать, а релизовать надо именно то, что в базе. Перед меткой — `git fetch
-origin --tags`: после merge через gh локального объекта коммита может не быть,
-и `git tag -a <tag> <sha>` падает с `fatal: bad object type`.
-⚠ Workflow в `on_hold` — это не зависший и не упавший: `circleci_watch` такое
-не различает и висит до таймаута. Здесь `on_hold` — отдельный исход `hold`.
-⚠ `deployed_at` — стоп джобы `deploy*` в CI, а не момент, когда прод ожил: у
-приложения после стопа есть свой старт, за ним — `deploy_wait`/`deploy_proof`.
-⚠ `seconds` у джобы-одобрения (`hold-prod`) считается от её старта до стопа,
-то есть это время, сколько ждали человека, а не время работы.
+⚠ The tag goes onto **`origin/master`**, not the local head: the local clone may
+lag, and what must be released is exactly what is in the base. Before the
+tag — `git fetch origin --tags`: after a merge through gh the local commit
+object may be missing, and `git tag -a <tag> <sha>` fails with
+`fatal: bad object type`.
+⚠ A workflow in `on_hold` is neither hung nor failed: `circleci_watch` does not
+tell that apart and hangs until the timeout. Here `on_hold` is a separate
+outcome `hold`.
+⚠ `deployed_at` — the stop of the `deploy*` job in CI, not the moment prod came
+alive: the app has its own start after the stop, and after that —
+`deploy_wait`/`deploy_proof`.
+⚠ `seconds` of the approval job (`hold-prod`) is counted from its start to its
+stop, i.e. it is the time a human was waited for, not a working time.
 
 CLI:
 
-    # какой тег будет следующим
+    # which tag will be next
     python3 -m circleci_.circleci_release next --repo /var/www/acme-service-accounts
-    # тег + push + ждать, пока встанет на hold (или упадёт/сядет)
+    # tag + push + wait until it stands on hold (or fails/settles)
     python3 -m circleci_.circleci_release ship --repo /var/www/acme-service-accounts
-    # просто ждать уже запушенного тега
+    # just wait for an already pushed tag
     python3 -m circleci_.circleci_release wait --repo /var/www/acme-service-accounts --tag v3.1.72
-    # трасса джоб уже ушедшего релиза — когда что реально шло
+    # the job trace of an already gone release — when what actually ran
     python3 -m circleci_.circleci_release timeline --repo /var/www/acme-service-accounts --tag v3.1.72
     python3 -m circleci_.circleci_release timeline --repo /var/www/acme-service-accounts --pipeline 687
 
-Исод словами в конец: `RESULT=SUCCESS` | `RESULT=HOLD_WAITING_APPROVAL` |
-`RESULT=FAILED pipeline=...` | `RESULT=TIMEOUT` (коды выхода 0/5/4/3).
-Ключи в строке только добавляются, старые не двигаются: к `RESULT=... tag=...
-pipeline=...` доезжают `deployed_at=` (стоп успешной `deploy*`) и
-`hold_approved_at=` (стоп успешной `hold*`, то есть миг нажатой кнопки) —
-разбор по `RESULT=` и `pipeline=` работает как раньше.
+The outcome in words goes last: `RESULT=SUCCESS` | `RESULT=HOLD_WAITING_APPROVAL` |
+`RESULT=FAILED pipeline=...` | `RESULT=TIMEOUT` (exit codes 0/5/4/3).
+Keys are only appended to the line, old ones do not move: `deployed_at=` (the stop
+of a successful `deploy*`) and `hold_approved_at=` (the stop of a successful
+`hold*`, i.e. the moment of the pressed button) arrive to `RESULT=... tag=...
+pipeline=...` — parsing by `RESULT=` and `pipeline=` works as before.
 """
 import argparse
 import re
@@ -64,35 +68,35 @@ from circleci_.circleci_api import (circleci_api_job, circleci_api_jobs,
                                     circleci_api_slug, circleci_api_workflows)
 from tool_.tool_cli import ToolArgumentParser
 
-# semver-теги вида v1.2.3 (суффиксов релизных тегов у проекта нет)
+# semver tags like v1.2.3 (the project has no release tag suffixes)
 _TAG_RX = re.compile(r'^refs/tags/(v?)(\d+)\.(\d+)\.(\d+)\^?$')
 
 _FAILED = ('failed', 'errored', 'timed_out')
 _WAIT = 30
 
-# Имена джоб, по которым читают итог выкладки: `deploy-prod` выкладывает,
-# `hold-prod` держит пайплайн до кнопки человека.
+# Job names the deployment outcome is read by: `deploy-prod` deploys,
+# `hold-prod` holds the pipeline until a human presses the button.
 _DEPLOY_PREFIX = 'deploy'
 _HOLD_PREFIX = 'hold'
 
-# Статусы джобы, которая ещё не начиналась: времён нет ни в списке, ни в её
-# карточке, — за ними не идём, лишний вызов на каждую ожидающую джобу.
+# Statuses of a job that has not started: no times in the list nor in its
+# card — we do not go there, an extra call per every waiting job.
 _UNRUN = ('', 'not_run', 'blocked', 'queued', 'pending', 'scheduled', 'action_pending',
           'on_hold', 'unauthorized')
 
-# Чем рисуется неизвестное время в строке трассы.
+# What an unknown time is drawn as in the trace line.
 _NONE = '-'
 
 
 def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
-    """Следующий тег по тегам origin: max semver + 1 к patch.
+    """The next tag from origin tags: max semver + 1 to the patch.
 
     Args:
-        repo_dir: каталог репозитория.
-        prefix: обязательный префикс (`v`); теги без него не участвуют.
+        repo_dir: the repository directory.
+        prefix: the required prefix (`v`); tags without it do not take part.
 
     Returns:
-        строка вида `v3.1.73`.
+        a string like `v3.1.73`.
     """
     best = (0, 0, 0, '', 'v')
     for ref in _ls_remote(repo_dir):
@@ -102,43 +106,43 @@ def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
             if got[:3] > best[:3]:
                 best = got
     if best[:3] == (0, 0, 0):
-        raise RuntimeError('на origin нет ни одного semver-тега — префикс неверный?')
+        raise RuntimeError('origin has no semver tag at all — wrong prefix?')
     major, minor, patch, _, mark = best
     return f'{mark}{major}.{minor}.{patch + 1}'
 
 
 def circleci_release_tag(repo_dir: str = '.', tag: str = '', message: str = '',
                         ref: str = 'refs/heads/master') -> dict:
-    """Поставить аннотированный тег на голову ветки (по умолчанию origin/master) и push.
+    """Put an annotated tag on the branch head (origin/master by default) and push.
 
     Args:
-        repo_dir: каталог репозитория.
-        tag: имя; пусто — `circleci_release_next_tag`.
-        message: комментарий тега; пусто — имя.
-        ref: реф-источник (`refs/heads/master` и т.п.).
+        repo_dir: the repository directory.
+        tag: the name; empty — `circleci_release_next_tag`.
+        message: the tag annotation; empty — the name.
+        ref: the source ref (`refs/heads/master` etc.).
 
     Returns:
         {'tag', 'sha'}.
 
     Raises:
-        RuntimeError: тег уже есть на origin, sha рефа неизвестен (даже после
-            fetch) или push не прошёл.
+        RuntimeError: the tag is already on origin, the ref sha is unknown (even
+            after fetch) or the push did not go through.
     """
-    # ls-remote показывает ref'ы origin, а `git tag -a <tag> <sha>` работает по
-    # ЛОКАЛЬным объектам: после merge через gh clone мог их не видеть —
-    # `fatal: bad object type`. Сначала fetch, потом разбор sha.
+    # ls-remote shows origin's refs, while `git tag -a <tag> <sha>` works over
+    # LOCAL objects: after a merge through gh the clone may not have seen them —
+    # `fatal: bad object type`. First fetch, then the sha lookup.
     _run(['git', '-C', repo_dir, 'fetch', 'origin', '--tags', '--quiet'])
     refs = _ls_remote(repo_dir)
     tag = tag or circleci_release_next_tag(repo_dir)
     if f'refs/tags/{tag}' in refs:
-        raise RuntimeError(f'тег {tag} уже на origin — следующий через '
-                           f'circleci_release_next_tag или задать явно')
+        raise RuntimeError(f'tag {tag} is already on origin — take the next via '
+                           f'circleci_release_next_tag or set it explicitly')
     parts = ref.split('/')
     sha = refs.get(ref) or refs.get(f'refs/heads/{ref}') or \
         next((s for r, s in refs.items() if r.endswith('/' + parts[-1])), '')
     if not sha:
-        raise RuntimeError(f'sha рефа {ref} неизвестна даже после '
-                           f'`git fetch origin --tags` — тег ставить не на что')
+        raise RuntimeError(f'the sha of ref {ref} is unknown even after '
+                           f'`git fetch origin --tags` — there is nothing to tag')
     _run(['git', '-C', repo_dir, 'tag', '-a', tag, sha, '-m', message or tag])
     _run(['git', '-C', repo_dir, 'push', 'origin', tag])
     return {'tag': tag, 'sha': sha}
@@ -146,20 +150,20 @@ def circleci_release_tag(repo_dir: str = '.', tag: str = '', message: str = '',
 
 def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
                           interval: int = _WAIT, until: str = 'hold') -> dict:
-    """Ждать теговый пайплайн тега.
+    """Wait for the tag's pipeline.
 
     Args:
         slug: `gh/org/repo`.
-        tag: имя тега — он же «ветка» пайплайна для API.
-        timeout: потолок ожидания, сек.
-        interval: пауза между опросами, сек.
-        until: `hold` — остановиться на одобрении; `done` — идти до конца
-               (hold при этом пережидается).
+        tag: the tag name — it is also the pipeline "branch" for the API.
+        timeout: the waiting ceiling, seconds.
+        interval: the pause between polls, seconds.
+        until: `hold` — stop at the approval; `done` — go to the end
+               (hold is waited through in that case).
 
     Returns:
         {'state': 'hold'|'success'|'failed'|'timeout', 'number', 'workflows'}
-        плюс `timeline` — трасса джоб (`circleci_release_timeline`) и, когда
-        событие случилось, `deployed_at` с `hold_approved_at`.
+        plus `timeline` — the job trace (`circleci_release_timeline`) and, when the
+        event happened, `deployed_at` with `hold_approved_at`.
     """
     deadline = time.monotonic() + timeout
     last = {}
@@ -167,8 +171,8 @@ def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
         last = circleci_api_latest_jobs(slug, branch=tag)
         if last:
             statuses = [w['status'] for w in last['workflows'].values()]
-            # `last` первым, `state` после: у latest_jobs свой 'state' пайплайна
-            # ('created'/'executing'), он не должен затирать вычисленный исход
+            # `last` first, `state` after: latest_jobs carries its own pipeline 'state'
+            # ('created'/'executing'); it must not overwrite the computed outcome
             if any(s in _FAILED for s in statuses) or last['state'] in _FAILED:
                 return _finish(slug, last, 'failed')
             if all(s == 'success' for s in statuses):
@@ -180,35 +184,34 @@ def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
 
 
 def circleci_release_timeline(slug: str, pipeline_number) -> list:
-    """Трасса джоб пайплайна: кто когда шёл — по времени старта, в UTC.
+    """The pipeline job trace: who ran when — by start time, in UTC.
 
     Args:
         slug: `gh/org/repo`.
-        pipeline_number: номер пайплайна (не uuid).
+        pipeline_number: the pipeline number (not the uuid).
 
     Returns:
         list[{'name', 'workflow', 'job_number', 'status', 'started_at',
-        'stopped_at', 'seconds'}] по одному на джобу всех workflow пайплайна;
-        времена — ISO-строками в UTC (`''`, если джоба ещё не начиналась:
-        `queued`, зажавшийся `hold-prod`), `seconds` при этом `None`.
+        'stopped_at', 'seconds'}] one per job of all the pipeline workflows;
+        times as ISO strings in UTC (`''` if the job has not started yet:
+        `queued`, a stuck `hold-prod`), with `seconds` being `None` then.
 
     Raises:
-        RuntimeError: пайплайна с таким номером не видно.
+        RuntimeError: no pipeline with that number is visible.
 
-    ⚠ Времена в списке джоб workflow беднее, чем в карточке джобы: у
-    отработавшей джобы там бывает только `started_at`, поэтому недочитанное
-    дочитываем `circleci_api_job` — по одной добавочной карте на джобу, у
-    которой был статус и не нашлось времени. Дочитка однократна за проход:
-    в `circleci_release_wait` трасса строится один раз, когда пайплайн
-    досмотрен, а не в каждом опросе.
-    ⚠ Держащуюся на approvals джобу (`on_hold`) карточкой не тревожим — времён
-    там нет, а `hold_approved_at` появляется только когда кнопка нажата и
-    джоба остановилась.
+    ⚠ Times in a workflow job list are poorer than in the job card: a finished job
+    there may only have `started_at`, so whatever is unread is read out with
+    `circleci_api_job` — one extra card per job that had a status but no times.
+    The read-out happens once per pass: in `circleci_release_wait` the trace is
+    built once, when the pipeline is watched through, not in every poll.
+    ⚠ A job standing on approvals (`on_hold`) is not disturbed with a card — it has
+    no times there, and `hold_approved_at` appears only when the button is
+    pressed and the job stopped.
     """
     card = circleci_api_pipeline(slug, number=pipeline_number)
     if not card:
-        raise RuntimeError(f'пайплайна #{pipeline_number} у {slug} не видно — '
-                           f'номер свежий?')
+        raise RuntimeError(f'pipeline #{pipeline_number} is not visible for {slug} — '
+                           f'is the number fresh?')
     rows = []
     for w in circleci_api_workflows(card['id']):
         for j in circleci_api_jobs(w['id']):
@@ -218,25 +221,25 @@ def circleci_release_timeline(slug: str, pipeline_number) -> list:
 
 
 def circleci_release_timeline_line(row: dict) -> str:
-    """Строка трассы одной джобы: `name status started_at..stopped_at (duration)`."""
+    """The trace line of one job: `name status started_at..stopped_at (duration)`."""
     return (f"{row['name']} {row['status']} "
             f"{row['started_at'] or _NONE}..{row['stopped_at'] or _NONE} "
             f"({_dur_text(row['seconds'])})")
 
 
 def circleci_release_deploy_times(rows: list) -> dict:
-    """Времена выкладки из трассы — то, с чем сверяют логи и базу прода.
+    """The deployment times from the trace — what the prod logs and database are reconciled with.
 
-    Ищут словами: посмотреть выкладки; когда была выкладка; во сколько
-    отработал deploy-prod; время последней выкладки.
+    People search by words: look at the deployments; when was the deployment;
+    what time did deploy-prod run; the time of the last deployment.
 
     Args:
-        rows: строки `circleci_release_timeline`.
+        rows: lines of `circleci_release_timeline`.
 
     Returns:
-        `{'deployed_at': ...}` — стоп самой поздней успешной джобы `deploy*`;
-        `{'hold_approved_at': ...}` — стоп успешной `hold*`, то есть миг, когда
-        пайплайн одобрил человек. Ключа нет, если события не было.
+        `{'deployed_at': ...}` — the stop of the latest successful `deploy*` job;
+        `{'hold_approved_at': ...}` — the stop of a successful `hold*`, i.e. the
+        moment a human approved the pipeline. No key if the event did not happen.
     """
     out = {}
     for key, mark in (('deployed_at', _DEPLOY_PREFIX), ('hold_approved_at', _HOLD_PREFIX)):
@@ -248,27 +251,27 @@ def circleci_release_deploy_times(rows: list) -> dict:
 
 
 def _finish(slug: str, last: dict, state: str) -> dict:
-    """Исход ожидания плюс трасса джоб; трасса не должна ронять ожидание."""
+    """The waiting outcome plus the job trace; the trace must not crash the waiting."""
     got = {**last, 'state': state}
     if not last.get('number'):
         return got
     try:
         rows = circleci_release_timeline(slug, last['number'])
     except RuntimeError as err:
-        # API трассы не отдал — исход от этого не меняется, но молчать нельзя
+        # the trace API gave nothing — the outcome does not change, but silence is not allowed
         return {**got, 'timeline_error': str(err)}
     return {**got, 'timeline': rows, **circleci_release_deploy_times(rows)}
 
 
 def _row(workflow: dict, job: dict) -> dict:
-    """Строка трассы из карточки workflow + джобы списка джоб."""
+    """The trace line from the workflow card + the jobs list job."""
     start, stop, seconds = _times(job)
     status = job.get('status') or ''
     if job.get('id') and status not in _UNRUN and (not start or not stop):
         try:
             later = _times({**job, **circleci_api_job(job['id'])})
         except RuntimeError:
-            later = (None, None, None)  # карточка недоступна — строка без времён
+            later = (None, None, None)  # the card is unavailable — a line without times
         start = start or later[0]
         stop = stop or later[1]
         seconds = seconds if seconds is not None else later[2]
@@ -280,10 +283,10 @@ def _row(workflow: dict, job: dict) -> dict:
 
 
 def _times(job: dict) -> tuple:
-    """Времена джобы из любого ответа API: старт, стоп, длительность в секундах.
+    """Job times from any API answer: start, stop, duration in seconds.
 
-    Стоп в разных эндпоинтах зовётся то `stopped_at`, то `finished_at`, а
-    длительность — `duration`; берём что есть, отсутствующее остаётся `None`.
+    The stop is called `stopped_at` in some endpoints and `finished_at` in others,
+    and the duration — `duration`; we take what is there, the missing stays `None`.
     """
     start = _ts(job.get('started_at'))
     stop = _ts(job.get('stopped_at') or job.get('finished_at'))
@@ -294,14 +297,14 @@ def _times(job: dict) -> tuple:
 
 
 def _secs(value) -> int | None:
-    """Длительность из ответа API секундами: число — оно и есть, прочее — None."""
+    """The API answer duration in seconds: a number is it, anything else — None."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return int(value)
 
 
 def _ts(value) -> datetime | None:
-    """ISO-время API (`2026-11-18T09:31:02.417Z`) как naive UTC; мусор — None."""
+    """The API ISO time (`2026-11-18T09:31:02.417Z`) as naive UTC; garbage — None."""
     if not isinstance(value, str) or not value.strip():
         return None
     text = value.strip()
@@ -317,12 +320,12 @@ def _ts(value) -> datetime | None:
 
 
 def _text(when: datetime | None) -> str:
-    """Naive UTC-datetime тем же форматом, что в ответах API; пусто — пустая строка."""
+    """A naive UTC datetime in the same format as in the API answers; empty — empty string."""
     return when.strftime('%Y-%m-%dT%H:%M:%SZ') if when else ''
 
 
 def _dur_text(seconds) -> str:
-    """Длительности читаемый вид: `45s`, `1m09s`, `2h03m`; нет её — `-`."""
+    """The duration in readable form: `45s`, `1m09s`, `2h03m`; without it — `-`."""
     if seconds is None:
         return _NONE
     seconds = max(0, int(seconds))
@@ -334,17 +337,17 @@ def _dur_text(seconds) -> str:
 
 
 def _order(row: dict) -> tuple:
-    """Порядок трассы: по времени старта; безвременные (queued, зажавшийся hold) — в конец.
+    """The trace order: by start time; the timeless (queued, a stuck hold) — last.
 
-    ISO-строки одного формата сравниваются как времена, возиться с datetime тут
-    нечего. Без ключа старта порядок по номеру джобы, а у безвременных — по
-    имени: он не зависит от того, в каком порядке их ответил API.
+    ISO strings of one format compare as times, no business with datetime here.
+    Without the start key the order is by job number, and for the timeless ones
+    by name: it does not depend on the order the API answered them.
     """
     return (not row['started_at'], row['started_at'], row['job_number'], row['name'])
 
 
 def _ls_remote(repo_dir: str) -> dict:
-    """ref -> sha с origin одной командой (`ls-remote --refs`)."""
+    """ref -> sha from origin in one command (`ls-remote --refs`)."""
     out = _run(['git', '-C', repo_dir, 'ls-remote', '--refs', 'origin'])
     refs = {}
     for line in out.splitlines():
@@ -364,9 +367,9 @@ def _cli(argv=None):
     """CLI: `python -m circleci_.circleci_release next|ship|wait|timeline --repo PATH …`."""
     ap = ToolArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('cmd', choices=('next', 'ship', 'wait', 'timeline'))
-    ap.add_argument('--repo', default='.', help='каталог репозитория')
-    ap.add_argument('--tag', default='', help='имя тега; пусто — следующий')
-    ap.add_argument('--pipeline', type=int, default=0, help='номер пайплайна для timeline')
+    ap.add_argument('--repo', default='.', help='the repository directory')
+    ap.add_argument('--tag', default='', help='the tag name; empty — the next one')
+    ap.add_argument('--pipeline', type=int, default=0, help='the pipeline number for the timeline')
     ap.add_argument('--until', choices=('hold', 'done'), default='hold')
     ap.add_argument('--timeout', type=int, default=1800)
     a = ap.parse_args(argv)
@@ -376,38 +379,38 @@ def _cli(argv=None):
     slug = circleci_api_slug(a.repo)
     if a.cmd == 'timeline':
         if not (a.pipeline or a.tag):
-            raise SystemExit('timeline требует --tag или --pipeline')
+            raise SystemExit('timeline needs --tag or --pipeline')
         number = a.pipeline or (circleci_api_pipeline(slug, branch=a.tag) or {}).get('number')
         if not number:
-            raise SystemExit(f'пайплайна для {a.pipeline or a.tag} у {slug} не видно')
+            raise SystemExit(f'no pipeline for {a.pipeline or a.tag} is not visible for {slug}')
         rows = circleci_release_timeline(slug, number)
-        print(f'пайплайн #{number} {slug}')
+        print(f'pipeline #{number} {slug}')
         for job in rows:
             print('  ' + circleci_release_timeline_line(job))
         extra = ' '.join(f'{k}={v}' for k, v in circleci_release_deploy_times(rows).items())
-        print(f'  {extra}' if extra else '  успешной выкладки `deploy*` не было')
+        print(f'  {extra}' if extra else '  there was no successful `deploy*` deployment')
         return
     tag = a.tag
     if a.cmd == 'ship':
         tag = circleci_release_tag(a.repo, tag).get('tag') or tag
-        print(f'тег {tag} запушен, жду пайплайн {slug}…')
+        print(f'tag {tag} pushed, waiting for the pipeline {slug}…')
     elif not tag:
-        raise SystemExit('wait требует --tag')
+        raise SystemExit('wait needs --tag')
     got = circleci_release_wait(slug, tag, a.timeout, until=a.until)
     for name, wf in (got.get('workflows') or {}).items():
         print(f'  workflow {name}: {wf["status"]}')
     if got.get('timeline_error'):
-        print(f'  трасса джоб недоступна: {got["timeline_error"]}')
+        print(f'  the job trace is unavailable: {got["timeline_error"]}')
     elif got.get('timeline'):
-        print('  трасса джоб (UTC):')
+        print('  the job trace (UTC):')
         for job in got['timeline']:
             print('    ' + circleci_release_timeline_line(job))
     end = {'success': 'SUCCESS', 'hold': 'HOLD_WAITING_APPROVAL',
            'failed': f"FAILED pipeline={got.get('number')}",
            'timeout': 'TIMEOUT'}[got['state']]
     code = {'success': 0, 'hold': 5, 'failed': 4, 'timeout': 3}[got['state']]
-    # ключи только добавляются в конец строки: разбор по `RESULT=`/`pipeline=`
-    # не должен почуять разницы со старым форматом
+    # keys are only appended to the line end: parsing by `RESULT=`/`pipeline=`
+    # must not sense any difference from the old format
     line = f'RESULT={end} tag={tag} pipeline={got.get("number", "?")}'
     for key in ('deployed_at', 'hold_approved_at'):
         if got.get(key):

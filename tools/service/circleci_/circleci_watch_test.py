@@ -1,11 +1,13 @@
-"""Тесты `circleci_watch` — офлайн: API подменён очередью снимков, время — счётчиком.
+"""Tests of `circleci_watch` — offline: the API is replaced by a snapshot queue, time — by a counter.
 
-Ценность probe — точный формат строки, на котором сторож ловит перемену: сначала
-workflow, за ним его джобы, пустая ветка — `—`, порядок веток сохранён. Ценность
-ожидания — в решениях: терминальным считают себя сами workflow (джобы — как есть),
-чужая ревизия ждётся молча, пустые workflow это ещё не финал, а за `limit` —
-`таймаут` даже на ветке без пайплайнов. Финал на том же тике, что и лимит, важнее
-лимита: проверка финальности стоит раньше проверки срока.
+The value of probe is the exact line format on which the watchman catches the
+change: first the workflow, then its jobs, an empty branch — `—`, the branch
+order preserved. The value of waiting is in the decisions: the workflows
+themselves count as terminal (the jobs — as they are), a foreign revision is
+waited through silently, empty workflows are not the finale yet, and past
+`limit` — `timeout` even on a branch without pipelines. A finale on the same
+tick as the limit outranks the limit: the finality check sits before the
+deadline check.
 """
 import pytest
 
@@ -17,7 +19,7 @@ _SLUG = 'gh/AcmeCorp/app'
 
 
 class _Clock:
-    """Монотонное время по вызовам sleep: ждём квоту кругов, а не реальные секунды."""
+    """Monotonic time per sleep call: we wait a quota of rounds, not real seconds."""
 
     def __init__(self):
         self.now = 0.0
@@ -36,7 +38,7 @@ def _job(name: str, status: str, number: int = 1) -> dict:
 
 
 def _pipe(number: int = 687, revision: str = _REV_A, workflows: dict | None = None) -> dict:
-    """Снимок `circleci_api_latest_jobs`: {workflow: {'status', 'jobs': {...}}}."""
+    """A snapshot of `circleci_api_latest_jobs`: {workflow: {'status', 'jobs': {...}}}."""
     return {'number': number, 'state': 'executed', 'revision': revision,
             'workflows': workflows if workflows is not None else {}}
 
@@ -48,8 +50,8 @@ def _clock(monkeypatch) -> _Clock:
 
 
 def _poll(monkeypatch, results: list) -> list:
-    """latest_jobs — очередь ответов по вызовам; последний ответ повторяется,
-    чтобы ветка «зациклилась» на нём до лимита. Возвращает список (slug, branch)."""
+    """latest_jobs — an answer queue per call; the last answer repeats so the branch
+    "loops" on it until the limit. Returns a list of (slug, branch)."""
     calls = []
 
     def fake(slug, branch):
@@ -60,11 +62,11 @@ def _poll(monkeypatch, results: list) -> list:
     return calls
 
 
-# ————— probe: формат снимка —————
+# ————— probe: the snapshot format —————
 
 def test_probe_line_lists_workflow_then_its_jobs(monkeypatch):
-    """Строка ровно та, на которой сторож ловит перемену регуляркой `name=(success|failed)`:
-    workflow своим статусом, затем его джобы — по порядку словаря."""
+    """The line is exactly the one where a watchman catches the change with a
+    `name=(success|failed)` regex: the workflow with its status, then its jobs — in dict order."""
     _poll(monkeypatch, [_pipe(workflows={
         'build-n-deploy': {'status': 'failed', 'jobs': {
             **_job('build', 'success', 1), **_job('deploy-dev', 'failed', 2)}}})])
@@ -81,7 +83,7 @@ def test_probe_branch_without_pipelines_is_a_dash(monkeypatch):
 
 
 def test_probe_keeps_branch_order_one_line_per_branch(monkeypatch):
-    """Строк — по числу веток и в том же порядке: по ним читают глазами и сторожа."""
+    """Lines — as many as the branches, in the same order: humans and watchmen read them by eye."""
     results = [_pipe(number=687, workflows={'w': {'status': 'failed', 'jobs': {}}}),
                _pipe(number=685, workflows={'w': {'status': 'running', 'jobs': {}}})]
     _poll(monkeypatch, results)
@@ -100,10 +102,10 @@ def test_probe_slug_falls_back_to_git_remote(monkeypatch):
     assert calls == [('gh/o/r', 'dev')]
 
 
-# ————— branch: ожидания терминального состояния —————
+# ————— branch: waiting for a terminal state —————
 
 def test_branch_final_on_first_look_returns_without_sleeping(monkeypatch):
-    """Всё success уже на первом взгляде — без пауз; waited=0, status по workflow."""
+    """All success already at first glance — no pauses; waited=0, status by workflow."""
     clock = _clock(monkeypatch)
     _poll(monkeypatch, [_pipe(workflows={
         'build-n-deploy': {'status': 'success', 'jobs': _job('deploy-dev', 'success')}})])
@@ -115,8 +117,8 @@ def test_branch_final_on_first_look_returns_without_sleeping(monkeypatch):
 
 
 def test_branch_not_all_final_keeps_sleeping_then_reports_failed(monkeypatch):
-    """running-workflow — не финал, ждём; когда все стали финальными, но не все
-    success (и `canceled` — тоже не success) — итог `failed`, пауза ровно одна."""
+    """A running workflow — not the finale, we wait; when all became final but not
+    all success (and `canceled` is not success either) — the total is `failed`, exactly one pause."""
     clock = _clock(monkeypatch)
     _poll(monkeypatch, [
         _pipe(workflows={'w1': {'status': 'success', 'jobs': {}},
@@ -132,8 +134,8 @@ def test_branch_not_all_final_keeps_sleeping_then_reports_failed(monkeypatch):
 
 
 def test_branch_foreign_revision_is_waited_silently(monkeypatch):
-    """Чужой revision финален — но ждём именно свой: молча пропускаем его,
-    возвращаем пайплайн своей ревизии."""
+    """A foreign revision is final — but we wait for ours: it is passed over
+    silently, the pipeline of our own revision is returned."""
     _clock(monkeypatch)
     _poll(monkeypatch, [
         _pipe(number=686, revision=_REV_B, workflows={'w': {'status': 'failed', 'jobs': {}}}),
@@ -146,7 +148,7 @@ def test_branch_foreign_revision_is_waited_silently(monkeypatch):
 
 
 def test_branch_workflows_not_upyet_are_not_final(monkeypatch):
-    """404-гонка: пайплайн есть, workflow ещё не читаются (пустой dict) — это не финал."""
+    """The 404 race: the pipeline exists, workflows are not readable yet (empty dict) — not the finale."""
     clock = _clock(monkeypatch)
     _poll(monkeypatch, [
         _pipe(workflows={}),
@@ -159,29 +161,29 @@ def test_branch_workflows_not_upyet_are_not_final(monkeypatch):
 
 
 def test_branch_timeout_after_limit_keeps_last_snapshot(monkeypatch):
-    """За `limit` — статус `таймаут`, последний снимок сохраняется, а не теряется."""
+    """Past `limit` — status `timeout`, the last snapshot is kept, not lost."""
     _clock(monkeypatch)
     _poll(monkeypatch, [_pipe(workflows={'w': {'status': 'running', 'jobs': {}}})])
 
     got = watch.circleci_watch_branch(_SLUG, 'dev', every=600, limit=1200)
 
-    assert got['status'] == 'таймаут' and got['waited'] == 1200
-    assert got['number'] == 687  # последний снимок дожил до возврата
+    assert got['status'] == 'timeout' and got['waited'] == 1200
+    assert got['number'] == 687  # the last snapshot survived to the return
 
 
 def test_branch_without_pipelines_times_out_without_raising(monkeypatch):
-    """Ветка вообще без пайплайнов (`{}`) — тот же `таймаут`, без KeyError на revision."""
+    """A branch without pipelines at all (`{}`) — the same `timeout`, without a KeyError on revision."""
     _clock(monkeypatch)
     _poll(monkeypatch, [{}])
 
     got = watch.circleci_watch_branch(_SLUG, 'dev', every=600, limit=600)
 
-    assert got == {'waited': 600, 'status': 'таймаут'}
+    assert got == {'waited': 600, 'status': 'timeout'}
 
 
 def test_branch_final_on_the_limit_tick_wins_over_timeout(monkeypatch):
-    """Финал на тике, когда срок как раз вышел, — финал: проверку финальности
-    смотрят раньше срока, иначе свежий результат прощается зря."""
+    """A finale on the very tick the deadline falls — is a finale: the finality check
+    runs before the deadline, otherwise a fresh result is forgone in vain."""
     _clock(monkeypatch)
     _poll(monkeypatch, [
         _pipe(workflows={'w': {'status': 'running', 'jobs': {}}}),
@@ -193,10 +195,10 @@ def test_branch_final_on_the_limit_tick_wins_over_timeout(monkeypatch):
     assert got['status'] == 'success' and got['waited'] == 100
 
 
-# ————— CLI: коды возврата —————
+# ————— CLI: return codes —————
 
 def test_cli_probe_exit_code_per_status(monkeypatch, capsys):
-    """0 — всё success, 4 — есть failed/errored, 3 — ещё идёт; текст снимка печатается."""
+    """0 — all success, 4 — some failed/errored, 3 — still running; the snapshot text is printed."""
     cases = [('dev#1 w=success', 0), ('dev#1 w=failed', 4), ('dev#1 w=errored', 4),
              ('dev#1 w=running', 3), ('dev#1 w=on_hold', 3), ('dev#1 w=queued', 3),
              ('dev —', 0)]
@@ -211,8 +213,8 @@ def test_cli_probe_exit_code_per_status(monkeypatch, capsys):
 
 
 def test_cli_wait_prints_breakdown_and_exits_by_status(monkeypatch, capsys):
-    """Ждать до финала: шапка с номером/ревизией, разбор по workflow и джобам;
-    success — 0, failed — 4."""
+    """Wait to the finale: a header with the number/revision, the breakdown by
+    workflows and jobs; success — 0, failed — 4."""
     got = {'number': 687, 'status': 'failed', 'waited': 120, 'revision': _REV_A,
            'workflows': {'build-n-deploy': {'status': 'failed',
                                            'jobs': _job('deploy-dev', 'failed', 12)}}}
@@ -223,5 +225,5 @@ def test_cli_wait_prints_breakdown_and_exits_by_status(monkeypatch, capsys):
 
     assert gone.value.code == 4
     out = capsys.readouterr().out
-    assert 'пайплайн #687 failed (120с) rev aaaaaaa' in out
+    assert 'pipeline #687 failed (120s) rev aaaaaaa' in out
     assert 'build-n-deploy: failed' in out and 'deploy-dev: failed #12' in out
