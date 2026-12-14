@@ -213,7 +213,7 @@ def _lag_view(slug: str, branch: str, revision: str, lag: set | None) -> tuple:
 
 
 def circleci_board_snapshot(targets: list, lag: set | None = None) -> list:
-    """One snapshot of all targets, without waiting: one line per target.
+    """One snapshot of all targets, without waiting: one row per target.
 
     Args:
         targets: targets from `circleci_board_targets`.
@@ -278,7 +278,7 @@ def circleci_board_wait(targets: list, timeout: int = CIRCLECI_BOARD_TIMEOUT,
     serve its workflows yet) are waited up to `timeout`. 404 "Pipeline run not
     found" — is lag at any pipeline age: the target stays pending and the loop
     polls it until `timeout`, never breaking into a traceback (on incident days
-    CircleCI makes pipelines readable hours later; the API-lag remark is shown
+    CircleCI makes pipelines readable hours later; the API-lag remark is printed
     once), and the target line still names the pipeline by number and sha.
     While workflows are unreadable, job statuses come from the GitHub statuses
     of the revision, and by them a target can well reach a finale without
@@ -290,7 +290,7 @@ def circleci_board_wait(targets: list, timeout: int = CIRCLECI_BOARD_TIMEOUT,
         timeout: the waiting cap, seconds.
         interval: the pause between polls, seconds.
         emit: `callable(row)` on every change in the target's picture (the first
-            snapshot counts too) — a background run shows progress and does not
+            snapshot counts too) — a background run prints progress and does not
             go silent.
     """
     emit = emit or (lambda row: print(circleci_board_line(row)))

@@ -137,8 +137,7 @@ def code_dead(root='.', private_only=False, search=None, keys=False) -> list[dic
         root: where to **judge** — a file or a subdirectory.
         private_only: judge only private names (`_name`). Needed for a shared
             layer: its public functions are called from other repositories.
-        search: where to **search** for usage; empty — the whole repository holding
-            `root`.
+        search: where to **search** for usage; empty — the whole checkout of `root`.
         keys: judge dict keys and named arguments instead of `def`;
             the shared layer is then not struck out of the search — its readers are there.
 

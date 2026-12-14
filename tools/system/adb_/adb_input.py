@@ -148,7 +148,7 @@ def adb_input_wake(serial: str = '') -> None:
     """
     Wake the screen if it is off.
 
-    Search words: turn on the screen; wake the device.
+    Search: turn on the screen; wake the device.
 
     It does not unlock: the pin and the pattern are not typed from here. A repeated
     call is harmless — `WAKEUP` on an already on screen does nothing (unlike

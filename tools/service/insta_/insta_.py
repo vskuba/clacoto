@@ -1,9 +1,8 @@
 """An Instagram profile as a travel subject: study first, download only what hooked you.
 
-Travel without a browser and without login: since 2024 Instagram gives an
-anonymous crawler only the polaris dump of the **profile page** under a
-search-engine UA — the card (name, bio, follower/following counters,
-is_private) and media with post captions. The dump parser and downloading
+Travel without a browser and without login: since 2024 Instagram gives an anonymous
+crawler only the polaris dump of the **profile page** under a search-engine UA — the
+card (name, bio, follower/following counters, is_private) and media with post captions. The dump parser and downloading
 live in `web_insta` (media, posts, the `posts.json` register); here is only
 the card that was missing there, and the whole "look": view the profile →
 decide by bio and counters → `insta_pull` takes frames: interesting — download,

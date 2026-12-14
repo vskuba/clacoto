@@ -61,7 +61,7 @@ def adb_capture(serial: str = '', max_side: int = 0) -> bytes:
     """
     Take the current screen of the device — ready RGB-JPEG for vision models.
 
-    Search words: take a phone screen; phone screen screenshot; device screen screenshot.
+    Search: take a phone screen; phone screen screenshot; device screen screenshot.
 
     The bytes are already without alpha and, if wished, reduced: they can be sent to `ai_vision`
     or saved as they are.

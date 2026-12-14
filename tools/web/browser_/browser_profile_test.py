@@ -218,7 +218,7 @@ def test_read_localstorage_filters_by_prefix(tmp_path, copies_in_tmp):
 def test_read_localstorage_of_missing_file_is_error(tmp_path, copies_in_tmp):
     kv, err = browser_profile_read_localstorage(os.path.join(str(tmp_path), 'missing.sqlite'))
 
-    assert kv is None and 'нет файла БД' in err
+    assert kv is None and 'no DB file' in err
 
 
 # ── cookies ─────────────────────────────────────────────────────────────────
@@ -273,7 +273,7 @@ def test_read_cookies_of_missing_file_is_error(tmp_path, copies_in_tmp):
     rows, err = browser_profile_read_cookies(os.path.join(str(tmp_path), 'missing.sqlite'),
                                              tmp_dir=copies_in_tmp)
 
-    assert rows is None and 'нет файла БД' in err
+    assert rows is None and 'no DB file' in err
 
 
 def test_cookie_schema_recognises_both_browsers(tmp_path, copies_in_tmp):
@@ -376,4 +376,4 @@ def test_copy_readonly_of_missing_file_is_error(tmp_path, copies_in_tmp):
     copy, err = browser_profile_copy_readonly(os.path.join(str(tmp_path), 'missing.sqlite'),
                                               tmp_dir=copies_in_tmp)
 
-    assert copy is None and 'нет файла БД' in err
+    assert copy is None and 'no DB file' in err

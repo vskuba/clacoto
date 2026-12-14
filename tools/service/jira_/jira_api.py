@@ -339,7 +339,7 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
                         max_hops: int = 5) -> bool:
     """Move an issue to status `status`: adjacent or through intermediate ones (name case does not matter).
 
-    People search by words: move a ticket to another status; transfer an issue to a status;
+    Search: move a ticket to another status; transfer an issue to a status;
     changing an issue status via transitions, without poking at jira.
 
     A direct transition is looked for in `transitions` of the current status; if the target is not there — a path
@@ -755,7 +755,7 @@ def jira_api_comment(key: str, text: str, env: dict | None = None,
                      media: dict | None = None) -> dict:
     """Add a comment to an issue; returns the created comment (`id`, `self`).
 
-    People search by words: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
+    Search: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
 
     `media` — {file name: media-uuid} for `!name!` lines in the text (see `jira_api_text_adf`);
     assembled by `jira_api_attach` + `jira_api_media_id`, the CLI does it itself (`--attach`).
@@ -791,7 +791,7 @@ def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | 
     of the attachment (the `content` of the attach answer — the same way Acme report tools do with PDF).
     If a name from `text` is not among `paths` — a `RuntimeError` before any publication.
 
-    People search by words: append a report link to the end of a comment with images; appending a
+    Search: append a report link to the end of a comment with images; appending a
     report link to the end of an existing Jira comment.
 
     ⚠ Editing a published comment and attaching files are also a publication.
@@ -857,7 +857,7 @@ def jira_api_issue_create(project: str, summary: str, description: str = '',
     not visible in the description (APP-2214, 03.12). `assign_me` — assignee = the token owner;
     `fields` — additional fields as is (`priority`, `labels`, …).
 
-    People search by words: create an issue in jira with screenshots; a bug with images in the description.
+    Search: create an issue in jira with screenshots; a bug with images in the description.
 
     ⚠ Publication on behalf of the token owner — call only on a direct request.
     """
@@ -883,7 +883,7 @@ def jira_api_issue_describe(key: str, text: str, env: dict | None = None) -> dic
     name, so first attach (`jira_api_attach`), then describe. A name not among the
     attachments — an error, not a silent `!name!` string in the text.
 
-    People search by words: insert images into a jira issue description; screenshots in description;
+    Search: insert images into a jira issue description; screenshots in description;
     fix an issue description.
 
     ⚠ Publication on behalf of the token owner — call only on a direct request.

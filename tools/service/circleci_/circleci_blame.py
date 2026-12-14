@@ -75,7 +75,7 @@ def circleci_blame_latest(slug: str = '', branch: str = 'dev') -> dict:
 def circleci_blame_failure(slug: str, job_number: int, name: str = '') -> dict:
     """The reason a job failed, from the live log.
 
-    People search by words: why did the job fail; what did the branch pipeline
+    Search: why did the job fail; what did the branch pipeline
     fail on down to the log line.
 
     Returns:

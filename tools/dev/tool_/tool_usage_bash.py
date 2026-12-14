@@ -210,7 +210,7 @@ def tool_usage_bash_owner(root: Path) -> str:
     Otherwise every copy would become its own "project" in the stats: `retro-integration`,
     `retro-5-doctor-…` instead of one project name (03.12).
 
-    Search: which project a worktree belongs to; a run from a repository copy in stats.
+    Search: which project a worktree belongs to; attributing a worktree run in stats.
     """
     parts = Path(root).parts
     for index in range(len(parts) - 2, 0, -1):

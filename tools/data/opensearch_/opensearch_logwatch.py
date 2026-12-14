@@ -90,7 +90,7 @@ def opensearch_logwatch(window: str = '2h', envs=('prod', 'stage', 'dev'),
                         size: int = 1500, env: dict | None = None) -> dict:
     """A log check over a window by environments, minus the baseline.
 
-    Sought in words: how many errors per night; how many errors per hour; a summary of errors
+    Search: how many errors per night; how many errors per hour; a summary of errors
     by services over a window; watching for new errors in the logs (the check is called on
     a schedule); what is new in the logs after a deploy.
 

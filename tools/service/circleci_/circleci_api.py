@@ -118,7 +118,7 @@ def circleci_api_token() -> str:
 def circleci_api_slug(repo_dir: str = '.') -> str:
     """The project slug `gh/org/repo` from the git-remote of the current directory.
 
-    People search by words: which repository is this; which repository in circleci;
+    Search: which repository is this; which repository in circleci;
     which repository is this directory from; the repository slug `gh/org/repo`.
 
     Raises:

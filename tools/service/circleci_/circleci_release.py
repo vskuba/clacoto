@@ -230,7 +230,7 @@ def circleci_release_timeline_line(row: dict) -> str:
 def circleci_release_deploy_times(rows: list) -> dict:
     """The deployment times from the trace — what the prod logs and database are reconciled with.
 
-    People search by words: look at the deployments; when was the deployment;
+    Search: look at the deployments; when was the deployment;
     what time did deploy-prod run; the time of the last deployment.
 
     Args:
