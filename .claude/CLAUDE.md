@@ -76,7 +76,7 @@ rationale — there):
 
 ## Search for something ready first, then write
 
-Two hundred-plus public functions, no shared registry — so a second variant of an existing
+About 1,600 public functions, no shared registry — so a second variant of an existing
 function is written unnoticed, and with it the pitfalls are collected anew. **Before adding
 a function, file or namespace — list what exists**; what is found: **extend, do not
 duplicate; call by import, do not copy; if nothing exists, pick the layer first**
@@ -106,7 +106,7 @@ PYTHONPATH=. .venv/bin/python -m ai.vision.ai_vision describe <file>  # a module
 
 Recreate the layer venv: `python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt`.
 Requirements: `requirements.txt` (core — Pillow, numpy), `-vision` (pydantic-ai),
-`-doc` (pdf_, font_), `-tools` (everything for agent tools, without torch); in a project —
+`-doc` (pdf_, font_), `-rerank` (optional search reranker and semantic top-up), `-tools` (everything for agent tools, without torch); in a project —
 one line `-r .clacoto/core/requirements.txt` (details — `docs/readme.md`, §Dependencies).
 
 Machine checks of the conventions (traces of a failed edit, private above public,
@@ -123,16 +123,24 @@ names the module loads twice — two module objects, two pools, dead singletons;
 `import mysql_.mysql_ as a, clacoto.mysql_.mysql_ as b; assert a is b`. Details —
 `docs/clacoto.md`, §2.
 
-**The root is computed from the file** (`Path(__file__).parents[2]`), not from cwd — the
-latter finds a foreign `.env` in the home directory. In a standalone checkout of this
-repository the formula gives the **parent of the checkout**, so everything environment-
-dependent is checked inside a real project. Entry points run by direct path fix their
-`sys.path` in the first lines. Details — `docs/project_runtime.md`.
+**Layout:** `tools/<topic>/<namespace>_/` (six topics: data, web, media, service, system,
+dev), `hooks/` (Claude Code hooks, the `claude_hook` package; the gates in
+`hooks/claude_hook/gate/`), `scripts/` (plugin code, `claude_plugin`). A project puts only
+the layer root on the path; `clacoto_path.py` (called from `sitecustomize.py`, the root
+`conftest.py` and the hook wrappers) lays these floors out on `sys.path`, which is why
+`PYTHONPATH=. python -m tool_.tool_find` works from the root. Plugins live outside the
+layer, each in its own marketplace.
 
-**Layers:** `config` and `logging_` are the foundation (everyone imports them, no reverse
-dependency); above — a flat set of independent namespace folders, no registry, projects
-import what they need; heavy deps — lazy, inside functions. The current list — `ls`, not
-this file; purposes — `docs/clacoto.md`, §3.
+**The project root is computed from the module's location** (`project_.project_root()`),
+not from cwd — the latter finds a foreign `.env` in the home directory. In a consumer it is
+`<root>/.clacoto/core/tools/dev/project_/…` walked up; in this checkout the layer is the
+root, so everything environment-dependent is checked inside a real project. Entry points
+run by direct path fix their `sys.path` in the first lines. Details — `docs/project_runtime.md`.
+
+**Dependencies between namespaces:** `config` and `logging_` are the foundation (everyone
+imports them, no reverse dependency); above — independent namespace folders, no registry,
+projects import what they need; heavy deps — lazy, inside functions. The current list —
+`ls tools/*/`, not this file; purposes — `docs/clacoto.md`, §3.
 
 `tools/dev/ai/` — providers as strategies behind a priority + fallback registry; `ai_thread`
 — the dialogue thread, `ai/vision/` — frame recognition (`docs/llm_rules.md`, `docs/vision_llm.md`).
