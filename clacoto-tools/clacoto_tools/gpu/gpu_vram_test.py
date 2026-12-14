@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 import clacoto.gpu.gpu_vram as gpu_vram
-import clacoto.ssh.ssh_x as ssh_x_module
+import clacoto.ssh_.ssh_x as ssh_x_module
 from clacoto.gpu.gpu_vram import gpu_vram_procs, gpu_vram_stat
 
 STAT_TWO_GPUS = (

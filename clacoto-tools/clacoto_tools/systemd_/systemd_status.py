@@ -54,7 +54,7 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
     props = [f'--property={p}' for p in SYSTEMD_STATUS_PROPS]
     scope = '--user ' if user else ''
     if host:
-        from clacoto.ssh.ssh_x import ssh_x
+        from clacoto.ssh_.ssh_x import ssh_x
         script = f'systemctl {scope}show {unit} ' + ' '.join(props)
         raw = ssh_x(host, script, timeout=timeout)
     else:
