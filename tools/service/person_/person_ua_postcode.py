@@ -1,33 +1,32 @@
-"""Почтовый индекс украинского города — справочник, а не выдумка.
+"""A Ukrainian city's postcode — a reference, not an invention.
 
-Вопрос узкий: форма магазина требует индекс, а в адресе его нет. У карты он
-есть не у каждого дома (`addr:postcode` в OSM проставлен у одного из тридцати),
-и спрашивать его там бесполезно — отвечает он редко.
+The question is narrow: the shop form demands a postcode, and the address has none. The
+map has it for not every house (`addr:postcode` is set on one in thirty in OSM), and
+asking there is useless — it answers rarely.
 
-## ⚠⚠ Выдуманный индекс хуже пустого поля
+## ⚠⚠ An invented postcode is worse than an empty field
 
-`12345` не существует вовсе, а `01001` в Харькове означает Киев — и то и
-другое выглядит заполненным, потому и не вызывает вопроса, пока посылка не
-уедет не туда. Неизвестный город отдаёт **пустую строку**: пусть решает тот,
-кто знает область.
+`12345` does not exist at all, and `01001` in Kharkiv means Kyiv — both look filled in,
+which is why no one questions them until the parcel goes somewhere else. An unknown
+city returns **an empty string**: let whoever knows the region decide.
 
-## ⚠ Улиц здесь нет намеренно
+## ⚠ There are no streets here on purpose
 
-Генератор улиц тут был и убран: выдуманная улица выдаёт себя одним взглядом в
-карту — её нет в этом городе, или она есть, но дома с таким номером нет, или
-дом есть, но это школа. Настоящие адреса берут из OpenStreetMap
-(`geo_/geo_osm_address.py`), а здесь остался ровно тот кусок, которого карта
-не даёт.
+A street generator was here and was removed: an invented street gives itself away with
+one glance at the map — it does not exist in this city, or it exists but no house with
+that number, or the house exists but it is a school. Real addresses come from
+OpenStreetMap (`geo_/geo_osm_address.py`), and what remains here is exactly the piece
+the map does not give.
 """
 
 import argparse
 import re
 
-# Индексы городов. ⚠⚠ Главпочтамт города, а не «любой из города»: это тот
-# индекс, который человек пишет, когда точного своего не помнит, и он же стоит
-# в половине живых заказов.
+# City postcodes. ⚠⚠ The city's main post office, not "any from the city": this is the
+# postcode a person writes when they do not remember their exact one, and it sits in
+# half of live orders.
 #
-# cyrillic-key: названия городов — данные справочника, а не имена кода
+# cyrillic-key: city names are reference data, not code names
 PERSON_UA_POSTCODES = {
     'київ': '01001', 'харків': '61000', 'одеса': '65000', 'дніпро': '49000',
     'донецьк': '83000', 'запоріжжя': '69000', 'львів': '79000',
@@ -50,21 +49,21 @@ PERSON_UA_POSTCODES = {
     'бориспіль': '08300', 'фастів': '08500', 'обухів': '08700',
 }
 
-# ⚠ Что убрать из названия, прежде чем искать: «м.», «смт», скобки с районом.
-# Справочник от этого не растёт, а попаданий заметно больше. Префикс снимается
-# без регистра: выгрузки верхним регистром («М. Львів») — не редкость.
+# ⚠ What to strip from the name before looking it up: "м.", "смт", parenthesized
+# districts. The reference does not grow from this, yet hits are clearly more. The
+# prefix comes off case-insensitively: uppercase dumps ("М. Львів") are not rare.
 PERSON_UA_POSTCODE_NOISE = re.compile(
     r'^\s*(?:м\.|смт\.?|с\.|сел\.)\s*|\s*\(.*?\)\s*$', re.IGNORECASE)
 
 
 def person_ua_postcode(city: str) -> str:
-    """Почтовый индекс города; неизвестный город — пустая строка.
+    """The city postcode; an unknown city — an empty string.
 
     Args:
-        city: название как угодно: «Київ», «м. Київ», «київ», «Київ (центр)».
+        city: the name in any shape: «Київ», «м. Київ», «київ», «Київ (центр)».
 
     Returns:
-        Пять цифр строкой либо `''`.
+        Five digits as a string, or `''.
 
     >>> person_ua_postcode('м. Львів')
     '79000'
@@ -82,12 +81,12 @@ def person_ua_postcode(city: str) -> str:
 def _main() -> int:
     parser = argparse.ArgumentParser(
         prog='python -m person_.person_ua_postcode',
-        description='Почтовый индекс украинского города.')
-    parser.add_argument('city', nargs='+', help='город (можно несколько)')
+        description='Postcode of a Ukrainian city.')
+    parser.add_argument('city', nargs='+', help='city (several allowed)')
     args = parser.parse_args()
 
     for city in args.city:
-        print(f'{city}: {person_ua_postcode(city) or "неизвестен"}')
+        print(f'{city}: {person_ua_postcode(city) or "unknown"}')
 
     return 0
 
