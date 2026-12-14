@@ -1,9 +1,10 @@
-"""Вход в Telegram по MTProto: сессия авторизованного аккаунта — без неё подписчиков не видно.
+"""Sign in to Telegram via MTProto: an authorized account session — without it subscribers are invisible.
 
-Bot API списка подписчиков канала не отдаёт вовсе: «кто подписан и какой у него
-номер» видно только из MTProto (Telethon), да и там номер виден, только если
-подписчик своими настройками приватности открыл его другим. Здесь — вход: разовый
-логин кодом из приложения Telegram и сессия, чтобы следующий вызов кода не просил.
+The Bot API does not give a channel's subscriber list at all: "who is
+subscribed and what their number is" is visible only from MTProto (Telethon),
+and even there a number is visible only if the subscriber opened it to others
+in their privacy settings. This is the sign-in: a one-time login with a code
+from the Telegram app and a session so the next call does not ask for a code.
 """
 import argparse
 import asyncio
@@ -11,9 +12,9 @@ import json
 import time
 from pathlib import Path
 
-# Сколько секунд ждать, пока хозяин положит полученный код в файл. Логин — дело
-# разовое, ожидание — не правило, а опция: код можно передать прямо в `code`,
-# и тогда никто ни у кого ничего не ждёт.
+# How many seconds to wait for the owner to put the received code into the
+# file. Login is a one-time affair; waiting is an option, not the rule: the
+# code can be passed directly in `code`, and then nobody waits for anybody.
 TELEGRAM_SESSION_CODE_TIMEOUT = 600
 
 _TELEGRAM_SESSION_CODE_POLL = 2
@@ -23,30 +24,32 @@ async def telegram_session_start(phone: str, api_id: int, api_hash: str,
                                 session: str, code: str = '',
                                 code_file: str = '', password: str = '',
                                 code_timeout: float = TELEGRAM_SESSION_CODE_TIMEOUT):
-    """Войти в Telegram под аккаунтом и вернуть уже авторизованный клиент Telethon.
+    """Sign in to Telegram under an account and return an already authorized Telethon client.
 
-    Сессия на диске есть и жива — никакой код не нужен вовсе; логин со своей
-    сессией проходит молча. Код нужен на первом входе: `code` — готовый код
-    прямо сейчас, или `code_file` — путь к файлу, куда хозяин положит код из
-    приложения Telegram (ждём до `code_timeout` секунд).
+    A session exists on disk and is alive — no code is needed at all; login with
+    your own session passes silently. A code is needed on the first sign-in:
+    `code` — a ready code right now, or `code_file` — path to a file where the
+    owner will put the code from the Telegram app (we wait up to `code_timeout`
+    seconds).
 
     Args:
-        phone: номер аккаунта вида +380… — на него приходит код.
-        api_id и api_hash: ключи учётки с my.telegram.org.
-        session: путь к файлу сессии без расширения — `.session` допишется сам.
-        code: код из приложения; если задан, файл не ждём.
-        code_file: путь к файлу, в который придёт код.
-        password: пароль 2FA, если на аккаунте включена.
-        code_timeout: сколько секунд ждать `code_file`.
+        phone: account number of the +380… form — the code arrives there.
+        api_id and api_hash: app keys from my.telegram.org.
+        session: path to the session file without extension — `.session` is appended itself.
+        code: code from the app; if given, the file is not waited for.
+        code_file: path to the file the code will arrive in.
+        password: 2FA password, if enabled on the account.
+        code_timeout: how many seconds to wait for `code_file`.
 
     Returns:
-        telethon.TelegramClient: авторизованный клиент — его ждут
-        telegram_members_phones и любой другой MTProto-вызов.
+        telethon.TelegramClient: authorized client — awaited by
+        telegram_members_phones and any other MTProto call.
 
-    ⚠ Файл сессии — ключ к аккаунту: в репозиторий он не идёт, но утечка файла
-    равна утечке аккаунта — читают его тем же способом, что и пишут.
+    ⚠ The session file is a key to the account: it does not go into the
+    repository, but leaking the file equals leaking the account — it is read
+    the same way it is written.
     """
-    from telethon import TelegramClient  # тяжёлая зависимость — лениво
+    from telethon import TelegramClient  # heavy dependency — lazy
 
     client = TelegramClient(str(Path(session).with_suffix('')), int(api_id), api_hash)
     await client.start(
@@ -58,11 +61,11 @@ async def telegram_session_start(phone: str, api_id: int, api_hash: str,
 
 
 async def telegram_session_me(client) -> dict:
-    """На кого оформлена сессия: id, имя, username и номер самого аккаунта.
+    """Whom the session belongs to: id, name, username and number of the account itself.
 
     Returns:
-        dict: {id, username, first_name, last_name, phone, bot} — о самом
-        аккаунте сбора, а не о подписчиках; поля, которых у аккаунта нет, пусты.
+        dict: {id, username, first_name, last_name, phone, bot} — about the
+        collecting account itself, not subscribers; fields the account lacks are empty.
     """
     me = await client.get_me()
     return {
@@ -76,15 +79,16 @@ async def telegram_session_me(client) -> dict:
 
 
 def _telegram_session_code(code: str, code_file: str, timeout: float) -> str:
-    """Код готов — он и есть ответ; иначе ждём файл, куда хозяин его положит.
+    """Code ready — it is the answer; otherwise wait for the file the owner will put it in.
 
-    Ждём синхронным сном: колбэк вызывают изнутри `start()`, когда запрос кода
-    уже отправлен и весь процесс занят только ожиданием этого кода.
+    We wait with a synchronous sleep: the callback is called from inside
+    `start()`, when the code request has already been sent and the whole
+    process is busy only waiting for this code.
     """
     if code:
         return code
     if not code_file:
-        raise RuntimeError('нет ни кода, ни code_file: войти нечем')
+        raise RuntimeError('neither code nor code_file: nothing to sign in with')
     path = Path(code_file)
     waited = 0.0
     while waited < timeout:
@@ -94,19 +98,19 @@ def _telegram_session_code(code: str, code_file: str, timeout: float) -> str:
                 return text
         time.sleep(_TELEGRAM_SESSION_CODE_POLL)
         waited += _TELEGRAM_SESSION_CODE_POLL
-    raise TimeoutError(f'код так и не появился в {path} за {timeout:g} с')
+    raise TimeoutError(f'code never appeared in {path} within {timeout:g} s')
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Вход в Telegram под аккаунтом: сессия для MTProto и сводка аккаунта.')
-    p.add_argument('--phone', required=True, help='номер аккаунта, на который придёт код')
-    p.add_argument('--api-id', required=True, help='api_id учётки с my.telegram.org')
-    p.add_argument('--api-hash', required=True, help='api_hash учётки')
-    p.add_argument('--session', required=True, help='путь к файлу сессии без .session')
-    p.add_argument('--code', default='', help='код из приложения прямо сейчас')
-    p.add_argument('--code-file', default='', help='файл, в который положат код позже')
-    p.add_argument('--password', default='', help='пароль 2FA, если включена')
+        description='Sign in to Telegram under an account: session for MTProto and account summary.')
+    p.add_argument('--phone', required=True, help='account number the code will arrive to')
+    p.add_argument('--api-id', required=True, help='api_id of the app from my.telegram.org')
+    p.add_argument('--api-hash', required=True, help='api_hash of the app')
+    p.add_argument('--session', required=True, help='path to the session file without .session')
+    p.add_argument('--code', default='', help='code from the app right now')
+    p.add_argument('--code-file', default='', help='file the code will be put into later')
+    p.add_argument('--password', default='', help='2FA password, if enabled')
     ns = p.parse_args()
     cli = asyncio.run(telegram_session_start(
         ns.phone, ns.api_id, ns.api_hash, ns.session,
