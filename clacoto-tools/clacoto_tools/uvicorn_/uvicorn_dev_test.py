@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.project_.project_ as project_mod
+import clacoto.project.project as project_mod
 import clacoto.uvicorn_.uvicorn_dev as dev
 import clacoto.uvicorn_.uvicorn_panel as panel_mod
 

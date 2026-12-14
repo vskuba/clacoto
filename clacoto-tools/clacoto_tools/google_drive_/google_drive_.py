@@ -287,7 +287,7 @@ def _key_path(key_path: str = '') -> str:
     if Path(path).is_absolute():
         return path
 
-    from clacoto.project_.project_ import project_root
+    from clacoto.project.project import project_root
 
     return str(project_root() / path)
 

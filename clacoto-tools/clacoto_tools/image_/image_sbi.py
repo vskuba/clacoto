@@ -36,7 +36,7 @@ import secrets
 import urllib.parse
 import urllib.request
 
-from clacoto.browser_.browser_http import (browser_http_close, browser_http_goto,
+from clacoto.browser.browser_http import (browser_http_close, browser_http_goto,
                                    browser_http_open, browser_http_wait)
 
 IMAGE_SBI_HOST_URL = 'https://catbox.moe/user/api.php'

@@ -6,7 +6,7 @@ from yoyo import read_migrations, get_backend
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_get_url
-from clacoto.project_.project_ import project_root
+from clacoto.project.project import project_root
 
 
 def mysql_migration_up():

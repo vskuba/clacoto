@@ -29,7 +29,7 @@ import subprocess
 
 from clacoto.config.config import config_setting
 from clacoto.net_.net_port import net_port_free
-from clacoto.project_.project_ import project_main_root
+from clacoto.project.project import project_main_root
 
 # The compose label with the directory the project was raised from. That is how the container is found.
 MYSQL_HOST_LABEL_DIR = 'com.docker.compose.project.working_dir'

@@ -94,7 +94,7 @@ def test_key_path_absolute_passes_through(monkeypatch, tmp_path):
 def test_key_path_relative_resolved_from_project_root(monkeypatch, tmp_path):
     """A relative path from settings counts from the project root, not from cwd."""
     monkeypatch.setattr(gd, 'config_get', lambda k, d='': 'google_drive/sa.json')
-    import clacoto.project_.project_ as proj
+    import clacoto.project.project as proj
     monkeypatch.setattr(proj, 'project_root', lambda: tmp_path)
     assert gd._key_path('') == str(tmp_path / 'google_drive/sa.json')
 
