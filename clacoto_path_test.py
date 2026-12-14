@@ -48,6 +48,9 @@ def _layer(base: Path) -> Path:
     (pkg / 'pkg_r').mkdir(parents=True)
     (pkg / 'pkg_r' / '__init__.py').write_text('', encoding='utf-8')
     (pkg / 'pkg_r' / '__main__.py').write_text('print("ran-r")\n', encoding='utf-8')
+    (pkg / 'pkg_m').mkdir(parents=True)
+    (pkg / 'pkg_m' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_m' / 'mod.py').write_text('print("ran-m")\n', encoding='utf-8')
     shutil.copyfile(REPO / 'clacoto_path.py', core / 'clacoto_path.py')
     shutil.copyfile(REPO / 'sitecustomize.py', core / 'sitecustomize.py')
     return core
@@ -549,6 +552,31 @@ def test_alias_dash_m_runs(tmp_path):
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'ran-r'
+
+
+def test_alias_dash_m_module_runs(tmp_path):
+    """`python -m <short.pkg.mod>` (a module, not a package): runpy's get_code compiles through
+    the real loader, not the alias spec — the regression for the infinite recursion."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    done = subprocess.run([sys.executable, '-m', 'pkg_m.mod'], env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == 'ran-m'
+
+
+def test_alias_runpy_after_short_import(tmp_path):
+    """A short module already imported, then `runpy.run_module` on the short name: the cached
+    alias spec serves get_code — no recursion, and no "loader cannot handle" name refusal."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import runpy, sys\n'
+            'import pkg_b.mod\n'
+            'got = runpy.run_module("pkg_b.mod", run_name="__main__")\n'
+            'print(got["MARK"], pkg_b.mod is sys.modules["clacoto.pkg_b.mod"])\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['b', 'True']
 
 
 def test_floors_land_after_the_project_root(tmp_path):
