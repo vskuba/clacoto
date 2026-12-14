@@ -1,11 +1,11 @@
-"""Тесты `ssh_fleet`: ответ по целям, спящий хост — запись, а не исключение. Сеть не трогается: `ssh_x` подменён."""
+"""`ssh_fleet` tests: answer keyed by targets, a sleeping host is a record, not an exception. The network is untouched: `ssh_x` is replaced."""
 from ssh_ import ssh_fleet as mod
 
 
-# ————— форма ответа —————
+# ————— answer shape —————
 
 def test_answers_are_keyed_by_targets_with_params_shared(monkeypatch):
-    """Каждый хост отвечает под переданной целью; скрипт и параметры доезжают всем как есть."""
+    """Each host answers under the passed target; the script and parameters reach everyone as is."""
     calls = {}
 
     def fake_ssh_x(target, script, **kw):
@@ -18,7 +18,7 @@ def test_answers_are_keyed_by_targets_with_params_shared(monkeypatch):
     got = mod.ssh_fleet_run(['example.net', 7], script, container='stack',
                             args={'TAG': 'v1'}, timeout=42)
 
-    assert set(got) == {'example.net', '7'}          # цель-число становится строкой
+    assert set(got) == {'example.net', '7'}          # a numeric target becomes a string
     assert got['example.net']['output'] == 'example.net' and got['7']['output'] == '7'
     for target in ('example.net', '7'):
         seen_script, seen_kw = calls[target]
@@ -28,7 +28,7 @@ def test_answers_are_keyed_by_targets_with_params_shared(monkeypatch):
 
 
 def test_defaults_reach_ssh_x_unchanged(monkeypatch):
-    """Без параметров: скрипт-строка и `container=''`/`args=None` уходят как есть."""
+    """Without parameters: a string script and `container=''`/`args=None` go as is."""
     calls = []
 
     def fake_ssh_x(target, script, **kw):
@@ -45,7 +45,7 @@ def test_defaults_reach_ssh_x_unchanged(monkeypatch):
 
 
 def test_duplicate_targets_collapse_to_one_answer(monkeypatch):
-    """Одна цель дважды в списке — один ключ в ответе; искать свой хост надо по строке цели."""
+    """One target twice in the list — one key in the answer; find your host by the target string."""
     monkeypatch.setattr(mod, 'ssh_x', lambda target, script, **kw:
                         {'code': 0, 'output': target, 'error': ''})
 
@@ -55,10 +55,10 @@ def test_duplicate_targets_collapse_to_one_answer(monkeypatch):
     assert got['example.net']['code'] == 0
 
 
-# ————— спящий хост —————
+# ————— sleeping host —————
 
 def test_dead_host_is_record_not_exception(monkeypatch):
-    """Сонная машина — запись `code=-1` наравне с живыми; опрос остальных не сорван."""
+    """A sleeping machine — a `code=-1` record alongside the live ones; the poll of the rest is not broken."""
     def fake_ssh_x(target, script, **kw):
         if target == 'gx10-4':
             raise TimeoutError('ferma sleeps')
@@ -75,7 +75,7 @@ def test_dead_host_is_record_not_exception(monkeypatch):
 
 
 def test_all_hosts_dead_still_returns_records(monkeypatch):
-    """Флота нет целиком — ответ всё равно словарь записей, а не исключение."""
+    """The whole fleet is gone — the answer is still a dict of records, not an exception."""
     def boom(*a, **kw):
         raise OSError('down')
 
@@ -86,10 +86,10 @@ def test_all_hosts_dead_still_returns_records(monkeypatch):
     assert {k: v['code'] for k, v in got.items()} == {'a': -1, 'b': -1}
 
 
-# ————— решения параллельности —————
+# ————— parallelism decisions —————
 
 def test_empty_fleet_returns_empty_without_calls(monkeypatch):
-    """Пустой список целей — пустой ответ; на нуль тредов пул не вешается."""
+    """An empty target list — an empty answer; the pool does not hang on zero threads."""
     calls = []
     monkeypatch.setattr(mod, 'ssh_x', lambda *a, **kw: calls.append(1))
 
@@ -98,7 +98,7 @@ def test_empty_fleet_returns_empty_without_calls(monkeypatch):
 
 
 def test_worker_count_follows_fleet_size_and_cap(monkeypatch):
-    """Тредов — по числу хостов, но не больше `SSH_FLEET_PARALLEL`."""
+    """Threads — one per host, but no more than `SSH_FLEET_PARALLEL`."""
     seen = []
     real_pool = mod.ThreadPoolExecutor
 
