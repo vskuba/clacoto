@@ -246,8 +246,6 @@ def tool_stats_reports_dir() -> str:
             if value:
                 break
     # the old consumer wrote to `project_ai/report/`; an explicit setting (absolute path)
-    # and an already created new folder have priority.
-    # the old consumer wrote to `project_ai/report/`; an explicit setting (absolute path)
     # and an already created new folder have priority; `project_ai/` is never created.
     if (not value and not os.path.isabs(TOOL_STATS_REPORTS_DIR)
             and not os.path.isdir(os.path.join(root, TOOL_STATS_REPORTS_DIR))
