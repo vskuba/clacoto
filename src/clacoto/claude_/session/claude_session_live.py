@@ -31,17 +31,13 @@ from clacoto.tmux.tmux import tmux_clients, tmux_pane_label, tmux_pane_of_pid, t
 from clacoto.tool_.tool_usage_session import tool_usage_session_counts
 
 
-def __getattr__(name):
-    """The harness extension module, imported on first use: a wheel has no `scripts/` floor.
-
-    TRANSITION note: the session tools read the plugin's journals; without the plugin
-    floor the attribute access raises ImportError at the call site, never at import.
-    """
-    if name == 'claude_plugin_ext':
-        from claude_plugin import claude_plugin_ext
-        globals()[name] = claude_plugin_ext
-        return claude_plugin_ext
-    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+# The harness extension module lives on the plugin's `scripts/` floor, which a wheel
+# does not ship: there the name is None and a call fails at its site, never at import.
+# (A module-level __getattr__ does not serve the module's own global lookups.)
+try:
+    from claude_plugin import claude_plugin_ext
+except ImportError:
+    claude_plugin_ext = None
 
 # Where the sessions keep their files.
 CLAUDE_SESSION_LIVE_DIR = '~/.claude/sessions'
@@ -391,11 +387,6 @@ def _claude_session_live_reset(session_id: str) -> str:
         return ''
     return str((limits.get('seven_day') or {}).get('resets_at') or '')
 
-if __name__ == '__main__':
-    for item in claude_session_live_list():
-        print(f"{'●' if item['status'] == 'busy' else '○'} {item['name'][:34]:<34} {item['status']:<6} "
-              f"{item['tokens_in']:>10,} / {item['tokens_out']:<8,} {item['pane'] or '—'}")
-
 
 def _claude_session_live_born(pid: int) -> float:
     # The start time of the process (an epoch): field 22 of `/proc/<pid>/stat` in ticks since boot.
@@ -408,3 +399,9 @@ def _claude_session_live_born(pid: int) -> float:
         return boot + ticks / os.sysconf('SC_CLK_TCK')
     except (OSError, ValueError, IndexError, StopIteration):
         return 0.0
+
+
+if __name__ == '__main__':
+    for item in claude_session_live_list():
+        print(f"{'●' if item['status'] == 'busy' else '○'} {item['name'][:34]:<34} {item['status']:<6} "
+              f"{item['tokens_in']:>10,} / {item['tokens_out']:<8,} {item['pane'] or '—'}")

@@ -38,17 +38,13 @@ from clacoto.tmux.tmux import tmux_focus, tmux_pane_title, tmux_window_new
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 
-def __getattr__(name):
-    """The harness extension module, imported on first use: a wheel has no `scripts/` floor.
-
-    TRANSITION note: the session tools read the plugin's journals; without the plugin
-    floor the attribute access raises ImportError at the call site, never at import.
-    """
-    if name == 'claude_plugin_ext':
-        from claude_plugin import claude_plugin_ext
-        globals()[name] = claude_plugin_ext
-        return claude_plugin_ext
-    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+# The harness extension module lives on the plugin's `scripts/` floor, which a wheel
+# does not ship: there the name is None and a call fails at its site, never at import.
+# (A module-level __getattr__ does not serve the module's own global lookups.)
+try:
+    from claude_plugin import claude_plugin_ext
+except ImportError:
+    claude_plugin_ext = None
 
 # The address of the switch server: loopback only.
 CLAUDE_SESSION_SWITCH_HOST = '127.0.0.1'
