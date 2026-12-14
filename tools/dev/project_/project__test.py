@@ -181,7 +181,7 @@ def test_clacoto_dir(tmp_path):
     assert mod.clacoto_dir(tmp_path, 'report') == tmp_path / mod.CLACOTO_DIR / 'report'
 
 
-# ————— the root rule: CLACOTO_ROOT / submodule / pip install / standalone —————
+# ————— the root rule: CLACOTO_PROJECT_ROOT / submodule / pip install / standalone —————
 
 def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
     """A pip-like layout: the layer inside a fake `site-packages`, a project beside it.
@@ -205,26 +205,35 @@ def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
     monkeypatch.setattr(mod, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
     monkeypatch.setattr(sys, 'prefix', str(venv))
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
-    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     return venv, sp, layer, proj
 
 
-def test_root_clacoto_root_override_wins(tmp_path, monkeypatch):
-    """An absolute `CLACOTO_ROOT` beats every other rule, whatever the cwd."""
+def test_root_clacoto_project_root_override_wins(tmp_path, monkeypatch):
+    """An absolute `CLACOTO_PROJECT_ROOT` beats every other rule, whatever the cwd."""
     forced = tmp_path / 'forced'
     forced.mkdir()
-    monkeypatch.setenv('CLACOTO_ROOT', str(forced))
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(forced))
     monkeypatch.chdir(tmp_path)
     assert mod.project_root() == forced
 
 
-def test_root_clacoto_root_relative_is_ignored(tmp_path, monkeypatch):
+def test_root_clacoto_project_root_relative_is_ignored(tmp_path, monkeypatch):
     """A relative override is not an absolute path — the normal rule applies unchanged."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv('CLACOTO_ROOT', 'relative/path')
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', 'relative/path')
     got = mod.project_root()
-    monkeypatch.delenv('CLACOTO_ROOT')
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT')
     assert got == mod.project_root()
+
+
+def test_root_clacoto_root_is_not_the_project_override(tmp_path, monkeypatch):
+    """`CLACOTO_ROOT` means the LAYER root (clacoto-dsh sets it) — it must not move the project."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    baseline = mod.project_root()
+    monkeypatch.setenv('CLACOTO_ROOT', str(tmp_path / 'some-layer-checkout'))
+    assert mod.project_root() == baseline
 
 
 def test_root_submodule_layout_by_place(tmp_path, monkeypatch):
@@ -235,7 +244,7 @@ def test_root_submodule_layout_by_place(tmp_path, monkeypatch):
     fake.parent.mkdir(parents=True)
     monkeypatch.setattr(mod, '__file__', str(fake))
     monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', core)
-    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     monkeypatch.chdir(tmp_path)
     assert mod.project_root() == root
 
@@ -247,7 +256,7 @@ def test_root_standalone_checkout_by_place(tmp_path, monkeypatch):
     fake.parent.mkdir(parents=True)
     monkeypatch.setattr(mod, '__file__', str(fake))
     monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
-    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     assert mod.project_root() == checkout.parent
 
 

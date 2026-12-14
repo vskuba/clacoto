@@ -13,7 +13,7 @@ layer lies in `site-packages/clacoto` and the project is wherever the process ru
 walk is bounded by project markers (`.clacoto/`, then `.git`) and never returns a
 directory inside `site-packages`, so it cannot drift into someone else's repository or
 a foreign `.env` in the home directory (the trouble that led `config` to count on its
-own — see its header). An explicit `CLACOTO_ROOT` overrides every case.
+own — see its header). An explicit `CLACOTO_PROJECT_ROOT` overrides every case.
 
 **What to run it with.** The system `python3` does not see the project's
 dependencies — they live in `.venv`. Hence `ModuleNotFoundError` on the very
@@ -194,7 +194,7 @@ def project_root() -> Path:
 
     The rule, in order:
 
-    1. `CLACOTO_ROOT` — an explicit absolute path wins over everything (the entry
+    1. `CLACOTO_PROJECT_ROOT` — an explicit absolute path wins over everything (the entry
        point and the plugin pass the project they found; a one-off run can pin it).
     2. The submodule, by place: the layer at `<root>/.clacoto/core/` → `<root>`.
        Exact, and independent of the working directory.
@@ -209,7 +209,7 @@ def project_root() -> Path:
     Returns:
         Absolute path to the root. For a worktree — the worktree's own root.
     """
-    override = os.environ.get('CLACOTO_ROOT', '').strip()
+    override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
     if override and Path(override).is_absolute():
         return Path(override)
     layer = Path(__file__).resolve().parents[project_layer_up(__file__)]

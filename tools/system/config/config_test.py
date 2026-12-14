@@ -84,13 +84,13 @@ def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
     monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
     monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
-    monkeypatch.delenv('CLACOTO_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     monkeypatch.chdir(proj)
     assert cfg._base_dir(layer) == proj
 
 
-def test_base_dir_pip_honors_clacoto_root(tmp_path, monkeypatch):
-    """`CLACOTO_ROOT` wins for the installed layer's `.env` lookup too."""
+def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
+    """`CLACOTO_PROJECT_ROOT` wins for the installed layer's `.env` lookup too."""
     import site
     import project_.project_ as pj
     venv = tmp_path / 'venv'
@@ -103,7 +103,7 @@ def test_base_dir_pip_honors_clacoto_root(tmp_path, monkeypatch):
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
     monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
     monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
-    monkeypatch.setenv('CLACOTO_ROOT', str(forced))
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(forced))
     assert cfg._base_dir(layer) == forced
 
 

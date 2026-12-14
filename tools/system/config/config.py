@@ -17,7 +17,7 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # so the project root is above it, wherever the process was started from (`_base_dir`).
 # The one exception is a pip install: the layer lies in `site-packages/clacoto`, so its
 # place says nothing about the project — there `_base_dir` delegates to `project_root()`,
-# which finds the consumer by `CLACOTO_ROOT` or a marker-bounded walk from the cwd.
+# which finds the consumer by `CLACOTO_PROJECT_ROOT` or a marker-bounded walk from the cwd.
 #
 # It was not always so, and the old way (`find_dotenv(usecwd=True)`) was expensive.
 # The walk goes up to the first `.env` met and knows nothing of the repository boundary. In a project
@@ -41,7 +41,7 @@ def _base_dir(modules: Path) -> Path:
     A standalone clone (`.git` a directory) is its own project. The submodule
     (`.clacoto/core`, `.git` a file) and the legacy `clacoto/` resolve by place. A pip
     install — the layer inside `site-packages` — resolves through `project_root()`
-    (the consumer project by `CLACOTO_ROOT` / cwd), never the distribution folder.
+    (the consumer project by `CLACOTO_PROJECT_ROOT` / cwd), never the distribution folder.
     """
     if (modules / '.git').is_dir():
         return modules
