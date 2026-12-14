@@ -1,0 +1,371 @@
+"""
+The smoke check of the layer's live entry points: the layer is called the way the world calls it.
+
+    python -m clacoto.deploy_.deploy_smoke            # the checkout is the current directory
+    python -m clacoto.deploy_.deploy_smoke /path/to/checkout
+
+## ⚠⚠ Why this check exists when a suite exists
+
+The suite imports modules one by one — it proves each piece imports, not that the layer is
+**called from outside**: `bin/cct` from a synthetic project, the status line's
+`python3 -m claude_.session.claude_session_switch table` with `PYTHONPATH=<checkout>`, the
+plugin hooks with a JSON event on stdin. Two regressions passed the full suite and were pushed
+precisely in the way the layer is called, not in the modules: `bin/cct` on the old `tools/`
+layout asked for `project.project_tools` (a rename away from the real package name), and a
+module-level `__getattr__` shim in the session table never served the module's own global
+lookups. A smoke check runs the entry points the way outside callers run them — in a
+subprocess, with a clean environment and a timeout.
+
+## What runs, and where
+
+Every probe is a subprocess with a timeout, from a fresh temp dir under a `/tmp`-like `TMPDIR`,
+with a clean environment (`PYTHONPATH` and `CLACOTO_*` dropped — a probe sets what it needs
+itself), inside a total budget of 60 seconds:
+
+| Probe                | What it pins                                                          |
+|----------------------|-----------------------------------------------------------------------|
+| `cct_new_layout_*`   | `bin/cct find`/`list` in a synthetic project with `.clacoto/core` → the checkout |
+| `cct_old_layout`     | `bin/cct list` reaches the old `tools/dev/project_` stub (the marker prints) |
+| `cct_no_project`     | `bin/cct find` with no project around — the layer's own tools answer  |
+| `session_table_*`    | the status line's call, both module names, from a temp cwd            |
+| `hooks_*`            | `hooks/hook.sh` for a PreToolUse Bash and Write event, JSON on stdin  |
+| `imports`            | every `src/clacoto/<pkg>` imports — one subprocess, failures collected |
+
+⚠ Interpreter: the probes run under the interpreter of the process that calls the check
+(`sys.executable` — the gate's own), except the session table: that one mimics the external
+caller and takes `python3` from `PATH`, the way the status line does.
+
+## How it answers
+
+The check applies only when the pushed repository IS the clacoto layer (structural signs:
+`src/clacoto/cct.py` and `hooks/claude_hook`); elsewhere it is skipped with a note, like the
+other checks skip what is missing. Each failing probe is one `stop` finding with the command
+and the last lines of its stderr — the layer does not leave with a broken entry point. A probe
+left without time is a `look` note: the budget is a promise to the caller, not a layer failure.
+
+Search: smoke check entry points; live entry points before a layer push; smoke the cct, session table and hook call sites.
+"""
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+from pathlib import Path
+
+# The check name and the two strictness levels — the same shape the precheck findings use, so the
+# report of the gate and of the standalone CLI are the same text.
+DEPLOY_SMOKE_CHECK = 'smoke'
+DEPLOY_SMOKE_STOP = 'stop'
+DEPLOY_SMOKE_LOOK = 'look'
+
+# The whole smoke fits in a minute: the gate stands before the deploy of the layer itself.
+DEPLOY_SMOKE_BUDGET = 60.0
+# One probe gets at most this; the remaining budget of the whole run caps it further.
+DEPLOY_SMOKE_PROBE_TIMEOUT = 20.0
+# The structural signs of the layer repository — no git, no manifest: the shape alone.
+DEPLOY_SMOKE_MARKERS = ('src/clacoto/cct.py', 'hooks/claude_hook')
+# The env names a probe starts from a clean place: exact name or prefix.
+DEPLOY_SMOKE_CLEAN_DROP = ('PYTHONPATH', 'CLACOTO_')
+# The env `bin/cct` and `hooks/hook.sh` honour for the interpreter — the probe pins it.
+DEPLOY_SMOKE_PYTHON_ENV = 'CLAUDE_PLUGIN_OPTION_PYTHON'
+# A hook answers 0 (a pass, including "we could not manage it") or 2 (a real block); anything else broke.
+DEPLOY_SMOKE_HOOK_CODES = (0, 2)
+# The marker line of a Python traceback in stderr — the breakage a smoke must see.
+DEPLOY_SMOKE_TRACEBACK = 'Traceback (most recent call last)'
+# How many of the last stderr lines go into the finding.
+DEPLOY_SMOKE_STDERR_LINES = 4
+
+
+def deploy_smoke(root='.') -> list:
+    """The whole smoke of the layer entry points at `root` — findings in the precheck shape.
+
+    A non-layer `root` is one note and nothing else; a layer `root` runs every probe and turns
+    each failure into a `stop` finding (the command and the last stderr lines).
+    """
+    base = Path(root).resolve()
+    if not deploy_smoke_applies(base):
+        return [_deploy_smoke_note('not the clacoto layer checkout — skipped')]
+
+    found = []
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='deploy_smoke_') as tmp:
+        for probe in _DEPLOY_SMOKE_PROBES:
+            left = DEPLOY_SMOKE_BUDGET - (time.monotonic() - started)
+            if left <= 0:
+                found.append(_deploy_smoke_note(
+                    f'time budget spent — {probe.__name__.replace("_deploy_smoke_probe_", "")} not run'))
+                continue
+            try:
+                found += probe(base, Path(tmp), min(DEPLOY_SMOKE_PROBE_TIMEOUT, left))
+            except Exception as bad:                            # noqa: BLE001 — one probe is not the whole smoke
+                found.append(_deploy_smoke_stop(
+                    probe.__name__.replace('_deploy_smoke_probe_', ''), f'probe crashed: {bad}'))
+    return found
+
+
+def deploy_smoke_applies(root) -> bool:
+    """Whether `root` has the shape of the clacoto layer itself — the check applies only there."""
+    base = Path(root)
+    return all((base / one).exists() for one in DEPLOY_SMOKE_MARKERS)
+
+
+def deploy_smoke_probe(name: str, argv, cwd, env=None, timeout=DEPLOY_SMOKE_PROBE_TIMEOUT,
+                       stdin=None) -> dict:
+    """One probe: run `argv` in a subprocess, return what it answered — a hang is a result, not a crash.
+
+    The result: `{'name', 'argv', 'rc', 'timed_out', 'out', 'err'}` — `rc` is `None` when the
+    probe timed out or the command could not start at all; the reason is in `err` either way.
+    """
+    argv = [str(one) for one in argv]
+    try:
+        done = subprocess.run(argv, cwd=str(cwd), env=env, input=stdin,
+                              capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {'name': name, 'argv': argv, 'rc': None, 'timed_out': True,
+                'out': '', 'err': f'timed out after {timeout:g} s'}
+    except OSError as bad:
+        return {'name': name, 'argv': argv, 'rc': None, 'timed_out': False,
+                'out': '', 'err': f'could not run: {bad}'}
+    return {'name': name, 'argv': argv, 'rc': done.returncode, 'timed_out': False,
+            'out': done.stdout, 'err': done.stderr}
+
+
+def deploy_smoke_clean_env(extra=None) -> dict:
+    """The environment for a probe: the caller's, minus `PYTHONPATH` and `CLACOTO_*`, plus `extra`.
+
+    A probe must see what an outside caller sees, not what the gate happens to carry: the env
+    names a probe needs (a `PYTHONPATH`, the interpreter env) it sets itself through `extra`.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if key != DEPLOY_SMOKE_CLEAN_DROP[0]
+           and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP[1])}
+    env.update(extra or {})
+    return env
+
+
+def main() -> int:
+    """The CLI over the check: `python -m clacoto.deploy_.deploy_smoke [root]` — exit 1 on a `stop`."""
+    import argparse                                             # noqa: PLC0415
+    from clacoto.deploy_.deploy_precheck import (               # noqa: PLC0415
+        deploy_precheck_format, deploy_precheck_stopped)
+
+    parser = argparse.ArgumentParser(
+        prog='deploy_smoke', description='Smoke check of the layer entry points.')
+    parser.add_argument('root', nargs='?', default='.', help='the layer checkout to smoke')
+    args = parser.parse_args()
+
+    found = deploy_smoke(args.root)
+    print(deploy_precheck_format(found))
+    return 1 if deploy_precheck_stopped(found) else 0
+
+
+# ————— internals —————
+
+def _deploy_smoke_stop(where: str, what: str) -> dict:
+    """A finding that holds the deploy: the probe name in `where`, the command and the stderr in `what`."""
+    return {'check': DEPLOY_SMOKE_CHECK, 'level': DEPLOY_SMOKE_STOP, 'where': where, 'what': what}
+
+
+def _deploy_smoke_note(what: str) -> dict:
+    """A message about the check itself, not a finding: `level` is empty on purpose."""
+    return {'check': DEPLOY_SMOKE_CHECK, 'level': '', 'where': '', 'what': what}
+
+
+def _deploy_smoke_cmd(argv) -> str:
+    """The command as it would be typed: each piece quoted, spaces inside stay readable."""
+    return ' '.join(shlex.quote(str(one)) for one in argv)
+
+
+def _deploy_smoke_tail(text: str, count=DEPLOY_SMOKE_STDERR_LINES) -> str:
+    """The last non-empty lines of a stream — the finding names the error, not its whole history."""
+    lines = [line for line in (text or '').splitlines() if line.strip()]
+    return ' / '.join(lines[-count:]) or '(no output)'
+
+
+def _deploy_smoke_verdict(result: dict, why: str) -> dict:
+    """The `stop` finding for a failed probe: the command, the reason, the last lines of stderr."""
+    return _deploy_smoke_stop(result['name'],
+                              f'{_deploy_smoke_cmd(result["argv"])} — {why}: '
+                              f'{_deploy_smoke_tail(result["err"])}')
+
+
+def _deploy_smoke_probe_cct_new_layout(base: Path, tmp: Path, timeout: float) -> list:
+    """`bin/cct` in a synthetic project of the current layout: the project tool is found and listed."""
+    root = tmp / 'new_layout'
+    pkg = root / '.clacoto' / 'tools' / 'hello_'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'hello_world.py').write_text(
+        '"""Greet the world from a project tool."""\n'
+        "if __name__ == '__main__':\n"
+        "    print('Hello, world!')\n")
+    (root / '.clacoto' / 'core').symlink_to(base, target_is_directory=True)
+
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    found = []
+    for what, args in (('find', ['find', 'hello world']), ('list', ['list'])):
+        result = deploy_smoke_probe(f'cct_new_layout_{what}',
+                                    ['bash', base / 'bin' / 'cct', *args], root,
+                                    env=env, timeout=timeout)
+        if result['rc'] != 0:
+            found.append(_deploy_smoke_verdict(
+                result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish'))
+        elif what == 'find' and 'hello_world' not in result['out']:
+            found.append(_deploy_smoke_verdict(result, 'the project tool was not listed'))
+    return found
+
+
+def _deploy_smoke_probe_cct_old_layout(base: Path, tmp: Path, timeout: float) -> list:
+    """`bin/cct list` in a synthetic project of the old `tools/` layout reaches its own stub.
+
+    Pins the old-layout dispatch: the stub stands at `.clacoto/core/tools/dev/project_/`, and the
+    entry must call it as `project_.project_tools` — the package rename once broke exactly this
+    branch with `project.project_tools` (`No module named project`).
+    """
+    root = tmp / 'old_layout'
+    pkg = root / '.clacoto' / 'core' / 'tools' / 'dev' / 'project_'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'project_tools.py').write_text(
+        '"""The old-layout stub: prints a marker to pin the dispatch."""\n'
+        'import sys\n\n'
+        "if __name__ == '__main__':\n"
+        "    print('OLD_LAYOUT_MARKER', *sys.argv[1:])\n")
+
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    result = deploy_smoke_probe('cct_old_layout',
+                                ['bash', base / 'bin' / 'cct', 'list'], root,
+                                env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    if 'OLD_LAYOUT_MARKER' not in result['out']:
+        return [_deploy_smoke_verdict(result, 'the old-layout stub was not reached')]
+    return []
+
+
+def _deploy_smoke_probe_cct_no_project(base: Path, tmp: Path, timeout: float) -> list:
+    """`bin/cct find` with no project around: the layer's own tools answer, no project needed."""
+    root = tmp / 'no_project'
+    root.mkdir()
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    result = deploy_smoke_probe('cct_no_project',
+                                ['bash', base / 'bin' / 'cct', 'find', 'query a database'],
+                                root, env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    return []
+
+
+def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> list:
+    """The session table exactly as the status line calls it — the short name and the full one.
+
+    ⚠ The one probe that does not use the gate's interpreter: it mimics the external caller and
+    takes `python3` from `PATH`, with `PYTHONPATH` set the way the status line sets it — from a
+    temp cwd, like any other caller outside the checkout.
+    """
+    calls = (('session_table_short', 'claude_.session.claude_session_switch', str(base)),
+             ('session_table_full', 'clacoto.claude_.session.claude_session_switch',
+              ':'.join([str(base / 'src'), str(base / 'scripts'), str(base)])))
+    found = []
+    for name, module, pythonpath in calls:
+        root = tmp / name
+        root.mkdir()
+        result = deploy_smoke_probe(
+            name, ['python3', '-m', module, 'table', '--rows', '5'], root,
+            env=deploy_smoke_clean_env({'PYTHONPATH': pythonpath}), timeout=timeout)
+        if result['rc'] != 0:
+            found.append(_deploy_smoke_verdict(
+                result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish'))
+        elif DEPLOY_SMOKE_TRACEBACK in result['err']:
+            found.append(_deploy_smoke_verdict(result, 'a Python traceback in stderr'))
+    return found
+
+
+def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
+    """`hooks/hook.sh` for a PreToolUse Bash and Write event: JSON on stdin, a sane answer out.
+
+    The exit is 0 (a pass, including "we could not manage it") or 2 (a real block — the
+    documented cancellation code); anything else means the hook chain broke. A Python traceback
+    in stderr is the breakage itself, even when the code is one of the two.
+    """
+    events = (
+        ('hooks_pre_bash', 'pre-bash',
+         {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': str(base)}),
+        ('hooks_pre_write', 'pre-write',
+         {'tool_name': 'Write', 'tool_input': {'file_path': str(tmp / 'hooks_note.txt'),
+                                               'content': 'smoke'}, 'cwd': str(base)}),
+    )
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    found = []
+    for name, group, event in events:
+        result = deploy_smoke_probe(name, ['bash', base / 'hooks' / 'hook.sh', group], base,
+                                    env=env, timeout=timeout, stdin=json.dumps(event))
+        if result['rc'] not in DEPLOY_SMOKE_HOOK_CODES:
+            found.append(_deploy_smoke_verdict(
+                result, f'unexpected exit {result["rc"]}' if result['rc'] is not None
+                else 'did not finish'))
+        elif DEPLOY_SMOKE_TRACEBACK in result['err']:
+            found.append(_deploy_smoke_verdict(result, 'a Python traceback in stderr'))
+    return found
+
+
+# The import probe runs inside one subprocess: a line of Python that imports every package and
+# prints the failures as JSON — one interpreter start for the whole floor, not one per package.
+_DEPLOY_SMOKE_IMPORTS_CODE = '''
+import importlib
+import json
+import sys
+
+bad = {}
+for name in sys.argv[1:]:
+    try:
+        importlib.import_module(name)
+    except Exception as error:                      # noqa: BLE001 — the report collects them
+        bad[name] = f'{type(error).__name__}: {error}'
+print(json.dumps(bad))
+'''
+
+
+def _deploy_smoke_probe_imports(base: Path, tmp: Path, timeout: float) -> list:
+    """Every `src/clacoto/<pkg>` imports — one subprocess, the failures collected.
+
+    A package that answers with a deliberate `ImportError` naming itself (a moved skeleton — the
+    message says where it went) is its own answer, not a failure; anything else that raises is a
+    stop finding listing every failed import.
+    """
+    pkgs = sorted(one.name for one in (base / 'src' / 'clacoto').iterdir()
+                  if one.is_dir() and (one / '__init__.py').is_file())
+    env = deploy_smoke_clean_env({'PYTHONPATH': f'{base / "src"}:{base}'})
+    result = deploy_smoke_probe('imports',
+                                [sys.executable, '-c', _DEPLOY_SMOKE_IMPORTS_CODE,
+                                 *(f'clacoto.{one}' for one in pkgs)],
+                                tmp, env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    try:
+        bad = json.loads(result['out'])
+    except ValueError:
+        return [_deploy_smoke_stop('imports', 'the import probe printed no report: '
+                                              f'{_deploy_smoke_tail(result["out"])}')]
+    bad = {name: why for name, why in bad.items()
+           if not (why.startswith('ImportError:') and name.rsplit('.', 1)[-1] in why)}
+    if bad:
+        lines = '; '.join(f'{name}: {why}' for name, why in sorted(bad.items()))
+        return [_deploy_smoke_stop('imports', f'the packages failed to import — {lines}')]
+    return []
+
+
+# ⚠ Below the functions — they are referenced by name; the order is the run order of the probes.
+_DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_old_layout,
+                        _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_session_table,
+                        _deploy_smoke_probe_hooks, _deploy_smoke_probe_imports)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

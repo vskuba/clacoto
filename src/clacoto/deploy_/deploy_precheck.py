@@ -30,6 +30,7 @@ every deploy, and it is needed exactly every time.
 | `dead`        | `code_dead`         | a name the change left without callers |
 | `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
+| `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -81,6 +82,7 @@ from clacoto.code_.code_dead import CODE_DEAD_GONE, code_dead
 from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
+from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
 
@@ -91,7 +93,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys')
+                         'pages', 'dead', 'instead', 'keys', 'smoke')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `order` look at
 # everything on disk: gate scripts are code too.
@@ -680,12 +682,22 @@ def _short(base: Path, path) -> str:
         return str(path)
 
 
+def _check_smoke(base: Path, going) -> list[dict]:
+    """The live entry points of the layer: `bin/cct`, the session table, the hooks, the imports.
+
+    ⚠ The only check whose applicability depends on the **repository**, not the change: the
+    smoke runs when the pushed repo is the clacoto layer itself (structural signs inside it),
+    and is skipped with a note elsewhere — the selection of departing files does not touch it.
+    """
+    return deploy_smoke(base)
+
+
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'order': _check_order, 'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
-           'keys': _check_keys}
+           'keys': _check_keys, 'smoke': _check_smoke}
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
-# Deploy Precheck — seven checks of what leaves for prod
+# Deploy Precheck — ten checks of what leaves for prod
 
-> `deploy_precheck` gathers seven checks from the layer and runs them over the code that
+> `deploy_precheck` gathers ten checks from the layer and runs them over the code that
 > **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
 > (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
 
@@ -21,6 +21,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |
 | `pages` | `page_wire_check` | watch | a template is missing, a page outside navigation |
 | `instead` | `tool_instead` | watch | your own on top of a ready one |
+| `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
 
 ## 3. ⚠⚠ Two severities, and the difference is material
 
@@ -61,7 +62,26 @@ tree): **7** finds, all in files touched by this edit.
 shows even if the line is old. This is a deliberate trade — checking against line
 ranges would cost more than it saves.
 
-## 5. Adjacent
+## 5. The one live check: `smoke`
+
+The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
+run them — in a subprocess, with a clean environment, from a temp dir, inside a 60-second budget.
+It applies only when the pushed repository IS the layer itself (structural signs:
+`src/clacoto/cct.py` and `hooks/claude_hook`); elsewhere it is skipped with a note, like every
+check that finds nothing to look at.
+
+The probes: `bin/cct` in a synthetic new-layout project (the project tool must be found and
+listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be
+reached — the entry point once asked for a package that does not exist there), `bin/cct` with no
+project around, the session table exactly as the status line calls it (`python3 -m
+claude_.session.claude_session_switch table` from a temp cwd — a module-level `__getattr__` shim
+once died here with a `NameError` while every unit test passed), `hooks/hook.sh` for a PreToolUse
+Bash and Write event, and one subprocess importing every `src/clacoto/<pkg>`. Each failing probe
+is one `stop` finding with the command and the last lines of its stderr.
+
+Run it standalone: `python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
+
+## 6. Adjacent
 
 - `claude/hook/` — the hooks' contract, the interruption policy and the gates themselves
 - `tool_find.md` — searching by words: what does this
