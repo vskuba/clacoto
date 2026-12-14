@@ -5,28 +5,28 @@ from typing import Callable, Any
 
 
 def thread_with_callback(init_func: Callable, callback_func: Callable, context: Any = None):
-    """Выполнить корутину в отдельном потоке и вернуть результат в UI-поток.
+    """Run a coroutine in a separate thread and deliver the result to the UI thread.
 
-    Управление возвращается сразу, результата функция не ждёт. Поток демонический:
-    процесс не станет дожидаться его при завершении.
+    Control returns immediately; the function does not wait for the result. The
+    thread is daemonic: the process will not wait for it on exit.
 
     Args:
-        init_func: корутинная функция без аргументов — исполняется через `asyncio.run`.
-        callback_func: получает результат; исключение приходит в него **объектом**,
-            а не поднимается.
-        context: объект с методом `after` (окно Tk) — им коллбэк возвращается в
-            UI-поток. Без него результат теряется совсем.
+        init_func: coroutine function with no arguments — executed via `asyncio.run`.
+        callback_func: receives the result; an exception arrives in it **as an object**,
+            it is not raised.
+        context: object with an `after` method (a Tk window) — used to return the
+            callback to the UI thread. Without it the result is lost entirely.
 
-    ⚠ `asyncio.run` заводит внутри потока собственный event loop, поэтому объекты,
-    привязанные к loop приложения — пул базы, клиент Redis, — внутри `init_func`
-    непригодны.
+    ⚠ `asyncio.run` creates its own event loop inside the thread, so objects bound
+    to the application loop — a database pool, a Redis client — are unusable
+    inside `init_func`.
     """
     def thread_target():
         result = None
         try:
             result = asyncio.run(init_func())
         except Exception as e:
-            print(f"❌ Ошибка в потоке парсера: {e}")
+            print(f"❌ Error in parser thread: {e}")
             result = e
         finally:
             if context and hasattr(context, 'after'):

@@ -1,14 +1,15 @@
-"""Сторож строки базы: текущее значение колонки и готовая проба для watch'а.
+"""Database row watcher: current column value plus a ready-made watch probe.
 
-Пока воркер учит модель часами, человек (и агент) живёт вопросами «дошло ли».
-Вопрос этот — одна колонка одной строки, но каждый раз она выпрашивала один и
-тот же shell: mysql-клиент в контейнере, пароль из `.env` аргументом, utf8mb4,
-Cyrillic-ключи JSON в кавычках пути. Здесь — python-драйвер (пароль вообще не
-светится в процессах) и готовая строка-проба: её можно отдать часовому сторожу
-как есть, тот разбудит числом, когда значение сдвинется.
+While a worker trains a model for hours, the human (and the agent) lives on
+"has it arrived yet" questions. That question is one column of one row, yet
+each time it begged for the same shell: mysql client in a container, password
+from `.env` as an argument, utf8mb4, Cyrillic JSON keys inside a quoted path.
+Here it is a python driver (the password never shows up in processes at all)
+plus a ready-made probe line: it can be handed to a sentinel watch as is, and
+the watch will wake you with a number when the value moves.
 
-Значение и проба — всегда из одного запроса: промиллировать сторожа прежним
-вопросом нельзя, и проба отдаётся собранной из тех же аргументов.
+The value and the probe always come from the same query: the watch must not be
+fed a stale question, and the probe is assembled from the same arguments.
 """
 import re
 
@@ -18,21 +19,21 @@ _IDENT = re.compile(r'^[A-Za-z0-9_]+$')
 
 
 def state_watch(table, where: dict, column) -> dict:
-    """Значение колонки строки сейчас + готовая строка-проба часовому сторожу.
+    """Current column value of a row + a ready-made probe line for a sentinel watch.
 
     Args:
-        table: имя таблицы (`photo_model`).
-        where: {'колонка': 'значение'} — условия строки (`{'persona': 'diana'}`).
-        column: колонка, за которой сторожить (`status`).
+        table: table name (`photo_model`).
+        where: {'column': 'value'} — row conditions (`{'persona': 'diana'}`).
+        column: column to watch (`status`).
 
     Returns:
-        {'value_of': значение или None — строки нет,
-         'probe': строка `python -m mysql_.mysql_query sql …`, исполнимая в
-         корне проекта часовым сторожем как есть}.
+        {'value_of': the value or None if the row is missing,
+         'probe': a `python -m mysql_.mysql_query sql …` line, executable by a
+         sentinel watch from the project root as is}.
     """
     for name in [table, column, *where]:
         if not _IDENT.match(str(name)):
-            raise ValueError(f'имя не латиницей с цифрами: {name!r}')
+            raise ValueError(f'name is not latin letters/digits/underscore: {name!r}')
     conds = ' AND '.join(f'`{k}` = %s' for k in where)
     sql = f'SELECT `{column}` FROM `{table}` WHERE {conds} LIMIT 1'
     rows = mysql_query_run(sql, tuple(where.values()))['rows']
@@ -47,12 +48,12 @@ def state_watch(table, where: dict, column) -> dict:
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(
-        description='значение колонки строки базы сейчас + готовая проба '
-                    'сторожу (--where повторять для сложных строк).')
-    ap.add_argument('table', help='имя таблицы')
-    ap.add_argument('column', help='колонка, за которой сторожить')
+        description='current column value of a database row + a ready-made '
+                    'watch probe (repeat --where for complex rows).')
+    ap.add_argument('table', help='table name')
+    ap.add_argument('column', help='column to watch')
     ap.add_argument('--where', action='append', default=[], required=True,
-                    metavar='колонка=значение', help='условие строки, повторять')
+                    metavar='column=value', help='row condition, repeatable')
     ns = ap.parse_args()
     out = state_watch(ns.table, dict(w.split('=', 1) for w in ns.where),
                       ns.column)
