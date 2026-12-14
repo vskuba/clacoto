@@ -1,53 +1,55 @@
-"""Состояние systemd-сервиса числом: жив ли, тяжёл ли, каким процессом.
+"""Systemd service state as numbers: alive or not, heavy or not, which process.
 
-Смотреть на сервис руками (`systemctl status`) для агента бесполезно: вывод
-нужно пересказать глазами, а «сколько весит» там — человекочитаемая строка на
-выбор версии systemd. Между тем вопрос всегда один и тот же и всегда про
-несколько сервисов: жив ли юнит, сколько памяти держит, не рестартует ли без
-остановки. Ответы даёт `systemctl show` — машинный формат, где каждое поле
-имеет имя, и `NRestarts` там же: сервис, который «работает» и перезапускается
-каждую минуту, выглядит живым до первой цифры.
+Looking at a service by hand (`systemctl status`) is useless for the agent: the
+output has to be retold by eye, and "how much it weighs" there is a
+human-readable string depending on the systemd version. Meanwhile the question
+is always the same and always about several services: is the unit alive, how
+much memory it holds, whether it restarts without stopping. The answers come
+from `systemctl show` — a machine format where every field has a name, and
+`NRestarts` is right there: a service that "works" and restarts every minute
+looks alive until the first number.
 
-`host` — тот же формат, что у `ssh_x`: поход к ферме ничем не отличается от
-локального взгляда, ответ — та же словарь-форма.
+`host` — the same format as `ssh_x`: a trip to the farm is no different from a
+local look, the answer has the same dict shape.
 """
 import subprocess
 
-# Потолок короткий: `show` не ждёт и не следит, он отвечает с диска сразу;
-# длинный потолок значил бы только то, что ферма спит, а мы ждали.
+# The ceiling is short: `show` does not wait or follow, it answers from disk at
+# once; a long ceiling would only mean the farm is asleep and we waited.
 SYSTEMD_STATUS_TIMEOUT = 90.0
 
-# Поля опроса. `NRestarts` — из тех, без чего картина лжёт: «active» сервиса,
-# поднявшегося заново в десятый раз, неотличима от живой работы.
+# Poll fields. `NRestarts` is one of those without which the picture lies: the
+# "active" of a service that came up anew for the tenth time is indistinguishable
+# from live work.
 SYSTEMD_STATUS_PROPS = ('ActiveState', 'SubState', 'UnitFileState', 'MainPID',
                         'MemoryCurrent', 'NRestarts', 'Description')
 
-# `MemoryCurrent` без значения systemd рисует как -1 беззнаковым числом;
-# на GB10 без контрольной группы учёта это обычное дело, а не ноль памяти.
+# `MemoryCurrent` without a value systemd draws as -1 as an unsigned number;
+# on GB10 without an accounting control group this is normal, not zero memory.
 SYSTEMD_MEMORY_UNSET = 18446744073709551615
 
 
 def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
                        timeout: float = SYSTEMD_STATUS_TIMEOUT) -> dict:
-    """Сказать про systemd-юнит: активен ли, тяжёл ли, каким процессом и не рестартует ли.
+    """Tell about a systemd unit: active or not, heavy or not, which process, and whether it restarts.
 
     Args:
-        unit: имя юнита; экземпляр — как есть, с собачкой и угольком
+        unit: unit name; an instance — as is, with the at sign and the angle
             (`ds-shell@home.service`).
-        host: куда смотреть: цель в формате `ssh_x` (`example.net`); пусто —
-            своя машина.
-        user: юнит пользовательского менеджера (`--user`), а не системного.
-        timeout: потолок секунд на опрос; исчерпан — `code` = -1.
+        host: where to look: a target in `ssh_x` format (`example.net`); empty —
+            own machine.
+        user: a unit of the user manager (`--user`), not the system one.
+        timeout: ceiling in seconds for the poll; exhausted — `code` = -1.
 
     Returns:
         {'code': rc, 'state', 'sub', 'enabled', 'pid': int, 'memory': int|None,
-        'restarts': int, 'description': str}; `memory` — байты, `None` — юнит
-        вне учётной записи (на GB10 — норма). `state`: `active` / `inactive`
-        / `failed` / `activating` / `unknown` (юнита нет).
+        'restarts': int, 'description': str}; `memory` — bytes, `None` — the unit
+        is outside accounting (normal on GB10). `state`: `active` / `inactive`
+        / `failed` / `activating` / `unknown` (no such unit).
 
-    ⚠ Замороженный сигналом `SIGSTOP` юнит — `active` + `running`, порт
-    открыт, память не отдана: по этим полям он живой. Признак заморозки —
-    `T` в `/proc/<pid>/stat`, и спрашивать её надо отдельно.
+    ⚠ A unit frozen by the `SIGSTOP` signal is `active` + `running`, the port is
+    open, memory not released: by these fields it is alive. The freeze marker is
+    `T` in `/proc/<pid>/stat`, and it must be asked for separately.
     """
     props = [f'--property={p}' for p in SYSTEMD_STATUS_PROPS]
     scope = '--user ' if user else ''
@@ -62,10 +64,10 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
                                encoding='utf-8', errors='replace', timeout=timeout)
             raw = {'code': r.returncode, 'output': r.stdout, 'error': r.stderr}
         except FileNotFoundError:
-            raw = {'code': -1, 'output': '', 'error': 'systemctl не найден'}
+            raw = {'code': -1, 'output': '', 'error': 'systemctl not found'}
         except subprocess.TimeoutExpired:
             raw = {'code': -1, 'output': '',
-                   'error': f'systemctl не ответил за {timeout:g} c'}
+                   'error': f'systemctl did not respond within {timeout:g} s'}
     fields = _parse(raw['output'])
     return {'code': raw['code'],
             'state': fields.get('ActiveState', 'unknown'),
@@ -78,10 +80,10 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
             'error': raw['error']}
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _parse(text: str) -> dict:
-    """`Ключ=значение` по строкам; в значении может быть своя `=` (описание)."""
+    """`Key=value` per line; the value may contain its own `=` (a description)."""
     out = {}
     for line in (text or '').splitlines():
         key, _, value = line.partition('=')
@@ -106,11 +108,11 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='состояние systemd-юнита: state/pid/память/restarts; '
-                    'пустой host — своя машина, иначе поход по ssh.')
-    ap.add_argument('unit', help='имя юнита, экземпляр — с собачкой')
-    ap.add_argument('--host', default='', help='цель в формате ssh_x; пусто — локально')
-    ap.add_argument('--user', action='store_true', help='менеджер пользователя (--user)')
+        description='systemd unit state: state/pid/memory/restarts; '
+                    'empty host — own machine, otherwise a trip over ssh.')
+    ap.add_argument('unit', help='unit name, an instance — with the at sign')
+    ap.add_argument('--host', default='', help='target in ssh_x format; empty — locally')
+    ap.add_argument('--user', action='store_true', help='the user manager (--user)')
     ap.add_argument('--timeout', type=float, default=SYSTEMD_STATUS_TIMEOUT)
     ns = ap.parse_args()
     out = systemd_status_get(ns.unit, host=ns.host, user=ns.user, timeout=ns.timeout)
