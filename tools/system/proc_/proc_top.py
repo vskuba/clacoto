@@ -1,35 +1,35 @@
-"""Тяжёлые процессы машины: резидентная память из `/proc`, без `ps`.
+"""The machine's heavy processes: resident memory from `/proc`, without `ps`.
 
-Вопрос «кто сожрал память» после `proc_mem_stat` — второй половинкой того же
-зонда: сводка сказала, что свободно нечего, а кто виноват — не сказала.
-`ps aux --sort=-rss` агенту негоден так же, как `free`: колонки под каждую
-версию procps — отдельная работа разбора, а `VmRSS` в `/proc/<pid>/statm` —
-второе число строки, читается напрямую.
+The question "who ate the memory" after `proc_mem_stat` is the second half of the
+same probe: the summary said there is little free, but not who is to blame.
+`ps aux --sort=-rss` is no good for an agent either, just like `free`: columns for
+every procps version are a separate parsing job, while `VmRSS` in `/proc/<pid>/statm`
+is the second number of the line, read directly.
 
-Рядом с `gpu_vram_procs` модуль стоит осознанно, но не сливается с ним:
-резидентная память и видеопамять — разные весы, у процесса бывает и то, и
-другое, и смешивать их в одну выдачу значит плодить вопрос «это какие байты».
+Standing next to `gpu_vram_procs` is deliberate, but it does not merge with it:
+resident memory and video memory are different scales, a process may have both, and
+mixing them into one output means multiplying the question "which bytes are these".
 """
 import os
 
-# Единица учёта страниц: спрашиваем у ядра, а не помним числом — на
-# экзотических сборках она не обязана быть кратной мегабайту.
+# The page accounting unit: ask the kernel instead of remembering the number — on
+# exotic builds it is not required to be a multiple of a megabyte.
 _PROC_PAGE = None
 
 
 def proc_top_mem(limit: int = 10) -> list:
-    """Назвать процессы-держатели резидентной памяти: тяжёлые — первыми.
+    """Name the resident-memory holder processes: the heavy ones first.
 
     Args:
-        limit: сколько процессов вернуть.
+        limit: how many processes to return.
 
     Returns:
-        [{'pid': int, 'name': str, 'rss': int}] — байты, по убыванию; пустой
-        список — не Linux.
+        [{'pid': int, 'name': str, 'rss': int}] — bytes, descending; an empty
+        list means not Linux.
 
-    ⚠ `rss` считает **общие страницы каждому владельцу**: библиотечные
-    мегабайты приплюсовываются всем, кто их маппит, и сумма топа больше
-    памяти машины. Уникальный вес — smaps, а он дорог на каждом круге.
+    ⚠ `rss` counts **the full pages to each owner**: library megabytes are added to
+    everyone who maps them, and the top's sum is more than the machine's memory.
+    The unique weight is smaps, and it is expensive on every round.
     """
     page = _page_size()
     rows = []
@@ -50,7 +50,7 @@ def proc_top_mem(limit: int = 10) -> list:
     return rows[:max(1, limit)]
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _page_size() -> int:
     global _PROC_PAGE
@@ -66,9 +66,9 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='процессы-держатели резидентной памяти, тяжёлые первыми; '
-                    'вывод — JSON.')
-    ap.add_argument('-n', '--limit', type=int, default=10, help='сколько процессов')
+        description='resident-memory holder processes, the heavy ones first; '
+                    'output is JSON.')
+    ap.add_argument('-n', '--limit', type=int, default=10, help='how many processes')
     ns = ap.parse_args()
     rows = proc_top_mem(ns.limit)
     print(json.dumps(rows, ensure_ascii=False))

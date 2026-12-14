@@ -1,37 +1,36 @@
-"""Память машины целиком: сколько есть, сколько осталось, чем занято.
+"""The machine's memory as a whole: how much there is, how much is left, what is taken.
 
-`free -h` человек читает глазами, агент — нет: разбор его колонок под каждую
-версию procps — отдельная работа, а спрашивается всегда одно и то же: сколько
-свободно **сейчас** и можно ли совать следующую модель. Ответ лежит в
-`/proc/meminfo` в килобайтах и без колонок — читается шестью строками, без
-шелла и без зависимости от версии утилит.
+`free -h` is read by a human's eye, not by an agent: parsing its columns for every
+procps version is a separate job, and the question is always the same: how much is
+free **now** and can the next model be stuffed in. The answer lies in `/proc/meminfo`
+in kilobytes and without columns — read in six lines, without a shell and without a
+dependency on the utility's version.
 
-Процессы-держатели — половина `proc_top_mem`: этот модуль отвечает на «сколько
-всего», а не на «кто».
+The holder processes are half of `proc_top_mem`: this module answers "how much in
+total", not "who".
 """
 
-# Поля `/proc/meminfo`, которые снимаем; имена ответа — без мемфисовской
-# верблюжести, но узнаваемые: то же слово, что в файле, только с нижним
-# подчёркиванием.
+# The `/proc/meminfo` fields we take; the answer names are without memfs camelCase
+# but recognizable: the same word as in the file, only with an underscore.
 _PROC_MEM_FIELDS = {'MemTotal': 'mem_total', 'MemAvailable': 'mem_available',
                     'SwapTotal': 'swap_total', 'SwapFree': 'swap_free'}
 
 
 def proc_mem_stat() -> dict:
-    """Сводка памяти машины из `/proc/meminfo`: есть, доступно, занято, своп.
+    """A summary of the machine's memory from `/proc/meminfo`: total, available, used, swap.
 
-    Ищут словами: сколько оперативки осталось; сколько свободной памяти;
-    сколько памяти на машине; хватит ли памяти на следующую задачу.
+    Search: how much RAM is left; how much free memory; how much memory the machine
+    has; is there enough memory for the next task.
 
     Returns:
         {'mem_total': int, 'mem_available': int, 'mem_used': int,
-        'swap_total': int, 'swap_free': int} — байты; пустой словарь —
-        не Linux (на macOS файла нет). `mem_used` — total минус available,
-        то есть то, что реально отнято у дела, а не «не пусто».
+        'swap_total': int, 'swap_free': int} — bytes; an empty dict means
+        not Linux (the file does not exist on macOS). `mem_used` — total minus
+        available, that is what is really taken from the work, not "not empty".
 
-    ⚠ `MemAvailable`, а не `MemFree`, — свободное мерило: кэш страниц
-    отдаётся под дело, и «свободно» по `MemFree` пугает нулём там, где
-    половина машины — готовая к отдаче кэшированная мелочь.
+    ⚠ `MemAvailable`, not `MemFree`, is the free measure: page cache is handed over
+    for the work, and "free" by `MemFree` frightens with a zero where half the
+    machine is ready-to-return cached trifle.
     """
     out = {}
     try:
@@ -51,7 +50,7 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='сводка памяти машины из /proc/meminfo; вывод — JSON.')
+        description='machine memory summary from /proc/meminfo; output is JSON.')
     ns = ap.parse_args()
     result = proc_mem_stat()
     print(json.dumps(result, ensure_ascii=False))
