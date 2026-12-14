@@ -1,35 +1,35 @@
-"""Настоящие жилые адреса рядом с точкой — из OpenStreetMap.
+"""Real residential addresses near a point — from OpenStreetMap.
 
-Вопрос, на который отвечает модуль: «дай адреса жилых домов в пятистах метрах
-отсюда». Он возникает везде, где адрес человека должен быть **правдоподобным
-рядом с известной точкой** — отделением перевозчика, офисом, складом.
+The question this module answers: "give me addresses of houses within five hundred
+metres from here". It comes up wherever a person's address must be **plausible next
+to a known point** — a carrier's branch, an office, a warehouse.
 
-## ⚠⚠ Зачем настоящий адрес, если можно выдумать
+## ⚠⚠ Why a real address when you could invent one
 
-Выдуманный выдаёт себя сразу и по-разному: улицы нет в этом городе; улица есть,
-но дома с таким номером нет; дом есть, но это школа. Проверяется это одним
-взглядом в карту — и тем, кто проверяет, обычно оказывается не наша сторона.
-Адрес из OSM не нуждается в правдоподобии: он правдивый.
+An invented one gives itself away at once and in different ways: the street does not
+exist in this city; the street exists but no house with that number; the house exists
+but it is a school. This is checked with one glance at the map — and whoever checks
+is usually not on our side. An address from OSM needs no plausibility: it is true.
 
-## ⚠⚠ Жилые — это перечень, а не `building=yes`
+## ⚠⚠ Residential is a list, not `building=yes`
 
-`building=yes` стоит у половины зданий OSM, включая магазины, школы и гаражи, и
-взяв его, получаешь «вул. Шкільна, 7» — школу. Берём перечисленные жилые типы
-(`GEO_OSM_ADDRESS_LIVING`); их мало, зато каждый — жильё.
+`building=yes` sits on half of OSM buildings, including shops, schools and garages,
+and taking it you get "вул. Шкільна, 7" — a school. We take the enumerated residential
+types (`GEO_OSM_ADDRESS_LIVING`); they are few, but each one is housing.
 
-## ⚠ Улица приводится к виду, каким её пишут в заказе
+## ⚠ The street is brought to the form people write in an order
 
-OSM хранит «Теремська вулиця» и «вулиця Кармелюка» — родной порядок слов карты.
-В заказе пишут «вул. Теремська» и «вул. Кармелюка»: сокращение впереди. Это и
-делает `geo_osm_address_street`, иначе адрес выглядит выпиской из базы, а не
-строкой, которую набрал человек.
+OSM stores "Теремська вулиця" and "вулиця Кармелюка" — the map's native word order.
+In an order people write "вул. Теремська" and "вул. Кармелюка": the abbreviation in
+front. That is exactly what `geo_osm_address_street` does, otherwise the address looks
+like a database extract, not a line a person typed.
 
-## ⚠ Overpass — чужой бесплатный сервис, и он это помнит
+## ⚠ Overpass is someone else's free service, and it remembers
 
-Запросы с пустым `User-Agent` он отклоняет **406**, частые — ставит в очередь
-или рвёт. Отсюда обязательный заголовок, щадящий таймаут и второй сервер в
-запасе (`GEO_OSM_ADDRESS_SERVERS`). Ходить сюда в цикле на каждый заказ нельзя:
-адреса собирают заранее и хранят у себя.
+Queries with an empty `User-Agent` it rejects with **406**, frequent ones it queues or
+drops. Hence the mandatory header, the gentle timeout and a second server in reserve
+(`GEO_OSM_ADDRESS_SERVERS`). Walking here in a loop for every order is forbidden:
+addresses are collected ahead of time and stored on our side.
 """
 
 import math
@@ -37,13 +37,13 @@ import re
 
 import httpx
 
-# Куда спрашивать. ⚠ По порядку: первый не ответил — идём ко второму.
+# Where to ask. ⚠ In order: the first one silent — move to the second.
 #
-# ⚠⚠ Зеркал ПЯТЬ, а не два, и это не запасливость. Замер на живом заходе: из
-# четырёх опрошенных разом работало ОДНО — главный `overpass-api.de` не
-# отвечал вовсе, `kumi` и `private.coffee` давали 500, а `osm.ch` отвечал за
-# секунду. Какое именно живо, заранее не известно и меняется в течение дня,
-# поэтому перебор идёт до первого ответившего.
+# ⚠⚠ There are FIVE mirrors, not two, and this is not paranoia. Measured on a live
+# run: of four queried at once exactly ONE worked — the main `overpass-api.de` did not
+# answer at all, `kumi` and `private.coffee` gave 500, and `osm.ch` answered within a
+# second. Which one is alive is unknown in advance and changes during the day, so the
+# walk goes on until the first one that answers.
 GEO_OSM_ADDRESS_SERVERS = (
     'https://overpass-api.de/api/interpreter',
     'https://overpass.osm.ch/api/interpreter',
@@ -52,45 +52,46 @@ GEO_OSM_ADDRESS_SERVERS = (
     'https://overpass.osm.jp/api/interpreter',
 )
 
-# ⚠⚠ Без него Overpass отвечает 406 и не объясняет. Поймано живьём.
+# ⚠⚠ Without it Overpass answers 406 and explains nothing. Caught live.
 GEO_OSM_ADDRESS_AGENT = 'geo_osm_address/1.0 (+Clacoto)'
 
-# Жилые типы зданий. См. шапку — список закрытый намеренно.
+# Residential building types. See the header — the list is closed on purpose.
 GEO_OSM_ADDRESS_LIVING = (
     'apartments', 'residential', 'house', 'detached', 'semidetached_house',
     'terrace', 'dormitory', 'bungalow',
 )
 
-# Сколько ждать, секунды: соединения и ответа порознь.
+# How long to wait, seconds: connect and answer separately.
 #
-# ⚠⚠ Ответа ждём ДОЛГО, соединения — коротко, и это не противоречие. Замер:
-# единственное зеркало с настоящей базой (`overpass-api.de`) отдало ответ за
-# **33.7 секунды** — он считает в общей очереди. Таймаут в 30 с обрывал его
-# ровно на финише, и вызывающий получал «карта молчит» там, где карта
-# отвечала.
+# ⚠⚠ The answer is waited for LONG, the connection — briefly, and this is not a
+# contradiction. Measured: the only mirror with a real database (`overpass-api.de`)
+# answered in **33.7 seconds** — it computes in a shared queue. A 30 s timeout cut it
+# right at the finish line, and the caller got "the map is silent" where the map was
+# answering.
 #
-# ⚠ Мёртвое зеркало при этом должно отваливаться быстро — иначе пять штук
-# съедят четверть часа. Его отсекает короткое ожидание СОЕДИНЕНИЯ: живой
-# сервер отвечает на рукопожатие сразу, даже когда сам запрос считает минуту.
+# ⚠ A dead mirror, on the other hand, must drop out fast — otherwise five of them eat
+# a quarter of an hour. The short CONNECT timeout cuts it off: a live server answers
+# the handshake right away, even when the query itself takes it a minute.
 GEO_OSM_ADDRESS_TIMEOUT = 90
 GEO_OSM_ADDRESS_CONNECT = 7
 
-# Сколько метров в градусе широты. ⚠ Величина постоянна для всей Земли —
-# широтные круги равны; с долготой иначе (см. `geo_osm_address_box`).
+# How many metres in a degree of latitude. ⚠ The value is constant for the whole
+# planet — latitude circles are equal; longitude is different (see `geo_osm_address_box`).
 GEO_OSM_ADDRESS_LAT_DEGREE = 111320.0
 
-# Нижняя граница косинуса широты. ⚠ У полюса он стремится к нулю, и поправка
-# долготы улетела бы в бесконечность вместе с делением на него.
+# The lower bound of the latitude cosine. ⚠ At the pole it tends to zero, and the
+# longitude correction would fly into infinity along with the division by it.
 GEO_OSM_ADDRESS_COS_MIN = 0.2
 
-# Как далеко от точки искать, когда радиус не задан.
+# How far from the point to search when no radius is given.
 GEO_OSM_ADDRESS_RADIUS = 800
 
-# Сколько адресов брать за раз. ⚠ Не «все»: квартал в городе даёт их тысячами,
-# а для выбора случайного хватает сотен.
+# How many addresses to take at a time. ⚠ Not "all": a city block gives thousands,
+# and hundreds are enough to pick one at random.
 GEO_OSM_ADDRESS_LIMIT = 300
 
-# Как OSM пишет тип улицы и чем его заменить в заказе.
+# How OSM writes the street type and what to replace it with in an order.
+# cyrillic-key: street types as OSM spells them — data matched against map values
 GEO_OSM_ADDRESS_KINDS = (
     ('вулиця', 'вул.'), ('улица', 'вул.'), ('проспект', 'просп.'),
     ('провулок', 'пров.'), ('переулок', 'пров.'), ('бульвар', 'бульв.'),
@@ -102,28 +103,28 @@ GEO_OSM_ADDRESS_KINDS = (
 
 async def geo_osm_address_around(lat: float, lon: float, radius: int = 0,
                                  limit: int = 0) -> list:
-    """Жилые адреса вокруг точки, ближние первыми.
+    """Residential addresses around a point, nearest first.
 
     Args:
-        lat: широта точки.
-        lon: долгота.
-        radius: радиус поиска в метрах; `0` — `GEO_OSM_ADDRESS_RADIUS`.
-        limit: сколько адресов вернуть; `0` — `GEO_OSM_ADDRESS_LIMIT`.
+        lat: latitude of the point.
+        lon: longitude.
+        radius: search radius in metres; `0` — `GEO_OSM_ADDRESS_RADIUS`.
+        limit: how many addresses to return; `0` — `GEO_OSM_ADDRESS_LIMIT`.
 
     Returns:
-        Список `{'street', 'house', 'postcode', 'city', 'lat', 'lon',
-        'metre', 'line'}`, отсортированный по расстоянию. Пусто — вокруг
-        точки нет размеченного жилья (село, промзона, белое пятно карты).
+        A list of `{'street', 'house', 'postcode', 'city', 'lat', 'lon',
+        'metre', 'line'}`, sorted by distance. Empty — no mapped housing around
+        the point (a village, an industrial zone, a blank spot on the map).
 
     Raises:
-        RuntimeError: ни один сервер не ответил.
+        RuntimeError: not a single server answered.
 
-    ⚠ Расстояние считается ЗДЕСЬ, а не берётся у Overpass: он его не
-    возвращает вовсе, а знать его надо — адрес в девятистах метрах от
-    отделения правдоподобен, в девяти километрах нет.
+    ⚠ The distance is computed HERE, not taken from Overpass: it does not return it
+    at all, and knowing it is necessary — an address nine hundred metres from the
+    branch is plausible, nine kilometres away is not.
 
-    ⚠⚠ Дом без номера пропускается молча. В OSM такие есть (контур здания без
-    адреса), и «вул. Садова, None» хуже, чем отсутствие строки.
+    ⚠⚠ A house without a number is skipped silently. OSM has such (a building outline
+    with no address), and "вул. Садова, None" is worse than a missing line.
     """
     radius = int(radius or GEO_OSM_ADDRESS_RADIUS)
     limit = int(limit or GEO_OSM_ADDRESS_LIMIT)
@@ -165,11 +166,11 @@ async def geo_osm_address_around(lat: float, lon: float, radius: int = 0,
 
 
 def geo_osm_address_street(name: str) -> str:
-    """Улица в том виде, каким её пишут в заказе: «вул. Теремська».
+    """The street in the form people write in an order: «вул. Теремська».
 
-    ⚠ Тип переносится ВПЕРЁД, а не отбрасывается: «Теремська» без «вул.»
-    в адресной строке читается как фамилия, а у площади и переулка с тем же
-    названием это и вовсе разные места.
+    ⚠ The type is moved to the FRONT, not dropped: bare «Теремська» without «вул.»
+    reads as a surname in an address line, and for a square or a lane of the same
+    name these are simply different places.
 
     >>> geo_osm_address_street('Теремська вулиця')
     'вул. Теремська'
@@ -186,15 +187,15 @@ def geo_osm_address_street(name: str) -> str:
 
     low = whole.lower()
     for long, short in GEO_OSM_ADDRESS_KINDS:
-        # ⚠ Тип улицы узнаётся только как ОТДЕЛЬНОЕ слово: «проспект» внутри
-        # «Проспектна» — не тип, а часть имени собственного; подстрокой он
-        # совпадал, `\b` при резке ничего не снимал, и сокращение клеилось
-        # к строке, где резать было нечего.
+        # ⚠ A street type is recognized only as a SEPARATE word: «проспект» inside
+        # «Проспектна» is not a type but part of a proper name; as a substring it
+        # matched, `\b` took nothing off at the cut, and the abbreviation glued onto
+        # a string that had nothing to cut.
         if not re.search(rf'\b{long}\b', low):
             continue
 
-        # ⚠ «Узвіз» и «алея» в украинском стоят ПОСЛЕ названия («Андріївський
-        # узвіз»), и перестановка их портит. Остальные — впереди.
+        # ⚠ «Узвіз» and «алея» stand AFTER the name in Ukrainian («Андріївський
+        # узвіз»), and moving them ruins it. The rest — in front.
         if short in ('узвіз', 'алея', 'дорога'):
             return whole
 
@@ -203,8 +204,8 @@ def geo_osm_address_street(name: str) -> str:
         if not rest:
             return whole
 
-        # Возвращаем кусок ИСХОДНОЙ строки, а не приведённый к нижнему
-        # регистру: имена собственные теряют заглавные буквы безвозвратно.
+        # Return a slice of the ORIGINAL string, not the lowercased one: proper
+        # names lose their capital letters for good.
         at = low.find(rest)
         rest = whole[at:at + len(rest)] if at >= 0 else rest
 
@@ -214,26 +215,26 @@ def geo_osm_address_street(name: str) -> str:
 
 
 def geo_osm_address_box(lat: float, lon: float, radius: int) -> tuple:
-    """Прямоугольник вокруг точки: `(lat_min, lat_max, lon_min, lon_max)`.
+    """A rectangle around a point: `(lat_min, lat_max, lon_min, lon_max)`.
 
     Args:
-        lat: широта центра.
-        lon: долгота центра.
-        radius: сколько метров в сторону.
+        lat: latitude of the center.
+        lon: longitude of the center.
+        radius: how many metres to each side.
 
-    ⚠⚠ Прямоугольник, а не круг, и это главное в нём. Круг требует расстояния
-    до каждой строки — то есть перебора всей таблицы; прямоугольник отбирается
-    индексом по `(lat, lon)`, а круг из отобранного вырезается уже в памяти
+    ⚠⚠ A rectangle, not a circle, and this is its main point. A circle needs the
+    distance to every row — that is, a scan of the whole table; a rectangle is selected
+    by the `(lat, lon)` index, and the circle is cut out of the selection in memory
     (`geo_osm_address_metre`).
 
-    ⚠ Градус долготы сужается к полюсу: на широте Киева он короче широтного
-    вчетверо. Без поправки прямоугольник на этой широте вытянулся бы по
-    долготе вдвое — и в «восемьсот метров» попала бы полоса в полтора
-    километра.
+    ⚠ A degree of longitude narrows toward the pole: at Kyiv's latitude it is four
+    times shorter than a latitude degree. Without the correction the rectangle at this
+    latitude would stretch twice as far along longitude — and a strip a kilometer and
+    a half wide would land inside "eight hundred metres".
 
-    ⚠ У полюса косинус стремится к нулю, и поправка улетела бы в бесконечность;
-    `GEO_OSM_ADDRESS_COS_MIN` держит её конечной. Жилья там нет, но деление на
-    ноль случилось бы раньше, чем это выяснилось.
+    ⚠ At the pole the cosine tends to zero and the correction would fly into
+    infinity; `GEO_OSM_ADDRESS_COS_MIN` keeps it finite. There is no housing there,
+    but the division by zero would happen before that became clear.
 
     >>> box = geo_osm_address_box(50.45, 30.52, 800)
     >>> round(box[1] - box[0], 4)
@@ -250,11 +251,11 @@ def geo_osm_address_box(lat: float, lon: float, radius: int) -> tuple:
 
 def geo_osm_address_metre(lat1: float, lon1: float,
                           lat2: float, lon2: float) -> float:
-    """Расстояние между двумя точками в метрах (формула гаверсинуса).
+    """Distance between two points, metres (haversine formula).
 
-    ⚠ Не «по дорогам», а по прямой. Для вопроса «это соседний квартал или
-    другой конец города» этого достаточно, а маршрутизация стоила бы ещё
-    одного чужого сервиса.
+    ⚠ Not "along roads" — straight line. For the question "is this the next block or
+    the other end of the city" that is enough, and routing would cost another foreign
+    service.
 
     >>> round(geo_osm_address_metre(50.4501, 30.5234, 50.4501, 30.5234))
     0
@@ -272,14 +273,14 @@ def geo_osm_address_metre(lat1: float, lon1: float,
     return 2 * radius * math.asin(min(1.0, math.sqrt(a)))
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────────
 
 async def _osm_ask(query: str) -> list:
-    """Спросить Overpass, перебирая зеркала; вернуть `elements`.
+    """Ask Overpass, walking the mirrors; return `elements`.
 
-    ⚠ Отказ одного сервера — не отказ источника: зеркала живут по-разному, и
-    то, что на первом «слишком много запросов», на втором обычная очередь.
-    Молчат оба — вот это отказ, и о нём говорим словами.
+    ⚠ One server refusing is not the source refusing: the mirrors live differently,
+    and what is "too many requests" on the first one is an ordinary queue on the
+    second. Both silent — that is the failure, and we name it in words.
     """
     trouble = []
     for where in GEO_OSM_ADDRESS_SERVERS:
@@ -296,27 +297,29 @@ async def _osm_ask(query: str) -> list:
 
             body = answer.json()
             if not _osm_loaded(body):
-                trouble.append(f'{where}: база пуста')
+                trouble.append(f'{where}: empty database')
                 continue
 
             return body.get('elements') or []
         except (httpx.HTTPError, ValueError) as fault:
             trouble.append(f'{where}: {str(fault)[:60]}')
 
-    raise RuntimeError('OpenStreetMap не ответил — ' + '; '.join(trouble))
+    raise RuntimeError('OpenStreetMap did not answer — ' + '; '.join(trouble))
 
 
 def _osm_loaded(body: dict) -> bool:
-    """Есть ли у этого зеркала настоящая база карты.
+    """Whether this mirror has a real map database.
 
-    ⚠⚠ Зеркало бывает живым и пустым ОДНОВРЕМЕННО. `overpass.osm.ch` отвечал
-    кодом 200 за четверть секунды — и пустым списком на запрос по центру
-    Киева, где домов тысячи. Отличить это от честного «вокруг точки жилья
-    нет» можно только здесь: у заполненной базы `osm3s.timestamp_osm_base` —
-    дата вида `2026-10-15T…`, у пустой там счётчик (`117758`).
+    ⚠⚠ A mirror can be alive and empty AT THE SAME TIME. `overpass.osm.ch` answered
+    with code 200 in a quarter of a second — and with an empty list to a query around
+    central Kyiv, where there are thousands of houses. Telling that apart from an
+    honest "no housing around the point" is only possible here: on a filled database
+    `osm3s.timestamp_osm_base` is a date like `2026-10-15T…`, on an empty one it is a
+    counter (`117758`).
 
-    Цена пропуска измерена: такое зеркало молча подменяло настоящие адреса
-    пустотой, и вызывающий уходил в запасной путь, считая, что домов нет.
+    The cost of missing this was measured: such a mirror silently replaced real
+    addresses with emptiness, and the caller fell back to the alternate path believing
+    there were no houses.
     """
     stamp = str((body.get('osm3s') or {}).get('timestamp_osm_base') or '')
 
