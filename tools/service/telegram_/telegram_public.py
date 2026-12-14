@@ -1,22 +1,23 @@
-"""Публичные превью telegram: каналы и их лента без токена и аккаунта.
+"""Public Telegram previews: channels and their feed without a token or account.
 
-Публичный канал отдаёт ленту обычным HTTP — страница `t.me/s/<channel>`:
-посты с точными датами, ссылки, упоминания, счётчик подписчиков и служебная
-плашка «Channel created» с датой заведения. Для разведки этого хватает:
-бот-токена нет, аккаунт не светится, а канал конкурента/подрядчика читается
-как обычный сайт. Страница вьёт ~20 постов с пагинацией `?before=`; руками
-разбирать её доводилось не раз — здесь тот же разбор одним вызовом.
+A public channel serves its feed over plain HTTP — the `t.me/s/<channel>` page:
+posts with exact dates, links, mentions, a subscriber counter and the service
+plaque "Channel created" with the creation date. For reconnaissance this is
+enough: no bot token, the account is not exposed, and a competitor's or
+contractor's channel reads like an ordinary website. The page weaves ~20 posts
+with `?before=` pagination; parsing it by hand had to be done more than once —
+here the same parsing is a single call.
 
-## Что здесь есть
+## What is here
 
-* `telegram_public_info` — шапка канала: название, описание, подписчики,
-  дата заведения (если плашка есть на странице);
-* `telegram_public_posts` — лента: посты с датой, текстом, ссылками и
-  упоминаниями; пагинация в прошлое (`?before=`).
+* `telegram_public_info` — channel header: title, description, subscribers,
+  creation date (if the plaque is on the page);
+* `telegram_public_posts` — the feed: posts with date, text, links and
+  mentions; pagination into the past (`?before=`).
 
-⚠ Приватные каналы превью не отдают; `t.me/xxx` для них вернёт заглушку.
-⚠ Плашка «Channel created» есть не у всех каналов — пусто не значит, что
-канал не датирован, просто страница её не показывает.
+⚠ Private channels give no preview; `t.me/xxx` returns a stub for them.
+⚠ The "Channel created" plaque is not on every channel — empty does not mean
+the channel is undated, the page just does not show it.
 """
 import html as _html
 import re
@@ -29,15 +30,15 @@ _UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ch
 
 
 def telegram_public_info(channel: str, *, timeout: float = 20.0) -> dict:
-    """Шапка публичного канала с его же превью-страницы.
+    """Header of a public channel from its own preview page.
 
     Args:
-        channel: имя канала (`durov`) или ссылка целиком.
-        timeout: секунд на запрос.
+        channel: channel name (`durov`) or a full link.
+        timeout: seconds per request.
 
     Returns:
         {'ok': bool, 'channel': …, 'title': '…', 'description': '…',
-         'subscribers': int|None, 'created': 'ГГГГ-ММ-ДД'|'', 'error': …}
+         'subscribers': int|None, 'created': 'YYYY-MM-DD'|'', 'error': …}
     """
     page, err = _telegram_public_page(channel, timeout=timeout)
     if page is None:
@@ -48,25 +49,25 @@ def telegram_public_info(channel: str, *, timeout: float = 20.0) -> dict:
     subs = re.search(r'counter_value">([\d\s\u2009,]+)</span>\s*'
                      r'<span class="counter_type">[^<]*(subscriber|member)',
                      page, re.S | re.I)
-    # `[^<]*` ленивое: жадующее слезало к концу месяца и возвращало «y 1, 2019» вместо «May 1, 2019».
+    # `[^<]*` is lazy: a greedy one crawled to the end of the month and returned "y 1, 2019" instead of "May 1, 2019".
     born = re.search(r'class="tgme_widget_message_service_text[^>]*>[^<]*?'
                      r'(\w+ \d{1,2}, \d{4}|Created|создан)', page, re.I)
     return {'ok': True, 'channel': channel, 'title': _telegram_public_clean(title),
             'description': _telegram_public_clean(desc),
-            # в счётчике разделители (пробелы, thin space, запятые) — цифры остаются цифры
+            # the counter has separators (spaces, thin space, commas) — digits stay digits
             'subscribers': int(re.sub(r'\D', '', subs.group(1))) if subs else None,
             'created': born.group(1) if born else '', 'error': ''}
 
 
 def telegram_public_posts(channel: str, *, pages: int = 1, before: int = 0,
                           timeout: float = 20.0) -> dict:
-    """Лента публичного канала: посты в прошлое от свежих к старым.
+    """Feed of a public channel: posts into the past, from fresh to old.
 
     Args:
-        channel: имя канала или ссылка.
-        pages: сколько страниц по ~20 постов пройти (осторожно, т. — это их сервер).
-        before: id, от которого листать (взять 'next' из прошлого ответа).
-        timeout: секунд на страницу.
+        channel: channel name or link.
+        pages: how many pages of ~20 posts to walk (carefully, though — it is their server).
+        before: id to page from (take 'next' from the previous response).
+        timeout: seconds per page.
 
     Returns:
         {'ok': bool, 'channel': …, 'posts': [{'post','ts','text','links',
@@ -101,7 +102,7 @@ def telegram_public_posts(channel: str, *, pages: int = 1, before: int = 0,
 
 def _telegram_public_page(channel: str, *, before: int = 0,
                          timeout: float = 20.0):
-    """Одна страница превью; (html|None, ошибка)."""
+    """One preview page; (html|None, error)."""
     name = channel.rstrip('/').split('/')[-1].lstrip('@')
     try:
         r = httpx.get(f'{TG_S}{name}', params={'before': before} if before else None,
@@ -109,11 +110,11 @@ def _telegram_public_page(channel: str, *, before: int = 0,
                       headers={'User-Agent': _UA})
     except httpx.HTTPError as e:
         return None, f'{type(e).__name__}'
-    # признаки публичной страницы: лента, шапка канала или счётчик подписчиков —
-    # страница с цифрами подписчиков не бывает заглушкой приватного канала
+    # signs of a public page: feed, channel header or subscriber counter —
+    # a page with subscriber numbers is never a private-channel stub
     marks = ('tgme_widget_message', 'tgme_channel_info', 'counter_value')
     if r.status_code != 200 or not any(mark in r.text for mark in marks):
-        return None, f'HTTP {r.status_code} или приватный'
+        return None, f'HTTP {r.status_code} or private'
     return r.text, ''
 
 
@@ -131,7 +132,7 @@ def _telegram_public_ts(iso: str) -> str:
 
 
 def _telegram_public_clean(raw: str) -> str:
-    """HTML → текст: ссылки инлайном, `<br>` переводы строки, сущности раскрыты."""
+    """HTML → text: links inline, `<br>` line breaks, entities expanded."""
     raw = re.sub(r'<br\s*/?>', '\n', raw)
     raw = re.sub(r'<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>',
                  lambda m: m.group(2).strip() if m.group(2).strip() in m.group(1) else f'{m.group(2).strip()} {m.group(1)}',
@@ -147,8 +148,8 @@ if __name__ == '__main__':
     _P.add_argument('--pages', type=int, default=1)
     _a = _P.parse_args()
     info = telegram_public_info(_a.channel)
-    print('канал:', info['title'], '| подписчики:', info['subscribers'],
-          '| создан:', info['created'], info['error'])
+    print('channel:', info['title'], '| subscribers:', info['subscribers'],
+          '| created:', info['created'], info['error'])
     feed = telegram_public_posts(_a.channel, pages=_a.pages)
     for p in feed['posts']:
         print(f"\n[{p['ts']}] {p['post']}\n{p['text'][:400]}")

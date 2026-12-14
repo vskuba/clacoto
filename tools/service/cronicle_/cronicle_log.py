@@ -1,22 +1,23 @@
-"""Уборка логов Cronicle: держим только последние дни, остальное сносим.
+"""Cronicle log cleanup: keep only the last days, remove the rest.
 
-Cronicle убирает за собой наполовину. Свой суточный лог он ротирует сам —
-складывает в `logs/archives/[yyyy]/[mm]/[dd]/[filename]-…log.gz` (настройка
-`log_archive_path` в его `conf/config.json`), — но архивы потом не удаляет
-никогда. Живьём так набралось 208 файлов и 30 МБ за два месяца.
+Cronicle cleans up after itself halfway. It rotates its own daily log itself —
+filing it into `logs/archives/[yyyy]/[mm]/[dd]/[filename]-…log.gz` (the
+`log_archive_path` setting in its `conf/config.json`) — but then never deletes
+the archives. In the wild this accumulated 208 files and 30 MB over two months.
 
-Вторая половина, `data/jobs` с историей прогонов, к этому модулю отношения не
-имеет: её чистит сам Cronicle в ночное обслуживание (`maintenance`) по настройке
-`job_data_expire_days`. Её выставляют переменной окружения
-`CRONICLE_job_data_expire_days` — не здесь. Мы только показываем размер этой кучи,
-и вот зачем: настройка из переменной применяется **в память**, на диске в
-`config.json` остаётся прежнее значение, и проверить, доехала ли она, иначе как по
-размеру каталога нечем.
+The second half, `data/jobs` with the run history, is none of this module's
+business: Cronicle cleans it itself in nightly maintenance (`maintenance`) by
+the `job_data_expire_days` setting. It is set via the environment variable
+`CRONICLE_job_data_expire_days` — not here. We only show the size of that pile,
+and here is why: the setting from the variable applies **in memory**, on disk
+in `config.json` the old value remains, and there is no way to check whether it
+arrived other than by the directory size.
 
-⚠ **Где лежат логи, знает вызывающий.** Путь по умолчанию — `data/cronicle` от
-корня проекта: так его монтирует compose, и так это работало до переноса в общий
-слой. Проект, который монтирует Cronicle иначе, передаёт свой каталог параметром —
-зашитый путь сделал бы модуль непереносимым.
+⚠ **Where the logs lie is known to the caller.** The default path is
+`data/cronicle` from the project root: that is how compose mounts it, and that
+is how it worked before the move to the shared layer. A project that mounts
+Cronicle differently passes its own directory as a parameter — a hardcoded
+path would make the module non-portable.
 """
 
 import os
@@ -25,47 +26,48 @@ import time
 from logging_.logging_ import logger_info
 from project_.project_ import project_root
 
-# Каталог Cronicle по умолчанию, от корня проекта. Внутри него — и логи
-# (`logs/`), и история прогонов (`data/jobs`).
+# Default Cronicle directory, from the project root. Inside it are both the
+# logs (`logs/`) and the run history (`data/jobs`).
 CRONICLE_LOG_BASE = os.path.join('data', 'cronicle')
 
-# Каталоги, которые чистим, — относительно каталога Cronicle. Оба внутри его
-# логов: архивы суточной ротации и логи отдельных прогонов. Второй обычно пуст
-# (Cronicle пишет их в `data/jobs`), но встречается на старых инсталляциях, и
-# оставлять его расти незачем.
+# Directories we clean — relative to the Cronicle directory. Both inside its
+# logs: daily-rotation archives and logs of individual runs. The second is
+# usually empty (Cronicle writes them into `data/jobs`), but occurs on old
+# installations, and there is no reason to let it grow.
 CRONICLE_LOG_DIRS = (
     os.path.join('logs', 'archives'),
     os.path.join('logs', 'jobs'),
 )
 
-# Сколько суток логов держим.
+# How many days of logs we keep.
 CRONICLE_LOG_KEEP_DAYS = 3
 
-# История прогонов: её чистит сам Cronicle, мы только показываем размер (см.
-# докстринг модуля).
+# Run history: Cronicle cleans it itself, we only show the size (see the
+# module docstring).
 CRONICLE_LOG_JOBS_DIR = os.path.join('data', 'jobs')
 
-# ⚠ Страховка от чужого каталога живёт в `_inside`: чистим только то, что лежит
-# **внутри** переданного каталога Cronicle. Проверяется родство путей, а не
-# вхождение подстроки: до переноса здесь стоял маркер `data/cronicle/logs`, и он
-# работал ровно до первого проекта, который смонтировал Cronicle иначе — там
-# уборка молча не делала бы ничего. Молчаливое бездействие хуже отказа: каталог
-# растёт, а кронджоб рапортует об успехе.
+# ⚠ The guard against someone else's directory lives in `_inside`: we clean
+# only what lies **inside** the passed Cronicle directory. Path kinship is
+# checked, not substring containment: before the move there was a
+# `data/cronicle/logs` marker here, and it worked right up to the first project
+# that mounted Cronicle differently — there the cleanup would silently do
+# nothing. Silent inaction is worse than a refusal: the directory grows while
+# the cronjob reports success.
 
 
 def cronicle_log_prune(keep_days: int = CRONICLE_LOG_KEEP_DAYS, base_dir: str = '') -> dict:
     """
-    Удалить логи Cronicle старше `keep_days` суток.
+    Delete Cronicle logs older than `keep_days` days.
 
     Args:
-        keep_days: сколько последних суток оставить. Меньше единицы не бывает:
-            ноль означал бы «снести и сегодняшний лог», в том числе тот, в который
-            Cronicle пишет прямо сейчас.
-        base_dir: каталог Cronicle. Пусто — `data/cronicle` от корня проекта.
+        keep_days: how many last days to keep. Never less than one: zero would
+            mean "remove today's log too", including the one Cronicle is
+            writing into right now.
+        base_dir: Cronicle directory. Empty — `data/cronicle` from the project root.
 
     Returns:
-        `{'files': int, 'bytes': int, 'dirs': int, 'kept_days': int}` — сколько
-        файлов и байт освободили и сколько опустевших каталогов убрали.
+        `{'files': int, 'bytes': int, 'dirs': int, 'kept_days': int}` — how many
+        files and bytes were freed and how many emptied directories removed.
     """
     keep_days = max(int(keep_days or 0), 1)
     deadline = time.time() - keep_days * 86400
@@ -78,19 +80,19 @@ def cronicle_log_prune(keep_days: int = CRONICLE_LOG_KEEP_DAYS, base_dir: str = 
             continue
         _prune_dir(root, deadline, stats)
 
-    logger_info(f"🧹 Логи Cronicle: удалено файлов {stats['files']}, "
-                f"освобождено {stats['bytes'] // 1024} КБ, каталогов {stats['dirs']}, "
-                f"оставлены последние {keep_days} сут.")
+    logger_info(f"🧹 Cronicle logs: removed {stats['files']} files, "
+                f"freed {stats['bytes'] // 1024} KB, directories {stats['dirs']}, "
+                f"kept the last {keep_days} days.")
     return stats
 
 
 def cronicle_log_sizes(base_dir: str = '') -> dict:
     """
-    Размер обеих куч Cronicle в байтах: архивы логов и история прогонов.
+    Size of both Cronicle piles in bytes: log archives and run history.
 
     Returns:
-        `{'archives': int, 'jobs': int}`. Каталога нет — ноль, это не ошибка:
-        на свежей установке Cronicle ещё ничего не ротировал.
+        `{'archives': int, 'jobs': int}`. No directory — zero, this is not an
+        error: on a fresh installation Cronicle has not rotated anything yet.
     """
     base = _base(base_dir)
 
@@ -102,23 +104,23 @@ def cronicle_log_sizes(base_dir: str = '') -> dict:
 
 def cronicle_log_report(stats: dict, sizes: dict) -> str:
     """
-    Строка отчёта: что убрали и сколько осталось.
+    Report line: what was removed and how much remains.
 
-    Отчёт короткий и уходит раз в сутки, поэтому без заголовков и списков —
-    человек читает его мельком в ленте уведомлений.
+    The report is short and goes out once a day, so no headings and lists — a
+    person reads it at a glance in the notification feed.
     """
-    return (f"🧹 Логи Cronicle (держим {stats.get('kept_days', CRONICLE_LOG_KEEP_DAYS)} сут.): "
-            f"убрано {stats.get('files', 0)} файлов, {_size_text(stats.get('bytes', 0))}. "
-            f"Осталось: архивы {_size_text(sizes.get('archives', 0))}, "
-            f"история прогонов {_size_text(sizes.get('jobs', 0))}.")
+    return (f"🧹 Cronicle logs (keeping {stats.get('kept_days', CRONICLE_LOG_KEEP_DAYS)} days): "
+            f"removed {stats.get('files', 0)} files, {_size_text(stats.get('bytes', 0))}. "
+            f"Remaining: archives {_size_text(sizes.get('archives', 0))}, "
+            f"run history {_size_text(sizes.get('jobs', 0))}.")
 
 
 def _base(base_dir: str) -> str:
-    """Каталог Cronicle: переданный либо `data/cronicle` от корня проекта.
+    """Cronicle directory: the passed one or `data/cronicle` from the project root.
 
-    Тот же приём, что у `_dir` в `mysql_/mysql_seed.py`, — и копия там
-    осознанная: обе четырёхстрочные, обе уже зовут `project_root`, а общий
-    хелпер ради них связал бы журнал Cronicle с наполнением базы
+    The same trick as `_dir` in `mysql_/mysql_seed.py` — and the copy there is
+    deliberate: both are four-liners, both already call `project_root`, and a
+    shared helper for them would tie the Cronicle journal to database seeding
     (`code_rules.md`, §4.2).
     """
     if base_dir:
@@ -129,30 +131,32 @@ def _base(base_dir: str) -> str:
 
 def _inside(path: str, base: str) -> bool:
     """
-    Лежит ли `path` внутри `base` — страховка перед удалением (см. комментарий выше).
+    Whether `path` lies inside `base` — the guard before deletion (see the comment above).
 
-    Оба пути приводятся к абсолютным и разыменовываются: симлинк наружу иначе
-    прошёл бы проверку и увёл уборку в чужой каталог. Сам `base` не считается
-    «внутри себя» — снести каталог Cronicle целиком уборка не должна.
+    Both paths are made absolute and dereferenced: a symlink outside would
+    otherwise pass the check and lead the cleanup into someone else's
+    directory. `base` itself does not count as "inside itself" — the cleanup
+    must not remove the whole Cronicle directory.
     """
     try:
         path, base = os.path.realpath(path), os.path.realpath(base)
 
         return path != base and os.path.commonpath([path, base]) == base
     except (OSError, ValueError):
-        # ValueError — пути на разных дисках (Windows) либо смесь относительного с
-        # абсолютным. И то, и другое означает «не внутри», а не повод падать.
+        # ValueError — paths on different drives (Windows) or a mix of relative
+        # and absolute. Both mean "not inside", not a reason to crash.
         return False
 
 
 def _dir_size(path: str) -> int:
     """
-    Место на диске под каталогом — то же, что показывает `du`.
+    Disk space under the directory — the same as `du` shows.
 
-    Сами каталоги тоже считаем, и это не мелочь: Cronicle раскладывает историю
-    прогонов по вложенным хеш-каталогам, их там сотни тысяч, и на диске они
-    занимают больше, чем сами файлы. Без этого счёта отчёт расходился с `du`
-    вдвое. Симлинки считаем по себе, а не по цели.
+    We count the directories themselves too, and this is no trifle: Cronicle
+    lays the run history out into nested hash directories, hundreds of
+    thousands of them, and on disk they take more than the files themselves.
+    Without this count the report diverged from `du` twofold. Symlinks are
+    counted by themselves, not by the target.
     """
     if not os.path.isdir(path):
         return 0
@@ -171,16 +175,18 @@ def _dir_size(path: str) -> int:
 
 def _file_size(info) -> int:
     """
-    Занятое место, а не длина файла: считаем блоки, как `du`.
+    Occupied space, not file length: we count blocks, like `du`.
 
-    Разница здесь не косметическая. В истории прогонов у Cronicle набирается
-    110 тысяч крошечных файлов: по длине это 121 МБ, а на диске — 1.1 ГБ, потому
-    что каждый занимает целый блок. Отчёт о длине занижал бы расход диска почти в
-    десять раз, а весь смысл отчёта — вовремя увидеть, что каталог растёт.
+    The difference here is not cosmetic. Cronicle's run history accumulates
+    110 thousand tiny files: by length that is 121 MB, but on disk 1.1 GB,
+    because each occupies a whole block. A length-based report would understate
+    disk usage almost tenfold, and the whole point of the report is to see in
+    time that the directory is growing.
 
-    `st_blocks` считается в единицах по 512 байт независимо от файловой системы.
-    Его нет на Windows — там откатываемся на длину: сервис живёт в linux-
-    контейнерах, и эта ветка нужна только чтобы модуль импортировался где угодно.
+    `st_blocks` is counted in 512-byte units regardless of the file system.
+    It is absent on Windows — there we fall back to length: the service lives
+    in linux containers, and this branch is only needed so the module imports
+    anywhere.
     """
     blocks = getattr(info, 'st_blocks', None)
 
@@ -189,35 +195,36 @@ def _file_size(info) -> int:
 
 def _size_text(size: int) -> str:
     """
-    Байты человеку: КБ, МБ, ГБ по порогам.
+    Bytes for a human: KB, MB, GB by thresholds.
 
-    Ступеней три, потому что отчёт читают мельком: «0.0 МБ» на пустом каталоге и
-    «1765.9 МБ» на полном одинаково бесполезны — в первом не видно, что там что-то
-    есть, во втором не сосчитать порядок с одного взгляда.
+    Three steps, because the report is read at a glance: "0.0 MB" on an empty
+    directory and "1765.9 MB" on a full one are equally useless — the first
+    does not show that there is something there, the second does not let you
+    grasp the order of magnitude in one look.
     """
     size = int(size or 0)
     if size < 1024 * 1024:
-        return f'{size // 1024} КБ'
+        return f'{size // 1024} KB'
     if size < 1024 * 1024 * 1024:
-        return f'{size / (1024 * 1024):.1f} МБ'
+        return f'{size / (1024 * 1024):.1f} MB'
 
-    return f'{size / (1024 * 1024 * 1024):.2f} ГБ'
+    return f'{size / (1024 * 1024 * 1024):.2f} GB'
 
 
 def _prune_dir(root: str, deadline: float, stats: dict) -> None:
-    """Обойти каталог снизу вверх: сначала файлы, потом опустевшие каталоги."""
+    """Walk the directory bottom-up: files first, then emptied directories."""
     for dir_path, _dir_names, file_names in os.walk(root, topdown=False):
         for name in file_names:
             path = os.path.join(dir_path, name)
             _prune_file(path, deadline, stats)
 
-        # Сам `root` не трогаем: Cronicle пишет в него и заново не создаст.
+        # We do not touch `root` itself: Cronicle writes into it and will not recreate it.
         if dir_path != root:
             _prune_empty_dir(dir_path, stats)
 
 
 def _prune_file(path: str, deadline: float, stats: dict) -> None:
-    """Удалить файл, если он старше срока. Симлинки не трогаем и не разыменовываем."""
+    """Delete a file if it is older than the deadline. Symlinks are neither touched nor dereferenced."""
     try:
         info = os.lstat(path)
     except OSError:
@@ -228,8 +235,8 @@ def _prune_file(path: str, deadline: float, stats: dict) -> None:
     try:
         os.remove(path)
     except OSError as e:
-        # Занятый или чужой файл — не повод ронять уборку: остальное всё равно чистим.
-        logger_info(f"🧹 Логи Cronicle: не удалось убрать {path}: {type(e).__name__}")
+        # A busy or foreign file is no reason to crash the cleanup: the rest is cleaned anyway.
+        logger_info(f"🧹 Cronicle logs: failed to remove {path}: {type(e).__name__}")
         return
 
     stats['files'] += 1
@@ -237,7 +244,7 @@ def _prune_file(path: str, deadline: float, stats: dict) -> None:
 
 
 def _prune_empty_dir(path: str, stats: dict) -> None:
-    """Убрать каталог, если в нём ничего не осталось: иначе копятся пустые даты."""
+    """Remove a directory if nothing is left in it: otherwise empty dates pile up."""
     try:
         if os.listdir(path):
             return

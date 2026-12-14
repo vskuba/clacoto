@@ -1,70 +1,76 @@
-"""Смены суток ↔ расписание Cronicle: одно и то же, сказанное двумя языками.
+"""Day shifts ↔ Cronicle schedule: the same thing said in two languages.
 
-Человек задаёт расписание **сменами** — «с девяти до шести», лентой на шкале
-суток. Cronicle хранит его **перечнем** — `{'hours': [9, 10, …], 'minutes': [0]}`.
-Обе записи про одно, и перевод между ними обязан быть один на оба конца:
-разойдись чтение с записью, лента показала бы не то, что планировщик исполняет,
-и узналось бы это не отказом, а прогоном, случившимся не тогда.
+A person sets the schedule in **shifts** — "from nine to six", a ribbon on the
+day scale. Cronicle stores it as an **enumeration** —
+`{'hours': [9, 10, …], 'minutes': [0]}`. Both records are about the same thing,
+and the translation between them must be one for both ends: were reading to
+diverge from writing, the ribbon would show not what the scheduler executes,
+and this would be learned not from a refusal but from a run that happened at
+the wrong time.
 
-## ⚠⚠ Шаг — час, и он не наш выбор
+## ⚠⚠ The step is an hour, and it is not our choice
 
-Cronicle перемножает `hours` и `minutes`: `{'hours': [9, 10], 'minutes': [0, 30]}`
-это четыре запуска, а не два. Значит смену «09:30 → 11:00» перечнем не
-записать — минуты одни на все часы. Поэтому смены здесь ложатся на **целые
-часы**, а минута запуска одна на всё расписание.
+Cronicle multiplies `hours` by `minutes`: `{'hours': [9, 10], 'minutes': [0, 30]}`
+is four runs, not two. So the shift "09:30 → 11:00" cannot be written as an
+enumeration — the minutes are the same for all hours. Therefore shifts here
+land on **whole hours**, and the run minute is one for the whole schedule.
 
-Половинчатая смена не отбрасывается, а честно округляется внутрь: час входит в
-расписание, **только если его начало попадает в смену**. Причина не в удобстве,
-а в том, что запуск случается в начале часа: час 9 при смене «09:30 → 12:00»
-выстрелил бы в 09:00, то есть до её начала.
+A half-hour shift is not discarded but honestly rounded inward: an hour enters
+the schedule **only if its start falls inside the shift**. The reason is not
+convenience but that the run happens at the start of the hour: hour 9 with the
+shift "09:30 → 12:00" would fire at 09:00, that is, before its start.
 
-## ⚠ Граница смены — правая открытая
+## ⚠ The shift boundary is right-open
 
-`с 09:00 до 18:00` значит часы 9…17, а не 9…18. Это то же правило, по которому
-живут смены анкет (`from <= минута < to`), и второе здесь было бы расхождением
-на ровном месте: человек видит одну ленту и ждёт от неё одного поведения.
+`from 09:00 to 18:00` means hours 9…17, not 9…18. This is the same rule the
+profile shifts live by (`from <= minute < to`), and a second one here would be
+a divergence out of nowhere: a person sees one ribbon and expects one behavior
+from it.
 
-## ⚠⚠ Пустых смен не бывает — бывает выключенное событие
+## ⚠⚠ There are no empty shifts — there is a switched-off event
 
-Пустой `timing` у Cronicle значит **«каждую минуту»**, а не «никогда». Поэтому
-пустые смены сюда не доходят: перевести их нечем, и гасить такое надо
-выключателем события. Проверка стоит у вызывающего, а здесь — отказ, потому что
-молчаливое `{}` означало бы прогон браузера шестьдесят раз в час.
+An empty `timing` in Cronicle means **"every minute"**, not "never". So empty
+shifts do not reach here: there is nothing to translate them with, and such a
+thing must be quenched with the event switch. The check stands with the caller,
+and here it is a refusal, because a silent `{}` would mean running the browser
+sixty times an hour.
 """
 
-# Минута, в которую случается запуск внутри часа. ⚠ Одна на всё расписание:
-# `minutes` у Cronicle перемножаются с `hours`, и вторая минута удвоила бы
-# число запусков во всех сменах разом.
+# The minute at which the run happens within the hour. ⚠ One for the whole
+# schedule: Cronicle's `minutes` multiply with `hours`, and a second minute
+# would double the number of runs in all shifts at once.
 CRONICLE_SHIFT_MINUTE = 0
 
-# Сколько минут в сутках и в часе — чтобы не считать в уме по месту.
+# How many minutes in a day and in an hour — so as not to count in one's head on the spot.
 CRONICLE_SHIFT_DAY = 24 * 60
 CRONICLE_SHIFT_HOUR = 60
 
 
 def cronicle_shift_timing(rows: list, minute: int = CRONICLE_SHIFT_MINUTE) -> dict:
-    """Смены → расписание Cronicle.
+    """Shifts → Cronicle schedule.
 
     Args:
-        rows: смены вида `[{'from': '09:00', 'to': '18:00'}, …]`.
-        minute: в какую минуту часа запускать.
+        rows: shifts of the form `[{'from': '09:00', 'to': '18:00'}, …]`.
+        minute: at which minute of the hour to run.
 
     Returns:
-        dict: `{'hours': [...], 'minutes': [minute]}` — часы по возрастанию,
-        без повторов.
+        dict: `{'hours': [...], 'minutes': [minute]}` — hours ascending,
+        without repeats.
 
     Raises:
-        ValueError: смен нет либо ни один час в них не попал. Пустой `timing`
-            для Cronicle значит «каждую минуту», и отдать его молча нельзя.
+        ValueError: no shifts, or not a single hour fell into them. An empty
+            `timing` for Cronicle means "every minute", and it cannot be
+            passed silently.
 
-    ⚠ Пересекающиеся смены сливаются сами: часы лежат множеством, и один час
-    не станет двумя запусками оттого, что две смены его накрыли.
+    ⚠ Overlapping shifts merge on their own: hours lie as a set, and one hour
+    does not become two runs because two shifts covered it.
     """
     hours = set()
-    # ⚠ Считаем **разобранные** смены отдельно от часов: «смен не дали» и «смены
-    # дали, но ни один час в них не начинается» — разные беды, и человеку с
-    # лентой в руках они выглядят по-разному. Один отказ на оба случая отправил
-    # бы его искать пропавшую смену, которую он видит на экране.
+    # ⚠ We count **parsed** shifts separately from hours: "no shifts given" and
+    # "shifts given, but no hour starts inside them" are different troubles,
+    # and to a person with the ribbon in hand they look different. One refusal
+    # for both cases would send them looking for a missing shift they see on
+    # the screen.
     said = 0
 
     for row in rows or []:
@@ -81,36 +87,36 @@ def cronicle_shift_timing(rows: list, minute: int = CRONICLE_SHIFT_MINUTE) -> di
                 hours.add(hour)
 
     if not hours and said:
-        raise ValueError('смена короче часа и не накрывает ни одного его '
-                         'начала: запуск случается в начале часа, и такой '
-                         'смене достаться нечему — растяните её до целого часа')
+        raise ValueError('the shift is shorter than an hour and covers no hour '
+                         'start: the run happens at the start of the hour, and '
+                         'such a shift gets nothing — stretch it to a whole hour')
 
     if not hours:
-        raise ValueError('смен нет: пустое расписание Cronicle читает как '
-                         '«каждую минуту», а не «никогда» — такое событие '
-                         'выключают, а не очищают')
+        raise ValueError('no shifts: Cronicle reads an empty schedule as '
+                         '"every minute", not "never" — such an event is '
+                         'switched off, not cleared')
 
     return {'hours': sorted(hours), 'minutes': [int(minute)]}
 
 
 def cronicle_shift_rows(timing: dict) -> list:
-    """Расписание Cronicle → смены для ленты.
+    """Cronicle schedule → shifts for the ribbon.
 
     Args:
-        timing: `{'hours': [...], 'minutes': [...]}` как его отдаёт Cronicle.
+        timing: `{'hours': [...], 'minutes': [...]}` as Cronicle gives it.
 
     Returns:
-        list: смены `[{'from': '09:00', 'to': '18:00'}, …]`, по возрастанию.
-        Пусто — расписание не выражается сменами (см. ⚠ ниже).
+        list: shifts `[{'from': '09:00', 'to': '18:00'}, …]`, ascending.
+        Empty — the schedule is not expressible as shifts (see ⚠ below).
 
-    ⚠⚠ Пустой или бесчасовой `timing` отдаётся **пустым списком**, а не сменой
-    на целые сутки. У Cronicle это «каждый час» (а при пустом — и каждую
-    минуту), и нарисовать такое сменой значило бы показать человеку расписание,
-    которого он не задавал, — а следующее сохранение ленты его бы и закрепило.
+    ⚠⚠ An empty or hour-less `timing` is returned as an **empty list**, not a
+    shift over the whole day. In Cronicle this is "every hour" (and when empty
+    — every minute too), and drawing it as a shift would show a person a
+    schedule they did not set — and the next ribbon save would cement it.
 
-    ⚠ Соседние часы сливаются в одну смену: 9…17 читается как «09:00 → 18:00»,
-    то есть ровно так, как это задавали. Без слияния лента показывала бы девять
-    смен там, где человек провёл одну.
+    ⚠ Adjacent hours merge into one shift: 9…17 reads as "09:00 → 18:00", that
+    is, exactly as it was set. Without merging the ribbon would show nine
+    shifts where a person drew one.
     """
     hours = sorted({int(one) for one in (timing or {}).get('hours') or []
                     if str(one).strip().isdigit() and 0 <= int(one) <= 23})
@@ -134,7 +140,7 @@ def cronicle_shift_rows(timing: dict) -> list:
 
 
 def cronicle_shift_minute(timing: dict) -> int:
-    """В какую минуту часа стоит запуск. Нет перечня — ноль, начало часа."""
+    """At which minute of the hour the run stands. No enumeration — zero, the start of the hour."""
     minutes = [int(one) for one in (timing or {}).get('minutes') or []
                if str(one).strip().isdigit() and 0 <= int(one) <= 59]
 
@@ -142,21 +148,21 @@ def cronicle_shift_minute(timing: dict) -> int:
 
 
 def _row(first: int, last: int) -> dict:
-    """Промежуток часов → смена. ⚠ Правая граница — начало часа **после**
-    последнего: часы 9…17 это «09:00 → 18:00», граница открытая."""
+    """Hour span → shift. ⚠ The right boundary is the start of the hour
+    **after** the last: hours 9…17 are "09:00 → 18:00", the boundary is open."""
     return {'from': _text(first * CRONICLE_SHIFT_HOUR),
             'to': _text(min((last + 1) * CRONICLE_SHIFT_HOUR,
                             CRONICLE_SHIFT_DAY))}
 
 
 def _text(minutes: int) -> str:
-    """Минуты суток → `ЧЧ:ММ`. ⚠ `24:00` остаётся собой: это конец суток, а
-    `00:00` на правой границе читалось бы как смена нулевой длины."""
+    """Minutes of the day → `HH:MM`. ⚠ `24:00` stays itself: it is the end of
+    the day, while `00:00` on the right boundary would read as a zero-length shift."""
     return f'{minutes // 60:02d}:{minutes % 60:02d}'
 
 
 def _minutes(text) -> int:
-    """`ЧЧ:ММ` → минуты суток. Не разобралось — `None`, решает вызывающий."""
+    """`HH:MM` → minutes of the day. Not parsed — `None`, the caller decides."""
     said = str(text or '').strip()
 
     if ':' not in said:

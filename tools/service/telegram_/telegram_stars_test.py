@@ -1,8 +1,9 @@
-"""Тесты `telegram_stars`: тело счёта, разбор апдейтов, журнал и тексты ошибок — офлайн, сеть подменена.
+"""Tests for `telegram_stars`: invoice body, update parsing, journal and error texts — offline, network replaced.
 
-`httpx.AsyncClient` и `_call` подставные: Bot API не трогается вовсе, а проверяется
-то, что слой решает сам — валидация счёта до похода в сеть, приведение апдейтов,
-клампы листания и то, что токен не утекает в текст ошибки.
+`httpx.AsyncClient` and `_call` are fakes: the Bot API is not touched at all,
+and we check what the layer decides itself — invoice validation before going
+to the network, update coercion, paging clamps, and that the token does not
+leak into the error text.
 """
 import asyncio
 import sys
@@ -16,15 +17,15 @@ from http_.http_mock import http_mock_guard
 
 @pytest.fixture(autouse=True)
 def _no_outside_http():
-    """Сторож наружу на весь тест: подмена клиента забыта — тест красный."""
+    """Outside guard for the whole test: a forgotten client replacement — red test."""
     with http_mock_guard():
         yield
 
 
-# ————— апдейты: что решил пользователь и что решили деньги —————
+# ————— updates: what the user decided and what the money decided —————
 
 def test_checkout_parses_query_with_coercions():
-    """`pre_checkout_query` в плоский вид: id строкой, числа числами, прочее — пустое."""
+    """`pre_checkout_query` in flat form: id as string, numbers as numbers, the rest — empty."""
     update = {'update_id': 1, 'pre_checkout_query': {
         'id': 55, 'from': {'id': '77'}, 'total_amount': '150',
         'currency': 'XTR', 'invoice_payload': 'order-9'}}
@@ -35,22 +36,22 @@ def test_checkout_parses_query_with_coercions():
 
 
 def test_checkout_ignores_everything_else():
-    """Не `pre_checkout_query` — `None`, в том числе апдейт с оплатой и мусором внутри."""
+    """Not `pre_checkout_query` — `None`, including an update with a payment and garbage inside."""
     assert m.telegram_stars_checkout({}) is None
     assert m.telegram_stars_checkout(None) is None
     assert m.telegram_stars_checkout({'message': {'text': 'hi'}}) is None
-    assert m.telegram_stars_checkout({'pre_checkout_query': 'не dict'}) is None
+    assert m.telegram_stars_checkout({'pre_checkout_query': 'not a dict'}) is None
 
 
 def test_checkout_missing_fields_come_zeroed_not_guessed():
-    """Нет `from`/суммы — нули и пустые строки: решение принимает вызывающий, а не разбор."""
+    """No `from`/amount — zeros and empty strings: the caller decides, not the parser."""
     got = m.telegram_stars_checkout({'pre_checkout_query': {'id': 'q1'}})
 
     assert got == {'query_id': 'q1', 'user_id': 0, 'amount': 0, 'currency': '', 'payload': ''}
 
 
 def test_payment_reads_both_update_and_bare_message():
-    """`successful_payment` — из апдейта с `message` и из голого сообщения; поля плоские."""
+    """`successful_payment` — from an update with `message` and from a bare message; fields flat."""
     message = {'successful_payment': {'telegram_payment_charge_id': 'tb1#abc',
                                        'total_amount': 100, 'currency': 'XTR',
                                        'invoice_payload': 'p7'},
@@ -63,17 +64,17 @@ def test_payment_reads_both_update_and_bare_message():
 
 
 def test_payment_without_payment_is_none():
-    """Подтверждения денег нет — `None`: зачислять по такому апдейту не с чего."""
-    assert m.telegram_stars_payment({'message': {'text': 'просто текст'}}) is None
+    """No money confirmation — `None`: nothing to credit from such an update."""
+    assert m.telegram_stars_payment({'message': {'text': 'just text'}}) is None
     assert m.telegram_stars_payment({'message': None}) is None
-    assert m.telegram_stars_payment({'message': 'не dict'}) is None
+    assert m.telegram_stars_payment({'message': 'not a dict'}) is None
     assert m.telegram_stars_payment({}) is None
 
 
-# ————— тело счёта: валидация до похода в сеть —————
+# ————— invoice body: validation before going to the network —————
 
 def test_invoice_body_is_single_xtr_price_line(monkeypatch):
-    """Одна строка цены, `XTR`, `provider_token` нет вовсе; пустой `label` — это `title`."""
+    """One price line, `XTR`, no `provider_token` at all; empty `label` is `title`."""
     calls = _patch_call(monkeypatch, {'ok': True, 'result': {'message_id': 7}, 'error': ''})
 
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 111, 'Pack', 'desc', 'order-9', 100))
@@ -86,7 +87,7 @@ def test_invoice_body_is_single_xtr_price_line(monkeypatch):
 
 
 def test_invoice_label_and_photo_reach_the_body(monkeypatch):
-    """Подпись цены и картинка товара — в теле, когда заданы."""
+    """Price label and product picture — in the body when given."""
     calls = _patch_call(monkeypatch)
 
     asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'p', 5,
@@ -100,31 +101,32 @@ def test_invoice_label_and_photo_reach_the_body(monkeypatch):
 
 @pytest.mark.parametrize('amount', [0, -3, '100', 12.5, True, None])
 def test_invoice_rejects_bad_amount_without_network(monkeypatch, amount):
-    """Цена — целое ≥ 1; дробь, строка и даже `True` отбиваются до Bot API, сеть чиста."""
+    """Price is an integer ≥ 1; fraction, string and even `True` are repelled before the Bot API, network clean."""
     calls = _patch_call(monkeypatch)
 
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'p', amount))
 
-    assert res['ok'] is False and res['message_id'] == 0 and 'цена' in res['error']
+    assert res['ok'] is False and res['message_id'] == 0 and 'price' in res['error']
     assert calls == []
 
 
 def test_invoice_payload_is_counted_in_bytes_not_chars(monkeypatch):
-    """`payload` мерится байтами UTF-8: 128 латиницей — ок, 128 кириллицей — уже отказ."""
+    """`payload` is measured in UTF-8 bytes: 128 Latin characters — ok, 128 Cyrillic ones — already a refusal."""
     calls = _patch_call(monkeypatch)
 
     assert asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'x' * 128, 1))['ok']
     assert len(calls) == 1
 
+    # 'я' is a two-byte UTF-8 character: 65 of them make 130 bytes — intentional Cyrillic data
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'я' * 65, 1))
 
     assert res['ok'] is False and '130' in res['error']
-    assert len(calls) == 1                       # второй раз в сеть не ходили
+    assert len(calls) == 1                       # did not go to the network a second time
 
 
 @pytest.mark.parametrize('payload', ['', 'x' * 129])
 def test_invoice_payload_out_of_1_to_128_rejected(monkeypatch, payload):
-    """Пустой payload и длиннее 128 байт — отказ с размером внутри."""
+    """Empty payload and longer than 128 bytes — refusal with the size inside."""
     calls = _patch_call(monkeypatch)
 
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', payload, 1))
@@ -133,7 +135,7 @@ def test_invoice_payload_out_of_1_to_128_rejected(monkeypatch, payload):
 
 
 def test_invoice_needs_title_and_description(monkeypatch):
-    """Пустой `title` или `description` — Telegram отверг бы счёт; слой говорит заранее."""
+    """Empty `title` or `description` — Telegram would reject the invoice; the layer speaks up front."""
     calls = _patch_call(monkeypatch)
 
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, '', 'D', 'p', 1))
@@ -142,7 +144,7 @@ def test_invoice_needs_title_and_description(monkeypatch):
 
 
 def test_invoice_message_id_survives_odd_result(monkeypatch):
-    """`result` не сообщением (True) — ok своё, `message_id` 0, а не трейсбек."""
+    """`result` not a message (True) — ok as is, `message_id` 0, not a traceback."""
     _patch_call(monkeypatch, {'ok': True, 'result': True, 'error': ''})
 
     res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'p', 1))
@@ -151,7 +153,7 @@ def test_invoice_message_id_survives_odd_result(monkeypatch):
 
 
 def test_invoice_link_hands_the_url_only_on_ok(monkeypatch):
-    """Ссылка — когда ok; при отказе пустая строка, а не `str(None)`."""
+    """Link — when ok; on refusal an empty string, not `str(None)`."""
     _patch_call(monkeypatch, {'ok': True, 'result': 'https://t.me/$secret', 'error': ''})
     assert asyncio.run(m.telegram_stars_invoice_link('tok', 'T', 'D', 'p', 1)) == \
         {'ok': True, 'link': 'https://t.me/$secret', 'error': ''}
@@ -161,10 +163,10 @@ def test_invoice_link_hands_the_url_only_on_ok(monkeypatch):
         {'ok': False, 'link': '', 'error': 'PGP_URL_INVALID'}
 
 
-# ————— ответ на pre_checkout_query —————
+# ————— answering pre_checkout_query —————
 
 def test_checkout_refusal_without_text_never_reaches_api(monkeypatch):
-    """Отказ обязан быть со словами: пустой `error` — ответ не уходит, отказ на месте."""
+    """A refusal must come with words: empty `error` — the answer does not go out, refusal on the spot."""
     calls = _patch_call(monkeypatch)
 
     res = asyncio.run(m.telegram_stars_checkout_answer('tok', 'q1', ok=False, error=''))
@@ -173,22 +175,22 @@ def test_checkout_refusal_without_text_never_reaches_api(monkeypatch):
 
 
 def test_checkout_answer_carries_query_and_refusal_text(monkeypatch):
-    """Приятие — `ok: true` без `error_message`; отказ — с текстом для пользователя."""
+    """Acceptance — `ok: true` without `error_message`; refusal — with text for the user."""
     calls = _patch_call(monkeypatch)
 
     asyncio.run(m.telegram_stars_checkout_answer('tok', 'q1'))
     assert calls[-1]['method'] == 'answerPreCheckoutQuery'
     assert calls[-1]['params'] == {'pre_checkout_query_id': 'q1', 'ok': True}
 
-    asyncio.run(m.telegram_stars_checkout_answer('tok', 'q2', ok=False, error='нет в наличии'))
+    asyncio.run(m.telegram_stars_checkout_answer('tok', 'q2', ok=False, error='out of stock'))
     assert calls[-1]['params'] == {'pre_checkout_query_id': 'q2', 'ok': False,
-                                   'error_message': 'нет в наличии'}
+                                   'error_message': 'out of stock'}
 
 
-# ————— сверка: баланс, журнал, возврат —————
+# ————— reconciliation: balance, journal, refund —————
 
 def test_balance_reads_whole_stars_and_shrugs_at_odd_result(monkeypatch):
-    """Баланс — целые звёзды; `amount` строкой тоже число, пустой результат — 0."""
+    """Balance — whole stars; `amount` as a string is also a number, empty result — 0."""
     _patch_call(monkeypatch, {'ok': True, 'result': {'amount': '500'}, 'error': ''})
     assert asyncio.run(m.telegram_stars_balance('tok')) == \
         {'ok': True, 'amount': 500, 'error': ''}
@@ -199,7 +201,7 @@ def test_balance_reads_whole_stars_and_shrugs_at_odd_result(monkeypatch):
 
 
 def test_transactions_clamps_paging_before_calling(monkeypatch):
-    """Отрицательный offset и limit мимо 1–100 правятся здесь, а не злятся на Bot API."""
+    """Negative offset and limit outside 1–100 are fixed here, not angry at the Bot API."""
     calls = _patch_call(monkeypatch)
 
     asyncio.run(m.telegram_stars_transactions('tok', -5, 500))
@@ -210,7 +212,7 @@ def test_transactions_clamps_paging_before_calling(monkeypatch):
 
 
 def test_transactions_flattens_in_and_out(monkeypatch):
-    """Журнал плоский: поступление — `in` с source, возврат — `out` с receiver, id строкой."""
+    """Journal flat: receipt — `in` with source, refund — `out` with receiver, id as string."""
     rows = [{'id': 12, 'amount': 100, 'date': 1700000000, 'source': {'user': {'id': 7}}},
             {'id': 'o1', 'amount': -100, 'date': 1700000100, 'receiver': {'user': {'id': 7}}},
             {'id': 'x', 'amount': 1, 'date': 1}]
@@ -225,7 +227,7 @@ def test_transactions_flattens_in_and_out(monkeypatch):
 
 
 def test_refund_sends_charge_id_and_numeric_user(monkeypatch):
-    """Возврат: `user_id` числом, `charge_id` — тот же `telegram_payment_charge_id`."""
+    """Refund: `user_id` as a number, `charge_id` — the same `telegram_payment_charge_id`."""
     calls = _patch_call(monkeypatch)
 
     asyncio.run(m.telegram_stars_refund('tok', '77', 'tb1#abc'))
@@ -234,20 +236,20 @@ def test_refund_sends_charge_id_and_numeric_user(monkeypatch):
     assert calls[0]['params'] == {'user_id': 77, 'telegram_payment_charge_id': 'tb1#abc'}
 
 
-# ————— _call: ошибки без токена —————
+# ————— _call: errors without the token —————
 
 def test_call_without_token_stays_off_the_network(monkeypatch):
-    """Пустой токен — отказ на месте, ни одного соединения."""
+    """Empty token — refusal on the spot, not a single connection."""
     sink = _patch_http(monkeypatch)
 
     res = asyncio.run(m._call('', 'getMe', {}, 20))
 
-    assert res == {'ok': False, 'result': None, 'error': 'нет токена бота'}
+    assert res == {'ok': False, 'result': None, 'error': 'no bot token'}
     assert sink == []
 
 
 def test_call_posts_to_bot_url_and_keeps_token_out_of_errors(monkeypatch):
-    """Адрес `/bot<токен>/метод` — в URL запроса; в текст ошибки токен не попадает."""
+    """Address `/bot<token>/method` — in the request URL; the token does not enter the error text."""
     sink = _patch_http(monkeypatch, exc=httpx.ConnectError(
         'connection to https://api.telegram.org/botSEKRIT/getMe refused'))
 
@@ -259,25 +261,25 @@ def test_call_posts_to_bot_url_and_keeps_token_out_of_errors(monkeypatch):
 
 
 def test_call_timeout_names_seconds_not_address(monkeypatch):
-    """Таймаут — своя строка с длительностью; адреса с токеном в ней нет."""
+    """Timeout — its own line with the duration; no address with the token in it."""
     _patch_http(monkeypatch, exc=httpx.ConnectTimeout(''))
 
     res = asyncio.run(m._call('tok', 'sendInvoice', {}, 7))
 
-    assert res['error'] == 'sendInvoice: нет ответа за 7 с' and 'tok' not in res['error']
+    assert res['error'] == 'sendInvoice: no response within 7 s' and 'tok' not in res['error']
 
 
 def test_call_non_json_body_is_named(monkeypatch):
-    """HTML вместо JSON (502 от прокси) — названо, а не `ValueError` наружу."""
+    """HTML instead of JSON (502 from a proxy) — named, not a `ValueError` outside."""
     _patch_http(monkeypatch, resp=_Resp(status=502, bad=True))
 
     res = asyncio.run(m._call('tok', 'getMe', {}, 20))
 
-    assert res['ok'] is False and res['error'] == 'getMe: ответ не JSON (HTTP 502)'
+    assert res['ok'] is False and res['error'] == 'getMe: response is not JSON (HTTP 502)'
 
 
 def test_call_api_failure_prefers_description(monkeypatch):
-    """ok=false от Bot API — `description`; нет её — код статуса."""
+    """ok=false from the Bot API — `description`; without it — the status code."""
     _patch_http(monkeypatch, resp=_Resp({'ok': False, 'description': 'CHAT_NOT_FOUND'}))
     assert asyncio.run(m._call('tok', 'x', {}, 20))['error'] == 'x: CHAT_NOT_FOUND'
 
@@ -286,7 +288,7 @@ def test_call_api_failure_prefers_description(monkeypatch):
 
 
 def test_call_success_passes_result_through(monkeypatch):
-    """ok=true — результат как есть, ошибка пустая."""
+    """ok=true — result as is, error empty."""
     _patch_http(monkeypatch, resp=_Resp({'ok': True, 'result': {'amount': 3}}))
 
     assert asyncio.run(m._call('tok', 'getMyStarBalance', {}, 20)) == \
@@ -296,7 +298,7 @@ def test_call_success_passes_result_through(monkeypatch):
 # ————— CLI —————
 
 def test_cli_without_token_exits_naming_the_variable(monkeypatch, capsys):
-    """Токена нет — SystemExit с именем переменной, а не трейсбек и не пустой ответ."""
+    """No token — SystemExit with the variable name, not a traceback and not an empty answer."""
     monkeypatch.setattr(m, 'config_get', lambda key, default='': default)
     monkeypatch.setattr(sys, 'argv', ['telegram_stars', 'balance'])
 
@@ -307,7 +309,7 @@ def test_cli_without_token_exits_naming_the_variable(monkeypatch, capsys):
 
 
 def test_cli_balance_prints_result_and_transactions_paging_reaches_api(monkeypatch, capsys):
-    """`balance` печатает счёт; `transactions --offset --limit` доезжает до API клампом."""
+    """`balance` prints the account; `transactions --offset --limit` reaches the API clamped."""
     monkeypatch.setattr(m, 'config_get', lambda key, default='': 'tok')
     calls = _patch_call(monkeypatch, {'ok': True, 'result': {'amount': 333}, 'error': ''})
     monkeypatch.setattr(sys, 'argv', ['telegram_stars', 'balance'])
@@ -323,11 +325,11 @@ def test_cli_balance_prints_result_and_transactions_paging_reaches_api(monkeypat
     assert calls[-1]['params'] == {'offset': 7, 'limit': 100}
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 
 def _Resp(body=None, status=200, bad=False):
-    """Ответ Bot API подделка: JSON из `body`; `bad` — тело не JSON вовсе."""
+    """Fake Bot API response: JSON from `body`; `bad` — the body is not JSON at all."""
     class _R:
         status_code = status
 
@@ -340,7 +342,7 @@ def _Resp(body=None, status=200, bad=False):
 
 
 def _patch_http(monkeypatch, resp=None, exc=None):
-    """`httpx.AsyncClient` на время теста: посты в `sink`, поведение — `resp`/`exc`."""
+    """`httpx.AsyncClient` for the test duration: posts into `sink`, behavior — `resp`/`exc`."""
     sink = []
 
     class _Async:
@@ -364,7 +366,7 @@ def _patch_http(monkeypatch, resp=None, exc=None):
 
 
 def _patch_call(monkeypatch, answer=None):
-    """`_call` на время теста: каждый вызов в список, ответ — `answer` (по умолчанию ok-пусто)."""
+    """`_call` for the test duration: every call into a list, answer — `answer` (default ok-empty)."""
     calls = []
 
     async def fake(token, method, params, timeout):

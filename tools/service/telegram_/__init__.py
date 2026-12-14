@@ -1,1 +1,1 @@
-"""Telegram: вход под аккаунтом по MTProto, публичные превью каналов, оплата в боте звёздами (Stars)."""
+"""Telegram: sign in to an account via MTProto, public channel previews, bot payments with Stars."""

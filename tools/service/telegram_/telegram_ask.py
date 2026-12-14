@@ -1,20 +1,22 @@
-"""Обмен репликами с ботом из-под живого аккаунта: спросил — дождался ответа.
+"""Exchange messages with a bot from a live account: ask, then wait for the reply.
 
-Bot API на чужого бота не заведёшь, а много ботов (реестры, поиск, поддержка
-сервисов) живут только в обычном чате и отвечают текстом по тексту. Здесь тот же
-авторизованный клиент Telethon, что и у `telegram_session`, но роль другая: не
-собирать подписчиков, а вести диалог — отправить строку и собрать всё, что бот
-ответил на неё (обычно несколько сообщений: карточка, кнопки-текст, ссылки).
+You cannot register a Bot API client for someone else's bot, and many bots
+(registries, search, service support) live only in a regular chat and answer
+text with text. This uses the same authorized Telethon client as
+`telegram_session`, but with a different role: not collecting subscribers but
+holding a dialogue — send a line and collect everything the bot replied with
+(usually several messages: a card, text buttons, links).
 
-Порядок вызова: `telegram_ask_start` (отметка «отсюда считаем»), затем
-`telegram_ask_send` (отправить и ждать). Ответ бот приходит не одним сообщением
-и не сразу — ждём до `wait` секунд, но как только после первого ответа `idle`
-секунд не приходит ничего нового, чат считается замолчавшим: боты реестров
-додумывают long-poll'ом, а не держат соединение.
+Call order: `telegram_ask_start` (the "count from here" mark), then
+`telegram_ask_send` (send and wait). The bot's reply does not arrive as a single
+message or instantly — we wait up to `wait` seconds, but once `idle` seconds
+pass after the first reply with nothing new arriving, the chat is considered
+silent: registry bots finish thinking via long-poll rather than holding the
+connection.
 
-⚠ Один клиент на много запросов: сессия на аккаунте одна, а запросы к боту
-дороже обычного чтения — между ними выдержка `pause`, иначе аккаунт ловит
-флуд-вайлит и ответы перестают приходить вовсе.
+⚠ One client for many requests: the account has a single session, and requests
+to a bot cost more than ordinary reading — keep a `pause` between them,
+otherwise the account catches a flood-wait and replies stop arriving entirely.
 """
 
 import argparse
@@ -24,37 +26,39 @@ from pathlib import Path
 
 from config.config import config_get
 
-# Сколько ждать ответа в целом и сколько тишины считать концом ответа. Реестровый
-# бот на свободном тарифе отвечает за секунды, но карточка из нескольких сообщений
-# доезжает рывками; 4 секунды тишины после первого сообщения — уже ответ закончен.
+# How long to wait for a reply overall and how much silence counts as the end of
+# the reply. A registry bot on the free tier answers within seconds, but a card
+# of several messages arrives in bursts; 4 seconds of silence after the first
+# message already means the reply is complete.
 TELEGRAM_ASK_WAIT = 40.0
 TELEGRAM_ASK_IDLE = 4.0
 TELEGRAM_ASK_PAUSE = 3.0
 
 
 async def telegram_ask_start(client, bot: str) -> int:
-    """Вернуть отметку «отсюда считаем»: id последнего сообщения в чате с ботом."""
+    """Return the "count from here" mark: id of the last message in the chat with the bot."""
     return await _telegram_ask_last_id(client, bot)
 
 
 async def telegram_ask_send(client, bot: str, text: str, wait: float = TELEGRAM_ASK_WAIT,
                             idle: float = TELEGRAM_ASK_IDLE, mark: int = 0,
                             cap: int = 40) -> dict:
-    """Отправить `text` боту и собрать его ответ; вернёт `{ok, replies, error}`.
+    """Send `text` to the bot and collect its reply; returns `{ok, replies, error}`.
 
-    `replies` — [{date, text}] строго новые (после `mark`; `mark` = 0 — считать от
-    момента вызова). Тишина `idle` после первого нового сообщения = ответ сошёлся;
-    за `wait` не пришло ничего — `{ok: False, error: 'нет ответа'}`: это не поломка
-    транспорта, бот мог уйти в rate-limit — решение читающему.
+    `replies` — [{date, text}] strictly new ones (after `mark`; `mark` = 0 — count
+    from the moment of the call). Silence of `idle` after the first new message =
+    the reply has settled; nothing arrived within `wait` —
+    `{ok: False, error: 'no reply'}`: this is not a transport failure, the bot may
+    have hit a rate limit — the decision belongs to the reader.
 
     Args:
-        client: авторизованный клиент из `telegram_session_start`.
-        bot: username бота без @.
-        text: строка запроса.
-        wait: сколько секунд ждать ответ всего.
-        idle: сколько секунд тишины после первого сообщения считать ответ законченным.
-        mark: id, от которого считать новые сообщения (см. `telegram_ask_start`).
-        cap: максимум собрать сообщений за один обмен.
+        client: authorized client from `telegram_session_start`.
+        bot: bot username without @.
+        text: query line.
+        wait: total seconds to wait for the reply.
+        idle: seconds of silence after the first message that count as a finished reply.
+        mark: id to count new messages from (see `telegram_ask_start`).
+        cap: maximum messages to collect in one exchange.
     """
     chat = await client.get_entity(bot)
     sent = await client.send_message(chat, text)
@@ -77,7 +81,7 @@ async def telegram_ask_send(client, bot: str, text: str, wait: float = TELEGRAM_
             break
     replies.sort(key=lambda r: r['id'])
     return {'ok': bool(replies), 'replies': replies,
-            'error': '' if replies else 'нет ответа'}
+            'error': '' if replies else 'no reply'}
 
 
 async def _telegram_ask_last_id(client, bot: str) -> int:
@@ -105,7 +109,7 @@ async def _run(bot: str, queries: list[str], out_dir: str,
                     json.dumps({'query': query, **replies}, ensure_ascii=False, indent=1),
                     encoding='utf-8')
             print(f"{'ok ' if replies['ok'] else '!! '} {query!r}: "
-                  f"{len(replies['replies'])} репл.", flush=True)
+                  f"{len(replies['replies'])} replies", flush=True)
             done.append({'query': query, 'ok': replies['ok'], 'replies': replies['replies']})
             await asyncio.sleep(pause)
     finally:
@@ -114,14 +118,14 @@ async def _run(bot: str, queries: list[str], out_dir: str,
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='обмен запросами с ботом из-под аккаунта')
-    parser.add_argument('--bot', default='opendatauabot', help='username бота без @')
-    parser.add_argument('--query', action='append', default=[], help='строка запроса, повторно для нескольких')
-    parser.add_argument('--file', default='', help='файл с запросами, по строке на запрос')
-    parser.add_argument('--out-dir', default='', help='папка для ответов (json на запрос)')
+    parser = argparse.ArgumentParser(description='exchange queries with a bot from an account')
+    parser.add_argument('--bot', default='opendatauabot', help='bot username without @')
+    parser.add_argument('--query', action='append', default=[], help='query line, repeat for several')
+    parser.add_argument('--file', default='', help='file with queries, one per line')
+    parser.add_argument('--out-dir', default='', help='folder for replies (one json per query)')
     parser.add_argument('--pause', type=float, default=TELEGRAM_ASK_PAUSE)
     args = parser.parse_args()
     qs = args.query + (Path(args.file).read_text(encoding='utf-8').splitlines()
                        if args.file else [])
     summary = asyncio.run(_run(args.bot, [q for q in qs if q.strip()], args.out_dir, args.pause))
-    print(f"запросов {summary['asked']}, без ответа {summary['silent']}")
+    print(f"queries {summary['asked']}, no reply {summary['silent']}")
