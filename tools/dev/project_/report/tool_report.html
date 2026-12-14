@@ -1,13 +1,13 @@
 <!doctype html>
 <!--
-  Макет репорта по инструментам проекта. Единственный источник вёрстки:
-  tool_/tool_stats.py читает этот файл и подставляет токены в двойных фигурных скобках.
-  Правки внешнего вида — только здесь; Python собирает лишь строки таблиц и полос.
-  Токены: PROJECT, DAYS, ROOT, GENERATED, KPI_TILES, CARDS, FOOTER.
-  Файл самодостаточный: инлайновый CSS, без JS и внешних адресов; светлая и тёмная
-  темы по prefers-color-scheme; правила печати — для пути HTML→PDF в pdf_.
+  The layout of the project tool report. The single source of the markup:
+  tool_/tool_stats.py reads this file and substitutes the tokens in double curly braces.
+  View edits — only here; Python assembles only the table and bar lines.
+  Tokens: PROJECT, DAYS, ROOT, GENERATED, KPI_TILES, CARDS, FOOTER.
+  The file is self-sufficient: inline CSS, no JS and no external addresses; a light and a dark
+  theme by prefers-color-scheme; the print rules — for the HTML→PDF path in pdf_.
 -->
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,20 +44,20 @@
   header .meta{color:var(--muted);font-size:.9em;margin:0}
   .proj{color:var(--arw);font-weight:600}
   code{background:var(--head);padding:1px 5px;border-radius:4px;font-size:.92em}
-  /* Плитки-показатели: одна строка на широком экране, перенос на узком */
+  /* KPI tiles: one row on a wide screen, a wrap on a narrow one */
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 4px}
   .kpi{background:var(--tile);color:var(--tile-ink);border:1px solid var(--line);
        border-radius:10px;padding:10px 12px}
   .kpi b{display:block;font-size:1.35em;line-height:1.2}
   .kpi span{font-size:.8em;opacity:.85}
-  /* Меню — горизонтальная полоса во всю ширину над заголовком, липнет к верху при прокрутке */
+  /* Menu — a full-width horizontal bar above the header, sticks to the top on scroll */
   .menu{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:2px;
         background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:8px;margin:0 0 10px}
   .menu a{color:var(--accent);background:var(--menu-bg);border:1px solid var(--accent);
         text-decoration:none;font-size:1em;font-weight:600;padding:8px 16px;border-radius:8px}
   .menu a:hover,.menu a:focus-visible{background:var(--menu-bg-hover);color:var(--accent)}
-  /* Карточки разделов */
+  /* Section cards */
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:14px 16px;margin:0 0 16px}
   .card h2{font-size:1.05em;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
@@ -65,13 +65,13 @@
   th{background:var(--head);text-align:left}
   td,th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
   tbody tr:nth-child(even){background:var(--head)}
-  /* Полосы активности по дням */
+  /* Activity bars by day */
   .row{display:flex;align-items:center;gap:8px;margin:3px 0}
   .day{width:90px;font-size:.85em;color:var(--muted);flex:none}
   .bar{flex:1;background:var(--bar);border-radius:4px;height:14px;overflow:hidden}
   .fill{display:block;height:100%;background:var(--accent);border-radius:4px}
   .num{width:110px;font-size:.85em;color:var(--muted);flex:none;text-align:right}
-  /* Цепочка инструментов в расцветке хука: стрелка оранжевая, первый выбор жёлтый, итог зелёный */
+  /* The tool chain in the hook's colors: the arrow orange, the first pick yellow, the result green */
   .chain{margin-top:4px;font-size:.85em}
   .chain-line{margin:1px 0}
   .arw{color:var(--arw)}
@@ -79,7 +79,7 @@
   .tool-g,.ck-g{color:var(--ok)}
   .tool-y,.tool-g{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
   footer{color:var(--muted);font-size:.82em;margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
-  /* Печать (HTML→PDF): светлая тема, карточки без разрывов внутри */
+  /* Print (HTML→PDF): light theme, cards without breaks inside */
   @media print{
     :root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#bbb;--head:#eee;
           --bar:#ddd;--accent:#33608f;--tile:#eef5f0;--tile-ink:#14503f;

@@ -1,15 +1,15 @@
-# Доводка поиска: реранкер `ai/ai_llm_rerank` и смысловой добор `tool_/tool_find_semantic`.
-# Оба необязательные: без них поиск остаётся лексическим и молчит — отсутствие не ломает ничего.
-# В проектном venv обычно не нужна: httpx и python-dotenv уже в requirements-tools.txt.
-# Строка — для голого venv, в котором поднимают только поиск, или отдельной машины с реранкером.
+# Search refinement: the reranker `ai/ai_llm_rerank` and the semantic top-up `tool_/tool_find_semantic`.
+# Both optional: without them the search stays lexical and silent — their absence breaks nothing.
+# In a project venv usually not needed: httpx and python-dotenv are already in requirements-tools.txt.
+# The line is for a bare venv where only the search is raised, or a separate machine with the reranker.
 
-# Реранкер — HTTP-клиент к запущенному llama.cpp (--reranking); адрес в .env проекта:
+# The reranker — an HTTP client to a running llama.cpp (--reranking); the address in the project's .env:
 #   LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
 httpx>=0.28
-python-dotenv>=1.0            # чтобы LLM_RERANK_API_URL читался из .env проекта
+python-dotenv>=1.0            # so LLM_RERANK_API_URL is read from the project's .env
 
-# Смысловой добор (bge-m3 int8 ONNX, CPU, 1024 измерения). Модель в список не входит:
-# её скачивают один раз и добор берёт из кэша huggingface (~/.cache/huggingface/hub),
-# ~560 МБ. numpy есть в ядре (requirements.txt); без него добор тоже пропускается.
+# The semantic top-up (bge-m3 int8 ONNX, CPU, 1024 dimensions). The model is not in the list:
+# it is downloaded once and the top-up takes it from the huggingface cache (~/.cache/huggingface/hub),
+# ~560 MB. numpy is in the core (requirements.txt); without it the top-up is skipped too.
 # onnxruntime>=1.20
 # tokenizers>=0.20

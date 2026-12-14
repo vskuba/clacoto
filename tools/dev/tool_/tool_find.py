@@ -1045,7 +1045,7 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
 
     Returns one line per hit `path:line: text` (stripped, truncated to 120 characters).
     Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
-    silently — the guard is a hint, not a gate.
+    silently — an unreadable file carries no prose to judge.
     """
     import tokenize
 

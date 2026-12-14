@@ -1,31 +1,184 @@
 # Allowlist for the Cyrillic guard (tool_find_cyrillic_test.py).
 # Every line is a glob (fnmatch) matched against a full hit line "path:line: text";
 # "#" starts a comment. A hit is allowed when any pattern matches.
-# STEP 1 translates tools/dev/tool_ and docs/tool_find.md only — the other areas are
-# other agents' scope. Remove an area entry as it goes English; when nothing is left
-# to allow, drop the xfail mark and the guard becomes a real gate.
+#
+# The prose translation is complete: everything listed below is intentional DATA —
+# Russian fallback queries and fake-tool docstrings in tests, ru→en/ru→uk language data,
+# Cyrillic-detection regexes and fixtures, Ukrainian name/address data, UI labels matched
+# literally, and English docstrings/comments quoting such data. Whole files are listed
+# (not line numbers) so later edits do not break the guard; a few prose-critical modules
+# carry a narrow content pattern instead. A new file with Russian prose is NOT allowed:
+# translate it, do not add it here.
 
-# Areas not yet translated (other agents' scope):
-tools/web/*
-tools/media/*
-tools/service/*
-tools/system/*
-tools/data/*
-hooks/*
-scripts/*
-plugins/*
-tools/dev/ai/*
-tools/dev/claude_/*
-tools/dev/code_/*
-tools/dev/commit_/*
-tools/dev/deploy_/*
-tools/dev/mcp_/*
-tools/dev/project_/*
-tools/dev/tests_/*
-tools/dev/tests_e2e/*
+# ── hooks/claude_hook ──
+hooks/claude_hook/claude_hook_recipe_show_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
+hooks/claude_hook/claude_hook_session_goal.py:*стоп*  # the 'стоп' trigger word and its comment — data
+hooks/claude_hook/claude_hook_session_goal_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
+hooks/claude_hook/claude_hook_session_name_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
+hooks/claude_hook/claude_hook_tool_stats.py:*  # the 'статистика инструментов' live trigger, its regex and docstring references
+hooks/claude_hook/claude_hook_tool_stats_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
+hooks/claude_hook/gate/claude_hook_gate_code_review_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
 
-# tools/dev/tool_: Russian is allowed here in comments (global AGENTS.md keeps comments
-# Russian-able), in fixture data (queries, docstrings of fake tools) and in language data
-# (stopwords, morphology suffixes, ru-en map examples). Tighten to per-file entries once
-# comments are uniformly English and fixtures are named.
-tools/dev/tool_/*
+# ── tools/data ──
+tools/data/journal_/journal_key_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/json_/json__test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/json_/json_out_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/migration/mysql_migration_check.py:*  # Cyrillic regexes and quoted Russian stage labels
+tools/data/mysql_/migration/mysql_migration_check_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/mysql_query_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/mysql_rehearse_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/mysql_remote_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/mysql_seed_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/mysql_/mysql_table_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/rabbitmq_/rabbitmq__test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+tools/data/redis_/redis__test.py:*  # Cyrillic passthrough / SQL / journal fixtures
+
+# ── tools/dev ──
+tools/dev/claude_/session/claude_session_goal_memory.py:*а-яёіїєґ*  # the Cyrillic-detection regex range
+tools/dev/claude_/session/claude_session_goal_memory_test.py:*  # Cyrillic-detection fixtures
+tools/dev/code_/code_cyrillic.py:*  # the Cyrillic-identifier detector: range data and quoted examples
+tools/dev/code_/code_cyrillic_test.py:*  # Cyrillic-detection fixtures
+tools/dev/code_/map/code_map_render.py:*если*  # the 'если|if' branch regex
+tools/dev/code_/map/code_map_render_test.py:*  # Cyrillic-detection fixtures
+tools/dev/commit_/commit_style.py:*правка*  # Russian commit-subject stop-words (_STOP set)
+tools/dev/commit_/commit_style.py:*рефакторинг*  # Russian commit-subject stop-words (_STOP set)
+tools/dev/deploy_/deploy_precheck.py:*  # comments and docstring quoting the deliberate Russian migration labels
+tools/dev/project_/project_layout_test.py:*  # project-tool fixtures: RU queries and names
+tools/dev/project_/project_tools.py:*Инструменты*  # the legacy CLAUDE.md section heading — data matched literally
+tools/dev/project_/project_tools_test.py:*  # project-tool fixtures: RU queries and names
+tools/dev/tests_e2e/tests_e2e_rule.py:*  # docstring quoting the retired Russian rule names (history)
+tools/dev/tool_/recipe/tool_recipe_block_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
+tools/dev/tool_/recipe/tool_recipe_live_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
+tools/dev/tool_/recipe/tool_recipe_save.py:*ё*  # the slug regex а-яё and the ё→е fold
+tools/dev/tool_/recipe/tool_recipe_save_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
+tools/dev/tool_/recipe/tool_recipe_search_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
+tools/dev/tool_/recipe/tool_recipe_store_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
+tools/dev/tool_/tool_catalog.py:*  # the legacy «Ищут словами» marker regex and references to it
+tools/dev/tool_/tool_catalog_cache_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_catalog_deps_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_catalog_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_cost.py:*  # the Russian fix-word regex and its quoted words in the docstring
+tools/dev/tool_/tool_cost_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find.py:*  # RU ending suffixes, stop-words, the Cyrillic regex, quoted RU examples in docstrings
+tools/dev/tool_/tool_find_bench.py:*  # the Russian fallback bench queries — must stay Russian
+tools/dev/tool_/tool_find_bench_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_cyrillic_test.py:*  # the guard's own Cyrillic-detection fixtures
+tools/dev/tool_/tool_find_grow.py:*чтобы*  # the 'чтобы' stop-word
+tools/dev/tool_/tool_find_grow_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_journal_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_project_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_rerank_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_semantic_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_steps.py:*  # RU step separators, imperative morphology, stop-list; quoted RU query examples
+tools/dev/tool_/tool_find_steps_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_find_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_instead.py:*  # Russian topic marks — they match RU queries by design (english_style.md §6)
+tools/dev/tool_/tool_instead_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_missing_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_report_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_stats_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_typo.py:*  # Cyrillic-detection regexes and quoted typo examples
+tools/dev/tool_/tool_typo_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+tools/dev/tool_/tool_usage_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+
+# ── tools/media ──
+tools/media/dictionary_/dictionary_spell_check_ru.py:*  # the Russian spell-check tool: dictionary probes and quoted examples
+tools/media/dictionary_/dictionary_spell_check_ru_test.py:*  # Russian spell-check fixtures: corpus and typo samples
+tools/media/docx_/docx_.py:*  # Ukrainian heading examples (ЗМІСТ/ВСТУП/РОЗДІЛ)
+tools/media/docx_/docx_page.py:*  # Ukrainian heading examples (ВСТУП/РОЗДІЛ)
+tools/media/docx_/docx_paragraph.py:*  # Ukrainian heading examples (ВСТУП/РОЗДІЛ)
+tools/media/docx_/docx_toc.py:*  # Ukrainian heading markers and examples (ВСТУП/РОЗДІЛ/ЗМІСТ)
+tools/media/docx_/docx_toc_test.py:*  # Ukrainian heading fixtures
+tools/media/flux_schnell/flux_schnell.py:*  # Russian example captions for the generation benchmark
+tools/media/font_/font_pick.py:*  # the 'Шаг 7' probe-text example in the docstring
+tools/media/i18n_/i18n_.py:*  # the transliteration table and Ukrainian examples
+tools/media/i18n_/i18n__test.py:*  # transliteration fixtures: Ukrainian inputs and expected ASCII
+tools/media/image_/body_/body_.py:*  # the vision prompt and its closed Russian shape dictionary — model data
+tools/media/image_/body_/body__test.py:*  # RU/UK image-search and body-passport fixtures
+tools/media/image_/body_/body_compare.py:*  # docstring and comment quoting the closed Russian vocabulary
+tools/media/image_/body_/body_compare_test.py:*  # RU/UK image-search and body-passport fixtures
+tools/media/image_/body_/body_find_test.py:*  # RU/UK image-search and body-passport fixtures
+tools/media/image_/image_.py:*  # quoted Cyrillic example in a docstring
+tools/media/image_/image__test.py:*  # RU/UK image-search and body-passport fixtures
+tools/media/image_/image_film.py:*Ц*  # comment quoting Cyrillic glyph examples (ascenders/descenders)
+tools/media/image_/image_sbi.py:*  # Russian/Ukrainian search-site UI markers matched literally
+tools/media/image_/image_sbi_test.py:*  # RU/UK image-search and body-passport fixtures
+tools/media/image_/image_scan.py:*  # quoted Cyrillic glyph example in a docstring
+tools/media/pdf_/pdf_toc.py:*  # Ukrainian TOC markup examples; the pypdf letter-spacing example
+tools/media/text_/text_charset.py:*  # non-Latin glyph examples in docstrings
+tools/media/text_/text_charset_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
+tools/media/text_/text_cyrillic.py:*  # Cyrillic range tables and examples
+tools/media/text_/text_cyrillic_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
+tools/media/text_/text_grammar.py:*  # number-word agreement examples in the docstring
+tools/media/text_/text_grammar_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
+tools/media/text_/text_humanize.py:*  # Russian filler-phrase regexes
+tools/media/text_/text_humanize_diff_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
+tools/media/text_/text_humanize_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
+tools/media/translate_/translate_falsefriend.py:*  # ru→uk false-friend data references
+tools/media/translate_/translate_falsefriend_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
+tools/media/translate_/translate_fixes.py:*  # docstring quoting Ukrainian defect examples
+tools/media/translate_/translate_fixes_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
+tools/media/translate_/translate_review.py:*  # docstring quoting Ukrainian defect examples
+tools/media/translate_/translate_review_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
+
+# ── tools/service ──
+tools/service/confluence_/confluence_api_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/crypto_/crypto_ed25519_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/crypto_/crypto_pow_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/email_/email__test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/geo_/geo_address_style.py:*  # Ukrainian address forms and examples
+tools/service/geo_/geo_address_style_test.py:*  # Ukrainian address fixtures
+tools/service/geo_/geo_osm_address.py:*  # Ukrainian address tags and examples
+tools/service/geo_/geo_osm_address_test.py:*  # Ukrainian address fixtures
+tools/service/geo_/geo_osm_dump.py:*  # Ukrainian address examples in docstrings
+tools/service/geo_/geo_osm_dump_test.py:*  # Ukrainian address fixtures
+tools/service/github_/github_pages_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/google_drive_/google_drive_walk.py:*  # docstring quoting Russian folder-name examples
+tools/service/jira_/jira_api_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/mail_/mail_wait.py:*подтверд*  # the confirmation-subject regex (RU/UK stems)
+tools/service/osint_/osint_flavor.py:*  # site flavor markers matched literally
+tools/service/osint_/osint_flavor_test.py:*  # RU/UK OSINT fixtures
+tools/service/osint_/osint_twin.py:*  # Cyrillic site-marker regexes and quoted examples
+tools/service/person_/person_ua.py:*  # Ukrainian name data: endings, stress, transliteration examples
+tools/service/person_/person_ua_postcode.py:*  # Ukrainian postcode settlement data
+tools/service/person_/person_ua_postcode_test.py:*  # Ukrainian name/postcode fixtures
+tools/service/person_/person_ua_test.py:*  # Ukrainian name/postcode fixtures
+tools/service/telegram_/telegram_public.py:*создан*  # the 'создан' date regex
+tools/service/telegram_/telegram_stars_test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/tiktok_/tiktok__test.py:*  # service fixtures: RU/UK inputs and expected output
+tools/service/whatsapp_/whatsapp__test.py:*  # RU/UK WhatsApp fixtures
+tools/service/whatsapp_/whatsapp_inbox.py:*'мы'*  # the 'мы' stop-word
+tools/service/whatsapp_/whatsapp_inbox_test.py:*  # RU/UK WhatsApp fixtures
+tools/service/whatsapp_/whatsapp_listen_test.py:*  # RU/UK WhatsApp fixtures
+tools/service/whatsapp_/whatsapp_report_test.py:*  # RU/UK WhatsApp fixtures
+tools/service/whatsapp_/whatsapp_test.py:*  # RU/UK WhatsApp fixtures
+
+# ── tools/system ──
+tools/system/adb_/adb_doc.py:*  # Ukrainian/English save-button UI labels matched literally
+tools/system/adb_/adb_doc_test.py:*  # Ukrainian UI-label fixtures
+tools/system/adb_/adb_input_test.py:*  # Ukrainian UI-label fixtures
+tools/system/adb_/adb_ws_test.py:*  # Ukrainian UI-label fixtures
+tools/system/file_/file_replace_test.py:*  # system fixtures: RU/UK inputs and expected output
+tools/system/function_/function_pace.py:*лимит*  # the 'лимит' trigger word
+tools/system/function_/function_pace_test.py:*  # system fixtures: RU/UK inputs and expected output
+tools/system/jetbrains_/jetbrains_tab_test.py:*  # system fixtures: RU/UK inputs and expected output
+tools/system/logging_/logging__test.py:*  # system fixtures: RU/UK inputs and expected output
+tools/system/setting_/setting_state_test.py:*  # system fixtures: RU/UK inputs and expected output
+
+# ── tools/web ──
+tools/web/browser_/browser_file.py:*отчёт*  # comment quoting a Cyrillic download filename
+tools/web/browser_/browser_file_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/browser_/browser_meet.py:*  # meeting UI labels (RU/UA/EN) matched literally
+tools/web/browser_/browser_probe.py:*  # docstring quoting UI label examples
+tools/web/browser_/browser_tab_form.py:*'нет'*  # the 'нет' answer match
+tools/web/page_/page_contract.py:*а-яё*  # the Cyrillic key-matching regexes
+tools/web/page_/page_contract_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/socketio_/socketio_v2_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/uvicorn_/uvicorn_sweep.py:*  # the 'Загрузка…' loading caption and its docstring references
+tools/web/uvicorn_/uvicorn_sweep_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/web_/web_signup.py:*  # Russian/Ukrainian signup-wall regexes
+tools/web/web_/web_signup_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/web_/web_state_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/web_/web_wall.py:*  # Russian/Ukrainian wall/rate-limit regexes
+tools/web/web_/web_wall_test.py:*  # web fixtures: RU/UK UI labels and expected output
+tools/web/web_/web_watch_test.py:*  # web fixtures: RU/UK UI labels and expected output

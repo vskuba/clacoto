@@ -1,11 +1,11 @@
 """
-Тесты заставы выкладки (`claude_hook_gate_deploy`): приметы выкладки и разбор корня — без
-сети, без git и без настоящих проверок: `subprocess` и `deploy_precheck` подменены,
-репозиторий — фиктивный путь в `tmp_path`.
+Tests of the deploy gate (`claude_hook_gate_deploy`): the deploy marks and the root parsing — without
+network, without git and without real checks: `subprocess` and `deploy_precheck` are substituted,
+the repository is a dummy path in `tmp_path`.
 
-Проверяется то, на чём застава спотыкалась: позиция приметы в команде (эхо с
-`git push` внутри довода — не выкладка) и репозиторий, который вправду проверяется
-(`cd`/`-C` из самой команды, а не каталог сессии).
+Checked is what the gate stumbled on: the mark's position in the command (an echo with
+`git push` inside an argument — not a deploy) and the repository actually checked
+(`cd`/`-C` from the command itself, not the session directory).
 """
 import subprocess
 import sys
@@ -23,13 +23,13 @@ PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
 @pytest.fixture(autouse=True)
 def _hermetic(monkeypatch):
-    """Клапана из окружения нет; вместо живого git — подмена, уезжающая в каталог команды."""
+    """No valve in the environment; instead of live git — a substitution that rides into the command's directory."""
     monkeypatch.delenv(PASS, raising=False)
     monkeypatch.setattr(gate.subprocess, 'run', _git_root(''))
 
 
 def test_marks_recognize_deploy_forms():
-    """Каждая штатная форма выкладки опознана: скрипт, make, push, compose, ssh-прод."""
+    """Every regular deploy form is recognized: script, make, push, compose, ssh-prod."""
     for command in ('./deploy.sh', './deploy.sh --yes', 'make deploy', 'git push',
                     'git push origin master', 'git -C clacoto push', 'docker compose up -d',
                     'docker compose -f docker/ci.yml up -d', 'ssh user@prod docker compose up -d',
@@ -38,20 +38,20 @@ def test_marks_recognize_deploy_forms():
 
 
 def test_marks_stay_quiet_on_everything_else():
-    """Не выкладка — пусто: застава стоит на каждом `Bash` и не имеет права шуметь на `ls`."""
+    """Not a deploy — empty: the gate stands on every `Bash` and has no right to make noise on `ls`."""
     for command in ('ls', 'git status', 'git commit -m push', 'git pushy', 'digit push',
                     'docker compose up', 'npm run build', 'cat deploy.sh', 'make coffee'):
         assert claude_hook_gate_deploy_marks(command) == '', command
 
 
 def test_mark_inside_argument_is_not_deploy():
-    """⚠ Историческая самоблокировка: `echo` с `git push` внутри довода — не выкладка."""
+    """⚠ The historical self-blocking: an `echo` with `git push` inside an argument — not a deploy."""
     assert claude_hook_gate_deploy_marks('echo "git push" | tee log') == ''
     assert claude_hook_gate_deploy_marks('python -m x --cmd "./deploy.sh"') == ''
 
 
 def test_mark_after_separator_and_in_case_insensitive():
-    """Примета ищет команду после разделителей и без учёта регистра — как оболочка."""
+    """The mark searches for a command after separators and case-insensitively — as the shell does."""
     assert claude_hook_gate_deploy_marks('git push')
     assert claude_hook_gate_deploy_marks('git status\ngit push')
     assert claude_hook_gate_deploy_marks('a || git push')
@@ -59,7 +59,7 @@ def test_mark_after_separator_and_in_case_insensitive():
 
 
 def test_not_deploy_never_runs_prechecks(monkeypatch):
-    """Нет приметы — проверок нет вовсе: две секунды precheck на каждый `ls` — не застава, а тормоз."""
+    """No mark — no checks at all: two seconds of precheck on every `ls` is not a gate but a brake."""
     monkeypatch.setattr(gate, 'deploy_precheck', _boom)
 
     verdict = claude_hook_gate_deploy('pytest -q', root='.')
@@ -68,7 +68,7 @@ def test_not_deploy_never_runs_prechecks(monkeypatch):
 
 
 def test_valve_releases_without_prechecks(monkeypatch):
-    """Клапан одной команды: выкладка опознана, проверок нет, в `why` названа переменная."""
+    """The valve of one command: the deploy is recognized, no checks, `why` names the variable."""
     monkeypatch.setenv(PASS, '1')
     monkeypatch.setattr(gate, 'deploy_precheck', _boom)
 
@@ -102,7 +102,7 @@ def test_stop_findings_counted_on_verdict(monkeypatch):
 
 
 def test_root_is_repo_of_command_not_of_session(monkeypatch):
-    """⚠ `cd` в подмодуль перед push: проверять надо его — git зовётся с этим каталогом."""
+    """⚠ `cd` into a submodule before a push: that is what must be checked — git is called with this directory."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
@@ -114,7 +114,7 @@ def test_root_is_repo_of_command_not_of_session(monkeypatch):
 
 
 def test_root_last_change_of_directory_wins(monkeypatch):
-    """Цепочка cd: берётся последняя смена — команда выполнится там, где остановилась оболочка."""
+    """A chain of cd: the last change is taken — the command will run where the shell stopped."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
@@ -126,7 +126,7 @@ def test_root_last_change_of_directory_wins(monkeypatch):
 
 
 def test_root_explicit_dash_capital_c(monkeypatch):
-    """Явный `git -C <каталог>` — тот же разбор, что у `cd`."""
+    """An explicit `git -C <directory>` — the same parsing as `cd`."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
@@ -138,7 +138,7 @@ def test_root_explicit_dash_capital_c(monkeypatch):
 
 
 def test_root_quotes_stripped(monkeypatch):
-    """Кавычки пути разбираются: в git путь уходит без них."""
+    """The path's quotes are parsed: the path goes to git without them."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
@@ -149,7 +149,7 @@ def test_root_quotes_stripped(monkeypatch):
 
 
 def test_root_falls_back_when_git_says_no(monkeypatch):
-    """Вне git-дерева (или git не запустился) — проверяется каталог самой команды."""
+    """Outside a git tree (or git did not start) — the command's own directory is checked."""
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('', returncode=1))
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
 
@@ -159,7 +159,7 @@ def test_root_falls_back_when_git_says_no(monkeypatch):
 
 
 def test_root_pushd_moves_working_directory(monkeypatch):
-    """`pushd` — тоже cd: отправка случится в каталоге, который назвал pushd; относительный — против каталога хука."""
+    """`pushd` is also a cd: the push will happen in the directory pushd named; a relative one — against the hook's directory."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/web', calls))
@@ -172,7 +172,7 @@ def test_root_pushd_moves_working_directory(monkeypatch):
 
 
 def test_root_cd_semicolon_moves_working_directory(monkeypatch):
-    """`cd <dir>;` — тоже cd: вид разделителя не меняет выбор репозитория."""
+    """`cd <dir>;` is also a cd: the separator kind does not change the repository choice."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
@@ -184,7 +184,7 @@ def test_root_cd_semicolon_moves_working_directory(monkeypatch):
 
 
 def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
-    """⚠ cd после отправки — уже не каталог отправки: `git push && cd other` проверяется в каталоге сессии."""
+    """⚠ A cd after the push is no longer the push's directory: `git push && cd other` is checked in the session directory."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
@@ -196,7 +196,7 @@ def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
 
 
 def test_root_without_cd_stays_at_session_directory(monkeypatch):
-    """Ни cd, ни `-C` — репозиторий сессии: прежнее поведение не изменилось."""
+    """Neither cd nor `-C` — the session's repository: the former behavior is unchanged."""
     calls = []
     monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
@@ -209,11 +209,11 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
 
 
 def test_format_empty_when_nothing_stops():
-    """Не держим — не говорим: пустая строка и при чистой выкладке, и не при выкладке."""
+    """Nothing holds — nothing said: an empty string both on a clean deploy and on a non-deploy."""
     assert claude_hook_gate_deploy_format({'deploy': False, 'stopped': 0, 'found': [],
                                       'why': '', 'root': ''}) == ''
     assert claude_hook_gate_deploy_format({'deploy': True, 'stopped': 0, 'found': [],
-                                      'why': 'чисто', 'root': 'r'}) == ''
+                                      'why': 'clean', 'root': 'r'}) == ''
 
 
 def test_format_names_count_valve_and_why(monkeypatch):
@@ -229,7 +229,7 @@ def test_format_names_count_valve_and_why(monkeypatch):
 
 
 def test_main_marks_lists_the_patterns(monkeypatch, capsys):
-    """`--marks` печатает список примет — самопроверка заставы идёт по нему, а не копипастой."""
+    """`--marks` prints the mark list — the gate's self-check goes by it, not by copy-paste."""
     monkeypatch.setattr(sys, 'argv', ['claude_hook_gate_deploy.py', '--marks'])
 
     assert gate.main() == 0
@@ -237,18 +237,18 @@ def test_main_marks_lists_the_patterns(monkeypatch, capsys):
 
 
 def test_look_passes_harmless_command():
-    """Вид для обвязки: обычная команда — пустое замечание, git не дёргается."""
+    """The shape for the wrapper: an ordinary command — an empty note, git is not jerked."""
     assert gate._look({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': '.'}) == ''
 
 
-# --- Приватные: ниже всех публичных (code_rules.md, §3) -----------------------
+# --- Private: below all the public ones (code_rules.md, §3) -----------------------
 
 def _boom(*args, **kwargs):
-    raise AssertionError('проверки позваны там, где заставе надо молчать')
+    raise AssertionError('checks called where the gate must stay silent')
 
 
 def _git_root(stdout, calls=None, returncode=0):
-    """Подмена `subprocess.run(['git','-C',here,'rev-parse',…])`: корень `stdout`, вызовы — в `calls`."""
+    """A substitution of `subprocess.run(['git','-C',here,'rev-parse',…])`: the root in `stdout`, the calls — in `calls`."""
     def fake(cmd, **kwargs):
         if calls is not None:
             calls.append(list(cmd))

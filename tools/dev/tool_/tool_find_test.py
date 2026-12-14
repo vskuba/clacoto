@@ -275,21 +275,21 @@ def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
 
 
 def test_search_phrase_line_outranks_plain_mention(tmp_path):
-    """The «Ищут словами: …» line weighs more than the same word just in the description."""
+    """The «Search: …» line weighs more than the same word just in the description."""
     layer = tmp_path / 'pym'
     _write(layer / 'aa_/aa_grinder.py', '''
         def aa_grinder(doc):
-            """Измельчитель бумаги.
+            """A device for paper.
 
-            Ищут словами: перетереть макулатуру.
+            Search: shred wastepaper.
             """
     ''')
     _write(layer / 'bb_/bb_waste.py', '''
         def bb_waste(doc):
-            """Макулатура как она есть."""
+            """Wastepaper as it is."""
     ''')
 
-    hits = tool_find('перетереть макулатуру', root=layer)
+    hits = tool_find('shred wastepaper', root=layer)
     assert [h['name'] for h in hits[:2]] == ['aa_grinder', 'bb_waste']
 
 

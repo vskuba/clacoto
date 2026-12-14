@@ -19,10 +19,10 @@ PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic  # Cyrillic in function names
 A clean output looks like this:
 
 ```
-механических следов правки нет (орфографию это не проверяет — см. --prose)
+no mechanical edit traces (spelling is not checked — see --prose)
 ```
 
-(the code's literal output line: "no mechanical traces of an edit — this does not check spelling, see --prose")
+(the code's literal output line)
 
 ## 2. What is caught and what is not
 

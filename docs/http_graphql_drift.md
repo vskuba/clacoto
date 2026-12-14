@@ -33,14 +33,14 @@ and `*.min.js` are skipped.
 
 | `kind` | about what |
 |--------|---------|
-| `поле` | the field is not in the type (or a field is selected from a scalar/union) |
-| `аргумент` | the field has no such argument |
-| `тип` | a type (of a variable, a return, an inline condition) is unknown to the schema |
-| `поле input` | in an `input:` literal the field is not in the input type |
-| `тип переменной` | a variable's type does not pass into an argument (`Int!` against `String!`, null against `!`) |
-| `переменная` | a `$`-variable is used but not declared in the operation |
-| `фрагмент` | a `...spread` onto a fragment that is declared nowhere |
-| `разбор` | the query text did not parse — the report does not go silent but names the place |
+| `field` | the field is not in the type (or a field is selected from a scalar/union) |
+| `argument` | the field has no such argument |
+| `type` | a type (of a variable, a return, an inline condition) is unknown to the schema |
+| `input field` | in an `input:` literal the field is not in the input type |
+| `variable type` | a variable's type does not pass into an argument (`Int!` against `String!`, null against `!`) |
+| `variable` | a `$`-variable is used but not declared in the operation |
+| `fragment` | a `...spread` onto a fragment that is declared nowhere |
+| `parse` | the query text did not parse — the report does not go silent but names the place |
 
 `GraphQLDriftProblem`: `kind, file, line, operation, path, message, suggestion` —
 `path` leads from the operation's name through fields to the place (`createX.createX.apm`),

@@ -6,9 +6,9 @@
 
     PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto
     PYTHONPATH=.clacoto/core python3 -m code_.code_dead . --private   # common-layer mode
-    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto --only мёртвое
+    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto --only dead
 
-The exit code — the number of names with the `мёртвое` verdict.
+The exit code — the number of names with the `dead` verdict.
 
 ## 1. Why
 
@@ -86,9 +86,9 @@ working entry.
 
 | Verdict | What it means | What to do |
 |---------|------------|------------|
-| `мёртвое` | occurs nowhere else | delete |
-| `только тесты` | the code lives for its own test | decide whether it is needed together with the test |
-| `только док` | the doc mentions it, the code does not call it | doc and code diverged |
+| `dead` | occurs nowhere else | delete |
+| `tests only` | the code lives for its own test | decide whether it is needed together with the test |
+| `docs only` | the doc mentions it, the code does not call it | doc and code diverged |
 
 ⚠ These are **candidates**. A name can arrive from the database, from a neighbor's workflow or from a template
 outside the tree — a human decides.
@@ -105,7 +105,7 @@ outside the tree — a human decides.
 
 | Tree | Time | Found |
 |--------|-------|---------|
-| DatingAi, `.clacoto` | 0.5 s | 159 `мёртвое`, 38 other verdicts |
+| DatingAi, `.clacoto` | 0.5 s | 159 `dead`, 38 other verdicts |
 | Clacoto, `--private` | 0.6 s | 2 |
 
 ⚠ 159 finds in a live project is an accumulated debt, not one day's breakage, and you cannot dump

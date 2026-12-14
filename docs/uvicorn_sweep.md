@@ -12,10 +12,10 @@ PYTHONPATH=.clacoto/core python3 -m uvicorn_.uvicorn_sweep \
 ```
 ✓ /
 ✓ /admin/orders
-✗ /admin/data  МОДУЛЬ УПАЛ: ReferenceError: histBox is not defined   ("MODULE FELL")
+✗ /admin/data  MODULE DIED: ReferenceError: histBox is not defined
 ✓ /admin/scenario
 
-страниц с находками: 1 из 4                                            ("pages with finds: 1 of 4")
+pages with findings: 1 of 4
 ```
 
 The return code equals the number of pages with finds, so the walk serves as a gate
@@ -48,12 +48,12 @@ walk was started for.
 
 | The find (the code's labels) | The sign |
 |---------|---------|
-| `МОДУЛЬ УПАЛ` ("module fell") | a `page-error` in the console |
-| `ЗАСТЫЛО на «Загрузка…»` ("stuck on 'Loading…'") | the caption remained in the visible panel |
-| `ПУСТО` ("empty") | the panel has fewer than 20 characters |
-| `не загрузилось` ("did not load") | a resource answered 4xx/5xx |
-| `не открылась` ("did not open") | the browser did not reach the page |
-| `обход не доработал` ("the walk did not finish") | the script returned no value — the page died earlier |
+| `MODULE DIED` | a `page-error` in the console |
+| `STUCK on "Загрузка…"` ("Loading…" — the panel's own caption) | the caption remained in the visible panel |
+| `EMPTY` | the panel has fewer than 20 characters |
+| `did not load` | a resource answered 4xx/5xx |
+| `did not open` | the browser did not reach the page |
+| `the sweep did not finish` | the script returned no value — the page died earlier |
 
 ⚠ "Slow" is deliberately not counted as a find: a slow page is a separate
 question with separate thresholds, and in one ledger with the dead ones it gives noise

@@ -1,16 +1,16 @@
-# Слова, которых нет в системном словаре, но которые законны в общем слое.
-# Читает `dictionary_/dictionary_spell_check_ru.py` (страница — `docs/`).
-# По слову в строке, регистр не важен, `#` — комментарий.
+# Words absent from the system dictionary but legal in the shared layer.
+# Read by `dictionary_/dictionary_spell_check_ru.py` (the page — `docs/`).
+# One word per line, case does not matter, `#` — a comment.
 #
-# ⚠ Сюда попадает только то, что **посмотрели глазами** и признали своим. Строка
-# здесь гасит слово навсегда и во всём репозитории — это не способ сделать вывод
-# короче, а решение о языке слоя.
+# ⚠ Only what was **looked at by eye** and acknowledged as ours lands here. A line
+# here mutes the word forever and across the whole repository — this is not a way to make
+# the output shorter, but a decision about the layer's language.
 #
-# ⚠⚠ Файл общий: он едет во все проекты вместе с submodule. Слово ремесла —
-# сюда, слово одного проекта — в его собственный `.spell-allow`.
+# ⚠⚠ The file is shared: it rides into every project with the submodule. A trade word —
+# here, a word of one project — into its own `.spell-allow`.
 
-# ── Ремесло: английское слово, обрусевшее до глагола или падежа ───────────────
-# Словарь их не знает ни в одной форме, а заменить нечем: русского слова нет.
+# ── Trade: an English word russified into a verb or a case ─────────────────────
+# The dictionary knows them in no form, and there is nothing to replace them with: no Russian word exists.
 базные
 детект
 доправить
@@ -34,14 +34,14 @@
 хосты
 хостовых
 
-# ── Меры и единицы ───────────────────────────────────────────────────────────
+# ── Measures and units ─────────────────────────────────────────────────────────
 битной
 битное
 октальные
 полокна
 полширины
 
-# ── Законные русские слова и обороты, словарю неизвестные ────────────────────
+# ── Legal Russian words and turns unknown to the dictionary ───────────────────
 берутся
 берются
 вживую
@@ -61,15 +61,15 @@
 ходятся
 чёрнее
 
-# ── Имена собственные в примерах ─────────────────────────────────────────────
+# ── Proper names in examples ───────────────────────────────────────────────────
 марины
 
-# ── Украинский в таблице транслитерации (`i18n_`) ────────────────────────────
+# ── Ukrainian in the transliteration table (`i18n_`) ───────────────────────────
 знання
 
-# ── Примеры опечаток в самой документации проверки ───────────────────────────
-# Они стоят в `docs/dictionary_spell_check_ru.md` как образцы того, что инструмент
-# ловит: показывать их самим себе как находку — замкнутый круг.
+# ── Typo examples in the check's own documentation ─────────────────────────────
+# They stand in `docs/dictionary_spell_check_ru.md` as samples of what the tool
+# catches: showing them to itself as a finding — a closed circle.
 страснице
 обьект
 кавышки
@@ -77,7 +77,7 @@
 оригнал
 габарити
 
-# ── Дописано вторым проходом по слою ─────────────────────────────────────────
+# ── Added by a second pass over the layer ──────────────────────────────────────
 хостом
 звёздочной
 попапа

@@ -1,9 +1,9 @@
-# Зависимости Clacoto: картинки и пиксельные замеры (adb_, ai_vision без LLM).
-# Ядро тощее и остаётся таковым сознательно: снимок экрана работает без LLM-стека.
-# В venv проекта — одна строка: -r clacoto/requirements.txt
+# Clacoto dependencies: pictures and pixel measurements (adb_, ai_vision without an LLM).
+# The core is lean and stays so deliberately: a screen snapshot works without the LLM stack.
+# In a project's venv — one line: -r clacoto/requirements.txt
 Pillow>=11
 numpy>=2.1
 
-# evm_: чистый secp256k1/keccak без eth-библиотек (ленивый импорт — вызов, не импорт)
+# evm_: pure secp256k1/keccak without eth libraries (a lazy import — a call, not an import)
 cryptography>=44
 pycryptodome>=3.21

@@ -30,7 +30,7 @@ def tree(tmp_path):
         def db_run(sql):
             """Выполнить один запрос.
 
-            Ищут словами: запрос к базе; прогон SQL;
+            Search: database query; SQL run;
             """
         ''')
     return base
@@ -96,7 +96,7 @@ def test_cache_reencodes_only_changed_text(tmp_path, tree):
         return _fake_encoder(texts)
 
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)
-    assert len(calls) == 5  # the summaries of two functions + the summary and two «Ищут словами» phrases of db_run
+    assert len(calls) == 5  # the summaries of two functions + the summary and two «Search» phrases of db_run
     calls.clear()
 
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)

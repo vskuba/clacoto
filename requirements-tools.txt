@@ -1,21 +1,21 @@
-# Инструменты агента: всё, что модули слоя импортируют сверх ядра, — кроме тяжёлого
-# ML-стека (torch, diffusers, insightface: он в requirements-vision.txt и ставится отдельно).
-# Нужен venv, из которого их зовут: `cct` проектов, хуки плагинов.
-# Пересоздать venv слоя целиком:
+# Agent tools: everything the layer modules import beyond the core — except the heavy
+# ML stack (torch, diffusers, insightface: it is in requirements-vision.txt and installed separately).
+# A venv is needed, from which they are called: the projects' `cct`, the plugin hooks.
+# Recreate the layer venv whole:
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements-tools.txt
 -r requirements-doc.txt
 
-# HTTP и API: opensearch_, circleci_, jira_, confluence_, slack_, web_
+# HTTP and APIs: opensearch_, circleci_, jira_, confluence_, slack_, web_
 httpx>=0.28
 requests>=2.32
 beautifulsoup4>=4.13
-# markdown → Confluence storage: confluence_ публикует .md-файлы страницами
+# markdown → Confluence storage: confluence_ publishes .md files as pages
 markdown>=3.10
 
-# конфиг: config/ грузит .env и .env.local проекта
+# config: config/ loads the project's .env and .env.local
 python-dotenv>=1.0
 
-# базы: mysql_ (mysql_query, mysql_rehearse), миграции, разбор SQL
+# databases: mysql_ (mysql_query, mysql_rehearse), migrations, SQL parsing
 PyMySQL>=1.1
 aiomysql>=0.2
 yoyo-migrations>=9.0
@@ -24,7 +24,7 @@ redis>=5.0
 rq>=2.0
 qdrant-client>=1.12
 
-# LLM-агенты и сервисы: ai_, mcp, fastapi-обвязки
+# LLM agents and services: ai_, mcp, fastapi wrappers
 pydantic>=2.10
 pydantic-ai>=1.80
 mcp>=1.0
@@ -34,11 +34,11 @@ uvicorn>=0.30
 websockets>=14
 python-json-logger>=3.0
 
-# браузер и картинки: web_drive_page, browser_login_shots, adb_
+# browser and pictures: web_drive_page, browser_login_shots, adb_
 playwright>=1.49
 opencv-python-headless>=4.10
 
-# прочее: telegram_, переводы, речь, процессы, хэши паролей, yaml
+# the rest: telegram_, translations, speech, processes, password hashes, yaml
 Telethon>=1.38
 deep-translator>=1.11
 SpeechRecognition>=3.10
@@ -46,16 +46,16 @@ psutil>=6.0
 bcrypt>=4.2
 PyYAML>=6.0
 
-# тесты слоя и проектов
+# tests of the layer and projects
 pytest>=8.3
-pytest-xdist>=3.6           # сюита параллельно: pytest -n 8
+pytest-xdist>=3.6           # the suite in parallel: pytest -n 8
 
-# Код → схема: code_/map (разбор любого языка)
+# Code → schema: code_/map (parsing of any language)
 tree-sitter>=0.25
 tree-sitter-language-pack>=1.0
 
-# Смысловой добор tool_find (tool_find_semantic: bge-m3 int8 ONNX, 1024d, CPU).
-# Необязательные: нет их или модели в кеше — добор молча пропускается, поиск работает.
-# numpy в ядре и так есть (через opencv/pytest-зависимости); без него добор тоже пропускается.
+# The semantic top-up of tool_find (tool_find_semantic: bge-m3 int8 ONNX, 1024d, CPU).
+# Optional: without them or without the model in the cache the top-up is silently skipped, the search works.
+# numpy is in the core anyway (through opencv/pytest dependencies); without it the top-up is skipped too.
 # onnxruntime>=1.20
 # tokenizers>=0.20

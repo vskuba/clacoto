@@ -8,7 +8,7 @@ time an edit moved the layout — and the dictionary went stale in silence after
 heading changed. Here the input is only HTML: the search text comes from the
 neighboring `<span class="t">` of the same TOC line, no dictionary at all.
 
-Разметка-контракт (её же рисует `html_.html_report`):
+The markup contract (the same one `html_.html_report` draws):
 
     <li class="lvl2"><a href="#s-num"><span class="t">1. Покрытие в цифрах</span></a>
         <span class="dots"></span><span class="pg" data-for="s-num"></span></li>

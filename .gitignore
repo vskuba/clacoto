@@ -1,4 +1,4 @@
-# Виртуальное окружение (самое важное)
+# Virtual environment (the most important)
 .venv
 venv/
 __pycache__/
@@ -7,8 +7,8 @@ __pycache__/
 
 .env
 
-# Папки IDE
+# IDE folders
 .idea/
 .vscode/
-# мост WhatsApp: зависимости ставятся npm install
+# the WhatsApp bridge: dependencies are installed by npm install
 tools/service/whatsapp_/bridge/node_modules/

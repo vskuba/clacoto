@@ -1,13 +1,12 @@
 """Cyrillic guard: a whole-repo scan of docstrings, comments and strings against the allowlist.
 
-The scan is advisory for now — marked xfail with the reason "enabled after translation";
-the allowlist (tool_find_cyrillic_allow.txt) records the areas and files where Russian is
-kept on purpose. When every file is translated, drop the mark and the guard becomes a gate.
+The prose translation is complete, so the scan is a real gate: every Cyrillic line must be
+covered by the allowlist (tool_find_cyrillic_allow.txt), which records the files and patterns
+where Russian is kept on purpose as data. New Russian prose fails the scan — translate it,
+do not widen the allowlist.
 """
 import fnmatch
 from pathlib import Path
-
-import pytest
 
 from tool_.tool_find import tool_find_cyrillic_lines
 
@@ -37,7 +36,7 @@ def test_helper_lists_cyrillic_lines(tmp_path):
 
 
 def test_helper_skips_broken_file(tmp_path):
-    """A file that will not tokenize is skipped silently — the guard is a hint, not a gate."""
+    """A file that will not tokenize is skipped silently — a broken file is not a prose finding."""
     broken = tmp_path / 'broken.py'
     broken.write_text('x = """Битый файл без конца\n', encoding='utf-8')
     assert tool_find_cyrillic_lines([broken]) == []
@@ -50,7 +49,6 @@ def test_allow_patterns_skips_comments(tmp_path):
     assert allow_patterns(allow) == ['tools/web/*']
 
 
-@pytest.mark.xfail(reason='enabled after translation', strict=False)
 def test_repo_has_no_cyrillic_outside_allowlist():
     """Whole-repo scan: every Cyrillic line is translated or covered by an allowlist pattern."""
     roots = [REPO / r for r in ('tools', 'hooks', 'scripts', 'plugins') if (REPO / r).is_dir()]

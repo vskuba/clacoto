@@ -65,7 +65,7 @@ are counted into the main project.
 
 | What | Where | Notes |
 |-----|-----|------------|
-| markdown | the CLI's stdout; a hook's stderr | the header `# Инструменты — <проект> — за N дн.` (the code's Russian header: "Tools — <project> — over N days") |
+| markdown | the CLI's stdout; a hook's stderr | the header `# Tools — <project> — over N d.` (built by `tool_stats_text`) |
 | HTML | `--html FILE`; a hook's `html` | standalone: inline CSS, a dark/light theme through `prefers-color-scheme`, bar lines by days — divs, without external libraries and a CDN. **The layout — the `tools/dev/project_/report/tool_report.html` layout**: the KPI tiles, the menu-buttons, the section cards, the header and the print rules live there; `tool_stats_html` prepares the filling, the engine assembles the HTML (§ 7), view edits — only in the layout |
 | The "data → HTML" engine | `tools/dev/tool_/tool_report.py` | `tool_report_html(data, layout='')` — a page from any dictionary by the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains of tools — `tool_report_chain_html/plain`; the CLI with `--example` (§ 7) |
 | PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import inside the function); the hook puts the file into `<the project's root>/.clacoto/report/tool-stats-<stamp>.<fmt>` and prints the path as the last line. The directory is overridden by the `TOOL_STATS_REPORTS_DIR` variable (the environment, then `.env.local` and the `.env` of the project's root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` — "Access to the file was denied". In a repository without a `.clacoto` (and in the layer's own checkout) the layout folder is not started: reports go into `~/.cache/clacoto/report/<project>` |
@@ -155,7 +155,7 @@ form (the "Totals" list, four tables, the "By days" bars), and the engine assemb
    yourself), do not slip a tag into a data line.
 9. **A leftover `{{` after a substitution is a `ValueError`**, not a page with a hole: the layout asks for
    a token that is not in the data; the same is how accidental double brackets in the layout's own CSS are caught.
-10. **The header's words ("Инструменты — … — за N дн.", the code's Russian header) are not in `data`** — that is the layout's line: a report on
+10. **The header's words ("Tool usage stats for the project over N d.") are not in `data`** — that is the layout's line: a report on
    another subject edits it in the layout or in a copy given by `--layout`.
 
 ## Check

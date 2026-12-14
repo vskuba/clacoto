@@ -176,7 +176,7 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
     a schema or a protocol on the other side, — and renaming it alone would drift
     from them silently. Such a place is marked on the same line:
 
-        link = row.get('ссылка')  # cyrillic-key: шаг extract сценария соседа
+        link = row.get('ссылка')  # cyrillic-key: a neighbor scenario's extract step
 
     On a dictionary the mark covers the whole dictionary when it stands on the
     opening-brace line or above it: a table with thirty keys has one reason for

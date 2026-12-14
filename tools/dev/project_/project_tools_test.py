@@ -387,7 +387,6 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
         """Errors in the log: ERROR lines and the order numbers in them.
 
         Search: parsing the order log; which orders failed.
-        Ищут словами: разбор журнала заказов; какие заказы падали.
 
             cct logs_errors
         """
