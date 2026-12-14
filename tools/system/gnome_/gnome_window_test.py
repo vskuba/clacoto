@@ -1,9 +1,9 @@
-"""Тесты `gnome_window`: сборка команды gdbus, вердикт, парсинг списка окон и CLI — офлайн.
+"""`gnome_window` tests: the gdbus command build, the verdict, the window list parsing and the CLI — offline.
 
-Живого GNOME здесь нет: подставлен `subprocess.run`, бинарь `gdbus` не запускается.
-Проверяется то, что модуль решает сам, — аргументы команды (адрес, путь, интерфейс,
-метод), чтение вердикта `(true,)` и JSON-строк с двойным экранированием, мягкая
-деградация, когда gdbus отсутствует или висит, и коды выхода CLI.
+There is no live GNOME here: `subprocess.run` is faked, the `gdbus` binary is not launched.
+What is checked is what the module decides itself — the command arguments (the address, the path, the interface,
+the method), reading the verdict `(true,)` and the JSON string with double escaping, the graceful
+degradation when gdbus is absent or hangs, and the CLI exit codes.
 """
 import json
 import runpy
@@ -15,10 +15,10 @@ import pytest
 import gnome_.gnome_window as gw
 
 
-# ————— сборка команды —————
+# ————— the command build —————
 
 def test_activate_passes_full_address_and_both_arguments(monkeypatch):
-    """`Activate` — адрес, путь, интерфейс и оба аргумента как есть; пустой класс тоже передаётся."""
+    """`Activate` — the address, the path, the interface and both arguments as is; an empty class is passed too."""
     fake = _fake_run('(false,)')
     monkeypatch.setattr(subprocess, 'run', fake)
 
@@ -32,7 +32,7 @@ def test_activate_passes_full_address_and_both_arguments(monkeypatch):
 
 
 def test_activate_passes_empty_wmclass_when_class_omitted(monkeypatch):
-    """Класс не назван — на шину уходит пустая строка, а не недостающий аргумент: иначе не сойдётся сигнатура."""
+    """The class not named — an empty string goes on the bus, not a missing argument: otherwise the signature would not match."""
     fake = _fake_run('(true,)')
     monkeypatch.setattr(subprocess, 'run', fake)
 
@@ -43,7 +43,7 @@ def test_activate_passes_empty_wmclass_when_class_omitted(monkeypatch):
 
 
 def test_list_calls_method_without_arguments(monkeypatch):
-    """`List` зовётся по полному имени интерфейса и без своих аргументов после метода."""
+    """`List` is called by the full interface name and without its own arguments after the method."""
     fake = _fake_run(_gdbus_json([]))
     monkeypatch.setattr(subprocess, 'run', fake)
 
@@ -55,26 +55,26 @@ def test_list_calls_method_without_arguments(monkeypatch):
                     gw.GNOME_WINDOW_IFACE + '.List']
 
 
-# ————— вердикт activate —————
+# ————— the activate verdict —————
 
 @pytest.mark.parametrize('canned, expected', [
     ('(true,)', True),
-    ('(true,)\n', True),       # gdbus печатает ответ с переводом строки
+    ('(true,)\n', True),       # gdbus prints the answer with a newline
     ('(false,)', False),
-    ('', False),               # нет расширения — пустой ответ
-    ('(true)', False),         # не обещанный формат вердикта
+    ('', False),               # no extension — an empty answer
+    ('(true)', False),         # not the promised verdict format
     ('()', False),
 ])
 def test_activate_reads_gdbus_verdict(monkeypatch, canned, expected):
-    """Поднят — только ровно `(true,)`; всё прочее, включая мусор и пустоту, — False."""
+    """Raised — only exactly `(true,)`; everything else, including junk and emptiness, — False."""
     monkeypatch.setattr(subprocess, 'run', _fake_run(canned))
     assert gw.gnome_window_activate('anything') is expected
 
 
-# ————— gdbus не ответил —————
+# ————— gdbus did not answer —————
 
 def test_missing_gdbus_binary_degrades_quietly(monkeypatch):
-    """Нет бинаря `gdbus` в PATH (OSError) — без исключения: False и пустой список."""
+    """No `gdbus` binary in PATH (OSError) — without an exception: False and an empty list."""
     def fail(*args, **kwargs):
         raise OSError(2, 'No such file or directory')
 
@@ -84,7 +84,7 @@ def test_missing_gdbus_binary_degrades_quietly(monkeypatch):
 
 
 def test_gdbus_timeout_degrades_quietly(monkeypatch):
-    """Пятисекундная защита от зависания шины: TimeoutExpired — снова просто пустой ответ."""
+    """The five-second protection against a bus hang: TimeoutExpired — again just an empty answer."""
     def fail(*args, **kwargs):
         raise subprocess.TimeoutExpired(args[0], 5)
 
@@ -93,10 +93,10 @@ def test_gdbus_timeout_degrades_quietly(monkeypatch):
     assert gw.gnome_window_list() == []
 
 
-# ————— парсинг списка окон —————
+# ————— the window list parsing —————
 
 def test_list_parses_window_rows(monkeypatch):
-    """Ответ `List` — JSON-строка: строки становятся списком dict, порядок сохранён."""
+    """The `List` answer — a JSON string: the rows become a list of dicts, the order is kept."""
     windows = [{'title': 'Terminal', 'wmclass': 'gnome-terminal'},
                {'title': 'Firefox', 'wmclass': 'firefox'}]
     monkeypatch.setattr(subprocess, 'run', _fake_run(_gdbus_json(windows)))
@@ -104,41 +104,41 @@ def test_list_parses_window_rows(monkeypatch):
 
 
 def test_list_keeps_non_ascii_titles(monkeypatch):
-    """gdbus печатает не-ASCII сырым UTF-8: обход unicode_escape→latin-1 обязан вернуть заголовок как был."""
+    """gdbus prints non-ASCII as raw UTF-8: the unicode_escape→latin-1 detour must return the title as it was."""
     windows = [{'title': 'Café — Münster ☃', 'wmclass': 'firefox'}]
     monkeypatch.setattr(subprocess, 'run', _fake_run(_gdbus_json(windows)))
     assert gw.gnome_window_list() == windows
 
 
 def test_list_unescapes_quotes_and_backslashes(monkeypatch):
-    """Экранирование двуслойное (gdbus-строка поверх JSON): слэши и кавычки в заголовке не должны искажаться."""
+    """The escaping is two-layered (a gdbus string over JSON): the slashes and quotes in the title must not be distorted."""
     title = "C:\\dev\\src it's \"ok\""
     monkeypatch.setattr(subprocess, 'run', _fake_run(_gdbus_json([{'title': title, 'wmclass': 'x'}])))
     assert gw.gnome_window_list() == [{'title': title, 'wmclass': 'x'}]
 
 
 @pytest.mark.parametrize('canned', [
-    '',                                # нет расширения
+    '',                                # no extension
     'Error: GDBus.Error: no such interface',
-    "([('Firefox', 'firefox')],)",      # не строка, а кортеж пар — не обещанный формат
-    "('',)",                            # пустая строка вместо JSON
+    "([('Firefox', 'firefox')],)",      # not a string, but a tuple of pairs — not the promised format
+    "('',)",                            # an empty string instead of JSON
 ])
 def test_list_empty_on_unexpected_answer(monkeypatch, canned):
-    """Всё, что не начинается на JSON-строку в кавычках, — пустой список, без исключения."""
+    """Everything that does not start with a quoted JSON string — an empty list, without an exception."""
     monkeypatch.setattr(subprocess, 'run', _fake_run(canned))
     assert gw.gnome_window_list() == []
 
 
 def test_list_empty_on_broken_json(monkeypatch):
-    """Формально строка, но внутри битый JSON — пусто, а не трейсбек."""
+    """Formally a string, but broken JSON inside — empty, not a traceback."""
     monkeypatch.setattr(subprocess, 'run', _fake_run("('[{\"title\": broken',)"))
     assert gw.gnome_window_list() == []
 
 
-# ————— CLI —————
+# ————— the CLI —————
 
 def test_cli_without_arguments_prints_manual_and_exits_2(monkeypatch, capsys):
-    """Без аргументов CLI печатает докстринг-мануал и выходит с кодом 2."""
+    """Without arguments the CLI prints the docstring manual and exits with code 2."""
     monkeypatch.setattr(sys, 'argv', ['gnome_window'])
     with pytest.raises(SystemExit) as raised:
         _run_cli()
@@ -147,7 +147,7 @@ def test_cli_without_arguments_prints_manual_and_exits_2(monkeypatch, capsys):
 
 
 def test_cli_list_prints_aligned_columns(monkeypatch, capsys):
-    """`list` печатает класс колонкой фиксированной ширины, затем заголовок."""
+    """`list` prints the class in a fixed-width column, then the title."""
     monkeypatch.setattr(subprocess, 'run',
                         _fake_run(_gdbus_json([{'title': 'Firefox', 'wmclass': 'firefox'}])))
     monkeypatch.setattr(sys, 'argv', ['gnome_window', 'list'])
@@ -157,7 +157,7 @@ def test_cli_list_prints_aligned_columns(monkeypatch, capsys):
 
 @pytest.mark.parametrize('canned, code', [('(true,)', 0), ('(false,)', 1)])
 def test_cli_activate_exits_by_verdict(monkeypatch, canned, code):
-    """`activate`: окно поднято — код 0, не нашлось — код 1."""
+    """`activate`: the window raised — code 0, not found — code 1."""
     monkeypatch.setattr(subprocess, 'run', _fake_run(canned))
     monkeypatch.setattr(sys, 'argv', ['gnome_window', 'activate', 'Term', 'gnome-terminal'])
     with pytest.raises(SystemExit) as raised:
@@ -165,11 +165,11 @@ def test_cli_activate_exits_by_verdict(monkeypatch, canned, code):
     assert raised.value.code == code
 
 
-# ————— подставные —————
+# ————— the fakes —————
 
 
 def _run_cli():
-    """Прогнать модуль как `__main__` свежей копией: временно снять кэш-запись из sys.modules."""
+    """Run the module as `__main__` with a fresh copy: temporarily drop the cache entry from sys.modules."""
     saved = sys.modules.pop('gnome_.gnome_window', None)
     try:
         return runpy.run_module('gnome_.gnome_window', run_name='__main__', alter_sys=True)
@@ -180,7 +180,7 @@ def _run_cli():
 
 
 def _fake_run(canned=''):
-    """Подмена `subprocess.run`: пишет вызовы в `calls` и отдаёт `canned` как stdout."""
+    """A fake of `subprocess.run`: writes the calls into `calls` and gives `canned` as stdout."""
     calls = []
 
     def run(args, **kwargs):
@@ -192,7 +192,7 @@ def _fake_run(canned=''):
 
 
 def _gdbus_json(value) -> str:
-    """Как `gdbus call` печатает строку из метода `(s)`: JSON в кавычках, `\\` и `'` экранированы, перевод в конце."""
+    """How `gdbus call` prints a string from a `(s)` method: JSON in quotes, `\\` and `'` escaped, a newline at the end."""
     body = json.dumps(value, ensure_ascii=False)
     body = body.replace('\\', '\\\\').replace("'", "\\'")
     return f"('{body}',)\n"
