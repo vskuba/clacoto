@@ -64,7 +64,6 @@ clacoto/
 ├── hooks/             hooks.json + sh launcher (hook.sh) and hook code with gates (claude_hook/, gate/)
 ├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
 ├── skills/            skills: /clacoto:setup, /code-map, and the rest
-├── config/            project layout config (.clacoto/{core,tools,report})
 ├── LICENSE            MIT — the layer is open
 ├── src/clacoto/       the single importable package: the 93 packages flat under it
 │   ├── mysql_/ sql_/ json_/ journal_/ redis_ …    databases and data
@@ -72,7 +71,7 @@ clacoto/
 │   ├── image_/ pdf_/ video_/ translator_ …        image, sound, video
 │   ├── telegram_/ github_/ whatsapp_ …            service glue
 │   ├── config/ state/ tmux_/ docker_/ adb_ …      environment
-│   ├── tool_/ project_/ ai/ commit_/ …            development
+│   ├── tool_/ project_/ ai/ commit_/ …            development (project_/layout.json — the .clacoto folder names)
 │   ├── claude_/       Claude Code sessions and statistics
 │   └── cct.py         the pip console entry (clacoto.cct:cct_main)
 ├── docs/              documentation: one topic — one file, table of contents — docs/readme.md

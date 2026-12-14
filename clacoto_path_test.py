@@ -669,8 +669,10 @@ def test_conflicts_names_module_and_init_losses(tmp_path):
                 or one == ('module', 'jira_', 'jira_/jira_api.py')]
 
 
-def test_conflicts_quiet_on_the_layer_config_showcase(tmp_path):
-    """`config` in the layer itself (a data directory + a package) — the shadow is harmless, the report silent."""
+def test_conflicts_quiet_on_a_data_directory_named_like_a_package(tmp_path):
+    """A data directory sharing a package's name (here `config` holding a `layout.json`) is no
+    shadow: it has no `__init__.py`, so the package's code is never hidden. The layer's own layout
+    config now ships inside `project_/`, but the report stays quiet for any such data directory."""
     from clacoto_path import clacoto_path_conflicts
 
     lay = tmp_path / 'lay'

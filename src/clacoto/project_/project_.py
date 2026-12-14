@@ -37,8 +37,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Layout folder names come from the layer config `config/layout.json` (a single
-# line for the whole layer). The reader is a package neighbour
+# Layout folder names come from the layer config `project_/layout.json` (a single
+# file for the whole layer, shipped next to its reader). The reader is a package neighbour
 # (`project_/project_layout.py`); without it (flat checkout, layer root not on the
 # path) the same defaults written below apply: the layout does not change, only the
 # place where you tune it.

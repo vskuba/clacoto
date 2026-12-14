@@ -2,7 +2,7 @@
 The project layout: the names of the `.clacoto/` folders come from one config, not from a dozen lines.
 
 One `.clacoto/` folder of a project is arranged the same in all projects, and the layout is set
-once — `config/layout.json` in the checkout of the layer:
+once — `layout.json`, shipped next to this reader in `clacoto/project_/`:
 
     {"dir": ".clacoto", "core": "core", "tools": "tools", "report": "report"}
 
@@ -30,10 +30,10 @@ import re
 PROJECT_LAYOUT_DEFAULTS = {'dir': '.clacoto', 'core': 'core', 'tools': 'tools',
                            'report': 'report'}
 
-# The config file in this checkout of the layer: `config/layout.json` at the root of the layer. The
-# module lies three floors below (`tools/dev/project_/`), so the root is three `dirname`-s up.
-PROJECT_LAYOUT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))), 'config', 'layout.json')
+# The config file ships next to this reader: `layout.json` in the same package directory
+# (`src/clacoto/project_/` in the checkout, `clacoto/project_/` in an installed wheel), so the
+# path is just this module's own directory — no climb to the layer root, it works installed too.
+PROJECT_LAYOUT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout.json')
 
 # A folder name is one path segment: a letter/digit/dot/dash/underscore, not `..`.
 # Paths with separators and double dots in the config are not a setting but a breakage.
@@ -44,7 +44,7 @@ _LAYOUT: dict | None = None
 
 
 def project_layout() -> dict:
-    """The folder names of the layout: from `config/layout.json`, otherwise by default.
+    """The folder names of the layout: from the shipped `layout.json`, otherwise by default.
 
     The value is taken once per process (the cache); the read and the parse happen on the first
     call. Broken JSON, a missing file, unknown or unworthy values — the full default set is taken

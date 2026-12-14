@@ -1,6 +1,6 @@
 # The sdist ships the source of the pip package: the src tree plus the build inputs.
 # The wheel is built from src/clacoto alone (pyproject packages.find); the repo-level
-# floors (hooks/, scripts/, docs/, config/) and the path bootstrap are not part of it.
+# floors (hooks/, scripts/, docs/) and the path bootstrap are not part of it.
 # Tests travel with their packages in the working tree but are excluded here and in the wheel.
 graft src
 include pyproject.toml setup.py MANIFEST.in

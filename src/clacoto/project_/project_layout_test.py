@@ -1,6 +1,6 @@
 """`project_layout_test`: the layout reader — the names from the file, any failure gives the full default set.
 
-The reader knows the single `config/layout.json` of this checkout of the layer, so the test feeds
+The reader knows the single `layout.json` shipped next to it in `clacoto/project_/`, so the test feeds
 it a temporary file and zeroes the cache between the scenes. The rule held here: half "from the
 config, half from the head" does not happen — either all five names from the file, or all five by default.
 """
@@ -8,9 +8,6 @@ import json
 from pathlib import Path
 
 from clacoto.project_ import project_layout
-
-
-REPO = Path(__file__).resolve().parents[3]    # the root of the layer: `config/layout.json` from the root
 
 
 def _read(monkeypatch, tmp_path, content) -> dict:
@@ -66,12 +63,12 @@ def test_cache_survives_file_change(monkeypatch, tmp_path):
 
 
 def test_shipped_config_matches_defaults():
-    """The native `config/layout.json` must equal the default values:
+    """The shipped `layout.json` (next to the reader) must equal the default values:
 
     nothing configures the layout yet, and the whole layer lives on the reference; if the file
     drifts from the reference the test reminds that the defaults are due to change along with it.
     """
-    file = REPO / 'config' / 'layout.json'
+    file = Path(project_layout.PROJECT_LAYOUT_FILE)
     assert json.loads(file.read_text(encoding='utf-8')) == project_layout.PROJECT_LAYOUT_DEFAULTS
 
 
