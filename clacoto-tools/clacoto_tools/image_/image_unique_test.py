@@ -17,36 +17,6 @@ FLAT_AHASH = '0' * 16
 FLAT_PHASH = '8' + '0' * 15          # the DC bit only: the median skips it
 
 
-def _write(tmp_path, name, arr):
-    path = tmp_path / name
-    assert cv2.imwrite(str(path), arr)
-    return str(path)
-
-
-def _noise(tmp_path, name, shape=(64, 64), seed=7, lo=60, hi=170):
-    """Pixel noise in a mid tone — no clipping, no dips to black."""
-    arr = np.random.default_rng(seed).integers(lo, hi, shape, dtype='uint8')
-    return _write(tmp_path, name, arr)
-
-
-def _scene(tmp_path, name, seed=7, shape=(256, 256)):
-    """A frame with real corners: blurred noise plus random plates — for ORB."""
-    rng = np.random.default_rng(seed)
-    im = np.clip(np.round(rng.normal(128, 12, shape)), 0, 255).astype('uint8')
-    im = cv2.GaussianBlur(im, (0, 0), 2)
-    for _ in range(12):
-        x = int(rng.integers(0, shape[1] - 40))
-        y = int(rng.integers(0, shape[0] - 40))
-        cv2.rectangle(im, (x, y), (x + int(rng.integers(10, 40)),
-                                   y + int(rng.integers(10, 40))), int(rng.integers(0, 255)), -1)
-    return _write(tmp_path, name, im)
-
-
-def _brighten(path, delta):
-    im = cv2.imread(path)
-    return np.clip(im.astype('int16') + delta, 0, 255).astype('uint8')
-
-
 # -------------------------------------------------------------------- hash
 
 def test_hash_format_and_determinism(tmp_path):
@@ -206,6 +176,38 @@ def test_cost_unreadable_frame_raises(tmp_path):
         image_unique_cost(good, str(tmp_path / 'nope.png'))
     with pytest.raises(ValueError, match='cannot read one of the frames'):
         image_unique_cost(str(tmp_path / 'nope.png'), good)
+
+
+# ————— private helpers —————
+
+def _write(tmp_path, name, arr):
+    path = tmp_path / name
+    assert cv2.imwrite(str(path), arr)
+    return str(path)
+
+
+def _noise(tmp_path, name, shape=(64, 64), seed=7, lo=60, hi=170):
+    """Pixel noise in a mid tone — no clipping, no dips to black."""
+    arr = np.random.default_rng(seed).integers(lo, hi, shape, dtype='uint8')
+    return _write(tmp_path, name, arr)
+
+
+def _scene(tmp_path, name, seed=7, shape=(256, 256)):
+    """A frame with real corners: blurred noise plus random plates — for ORB."""
+    rng = np.random.default_rng(seed)
+    im = np.clip(np.round(rng.normal(128, 12, shape)), 0, 255).astype('uint8')
+    im = cv2.GaussianBlur(im, (0, 0), 2)
+    for _ in range(12):
+        x = int(rng.integers(0, shape[1] - 40))
+        y = int(rng.integers(0, shape[0] - 40))
+        cv2.rectangle(im, (x, y), (x + int(rng.integers(10, 40)),
+                                   y + int(rng.integers(10, 40))), int(rng.integers(0, 255)), -1)
+    return _write(tmp_path, name, im)
+
+
+def _brighten(path, delta):
+    im = cv2.imread(path)
+    return np.clip(im.astype('int16') + delta, 0, 255).astype('uint8')
 
 
 @pytest.fixture(autouse=True, scope='module')

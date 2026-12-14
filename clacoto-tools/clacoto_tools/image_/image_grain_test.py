@@ -9,17 +9,6 @@ SKIN_BGR = (70, 120, 165)
 BLUE_BGR = (180, 60, 40)                                # background: tone and light off-skin
 
 
-def _im(tmp_path, name, arr):
-    path = str(tmp_path / name)
-    assert cv2.imwrite(path, arr)
-    return path
-
-
-def _noisy(shape, sigma, seed=7):
-    rng = np.random.default_rng(seed)
-    return np.clip(np.round(rng.normal(128, sigma, shape)), 0, 255).astype('uint8')
-
-
 # ----------------------------------------------------------------- measure
 
 def test_measure_noise_and_flat(tmp_path):
@@ -107,17 +96,6 @@ def test_match_rejects_missing_patch(tmp_path):
 
 # --------------------------------------------------------------------- ref
 
-def _face_photo(tmp_path, name, surround):
-    """A portrait mockup 200x200: the face template at (80,80)-(120,120), around — `surround`."""
-    img = np.zeros((200, 200, 3), np.uint8)
-    img[:, :] = surround
-    img[80:120, 80:120] = SKIN_BGR
-    rng = np.random.default_rng(11)
-    img[80:120, 80:120] = np.clip(
-        img[80:120, 80:120].astype(int) + rng.normal(0, 6, (40, 40, 3)),
-        0, 255).astype('uint8')
-    return _im(tmp_path, name, img)
-
 
 def test_ref_own_core_when_skin_only_on_face(tmp_path):
     photo = _face_photo(tmp_path, 'own.png', BLUE_BGR)
@@ -156,6 +134,31 @@ def test_ref_flags_smooth_background(tmp_path):
 def test_ref_rejects_missing_photo(tmp_path):
     with pytest.raises(ValueError, match='cannot read the frame'):
         image_grain_ref(str(tmp_path / 'nope.png'), (0, 0, 10, 10))
+
+
+# ————— private helpers —————
+
+def _im(tmp_path, name, arr):
+    path = str(tmp_path / name)
+    assert cv2.imwrite(path, arr)
+    return path
+
+
+def _noisy(shape, sigma, seed=7):
+    rng = np.random.default_rng(seed)
+    return np.clip(np.round(rng.normal(128, sigma, shape)), 0, 255).astype('uint8')
+
+
+def _face_photo(tmp_path, name, surround):
+    """A portrait mockup 200x200: the face template at (80,80)-(120,120), around — `surround`."""
+    img = np.zeros((200, 200, 3), np.uint8)
+    img[:, :] = surround
+    img[80:120, 80:120] = SKIN_BGR
+    rng = np.random.default_rng(11)
+    img[80:120, 80:120] = np.clip(
+        img[80:120, 80:120].astype(int) + rng.normal(0, 6, (40, 40, 3)),
+        0, 255).astype('uint8')
+    return _im(tmp_path, name, img)
 
 
 @pytest.fixture(autouse=True, scope='module')
