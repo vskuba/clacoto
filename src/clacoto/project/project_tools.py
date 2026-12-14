@@ -21,7 +21,9 @@ about the move).
   default one — over the `.clacoto/tools` roots (plus the inherited ones) plus the
   shared layer;
 * `usage` — a summary of the `tool_usage` journal for this project (what is run,
-  what is not found);
+  what is not found) with a "Missing tools — candidates" table: weak searches counted,
+  clustered and ranked (`--weak` — all clusters, `--json` — the versioned contract,
+  `--all-projects` / `--roots` — across projects);
 * running a tool — by a short name (`<file>` → `.clacoto/tools/*/<file>.py`, then
   `<file>_.py`, a hyphen equals an underscore) or by the full `ns_.module` (the full
   form works for Clacoto too); for an unknown name the `clacoto_resolve` hook from
@@ -157,32 +159,6 @@ def project_tools_declaration(root, rel: str) -> Path:
     return Path(root) / CLACOTO_TOOLS_DIR / _project_tools_stems(rel)[0]
 
 
-def _project_tools_roots(root) -> list:
-    """Roots to look for declarations in: the given one plus the project root above it.
-
-    Projects derive their path from the tools' `__file__` (`Path(mod.__file__).parents[2]`);
-    once tools moved a floor deeper, such a root points inside `.clacoto/tools/`.
-    Declarations do lie there too, but the loader expects the project root — above the
-    last `.clacoto/`.
-    """
-    probe = Path(root)
-    parts = probe.parts
-    name = CLACOTO_DIR.strip('/')
-    if name in parts:  # only into `.clacoto/`: foreign trees up the tree are left alone
-        cut = len(parts) - 1 - parts[::-1].index(name)
-        return [probe, Path(*parts[:cut])]
-    return [probe]
-
-
-def _project_tools_stems(rel: str) -> list:
-    """Declaration path tails without the root name: what to pair candidate roots with."""
-    for prefix in (f'{CLACOTO_TOOLS_DIR}/', f'{CLACOTO_DIR}/', f'{CLACOTO_LEGACY_DIR}/',
-                   f'{PROJECT_LEGACY_TOOLS_DIR}/'):
-        if rel.startswith(prefix):
-            return [rel[len(prefix):]]
-    return [rel]
-
-
 def project_tools_legacy_notice(root) -> str:
     """A reminder line about a stale layout; empty — nothing to move.
 
@@ -229,45 +205,6 @@ def project_tools_index(root) -> list[dict]:
                 str(src.resolve()), src.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)):
             records.setdefault(record['module'], record)   # .clacoto overrides the inherited one
     return list(records.values())
-
-
-@lru_cache(maxsize=None)
-def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
-    """Walk one tools directory once per process; outward a list, so the cache is not dirty from edits."""
-    from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
-
-    records = []
-    for file in sorted(f for pkg in _project_tools_pkg_dirs(src) for f in pkg.glob('*.py')):
-        if skip_artifacts and file.parent.name in CLACOTO_ARTIFACT_DIRS:
-            continue                                     # layer output, not a tool
-        if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
-            continue
-        record = {'package': file.parent.name, 'name': file.stem,
-                  'module': f'{file.parent.name}.{file.stem}', 'path': str(file),
-                  'summary': '', 'search': '', 'runnable': False, 'broken': False}
-        try:
-            tree = ast.parse(file.read_text(encoding='utf-8'))
-        except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
-            record['broken'] = True
-            records.append(record)
-            continue
-        doc = ast.get_docstring(tree) or ''
-        for line in doc.splitlines():
-            if line.strip():
-                record['summary'] = line.strip()
-                break
-        # The "Search:" phrases are the same kind the shared layer indexes for
-        # functions; a layer docstring never sees a module's docstring at all, and
-        # without them a module is searched by its title only. The shared pattern knows
-        # the layer's Russian phrase; the English spelling must index the same way, so
-        # both match here.
-        rows = [m.group(1) for line in doc.splitlines()
-                if (m := TOOL_CATALOG_SEARCH_ROW.match(line) or PROJECT_TOOLS_SEARCH_LINE.match(line))]
-        if rows:
-            record['search'] = '; '.join(rows)
-        record['runnable'] = _project_tools_main_guard(tree)
-        records.append(record)
-    return tuple(records)
 
 
 def project_tools_project(root='.') -> str:
@@ -505,7 +442,9 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
 
 
 def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
-                        top: int = 10, path: str = '') -> str:
+                        top: int = 10, path: str = '', weak: bool = False,
+                        as_json: bool = False, all_projects: bool = False,
+                        roots=(), jaccard: float | None = None) -> str:
     """The journal summary for a project: what is run, what is not found, and why.
 
     Without `--probe` untouched tools split into "was shown" and "was never shown";
@@ -513,24 +452,49 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     found by it is marked `unfindable`: an inventory defect, not rarity. The probe runs
     search once per tool, which is seconds each.
 
+    The weak searches are shown as the "Missing tools — candidates" table
+    (`tool_usage_weak`): counted, clustered, ranked, classified. `weak` lifts the top
+    cap (all clusters); `as_json` returns the versioned machine contract instead of the
+    text summary; `all_projects` aggregates the whole machine journal (it is one file
+    with a `project` label per record — the layer keeps no project registry); `roots`
+    narrows the cross-project view to events whose `cwd` lies under the given directories
+    and implies `all_projects`; `jaccard` sets the near-duplicate grouping threshold.
+
     Args:
         project: the project name (`project_tools_project`) — the journal filter's key.
         root: the project root — the source of the tool inventory for the probe and for "untouched".
         days: the window in days; 0 — all time.
         probe: check whether each tool is findable by its own description.
-        top: how many of the most frequent to show.
+        top: how many of the most frequent to show (runs and candidate clusters alike).
         path: a custom journal file; empty — the shared one (`TOOL_USAGE_FILE` or `~/.cache`).
+        weak: show all missing-tool clusters, not only the top ones.
+        as_json: return the versioned missing-tools contract as JSON text.
+        all_projects: aggregate every project's records of the machine journal.
+        roots: directories to narrow the cross-project view by event `cwd`.
+        jaccard: token-overlap threshold for grouping near-duplicate weak queries.
     """
+    import json
+
     from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_load, tool_usage_probe,
                                   tool_usage_stats)
+    from clacoto.tool_.tool_usage_weak import (tool_usage_weak_contract,
+                                       tool_usage_weak_under_roots)
 
+    cross = bool(all_projects or roots)
+    scope = 'all-projects' if cross else 'project'
+    events = tool_usage_load(path, days, '' if cross else project)
+    if roots:
+        events = [e for e in events if tool_usage_weak_under_roots(e, roots)]
+    if as_json:
+        return json.dumps(tool_usage_weak_contract(events, days, scope, jaccard=jaccard),
+                          ensure_ascii=False, indent=1)
     inventory = [{'module': t['module'], 'summary': t['summary']} for t in project_tools_tools(root)]
     ranks = tool_usage_probe(inventory, project_tools_find_class(root).search) if probe else None
-    events = tool_usage_load(path, days, project)
     if not events and not probe:
         return (f'the journal is empty: no runs or searches yet (it is written from a '
                 f'{project_entry_shown()} call; search — {project_entry_shown()} find "<what you need>")')
-    return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory))
+    return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
+                             weak_all=weak, all_projects=cross, jaccard=jaccard)
 
 
 def project_tools_load(file, name: str):
@@ -585,36 +549,6 @@ def project_tools_find_class(root='.'):
     return _project_tools_default_find_cls()(root)
 
 
-def _project_tools_default_find_cls() -> type:
-    """The default search class — `ToolFindProject` over the tool roots plus the shared layer (once per process).
-
-    Kept apart from the module body so that importing the backend (and with it the layer
-    inventory) does not happen on every `cct list` or run: `find` and `usage` are the only
-    commands that need the backend. The entry name is the shared one, `cct find`, so there
-    is nothing to override `entry()` for.
-    """
-    global _PROJECT_TOOLS_FIND_CLS
-    if _PROJECT_TOOLS_FIND_CLS is None:
-        from clacoto.tool_.tool_find_project import ToolFindProject
-
-        class ProjectToolsFind(ToolFindProject):
-            """A project's word search without its own search file: the tool roots plus the shared layer."""
-
-            def __init__(self, root='.'):
-                self._root = Path(root)
-
-            def roots(self) -> list:
-                """The project's tools — `.clacoto/` and the inherited `src/`; their subdirectories are the inventory's namespaces."""
-                return clacoto_tool_dirs(self._root)
-
-            def local(self, query: str, limit: int) -> list[dict]:
-                """Hits over module docstrings — what the shared layer does not index."""
-                return project_tools_find_local(query, root=self._root, limit=limit)
-
-        _PROJECT_TOOLS_FIND_CLS = ProjectToolsFind
-    return _PROJECT_TOOLS_FIND_CLS
-
-
 _PROJECT_TOOLS_FIND_CLS: type | None = None
 
 
@@ -652,17 +586,6 @@ PROJECT_TOOLS_CLAUDE_BEGIN = '<!-- clacoto:begin -->'
 PROJECT_TOOLS_CLAUDE_END = '<!-- clacoto:end -->'
 # The glue line: one namespace, two homes (`.clacoto/tools/<ns>/` and the layer's `<ns>/`).
 PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)"
-
-
-def _project_tools_core_ignore(root) -> str:
-    """`.clacoto/.gitignore`: one-off `report/` reports stay out of the project's commits; idempotent."""
-    file = root / CLACOTO_DIR / '.gitignore'
-    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
-    if 'report/' in have:
-        return 'skipped'
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text((have.rstrip('\n') + '\n' if have else '') + 'report/\n', encoding='utf-8')
-    return 'appended' if have else 'created'
 
 
 def project_tools_init(root='.') -> list[tuple]:
@@ -851,87 +774,11 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
 
 # -------------------------------------------------------------------- internals
 
-def _project_tools_declaration_legacy(root, rel: str):
-    """A scaffold file outside `src/`: in the place it lay before moving deeper; none — None.
-
-    There are three former places — directly in `.clacoto/`, the predecessor folder
-    `project_ai/`, and the old root `src/` at all; everywhere the file could also lie under
-    the namespace's former name (`project_ai_`) — predecessor names are enumerated by the
-    same list as in
-    `project_tools_declaration`.
-    """
-    for stem in _project_tools_stems(rel):
-        for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR):
-            for cand in _project_tools_tails(stem):
-                file = Path(root) / name / cand
-                if file.is_file():
-                    return file
-    return None
-
-
-def _project_tools_tails(tail: str) -> tuple:
-    """The declaration file name across all layouts: the current one, then the former ones (`project_ai_`)."""
-    old = tail.replace(f'{PROJECT_TOOLS_NS}', 'project_ai_')
-    mixed = old.replace('project_ai_/', f'{PROJECT_TOOLS_NS}/')
-    return (tail, mixed, old) if old != tail else (tail,)
-
-
-def _project_tools_split(argv: list) -> tuple:
-    """The command-line head: `--root` (both forms, `--flag value` and `=`) before the command."""
-    root, i = '.', 0
-    while i < len(argv) and str(argv[i]).startswith('-') and argv[i] != '-':
-        key, eq, value = str(argv[i]).partition('=')
-        if key != '--root':
-            break
-        if not eq:
-            if i + 1 >= len(argv):
-                raise SystemExit(f'{key}: a value is required')
-            value = argv[i + 1]
-            i += 1
-        root = value
-        i += 1
-    command = str(argv[i]) if i < len(argv) else ''
-    return root, command, argv[i + 1:]
-
-
-def _project_tools_renamed(name: str, root) -> str:
-    """Where a tool moved according to the project's `clacoto_resolve(name)` hook; '' — the hook is silent.
-
-    The file `.clacoto/clacoto_/clacoto_resolve.py` is optional (scaffold does not create
-    it). The hook is asked only when the name did not resolve locally — before the "did you
-    mean" hint. The note about the rename is printed by the hook itself: the dispatcher does
-    not know what exactly the project wants to tell a person.
-    """
-    module = project_tools_load(project_tools_declaration(root, PROJECT_TOOLS_RESOLVE_FILE),
-                                f'{PROJECT_TOOLS_NS}clacoto_resolve')
-    hook = next((getattr(module, n) for n in ('clacoto_resolve', 'project_ai_resolve')
-                 if callable(getattr(module, n, None))), None) if module else None
-    if not callable(hook):
-        return ''
-    try:
-        return str(hook(name) or '')
-    except Exception as exc:  # noqa: BLE001 — a broken hook does not cancel the hint
-        print(f'⚠ clacoto_resolve: {exc}', file=sys.stderr)
-        return ''
-
 
 def project_tools_init_text(report: list) -> str:
     """The scaffold report as text: `+` created, `~` appended, `=` skipped — one line per file."""
     marks = {'created': '+', 'appended': '~', 'replaced': '~', 'skipped': '='}
     return '\n'.join(f'{marks[action]} {rel}' for rel, action in report)
-
-
-def _project_tools_init_cmd(root: Path, rest: list) -> int:
-    """`init [--root .]`: its own flags do not argue with the dispatcher's; no name given — the shared one."""
-    ap = argparse.ArgumentParser(
-        prog='project_tools init',
-        description='Bring up the project tools: the search class, an example, the configs. '
-                    'Idempotent: existing files are not overwritten.')
-    ap.add_argument('--root', default=str(root))
-    ns = ap.parse_args(rest)
-    print(project_tools_init_text(project_tools_init(ns.root)))
-    print('done: cct list; check with — cct hello_world && pytest .', file=sys.stderr)
-    return 0
 
 
 def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True,
@@ -1213,6 +1060,299 @@ _PROJECT_MIGRATE_CORE_RULES = [
 _PROJECT_MIGRATE_CCT_ENTRY = re.compile(r'(?<![\w.:/=-])(?:[^\s"\'`()<>|;&=:]+/)\.clacoto/bin/cct\b')
 
 
+_PROJECT_MIGRATE_LAYOUT_RULES = [
+    (re.compile(r'(?<![\w./-])\.clacoto/bin/cct\b'), 'cct'),    # the retired entry point: commands are plain `cct`
+    (re.compile(r"(\.clacoto['\"]\s*/\s*)['\"]src['\"]"), r"\1'tools'"),
+                                             # path plumbing: ROOT / '.clacoto' / 'src' → 'tools'
+    (re.compile(r'(?<![\w.-])' + re.escape(CLACOTO_SRC_LEGACY_DIR) + r'(?![\w-])'), CLACOTO_TOOLS_DIR),
+    (re.compile(r'\bproject_ai/bin/project_ai\b'), 'cct'),
+    (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),             # an earlier project_ai_ rule: otherwise it would become clacoto_setup
+    (re.compile(r'\bproject_ai:(begin|end)\b'), r'clacoto:\1'),
+    (re.compile(r'\bproject_ai_'), 'clacoto_'),                     # namespaces and symbols
+    (re.compile(r'\bPROJECT_AI_(?=[A-Z])'), 'CLACOTO_'),            # environment keys and constants
+    (re.compile(r'\bProjectAi'), 'Clacoto'),
+    (re.compile(r'\bproject_ai(?=[./])'), '.clacoto'),
+    (re.compile(r'(?<=["\'`(=:/ \t])project_ai(?=["\'`\s)/,;:]|$)'), '.clacoto'),
+]
+
+
+_PYTEST_INI_FILES = ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
+
+
+def tests_rules(names) -> list:
+    """Topic test path rules: `tests/<topic>` → `.clacoto/tools/<topic>` — over the move's names."""
+    return [(re.compile(r'(?<![\w./-])' + re.escape(f'tests/{n}') + r'(?![\w-])'),
+             f'{CLACOTO_TOOLS_DIR}/{n}') for n in sorted(names)]
+
+
+# The section where each config keeps its pytest setting: `[pytest]` in ini files
+# (`[tool:pytest]` in setup.cfg), `[tool.pytest.ini_options]` in pyproject.
+_PYTEST_INI_SECTIONS = {'pytest.ini': '[pytest]', 'tox.ini': '[pytest]',
+                        'setup.cfg': '[tool:pytest]',
+                        'pyproject.toml': '[tool.pytest.ini_options]'}
+
+
+CONFTEST_SRC_RX = re.compile(r"(?<!str\()\b\w+\s*/\s*(['\"])" + re.escape(CLACOTO_DIR)
+                             + r"\1(?=[ \t]*(?:[,\]\)]))")
+# An element of a path list is what follows a quote with `,`, `]` or `)`. An assignment
+# (`TOOLS = ROOT / '.clacoto'`) is deliberately kept out of the pattern: appending would turn
+# it into a tuple; a lone path at the end of a line is not a list, the edit does not touch it.
+
+
+                # from_src: the edit step fixes `ROOT / 'src'`, and we add tools right after it
+
+
+# The simple form of computing the root: from `Path(__file__)` — a chain of `.resolve()`/`.parent`
+# and (optionally) `.parents[N]`. `.parent`^p is parents[p-1], `.parent`^p `.parents[n]`
+# is parents[p+n]; a level lying above its own directory, the move makes up with one more hop.
+ROOTS_SAFE_RX = re.compile(r'Path\(__file__\)((?:\.resolve\(\)|\.parent(?!s))*)'
+                           r'(?:\.parents\[(\d+)\])?')
+
+
+# A snapshot of the templates taken when migrate starts: in a core-only project the module runs
+# from the `clacoto/` being moved, and after `git mv` the `__file__`/template path is already empty.
+_MIGRATE_TEMPLATES: dict = {}
+
+
+def project_tools_main(argv=None) -> int:
+    """The CLI dispatcher: `--root` (the bin script adds it), then a command or a module name.
+
+    The dispatcher computes the project name itself (`project_tools_project`) and puts it in the
+    environment: the search class and the runnable modules see the same journal signature as the dispatcher.
+
+    Args:
+        argv: the arguments after the module name; empty — `sys.argv[1:]`.
+
+    Returns:
+        int: 0 — success, 2 — the name was not found or a command without arguments; the codes of
+        a runnable module pass through as they are (search answers with its own `SystemExit` from argument parsing).
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    root, command, rest = _project_tools_split(argv)
+    root = Path(root).resolve()
+    project = project_tools_project(root)
+    os.environ[PROJECT_TOOLS_NAME_ENV] = project
+
+    if command in ('-h', '--help', 'help'):
+        print(f'usage: {project_entry_shown()} <module> [args…]  |  list  |  '
+              f'find "<what you need>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
+        return 0
+    if command == 'init':
+        return _project_tools_init_cmd(root, rest)
+    if command == 'setup':
+        return _project_tools_setup_cmd(root, rest)
+    if command == 'migrate':
+        return _project_tools_migrate_cmd(root, rest)
+    if not command:
+        print(f'usage: {project_entry_shown()} <module> [args…]   (a list — list, '
+              'a search — find "<what you need>", statistics — usage)', file=sys.stderr)
+        return 2
+    if command == 'list':
+        print(project_tools_list_text(root))
+        return 0
+    if command == 'find':
+        code = project_tools_find_class(root).main(rest)
+        return int(code or 0)
+    if command == 'usage':
+        return _project_tools_usage_cmd(project, root, rest)
+
+    got = project_tools_resolve(command, root)
+    if not got['module']:
+        renamed = _project_tools_renamed(command, root)
+        target = project_tools_resolve(renamed, root)['module'] if renamed else ''
+        if target:
+            return project_tools_run(target, rest, project)
+        suggest = ', '.join(got['suggest']) or 'nothing close'
+        print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
+        print(f'  a word search: {project_entry_shown()} find "{command}"   '
+              f'the full list: {project_entry_shown()} list', file=sys.stderr)
+        return 2
+    return project_tools_run(got['module'], rest, project)
+
+
+def _project_tools_roots(root) -> list:
+    """Roots to look for declarations in: the given one plus the project root above it.
+
+    Projects derive their path from the tools' `__file__` (`Path(mod.__file__).parents[2]`);
+    once tools moved a floor deeper, such a root points inside `.clacoto/tools/`.
+    Declarations do lie there too, but the loader expects the project root — above the
+    last `.clacoto/`.
+    """
+    probe = Path(root)
+    parts = probe.parts
+    name = CLACOTO_DIR.strip('/')
+    if name in parts:  # only into `.clacoto/`: foreign trees up the tree are left alone
+        cut = len(parts) - 1 - parts[::-1].index(name)
+        return [probe, Path(*parts[:cut])]
+    return [probe]
+
+
+def _project_tools_stems(rel: str) -> list:
+    """Declaration path tails without the root name: what to pair candidate roots with."""
+    for prefix in (f'{CLACOTO_TOOLS_DIR}/', f'{CLACOTO_DIR}/', f'{CLACOTO_LEGACY_DIR}/',
+                   f'{PROJECT_LEGACY_TOOLS_DIR}/'):
+        if rel.startswith(prefix):
+            return [rel[len(prefix):]]
+    return [rel]
+
+
+@lru_cache(maxsize=None)
+def _project_tools_scan(src: str, skip_artifacts: bool) -> tuple:
+    """Walk one tools directory once per process; outward a list, so the cache is not dirty from edits."""
+    from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
+
+    records = []
+    for file in sorted(f for pkg in _project_tools_pkg_dirs(src) for f in pkg.glob('*.py')):
+        if skip_artifacts and file.parent.name in CLACOTO_ARTIFACT_DIRS:
+            continue                                     # layer output, not a tool
+        if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
+            continue
+        record = {'package': file.parent.name, 'name': file.stem,
+                  'module': f'{file.parent.name}.{file.stem}', 'path': str(file),
+                  'summary': '', 'search': '', 'runnable': False, 'broken': False}
+        try:
+            tree = ast.parse(file.read_text(encoding='utf-8'))
+        except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+            record['broken'] = True
+            records.append(record)
+            continue
+        doc = ast.get_docstring(tree) or ''
+        for line in doc.splitlines():
+            if line.strip():
+                record['summary'] = line.strip()
+                break
+        # The "Search:" phrases are the same kind the shared layer indexes for
+        # functions; a layer docstring never sees a module's docstring at all, and
+        # without them a module is searched by its title only. The shared pattern knows
+        # the layer's Russian phrase; the English spelling must index the same way, so
+        # both match here.
+        rows = [m.group(1) for line in doc.splitlines()
+                if (m := TOOL_CATALOG_SEARCH_ROW.match(line) or PROJECT_TOOLS_SEARCH_LINE.match(line))]
+        if rows:
+            record['search'] = '; '.join(rows)
+        record['runnable'] = _project_tools_main_guard(tree)
+        records.append(record)
+    return tuple(records)
+
+
+def _project_tools_default_find_cls() -> type:
+    """The default search class — `ToolFindProject` over the tool roots plus the shared layer (once per process).
+
+    Kept apart from the module body so that importing the backend (and with it the layer
+    inventory) does not happen on every `cct list` or run: `find` and `usage` are the only
+    commands that need the backend. The entry name is the shared one, `cct find`, so there
+    is nothing to override `entry()` for.
+    """
+    global _PROJECT_TOOLS_FIND_CLS
+    if _PROJECT_TOOLS_FIND_CLS is None:
+        from clacoto.tool_.tool_find_project import ToolFindProject
+
+        class ProjectToolsFind(ToolFindProject):
+            """A project's word search without its own search file: the tool roots plus the shared layer."""
+
+            def __init__(self, root='.'):
+                self._root = Path(root)
+
+            def roots(self) -> list:
+                """The project's tools — `.clacoto/` and the inherited `src/`; their subdirectories are the inventory's namespaces."""
+                return clacoto_tool_dirs(self._root)
+
+            def local(self, query: str, limit: int) -> list[dict]:
+                """Hits over module docstrings — what the shared layer does not index."""
+                return project_tools_find_local(query, root=self._root, limit=limit)
+
+        _PROJECT_TOOLS_FIND_CLS = ProjectToolsFind
+    return _PROJECT_TOOLS_FIND_CLS
+
+
+def _project_tools_core_ignore(root) -> str:
+    """`.clacoto/.gitignore`: one-off `report/` reports stay out of the project's commits; idempotent."""
+    file = root / CLACOTO_DIR / '.gitignore'
+    have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
+    if 'report/' in have:
+        return 'skipped'
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text((have.rstrip('\n') + '\n' if have else '') + 'report/\n', encoding='utf-8')
+    return 'appended' if have else 'created'
+
+
+def _project_tools_declaration_legacy(root, rel: str):
+    """A scaffold file outside `src/`: in the place it lay before moving deeper; none — None.
+
+    There are three former places — directly in `.clacoto/`, the predecessor folder
+    `project_ai/`, and the old root `src/` at all; everywhere the file could also lie under
+    the namespace's former name (`project_ai_`) — predecessor names are enumerated by the
+    same list as in
+    `project_tools_declaration`.
+    """
+    for stem in _project_tools_stems(rel):
+        for name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR):
+            for cand in _project_tools_tails(stem):
+                file = Path(root) / name / cand
+                if file.is_file():
+                    return file
+    return None
+
+
+def _project_tools_tails(tail: str) -> tuple:
+    """The declaration file name across all layouts: the current one, then the former ones (`project_ai_`)."""
+    old = tail.replace(f'{PROJECT_TOOLS_NS}', 'project_ai_')
+    mixed = old.replace('project_ai_/', f'{PROJECT_TOOLS_NS}/')
+    return (tail, mixed, old) if old != tail else (tail,)
+
+
+def _project_tools_split(argv: list) -> tuple:
+    """The command-line head: `--root` (both forms, `--flag value` and `=`) before the command."""
+    root, i = '.', 0
+    while i < len(argv) and str(argv[i]).startswith('-') and argv[i] != '-':
+        key, eq, value = str(argv[i]).partition('=')
+        if key != '--root':
+            break
+        if not eq:
+            if i + 1 >= len(argv):
+                raise SystemExit(f'{key}: a value is required')
+            value = argv[i + 1]
+            i += 1
+        root = value
+        i += 1
+    command = str(argv[i]) if i < len(argv) else ''
+    return root, command, argv[i + 1:]
+
+
+def _project_tools_renamed(name: str, root) -> str:
+    """Where a tool moved according to the project's `clacoto_resolve(name)` hook; '' — the hook is silent.
+
+    The file `.clacoto/clacoto_/clacoto_resolve.py` is optional (scaffold does not create
+    it). The hook is asked only when the name did not resolve locally — before the "did you
+    mean" hint. The note about the rename is printed by the hook itself: the dispatcher does
+    not know what exactly the project wants to tell a person.
+    """
+    module = project_tools_load(project_tools_declaration(root, PROJECT_TOOLS_RESOLVE_FILE),
+                                f'{PROJECT_TOOLS_NS}clacoto_resolve')
+    hook = next((getattr(module, n) for n in ('clacoto_resolve', 'project_ai_resolve')
+                 if callable(getattr(module, n, None))), None) if module else None
+    if not callable(hook):
+        return ''
+    try:
+        return str(hook(name) or '')
+    except Exception as exc:  # noqa: BLE001 — a broken hook does not cancel the hint
+        print(f'⚠ clacoto_resolve: {exc}', file=sys.stderr)
+        return ''
+
+
+def _project_tools_init_cmd(root: Path, rest: list) -> int:
+    """`init [--root .]`: its own flags do not argue with the dispatcher's; no name given — the shared one."""
+    ap = argparse.ArgumentParser(
+        prog='project_tools init',
+        description='Bring up the project tools: the search class, an example, the configs. '
+                    'Idempotent: existing files are not overwritten.')
+    ap.add_argument('--root', default=str(root))
+    ns = ap.parse_args(rest)
+    print(project_tools_init_text(project_tools_init(ns.root)))
+    print('done: cct list; check with — cct hello_world && pytest .', file=sys.stderr)
+    return 0
+
+
 def _project_migrate_layout_rules(root) -> list:
     """Layout rules for this root: the general ones plus by-path calls of the retired entry point."""
     return _project_migrate_cct_entry_rules(root) + _PROJECT_MIGRATE_LAYOUT_RULES
@@ -1234,22 +1374,6 @@ def _project_migrate_cct_entry_rules(root) -> list:
         return f'cd {base} && cct' if base and head == base else 'cct'
 
     return [(_PROJECT_MIGRATE_CCT_ENTRY, sub)]
-
-
-_PROJECT_MIGRATE_LAYOUT_RULES = [
-    (re.compile(r'(?<![\w./-])\.clacoto/bin/cct\b'), 'cct'),    # the retired entry point: commands are plain `cct`
-    (re.compile(r"(\.clacoto['\"]\s*/\s*)['\"]src['\"]"), r"\1'tools'"),
-                                             # path plumbing: ROOT / '.clacoto' / 'src' → 'tools'
-    (re.compile(r'(?<![\w.-])' + re.escape(CLACOTO_SRC_LEGACY_DIR) + r'(?![\w-])'), CLACOTO_TOOLS_DIR),
-    (re.compile(r'\bproject_ai/bin/project_ai\b'), 'cct'),
-    (re.compile(r'\bproject_ai_setup\b'), 'cct_setup'),             # an earlier project_ai_ rule: otherwise it would become clacoto_setup
-    (re.compile(r'\bproject_ai:(begin|end)\b'), r'clacoto:\1'),
-    (re.compile(r'\bproject_ai_'), 'clacoto_'),                     # namespaces and symbols
-    (re.compile(r'\bPROJECT_AI_(?=[A-Z])'), 'CLACOTO_'),            # environment keys and constants
-    (re.compile(r'\bProjectAi'), 'Clacoto'),
-    (re.compile(r'\bproject_ai(?=[./])'), '.clacoto'),
-    (re.compile(r'(?<=["\'`(=:/ \t])project_ai(?=["\'`\s)/,;:]|$)'), '.clacoto'),
-]
 
 
 def _project_migrate_sub_plan(root, compat_link: bool = False) -> list[tuple]:
@@ -1513,9 +1637,6 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
     return plan
 
 
-_PYTEST_INI_FILES = ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
-
-
 def _project_migrate_src_kept(name: str) -> bool:
     """A `.clacoto/` name that does not move into `tools/`: layout folders and dot files.
 
@@ -1575,12 +1696,6 @@ def _project_migrate_src_topic_rules(names) -> list:
                 r'\1 / \2' + CLACOTO_DIR + r'\2 / \2' + CLACOTO_TOOLS_NAME + r'\2\3')
     return [(re.compile(r'(?<![\w.-])' + re.escape(CLACOTO_DIR + '/') + re.escape(n)
                         + r'(?![\w-])'), f'{CLACOTO_TOOLS_DIR}/{n}') for n in sorted(names)] + [root_ref]
-
-
-def tests_rules(names) -> list:
-    """Topic test path rules: `tests/<topic>` → `.clacoto/tools/<topic>` — over the move's names."""
-    return [(re.compile(r'(?<![\w./-])' + re.escape(f'tests/{n}') + r'(?![\w-])'),
-             f'{CLACOTO_TOOLS_DIR}/{n}') for n in sorted(names)]
 
 
 def _project_migrate_test_moves(root, moved: list[tuple]) -> tuple[list, list]:
@@ -1744,13 +1859,6 @@ def _project_migrate_pytest_path(root) -> list:
     return changed
 
 
-# The section where each config keeps its pytest setting: `[pytest]` in ini files
-# (`[tool:pytest]` in setup.cfg), `[tool.pytest.ini_options]` in pyproject.
-_PYTEST_INI_SECTIONS = {'pytest.ini': '[pytest]', 'tox.ini': '[pytest]',
-                        'setup.cfg': '[tool:pytest]',
-                        'pyproject.toml': '[tool.pytest.ini_options]'}
-
-
 def _project_migrate_has_tests(path: Path) -> bool:
     """Whether the directory holds a test file (the layer's standard — `*_test.py` / `test_*.py`)."""
     if not path.is_dir():
@@ -1889,13 +1997,6 @@ def _project_migrate_pytest_testpaths(root) -> list:
     return changed
 
 
-CONFTEST_SRC_RX = re.compile(r"(?<!str\()\b\w+\s*/\s*(['\"])" + re.escape(CLACOTO_DIR)
-                             + r"\1(?=[ \t]*(?:[,\]\)]))")
-# An element of a path list is what follows a quote with `,`, `]` or `)`. An assignment
-# (`TOOLS = ROOT / '.clacoto'`) is deliberately kept out of the pattern: appending would turn
-# it into a tuple; a lone path at the end of a line is not a list, the edit does not touch it.
-
-
 def _project_migrate_conftest_src_pending(root) -> bool:
     """In the conftest `.clacoto` stands as an element of a path list and `src` is not beside it: the move requires adding it."""
     conftest = Path(root) / 'conftest.py'
@@ -1906,7 +2007,6 @@ def _project_migrate_conftest_src_pending(root) -> bool:
         return False                    # the tools path is already there (or rewrite edits it)
     return bool(CONFTEST_SRC_RX.search(text)
                 or re.search(r"\b\w+\s*/\s*['\"]src['\"]", text))
-                # from_src: the edit step fixes `ROOT / 'src'`, and we add tools right after it
 
 
 def _project_migrate_conftest_src(root) -> str:
@@ -1924,13 +2024,6 @@ def _project_migrate_conftest_src(root) -> str:
         return 'skipped'
     conftest.write_text(new, encoding='utf-8')
     return 'appended'
-
-
-# The simple form of computing the root: from `Path(__file__)` — a chain of `.resolve()`/`.parent`
-# and (optionally) `.parents[N]`. `.parent`^p is parents[p-1], `.parent`^p `.parents[n]`
-# is parents[p+n]; a level lying above its own directory, the move makes up with one more hop.
-ROOTS_SAFE_RX = re.compile(r'Path\(__file__\)((?:\.resolve\(\)|\.parent(?!s))*)'
-                           r'(?:\.parents\[(\d+)\])?')
 
 
 def _project_migrate_roots_fix(root) -> tuple:
@@ -2548,26 +2641,33 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file FILE]` — flags over `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
     ap.add_argument('--probe', action='store_true', help='check findability by the description')
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--file', default='')
+    ap.add_argument('--weak', action='store_true',
+                    help='show all missing-tool clusters, not only the top ones')
+    ap.add_argument('--json', action='store_true',
+                    help='machine output: the versioned missing-tools contract')
+    ap.add_argument('--all-projects', action='store_true',
+                    help='aggregate the whole machine journal, not only this project')
+    ap.add_argument('--roots', nargs='+', default=[], metavar='DIR',
+                    help='only events whose cwd lies under these directories (implies --all-projects)')
+    ap.add_argument('--jaccard', type=float, default=None,
+                    help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
     ns = ap.parse_args(rest)
-    print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file))
+    print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file,
+                              weak=ns.weak, as_json=ns.json, all_projects=ns.all_projects,
+                              roots=ns.roots, jaccard=ns.jaccard))
     return 0
 
 
 def _project_tools_template(name: str) -> Path:
     """The template file from `project_/template/`."""
     return Path(__file__).resolve().parent / 'template' / name
-
-
-# A snapshot of the templates taken when migrate starts: in a core-only project the module runs
-# from the `clacoto/` being moved, and after `git mv` the `__file__`/template path is already empty.
-_MIGRATE_TEMPLATES: dict = {}
 
 
 def _project_tools_template_bytes(name: str) -> bytes:
@@ -2774,63 +2874,5 @@ def _project_tools_spec(module: str):
         return importlib.util.find_spec(module)
     except (ImportError, ValueError, ModuleNotFoundError):
         return None
-
-
-def project_tools_main(argv=None) -> int:
-    """The CLI dispatcher: `--root` (the bin script adds it), then a command or a module name.
-
-    The dispatcher computes the project name itself (`project_tools_project`) and puts it in the
-    environment: the search class and the runnable modules see the same journal signature as the dispatcher.
-
-    Args:
-        argv: the arguments after the module name; empty — `sys.argv[1:]`.
-
-    Returns:
-        int: 0 — success, 2 — the name was not found or a command without arguments; the codes of
-        a runnable module pass through as they are (search answers with its own `SystemExit` from argument parsing).
-    """
-    argv = list(sys.argv[1:] if argv is None else argv)
-    root, command, rest = _project_tools_split(argv)
-    root = Path(root).resolve()
-    project = project_tools_project(root)
-    os.environ[PROJECT_TOOLS_NAME_ENV] = project
-
-    if command in ('-h', '--help', 'help'):
-        print(f'usage: {project_entry_shown()} <module> [args…]  |  list  |  '
-              f'find "<what you need>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
-        return 0
-    if command == 'init':
-        return _project_tools_init_cmd(root, rest)
-    if command == 'setup':
-        return _project_tools_setup_cmd(root, rest)
-    if command == 'migrate':
-        return _project_tools_migrate_cmd(root, rest)
-    if not command:
-        print(f'usage: {project_entry_shown()} <module> [args…]   (a list — list, '
-              'a search — find "<what you need>", statistics — usage)', file=sys.stderr)
-        return 2
-    if command == 'list':
-        print(project_tools_list_text(root))
-        return 0
-    if command == 'find':
-        code = project_tools_find_class(root).main(rest)
-        return int(code or 0)
-    if command == 'usage':
-        return _project_tools_usage_cmd(project, root, rest)
-
-    got = project_tools_resolve(command, root)
-    if not got['module']:
-        renamed = _project_tools_renamed(command, root)
-        target = project_tools_resolve(renamed, root)['module'] if renamed else ''
-        if target:
-            return project_tools_run(target, rest, project)
-        suggest = ', '.join(got['suggest']) or 'nothing close'
-        print(f'unknown module {command}; did you mean: {suggest}?', file=sys.stderr)
-        print(f'  a word search: {project_entry_shown()} find "{command}"   '
-              f'the full list: {project_entry_shown()} list', file=sys.stderr)
-        return 2
-    return project_tools_run(got['module'], rest, project)
-
-
 if __name__ == '__main__':
     sys.exit(project_tools_main())

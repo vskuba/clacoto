@@ -17,9 +17,17 @@ the journal must not break the tool. The search project hangs a record in `ToolF
 the project entry point (`cct`). Every record is marked with a session number: the agent console (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`) puts it into the command environment.
 
+Weak searches are not just listed: `tool_usage_weak` counts and clusters them into missing-tool
+candidates (repeated and recent first, each with a class — "no tool" vs "described with other
+words"), and the summary prints them as a "Missing tools — candidates" table. `--weak` shows all
+clusters, `--json` — the versioned machine contract, `--all-projects` — the whole machine journal.
+
     python3 -m tool_.tool_usage --days 30 --project <project-name>   # summary from the journal
     python3 -m tool_.tool_usage --project tool_find                  # finds by direct `tool_find`
+    python3 -m tool_.tool_usage --weak [--json] [--all-projects]     # missing-tool candidates
     python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
+
+Search: tool usage statistics; missing tools candidates; weak searches; run frequencies; search outcomes.
 """
 import argparse
 import json
@@ -217,11 +225,6 @@ def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMI
     return ranks
 
 
-def _tool_usage_unique(keys) -> list:
-    """Keys without repeats and empties, in first-occurrence order: a module can have several function hits."""
-    return list(dict.fromkeys(key for key in keys if key))
-
-
 def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | None = None,
                      window_min: int = TOOL_USAGE_WINDOW_MIN) -> dict:
     """
@@ -236,13 +239,16 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
         `{'finds': {'total','zero','weak','followed'}, 'runs': [(module, count)],
         'failed': [(module, count)] — crashes (rc outside 0/1/2), 'declined': [(module, count)] — working
         refusals (rc 1/2), 'shown': {module: count}, 'idle': {diagnosis: [modules]}, 'misses': [query, …],
-        'weak': [query, …] — for a query there is no tool or it is badly described}` —
+        'weak': [query, …] — for a query there is no tool or it is badly described,
+        'weak_events': [event, …] — the weak find events themselves (the material of the
+        missing-tool clusters, `tool_usage_weak`), 'runs_at': [(t, name), …] — run times for
+        the follow-up check}` —
         `followed`: after a search, within the window, one of its top results was run; `misses` — queries
         without hits or without a follow-up run (material for description edits).
     """
     runs, failed, declined, shown = Counter(), Counter(), Counter(), Counter()
     finds = {'total': 0, 'zero': 0, 'weak': 0, 'followed': 0}
-    misses, weak = [], []
+    misses, weak, weak_events = [], [], []
     runs_at = [(e['t'], e.get('name', '')) for e in events if e.get('kind') == 'run']
     for event in events:
         if event.get('kind') == 'run':
@@ -259,6 +265,7 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
             if event.get('weak'):
                 finds['weak'] += 1
                 weak.append(event.get('query', ''))
+                weak_events.append(event)
             if not hits:
                 finds['zero'] += 1
                 misses.append(event.get('query', ''))
@@ -280,11 +287,20 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
             idle['never_surfaced'].append(module)
     return {'finds': finds, 'runs': runs.most_common(), 'failed': failed.most_common(),
             'declined': declined.most_common(), 'shown': dict(shown), 'idle': idle,
-            'misses': misses, 'weak': weak}
+            'misses': misses, 'weak': weak, 'weak_events': weak_events, 'runs_at': runs_at}
 
 
-def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0) -> str:
-    """Summary in words: most frequent, untouched by reasons, search outcome, queries without an outcome."""
+def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
+                      weak_all: bool = False, all_projects: bool = False,
+                      jaccard: float | None = None) -> str:
+    """Summary in words: most frequent, untouched by reasons, search outcome, missing-tool candidates.
+
+    The weak searches are shown as the "Missing tools — candidates" table of
+    `tool_usage_weak` (counted, clustered, ranked, classified) instead of a raw query list;
+    `weak_all` lifts the top cap (`--weak`), `all_projects` adds the projects column,
+    `jaccard` sets the grouping threshold. A stats dict without `weak_events` (built by
+    hand, an old caller) falls back to the raw list of the last weak queries.
+    """
     finds, lines = stats['finds'], []
     rate = f'{100 * finds["followed"] // finds["total"]}%' if finds['total'] else '—'
     lines.append(f'Search: {finds["total"]} queries, weak {finds.get("weak", 0)} (no tool or it is '
@@ -304,7 +320,13 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0) -> str:
         names = stats['idle'][key]
         if names:
             lines += ['', f'{len(names)} {text}:'] + [f'  {name}' for name in names]
-    if stats.get('weak'):
+    if stats.get('weak_events'):
+        from clacoto.tool_.tool_usage_weak import tool_usage_weak_clusters, tool_usage_weak_table
+        clusters = tool_usage_weak_clusters(stats['weak_events'], stats.get('runs_at') or (),
+                                            jaccard=jaccard)
+        lines += ['', tool_usage_weak_table(clusters, top=None if weak_all else top,
+                                            all_projects=all_projects)]
+    elif stats.get('weak'):
         lines += ['', 'Weak queries — no tool or the description uses the wrong words:'] + [
             f'  "{q}"' for q in list(dict.fromkeys(stats['weak']))[-10:]]
     if stats['misses']:
@@ -313,12 +335,27 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0) -> str:
     return '\n'.join(lines)
 
 
+def _tool_usage_unique(keys) -> list:
+    """Keys without repeats and empties, in first-occurrence order: a module can have several function hits."""
+    return list(dict.fromkeys(key for key in keys if key))
+
+
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='tool_usage', description=__doc__.split('\n')[1])
     ap.add_argument('--days', type=int, default=0, help='how many days back; 0 — all time')
     ap.add_argument('--project', default='', help='whose journal (project name)')
     ap.add_argument('--file', default='')
     ap.add_argument('--top', type=int, default=10)
+    ap.add_argument('--weak', action='store_true',
+                    help='show all missing-tool clusters, not only the top ones')
+    ap.add_argument('--json', action='store_true',
+                    help='machine output: the versioned missing-tools contract')
+    ap.add_argument('--all-projects', action='store_true',
+                    help='aggregate the whole machine journal, not one project')
+    ap.add_argument('--roots', nargs='+', default=[], metavar='DIR',
+                    help='only events whose cwd lies under these directories (implies --all-projects)')
+    ap.add_argument('--jaccard', type=float, default=None,
+                    help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
     ap.add_argument('--probe-catalog', action='store_true',
                     help='findability probe of all shared-layer functions (minutes)')
     a = ap.parse_args(argv)
@@ -330,10 +367,19 @@ def _main(argv=None) -> int:
               f'{len(ranks) - len(lost)}; not findable by their own description: {len(lost)}')
         print('\n'.join(f'  {name}' for name in lost))
         return 1 if lost else 0
-    events = tool_usage_load(a.file, a.days, a.project)
-    print(tool_usage_format(tool_usage_stats(events), a.top) if events else 'journal is empty')
+    cross = bool(a.all_projects or a.roots)
+    events = tool_usage_load(a.file, a.days, '' if cross else a.project)
+    if a.roots:
+        from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
+        events = [e for e in events if tool_usage_weak_under_roots(e, a.roots)]
+    if a.json:
+        from clacoto.tool_.tool_usage_weak import tool_usage_weak_contract
+        contract = tool_usage_weak_contract(events, a.days, 'all-projects' if cross else 'project',
+                                            jaccard=a.jaccard)
+        print(json.dumps(contract, ensure_ascii=False, indent=1))
+        return 0
+    print(tool_usage_format(tool_usage_stats(events), a.top, weak_all=a.weak,
+                            all_projects=cross, jaccard=a.jaccard) if events else 'journal is empty')
     return 0
-
-
 if __name__ == '__main__':
     sys.exit(_main())

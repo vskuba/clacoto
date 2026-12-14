@@ -37,131 +37,6 @@ NOTICE = ('⚠ stale layout: src/ and bin/project_ai → .clacoto/tools/ — '
           'project_.project_tools migrate --layout --from-src')
 
 
-@pytest.fixture(autouse=True)
-def _clean_project_name():
-    """`project_tools_main` writes `CLACOTO_NAME` into the process environment directly.
-
-    `monkeypatch.delenv` remembers nothing when the variable is absent — and would not undo the
-    dispatcher's edit either: tests would poison someone else's checks with the `acme` label.
-    """
-    old = os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
-    old_twin = os.environ.pop('PROJECT_AI_NAME', None)
-    yield
-    os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
-    os.environ.pop('PROJECT_AI_NAME', None)
-    for key, value in ((PROJECT_TOOLS_NAME_ENV, old), ('PROJECT_AI_NAME', old_twin)):
-        if value is not None:
-            os.environ[key] = value
-
-
-def _project(tmp_path, name='acme'):
-    """A root of the new layout: `.clacoto/hello_/hello_world.py` and `clacoto` to this repository."""
-    root = _skeleton(tmp_path / name, CLACOTO_DIR)
-    (root / 'clacoto').symlink_to(REPO)
-    return root
-
-
-def _legacy(tmp_path, name='old', git: bool = False):
-    """The same project in the inherited layout: `src/` plus the `bin/project_ai` entry of the old template."""
-    root = _skeleton(tmp_path / name, 'src')
-    (root / 'clacoto').symlink_to(REPO)
-    _entry(root, legacy=True)
-    _write(root / 'conftest.py', f'''
-        import sys
-        from pathlib import Path
-
-        ROOT = Path(__file__).resolve().parent
-        for _p in (ROOT / 'src', ROOT / 'clacoto'):
-            if _p.is_dir() and str(_p) not in sys.path:
-                sys.path.insert(0, str(_p))
-    ''')
-    _write(root / 'src' / 'clacoto_' / 'clacoto_find.py', '''
-        from pathlib import Path
-
-        from project_.project_tools import project_tools_find_local, project_tools_index
-        from tool_.tool_find_project import ToolFindProject, tool_find_project_main
-
-        ROOT = Path(__file__).resolve().parents[4]
-
-
-        class ClacotoFind(ToolFindProject):
-            """The stand-in project's search: its own roots, without the layer."""
-
-            def roots(self):
-                return [ROOT / 'src']
-
-
-        if __name__ == '__main__':
-            tool_find_project_main(ClacotoFind)
-    ''')
-    if git:
-        for cmd in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'],
-                    ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'start']):
-            subprocess.run(['git', *cmd], cwd=str(root), check=True, capture_output=True)
-    return root
-
-
-def _skeleton(root, tools_dir):
-    """A root with `hello_/hello_world.py` under the chosen tools directory."""
-    (root / tools_dir / 'hello_').mkdir(parents=True)
-    (root / tools_dir / 'hello_' / '__init__.py').write_text('', encoding='utf-8')
-    _write(root / tools_dir / 'hello_' / 'hello_world.py', '''
-        """Greet a person and pick the language by name — a sample tool."""
-        import sys
-
-
-        def hello_world_greet(name):
-            """Russian for a Cyrillic name, English for everything else."""
-            return f'Привет, {name}!'
-
-
-        if __name__ == '__main__':
-            print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
-    ''')
-    return root
-
-
-def _entry(root, legacy: bool = False):
-    """The template's entry point: in the new place as is, in the old one the previous depth and PYTHONPATH."""
-    text = TEMPLATE_ENTRY
-    rel = CLACOTO_ENTRY
-    if legacy:
-        # the previous entry point of the AI era: depth from bin/ and PYTHONPATH with the old roots
-        import re as _re
-        text = (text.replace('/../..', '/..')
-                .replace('export PYTHONPATH="$ROOT/.clacoto/src:$ROOT/.clacoto:'
-                         '$ROOT/.clacoto/core:$ROOT/project_ai:$ROOT/src:$ROOT/clacoto:'
-                         '$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"',
-                         'export PYTHONPATH="$ROOT/src:$ROOT/clacoto${PYTHONPATH:+:$PYTHONPATH}"'))
-        rel = PROJECT_LEGACY_ENTRY
-    file = root / rel
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding='utf-8')
-    file.chmod(0o755)
-    return file
-
-
-def _write(file, text):
-    from textwrap import dedent
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(dedent(text).lstrip('\n'), encoding='utf-8')
-
-
-def _run_root(root, argv, env=None):
-    """`project_tools_main` on behalf of a root: PYTHONPATH — the tool roots plus the layer."""
-    old = list(sys.path)
-    sys.path[:] = [str(root / CLACOTO_DIR), str(root / 'src'), str(root / 'clacoto'), *old]
-    try:
-        return project_tools_main(['--root', str(root), *argv])
-    finally:
-        sys.path[:] = old
-
-
-def _subprocess_env(root, tmp_path):
-    return {'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
-            'CLACOTO_PYTHON': sys.executable}
-
-
 def test_project_name_is_the_root_dir_by_default(tmp_path):
     root = _project(tmp_path)
     assert project_tools_project(root) == 'acme'
@@ -404,25 +279,6 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
     assert hits[0]['coverage'] < 1.0                       # one word matched, the query is longer
 
 
-def _queue_project(tmp_path):
-    """A project whose module docstrings are English: a queue tool the Russian query must find."""
-    root = _project(tmp_path)
-    _write(root / CLACOTO_DIR / 'queue_' / 'queue_unstick.py', '''
-        """Unstick a hung queue and resume the stuck consumers.
-
-        Search: hung queue, stuck queue consumers.
-
-            cct queue_unstick
-        """
-        import sys
-
-
-        if __name__ == '__main__':
-            print(sys.argv)
-    ''')
-    return root
-
-
 def test_find_local_russian_query_scores_english_docstrings(tmp_path):
     """A Russian query finds an English-docstring module: the local index expands it by the
     same `tool_find_query_groups` the shared path scores by, so the project tool is found
@@ -477,41 +333,6 @@ def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypat
 
     assert ru and ru[0]['name'] == 'queue_unstick' and 'kind' not in ru[0]
     assert en and en[0]['name'] == 'queue_unstick'
-
-
-def _substring_project(tmp_path):
-    """A project whose module names only contain the query word as a substring: `dashboard`
-    holds `board`, `apple_pay` holds `pay`. None of them has a function docstring, so the
-    shared layer does not index them — only the local index sees them."""
-    root = _project(tmp_path)
-    for name, doc in (('dashboard', 'The staging dashboard overview.'),
-                      ('dashboard_shot', 'Screenshot of the staging dashboard.'),
-                      ('dashboard_gql', 'Query the staging dashboard data.')):
-        _write(root / CLACOTO_DIR / 'dash_' / f'{name}.py', f'''
-            """{doc}
-
-                cct {name}
-            """
-            if __name__ == '__main__':
-                pass
-        ''')
-    _write(root / CLACOTO_DIR / 'pay_' / 'apple_pay.py', '''
-        """Apple Pay checkout.
-
-            cct apple_pay
-        """
-        if __name__ == '__main__':
-            pass
-    ''')
-    _write(root / CLACOTO_DIR / 'page_' / 'page_run.py', '''
-        """Run a page and report the payment result.
-
-            cct page_run
-        """
-        if __name__ == '__main__':
-            pass
-    ''')
-    return root
 
 
 def test_kin_containment_needs_substantial_length():
@@ -634,6 +455,51 @@ def test_usage_filters_own_project(tmp_path):
     assert 'the journal is empty' in project_tools_usage('empty', root, path=str(journal))
 
 
+def test_usage_all_projects_aggregates_the_machine_journal(tmp_path):
+    journal = _weak_journal(tmp_path)
+    root = _project(tmp_path)
+    own = project_tools_usage('acme', root, path=str(journal))
+    assert 'Missing tools — candidates: 1 clusters' in own and '\n  2 |' in own
+    every = project_tools_usage('acme', root, path=str(journal), all_projects=True)
+    assert 'Missing tools — candidates: 1 clusters' in every and '\n  3 |' in every
+    assert 'Projects' in every                              # the cross-project column appears
+
+
+def test_usage_roots_narrow_by_cwd(tmp_path):
+    journal = _weak_journal(tmp_path)
+    root = _project(tmp_path)
+    (tmp_path / 'other').mkdir(exist_ok=True)
+    text = project_tools_usage('acme', root, path=str(journal), roots=[str(tmp_path / 'acme')])
+    assert '\n  2 |' in text and '\n  3 |' not in text      # only the acme events remain
+
+
+def test_usage_json_is_the_versioned_contract(tmp_path):
+    journal = _weak_journal(tmp_path)
+    root = _project(tmp_path)
+    data = json.loads(project_tools_usage('acme', root, path=str(journal), as_json=True,
+                                          all_projects=True))
+    assert data['version'] == 1 and data['scope'] == 'all-projects'
+    assert data['finds']['weak'] == 3
+    assert data['clusters'][0]['count'] == 3
+    assert data['clusters'][0]['projects'] == ['acme', 'other']
+    empty = json.loads(project_tools_usage('nobody', root, path=str(journal), as_json=True))
+    assert empty['clusters'] == []                          # an empty journal still answers JSON
+
+
+def test_usage_weak_lifts_the_top_cap(tmp_path):
+    journal = tmp_path / 'usage.jsonl'
+    lines = [{'t': 100, 'kind': 'find', 'project': 'acme', 'query': 'send a fax to email',
+              'hits': [], 'best': 0.0, 'weak': True},
+             {'t': 200, 'kind': 'find', 'project': 'acme', 'query': 'rotate the pdf pages',
+              'hits': [], 'best': 0.0, 'weak': True}]
+    journal.write_text('\n'.join(json.dumps(e) for e in lines), encoding='utf-8')
+    root = _project(tmp_path)
+    capped = project_tools_usage('acme', root, path=str(journal), top=1)
+    assert '2 clusters, top 1' in capped
+    full = project_tools_usage('acme', root, path=str(journal), top=1, weak=True)
+    assert '2 clusters' in full and 'top 1' not in full
+
+
 # ------------------------------------------------------------- layout
 
 
@@ -720,36 +586,6 @@ def test_migrate_coexisting_roots_is_a_check_line(tmp_path):
     assert (root / 'src').is_dir()                              # nobody went and merged the folders
 
 
-def _consumer(tmp_path, name='cons', where='py_modules'):
-    """A consumer project: a git repository with the layer's submodule under the old `py_modules/`.
-
-    Without the `clacoto` symlink from `_legacy`: there the symlink is the layer's future folder,
-    while in this plot migrate moves it itself, and the collision would have been fictitious.
-    """
-    root = tmp_path / name
-    root.mkdir()
-    _git(root, 'init', '-q')
-    _git(root, 'config', 'user.name', 't')
-    _git(root, 'config', 'user.email', 't@t')
-    (root / 'README.md').write_text('PYTHONPATH=py_modules python3 -m project_.project_tools\n',
-                                    encoding='utf-8')
-    _git(root, 'add', '-A')
-    _git(root, 'commit', '-qm', 'start')
-    sub = tmp_path / 'layer_remote'
-    sub.mkdir()
-    _git(sub, 'init', '-qb', 'main')
-    (sub / 'project_').mkdir()
-    (sub / 'project_' / 'project_.py').write_text('# the layer\n', encoding='utf-8')
-    _git(sub, 'add', '-A')
-    _git(sub, 'commit', '-qm', 'the layer')
-    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(sub),
-         where)
-    _git(root, 'add', '-A')
-    _git(root, 'commit', '-qm', 'the submodule')
-    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '-q')
-    return root
-
-
 def test_migrate_submodule_part_moves_folder_to_core(tmp_path):
     """The submodule part: `git mv py_modules .clacoto/core`, `.gitmodules`, links in texts;
     the url is untouched, by default no compat symlink stays."""
@@ -771,23 +607,6 @@ def test_migrate_submodule_part_moves_folder_to_core(tmp_path):
     assert not any(line.startswith('??') for line in staged.splitlines())   # no junk
     text, rc = project_tools_migrate(root, submodule=True, layout=False, apply=True)
     assert 'nothing to move' in text                                  # a repeat is empty
-
-
-def _consumer_clacoto(tmp_path):
-    """A project of the canonical layout: the submodule in `clacoto/`, container paths `/app/clacoto`."""
-    root = _consumer(tmp_path, where='clacoto')
-    (root / '.claude').mkdir()
-    (root / '.claude' / 'docs-common').symlink_to('../clacoto/project_')
-    (root / 'migrations').mkdir()
-    (root / 'migrations' / '1.sql').write_text('-- clacoto/x.py\n', encoding='utf-8')
-    (root / '.clacoto' / 'bin').mkdir(parents=True)      # the old layout's entry point: the layer in clacoto/
-    (root / '.clacoto' / 'bin' / 'cct').write_text('PYTHONPATH="$ROOT/clacoto"\n', encoding='utf-8')
-    (root / 'docker-compose.yml').write_text(
-        'services:\n  app:\n    volumes:\n      - ./clacoto:/app/clacoto\n'
-        '    environment:\n      - PYTHONPATH=/app/clacoto:$PYTHONPATH\n', encoding='utf-8')
-    _git(root, 'add', '-A')
-    _git(root, 'commit', '-qm', 'compose')
-    return root
 
 
 def test_migrate_submodule_from_clacoto_to_core(tmp_path):
@@ -1191,10 +1010,6 @@ def test_migrate_edited_entry_warns_and_stays_byte_for_byte(tmp_path):
     assert 'hello_' not in entry.read_text(encoding='utf-8')         # and no edit went into it
 
 
-def _git(root, *args):
-    subprocess.run(['git', *args], cwd=str(root), check=True, capture_output=True)
-
-
 # ----------------------------------------------------------------- scaffold
 
 
@@ -1333,12 +1148,6 @@ def test_legacy_entry_end_to_end(tmp_path):
 # ------------------------------------------------------------- CLAUDE.md: the layer's section
 
 NL = '\n'   # a newline as its own token: `\n` glued to a word, tool_typo reads it as a collision
-
-
-def _claude_body() -> str:
-    """The current text of the layer's section — as init lays it down, with no edit by the test."""
-    from clacoto.project.project_tools import _project_tools_template
-    return _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')
 
 
 def test_claude_state_after_fresh_init_is_current(tmp_path):
@@ -1496,3 +1305,252 @@ def test_migrate_testpaths_without_tests_token_is_untouched(tmp_path):
     cfg = (root / 'setup.cfg').read_text(encoding='utf-8')
     assert f'testpaths = packages/core/tests {CLACOTO_TOOLS_DIR}' in cfg
     assert 'max-line-length' in cfg
+
+
+@pytest.fixture(autouse=True)
+def _clean_project_name():
+    """`project_tools_main` writes `CLACOTO_NAME` into the process environment directly.
+
+    `monkeypatch.delenv` remembers nothing when the variable is absent — and would not undo the
+    dispatcher's edit either: tests would poison someone else's checks with the `acme` label.
+    """
+    old = os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
+    old_twin = os.environ.pop('PROJECT_AI_NAME', None)
+    yield
+    os.environ.pop(PROJECT_TOOLS_NAME_ENV, None)
+    os.environ.pop('PROJECT_AI_NAME', None)
+    for key, value in ((PROJECT_TOOLS_NAME_ENV, old), ('PROJECT_AI_NAME', old_twin)):
+        if value is not None:
+            os.environ[key] = value
+
+
+def _project(tmp_path, name='acme'):
+    """A root of the new layout: `.clacoto/hello_/hello_world.py` and `clacoto` to this repository."""
+    root = _skeleton(tmp_path / name, CLACOTO_DIR)
+    (root / 'clacoto').symlink_to(REPO)
+    return root
+
+
+def _legacy(tmp_path, name='old', git: bool = False):
+    """The same project in the inherited layout: `src/` plus the `bin/project_ai` entry of the old template."""
+    root = _skeleton(tmp_path / name, 'src')
+    (root / 'clacoto').symlink_to(REPO)
+    _entry(root, legacy=True)
+    _write(root / 'conftest.py', f'''
+        import sys
+        from pathlib import Path
+
+        ROOT = Path(__file__).resolve().parent
+        for _p in (ROOT / 'src', ROOT / 'clacoto'):
+            if _p.is_dir() and str(_p) not in sys.path:
+                sys.path.insert(0, str(_p))
+    ''')
+    _write(root / 'src' / 'clacoto_' / 'clacoto_find.py', '''
+        from pathlib import Path
+
+        from project_.project_tools import project_tools_find_local, project_tools_index
+        from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+
+        ROOT = Path(__file__).resolve().parents[4]
+
+
+        class ClacotoFind(ToolFindProject):
+            """The stand-in project's search: its own roots, without the layer."""
+
+            def roots(self):
+                return [ROOT / 'src']
+
+
+        if __name__ == '__main__':
+            tool_find_project_main(ClacotoFind)
+    ''')
+    if git:
+        for cmd in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'],
+                    ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'start']):
+            subprocess.run(['git', *cmd], cwd=str(root), check=True, capture_output=True)
+    return root
+
+
+def _skeleton(root, tools_dir):
+    """A root with `hello_/hello_world.py` under the chosen tools directory."""
+    (root / tools_dir / 'hello_').mkdir(parents=True)
+    (root / tools_dir / 'hello_' / '__init__.py').write_text('', encoding='utf-8')
+    _write(root / tools_dir / 'hello_' / 'hello_world.py', '''
+        """Greet a person and pick the language by name — a sample tool."""
+        import sys
+
+
+        def hello_world_greet(name):
+            """Russian for a Cyrillic name, English for everything else."""
+            return f'Привет, {name}!'
+
+
+        if __name__ == '__main__':
+            print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
+    ''')
+    return root
+
+
+def _entry(root, legacy: bool = False):
+    """The template's entry point: in the new place as is, in the old one the previous depth and PYTHONPATH."""
+    text = TEMPLATE_ENTRY
+    rel = CLACOTO_ENTRY
+    if legacy:
+        # the previous entry point of the AI era: depth from bin/ and PYTHONPATH with the old roots
+        import re as _re
+        text = (text.replace('/../..', '/..')
+                .replace('export PYTHONPATH="$ROOT/.clacoto/src:$ROOT/.clacoto:'
+                         '$ROOT/.clacoto/core:$ROOT/project_ai:$ROOT/src:$ROOT/clacoto:'
+                         '$ROOT/py_modules${PYTHONPATH:+:$PYTHONPATH}"',
+                         'export PYTHONPATH="$ROOT/src:$ROOT/clacoto${PYTHONPATH:+:$PYTHONPATH}"'))
+        rel = PROJECT_LEGACY_ENTRY
+    file = root / rel
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding='utf-8')
+    file.chmod(0o755)
+    return file
+
+
+def _write(file, text):
+    from textwrap import dedent
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(dedent(text).lstrip('\n'), encoding='utf-8')
+
+
+def _run_root(root, argv, env=None):
+    """`project_tools_main` on behalf of a root: PYTHONPATH — the tool roots plus the layer."""
+    old = list(sys.path)
+    sys.path[:] = [str(root / CLACOTO_DIR), str(root / 'src'), str(root / 'clacoto'), *old]
+    try:
+        return project_tools_main(['--root', str(root), *argv])
+    finally:
+        sys.path[:] = old
+
+
+def _subprocess_env(root, tmp_path):
+    return {'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
+            'CLACOTO_PYTHON': sys.executable}
+
+
+def _queue_project(tmp_path):
+    """A project whose module docstrings are English: a queue tool the Russian query must find."""
+    root = _project(tmp_path)
+    _write(root / CLACOTO_DIR / 'queue_' / 'queue_unstick.py', '''
+        """Unstick a hung queue and resume the stuck consumers.
+
+        Search: hung queue, stuck queue consumers.
+
+            cct queue_unstick
+        """
+        import sys
+
+
+        if __name__ == '__main__':
+            print(sys.argv)
+    ''')
+    return root
+
+
+def _substring_project(tmp_path):
+    """A project whose module names only contain the query word as a substring: `dashboard`
+    holds `board`, `apple_pay` holds `pay`. None of them has a function docstring, so the
+    shared layer does not index them — only the local index sees them."""
+    root = _project(tmp_path)
+    for name, doc in (('dashboard', 'The staging dashboard overview.'),
+                      ('dashboard_shot', 'Screenshot of the staging dashboard.'),
+                      ('dashboard_gql', 'Query the staging dashboard data.')):
+        _write(root / CLACOTO_DIR / 'dash_' / f'{name}.py', f'''
+            """{doc}
+
+                cct {name}
+            """
+            if __name__ == '__main__':
+                pass
+        ''')
+    _write(root / CLACOTO_DIR / 'pay_' / 'apple_pay.py', '''
+        """Apple Pay checkout.
+
+            cct apple_pay
+        """
+        if __name__ == '__main__':
+            pass
+    ''')
+    _write(root / CLACOTO_DIR / 'page_' / 'page_run.py', '''
+        """Run a page and report the payment result.
+
+            cct page_run
+        """
+        if __name__ == '__main__':
+            pass
+    ''')
+    return root
+
+
+def _weak_journal(tmp_path):
+    """A synthetic machine journal: weak searches of two projects, generic phrases only."""
+    journal = tmp_path / 'usage.jsonl'
+    lines = [{'t': 100, 'kind': 'find', 'project': 'acme', 'session': 's1', 'cwd': str(tmp_path / 'acme'),
+              'query': 'send a fax to email', 'hits': [], 'n': 0, 'best': 0.0, 'weak': True},
+             {'t': 200, 'kind': 'find', 'project': 'acme', 'session': 's2', 'cwd': str(tmp_path / 'acme'),
+              'query': 'fax to email', 'hits': [], 'n': 0, 'best': 0.1, 'weak': True},
+             {'t': 300, 'kind': 'find', 'project': 'other', 'session': 's3', 'cwd': str(tmp_path / 'other'),
+              'query': 'send a fax to email', 'hits': [], 'n': 0, 'best': 0.0, 'weak': True}]
+    journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in lines), encoding='utf-8')
+    return journal
+
+
+def _consumer(tmp_path, name='cons', where='py_modules'):
+    """A consumer project: a git repository with the layer's submodule under the old `py_modules/`.
+
+    Without the `clacoto` symlink from `_legacy`: there the symlink is the layer's future folder,
+    while in this plot migrate moves it itself, and the collision would have been fictitious.
+    """
+    root = tmp_path / name
+    root.mkdir()
+    _git(root, 'init', '-q')
+    _git(root, 'config', 'user.name', 't')
+    _git(root, 'config', 'user.email', 't@t')
+    (root / 'README.md').write_text('PYTHONPATH=py_modules python3 -m project_.project_tools\n',
+                                    encoding='utf-8')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'start')
+    sub = tmp_path / 'layer_remote'
+    sub.mkdir()
+    _git(sub, 'init', '-qb', 'main')
+    (sub / 'project_').mkdir()
+    (sub / 'project_' / 'project_.py').write_text('# the layer\n', encoding='utf-8')
+    _git(sub, 'add', '-A')
+    _git(sub, 'commit', '-qm', 'the layer')
+    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(sub),
+         where)
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'the submodule')
+    _git(root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '-q')
+    return root
+
+
+def _consumer_clacoto(tmp_path):
+    """A project of the canonical layout: the submodule in `clacoto/`, container paths `/app/clacoto`."""
+    root = _consumer(tmp_path, where='clacoto')
+    (root / '.claude').mkdir()
+    (root / '.claude' / 'docs-common').symlink_to('../clacoto/project_')
+    (root / 'migrations').mkdir()
+    (root / 'migrations' / '1.sql').write_text('-- clacoto/x.py\n', encoding='utf-8')
+    (root / '.clacoto' / 'bin').mkdir(parents=True)      # the old layout's entry point: the layer in clacoto/
+    (root / '.clacoto' / 'bin' / 'cct').write_text('PYTHONPATH="$ROOT/clacoto"\n', encoding='utf-8')
+    (root / 'docker-compose.yml').write_text(
+        'services:\n  app:\n    volumes:\n      - ./clacoto:/app/clacoto\n'
+        '    environment:\n      - PYTHONPATH=/app/clacoto:$PYTHONPATH\n', encoding='utf-8')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'compose')
+    return root
+
+
+def _git(root, *args):
+    subprocess.run(['git', *args], cwd=str(root), check=True, capture_output=True)
+
+
+def _claude_body() -> str:
+    """The current text of the layer's section — as init lays it down, with no edit by the test."""
+    from clacoto.project.project_tools import _project_tools_template
+    return _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')

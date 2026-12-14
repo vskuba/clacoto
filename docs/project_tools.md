@@ -434,6 +434,103 @@ usage` folds the log by its own project: what is launched, what was shown and no
 defect (§8 getting_started). The hook `claude_hook_tool_usage` skips the `bin/*` commands' launches:
 the launch was already recorded by the dispatcher, it is not counted twice.
 
+The log is **one machine-wide file** (`~/.cache/tool_usage/usage.jsonl`), not a file per project:
+every record carries the `project` label and (since the `cwd` field was added) the working directory.
+Searches of subagent consoles (DSH) land in the same file: the search writes the record itself
+(`ToolFindProject.search`, the `tool_find` and `tool_find_steps` CLIs), and the session number comes
+from `DSH_SESSION_ID` exactly as Claude Code's comes from `CLAUDE_CODE_SESSION_ID`.
+
+### 13.1. Missing tools — candidates
+
+A weak search (`weak`: the best coverage below `TOOL_FIND_WEAK`, the search did not trust its own
+output) used to be printed as a raw query list. Now `src/clacoto/tool_/tool_usage_weak.py` counts
+and clusters them, and `cct usage` prints a **"Missing tools — candidates"** table instead:
+
+- normalization is the search's own folding: case, punctuation, Russian and English stop words
+  (`tool_find`), stemming (`_stem`), the synonym table (`tool_find_synonyms.txt` + the learned
+  cache) and the Russian→English map (`tool_find_ru_en.txt`) — "скриншот страницы" and
+  "screenshot page" become one token set;
+- near-duplicates group by token overlap (Jaccard) against the cluster's first query; the threshold
+  is configurable (`--jaccard`, default 0.6); queries that normalize to no tokens group by text;
+- per cluster: times, distinct days, distinct sessions, distinct projects, first/last seen,
+  up to 3 example phrasings, and the best hit the search ever offered (top hit + score);
+- ranking: `count × max(sessions, 1) × 2^(−age_days / 14)` — repeated and recent first;
+- class: `no_tool` — the best score stays below 0.3 (or nothing was shown): write a new tool;
+  `described_with_other_words` — a decent hit exists but nobody ran it: fix that tool's
+  docstring / "Search:" line instead of creating a new one. A `followed` mark means a shown hit
+  was run within the outcome window after all — such a cluster is not a gap.
+
+```bash
+cct usage                          # summary + the top candidate clusters
+cct usage --weak                   # all clusters, no top cap
+cct usage --json                   # the machine contract below
+cct usage --all-projects           # the whole machine journal, projects column added
+cct usage --all-projects --roots /path/one /path/two   # only events whose cwd lies under the roots
+cct usage --jaccard 0.8            # a stricter grouping threshold
+```
+
+There is no project registry on the machine: the journal itself is the source of the projects
+(the `project` labels, the `cwd` for old records without a label). `--roots` is the way to name
+the projects explicitly when the label is not enough; an old record without `cwd` cannot be
+placed and does not pass the `--roots` filter. The same flags exist on the layer CLI
+(`python3 -m tool_.tool_usage`).
+
+### 13.2. The JSON contract (`--json`)
+
+The machine output is the contract the retrospective plugin reads. It is versioned: a reader
+must check `version` before trusting the fields; a breaking change of the shape raises the number.
+
+```json
+{
+  "version": 1,
+  "generated": 1760000000,
+  "days": 30,
+  "scope": "project",
+  "jaccard": 0.6,
+  "finds": {"total": 100, "weak": 12, "zero": 3},
+  "projects": ["acme"],
+  "clusters": [
+    {
+      "key": "capture page",
+      "count": 5, "days": 3, "sessions": 2,
+      "projects": ["acme"],
+      "first_t": 1759000000, "last_t": 1759900000,
+      "first": "2026-10-02", "last": "2026-10-12",
+      "examples": ["screenshot page", "take a screenshot of the page"],
+      "best": {"score": 0.42, "hit": "clacoto.web_.web_shot"},
+      "class": "described_with_other_words",
+      "followed": false,
+      "rank": 8.57
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `version` | the contract version (currently 1) |
+| `generated` | unix time of the report |
+| `days` | the window the journal was loaded for (0 — all time) |
+| `scope` | `project` or `all-projects` — how the events were selected |
+| `jaccard` | the grouping threshold used |
+| `finds` | search totals of the loaded events: all, weak, without hits |
+| `projects` | the distinct project labels of the loaded search events |
+| `clusters` | ranked cluster rows (below); an empty journal gives `[]` |
+| `clusters[].key` | the canonical tokens sorted and joined (`raw:<text>` for stop-word-only queries) |
+| `clusters[].count/days/sessions` | times; distinct local dates; distinct non-empty session ids |
+| `clusters[].projects` | sorted distinct project labels of the cluster (cwd basename when absent) |
+| `clusters[].first_t/last_t` | unix times of the first and last search of the cluster |
+| `clusters[].first/last` | the same as local `YYYY-MM-DD` dates |
+| `clusters[].examples` | up to 3 most frequent phrasings (ties — the freshest) |
+| `clusters[].best` | the top hit and the coverage score of the best-covered search of the cluster |
+| `clusters[].class` | `no_tool` or `described_with_other_words` (the remedy is in the name) |
+| `clusters[].followed` | a shown hit was run within the outcome window after a cluster search |
+| `clusters[].rank` | `count × max(sessions, 1) × 2^(−age_days / 14)`, rounded to 2 |
+
+⚠ The phrases in `examples` are people's queries: a report shown to a human outside the project
+must not quote them (counts and cluster sizes are safe). The journal stays read-only for this
+whole path — nothing is written by `usage`.
+
 ## 14. Claude Code hooks
 
 The gate `claude_hook_gate_find_first` requires that a search went through in the transcript
