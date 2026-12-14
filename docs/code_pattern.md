@@ -113,7 +113,7 @@ Two layers of signs. **Names** — classes and methods from the facts (`*Factory
 `build`, `subscribe`/`notify`). **Structure** — inheritance and interface implementation, method
 sets, `new`/instantiation, fluent returns (`return $this`), constructor and property typing,
 language magic (`__clone`, `__iter__`, `@abstractmethod`, `#[AsEventListener]`, DI tags). Plus
-**the container config**: `src/clacoto/config/services*.yaml` and `*.xml` next to the analyzed code are read if
+**the container config**: `src/clacoto/config_/services*.yaml` and `*.xml` next to the analyzed code are read if
 they exist, and the `factory:`/`decorator:`/`decorates:` keys count as signs on par with the source.
 Each sign carries a level: `strong` (the structure leaves almost no doubt), `medium` (a typical
 sign, also met in other devices), `weak` (a hint).
@@ -183,7 +183,7 @@ sources. The config is searched by climbing up from the sources (up to 6 levels)
    a store by name fits both a repository and a catalog — both instances are honest, this is not a duplicate.
 7. **The container config is also code.** `factory:`/`decorates:` in `services.yaml` give a strong sign;
    the config is searched by climbing up from the sources, so when running `src/Security` the root
-   `src/clacoto/config/services.yaml` is seen nearby. A class name in the config is compared case- and namespace-insensitively.
+   `src/clacoto/config_/services.yaml` is seen nearby. A class name in the config is compared case- and namespace-insensitively.
 
 ## Verification
 

@@ -144,7 +144,7 @@ should be, and the culprit is not the layout.
 The round's last check is with someone else's eyes, and a vision model suits it:
 
 ```bash
-python3 -m clacoto.ai.vision.ai_vision describe /tmp/ui/after.png \
+python3 -m clacoto.ai_.vision.ai_vision describe /tmp/ui/after.png \
     "list what actions can be performed on this page and with exactly what"
 ```
 

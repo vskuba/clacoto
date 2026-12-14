@@ -1262,6 +1262,13 @@ def test_init_namespace_appends_to_filled_init(tmp_path):
     assert text.startswith('import os\n') and 'extend_path' in text
 
 
+def test_init_namespace_needs_a_checkout_not_a_wheel(tmp_path, monkeypatch):
+    """A wheel install ships no clacoto_path.py: the glue says so instead of a bare ImportError."""
+    monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    with pytest.raises(ImportError, match='needs a clacoto checkout'):
+        project_tools_init_namespace(tmp_path / 'proj', 'config_')
+
+
 def test_init_scans_existing_namespaces(tmp_path):
     """`init` finds the colliding packages in the tools directory itself — no need to hunt them by hand."""
     root = tmp_path / 'proj'

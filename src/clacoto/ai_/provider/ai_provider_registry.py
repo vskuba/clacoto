@@ -12,16 +12,16 @@ import httpx
 
 from pydantic_ai.models import Model
 
-from clacoto.ai.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai.provider.ai_provider import AiProvider
-from clacoto.ai.provider.ai_provider_fake import AiProviderFake
-from clacoto.ai.provider.ai_provider_gemini import AiProviderGemini
-from clacoto.ai.provider.ai_provider_gx10 import AiProviderGx10
-from clacoto.ai.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto.ai_.provider.ai_provider import AiProvider
+from clacoto.ai_.provider.ai_provider_fake import AiProviderFake
+from clacoto.ai_.provider.ai_provider_gemini import AiProviderGemini
+from clacoto.ai_.provider.ai_provider_gx10 import AiProviderGx10
+from clacoto.ai_.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
                                             AiProviderGroq, AiProviderHuggingface,
                                             AiProviderMistral, AiProviderOllama,
                                             AiProviderOpenai)
-from clacoto.ai.provider.ai_provider_openrouter import AiProviderOpenrouter
+from clacoto.ai_.provider.ai_provider_openrouter import AiProviderOpenrouter
 
 # All strategies. Key — what stands before the first slash in the model name.
 AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {

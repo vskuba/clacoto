@@ -930,13 +930,13 @@ def _project_setup_name(root: Path):
 def _project_setup_rerank(with_rerank: bool):
     """The reranking reranker: optional by default, required with `--with-rerank`."""
     try:
-        rerank = importlib.import_module('clacoto.ai.ai_llm_rerank')
+        rerank = importlib.import_module('clacoto.ai_.ai_llm_rerank')
     except ImportError as exc:
         if with_rerank:
             return False, f'it does not import after installing: {exc.name}'
         return None, 'not installed — search works without it too'
     try:
-        from clacoto.config.config import config_get
+        from clacoto.config_.config_ import config_get
         url = str(config_get('LLM_RERANK_API_URL') or '')
     except Exception:  # noqa: BLE001 — without dotenv the address is simply unset
         url = os.environ.get('LLM_RERANK_API_URL', '')

@@ -37,7 +37,7 @@ about the move).
   and the move of topic tests; by default it only shows the plan.
 
 The project name goes into the journal (`project=`) and into labels:
-`CLACOTO_NAME` from the environment, read after the `config/config.py` layers, so
+`CLACOTO_NAME` from the environment, read after the `config_/config_.py` layers, so
 writing it into the project's `.env` is enough; by default — the root folder's name.
 
 Every run is written to the `tool_usage` journal (`run` with `rc`, seconds and
@@ -274,14 +274,14 @@ def project_tools_project(root='.') -> str:
     """The project name for the journal and labels: `CLACOTO_NAME`, else the root folder's name.
 
     The order matters: the name is read from the environment **after** the
-    `config/config.py` layers, which load the project's `.env` and `.env.local` at
+    `config_/config_.py` layers, which load the project's `.env` and `.env.local` at
     import — writing the name into `.env` is enough, there is nowhere to set it in a
     bin script and no reason to. The same label writes `project=` into the journal of
     runs and searches, and `usage` filters its own by it.
     """
     name = ''
     try:
-        from clacoto.config.config import config_get  # the import is the layer itself: .env + .env.local
+        from clacoto.config_.config_ import config_get  # the import is the layer itself: .env + .env.local
         name = str(config_get(PROJECT_TOOLS_NAME_ENV) or config_get('PROJECT_AI_NAME')
                     or '')                          # the former `.env` label — a name too
     except Exception:  # noqa: BLE001 — no config layer (or dotenv) — bare environment
@@ -821,7 +821,12 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
         tuple: `(path relative to the root, 'created' | 'appended' | 'skipped')`;
         `skipped` — no collision and no edit needed (the glue is already in the file).
     """
-    from clacoto_path import clacoto_path_layer_dirs
+    try:
+        from clacoto_path import clacoto_path_layer_dirs
+    except ImportError as exc:
+        raise ImportError(
+            'this operation needs a clacoto checkout: clacoto_path.py is not part of a wheel install'
+        ) from exc
     root = Path(root).resolve()
     layer = Path(__file__).resolve().parents[3]
     if not any(d.name == ns for d in clacoto_path_layer_dirs(layer)):

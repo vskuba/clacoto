@@ -344,7 +344,7 @@ def test_pytest_ini_mode(tmp_path):
 
 @pytest.mark.parametrize('where, want', [
     ('src/clacoto/tool_/tool_find.py', 'clacoto.tool_.tool_find'),
-    ('src/clacoto/ai/ai_llm.py', 'clacoto.ai.ai_llm'),
+    ('src/clacoto/ai_/ai_llm.py', 'clacoto.ai_.ai_llm'),
     ('src/clacoto/web_/__init__.py', 'clacoto.web_'),
     ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),       # old tools layout — short, old-year keys
     ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),

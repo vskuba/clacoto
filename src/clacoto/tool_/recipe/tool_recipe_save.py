@@ -217,7 +217,7 @@ def _tool_recipe_probe_search(roots) -> callable:
 def _tool_recipe_rerank_probe(query: str, found: list[dict]) -> list[dict] | None:
     """Reorder the probe hits with the reranker: on and available — a new order, otherwise `None`."""
     try:
-        from clacoto.ai.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
+        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
         if not ai_llm_rerank_enabled() or not found:
             return None
         texts = [f"{item.get('name', '')} ({item.get('where', '')}) — {item.get('summary', '')}"

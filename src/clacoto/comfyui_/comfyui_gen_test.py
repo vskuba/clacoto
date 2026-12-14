@@ -639,7 +639,7 @@ def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
         return s
 
     fake.ai_face_score = fake_score
-    monkeypatch.setitem(sys.modules, 'clacoto.ai.ai_face', fake)
+    monkeypatch.setitem(sys.modules, 'clacoto.ai_.ai_face', fake)
     gen._comfy_gen_qa(rows, str(out), 'anchor.png', (320, 320), 0.5)
     assert rows[0]['score'] == 0.9 and rows[0]['pass'] is True
     assert rows[1]['score'] == 0.0 and rows[1]['pass'] is False

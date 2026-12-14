@@ -47,9 +47,9 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from clacoto.ai.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai.provider.ai_provider import AiProvider
-from clacoto.config.config import config_get
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto.ai_.provider.ai_provider import AiProvider
+from clacoto.config_.config_ import config_get
 
 # Address and key of the substitute service. ⚠ The names are not by the common rule
 # (`FAKE_API_URL`) but with the `LLM_` prefix: variables of the most diverse services

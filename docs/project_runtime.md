@@ -210,7 +210,7 @@ a container that fell at the start after a second of life will stay running on
 eyes. For services without readiness — grep the log after the restart with the same
 `logs_grep`.
 
-### The eyes-on edit and the line under a watch (`src/clacoto/docker_/docker_echo.py`, `src/clacoto/state/state_watch.py`)
+### The eyes-on edit and the line under a watch (`src/clacoto/docker_/docker_echo.py`, `src/clacoto/state_/state_watch.py`)
 
 | Function | Contract |
 |---------|----------|

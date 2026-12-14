@@ -134,7 +134,7 @@ def tests_db_env_load() -> None:
     try:
         from dotenv import load_dotenv
 
-        from clacoto.config.config import ENV_LOCAL_PATH, ENV_PATH
+        from clacoto.config_.config_ import ENV_LOCAL_PATH, ENV_PATH
     except ImportError:
         return
 

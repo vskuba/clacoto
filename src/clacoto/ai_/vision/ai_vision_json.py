@@ -23,7 +23,7 @@ The whole topic — `docs/vision_llm.md`.
 
 import asyncio
 
-from clacoto.ai.vision.ai_vision import ai_vision_describe
+from clacoto.ai_.vision.ai_vision import ai_vision_describe
 
 # The format requirement is appended to the caller's request. A separate constant,
 # because it is part of the contract, not part of the question: the question is changed by the caller,

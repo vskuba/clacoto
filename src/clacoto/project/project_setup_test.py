@@ -179,7 +179,7 @@ def test_optional_declarations_are_not_failures(tmp_path):
 
 def test_rerank_is_optional_by_default(tmp_path, monkeypatch):
     root = _project(tmp_path)
-    monkeypatch.setitem(sys.modules, 'clacoto.ai.ai_llm_rerank', None)   # as on a machine without httpx
+    monkeypatch.setitem(sys.modules, 'clacoto.ai_.ai_llm_rerank', None)   # as on a machine without httpx
     rows = {row['name']: row for row in _rows(root)}
     row = rows['the search reranker']
     assert row['ok'] is None and 'pip install' in row['hint']

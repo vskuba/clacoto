@@ -60,7 +60,7 @@ import clacoto
 import clacoto.mysql_.mysql_query
 import clacoto.tool_.tool_find
 import clacoto.project.project
-import clacoto.config.config
+import clacoto.config_.config_
 print(json.dumps({'clacoto_file': clacoto.__file__,
                   'query_file': clacoto.mysql_.mysql_query.__file__,
                   'find_file': clacoto.tool_.tool_find.__file__,

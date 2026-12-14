@@ -61,7 +61,7 @@ def image_sheet_crops(files, out, box=None, mode='raw', cols=IMAGE_SHEET_COLS,
     """
     import cv2
     import numpy as np
-    from clacoto.ai.ai_landmark import ai_landmark, ai_landmark_ellipse
+    from clacoto.ai_.ai_landmark import ai_landmark, ai_landmark_ellipse
     crops = []
     for f in map(Path, files):
         img = cv2.imread(str(f))

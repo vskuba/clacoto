@@ -22,8 +22,8 @@ import httpx
 from pydantic_ai import ModelSettings
 from pydantic_ai.models import Model
 
-from clacoto.ai.framework.ai_framework_model import AiFrameworkModel
-from clacoto.config.config import config_get
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto.config_.config_ import config_get
 
 
 class AiProvider(ABC):

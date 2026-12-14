@@ -41,7 +41,7 @@ import asyncio
 
 import httpx
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.json_.json_out import json_out
 from clacoto.tool_.tool_cli import ToolArgumentParser
 

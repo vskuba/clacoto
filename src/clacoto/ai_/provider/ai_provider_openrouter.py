@@ -19,9 +19,9 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-from clacoto.ai.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai.provider.ai_provider import AiProvider
-from clacoto.config.config import config_get
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto.ai_.provider.ai_provider import AiProvider
+from clacoto.config_.config_ import config_get
 
 
 class AiProviderOpenrouter(AiProvider):

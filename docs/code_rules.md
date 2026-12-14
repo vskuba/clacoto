@@ -281,7 +281,7 @@ The layer is already arranged this way:
 ```
 src/clacoto/comfyui_/trainer/comfyui_trainer_lora.py     src/clacoto/comfyui_/trainer/comfyui_trainer_toolkit.py
 src/clacoto/mysql_/migration/mysql_migration_up.py       src/clacoto/mysql_/migration/mysql_migration_seed.py
-src/clacoto/ai/vision/ai_vision_json.py                  src/clacoto/ai/framework/ai_framework_manager.py
+src/clacoto/ai_/vision/ai_vision_json.py                  src/clacoto/ai_/framework/ai_framework_manager.py
 ```
 
 **The rule works at any level.** If an object inside a subfolder again has three or

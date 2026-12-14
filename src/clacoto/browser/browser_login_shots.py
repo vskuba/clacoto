@@ -70,7 +70,7 @@ import os
 import re
 import sys
 
-from clacoto.config.config import config_env
+from clacoto.config_.config_ import config_env
 
 from clacoto.browser.browser_pool import (
     browser_pool_session_close,

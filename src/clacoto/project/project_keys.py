@@ -21,7 +21,7 @@ The values are never printed outward: the error text names the key and the file 
 """
 from pathlib import Path
 
-from clacoto.config.config import ENV_BASE_DIR, config_env
+from clacoto.config_.config_ import ENV_BASE_DIR, config_env
 
 from clacoto.project.project import project_main_root
 

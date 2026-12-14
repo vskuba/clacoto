@@ -41,7 +41,7 @@ import json
 import time
 from pathlib import Path
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.http_.http_pool import http_pool_client
 
 GOOGLE_DRIVE_API = 'https://www.googleapis.com/drive/v3'

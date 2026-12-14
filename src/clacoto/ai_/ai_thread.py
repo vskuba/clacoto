@@ -5,7 +5,7 @@ import queue
 import time
 import traceback
 
-from clacoto.ai.framework.ai_framework import AiFrameworkModel, AbstractAiFramework
+from clacoto.ai_.framework.ai_framework import AiFrameworkModel, AbstractAiFramework
 from clacoto.logging_.logging_ import logger_info
 from clacoto.queue_.queue_ import queue_get
 

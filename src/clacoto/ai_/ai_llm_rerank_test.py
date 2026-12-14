@@ -24,7 +24,7 @@ import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ a
 
 import pytest
 
-import clacoto.ai.ai_llm_rerank as rr
+import clacoto.ai_.ai_llm_rerank as rr
 
 RERANK_URL = 'http://mock/v1'
 

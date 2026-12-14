@@ -12,7 +12,7 @@ here, at the caller, which has a database.
 import httpx
 from fastapi import HTTPException
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 
 # The service name from compose, not `localhost`: the container's loopback port is visible
 # from the host only, a neighbouring container has no way in there. So it comes

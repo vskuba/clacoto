@@ -5,8 +5,9 @@ when its bare name would collide with a name a consumer already owns. The unders
 a collision guard, not decoration: a project's `.clacoto/tools/<pkg>_` and an installed
 library keep their bare names, and the layer steps aside.
 
-This pass dropped the underscore **only where the bare name is provably free**. When in
-doubt, the underscore stays.
+The underscore follows one rule in both directions: **drop it only where the bare name is
+provably free; add it back where a bare name turns out to be taken.** When in doubt, the
+underscore stays.
 
 ## The rules (a name keeps its underscore if any holds)
 
@@ -31,9 +32,9 @@ names that collide with libraries by design; only layer packages under `src/clac
 candidates for dropping it.
 
 **Safety rule:** `src/clacoto` itself is NEVER on `sys.path` (only `src`). Otherwise a bare
-layer name (`clacoto/json`, `clacoto/config`) would shadow a library. The alias finder offers
-a bare layer name only when no project package or installed library owns it. A runtime guard
-and a test enforce this.
+layer name on the path could shadow a stdlib module or an installed library. The alias finder
+offers a bare layer name only when no project package or installed library owns it. A runtime
+guard and a test enforce this.
 
 ## Renamed (13) — bare name free of keyword / stdlib / installed / required / PyPI
 
@@ -59,6 +60,21 @@ Every bare name below was re-checked against `https://pypi.org/pypi/<name>/json`
 For each, the package dir, its namesake module (`<n>_/<n>_.py` → `<n>/<n>.py`) and its
 namesake test (`<n>__test.py` → `<n>_test.py`) rename; every other file name stays
 (`mysql_query.py`-style compound names are untouched). Function names never change.
+
+## Renamed to underscore (5) — the bare name is taken on PyPI
+
+These were already bare after the migration; re-checking against
+`https://pypi.org/pypi/<name>/json` showed a real distribution owns each bare name (HTTP 200),
+so the underscore is added. The old bare short name keeps working through the alias finder
+(`config.config` → `clacoto.config_.config_`), so consumers that `import config` are unaffected.
+
+| old | new | PyPI HTTP | note |
+|---|---|---|---|
+| `ai` | `ai_` | 200 | the `ai_*` modules inside keep their names |
+| `config` | `config_` | 200 | namesake `config.py` → `config_.py`; imported widely by short name |
+| `microphone` | `microphone_` | 200 | namesake `microphone.py` → `microphone_.py` |
+| `state` | `state_` | 200 | namesake `state.py` → `state_.py`; `state_watch.py` keeps its name |
+| `translator` | `translator_` | 200 | namesake `translator.py` → `translator_.py` |
 
 ## Kept (72) — bare name owned by a keyword, stdlib, library or PyPI
 
@@ -141,23 +157,18 @@ Single-release PyPI names (`confluence`, `css`, `dictionary`, `insta`, `js`, `cr
 look like squats, but "when in doubt keep" — the underscore stays until a release history
 proves the name genuinely free.
 
-## Already bare (8) — not candidates, never renamed
+## Already bare (3) — free names, left as they are
 
-These never carried the underscore (see the migration report); this pass did not rename them.
-Re-checked against `https://pypi.org/pypi/<name>/json`:
+These never carried the underscore and their bare name is free (`https://pypi.org/pypi/<name>/json`
+returns 404), so they stay bare. The other five former bare names (`ai`, `config`, `microphone`,
+`state`, `translator`) collided with PyPI and moved to the underscore above.
 
 | package | PyPI HTTP | collides with a PyPI distribution |
 |---|---|---|
-| `ai` | 200 | yes |
-| `config` | 200 | yes |
 | `flux_schnell` | 404 | no |
-| `microphone` | 200 | yes |
 | `sqllite3` | 404 | no |
-| `state` | 200 | yes |
 | `tests_e2e` | 404 | no |
-| `translator` | 200 | yes |
 
-Five of the eight (`ai`, `config`, `microphone`, `state`, `translator`) share a name with a real
-PyPI distribution. They are safe only because `src/clacoto` stays off `sys.path` and the alias
-finder defers to any project package or installed library — the layer never offers a bare name
-that a consumer already owns.
+They are safe because `src/clacoto` stays off `sys.path` and the alias finder defers to any
+project package or installed library — the layer never offers a bare name that a consumer
+already owns.

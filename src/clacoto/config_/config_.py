@@ -34,7 +34,7 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # `.git` (a container image) — still the root above clacoto (2026-12-07).
 # The layer root by this file's place — the same tail rule as `project_layer_up`: three
 # floors under the repo root in the src/tools layouts, the package directory itself in a
-# wheel (`site-packages/clacoto/config/config.py`), the root in the former flat layout.
+# wheel (`site-packages/clacoto/config_/config.py`), the root in the former flat layout.
 _HERE = Path(__file__).resolve()
 ENV_MODULES_DIR = (_HERE.parents[3]
                    if len(_HERE.parts) >= 4 and _HERE.parts[-4] in ('tools', 'src')

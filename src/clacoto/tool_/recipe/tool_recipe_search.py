@@ -307,7 +307,7 @@ def _tool_recipe_rerank_available() -> bool:
     an error: a reranker in recipes is an addition, not a dependency.
     """
     try:
-        from clacoto.ai.ai_llm_rerank import ai_llm_rerank_enabled
+        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank_enabled
         return bool(ai_llm_rerank_enabled())
     except Exception:
         return False
@@ -316,7 +316,7 @@ def _tool_recipe_rerank_available() -> bool:
 def _tool_recipe_rerank_call():
     """The shared-layer reranker call or `None`: off/unavailable — the RRF fallback."""
     try:
-        from clacoto.ai.ai_llm_rerank import ai_llm_rerank
+        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank
         return ai_llm_rerank
     except Exception:
         return None

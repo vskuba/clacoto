@@ -8,7 +8,7 @@ import aiomysql
 from typing import Optional
 from aiomysql.pool import _create_pool, Pool
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_log import mysql_log_line
 from clacoto.mysql_.mysql_watch import mysql_watch_note

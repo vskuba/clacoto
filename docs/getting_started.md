@@ -214,7 +214,7 @@ The model — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (download once), the serv
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-The address — in the project's `.env` (`src/clacoto/config/config.py` loads it itself):
+The address — in the project's `.env` (`src/clacoto/config_/config.py` loads it itself):
 
 ```
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1

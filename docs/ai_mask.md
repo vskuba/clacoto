@@ -17,7 +17,7 @@ forehead). The mask goes into `ai_face_paste(..., mask=…)`: measurement and
 blending cover exactly one region.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.ai.ai_mask frame.jpg --out mask.png --overlay eyes.png
+PYTHONPATH=. python3 -m clacoto.ai_.ai_mask frame.jpg --out mask.png --overlay eyes.png
 ```
 
 `--overlay` paints the future patch over the frame — this is the only way to

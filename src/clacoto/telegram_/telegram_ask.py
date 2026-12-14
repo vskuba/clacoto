@@ -24,7 +24,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 
 # How long to wait for a reply overall and how much silence counts as the end of
 # the reply. A registry bot on the free tier answers within seconds, but a card

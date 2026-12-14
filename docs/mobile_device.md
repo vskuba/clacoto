@@ -2,7 +2,7 @@
 
 > The phone connects over USB and is watched through **two independent eyes**:
 > `scrcpy` — a live picture for a human, `adb` + a vision model — "what is on
-> screen" for code. The `adb_` modules and `src/clacoto/ai/vision/ai_vision` live
+> screen" for code. The `adb_` modules and `src/clacoto/ai_/vision/ai_vision` live
 > in this repository; one call `adb_screen_describe()` returns a textual
 > description of the current screen.
 >
@@ -147,7 +147,7 @@ file really appeared on the host (bare adb is not always honest about that), and
 `ls` parses the toybox format — minutes in the date are its ceiling, a name with
 spaces goes to the end of the line, `total` and junk must not land in the result.
 
-### `src/clacoto/ai/vision/ai_vision` — vision (file `src/clacoto/ai/vision/ai_vision.py`)
+### `src/clacoto/ai_/vision/ai_vision` — vision (file `src/clacoto/ai_/vision/ai_vision.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -159,8 +159,8 @@ CLI — for an image from disk, not from a phone (a clipboard screenshot, a sche
 someone else's screenshot):
 
 ```bash
-python3 -m clacoto.ai.vision.ai_vision describe [--model ...] [--tokens N] <file> ["a question"]
-python3 -m clacoto.ai.vision.ai_vision normalize <file> --out <file.jpg>
+python3 -m clacoto.ai_.vision.ai_vision describe [--model ...] [--tokens N] <file> ["a question"]
+python3 -m clacoto.ai_.vision.ai_vision normalize <file> --out <file.jpg>
 ```
 
 The keys go **before** the path, the question last: between positional arguments

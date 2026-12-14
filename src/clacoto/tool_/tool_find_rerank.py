@@ -41,7 +41,7 @@ from concurrent.futures import ThreadPoolExecutor
 # No client — the reranker is off, like with an empty `LLM_RERANK_API_URL`; the search works
 # without the reranker line.
 try:
-    from clacoto.ai.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
+    from clacoto.ai_.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
 except ImportError:                                     # interpreter without httpx
     def ai_llm_rerank(query, texts, top_n=None):        # noqa: ARG001 — the client signature
         return None

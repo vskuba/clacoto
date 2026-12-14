@@ -131,7 +131,7 @@ def test_capture_normalizes_through_lazy_vision_import(monkeypatch):
         calls.append((payload, max_side))
         return b'JPEG'
     # ai_vision itself is heavy (it drags the provider registry) — only the needed function goes into the stand-in
-    monkeypatch.setitem(sys.modules, 'clacoto.ai.vision.ai_vision',
+    monkeypatch.setitem(sys.modules, 'clacoto.ai_.vision.ai_vision',
                         SimpleNamespace(ai_vision_normalize=normalize))
     assert adb_capture(max_side=1024) == b'JPEG'
     assert calls == [(b'\x89PNG png', 1024)]

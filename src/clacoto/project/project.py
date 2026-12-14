@@ -663,7 +663,7 @@ if __name__ == '__main__':
     elif args.command == 'python':
         print(project_python())
     elif args.only:
-        from clacoto.config.config import config_get   # the import reads .env into os.environ
+        from clacoto.config_.config_ import config_get   # the import reads .env into os.environ
         for key in sorted(os.environ):
             if any(key.startswith(p.strip()) for p in args.only.split(',')):
                 print(f'{key}={config_get(key)}')

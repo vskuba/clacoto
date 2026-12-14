@@ -22,7 +22,7 @@ import os
 import re
 import time
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_info
 
 # Where downloads land. Its own folder, not the system `/tmp`: files live between

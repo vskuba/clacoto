@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from clacoto.config import config as cfg
+from clacoto.config_ import config_ as cfg
 
 
 def test_project_root_wins_and_modules_root_fills_gaps(tmp_path, monkeypatch):
@@ -53,11 +53,11 @@ def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
 
 def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
     """The live import: the layer is copied into `.clacoto/core` — the key is taken from the project root's `.env`."""
-    target = tmp_path / '.clacoto/core/tools/system/config'
+    target = tmp_path / '.clacoto/core/tools/system/config_'
     shutil.copytree(Path(cfg.__file__).parent, target)
     (tmp_path / '.env').write_text('CFG_PROBE=root')
     (tmp_path / '.clacoto/.env').write_text('CFG_PROBE=wrong')
-    got = subprocess.run([sys.executable, '-c', 'import config.config as c; print(c.config_get("CFG_PROBE"))'],
+    got = subprocess.run([sys.executable, '-c', 'import config_.config_ as c; print(c.config_get("CFG_PROBE"))'],
                          cwd='/', capture_output=True, text=True,
                          env={'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
     assert got.stdout.strip() == 'root', got.stderr
@@ -120,7 +120,7 @@ def test_config_pip_layout_reads_project_env(tmp_path):
     layer = sp / 'clacoto'
     ignore = shutil.ignore_patterns('__pycache__')
     # the wheel layout: the packages flat under `site-packages/clacoto`, no path bootstrap
-    shutil.copytree(layer_src / 'src' / 'clacoto' / 'config', layer / 'config', ignore=ignore)
+    shutil.copytree(layer_src / 'src' / 'clacoto' / 'config_', layer / 'config_', ignore=ignore)
     shutil.copytree(layer_src / 'src' / 'clacoto' / 'project', layer / 'project', ignore=ignore)
     shutil.copy2(layer_src / 'src' / 'clacoto' / '__init__.py', layer / '__init__.py')
     proj = tmp_path / 'proj'
@@ -134,7 +134,7 @@ def test_config_pip_layout_reads_project_env(tmp_path):
         f'sys.prefix = {str(venv)!r}\n'
         f'site.getsitepackages = lambda: [{str(sp)!r}]\n'
         f'os.chdir({str(deep)!r})\n'
-        'import clacoto.config.config as c\n'
+        'import clacoto.config_.config_ as c\n'
         'print(c.ENV_BASE_DIR)\n'
         'print(c.config_get("CFG_PIP_PROBE"))\n'
     )

@@ -37,7 +37,7 @@ from pathlib import Path
 
 import httpx
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_exception, logger_info
 
 # Setting names in the environment. ⚠ The `LLM_` prefix — as in `LLM_FAKE_API_URL`:

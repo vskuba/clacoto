@@ -24,11 +24,11 @@ from PIL import Image
 
 import httpx
 
-from clacoto.ai.framework.ai_framework_model import AiFrameworkModel
-import clacoto.ai.provider.ai_provider_gx10 as gx10
-from clacoto.ai.provider.ai_provider_gx10 import AI_PROVIDER_GX10_THINKING_BUDGET
-from clacoto.ai.vision import ai_vision
-from clacoto.ai.provider.ai_provider_registry import ai_provider_registry_get
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+import clacoto.ai_.provider.ai_provider_gx10 as gx10
+from clacoto.ai_.provider.ai_provider_gx10 import AI_PROVIDER_GX10_THINKING_BUDGET
+from clacoto.ai_.vision import ai_vision
+from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
 import clacoto.translate_.translate_review as tr
 
 
