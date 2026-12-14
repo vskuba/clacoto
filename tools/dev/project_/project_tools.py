@@ -120,6 +120,11 @@ PROJECT_TOOLS_FIND_STEM = 5      # shared prefix length from which words count a
                                  # the same as `TOOL_FIND_MIN_STEM` in the layer: three
                                  # letters ("sear") kinship search with searching, four —
                                  # resolve with resolution
+PROJECT_TOOLS_FIND_CONTAIN = 0.6  # containment kinship only when the shorter word is at least
+                                 # this fraction of the longer: an inflected form keeps most of
+                                 # the word ("login" in "relogin", 5/7), a mere substring does not
+                                 # ("board" in "dashboard", 5/9; "pay" in "payment", 3/7) — the
+                                 # latter is a letter match, not a sense match
 PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
 
 
@@ -386,6 +391,10 @@ def project_tools_find_local(query: str, root=None, records=None, limit: int = 0
             # dilute it. Without it a module matched by one common word would look
             # fully covered, and a chain on soft separators would glue into a single step.
             item['coverage'] = round(sum(best.values()) / len(groups), 2) if groups else 0.0
+            # The best kinship any concept reached: the backend tells a real word match (1.0,
+            # or a shared prefix 0.9) from a hit that rests only on containment (0.5) — a
+            # fragment-only hit must not outrank a stronger shared answer (`_halves`).
+            item['kin'] = round(max(best.values()), 2) if best else 0.0
             out.append(item)
 
     out.sort(key=lambda item: (-item['score'], item['module']))
@@ -2590,7 +2599,13 @@ def _project_tools_main_guard(tree: ast.Module) -> bool:
 
 
 def _project_tools_kin(want: str, token: str) -> float:
-    """How close a query word is to an index word: identical — 1.0, a common prefix — 0.9, containment — 0.5."""
+    """How close a query word is to an index word: identical — 1.0, a common prefix — 0.9, containment — 0.5.
+
+    Containment counts only when the shorter word is a substantial part of the longer
+    (`PROJECT_TOOLS_FIND_CONTAIN`): an inflected form keeps most of the word, while a short
+    token that merely sits inside a longer one ("board" in "dashboard", "pay" in "payment")
+    is a letter match, not a sense match, and earns nothing.
+    """
     if want == token:
         return 1.0
     stem = min(len(want), len(token))
@@ -2600,8 +2615,10 @@ def _project_tools_kin(want: str, token: str) -> float:
     if common >= PROJECT_TOOLS_FIND_STEM:
         return 0.9
     # containment catches an inflected form, not a preposition against a word: a short word inside
-    # a long one is a letter match, not a sense match, hence the length threshold
-    if min(len(want), len(token)) >= PROJECT_TOOLS_FIND_MIN and (want in token or token in want):
+    # a long one is a letter match, not a sense match, hence the length threshold and the ratio
+    short, long = sorted((len(want), len(token)))
+    if (short >= PROJECT_TOOLS_FIND_MIN and (want in token or token in want)
+            and short / long >= PROJECT_TOOLS_FIND_CONTAIN):
         return 0.5
     return 0.0
 

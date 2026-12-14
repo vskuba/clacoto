@@ -480,6 +480,83 @@ def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypat
     assert en and en[0]['name'] == 'queue_unstick'
 
 
+def _substring_project(tmp_path):
+    """A project whose module names only contain the query word as a substring: `dashboard`
+    holds `board`, `apple_pay` holds `pay`. None of them has a function docstring, so the
+    shared layer does not index them — only the local index sees them."""
+    root = _project(tmp_path)
+    for name, doc in (('dashboard', 'The staging dashboard overview.'),
+                      ('dashboard_shot', 'Screenshot of the staging dashboard.'),
+                      ('dashboard_gql', 'Query the staging dashboard data.')):
+        _write(root / CLACOTO_DIR / 'dash_' / f'{name}.py', f'''
+            """{doc}
+
+                cct {name}
+            """
+            if __name__ == '__main__':
+                pass
+        ''')
+    _write(root / CLACOTO_DIR / 'pay_' / 'apple_pay.py', '''
+        """Apple Pay checkout.
+
+            cct apple_pay
+        """
+        if __name__ == '__main__':
+            pass
+    ''')
+    _write(root / CLACOTO_DIR / 'page_' / 'page_run.py', '''
+        """Run a page and report the payment result.
+
+            cct page_run
+        """
+        if __name__ == '__main__':
+            pass
+    ''')
+    return root
+
+
+def test_kin_containment_needs_substantial_length():
+    """Containment is kinship only when the shorter word is a substantial part of the longer:
+    an inflected form keeps most of the word, a mere substring does not. `board` sits inside
+    `dashboard` and `pay` inside `payment`, but neither is a form of the other — no kinship."""
+    from project_.project_tools import _project_tools_kin
+
+    assert _project_tools_kin('board', 'dashboard') == 0.0
+    assert _project_tools_kin('pay', 'payment') == 0.0
+    # an inflected form / a real compound keeps its kinship
+    assert _project_tools_kin('payment', 'payments') == 0.9
+    assert _project_tools_kin('login', 'relogin') == 0.5
+    assert _project_tools_kin('queue', 'queue') == 1.0
+
+
+def test_find_local_substring_does_not_outrank_word_match(tmp_path):
+    """A `payment` query: the module that actually says `payment` outranks the one whose name
+    only contains `pay` as a substring — before the fix `pay` ⊂ `payment` scored the checkout
+    module strong and put it first."""
+    root = _substring_project(tmp_path)
+
+    hits = project_tools_find_local('payment', root=root)
+
+    names = [hit['name'] for hit in hits]
+    assert 'page_run' in names
+    assert 'apple_pay' not in names                    # its only match was the substring
+    assert names[0] == 'page_run'
+
+
+def test_find_search_fragment_locals_do_not_push_shared_top(tmp_path, monkeypatch):
+    """The whole search: local modules that match only by substring (`dashboard` ⊃ `board`)
+    must not be prepended above the strong shared exact-name match. Before the fix three
+    `dashboard_*` fragments pushed `circleci_board_line` from #1 to #4."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    root = _substring_project(tmp_path)
+    finder = project_tools_find_class(root)
+
+    hits = finder.search('show the circleci board line for staging')
+
+    assert hits and hits[0]['name'] == 'circleci_board_line'
+    assert not any(hit['name'].startswith('dashboard') for hit in hits[:3])
+
+
 def test_find_class_comes_from_fixed_namespace(tmp_path):
     """The search class comes from `.clacoto/clacoto_/clacoto_find.py`, the entry point name is shared."""
     root = _project(tmp_path)

@@ -88,6 +88,12 @@ TOOL_FIND_PROJECT_PREPEND = 3
 # inventory (or one in the name) — an intention, not noise. The same number `acme_find` held.
 TOOL_FIND_PROJECT_STRONG = 2.0
 
+# The kinship ceiling below which a local finding rests only on containment (a fragment, not a
+# word): the local scorer grades an exact word 1.0, a shared prefix 0.9, containment 0.5. Such a
+# fragment-only finding is prepended only when it is at least as strong as the shared top — a
+# short token merely sitting inside a longer word must not push a strong shared match down.
+TOOL_FIND_PROJECT_FRAGMENT = 0.6
+
 # The depth of the step's extra probe for the wrapper (`_wrapped`): in a short list a wrapper
 # with an average docstring does not surface, and the link "the project calls through it" is not a word.
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
@@ -548,6 +554,11 @@ class ToolFindProject(ABC):
 
         ⚠ The local index is read even with a live shared layer: only that way you see which local
         modules remain invisible.
+
+        ⚠ A fresh local finding that rests only on containment (`kin` below
+        `TOOL_FIND_PROJECT_FRAGMENT`) is prepended only when it is at least as strong as the shared
+        top: a weak substring match must not push a strong shared answer down. A finding with a real
+        word match, and the lift of a module the shared layer already showed, are not gated.
         """
         roots = self._roots_all()
 
@@ -573,9 +584,17 @@ class ToolFindProject(ABC):
         # otherwise the best candidate ended up 10th of 15 (found by the `tool_usage_probe` probe,
         # 2026-12-02). The top order is by the local score: an own finding or the lifted shared
         # record of its module.
+        shared_top = max((float(hit.get('weight') or 0.0) for hit in shared), default=0.0)
         top = []
         for hit in mine:
             if any(hit is f for f in fresh):
+                # A fragment-only finding (its best kinship is containment, not a word) is
+                # prepended only when it is at least as strong as the shared top: a short token
+                # merely sitting inside a longer word must not push a strong shared match down.
+                # A finding with a real word match (or one the heir did not grade) keeps its place.
+                if (float(hit.get('kin', 1.0)) < TOOL_FIND_PROJECT_FRAGMENT
+                        and _score(hit, self.strong) < shared_top):
+                    continue
                 top.append(hit)
                 continue
             path = _hit_key(hit, roots)

@@ -252,7 +252,10 @@ the shared path uses, no second copy of the dictionary walk. Every form of a gro
 local weights (the name 3.0, the summary 1.0, the "Search:" line 1.5), and coverage counts the best
 kinship per group — concepts, not word forms. So an English module docstring answers a Russian query,
 and a Latin token inside a Russian query (a queue name) is one concept of several, not a whole
-answer; an English query scores exactly as before.
+answer; an English query scores exactly as before. Containment counts as kinship only when the
+shorter word is a substantial part of the longer (`PROJECT_TOOLS_FIND_CONTAIN`): an inflected form
+keeps most of the word, while a short token merely sitting inside a longer one (`board` in
+`dashboard`, `pay` in `payment`) is a letter match, not a sense match, and earns nothing.
 
 Separate such rankers per repository is impossible: there would be one per project, and each
 would glue its answer to the shared one its own way. The mechanics is gathered in the base
@@ -281,7 +284,7 @@ heir there should be no own copy of these lines:
 | shared layer | `search()` calls `tool_find()` **in process**, with the project roots as `roots` — not a subprocess, the ranking is one |
 | header | `show()` prints `Search roots: …` — the same line the CLI prints, with its own roots first |
 | output | its own findings on top, then the shared list `tool_find_text()` unchanged |
-| gluing | its own findings with `score >= strong`, no more than `prepend` of them, deduplication by `path:name` |
+| gluing | its own findings with `score >= strong`, no more than `prepend` of them, deduplication by `path:name`; a finding that rests only on containment (`kin` below `TOOL_FIND_PROJECT_FRAGMENT`) is prepended only when it is at least as strong as the shared top |
 | fallback | the shared layer did not answer (no `clacoto`, import fell) — the answer remains the local index, with the reason |
 | chain | multi-step query (§6.1) — `tool_find_steps` on top of its own search: steps are searched separately, its own modules take part in steps on equal with shared; a step that chose a shared-layer function the project imports is moved to the project wrapper with the `wraps:` mark |
 | journal | one record per chain step (a flat query — one record); no double record: chain probes do not write to the journal |

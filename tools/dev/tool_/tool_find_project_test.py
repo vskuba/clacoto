@@ -170,6 +170,41 @@ def test_local_hit_below_strong_threshold_stays_out(project, monkeypatch):
     assert [hit['name'] for hit in hits] == ['db_query']
 
 
+def test_fragment_local_hit_below_shared_top_is_not_prepended(project, monkeypatch):
+    """A local finding that rests only on containment (`kin` 0.5) and is weaker than the shared
+    top is not prepended: a short token merely inside a longer word must not push a strong shared
+    match down. It is fresh (absent from the shared list), so it leaves the output altogether."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
+    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
+
+    hits = _Finder([project], [frag]).search('show the board line')
+
+    assert hits[0]['name'] == 'board_line'
+    assert all(hit['name'] != 'dashboard' for hit in hits)
+
+
+def test_fragment_local_hit_at_least_as_strong_as_shared_top_is_prepended(project, monkeypatch):
+    """The same fragment finding, but at least as strong as the shared top, keeps its place on
+    top — the gate is relative strength, not a ban on containment."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=2.0)])
+    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
+
+    hits = _Finder([project], [frag]).search('show the board line')
+
+    assert hits[0]['name'] == 'dashboard'
+
+
+def test_word_match_local_hit_prepends_even_over_stronger_shared_top(project, monkeypatch):
+    """A local finding with a real word match (`kin` 1.0) is not gated: it prepends even when the
+    shared top carries more weight — the gate targets fragments, not genuine own findings."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
+    exact = dict(_mine('queue_unstick', project / 'queue_/queue_unstick.py', score=2.5), kin=1.0)
+
+    hits = _Finder([project], [exact]).search('hung queue')
+
+    assert hits[0]['name'] == 'queue_unstick'
+
+
 def test_local_block_capped_at_prepend(project, monkeypatch):
     """No more than `prepend` own hits above the common list: the index does not drown the common answer."""
     _layer(monkeypatch, [])

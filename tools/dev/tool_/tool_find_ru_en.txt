@@ -70,6 +70,9 @@
 проверка -> check verification test
 сравнить -> compare diff
 создать -> create make new
+завести -> create make new
+добавить -> add
+проследить -> trace follow track
 обновить -> update refresh
 сохранить -> save store
 скачать -> download
@@ -147,6 +150,7 @@
 память -> memory
 оперативка -> memory ram
 процесс -> process
+процессор -> processor
 нагрузка -> load
 скорость -> speed performance
 количество -> count number amount
@@ -169,9 +173,24 @@
 заказ -> order
 заказы -> orders
 
+# --- payments, accounts, access ---
+мерчант -> merchant
+провайдер -> provider
+прием -> acceptance accept
+платеж -> payment payments
+депозит -> deposit
+транзакция -> transaction transactions
+бренд -> brand
+пользователь -> user users
+права -> rights permissions
+креды -> credentials creds secret
+новый -> new
+
 # --- quantifiers, inflections the stemmer does not reach ---
 сколько -> how much many
 какой -> which what
+какие -> which what
+лежат -> stored lie lying
 разницу -> difference diff
 публикация -> publish publishing
 разовый -> single once sole
