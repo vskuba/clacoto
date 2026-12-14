@@ -20,7 +20,7 @@ for p in feed['posts']:
 `posts` empties. Dates are UTC, `text` — with `<br>` and links parsed.
 
 ```bash
-PYTHONPATH=. python3 -m telegram_.telegram_public durov --pages 2
+PYTHONPATH=. python3 -m clacoto.telegram_.telegram_public durov --pages 2
 ```
 
 ## Pitfalls

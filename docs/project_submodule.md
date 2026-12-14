@@ -7,8 +7,8 @@
 > the second checkout, merges the unfused part through a temporary branch and leaves the tip on
 > the merge. The commands work **against the project** — the one found by cwd or
 > named by `--project`, not against the checkout they were launched from (§4). The tool —
-> `.clacoto/core/tools/dev/project_/project_submodule.py`,
-> CLI: `python3 -m project_.project_submodule state|bump [--line] [--from] [--project]`.
+> `.clacoto/core/src/clacoto/project_/project_submodule.py`,
+> CLI: `python3 -m clacoto.project_.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Why two checkouts are two lines
 
@@ -53,7 +53,7 @@ So the answer carries two more fields:
 | `dirty` | an edit in the checkout's working tree that is in neither the line nor the pointer (counting untracked files) | **stop**: the deployment will not see it |
 | `behind` | by how many commits the tip has fallen behind its origin branch | a glance: falling behind can be deliberate |
 
-⚠⚠ **The price of blindness was measured on 27.10.2026 on DatingAi.** The edit of `tools/system/round_/round_slot.py`
+⚠⚠ **The price of blindness was measured on 27.10.2026 on DatingAi.** The edit of `src/clacoto/round_/round_slot.py`
 (the new `every` argument of `round_slot_due`) lay unsaved in the submodule's working tree,
 while in the common layer's origin the same code was already a separate commit —
 that is, the checkout was three behind. The project's commit that used this argument
@@ -68,7 +68,7 @@ The answer of that day reads at first glance today:
 
 ```json
 {"gitlink": "d5407de", "checkout": "d5407de", "synced": true,
- "dirty": ["tools/system/round_/round_slot.py"], "behind": 3, "files": []}
+ "dirty": ["src/clacoto/round_/round_slot.py"], "behind": 3, "files": []}
 ```
 
 ⚠ The path in `dirty` is taken by splitting on a space, not by a cut from the third character:
@@ -104,7 +104,7 @@ because nobody uses it.
 This looks like the tool lying, and is not recognized at once:
 
 ```bash
-python3 -m project_.project_submodule bump --line master
+python3 -m clacoto.project_.project_submodule bump --line master
 {'sha': 'aabe1d5…', 'merged': true, 'files': []}     # ← the same sha as before
 ```
 
@@ -117,8 +117,8 @@ The target is named in one of two ways — both point at the live line:
 
 ```bash
 git -C .clacoto/core fetch origin                     # refresh first
-python3 -m project_.project_submodule bump --line origin/master
-python3 -m project_.project_submodule bump --line master --from .clacoto/core
+python3 -m clacoto.project_.project_submodule bump --line origin/master
+python3 -m clacoto.project_.project_submodule bump --line master --from .clacoto/core
 ```
 
 ⚠ A check on the spot, in one line: if `sha` in the answer equals the previous `checkout`
@@ -180,7 +180,7 @@ standalone checkout. The outcome of 05.12.2026 on acme-service-ai:
   refused to merge into it;
 * no error, no warning — the tool's lie was discovered only at land.
 
-How the target is found now (in `tools/dev/project_/project_submodule.py`, `_target`):
+How the target is found now (in `src/clacoto/project_/project_submodule.py`, `_target`):
 
 1. **`--project DIR`** — the named project; if its tree has no submodule gitlink of the layer
    (`.clacoto/core`, for the un-migrated ones — `clacoto`/`py_modules`) —
@@ -200,7 +200,7 @@ the checkout and shows how to call the command:
 error: I cannot tell against which project the command runs: above the checkout /home/…/clacoto
         there is no project with the clacoto pointer, and cwd is not such a project; this very
         checkout is standalone, not a submodule. … Show the project:
-        cd <project directory> && PYTHONPATH=.clacoto/core python3 -m project_.project_submodule state|bump …
+        cd <project directory> && PYTHONPATH=.clacoto/core python3 -m clacoto.project_.project_submodule state|bump …
         or --project <project directory>
 ```
 

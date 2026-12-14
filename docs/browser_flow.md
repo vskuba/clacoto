@@ -11,7 +11,7 @@ did it return us to itself? Repeat it by hand — DevTools across two screens. H
 it is one run:
 
 ```bash
-PYTHONPATH=. python3 -m browser_.browser_flow 'https://provider.hosted/pay/123' \
+PYTHONPATH=. python3 -m clacoto.browser_.browser_flow 'https://provider.hosted/pay/123' \
     -o /tmp/flow --click 'Cancel|Отмена' --wait-url '/return' --wait-ms 3000
 ```
 

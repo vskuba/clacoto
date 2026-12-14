@@ -1,4 +1,4 @@
-# The panel suite's harness (`tools/dev/tests_/`)
+# The panel suite's harness (`src/clacoto/tests_/`)
 
 > The suite walks over HTTP into a **running** panel. Everything needed for this is the same
 > for everyone — a login, clients, a network watcher, the database's address, cleanup after a test.
@@ -83,7 +83,7 @@ def no_outside_calls(monkeypatch, request):
 | | what it sees | what it does not see |
 |---|---|---|
 | the socket one (`tests_net`) | **any** connection | is placed per test and removed with it |
-| `tools/web/http_/http_mock.py` | only HTTP, but the **whole run** | non-HTTP connections |
+| `src/clacoto/http_/http_mock.py` | only HTTP, but the **whole run** | non-HTTP connections |
 
 The socket one is placed with `monkeypatch` on each test, and part of the work goes into
 **background tasks** a test does not wait for. A task lives until the next test or

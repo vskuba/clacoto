@@ -1,12 +1,12 @@
-# Apple Pay emulation — `tools/web/browser_/browser_apple_pay.py`
+# Apple Pay emulation — `src/clacoto/browser_/browser_apple_pay.py`
 
 Running a test Apple Pay payment in Chromium, without Safari and a phone: before the page scripts
 a stand-in `window.ApplePaySession` with a made-up token is substituted.
 
 ```bash
-PYTHONPATH=. python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --no-pay        # whether the button exists
-PYTHONPATH=. python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap   # pay and close the page
-PYTHONPATH=. python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --finish Finish # …and return to the store
+PYTHONPATH=. python3 -m clacoto.browser_.browser_apple_pay URL --host sandbox.example.com --no-pay        # whether the button exists
+PYTHONPATH=. python3 -m clacoto.browser_.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap   # pay and close the page
+PYTHONPATH=. python3 -m clacoto.browser_.browser_apple_pay URL --host sandbox.example.com --finish Finish # …and return to the store
 ```
 
 The answer is JSON: `button` (the button exists), `paid`, `finished`, `events` (session steps), frames. Exit

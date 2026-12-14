@@ -101,7 +101,7 @@ What in a review sounds like "crooked": half the width is empty, and a column
 cuts the text. Both ends are measured with one probe:
 
 ```bash
-python3 -m web_.web_probe page.html --size 1000,600 --probe-js "
+python3 -m clacoto.web_.web_probe page.html --size 1000,600 --probe-js "
   const row = document.querySelector('.row');
   const used = [...row.children].reduce((s, e) => s + e.getBoundingClientRect().width, 0);
   const tight = [...row.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1);
@@ -124,7 +124,7 @@ secondary columns, scrolling the table itself, not the page).
 A perfect frame is also drawn by a page showing a stub instead of data. The handle's answer keys against the keys the JS reads:
 
 ```bash
-PYTHONPATH=. python3 -m page_.page_contract --router routes.py --js static/page.js
+PYTHONPATH=. python3 -m clacoto.page_.page_contract --router routes.py --js static/page.js
 ```
 
 A dead field (the server gives it — nobody reads it) and an untaken key (the page waits —
@@ -144,7 +144,7 @@ should be, and the culprit is not the layout.
 The round's last check is with someone else's eyes, and a vision model suits it:
 
 ```bash
-python3 -m ai.vision.ai_vision describe /tmp/ui/after.png \
+python3 -m clacoto.ai.vision.ai_vision describe /tmp/ui/after.png \
     "list what actions can be performed on this page and with exactly what"
 ```
 
@@ -157,11 +157,11 @@ is.
 `web_shot` is called **before** the edit and after it, at the same size:
 
 ```bash
-python3 -m web_.web_shot page.html --out /tmp/ui/before.png --size 390,844
+python3 -m clacoto.web_.web_shot page.html --out /tmp/ui/before.png --size 390,844
 # … the edit …
-python3 -m web_.web_shot page.html --out /tmp/ui/after.png  --size 390,844
-python3 -m image_.image_ diff /tmp/ui/before.png /tmp/ui/after.png
-python3 -m image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
+python3 -m clacoto.web_.web_shot page.html --out /tmp/ui/after.png  --size 390,844
+python3 -m clacoto.image_.image_ diff /tmp/ui/before.png /tmp/ui/after.png
+python3 -m clacoto.image_.image_pair diff-rows /tmp/ui/before.png /tmp/ui/after.png
 ```
 
 `image_ diff` answers "where the frames diverged by zones", `image_pair diff-rows` —
@@ -177,7 +177,7 @@ proof for the duration of the work, not a project artifact.
 Before measuring, make sure the page is alive at all. The check is static and costs half a second:
 
 ```bash
-PYTHONPATH=. python3 -m html_.html_scan <templates…> \
+PYTHONPATH=. python3 -m clacoto.html_.html_scan <templates…> \
   --globals data/uvicorn/public,dashboard \
   --templates data/uvicorn/template,dashboard/template
 # 🔴 admin/e2e.html: calls loadTz() but does not include tz.js
@@ -205,7 +205,7 @@ Of the tools the probe goes first, not the shot: `web_probe` answers **where the
 element**, in exact numbers and without inspecting pixels.
 
 ```bash
-python3 -m web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card' --rect '#total'
+python3 -m clacoto.web_.web_probe page.html --size 520,844 --rect 'header' --rect '.card' --rect '#total'
 # {'header': {'x': 0, 'y': 0, 'width': 520, 'height': 18}, '.card': …, '#total': None}
 ```
 
@@ -226,7 +226,7 @@ What is read from the answer:
   cards is measured by the probe's body, not by ten selectors:
 
 ```bash
-python3 -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m clacoto.web_.web_probe page.html --size 520,844 --probe-js "
   return [...document.querySelectorAll('.card')].map(e => {
     const r = e.getBoundingClientRect();
     return {x: r.x, y: r.y, w: r.width, h: r.height, text: e.textContent.trim().length};
@@ -253,14 +253,14 @@ Two probes worth running on every page:
 
 ```bash
 # 1. what stuck past the viewport's right edge
-python3 -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m clacoto.web_.web_probe page.html --size 520,844 --probe-js "
   return {page: document.documentElement.scrollWidth - innerWidth,
           who: [...document.querySelectorAll('*')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
             .map(e => e.tagName + (e.className ? '.' + e.className : ''))}"
 
 # 2. where the content did not fit into its own block
-python3 -m web_.web_probe page.html --size 520,844 --probe-js "
+python3 -m clacoto.web_.web_probe page.html --size 520,844 --probe-js "
   return [...document.querySelectorAll('*')]
     .filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
     .map(e => ({el: e.tagName + '.' + e.className,
@@ -296,7 +296,7 @@ not substituted for an accessibility check.
 The interface's texts are checked by the same command as the repository's prose:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo        # a letter swapped from another alphabet in a template
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo        # a letter swapped from another alphabet in a template
 ```
 
 A Latin `c` in a Russian template word is never visible — neither in a frame nor in a
@@ -326,7 +326,7 @@ command:
 The frames are gathered into one sheet for a human eye:
 
 ```bash
-python3 -m image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.png /tmp/ui/w1440.png \
+python3 -m clacoto.image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.png /tmp/ui/w1440.png \
     --out /tmp/ui/sheet.png --cols 3 --scale 0.5
 ```
 

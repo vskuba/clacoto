@@ -3,7 +3,7 @@
 > `js_spec_ids_map(directory)` parses mocha/wdio/playwright specs statically and
 > gives who carries the case id: file, line, level (`describe`/`it`), nesting,
 > how the id is written. The tool is `.clacoto/core/js_/js_spec_ids.py`, CLI:
-> `python3 -m js_.js_spec_ids <directory> [--json]`; return code 1 — there are anomalies.
+> `python3 -m clacoto.js_.js_spec_ids <directory> [--json]`; return code 1 — there are anomalies.
 > There is no domain knowledge here: the id template (`pattern`), the call registry (`calls`) and
 > the level obliged to carry an id (`expected_level`) are parameters; a project wrapper
 > (a TestRail layer and the like) passes its own values and adds its own output.
@@ -33,7 +33,7 @@ of ranges (the chain is in `chain`).
 ## 3. Example
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m js_.js_spec_ids specs --expected-level it
+PYTHONPATH=.clacoto/core python3 -m clacoto.js_.js_spec_ids specs --expected-level it
 # files: 82, titles with an id: 57, unique ids: 56
 # duplicates: C1411 (2 places)
 # Cyrillic in ids: 4 (substitutions: С)

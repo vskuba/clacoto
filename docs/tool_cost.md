@@ -6,14 +6,14 @@
 > one does not come out that way), but nor a full common tool (a one-off under an article of the task is fit and
 > unfit for the next ones, while the common layer is polished further anyway). Therefore a tool's
 > price is **the complexity of that part of it the task actually executed**, multiplied
-> by a coefficient from measurements. It is counted by `tools/dev/tool_/tool_cost.py` over Claude Code transcripts.
+> by a coefficient from measurements. It is counted by `src/clacoto/tool_/tool_cost.py` over Claude Code transcripts.
 
 ## 1. How to call
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # a report over a folder of transcripts
-PYTHONPATH=. python3 -m tool_.tool_cost run.jsonl --calibration cal.json --json       # with a coefficient, by machine
-PYTHONPATH=. python3 -m tool_.tool_cost fit calibration.json                          # a fit of k over measurements
+PYTHONPATH=. python3 -m clacoto.tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # a report over a folder of transcripts
+PYTHONPATH=. python3 -m clacoto.tool_.tool_cost run.jsonl --calibration cal.json --json       # with a coefficient, by machine
+PYTHONPATH=. python3 -m clacoto.tool_.tool_cost fit calibration.json                          # a fit of k over measurements
 ```
 
 Without a `--calibration` (or without a `k` in it) the coefficient is not invented: the report prints

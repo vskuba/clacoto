@@ -6,7 +6,7 @@
 
 ## 1. The order of work
 
-1. Once: an `npm install` in `tools/service/whatsapp_/bridge/`, then a `! python3 -m whatsapp_.whatsapp_ login`
+1. Once: an `npm install` in `src/clacoto/whatsapp_/bridge/`, then a `! python3 -m clacoto.whatsapp_.whatsapp_ login`
    — a QR in the terminal, to scan it in a WhatsApp → Связанные устройства (the Russian phone UI: "Linked devices").
 2. `whatsapp_draft(to, text, files, caption)` — prepares, **sends nothing**, returns an `id`.
 3. To a human they show the number, the text, and the files' names in full. They wait for an explicit "ok".
@@ -18,7 +18,7 @@ is unchangeable (an id — a hash of the content), an edit makes a new draft and
 ## 1.1. Incoming ones
 
 A WhatsApp does not give out a correspondence on demand: the messages come as events while a number is connected.
-Which is why a `python3 -m whatsapp_.whatsapp_ listen start` holds a background listener (`bridge/listen.mjs`),
+Which is why a `python3 -m clacoto.whatsapp_.whatsapp_ listen start` holds a background listener (`bridge/listen.mjs`),
 it writes everything into `~/.local/share/clacoto/whatsapp_inbox.jsonl` (rights 600), they read
 a `whatsapp_inbox_read(chat, limit, since, own)` or a `… inbox [NUMBER]`.
 While the listener is alive, a `status` and a `send` of the bridge go through its unix-socket: a second connection
@@ -33,7 +33,7 @@ with the same keys would knock the first one out. There is no listener — they 
 
 ## 1.2. A report to a client in one command
 
-`python3 -m whatsapp_.whatsapp_report report.html 380501234567 --text "…"` — a rewriting in a plain
+`python3 -m clacoto.whatsapp_.whatsapp_report report.html 380501234567 --text "…"` — a rewriting in a plain
 language (`text_humanize`) → a PDF (`pdf_print_html`) → a draft with a PDF. Nearby (`<name>_whatsapp/`)
 lie all the stages: a rewritten HTML, a "before / after" page, and the PDF itself (a name in Latin).
 **The command stops at a draft**: they look at the "before / after" page, after an "ok" —

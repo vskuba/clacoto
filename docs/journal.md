@@ -1,4 +1,4 @@
-# Journal of failures (`tools/data/journal_/`)
+# Journal of failures (`src/clacoto/journal_/`)
 
 > Everything written as an error lands in the project's journal by itself — without a single
 > line about the journal in the code that broke. The layer gives the writing discipline,

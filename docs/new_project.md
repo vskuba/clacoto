@@ -78,7 +78,7 @@ doors to the skeleton under its call count. A new installation will get by with
     .clacoto/
         src/
             auth/                sign-in, sessions, roles, passwords
-            tools/data/mysql_/repository/    repositories over AbstractRepository
+            src/clacoto/mysql_/repository/    repositories over AbstractRepository
             uvicorn/routers/     HTTP points, one file per subsystem
             <domain>/            domain logic — its own for each project
         worker/                  background handlers (if needed)

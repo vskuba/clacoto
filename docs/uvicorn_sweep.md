@@ -5,7 +5,7 @@ this?". Between a green suite and a working page lies a layer where
 the most unpleasant defects live.
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m uvicorn_.uvicorn_sweep \
+PYTHONPATH=.clacoto/core python3 -m clacoto.uvicorn_.uvicorn_sweep \
     / /admin/orders /admin/data /admin/scenario --skip /node/list
 ```
 

@@ -7,18 +7,18 @@ tokens spent. A click on the radio button or the name brings the session on scre
 
 | Module | What it does |
 |--------|-----------|
-| `tools/dev/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane |
-| `tools/dev/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
-| `tools/dev/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
-| `tools/dev/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
-| `tools/system/tmux_/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
-| `tools/dev/claude_/session/claude_session_host.py` | where a session is visible: PyCharm, PhpStorm, terminal — by process ancestors |
+| `src/clacoto/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane |
+| `src/clacoto/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
+| `src/clacoto/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
+| `src/clacoto/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
+| `src/clacoto/tmux_/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
+| `src/clacoto/claude_/session/claude_session_host.py` | where a session is visible: PyCharm, PhpStorm, terminal — by process ancestors |
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_live                 # list
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch table          # table
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch to <sessionId> # switch
-PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # server
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_live                 # list
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch table          # table
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch to <sessionId> # switch
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch serve          # server
 ```
 
 ## 2. Statuses
@@ -45,7 +45,7 @@ is found by ancestors (the owner's pane), and the table showed a twin of the own
 Before a session's tokens, right after the state — the **tools** column (9 cells of constant
 width — the grid does not drift: the "⚒" icon takes one cell, the emoji 🔧 would take two — and "runs/finds"):
 how many of the project's tools the session ran and how many times a search showed it, per the
-`tool_usage` journal (`tools/dev/tool_/tool_usage_session.py`). Runs — lilac (183), finds — muted
+`tool_usage` journal (`src/clacoto/tool_/tool_usage_session.py`). Runs — lilac (183), finds — muted
 lilac (103); long numbers compress into "9k+" (runs from 10000, finds from 1000); neither runs
 nor finds — a gray dash without the icon. The session number
 into the journal is written by `tool_usage_log` itself from `CLAUDE_CODE_SESSION_ID` — Claude Code puts it in
@@ -59,7 +59,7 @@ The **recipes** column "℞" was removed 2026-12-07: each assembled recipe now s
 above "⚒": "runs …, finds …, recipes …".
 
 Runs are written into the journal at two points: the project dispatcher (`cct`, with an exit code) and the
-`PostToolUse` hook on Bash (`hooks/claude_hook/claude_hook_tool_usage.py` → `tools/dev/tool_/tool_usage_bash.py`):
+`PostToolUse` hook on Bash (`hooks/claude_hook/claude_hook_tool_usage.py` → `src/clacoto/tool_/tool_usage_bash.py`):
 it parses the agent's command and writes `python3 -m package.module`, imports in scripts
 (`from web_.web_shot import web_shot_capture` — the module and the function) and console scripts from the
 venv (their project is taken by the script's owner). A module counts as a tool only with a file in
@@ -79,7 +79,7 @@ whose stdout does not reach the terminal. It is split into two points, so each a
 itself writes the record, the hook shows the human what it has not shown yet** — no parsing of the
 output by regexes at all, the hook reads the journal.
 
-- **The search writes the record** (`tools/dev/tool_/tool_find_journal.py`): every real search — a chain of steps
+- **The search writes the record** (`src/clacoto/tool_/tool_find_journal.py`): every real search — a chain of steps
   (`tool_find_steps`, the project entry without `--flat`) or a flat output (`tool_find --flat`) —
   appends a JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time),
   `session`, `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — the step's `text`, `lexical`
@@ -145,9 +145,9 @@ build and install — `./build.sh`, then an IDE restart):
 
 | Module | What it does |
 |--------|-----------|
-| `tools/dev/claude_/session/claude_session_transcript.py` | the path to the session's transcript |
-| `tools/system/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` to all IDEs on ports 63342… — to select a tab |
-| `tools/system/gnome_/gnome_window.py` | bring a window forward by title — through the GNOME extension `claude-window@local` |
+| `src/clacoto/claude_/session/claude_session_transcript.py` | the path to the session's transcript |
+| `src/clacoto/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` to all IDEs on ports 63342… — to select a tab |
+| `src/clacoto/gnome_/gnome_window.py` | bring a window forward by title — through the GNOME extension `claude-window@local` |
 
 - The tab is searched **by the title**: Claude Code puts it into the tab header itself. The connection with
   the process is deliberately not searched — the terminal's internals change from IDE version to version,
@@ -157,7 +157,7 @@ build and install — `./build.sh`, then an IDE restart):
 - The plugin additionally intercepts opening links `127.0.0.1:8797/switch/…`: if the terminal
   opens them through the IDE platform, the browser does not open at all.
 - ⚠ Without the plugin the IDE answers to the address with 404 — that is "there is no tab", not an error.
-- `python3 -m jetbrains_.jetbrains_tab list` — which tabs the plugin sees in each IDE.
+- `python3 -m clacoto.jetbrains_.jetbrains_tab list` — which tabs the plugin sees in each IDE.
 - **The hover tip** (plugin 0.9, `ClaudeTabHover`). The terminal has no `title` attribute, and an OSC 8 link does not carry the tip text. Therefore the table builder writes
   `~/.cache/claude-session-titles.json` — `[{shown, full}]`, "text on screen → tip"
   (`CLAUDE_SESSION_SWITCH_TIPS`) — and the plugin puts a tip over this text (`full` —
@@ -250,7 +250,7 @@ the command `bash -ic 'claude; exec bash -i'`: an interactive shell pulls in PAT
 
 ## 8. The "where open" column
 
-PyCharm, PhpStorm, … — `tools/dev/claude_/session/claude_session_host.py`: the ancestors of the session's process
+PyCharm, PhpStorm, … — `src/clacoto/claude_/session/claude_session_host.py`: the ancestors of the session's process
 (`proc_ps_ancestors`), the application — by the ancestor's executable path
 (`/snap/phpstorm/733/bin/phpstorm` → PhpStorm). ⚠ A session in tmux is a descendant of the tmux server,
 not the IDE: the ancestors of tmux's **client** of its session are looked at (`tmux_clients`).
@@ -341,7 +341,7 @@ their harness (an example — `clacoto-dsh` in its own repository).
 
 ## 13. "✕" — close the session
 
-Before the radio button — a dim bold `✖` (`tools/dev/claude_/session/claude_session_close.py`, the address
+Before the radio button — a dim bold `✖` (`src/clacoto/claude_/session/claude_session_close.py`, the address
 `/close/<sessionId>`). **Two clicks:** the first arms (the cross is white on red), the second within
 10 s closes; no second one — the arming goes out. The cross is tight to the radio button —
 one slip should not be enough. **Your own line has no cross:** your session cannot be closed from here,
@@ -425,7 +425,7 @@ On Wayland a program cannot raise neither its own window nor a foreign one: the 
 selects the tab, but the other IDE's window stays behind; the IDE windows are native Wayland,
 `xdotool` does not see them. The shell raises it: the GNOME Shell extension `claude-window@local`
 (lies in the harness wrapper's repository, D-Bus `Activate(title, class)`), the call —
-`tools/system/gnome_/gnome_window.py`. After the tab choice the server raises the window with the class `jetbrains`
+`src/clacoto/gnome_/gnome_window.py`. After the tab choice the server raises the window with the class `jetbrains`
 and the project name in the title.
 
 - ⚠ A new extension the shell on Wayland sees only after logging out of the session and in
@@ -524,7 +524,7 @@ set -s extended-keys-format csi-u    # ESC[13;2u — this form Claude Code under
 ## 10. The backend switcher to the right of "＋"
 
 `○ Claude ● Qwen4` on the button's line — this window's backend; a click — `GET /backend?pid=<claude>&to=<name>`.
-The server passes the request to the harness wrapper (`tools/dev/claude_/session/claude_session_backend.py`:
+The server passes the request to the harness wrapper (`src/clacoto/claude_/session/claude_session_backend.py`:
 a label file under `~/.cache/` by the wrapper's pid + `SIGUSR1`), and it restarts `claude`
 on the new backend with `--resume` of the same conversation. What the backend names mean — only
 the wrapper knows; the add-on plugin (an example — `clacoto-dsh`) has it in its `src/backend/backend_switch.py`.
@@ -540,7 +540,7 @@ the wrapper knows; the add-on plugin (an example — `clacoto-dsh`) has it in it
 ## 27. Returning sessions after a reboot and closing the IDE
 
 A reboot puts out all sessions at once; closing the IDE does not put them out (they live in tmux), but the tabs
-disappear. `tools/dev/claude_/session/claude_session_restore.py` returns them:
+disappear. `src/clacoto/claude_/session/claude_session_restore.py` returns them:
 
 - **The snapshot** — every table build (`claude_session_switch_table`) marks the sessions open
   **in tabs** (`visible`), in `~/.cache/claude-session-snapshot.json`: the conversation's id, folder, name, IDE (`host`), when last seen. Hidden copies are not marked:
@@ -564,9 +564,9 @@ disappear. `tools/dev/claude_/session/claude_session_restore.py` returns them:
 - The journal — `~/.cache/claude-session-restore.log`. The switch — in the wrapper's environment.
 
 ```bash
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore list          # what we would raise
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore run --force   # raise by hand
-PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach        # return tabs to the living
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_restore list          # what we would raise
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_restore run --force   # raise by hand
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_restore attach        # return tabs to the living
 ```
 
 **A motor without an owner** — a card was started without an owner record (happens with adapter checks):
@@ -575,7 +575,7 @@ Otherwise — the line with the number of occupied motors above the table, and i
 
 ## 28. "⚑" — move a session into this window's project
 
-Between the "✖" and the radio button — `⚑` (`tools/dev/claude_/session/claude_session_pin.py`, the address
+Between the "✖" and the radio button — `⚑` (`src/clacoto/claude_/session/claude_session_pin.py`, the address
 `/pin/<sessionId>?to=<cwd>`). The move — where **the window looks**, where the icon stands: the table
 is one for all windows, it does not know the folder — in the link a label `@PIN_TO@`, and each window's status line substitutes its own (url-encoded)
 instead of it. **Two clicks, like the ✖:** the first arms (the icon whitens on red), the second within `CLAUDE_SESSION_PIN_WINDOW`

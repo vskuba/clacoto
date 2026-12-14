@@ -1,6 +1,6 @@
 # Exit for the browser: check and not let go
 
-Module: `tools/web/browser_/browser_proxy.py`. Answers one question — **will the
+Module: `src/clacoto/browser_/browser_proxy.py`. Answers one question — **will the
 browser open this page through this exit**, and, if needed, keeps the open
 session for work.
 
@@ -121,7 +121,7 @@ twenty lines, while the journal and the answer to a human need the gist.
 ## 8. What to check after an edit
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "check proxy with browser"
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "check proxy with browser"
 ```
 
 Live — only with a browser container up: the module goes to it over HTTP

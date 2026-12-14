@@ -2,18 +2,18 @@
 
 > `.docx` is edited without `python-docx` and `lxml`: it is a plain zip with XML parts, so
 > `zipfile` + `xml.dom.minidom` from the standard library is enough. The tool —
-> `.clacoto/core/docx_`, CLI: `python3 -m docx_.docx_ info`, `python3 -m docx_.docx_page
-> setup|number`, `python3 -m docx_.docx_toc fill`; no dependencies at all.
+> `.clacoto/core/docx_`, CLI: `python3 -m clacoto.docx_.docx_ info`, `python3 -m clacoto.docx_.docx_page
+> setup|number`, `python3 -m clacoto.docx_.docx_toc fill`; no dependencies at all.
 
 ## 1. The folder's devices
 
 | Module | About | CLI |
 |--------|-------|-----|
-| `tools/media/docx_/docx_.py` | package parts: unpack, assemble, read, passport | `info FILE [--json]` |
-| `tools/media/docx_/docx_paragraph.py` | paragraph: properties, runs, text edit | — |
-| `tools/media/docx_/docx_page.py` | page: size, margins, number in the header | `setup`, `number` |
-| `tools/media/docx_/docx_table.py` | table: width and centering | — |
-| `tools/media/docx_/docx_toc.py` | table of contents by actual pages | `fill` |
+| `src/clacoto/docx_/docx_.py` | package parts: unpack, assemble, read, passport | `info FILE [--json]` |
+| `src/clacoto/docx_/docx_paragraph.py` | paragraph: properties, runs, text edit | — |
+| `src/clacoto/docx_/docx_page.py` | page: size, margins, number in the header | `setup`, `number` |
+| `src/clacoto/docx_/docx_table.py` | table: width and centering | — |
+| `src/clacoto/docx_/docx_toc.py` | table of contents by actual pages | `fill` |
 
 A public name must start with the file's name; all helpers live at the file's end.
 
@@ -68,7 +68,7 @@ The numbering offset is set by `--first-title`/`--first-number`: a PDF page is n
 as the number on paper.
 
 ```bash
-PYTHONPATH=. python3 -m docx_.docx_toc fill in.docx --out out.docx --toc-after 92 \
+PYTHONPATH=. python3 -m clacoto.docx_.docx_toc fill in.docx --out out.docx --toc-after 92 \
   --first-title ВСТУП --first-number 3 --headings '^(ВСТУП|РОЗДІЛ [0-9IІ])\b' \
   --subs '^[0-9]+\.[0-9]+[.\s]'
 ```
@@ -127,9 +127,9 @@ it is convenient via `info --json`. The module itself does not invent headings: 
 
 ```bash
 cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # fixtures — zipfile+minidom
-PYTHONPATH=. python3 -m docx_.docx_ info file.docx --json                      # passport
+PYTHONPATH=. python3 -m clacoto.docx_.docx_ info file.docx --json                      # passport
 soffice --headless --convert-to pdf --outdir /tmp/r file.docx && pdfinfo /tmp/r/file.pdf
-PYTHONPATH=. python3 -m tool_.tool_typo                                        # prose — before a commit
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo                                        # prose — before a commit
 ```
 
 `pytest` builds `.docx` right in the test (`zipfile` + `minidom`), no binary fixtures in

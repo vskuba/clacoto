@@ -17,12 +17,12 @@ d['first']     # True — no previous snapshot (first visit, not a breakage)
 d['prev_saved_at']
 ```
 
-The table is flat (`str → str`); nested — `tools/system/setting_/setting_state.py`,
+The table is flat (`str → str`); nested — `src/clacoto/setting_/setting_state.py`,
 not here. The write is atomic, the previous copy — next door as `.bak`.
 
 ```bash
-PYTHONPATH=. python3 -m file_.file_snap show  intel/soa.json
-PYTHONPATH=. python3 -m file_.file_snap diff  intel/soa.json --json new.json
+PYTHONPATH=. python3 -m clacoto.file_.file_snap show  intel/soa.json
+PYTHONPATH=. python3 -m clacoto.file_.file_snap diff  intel/soa.json --json new.json
 ```
 
 ⚠ A vanished key is `removed`, not "changed to empty": tell them apart — with

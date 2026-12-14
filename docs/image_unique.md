@@ -1,6 +1,6 @@
 # Frame uniqueness: perceptual hashes and feature points
 
-> Code: `tools/media/image_/image_unique.py`. CLI: `python3 -m image_.image_unique <before> [after]`.
+> Code: `src/clacoto/image_/image_unique.py`. CLI: `python3 -m clacoto.image_.image_unique <before> [after]`.
 
 ## 1. Why
 

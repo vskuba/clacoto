@@ -22,9 +22,9 @@ identified by its absolute path, the port is picked free automatically (or your
 own `--port`), and the binding is 127.0.0.1 only.
 
 ```bash
-PYTHONPATH=. python3 -m net_.net_serve up .claude/docs --port 8080
-PYTHONPATH=. python3 -m net_.net_serve status
-PYTHONPATH=. python3 -m net_.net_serve down --port 8080
+PYTHONPATH=. python3 -m clacoto.net_.net_serve up .claude/docs --port 8080
+PYTHONPATH=. python3 -m clacoto.net_.net_serve status
+PYTHONPATH=. python3 -m clacoto.net_.net_serve down --port 8080
 ```
 
 ## 2. How "your own" process is recognized

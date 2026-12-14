@@ -1,4 +1,4 @@
-# Rounds and visits — `tools/system/round_/`: do once in N seconds while the shift runs
+# Rounds and visits — `src/clacoto/round_/`: do once in N seconds while the shift runs
 
 > A round — "wake up every N seconds and work until the shift ends";
 > a visit — one of its firings. The layer gives the skeleton (`round_loop`), three different

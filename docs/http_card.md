@@ -17,7 +17,7 @@
 http_card_render(json.load(open('card.json')), 'card.png', forbid=['values.txt'])
 ```
 
-CLI — `python3 -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]`;
+CLI — `python3 -m clacoto.http_.http_card --spec card.json --out card.png [--forbid secrets.txt]`;
 a mark that found no addressee — exit code 2: the picture drew, but there is nothing
 to lie about in it, a box to stand on is absent.
 

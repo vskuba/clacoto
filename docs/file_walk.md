@@ -30,12 +30,12 @@ from file_.file_walk import file_walk
 
 file_walk('.', ('.py',))                  # the repository's sources
 file_walk(root, ('.py', '.md'))           # code and prose at once
-file_walk('tools/media/image_/image_.py', ('.py',))   # a file on input — it on output
+file_walk('src/clacoto/image_/image_.py', ('.py',))   # a file on input — it on output
 ```
 
 ```bash
-PYTHONPATH=. python3 -m file_.file_walk --suffix .py --count   # what the tool would walk at all
-PYTHONPATH=. python3 -m file_.file_walk docs --suffix .md      # the file list
+PYTHONPATH=. python3 -m clacoto.file_.file_walk --suffix .py --count   # what the tool would walk at all
+PYTHONPATH=. python3 -m clacoto.file_.file_walk docs --suffix .md      # the file list
 ```
 
 Returned is a **sorted** list of `Path` — the order is stable between runs, you can

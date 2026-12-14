@@ -8,7 +8,7 @@
 > under control (`FileReader`, `localStorage`, a console) is run by a `web_drive_eval` over CDP, and
 > the logic of its handlers — a `web_unit_run` on a node without a browser. The tool is
 > `.clacoto/core/web_` (the modules `web_shot`, `web_probe`, `web_drive`, `web_unit`),
-> the CLI: `python3 -m web_.web_shot`, `python3 -m web_.web_probe`.
+> the CLI: `python3 -m clacoto.web_.web_shot`, `python3 -m clacoto.web_.web_probe`.
 
 ⚠️ **The boundary with `browser_`.** Here each call has **its own clean page**: a Chrome
 is raised, shots, goes out. As soon as a task demands that a page live longer
@@ -58,7 +58,7 @@ A page **by address** is brought into a needed state by a run, not by a frame:
 a `web_drive` clicks for real and gives out a shot by a `shot` argument (`§ 6`).
 
 ```bash
-python3 -m web_.web_shot www/documents.html --out /tmp/menu.png --size 1080,2265 \
+python3 -m clacoto.web_.web_shot www/documents.html --out /tmp/menu.png --size 1080,2265 \
     --inject-js "document.getElementById('docmenu').classList.add('open')"
 ```
 
@@ -195,17 +195,17 @@ fires an `onerror`).
 ## CLI
 
 ```bash
-python3 -m web_.web_shot https://example.com --out /tmp/shot.png
-python3 -m web_.web_shot www/page.html --out /tmp/s.png --size 390,844
-python3 -m web_.web_shot www/page.html --out /tmp/s.png --budget 0   # shot right away
-python3 -m web_.web_shot www/page.html --out /tmp/cut.png \
+python3 -m clacoto.web_.web_shot https://example.com --out /tmp/shot.png
+python3 -m clacoto.web_.web_shot www/page.html --out /tmp/s.png --size 390,844
+python3 -m clacoto.web_.web_shot www/page.html --out /tmp/s.png --budget 0   # shot right away
+python3 -m clacoto.web_.web_shot www/page.html --out /tmp/cut.png \
     --size 1080,2520 --crop 0,1400,1080,2400                         # a long frame + a cut
-python3 -m web_.web_probe www/page.html --rect '#tax-num' --rect '.ticker.tax'
-python3 -m web_.web_probe www/page.html --probe-js "return document.title" \
+python3 -m clacoto.web_.web_probe www/page.html --rect '#tax-num' --rect '.ticker.tax'
+python3 -m clacoto.web_.web_probe www/page.html --probe-js "return document.title" \
     --seed-js "localStorage.setItem('diaData', JSON.stringify({…}))"
-python3 -m web_.web_drive www/page.html --js-file probe.js --storage diaData --shot /tmp/a.png
-python3 -m web_.web_drive_page <panel page url> -e 'return document.querySelector("<field>").value'
-python3 -m web_.web_unit www/page.html tests.js      # a return code 1 — there are failures
+python3 -m clacoto.web_.web_drive www/page.html --js-file probe.js --storage diaData --shot /tmp/a.png
+python3 -m clacoto.web_.web_drive_page <panel page url> -e 'return document.querySelector("<field>").value'
+python3 -m clacoto.web_.web_unit www/page.html tests.js      # a return code 1 — there are failures
 ```
 
 ## Pitfalls

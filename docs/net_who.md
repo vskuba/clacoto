@@ -32,9 +32,9 @@ r['diff']                                   # whether A diverged from the recurs
 ## 3. In a batch
 
 ```bash
-PYTHONPATH=. python3 -m net_.net_who dns example.com
-PYTHONPATH=. python3 -m net_.net_who aa example.com
-PYTHONPATH=. python3 -m net_.net_who sweep example.com example.org example.net   # a table of layers
+PYTHONPATH=. python3 -m clacoto.net_.net_who dns example.com
+PYTHONPATH=. python3 -m clacoto.net_.net_who aa example.com
+PYTHONPATH=. python3 -m clacoto.net_.net_who sweep example.com example.org example.net   # a table of layers
 ```
 
 ⚠ The DoH answer is parsed as-is — raw `name/value` by type, parsing left to

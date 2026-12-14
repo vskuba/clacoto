@@ -20,7 +20,7 @@ The check — over **all** files of the directory, not only the index; `npx surg
 runs under `npm_config_cache` next to the directory, fetch with `Accept-Encoding`.
 
 ```bash
-PYTHONPATH=. python3 -m deploy_.deploy_sha .tmp/wt/site site.surge.sh
+PYTHONPATH=. python3 -m clacoto.deploy_.deploy_sha .tmp/wt/site site.surge.sh
 ```
 
 ⚠ Surge serves gzipped — the decoded form is compared; a raw comparison

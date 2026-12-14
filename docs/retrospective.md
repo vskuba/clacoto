@@ -23,15 +23,15 @@ The session number — the `CLAUDE_CODE_SESSION_ID` variable; the `Bash` hook wr
 
 | Question | Command | What it gives |
 |--------|---------|----------|
-| The whole picture for the week | `PYTHONPATH=. python3 -m tool_.tool_stats --days 7` | one report over all three logs and the inventory: the summary, the tools, weak searches, recipes, misses, by days (`tool_report.md`); the hook-command `/tool-stats` — the same in a session without tokens |
-| What the session launched | `PYTHONPATH=. python3 -m tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects |
-| How the search worked | `PYTHONPATH=. python3 -m tool_.tool_usage --days 1 [--project …]` | the funnel: total, empty, weak, brought to a launch; weak queries; tools that were shown but not launched |
+| The whole picture for the week | `PYTHONPATH=. python3 -m clacoto.tool_.tool_stats --days 7` | one report over all three logs and the inventory: the summary, the tools, weak searches, recipes, misses, by days (`tool_report.md`); the hook-command `/tool-stats` — the same in a session without tokens |
+| What the session launched | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects |
+| How the search worked | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage --days 1 [--project …]` | the funnel: total, empty, weak, brought to a launch; weak queries; tools that were shown but not launched |
 | What the recipe and the reranker showed | `claude_hook_recipe_show_load(session='<sid>')` over `~/.cache/claude_recipe_show/recipes.jsonl` | per step: the choice by words, the reranker's choice, its score, whether a saved recipe matched |
-| What was searched and not found | `PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project …]` | search misses with context: what the human said before the query, in how many sessions it repeated, what the lexics and the reranker proposed (`tool_find.md`, §6.7) |
+| What was searched and not found | `PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --days 7 [--project …]` | search misses with context: what the human said before the query, in how many sessions it repeated, what the lexics and the reranker proposed (`tool_find.md`, §6.7) |
 | The exact sequence of calls | `claude_session_transcript_path(sid)`, then `claude_hook_transcript_rows` and `claude_hook_tool_calls` | all calls with time, including file edits and `Bash` that are not in the log |
 | What background sub-agents did | the harness adapter's CLI (each has its own; a plugin extension depending on clacoto) | cards, tokens, the round's dialogue, saving |
-| Whether the search finds itself | `python3 -m tool_.tool_usage --probe-catalog`, `python3 -m tool_.tool_catalog --typos` | tools that are not found by their own description; broken "Search:" lines |
-| Whether a search edit did not break the search | `python3 -m tool_.tool_find_bench` | the search's regression measurement, exit code 1 on a miss |
+| Whether the search finds itself | `python3 -m clacoto.tool_.tool_usage --probe-catalog`, `python3 -m clacoto.tool_.tool_catalog --typos` | tools that are not found by their own description; broken "Search:" lines |
+| Whether a search edit did not break the search | `python3 -m clacoto.tool_.tool_find_bench` | the search's regression measurement, exit code 1 on a miss |
 
 The log — `~/.cache/tool_usage/usage.jsonl`, the events `find`, `run`, `recipe`. The log's and the
 search's arrangement — `tool_find.md`, the summary report — `tool_report.md`, the hooks' — `claude/hook/claude_hook.md`.
@@ -56,11 +56,11 @@ Answer every point, referencing a fact from §2:
 
 | Find | Action | Where |
 |---------|----------|------|
-| The tool existed, the search did not find it | rewrite the docstring's first line with the task's words; add a "Search:" line; a synonym — through `tool_find_grow`, accepted only after `tool_find_bench` | the docstring, `tools/dev/tool_/tool_find_synonyms.txt` |
+| The tool existed, the search did not find it | rewrite the docstring's first line with the task's words; add a "Search:" line; a synonym — through `tool_find_grow`, accepted only after `tool_find_bench` | the docstring, `src/clacoto/tool_/tool_find_synonyms.txt` |
 | The tool almost fit | a parameter with a default, not a second function next door | the same module |
 | The tool fell or was worked around | the fix, a test for this case, an `⚠` block into the docstring | the module, `*_test.py` |
 | The hand-made thing will be useful again | a new tool: a docstring, CLI, tests, a `docs/` page, a line in `docs/readme.md` (`docs_rules.md`, §7) — no table rows to maintain: CLIs live in the machine inventory (`cct list`, `tool_catalog --cli`) | the layer, if universal; the project, if it knows its tables (`tool_rules.md`, §1) |
-| The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m tool_.recipe.tool_recipe_save …` | `<project root>/.recipe/` |
+| The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m clacoto.tool_.recipe.tool_recipe_save …` | `<project root>/.recipe/` |
 | Rakes you stepped on | the "Pitfalls" section of the module's page; a comment in the code with a date: `(retrospective DD.MM)` | `docs/<namespace>.md`, the place in the code |
 | A human's correction about behavior | a `feedback` record into memory | the project's `memory/` |
 | A rule memory already failed to hold twice | a gate instead of a reminder | `hooks/claude_hook/gate/` |
@@ -79,7 +79,7 @@ pausing the main work, not postponed until the review.
   in the project moves with a separate deliberate commit. Push — only at the human's request.
 - A search edit is measured before and after on a set the editor has not seen (Pitfalls, 3).
 - Knowledge about a project does not get into the layer in any form (`clacoto.md`).
-- Before the commit — `PYTHONPATH=. python3 -m tool_.tool_typo`.
+- Before the commit — `PYTHONPATH=. python3 -m clacoto.tool_.tool_typo`.
 
 ## 6. The review's summary
 
@@ -97,9 +97,9 @@ The summary is written to the human shortly, by sections:
 In a session with a Goal the same text goes into the plan and into the common lessons memory:
 
 ```bash
-M="python3 -m claude_.session.claude_session_goal_plan"
+M="python3 -m clacoto.claude_.session.claude_session_goal_plan"
 $M retro <sid> "what worked, dead ends and why, conclusions"     # the plan into the archive, cycle N+1
-M2="python3 -m claude_.session.claude_session_goal_memory"
+M2="python3 -m clacoto.claude_.session.claude_session_goal_memory"
 $M2 add - lesson "one sentence of the lesson" --tags retro           # kinds: lesson, dead_end, works…
 ```
 

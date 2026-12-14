@@ -10,10 +10,10 @@
 ## 1. How to call it
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo             # before a commit; the output is obliged to be clean
-PYTHONPATH=. python3 -m tool_.tool_typo --kind mixed
-PYTHONPATH=. python3 -m tool_.tool_typo --prose     # all the prose — for a model's proofread
-PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic  # Cyrillic in function names and dictionary keys
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo             # before a commit; the output is obliged to be clean
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --kind mixed
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose     # all the prose — for a model's proofread
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --cyrillic  # Cyrillic in function names and dictionary keys
 ```
 
 A clean output looks like this:
@@ -67,7 +67,7 @@ by a threshold — a threshold separating these two cases does not exist.
 sending to a model:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo --prose | head -400 \
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head -400 \
   | gx10 -s 'corrector: only spelling and agreement, do not touch terms and code' \
          'find errors, answer format: file:line|word|how correct'
 ```

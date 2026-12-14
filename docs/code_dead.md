@@ -1,12 +1,12 @@
 # Tool dead — names that are defined but nobody reads them
 
-> `tools/dev/code_/code_dead.py`: walks the tree, takes module-level definitions and asks
+> `src/clacoto/code_/code_dead.py`: walks the tree, takes module-level definitions and asks
 > each one — does the name occur anywhere besides its own definition. Three verdicts,
 > and only one of them is about deletion.
 
-    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto
-    PYTHONPATH=.clacoto/core python3 -m code_.code_dead . --private   # common-layer mode
-    PYTHONPATH=.clacoto/core python3 -m code_.code_dead .clacoto --only dead
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_dead .clacoto
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_dead . --private   # common-layer mode
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_dead .clacoto --only dead
 
 The exit code — the number of names with the `dead` verdict.
 
@@ -121,7 +121,7 @@ are taken from `git diff -U0`, the words of added ones are subtracted (a functio
 is not a find).
 
 ⚠ The level — `glance`: it does not hold a deploy. A one-off walk of the whole debt —
-`python3 -m code_.code_dead .clacoto`.
+`python3 -m clacoto.code_.code_dead .clacoto`.
 
 ## 10. Adjacent
 

@@ -34,13 +34,13 @@ of the row enter only pixels with `min(r,g,b) >= min_luma` — text, shadows and
 outlines do not shift the background's tone; a row without bright pixels gives `None`.
 
 ```bash
-python3 -m image_.image_tone band slide.webp --rect 120,1550,970,1616 --min-luma 90
-python3 -m image_.image_tone rows a.webp --rect 120,1620,970,1980   # profile for comparison
-python3 -m image_.image_tone delta shot.png --y 942 --bg 60,84 --card 120,160
-python3 -m image_.image_tone edge shot.png --y 942 --x 86 --w 3 --probe 120,160
-python3 -m image_.image_tone glass --bg 190,190,190 --fill 190,218,190,69      # contract
-python3 -m image_.image_tone glass --bg 190,190,190 --fill 0,0,0,12 --delta=-7,-7,-7  # solve the inverse
-python3 -m image_.image_tone glass shot.png --y 942 --bg 60,84 --card 120,160 --fill 190,218,190,69  # verification
+python3 -m clacoto.image_.image_tone band slide.webp --rect 120,1550,970,1616 --min-luma 90
+python3 -m clacoto.image_.image_tone rows a.webp --rect 120,1620,970,1980   # profile for comparison
+python3 -m clacoto.image_.image_tone delta shot.png --y 942 --bg 60,84 --card 120,160
+python3 -m clacoto.image_.image_tone edge shot.png --y 942 --x 86 --w 3 --probe 120,160
+python3 -m clacoto.image_.image_tone glass --bg 190,190,190 --fill 190,218,190,69      # contract
+python3 -m clacoto.image_.image_tone glass --bg 190,190,190 --fill 0,0,0,12 --delta=-7,-7,-7  # solve the inverse
+python3 -m clacoto.image_.image_tone glass shot.png --y 942 --bg 60,84 --card 120,160 --fill 190,218,190,69  # verification
 ```
 
 ## 3. The delta in one line and the glass contract

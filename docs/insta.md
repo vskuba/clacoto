@@ -30,7 +30,7 @@ at the very first edit — hence the import, not a copy.
 ## 3. CLI
 
 ```
-python3 -m insta_.insta_ <profile> [--out directory] [--limit N] [--proxy socks5://…]
+python3 -m clacoto.insta_.insta_ <profile> [--out directory] [--limit N] [--proxy socks5://…]
 ```
 
 Without `--out` — a look-over (card, counters, first `limit` media), with `--out` —

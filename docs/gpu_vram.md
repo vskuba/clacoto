@@ -3,7 +3,7 @@
 > "Will the model fit" and "who ate all the memory" are one probe, but `nvidia-smi`
 > answers with a table with units and hides the processes in a separate
 > query `--query-compute-apps`, which one forgets while debugging.
-> Both halves live in `tools/system/gpu_/gpu_vram.py`: numbers as numbers, processes as processes.
+> Both halves live in `src/clacoto/gpu_/gpu_vram.py`: numbers as numbers, processes as processes.
 
 ## 1. Boards
 
@@ -34,8 +34,8 @@ A snapshot of the current instant: between two calls a holder could have changed
 is not a watcher, but the question "right now".
 
 ```bash
-PYTHONPATH=. python3 -m gpu_.gpu_vram                # JSON per board
-PYTHONPATH=. python3 -m gpu_.gpu_vram --procs --host node-2
+PYTHONPATH=. python3 -m clacoto.gpu_.gpu_vram                # JSON per board
+PYTHONPATH=. python3 -m clacoto.gpu_.gpu_vram --procs --host node-2
 ```
 
 ## Rakes
@@ -43,7 +43,7 @@ PYTHONPATH=. python3 -m gpu_.gpu_vram --procs --host node-2
 1. **GB10 (a unified memory pool) gives zeros per board**: `total/used/free` —
    not "empty" but "the driver does not show" (`--query-gpu` is silent about a unified
    pool). The holders' live weights — `gpu_vram_procs`, how much in the whole
-   pool — `tools/system/proc_/proc_mem.py`. Verified on a live GB10: the boards — zeros,
+   pool — `src/clacoto/proc_/proc_mem.py`. Verified on a live GB10: the boards — zeros,
    the llama process — 59 GiB as if nothing had happened.
 2. **The model name may contain commas**, so in the query it goes last
    and is split with `maxsplit`: a greedy `split(',')` would cut "RTX 4090, Lite".

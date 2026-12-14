@@ -1,13 +1,13 @@
 # Tool overengineering — wrapping that outlived its reason
 
-> `tools/dev/code_/code_overengineering.py` (+ `code_overengineering_php.py` for PHP): parses
+> `src/clacoto/code_/code_overengineering.py` (+ `code_overengineering_php.py` for PHP): parses
 > `.py` with a tree, `.php` — nikic/php-parser from the project's vendor, and looks for exact signs
 > of overcomplication that edits left behind: renaming wrappers, options without
 > a user, abstractions over a single case, a class for one call.
 
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto      # the whole tools directory
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering a.py b.py     # a batch of files
-    PYTHONPATH=.clacoto/core python3 -m code_.code_overengineering .clacoto --root .  # where to look for descendants
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_overengineering .clacoto      # the whole tools directory
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_overengineering a.py b.py     # a batch of files
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_overengineering .clacoto --root .  # where to look for descendants
 
 The exit code — the number of finds (0 — clean). The rule it guards — `code_rules.md` §4.5.
 

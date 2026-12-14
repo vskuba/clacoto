@@ -4,7 +4,7 @@
 > pixel-wise (`font_text_diff`: one line with two fonts). The question "is it the
 > same font?" is answered by `font_compare` — outlines normalized by
 > unitsPerEm, because subsets get re-encoded and rescaled.
-> The tool — `.clacoto/core/font_`, CLI: `python3 -m font_.font_`;
+> The tool — `.clacoto/core/font_`, CLI: `python3 -m clacoto.font_.font_`;
 > dependencies — `pip install -r .clacoto/core/requirements-doc.txt` (the module's import
 > passes without them, the function call falls).
 
@@ -122,7 +122,7 @@ the USE_TYPO_METRICS flag set (fsSelection 0x80) — from the sTypo fields, beca
 Chrome does the same; one font gives 8.0 this way, its own version without
 the flag — different numbers, and an "by eye" fit will drift when the file changes.
 
-CLI: `python3 -m font_.font_ baseline-top card.ttf 12.5`.
+CLI: `python3 -m clacoto.font_.font_ baseline-top card.ttf 12.5`.
 
 ## 5. Font-against-master checklist
 
@@ -160,8 +160,8 @@ fits into `target_w` — a bare number in sizes, substituted into CSS
 or SVG `font-size`. It measures ink, not wireframe: text fitted by
 advance sticks out past the frame on side bearings and the trailing space.
 
-CLI: `python3 -m font_.font_ ink card.ttf RESERVE --size 64` (extents JSON),
-`python3 -m font_.font_ fit card.ttf "text" --target-w 700` (a bare number).
+CLI: `python3 -m clacoto.font_.font_ ink card.ttf RESERVE --size 64` (extents JSON),
+`python3 -m clacoto.font_.font_ fit card.ttf "text" --target-w 700` (a bare number).
 
 ## Rakes
 

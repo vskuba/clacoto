@@ -24,7 +24,7 @@ r['summary']  # {'to_apex': n, 'to_www': n, 'same_form': n, 'cross_domain': n, '
 ```
 
 ```bash
-PYTHONPATH=. python3 -m http_.http_hops https://www.example.com/ --method HEAD
+PYTHONPATH=. python3 -m clacoto.http_.http_hops https://www.example.com/ --method HEAD
 ```
 
 ⚠ Many give HEAD a 405 where GET is alive: with an empty chain look at

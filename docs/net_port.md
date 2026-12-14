@@ -28,9 +28,9 @@ Returns a **flag**, not an exception: not waiting long enough is an ordinary
 answer from the watchman.
 
 ```bash
-PYTHONPATH=. python3 -m net_.net_port free 8790          # rc 0 — free, 1 — taken
-PYTHONPATH=. python3 -m net_.net_port wait 8080 --timeout 60
-PYTHONPATH=. python3 -m net_.net_port wait 8080 --down   # wait until it goes dark
+PYTHONPATH=. python3 -m clacoto.net_.net_port free 8790          # rc 0 — free, 1 — taken
+PYTHONPATH=. python3 -m clacoto.net_.net_port wait 8080 --timeout 60
+PYTHONPATH=. python3 -m clacoto.net_.net_port wait 8080 --down   # wait until it goes dark
 ```
 
 ## Pitfalls

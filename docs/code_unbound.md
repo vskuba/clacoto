@@ -4,7 +4,7 @@
 > bound — but is it bound **by the moment** it is read. Such code parses, imports, passes
 > review and falls only when execution reaches the line. The tool —
 > `.clacoto/core/code_/code_unbound.py`, CLI:
-> `python3 -m code_.code_unbound <path>`; exit code 1 — there are finds.
+> `python3 -m clacoto.code_.code_unbound <path>`; exit code 1 — there are finds.
 
 ## 1. Why nothing else sees it
 

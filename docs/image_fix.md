@@ -9,7 +9,7 @@
 > with alpha (`image_fix_strokes`). The frame's alpha passes through any edit
 > untouched.
 > The tool is `.clacoto/core/image_` (module `image_fix`), CLI:
-> `python3 -m image_.image_fix`. Measurements before and after the edit — `image_scan.md`.
+> `python3 -m clacoto.image_.image_fix`. Measurements before and after the edit — `image_scan.md`.
 
 ## 1. Erasing: `image_fix_erase`
 
@@ -137,9 +137,9 @@ the gray frame of the cut-out rectangle.
 An edit is always checked by the same measurement with which the defect was found:
 
 ```bash
-python3 -m image_.image_fix erase card.png --out card_clean.webp \
+python3 -m clacoto.image_.image_fix erase card.png --out card_clean.webp \
     --box 591,150,1000,210 --box 560,1410,1050,1600
-python3 -m image_.image_scan windows card_clean.webp \
+python3 -m clacoto.image_.image_scan windows card_clean.webp \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
 # both windows "empty" — the text is erased, the underlay intact
 ```
@@ -147,15 +147,15 @@ python3 -m image_.image_scan windows card_clean.webp \
 ## CLI
 
 ```bash
-python3 -m image_.image_fix erase shot.png --out clean.webp \
+python3 -m clacoto.image_.image_fix erase shot.png --out clean.webp \
     --box 40,60,260,90 [--box ...] [--edge 6] [--axis h|v] [--quality 92]
-python3 -m image_.image_fix inpaint card.webp --out clean.webp \
+python3 -m clacoto.image_.image_fix inpaint card.webp --out clean.webp \
     --box 128,681,556,811 [--box ...] [--edge 6] [--sigma 2.8] [--quality 92]
-python3 -m image_.image_fix fill shot.png --out slot.webp \
+python3 -m clacoto.image_.image_fix fill shot.png --out slot.webp \
     --box 135,584,520,1104 --color '#f7f7f7' [--radius 36] [--feather 2]
-python3 -m image_.image_fix blur shot.png --out shot.png \
+python3 -m clacoto.image_.image_fix blur shot.png --out shot.png \
     --box 1180,8,1420,26 [--box ...] [--blur-radius 9]
-python3 -m image_.image_fix strokes photo.png --out sign.png \
+python3 -m clacoto.image_.image_fix strokes photo.png --out sign.png \
     --box 40,60,260,90 [--hi 150] [--span 120]
 ```
 

@@ -39,9 +39,9 @@ prefixes — stylelint exists for those, and it requires node and a config. Here
 ## 3. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m css_.css_check <file>.css
-PYTHONPATH=.clacoto/core python3 -m css_.css_check <directory>            # tree walk
-PYTHONPATH=.clacoto/core python3 -m css_.css_check <directory> --pattern '*.css'
+PYTHONPATH=.clacoto/core python3 -m clacoto.css_.css_check <file>.css
+PYTHONPATH=.clacoto/core python3 -m clacoto.css_.css_check <directory>            # tree walk
+PYTHONPATH=.clacoto/core python3 -m clacoto.css_.css_check <directory> --pattern '*.css'
 ```
 
 | Function | Contract |

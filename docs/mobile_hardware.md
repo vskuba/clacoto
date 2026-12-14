@@ -11,7 +11,7 @@
 ## 1. The passport: take it once per session
 
 ```bash
-python3 -m adb_.adb_ info       # model, Android, resolution, density — at once, from the live device
+python3 -m clacoto.adb_.adb_ info       # model, Android, resolution, density — at once, from the live device
 ```
 
 Or `adb_device_info()` from code (`mobile_device.md`). Without clacoto — bare

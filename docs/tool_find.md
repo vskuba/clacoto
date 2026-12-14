@@ -12,12 +12,12 @@
 Before you write a function, a file, or a namespace — and before you reach for `grep`.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen"
-PYTHONPATH=. python3 -m tool_.tool_find "compare two frames" --limit 5
-PYTHONPATH=. python3 -m tool_.tool_find --map          # the map: namespaces and topics
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "which CI builds the repository"  # with your own, §2
-PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --all   # the whole list, not a card
-PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --sem   # call the semantic top-up explicitly, §6.3
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen"
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "compare two frames" --limit 5
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find --map          # the map: namespaces and topics
+PYTHONPATH=.clacoto:src:clacoto python3 -m clacoto.tool_.tool_find --root .clacoto "which CI builds the repository"  # with your own, §2
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen" --all   # the whole list, not a card
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen" --sem   # call the semantic top-up explicitly, §6.3
 cct find "one-off database query"  # the same in a project, with its own modules: §6
 ```
 
@@ -43,8 +43,8 @@ and the agent guesses module names. Search is pointed at the project roots:
 
 ```bash
 # from the project root: its own directory (`.clacoto/tools/`) and the shared one (`clacoto`) — in one query
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto "which CI builds the repository"
-PYTHONPATH=.clacoto:src:clacoto python3 -m tool_.tool_find --root .clacoto --map   # namespaces per root
+PYTHONPATH=.clacoto:src:clacoto python3 -m clacoto.tool_.tool_find --root .clacoto "which CI builds the repository"
+PYTHONPATH=.clacoto:src:clacoto python3 -m clacoto.tool_.tool_find --root .clacoto --map   # namespaces per root
 ```
 
 `--root` is repeatable; the same roots are read from the `TOOL_FIND_ROOTS` variable (paths
@@ -54,7 +54,7 @@ code see the project layer without any edits.
 Neither `--root` nor the variable — the roots are taken automatically: tool directories
 (`.clacoto/tools/`, on un-migrated ones still `.clacoto/`, `project_ai/` and `src/`) of the
 git toplevel from the current directory, if they contain directories of the `dashboard_/` form.
-A normal call from a project (`PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "…"`) sees
+A normal call from a project (`PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_find "…"`) sees
 its own tools without leading arguments. The first printed line is the list of roots that were
 really searched (`Search roots: [acme-service-ai/.clacoto/tools], [clacoto]`): blindness to the
 project layer is visible at once, not an hour later over a silently rebuilt bicycle. No git, or
@@ -112,8 +112,8 @@ or through helpers) or is named the same as one of the subcommands declared in `
 the output the mark expands to the command name, so it does not read as an invitation to guess:
 
 ```
-🔧 tools/service/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
-🔧 tools/service/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
+🔧 src/clacoto/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
+🔧 src/clacoto/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
 ```
 
 In the first line the function is the command itself; in the second — a helper that any command
@@ -129,7 +129,7 @@ import it — the whole import tree costs a few milliseconds. If something from 
 in the environment, the finding gets an honest mark:
 
 ```
-🔧 tools/media/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (weight 6.2)
+🔧 src/clacoto/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (weight 6.2)
 ```
 
 The code is there; it will work after `pip install` — better to learn it before the call, than
@@ -259,7 +259,7 @@ keeps most of the word, while a short token merely sitting inside a longer one (
 
 Separate such rankers per repository is impossible: there would be one per project, and each
 would glue its answer to the shared one its own way. The mechanics is gathered in the base
-`ToolFindProject` (`tools/dev/tool_/tool_find_project.py`); one word depends on the heir — where
+`ToolFindProject` (`src/clacoto/tool_/tool_find_project.py`); one word depends on the heir — where
 its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/project_tools.md §6):
 
 ```python
@@ -331,9 +331,9 @@ WhatsApp and PDF, and `text_humanize`, the first step, was not in the six best a
 query — `tool_find_steps`:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_steps "report in plain language, then to PDF, then send to WhatsApp"
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_steps "report in plain language, then to PDF, then send to WhatsApp"
 # a step has several formulations — via "|", steps via ";"
-PYTHONPATH=. python3 -m tool_.tool_find_steps \
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_steps \
   "wake the phone screen | turn on the device screen; take a screenshot | screen capture of the device"
 ```
 
@@ -352,7 +352,7 @@ Chain of 2 steps:
 ```
 
 The chain is not a separate entry, but a law of the multi-step query: the same answers both
-`python3 -m tool_.tool_find` and the project entry (`cct find`, §6) — where words are searched,
+`python3 -m clacoto.tool_.tool_find` and the project entry (`cct find`, §6) — where words are searched,
 there the chain; `--flat` — one ranked list, as it was before chains. The `tool_usage` journal
 meanwhile writes one record per step, whichever entry searched; in the record — the session number
 of the console (one of the connected ones) and the printed list of the step: the peak and "more:"
@@ -405,13 +405,13 @@ than silence about it (07.12.2026).
 ```
   2. "deploy" → logs_rollout  [CLI]  (weight 9.0)
        run: cct logs_.logs_rollout
-       wraps: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
-       more: tools/service/circleci_/circleci_release.py:circleci_release_deploy_times
+       wraps: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
+       more: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
 ```
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_affinity adb_           # neighbours of a region
-PYTHONPATH=. python3 -m tool_.tool_find_affinity deploy_ mysql_  # a pair with a breakdown: imports, transitions
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_affinity adb_           # neighbours of a region
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_affinity deploy_ mysql_  # a pair with a breakdown: imports, transitions
 ```
 
 The measurement — three chains, 13 steps with a known answer, on each step three formulations:
@@ -430,10 +430,10 @@ four thousand new tests the correct were 8/19. The mixing of test weights to the
 two steps of a chain: **19/19**. A line fixed by gluing a phrase to another function's docstring
 (CDP connection at `browser_login_check`) the measurement counts as an error, not a win.
 
-The measurement became a regression test: `tools/dev/tool_/tool_find_bench.py` holds these 19
+The measurement became a regression test: `src/clacoto/tool_/tool_find_bench.py` holds these 19
 checks as data (`tool_find_bench()` returns `query`/`expected`/`actual`/`ok` lines, the CLI prints
 the table and a total like `19/19`, exit code 1 on any failure), and
-`tools/dev/tool_/tool_find_bench_test.py` checks each line separately — a failure names the query.
+`src/clacoto/tool_/tool_find_bench_test.py` checks each line separately — a failure names the query.
 The measurement goes over the live repository: the expected answers are real tools. A new docstring
 or synonym line must keep all lines green; a measurement line is changed only when the expected
 tool itself changes — never to make a wrong answer correct. A chain step in the measurement is
@@ -460,8 +460,8 @@ The `tool_usage` journal marks weak searches (`weak`). `tool_find_grow` parses t
 **proposals** of lines for `tool_find_synonyms.txt`; it never edits the file itself.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find_grow --limit 10                   # weak queries of the journal
-PYTHONPATH=. python3 -m tool_.tool_find_grow --query "rewrite bureaucratic language more plainly"
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_grow --limit 10                   # weak queries of the journal
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_grow --query "rewrite bureaucratic language more plainly"
 ```
 
 The move: words of the query that are not in the inventory (orphans) → GX10 picks words for them
@@ -501,7 +501,7 @@ no ru→en dictionary — the dictionary only feeds the lexical one. The top-up 
 dependencies or model, or something fell on load — the block is silently skipped (one line in
 stderr per process), the search works as before. Turn off: `TOOL_FIND_SEMANTIC=0` — the top-up is
 off, the search is only lexical. The top-up itself can be called manually:
-`python3 -m tool_.tool_find_semantic "grab a picture from the phone"`.
+`python3 -m clacoto.tool_.tool_find_semantic "grab a picture from the phone"`.
 
 ⚠ Lazy call. The model and index cost ~1.8 s on a warm process, and they warm up even when the
 lexis already answered confidently. Therefore the top-up is called **conditionally**
@@ -533,9 +533,9 @@ the project entry (§6); the lexical output and the semantic top-up (§6.3) stay
 ```text
 recipes (reranker):
   ℞ jira-memory-comment  (score 0.98) — open a Jira task, check in memory what is known, add a comment
-    1. open the task → tools/service/jira_/<file>.py:<function>
+    1. open the task → src/clacoto/jira_/<file>.py:<function>
     2. what is known about the task — agent memory in Redis → <file>.py:<function>
-    3. add a comment → tools/service/jira_/<file>.py:<function>
+    3. add a comment → src/clacoto/jira_/<file>.py:<function>
 ```
 
 (Illustration of the format: function names are conditional. The base starts empty — recipes are
@@ -588,12 +588,12 @@ names the order: "recipes (reranker):" or "recipes (without a reranker):".
 Writing — through the CLI; it prints the path of the area file and its name:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.recipe.tool_recipe_save \
+PYTHONPATH=. python3 -m clacoto.tool_.recipe.tool_recipe_save \
   --task 'open a Jira task, check in memory what is known, add a comment' \
   --phrase 'what we know about the task and the comment in Jira' \
-  --step 'open the task=tools/service/jira_/<file>.py:<function>' \
+  --step 'open the task=src/clacoto/jira_/<file>.py:<function>' \
   --step 'what is known about the task — agent memory in Redis=<file>.py:<function>' \
-  --step 'add a comment=tools/service/jira_/<file>.py:<function>' \
+  --step 'add a comment=src/clacoto/jira_/<file>.py:<function>' \
   --why context_choice \
   --why-text 'of the five kinds of memory the one needed is the agent memory in Redis — not choosable from the words of the task'
 ```
@@ -652,7 +652,7 @@ work in Bash, whose stdout does not reach the terminal. Split into two points so
 responsible for its own: **search writes the record itself, the hook shows it to the human** —
 there is no parsing of someone else's output by regularities at all; the hook reads the journal.
 
-- **Search writes** (`tools/dev/tool_/tool_find_journal.py`): every real search — a chain of steps
+- **Search writes** (`src/clacoto/tool_/tool_find_journal.py`): every real search — a chain of steps
   (§6.1, the project entry without `--flat`) or a flat output (`tool_find --flat`) — appends one
   JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time), `session`
   (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` of the
@@ -686,7 +686,7 @@ not drop the reading; a cursor write failure is silent — the show will then re
 
 A search miss (`reranker_none`) drowns in the show journal: there a line per search, and "not found"
 is one field inside. Without context a miss is useless: "send a callback again" says nothing about
-what the human was doing. `tools/dev/tool_/tool_missing.py` gives each miss step a separate line in
+what the human was doing. `src/clacoto/tool_/tool_missing.py` gives each miss step a separate line in
 `~/.cache/tool_usage/missing.jsonl` — the same directory as the `tool_usage` journal, the same
 switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
 
@@ -705,8 +705,8 @@ is not opened at all; any read failure — a line without context; the search do
 summary — `tool_missing_report` and the CLI:
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
-PYTHONPATH=. python3 -m tool_.tool_missing --backfill   # bring old misses from recipes.jsonl
+PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --days 7 [--project X] [--limit N] [--json]
+PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --backfill   # bring old misses from recipes.jsonl
 ```
 
 Grouping by (project, step text); the table `Times | Project | Query | Sessions | Last time | Context`,
@@ -733,7 +733,7 @@ into the tail. We do not read deeper deliberately: the registry has no right to 
 ## 6.8. Consolidated report: `tool_stats` — all three journals at one glance
 
 Search (§6.1–6.6), misses (§6.7), and launches live in different journals; the question "how is
-the layer used in a week" requires all at once. `tools/dev/tool_/tool_stats.py` gathers
+the layer used in a week" requires all at once. `src/clacoto/tool_/tool_stats.py` gathers
 `usage.jsonl`, `recipes.jsonl`, `missing.jsonl`, and the inventory into one report — markdown to
 the terminal, standalone HTML and PDF; the hook command `/tool-stats` prints it to the human
 without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
@@ -799,21 +799,21 @@ without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
 11. **A typo in the "Search:" line silently returns it to ordinary prose:** "Search phrase —" and
     "Search -" are not indexed; the tool stops being found by its own words, although the docstring
     looks described. They are caught by `tool_catalog_search_typos`
-    (`python3 -m tool_.tool_catalog --typos [ROOT]`, exit code 1 — there are lines that the search
+    (`python3 -m clacoto.tool_.tool_catalog --typos [ROOT]`, exit code 1 — there are lines that the search
     will not see), and the project must run it over its own tool catalog.
 
 ## Verification
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "capture the phone screen" --limit 3
-PYTHONPATH=. python3 -m tool_.tool_find "I want to log in"      # must admit the weakness
-PYTHONPATH=. python3 -m tool_.tool_catalog --typos               # "Search:" lines without typos
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen" --limit 3
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "I want to log in"      # must admit the weakness
+PYTHONPATH=. python3 -m clacoto.tool_.tool_catalog --typos               # "Search:" lines without typos
 PYTHONPATH=. python -c "from tool_.tool_catalog import tool_catalog; print(len(tool_catalog()))"
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_test.py -q        # project roots: fixtures, without the network
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_project_test.py -q  # the base of project search
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_steps_test.py tools/dev/tool_/tool_find_affinity_test.py -q  # chains
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/recipe/ -q                                 # recipes: storage, search, block, CLI
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_find_journal_test.py -q                # show journal: writing and reading
-PYTHONPATH=. python3 -m pytest tools/dev/tool_/tool_missing_test.py -q                     # miss registry: summary and backfill
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_test.py -q        # project roots: fixtures, without the network
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_project_test.py -q  # the base of project search
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_steps_test.py src/clacoto/tool_/tool_find_affinity_test.py -q  # chains
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/ -q                                 # recipes: storage, search, block, CLI
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_journal_test.py -q                # show journal: writing and reading
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_missing_test.py -q                     # miss registry: summary and backfill
 PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py -q   # showing the journal to the human
 ```

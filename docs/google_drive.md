@@ -7,11 +7,11 @@
 ## 1. Right now
 
 ```bash
-PYTHONPATH=. python3 -m google_drive_.google_drive_ token        # is there access at all?
-PYTHONPATH=. python3 -m google_drive_.google_drive_ shared       # what the account can see
-PYTHONPATH=. python3 -m google_drive_.google_drive_walk Dating --groups
-PYTHONPATH=. python3 -m google_drive_.google_drive_walk 1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe
-PYTHONPATH=. python3 -m google_drive_.google_drive_bytes Dating diana --width 400 --out t.jpg
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_ token        # is there access at all?
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_ shared       # what the account can see
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_walk Dating --groups
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_walk 1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_bytes Dating diana --width 400 --out t.jpg
 ```
 
 Everywhere the folder is named the same way — by name, number, or a link to it (§4).

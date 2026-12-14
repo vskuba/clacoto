@@ -1,4 +1,4 @@
-# A worker's shift (`tools/system/worker_/`)
+# A worker's shift (`src/clacoto/worker_/`)
 
 > One job for the whole installation, which does not double: a lock with a short
 > term, a renewal from inside the job, a permanent watcher outside. There is nothing in the queue's

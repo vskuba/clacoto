@@ -31,7 +31,7 @@ one command, and spends no model turn.
 Vision stays exactly for the screens where the tree does not reach (§ 2, "where
 the map falls short").
 
-## 2. The screen map — `tools/system/adb_/adb_ui.py`
+## 2. The screen map — `src/clacoto/adb_/adb_ui.py`
 
 | Function | Contract |
 |---------|----------|
@@ -79,7 +79,7 @@ element found in the dump — no need to ask the model.** For WebView there is a
 third way too — CDP (§ 8), when the page must not be described but computed in
 or navigated somewhere.
 
-## 3. Actions — `tools/system/adb_/adb_input.py`
+## 3. Actions — `src/clacoto/adb_/adb_input.py`
 
 | Function | Contract |
 |---------|----------|
@@ -115,7 +115,7 @@ away from the edges: a gesture right up against the edge is claimed by the
 system ("back" from the bottom, the shade from the top), and it never reaches
 the app at all.
 
-## 4. Apps — `tools/system/adb_/adb_app.py`
+## 4. Apps — `src/clacoto/adb_/adb_app.py`
 
 | Function | Contract |
 |---------|----------|
@@ -145,7 +145,7 @@ the phone. It accounts for apps having **split packages**
 a bare `base.apk` from half the apps gives an incomplete picture. Then —
 `apk_inspect.md`: the binary XML and resource tables are read from the machine.
 
-## 5. The log — `tools/system/adb_/adb_log.py`
+## 5. The log — `src/clacoto/adb_/adb_log.py`
 
 | Function | Contract |
 |---------|----------|
@@ -193,15 +193,15 @@ not allowed — the next tap would land in someone else's.
 The CLI of the same modules — for manual checking, without wrappers:
 
 ```bash
-python3 -m adb_.adb_ui map                      # map of the current screen
-python3 -m adb_.adb_ui find <label>
-python3 -m adb_.adb_input tap-on <label>
-python3 -m adb_.adb_input scroll down
-python3 -m adb_.adb_app current
-python3 -m adb_.adb_app list --query <part of the name>
-python3 -m adb_.adb_app pull-apk <package> --out /tmp/apk   # base and splits to the machine
-python3 -m adb_.adb_app clear <package> --confirm   # pm clear; without --confirm it refuses
-python3 -m adb_.adb_log crash
+python3 -m clacoto.adb_.adb_ui map                      # map of the current screen
+python3 -m clacoto.adb_.adb_ui find <label>
+python3 -m clacoto.adb_.adb_input tap-on <label>
+python3 -m clacoto.adb_.adb_input scroll down
+python3 -m clacoto.adb_.adb_app current
+python3 -m clacoto.adb_.adb_app list --query <part of the name>
+python3 -m clacoto.adb_.adb_app pull-apk <package> --out /tmp/apk   # base and splits to the machine
+python3 -m clacoto.adb_.adb_app clear <package> --confirm   # pm clear; without --confirm it refuses
+python3 -m clacoto.adb_.adb_log crash
 ```
 
 ## 7. Checklist for "do something on the phone"
@@ -216,7 +216,7 @@ python3 -m adb_.adb_log crash
    4–5: it will compare by itself (`mobile_steps.md`).
 6. It did not work — `adb_log_crash()`, then `adb_log_read(package=…, level='E')`.
 
-## 8. WebView — the third channel: CDP — `tools/system/adb_/adb_cdp.py`
+## 8. WebView — the third channel: CDP — `src/clacoto/adb_/adb_cdp.py`
 
 `uiautomator` sees a WebView as a single node: neither the page's text nor its
 buttons are in the tree; vision can describe such a screen but cannot compute
@@ -242,7 +242,7 @@ APK), otherwise the `webview_devtools_remote_<pid>` socket does not come up.
 | `adb_cdp_tap(selector, url_part='', serial='') -> tuple` | tap the center of the element, returns screen pixels; delivery through CDP Input, see below |
 | `adb_cdp_storage(items, url_part='', reload=False) -> dict` | pour `{key: value}` into the page's localStorage and read it back: `{seeded, values}`; values are laid as `JSON.stringify` (the bus contract — they are read with `JSON.parse`), `reload` reloads the page after writing; a string value that looks like ready JSON is rejected with `ValueError` before the page — otherwise it would be encoded twice |
 
-CLI: `python3 -m adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target reserve | eval 'location.href' |
+CLI: `python3 -m clacoto.adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target reserve | eval 'location.href' |
 waitfor 'window.ready' | navigate https://localhost/menu.html --waitfor 'document.title' |
 capture com.example.app shots/ <url...> | element 540 300 | element-rect .tab |
 element-shot .tab shots/ | viewport | tap <selector> | storage diaData='{"name":"ACME"}' --reload`.
@@ -334,7 +334,7 @@ the largest WebView node from the uiautomator dump; on the Reserve emulator this
 is (0, 66) — the status bar, on a phone with its own panels — its own numbers,
 and there is no point guessing them.
 
-## 9. The document-save dialog — `tools/system/adb_/adb_doc.py`
+## 9. The document-save dialog — `src/clacoto/adb_/adb_doc.py`
 
 | Function | Contract |
 |---------|----------|
@@ -356,7 +356,7 @@ single `size > 0` catches an empty file. If such a file already existed —
 documentsui asks about replacement, and "replace" («замінити») is also pressed
 here.
 
-CLI: `python3 -m adb_.adb_doc save --dir Download`.
+CLI: `python3 -m clacoto.adb_.adb_doc save --dir Download`.
 
 ## Pitfalls
 

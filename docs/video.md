@@ -34,9 +34,9 @@ there) — here it is only "to find and cut out", but without gigabyte weights.
 ## 3. The CLI
 
 ```bash
-python3 -m video_.video_ duration video.mp4
-python3 -m video_.video_ frames video.mp4 --every 2 --width 640
-python3 -m video_.video_ faces video.mp4 --top 12 --out faces/
+python3 -m clacoto.video_.video_ duration video.mp4
+python3 -m clacoto.video_.video_ frames video.mp4 --every 2 --width 640
+python3 -m clacoto.video_.video_ faces video.mp4 --top 12 --out faces/
 ```
 
 ## 4. Pitfalls

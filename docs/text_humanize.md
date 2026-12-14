@@ -13,7 +13,7 @@ the edit**. This is a style fix **in the same language**; translation is `html_t
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
 `text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; the CLI —
-`python3 -m text_.text_humanize report.md [--tone friendly --keep Name]`.
+`python3 -m clacoto.text_.text_humanize report.md [--tone friendly --keep Name]`.
 
 ## 2. The guard
 
@@ -54,7 +54,7 @@ at once; otherwise they will stand in a queue — check by a measurement, not by
 
 ## 4. The "was / became" page
 
-`python3 -m text_.text_humanize_diff source.html rewritten.html --out diff.html` — two
+`python3 -m clacoto.text_.text_humanize_diff source.html rewritten.html --out diff.html` — two
 columns, word-by-word highlighting, only the changed blocks by sections. Elements are matched
 by number, therefore the markup of both files must match (this is how `text_humanize` gives it).
 ⚠ The page is needed because a count of numbers and tags **does not catch losing a phrase's semantic part**:

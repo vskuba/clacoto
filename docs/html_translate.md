@@ -38,7 +38,7 @@ a lost `</ul>` in the middle of a report is not found by eye.
   (`<h2 class=…>`) would otherwise leave whole into the previous piece, and the section
   boundary is lost.
 - ⚠ An edit silently breaks Cyrillic with letters from Latin — before committing
-  run `python3 -m tool_.tool_typo`; the prompt is English-Russian, alphabet mixing here
+  run `python3 -m clacoto.tool_.tool_typo`; the prompt is English-Russian, alphabet mixing here
   is cheaper than it seems.
 - ⚠ GX10 is slow: a piece may think for minutes, `--timeout 600` is set
   for that; the binary is looked for in `~/.claude/bin/gx10`, outward — `GX10_BIN`.

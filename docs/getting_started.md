@@ -10,7 +10,7 @@
 ```bash
 cd <your-project>
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
+.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks
 git add -A && git commit -m "Clacoto: agent tools"
 ```
 
@@ -40,7 +40,7 @@ them:
 
 ```bash
 git clone --recursive <repository>
-cd <repository> && .clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks
+cd <repository> && .clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks
 ```
 
 (a clone without `--recursive` is fixed by `git submodule update --init --recursive`).
@@ -69,10 +69,10 @@ load lazily, see `docs/readme.md`, §Dependencies).
 
 `tool_find` sees only the root it was launched from. So that search knows your
 modules too, a search class is created in the project — a descendant of `ToolFindProject`
-(`tools/dev/tool_/tool_find_project.py`) and an entry point `cct` — with one common name
+(`src/clacoto/tool_/tool_find_project.py`) and an entry point `cct` — with one common name
 in all projects.
 
-All of this at once is created by one command: `.clacoto/core/tools/dev/project_/bin/cct_setup` unfolds
+All of this at once is created by one command: `.clacoto/core/src/clacoto/project_/bin/cct_setup` unfolds
 `cct`, the search class, an example tool with a
 test and the configs, then prints a checklist of what else is left (keys, hooks, reranker);
 idempotent, touches what exists. The device of the entry point,
@@ -122,7 +122,7 @@ The file `cct` — the same in every project, the project name is irrelevant in 
 # src/) as <name>.py, then <name>_.py; a dash is the same as an underscore.
 # A full `ns_.module` — as is; Clacoto's modules are called by the same name.
 # `list` — all tools, `find "<what you need>"` — word search (yours first),
-# `usage` — run statistics. The mechanics — Clacoto: tools/dev/project_/project_tools.py.
+# `usage` — run statistics. The mechanics — Clacoto: src/clacoto/project_/project_tools.py.
 # The interpreter: CLACOTO_PYTHON, else the project's .venv, else python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -179,7 +179,7 @@ nontrivial (order, a hidden step, a context choice). They live in the personal f
 `.recipe/` of your project and do not enter git.
 
 ```bash
-PYTHONPATH=".clacoto:.clacoto/core" python3 -m tool_.recipe.tool_recipe_save \
+PYTHONPATH=".clacoto:.clacoto/core" python3 -m clacoto.tool_.recipe.tool_recipe_save \
     --task 'greet the client and write it to the journal' \
     --step 'say hello=<yours>_/hello_.py:hello_greet' \
     --why order --why-text 'the record must go after the greeting'
@@ -197,7 +197,7 @@ The rules worth knowing before the first save:
   otherwise such a case is exit code 1 without a record.
 
 A recipe shows itself: `cct find` finds the task — the best recipe
-prints above the finds; dead steps are marked but not hidden (`tools/dev/tool_/recipe/`).
+prints above the finds; dead steps are marked but not hidden (`src/clacoto/tool_/recipe/`).
 
 ## 5. The reranker: reshuffling candidates with a local model
 
@@ -214,7 +214,7 @@ The model — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (download once), the serv
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-The address — in the project's `.env` (`tools/system/config/config.py` loads it itself):
+The address — in the project's `.env` (`src/clacoto/config/config.py` loads it itself):
 
 ```
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
@@ -256,7 +256,7 @@ is `tool_find: semantic pass skipped: <reason>`; when the model and the
 packages are in place, the line is gone, and a `by meaning:` block appears under the finds.
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "find similar pictures" 2>&1 | head -3
+PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_find "find similar pictures" 2>&1 | head -3
 ```
 
 The valve `TOOL_FIND_SEMANTIC=0` — switch the extra pass off without deleting the model (useful when
@@ -294,15 +294,15 @@ from the shell environment, not from `.env` (§2.2).
 Two journals lie in `~/.cache` and write silently, with no failure outward:
 
 - `~/.cache/tool_usage/usage.jsonl` — tool launches with exit codes
-  (`tools/dev/tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` switches it off, `TOOL_USAGE_FILE` changes the path).
+  (`src/clacoto/tool_/tool_usage.py`; `TOOL_USAGE_OFF=1` switches it off, `TOOL_USAGE_FILE` changes the path).
 - `~/.cache/claude_recipe_show/recipes.jsonl` — search shows; from it a hook
   shows the person new recipes (§9).
 
 The summary is one command (by default under the project's name from git):
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 7
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <name>
+PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_usage --days 7
+PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_usage --days 0 --project <name>
 ```
 
 ## 9. Claude Code hooks: gates and hints
@@ -310,8 +310,8 @@ PYTHONPATH=.clacoto/core python3 -m tool_.tool_usage --days 0 --project <name>
 The layer's hooks are plain stdin/stdout JSON, living in `hooks/claude_hook/`. Setup creates them:
 
 ```bash
-.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks        # into the project's .claude/settings.local.json
-.clacoto/core/tools/dev/project_/bin/cct_setup --claude-hooks=user   # or globally, into ~/.claude/settings.json
+.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks        # into the project's .claude/settings.local.json
+.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks=user   # or globally, into ~/.claude/settings.json
 ```
 
 The commands are written as absolute paths, the interpreter — **the project's

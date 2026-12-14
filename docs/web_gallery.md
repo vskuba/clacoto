@@ -4,7 +4,7 @@
 > markup, and the original — is the same file without a suffix. A `web_gallery(url)` squeezes
 > full-size links out of a dump and knows which of them is guessed; a `web_gallery_download`
 > downloads with a rollback to the actual variant on a 404. The tool is
-> `.clacoto/core/web_/web_gallery.py`, the CLI: `python3 -m web_.web_gallery URL [--out DIR]`.
+> `.clacoto/core/web_/web_gallery.py`, the CLI: `python3 -m clacoto.web_.web_gallery URL [--out DIR]`.
 
 ## 1. The boundary with the `web_` family
 

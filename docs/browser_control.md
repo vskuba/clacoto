@@ -254,7 +254,7 @@ Two things follow from this, on which people trip:
 
 ## 9. A one-off action — by command, not by service
 
-The module has a CLI (`python3 -m browser_.browser_`): open a page and get from it
+The module has a CLI (`python3 -m clacoto.browser_.browser_`): open a page and get from it
 text, a tree with selectors, a snapshot, a PDF, or run a scenario from a file. The session there is
 temporary and its own — its own Chromium is raised and shut down at the end; a running service
 the command does not touch and its sessions it does not see.

@@ -1,11 +1,11 @@
 # Tool import — imports that nobody in the file reads
 
-> `tools/dev/code_/code_import.py`: the whole file on AST — each import's name and the question,
+> `src/clacoto/code_/code_import.py`: the whole file on AST — each import's name and the question,
 > did it occur even once more in this same file. Not definitions (`code_dead` answers for
 > those), but wires: promises of dependencies that nobody pulled.
 
-    PYTHONPATH=.clacoto/core python3 -m code_.code_import src
-    PYTHONPATH=.clacoto/core python3 -m code_.code_import . ; echo $?   # the guard
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_import src
+    PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_import . ; echo $?   # the guard
 
 The exit code — the number of candidates.
 

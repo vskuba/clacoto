@@ -6,7 +6,7 @@
 > of `argparse.ArgumentParser` that on such refusals appends `did you mean:
 > <nearest>` by difflib, and takes unambiguously a name variant where `_` stands instead of `-`
 > (and the reverse) itself: `issue_text` runs as `issue-text`.
-> The tool is `.clacoto/core/tools/dev/tool_/tool_cli.py`.
+> The tool is `.clacoto/core/src/clacoto/tool_/tool_cli.py`.
 
 ## 1. How it connects
 
@@ -49,7 +49,7 @@ no hint, and this is right. The decision on restarting still belongs to the call
 ## 4. Where it already stands
 
 In clacoto the class stands in all CLIs with subparsers and in circleci_ (for those without
-subcommands, at least the `unrecognized arguments` over flags is fixed): `tools/service/jira_/jira_api.py`,
+subcommands, at least the `unrecognized arguments` over flags is fixed): `src/clacoto/jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser_`, `pdf_`, `font_`, `video_`, `tiktok_`,
 `whatsapp_`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,
 `opensearch_`, `image_manifest`, `text_grammar`, `translate_*`, `claude_session_switch`.

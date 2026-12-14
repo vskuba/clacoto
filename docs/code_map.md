@@ -1,4 +1,4 @@
-# Code → diagram (`tools/dev/code_/map`)
+# Code → diagram (`src/clacoto/code_/map`)
 
 A tool against "vibe-code": a human does not read the code, but looks at **what the code does** —
 which foreign systems it calls, which data it writes and who reads it later, where it throws an exception

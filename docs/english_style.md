@@ -47,7 +47,7 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
 - write phrases in the module's own words; common words only if they truly describe it —
   common words pull foreign queries (`docs/tool_find.md`, §7, pitfall 10);
 - a typo silently returns the line to ordinary prose ("Search phrase —", "Search -" are not
-  indexed); `tool_catalog_search_typos` (`python3 -m tool_.tool_catalog --typos [ROOT]`, exit 1
+  indexed); `tool_catalog_search_typos` (`python3 -m clacoto.tool_.tool_catalog --typos [ROOT]`, exit 1
   = lines the search will not see) catches it — run it over the area after translating;
 - the legacy Russian marker «Ищут словами: …» is still indexed during the transition; new
   docstrings use the English form. A docstring line starting with a bare "search" + punctuation

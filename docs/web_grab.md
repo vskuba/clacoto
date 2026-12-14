@@ -5,7 +5,7 @@
 > it is given out: the type by a magic head (`file_check`), a browser UA, a page
 > instead of a file — an honest refusal, not a silent `.jpg` with an `<html>` inside.
 > The tool is `.clacoto/core/web_/web_grab.py`, the CLI:
-> `python3 -m web_.web_grab URL… --to DIR [--path dot.path.json]`.
+> `python3 -m clacoto.web_.web_grab URL… --to DIR [--path dot.path.json]`.
 
 ## 1. The boundary with the neighbors
 

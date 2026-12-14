@@ -49,7 +49,7 @@ climb into `missing_note`, otherwise an on-duty weekend-gate would redden the ru
 | `js_test_skip_scan(paths, …)` | the same over a tree; the walk is `file_walk`, exclusions are `JS_TEST_SKIP_SKIP_DIRS` |
 | `js_test_skip_lint(roots, …)` | the verdict: numbers by categories + a list of violations |
 | `js_test_skip_format(report)` | a summary in words, per files |
-| `main()` | CLI: `python3 -m js_.js_test_skip <path> … [--json] [--tag] [--fail-on] [--limit]` |
+| `main()` | CLI: `python3 -m clacoto.js_.js_test_skip <path> … [--json] [--tag] [--fail-on] [--limit]` |
 | `js_mask_text` (`js_mask.md`) | extinguishes strings, comments and regexes, positions intact |
 
 Nesting is counted by brackets, without an AST and without node: a stack of curly braces gives the path
@@ -67,9 +67,9 @@ Nesting is counted by brackets, without an AST and without node: a stack of curl
 ## 5. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip e2e/specs            # summary in words
-PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip . --json             # by machine
-PYTHONPATH=.clacoto/core python3 -m js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
+PYTHONPATH=.clacoto/core python3 -m clacoto.js_.js_test_skip e2e/specs            # summary in words
+PYTHONPATH=.clacoto/core python3 -m clacoto.js_.js_test_skip . --json             # by machine
+PYTHONPATH=.clacoto/core python3 -m clacoto.js_.js_test_skip specs --tag '@todo' --fail-on only,conditional
 ```
 
 The exit is `1` if the number of violations is nonzero; `0` — if there are no finds or all of them are closed

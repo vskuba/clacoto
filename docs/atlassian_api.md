@@ -1,8 +1,8 @@
 # Atlassian Cloud — Jira and Confluence from the terminal
 
 > A task, JQL search, a comment, task branches from the "Development" panel
-> (`tools/service/jira_/jira_api.py`); a page, a tree, a space export, CQL
-> (`tools/service/confluence_/confluence_api.py`). One site, one token, one requester —
+> (`src/clacoto/jira_/jira_api.py`); a page, a tree, a space export, CQL
+> (`src/clacoto/confluence_/confluence_api.py`). One site, one token, one requester —
 > `jira_api_request(..., product=…)`.
 
 ## Keys
@@ -19,26 +19,26 @@ The project's `.env.local` (or the process environment):
 ## Commands
 
 ```bash
-python3 -m jira_.jira_api issue CORE-1637
-python3 -m jira_.jira_api issue-text CORE-1637        # header, description, comments as readable text
-python3 -m jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
-python3 -m jira_.jira_api branches CORE-1632 --gaps  # reached dev/staging, but not master yet
-python3 -m jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
-python3 -m jira_.jira_api comment KEY-1 'text'            # publication — only on request
-python3 -m jira_.jira_api comment KEY-1 'Report: [^report.pdf]' --append 256359 --attach report.pdf
+python3 -m clacoto.jira_.jira_api issue CORE-1637
+python3 -m clacoto.jira_.jira_api issue-text CORE-1637        # header, description, comments as readable text
+python3 -m clacoto.jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
+python3 -m clacoto.jira_.jira_api branches CORE-1632 --gaps  # reached dev/staging, but not master yet
+python3 -m clacoto.jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
+python3 -m clacoto.jira_.jira_api comment KEY-1 'text'            # publication — only on request
+python3 -m clacoto.jira_.jira_api comment KEY-1 'Report: [^report.pdf]' --append 256359 --attach report.pdf
 #   append paragraphs to the end of comment 256359, without touching its body (images, lists);
 #   `[^file]` — a download link for an attached file, `--edit ID` — the other way round,
 #   replace the text entirely (the flags are mutually exclusive)
-python3 -m jira_.jira_api prod-pushed APP-1 APP-2         # "@QA I pushed to Prod" for the release tasks (publication!)
-python3 -m jira_.jira_api prod-pushed APP-1 --dry         # whom it would mention and what it would publish, without publishing
-python3 -m jira_.jira_api prod-pushed APP-1 --mention ID  # whom to mention if no QA was found
-python3 -m jira_.jira_api transitions APP-1761             # current status and available transitions (name → target)
-python3 -m jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+python3 -m clacoto.jira_.jira_api prod-pushed APP-1 APP-2         # "@QA I pushed to Prod" for the release tasks (publication!)
+python3 -m clacoto.jira_.jira_api prod-pushed APP-1 --dry         # whom it would mention and what it would publish, without publishing
+python3 -m clacoto.jira_.jira_api prod-pushed APP-1 --mention ID  # whom to mention if no QA was found
+python3 -m clacoto.jira_.jira_api transitions APP-1761             # current status and available transitions (name → target)
+python3 -m clacoto.jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
 #   move to a status — adjacent or via intermediate ones (publication!)
-python3 -m confluence_.confluence_api page <link or id>
-python3 -m confluence_.confluence_api tree ABC
-python3 -m confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
-python3 -m confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
+python3 -m clacoto.confluence_.confluence_api page <link or id>
+python3 -m clacoto.confluence_.confluence_api tree ABC
+python3 -m clacoto.confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
+python3 -m clacoto.confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
 ```
 
 ## Pitfalls

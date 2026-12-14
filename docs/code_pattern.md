@@ -1,4 +1,4 @@
-# Code patterns → report (`tools/dev/code_/pattern`)
+# Code patterns → report (`src/clacoto/code_/pattern`)
 
 A tool against "code without a device": a human does not reread classes, but looks at **how the code
 is built** — where a factory is, where a builder is, where a one-for-everything is, where an interface with two
@@ -9,9 +9,9 @@ patterns, their carriers and the signs by which they were determined. The report
 ## Command: `code-pattern <folder>`
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App      # → <project>/.clacoto/report/App/index.html
-PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
-PYTHONPATH=.clacoto/core python3 -m code_.pattern.code_pattern src/App --json   # instances and hints to stdout
+PYTHONPATH=.clacoto/core python3 -m clacoto.code_.pattern.code_pattern src/App      # → <project>/.clacoto/report/App/index.html
+PYTHONPATH=.clacoto/core python3 -m clacoto.code_.pattern.code_pattern a/ b/ --out /tmp/patterns --title App
+PYTHONPATH=.clacoto/core python3 -m clacoto.code_.pattern.code_pattern src/App --json   # instances and hints to stdout
 ```
 
 The default directory — `.clacoto/report/<name>` of the parsed repository; in a repository
@@ -113,7 +113,7 @@ Two layers of signs. **Names** — classes and methods from the facts (`*Factory
 `build`, `subscribe`/`notify`). **Structure** — inheritance and interface implementation, method
 sets, `new`/instantiation, fluent returns (`return $this`), constructor and property typing,
 language magic (`__clone`, `__iter__`, `@abstractmethod`, `#[AsEventListener]`, DI tags). Plus
-**the container config**: `tools/system/config/services*.yaml` and `*.xml` next to the analyzed code are read if
+**the container config**: `src/clacoto/config/services*.yaml` and `*.xml` next to the analyzed code are read if
 they exist, and the `factory:`/`decorator:`/`decorates:` keys count as signs on par with the source.
 Each sign carries a level: `strong` (the structure leaves almost no doubt), `medium` (a typical
 sign, also met in other devices), `weak` (a hint).
@@ -183,13 +183,13 @@ sources. The config is searched by climbing up from the sources (up to 6 levels)
    a store by name fits both a repository and a catalog — both instances are honest, this is not a duplicate.
 7. **The container config is also code.** `factory:`/`decorates:` in `services.yaml` give a strong sign;
    the config is searched by climbing up from the sources, so when running `src/Security` the root
-   `tools/system/config/services.yaml` is seen nearby. A class name in the config is compared case- and namespace-insensitively.
+   `src/clacoto/config/services.yaml` is seen nearby. A class name in the config is compared case- and namespace-insensitively.
 
 ## Verification
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider tools/dev/code_/pattern   # catalog, detection, diagram, report
-PYTHONPATH=. python3 -m tool_.tool_typo                              # prose before a commit — clean
+PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider src/clacoto/code_/pattern   # catalog, detection, diagram, report
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo                              # prose before a commit — clean
 ```
 
 The tests prove: the catalog is whole (57 unique ids, valid categories, non-empty `desc`, `dialect_of`

@@ -33,8 +33,8 @@ the pid list and the `statm` read a process may have died — such a line is sim
 skipped, not crashing the walk.
 
 ```bash
-PYTHONPATH=. python3 -m proc_.proc_mem             # the JSON summary
-PYTHONPATH=. python3 -m proc_.proc_top -n 5        # the five heaviest
+PYTHONPATH=. python3 -m clacoto.proc_.proc_mem             # the JSON summary
+PYTHONPATH=. python3 -m clacoto.proc_.proc_top -n 5        # the five heaviest
 ```
 
 ## Pitfalls

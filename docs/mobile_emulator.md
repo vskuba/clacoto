@@ -6,7 +6,7 @@
 > versions are not comparable with each other — because of the system panels'
 > height.
 
-## 1. The lifecycle — `tools/system/adb_/adb_emu.py`
+## 1. The lifecycle — `src/clacoto/adb_/adb_emu.py`
 
 | Function | Purpose |
 |---------|------------|
@@ -15,7 +15,7 @@
 | `adb_emu_sleep()` | give power management back to the system (undo `stayon`) |
 | `adb_emu_kill(name='name')` | shut down and wait until it disappears from `adb devices` |
 
-CLI: `python3 -m adb_.adb_emu up name | ready | sleep | kill name`.
+CLI: `python3 -m clacoto.adb_.adb_emu up name | ready | sleep | kill name`.
 
 `up` waits for `sys.boot_completed == 1`, not for `adb wait-for-device`: the
 transport comes up noticeably earlier than the system, and commands before the

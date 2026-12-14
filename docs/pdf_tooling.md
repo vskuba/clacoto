@@ -3,7 +3,7 @@
 > A PDF is looked at structurally (`pdf_info`: MediaBox, fonts, the presence of a text
 > layer) and pixel-wise (`pdf_diff` against a reference). Generation is by browser
 > printing (`pdf_print_html`) — then the document is vector and the page size is set by
-> CSS `@page`. The tool is `.clacoto/core/pdf_`, CLI: `python3 -m pdf_.pdf_`
+> CSS `@page`. The tool is `.clacoto/core/pdf_`, CLI: `python3 -m clacoto.pdf_.pdf_`
 > (spans, pictures, table of contents, and a page sheet — separate CLIs: `pdf_.pdf_spans`,
 > `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet`);
 > dependencies — `pip install -r .clacoto/core/requirements-doc.txt` (the module import
@@ -46,9 +46,9 @@ subset = pdf_fonts_extract("card.pdf")[0]
 font_compare(subset["bytes"], "master.ttf")   # the check, normalized by upem
 ```
 
-CLI: `python3 -m pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
+CLI: `python3 -m clacoto.pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
-## 3. Words with coordinates: `pdf_spans_get` — the file `tools/media/pdf_/pdf_spans.py`
+## 3. Words with coordinates: `pdf_spans_get` — the file `src/clacoto/pdf_/pdf_spans.py`
 
 `pdf_spans_get(path, page=0)` — the page's words: `[{'text','x_mm','y_mm',
 'size_pt','font'}]` in reading order, the angle — millimeters from the top left (the
@@ -63,9 +63,9 @@ space character — so kerning stays inside the word, and the interval becomes a
 `size_pt` is the product of `get_font_size()` by the `d` factor of the text matrix:
 "the size already accounting for the scale" (see the pitfalls).
 
-CLI: `python3 -m pdf_.pdf_spans get file.pdf [--page N]`.
+CLI: `python3 -m clacoto.pdf_.pdf_spans get file.pdf [--page N]`.
 
-## 4. The page's pictures: `pdf_xobject_get` — the file `tools/media/pdf_/pdf_xobject.py`
+## 4. The page's pictures: `pdf_xobject_get` — the file `src/clacoto/pdf_/pdf_xobject.py`
 
 `pdf_xobject_get(path, page=0)` — `[{'name','rect_mm':[x,y,w,h],'width_px',
 'height_px','transform':[a,b,c,d,e,f]}]` in draw order; `rect_mm` — millimeters from the
@@ -81,7 +81,7 @@ operator and the picture under the mark disappears from the scanner (on the eVOD
 exactly so the only QR block vanished). Nested Form XObjects are not unfolded — only the
 page-level pictures.
 
-CLI: `python3 -m pdf_.pdf_xobject list file.pdf [--page N]`.
+CLI: `python3 -m clacoto.pdf_.pdf_xobject list file.pdf [--page N]`.
 
 ## 5. Checking against a reference: `pdf_render` + `pdf_diff`
 
@@ -122,7 +122,7 @@ compensation: put the picture into **whole** CSS pixels and return the exact siz
 rounded.
 
 **A page that reads `localStorage` is printed from the CLI like this:**
-`python3 -m pdf_.pdf_ print page.html out.pdf --seed 'reserveData=@data.json'` (the value
+`python3 -m clacoto.pdf_.pdf_ print page.html out.pdf --seed 'reserveData=@data.json'` (the value
 — a JSON literal or `@file`). `pdf_print_seeded(html, out, storage)` does not "mix" data
 into the page but prints in two passes of one profile: the first opens a service seeding
 page that writes `localStorage` and goes to the document; the second — the document
@@ -135,7 +135,7 @@ PDF or PNG, the window in millimeters from the **top left** corner (the same sys
 `pdf_whiteout`, not pdfium's bottom-left), `scale` — a Lanczos zoom over the density.
 Needed to look at a document's field by eye without third-party viewers:
 `pdf_crop(doc.pdf, (40, 120, 120, 140), "/tmp/f.png", scale=4)`.
-CLI: `python3 -m pdf_.pdf_ crop doc.pdf 40,120,120,140 /tmp/f.png --dpi 300 --scale 4`.
+CLI: `python3 -m clacoto.pdf_.pdf_ crop doc.pdf 40,120,120,140 /tmp/f.png --dpi 300 --scale 4`.
 
 ## 7. A QA document: skeleton → table of contents itself → page sheet
 
@@ -160,9 +160,9 @@ shift — by reprinting and checking with `pdftotext`. Three functions close the
   `image_sheet`): "the layout jumped" is visible by eye on the sheet, not by reading the
   pages one by one.
 
-CLI: `python3 -m html_.html_report spec.json -o doc.html`,
-`python3 -m pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
-`python3 -m pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
+CLI: `python3 -m clacoto.html_.html_report spec.json -o doc.html`,
+`python3 -m clacoto.pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
+`python3 -m clacoto.pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
 
 ⚠ `pdf_build_toc` edits the HTML source in place: the file stays both the source and the
 carrier of the numbers — a repeated print is idempotent, the written-in numbers are
@@ -232,7 +232,7 @@ save_all=True, append_images=[...])` — this is enough for MediaBox, pages, and
 2. `pdf_diff(reference, candidate, dpi=300, out_dir=…)` — statistics + side-by-side by
    eye for the text blocks.
 3. The font — not a placeholder (`pdf_info.fonts[].basefont`).
-4. CLI: `python3 -m pdf_.pdf_ diff gold.pdf cand.pdf --dpi 300 --out-dir /tmp/d`.
+4. CLI: `python3 -m clacoto.pdf_.pdf_ diff gold.pdf cand.pdf --dpi 300 --out-dir /tmp/d`.
 
 ## Pitfalls
 

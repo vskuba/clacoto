@@ -1,4 +1,4 @@
-# A SQL file into statements (`tools/data/sql_/sql_split.py`)
+# A SQL file into statements (`src/clacoto/sql_/sql_split.py`)
 
 > Find those `;` that are truly separators: outside strings, outside names in back-
 > quotes, and outside comments. One function for dumps and for migrations. The same

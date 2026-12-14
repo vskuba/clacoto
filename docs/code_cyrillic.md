@@ -3,7 +3,7 @@
 > `code_cyrillic(tree)` answers the question that `grep` cannot ask:
 > where is Cyrillic **in a name**, not in text. The tool —
 > `.clacoto/core/code_/code_cyrillic.py`, CLI:
-> `python3 -m code_.code_cyrillic <path>`; exit code 1 — there are finds.
+> `python3 -m clacoto.code_.code_cyrillic <path>`; exit code 1 — there are finds.
 > The `--decls` flag adds declarations to the check — `def`, `class`, `import ... as`,
 > `global`/`nonlocal`, `except ... as`, `case ... as` (§ 5).
 > Nearby `code_cyrillic_taken(file, function, name)` — whether the name

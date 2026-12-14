@@ -4,7 +4,7 @@
 > serves it by its own path from its own ephemeral port, and proxies `/static/` and `/api/`
 > to the panel with a logged-in client. The copy's URL is shoved into `web_probe`/`web_shot`/
 > `web_drive` like an ordinary page. The tool is `.clacoto/core/uvicorn_/uvicorn_mirror.py`,
-> the CLI: `python3 -m uvicorn_.uvicorn_mirror PAGE [--probe 'JS with a return']`.
+> the CLI: `python3 -m clacoto.uvicorn_.uvicorn_mirror PAGE [--probe 'JS with a return']`.
 
 ## 1. Why not a `capture` + hands
 
@@ -18,7 +18,7 @@ they used to point, and neither `static` symlinks nor pathname seds are needed b
 ## ⚠⚠ A frame of a page behind a login — in one command
 
 ```bash
-python3 -m uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/frame.png \
+python3 -m clacoto.uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/frame.png \
     --js 'document.querySelector("[data-tab=\"work\"]").click();'
 ```
 

@@ -153,7 +153,7 @@ the same: to ask for a JSON, take off the ```json framing and the chatter around
 and on an unclear answer re-ask. This is `ai.vision.ai_vision_json`.
 
 ```bash
-PYTHONPATH=. python3 -m ai.vision.ai_vision_json snapshot.png 'fields: description, tags'
+PYTHONPATH=. python3 -m clacoto.ai.vision.ai_vision_json snapshot.png 'fields: description, tags'
 ```
 
 ⚠ **The fields are named in the request.** A model does not guess a schema: do not name fields —

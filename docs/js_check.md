@@ -5,7 +5,7 @@
 > unparsable module has no stack at all. `js_check(file)` parses the code exactly the way the browser
 > parses it, and gives an address with a piece of source plus the import graph. Every inline block
 > of a page — also code: both a module and a classic script. The tool is
-> `.clacoto/core/js_/js_check.py`, CLI: `python3 -m js_.js_check file.js page.html`.
+> `.clacoto/core/js_/js_check.py`, CLI: `python3 -m clacoto.js_.js_check file.js page.html`.
 
 ## 1. Why not `file_check` and not `node --check` by hand
 

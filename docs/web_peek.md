@@ -5,7 +5,7 @@
 > a piece of it in the page. A `web_peek(url)` — one query without a browser: a status, headers, a body,
 > a parsed JSON; a `web_peek_markers(url, [...])` — the same grep over an answer, with
 > line numbers. Chrome probes (a `web_probe`) are heavy for this. The tool is
-> `.clacoto/core/web_/web_peek.py`, the CLI: `python3 -m web_.web_peek URL --markers a,b`.
+> `.clacoto/core/web_/web_peek.py`, the CLI: `python3 -m clacoto.web_.web_peek URL --markers a,b`.
 
 ## 1. The boundary with the `web_` family
 

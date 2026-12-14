@@ -24,8 +24,8 @@ has such a thing.** Everything below is about how to name and place new code; th
 decides whether it will appear at all.
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_find "take a phone screenshot"    # from clacoto
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "parse json" # from a project: the layer sits as a submodule
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find "take a phone screenshot"    # from clacoto
+PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_find "parse json" # from a project: the layer sits as a submodule
 ```
 
 A second and a half: the inventory is built by walking the tree, there is no index on disk — there is
@@ -44,10 +44,10 @@ registry and no entry point.
 ### ⚠⚠ The rule is backed by a gate — from memory it did not work
 
 This rule stood here and in each project's `CLAUDE.md`. The measured outcome: in one
-session, on top of ready code people wrote their own wrapper over `ssh` to prod (`tools/system/ssh_/ssh_x.py`),
-their own one-off database query (`tools/data/mysql_/mysql_query.py`), their own search of Cyrillic in names
-(`tools/dev/code_/code_cyrillic.py`), their own migration rehearsal (`tools/data/mysql_/mysql_rehearse.py`)
-and their own page snapshot (`tools/web/web_/web_drive_page.py`). Meanwhile the search found each of them
+session, on top of ready code people wrote their own wrapper over `ssh` to prod (`src/clacoto/ssh_/ssh_x.py`),
+their own one-off database query (`src/clacoto/mysql_/mysql_query.py`), their own search of Cyrillic in names
+(`src/clacoto/code_/code_cyrillic.py`), their own migration rehearsal (`src/clacoto/mysql_/mysql_rehearse.py`)
+and their own page snapshot (`src/clacoto/web_/web_drive_page.py`). Meanwhile the search found each of them
 **on the first line** under any phrasing — it simply was not called.
 
 The reason is not that the rule is unclear, but in its device: **you must remember to call the search**, and
@@ -58,7 +58,7 @@ That is why the check moved from memory to mechanics, via two entrances:
 
 | Entrance | When | What it does |
 |------|-------|------------|
-| `tools/dev/tool_/tool_instead.py` | by hand, on finished text | searches by **craft marks** (`docker exec … mysqldump`, `playwright`, `ssh … bash -s`), not by the task's words |
+| `src/clacoto/tool_/tool_instead.py` | by hand, on finished text | searches by **craft marks** (`docker exec … mysqldump`, `playwright`, `ssh … bash -s`), not by the task's words |
 | `claude_hook_gate_tool_exists_check.py` | `PreToolUse` hook on `Write`/`Edit` | **cancels the write once**, showing the candidates |
 
 The difference from `tool_find` is fundamental: to it you must say in words what you want — that is,
@@ -74,7 +74,7 @@ a second one next to it: half of the "not its" turn out to be the very ones.
 
 ⚠⚠ An empty `tool_instead` answer does not mean "there is nothing ready" — it means the mark is not in the list.
 The list is extended exactly when `tool_find` found something by words and the gate stayed silent:
-`python3 -m tool_.tool_instead --marks` shows where each mark leads.
+`python3 -m clacoto.tool_.tool_instead --marks` shows where each mark leads.
 
 ## 0. Before creating a new file — look at the neighbors
 
@@ -114,7 +114,7 @@ the folder is named by that subject. "I call it by hand from the CLI" is not a s
 everything around looks like a tool, and by it you can dump anything anywhere. In `tool_` live
 tools that speak about the layer itself: the inventory `tool_find`, the proofreader `tool_typo`, the order `code_order`.
 A file-integrity check speaks about the file — so its place is
-`tools/system/file_/file_check.py`, not `tools/dev/tool_/tool_intact.py`.
+`src/clacoto/file_/file_check.py`, not `src/clacoto/tool_/tool_intact.py`.
 
 The feature of a mistake: the folder was chosen by who calls, not by what the function
 returns (`{'intact', 'bytes'}` with words about the file — means the subject is "file").
@@ -247,7 +247,7 @@ obeys the rule completely.
 
 **A folder is named by an object** — the same word standing in the name's chain. The root
 object — a top-level folder (in `clacoto` with a trailing `_`, so as not to fight with
-a package or a built-in module: `tools/web/http_/`, `tools/data/mysql_/`, §1).
+a package or a built-in module: `src/clacoto/http_/`, `src/clacoto/mysql_/`, §1).
 
 **When a sub-object's folder is introduced** — two conditions at once:
 
@@ -279,9 +279,9 @@ moving into a subfolder does not change public function names.
 The layer is already arranged this way:
 
 ```
-tools/media/comfyui_/trainer/comfyui_trainer_lora.py     tools/media/comfyui_/trainer/comfyui_trainer_toolkit.py
-tools/data/mysql_/migration/mysql_migration_up.py       tools/data/mysql_/migration/mysql_migration_seed.py
-tools/dev/ai/vision/ai_vision_json.py                  tools/dev/ai/framework/ai_framework_manager.py
+src/clacoto/comfyui_/trainer/comfyui_trainer_lora.py     src/clacoto/comfyui_/trainer/comfyui_trainer_toolkit.py
+src/clacoto/mysql_/migration/mysql_migration_up.py       src/clacoto/mysql_/migration/mysql_migration_seed.py
+src/clacoto/ai/vision/ai_vision_json.py                  src/clacoto/ai/framework/ai_framework_manager.py
 ```
 
 **The rule works at any level.** If an object inside a subfolder again has three or
@@ -449,7 +449,7 @@ does not yet have the definitions of the lower privates.
 Both this and the order of definitions are checked by `code_.code_def_order`:
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m code_.code_def_order .clacoto/
+PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_def_order .clacoto/
 ```
 
 ⚠ It sees what the `grep` recipe from the "Quick checks" section does not: classes, methods
@@ -538,7 +538,7 @@ than a duplicate: a duplicate is visible to the eye, while a glue pretends to be
 
 ⚠ **A deliberate duplicate is explained right in the docstring** — otherwise the next reader will
 "tidy it up" and get coupling where there was none. This is how it is done at `_image_stats`
-in `tools/media/font_/font_.py`: the copy of statistics from `pdf_` is left deliberately so the two modules do
+in `src/clacoto/font_/font_.py`: the copy of statistics from `pdf_` is left deliberately so the two modules do
 not know about each other, and the reason is recorded next to the code.
 
 ⚠ The cost of merging **here** — an edit to all projects at once: deleting one of three public
@@ -619,7 +619,7 @@ the reason goes into the docstring: otherwise the next revisor will take it down
 but a guess about the future that someone then has to maintain.
 
 The mechanical part (wrappers, dead options of private functions, abstractions with one
-heir, class-as-function) — `python3 -m code_.code_overengineering <files|directory>`;
+heir, class-as-function) — `python3 -m clacoto.code_.code_overengineering <files|directory>`;
 the revision gate calls it over the batch's files itself.
 
 ## 5. Three branches of code placement
@@ -678,7 +678,7 @@ It is read in place of the code and gets into the functions' catalog, so it carr
 ```
 
 One sentence, without "This function" and "Returns an object of type". For `main` the first line
-describes the CLI: `"""CLI: python3 -m image_.image_tone rows|band …"""`.
+describes the CLI: `"""CLI: python3 -m clacoto.image_.image_tone rows|band …"""`.
 
 A CLI with subcommands is built on `ToolArgumentParser` (`from tool_.tool_cli import
 ToolArgumentParser`) — instead of argparse's dry refusals it says `did you mean:
@@ -787,11 +787,11 @@ be empty. The tool looks — it parses `*.py` as a tree and therefore does not g
 mixed names too (`test_metadata_строкой_из_mysql`):
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --cyrillic
 ```
 
 The same Cyrillic in **prose** — docstrings, comments, strings — is guarded not by a grep
-but by the test `tools/dev/tool_/tool_find_cyrillic_test.py`: a whole-repo scan against the
+but by the test `src/clacoto/tool_/tool_find_cyrillic_test.py`: a whole-repo scan against the
 allowlist `tool_find_cyrillic_allow.txt`, where Cyrillic stays on purpose as data. The test
 does not look at names — `tool_typo --cyrillic` above stays the name check.
 
@@ -851,7 +851,7 @@ Traces of a failed edit in prose — a letter substituted from another alphabet,
 a repetition. Goes before a commit together with the other checks (`docs_rules.md`, §6.0):
 
 ```bash
-PYTHONPATH=. python3 -m tool_.tool_typo
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
 ```
 
 ⚠ This does not check spelling and cannot: there is no dictionary. A clean output means "no mechanical
@@ -905,7 +905,7 @@ PY
 ```
 
 ⚠ **This is a hint, not a ban** — like the group check in §1.1. Today it gives one
-line: `tools/media/font_/font_.py:_image_stats == tools/media/pdf_/pdf_.py:_stats` — the duplicate is deliberate and
+line: `src/clacoto/font_/font_.py:_image_stats == src/clacoto/pdf_/pdf_.py:_stats` — the duplicate is deliberate and
 explained in the docstring (§4.2), do not merge it.
 
 ⚠ Only a literal copy is caught: bodies with renamed variables the trees

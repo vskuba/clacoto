@@ -2,7 +2,7 @@
 
 > The phone connects over USB and is watched through **two independent eyes**:
 > `scrcpy` — a live picture for a human, `adb` + a vision model — "what is on
-> screen" for code. The `adb_` modules and `tools/dev/ai/vision/ai_vision` live
+> screen" for code. The `adb_` modules and `src/clacoto/ai/vision/ai_vision` live
 > in this repository; one call `adb_screen_describe()` returns a textual
 > description of the current screen.
 >
@@ -33,7 +33,7 @@ empty, and that is not a code failure.
 
 ```bash
 adb devices                        # the list: serial + state
-python3 -m adb_.adb_ devices       # the same through the module
+python3 -m clacoto.adb_.adb_ devices       # the same through the module
 scrcpy                            # a live window for one connected device
 ```
 
@@ -67,7 +67,7 @@ screen.
 
 ## 4. The tools of this repository
 
-### `adb_` — the device (file `tools/system/adb_/adb_.py`)
+### `adb_` — the device (file `src/clacoto/adb_/adb_.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -85,10 +85,10 @@ launch and error parsing live here. What they do — `mobile_control.md`.
 CLI for manual checking without wrappers:
 
 ```bash
-python3 -m adb_.adb_ devices
-python3 -m adb_.adb_ info
-python3 -m adb_.adb_ capture --out /tmp/screen.jpg
-python3 -m adb_.adb_ describe ["a question about the screen"] [--serial ...] [--model ...]
+python3 -m clacoto.adb_.adb_ devices
+python3 -m clacoto.adb_.adb_ info
+python3 -m clacoto.adb_.adb_ capture --out /tmp/screen.jpg
+python3 -m clacoto.adb_.adb_ describe ["a question about the screen"] [--serial ...] [--model ...]
 ```
 
 The module is deliberately lazy about the LLM stack: the screenshot
@@ -97,7 +97,7 @@ The module is deliberately lazy about the LLM stack: the screenshot
 screen in detail, a short question — answers briefly; formulating the question
 is cheaper than filtering a sheet.
 
-### `adb_burst` — a series of frames with timestamps (file `tools/system/adb_/adb_burst.py`)
+### `adb_burst` — a series of frames with timestamps (file `src/clacoto/adb_/adb_burst.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -126,12 +126,12 @@ strip is taken by the content area (measured: `900 1500 250 850` on 1080×2400
 catches the splash plate): for the whole screen the dark status-bar pixels and
 text shift the bbox from any content.
 
-CLI: `python3 -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
+CLI: `python3 -m clacoto.adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 (the old call without a subcommand = `capture`),
-`python3 -m adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
-`python3 -m adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
+`python3 -m clacoto.adb_.adb_burst launch com.example.dia --n 12 --serial SERIAL`,
+`python3 -m clacoto.adb_.adb_burst timeline /tmp/burst --band 900 1500 250 850 --probe 400,100`.
 
-### `adb_file` — files on the device (file `tools/system/adb_/adb_file.py`)
+### `adb_file` — files on the device (file `src/clacoto/adb_/adb_file.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -140,14 +140,14 @@ CLI: `python3 -m adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 | `adb_file_ls(remote_dir, pattern='', serial='') -> list` | directory listing: `{'name','size','mtime','dir'}` |
 | `adb_file_latest(remote_dir, pattern='*', serial='') -> dict` | the freshest by mtime — "did it download and what is it called" |
 
-CLI: `python3 -m adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
+CLI: `python3 -m clacoto.adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
 
 A separate module, not bare `adb push/pull`: after `pull` it is checked that the
 file really appeared on the host (bare adb is not always honest about that), and
 `ls` parses the toybox format — minutes in the date are its ceiling, a name with
 spaces goes to the end of the line, `total` and junk must not land in the result.
 
-### `tools/dev/ai/vision/ai_vision` — vision (file `tools/dev/ai/vision/ai_vision.py`)
+### `src/clacoto/ai/vision/ai_vision` — vision (file `src/clacoto/ai/vision/ai_vision.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -159,8 +159,8 @@ CLI — for an image from disk, not from a phone (a clipboard screenshot, a sche
 someone else's screenshot):
 
 ```bash
-python3 -m ai.vision.ai_vision describe [--model ...] [--tokens N] <file> ["a question"]
-python3 -m ai.vision.ai_vision normalize <file> --out <file.jpg>
+python3 -m clacoto.ai.vision.ai_vision describe [--model ...] [--tokens N] <file> ["a question"]
+python3 -m clacoto.ai.vision.ai_vision normalize <file> --out <file.jpg>
 ```
 
 The keys go **before** the path, the question last: between positional arguments
