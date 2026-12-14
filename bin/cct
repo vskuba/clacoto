@@ -10,9 +10,18 @@
 #      <project>/bin/project_ai — signs of a transition, the project is not migrated yet:
 #      this is a root marker, not an entry — the old entry is abolished, its job is done
 #      by this script, and `migrate` runs with fresh plugin code;
-#   2. <project>/.clacoto (the layer in .clacoto/core, old submodule clacoto/ or
-#      py_modules/) — project without an entry point, the current layout: we call
-#      clacoto.project.project_tools ourselves, PYTHONPATH = project's .clacoto/tools + layer;
+#   2. the nearest directory with `.clacoto/` is the project root: the walk stops there,
+#      whatever layout the folder holds, and never climbs further — an inner project
+#      (a git worktree of a pip project under a checkout that still has the submodule,
+#      say) must not land on the outer one. Inside the root:
+#      2a. the layer in .clacoto/core, the old submodule clacoto/ or py_modules/ —
+#          the current layout: we call clacoto.project.project_tools ourselves,
+#          PYTHONPATH = project's .clacoto/tools + layer;
+#      2b. no .clacoto/core — the pip layout: the project's own console script
+#          <root>/.venv/bin/cct (`cct = clacoto.cct:cct_main`) is exec'd with the same
+#          args and cwd — it resolves the project itself; a script that resolves back
+#          to this file is skipped (no recursion). Without it — the plugin's layer runs
+#          against the root and stderr says how to install the pip layer;
 #   3. otherwise — the layer's own tools from the plugin directory: `find`/`list` over
 #      the universal tools work without any project connection.
 #
@@ -29,6 +38,7 @@ d="$PWD"
 VENV=""
 PROOT=""
 CORE=""
+PIP=""                            # set when the root holds `.clacoto/` but no `core` — the pip layout
 while :; do
     # Transition markers are root markers, not entries: the old project entry is abolished.
     [ -z "$PROOT" ] && { [ -x "$d/.clacoto/bin/cct" ] || [ -x "$d/project_ai/bin/project_ai" ] \
@@ -48,10 +58,30 @@ while :; do
             || [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
             || [ -f "$d/py_modules/project_/project_.py" ]; } \
         && PROOT="$d" && CORE="$d/py_modules"
+    # The nearest `.clacoto/` is the project root, whatever layout it holds: the walk
+    # stops here and does not climb to an outer checkout with a different project.
+    if [ -z "$PROOT" ] && [ -d "$d/.clacoto" ]; then
+        PROOT="$d"
+        if [ -e "$d/.clacoto/core" ]; then CORE="$d/.clacoto/core"; else PIP=1; fi
+    fi
     [ -z "$VENV" ] && [ -x "$d/.venv/bin/python" ] && VENV="$d/.venv/bin/python"
+    [ -n "$PROOT" ] && [ -d "$d/.clacoto" ] && break      # the root is here — no climbing
     [ "$d" = "/" ] && break
     d=$(dirname "$d")
 done
+
+if [ -n "$PIP" ]; then                             # the pip layout: `.clacoto/` without `core`
+    ENTRY="$PROOT/.venv/bin/cct"
+    if [ -x "$ENTRY" ] && [ "$(readlink -f "$ENTRY")" != "$(readlink -f "${BASH_SOURCE[0]}")" ]; then
+        exec "$ENTRY" "$@"                         # the console script resolves the project itself
+    fi
+    if [ -f "$PROOT/requirements-clacoto.txt" ]; then
+        echo "cct: $PROOT has no .venv/bin/cct — install the layer: \
+$PROOT/.venv/bin/pip install -r requirements-clacoto.txt" >&2
+    else
+        echo "cct: $PROOT has no .venv/bin/cct — install the pip layer into the project's .venv" >&2
+    fi
+fi                                                 # without it — the plugin's layer runs against the root
 
 PY="${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}"
 [ -n "$PY" ] || PY="$VENV"

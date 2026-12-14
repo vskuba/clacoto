@@ -28,10 +28,12 @@ machine; connecting a project via `/clacoto:setup` — 90 s.
 | the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
 | edits of the universal tools | in the submodule | no: the plugin cache is read-only |
 
-The entry point `bin/cct` in the plugin searches the project top-down: the project's
-`cct` → the old `project_ai/bin/project_ai` → the layer's own entry from the plugin's
-directory. So in a connected project `cct` is exactly the same project entry, and in an
-unconnected one — a search over the layer's universal tools.
+The entry point `bin/cct` in the plugin searches upward from the cwd: the nearest directory
+with `.clacoto/` is the project root — the walk stops there and does not climb to an outer
+checkout. With the layer in `.clacoto/core`, `cct` runs the layer's dispatcher against that
+project; with `tools/` but no `core` (the pip layout) it execs the project's own
+`<root>/.venv/bin/cct`, same args and cwd; without any project — a search over the layer's
+universal tools from the plugin's directory.
 
 ## There is no doubled gate
 

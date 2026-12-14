@@ -40,6 +40,7 @@ looks at the deed, not at the files:
   in non-migrated projects the old entry is marked ➖ and waits for `migrate`;
   under a pip install (`clacoto.md`, §2) the same entry is the console script `<venv>/bin/cct` —
   it finds the project by cwd the same way and puts the project root first on `sys.path`;
+  the plugin's `bin/cct` in a pip project simply execs it;
 - `.clacoto/` in the project root — the layout folder: tools in `.clacoto/tools/`, the layer
   in `.clacoto/core/`; the common layer's artifacts — reports
   (`.clacoto/report/`), scripts, data the layer creates for the project — live with it.

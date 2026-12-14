@@ -1,18 +1,23 @@
 """Tests for `deploy_smoke`: the probe runner, the applies/skips detection, the CLI — and one real smoke.
 
 The unit part feeds the probe runner fake commands (a success, a failure with stderr, a hang)
-and checks the shapes; no layer call is involved. The end-to-end part runs the whole smoke over
-the current checkout and expects zero `stop` findings — the slow one (a dozen seconds), so it is
-named `e2e` and can be deselected with `-k "not e2e"`.
+and checks the shapes; no layer call is involved. The pip-layout probes are tested against the
+real `bin/cct`: the synthetic projects are built here, the dispatch is the live one. The
+end-to-end part runs the whole smoke over the current checkout and expects zero `stop` findings
+— the slow one (a dozen seconds), so it is named `e2e` and can be deselected with `-k "not e2e"`.
 """
+import subprocess
 import sys
 import time
 
 from pathlib import Path
 
-from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_verdict,
+from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_pip_entry,
+                                          _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_verdict,
                                           deploy_smoke, deploy_smoke_applies,
                                           deploy_smoke_clean_env, deploy_smoke_probe, main)
+
+REPO = Path(__file__).resolve().parents[3]     # the checkout: bin/cct lives here
 
 
 def test_probe_success_is_clean(tmp_path):
@@ -87,9 +92,87 @@ def test_cli_on_a_broken_layer_reports_and_exits_one(tmp_path, monkeypatch, caps
     assert 'Deploy is held' in out and 'smoke' in out
 
 
+def test_pip_project_entry_is_execed_with_the_args_through(tmp_path):
+    """A pip project (`.clacoto/`, no `core`): `bin/cct` execs its `.venv/bin/cct`, cwd and args as they are."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
+    entry = root / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho PIP_STUB "$PWD" "$@"\n', encoding='utf-8')
+    entry.chmod(0o755)
+
+    done = _bin_cct(['find', 'hello world'], root, tmp_path / 'home')
+    assert done.returncode == 0, done.stderr
+    assert 'PIP_STUB' in done.stdout and 'find hello world' in done.stdout
+    assert str(root) in done.stdout                       # the cwd is passed through, unchanged
+
+
+def test_pip_project_under_a_submodule_checkout_does_not_climb(tmp_path):
+    """The walk stops at the nearest `.clacoto/`: a pip worktree under a submodule checkout stays inside."""
+    outer = tmp_path / 'main'
+    (outer / '.clacoto').mkdir(parents=True)
+    (outer / '.clacoto' / 'core').symlink_to(REPO, target_is_directory=True)
+    inner = outer / '.claude' / 'worktrees' / 'one'
+    (inner / '.clacoto' / 'tools').mkdir(parents=True)
+    (inner / 'src').mkdir()
+    entry = inner / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho PIP_STUB\n', encoding='utf-8')
+    entry.chmod(0o755)
+
+    done = _bin_cct(['list'], inner / 'src', tmp_path / 'home')   # from a subdir of the worktree
+    assert done.returncode == 0, done.stderr
+    assert 'PIP_STUB' in done.stdout        # the outer submodule project's dispatcher never answered
+
+
+def test_pip_project_without_console_script_falls_back_with_a_hint(tmp_path):
+    """Pip layout without `.venv/bin/cct`: the plugin's layer runs against the root, stderr says how to install."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
+    (root / 'requirements-clacoto.txt').write_text('clacoto\n', encoding='utf-8')
+
+    done = _bin_cct(['list'], root, tmp_path / 'home')
+    assert done.returncode == 0, done.stderr
+    assert 'has no .venv/bin/cct' in done.stderr
+    assert f'{root}/.venv/bin/pip install -r requirements-clacoto.txt' in done.stderr
+
+
+def test_pip_console_script_pointing_back_at_the_entry_is_skipped(tmp_path):
+    """Recursion guard: a `.venv/bin/cct` that resolves to this very script is not execed — fallback instead."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
+    entry = root / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.symlink_to(REPO / 'bin' / 'cct')
+
+    done = _bin_cct(['list'], root, tmp_path / 'home')
+    assert done.returncode == 0, done.stderr
+    assert 'has no .venv/bin/cct' in done.stderr          # the generic hint, no install line
+
+
+def test_probe_cct_pip_entry_is_green_on_the_live_entry_point(tmp_path):
+    """The smoke probe itself, run against this checkout's `bin/cct`: no findings."""
+    assert _deploy_smoke_probe_cct_pip_entry(REPO, tmp_path, 20) == []
+
+
+def test_probe_cct_pip_nested_is_green_on_the_live_entry_point(tmp_path):
+    """The nested probe itself, run against this checkout's `bin/cct`: no findings."""
+    assert _deploy_smoke_probe_cct_pip_nested(REPO, tmp_path, 20) == []
+
+
 def test_e2e_smoke_on_the_current_checkout():
     """The whole smoke over this checkout: zero `stop` findings. Slow-ish — `-k "not e2e"` deselects."""
     root = Path(__file__).resolve().parents[3]
     found = deploy_smoke(str(root))
     stops = [one for one in found if one['level'] == DEPLOY_SMOKE_STOP]
     assert not stops, '\n'.join(one['what'] for one in stops)
+
+
+# ————— internals —————
+
+def _bin_cct(args, cwd, home):
+    """`bin/cct` of this checkout as an outside caller runs it: clean env, our interpreter pinned."""
+    return subprocess.run(['bash', str(REPO / 'bin' / 'cct'), *args], cwd=str(cwd),
+                          env={'HOME': str(home), 'PATH': '/usr/bin:/bin',
+                               'CLACOTO_PYTHON': sys.executable},
+                          capture_output=True, text=True, timeout=120)

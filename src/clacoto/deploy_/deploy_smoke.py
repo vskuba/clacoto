@@ -27,6 +27,8 @@ itself), inside a total budget of 60 seconds:
 | `cct_new_layout_*`   | `bin/cct find`/`list` in a synthetic project with `.clacoto/core` → the checkout |
 | `cct_old_layout`     | `bin/cct list` reaches the old `tools/dev/project_` stub (the marker prints) |
 | `cct_no_project`     | `bin/cct find` with no project around — the layer's own tools answer  |
+| `cct_pip_entry`      | `bin/cct` in a pip project execs its `.venv/bin/cct`, args and cwd through |
+| `cct_pip_nested`     | a pip project under a submodule checkout — no climb to the outer one |
 | `session_table_*`    | the status line's call, both module names, from a temp cwd            |
 | `hooks_*`            | `hooks/hook.sh` for a PreToolUse Bash and Write event, JSON on stdin  |
 | `imports`            | every `src/clacoto/<pkg>` imports — one subprocess, failures collected |
@@ -261,6 +263,70 @@ def _deploy_smoke_probe_cct_no_project(base: Path, tmp: Path, timeout: float) ->
     return []
 
 
+def _deploy_smoke_probe_cct_pip_entry(base: Path, tmp: Path, timeout: float) -> list:
+    """`bin/cct` in a synthetic pip project (`.clacoto/`, no `core`): execs the project's `.venv/bin/cct`.
+
+    Pins the pip-layout dispatch: the entry hands the call to the project's own console
+    script with the args and cwd passed through — it resolves the project itself. The day
+    an entry starts running its own layer against such a root, the project loses its tools.
+    """
+    root = tmp / 'pip_entry'
+    pkg = root / '.clacoto' / 'tools' / 'hello_'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'hello_world.py').write_text(
+        '"""Greet the world from a project tool."""\n'
+        "if __name__ == '__main__':\n"
+        "    print('Hello, world!')\n")
+    entry = root / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho PIP_ENTRY_MARKER "$PWD" "$@"\n', encoding='utf-8')
+    entry.chmod(0o755)
+
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    result = deploy_smoke_probe('cct_pip_entry',
+                                ['bash', base / 'bin' / 'cct', 'find', 'hello world'], root,
+                                env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    if 'PIP_ENTRY_MARKER' not in result['out']:
+        return [_deploy_smoke_verdict(result, 'the project .venv/bin/cct was not execed')]
+    if 'find hello world' not in result['out'] or str(root) not in result['out']:
+        return [_deploy_smoke_verdict(result, 'the args or the cwd were not passed through')]
+    return []
+
+
+def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) -> list:
+    """A pip project under a directory whose parent is a submodule project: the entry stays inside.
+
+    The real shape of a git worktree of a pip-migrated project that lives under a checkout
+    still carrying the `.clacoto/core` submodule: the nearest `.clacoto/` is the root —
+    the walk must not climb to the outer project, the inner `.venv/bin/cct` answers.
+    """
+    outer = tmp / 'pip_nested' / 'main'
+    (outer / '.clacoto').mkdir(parents=True)
+    (outer / '.clacoto' / 'core').symlink_to(base, target_is_directory=True)
+    inner = outer / 'worktrees' / 'one'
+    (inner / '.clacoto' / 'tools').mkdir(parents=True)
+    entry = inner / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho PIP_NESTED_MARKER\n', encoding='utf-8')
+    entry.chmod(0o755)
+
+    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    result = deploy_smoke_probe('cct_pip_nested',
+                                ['bash', base / 'bin' / 'cct', 'list'], inner,
+                                env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    if 'PIP_NESTED_MARKER' not in result['out']:
+        return [_deploy_smoke_verdict(
+            result, 'the entry climbed to the outer submodule project instead of staying in the pip one')]
+    return []
+
+
 def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> list:
     """The session table exactly as the status line calls it — the short name and the full one.
 
@@ -363,7 +429,8 @@ def _deploy_smoke_probe_imports(base: Path, tmp: Path, timeout: float) -> list:
 
 # ⚠ Below the functions — they are referenced by name; the order is the run order of the probes.
 _DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_old_layout,
-                        _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_session_table,
+                        _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_cct_pip_entry,
+                        _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_probe_session_table,
                         _deploy_smoke_probe_hooks, _deploy_smoke_probe_imports)
 
 
