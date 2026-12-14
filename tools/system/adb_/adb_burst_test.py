@@ -1,8 +1,8 @@
-"""Тесты `adb_burst`: метки серии, распознавание тёмных кадров, таймлайн — офлайн, на PNG из PIL.
+"""Tests for `adb_burst`: the series marks, dark-frame recognition, the timeline — offline, on PNGs from PIL.
 
-Устройства нет: `_screencap_png` отдаёт кадры, собранные на месте, а `adb_run` — подменный
-шпион порядка вызовов. Настоящие здесь — арифметика `dark`, полоса `band`, порог `min_px`,
-детектор `shift` и печать таблицы.
+There is no device: `_screencap_png` gives frames assembled on the spot, and `adb_run` is a
+substitute spy of the call order. What is real here is the `dark` arithmetic, the `band` strip, the `min_px`
+threshold, the `shift` detector and the printing of the table.
 """
 import io
 import json
@@ -19,14 +19,14 @@ from adb_.adb_burst import (adb_burst_capture, adb_burst_launch,
 
 
 def _png_bytes(size=(16, 16), colour=0):
-    """Байты целого PNG-кадра: однотонного либо из `_pattern_png`."""
+    """The bytes of a whole PNG frame: solid or from `_pattern_png`."""
     buf = io.BytesIO()
     Image.new('RGB', size, colour).save(buf, format='PNG')
     return buf.getvalue()
 
 
 def _speckled_png(size=(32, 32), base=8, mark=60, stride=5):
-    """Тёмная тема: средний тон меньше порога, но пиксели различаются — это не сон экрана."""
+    """A dark theme: the mean tone below the threshold, but the pixels differ — this is not a screen sleep."""
     img = Image.new('RGB', size, base)
     px = img.load()
     for y in range(0, size[1], stride):
@@ -38,7 +38,7 @@ def _speckled_png(size=(32, 32), base=8, mark=60, stride=5):
 
 
 def _square_png(size=(200, 200), box=(10, 10, 70, 70)):
-    """Светлый кадр с тёмным прямоугольником (y0, x0, y1, x1) — объект таймлайна."""
+    """A light frame with a dark rectangle (y0, x0, y1, x1) — the object of the timeline."""
     img = Image.new('RGB', size, (200, 200, 200))
     img.paste(Image.new('RGB', (box[2] - box[0], box[3] - box[1]), 0), (box[1], box[0]))
     buf = io.BytesIO()
@@ -56,7 +56,7 @@ def _write_frames(tmp_path, blobs):
 
 
 class _Clock:
-    """Часы: sleep двигает monotonic и wall-time; реальных секунд тесты не ждут."""
+    """The clock: sleep moves monotonic and wall-time; the tests do not wait real seconds."""
 
     def __init__(self, step=0.0):
         self.now = 1000.0
@@ -77,15 +77,15 @@ class _Clock:
         monkeypatch.setattr(time, 'sleep', self.sleep)
 
 
-# ————— серия capture —————
+# ————— the capture series —————
 
 def test_capture_needs_at_least_two_frames(tmp_path):
-    with pytest.raises(ValueError, match='минимум два'):
+    with pytest.raises(ValueError, match='at least two'):
         adb_burst_capture(n=1, outdir=str(tmp_path))
 
 
 def test_capture_writes_frames_manifest_and_times(tmp_path, monkeypatch):
-    """Кадры на месте, manifest.json совпадает с ответом, `t` — из времени получения байтов."""
+    """The frames are on the spot, manifest.json matches the answer, `t` is from the time of receiving the bytes."""
     clock = _Clock()
     clock.patch(monkeypatch)
     shots = [_png_bytes(colour=0), _png_bytes(colour=128), _png_bytes(colour=255)]
@@ -101,7 +101,7 @@ def test_capture_writes_frames_manifest_and_times(tmp_path, monkeypatch):
 
 
 def test_capture_dark_only_when_black_and_flat(tmp_path, monkeypatch):
-    """`dark` — только тёмный И однотонный: тёмная тема с пикселями живая, сон экрана — мёртвый."""
+    """`dark` — only dark AND solid: a dark theme with pixels is alive, a screen sleep is dead."""
     clock = _Clock()
     clock.patch(monkeypatch)
     shots = [_png_bytes(colour=0), _speckled_png(), _png_bytes(colour=200)]
@@ -112,7 +112,7 @@ def test_capture_dark_only_when_black_and_flat(tmp_path, monkeypatch):
 
 
 def test_capture_during_runs_once_after_first_frame(tmp_path, monkeypatch):
-    """`during` — одна команда ровно после «до»-кадра; ритм серии от неё не зависит."""
+    """`during` — one command exactly after the «before» frame; the rhythm of the series does not depend on it."""
     clock = _Clock()
     clock.patch(monkeypatch)
     order = []
@@ -124,6 +124,8 @@ def test_capture_during_runs_once_after_first_frame(tmp_path, monkeypatch):
     assert order == ['shot', ('cmd', ('shell', 'input tap 5 5')), 'shot']
     assert result['during'] == 'input tap 5 5'
 
+
+# ————— the launch series —————
 
 def test_launch_without_activity_uses_monkey(tmp_path, monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_app_stop', lambda package, **k: None)
@@ -153,19 +155,19 @@ def test_launch_stops_app_first_and_names_activity(tmp_path, monkeypatch):
     assert seen['during'] == 'am start -n com.x.app/.Main' and seen['interval'] == 0.5
 
 
-# ————— таймлайн —————
+# ————— the timeline —————
 
 def test_timeline_box_moves_mark_shift(tmp_path):
-    """Кадр с объектом — смена от «пусто»; прыжок bbox на десятки пикселей — смена; стойка — нет."""
+    """A frame with an object — a change from «empty»; a jump of the bbox by dozens of pixels — a change; a standstill — no."""
     paths = _write_frames(tmp_path, [_square_png(box=(10, 10, 70, 70)),
                                      _square_png(box=(10, 100, 70, 160)),
                                      _square_png(box=(10, 100, 70, 160))])
     rows = adb_burst_timeline(paths)
-    # сдвиг отсчитывается от «до первого кадра объекта не было»: появление в нулевом — тоже смена
+    # the shift is counted from «before the first frame of the object there was none»: an appearance at zero is also a shift
     assert rows[0]['shift'] is True
     assert rows[0]['box'] == {'w': 60, 'h': 60, 'cx': 39, 'cy': 39}
     assert rows[1]['shift'] is True and rows[1]['box']['cx'] == 129
-    assert rows[2]['shift'] is False, 'объект стоит на месте — это не смена кадра'
+    assert rows[2]['shift'] is False, 'the object stands still — this is not a frame change'
 
 
 def test_timeline_object_disappearance_is_shift(tmp_path):
@@ -174,11 +176,11 @@ def test_timeline_object_disappearance_is_shift(tmp_path):
     rows = adb_burst_timeline(paths)
     assert rows[0]['box'] is not None
     assert rows[1]['box'] is None and rows[1]['shift'] is True
-    assert rows[2]['shift'] is False, 'пустые кадры подряд не помечаются сменой'
+    assert rows[2]['shift'] is False, 'consecutive empty frames are not marked as a shift'
 
 
 def test_timeline_band_limits_the_search(tmp_path):
-    """Полоса ниже кадра: объект над ней не виден; под ней — координаты абсолютные."""
+    """A band below the frame: an object above it is not seen; under it — the coordinates are absolute."""
     above = _write_frames(tmp_path, [_square_png(box=(10, 10, 70, 70))])
     assert adb_burst_timeline(above, band=(100, 200, 0, 200))[0]['box'] is None
     below = _write_frames(tmp_path, [_square_png(box=(120, 20, 180, 80))])
@@ -192,7 +194,7 @@ def test_timeline_band_wider_than_frame_is_clipped(tmp_path):
 
 
 def test_timeline_min_px_threshold(tmp_path):
-    """Объект меньше `min_px` — не объект: кадр получает box=None."""
+    """An object smaller than `min_px` is not an object: the frame gets box=None."""
     paths = _write_frames(tmp_path, [_square_png(box=(20, 20, 60, 60))])   # 40x40 = 1600 px
     assert adb_burst_timeline(paths)[0]['box'] is None
     assert adb_burst_timeline(paths, min_px=1000)[0]['box'] is not None
@@ -201,7 +203,7 @@ def test_timeline_min_px_threshold(tmp_path):
 def test_timeline_colors_from_probes(tmp_path):
     paths = _write_frames(tmp_path, [_square_png()])
     row = adb_burst_timeline(paths, probes=((20, 20), (5, 5)))[0]
-    assert row['colors'] == [(0, 0, 0), (200, 200, 200)]   # в объекте и на фоне
+    assert row['colors'] == [(0, 0, 0), (200, 200, 200)]   # inside the object and on the background
 
 
 def test_timeline_dict_frames_keep_time(tmp_path):
@@ -211,7 +213,7 @@ def test_timeline_dict_frames_keep_time(tmp_path):
     assert rows[0]['file'] == os.path.basename(paths[0])
 
 
-# ————— печать таблицы —————
+# ————— printing the table —————
 
 def _row(**kw):
     base = {'file': 'frame.png', 't': 1.0, 'box': {'w': 60, 'h': 60, 'cx': 40, 'cy': 40},

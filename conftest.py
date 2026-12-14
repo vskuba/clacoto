@@ -1,9 +1,10 @@
 """
-Пути для своих тестов: репозиторий должен запускаться чистым `python -m pytest` из корня.
+Paths for our tests: the repository must run clean `python -m pytest` from the root.
 
-Без `PYTHONPATH` и обвязок: `clacoto_path` раскладывает `hooks/`, `scripts/` и `tools/<тема>/`, и
-коллекция видит тесты, а сами тесты — модули слоя по обычным именам (`tool_.tool_find`).
-Запуск из другого каталога тоже работает: якорь — этот файл, а не текущий каталог.
+No `PYTHONPATH` and no wrappers: `clacoto_path` lays out `hooks/`, `scripts/`, and `tools/<topic>/`,
+so collection sees the tests, and the tests themselves see the layer modules under ordinary
+names (`tool_.tool_find`). Running from another directory works too: the anchor is this
+file, not the current directory.
 """
 import sys
 from pathlib import Path
@@ -12,4 +13,4 @@ _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-import clacoto_path  # noqa: E402,F401  — сам раскладывает этажи при импорте
+import clacoto_path  # noqa: E402,F401  — lays out the layers itself on import

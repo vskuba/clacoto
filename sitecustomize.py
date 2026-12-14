@@ -1,32 +1,32 @@
 """
-Автодовод раскладки слоя до `PYTHONPATH` — режим (a), Docker и `bin/cct`.
+Automatically add the layer layout to `PYTHONPATH` — mode (a), Docker, and `bin/cct`.
 
-Стоит корню слоя попасть в `PYTHONPATH`, как Python при старте сам импортирует этот
-файл (это делает `site`): `clacoto_path` раскладывает `hooks/`, `scripts/` и `tools/<тема>/` по
-`sys.path` — проектному коду правок не нужно.
+For the layer root to land in `PYTHONPATH`, Python imports this file itself at startup
+(that is what `site` does): `clacoto_path` lays `hooks/`, `scripts/`, and `tools/<topic>/`
+out across `sys.path` — project code needs no changes.
 
-Файл живёт по одному имени с чужим `sitecustomize` (например, системным от Ubuntu), а
-виден бывает первым — поэтому дальше зовётся тот, что следующий по `sys.path`: чужие
-делы `sitecustomize` не должны молча пропадать.
+The file shares its name with other `sitecustomize` modules (for example, Ubuntu's system
+one) and may be seen first — so we go on to call the one next along `sys.path`: foreign
+`sitecustomize` work must not silently disappear.
 
-Ничего здесь не имеет права уронить интерпретатор: любой сбой — молчаливый пропуск,
-загружается Python дальше как умел.
+Nothing here is allowed to crash the interpreter: any failure is a silent skip, and Python
+carries on loading as best it can.
 """
 import os
 import sys
 
 try:
-    import clacoto_path  # noqa: F401  — сам раскладывает этажи при импорте
+    import clacoto_path  # noqa: F401  — lays out the layers itself on import
 except Exception:
     pass
 
 try:
-    # Тот ли это sitecustomize, что видит site: вызываем следующий по пути, минуя себя.
+    # Check that this is the sitecustomize site sees: call the next one on the path, skipping ourselves.
     _here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
     _rest = [entry for entry in sys.path
              if os.path.realpath(entry or os.getcwd()) != _here]
-    # Кандидат ищем файлом (`importlib` на пустом месте не дорожим — старт дешевле),
-    # а зовём уже через `PathFinder`: у чужого файла может быть свой loader.
+    # Look for the candidate by file (`importlib` is costly on an empty spot — cheaper startup),
+    # then call it through `PathFinder`: a foreign file may have its own loader.
     if any(os.path.isfile(os.path.join(entry, 'sitecustomize.py')) for entry in _rest):
         import importlib.machinery
         import importlib.util

@@ -1,21 +1,22 @@
 """
-Замер экрана: что видно сейчас, замер ли это покоя и что изменилось с прошлого раза.
+The screen measurement: what is visible now, is this a measurement of rest, and what
+changed since the last time.
 
-Действие на телефоне возвращается мгновенно, а экран рисуется секунды — отсюда
-правило «сначала замер, потом следующий шаг». Для него не хватало трёх вещей.
+An action on the phone returns instantly, while the screen is drawn for seconds — hence
+the rule «first measure, then the next step». Three things were missing for it.
 
-**Покой.** `adb_ui_dump` отдаёт дерево в любой момент, в том числе посреди
-анимации: замер, снятый сразу после нажатия, показывает уходящий экран.
-`adb_state_settle` ждёт, пока два замера подряд совпадут.
+**Rest.** `adb_ui_dump` gives the tree at any moment, including in the middle of
+an animation: a measurement taken right after a tap shows the leaving screen.
+`adb_state_settle` waits until two measurements in a row match.
 
-**Сравнение.** Промах мимо кнопки внешне неотличим от попадания — пока не
-сравнить экраны до и после. `adb_state_diff` отвечает прямо: не шелохнулся,
-сменилось приложение, появились и исчезли надписи, содержимое сдвинулось.
+**Comparison.** A miss near a button is outwardly indistinguishable from a hit — until
+the screens before and after are compared. `adb_state_diff` answers directly: did not
+stir, the application changed, labels appeared and disappeared, the content moved.
 
-**Память между процессами.** Каждая команда оболочки — свой процесс, и всё, что
-он снял, умирает вместе с ним; промежуточный файл на устройстве переписывается
-следующим дампом. Последний замер лежит на своей стороне
-(`adb_state_save`/`adb_state_last`), и следующему вызову есть с чем сравнивать.
+**Memory between processes.** Every shell command is its own process, and everything
+it took dies with it; the intermediate file on the device is overwritten by the
+next dump. The last measurement lies on its side (`adb_state_save`/`adb_state_last`),
+and the next call has something to compare with.
 """
 import argparse
 import hashlib
@@ -28,29 +29,30 @@ import time
 from adb_.adb_app import adb_app_current
 from adb_.adb_ui import adb_ui_nodes, adb_ui_text
 
-# Ожидание покоя: потолок и пауза между замерами. Сам замер идёт около секунды,
-# опрашивать чаще нечем; потолок — на анимации перехода, а не на живую загрузку.
+# Waiting for rest: the ceiling and the pause between measurements. The measurement itself takes
+# about a second, there is no way to poll more often; the ceiling is for a transition animation, not for
+# a live load.
 ADB_STATE_SETTLE_TIMEOUT = 8.0
 ADB_STATE_SETTLE_STEP = 0.4
 
 
 def adb_state_read(serial: str = '', nodes: list = None) -> dict:
     """
-    Снять состояние экрана: приложение, карта целей и отпечаток.
+    Take the state of the screen: the application, the map of targets, and the fingerprint.
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
-        nodes: готовый список от `adb_ui_nodes`; пусто — снять свой. Передавать
-            стоит, когда дамп уже сделан: второй стоит ещё секунды.
+        serial: the device; empty — the only connected one.
+        nodes: a ready list from `adb_ui_nodes`; empty — take your own. Worth passing
+            when the dump is already taken: a second one costs another second.
 
     Returns:
-        Словарь `{'time', 'package', 'activity', 'map', 'labels', 'fingerprint',
-        'settled'}`. `map` — человекочитаемая карта (`adb_ui_text`), `labels` —
-        те же строки без координат, для сравнения; `fingerprint` — короткий хеш
-        всего перечисленного: равные отпечатки значат, что экран не шелохнулся.
+        The dict `{'time', 'package', 'activity', 'map', 'labels', 'fingerprint',
+        'settled'}`. `map` is the human-readable map (`adb_ui_text`), `labels` are
+        the same strings without coordinates, for comparison; `fingerprint` is a short hash
+        of all of the above: equal fingerprints mean the screen did not stir.
 
     Raises:
-        RuntimeError: дамп не получен — экран анимируется или окно защищено.
+        RuntimeError: the dump was not taken — the screen is animating or the window is protected.
     """
     found = nodes if nodes is not None else adb_ui_nodes(serial=serial)
     screen = adb_ui_text(nodes=found)
@@ -70,22 +72,22 @@ def adb_state_read(serial: str = '', nodes: list = None) -> dict:
 def adb_state_settle(serial: str = '', timeout: float = ADB_STATE_SETTLE_TIMEOUT,
                      step: float = ADB_STATE_SETTLE_STEP) -> dict:
     """
-    Дождаться, пока экран замрёт, и вернуть его состояние.
+    Wait until the screen freezes and return its state.
 
-    Замер считается покоем, когда два подряд дают один отпечаток. Экран так и не
-    замер (крутится индикатор, идёт видео) — возвращается последний с пометкой
-    `settled: False`: это не ошибка, а честный ответ «снято на ходу».
+    A measurement is considered rest when two in a row give the same fingerprint. The screen never
+    froze (the spinner spins, the video plays) — the last one is returned with the mark
+    `settled: False`: this is not an error, but an honest answer «taken on the fly».
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
-        timeout: секунды на ожидание покоя.
-        step: пауза между замерами.
+        serial: the device; empty — the only connected one.
+        timeout: seconds for waiting for rest.
+        step: the pause between measurements.
 
     Returns:
-        Словарь состояния (см. `adb_state_read`).
+        The state dict (see `adb_state_read`).
 
     Raises:
-        RuntimeError: ни один замер не удался — дампа нет вовсе.
+        RuntimeError: no measurement succeeded — the dump is not there at all.
     """
     deadline = time.monotonic() + timeout
     previous, failure = {}, None
@@ -96,29 +98,29 @@ def adb_state_settle(serial: str = '', timeout: float = ADB_STATE_SETTLE_TIMEOUT
                 return state
             previous, failure = state, None
         except RuntimeError as err:
-            failure = err  # дамп сорвался на анимации — это и есть «ещё не замер»
+            failure = err  # the dump fell on an animation — this is exactly «not frozen yet»
         if time.monotonic() >= deadline:
             break
         time.sleep(step)
     if failure is not None:
-        raise RuntimeError(f'экран не дался замеру за {timeout:g} с: {failure}')
+        raise RuntimeError(f'the screen did not give itself to measurement for {timeout:g} s: {failure}')
     previous['settled'] = False
     return previous
 
 
 def adb_state_diff(before: dict, after: dict) -> dict:
     """
-    Сравнить два замера: что стало с экраном между ними.
+    Compare two measurements: what became of the screen between them.
 
     Args:
-        before: замер до действия; пустой — сравнивать не с чем.
-        after: замер после действия.
+        before: the measurement before the action; empty — there is nothing to compare with.
+        after: the measurement after the action.
 
     Returns:
-        Словарь `{'same', 'app_changed', 'appeared', 'gone', 'moved', 'from', 'to'}`.
-        `same` — отпечаток тот же, экран не шелохнулся (обычно это промах мимо
-        цели). `moved` — надписи те же, а координаты другие: прокрутка сработала,
-        но ничего нового не показала — так выглядит конец списка.
+        The dict `{'same', 'app_changed', 'appeared', 'gone', 'moved', 'from', 'to'}`.
+        `same` — the fingerprint is the same, the screen did not stir (usually this is about a miss
+        near the target). `moved` — the labels are the same, but the coordinates are different: the scroll
+        worked, but showed nothing new — this is how the end of a list looks.
     """
     was = list((before or {}).get('labels') or [])
     now = list((after or {}).get('labels') or [])
@@ -137,39 +139,39 @@ def adb_state_diff(before: dict, after: dict) -> dict:
 
 def adb_state_diff_text(diff: dict) -> str:
     """
-    Сравнение словами — строки для отчёта о шаге.
+    The comparison in words — the lines for a report about the step.
 
     Args:
-        diff: словарь от `adb_state_diff`.
+        diff: the dict from `adb_state_diff`.
 
     Returns:
-        Многострочный текст; пусто — сравнивать было не с чем.
+        The multiline text; empty — there was nothing to compare with.
     """
     if diff.get('same'):
-        return ('экран не изменился — промах мимо цели, элемент не принимает нажатий '
-                'или экран ещё не перерисовался')
+        return ('the screen did not change — a miss near the target, the element does not take taps '
+                'or the screen has not redrawn yet')
     lines = []
     if diff.get('app_changed'):
-        lines.append(f"приложение: {diff.get('from') or '—'} → {diff.get('to') or '—'}")
+        lines.append(f"application: {diff.get('from') or '—'} → {diff.get('to') or '—'}")
     if diff.get('appeared'):
-        lines.append('появилось: ' + ' · '.join(diff['appeared'][:12]))
+        lines.append('appeared: ' + ' · '.join(diff['appeared'][:12]))
     if diff.get('gone'):
-        lines.append('исчезло: ' + ' · '.join(diff['gone'][:12]))
+        lines.append('gone: ' + ' · '.join(diff['gone'][:12]))
     if diff.get('moved'):
-        lines.append('надписи те же, координаты другие — содержимое сдвинулось, нового нет')
+        lines.append('the labels are the same, the coordinates are different — the content moved, nothing new')
     return '\n'.join(lines)
 
 
 def adb_state_save(state: dict, serial: str = '') -> str:
     """
-    Запомнить замер на диске — чтобы следующему процессу было с чем сравнивать.
+    Remember the measurement on disk — so the next process has something to compare with.
 
     Args:
-        state: словарь состояния.
-        serial: устройство; у каждого свой файл.
+        state: the state dict.
+        serial: the device; every one has its own file.
 
     Returns:
-        Путь файла.
+        The path of the file.
     """
     path = _state_path(serial)
     with open(path, 'w', encoding='utf-8') as fh:
@@ -179,13 +181,13 @@ def adb_state_save(state: dict, serial: str = '') -> str:
 
 def adb_state_last(serial: str = '') -> dict:
     """
-    Прочитать последний запомненный замер.
+    Read the last remembered measurement.
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        Словарь состояния; пустой — замеров ещё не было или файл испорчен.
+        The state dict; empty — there were no measurements yet or the file is spoiled.
     """
     try:
         with open(_state_path(serial), encoding='utf-8') as fh:
@@ -195,23 +197,23 @@ def adb_state_last(serial: str = '') -> dict:
 
 
 def _line_label(line: str) -> str:
-    """Строка карты без координат: `[ 540, 413] Профиль   нажать` → `Профиль нажать`."""
+    """The map line without coordinates: `[ 540, 413] Profile   tap` → `Profile tap`."""
     return ' '.join(line.partition(']')[2].split())
 
 
 def _fingerprint(state: dict) -> str:
     """
-    Короткий хеш экрана — по нему видно, что ничего не изменилось.
+    The short hash of the screen — by it you see that nothing changed.
 
-    В отпечаток идёт и карта, и приложение: карта одинакова у двух пустых
-    экранов разных программ, а разница между ними существенная.
+    The map and the application both go into the fingerprint: the map is the same for two empty
+    screens of different programs, and the difference between them is substantial.
     """
     raw = '{}|{}|{}'.format(state['package'], state['activity'], state['map'])
     return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:12]
 
 
 def _labels_extra(one: list, other: list) -> list:
-    """Надписи из `one`, которых нет в `other`; повторы считаются штуками, а не как множества."""
+    """The labels from `one` that are not in `other`; repeats are counted as pieces, not as sets."""
     rest, extra = list(other), []
     for label in one:
         if label in rest:
@@ -222,38 +224,38 @@ def _labels_extra(one: list, other: list) -> list:
 
 
 def _app_of(state: dict) -> str:
-    """`пакет/активность` одной строкой; пусто — фокуса не было (экран погашен)."""
+    """`package/activity` in one line; empty — there was no focus (the screen is off)."""
     package, activity = (state or {}).get('package', ''), (state or {}).get('activity', '')
     return f'{package}/{activity}'.strip('/')
 
 
 def _state_path(serial: str) -> str:
-    """Файл замера для устройства; сериал чистится — он попадает в имя файла."""
+    """The measurement file for the device; the serial is cleaned — it goes into the file name."""
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', serial) or 'default'
     return os.path.join(tempfile.gettempdir(), f'adb_state_{name}.json')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Замер экрана: карта, покой и что изменилось с прошлого замера.',
-        epilog='read — снять и запомнить; settle — сперва дождаться покоя')
+        description='The screen measurement: the map, the rest, and what changed since the last measurement.',
+        epilog='read — take and remember; settle — first wait for rest')
     parser.add_argument('command', choices=['read', 'settle', 'last'])
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
     parser.add_argument('--timeout', type=float, default=ADB_STATE_SETTLE_TIMEOUT,
-                        help='секунды ожидания покоя (settle)')
+                        help='the seconds of waiting for rest (settle)')
     ns = parser.parse_args()
 
     try:
         if ns.command == 'last':
-            print(adb_state_last(serial=ns.serial).get('map') or 'замеров ещё не было')
+            print(adb_state_last(serial=ns.serial).get('map') or 'there were no measurements yet')
             raise SystemExit(0)
         previous = adb_state_last(serial=ns.serial)
         current = (adb_state_settle(serial=ns.serial, timeout=ns.timeout)
                    if ns.command == 'settle' else adb_state_read(serial=ns.serial))
         adb_state_save(current, serial=ns.serial)
         if not current['settled']:
-            print(f'экран не замер за {ns.timeout:g} с — снято на ходу')
-        print(adb_state_diff_text(adb_state_diff(previous, current)) or 'сравнивать не с чем')
-        print(current['map'] or 'на экране нет ни надписей, ни целей')
+            print(f'the screen did not freeze for {ns.timeout:g} s — taken on the fly')
+        print(adb_state_diff_text(adb_state_diff(previous, current)) or 'there is nothing to compare with')
+        print(current['map'] or 'the screen has neither labels nor targets')
     except RuntimeError as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

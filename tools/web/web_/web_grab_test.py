@@ -86,8 +86,7 @@ def test_grab_deletes_file_when_head_lies(tmp_path, monkeypatch):
     """They handed out junk under a .jpg — the file deleted, why from file_check, not "intact"."""
     _patch(monkeypatch, {'http://x/bad.jpg': b'not an image at all'})
     [row] = web_grab.web_grab('http://x/bad.jpg', to=str(tmp_path))
-    # the why comes from `file_check` (the file_ module, other work in progress) — its word is expected as is
-    assert row['file'] == '' and 'голова' in row['why']
+    assert row['file'] == '' and 'head is not' in row['why']
     assert not (tmp_path / 'bad.jpg').exists()
 
 

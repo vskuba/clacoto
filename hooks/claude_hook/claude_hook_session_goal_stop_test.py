@@ -1,21 +1,21 @@
-"""Тесты заставы `Stop`: Goal сессии не отпускает ход, пока не достигнута.
+"""Tests for the `Stop` checkpoint: a session Goal does not release the turn until it is achieved.
 
-Проверяется одно решение — какие обстоятельства ход отпускают, а какие держат.
-Соседи (Goal, круг, план, расширение харнеса, wakeup) подставлены: живого состояния нет,
-домашние каталоги харнеса и доска не трогаются.
+One decision is checked — under which circumstances the turn is released, and which ones hold it.
+The neighbours (Goal, round, plan, harness extension, wakeup) are stand-ins: there is no live state,
+the harness home directories and the board are not touched.
 """
 import time
 
 from claude_hook import claude_hook_session_goal_stop as gate
 
-GOAL = {'goal': 'Разобрать тесты хуков', 'kind': 'goal', 'sid': 's-1'}
+GOAL = {'goal': 'Sort out the hook tests', 'kind': 'goal', 'sid': 's-1'}
 
 
 def _wire(monkeypatch, goal=None, state='go', plan='go', pending=(), gaps=(), wakeup=None, pid=4242):
-    """Соседи подставные: цель, круг, план, расширение харнеса и wakeup — какие захотим.
+    """Stand-in neighbours: goal, round, plan, harness extension, wakeup — whatever we want.
 
-    `pending`/`gaps` — как отвечает расширение на `awaiting`: есть метки и под живыми
-    ждунами нет дыр. Голой Clacoto (без расширений) всегда «нет» — `pending=()`.
+    `pending`/`gaps` — how the extension answers `awaiting`: there are labels and no gaps
+    under live waiters. Bare Clacoto (without extensions) is always "no" — `pending=()`.
     """
     seen = {'keys': []}
 
@@ -45,14 +45,14 @@ def test_goalless_session_releases_the_turn(monkeypatch):
 
 
 def test_loop_is_not_held_only_goal_is(monkeypatch):
-    _wire(monkeypatch, goal={'goal': 'круг', 'kind': 'loop'})
+    _wire(monkeypatch, goal={'goal': 'loop', 'kind': 'loop'})
     assert _check() == ''
-    _wire(monkeypatch, goal={'goal': 'круг'})                     # вид по умолчанию — loop
+    _wire(monkeypatch, goal={'goal': 'loop'})                     # the default kind — loop
     assert _check() == ''
 
 
 def test_round_not_go_releases(monkeypatch):
-    for state in ('pause', 'stop', 'wait'):                      # предохранитель, снятие, вопрос человеку
+    for state in ('pause', 'stop', 'wait'):                      # safety, release, question to a human
         _wire(monkeypatch, state=state)
         assert _check() == ''
 
@@ -68,20 +68,20 @@ def test_background_work_under_live_waiters_releases(monkeypatch):
 
 
 def test_background_without_a_live_waiter_holds_the_turn(monkeypatch):
-    """Расширение говорит «нет»: ждун мёртв, ответ фона уйдёт в никуда — ход не отпускать."""
+    """The extension says "no": the waiter is dead, the answer of the background would go nowhere — do not release the turn."""
     _wire(monkeypatch, pending=['continuous-aaaa1111'], gaps=['continuous-aaaa1111'])
     assert 'GOAL is not achieved' in _check()
 
 
 def test_session_without_extensions_holds_on_own_grounds(monkeypatch):
-    """Голой Clacoto расширения нет — основание «фон ждётся» не срабатывает никогда."""
+    """Bare Clacoto has no extension — the "background is awaited" ground never fires."""
     _wire(monkeypatch)
     monkeypatch.setattr(gate.claude_plugin_ext, 'claude_plugin_ext_call', lambda prefix, name, *a, **k: [])
     assert 'GOAL is not achieved' in _check()
 
 
 def test_scheduled_wakeup_releases(monkeypatch):
-    _wire(monkeypatch, wakeup={'at': time.time() + 300})         # модель взяла паузу сама
+    _wire(monkeypatch, wakeup={'at': time.time() + 300})         # the model took a pause itself
     assert _check() == ''
 
 
@@ -99,13 +99,13 @@ def test_held_turn_names_goal_and_both_commands(monkeypatch):
     _wire(monkeypatch)
     text = _check()
     assert GOAL['goal'] in text
-    assert 'claude_session_goal done s-1' in text                # чем ход закрывается
-    assert 'claude_session_goal_plan ask s-1' in text            # чем ход отпускается по плану
-    assert 'run_in_background: true' in text                     # субагенты — фоном, не в ходу
+    assert 'claude_session_goal done s-1' in text                # what closes the turn
+    assert 'claude_session_goal_plan ask s-1' in text            # what releases the turn by plan
+    assert 'run_in_background: true' in text                     # subagents — in the background, not in the turn
 
 
 def test_resumed_session_is_named_by_the_goal_sid(monkeypatch):
-    """После `/resume` id разговора новый, а Goal знает прежний — указывать надо его."""
+    """After `/resume` the conversation id is new, but Goal knows the old one — that is the one to name."""
     _wire(monkeypatch, goal={'goal': 'G', 'kind': 'goal', 'sid': 'old-9'})
     text = _check({'session_id': 'new-1'})
     assert 'done old-9' in text
@@ -115,7 +115,7 @@ def test_resumed_session_is_named_by_the_goal_sid(monkeypatch):
 def test_goal_is_looked_up_by_session_and_by_pid(monkeypatch):
     seen = _wire(monkeypatch, goal={})
     _check({'session_id': 's-1'})
-    assert seen['keys'][0] == ('s-1', 'pid:4242')                # ключ процесса — страховка от /resume
+    assert seen['keys'][0] == ('s-1', 'pid:4242')                # the process key — insurance against /resume
 
 
 def test_without_a_claude_pid_the_second_key_is_empty(monkeypatch):

@@ -10,13 +10,13 @@ async def datetime_now(
         node_id: int | None = None
 ) -> datetime:
     """
-    Текущее время в часовом поясе из настройки `timezone` ('+3', 'UTC+3', '-2').
+    The current time in the time zone from the `timezone` setting ('+3', 'UTC+3', '-2').
 
-    Возвращает naive datetime — именно в таком виде значение уходит в DATETIME-колонки
-    MySQL. Обе стороны сравнения (запись heartbeat и проверка «протух ли он») обязаны
-    брать время отсюда: datetime.now() в контейнере и NOW() в MySQL дают время своих
-    часовых поясов, и при их расхождении сессия либо вечно «живая», либо мгновенно
-    «мёртвая».
+    Returns a naive datetime — exactly in that form the value goes into MySQL DATETIME columns.
+    Both sides of the comparison (the heartbeat record and the «is it stale» check) must
+    take the time from here: datetime.now() in the container and NOW() in MySQL give the time of their
+    own time zones, and when they diverge from it a session is either forever «alive» or instantly
+    «dead».
     """
     offset = await setting_get('timezone', '+0', user_id, node_id)
 
@@ -25,45 +25,45 @@ async def datetime_now(
 
 def datetime_utc_now() -> datetime:
     """
-    Текущее время UTC как naive datetime.
+    The current UTC time as a naive datetime.
 
-    Для колонок, которые читает фронтенд через `new Date(str + 'Z')` — он сам
-    переводит значение в пояс браузера. datetime.now() там не годится: он вернёт
-    пояс контейнера, совпадающий с UTC только по совпадению настроек образа.
+    For the columns that the frontend reads via `new Date(str + 'Z')` — it translates the value
+    into the browser's zone itself. datetime.now() is not fit there: it will return
+    the container's zone, matching UTC only by a coincidence of the image's settings.
     """
     return datetime.now(py_timezone.utc).replace(tzinfo=None)
 
 
 def datetime_offset_now(offset: Any | None) -> datetime:
-    """Текущее время, сдвинутое на часовое смещение вида '+3' / 'UTC-2'; мусор = UTC."""
+    """The current time shifted by an hourly offset of the form '+3' / 'UTC-2'; junk = UTC."""
     return datetime_utc_now() + timedelta(hours=datetime_offset_hours(offset))
 
 
 def datetime_offset_hours(offset: Any | None) -> int:
-    """Часы из смещения вида '+3' / 'UTC-2' / 3; мусор и пустота — ноль."""
+    """The hours from an offset of the form '+3' / 'UTC-2' / 3; junk and empty — zero."""
     match = re.search(r'([+-]?\d+)', str(offset or ''))
 
     return int(match.group(1)) if match else 0
 
 
 def datetime_day_minutes(offset: Any | None = None) -> int:
-    """Минуты от начала **местных** суток: 0 в полночь, 1439 в 23:59.
+    """The minutes from the start of the **local** day: 0 at midnight, 1439 at 23:59.
 
     Args:
-        offset: часовое смещение вида '+3' / 'UTC-2' / 3; пусто и мусор — UTC.
+        offset: an hourly offset of the form '+3' / 'UTC-2' / 3; empty and junk — UTC.
 
     Returns:
-        Число от 0 до 1439 — на него сверяют смены расписаний.
+        A number from 0 to 1439 — against it the schedules' shifts are checked.
 
-    ⚠ **Способ счёта один на проект, и это не придирка.** Копии считали двумя
-    путями — `tm_hour * 60 + tm_min` по `time.gmtime` и целыми секундами от эпохи,
-    — и сходились, лишь пока смещение целое в часах. Стоило одной копии отстать,
-    как одно занятие вставало по одним часам, а соседнее по другим; со стороны это
-    выглядит как «расписание не работает», причём по-разному у разных сайтов.
+    ⚠ **The counting method is one per project, and this is not a fuss.** Copies counted in two
+    ways — `tm_hour * 60 + tm_min` from `time.gmtime` and whole seconds from the epoch,
+    — and they agreed only while the offset was whole in hours. Once one copy lagged,
+    one booking was raised by one clock and a neighbour by another; from the outside this
+    looks like «the schedule does not work», and differently for different sites.
 
-    ⚠ Смещение берётся готовым числом или строкой, а не из настройки: когда меток
-    много, настройку читают один раз и раздают — иначе на каждую метку уйдёт
-    запрос к базе.
+    ⚠ The offset is taken as a ready number or string, not from a setting: when there are
+    many labels, the setting is read once and handed out — otherwise one query to the database
+    would go for each label.
     """
     local = datetime_offset_now(offset)
 
@@ -72,15 +72,15 @@ def datetime_day_minutes(offset: Any | None = None) -> int:
 
 def datetime_offset_apply(value: datetime | None, offset: Any | None) -> datetime | None:
     """
-    Хранимое UTC-время в часовом поясе настройки — для показа человеку.
+    The stored UTC time in the setting's time zone — for showing to a human.
 
-    Нужна там, где время не берут «сейчас», а читают из базы: `created_at` трасс,
-    `started_at` прогонов, отметки журналов. MySQL в контейнере живёт по UTC, и
-    без сдвига человек видит метку на несколько часов раньше, чем событие
-    случилось, — а сверяет он её с часами на стене.
+    Needed where the time is not taken «now» but read from the database: `created_at` of traces,
+    `started_at` of runs, journal marks. MySQL in the container lives by UTC, and
+    without the shift a human sees a label hours before the event happened,
+    — and he compares it with the clock on the wall.
 
-    `None` пропускаем как есть: у пустой колонки нет времени, которое можно
-    сдвинуть, и подставлять вместо него «сейчас» было бы враньём.
+    `None` is passed through as is: an empty column has no time that could
+    be shifted, and substituting «now» instead of it would be a lie.
     """
     if value is None:
         return None
@@ -92,9 +92,9 @@ async def datetime_local(value: datetime | None,
                          user_id: int | None = None,
                          node_id: int | None = None) -> datetime | None:
     """
-    То же, что `datetime_offset_apply`, но смещение берётся из настройки само.
+    The same as `datetime_offset_apply`, but the offset is taken from the setting itself.
 
-    Удобно для разовых показов; когда меток много, дешевле прочитать настройку
-    один раз и звать `datetime_offset_apply` — иначе на каждую метку уйдёт запрос.
+    Handy for one-off displays; when there are many labels it is cheaper to read the setting
+    once and call `datetime_offset_apply` — otherwise one query would go for each label.
     """
     return datetime_offset_apply(value, await setting_get('timezone', '+0', user_id, node_id))

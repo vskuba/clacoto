@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# Точка входа инструментов проекта из любого каталога: `cct find "<что нужно>"`,
-# `cct list`, `cct <модуль>`. Кладётся в PATH самим плагином Clacoto: bin/ в корне
-# плагина добавляется к PATH, пока плагин включён; вне плагина тот же файл —
-# `~/.local/bin/cct`, symlink на него, который `/clacoto:setup` заводит один раз
-# на машину. Вход больше не лежит в проекте: у проекта есть только раскладка.
+# Entry point for project tools from any directory: `cct find "<what you need>"`,
+# `cct list`, `cct <module>`. Placed on PATH by the Clacoto plugin itself: bin/ at the
+# plugin root is added to PATH while the plugin is enabled; outside the plugin the same
+# file is `~/.local/bin/cct`, a symlink to it that `/clacoto:setup` creates once per
+# machine. The entry point no longer lives in the project: the project only has the layout.
 #
-# Порядок поиска (сверху вверх от текущего каталога):
-#   1. <проект>/.clacoto/bin/cct, <проект>/project_ai/bin/project_ai или
-#      <проект>/bin/project_ai — приметы перехода, проект ещё не мигрирован:
-#      это примета корня, не вход — прежний вход упразднён, его работу делает
-#      этот скрипт, и `migrate` идёт свежим кодом плагина;
-#   2. <проект>/.clacoto (слой в .clacoto/core, старый submodule clacoto/ или
-#      py_modules/) — проект без входа, нынешняя раскладка: зовём
-#      project_.project_tools сами, PYTHONPATH = .clacoto/tools проекта + слой;
-#   3. иначе — инструменты самого слоя из каталога плагина: `find`/`list` по
-#      универсальным инструментам работают и без подключения к проекту.
+# Search order (bottom-up from the current directory):
+#   1. <project>/.clacoto/bin/cct, <project>/project_ai/bin/project_ai or
+#      <project>/bin/project_ai — signs of a transition, the project is not migrated yet:
+#      this is a root marker, not an entry — the old entry is abolished, its job is done
+#      by this script, and `migrate` runs with fresh plugin code;
+#   2. <project>/.clacoto (the layer in .clacoto/core, old submodule clacoto/ or
+#      py_modules/) — project without an entry point, the current layout: we call
+#      project_.project_tools ourselves, PYTHONPATH = project's .clacoto/tools + layer;
+#   3. otherwise — the layer's own tools from the plugin directory: `find`/`list` over
+#      the universal tools work without any project connection.
 #
-# Интерпретатор: ответ userConfig `python` (CLAUDE_PLUGIN_OPTION_PYTHON) или устаревшие
-# env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON, прежний PROJECT_AI_PYTHON), затем .venv
-# проекта по дороге наверх, затем venv плагина в data-каталоге
-# (${CLAUDE_PLUGIN_DATA} есть только процессам хуков, поэтому плюс glob по имени
-# каталога), иначе python3 — поиск работает голом python3, зависимости нужны
-# только самим инструментам.
+# Interpreter: the userConfig answer `python` (CLAUDE_PLUGIN_OPTION_PYTHON) or legacy
+# env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON, the former PROJECT_AI_PYTHON), then the
+# project's .venv on the way up, then the plugin venv in the data directory
+# (${CLAUDE_PLUGIN_DATA} exists only for hook processes, so plus a glob by directory name),
+# otherwise python3 — search runs on plain python3, dependencies are needed only by the
+# tools themselves.
 set -euo pipefail
 PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -30,17 +30,17 @@ VENV=""
 PROOT=""
 CORE=""
 while :; do
-    # Приметы перехода — это примета корня, не вход: прежний вход проекта упразднён.
+    # Transition markers are root markers, not entries: the old project entry is abolished.
     [ -z "$PROOT" ] && { [ -x "$d/.clacoto/bin/cct" ] || [ -x "$d/project_ai/bin/project_ai" ] \
             || [ -x "$d/bin/project_ai" ]; } \
         && PROOT="$d" && CORE="$d/.clacoto/core"
-    # Раскладка проекта: пакет `project_` — в слое, на этаже tools/dev/ или в его корне.
+    # Project layout: the `project_` package — in the layer, on the tools/dev floor or at its root.
     [ -z "$PROOT" ] && { [ -d "$d/.clacoto/core/tools" ] || [ -d "$d/.clacoto/core/project_" ] \
             || [ -d "$d/.clacoto/core/tools/dev/project_" ]; } \
         && PROOT="$d" && CORE="$d/.clacoto/core"
     [ -z "$PROOT" ] && { [ -f "$d/clacoto/tools/dev/project_/project_.py" ] \
             || [ -f "$d/clacoto/project_/project_.py" ]; } \
-        && PROOT="$d" && CORE="$d/clacoto"                    # прежний submodule-каталог
+        && PROOT="$d" && CORE="$d/clacoto"                    # the former submodule directory
     [ -z "$PROOT" ] && { [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
             || [ -f "$d/py_modules/project_/project_.py" ]; } \
         && PROOT="$d" && CORE="$d/py_modules"
@@ -61,8 +61,8 @@ if [ -z "$PY" ]; then
     done
 fi
 [ -n "$PY" ] || PY=python3
-if [ -n "$PROOT" ]; then                 # проект: свои инструменты первыми, слой — база
-    [ -d "$CORE" ] || CORE="$PLUGIN"     # у переходного проекта без .clacoto/core слой берём из плагина
+if [ -n "$PROOT" ]; then                 # project: its own tools first, the layer is the base
+    [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
     export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
 fi

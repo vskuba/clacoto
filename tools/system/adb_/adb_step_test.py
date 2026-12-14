@@ -1,8 +1,8 @@
-"""Тесты шага целиком: цель, действие, сравнение до/после, отчёт — офлайн, устройство подставное.
+"""Tests of the step as a whole: the target, the action, the before/after comparison, the report — offline, the device is a stand-in.
 
-Подменены только функции, говорящие с adb (`adb_ui_nodes`, `adb_state_*`, `adb_input_*`, снимок);
-сравнение (`adb_state_diff`) и выдача отчёта — настоящие, чтобы решения «шелохнулся ли
-экран» и формулировки проверялись на живой логике, а не на моках.
+Only the functions that talk to adb are replaced (`adb_ui_nodes`, `adb_state_*`, `adb_input_*`, the shot);
+the comparison (`adb_state_diff`) and the report output are real, so the decisions «did the screen
+stir» and the wordings are checked on live logic, not on mocks.
 """
 import pytest
 
@@ -11,18 +11,18 @@ from adb_.adb_state import adb_state_diff, adb_state_diff_text
 
 
 def _node(text='', desc='', id_='x', bounds=(0, 0, 20, 20), tap=(10, 10)):
-    """Элемент вида `adb_ui_nodes` — только те поля, что нужны поиску и нажатию."""
+    """An element of the `adb_ui_nodes` kind — only the fields the search and the tap need."""
     return {'text': text, 'desc': desc, 'id': id_, 'bounds': bounds, 'tap': tap}
 
 
 def _state(labels, settled=True, map_='M'):
-    """Замер экрана вида `adb_state_read`: отпечаток — склейка надписей, как у живого."""
+    """A screen measurement of the `adb_state_read` kind: the fingerprint is a glue of the labels, as in the live one."""
     return {'package': 'com.app', 'activity': 'Main', 'map': map_, 'settled': settled,
             'labels': list(labels), 'fingerprint': '~'.join(labels)}
 
 
 def _wire(monkeypatch, nodes=(), before=None, after=None, capture=None):
-    """Подставить всю устройствую подножку; вернуть журнал вызовов."""
+    """Replace the whole device side; return the journal of calls."""
     rec = {'tap': [], 'scroll': [], 'key': [], 'text': [], 'save': [], 'shot': []}
     monkeypatch.setattr(step, 'adb_ui_nodes', lambda serial='': list(nodes))
     monkeypatch.setattr(step, 'adb_state_read', lambda serial='', nodes=None: before)
@@ -44,153 +44,153 @@ def _wire(monkeypatch, nodes=(), before=None, after=None, capture=None):
     return rec
 
 
-# ————— цель нажатия —————
+# ————— the tap target —————
 
 def test_point_parse_accepts_coordinate_forms():
-    """Координата принимается кортежем, списком и строкой (пробел или запятая)."""
+    """The coordinate is accepted as a tuple, a list, and a string (space or comma)."""
     for target in ((540, 1200), [540, 1200], '540 1200', '540,1200', ('540', '1200')):
         assert step._point_parse(target) == (540, 1200), target
 
 
 def test_point_parse_rejects_labels_and_garbage():
-    """Всё, что не ровно два числа, — надпись, а не координата; молча нажать «Меню» в (0,0) нельзя."""
-    for target in ('Меню', '540', 'a b', '540 1200 9', '5.5 9', 12345, ''):
+    """Everything that is not exactly two numbers — a label, not a coordinate; a silent tap on «Menu» at (0,0) is not allowed."""
+    for target in ('Menu', '540', 'a b', '540 1200 9', '5.5 9', 12345, ''):
         assert step._point_parse(target) == (), target
 
 
 def test_tap_by_label_resolves_point_and_reports_appearance(monkeypatch):
-    """Надпись найдена в дампе — жмём её точку нажатия; новые надписи видны в сравнении."""
+    """The label is found in the dump — we press its tap point; the new labels are visible in the comparison."""
     nodes = [_node(text='Menu', bounds=(500, 900, 580, 980), tap=(540, 940))]
     rec = _wire(monkeypatch, nodes=nodes, before=_state(['Home']), after=_state(['Home', 'Menu']))
     done = step.adb_step_tap('Menu')
     assert rec['tap'] == [(540, 940)]
-    assert done['action'] == 'нажатие «Menu» → [540,940]'
+    assert done['action'] == 'tap «Menu» → [540,940]'
     assert done['diff']['appeared'] == ['Menu'] and done['diff']['same'] is False
-    assert rec['save'] == [done['after']]                   # замер сохранён для следующего шага
+    assert rec['save'] == [done['after']]                   # the measurement is saved for the next step
 
 
 def test_tap_by_coordinate_names_no_label(monkeypatch):
-    """Координата без надписи — жмём как названо, в действии только точка."""
+    """A coordinate without a label — we press as named, in the action only the point."""
     rec = _wire(monkeypatch, before=_state([]), after=_state([]))
     done = step.adb_step_tap('540 1200')
     assert rec['tap'] == [(540, 1200)]
-    assert done['action'] == 'нажатие [540,1200]'
+    assert done['action'] == 'tap [540,1200]'
 
 
 def test_tap_missing_label_raises_with_screen_map(monkeypatch):
-    """Промах предсказан до нажатия: цель не найдена — ошибка с картой того, что есть."""
-    rec = _wire(monkeypatch, before=_state(['Home'], map_='на экране: Home'))
+    """The miss is predicted before the tap: the target is not found — an error with the map of what there is."""
+    rec = _wire(monkeypatch, before=_state(['Home'], map_='on screen: Home'))
     with pytest.raises(RuntimeError) as err:
-        step.adb_step_tap('Нет такой кнопки')
-    assert 'на экране нет' in str(err.value) and 'на экране: Home' in str(err.value)
-    assert rec['tap'] == []                                 # на пустое место не тыкаем
+        step.adb_step_tap('No such button')
+    assert 'is not on the screen' in str(err.value) and 'on screen: Home' in str(err.value)
+    assert rec['tap'] == []                                 # we do not poke at an empty place
 
 
 def test_tap_missing_label_empty_screen_says_so(monkeypatch):
-    """И Map пуст — в ошибке так и сказано, гадать про чёрный экран незачем."""
+    """The Map is empty too — the error says so, no point guessing about a black screen."""
     _wire(monkeypatch, before=_state([], map_=''))
-    with pytest.raises(RuntimeError, match='ни надписей, ни целей'):
-        step.adb_step_tap('Меню')
+    with pytest.raises(RuntimeError, match='neither labels nor targets'):
+        step.adb_step_tap('Menu')
 
 
-# ————— действия —————
+# ————— the actions —————
 
 def test_tap_by_label_exact_rejects_substring(monkeypatch):
-    """exact=True: часть надписи не цель — шаг не делается, тот же RuntimeError с картой."""
-    nodes = [_node(text='Отправить сообщение', tap=(900, 300))]
+    """exact=True: a part of the label is not a target — the step is not made, the same RuntimeError with the map."""
+    nodes = [_node(text='Send message', tap=(900, 300))]
     rec = _wire(monkeypatch, nodes=nodes, before=_state(['x']))
     with pytest.raises(RuntimeError):
-        step.adb_step_tap('отправить', exact=True)
+        step.adb_step_tap('send', exact=True)
     assert rec['tap'] == []
 
 
 def test_scroll_action_names_direction(monkeypatch):
-    """Прокрутка: направление в действии и в вызове ввода."""
+    """The scroll: the direction in the action and in the input call."""
     rec = _wire(monkeypatch, before=_state(['a']), after=_state(['b']))
     done = step.adb_step_scroll('up')
     assert rec['scroll'] == ['up']
-    assert done['action'] == 'прокрутка up'
+    assert done['action'] == 'scroll up'
 
 
 def test_key_action_upper_cases_name(monkeypatch):
-    """Клавиша: имя в отчёте с большой, в adb — как передано."""
+    """The key: the name in the report with a capital, in adb — as passed."""
     rec = _wire(monkeypatch, before=_state(['a']), after=_state(['b']))
     done = step.adb_step_key('back')
     assert rec['key'] == ['back']
-    assert done['action'] == 'клавиша BACK'
+    assert done['action'] == 'key BACK'
 
 
 def test_text_action_quotes_value(monkeypatch):
-    """Ввод: напечатанное видно в описании шага — куда ушёл текст, когда экран молчит."""
+    """The input: what is typed is visible in the step description — where the text went, when the screen is silent."""
     rec = _wire(monkeypatch, before=_state(['a']), after=_state(['a']))
     done = step.adb_step_text('hello')
     assert rec['text'] == ['hello']
-    assert done['action'] == 'ввод «hello»'
-    assert 'ввод «hello»' in step.adb_step_report(done)
+    assert done['action'] == 'input «hello»'
+    assert 'input «hello»' in step.adb_step_report(done)
 
 
 def test_look_compares_with_last_saved_state(monkeypatch):
-    """Замер без действия сравнивает с последним сохранённым: тот же экран — явный `same`."""
+    """A measurement without an action compares with the last saved one: the same screen — an explicit `same`."""
     same = _state(['Home'])
     rec = _wire(monkeypatch, before=same, after=same)
     done = step.adb_step_look()
-    assert done['action'] == 'замер'
+    assert done['action'] == 'measurement'
     assert done['diff']['same'] is True
     assert rec['save'] == [same]
 
 
-# ————— снимок в отчёте —————
+# ————— the shot in the report —————
 
 def test_shot_saved_path_goes_into_report(monkeypatch):
-    """Снимок просили — путь в отчёте; не просили — съёмка не трогается вовсе."""
+    """The shot was asked for — the path in the report; not asked — the shooting is not touched at all."""
     rec = _wire(monkeypatch, before=_state(['a']), after=_state(['b']), capture='SHOT.png')
-    done = step.adb_step_tap('7 8', shot='КUDA')
+    done = step.adb_step_tap('7 8', shot='SHOT.png')
     assert done['shot'] == 'SHOT.png' and done['note'] == ''
-    assert 'снимок: SHOT.png' in step.adb_step_report(done)
-    assert rec['shot'] == ['КUDA']
+    assert 'shot: SHOT.png' in step.adb_step_report(done)
+    assert rec['shot'] == ['SHOT.png']
 
     rec2 = _wire(monkeypatch, before=_state(['a']), after=_state(['b']))
     assert step.adb_step_tap('7 8')['shot'] == '' and rec2['shot'] == []
 
 
 def test_shot_failure_keeps_step_with_note(monkeypatch):
-    """Снимок упал — шаг не теряем: действие и сравнение на месте, причина строкой в отчёте."""
+    """The shot fell — we do not lose the step: the action and the comparison are in place, the reason as a line in the report."""
     _wire(monkeypatch, before=_state(['a']), after=_state(['b']),
-          capture=RuntimeError('нет ai_vision'))
+          capture=RuntimeError('no ai_vision'))
     done = step.adb_step_tap('7 8', shot='X')
-    assert done['shot'] == '' and 'нет ai_vision' in done['note']
+    assert done['shot'] == '' and 'no ai_vision' in done['note']
     report = step.adb_step_report(done)
-    assert 'снимок не сделан: нет ai_vision' in report and 'нажатие [7,8]' in report
+    assert 'the shot was not taken: no ai_vision' in report and 'tap [7,8]' in report
 
 
-# ————— отчёт словами —————
+# ————— the report in words —————
 
 def test_report_first_step_says_nothing_to_compare(monkeypatch):
-    """Первый шаг: прошлого замера нет — пустое сравнение обязано быть названо, не проглочено."""
-    done = {'action': 'замер', 'before': {}, 'after': {'settled': False, 'map': ''},
+    """The first step: there is no previous measurement — the empty comparison must be named, not swallowed."""
+    done = {'action': 'measurement', 'before': {}, 'after': {'settled': False, 'map': ''},
             'diff': adb_state_diff({}, {}), 'shot': '', 'note': ''}
     lines = step.adb_step_report(done).splitlines()
-    assert lines[0] == 'замер'
-    assert 'экран не замер' in lines[1]                     # снято на ходу
-    assert 'сравнивать не с чем' in lines[2]
-    assert lines[3] == 'на экране нет ни надписей, ни целей'
+    assert lines[0] == 'measurement'
+    assert 'the screen did not freeze' in lines[1]         # taken on the fly
+    assert 'there is nothing to compare with' in lines[2]
+    assert lines[3] == 'the screen has neither labels nor targets'
 
 
 def test_report_same_screen_states_miss_or_settle():
-    """Экран не шелохнулся — та же строка про промах: неотличимый успех самый опасный."""
+    """The screen did not stir — the same line about the miss: an indistinguishable success is the most dangerous."""
     state = _state(['Home'])
-    done = {'action': 'нажатие «Кнопка» → [1,2]', 'before': state,
+    done = {'action': 'tap «Button» → [1,2]', 'before': state,
             'after': dict(state), 'diff': adb_state_diff(state, state), 'shot': '', 'note': ''}
     assert adb_state_diff(done['before'], done['after'])['same'] is True
-    assert 'экран не изменился' in step.adb_step_report(done)
+    assert 'the screen did not change' in step.adb_step_report(done)
 
 
 def test_report_lists_changes_shot_note_and_map():
-    """Полный отчёт: что появилось, снимок, примечание — и последней строкой карта экрана."""
+    """The full report: what appeared, the shot, the note — and the screen map as the last line."""
     before, after = _state(['A']), _state(['A', 'B'])
-    done = {'action': 'клавиша BACK', 'before': before, 'after': dict(after, map='КАРТА'),
-            'diff': adb_state_diff(before, after), 'shot': 's.png', 'note': 'пометка'}
+    done = {'action': 'key BACK', 'before': before, 'after': dict(after, map='MAP'),
+            'diff': adb_state_diff(before, after), 'shot': 's.png', 'note': 'a note'}
     text = step.adb_step_report(done)
-    assert 'появилось: B' in text and 'снимок: s.png' in text and 'пометка' in text
-    assert text.splitlines()[-1] == 'КАРТА'
+    assert 'appeared: B' in text and 'shot: s.png' in text and 'a note' in text
+    assert text.splitlines()[-1] == 'MAP'
     assert adb_state_diff_text(adb_state_diff(before, after)) in text

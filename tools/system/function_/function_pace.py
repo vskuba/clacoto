@@ -1,26 +1,26 @@
-"""Пачка, не долюбившая лимит: прогнать всё и не словить бан на середине.
+"""A batch that does not love the limit: run everything and not catch a ban midway.
 
-Отдать безлимитному с виду API сотню элементов — каждый раз одна история:
-на тридцатом 429, процесс гибает или проходит молча половину, остаток
-восстанавливается по логам. Здесь — бегунок: вызывает функцию по каждому
-элементу, узнаёт rate-limit и в ответе, и в исключении, пережидает
-Retry-After или экспоненциально, а прогресс пишет в checkpoint — и после
-любого обрыва продолжает с того же элемента, а не с начала. Чем именно
-платить элементами (fetch, браузер, пост) — решает вызывающий.
+Hand a seemingly unlimited API a hundred items — every time the same story:
+on the thirtieth a 429, the process dies or silently passes half, the rest
+is recovered from the logs. Here — a runner: calls the function on each
+item, recognizes the rate-limit both in the answer and in the exception, waits out
+Retry-After or exponentially, and writes the progress into a checkpoint — and after
+any break it continues from the same item, not from the start. What exactly to
+pay with the items (fetch, browser, post) — the caller decides.
 
-## Что здесь есть
+## What is here
 
-* `function_pace_run` — пачка: пауза + джиттер между элементами, пережидание
-  429 по тому же элементу, checkpoint (json со счётчиком) и возобновление;
-* `function_pace_rate` — распознать rate-limit: dict с кодом 429/`RATE_LIMITED`
-  или исключение со статусом/текстом; вернёт (да/нет, retry_after).
+* `function_pace_run` — the batch: a pause + jitter between items, waiting out
+  a 429 on the same item, a checkpoint (json with a counter) and resuming;
+* `function_pace_rate` — recognize a rate-limit: a dict with the code 429/`RATE_LIMITED`
+  or an exception with a status/text; returns (yes/no, retry_after).
 
-⚠ Бегунок с retry — не алиби: 429 часто значит «ты слишком наглый», а не
-«подожди секунд»; переусердствовать с `every` вниз — вежливый способ получить
-бан аккаунта.
-⚠ `fn` обязана быть идемпотентна или стоик к повтору: retry шлёт тот же
-элемент ещё раз, а до этого мог дойти только хвост запроса (создал — 429 —
-создал снова).
+⚠ A runner with retry is not an alibi: a 429 often means «you are too pushy», not
+«wait a few seconds»; overdoing `every` downwards — a polite way to get
+an account ban.
+⚠ `fn` must be idempotent or stoic to a repeat: the retry sends the same
+item again, and before that only the tail of the request may have landed (created — 429 —
+created again).
 """
 import json
 import os
@@ -32,15 +32,15 @@ FUNCTION_PACE_MARKS = ('429', 'rate limit', 'rate_limit', 'ratelimited',
 
 
 def function_pace_rate(result=None, exc=None) -> tuple:
-    """Rate-limit в ответе или исключении: да/нет и сколько ждать.
+    """A rate-limit in the answer or the exception: yes/no and how long to wait.
 
     Args:
-        result: что вернула функция (dict с кодом/ошибкой — обычная форма
-            инструментов Clacoto);
-        exc: исключение, если оно случилось вместо ответа.
+        result: what the function returned (a dict with a code/error — the usual form
+            of the Clacoto tools);
+        exc: the exception, if it happened instead of an answer.
 
     Returns:
-        (bool, retry_after|None) — секунды ожидания, если API назвал их сам.
+        (bool, retry_after|None) — the seconds to wait, if the API named them itself.
     """
     def hit(text):
         low = str(text).lower()
@@ -54,7 +54,7 @@ def function_pace_rate(result=None, exc=None) -> tuple:
             after = (getattr(headers, 'headers', {}) or {}).get('Retry-After')
         try:
             wait = float(after) if after else None
-        except ValueError:  # HTTP-date (RFC 7231) законен: секунд не знаем, решит экспонента
+        except ValueError:  # HTTP-date (RFC 7231) is legal: we do not know the seconds, the exponent decides
             wait = None
         return (str(status) == '429' or hit(exc)), wait
     if isinstance(result, dict):
@@ -71,26 +71,26 @@ def function_pace_run(items, fn, *, every: float = 2.0, jitter: float = 0.4,
                       retry_base: float = 60.0, retry_cap: float = 1800.0,
                       retries: int = 8, checkpoint: str = '',
                       rate_when=None) -> dict:
-    """Прогнать fn по элементам, пережидая rate-limit и сохраняя прогресс.
+    """Run fn over the items, waiting out the rate-limit and saving the progress.
 
     Args:
-        items: элементы (строки, dict'ы — что понимает fn).
-        fn: вызываемая `fn(item)`; ответ и исключение классифицируются
-            `rate_when` (по умолчанию `function_pace_rate`).
-        every: секунд между элементами (не вниз ради скорости!).
-        jitter: плюс-минус случайная добавка к паузе и к пережиданиям.
-        retry_base: первая пауза после rate-limit, секунд.
-        retry_cap: потолка экспоненты.
-        retries: попыток одного элемента, после — элемент помечен сорванным.
-        checkpoint: путь к json {'done': N}; есть — продолжение с N, нет —
-            с нуля; пишется после каждого элемента.
-        rate_when: своя классификация `(result, exc) -> (bool, wait)`.
+        items: the items (strings, dicts — whatever fn understands).
+        fn: the callable `fn(item)`; the answer and the exception are classified
+            by `rate_when` (by default `function_pace_rate`).
+        every: seconds between items (not downwards for speed!).
+        jitter: a plus-minus random addition to the pause and to the waits.
+        retry_base: the first pause after a rate-limit, seconds.
+        retry_cap: the ceiling of the exponent.
+        retries: attempts of one item, after — the item is marked failed.
+        checkpoint: the path to a json {'done': N}; present — continue from N, absent —
+            from zero; written after every item.
+        rate_when: a custom classification `(result, exc) -> (bool, wait)`.
 
     Returns:
-        {'ok', 'done': сколько всего считается сделанным (с учётом resume),
-         'resumed': с какого индекса начали,
-         'rows': [{'index', 'item', 'tries', 'result'|'error'}] — только за
-         этот запуск.
+        {'ok', 'done': how many are counted done in total (including the resume),
+         'resumed': from which index we started,
+         'rows': [{'index', 'item', 'tries', 'result'|'error'}] — only for
+         this run.
     """
     rate_when = rate_when or function_pace_rate
     start = 0
@@ -116,20 +116,20 @@ def function_pace_run(items, fn, *, every: float = 2.0, jitter: float = 0.4,
             exc = None
             try:
                 result = fn(items[i])
-            except Exception as raised:  # контракт: rate-limit узнан, прочее — в строку
-                exc, result = raised, None  # результат прошлой попытки к нынешней не относится
+            except Exception as raised:  # contract: the rate-limit is recognized, the rest — into the row
+                exc, result = raised, None  # the previous attempt's result has nothing to do with the current one
             limited, wait = rate_when(result, exc)
             if not limited:
                 break
             if tries > retries:
-                result, exc = {'ok': False, 'error': f'rate-limit после {retries} пережиданий'}, None
+                result, exc = {'ok': False, 'error': f'rate-limit after {retries} waits'}, None
                 break
             pause = min(retry_base * 2 ** (tries - 1), retry_cap)
             if wait:
                 pause = max(float(wait), 5.0)
             time.sleep(pause + random.uniform(0, jitter))
         row = {'index': i, 'item': items[i], 'tries': tries}
-        if exc is not None:  # не-лимитное исключение: по контракту оно в строке как ошибка
+        if exc is not None:  # a non-limit exception: by contract it is in the row as an error
             row['error'] = f'{type(exc).__name__}: {exc}'
         elif isinstance(result, dict) and result.get('ok') is False and 'error' in result:
             row['error'] = result['error'] if len(result) == 1 else result
@@ -146,10 +146,10 @@ def function_pace_run(items, fn, *, every: float = 2.0, jitter: float = 0.4,
 
 if __name__ == '__main__':
     import argparse
-    _P = argparse.ArgumentParser(description=__doc__.splitlines()[0] + ' — демо на fetch')
-    _P.add_argument('urls', nargs='*', help='URL’ы; каждый грузится гетом с пережиданием 429')
+    _P = argparse.ArgumentParser(description=__doc__.splitlines()[0] + ' — a demo on fetch')
+    _P.add_argument('urls', nargs='*', help='the URLs; each is fetched by GET with waiting out 429')
     _P.add_argument('--every', type=float, default=2.0)
-    _P.add_argument('--checkpoint', default='', help='json со счётчиком прогресса')
+    _P.add_argument('--checkpoint', default='', help='a json with the progress counter')
     _a = _P.parse_args()
     import httpx
 

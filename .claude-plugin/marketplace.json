@@ -8,7 +8,7 @@
     {
       "name": "clacoto",
       "source": "./",
-      "description": "Общий слой Python-инструментов: поиск готового до правки кода (`cct find`), заставы вместо новых хелперов, навыки find/setup/tool-new и точка входа `cct` в PATH. Надстройки подключаются включёнными плагинами, зависящими от clacoto (например, `clacoto-dsh` из своего маркетплейса).",
+      "description": "A shared layer of Python tools: search for something ready before writing code (`cct find`), gates instead of new helpers, find/setup/tool-new skills, and the `cct` entry point on PATH. Add-ons are wired up by enabled plugins that depend on clacoto (for example, `clacoto-dsh` from its own marketplace).",
       "license": "MIT"
     }
   ]

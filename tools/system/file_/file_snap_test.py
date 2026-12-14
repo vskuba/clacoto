@@ -1,7 +1,7 @@
-"""Тесты `file_snap`: снимок таблицы «ключ→значение» и дифф против прошлого захода.
+"""`file_snap` tests: a «key→value» table snapshot and the diff against the previous visit.
 
-Всё в `tmp_path`: JSON пишется настоящий, `.bak` проверяется на месте. Сеть и
-базы не нужны — память модуля и есть файл.
+Everything in `tmp_path`: the JSON is written for real, `.bak` is checked in place. No network
+and no databases needed — the module memory is the file itself.
 """
 import json
 import re
@@ -27,7 +27,7 @@ def _raw(path):
 # ————— save / load —————
 
 def test_file_snap_save_writes_table_and_timestamp(tmp_path):
-    """Файл — JSON с saved_at и таблицей; не-строки в значениях становятся строками."""
+    """The file — is JSON with saved_at and the table; non-strings in values become strings."""
     path = str(tmp_path / 'snap.json')
     res = file_snap_save(path, {'a': '1', 'n': 2015101325})
     assert res['ok'] is True and res['count'] == 2 and res['error'] == ''
@@ -36,7 +36,7 @@ def test_file_snap_save_writes_table_and_timestamp(tmp_path):
 
 
 def test_file_snap_save_twice_keeps_previous_as_bak(tmp_path):
-    """Второй снимок не съедает первый: прежняя копия рядом с .bak."""
+    """The second snapshot does not eat the first: the previous copy beside it as .bak."""
     path = tmp_path / 'snap.json'
     file_snap_save(str(path), {'a': 'old'})
     file_snap_save(str(path), {'a': 'new'})
@@ -45,29 +45,29 @@ def test_file_snap_save_twice_keeps_previous_as_bak(tmp_path):
 
 
 def test_file_snap_load_missing_is_first_visit(tmp_path):
-    """Нет файла — table None и пустая ошибка: первый заход не поломка."""
+    """No file — table None and an empty error: the first visit is not a breakage."""
     assert file_snap_load(str(tmp_path / 'none.json')) == \
         {'table': None, 'saved_at': '', 'error': ''}
 
 
 def test_file_snap_load_broken_json_reports_error(tmp_path):
-    """Порченый JSON назван, а не проглочен: table None, ошибка непустая."""
+    """The corrupted JSON is named, not swallowed: table None, the error non-empty."""
     path = tmp_path / 'snap.json'
-    path.write_text('{ не json', encoding='utf-8')
+    path.write_text('{ not json', encoding='utf-8')
     got = file_snap_load(str(path))
     assert got['table'] is None and got['error'].startswith('JSONDecodeError')
 
 
 def test_file_snap_load_directory_reports_error(tmp_path):
-    """Каталог на месте снимка — IsADirectoryError словами, а не исключение."""
+    """A directory in place of the snapshot — IsADirectoryError in words, not an exception."""
     got = file_snap_load(str(tmp_path))
     assert got['table'] is None and got['error'].startswith('IsADirectoryError')
 
 
 def test_file_snap_save_error_keeps_contract_and_no_temp(tmp_path, monkeypatch):
-    """OSError при записи — штатный ответ {'ok': False}, мусорных .tmp не остается."""
+    """An OSError while writing — the normal answer {'ok': False}, no leftover .tmp files."""
     def boom(*a, **kw):
-        raise OSError('диск кончился')
+        raise OSError('the disk ran out')
     monkeypatch.setattr(mod.json, 'dump', boom)
     path = tmp_path / 'snap.json'
     res = file_snap_save(str(path), {'a': '1'})
@@ -76,9 +76,9 @@ def test_file_snap_save_error_keeps_contract_and_no_temp(tmp_path, monkeypatch):
 
 
 def test_file_snap_save_unusable_folder_returns_error_not_crash(tmp_path):
-    """Обычный файл на месте каталога: обещан ok False со внятной ошибкой."""
+    """An ordinary file in place of a folder: the promised ok False with a clear error."""
     blocker = tmp_path / 'blocker'
-    blocker.write_text('не папка', encoding='utf-8')
+    blocker.write_text('not a folder', encoding='utf-8')
     res = file_snap_save(str(blocker / 'snap.json'), {'a': '1'})
     assert res['ok'] is False and res['error']
 
@@ -86,7 +86,7 @@ def test_file_snap_save_unusable_folder_returns_error_not_crash(tmp_path):
 # ————— diff —————
 
 def test_file_snap_diff_first_saves_and_calls_it_first(tmp_path):
-    """Первый заход: first True, пустой дифф, снимок положен."""
+    """The first visit: first True, an empty diff, the snapshot laid down."""
     path = str(tmp_path / 'snap.json')
     res = file_snap_diff(path, {'a': '1'})
     assert res['ok'] is True and res['first'] is True and res['error'] == ''
@@ -96,7 +96,7 @@ def test_file_snap_diff_first_saves_and_calls_it_first(tmp_path):
 
 
 def test_file_snap_diff_without_save_writes_nothing(tmp_path):
-    """save=False на первом заходе — только сверка: файла создано не было."""
+    """save=False on the first visit — only the check: no file was created."""
     path = tmp_path / 'snap.json'
     res = file_snap_diff(str(path), {'a': '1'}, save=False)
     assert res['first'] is True and res['saved_at'] == ''
@@ -104,7 +104,7 @@ def test_file_snap_diff_without_save_writes_nothing(tmp_path):
 
 
 def test_file_snap_diff_reports_changes_added_removed_same(tmp_path):
-    """Полный круг: сдвинутые, новые, пропавшие и такие же — по ключам обеих таблиц."""
+    """The full round: the moved, the new, the gone and the same — over the keys of both tables."""
     path = str(tmp_path / 'snap.json')
     first = file_snap_save(path, {'a': '1', 'b': '2', 'c': '3'})
     res = file_snap_diff(path, {'a': '1', 'b': '9', 'd': '4'})
@@ -116,8 +116,8 @@ def test_file_snap_diff_reports_changes_added_removed_same(tmp_path):
 
 
 def test_file_snap_diff_dry_run_keeps_old_snapshot(tmp_path):
-    """save=False дифф не двигает память: прежние значения остались на месте."""
-    path = tmp_path / 'snap.json'
+    """save=False: the diff does not move the memory: the former values stay in place."""
+    path = str(tmp_path / 'snap.json')
     first = file_snap_save(str(path), {'a': '1'})
     res = file_snap_diff(str(path), {'a': '2'}, save=False)
     assert res['changed'] == {'a': {'was': '1', 'now': '2'}} and res['saved_at'] == ''
@@ -126,17 +126,17 @@ def test_file_snap_diff_dry_run_keeps_old_snapshot(tmp_path):
 
 
 def test_file_snap_diff_stringifies_numbers_without_false_change(tmp_path):
-    """Ключ про «2015101325»: int при новой считке — то же значение, не изменение."""
+    """The key about «2015101325»: an int at the new count — the same value, not a change."""
     path = str(tmp_path / 'snap.json')
     file_snap_save(path, {'ep': 2015101325})
     res = file_snap_diff(path, {'ep': 2015101325})
     assert res['changed'] == {} and res['same'] == 1
 
 
-# ————— CLI —————
+# ————— the CLI —————
 
 def test_file_snap_cli_show_prints_table(tmp_path):
-    """Дым CLI: `show` печатает строки таблицы и saved_at, выходит нулем."""
+    """The CLI smoke: `show` prints the table rows and saved_at, exits zero."""
     path = tmp_path / 'snap.json'
     file_snap_save(str(path), {'widget': '2015101325'})
     proc = subprocess.run([sys.executable, '-m', 'file_.file_snap', 'show', str(path)],

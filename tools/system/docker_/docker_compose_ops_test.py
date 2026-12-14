@@ -1,9 +1,9 @@
-"""Тесты `docker_compose_ops`: рестарт с подтверждением, журнал с `--since`, фильтр — офлайн.
+"""`docker_compose_ops` tests: restart with confirmation, journal with `--since`, the filter — offline.
 
-Docker — это `subprocess.run`, он подменён маршрутизацией по команде; часы цикла
-(`time.monotonic`, `time.sleep`) подкручены, чтобы ветки ожидания проходили мгновенно.
-Проверяется решение «готов ли сервис», формат штампа `--since`, хвост журнала и то,
-что сообщения об отказе не смешиваются со строками журнала.
+Docker — this is `subprocess.run`, it is substituted by routing on the command; the loop's clocks
+(`time.monotonic`, `time.sleep`) are turned so the waiting branches pass instantly.
+What is checked is the decision «is the service ready», the `--since` stamp format, the journal tail, and
+that refusal messages are not mixed with journal lines.
 """
 import itertools
 import runpy
@@ -21,7 +21,7 @@ def _ns(returncode=0, stdout='', stderr=''):
 
 
 def _docker(restart=None, cid='cid\n', logs=None, inspect='running'):
-    """Маршрутизатор docker-команд: каждый ответ — заготовка, вызовы помнятся."""
+    """A router of docker commands: each answer — a blank, the calls are remembered."""
     calls = []
 
     def fake(command, **kw):
@@ -34,22 +34,22 @@ def _docker(restart=None, cid='cid\n', logs=None, inspect='running'):
             return logs or _ns(stdout='boot\n')
         if command[1] == 'inspect':
             return _ns(stdout=inspect)
-        raise AssertionError(f'неожиданная команда: {command}')
+        raise AssertionError(f'unexpected command: {command}')
     return fake, calls
 
 
 def _clock(monkeypatch, first_values=(0.0, 1.0)):
-    """monotonic: первые значения по списку, дальше — сразу за любой deadline; сон — пустой."""
+    """monotonic: the first values from the list, then — right past any deadline; sleep — empty."""
     seq = itertools.chain(iter(first_values), itertools.repeat(10 ** 9))
     monkeypatch.setattr(ops.time, 'monotonic', lambda: next(seq))
     monkeypatch.setattr(ops.time, 'sleep', lambda s: None)
 
 
-# ————— контейнер и журнал —————
+# ————— the container and the journal —————
 
 
 def test_ops_container_id_takes_first_line(monkeypatch):
-    """`ps -q` мог напечатать несколько id — берётся первый, пробелы обрезаны."""
+    """`ps -q` could have printed several ids — the first is taken, spaces trimmed."""
     fake, calls = _docker(cid='  abc123 \nextra\n')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     assert ops._container_id('svc', '/proj') == 'abc123'
@@ -58,7 +58,7 @@ def test_ops_container_id_takes_first_line(monkeypatch):
 
 
 def test_ops_logs_since_epoch_becomes_utc_stamp(monkeypatch):
-    """epoch-секунда превращается в штамп GMT `...Z` — docker понимает только такой."""
+    """An epoch second turns into a GMT stamp `...Z` — docker understands only that."""
     fake, calls = _docker(logs=_ns(stdout='a\nb\n'))
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     lines, err = ops._logs_since('cid', 0, tail=0)
@@ -67,7 +67,7 @@ def test_ops_logs_since_epoch_becomes_utc_stamp(monkeypatch):
 
 
 def test_ops_logs_since_string_passes_verbatim(monkeypatch):
-    """Готовую docker-длительность (`10m`) не переформатировать."""
+    """A ready docker duration (`10m`) is not reformatted."""
     fake, calls = _docker()
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     ops._logs_since('cid', '10m', tail=0)
@@ -75,7 +75,7 @@ def test_ops_logs_since_string_passes_verbatim(monkeypatch):
 
 
 def test_ops_logs_since_tail_keeps_last(monkeypatch):
-    """tail=N — последние N строк, порядок исходный."""
+    """tail=N — the last N lines, the original order."""
     fake, _ = _docker(logs=_ns(stdout='1\n2\n3\n4\n'))
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     lines, _ = ops._logs_since('cid', '10m', tail=2)
@@ -83,7 +83,7 @@ def test_ops_logs_since_tail_keeps_last(monkeypatch):
 
 
 def test_ops_logs_refusal_is_not_journal(monkeypatch):
-    """Отказ читать (`rc!=0`) — ошибка, а не журнал; штатный stderr в строки не лезет."""
+    """A refusal to read (`rc!=0`) — an error, not a journal; a stock stderr does not squeeze into the lines."""
     fake, _ = _docker(logs=_ns(returncode=1, stderr='usage: --no-color unknown'))
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     assert ops._logs_since('cid', '10m', tail=0) == ([], 'usage: --no-color unknown')
@@ -93,7 +93,7 @@ def test_ops_logs_refusal_is_not_journal(monkeypatch):
     assert ops._logs_since('cid', '10m', tail=0) == (['a'], '')
 
 
-# ————— журнал по регулярке —————
+# ————— the journal by regular expression —————
 
 
 def test_logs_grep_no_container_says_so(monkeypatch):
@@ -101,18 +101,18 @@ def test_logs_grep_no_container_says_so(monkeypatch):
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_logs_grep('persona_uvicorn')
     assert got == {'lines': [], 'total': 0,
-                   'error': 'контейнер сервиса «persona_uvicorn» не найден'}
+                   'error': 'the service container «persona_uvicorn» is not found'}
 
 
 def test_logs_grep_filters_counts_before_tail(monkeypatch):
-    """total — сколько подошло регуляркой, lines — не больше tail последних из них."""
+    """total — how many matched the regular expression, lines — no more than tail of the last ones."""
     fake, calls = _docker(logs=_ns(stdout='err a\nok b\nerr c\nok d\n'))
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_logs_grep('svc', 'err', tail=1)
     assert got['lines'] == ['err c'] and got['total'] == 2 and got['error'] == ''
     assert calls[0][0] == ['docker', 'compose', 'ps', '-q', 'svc']
     log_call = next(c for c, _ in calls if c[:2] == ['docker', 'logs'])
-    assert log_call[2:4] == ['--since', '10m']   # since доходит до docker как строка
+    assert log_call[2:4] == ['--since', '10m']   # since reaches docker as a string
 
 
 def test_logs_grep_blank_pattern_keeps_all(monkeypatch):
@@ -129,11 +129,11 @@ def test_logs_grep_passes_logs_error(monkeypatch):
     assert got == {'lines': [], 'total': 0, 'error': 'no such container'}
 
 
-# ————— рестарт с ожиданием —————
+# ————— the restart with waiting —————
 
 
 def test_restart_wait_failure_reports_stderr_or_fallback(monkeypatch):
-    """Неудачный рестарт: ответ restart-failed со словом из stderr, а при пустом — шаблон."""
+    """An unsuccessful restart: a restart-failed answer with the word from stderr, and with an empty one — the template."""
     fake, _ = _docker(restart=_ns(returncode=1, stderr='no such service: web\n'))
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_restart_wait('web')
@@ -153,30 +153,30 @@ def test_restart_wait_no_container(monkeypatch):
 
 
 def test_restart_wait_ready_regex_ends_wait_with_log_tail(monkeypatch):
-    """Строка готовности в журнале после рестарта — ok=True, state=ready, хвост не больше 15."""
+    """A ready line in the journal after the restart — ok=True, state=ready, the tail no more than 15."""
     log = '\n'.join(f'line {i}' for i in range(20)) + '\nUvicorn running on http://0.0.0.0:8000\n'
     fake, calls = _docker(logs=_ns(stdout=log), inspect='')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_restart_wait('svc', ready='Uvicorn running')
     assert got['ok'] is True and got['state'] == 'ready' and got['error'] == ''
     assert len(got['log']) == 15 and got['log'][-1].startswith('Uvicorn running')
-    # inspect не звался: готовность доказана журналом, а статус тут не при чём
+    # inspect was not called: readiness is proven by the journal, the status has nothing to do with it here
     assert not [c for c, _ in calls if c[1] == 'inspect']
 
 
 def test_restart_wait_journal_is_taken_since_restart(monkeypatch):
-    """Журнал берётся с момента рестарта — иначе признак из прошлой жизни даст ok раньше времени."""
+    """The journal is taken since the restart — otherwise a mark from the past life gives ok too early."""
     fake, calls = _docker()
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     _clock(monkeypatch)
     ops.docker_compose_restart_wait('svc', ready='Uvicorn running', timeout=5)
     log_call = next(c for c, _ in calls if c[:2] == ['docker', 'logs'])
     stamp = log_call[3]
-    assert stamp != '10m' and stamp.endswith('Z')      # не длительность, а штамп момента
+    assert stamp != '10m' and stamp.endswith('Z')      # not a duration, but a moment stamp
 
 
 def test_restart_wait_status_running_without_ready(monkeypatch):
-    """Без регулярки готовности верим статусу: running — это поднялся."""
+    """Without a ready regular expression we believe the status: running — it came up."""
     fake, _ = _docker(inspect='running\n')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_restart_wait('svc')
@@ -184,35 +184,35 @@ def test_restart_wait_status_running_without_ready(monkeypatch):
 
 
 def test_restart_wait_exited_is_failure(monkeypatch):
-    """После рестарта контейнер упал — ok=False и прямое слово про падение."""
+    """After the restart the container fell — ok=False and a direct word about the fall."""
     fake, _ = _docker(inspect='exited\n')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     got = ops.docker_compose_restart_wait('svc')
-    assert got['ok'] is False and got['state'] == 'exited' and 'упал' in got['error']
+    assert got['ok'] is False and got['state'] == 'exited' and 'fell' in got['error']
 
 
 def test_restart_wait_timeout_with_ready_keeps_last_state(monkeypatch):
-    """Потолок с регуляркой: ok=False, state — последний увиденный статус, в error — сама регулярка."""
+    """The ceiling with a regular expression: ok=False, state — the last seen status, in error — the regular expression itself."""
     fake, _ = _docker(logs=_ns(stdout='boot\n'), inspect='restarting\n')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     _clock(monkeypatch)
     got = ops.docker_compose_restart_wait('svc', ready='Uvicorn running', timeout=5)
     assert got['ok'] is False and got['state'] == 'restarting'
-    assert 'не сказал' in got['error'] and 'Uvicorn running' in got['error']
+    assert 'did not say' in got['error'] and 'Uvicorn running' in got['error']
 
 
 def test_restart_wait_timeout_without_ready_says_not_up(monkeypatch):
-    """Потолок без регулярки и без внятного статуса: state=waiting, честное «не поднялся»."""
+    """The ceiling without a regular expression and without a clear status: state=waiting, an honest «did not come up»."""
     fake, _ = _docker(inspect='')
     monkeypatch.setattr(ops.subprocess, 'run', fake)
     _clock(monkeypatch)
     got = ops.docker_compose_restart_wait('svc', timeout=5)
     assert got['ok'] is False and got['state'] == 'waiting'
-    assert 'не поднялся' in got['error']
+    assert 'did not come up' in got['error']
 
 
 def test_restart_wait_restart_timeout_is_answer_not_exception(monkeypatch):
-    """Докстринг обещает таймаут ответом; висящая команда restart кидает наружу."""
+    """The docstring promises a timeout as an answer; a hanging restart command throws outward."""
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 90)
     monkeypatch.setattr(ops.subprocess, 'run', boom)
@@ -220,11 +220,11 @@ def test_restart_wait_restart_timeout_is_answer_not_exception(monkeypatch):
     assert got['ok'] is False and 'svc' in got['error']
 
 
-# ————— CLI —————
+# ————— the CLI —————
 
 
 def test_cli_logs_prints_filtered_lines(monkeypatch, capsys):
-    """`logs svc --grep err`: подошедшие строки — в stdout, выход без кода."""
+    """`logs svc --grep err`: the matching lines — to stdout, the exit without a code."""
     fake, _ = _docker(cid='cid\n', logs=_ns(stdout='err a\nok b\nerr c\n'))
     sys.modules.pop('docker_.docker_compose_ops', None)
     monkeypatch.setattr(subprocess, 'run', fake)
@@ -234,7 +234,7 @@ def test_cli_logs_prints_filtered_lines(monkeypatch, capsys):
 
 
 def test_cli_logs_missing_container_exits_one(monkeypatch, capsys):
-    """Сервиса нет — слово в stderr и код 1, а не пустой молчаливый вывод."""
+    """No such service — a word to stderr and code 1, not an empty silent output."""
     fake, _ = _docker(cid='')
     sys.modules.pop('docker_.docker_compose_ops', None)
     monkeypatch.setattr(subprocess, 'run', fake)

@@ -1,26 +1,26 @@
-"""`claude_plugin_ext_decouple_test`: clacoto не знает про конкретный плагин-надстройку — ни строкой импорта.
+"""`claude_plugin_ext_decouple_test`: clacoto knows nothing about a specific plugin addon — not by an import line.
 
-Правило разделения: зависимость только в одну сторону — плагин-надстройка (свой репозиторий,
-свой маркетплейс, этажи `hooks/` и `scripts/` с модулями `claude_session_ext_*`/`claude_hook_ext_*`) импортит
-clacoto, обратно нельзя никогда. Тест сторожит это статически: обходит `*.py` репозитория
-(кроме `__pycache__` и `.claude` — там чужие импорты законны) и в разобранном AST ищет любые
-ссылки на чужие этажи: пакеты `dsh_`, `claude_dsh`, модули `*_ext_dsh` — в `import`,
-`from ... import` и в строках `importlib.import_module`/`__import__`. Строки поиска —
-по началу имени, чтобы `dsh_board` внутри `dsh_.` не прятался в составных путях.
+The separation rule: the dependency goes one way only — the plugin addon (its own repository,
+its own marketplace, the `hooks/` and `scripts/` floors with the `claude_session_ext_*`/`claude_hook_ext_*` modules) imports
+clacoto, the other way never. The test guards this statically: it walks the `*.py` of the repository
+(except `__pycache__` and `.claude` — there foreign imports are lawful) and in the parsed AST looks for any
+references to foreign floors: the packages `dsh_`, `claude_dsh`, the modules `*_ext_dsh` — in `import`,
+`from ... import`, and in the strings of `importlib.import_module`/`__import__`. The search strings —
+by the start of the name, so that `dsh_board` inside `dsh_.` does not hide in composite paths.
 """
 import ast
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]      # репозиторий: .../scripts/claude_plugin/ -> корень
-# Этажи чужого плагина: пакет-префикс и суффикс модулей расширения.
+REPO = Path(__file__).resolve().parents[2]      # the repository: .../scripts/claude_plugin/ -> root
+# The floors of the foreign plugin: the package prefix and the extension module suffix.
 DECUPLE_PACKAGES = ('dsh_', 'claude_dsh')
 DECUPLE_SUFFIX = '_ext_dsh'
-# Где искать имя модуля в вызове: прямой зов и возврат имени из функции.
+# Where to look for the module name in a call: a direct call and a return of a name from a function.
 DECUPLE_IMPORT_FNS = ('import_module', '__import__')
 
 
 def _py_files():
-    """`*.py` репозитория, кроме служебных каталогов."""
+    """The `*.py` of the repository, except the service directories."""
     for path in sorted(REPO.rglob('*.py')):
         rel = path.relative_to(REPO)
         if '__pycache__' in rel.parts or '.claude' in rel.parts:
@@ -29,7 +29,7 @@ def _py_files():
 
 
 def _module_name(node) -> str:
-    """Имя модуля из `Import`/`ImportFrom` — с точками, как его найдёт импортёр."""
+    """The module name from `Import`/`ImportFrom` — with dots, as the importer will find it."""
     if isinstance(node, ast.Import):
         return ' '.join(a.name for a in node.names)
     if isinstance(node, ast.ImportFrom):
@@ -38,14 +38,14 @@ def _module_name(node) -> str:
 
 
 def _first_arg_name(call: ast.Call):
-    """Первый аргумент-строка зова (имя модуля в `import_module('dsh_.x')`)."""
+    """The first string argument of the call (the module name in `import_module('dsh_.x')`)."""
     if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
         return call.args[0].value
     return None
 
 
 def _imports_of(tree: ast.AST):
-    """Имена модулей, которые зовёт этот код: через `import` и через функции-зовы."""
+    """The module names this code calls: through `import` and through the call functions."""
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             yield _module_name(node)
@@ -59,7 +59,7 @@ def _imports_of(tree: ast.AST):
 
 
 def _is_foreign(module: str) -> bool:
-    """Имя относится к чужому этажу: пакет `dsh_`/`claude_dsh` или модуль `*_ext_dsh`."""
+    """The name belongs to a foreign floor: the package `dsh_`/`claude_dsh` or the module `*_ext_dsh`."""
     parts = module.split('.')
     head = parts[0]
     tail = parts[-1]
@@ -67,13 +67,13 @@ def _is_foreign(module: str) -> bool:
 
 
 def test_generic_tree_imports_nothing_from_plugin():
-    """Ни один `*.py` вне плагина не импортит `dsh_`, `claude_dsh`, `*_ext_dsh`."""
+    """No `*.py` outside the plugin imports `dsh_`, `claude_dsh`, `*_ext_dsh`."""
     offenders = []
 
     for path in _py_files():
         try:
             tree = ast.parse(path.read_text(encoding='utf-8'))
-        except (SyntaxError, UnicodeDecodeError):                # не наш файл — не судим
+        except (SyntaxError, UnicodeDecodeError):                # not our file — do not judge
             continue
 
         offenders += [f'{path.relative_to(REPO)}: {module}'
@@ -83,7 +83,7 @@ def test_generic_tree_imports_nothing_from_plugin():
 
 
 def test_guard_sees_a_real_offender(tmp_path):
-    """Сам страж живой: подставный импорт чужого пакета находится и называется."""
+    """The guard itself is alive: a stand-in import of a foreign package is found and named."""
     sample = ('import dsh_.dsh_board\n'
               'from claude_dsh import gate\n'
               'importlib.import_module("claude_session_ext_dsh")\n')

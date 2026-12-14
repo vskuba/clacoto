@@ -1,39 +1,39 @@
-"""Вывести окно вперёд по заголовку в GNOME на Wayland — через расширение claude-window@local.
+"""Bring a window forward by title in GNOME on Wayland — via the claude-window@local extension.
 
-На Wayland программа не может поднять ни своё окно, ни чужое (защита от кражи фокуса),
-`xdotool` видит только окна X11. Право есть у оболочки: расширение
-`claude-shell/gnome/claude-window@local` даёт по D-Bus `Activate(заголовок, класс)` и `List()`.
+On Wayland a program can raise neither its own window nor someone else's (focus-stealing protection),
+`xdotool` sees only X11 windows. The shell has the right: the extension
+`claude-shell/gnome/claude-window@local` gives over D-Bus `Activate(title, class)` and `List()`.
 
 ```bash
 PYTHONPATH=. python -m gnome_.gnome_window list
-PYTHONPATH=. python -m gnome_.gnome_window activate «часть заголовка» [класс]
+PYTHONPATH=. python -m gnome_.gnome_window activate «part of the title» [class]
 ```
 
-⚠ Расширение, поставленное на Wayland, оболочка видит только после выхода из сеанса и
-входа заново (`claude-shell/gnome/install.sh`). Нет расширения — вызовы отвечают «не вышло»,
-а не падают.
+⚠ An extension installed on Wayland the shell sees only after logging out of the session and
+logging in again (`claude-shell/gnome/install.sh`). No extension — the calls answer «did not work»,
+not fall.
 """
 import json
 import subprocess
 import sys
 
-# Адрес расширения на шине сеанса.
+# The extension address on the session bus.
 GNOME_WINDOW_DEST = 'org.gnome.Shell'
 GNOME_WINDOW_PATH = '/org/gnome/Shell/Extensions/ClaudeWindow'
 GNOME_WINDOW_IFACE = 'org.gnome.Shell.Extensions.ClaudeWindow'
 
 
 def gnome_window_activate(title: str, wmclass: str = '') -> bool:
-    """Вывести вперёд окно, в заголовке которого есть `title` (и в классе — `wmclass`).
+    """Bring forward the window whose title contains `title` (and whose class — `wmclass`).
 
     Returns:
-        True — окно нашлось и поднято; False — нет окна или нет расширения.
+        True — the window was found and raised; False — no window or no extension.
     """
     return _gnome_window_call('Activate', title, wmclass).strip() == '(true,)'
 
 
 def gnome_window_list() -> list:
-    """Окна сеанса: `[{title, wmclass}]`; нет расширения — пусто."""
+    """The session windows: `[{title, wmclass}]`; no extension — empty."""
     out = _gnome_window_call('List').strip()
     if not out.startswith("('"):
         return []

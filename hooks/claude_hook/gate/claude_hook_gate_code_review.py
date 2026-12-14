@@ -1,90 +1,87 @@
 #!/usr/bin/env python3
-"""Застава ревизии после правки: код нарезан по трём файлам — сверь его с правилами.
+"""Checkpoint for review after an edit: the code is cut into three files — compare it with the rules.
 
-Правила, которые она сторожит, — `clacoto/docs/code_rules.md`: один и тот же
-функционал не живёт в двух файлах, DDD / SOLID / GRASP и имена по правилу префикса,
-латиница в именах, приватные ниже публичных, мёртвый код удалён, нет обвязки,
-пережившей свою причину (overengineering, §4.5), документация актуальна. Пока правка лежит в одном файле, её видно глазами вместе с правкой; на трёх
-файлах изменение перестаёт читаться как целое — и ровно на этом размере «гляну потом»
-не наступает никогда.
+The rules it guards are `clacoto/docs/code_rules.md`: the same functionality does not live in two files,
+DDD / SOLID / GRASP and names by the prefix rule, latin in names, privates below publics, dead code removed,
+no wrapping that outlived its reason (overengineering, §4.5), documentation is up to date. While an edit lies in one file,
+it is seen by the eyes together with the edit; at three files the change stops reading as a whole — and exactly at
+that size "I'll look later" never arrives.
 
-## ⚠⚠ Это `PostToolUse`: правку не отменяет, и не может
+## ⚠⚠ This is a `PostToolUse`: it does not cancel the edit, and cannot
 
-Точка стоит **после** того, как запись состоялась (`PreToolUse` на эти же инструменты
-уже занят `claude_hook_gate_tool_exists_check`). Отсюда два правила, которых нет у застав
-отмены:
+The point stands **after** the write has happened (`PreToolUse` on these same tools
+is already taken by `claude_hook_gate_tool_exists_check`). Hence two rules the cancelling checkpoints do not have:
 
-* замечание приходит агенту как ответ на **успешный** вызов, поэтому в тексте прямо
-  сказано: правку не отменять — её надо проверить;
-* зовётся застава на **каждую** правку, то есть десятки раз за сессию. Порог и память
-  устроены так, чтобы из десятка вызовов голос прозвучал один раз на партию правок.
+* the remark comes to the agent as an answer to a **successful** call, so the text says plainly:
+  do not cancel the edit — it must be reviewed;
+* the checkpoint is called on **every** edit, that is, dozens of times per session. The threshold and the memory
+  are arranged so that from a dozen calls the voice sounds once per batch of edits.
 
-Вешается в `~/.claude/settings.json`:
+It is hung in `~/.claude/settings.json`:
 
     "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
       "hooks": [{"type": "command",
         "command": "/usr/bin/python3 clacoto/hooks/claude_hook/gate/claude_hook_gate_code_review.py",
         "timeout": 60}]}]
 
-## Партия = три файла, о которых ещё не говорили
+## Batch = three files not yet spoken about
 
-Счёт идёт по **файлам, а не по нажатиям**: десять правок в одном файле — это одна
-правка глазами, три файла — уже изменение. Застава собирает множество файлов кода,
-тронутых от начала транскрипта, плюс файл текущего вызова (до строк транскрипта он ещё
-не доехал), и вычитает из него те, о которых уже говорила. Не хватает трёх — молчит;
-набралось — задаёт вопрос и дописывает партию в память, чтобы следующий вызов спрашивал
-о новых файлах, а не пережёвывал эту.
+The count is by **files, not by key presses**: ten edits in one file are one edit in the eyes,
+three files are already a change. The checkpoint gathers the set of code files
+touched since the beginning of the transcript, plus the file of the current call (before the transcript lines it has not
+arrived yet), and subtracts from it those it has already spoken about. Fewer than three — it stays silent;
+enough gathered — it asks the question and appends the batch to the memory, so the next call asks
+about new files, not chews over this one.
 
-Ключ эпизода — id сессии. Без вычитания застава кричала бы на каждую правку после
-третьей; с одним лишь счётчиком придирок молчала бы до конца суток после первого
-вопроса.
+The episode key is the session id. Without the subtraction the checkpoint would shout at every edit after
+the third; with a nit counter alone it would stay silent till the end of the day after the first
+question.
 
-## Что застава считает сама, а что решает агент
+## What the checkpoint counts itself and what the agent decides
 
-Пункты, у которых есть машинная формулировка, она считает **сама** — готовыми
-`tool_typo_cyrillic` (§1.2), `code_def_order` (§3) и `code_overengineering` (§4.5) по
-файлам партии, и кладёт находки в замечание: цена — один `ast` на файл, а без них агент
-тратит круг на то, что уже посчитано.
+Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_def_order` (§3),
+and `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark: the price is one `ast`
+per file, and without them the agent spends a round on what is already counted.
 
-## ⚠⚠ Overengineering судится по файлу целиком, а не по правке
+## ⚠⚠ Overengineering is judged by the whole file, not by the edit
 
-Новый код редко бывает переусложнённым — им становится старый: абстракция пережила
-две из трёх реализаций, опцию больше никто не передаёт, старое имя осталось обёрткой.
-Поэтому `code_overengineering` смотрит **весь** файл партии: зашёл в legacy ради одной
-строки — увидишь обвязку прошлых правок вокруг неё. Наследников абстракций он ищет по
-корню git-репозитория каждого файла — партия бывает в двух проектах сразу.
+New code is rarely overcomplicated — it becomes that way through the old: an abstraction outlived
+two of its three implementations, an option is no longer passed by anyone, an old name stayed as a wrapper.
+So `code_overengineering` looks at the **whole** batch file: entered legacy for one line — you will see the wrapping
+of past edits around it. Heirs of abstractions it searches by the git repository root of each file — a batch
+can be in two projects at once.
 
-Судейские пункты — размазан ли функционал, на месте ли предметная область, жив ли
-оставленный код, не обещает ли док удалённого, — застава **не решает**: контекста правки
-у неё нет, а ложный вердикт «размазано» стоит дороже молчания. Она перечисляет файлы и
-проверки; смотрит тот, кто правил.
+The judge items — whether the functionality is smeared, whether the domain is in place, whether the
+left code is alive, whether the docs of the removed do not promise — the checkpoint **does not decide**: it has no
+context of the edit, and a false verdict "smeared" costs more than silence. It lists the files and the
+checks; the one who edited looks.
 
-## ⚠⚠ Орфография названа командой, а не посчитана, и причин две
+## ⚠⚠ Spelling is named as a command, not counted, and for two reasons
 
-`dictionary_spell_check_ru` ловит опечатки в докстрингах и комментариях — ровно тот
-слой, который правится этими же вызовами. Но считать его здесь нельзя:
+`dictionary_spell_check_ru` catches typos in docstrings and comments — exactly the layer
+that is edited by these same calls. But it cannot be run here:
 
-1. **Он работает по корпусу, а не по файлу.** Опечатку от термина отличает замена,
-   которая встречается в репозитории часто; на одном файле частот нет, и проверка
-   слепнет — не ошибается, а молчит. То есть звать её «по файлам партии», как
-   `tool_typo_cyrillic`, бессмысленно по устройству.
-2. **Полный прогон стоит 5,7 с** против долей секунды у `ast`-проверок, а застава
-   срабатывает на каждой партии правок.
+1. **It works by the corpus, not by the file.** A typo is told from a term by a substitution
+   that occurs often in the repository; on a single file there are no frequencies, and the check
+   goes blind — it does not err, it stays silent. So calling it "per batch file", like
+   `tool_typo_cyrillic`, is pointless by design.
+2. **A full run costs 5.7 s** against fractions of a second for the `ast` checks, and the checkpoint
+   fires on every batch of edits.
 
-Поэтому пункт стоит в одном ряду с «не размазан ли функционал» и «удалено ли мёртвое»:
-команда названа, смотрит тот, кто правил.
+So the item stands in the same row as "is the functionality smeared" and "is the dead removed":
+the command is named, the one who edited looks.
 
-## Как отойти
+## How to step aside
 
-    CLAUDE_HOOK_GATE_CODE_REVIEW_PASS=1                # один вызов, без правки конфига
+    CLAUDE_HOOK_GATE_CODE_REVIEW_PASS=1                # one call, without editing the config
 """
 import sys
 from pathlib import Path
 
-# ⚠ Загрузка через `spec_from_file_location` (так делает сюита) не кладёт корень
-# слоя в путь поиска сама, а запуск файла по пути — кладёт через sys.path[0].
+# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
+# onto the search path itself, while running the file by path does, via sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and tools/* onto the path itself
 from claude_hook.claude_hook import (claude_hook_is_tool, claude_hook_journal_path,      # noqa: E402
                                       claude_hook_run, claude_hook_tool_calls,
                                       claude_hook_transcript_rows)
@@ -99,125 +96,125 @@ from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
-# Память: `{сессия: {'asks': N, 'seen': [файлы партии], 'at': epoch}}`, сутки (`claude_hook_gate.md`).
+# The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`claude_hook_gate.md`).
 CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
-CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES = 3                  # файлов кода в партии, с которых говорим
-CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS = 3                       # вопросов на сутки, дальше — тишина
-CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS = 800                     # записей транскрипта на разбор
-CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN = 6                      # файлов в замечании, дальше «и ещё N»
-CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND = 5                      # механических находок на проверку
+CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch from which we speak
+CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
+CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS = 800                     # transcript records to parse
+CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN = 6                      # files in the remark, then "and N more"
+CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND = 5                      # mechanical findings per check
 CLAUDE_HOOK_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
-# Откуда читать правила: cwd — корень проекта; слой лежит то в контейнере раскладки
-# ('.clacoto/core/docs/…'), то submodule ('clacoto/…'), у немигрированных — checkout
-# ('docs/…') или 'py_modules/…'.
+# Where to read the rules from: cwd — the project root; the layer lies either in the layout container
+# ('.clacoto/core/docs/…') or as a submodule ('clacoto/…'), for the not-yet-migrated — a checkout
+# ('docs/…') or 'py_modules/…'.
 CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_HOME}/docs',
                                       f'{CLACOTO_SUBMODULE_DIR}/docs',
                                       f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
 
 
 def _rules_rel() -> str:
-    """Путь к правилам от текущего каталога — какой слой рядом, тот и называем."""
+    """The path to the rules from the current directory — whichever layer is around, that one is named."""
     for folder in CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS:
         if (Path(folder) / 'code_rules.md').exists():
             return f'{folder}/code_rules.md'
-    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # слоя рядом нет
-# Инструменты правки — они же матчер в `settings.json` и отсечка в обвязке хука.
+    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # no layer around
+# The edit tools — they are also the matcher in `settings.json` and the cut-off in the hook's wrapping.
 CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
-# Что считаем кодом, а не прозой и не вёрсткой. ⚠ `.md`, `.json`, `.html` здесь нет
-# намеренно: правка текста и правка страницы — не правка функционала, у них свои заставы
-# (`claude_hook_gate_tool_exists_check` сторожит прозу, `claude_hook_gate_design_review_live` — вёрстку).
+# What counts as code, and not as prose and not as markup. ⚠ `.md`, `.json`, `.html` are absent here
+# deliberately: a text edit and a page edit are not a functionality edit, they have their own checkpoints
+# (`claude_hook_gate_tool_exists_check` guards the prose, `claude_hook_gate_design_review_live` — the markup).
 CLAUDE_HOOK_GATE_CODE_REVIEW_SUFFIXES = ('.py', '.pyi', '.ipynb', '.js', '.mjs', '.cjs', '.jsx',
                                     '.tsx', '.ts', '.vue', '.svelte', '.php', '.sql', '.sh')
-# Чужое и собранное: туда правка агента руками не заходит, и ревизии там не для кого.
+# Foreign and built: the agent's hand does not reach there, and there is no one to review.
 CLAUDE_HOOK_GATE_CODE_REVIEW_SKIP = ('node_modules', '.git', 'dist', 'build', '.next', 'vendor',
                                 '.venv', 'venv', '__pycache__', '.mypy_cache')
 
 
 def claude_hook_gate_code_review(path, transcript_path, session_id, seen_path=None,
                             now=None) -> dict:
-    """Снять вердикт с этой правки: партия из трёх файлов ревизии её ещё не видела.
+    """Take the verdict on this edit: a batch of three files the review has not seen yet.
 
     Args:
-        path: файл текущего вызова — из `tool_input`; его в транскрипте ещё нет.
-        transcript_path: `.jsonl` сессии из ввода хука — всё, что правили до этого.
-        session_id: id сессии; по нему живут счётчик придирок и состав партий.
-        seen_path: где лежит память; пусто — `CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN`.
-        now: отметка времени вместо текущей — для тестов.
+        path: the file of the current call — from `tool_input`; it is not in the transcript yet.
+        transcript_path: the session `.jsonl` from the hook input — everything edited before this.
+        session_id: the session id; by it live the nit counter and the composition of the batches.
+        seen_path: where the memory lies; empty — `CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN`.
+        now: a timestamp instead of the current one — for tests.
 
-    ⚠ Путь по умолчанию берётся **в момент вызова**, а не в момент объявления:
-    привязанный аргументом файл нельзя подменить в тесте, и проверка натыкалась бы
-    на живую память хозяина.
+    ⚠ The default path is taken **at the moment of the call**, not at the moment of the declaration:
+    a file bound by argument cannot be replaced in a test, and the check would bump into the owner's live
+    memory.
 
     Returns:
-        dict: {'block': bool, 'found': [файлы партии], 'lint': {…}, 'why': str}.
-            `found` — файлы, о которых ещё не говорили; `lint` — механические находки
-            по ним, и только когда держим вопрос.
+        dict: {'block': bool, 'found': [batch files], 'lint': {…}, 'why': str}.
+            `found` — the files not yet spoken about; `lint` — the mechanical findings
+            on them, and only when we hold the question.
 
-    ⚠⚠ Память пишется **здесь же**, где и решение держать: не доедь она до диска,
-    каждый следующий вызов задал бы тот же вопрос заново — а это крик на каждую
-    правку до конца суток.
+    ⚠⚠ The memory is written **right here**, where the hold decision is: if it fails to reach the disk,
+    every next call would ask the same question again — and that is shouting at every
+    edit till the end of the day.
     """
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN)
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_CODE_REVIEW_PASS):
         return {'block': False, 'found': [], 'lint': {},
-                'why': f'снята через {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}'}
+                'why': f'released via {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}'}
 
     touched = claude_hook_gate_code_review_edits(transcript_path)
 
-    # Текущая правка в транскрипте ещё не обязана быть — дописываем её сами.
+    # The current edit need not be in the transcript yet — we append it ourselves.
     if _is_code(path) and path not in touched:
         touched.append(path)
 
     if not touched:
-        # Эпизода нет: кода в этой сессии не трогали. Появится — застава вспомнит заново.
+        # No episode: no code was touched in this session. When it appears — the checkpoint will remember again.
         claude_hook_gate_forget(session_id, seen)
 
-        return {'block': False, 'found': [], 'lint': {}, 'why': 'правок кода нет'}
+        return {'block': False, 'found': [], 'lint': {}, 'why': 'no code edits'}
 
     covered = {str(one) for one in (claude_hook_gate_noted(session_id, seen).get('seen') or [])}
     pending = [one for one in touched if one not in covered]
 
     if len(pending) < CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES:
         return {'block': False, 'found': pending, 'lint': {},
-                'why': f'новых файлов {len(pending)}, порог '
+                'why': f'{len(pending)} new files, threshold '
                        f'{CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES}'}
 
     asked = claude_hook_gate_asked(session_id, seen, now=now)
 
     if asked >= CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS:
         return {'block': False, 'found': pending, 'lint': {},
-                'why': f'вопросов {asked} из {CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS} — '
-                       'бюджет исчерпан'}
+                'why': f'{asked} of {CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS} questions — '
+                       'the budget is exhausted'}
 
     claude_hook_gate_note(session_id, seen,
                      {'asks': asked + 1, 'seen': sorted(covered | set(pending))}, now=now)
 
     if claude_hook_gate_asked(session_id, seen, now=now) <= asked:
-        # ⚠ Память не записалась — каталог оказался закрыт на запись, и `spot` ему не
-        # помог. Без счётчика этот вопрос повторялся бы на каждую правку до конца
-        # суток; молчание здесь честнее крика, а заметить его можно по `why`.
+        # ⚠ The memory did not write — the directory turned out to be closed for writing, and `spot` did not
+        # help it. Without the counter this question would repeat on every edit till the end
+        # of the day; silence here is more honest than shouting, and it can be noticed by `why`.
         return {'block': False, 'found': pending, 'lint': {},
-                'why': 'память не записалась — застава себя снимает'}
+                'why': 'the memory did not write — the checkpoint releases itself'}
 
     return {'block': True, 'found': pending, 'lint': claude_hook_gate_code_review_lint(pending),
-            'why': f'файлов кода в партии: {len(pending)}'}
+            'why': f'code files in the batch: {len(pending)}'}
 
 
 def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
-    """Файлы кода, правленные в транскрипте, — по одному на файл, по порядку правок.
+    """Code files edited in the transcript — one per file, in the order of the edits.
 
     Args:
-        transcript_path: `.jsonl` сессии.
-        rows: готовые записи вместо чтения файла; для тестов.
+        transcript_path: the session `.jsonl`.
+        rows: ready records instead of reading the file; for tests.
 
     Returns:
-        list: пути файлов кода в порядке первой правки. Не-код (проза, вёрстка) и
-            служебные каталоги сюда не попадают вовсе — их судит не эта застава.
+        list: paths of code files in the order of the first edit. Non-code (prose, markup) and
+            service directories do not land here at all — they are not judged by this checkpoint.
 
-    ⚠ Порог считается по **файлам**, а не по правкам: десять нажатий в одном файле
-    остаются одной правкой глазами, три файла — уже изменение, которое надо видеть
-    целиком.
+    ⚠ The threshold counts **files**, not edits: ten key presses in one file
+    remain one edit in the eyes, three files are already a change that must be seen
+    whole.
     """
     rows = claude_hook_transcript_rows(transcript_path, CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS) if rows is None else rows
     out = []
@@ -236,37 +233,37 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
 
 
 def claude_hook_gate_code_review_lint(paths) -> dict:
-    """Машинная половина проверок — по файлам партии, без суда над смыслом.
+    """The mechanical half of the checks — per batch file, without judging the meaning.
 
     Args:
-        paths: пути файлов партии; не-`.py` и нечитаемые пропускаются.
+        paths: the batch file paths; non-`.py` and unreadable are skipped.
 
     Returns:
-        dict: {'cyrillic': находки `tool_typo_cyrillic`, 'order': находки
-            `code_def_order`, 'over': находки `code_overengineering` — по `.py` и
-            `.php`}. Все поля пусты — механика чистая. К находкам
-            подставлено `file` — путь того файла, откуда они. Судейские пункты
-            (размазан ли функционал, жив ли код, актуальны ли доки) здесь **не**
-            считаются: у заставы нет контекста правки.
+        dict: {'cyrillic': the `tool_typo_cyrillic` findings, 'order': the findings
+            of `code_def_order`, 'over': the findings of `code_overengineering` — per `.py` and
+            `.php`}. All fields empty — the mechanics are clean. The findings have
+            `file` substituted — the path of the file they are from. The judge items
+            (whether the functionality is smeared, whether the code is alive, whether the docs are up to date) are **not**
+            counted here: the checkpoint has no context of the edit.
 
-    ⚠ Кириллицу судит `tool_typo_cyrillic`, а не `code_cyrillic`: первому видно
-    **само имя** функции или ключ словаря, а второй смотрит имена внутри тела — то
-    есть файл с `def ai_лицо()` и латиничным телом прошёл бы мимо. Разбираются только
-    `.py` — `ast`; для `.js`, `.php` и прочих остаются grep-шаблоны §1.2.
+    ⚠ Cyrillic is judged by `tool_typo_cyrillic`, not by `code_cyrillic`: the former sees
+    **the name itself** of a function or a dictionary key, while the latter looks at names inside the body — that
+    is, a file with `def ai_face()` and a latin body would pass by. Only `.py` are parsed — `ast`; for `.js`, `.php`,
+    and others the grep templates of §1.2 remain.
 
-    ⚠ Сбой на одном файле не отменяет находок с остальных: этот файл молча
-    пропускается. Застава и так обязана отпускать вызов при своей поломке
-    (`claude_hook.md`), но до обвязки лучше не доводить: там молчит уже весь список.
+    ⚠ A break on one file does not cancel the findings from the others: that file is silently
+    skipped. The checkpoint is obliged to release the call on its own breakage
+    anyway (`claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
     """
     cyr, order, over = [], [], []
 
     for spot in paths or []:
         if str(spot).lower().endswith('.php'):
             try:
-                # PHP: только overengineering — кириллицу и порядок `ast` в нём не видит.
+                # PHP: overengineering only — Cyrillic and order are not visible by `ast` in it.
                 over.extend(one for one in code_overengineering([spot], root=_repo_root(spot))
                             if one['kind'] != 'skipped')
-            except Exception:  # noqa: BLE001 — файл молча пропускаем, см. ⚠ выше
+            except Exception:  # noqa: BLE001 — the file is silently skipped, see ⚠ above
                 pass
             continue
 
@@ -277,19 +274,19 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
             if not Path(spot).is_file():
                 continue
 
-            # Поле `where` у находок — путь относительно корня, а корнем здесь сам
-            # файл: в замечании от него осталось бы голое имя без каталога.
+            # The `where` field of the findings is a path relative to the root, and the root here is the file
+            # itself: in the remark only a bare name without a directory would remain.
             cyr.extend(dict(one, file=str(spot)) for one in tool_typo_cyrillic(Path(spot)))
             order.extend(code_def_order(str(spot)))
             over.extend(code_overengineering([spot], root=_repo_root(spot)))
-        except Exception:      # noqa: BLE001 — файл молча пропускаем, см. ⚠ выше
+        except Exception:      # noqa: BLE001 — the file is silently skipped, see ⚠ above
             continue
 
     return {'cyrillic': cyr, 'order': order, 'over': over}
 
 
 def claude_hook_gate_code_review_format(verdict) -> str:
-    """Собрать замечание, которое агент прочитает вместо продолжения работы."""
+    """Gather the remark the agent will read instead of continuing the work."""
     if not verdict.get('block'):
         return ''
 
@@ -297,63 +294,63 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     files = [f'  {one}' for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]]
 
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN:
-        files.append(f'  … и ещё {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN}')
+        files.append(f'  … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN} more')
 
     lint = verdict.get('lint') or {}
 
     return '\n'.join((
-        f'ЗАСТАВА (ревизия кода): правкой затронуто {len(found)} файла кода — один файл',
-        'виден вместе с правкой, три уже не читаются как целое',
-        f'({_rules_rel()}). Правку не отменять — она удалась,',
-        'её надо посмотреть:',
+        f'CHECKPOINT (code review): the edit touched {len(found)} code files — one file',
+        'is seen together with the edit, three no longer read as a whole',
+        f'({_rules_rel()}). Do not cancel the edit — it succeeded,',
+        'it must be looked at:',
         *files,
         '',
-        'Что проверить по затронутому функционалу (границы — эта правка и то, что её',
-        'читает, а не весь репозиторий):',
-        '1. Не размазан ли один и тот же функционал по файлам: за одну логику отвечает',
-        '   один паттерн, второе похожее место — уже точка различия в нём, а не вторая',
-        f'   функция (§4.2, §4.4). `{project_exec("code_.code_impact", "<имя>")}` — кто ещё',
-        f'   это делает; `{project_find_cmd()} "<что делаете>"` — нет ли этого в общем слое.',
-        '2. DDD / SOLID / GRASP: имя — цепочка объектов от общего к частному, действие',
-        '   только в конце, глагол первым запрещён (`log_save`, не `save_log`); в имени',
-        '   ФАЙЛА действий нет никогда (`mysql_seed.py` → `mysql_seed_up()`); публичная',
-        '   функция названа префиксом своего файла (§1); папка — объект, подпапка при трёх',
-        '   объектах в цепочке и больше двух конечных соседях, имя файла в ней хранит всю',
-        '   цепочку (`http/log/http_log_json.py`, §1.1); файл стоит в своей предметной',
-        '   области (§0.1, §4.1), знание проекта не протекло в общий слой (§5).',
+        'What to check for the touched functionality (the boundary is this edit and what',
+        'reads it, not the whole repository):',
+        '1. Whether the same functionality is smeared across files: one logic is answered by',
+        '   one pattern, a second similar place is already a point of difference in it, not a second',
+        f'   function (§4.2, §4.4). `{project_exec("code_.code_impact", "<name>")}` — who else',
+        f'   does this; `{project_find_cmd()} "<what you are doing>"` — whether this is not in the common layer.',
+        '2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action',
+        '   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a',
+        '   FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public',
+        '   function is named by the prefix of its file (§1); a folder — an object, a subfolder at three',
+        '   objects in the chain and more than two final neighbours, the file name in it holds the whole',
+        '   chain (`http/log/http_log_json.py`, §1.1); a file stands in its domain',
+        '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
         *_cyrillic_lines(lint),
         *_order_lines(lint),
-        f'5. Мёртвое, оставленное этой правкой, удалено: `{project_exec("code_.code_import", "<файл>")}`',
-        f'   — непрочитанные импорты, `{project_exec("code_.code_dead", "<каталог>", "--private")}`',
-        '   — имена, которых никто не зовёт.',
-        '6. Документация актуальна: новый функционал расписан детально, удалённый',
-        '   больше не упоминается — строка на тронутый модуль в `docs/` или в',
-        f'   `.claude/docs/` проекта (`{project_exec("commit_.commit_scope")}` покажет дыры).',
-        f'7. Опечаток в написанной прозе нет: `{project_exec("dictionary_.dictionary_spell_check_ru")}` —',
-        '   слово, незнакомое словарю, чья замена в одну букву частотна в репозитории.',
-        '   ⚠ Корпусу нужен весь корень, по одному файлу проверка слепнет; своё слово',
-        '   ремесла — в `.spell-allow`.',
+        f'5. The dead left by this edit is removed: `{project_exec("code_.code_import", "<file>")}`',
+        f'   — imports not read by it, `{project_exec("code_.code_dead", "<directory>", "--private")}`',
+        '   — names nobody calls.',
+        '6. The documentation is up to date: the new functionality is described in detail, the removed',
+        '   is no longer mentioned — a line per touched module in `docs/` or in',
+        f'   the project\'s `.claude/docs/` (`{project_exec("commit_.commit_scope")}` will show the holes).',
+        f'7. No typos in the written prose: `{project_exec("dictionary_.dictionary_spell_check_ru")}` —',
+        '   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.',
+        '   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —',
+        '   into `.spell-allow`.',
         *_over_lines(lint),
         '',
-        'Не продолжаем, пока список не пройден: назови вердикт по каждому пункту — или',
-        'вслух скажи, почему пункт здесь не при чём. Вопрос один на партию правок;',
-        f'снятие: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.',
+        'We do not continue until the list is walked: name a verdict on each item — or',
+        'say aloud why the item is not about this. The question is one per batch of edits;',
+        f'release: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.',
     ))
 
 
 def main() -> int:
-    """Хук `PostToolUse` на инструменты правки: код 2 отдаёт замечание агенту, 0 — молчит.
+    """The `PostToolUse` hook on the edit tools: code 2 hands the remark to the agent, 0 stays silent.
 
-    ⚠ Разбор ввода, коды возврата и «при своей поломке пропускать» — в `claude_hook`;
-    клапан, бюджет и память — в `claude_hook_gate`. Здесь только вопрос: набралась ли партия
-    правок на ревизию и что в ней уже видно механике.
+    ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
+    the valve, the budget, and the memory — in `claude_hook_gate`. Here only the question: has a batch
+    of edits gathered for a review, and what in it is already visible to the mechanics.
     """
     return claude_hook_run(CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS, _look)
 
 
 def _look(data) -> str:
-    """Замечание на эту правку либо пусто. Вид проверки для `claude_hook_run`."""
-    transcript = claude_hook_journal_path(data)         # путь журнала: в этом вводе его нет
+    """The remark for this edit or empty. The check shape for `claude_hook_run`."""
+    transcript = claude_hook_journal_path(data)         # the journal path: it is not in this input
     session = str(data.get('session_id') or '')
     tool_input = data.get('tool_input') or {}
     where = str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')
@@ -367,10 +364,10 @@ def _look(data) -> str:
 
 
 def _is_code(where) -> bool:
-    """Код ли это — не проза, не вёрстка и не чужое собранное.
+    """Whether it is code — not prose, not markup, not foreign built.
 
-    ⚠ Служебные каталоги сверяются по **именам в пути**, а не по префиксу: правка
-    лежит в репозитории, а репозиторий может стоять где угодно.
+    ⚠ The service directories are checked by **names in the path**, not by a prefix: an edit
+    lies in a repository, and the repository can stand anywhere.
     """
     spot = str(where)
 
@@ -381,7 +378,7 @@ def _is_code(where) -> bool:
 
 
 def _repo_root(spot) -> Path:
-    """Корень git-репозитория файла — там ищутся наследники абстракций; нет — каталог файла."""
+    """The git repository root of the file — the heirs of abstractions are searched there; none — the file's directory."""
     here = Path(spot).resolve().parent
 
     for one in (here, *here.parents):
@@ -392,56 +389,56 @@ def _repo_root(spot) -> Path:
 
 
 def _over_lines(lint) -> list:
-    """Пункт 8 замечания: обвязка, пережившая свою причину (§4.5), — находки и судейская часть."""
+    """Item 8 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part."""
     found = lint.get('over') or []
-    head = ['8. Overengineering (§4.5) — смотри файлы партии ЦЕЛИКОМ, не только свою правку:',
-            '   абстракция с одной реализацией, опция, которую никто не передаёт, обёртка-',
-            '   переименование, fallback для снятого режима, флаг, который нигде не меняется.',
-            '   Остаётся намеренно (чужой формат, известный второй случай) — причину в докстринг.']
+    head = ['8. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
+            '   an abstraction with one implementation, an option nobody passes, a wrapper-',
+            '   rename, a fallback for a removed mode, a flag that is never changed anywhere.',
+            '   Left deliberately (a foreign format, a known second case) — put the reason in the docstring.']
 
     if not found:
-        return [*head, '   `.py`/`.php` партии механика проверила — примет нет; JS и прочее — глазами.']
+        return [*head, '   The mechanics checked the `.py`/`.php` of the batch — no marks; JS and the rest — by the eyes.']
 
-    lines = [*head, '   Застава нашла сама:',
+    lines = [*head, '   The checkpoint found itself:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('kind', '')} "
                f"{one.get('name', '')} — {one.get('hint', '')}"
                for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]]]
 
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND:
-        lines.append(f'   … и ещё {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND}'
-                     f' — `{project_exec("code_.code_overengineering", "<файлы>")}`')
+        lines.append(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'
+                     f' — `{project_exec("code_.code_overengineering", "<files>")}`')
 
     return lines
 
 
 def _cyrillic_lines(lint) -> list:
-    """Пункт 3 замечания: находки кириллицы в именах или «проверено, чисто»."""
+    """Item 3 of the remark: the Cyrillic findings in names or "checked, clean"."""
     found = lint.get('cyrillic') or []
 
     if not found:
-        return ['3. Кириллица в именах и ключах (§1.2): по файлам партии проверено — чисто;',
-                f'   в остальном репозитории и в не-`.py`: `{project_exec("tool_.tool_typo", "--cyrillic")}`.']
+        return ['3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;',
+                f'   in the rest of the repository and in non-`.py`: `{project_exec("tool_.tool_typo", "--cyrillic")}`.']
 
-    lines = ['3. Кириллица в именах и ключах (§1.2) — застава нашла сама:',
+    lines = ['3. Cyrillic in names and keys (§1.2) — the checkpoint found itself:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('word', '')}"
                f" — {one.get('hint', '')}" for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]]]
 
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND:
-        lines.append(f'   … и ещё {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND}')
+        lines.append(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more')
 
     return lines
 
 
 def _order_lines(lint) -> list:
-    """Пункт 4 замечания: порядок определений в файлах партии, отчёт `code_def_order`."""
+    """Item 4 of the remark: the order of definitions in the batch files, the `code_def_order` report."""
     found = lint.get('order') or []
 
     if not found:
-        return ['4. Порядок определений в файле (§3): по файлам партии проверено —',
-                '   приватные ниже публичных, `__main__` последний.']
+        return ['4. Order of definitions in the file (§3): checked per the batch files —',
+                '   privates below publics, `__main__` last.']
 
-    return ['4. Порядок определений в файле (§3) — застава нашла сама:',
-            # Пустые строки отчёта режем: здесь они превращаются в строку из пробелов.
+    return ['4. Order of definitions in the file (§3) — the checkpoint found itself:',
+            # Empty report lines are cut: here they would turn into a line of spaces.
             *[f'   {one.strip()}' for one in code_def_order_format(found).splitlines() if one.strip()]]
 
 

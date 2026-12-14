@@ -1,4 +1,4 @@
-"""Тесты слоёв окружения: корень проекта главный, корень clacoto — запасной."""
+"""Tests of the environment layers: the project root is main, the clacoto root — backup."""
 import shutil
 import subprocess
 import sys
@@ -8,7 +8,7 @@ from config import config as cfg
 
 
 def test_project_root_wins_and_modules_root_fills_gaps(tmp_path, monkeypatch):
-    """Ключ проекта (в любом его файле) не перебить запасным слоем; чего нет у проекта — из clacoto."""
+    """The project's key (in any of its files) is not overridden by the backup layer; what the project lacks — from clacoto."""
     project, modules = tmp_path / 'proj', tmp_path / 'proj' / 'clacoto'
     _write(project / '.env', 'A=project-env\n')
     _write(project / '.env.local', 'B=project-local\n')
@@ -22,7 +22,7 @@ def test_project_root_wins_and_modules_root_fills_gaps(tmp_path, monkeypatch):
 
 
 def test_standalone_clone_reads_only_its_own_root(tmp_path, monkeypatch):
-    """Отдельный клон clacoto — сам себе проект: один слой, без папки над ним."""
+    """A separate clacoto clone is its own project: one layer, no folder above it."""
     modules = tmp_path / 'clones' / 'clacoto'
     _write(tmp_path / 'clones' / '.env', 'X=foreign\n')
     _write(modules / '.env.local', 'Y=own\n')
@@ -33,7 +33,7 @@ def test_standalone_clone_reads_only_its_own_root(tmp_path, monkeypatch):
 
 
 def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
-    """Текущий запуск: у клона `.git` — каталог, и корнем считается сам Clacoto."""
+    """The current run: a clone's `.git` — a directory, and Clacoto itself counts as the root."""
     if (cfg.ENV_MODULES_DIR / '.git').is_dir():
         assert cfg.ENV_BASE_DIR == cfg.ENV_MODULES_DIR
     else:
@@ -41,7 +41,7 @@ def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
 
 
 def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
-    """`.env` ищется в корне проекта, а не в `.clacoto/`; отдельный клон — сам себе корень."""
+    """`.env` is looked for in the project root, not in `.clacoto/`; a separate clone — its own root."""
     new, old, clone = tmp_path / 'p/.clacoto/core', tmp_path / 'q/clacoto', tmp_path / 'clones/clacoto'
     for path in (new, old, clone / '.git'):
         path.mkdir(parents=True)
@@ -52,7 +52,7 @@ def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
 
 
 def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
-    """Живой импорт: слой скопирован в `.clacoto/core` — ключ берётся из `.env` корня проекта."""
+    """The live import: the layer is copied into `.clacoto/core` — the key is taken from the project root's `.env`."""
     target = tmp_path / '.clacoto/core/tools/system/config'
     shutil.copytree(Path(cfg.__file__).parent, target)
     (tmp_path / '.env').write_text('CFG_PROBE=root')

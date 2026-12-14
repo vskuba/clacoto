@@ -1,8 +1,8 @@
-"""Тесты `adb_`: сборка команды, разбор вывода adb, перевод отказов в понятные ошибки — офлайн.
+"""Tests for `adb_`: assembling the command, parsing adb output, turning refusals into clear errors — offline.
 
-`subprocess.run` подставной: живое здесь — разбор `devices`, `wm size`, паспорта
-устройства и текстов ошибок. CLI — дымовой прогон через `runpy` на том же подставном
-subprocess, без adb и устройства.
+`subprocess.run` is a stand-in: what is alive here is the parsing of `devices`, `wm size`, the device
+passport and the error texts. The CLI is a smoke run through `runpy` on the same stand-in
+subprocess, without adb and without a device.
 """
 import json
 import runpy
@@ -19,7 +19,7 @@ from adb_.adb_ import (ADB_INFO_MARK, ADB_INFO_SHELL, _adb_cmd, _density, _prop,
                        adb_devices, adb_run, adb_run_bytes, adb_screen_size)
 
 
-# ————— сборка команды —————
+# ————— assembling the command —————
 
 def test_cmd_without_serial_is_bare_adb():
     assert _adb_cmd('') == ['adb']
@@ -29,7 +29,7 @@ def test_cmd_with_serial_adds_dash_s():
     assert _adb_cmd('R58M12ABC') == ['adb', '-s', 'R58M12ABC']
 
 
-# ————— adb_run: успех и перевод отказов —————
+# ————— adb_run: success and turning refusals —————
 
 def test_run_returns_stdout_on_zero(monkeypatch):
     seen = _patch_run(monkeypatch, stdout='ok\n')
@@ -44,7 +44,7 @@ def test_run_with_serial_prepends_dash_s(monkeypatch):
 
 
 def test_run_error_prefers_stderr(monkeypatch):
-    """adb пишет причину то в stderr, то в stdout — ошибка обязана быть с текстом."""
+    """adb writes the reason sometimes to stderr and sometimes to stdout — the error must carry the text."""
     _patch_run(monkeypatch, rc=1, stderr='error: device offline')
     with pytest.raises(RuntimeError, match='device offline'):
         adb_run('shell', 'input', 'tap', '1', '2')
@@ -64,15 +64,15 @@ def test_run_truncates_error_text(monkeypatch):
 
 
 def test_run_missing_binary_explains_path(monkeypatch):
-    """adb не установлен — подсказка про android-tools, а не голо FileNotFoundError."""
+    """adb is not installed — a hint about android-tools, not a bare FileNotFoundError."""
     _patch_run(monkeypatch, raises=FileNotFoundError())
-    with pytest.raises(RuntimeError, match='adb не найден в PATH'):
+    with pytest.raises(RuntimeError, match='adb not found in PATH'):
         adb_run('devices')
 
 
 def test_run_timeout_explains(monkeypatch):
     _patch_run(monkeypatch, raises=subprocess.TimeoutExpired('adb shell logcat', 5))
-    with pytest.raises(RuntimeError, match='не ответил за 5 с'):
+    with pytest.raises(RuntimeError, match='did not answer within 5 s'):
         adb_run('shell', 'logcat', timeout=5)
 
 
@@ -84,16 +84,16 @@ def test_run_bytes_returns_stdout_on_zero(monkeypatch):
 
 
 def test_run_bytes_error_survives_undecodable_stderr(monkeypatch):
-    """Бинарный режим: stderr может быть мусором — декодирование без падения."""
+    """Binary mode: stderr can be garbage — decoding without falling over."""
     _patch_run(monkeypatch, rc=1, out=b'', err=b'\xff\xfe boom')
     with pytest.raises(RuntimeError, match='boom'):
         adb_run_bytes('exec-out', 'tar')
 
 
-# ————— список устройств —————
+# ————— device list —————
 
 def test_devices_skips_header_and_dead_rows(monkeypatch):
-    """Из `adb devices` берутся строки состояния device: заголовок, offline, unauthorized — мимо."""
+    """From `adb devices` the device-state rows are taken: the header, offline, unauthorized — miss."""
     _patch_run(monkeypatch, stdout=(
         'List of devices attached\n'
         'R58M123\tdevice\n'
@@ -108,12 +108,12 @@ def test_devices_empty_when_none_attached(monkeypatch):
     assert adb_devices() == []
 
 
-# ————— снимок экрана —————
+# ————— screen capture —————
 
 def test_screencap_rejects_non_png(monkeypatch):
-    """adb вернул не PNG (спящий экран, экранирование) — внятная ошибка, не битый кадр."""
+    """adb returned a non-PNG (a sleeping screen, escaping) — a clear error, not a broken frame."""
     monkeypatch.setattr(adb_mod, 'adb_run_bytes', lambda *a, **k: b'deadbeef')
-    with pytest.raises(RuntimeError, match='не похож на PNG'):
+    with pytest.raises(RuntimeError, match='does not look like a PNG'):
         adb_mod._screencap_png('')
 
 
@@ -123,14 +123,14 @@ def test_screencap_accepts_png_magic(monkeypatch):
 
 
 def test_capture_normalizes_through_lazy_vision_import(monkeypatch):
-    """`adb_capture` гонит PNG через ai_vision_normalize — импорт ленив и параметр max_side доходит."""
+    """`adb_capture` runs the PNG through ai_vision_normalize — the import is lazy and the max_side parameter arrives."""
     calls = []
     monkeypatch.setattr(adb_mod, 'adb_run_bytes', lambda *a, **k: b'\x89PNG png')
 
     def normalize(payload, max_side=0):
         calls.append((payload, max_side))
         return b'JPEG'
-    # сам `ai_vision` тяжёлый (тянет реестр провайдеров) — в подмену кладём только нужную функцию
+    # ai_vision itself is heavy (it drags the provider registry) — only the needed function goes into the stand-in
     monkeypatch.setitem(sys.modules, 'ai.vision.ai_vision',
                         SimpleNamespace(ai_vision_normalize=normalize))
     assert adb_capture(max_side=1024) == b'JPEG'
@@ -144,14 +144,14 @@ def test_capture_save_writes_bytes(tmp_path, monkeypatch):
     assert path.read_bytes() == b'JPEG'
 
 
-# ————— разбор wm size / wm density / getprop —————
+# ————— parsing wm size / wm density / getprop —————
 
 def test_sizes_takes_physical_when_no_override():
     assert _sizes('Physical size: 1080x2400\n') == (1080, 2400)
 
 
 def test_sizes_prefers_override():
-    """При включённом масштабировании действует Override — он назван последним."""
+    """With scaling enabled the Override acts — it is named last."""
     out = 'Physical size: 1080x2400\nOverride size: 720x1600\n'
     assert _sizes(out) == (720, 1600)
 
@@ -171,7 +171,7 @@ def test_density_unparsable_raises():
 
 
 def test_prop_trims_and_maps_missing():
-    """Несуществующее свойство getprop отдаёт '?' — сводим к пустой строке."""
+    """A non-existent getprop property answers '?' — folded to an empty string."""
     assert _prop('  Pixel 7 \n') == 'Pixel 7'
     assert _prop('?') == ''
     assert _prop(' ?\r\n') == ''
@@ -183,7 +183,7 @@ def test_screen_size_parses_wm_size(monkeypatch):
     assert adb_screen_size() == (1080, 2340)
 
 
-# ————— паспорт устройства —————
+# ————— device passport —————
 
 def _info_output(model='Pixel 7', android='14', sdk='34',
                  size='Physical size: 1080x2400', density='Physical density: 420'):
@@ -201,7 +201,7 @@ def test_device_info_is_one_command(monkeypatch):
 
 
 def test_device_info_missing_prop_becomes_empty(monkeypatch):
-    """getprop '?' — пустая строка в паспорте, а не '?' и не падение."""
+    """getprop '?' — an empty string in the passport, not '?' and not a fall."""
     monkeypatch.setattr(adb_mod, 'adb_run', lambda *a, **k: _info_output(android='?'))
     assert adb_device_info()['android'] == ''
 
@@ -216,7 +216,7 @@ def test_device_info_override_size_wins(monkeypatch):
 
 def test_device_info_garbage_raises(monkeypatch):
     monkeypatch.setattr(adb_mod, 'adb_run', lambda *a, **k: 'error: device offline')
-    with pytest.raises(RuntimeError, match='не разобран'):
+    with pytest.raises(RuntimeError, match='was not parsed'):
         adb_device_info()
 
 
@@ -229,10 +229,10 @@ def test_device_info_bad_size_raises(monkeypatch):
 # ————— CLI —————
 
 def _cli(monkeypatch, argv):
-    """Прогнать CLI модуля через runpy: точь-в-точь запуск `python -m adb_.adb_ …`."""
+    """Run the module CLI through runpy: exactly like the launch `python -m adb_.adb_ …`."""
     monkeypatch.setattr(sys, 'argv', ['adb_.adb_'] + argv)
     with warnings.catch_warnings():
-        # runpy ругается на уже импортированный модуль — нам пересборка не мешает
+        # runpy complains about the already-imported module — the rebuild does not disturb us
         warnings.simplefilter('ignore', RuntimeWarning)
         runpy.run_module('adb_.adb_', run_name='__main__')
 
@@ -257,12 +257,12 @@ def test_cli_failure_exits_with_error_text(monkeypatch):
         _cli(monkeypatch, ['devices'])
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 def _patch_run(monkeypatch, rc=0, stdout='', stderr='', out=None, err='', raises=None):
-    """Подменный `subprocess.run`: запоминает команду, отвечает или бросает заданное.
+    """A replacement `subprocess.run`: remembers the command, answers or throws the given one.
 
-    text=True (`adb_run`) — stdout/stderr строки; text=False (`adb_run_bytes`) — байты.
+    text=True (`adb_run`) — stdout/stderr are strings; text=False (`adb_run_bytes`) — bytes.
     """
     seen = {'cmd': None}
 

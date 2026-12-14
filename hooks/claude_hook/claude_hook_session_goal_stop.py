@@ -1,24 +1,23 @@
-"""
-Goal сессии не останавливается сама собой: ход не закрывается, пока цель не достигнута.
+"""The session Goal does not stop by itself: the turn is not closed until the goal is achieved.
 
-Хук Claude Code на `Stop`. У сессии стоит Goal (`g …`, `claude_session_goal`, вид `goal`) —
-закончить ход модели можно, только если:
+A Claude Code hook on `Stop`. The session has a Goal set (`g …`, `claude_session_goal`, kind `goal`) —
+the model may end the turn only if:
 
-* цель достигнута (`done`) или снята;
-* висит вопрос человеку (`ask`) — ответ придёт следующим сообщением; или по плану
-  (`claude_session_goal_plan_next` → `wait`) все открытые шаги ждут ответов на узлах;
-* модель **ждёт фоновые работы** — расширение харнеса говорит «да» на `awaiting`
-  (например, у сессии есть метки «ждём ответ», и все они под живыми ждунами — ждун
-  разбудит её с ответами). ⚠ команду, которая ждёт ответы, надо запускать фоном
-  (`run_in_background`), а не ждать в ходе: ход занят — ответ человека модель
-  прочтёт лишь после фона;
-* модель **сама взяла паузу** — назначила следующий круг (`ScheduleWakeup`, время в
-  будущем; ждёт сборку, внешнее событие): Goal технически — Loop до полного достижения;
-* сработал предохранитель по расходу подписки (`round` → `PAUSE`): круги `/loop` поднимут
-  работу после сброса окна.
+* the goal is achieved (`done`) or dropped;
+* a question to the human is pending (`ask`) — the answer will come with the next message; or by plan
+  (`claude_session_goal_plan_next` → `wait`) all open steps wait for answers at their nodes;
+* the model **awaits background work** — the harness extension says "yes" on `awaiting`
+  (for example, the session has "waiting for an answer" labels, and all of them are under live watchers — a watcher
+  will wake it with the answers). ⚠ the command waiting for answers must be started in the background
+  (`run_in_background`), not waited for in the turn: the turn is busy — the human's answer the model
+  will read only after the background;
+* the model **took a pause itself** — scheduled the next round (`ScheduleWakeup`, a time in
+  the future; waiting for a build, an external event): a Goal is technically a Loop until full achievement;
+* the subscription-spend fuse fired (`round` → `PAUSE`): `/loop` rounds will pick the work up
+  after the window resets.
 
-Иначе — модель остановилась, не назначив себе круга, — ход не отпускается, и модель
-получает указание продолжать. Loop (`l …`) хук не держит: тот работает кругами с паузами. Поломка хука ход отпускает (`claude_hook_stop_run`).
+Otherwise — the model stopped without scheduling a round for itself — the turn is not released, and the model
+gets the instruction to continue. A Loop (`l …`) the hook does not hold: it works in rounds with pauses. A hook breakage releases the turn (`claude_hook_stop_run`).
 
     echo '{"session_id":"s"}' | python3 hooks/claude_hook/claude_hook_session_goal_stop.py
 """
@@ -27,8 +26,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — свой каталог ниже этажей: claude_hook.py не затеняет пакет
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_plugin import claude_plugin_ext  # noqa: E402
 from claude_hook.claude_hook import claude_hook_claude_pid, claude_hook_stop_run  # noqa: E402
@@ -51,7 +50,7 @@ CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
 
 
 def claude_hook_session_goal_stop_check(data: dict) -> str:
-    """Замечание для ввода хука `Stop`: Goal не достигнута — продолжать; пусто — ход отпущен."""
+    """Remark for the `Stop` hook input: the Goal is not achieved — continue; empty — the turn is released."""
     session_id = data.get('session_id') or ''
     pid = claude_hook_claude_pid()
     goal = claude_session_goal_get(session_id, f'pid:{pid}' if pid else '')
@@ -62,10 +61,10 @@ def claude_hook_session_goal_stop_check(data: dict) -> str:
         return ''
     if claude_session_goal_plan_next(sid)['state'] == 'wait':
         return ''
-    # Фон работает и ждун на месте — пусть спит до их ответа (`awaiting`, docs/claude_plugin_ext.md).
+    # Background is running and the watcher is in place — let it sleep until their answer (`awaiting`, docs/claude_plugin_ext.md).
     if claude_plugin_ext.claude_plugin_ext_any(claude_plugin_ext.CLAUDE_PLUGIN_EXT_HOOK, 'awaiting', session_id):
         return ''
-    # Пауза на усмотрение модели: следующий круг уже назначен — пусть спит до него.
+    # The pause is the model's own call: the next round is already scheduled — let it sleep until then.
     wakeup = claude_session_tokens([{'sessionId': session_id, 'cwd': data.get('cwd') or ''}]).get(
         session_id, {}).get('wakeup') or {}
     if not wakeup.get('stop') and float(wakeup.get('at') or 0) > time.time():

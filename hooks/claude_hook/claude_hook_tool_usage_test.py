@@ -1,7 +1,7 @@
-"""Тесты хука `PostToolUse` на Bash: запуски инструментов из команды — в журнал, ход не держим.
+"""Tests for the `PostToolUse` hook on Bash: tool runs from the command — into the journal, the turn is not held.
 
-Разбор команды настоящий, сам журнал подставной: файлов статистики не пишем, `PATH`
-и живой слой для проверки имени проекта не нужны — проект задаётся временным каталогом.
+The command parsing is real, the journal itself stands in: no stats files are written, `PATH`
+and the live layer for checking the project name are not needed — the project is a temporary directory.
 """
 import io
 import json
@@ -12,7 +12,7 @@ from tool_ import tool_usage_bash
 
 
 def _journal(monkeypatch):
-    """Журнал — список в тесте: видно, что именно и в каком порядке записано."""
+    """The journal — a list in the test: visible exactly what and in what order was recorded."""
     events = []
 
     def log(kind, project, path='', **fields):
@@ -31,7 +31,7 @@ def test_module_cli_from_the_command_reaches_the_journal(monkeypatch, tmp_path):
     data = {'session_id': 's-9', 'cwd': str(project), 'tool_name': 'Bash',
             'tool_input': {'command': 'PYTHONPATH=. python3 -m ns_.ns_mod --flag'}}
 
-    assert gate.claude_hook_tool_usage_check(data) == ''          # хук ход не держит никогда
+    assert gate.claude_hook_tool_usage_check(data) == ''          # the hook never holds the turn
     assert events == [('run', 'proj', {'name': 'ns_.ns_mod', 'via': 'cli', 'src': 'bash', 'session': 's-9'})]
 
 
@@ -40,14 +40,14 @@ def test_plain_shell_and_stdlib_write_nothing(monkeypatch):
     command = 'ls -la | wc -l && python3 -m json.tool x.json && python -m pytest -q'
 
     assert gate.claude_hook_tool_usage_check({'tool_input': {'command': command}}) == ''
-    assert gate.claude_hook_tool_usage_check({'tool_input': {}}) == ''    # команды нет — писать нечего
+    assert gate.claude_hook_tool_usage_check({'tool_input': {}}) == ''    # no command — nothing to write
     assert events == []
 
 
 def test_self_logging_modules_are_not_double_counted(monkeypatch):
-    """`tool_find` пишет журнал сам; хук, посчитавший его второй раз, портит статистику."""
+    """`tool_find` writes the journal itself; a hook that counted it a second time spoils the stats."""
     events = _journal(monkeypatch)
-    gate.claude_hook_tool_usage_check({'tool_input': {'command': 'python -m tool_.tool_find "снять экран"'}})
+    gate.claude_hook_tool_usage_check({'tool_input': {'command': 'python -m tool_.tool_find "capture the screen"'}})
     assert events == []
 
 
@@ -61,19 +61,19 @@ def test_check_passes_the_data_through_and_returns_no_notes(monkeypatch):
 
 
 def test_broken_journal_never_holds_the_call(monkeypatch, capsys):
-    """Своя поломка по договору — пропуск с текстом в stderr, а не отмена вызова."""
+    """Own breakage by contract — a pass with text in stderr, not a cancelled call."""
     def boom(data):
-        raise OSError('диск кончился')
+        raise OSError('out of disk space')
 
     monkeypatch.setattr(gate, 'tool_usage_bash_log', boom)
     monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}})))
 
     assert gate.claude_hook_run(('Bash', 'bash'), gate.claude_hook_tool_usage_check) == 0
-    assert 'сорвалась' in capsys.readouterr().err
+    assert 'gate failed, call allowed' in capsys.readouterr().err
 
 
 def test_hook_fires_on_both_harness_spellings_of_the_tool(monkeypatch):
-    """Другой харнес зовёт инструмент строчными: `bash` — тоже наш вызов."""
+    """Another harness calls the tool in lower case: `bash` — also our call."""
     seen = []
     monkeypatch.setattr(gate, 'tool_usage_bash_log', lambda data: seen.append(data['tool_input']['command']))
     monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'bash', 'tool_input': {'command': 'ls'}})))

@@ -1,32 +1,32 @@
 """
-Запускатель хуков плагина Clacoto: какой python, молчать ли, этот ли проект clacoto.
+Launcher of the Clacoto plugin hooks: which python, whether to stay silent, whether this is the clacoto project.
 
-Плагин ставится в пользовательский.scope и живёт в read-only кэше (`${CLAUDE_PLUGIN_ROOT}`),
-где нет ни `.venv`, ни состояния: каждый хук обязан сам выбрать интерпретатор и сам
-решить, не пора ли промолчать. Правила собраны в одном месте — и хуки, и `bin/cct`
-выбирают одинаково.
+The plugin is installed into the user scope and lives in the read-only cache (`${CLAUDE_PLUGIN_ROOT}`),
+where there is neither a `.venv` nor state: every hook must choose the interpreter itself and itself
+decide whether to stay silent. The rules are gathered in one place — both the hooks and `bin/cct`
+choose the same way.
 
-Три вопроса на каждый хук:
+Three questions per hook:
 
-* **этот ли проект?** — `.clacoto/`, `project_ai/`, `clacoto/` или `py_modules/` (см.
-  `CLACOTO_SUBMODULE_DIR` и его прежнего соседа в `project_/project_.py`). В проекте без
-  слоя заставы молчат: установка плагина «на всю машину» не должна начинать блокировать
-  запись кода в проектах, живущих своей жизнью;
-* **не запущен ли этот же хук из settings.json?** — копия хука в плагине НЕ
-  дедуплицируется с той же строкой в настройках, обе зовутся. Пока проект не мигрировал,
-  хук ищет свою регистрацию в трёх settings.json по имени скрипта (дешёвая проверка,
-  п. 4 `docs/plugin.md`); найден — молчит, двойной проверки события не будет;
-* **каким python-ом?** — проектному `.venv`, иначе venv плагина в data-каталоге, иначе
-  `python3`. Для застав слоя «python3» — не интерпретатор: без dotenv и самого слоя они
-  падают на импорте, поэтому заставить их системным python не может — вместо этого хук
-  молчит (лучше недопроверка, чем сломанная сессия).
+* **is this the project?** — `.clacoto/`, `project_ai/`, `clacoto/` or `py_modules/` (see
+  `CLACOTO_SUBMODULE_DIR` and its former neighbour in `project_/project_.py`). In a project without
+  the layer the checkpoints stay silent: a "whole machine" plugin install must not start blocking
+  code writes in projects that live their own life;
+* **is this same hook already run from settings.json?** — the hook copy in the plugin is NOT
+  deduplicated with the same line in the settings, both are called. Until the project migrates,
+  the hook looks for its registration in three settings.json by the script name (a cheap check,
+  item 4 of `docs/plugin.md`); found — stays silent, no double check of the event;
+* **with which python?** — the project's `.venv`, else the plugin venv in the data directory, else
+  `python3`. For the layer's checkpoints "python3" is not an interpreter: without dotenv and the layer itself they
+  fall on import, so they cannot be forced onto the system python — instead the hook
+  stays silent (better an under-check than a broken session).
 
-⚠ Отдельные хуки (имя файла аргументом) на голом python3 исполняются: они stdlib-овые,
-а `claude_hook` при своей поломке сам пропускает.
+⚠ Standalone hooks (the file name as argument) run on bare python3: they are stdlib ones,
+and `claude_hook` on its own breakage passes through itself.
 
-Data-каталог — `~/.claude/plugins/data/{id}/`, в хуках доступен как
-`${CLAUDE_PLUGIN_DATA}`. Вне хуков (Bash-инструмент, `bin/cct`) переменной нет, поэтому
-каталог ищется по шаблону имени `clacoto*`; для тестов и экзотики — `CLAUDE_PLUGIN_DATA`.
+The data directory — `~/.claude/plugins/data/{id}/`, in hooks available as
+`${CLAUDE_PLUGIN_DATA}`. Outside hooks (the Bash tool, `bin/cct`) the variable is absent, so
+the directory is searched by the name pattern `clacoto*`; for tests and exotics — `CLAUDE_PLUGIN_DATA`.
 """
 import fnmatch
 import json
@@ -35,20 +35,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Каталог слоя (корень плагина) — отсюда: scripts/claude_plugin/<этот файл>.
+# The layer directory (the plugin root) — from here: scripts/claude_plugin/<this file>.
 CLAUDE_PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 
-# Имя плагина и шаблоны его data-каталога: id вида `clacoto@clacoto` кладётся на диск
-# с заменой `@` на `-`, поэтому ищется префиксом — и под старым, и под новым id.
+# The plugin name and its data-directory patterns: an id like `clacoto@clacoto` is put on disk
+# with `@` replaced by `-`, so it is searched by prefix — under both the old and the new id.
 CLAUDE_PLUGIN_LAUNCHER_NAME = 'clacoto'
 CLAUDE_PLUGIN_LAUNCHER_DATA_GLOBS = ('clacoto-*', 'clacoto')
 
-# Признаки проекта Clacoto: нынешняя раскладка, прежняя и оба имени submodule.
+# Marks of a Clacoto project: the current layout, the former one, and both submodule names.
 CLAUDE_PLUGIN_LAUNCHER_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules')
 
-# Проверки групп диспетчера — те же файлы, что в таблице `PROJECT_SETUP_HOOKS`
-# (равенство сверяет `claude_plugin_hooks_test`; здесь таблица переписана руками,
-# чтобы хук не тянул тяжёлый импорт `project_setup` на каждый вызов).
+# The dispatcher's group checks — the same files as in the `PROJECT_SETUP_HOOKS` table
+# (the equality is verified by `claude_plugin_hooks_test`; the table here is rewritten by hand
+# so the hook does not pull the heavy `project_setup` import on every call).
 CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
     'pre-write': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                   'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py'),
@@ -58,29 +58,29 @@ CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
                   'hooks/claude_hook/claude_hook_tool_usage.py'),
 }
 
-# Файлы настроек, где живёт регистрация хуков и включённые плагины.
+# The settings files where hook registrations and enabled plugins live.
 CLAUDE_PLUGIN_LAUNCHER_SETTINGS = ('.claude/settings.local.json', '.claude/settings.json')
 
-# Команда диспетчера в settings.json: по ней и по имени группы узнаётся групповая запись.
+# The dispatcher command in settings.json: by it and the group name a group entry is recognized.
 CLAUDE_PLUGIN_LAUNCHER_DISPATCH = 'claude_hook_dispatch.py'
 
-# Переменные окружения с явным интерпретатором — ответ userConfig `python` первым,
-# затем устаревшие env (оба читаются, порядок — от нового к старому).
+# Environment variables with an explicit interpreter — the userConfig `python` answer first,
+# then the deprecated envs (both are read, the order is from new to old).
 CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV = ('CLAUDE_PLUGIN_OPTION_PYTHON', 'CLACOTO_PLUGIN_PYTHON',
                                      'CLACOTO_PYTHON', 'PROJECT_AI_PYTHON')
 
-# Сколько секунд ждать пробу импорта: сорванный venv не должен подвешивать хук.
+# How many seconds to wait for the import probe: a broken venv must not hang the hook.
 CLAUDE_PLUGIN_LAUNCHER_PROBE_TIMEOUT = 3
 
-# Опция userConfig `everywhere` и прежний env, который она заменяет: правдивые значения
-# булевой опции (Claude Code экспортирует их строкой — «1», «true», «yes», «on»).
+# The userConfig option `everywhere` and the former env it replaces: truthful values
+# of a boolean option (Claude Code exports them as strings — "1", "true", "yes", "on").
 CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS = ('CLAUDE_PLUGIN_OPTION_EVERYWHERE',
                                           'CLACOTO_PLUGIN_EVERYWHERE')
 CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE = ('1', 'true', 'yes', 'on')
 
 
 def claude_plugin_launcher_everywhere() -> bool:
-    """Включены ли заставы во всех папках: ответ userConfig или устаревший env."""
+    """Whether the checkpoints are on in all folders: the userConfig answer or the deprecated env."""
     for name in CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS:
         if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
             return True
@@ -88,13 +88,13 @@ def claude_plugin_launcher_everywhere() -> bool:
 
 
 def claude_plugin_launcher_project(cwd=None) -> Path:
-    """Корень проекта Clacoto по cwd: cwd, иначе корень git-репозитория; нет — None.
+    """The Clacoto project root by cwd: cwd, else the git repository root; none — None.
 
     Args:
-        cwd: каталог запуска сессии (поле `cwd` из ввода хука); пусто — текущий.
+        cwd: the session start directory (the `cwd` field from the hook input); empty — the current one.
 
     Returns:
-        Path|None: корень, где есть один из признаков `CLAUDE_PLUGIN_LAUNCHER_MARKS`.
+        Path|None: the root where one of the `CLAUDE_PLUGIN_LAUNCHER_MARKS` is present.
     """
     here = Path(cwd or Path.cwd())
     for base in _launcher_bases(here):
@@ -104,23 +104,23 @@ def claude_plugin_launcher_project(cwd=None) -> Path:
 
 
 def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
-    """Есть ли этот же хук уже в settings.json (в плагине дедупа нет — обе копии зовутся).
+    """Whether this same hook is already in settings.json (the plugin has no dedup — both copies are called).
 
-    Дешёвая проверка — подстрокой по тексту трёх файлов настроек: имя скрипта в команде
-    хука встретится в любом формате записи (новый путь, старый, прямой запуск файла
-    вместо диспетчера). Для группы — её проверки (или строка диспетчера с именем
-    группы); перекрывает хотя бы одна — молчим всей группой: половина двойного
-    запуска хуже, чем половина недопроверки.
+    A cheap check — a substring over the text of three settings files: the script name in the hook's
+    command will meet in any entry format (new path, old, direct file run
+    instead of the dispatcher). For a group — its checks (or the dispatcher string with the
+    group name); if at least one overlaps — the whole group stays silent: a half of double
+    run is worse than a half of under-check.
 
     Args:
-        cwd: каталог проекта (из ввода хука).
-        arg: аргумент запускателя — имя группы, путь хука из таблицы или `session`.
+        cwd: the project directory (from the hook input).
+        arg: the launcher argument — a group name, a hook path from the table, or `session`.
 
     Returns:
-        bool: нашли ли свою регистрацию.
+        bool: whether its own registration was found.
     """
     if arg == 'session':
-        return False                                    # такого в settings.json не пишут
+        return False                                    # this is not written in settings.json
     texts = _launcher_settings_text(cwd)
     if not texts:
         return False
@@ -136,11 +136,11 @@ def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
 
 
 def claude_plugin_launcher_data_dir() -> Path:
-    """Data-каталог плагина: `${CLAUDE_PLUGIN_DATA}`, иначе поиск по шаблону имени.
+    """The plugin data directory: `${CLAUDE_PLUGIN_DATA}`, else a search by the name pattern.
 
-    В процессах хуков переменная есть; в Bash-инструменте и `bin/cct` её нет — там
-    каталог находится glob-ом `~/.claude/plugins/data/clacoto*`; пусто — канонический
-    путь (его создаст SessionStart, когда venv ещё не заводился).
+    In hook processes the variable is there; in the Bash tool and `bin/cct` it is not — there
+    the directory is found by the glob `~/.claude/plugins/data/clacoto*`; empty — the canonical
+    path (SessionStart will create it, when the venv was not built yet).
     """
     env = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
     if env:
@@ -154,14 +154,14 @@ def claude_plugin_launcher_data_dir() -> Path:
 
 
 def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
-    """Интерпретатор для кода слоя: env, `.venv` проекта, venv плагина; нет — ''.
+    """The interpreter for the layer code: env, the project's `.venv`, the plugin venv; none — ''.
 
     Args:
-        root: корень проекта; пусто — текущий каталог.
-        need_deps: требовать venv (`''`, если venv нет) или смириться с этим процессом.
+        root: the project root; empty — the current directory.
+        need_deps: demand a venv (`''` if there is no venv) or settle for this process.
 
     Returns:
-        str: путь к python или '' — мол, «своими силами»: `need_deps` и ничего нет.
+        str: the path to python or '' — meaning "on your own": `need_deps` and nothing is there.
     """
     for name in CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV:
         value = os.environ.get(name, '').strip()
@@ -182,11 +182,11 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
 
 
 def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_PROBE_TIMEOUT) -> bool:
-    """Годен ли интерпретатор для слоя: импортирует слой (PYTHONPATH=плагин) и dotenv.
+    """Whether the interpreter is fit for the layer: it imports the layer (PYTHONPATH=plugin) and dotenv.
 
-    Тот же набор, что у `PROJECT_SETUP_INTERPRETER_MODULES`, но короче: dotenv — узкое
-    место голого python3, а импорт слоя ловит слишком старый venv. Проба — один запуск
-    с таймаутом: зависший интерпретатор не должен вешать сессию.
+    The same set as `PROJECT_SETUP_INTERPRETER_MODULES`, but shorter: dotenv — the narrow
+    place of bare python3, and the layer import catches too old a venv. The probe — one run
+    with a timeout: a hung interpreter must not hang the session.
     """
     if not py:
         return False
@@ -200,10 +200,10 @@ def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_
 
 
 def claude_plugin_launcher_plugin_enabled(cwd) -> bool:
-    """Включён ли плагин clacoto в каких-нибудь настройках (`enabledPlugins: clacoto@…`).
+    """Whether the clacoto plugin is enabled in any settings (`enabledPlugins: clacoto@…`).
 
-    По этому же признаку `cct_setup --claude-hooks` пропускает запись хуков: плагинов
-    копию хуков приносит с собой, и писать их в настройки не нужно.
+    By the same mark `cct_setup --claude-hooks` skips writing the hooks: the plugins
+    bring a copy of the hooks with them, and writing them into the settings is not needed.
     """
     for text in _launcher_settings_text(cwd):
         try:
@@ -219,7 +219,7 @@ def claude_plugin_launcher_plugin_enabled(cwd) -> bool:
 # ------------------------------------------------------------------ internals
 
 def _launcher_bases(here: Path) -> list:
-    """Каталоги-кандидаты на «это проект Clacoto»: сам cwd и корень git за ним."""
+    """Candidate directories for "this is a Clacoto project": the cwd itself and the git root behind it."""
     bases = [here]
     try:
         top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here),
@@ -232,7 +232,7 @@ def _launcher_bases(here: Path) -> list:
 
 
 def _launcher_settings_text(cwd) -> list:
-    """Тексты файлов настроек, где живут хуки и включённые плагины (несуществующие — мимо)."""
+    """The texts of the settings files where the hooks and enabled plugins live (missing ones — out)."""
     files = [Path(cwd) / rel for rel in CLAUDE_PLUGIN_LAUNCHER_SETTINGS]
     files.append(Path.home() / '.claude' / 'settings.json')
     texts = []

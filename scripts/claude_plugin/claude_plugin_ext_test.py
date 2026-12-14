@@ -1,4 +1,4 @@
-"""Поиск точек расширения: имена на `sys.path`, битые модули, слияние ответов.
+"""Discovery of the extension points: names on `sys.path`, broken modules, merging of answers.
 
     python3 scripts/claude_plugin/claude_plugin_ext_test.py
 """
@@ -7,15 +7,15 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает этажи по пути
+import clacoto_path  # noqa: F401,E402  — it lays the floors on the path itself
 
 from claude_plugin import claude_plugin_ext
 
 
 def _floor(tmp_path, monkeypatch, **modules) -> str:
-    # Этаж с модулями расширения: {имя без префикса: тело}. Имя модуля помечается
-    # каталогом теста: `importlib` кэширует в `sys.modules`, а tmp-этаж у каждого
-    # теста свой — без метки второй тест получил бы модуль первого.
+    # A floor with extension modules: {name without prefix: body}. The module name is marked
+    # with the test directory: `importlib` caches into `sys.modules`, and the tmp floor is
+    # its own for each test — without the mark the second test would get the first test's module.
     floor = tmp_path / 'floor'
     floor.mkdir(exist_ok=True)
     tag = re.sub(r'\W', '', tmp_path.name)
@@ -44,18 +44,18 @@ class TestDiscovery:
                        for module in claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION))
 
     def test_broken_module_skipped(self, tmp_path, monkeypatch):
-        _floor(tmp_path, monkeypatch, broken='raise RuntimeError("битый")\n',
-               whole='FLAG = "живой"\n')
+        _floor(tmp_path, monkeypatch, broken='raise RuntimeError("broken")\n',
+               whole='FLAG = "alive"\n')
         found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
-        assert [m.FLAG for m in found if hasattr(m, 'FLAG')] == ['живой']
+        assert [m.FLAG for m in found if hasattr(m, 'FLAG')] == ['alive']
 
     def test_absent_family_empty(self):
-        # Ни одно расширение не кладёт модуля с таким префиксом — пусто, без броска.
-        assert claude_plugin_ext.claude_plugin_ext_modules('claude_session_ext_нет_такой_семьи_') == []
+        # No extension puts a module with such a prefix — empty, without a throw.
+        assert claude_plugin_ext.claude_plugin_ext_modules('claude_session_ext_no_such_family_') == []
 
     def test_test_module_not_an_extension(self, tmp_path, monkeypatch):
-        # Суффикс `_test` — pytest-файл, хоть и попадает под префикс: импорт тестового
-        # модуля как расширения — это фикстуры и двойной импорт в каждом хуке и панели.
+        # The `_test` suffix — a pytest file, even though it falls under the prefix: importing a test
+        # module as an extension — that is fixtures and a double import in every hook and panel.
         _floor(tmp_path, monkeypatch, flag='FLAG = 1\n', trap_test='FLAG = 2\n')
         found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
         assert [m.FLAG for m in found if hasattr(m, 'FLAG')] == [1]
@@ -69,14 +69,14 @@ class TestCalls:
 
     def test_missing_and_broken_functions_skipped(self, tmp_path, monkeypatch):
         _floor(tmp_path, monkeypatch, a='def f(): return 1\n', b='x = 1\n',
-               c='def f():\n    raise ValueError("бросок")\n', d='def f(): return 2\n')
+               c='def f():\n    raise ValueError("throw")\n', d='def f(): return 2\n')
         assert claude_plugin_ext.claude_plugin_ext_call(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'f') == [1, 2]
 
     def test_first_and_any(self, tmp_path, monkeypatch):
-        _floor(tmp_path, monkeypatch, a='def f(): return ""\n', b='def f(): return "сигнал"\n',
+        _floor(tmp_path, monkeypatch, a='def f(): return ""\n', b='def f(): return "signal"\n',
                c='def g(): return False\n')
-        assert claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'f') == 'сигнал'
-        assert claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'f', default='нет') == 'сигнал'
+        assert claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'f') == 'signal'
+        assert claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'f', default='none') == 'signal'
         assert not claude_plugin_ext.claude_plugin_ext_any(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'g')
 
     def test_merge_later_wins(self, tmp_path, monkeypatch):

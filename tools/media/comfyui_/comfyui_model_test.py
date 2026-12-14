@@ -46,7 +46,7 @@ def test_present_flags_empty_file_as_stub(tmp_path):
     """A 0-byte empty file — intact=False with the word \"empty file\" (that very stub)."""
     (tmp_path / 'lorap_last.safetensors').write_bytes(b'')
     [row] = comfyui_model_present(str(tmp_path), '*.safetensors')['found']
-    assert row['intact'] is False and row['why'] == 'пустышка'
+    assert row['intact'] is False and row['why'] == 'placeholder'
 
 
 def test_present_flags_short_file_as_truncated(tmp_path):
@@ -54,7 +54,7 @@ def test_present_flags_short_file_as_truncated(tmp_path):
     p = tmp_path / 'cut.safetensors'
     p.write_bytes(struct.pack('<Q', 4096) + ST_HEAD)
     [row] = comfyui_model_present(str(tmp_path), '*.safetensors')['found']
-    assert row['intact'] is False and row['why'].startswith('огрызок')
+    assert row['intact'] is False and row['why'].startswith('stump')
 
 
 def test_present_pattern_excludes_other_files(tmp_path):
@@ -155,7 +155,7 @@ def test_get_size_mismatch_rejected_without_touching_folder(tmp_path, monkeypatc
     folder = tmp_path / 'm'
     _crane(monkeypatch, lambda dst: open(dst, 'wb').write(b'x' * 10))
     got = comfyui_model_get(str(folder), 'https://hf/x/f.bin', size=999)
-    assert got['intact'] is False and got['file'] == '' and 'размер' in got['why']
+    assert got['intact'] is False and got['file'] == '' and 'size' in got['why']
     assert not (folder / 'f.bin').exists()
 
 
@@ -165,7 +165,7 @@ def test_get_hash_mismatch_rejected(tmp_path, monkeypatch):
     _crane(monkeypatch, lambda dst: open(dst, 'wb').write(b'x' * 10))
     got = comfyui_model_get(str(folder), 'https://hf/x/f.bin',
                             sha256='ff' * 32)
-    assert got['intact'] is False and 'хеш' in got['why']
+    assert got['intact'] is False and 'hash' in got['why']
 
 
 def test_get_download_exception_cleans_partial(tmp_path, monkeypatch):

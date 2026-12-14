@@ -1,47 +1,47 @@
-"""Точки расширения: чужие модули ищутся по имени на `sys.path`, без реестра и переменных.
+"""Extension points: foreign modules are found by name on `sys.path`, without a registry or variables.
 
-Clacoto не знает ни про один конкретный харнес: вместо импорта конкретного пакета
-он обходит `sys.path` и ищет импортируемые модули с именем по префиксу —
-`claude_session_ext_*` для панелей и таблиц сессий, `claude_hook_ext_*` для хуков.
-Нашёл — зовёт их документированные функции (см. `docs/claude_plugin_ext.md`); нет модуля,
-или он упал на импорте, или функция бросила — нейтральное поведение по умолчанию.
-За расширение отвечает тот, чей этаж лёг на `sys.path`: запускатель плагина сам
-решает, какие точки расширения увидят его процессы.
+Clacoto knows nothing about any specific harness: instead of importing a specific package
+it walks `sys.path` and looks for importable modules with a name by prefix —
+`claude_session_ext_*` for session panels and tables, `claude_hook_ext_*` for hooks.
+Found — it calls their documented functions (see `docs/claude_plugin_ext.md`); no module,
+or it fell on import, or the function threw — the neutral default behavior.
+The one whose floor lies on `sys.path` is responsible for the extension: the plugin launcher itself
+decides which extension points its processes will see.
 
-⚠ Обход — по фактическому `sys.path` и без кэша результата: путь живёт весь прогон
-(`conftest`-ы и запускатели дописывают этажи на лету), а хук — процесс на секунду;
-цена кэша — устаревший список на ровно одном прогоне. (Проверка `find_spec`-ом по
-заранее известному списку имён не годится: тогда clacoto знал бы имена расширений.)
+⚠ The walk is over the actual `sys.path` and without caching the result: the path lives the whole run
+(`conftest`s and launchers add floors on the fly), and a hook is a process for a second;
+the price of a cache — a stale list for exactly one run. (A `find_spec` check over a
+pre-known list of names does not do: then clacoto would know the extension names.)
 """
 import importlib
 import pkgutil
 import sys
 
-# Семьи модулей расширения: имя модуля = префикс + имя харнеса, `claude_session_ext_<имя>`.
+# Families of extension modules: the module name = prefix + harness name, `claude_session_ext_<name>`.
 CLAUDE_PLUGIN_EXT_SESSION = 'claude_session_ext_'
 CLAUDE_PLUGIN_EXT_HOOK = 'claude_hook_ext_'
 
 
 def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
-    """Модули `prefix*`, видимые на `sys.path`, — в алфавитном порядке имени.
+    """The `prefix*` modules visible on `sys.path` — in alphabetical order of name.
 
-    Один обход `pkgutil.iter_modules` по всем этажам сразу: имя ищется префиксом,
-    а не списком кандидатов, — неизвестное clacoto расширение найдётся само.
-    Модуль, который не импортируется (сломан, нет зависимостей), пропускается:
-    расширение не имеет права валить вызывающего.
+    One `pkgutil.iter_modules` walk over all floors at once: the name is searched by prefix,
+    not by a list of candidates — an unknown clacoto extension will be found itself.
+    A module that does not import (broken, no dependencies) is skipped:
+    an extension has no right to knock down the caller.
     """
     names = set()
 
     for entry in sys.path:
         try:
-            # Префикс — сами: `iter_modules` своим `prefix` не фильтрует, а клеит его
-            # к найденному имени (он для пакетов вида `pkg.`). Тестовые модули (`*_test`)
-            # отсекаем: под префикс они попадают, а расширению в панели и хуке место
-            # не в pytest-фикстурах.
+            # The prefix — ourselves: `iter_modules` does not filter by its `prefix`, it glues it
+            # to the found name (it is for packages of the form `pkg.`). Test modules (`*_test`)
+            # are cut off: they fall under the prefix, but an extension in a panel and hook has
+            # no place in pytest fixtures.
             names.update(name for _, name, _ in pkgutil.iter_modules([entry])
                          if name.startswith(prefix) and not name.startswith('__')
                          and not name.endswith('_test'))
-        except (OSError, ValueError, ImportError):      # этаж недоступен, кривой path hook
+        except (OSError, ValueError, ImportError):      # the floor is unreachable, a broken path hook
             continue
 
     modules = []
@@ -49,18 +49,18 @@ def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
     for name in sorted(names):
         try:
             modules.append(importlib.import_module(name))
-        except Exception:                              # noqa: BLE001 — чужой код, любые ломки
+        except Exception:                              # noqa: BLE001 — foreign code, any breakages
             continue
 
     return modules
 
 
 def claude_plugin_ext_call(prefix: str, name: str, *args, **kwargs) -> list:
-    """Результаты функции `name` каждого модуля семьи `prefix`; порядок — по имени модуля.
+    """The results of the `name` function of each module of the `prefix` family; the order — by module name.
 
-    Модуль без такой функции пропускается; модуль, бросивший на вызове, тоже:
-    расширению, которое вышло из строя, место в нейтральном поведении по умолчанию,
-    а не в падении хука или панели.
+    A module without such a function is skipped; a module that threw on the call too:
+    an extension that went out of order belongs in the neutral default behavior,
+    not in the fall of a hook or a panel.
     """
     out = []
 
@@ -72,16 +72,16 @@ def claude_plugin_ext_call(prefix: str, name: str, *args, **kwargs) -> list:
 
         try:
             out.append(func(*args, **kwargs))
-        except Exception:                              # noqa: BLE001 — см. докстринг
+        except Exception:                              # noqa: BLE001 — see the docstring
             continue
 
     return out
 
 
 def claude_plugin_ext_first(prefix: str, name: str, *args, default=None, **kwargs):
-    """Первый непустой результат `name` среди модулей семьи; нет — `default`.
+    """The first non-empty result of `name` among the family modules; none — `default`.
 
-    Для функций-значков и подписей, где ответ одного расширения и есть ответ.
+    For badge and caption functions, where the answer of one extension is the answer.
     """
     for value in claude_plugin_ext_call(prefix, name, *args, **kwargs):
         if value:
@@ -91,14 +91,14 @@ def claude_plugin_ext_first(prefix: str, name: str, *args, default=None, **kwarg
 
 
 def claude_plugin_ext_any(prefix: str, name: str, *args, **kwargs) -> bool:
-    """Истинно, если хоть одно расширение ответило истиной (пороги, разрешения)."""
+    """True if at least one extension answered truthy (thresholds, permissions)."""
     return any(claude_plugin_ext_call(prefix, name, *args, **kwargs))
 
 
 def claude_plugin_ext_merge(prefix: str, name: str, *args, default=None, **kwargs) -> dict:
-    """Слитые словарные результаты `name`: позже модуля по алфавиту — перезаписывает.
+    """The merged dictionary results of `name`: later in alphabetical module — overwrites.
 
-    Для колонок таблиц и весов, где каждое расширение добавляет своё.
+    For table columns and weights, where each extension adds its own.
     """
     out = dict(default or {})
 
@@ -110,8 +110,8 @@ def claude_plugin_ext_merge(prefix: str, name: str, *args, default=None, **kwarg
 
 
 if __name__ == '__main__':
-    # Что видно на текущем sys.path: имя расширения и откуда файл — отладка этажей
-    # и запускателей. Пусто — расширений нет, поведение везде нейтральное.
+    # What is visible on the current sys.path: the extension name and where the file is from — debugging the floors
+    # and launchers. Empty — no extensions, the behavior is neutral everywhere.
     for _family in (CLAUDE_PLUGIN_EXT_SESSION, CLAUDE_PLUGIN_EXT_HOOK):
         for _module in claude_plugin_ext_modules(_family):
             print(f'{_module.__name__}: {getattr(_module, "__file__", "?")}')

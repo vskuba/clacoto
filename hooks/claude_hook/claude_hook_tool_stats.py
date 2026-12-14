@@ -1,21 +1,20 @@
-"""
-Команда `/tool-stats` в Claude Code: статистика инструментов проекта — сразу человеку, без токенов.
+"""The `/tool-stats` command in Claude Code: project tool statistics — straight to the human, without tokens.
 
-Хук на `UserPromptSubmit`: сообщение, начинающееся с `/tool-stats` (или фразой
-«статистика инструментов», или одним словом `stats`), не уходит модели — хук сам печатает
-отчёт `tool_.tool_stats` в stderr и выходит с кодом 2: промпт потреблён, модель не вызвана,
-ни одного токена. Хук читает только журналы и опись — транскрипты и сеть не трогает.
+A `UserPromptSubmit` hook: a message starting with `/tool-stats` (or the phrase
+"статистика инструментов", or the single word `stats`) does not go to the model — the hook itself prints
+the `tool_.tool_stats` report to stderr and exits with code 2: the prompt is consumed, the model is not called,
+not a single token. The hook reads only journals and the listing — it does not touch transcripts or the network.
 
     echo '{"prompt":"/tool-stats 30 html","cwd":"/proj"}' \\
       | python3 hooks/claude_hook/claude_hook_tool_stats.py
 
-После команды можно указать число дней (`/tool-stats 30`) и формат файла (`html` или `pdf`):
-отчёт ещё и запишется в `<корень проекта>/.clacoto/report/`, а путь к файлу — последней строкой.
-Любой сбой внутри — молчаливый выход 0: хук не имеет права ронять ввод человека.
+After the command you may give the number of days (`/tool-stats 30`) and the file format (`html` or `pdf`):
+the report is also written to `<project root>/.clacoto/report/`, and the file path — as the last line.
+Any failure inside — a silent exit 0: the hook has no right to drop the human's input.
 
-⚠ Код 2 в Claude Code означает «промпт заблокирован, показать человеку текст из stderr»:
-после отчёта оркестратор дописывает строчку «Original prompt: …» с текстом сообщения —
-это его часть, не хука. Сам промпт при этом остаётся в файлах истории сессии.
+⚠ Code 2 in Claude Code means "prompt blocked, show the human the text from stderr":
+after the report the orchestrator appends the line "Original prompt: …" with the message text —
+that is its part, not the hook's. The prompt itself stays in the session history files.
 """
 import json
 import os
@@ -23,27 +22,26 @@ import re
 import sys
 import time
 
-# Хук живёт в `hooks/claude_hook/` внутри Clacoto: корень слоя — на три уровня выше файла.
+# The hook lives in `hooks/claude_hook/` inside Clacoto: the layer root is three levels above the file.
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[2]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — свой каталог ниже этажей: claude_hook.py не затеняет пакет
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
-from tool_.tool_stats import (  # noqa: E402  (путь добавлен выше)
+from tool_.tool_stats import (  # noqa: E402  (the path is added above)
     tool_stats_collect, tool_stats_html, tool_stats_report, tool_stats_reports_dir)
 
 
 def claude_hook_tool_stats_command(prompt: str) -> dict | None:
-    """
-    Разбор команды статистики: `/tool-stats`, «статистика инструментов» или `stats` в начале
-    сообщения; регистр не важен. Дальше — необязательное число дней и необязательный формат.
+    """Parse the statistics command: `/tool-stats`, "статистика инструментов", or `stats` at the start
+    of the message; case does not matter. Then — an optional number of days and an optional format.
 
     Args:
-        prompt: текст сообщения человека (из поля `prompt` ввода хука).
+        prompt: the human's message text (from the `prompt` field of the hook input).
 
     Returns:
-        dict `{'days': int, 'fmt': ''|'html'|'pdf'}` — команда распознана; `None` — обычное
-        сообщение, хук должен выйти 0 и ничего не читать. Число дней ограничено 1–365,
-        последнее найденное число побеждает; формат — первое найденное слово `html`/`pdf`.
+        dict `{'days': int, 'fmt': ''|'html'|'pdf'}` — the command is recognized; `None` — an ordinary
+        message, the hook should exit 0 and read nothing. The number of days is limited to 1–365,
+        the last number found wins; the format — the first word `html`/`pdf` found.
     """
     match = re.match(r'^\s*(?:/tool-stats|статистика\s+инструментов|stats)\b(?P<rest>.*)$',
                      prompt or '', re.IGNORECASE | re.DOTALL)
@@ -63,30 +61,29 @@ def main() -> int:
         data = json.load(sys.stdin)
         command = claude_hook_tool_stats_command(str((data or {}).get('prompt') or ''))
         if not command:
-            return 0  # не наша команда: выход без чтения журналов
+            return 0  # not our command: exit without reading journals
         cwd = str((data or {}).get('cwd') or os.getcwd())
         stats = tool_stats_collect(days=command['days'], root=cwd)
         report = tool_stats_report(stats)
         path = _claude_hook_tool_stats_save(stats, command['fmt'])
         if path:
-            report += f'\nОтчёт записан: {path}'
+            report += f'\nReport saved: {path}'
         sys.stderr.write(report + '\n')
-        return 2  # промпт потреблён: отчёт показан человеку, модель не вызвана
+        return 2  # prompt consumed: the report is shown to the human, the model is not called
     except Exception:
-        return 0  # любой сбой — молчаливый выход: ввод человека не роняем
+        return 0  # any failure — a silent exit: the human's input is not dropped
 
 
 def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
-    """
-    Записать отчёт в `<корень проекта>/.clacoto/report/` в просившем формате; путь — последней строкой.
+    """Write the report to `<project root>/.clacoto/report/` in the asked format; the path — the last line.
 
     Args:
-        stats: словарь `tool_stats_collect` — HTML и PDF строятся из него.
-        fmt: `'html'` или `'pdf'`; пусто — файл не нужен.
+        stats: the `tool_stats_collect` dict — HTML and PDF are built from it.
+        fmt: `'html'` or `'pdf'`; empty — no file is needed.
 
     Returns:
-        str: абсолютный путь записанного файла; пусто — файл не писался или запись не вышла
-        (нечитаемый дом, нет Chrome для PDF): отчёт при этом всё равно печатается.
+        str: the absolute path of the written file; empty — the file was not written or the write failed
+        (an unreadable home, no Chrome for PDF): the report is printed anyway.
     """
     if not fmt:
         return ''

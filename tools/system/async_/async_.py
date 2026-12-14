@@ -7,18 +7,18 @@ async_loop_tasks: dict = {}
 
 
 def async_loop_init(loop: asyncio.AbstractEventLoop, loop_task, tread_name):
-    """Запомнить event loop приложения и его задачу — чтобы дотянуться до них из чужого потока.
+    """Remember the application's event loop and its task — so they can be reached from a foreign thread.
 
-    Зовётся один раз на старте: без этого остальные функции модуля молчат.
+    Called once at startup: without it the rest of the module's functions are silent.
 
     Args:
-        loop: работающий event loop приложения.
-        loop_task: задача, которую потом снимает `async_loop_task_cancel`.
-        tread_name: имя, под которым задача кладётся в реестр.
+        loop: the application's running event loop.
+        loop_task: the task that `async_loop_task_cancel` later cancels.
+        tread_name: the name under which the task is put into the registry.
 
-    ⚠ Loop, событие ожидания и реестр задач лежат в модульных переменных — один
-    набор на процесс. Повторный вызов затирает прежний loop, а старое событие
-    ожидания остаётся висеть невзведённым.
+    ⚠ The loop, the waiting event, and the task registry live in module variables — one
+    set per process. A repeated call overwrites the old loop, and the old waiting
+    event stays hanging unset.
     """
     global async_loop, waiting_event, async_loop_tasks
     async_loop = loop
@@ -27,60 +27,60 @@ def async_loop_init(loop: asyncio.AbstractEventLoop, loop_task, tread_name):
 
 
 async def async_waiting_start():
-    """Встать на паузу — ждать, пока кто-нибудь не позовёт `async_waiting_clear`.
+    """Stop — wait until someone calls `async_waiting_clear`.
 
-    ⚠ Без `async_loop_init` возвращается сразу и молча: события ожидания просто
-    нет. Событие одно на процесс — второй ждущий снимется тем же единственным
-    `clear`, что и первый.
+    ⚠ Without `async_loop_init` it returns at once and silently: there is simply
+    no waiting event. The event is one per process — a second waiter is released by the same single
+    `clear` as the first.
     """
     if waiting_event:
-        logger_info('Асинхронноее ожидание: включаем')
+        logger_info('Asynchronous waiting: on')
         waiting_event.clear()
         await waiting_event.wait()
 
 
 def async_waiting_clear():
-    """Снять паузу, поставленную `async_waiting_start`, — можно из чужого потока.
+    """Lift the pause set by `async_waiting_start` — callable from a foreign thread.
 
-    Флаг взводится через `call_soon_threadsafe`, поэтому вызов безопасен оттуда,
-    где event loop приложения не крутится.
+    The flag is set through `call_soon_threadsafe`, so the call is safe from where
+    the application's event loop does not run.
 
-    ⚠ Без `async_loop_init` — пустая операция без всякого признака. Та же
-    судьба у закрытого loop: сигналящий поток не должен падать из-за того,
-    что loop дожил свой век.
+    ⚠ Without `async_loop_init` — an empty operation with no sign at all. The same
+    fate for a closed loop: the signalling thread must not fall because the loop
+    has outlived its time.
     """
     if async_loop and waiting_event:
-        logger_info('Асинхронноее ожидание: сброс флага')
+        logger_info('Asynchronous waiting: flag reset')
         try:
             async_loop.call_soon_threadsafe(waiting_event.set)
         except RuntimeError:
-            # Loop закрыт — доставлять флаг некому, тихая пустая операция.
+            # The loop is closed — there is no one to deliver the flag to, a quiet empty operation.
             pass
 
 
 def async_waiting_is_active() -> bool:
-    """Стоит ли сейчас пауза — `True`, пока ожидание не отпустили.
+    """Is the pause set now — `True` until the waiting is released.
 
     Returns:
-        bool: `False` и когда паузы нет, и когда модуль не инициализирован —
-        эти два случая отсюда неразличимы.
+        bool: `False` both when there is no pause and when the module is not initialized —
+        these two cases are indistinguishable from here.
     """
     if waiting_event:
-        logger_info('Асинхронноее ожидание: активно')
+        logger_info('Asynchronous waiting: active')
         return not waiting_event.is_set()
-    logger_info('Асинхронноее ожидание: не активно')
+    logger_info('Asynchronous waiting: not active')
     return False
 
 
 def async_loop_task_cancel(tread_name):
-    """Снять задачу, зарегистрированную в `async_loop_init`, — из любого потока.
+    """Cancel the task registered in `async_loop_init` — from any thread.
 
     Args:
-        tread_name: имя, под которым задачу клали.
+        tread_name: the name under which the task was put.
 
-    ⚠ Неизвестное имя — тихая пустая операция. Отмена доезжает не мгновенно:
-    `call_soon_threadsafe` лишь ставит её в очередь loop. Закрытый loop —
-    та же тихая пустая операция: снимать уже нечего и некому.
+    ⚠ An unknown name — a quiet empty operation. The cancellation does not arrive instantly:
+    `call_soon_threadsafe` only puts it into the loop's queue. A closed loop —
+    the same quiet empty operation: there is nothing left to cancel and no one to cancel it.
     """
     global async_loop, async_loop_tasks
     loop_task = async_loop_tasks.get(tread_name, None)
@@ -88,5 +88,5 @@ def async_loop_task_cancel(tread_name):
         try:
             async_loop.call_soon_threadsafe(loop_task.cancel)
         except RuntimeError:
-            # Loop закрыт — отмена никуда не доедет, но и падать наружу незачем.
+            # The loop is closed — the cancellation will not arrive anywhere, but there is no need to fall outside.
             pass

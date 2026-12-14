@@ -1,10 +1,11 @@
 """
-Тесты заставы «сперва посмотри, нет ли этого в общем слое» (`claude_hook_gate_tool_exists_check`).
+Tests of the "first look whether this is already in the common layer" checkpoint
+(`claude_hook_gate_tool_exists_check`).
 
-Память заставы везде указана — в `tmp_path`: настоящая `~/.cache/` в тестах не
-трогается. Приметы (`tool_instead`) подставлены почти везде — иначе каждый тест
-собирал бы опись слоя полтора секунды; один тест зовёт её по-настоящему, чтобы
-проверить, что застава и правда стоит на приметах, а не на заглушке.
+The checkpoint's memory is pointed everywhere at `tmp_path`: the real `~/.cache/` is not
+touched in the tests. The marks (`tool_instead`) are stubbed almost everywhere — otherwise each test
+would spend a second and a half building the layer's inventory; one test calls it for real, to
+check that the checkpoint really stands on the marks, not on a stub.
 """
 import json
 from pathlib import Path
@@ -18,29 +19,29 @@ from claude_hook.gate.claude_hook_gate_tool_exists_check import (claude_hook_gat
 
 NOW = 1_800_000_000.0
 
-# Куда застава вправе писать: нейтральный путь вне слепых мест.
+# Where the checkpoint has the right to write: a neutral path outside the blind places.
 FILE = '/repo/app/send.py'
 
-# Код с приметой браузера и без неё.
+# Code with the browser mark and without it.
 CODE_WITH_MARK = 'import playwright\npage.goto(url)\n'
 CODE_CLEAN = 'def add(a, b):\n    return a + b\n'
 
-# Кандидат формы `tool_instead` — его возвращает заглушка вместо описи слоя.
-CANDIDATES = [{'mark': 'страница скрипт снимок вход', 'line': 'import playwright',
+# The `tool_instead`-shape candidate — the stub returns it instead of the layer inventory.
+CANDIDATES = [{'mark': 'page script screenshot login', 'line': 'import playwright',
                'tools': [{'where': 'web_/web_drive_page.py', 'name': 'web_drive_page',
-                          'summary': 'Прогнать скрипт на живой странице.'}]}]
+                          'summary': 'Run the script on a live page.'}]}]
 
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    """Ни клапана, ни чужого места памяти из окружения — застава смотрит только на аргументы."""
+    """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
     monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
 
 
 @pytest.fixture
 def stub_marks(monkeypatch):
-    """`tool_instead` заглушкой: находка — если в коде есть слово-примета."""
+    """`tool_instead` as a stub: a finding — if the code has a mark word."""
     calls = []
 
     def fake(code, root=None):
@@ -71,7 +72,7 @@ class TestWhatItWatches:
 
         assert got['block'] is False
         assert got['found'] == []
-        assert got['why'] == 'примет нет'
+        assert got['why'] == 'no marks'
 
     @pytest.mark.parametrize('path', ['/repo/README.md', '/repo/notes.txt',
                                       '/repo/config.json', '/repo/index.html', '/repo/app'])
@@ -79,8 +80,8 @@ class TestWhatItWatches:
         got = _check(tmp_path, path=path)
 
         assert got['block'] is False
-        assert got['why'] == 'не код'
-        assert stub_marks == []                     # ⚠ опись ради прозы не зовётся
+        assert got['why'] == 'not code'
+        assert stub_marks == []                     # ⚠ the inventory for prose is not called
 
     @pytest.mark.parametrize('suffix', ['.py', '.sh', '.sql', '.js'])
     def test_scripts_are_code(self, tmp_path, stub_marks, suffix):
@@ -90,19 +91,19 @@ class TestWhatItWatches:
         assert _check(tmp_path, path=None)['block'] is False
 
     @pytest.mark.parametrize('path', [
-        '/repo/clacoto/tool_/x.py',              # общий слой
-        '/repo/scratchpad/x.py',                    # черновики
-        '/repo/app/.venv/lib/site.py',              # чужой код в песочнице
+        '/repo/clacoto/tool_/x.py',              # the common layer
+        '/repo/scratchpad/x.py',                    # drafts
+        '/repo/app/.venv/lib/site.py',              # foreign code in the sandbox
         '/repo/web/node_modules/lib.js',
         '/repo/db/migrations/0001_init.py',         # own commit
-        str(Path(gate.__file__).resolve().parent / 'x.py'),   # ⚠⚠ собственный дом
+        str(Path(gate.__file__).resolve().parent / 'x.py'),   # ⚠⚠ the checkpoint's own home
     ])
     def test_blind_paths_pass(self, tmp_path, stub_marks, path):
         got = _check(tmp_path, path=path)
 
         assert got['block'] is False
-        assert got['why'] == 'слепой путь'
-        assert stub_marks == []                     # ⚠⚠ о себя приметы не ищутся
+        assert got['why'] == 'a blind path'
+        assert stub_marks == []                     # ⚠⚠ marks are not searched for in itself
 
     def test_valve_passes(self, tmp_path, monkeypatch):
         monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, '1')
@@ -117,7 +118,7 @@ class TestItHoldsOnlyOnce:
         got = _check(tmp_path)
 
         assert got['block'] is True
-        assert got['why'] == 'кандидаты показаны впервые'
+        assert got['why'] == 'the candidates are shown for the first time'
         assert got['found'] == CANDIDATES
 
     def test_second_attempt_passes(self, tmp_path, stub_marks):
@@ -125,11 +126,11 @@ class TestItHoldsOnlyOnce:
         again = _check(tmp_path)
 
         assert again['block'] is False
-        assert again['why'] == 'кандидаты уже показаны'
-        assert again['found'] == CANDIDATES         # кандидаты приложены и к пропуску
+        assert again['why'] == 'the candidates were already shown'
+        assert again['found'] == CANDIDATES         # the candidates are attached to the pass too
 
     def test_memory_is_written_by_check_itself(self, tmp_path, stub_marks):
-        """⚠⚠ Память пишет сама застава: забудет вызывающий — встанет насмерть."""
+        """⚠⚠ The memory is written by the checkpoint itself: if the caller forgets — it will stand to the death."""
         _check(tmp_path)
         record = _memory(tmp_path)[FILE]
 
@@ -141,16 +142,16 @@ class TestItHoldsOnlyOnce:
         assert _check(tmp_path, path='/repo/app/other.py')['block'] is True
 
     def test_memory_expires_after_a_day(self, tmp_path, stub_marks):
-        """Через сутки тот же файл снова отменяется один раз — эпизод заново."""
+        """After a day the same file is cancelled one more time — the episode starts over."""
         assert _check(tmp_path)['block'] is True
         assert _check(tmp_path)['block'] is False
         assert _check(tmp_path, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR + 60)['block'] is True
 
     def test_forgotten_when_markers_leave(self, tmp_path, stub_marks):
-        """Эпизод закрыт (примет больше нет) — завтра та же запись опять отменена."""
+        """The episode is closed (no more marks) — tomorrow the same write is cancelled again."""
         assert _check(tmp_path)['block'] is True
         assert _check(tmp_path, code=CODE_CLEAN)['block'] is False
-        assert _memory(tmp_path) == {}              # эпизод снят, а не просрочен
+        assert _memory(tmp_path) == {}              # the episode is dropped, not expired
         assert _check(tmp_path)['block'] is True
 
 
@@ -161,17 +162,17 @@ class TestWhatItSays:
     def test_shows_candidates_and_way_out(self):
         said = claude_hook_gate_tool_exists_check_format({'block': True, 'found': CANDIDATES})
 
-        assert 'Запись отменена' in said
+        assert 'write is cancelled' in said
         assert 'web_/web_drive_page.py:web_drive_page' in said
-        assert 'tool_find' in said                  # ⚠ выход словами тоже показан
-        assert 'вторая' in said                     # ⚠ сказано, что повтор пройдёт
+        assert 'tool_find' in said                  # ⚠ the way out in words is shown too
+        assert 'repeat the write' in said           # ⚠ it is said that the repeat will pass
 
 
 class TestWrittenFields:
     @pytest.mark.parametrize('tool_input, where, code', [
         ({'file_path': '/p/a.py', 'content': 'new whole file'}, '/p/a.py', 'new whole file'),
-        # ⚠ У Edit — новый кусок, не старый: иначе правка любой строки в старом
-        # файле отменялась бы из-за приметы в старом коде.
+        # ⚠ For Edit — the new piece, not the old: otherwise an edit of any line in an old
+        # file would be cancelled because of a mark in the old code.
         ({'file_path': '/p/a.py', 'old_string': 'import playwright', 'new_string': 'fixed'},
          '/p/a.py', 'fixed'),
         ({'notebook_path': '/p/n.ipynb', 'new_source': 'import playwright'},
@@ -187,7 +188,7 @@ class TestWrittenFields:
 
 
 class TestHookView:
-    """`_look` — то, что передаётся `claude_hook_run`: память по умолчанию тоже в tmp."""
+    """`_look` — what is handed to `claude_hook_run`: the default memory is in tmp too."""
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
@@ -196,7 +197,7 @@ class TestHookView:
     def test_first_write_warned_second_allowed(self, stub_marks):
         data = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}
 
-        assert 'Запись отменена' in gate._look(data)
+        assert 'write is cancelled' in gate._look(data)
         assert gate._look(data) == ''
 
     def test_prose_silent(self, stub_marks):
@@ -208,7 +209,7 @@ class TestHookView:
 
 class TestRealMarks:
     def test_browser_script_finds_real_candidate(self, tmp_path):
-        """Застава стоит на настоящих приметах `tool_instead`, не на заглушке."""
+        """The checkpoint stands on the real `tool_instead` marks, not on a stub."""
         got = _check(tmp_path, code=CODE_WITH_MARK)
 
         assert got['block'] is True

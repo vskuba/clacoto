@@ -1,9 +1,9 @@
-"""Тесты `adb_emu`: поиск AVD среди устройств, ожидание загрузки, бинарь эмулятора — офлайн.
+"""Tests for `adb_emu`: finding the AVD among the devices, waiting for the boot, the emulator binary — offline.
 
-Ни `emulator`, ни `adb` не зовутся: `adb devices` и `adb run` отдают заранее
-написанные ответы, запуск бинаря подменён, время идёт по `sleep`. Проверяются
-решения: какой сериал считать своим AVD, считается ли эмулятор загруженным, куда
-класть лог и что делать, если устройство не исчезло после `emu kill`.
+Neither `emulator` nor `adb` is called: `adb devices` and `adb run` hand out pre-written
+answers, launching the binary is substituted, time walks by `sleep`. The decisions are
+checked: which serial counts as your own AVD, whether the emulator counts as booted, where
+to put the log and what to do if the device did not disappear after `emu kill`.
 """
 import os
 from types import SimpleNamespace
@@ -15,16 +15,16 @@ from adb_.adb_emu import (ADB_EMU_HEADLESS_ARGS, adb_emu_kill, adb_emu_ready, ad
                           adb_emu_up)
 
 
-# ————— какой сериал считать эмулятором —————
+# ————— which serial counts as an emulator —————
 
 def test_adb_emu_serials_keeps_only_emulators(monkeypatch):
-    """Физический телефон эмулятором не считается, даже вися рядом в `adb devices`."""
+    """A physical phone is not an emulator, even if it hangs around in `adb devices`."""
     _fake_devices(monkeypatch, [['emulator-5554', 'RZ8T12ME', 'emulator-5556']])
     assert emu_mod._emu_serials() == ['emulator-5554', 'emulator-5556']
 
 
 def test_adb_emu_serial_takes_avd_name_from_first_line(monkeypatch):
-    """Консоль отвечает «имя\\r\\nOK» — сравнивается первая строка, а не ответ целиком."""
+    """The console answers «name\\r\\nOK» — the first line is compared, not the answer whole."""
     _fake_devices(monkeypatch, [['emulator-5554', 'emulator-5556']])
     calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'):
                                     _by_serial({'emulator-5554': 'other_avd\r\nOK',
@@ -34,23 +34,23 @@ def test_adb_emu_serial_takes_avd_name_from_first_line(monkeypatch):
 
 
 def test_adb_emu_serial_of_other_name_is_empty(monkeypatch):
-    """Чужой AVD запущен, но не этот: сериала нет — и поднимать будет другой эмулятор."""
+    """Another AVD is running, but not this one: no serial — and another emulator will be started."""
     _fake_devices(monkeypatch, [['emulator-5554']])
     _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'pixel_api\r\nOK'})
     assert emu_mod._emu_serial('reserve_avd') == ''
 
 
 def test_adb_emu_serial_without_name_asks_nothing(monkeypatch):
-    """Имени нет — ни одного `adb emu avd name`: опрос всех устройств ничего не решает."""
+    """No name — not one `adb emu avd name`: polling all devices decides nothing."""
     _fake_devices(monkeypatch, [['emulator-5554']])
     calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'reserve_avd\r\nOK'})
     assert emu_mod._emu_serial('') == '' and calls == []
 
 
-# ————— запуск —————
+# ————— the launch —————
 
 def test_adb_emu_up_reuses_running_avd(monkeypatch, tmp_path):
-    """Уже запущенный AVD — не второй экземпляр: сериал отдан как есть, бинарь не трогали."""
+    """An already-running AVD — not a second instance: the serial is given as is, the binary was not touched."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
@@ -63,7 +63,7 @@ def test_adb_emu_up_reuses_running_avd(monkeypatch, tmp_path):
 
 
 def test_adb_emu_up_waits_for_boot_not_for_transport(monkeypatch, tmp_path):
-    """`adb devices` показывает эмулятор раньше, чем он загрузится: ждём `sys.boot_completed`."""
+    """`adb devices` shows the emulator before it finishes booting: we wait for `sys.boot_completed`."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
@@ -73,7 +73,7 @@ def test_adb_emu_up_waits_for_boot_not_for_transport(monkeypatch, tmp_path):
 
 
 def test_adb_emu_up_boot_timeout_names_serial_and_limit(monkeypatch, tmp_path):
-    """Транспорт есть, загрузки нет — `TimeoutError`, а не работа по чёрному экрану."""
+    """The transport is there, the boot is not — `TimeoutError`, not work on a black screen."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
@@ -84,7 +84,7 @@ def test_adb_emu_up_boot_timeout_names_serial_and_limit(monkeypatch, tmp_path):
 
 
 def test_adb_emu_up_cold_start_launches_headless_and_waits_for_device(monkeypatch, tmp_path):
-    """Своего устройства нет — эмулятор стартует в своей сессии, сериал ждём из новых."""
+    """Your own device is missing — the emulator starts in its own session, the serial is waited for among the new ones."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [[], [], ['emulator-5554']])
@@ -94,13 +94,13 @@ def test_adb_emu_up_cold_start_launches_headless_and_waits_for_device(monkeypatc
     result = adb_emu_up('reserve_avd', timeout=30)
     (args, kwargs), = sub.popen_calls
     assert args == ['/opt/emulator', '-avd', 'reserve_avd', *ADB_EMU_HEADLESS_ARGS]
-    assert kwargs['start_new_session'] is True, 'эмулятор обязан пережить вызывающий процесс'
+    assert kwargs['start_new_session'] is True, 'the emulator must outlive the calling process'
     assert result['serial'] == 'emulator-5554' and result['started'] is True
-    assert os.path.isfile(result['log']), 'лог запуска пишется, иначе падение нечем объяснить'
+    assert os.path.isfile(result['log']), 'the launch log is written, otherwise there is nothing to explain the crash with'
 
 
 def test_adb_emu_up_window_keeps_audio_flag_only(monkeypatch, tmp_path):
-    """`headless=False` снимает оконные флаги, `-no-audio` остаётся: звук в CI не нужен."""
+    """`headless=False` drops the window flags, `-no-audio` remains: sound is not needed in CI."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [[], [], ['emulator-5554']])
@@ -112,7 +112,7 @@ def test_adb_emu_up_window_keeps_audio_flag_only(monkeypatch, tmp_path):
 
 
 def test_adb_emu_up_timeout_points_to_the_log(monkeypatch, tmp_path):
-    """Устройство так и не встало — в ошибке потолок ожидания и путь к логу запуска."""
+    """The device never came up — the error names the wait ceiling and the path to the launch log."""
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [[]])
@@ -121,23 +121,23 @@ def test_adb_emu_up_timeout_points_to_the_log(monkeypatch, tmp_path):
     _fake_subprocess(monkeypatch, which='')
     with pytest.raises(TimeoutError) as err:
         adb_emu_up('reserve_avd', timeout=5)
-    assert '5 c' in str(err.value) and str(tmp_path / 'adb_emu_reserve_avd.log') in str(err.value)
+    assert '5 s' in str(err.value) and str(tmp_path / 'adb_emu_reserve_avd.log') in str(err.value)
 
 
-# ————— выключение —————
+# ————— the shutdown —————
 
 def test_adb_emu_kill_of_stopped_emulator_says_so(monkeypatch):
-    """Гасить нечего — `RuntimeError` с именем AVD, а не молчаливый «готово»."""
+    """Nothing to switch off — `RuntimeError` with the AVD name, not a silent «done»."""
     _clock(monkeypatch)
     _fake_devices(monkeypatch, [[]])
     calls = _fake_run(monkeypatch, {})
     with pytest.raises(RuntimeError, match='reserve_avd'):
         adb_emu_kill(name='reserve_avd')
-    assert calls == [], 'раз эмулятора нет — и `adb emu kill` уходить некуда'
+    assert calls == [], 'if there is no emulator, there is nowhere for `adb emu kill` to go'
 
 
 def test_adb_emu_kill_waits_for_device_to_disappear(monkeypatch):
-    """`emu kill` асинхронный: выключением считается исчезновение из `adb devices`."""
+    """`emu kill` is asynchronous: the shutdown counts as the disappearance from `adb devices`."""
     _clock(monkeypatch)
     _fake_devices(monkeypatch, [['emulator-5554'], []])
     calls = _fake_run(monkeypatch, {})
@@ -146,7 +146,7 @@ def test_adb_emu_kill_waits_for_device_to_disappear(monkeypatch):
 
 
 def test_adb_emu_kill_timeout_when_emulator_stays(monkeypatch):
-    """Устройство не отдалось — `TimeoutError` с сериалом, а не висящий прогон."""
+    """The device did not give up — `TimeoutError` with the serial, not a hanging run."""
     _clock(monkeypatch)
     _fake_devices(monkeypatch, [['emulator-5554']])
     _fake_run(monkeypatch, {})
@@ -155,7 +155,7 @@ def test_adb_emu_kill_timeout_when_emulator_stays(monkeypatch):
 
 
 def test_adb_emu_kill_finds_serial_by_avd_name(monkeypatch):
-    """Имя вместо сериала: сначала поиск по `avd name`, потом выключение найденного."""
+    """A name instead of a serial: first the search by `avd name`, then the shutdown of the found one."""
     _clock(monkeypatch)
     _fake_devices(monkeypatch, [['emulator-5554', 'emulator-5556'], ['emulator-5554']])
     calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'):
@@ -165,10 +165,10 @@ def test_adb_emu_kill_finds_serial_by_avd_name(monkeypatch):
     assert (('emu', 'kill'), 'emulator-5556') in calls
 
 
-# ————— сон экрана —————
+# ————— the screen sleep —————
 
 def test_adb_emu_ready_wakes_then_disables_sleep(monkeypatch):
-    """Порядок имеет значение: разбудить, потом запретить сон, затем поднять ключгард."""
+    """The order matters: wake, then forbid sleep, then raise the keyguard."""
     woken = []
     monkeypatch.setattr(emu_mod, 'adb_input_wake', lambda serial='': woken.append(serial))
     calls = _fake_run(monkeypatch, {})
@@ -179,23 +179,23 @@ def test_adb_emu_ready_wakes_then_disables_sleep(monkeypatch):
 
 
 def test_adb_emu_sleep_returns_power_to_the_system(monkeypatch):
-    """После проверок сон возвращают: leftover `stayon true` сажает батарею."""
+    """After the checks the sleep is returned: a leftover `stayon true` drains the battery."""
     calls = _fake_run(monkeypatch, {})
     adb_emu_sleep()
     assert [args for args, _ in calls] == [('shell', 'svc', 'power', 'stayon', 'false')]
 
 
-# ————— где искать бинарь —————
+# ————— where to look for the binary —————
 
 def test_adb_emu_binary_from_path_wins(monkeypatch):
-    """`which` нашёл бинарь — переменные SDK не читаются вовсе."""
+    """`which` found the binary — the SDK variables are not read at all."""
     monkeypatch.setenv('ANDROID_HOME', '/nonexistent-sdk')
     sub = _fake_subprocess(monkeypatch, which='/opt/emulator/emulator\n')
     assert emu_mod._emu_binary() == '/opt/emulator/emulator'
 
 
 def test_adb_emu_binary_falls_back_to_android_home(monkeypatch, tmp_path):
-    """В PATH бинаря нет — берётся `ANDROID_HOME/emulator/emulator`, если он исполняемый."""
+    """No binary in PATH — `ANDROID_HOME/emulator/emulator` is taken, if it is executable."""
     binary = tmp_path / 'sdk' / 'emulator' / 'emulator'
     binary.parent.mkdir(parents=True)
     binary.write_text('#!/bin/sh\n')
@@ -208,7 +208,7 @@ def test_adb_emu_binary_falls_back_to_android_home(monkeypatch, tmp_path):
 
 
 def test_adb_emu_binary_missing_lists_places_checked(monkeypatch, tmp_path):
-    """Бинаря нет нигде — ошибка перечисляет, где именно искали."""
+    """No binary anywhere — the error lists where exactly it looked."""
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.delenv('ANDROID_HOME', raising=False)
     monkeypatch.delenv('ANDROID_SDK_ROOT', raising=False)
@@ -217,11 +217,11 @@ def test_adb_emu_binary_missing_lists_places_checked(monkeypatch, tmp_path):
         emu_mod._emu_binary()
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Clock:
-    """Часы теста: `sleep` передвигает стрелку, `monotonic` её показывает."""
+    """The test clock: `sleep` moves the hand, `monotonic` shows it."""
 
     def __init__(self, start: float = 1_000.0):
         self.now = start
@@ -237,7 +237,7 @@ class _Clock:
 
 
 class _Sub:
-    """Подставный `subprocess`: ответ `which` и запись вызовов `Popen`."""
+    """The stand-in `subprocess`: the `which` answer and the record of `Popen` calls."""
 
     STDOUT = -1
 
@@ -257,12 +257,12 @@ def _clock(monkeypatch):
 
 
 def _tempdir(monkeypatch, tmp_path):
-    """`tempfile.gettempdir()` — в `tmp_path`: `gettempdir` кэшируется на весь процесс."""
+    """`tempfile.gettempdir()` — into `tmp_path`: `gettempdir` is cached for the whole process."""
     monkeypatch.setattr(emu_mod, 'tempfile', SimpleNamespace(gettempdir=lambda: str(tmp_path)))
 
 
 def _fake_devices(monkeypatch, states: list):
-    """`adb devices`: список устройств по одному на опрос, последний повторяется."""
+    """`adb devices`: the device list one per poll, the last one repeats."""
     asked = []
 
     def devices():
@@ -275,7 +275,7 @@ def _fake_devices(monkeypatch, states: list):
 
 
 def _fake_run(monkeypatch, table: dict) -> list:
-    """Ответы adb по началу команды; возвращает журнал вызовов `((args, serial), ...)`."""
+    """The adb answers by the command start; returns the call journal `((args, serial), ...)`."""
     calls: list = []
 
     def run(*args, serial: str = '', **kwargs):
@@ -290,12 +290,12 @@ def _fake_run(monkeypatch, table: dict) -> list:
 
 
 def _by_serial(mapping: dict):
-    """Ответ по сериалу вызова — у каждого эмулятора своё имя AVD."""
+    """The answer by the call serial — every emulator has its own AVD name."""
     return lambda *args, serial='': mapping.get(serial, '')
 
 
 def _next(values: list):
-    """Ответы по очереди, последний повторяется — так скрипт не зависит от числа опросов."""
+    """The answers in turn, the last one repeats — so the script does not depend on the number of polls."""
     seen = []
 
     def answer(*args, **kwargs):

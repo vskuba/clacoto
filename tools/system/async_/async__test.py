@@ -1,10 +1,10 @@
-"""Тесты `async_`: пауза по флагу и отмена задачи из чужого потока — офлайн.
+"""Tests of `async_`: the pause by flag and the task cancel from a foreign thread — offline.
 
-Ни сети, ни внешних систем: loop — настоящий `asyncio`-loop процесса, потоки —
-настоящие `threading`. Проверяется то, что в приложении видно только по зависаниям:
-ждущий отпускается ровно по `clear` (а не раньше), флаг взводится в потоке loop,
-а не потока вызывающего, отмена доезжает только до задачи, зарегистрированной под
-своим именем, а без инициализации любой вызов — тихая пустая операция.
+No network, no external systems: the loop is the process's real `asyncio` loop, the threads are
+real `threading`. What is checked is what in an application is visible only by freezes:
+the waiter is released exactly by `clear` (and not earlier), the flag is set in the loop thread,
+not in the caller's thread, the cancel reaches only the task registered under
+its own name, and without initialization any call — a quiet empty operation.
 """
 import asyncio
 import sys
@@ -13,21 +13,21 @@ from pathlib import Path
 
 import pytest
 
-# pytest подсовывает в sys.path каталог этого файла, и `import async_` спотыкается
-# о соседний `async_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import async_` stumbles
+# over the neighbouring `async_.py`; we lay out the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
 
 import async_.async_ as mod
 
 
-# ————— вспомогательное —————
+# ————— helper —————
 
 
 class _LoopSpy:
-    """Подделка event loop: вместо кручения потока запоминает положенные колбэки."""
+    """The event loop fake: instead of spinning a thread it remembers the placed callbacks."""
 
     def __init__(self):
         self.calls = []
@@ -38,43 +38,43 @@ class _LoopSpy:
 
 @pytest.fixture(autouse=True)
 def _isolate_module_state(monkeypatch):
-    """Каждый тест начинает с неинициализированного модуля и таким же оставляет.
+    """Every test starts with an uninitialized module and leaves it the same.
 
-    Состояние (`async_loop`, `waiting_event`, реестр задач) лежит в модульных
-    переменных на весь процесс — без уборки тесты травили бы друг друга.
+    The state (`async_loop`, `waiting_event`, the task registry) lives in module
+    variables for the whole process — without cleaning up the tests would poison each other.
     """
     monkeypatch.setattr(mod, 'async_loop', None)
     monkeypatch.setattr(mod, 'waiting_event', None)
     monkeypatch.setattr(mod, 'async_loop_tasks', {})
 
 
-# ————— без инициализации —————
+# ————— without initialization —————
 
 
 def test_without_init_clear_and_cancel_are_silent():
-    """Неинициализированный модуль не бросает: обещанные пустые операции."""
+    """The uninitialized module does not throw: the promised empty operations."""
     mod.async_waiting_clear()
     mod.async_loop_task_cancel('worker')
 
 
 def test_without_init_is_active_reports_no_pause():
-    """Без `async_loop_init` паузы нет — и отличить это от «паузу не ставили» нельзя."""
+    """Without `async_loop_init` there is no pause — and this cannot be told apart from «the pause was never set»."""
     assert mod.async_waiting_is_active() is False
 
 
 def test_without_init_waiting_start_returns_at_once():
-    """Ждать нечего: события ожидания нет — `waiting_start` обязан вернуться, а не висеть."""
+    """Nothing to wait for: there is no waiting event — `waiting_start` must return, not hang."""
     async def scenario():
         await asyncio.wait_for(mod.async_waiting_start(), timeout=1)
 
     asyncio.run(scenario())
 
 
-# ————— init и флаг паузы —————
+# ————— init and the pause flag —————
 
 
 def test_init_stores_loop_and_registers_task_by_name():
-    """`init` запоминает loop и кладёт задачу в реестр под именем — им дотягиваются из чужого потока."""
+    """`init` remembers the loop and puts the task into the registry under a name — by it they are reached from a foreign thread."""
     loop, task = _LoopSpy(), object()
     mod.async_loop_init(loop, task, 'worker')
     assert mod.async_loop is loop
@@ -82,28 +82,28 @@ def test_init_stores_loop_and_registers_task_by_name():
 
 
 def test_init_arms_pause_flag():
-    """Флаг после init опущен: `is_active` — True, модуль считает паузу стоящей с самого init."""
+    """The flag after init is down: `is_active` — True, the module considers the pause standing since the very init."""
     mod.async_loop_init(_LoopSpy(), object(), 'worker')
     assert mod.waiting_event is not None and not mod.waiting_event.is_set()
     assert mod.async_waiting_is_active() is True
 
 
 def test_reinit_replaces_flag_and_accumulates_registry():
-    """Повторный init (⚠ в докстринге): loop заменён, флаг новый и опущен, старый повис незведённым."""
+    """A repeated init (⚠ in the docstring): the loop is replaced, the flag is new and down, the old one hangs unset."""
     mod.async_loop_init(_LoopSpy(), 'task-a', 'a')
     old_flag = mod.waiting_event
     mod.async_loop_init(_LoopSpy(), 'task-b', 'b')
-    assert list(mod.async_loop_tasks) == ['a', 'b']   # реестр не обнуляется
+    assert list(mod.async_loop_tasks) == ['a', 'b']   # the registry is not zeroed
     assert mod.waiting_event is not old_flag
-    assert not old_flag.is_set()                      # ждавший старого флага висит вечно
+    assert not old_flag.is_set()                      # the one who waited on the old flag hangs forever
     assert mod.async_waiting_is_active() is True
 
 
-# ————— ожидание на живом loop —————
+# ————— waiting on a live loop —————
 
 
 def test_waiter_holds_until_clear_releases_it():
-    """Ядро модуля: ждущий стоит, пока его не отпустят, и отпускается ровно по `clear`."""
+    """The core of the module: the waiter stands until it is released, and is released exactly by `clear`."""
     async def scenario():
         mod.async_loop_init(asyncio.get_running_loop(), asyncio.current_task(), 'app')
         waiter = asyncio.ensure_future(mod.async_waiting_start())
@@ -118,7 +118,7 @@ def test_waiter_holds_until_clear_releases_it():
 
 
 def test_single_clear_releases_every_waiter():
-    """⚠ Событие одно на процесс: единственный `clear` отпускает всех ждущих — контракт, а не случайность."""
+    """⚠ The event is one per process: the single `clear` releases all waiters — a contract, not an accident."""
     async def scenario():
         mod.async_loop_init(asyncio.get_running_loop(), None, 'app')
         waiters = [asyncio.ensure_future(mod.async_waiting_start()) for _ in range(2)]
@@ -131,7 +131,7 @@ def test_single_clear_releases_every_waiter():
 
 
 def test_pause_can_be_taken_again_after_release():
-    """Цикл паузы не одноразовый: после отпускания `waiting_start` снова опускает флаг и встаёт."""
+    """The pause cycle is not one-off: after the release `waiting_start` lowers the flag again and stands."""
     async def scenario():
         mod.async_loop_init(asyncio.get_running_loop(), None, 'app')
         waiter = asyncio.ensure_future(mod.async_waiting_start())
@@ -150,23 +150,23 @@ def test_pause_can_be_taken_again_after_release():
     asyncio.run(scenario())
 
 
-# ————— сигнал из чужого потока —————
+# ————— the signal from a foreign thread —————
 
 
 def test_clear_schedules_wake_only_on_loop_thread():
-    """`clear` из своего потока сам флаг не взводит: пробуждение кладётся в loop и взводится только там."""
+    """`clear` from its own thread does not set the flag itself: the wake is put into the loop and set only there."""
     loop = _LoopSpy()
     mod.async_loop_init(loop, object(), 'worker')
     mod.async_waiting_clear()
-    assert mod.async_waiting_is_active() is True      # поток вызова паузу не снял
+    assert mod.async_waiting_is_active() is True      # the calling thread did not lift the pause
     assert len(loop.calls) == 1
     callback, args = loop.calls[0]
-    callback(*args)                                   # как это сделал бы поток loop
+    callback(*args)                                   # as the loop thread would have done
     assert mod.async_waiting_is_active() is False
 
 
 def test_clear_from_foreign_thread_releases_waiter():
-    """Хлеб модуля: loop крутится в одном потоке, сигнал пришёл из другого."""
+    """The bread of the module: the loop spins in one thread, the signal came from another."""
     async def scenario():
         mod.async_loop_init(asyncio.get_running_loop(), asyncio.current_task(), 'app')
         waiter = asyncio.ensure_future(mod.async_waiting_start())
@@ -179,11 +179,11 @@ def test_clear_from_foreign_thread_releases_waiter():
     asyncio.run(scenario())
 
 
-# ————— отмена зарегистрированной задачи —————
+# ————— cancelling the registered task —————
 
 
 def test_cancel_stops_task_registered_under_name():
-    """Задача, положенная в реестр, по своему имени снимается — и именно она."""
+    """The task put into the registry is cancelled by its own name — and exactly it."""
     async def scenario():
         async def worker():
             await asyncio.sleep(30)
@@ -200,7 +200,7 @@ def test_cancel_stops_task_registered_under_name():
 
 
 def test_cancel_from_foreign_thread_reaches_task():
-    """Отмена из чужого потока доезжает до задачи через очередь loop."""
+    """The cancel from a foreign thread reaches the task through the loop's queue."""
     async def scenario():
         async def worker():
             await asyncio.sleep(30)
@@ -219,18 +219,18 @@ def test_cancel_from_foreign_thread_reaches_task():
 
 
 def test_cancel_unknown_task_never_touches_the_loop():
-    """Неизвестное имя — тихая пустая операция: ничего не снимается, loop не трогается."""
+    """An unknown name — a quiet empty operation: nothing is cancelled, the loop is not touched."""
     loop = _LoopSpy()
     mod.async_loop_init(loop, object(), 'known')
     mod.async_loop_task_cancel('unknown')
     assert loop.calls == []
 
 
-# ————— закрытый loop (ошибки модуля) —————
+# ————— closed loop (the module's errors) —————
 
 
 def test_clear_after_loop_close_is_silent():
-    """Сигналящий поток на заглушении приложения не должен падать из-за того, что loop дожил свой век."""
+    """The signalling thread at the application's stop must not fall because the loop has outlived its time."""
     loop = asyncio.new_event_loop()
     loop.close()
     mod.async_loop_init(loop, None, 'app')
