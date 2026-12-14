@@ -790,6 +790,11 @@ mixed names too (`test_metadata_строкой_из_mysql`):
 PYTHONPATH=. python3 -m tool_.tool_typo --cyrillic
 ```
 
+The same Cyrillic in **prose** — docstrings, comments, strings — is guarded not by a grep
+but by the test `tools/dev/tool_/tool_find_cyrillic_test.py`: a whole-repo scan against the
+allowlist `tool_find_cyrillic_allow.txt`, where Cyrillic stays on purpose as data. The test
+does not look at names — `tool_typo --cyrillic` above stays the name check.
+
 ⚠ The tree does not see classes — the pattern catches them (`\w*` — so that mixed names do
 not slip away):
 

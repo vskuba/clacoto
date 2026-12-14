@@ -59,7 +59,7 @@ Answer every point, referencing a fact from §2:
 | The tool existed, the search did not find it | rewrite the docstring's first line with the task's words; add a "Search:" line; a synonym — through `tool_find_grow`, accepted only after `tool_find_bench` | the docstring, `tools/dev/tool_/tool_find_synonyms.txt` |
 | The tool almost fit | a parameter with a default, not a second function next door | the same module |
 | The tool fell or was worked around | the fix, a test for this case, an `⚠` block into the docstring | the module, `*_test.py` |
-| The hand-made thing will be useful again | a new tool: a docstring, CLI, tests, a `docs/` page, a line in `docs/readme.md` and in the CLI table of `CLAUDE.md` (`docs_rules.md`, §7) | the layer, if universal; the project, if it knows its tables (`tool_rules.md`, §1) |
+| The hand-made thing will be useful again | a new tool: a docstring, CLI, tests, a `docs/` page, a line in `docs/readme.md` (`docs_rules.md`, §7) — no table rows to maintain: CLIs live in the machine inventory (`cct list`, `tool_catalog --cli`) | the layer, if universal; the project, if it knows its tables (`tool_rules.md`, §1) |
 | The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m tool_.recipe.tool_recipe_save …` | `<project root>/.recipe/` |
 | Rakes you stepped on | the "Pitfalls" section of the module's page; a comment in the code with a date: `(retrospective DD.MM)` | `docs/<namespace>.md`, the place in the code |
 | A human's correction about behavior | a `feedback` record into memory | the project's `memory/` |

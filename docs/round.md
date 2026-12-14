@@ -226,8 +226,8 @@ and the argument must be added into the layer, not a copy next to it.
 
 ## 7. Checking
 
-The common layer has no suite of its own — the edits are checked by the consumer projects
-(`CLAUDE.md`, §"Checking"). What to check after a `round_` edit:
+The layer has its own suite (`pytest -q -n 8` from its root); the consumer projects check
+the edit on top of it. What to check after a `round_` edit:
 
 ```bash
 # at the consumer: the rounds in full
