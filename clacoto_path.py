@@ -82,8 +82,10 @@ CLACOTO_PATH_PLUGINS = 'plugins'
 # still aliases the renamed package, in both directions: the underscore dropped
 # (`project_.project_tools` → `clacoto.project.project_tools`) and the underscore added because
 # the bare name is taken on PyPI (`config.config` → `clacoto.config_.config_`). The namesake
-# module renames too (`project_.project_` → `clacoto.project.project`). Remove together with the
-# alias finder once consumers migrate.
+# module renames too (`project_.project_` → `clacoto.project.project`). A new name may be a
+# dotted path — a package that moved into another one (`tests_e2e.tests_e2e_run` →
+# `clacoto.tests_.e2e.tests_e2e_run`). Remove together with the alias finder once consumers
+# migrate.
 CLACOTO_PATH_RENAMED = {
     'browser_': 'browser', 'gnome_': 'gnome', 'gpu_': 'gpu',
     'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
@@ -91,6 +93,7 @@ CLACOTO_PATH_RENAMED = {
     'video_': 'video', 'whatsapp_': 'whatsapp', 'x11_': 'x11',
     'ai': 'ai_', 'config': 'config_', 'microphone': 'microphone_',
     'state': 'state_', 'translator': 'translator_',
+    'tests_e2e': 'tests_.e2e',
 }
 
 # Layer checkout markers: new — these files, old — the flat layout before the move.
@@ -289,7 +292,9 @@ class _ClacotoAliasFinder:
     the alias is offered when `clacoto.X.sub` exists.
 
     Only the layer's own top-level names are intercepted; everything else passes
-    (`None`), so the usual import chain keeps its say.
+    (`None`), so the usual import chain keeps its say. One extra pass: a `clacoto.`
+    address whose second part is an old name folds to the new one — the old full
+    spelling (`clacoto.tests_e2e.…`) reaches the moved package too.
     """
 
     _clacoto_alias_finder = True    # marker: the finder is installed once per process
@@ -302,7 +307,15 @@ class _ClacotoAliasFinder:
         self._renamed = CLACOTO_PATH_RENAMED
 
     def find_spec(self, fullname, path=None, target=None):
-        top = fullname.split('.')[0]
+        parts = fullname.split('.')
+        top = parts[0]
+        if top == CLACOTO_PATH_PACKAGE:
+            # the old full address of a renamed package: `clacoto.tests_e2e.tests_e2e_run`
+            # reaches `clacoto.tests_.e2e.tests_e2e_run`, the short one's twin
+            if self._loading or len(parts) < 2 or parts[1] not in self._renamed:
+                return None
+            return self._alias_spec(fullname, f'{CLACOTO_PATH_PACKAGE}.'
+                                             f'{self._canonical(".".join(parts[1:]))}')
         if top not in self._names or self._loading:
             return None
         if top in sys.builtin_module_names or top in getattr(sys, 'stdlib_module_names', ()):
@@ -345,9 +358,9 @@ class _ClacotoAliasFinder:
                 parts[1] = self._renamed[old]
         return '.'.join(parts)
 
-    def _alias_spec(self, fullname: str):
+    def _alias_spec(self, fullname: str, real: str = ''):
         import importlib.util
-        real = f'{CLACOTO_PATH_PACKAGE}.{self._canonical(fullname)}'
+        real = real or f'{CLACOTO_PATH_PACKAGE}.{self._canonical(fullname)}'
         try:
             found = importlib.util.find_spec(real)
         except (ImportError, ValueError, ModuleNotFoundError):
@@ -437,8 +450,9 @@ def clacoto_path_alias_install(core=None) -> bool:
     if not names:
         return False                    # an old flat checkout: nothing to alias
     # the old short names of the renamed packages stay intercepted, so a consumer that still
-    # says `project_.project_tools` reaches `clacoto.project.project_tools`
-    names |= {old for old, new in CLACOTO_PATH_RENAMED.items() if new in names}
+    # says `project_.project_tools` reaches `clacoto.project.project_tools`; a dotted new name
+    # is intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`)
+    names |= {old for old, new in CLACOTO_PATH_RENAMED.items() if new.split('.')[0] in names}
     sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
     return True
 

@@ -660,6 +660,47 @@ def test_alias_old_short_name_of_a_renamed_package(tmp_path):
     assert done.stdout.split() == ['True', 'True', 'True', 'True']
 
 
+def test_alias_old_names_of_a_moved_subpackage(tmp_path):
+    """A package that moved under another one answers to both old names: the short
+    `tests_e2e.tests_e2e_run` and the old full `clacoto.tests_e2e.tests_e2e_run` alias
+    `clacoto.tests_.e2e.tests_e2e_run` — the same module objects."""
+    core = _layer(tmp_path)
+    pack = core / 'src' / 'clacoto' / 'tests_' / 'e2e'
+    pack.mkdir(parents=True)
+    (pack.parent / '__init__.py').write_text('', encoding='utf-8')
+    (pack / '__init__.py').write_text('', encoding='utf-8')
+    (pack / 'tests_e2e_run.py').write_text('MARK = "e2e"\n', encoding='utf-8')
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import tests_e2e.tests_e2e_run as short, clacoto.tests_.e2e.tests_e2e_run as real\n'
+            'import clacoto.tests_e2e.tests_e2e_run as old_full\n'
+            'import tests_e2e as short_pkg, clacoto.tests_.e2e as real_pkg\n'
+            'print(short is real, old_full is real, short_pkg is real_pkg)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'True', 'True']
+
+
+def test_alias_moved_package_falls_through_a_data_folder_of_the_same_name(tmp_path):
+    """The project's yaml case folder named `tests_e2e` does not stop the harness: the folder
+    stays a namespace portion, while `tests_e2e.tests_e2e_run` falls through to `tests_/e2e/`."""
+    core = _layer(tmp_path)
+    pack = core / 'src' / 'clacoto' / 'tests_' / 'e2e'
+    pack.mkdir(parents=True)
+    (pack.parent / '__init__.py').write_text('', encoding='utf-8')
+    (pack / '__init__.py').write_text('', encoding='utf-8')
+    (pack / 'tests_e2e_run.py').write_text('MARK = "e2e"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / 'tests_e2e').mkdir(parents=True)
+    (proj / 'tests_e2e' / 'case.yaml').write_text('name: one\n', encoding='utf-8')
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import tests_e2e, tests_e2e.tests_e2e_run as m\n'
+                    'print(m.MARK, tests_e2e.__name__.startswith("tests_e2e"))\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['e2e', 'True']
+
+
 def test_alias_relative_entry_glue_adds_no_duplicates(tmp_path):
     """A floor written relatively (as a consumer's `pythonpath` writes it): the glue must add no second copy."""
     core = _layer(tmp_path)

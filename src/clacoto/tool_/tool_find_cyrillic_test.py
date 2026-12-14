@@ -51,7 +51,8 @@ def test_allow_patterns_skips_comments(tmp_path):
 
 def test_repo_has_no_cyrillic_outside_allowlist():
     """Whole-repo scan: every Cyrillic line is translated or covered by an allowlist pattern."""
-    roots = [REPO / r for r in ('tools', 'hooks', 'scripts', 'plugins') if (REPO / r).is_dir()]
+    roots = [REPO / r for r in ('src/clacoto', 'hooks', 'scripts', 'plugins', 'tools')
+             if (REPO / r).is_dir()]
     paths = [p.relative_to(REPO) for r in roots for p in sorted(r.rglob('*.py')) if p.is_file()]
     hits = tool_find_cyrillic_lines(paths)
     patterns = allow_patterns(ALLOW)

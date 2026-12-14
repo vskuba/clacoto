@@ -273,6 +273,22 @@ def test_rename_from_module_and_namesake(tmp_path):
     assert row['unrewritten'] == []
 
 
+def test_rename_component_to_subpackage(tmp_path):
+    """A dotted new name moves a package under another one: one component becomes two."""
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from clacoto.tests_e2e.tests_e2e_run import tests_e2e_run_case
+        import clacoto.tests_e2e.tests_e2e_probe
+    '''))
+
+    row = code_import_rename_file(path, {'tests_e2e': 'tests_.e2e'})
+
+    assert row['text'] == textwrap.dedent('''\
+        from clacoto.tests_.e2e.tests_e2e_run import tests_e2e_run_case
+        import clacoto.tests_.e2e.tests_e2e_probe
+    ''')
+    assert row['unrewritten'] == []
+
+
 def test_rename_import_dotted_attribute_chain(tmp_path):
     path = _file(tmp_path, 'a.py', textwrap.dedent('''\
         import clacoto.project_.project_tools

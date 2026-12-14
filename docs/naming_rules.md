@@ -76,6 +76,17 @@ so the underscore is added. The old bare short name keeps working through the al
 | `state` | `state_` | 200 | namesake `state.py` → `state_.py`; `state_watch.py` keeps its name |
 | `translator` | `translator_` | 200 | namesake `translator.py` → `translator_.py` |
 
+## Moved under another package (1) — `tests_e2e` → `tests_/e2e`
+
+The e2e harness is test infrastructure, so it moved under `tests_` and its files kept their
+names (`tests_e2e/tests_e2e_run.py` → `tests_/e2e/tests_e2e_run.py`), the way
+`claude_/session/claude_session_*.py` does. The new address is `clacoto.tests_.e2e.tests_e2e_run`.
+The old spellings keep answering through the alias finder — `CLACOTO_PATH_RENAMED` maps
+`tests_e2e` → `tests_.e2e`, so both `tests_e2e.tests_e2e_run` and
+`clacoto.tests_e2e.tests_e2e_run` alias the same module object. A consumer's `tests_e2e/`
+yaml case folder is data, not a package: the namespace portion stays and the submodule
+still falls through to the harness.
+
 ## Kept (72) — bare name owned by a keyword, stdlib, library or PyPI
 
 | package | bare | reason |
@@ -157,17 +168,17 @@ Single-release PyPI names (`confluence`, `css`, `dictionary`, `insta`, `js`, `cr
 look like squats, but "when in doubt keep" — the underscore stays until a release history
 proves the name genuinely free.
 
-## Already bare (3) — free names, left as they are
+## Already bare (2) — free names, left as they are
 
 These never carried the underscore and their bare name is free (`https://pypi.org/pypi/<name>/json`
-returns 404), so they stay bare. The other five former bare names (`ai`, `config`, `microphone`,
-`state`, `translator`) collided with PyPI and moved to the underscore above.
+returns 404), so they stay bare. The other former bare names moved: `ai`, `config`, `microphone`,
+`state`, `translator` collided with PyPI and took the underscore above; `tests_e2e` moved under
+`tests_/e2e/` as a subpackage.
 
 | package | PyPI HTTP | collides with a PyPI distribution |
 |---|---|---|
 | `flux_schnell` | 404 | no |
 | `sqllite3` | 404 | no |
-| `tests_e2e` | 404 | no |
 
 They are safe because `src/clacoto` stays off `sys.path` and the alias finder defers to any
 project package or installed library — the layer never offers a bare name that a consumer

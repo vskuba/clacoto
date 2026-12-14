@@ -25,10 +25,10 @@ import time
 
 from clacoto.uvicorn_.uvicorn_mirror import uvicorn_mirror
 
-from clacoto.tests_e2e.tests_e2e_case import tests_e2e_case_size
-from clacoto.tests_e2e.tests_e2e_probe import tests_e2e_probe
-from clacoto.tests_e2e.tests_e2e_rule import tests_e2e_rule_check, tests_e2e_rule_check_value
-from clacoto.tests_e2e.tests_e2e_shot import tests_e2e_shot_marked
+from clacoto.tests_.e2e.tests_e2e_case import tests_e2e_case_size
+from clacoto.tests_.e2e.tests_e2e_probe import tests_e2e_probe
+from clacoto.tests_.e2e.tests_e2e_rule import tests_e2e_rule_check, tests_e2e_rule_check_value
+from clacoto.tests_.e2e.tests_e2e_shot import tests_e2e_shot_marked
 
 
 def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
