@@ -1,18 +1,18 @@
 """
-Вырезка с экрана в натуральную величину — читать мелкое и не пересчитывать координаты.
+A full-size crop from the screen — read the small stuff and do not recount the coordinates.
 
-Снимок целиком читатель уменьшает под свой предел: экран 1080×2400 приходит к нему
-922×2048. Отсюда две беды сразу — мелкий текст перестаёт читаться, а всё, что на
-таком снимке замечено, живёт в чужом масштабе: координату приходится домножать на
-глазок, и нажатие уходит мимо.
+The whole shot is downscaled by the reader under its limit: a 1080×2400 screen arrives as
+922×2048. Two troubles follow at once — the small text stops being readable, and everything
+noticed on such a shot lives in a foreign scale: the coordinate has to be multiplied by eye,
+and the tap misses.
 
-Вырезка снимает обе. Область берётся в исходных пикселях и не уменьшается, поэтому
-надпись видно; а `adb_crop_point` переводит замеченное на вырезке обратно в
-координаты экрана — множитель считать не нужно.
+The crop removes both. The area is taken in the original pixels and is not downscaled, so
+the label is visible; and `adb_crop_point` translates what was noticed on the crop back into
+the screen coordinates — no multiplier to count.
 
-Когда вырезка не нужна: элемент есть в дампе — координата у него уже точная, и
-`adb_ui`/`adb_step` дешевле и вернее. Вырезка — про то, чего в дереве нет вовсе:
-картинки, коды, номера на карточке, экраны на Canvas и WebView.
+When the crop is not needed: the element is in the dump — its coordinate is already exact, and
+`adb_ui`/`adb_step` are cheaper and truer. The crop is about what the tree does not have at all:
+images, codes, numbers on a card, screens on Canvas and WebView.
 """
 import argparse
 import io
@@ -24,12 +24,12 @@ from PIL import Image
 from adb_.adb_ import adb_capture
 from adb_.adb_ui import adb_ui_find
 
-# Запас вокруг элемента: границы из дампа режут ровно по надписи, и вырезка по ним
-# выходит без полей — читать её труднее, чем ту же надпись с отступом.
+# The pad around the element: the bounds from the dump cut exactly along the label, and a crop
+# by them comes out without margins — it is harder to read than the same label with padding.
 ADB_CROP_PAD = 24
 
-# Именованные области: доли экрана `(слева, сверху, справа, снизу)`. Половина
-# экрана, а центр — середина по обеим сторонам.
+# The named areas: fractions of the screen `(left, top, right, bottom)`. Half
+# of the screen, and the center — the middle on both sides.
 ADB_CROP_PARTS = {
     'top': (0.0, 0.0, 1.0, 0.5),
     'bottom': (0.0, 0.5, 1.0, 1.0),
@@ -41,21 +41,21 @@ ADB_CROP_PARTS = {
 
 def adb_crop_box(box, serial: str = '', path: str = '', source: str = '') -> dict:
     """
-    Вырезать прямоугольник экрана в натуральную величину.
+    Cut a rectangle of the screen at full size.
 
     Args:
-        box: `(слева, сверху, справа, снизу)` в пикселях экрана; вылезающее за
-            край подрезается.
-        serial: устройство; пусто — единственное подключённое.
-        path: куда сохранить вырезку; пусто — во временный файл.
-        source: готовый снимок файлом; пусто — снять свой.
+        box: `(left, top, right, bottom)` in the screen pixels; what sticks out
+            of the edge is trimmed.
+        serial: the device; empty — the only connected one.
+        path: where to save the crop; empty — to a temporary file.
+        source: a ready shot as a file; empty — take your own.
 
     Returns:
-        Словарь `{'path', 'box', 'size'}`: `box` — область после подрезки,
-        `size` — размер вырезки. Точку с вырезки переводит `adb_crop_point`.
+        The dict `{'path', 'box', 'size'}`: `box` — the area after the trim,
+        `size` — the crop size. A point on the crop is translated by `adb_crop_point`.
 
     Raises:
-        ValueError: область пустая или целиком вне экрана.
+        ValueError: the area is empty or entirely outside the screen.
     """
     return _crop_save(_image_open(serial, source), box, path)
 
@@ -63,31 +63,31 @@ def adb_crop_box(box, serial: str = '', path: str = '', source: str = '') -> dic
 def adb_crop_on(query: str, serial: str = '', pad: int = ADB_CROP_PAD,
                 path: str = '', exact: bool = False) -> dict:
     """
-    Вырезать элемент по надписи — с запасом вокруг.
+    Cut an element by its label — with a pad around.
 
-    Границы берутся из дампа, а не с глаза: `adb_ui` знает их точно.
+    The bounds are taken from the dump, not by eye: `adb_ui` knows them exactly.
 
     Args:
-        query: надпись элемента или её часть.
-        serial: устройство; пусто — единственное подключённое.
-        pad: запас вокруг элемента, пиксели.
-        path: куда сохранить вырезку; пусто — во временный файл.
-        exact: только полное совпадение надписи.
+        query: the element label or its part.
+        serial: the device; empty — the only connected one.
+        pad: the pad around the element, pixels.
+        path: where to save the crop; empty — to a temporary file.
+        exact: only an exact match of the label.
 
     Returns:
-        Словарь вырезки (см. `adb_crop_box`).
+        The crop dict (see `adb_crop_box`).
 
     Raises:
-        RuntimeError: надписи на экране нет либо у элемента нет своих границ
-            (ярлык вкладки живёт координатами предка) — тогда режут по области.
+        RuntimeError: the label is not on the screen or the element has no bounds of its own
+            (a tab label lives by the ancestor coordinates) — then cut by the area.
     """
     node = adb_ui_find(query, serial=serial, exact=exact)
     if not node:
-        raise RuntimeError(f'надписи «{query}» на экране нет — карта в adb_ui_text()')
+        raise RuntimeError(f'the label «{query}» is not on the screen — the map is in adb_ui_text()')
     bounds = node['bounds']
     if len(bounds) != 4 or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
-        raise RuntimeError(f'у элемента «{query}» нет своих границ — режь по области '
-                           f'или по точке нажатия {node["tap"]}')
+        raise RuntimeError(f'the element «{query}» has no bounds of its own — cut by the area '
+                           f'or by the tap point {node["tap"]}')
     return adb_crop_box((bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad),
                         serial=serial, path=path)
 
@@ -95,22 +95,22 @@ def adb_crop_on(query: str, serial: str = '', pad: int = ADB_CROP_PAD,
 def adb_crop_part(name: str = 'top', serial: str = '', path: str = '',
                   source: str = '') -> dict:
     """
-    Вырезать именованную область экрана — не считая пикселей.
+    Cut a named area of the screen — without counting pixels.
 
     Args:
-        name: `top`, `bottom`, `left`, `right` или `center`.
-        serial: устройство; пусто — единственное подключённое.
-        path: куда сохранить вырезку; пусто — во временный файл.
-        source: готовый снимок файлом; пусто — снять свой.
+        name: `top`, `bottom`, `left`, `right` or `center`.
+        serial: the device; empty — the only connected one.
+        path: where to save the crop; empty — to a temporary file.
+        source: a ready shot as a file; empty — take your own.
 
     Returns:
-        Словарь вырезки (см. `adb_crop_box`).
+        The crop dict (see `adb_crop_box`).
 
     Raises:
-        ValueError: область названа не из списка.
+        ValueError: the area is named outside the list.
     """
     if name not in ADB_CROP_PARTS:
-        raise ValueError(f'область «{name}»: ожидается {", ".join(ADB_CROP_PARTS)}')
+        raise ValueError(f'the area «{name}»: expected {", ".join(ADB_CROP_PARTS)}')
     image = _image_open(serial, source)
     width, height = image.size
     left, top, right, bottom = ADB_CROP_PARTS[name]
@@ -119,17 +119,17 @@ def adb_crop_part(name: str = 'top', serial: str = '', path: str = '',
 
 def adb_crop_point(crop: dict, x: int, y: int, seen: tuple = ()) -> tuple:
     """
-    Точка с вырезки — в координаты экрана.
+    A point on the crop — into the screen coordinates.
 
     Args:
-        crop: словарь вырезки.
-        x: координата по горизонтали на вырезке.
-        y: координата по вертикали на вырезке.
-        seen: размер вырезки таким, каким её увидел читатель, — если он всё же
-            уменьшил её под свой предел. Пусто — вырезка читалась как есть.
+        crop: the crop dict.
+        x: the horizontal coordinate on the crop.
+        y: the vertical coordinate on the crop.
+        seen: the crop size as the reader saw it — if it did downscale it under
+            its limit. Empty — the crop was read as is.
 
     Returns:
-        `(x, y)` в пикселях экрана — этой парой и нажимают.
+        `(x, y)` in the screen pixels — this is the pair to tap with.
     """
     width, height = crop['size']
     if len(seen) == 2 and seen[0] and seen[1] and tuple(seen) != (width, height):
@@ -139,18 +139,18 @@ def adb_crop_point(crop: dict, x: int, y: int, seen: tuple = ()) -> tuple:
 
 def adb_crop_describe(crop: dict, prompt: str = '', model_name: str = '') -> str:
     """
-    Показать вырезку vision-модели.
+    Show the crop to a vision model.
 
-    Мелкое на вырезке читается там, где на целом экране не читалось: модель тоже
-    уменьшает картинку под свой предел, и мелкий текст съедается им, а не моделью.
+    The small stuff on the crop is readable where it was not on the whole screen: the model also
+    downscales the picture under its limit, and the small text is eaten by it, not by the model.
 
     Args:
-        crop: словарь вырезки.
-        prompt: вопрос; пусто — подробное описание с транскрипцией.
-        model_name: vision-модель с префиксом сервиса; пусто — по умолчанию.
+        crop: the crop dict.
+        prompt: the question; empty — a detailed description with transcription.
+        model_name: a vision model with the service prefix; empty — the default.
 
     Returns:
-        Текст ответа модели.
+        The model answer text.
     """
     from ai.vision.ai_vision import ai_vision_describe_wait
     with open(crop['path'], 'rb') as fh:
@@ -158,14 +158,14 @@ def adb_crop_describe(crop: dict, prompt: str = '', model_name: str = '') -> str
 
 
 def _image_open(serial: str, source: str) -> Image.Image:
-    """Снимок для резки: готовый файл или свежий с устройства, в натуральном разрешении."""
+    """The shot for cutting: a ready file or a fresh one from the device, at the natural resolution."""
     if source:
         return Image.open(source)
     return Image.open(io.BytesIO(adb_capture(serial=serial, max_side=0)))
 
 
 def _crop_save(image: Image.Image, box, path: str) -> dict:
-    """Вырезать и записать; качество высокое — вырезку затем и читают, что на ней мелкое."""
+    """Cut and write; the quality is high — the crop is then read for the small stuff on it."""
     fit = _box_fit(box, image.size)
     out = _crop_path(path)
     image.crop(fit).save(out, quality=95)
@@ -173,48 +173,48 @@ def _crop_save(image: Image.Image, box, path: str) -> dict:
 
 
 def _box_fit(box, size: tuple) -> tuple:
-    """Область в границах экрана, целыми числами; пустая после подрезки — ошибка, а не пустой файл."""
+    """The area within the screen bounds, whole numbers; empty after the trim — an error, not an empty file."""
     width, height = size
     left, top = max(0, int(box[0])), max(0, int(box[1]))
     right, bottom = min(width, int(box[2])), min(height, int(box[3]))
     if right <= left or bottom <= top:
-        raise ValueError(f'область {tuple(int(value) for value in box)} пуста на экране {width}x{height}')
+        raise ValueError(f'the area {tuple(int(value) for value in box)} is empty on the screen {width}x{height}')
     return left, top, right, bottom
 
 
 def _crop_path(path: str, name: str = 'adb_crop.jpg') -> str:
-    """Куда писать: названный путь или временный файл рядом с прочими."""
+    """Where to write: the named path or a temporary file next to the others."""
     return path or os.path.join(tempfile.gettempdir(), name)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Вырезка с экрана в натуральную величину.',
-        epilog="on 'Меню' | box 100 200 500 700 | part top | "
+        description='A full-size crop from the screen.',
+        epilog="on 'Menu' | box 100 200 500 700 | part top | "
                "point 60 40 --box 100,200,500,700 [--seen 200x250] | "
-               "describe --box … --source кадр.jpg что на вырезке; "
-               "числа и вопрос идут ДО ключей — иначе argparse забирает их себе")
+               "describe --box … --source shot.jpg what is on the crop; "
+               "the numbers and the question go BEFORE the keys — otherwise argparse takes them for itself")
     parser.add_argument('command', choices=['on', 'box', 'part', 'point', 'describe'])
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
-    parser.add_argument('--out', default='', help='куда сохранить вырезку')
-    parser.add_argument('--pad', type=int, default=ADB_CROP_PAD, help='запас вокруг элемента (on)')
-    parser.add_argument('--source', default='', help='резать готовый снимок, а не снимать свой')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
+    parser.add_argument('--out', default='', help='where to save the crop')
+    parser.add_argument('--pad', type=int, default=ADB_CROP_PAD, help='the pad around the element (on)')
+    parser.add_argument('--source', default='', help='cut a ready shot, not take your own')
     parser.add_argument('--box', default='',
-                        help='вырезка, с которой читаем: x0,y0,x1,y1 (point/describe)')
+                        help='the crop we read from: x0,y0,x1,y1 (point/describe)')
     parser.add_argument('--seen', default='',
-                        help='размер вырезки, каким её увидел читатель: ШxВ (point)')
-    parser.add_argument('--model', default='', help='vision-модель (describe)')
+                        help='the crop size as the reader saw it: WxH (point)')
+    parser.add_argument('--model', default='', help='the vision model (describe)')
     parser.add_argument('args', nargs='*',
-                        help='надпись, координаты области, её имя, «x y» (point) '
-                             'или вопрос (describe)')
+                        help='the label, the area coordinates, its name, «x y» (point) '
+                             'or the question (describe)')
     ns = parser.parse_args()
 
     def _crop_arg():
-        # point/describe работают по уже снятой вырезке: её рамка называется
-        # `--box`, картинка — `--source`. Так шаг «снял → прочитал → нажал»
-        # собирается из CLI без питона посередине.
+        # point/describe work on an already taken crop: its frame is called
+        # `--box`, the picture — `--source`. This way the step «shot → read → tapped»
+        # is assembled from the CLI without python in the middle.
         if not ns.box:
-            raise SystemExit('нужен --box x0,y0,x1,y1 — рамка вырезки на экране')
+            raise SystemExit('--box x0,y0,x1,y1 is needed — the crop frame on the screen')
         edges = [int(v) for v in ns.box.replace(',', ' ').split()]
         return {'path': ns.source, 'box': tuple(edges),
                 'size': (edges[2] - edges[0], edges[3] - edges[1])}
@@ -237,10 +237,10 @@ if __name__ == '__main__':
         else:
             cut = adb_crop_part(ns.args[0] if ns.args else 'top', serial=ns.serial,
                                 path=ns.out, source=ns.source)
-        print('{}\n{}x{} из [{},{}] — точку (x, y) с вырезки читать как ({} + x, {} + y)'.format(
+        print('{}\n{}x{} from [{},{}] — a point (x, y) on the crop reads as ({} + x, {} + y)'.format(
             cut['path'], cut['size'][0], cut['size'][1],
             cut['box'][0], cut['box'][1], cut['box'][0], cut['box'][1]))
     except (IndexError, ValueError) as err:
-        raise SystemExit(f'ошибка в аргументах: {err}')
+        raise SystemExit(f'error in the arguments: {err}')
     except (RuntimeError, OSError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

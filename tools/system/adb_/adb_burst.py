@@ -1,33 +1,33 @@
 """
-Серия кадров экрана через равные интервалы — сырьё для замеров скорости.
+A series of screen frames at equal intervals — raw material for speed measurements.
 
-Одиночный `adb_capture` отвечает «что на экране сейчас», а на вопросах вида
-«с какой скоростью бежит строка» он буксует: нужны минимум два кадра с
-известным разрывом, а ручная петля из `screencap` забывает три вещи, которые
-делает этот модуль. Первая — честные метки времени: `interval` между
-запусками не равен разрыву кадров (`screencap` сам стоит полсекунды-секунду),
-поэтому рядом с каждым файлом пишется `t`, снятый по факту получения байтов,
-и Δt для скорости берётся из них, а не из «интервал × номер». Вторая —
-мёртвые кадры: тёмный экран (сон, оверлей, анимация перехода) выглядит как
-«контент стоит»; кадр с яркостью почти нулевой **и** почти нулевой
-дисперсией помечается `dark` — тёмная тема приложения дисперсию даёт, сон
-экрана нет, и скорость по помеченным кадрам не считают. Третья — короткий
-интервал наврёт: `screencap` на Δt меньше ~1 с часто отдаёт один и тот же
-буфер, корреляция даст «стоит» там, где строка прошла 30 px; для бегущей
-строки интервал берут ≥ 3 с.
+A single `adb_capture` answers «what is on the screen now», but on questions like
+«at what speed does the ticker run» it stumbles: at least two frames with a
+known gap are needed, and a manual loop over `screencap` forgets three things this
+module does. First — honest timestamps: the `interval` between
+launches is not equal to the frame gap (`screencap` itself takes half a second to a second),
+so next to every file a `t` is written, taken at the actual moment the bytes arrive,
+and Δt for the speed is taken from them, not from «interval × number». Second —
+dead frames: a dark screen (sleep, overlay, transition animation) looks like
+«the content stands still»; a frame with almost zero luma **and** almost zero
+dispersion is marked `dark` — a dark application theme gives dispersion, screen
+sleep does not, and the speed is not counted over marked frames. Third — a short
+interval would lie: `screencap` at Δt below ~1 s often returns the same
+buffer, the correlation will say «stands still» where the ticker passed 30 px; for a running
+ticker the interval is taken ≥ 3 s.
 
-Сама съёмка — `_screencap_png` из `adb_`: голый PNG, без нормализации в
-JPEG (замерам нужен побайтовый пиксель, а не пережатый).
+The shot itself is `_screencap_png` from `adb_`: a bare PNG, without normalization to
+JPEG (measurements need the byte-exact pixel, not the recompressed one).
 
-Второй сценарий — запуск приложения (`adb_burst_launch`): серия с действием
-посреди, когда `screenrecord` недоступен. На HyperOS после переподключения USB
-он пишет ~0.3 с и молчит без диалога разрешений (мобильная запись ограничена
-политикой, а не правами adb) — burst из `screencap` по ~0.3 с на кадр ловит
-окна запуска не хуже, а `adb_burst_timeline` превращает серию в таблицу
-«что на экране по кадрам»: bbox тёмного контента, цвета в контрольных точках,
-маркер смены кадра. Это ответ на вопросы вида «заставка держалась 2.4 с или
-1.1» без ffmpeg вообще; системную границу проверяют строкой `Displayed`
-из журнала (`adb_log_read`).
+The second scenario — an application launch (`adb_burst_launch`): a series with an action
+in the middle, when `screenrecord` is unavailable. On HyperOS after a USB reconnection
+it writes ~0.3 s and stays silent without a permissions dialog (the mobile recording is limited
+by policy, not by adb rights) — a burst of `screencap` at ~0.3 s per frame catches the
+launch windows no worse, and `adb_burst_timeline` turns the series into a table
+«what is on the screen per frame»: the bbox of the dark content, the colors at the control points,
+the frame-change marker. This answers questions like «the splash held 2.4 s or
+1.1» without ffmpeg at all; the system boundary is checked with the `Displayed` line
+from the log (`adb_log_read`).
 """
 import argparse
 import glob
@@ -40,9 +40,9 @@ from PIL import Image
 
 from adb_.adb_ import _screencap_png, adb_run
 
-# Пороги «мёртвого» кадра: средний тон и разброс по каналам. Сон экрана —
-# почти чёрный и однотонный; тёмная тема приложения тёмная, но пиксели в ней
-# различаются (текст, иконки), дисперсия не даст её похоронить.
+# Thresholds of a «dead» frame: the mean tone and the spread over the channels. A screen sleep —
+# almost black and uniform; a dark application theme is dark, but its pixels
+# differ (text, icons), the dispersion will not bury it.
 ADB_BURST_DARK_LUMA = 20.0
 ADB_BURST_DARK_STD = 2.0
 
@@ -50,38 +50,38 @@ ADB_BURST_DARK_STD = 2.0
 def adb_burst_capture(n=10, interval=3.0, outdir='/tmp/adb_burst',
                       serial='', during='') -> dict:
     """
-    Снять `n` кадров экрана с интервалом; вернуть список кадров с метками.
+    Take `n` screen frames at an interval; return the list of frames with the marks.
 
-    пауза между съёмками — ровно `interval` секунд, но сам кадр стоит
-    до секунды — фактический разрыв берут из `t`, не из `interval`.
+    The pause between the shots is exactly `interval` seconds, but the frame itself takes
+    up to a second — the actual gap is taken from `t`, not from `interval`.
 
     Args:
-        n: сколько кадров (≥ 2, иначе мерить нечего).
-        interval: пауза между съёмками, секунды.
-        outdir: каталог под кадры (создаётся).
-        serial: устройство; пусто — единственное подключённое.
-        during: одна shell-строка на устройстве, запущенная один раз сразу
-            после первого кадра — первый кадр остаётся «до действия». Строка
-            должна возвращаться быстро (`am start …`, `input tap …`); долгая
-            команда сдвинет ритм серии, но метки `t` от этого честнее не
-            перестают быть — Δt всё равно берут из них.
+        n: how many frames (≥ 2, otherwise there is nothing to measure).
+        interval: the pause between the shots, seconds.
+        outdir: the directory for the frames (is created).
+        serial: the device; empty — the only connected one.
+        during: one shell line on the device, launched once right away
+            after the first frame — the first frame stays «before the action». The line
+            must return quickly (`am start …`, `input tap …`); a long
+            command will shift the rhythm of the series, but the `t` marks from this do not become any less
+            honest — Δt is still taken from them.
 
     Returns:
         {'dir', 'interval', 'frames': [{'file', 't', 'luma', 'std',
-        'dark'}], 'dark': список индексов тёмных кадров}. `t` — unix-time
-        получения байтов; Δt между кадрами — `frames[i+1]['t'] -
-        frames[i]['t']`. Тот же словарь пишется `manifest.json` в outdir —
-        по нему `adb_burst_timeline` и CLI `timeline` находят кадры и метки
-        после завершения съёмки.
+        'dark'}], 'dark': the list of the dark frame indexes}. `t` — the unix-time
+        of receiving the bytes; Δt between the frames — `frames[i+1]['t'] -
+        frames[i]['t']`. The same dict is written as `manifest.json` in outdir —
+        by it `adb_burst_timeline` and the CLI `timeline` find the frames and the marks
+        after the shoot finishes.
 
     Raises:
-        RuntimeError: adb/устройство подвело (сон экрана чаще всего виден
-            здесь: `screencap` на экране блокировки ошибётся, а не отдаст
-            чёрный кадр) или сорвалась команда `during`.
+        RuntimeError: adb/the device failed (a screen sleep is most often visible
+            here: `screencap` on a lock screen will error, it will not return
+            a black frame) or the `during` command fell through.
         ValueError: n < 2.
     """
     if n < 2:
-        raise ValueError(f'n={n}: для серии нужно минимум два кадра')
+        raise ValueError(f'n={n}: the series needs at least two frames')
     os.makedirs(outdir, exist_ok=True)
     frames = []
     for i in range(n):
@@ -96,8 +96,8 @@ def adb_burst_capture(n=10, interval=3.0, outdir='/tmp/adb_burst',
         frames.append({'file': path, 't': round(t, 3), 'luma': round(luma, 1),
                        'std': round(std, 1), 'dark': dark})
         if i == 0 and during:
-            # действие — после «до»-кадра; синхронно: свои ошибки оно должно
-            # поднять отсюда, а не потерять в фоне.
+            # the action — after the «before» frame; synchronously: it must
+            # raise its errors from here, not lose them in the background.
             adb_run('shell', during, serial=serial, timeout=30)
         if i < n - 1:
             time.sleep(interval)
@@ -114,31 +114,31 @@ def adb_burst_launch(package: str, n: int = 10, interval: float = 0.3,
                      activity: str = '', outdir: str = '/tmp/adb_burst_launch',
                      serial='') -> dict:
     """
-    Холодный запуск приложения серией кадров: стоп → кадр «до» → старт →
-    кадры запуска каждые ~`interval`.
+    A cold application launch as a series of frames: stop → «before» frame → start →
+    launch frames every ~`interval`.
 
-    Чем мерить заставку и первые экраны, когда `screenrecord` недоступен или
-    ограничен (HyperOS после переподключения USB пишет ~0.3 с). Частота
-    ~0.3 с/кадр — потолок `exec-out screencap`, её хватает ловить окна по
-    0.3–0.5 с; абсолютные тайминги сверяют со строкой `Displayed` журнала.
+    What to measure the splash and the first screens with when `screenrecord` is unavailable or
+    limited (HyperOS after a USB reconnection writes ~0.3 s). The frequency
+    ~0.3 s/frame is the ceiling of `exec-out screencap`, it is enough to catch windows of
+    0.3–0.5 s; the absolute timings are checked against the `Displayed` line of the log.
 
     Args:
-        package: имя пакета, например `com.example.dia`.
-        n: сколько кадров (первый — «до старта»).
-        interval: пауза между кадрами; с учётом цены `screencap` кадр ложится
-            каждые ~0.3–0.45 с.
-        activity: компонент `.Main`/`com.x.MainActivity` — шлётся `am start
-            -n package/activity`; пусто — launcher-интент через `monkey`.
-        outdir: каталог кадров и `manifest.json`.
-        serial: устройство; пусто — единственное подключённое.
+        package: the package name, for example `com.example.dia`.
+        n: how many frames (the first — «before the start»).
+        interval: the pause between the frames; with the price of `screencap` a frame lands
+            every ~0.3–0.45 s.
+        activity: the component `.Main`/`com.x.MainActivity` — sent as `am start
+            -n package/activity`; empty — a launcher intent via `monkey`.
+        outdir: the directory for the frames and `manifest.json`.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        как `adb_burst_capture`, плюс 'package' и 'start' (команда запуска).
+        like `adb_burst_capture`, plus 'package' and 'start' (the launch command).
 
     Raises:
-        RuntimeError: приложение не поднялось / adb подвело.
+        RuntimeError: the application did not come up / adb failed.
     """
-    from adb_.adb_app import adb_app_stop  # цикл импортов не плодит: adb_app не знает про burst
+    from adb_.adb_app import adb_app_stop  # the import cycle does not breed: adb_app does not know about burst
     adb_app_stop(package, serial=serial)
     start = (f'am start -n {package}/{activity}' if activity else
              f'monkey -p {package} -c android.intent.category.LAUNCHER 1')
@@ -152,30 +152,30 @@ def adb_burst_launch(package: str, n: int = 10, interval: float = 0.3,
 def adb_burst_timeline(frames, band=None, probes=(), luma_max: float = 60.0,
                        min_px: int = 3000, shift_px: int = 10) -> list:
     """
-    Разложить серию кадров в таблицу метрик: где тёмный объект и какого он
-    цвета — по кадрам, с нечестивой сменой, помеченной `shift`.
+    Lay the series of frames into a table of metrics: where the dark object is and what
+    color it is — per frame, with a change marked `shift`.
 
-    Сырьё — вопрос «сколько держался плашка/заставка и чем она сменилась»:
-    глазами по 20 PNG ответа не собрать, а цифры сходятся в одну строку.
-    Тёмный контент ищется в полосе `band`, потому что на весь экран тёмных
-    пикселей хватает (статус-бар, текст) и bbox поехал бы от них. Кадр без
-    объекта (`box=None`) — соседняя страница, гаснущий экран, что угодно:
-    отличает его цвет из `probes`, потому и возвращаются оба.
+    The raw material — the question «how long the plaque/splash held and what replaced it»:
+    by eye over 20 PNG the answer cannot be gathered, but the numbers come together in one line.
+    The dark content is searched in the band `band`, because for the whole screen there are
+    enough dark pixels (status bar, text) and the bbox would drift from them. A frame without
+    the object (`box=None`) — a neighbour page, a fading screen, anything:
+    its color tells it apart, that is why both are returned.
 
     Args:
-        frames: кадры — список dict'ов из `adb_burst_capture`/`launch` или
-            просто путей PNG (тогда `t` нет, и сдвиги дают без времени).
-        band: (y0, y1, x0, x1) полоса поиска тёмного контента, пиксели;
-            пусто — весь кадр.
-        probes: контрольные точки ((y, x), ...) — цвет кадра в них, RGB.
-        luma_max: какой пиксель считать тёмным (средний по каналам).
-        min_px: меньше столько тёмных пикселей — объекта нет (`box=None`).
-        shift_px: прыжок bbox больше этого по любой из осей/размеров — смена
-            кадра, строка получает shift=True.
+        frames: the frames — a list of dicts from `adb_burst_capture`/`launch` or
+            just the PNG paths (then there is no `t`, and the shifts are given without time).
+        band: (y0, y1, x0, x1) the band of the dark content search, pixels;
+            empty — the whole frame.
+        probes: the control points ((y, x), ...) — the frame color at them, RGB.
+        luma_max: which pixel counts as dark (the mean over the channels).
+        min_px: fewer than this many dark pixels — there is no object (`box=None`).
+        shift_px: a bbox jump bigger than this on any of the axes/sizes — a frame
+            change, the row gets shift=True.
 
     Returns:
-        список строк {'file', 't', 'box': {'w','h','cx','cy'}|None,
-        'colors': [(r,g,b), ...], 'shift': bool} по порядку кадров.
+        a list of the rows {'file', 't', 'box': {'w','h','cx','cy'}|None,
+        'colors': [(r,g,b), ...], 'shift': bool} in the frame order.
     """
     rows = []
     prev_box = None
@@ -204,9 +204,9 @@ def adb_burst_timeline(frames, band=None, probes=(), luma_max: float = 60.0,
 
 def adb_burst_timeline_text(rows) -> str:
     """
-    Таблица `adb_burst_timeline` текстом: `+t` от первого кадра, bbox, цвета
-    зондов, `SHIFT` на строках смены кадра. Для CLI и для ответа пользователю
-    цифрами без пересказа каждого PNG.
+    The `adb_burst_timeline` table as text: `+t` from the first frame, the bbox, the colors
+    of the probes, `SHIFT` on the frame-change rows. For the CLI and for answering the user
+    with numbers without retelling every PNG.
     """
     t0 = next((r['t'] for r in rows if r['t'] is not None), None)
     lines = []
@@ -222,25 +222,25 @@ def adb_burst_timeline_text(rows) -> str:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Серия снимков экрана: cadence-серия для скорости, launch — '
-                    'запуск приложения серией, timeline — таблица метрик по кадрам.')
+        description='A series of screen shots: cadence series for the speed, launch — '
+                    'an application launch as a series, timeline — a table of metrics per frame.')
     ap.add_argument('command', nargs='?', default='capture',
                     choices=['capture', 'launch', 'timeline'],
-                    help='capture (по умолчанию) | launch ПАКЕТ | timeline [КАТАЛОГ]')
+                    help='capture (the default) | launch PACKAGE | timeline [DIRECTORY]')
     ap.add_argument('target', nargs='?', default='',
-                    help='launch: имя пакета; timeline: каталог серии (по умолчанию --outdir)')
-    ap.add_argument('--n', type=int, default=10, help='кадров (≥ 2)')
+                    help='launch: the package name; timeline: the series directory (by default --outdir)')
+    ap.add_argument('--n', type=int, default=10, help='frames (≥ 2)')
     ap.add_argument('--interval', type=float, default=3.0,
-                    help='пауза между съёмками, с (для бегущей строки ≥ 3; launch — 0.3)')
-    ap.add_argument('--outdir', default='/tmp/adb_burst', help='каталог кадров')
-    ap.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
+                    help='the pause between the shots, s (for a running ticker ≥ 3; launch — 0.3)')
+    ap.add_argument('--outdir', default='/tmp/adb_burst', help='the frames directory')
+    ap.add_argument('--serial', default='', help='the device; by default the only one')
     ap.add_argument('--during', default='',
-                    help='capture: shell-строка на устройстве после первого кадра')
-    ap.add_argument('--activity', default='', help='launch: компонент вместо launcher-интента')
+                    help='capture: a shell line on the device after the first frame')
+    ap.add_argument('--activity', default='', help='launch: the component instead of the launcher intent')
     ap.add_argument('--band', type=int, nargs=4, metavar=('Y0', 'Y1', 'X0', 'X1'),
-                    default=None, help='timeline: полоса поиска тёмного контента')
+                    default=None, help='timeline: the band of the dark content search')
     ap.add_argument('--probe', action='append', default=[], metavar='Y,X',
-                    help='timeline: контрольная точка цвета (можно несколько)')
+                    help='timeline: a control color point (several are allowed)')
     ns = ap.parse_args()
     try:
         if ns.command == 'capture':
@@ -248,7 +248,7 @@ if __name__ == '__main__':
                                   serial=ns.serial, during=ns.during)
         elif ns.command == 'launch':
             if not ns.target:
-                raise ValueError('launch требует имя пакета')
+                raise ValueError('launch requires a package name')
             r = adb_burst_launch(ns.target, n=ns.n,
                                  interval=0.3 if ns.interval == 3.0 else ns.interval,
                                  activity=ns.activity,
@@ -261,15 +261,15 @@ if __name__ == '__main__':
             if os.path.exists(manifest):
                 with open(manifest, encoding='utf-8') as fh:
                     frames = json.load(fh)['frames']
-            else:  # серия без манифеста: кадры по имени, времена неизвестны
+            else:  # a series without a manifest: the frames by name, the times are unknown
                 frames = sorted(glob.glob(os.path.join(d, '*.png')))
             probes = [tuple(int(v) for v in p.split(',')) for p in ns.probe]
             print(adb_burst_timeline_text(
                 adb_burst_timeline(frames, band=ns.band, probes=probes)))
             raise SystemExit(0)
         span = r['frames'][-1]['t'] - r['frames'][0]['t']
-        print(f"{r['dir']}: кадров {len(r['frames'])}, разброс {span:.1f} с, "
-              f"тёмных {len(r['dark'])}"
-              + (f" (индексы {r['dark']})" if r['dark'] else ''))
+        print(f"{r['dir']}: frames {len(r['frames'])}, spread {span:.1f} s, "
+              f"dark {len(r['dark'])}"
+              + (f" (indexes {r['dark']})" if r['dark'] else ''))
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

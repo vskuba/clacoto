@@ -1,20 +1,21 @@
 """
-Шаг целиком: действие, ожидание покоя и отчёт о том, что от него изменилось.
+The step as a whole: the action, the waiting for rest, and the report about what
+changed because of it.
 
-Одна проверка «что теперь на экране» состоит из четырёх вызовов подряд — нажать,
-подождать, снять дамп, прочитать карту. Порознь они складываются в длинные
-однострочники, а забытое ожидание превращает следующий замер в замер прошлого
-экрана. Здесь эти четыре собраны в один вызов.
+One check «what is on the screen now» consists of four calls in a row — tap,
+wait, take the dump, read the map. Apart they add up into long one-liners, and a
+forgotten waiting turns the next measurement into a measurement of the past
+screen. Here these four are collected into one call.
 
-Главное, на что шаг отвечает сам, — **шелохнулся ли экран**. Промах мимо кнопки
-снаружи неотличим от попадания: команда возвращается успешно и там, и там. Пока
-никто не сравнивает экраны до и после, промахи повторяются вслепую, и десять
-подряд стоят десяти кругов.
+The main thing the step answers itself to is **did the screen stir**. A miss near
+a button is outwardly indistinguishable from a hit: the command returns successfully
+in both cases. Until nobody compares the screens before and after, the misses
+repeat blindly, and ten in a row stand for ten rounds.
 
-Цель называют надписью, а не координатой: координата из дампа верна ровно до
-следующей прокрутки, а надпись ищется заново на каждом шаге. Координата принята
-там, где надписи нет вовсе (`adb_step_tap((540, 1200))`), — но тогда и промах
-никто не заметит, кроме сравнения.
+The target is named by a label, not by a coordinate: a coordinate from the dump is correct exactly until
+the next scroll, while a label is found anew on every step. A coordinate is taken
+where there is no label at all (`adb_step_tap((540, 1200))`), — but then nobody will notice a miss
+except the comparison.
 """
 import argparse
 
@@ -27,133 +28,134 @@ from adb_.adb_ui import adb_ui_find, adb_ui_nodes
 
 def adb_step_tap(target, serial: str = '', exact: bool = False, shot: str = '') -> dict:
     """
-    Нажать на цель и вернуть отчёт о шаге.
+    Tap the target and return the report about the step.
 
     Args:
-        target: надпись элемента (или её часть) либо координата — кортеж
-            `(x, y)` или строка `'540 1200'`.
-        serial: устройство; пусто — единственное подключённое.
-        exact: только полное совпадение надписи.
-        shot: путь для снимка экрана после шага; пусто — снимок не делать.
+        target: the label of the element (or its part) or a coordinate — a tuple
+            `(x, y)` or a string `'540 1200'`.
+        serial: the device; empty — the only connected one.
+        exact: only a full match of the label.
+        shot: the path for the screen shot after the step; empty — do not take a shot.
 
     Returns:
-        Словарь шага (см. `adb_step_look`).
+        The step dict (see `adb_step_look`).
 
     Raises:
-        RuntimeError: надписи на экране нет — в тексте ошибки карта того, что
-            есть. Гадать координату по снимку не нужно: цель либо в дампе, либо
-            её на экране нет.
+        RuntimeError: the label is not on the screen — the error text carries the map of what
+            is there. Guessing a coordinate from the shot is not needed: the target is either in the dump, or
+            it is not on the screen at all.
     """
     nodes = adb_ui_nodes(serial=serial)
     before = adb_state_read(serial=serial, nodes=nodes)
     point, label = _target_point(target, nodes, exact, before)
     adb_input_tap(point[0], point[1], serial=serial)
-    action = f'нажатие {label} → [{point[0]},{point[1]}]' if label else f'нажатие [{point[0]},{point[1]}]'
+    action = f'tap {label} → [{point[0]},{point[1]}]' if label else f'tap [{point[0]},{point[1]}]'
     return _step_after(action, before, serial, shot)
 
 
 def adb_step_scroll(direction: str = 'down', serial: str = '', shot: str = '') -> dict:
     """
-    Прокрутить экран и вернуть отчёт о шаге.
+    Scroll the screen and return the report about the step.
 
-    Жест с побочным действием: длинная протяжка листает не список, а весь экран,
-    и это видно только по сравнению. `moved` в сравнении означает конец списка —
-    надписи те же, координаты другие.
+    A gesture with a side effect: a long drag scrolls not the list but the whole screen,
+    and this is visible only by comparison. `moved` in the comparison means the end of the list —
+    the labels are the same, the coordinates are different.
 
     Args:
-        direction: `down`, `up`, `left` или `right` — куда смотреть дальше.
-        serial: устройство; пусто — единственное подключённое.
-        shot: путь для снимка экрана после шага; пусто — снимок не делать.
+        direction: `down`, `up`, `left` or `right` — where to look next.
+        serial: the device; empty — the only connected one.
+        shot: the path for the screen shot after the step; empty — do not take a shot.
 
     Returns:
-        Словарь шага (см. `adb_step_look`).
+        The step dict (see `adb_step_look`).
     """
     before = adb_state_read(serial=serial)
     adb_input_scroll(direction, serial=serial)
-    return _step_after(f'прокрутка {direction}', before, serial, shot)
+    return _step_after(f'scroll {direction}', before, serial, shot)
 
 
 def adb_step_key(name: str, serial: str = '', shot: str = '') -> dict:
     """
-    Нажать системную клавишу и вернуть отчёт о шаге.
+    Press a system key and return the report about the step.
 
     Args:
-        name: имя клавиши — `BACK`, `HOME`, `ENTER`, `APP_SWITCH`.
-        serial: устройство; пусто — единственное подключённое.
-        shot: путь для снимка экрана после шага; пусто — снимок не делать.
+        name: the key name — `BACK`, `HOME`, `ENTER`, `APP_SWITCH`.
+        serial: the device; empty — the only connected one.
+        shot: the path for the screen shot after the step; empty — do not take a shot.
 
     Returns:
-        Словарь шага (см. `adb_step_look`).
+        The step dict (see `adb_step_look`).
     """
     before = adb_state_read(serial=serial)
     adb_input_key(name, serial=serial)
-    return _step_after(f'клавиша {name.upper()}', before, serial, shot)
+    return _step_after(f'key {name.upper()}', before, serial, shot)
 
 
 def adb_step_text(value: str, serial: str = '', shot: str = '') -> dict:
     """
-    Напечатать текст в поле под курсором и вернуть отчёт о шаге.
+    Type text into the field under the cursor and return the report about the step.
 
-    Поле выбирают заранее (`adb_step_tap`) — без курсора текст уходит в никуда, и
-    сравнение это покажет: экран не изменился.
+    The field is chosen beforehand (`adb_step_tap`) — without a cursor the text goes nowhere, and
+    the comparison will show it: the screen did not change.
 
     Args:
-        value: текст; только ASCII (см. `adb_input_text`).
-        serial: устройство; пусто — единственное подключённое.
-        shot: путь для снимка экрана после шага; пусто — снимок не делать.
+        value: the text; ASCII only (see `adb_input_text`).
+        serial: the device; empty — the only connected one.
+        shot: the path for the screen shot after the step; empty — do not take a shot.
 
     Returns:
-        Словарь шага (см. `adb_step_look`).
+        The step dict (see `adb_step_look`).
     """
     before = adb_state_read(serial=serial)
     adb_input_text(value, serial=serial)
-    return _step_after(f'ввод «{value}»', before, serial, shot)
+    return _step_after(f'input «{value}»', before, serial, shot)
 
 
 def adb_step_look(serial: str = '', shot: str = '') -> dict:
     """
-    Просто посмотреть: дождаться покоя и сравнить с прошлым замером.
+    Just look: wait for rest and compare with the previous measurement.
 
-    Шаг без действия — им начинают работу и им же проверяют, чем кончилось то,
-    что делалось руками или другой программой.
+    A step without an action — by it work is started and by it the same thing is checked,
+    what ended what was done by hand or by another program.
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
-        shot: путь для снимка экрана; пусто — снимок не делать.
+        serial: the device; empty — the only connected one.
+        shot: the path for the screen shot; empty — do not take a shot.
 
     Returns:
-        Словарь `{'action', 'before', 'after', 'diff', 'shot', 'note'}`. `after` —
-        замер экрана (`adb_state_read`), он же сохранён на диск для следующего
-        шага; `diff` — сравнение (`adb_state_diff`); `note` — почему не вышел
-        снимок, если его просили. Читать всё это удобнее через `adb_step_report`.
+        The dict `{'action', 'before', 'after', 'diff', 'shot', 'note'}`. `after` is the
+        screen measurement (`adb_state_read`), it is also saved to disk for the next
+        step; `diff` is the comparison (`adb_state_diff`); `note` is why the
+        shot did not work, if it was asked for. All of this is more convenient to read through
+        `adb_step_report`.
     """
-    return _step_after('замер', adb_state_last(serial=serial), serial, shot)
+    return _step_after('measurement', adb_state_last(serial=serial), serial, shot)
 
 
 def adb_step_report(step: dict) -> str:
     """
-    Отчёт о шаге словами: что сделано, что изменилось и что теперь на экране.
+    The report about the step in words: what was done, what changed, and what is on the screen now.
 
     Args:
-        step: словарь шага.
+        step: the step dict.
 
     Returns:
-        Многострочный текст — последней идёт карта экрана.
+        The multiline text — the map of the screen comes last.
     """
     lines = [step['action']]
     if not step['after'].get('settled', True):
-        lines.append('экран не замер — снято на ходу, карта могла устареть')
-    lines.append(adb_state_diff_text(step['diff']) or 'сравнивать не с чем — прошлого замера не было')
+        lines.append('the screen did not freeze — taken on the fly, the map could be outdated')
+    lines.append(adb_state_diff_text(step['diff']) or 'there is nothing to compare with — there was no previous measurement')
     if step['shot']:
-        lines.append(f"снимок: {step['shot']}")
+        lines.append(f"shot: {step['shot']}")
     if step['note']:
         lines.append(step['note'])
-    lines.append(step['after'].get('map') or 'на экране нет ни надписей, ни целей')
+    lines.append(step['after'].get('map') or 'the screen has neither labels nor targets')
     return '\n'.join(lines)
 
 
 def _step_after(action: str, before: dict, serial: str, shot: str) -> dict:
-    """Общий хвост любого шага: дождаться покоя, запомнить замер, сравнить с прежним."""
+    """The common tail of any step: wait for rest, remember the measurement, compare with the former."""
     after = adb_state_settle(serial=serial)
     adb_state_save(after, serial=serial)
     path, note = _shot_take(shot, serial) if shot else ('', '')
@@ -168,19 +170,19 @@ def _step_after(action: str, before: dict, serial: str, shot: str) -> dict:
 
 
 def _target_point(target, nodes: list, exact: bool, state: dict) -> tuple:
-    """Точка нажатия и подпись цели: координата — как названа, надпись — через поиск в дампе."""
+    """The tap point and the target label: a coordinate — as named, a label — through the search in the dump."""
     point = _point_parse(target)
     if point:
         return point, ''
     node = adb_ui_find(str(target), nodes=nodes, exact=exact)
     if not node:
-        raise RuntimeError(f'надписи «{target}» на экране нет — вот что есть:\n'
-                           f'{state["map"] or "ни надписей, ни целей"}')
+        raise RuntimeError(f'the label «{target}» is not on the screen — here is what there is:\n'
+                           f'{state["map"] or "neither labels nor targets"}')
     return node['tap'], f'«{target}»'
 
 
 def _point_parse(target) -> tuple:
-    """`(540, 1200)` или `'540 1200'` в пару чисел; пустой кортеж — это надпись, а не координата."""
+    """`(540, 1200)` or `'540 1200'` into a pair of numbers; an empty tuple — this is a label, not a coordinate."""
     parts = target if isinstance(target, (tuple, list)) else str(target).replace(',', ' ').split()
     if len(parts) != 2:
         return ()
@@ -192,27 +194,27 @@ def _point_parse(target) -> tuple:
 
 def _shot_take(path: str, serial: str) -> tuple:
     """
-    Снимок экрана к отчёту; отказ не роняет шаг.
+    The screen shot for the report; a refusal does not drop the step.
 
-    Действие уже произошло, и терять из-за снимка весь отчёт незачем — причина
-    едет в `note` и печатается строкой. Отказ обычно один: в тощем окружении
-    `adb_capture` тянет `ai_vision`, а с ним и весь стек моделей.
+    The action has already happened, and there is no point in losing the whole report
+    because of a shot — the reason rides in `note` and is printed as a line. The refusal is usually one: in a lean
+    environment `adb_capture` pulls `ai_vision`, and with it the whole stack of models.
     """
     try:
         return adb_capture_save(path, serial=serial), ''
     except (RuntimeError, ImportError, OSError) as err:
-        return '', f'снимок не сделан: {err}'
+        return '', f'the shot was not taken: {err}'
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Шаг на устройстве: действие, ожидание покоя, отчёт об изменениях.',
-        epilog="tap 'Меню' | tap 540 1200 | scroll down | key BACK | text hello | look")
+        description='A step on the device: the action, the waiting for rest, the report about changes.',
+        epilog="tap 'Menu' | tap 540 1200 | scroll down | key BACK | text hello | look")
     parser.add_argument('command', choices=['tap', 'scroll', 'key', 'text', 'look'])
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
-    parser.add_argument('--shot', default='', help='куда сохранить снимок экрана после шага')
-    parser.add_argument('--exact', action='store_true', help='только полное совпадение надписи (tap)')
-    parser.add_argument('args', nargs='*', help='цель, направление, клавиша или текст')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
+    parser.add_argument('--shot', default='', help='where to save the screen shot after the step')
+    parser.add_argument('--exact', action='store_true', help='only a full match of the label (tap)')
+    parser.add_argument('args', nargs='*', help='the target, the direction, the key or the text')
     ns = parser.parse_args()
 
     try:
@@ -229,4 +231,4 @@ if __name__ == '__main__':
             done = adb_step_look(serial=ns.serial, shot=ns.shot)
         print(adb_step_report(done))
     except (RuntimeError, TimeoutError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

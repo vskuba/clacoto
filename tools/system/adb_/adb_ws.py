@@ -1,17 +1,17 @@
 """
-Минимальный WebSocket-клиент на сокетах: рукопожатие, кадры, сообщения.
+A minimal WebSocket client on sockets: the handshake, the frames, the messages.
 
-Слой транспорта, ничего не знающий о протоколе поверх него (`adb_cdp` зовёт
-его и разговаривает JSON-вызовами). Написан на stdlib сознательно: ядро
-пакета тощее (`clacoto/requirements.txt`), а библиотека WebSocket за один
-рукопожатно-кадровый кусок протокола не оправдана.
+The transport layer that knows nothing about the protocol above it (`adb_cdp`
+calls it and talks with JSON calls). Written on the stdlib deliberately: the core
+of the package is lean (`clacoto/requirements.txt`), and a WebSocket library is not
+worth it for one handshake-frames piece of the protocol.
 
-Что учтено, потому что на практике и ломалось:
+What is taken into account, because it is exactly what broke in practice:
 
-- клиентские кадры обязаны быть маскированы, серверные — нет;
-- ответы приходят фрагментами — сообщение докладывается из кадров до FIN;
-- ping от сервера требует ответного pong, иначе умный сервер (DevTools)
-  закрывает соединение как протухшее.
+- client frames must be masked, server frames are not;
+- answers come in fragments — a message is assembled from frames up to FIN;
+- a ping from the server requires a reply pong, otherwise a smart server (DevTools)
+  closes the connection as spoiled.
 """
 import base64
 import os
@@ -19,35 +19,35 @@ import socket
 import struct
 import weakref
 
-# Магия рукопожатия WebSocket (RFC 6455), константа протокола.
+# The WebSocket handshake magic (RFC 6455), a protocol constant.
 ADB_WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 
-# Байты, пришедшие в том же пакете, что и 101-ответ: socket не принимает
-# произвольных атрибутов, поэтому хвост рукопожатия лежит здесь и по нему
-# читает `adb_ws_recv`. Слабые ключи — словарь сам чистит мёртвые сокеты.
+# The bytes that arrived in the same packet as the 101 answer: socket does not take
+# arbitrary attributes, so the handshake tail lies here and `adb_ws_recv`
+# reads it. Weak keys — the dict cleans dead sockets itself.
 _WS_BACKLOG: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def adb_ws_open(url: str, timeout: float = 5.0) -> socket.socket:
     """
-    Открыть WebSocket-соединение (`ws://host:port/path`).
+    Open a WebSocket connection (`ws://host:port/path`).
 
     Args:
-        url: адрес цели — для DevTools цели его даёт `adb_cdp_pages`.
-        timeout: секунды на рукопожатие и на операции по сокету.
+        url: the target address — for DevTools targets it is given by `adb_cdp_pages`.
+        timeout: seconds for the handshake and for the socket operations.
 
     Returns:
-        Активный сокет; дальше — `adb_ws_send` / `adb_ws_recv`.
+        The active socket; further — `adb_ws_send` / `adb_ws_recv`.
 
     Raises:
-        RuntimeError: рукопожатие отклонено или оборвано.
-        OSError: соединение не устанавливается.
+        RuntimeError: the handshake was rejected or broken.
+        OSError: the connection does not establish.
     """
     from urllib.parse import urlsplit
 
     parts = urlsplit(url)
-    # URL без пути (`ws://host`) — маршрут сворачивается в `/`: иначе запрос
-    # выходит `GET  HTTP/1.1` с двумя пробелами и сервер отвечает 400.
+    # A URL without a path (`ws://host`) — the route folds to `/`: otherwise the request
+    # goes out as `GET  HTTP/1.1` with two spaces and the server answers 400.
     path = (parts.path or '/') + ('?' + parts.query if parts.query else '')
     sock = socket.create_connection((parts.hostname, parts.port or 80), timeout=timeout)
     key = base64.b64encode(os.urandom(16)).decode('ascii')
@@ -59,47 +59,47 @@ def adb_ws_open(url: str, timeout: float = 5.0) -> socket.socket:
     while b'\r\n\r\n' not in head:
         chunk = sock.recv(4096)
         if not chunk:
-            raise RuntimeError(f'рукопожатие WebSocket оборвано: {url}')
+            raise RuntimeError(f'the WebSocket handshake broke: {url}')
         head += chunk
     head, _, tail = head.partition(b'\r\n\r\n')
     status = head.split(b'\r\n', 1)[0]
     if b' 101 ' not in status:
-        raise RuntimeError(f'WebSocket рукопожатие отклонено: {status.decode(errors="replace")}')
+        raise RuntimeError(f'the WebSocket handshake was rejected: {status.decode(errors="replace")}')
     if tail:
-        # Первый кадр мог прийти в том же чтении, что и заголовки, — без
-        # сохранённого хвоста это событие сервера теряется навсегда.
+        # The first frame could have come in the same reading as the headers, — without
+        # the saved tail this server event is lost forever.
         _WS_BACKLOG[sock] = tail
     return sock
 
 
 def adb_ws_send(sock: socket.socket, payload: str) -> None:
     """
-    Отправить текстовое сообщение одним кадром.
+    Send a text message in one frame.
 
     Args:
-        sock: сокет из `adb_ws_open`.
-        payload: текст сообщения; маскирование — забота функции.
+        sock: the socket from `adb_ws_open`.
+        payload: the message text; the masking is the function's care.
     """
     _ws_frame(sock, 0x1, payload.encode('utf-8'))
 
 
 def adb_ws_recv(sock: socket.socket) -> str:
     """
-    Прочитать одно текстовое сообщение, докладывая фрагменты до FIN.
+    Read one text message, assembling the fragments up to FIN.
 
-    Служебные кадры отрабатываются на месте: ping — ответный pong, close —
-    ошибка. Бинарные фрагменты складываются молча: сервер DevTools отвечает
-    текстом, а смешивать кадры в одно сообщение протоколу все равно можно.
+    The service frames are handled on the spot: ping — a reply pong, close —
+    an error. The binary fragments are put together silently: the DevTools server answers
+    with text, and mixing frames into one message is allowed by the protocol anyway.
 
     Args:
-        sock: сокет из `adb_ws_open`.
+        sock: the socket from `adb_ws_open`.
 
     Returns:
-        Текст сообщения.
+        The message text.
 
     Raises:
-        RuntimeError: сервер закрыл соединение, замаскировал кадр или связь
-            оборвалась на середине сообщения.
+        RuntimeError: the server closed the connection, masked the frame, or the connection
+            broke in the middle of a message.
     """
     message = b''
     while True:
@@ -111,12 +111,12 @@ def adb_ws_recv(sock: socket.socket) -> str:
         elif length == 127:
             length = struct.unpack('!Q', _recv_exact(sock, 8))[0]
         if head[1] & 0x80:
-            raise RuntimeError('сервер замаскировал кадр — нарушение RFC 6455')
+            raise RuntimeError('the server masked the frame — an RFC 6455 violation')
         payload = _recv_exact(sock, length) if length else b''
         if opcode == 0x8:
-            raise RuntimeError('WebSocket закрыт сервером')
+            raise RuntimeError('the WebSocket was closed by the server')
         if opcode == 0x9:
-            _ws_frame(sock, 0xA, payload)  # pong на ping
+            _ws_frame(sock, 0xA, payload)  # a pong for the ping
             continue
         if opcode in (0x0, 0x1, 0x2):
             message += payload
@@ -125,7 +125,7 @@ def adb_ws_recv(sock: socket.socket) -> str:
 
 
 def _ws_frame(sock: socket.socket, opcode: int, payload: bytes) -> None:
-    """Собрать и отправить кадр: заголовок с длиной, маска, masked-полезная нагрузка."""
+    """Assemble and send a frame: the header with the length, the mask, the masked payload."""
     header = bytearray([0x80 | opcode])
     if len(payload) < 126:
         header.append(len(payload) | 0x80)
@@ -141,10 +141,10 @@ def _ws_frame(sock: socket.socket, opcode: int, payload: bytes) -> None:
 
 
 def _recv_exact(sock: socket.socket, count: int) -> bytes:
-    """Прочитать ровно count байт; обрыв связи — ошибка, а не неполный кадр.
+    """Read exactly count bytes; a break of the connection is an error, not an incomplete frame.
 
-    ⚠ Первым делом расходуется хвост рукопожатия (см. `_WS_BACKLOG`): байты,
-    пришедшие в том же пакете, что и 101-ответ, иначе первый кадр теряется.
+    ⚠ First of all the handshake tail is spent (see `_WS_BACKLOG`): the bytes that
+    arrived in the same packet as the 101 answer, otherwise the first frame is lost.
     """
     backlog = _WS_BACKLOG.pop(sock, b'')
     data, left = backlog[:count], backlog[count:]
@@ -153,6 +153,6 @@ def _recv_exact(sock: socket.socket, count: int) -> bytes:
     while len(data) < count:
         chunk = sock.recv(count - len(data))
         if not chunk:
-            raise RuntimeError('связь оборвана на середине кадра')
+            raise RuntimeError('the connection broke in the middle of a frame')
         data += chunk
     return data

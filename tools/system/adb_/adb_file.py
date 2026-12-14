@@ -1,15 +1,15 @@
 """
-Файлы на устройстве: положить, снять, посмотреть каталог.
+Files on the device: put, take, look at the directory.
 
-Ручная работа сессий — `adb push`, `adb pull`, `adb shell ls -t` с
-разбором вывода на коленке. Здесь то же короче: `latest` отвечает на
-вопрос «какий файл свежий» (скачался ли PDF и как его зовут — имя
-генерируется на устройстве), а `ls` отдаёт готовые строки со значением
-размера и времени.
+Manual session work — `adb push`, `adb pull`, `adb shell ls -t` with the
+output parsed on the knee. Here the same is shorter: `latest` answers the
+question «which file is fresh» (did the PDF download and what is it called —
+the name is generated on the device), and `ls` gives ready rows with the size
+and time values.
 
-Время `ls` — только с точностью до минуты, это ограничение toybox; когда
-нужны секунды (отличить скачивание от старого файла того же имени),
-снимок берут `stat` — как в `adb_doc`.
+The `ls` time is only precise to the minute, it is a toybox limitation; when
+seconds are needed (to tell a download from an old file of the same name),
+the snapshot is taken with `stat` — as in `adb_doc`.
 """
 import argparse
 import fnmatch
@@ -21,8 +21,8 @@ from adb_.adb_ import adb_run
 
 ADB_FILE_TIMEOUT = 60.0
 
-# toybox `ls -l`: права, число ссылок, владелец, группа, размер, дата
-# [время], имя — до конца строки (в именах бывают пробелы).
+# toybox `ls -l`: permissions, link count, owner, group, size, date
+# [time], name — to the end of the line (names sometimes carry spaces).
 _ADB_FILE_LS_LINE = re.compile(
     r"^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\s+(.+)$")
 
@@ -30,23 +30,23 @@ _ADB_FILE_LS_LINE = re.compile(
 def adb_file_push(local_path: str, remote_path: str, serial: str = '',
                   timeout: float = ADB_FILE_TIMEOUT) -> str:
     """
-    Положить файл с машины на устройство.
+    Put a file from the machine onto the device.
 
     Args:
-        local_path: файл на хосте.
-        remote_path: полный путь на устройстве (каталог должен существовать).
-        serial: устройство; пусто — единственное подключённое.
-        timeout: секунды на передачу.
+        local_path: the file on the host.
+        remote_path: the full path on the device (the directory must exist).
+        serial: the device; empty — the only connected one.
+        timeout: seconds for the transfer.
 
     Returns:
-        `remote_path` — чтобы врезать вызов в цепочку.
+        `remote_path` — so the call can be cut into a chain.
 
     Raises:
-        ValueError: локального файла нет.
-        RuntimeError: adb подвёл.
+        ValueError: the local file does not exist.
+        RuntimeError: adb let us down.
     """
     if not os.path.exists(local_path):
-        raise ValueError(f"файла {local_path} на машине нет")
+        raise ValueError(f"the file {local_path} is not on the machine")
     adb_run('push', local_path, remote_path, serial=serial, timeout=timeout)
     return remote_path
 
@@ -54,48 +54,48 @@ def adb_file_push(local_path: str, remote_path: str, serial: str = '',
 def adb_file_pull(remote_path: str, local_dir: str = '.', serial: str = '',
                   timeout: float = ADB_FILE_TIMEOUT) -> str:
     """
-    Снять файл с устройства в каталог на машине.
+    Take a file from the device into a directory on the machine.
 
     Args:
-        remote_path: полный путь на устройстве.
-        local_dir: каталог на хосте, создаётся, если его нет.
-        serial: устройство; пусто — единственное подключённое.
-        timeout: секунды на передачу.
+        remote_path: the full path on the device.
+        local_dir: the directory on the host, created if it is not there.
+        serial: the device; empty — the only connected one.
+        timeout: seconds for the transfer.
 
     Returns:
-        Путь скачанного файла на хосте.
+        The path of the downloaded file on the host.
 
     Raises:
-        RuntimeError: adb подвёл или файл на хосте не появился.
+        RuntimeError: adb let us down or the file did not appear on the host.
     """
     os.makedirs(local_dir, exist_ok=True)
     target = os.path.join(local_dir, os.path.basename(remote_path))
     adb_run('pull', remote_path, local_dir, serial=serial, timeout=timeout)
     if not os.path.exists(target):
-        raise RuntimeError(f"adb pull {remote_path}: {target} не появился")
+        raise RuntimeError(f"adb pull {remote_path}: {target} did not appear")
     return target
 
 
 def adb_file_ls(remote_dir: str, pattern: str = '', serial: str = '') -> list:
     """
-    Список каталога на устройстве.
+    The directory listing on the device.
 
     Args:
-        remote_dir: каталог на устройстве.
-        pattern: фильтр по имени в стиле shell (`*.pdf`); пусто — все.
-        serial: устройство; пусто — единственное подключённое.
+        remote_dir: the directory on the device.
+        pattern: a shell-style name filter (`*.pdf`); empty — all.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        `[{'name','size','mtime','dir'}]`; `mtime` — строка
-        `ГГГГ-ММ-ДД ЧЧ:ММ` (или одна дата у старых файлов) — минуты, не
-        секунды, это потолок toybox `ls`.
+        `[{'name','size','mtime','dir'}]`; `mtime` is a
+        `YYYY-MM-DD HH:MM` string (or a single date for old files) — minutes, not
+        seconds, this is the ceiling of toybox `ls`.
 
     Raises:
-        RuntimeError: каталога на устройстве нет.
+        RuntimeError: the directory is not on the device.
     """
     out = adb_run('shell', f'ls -l {remote_dir}', serial=serial)
     if 'No such file' in out or 'access' in out and 'ls:' in out:
-        raise RuntimeError(f"каталога {remote_dir} на устройстве нет")
+        raise RuntimeError(f"the directory {remote_dir} is not on the device")
     rows = [r for r in (_ls_line(line) for line in out.splitlines()) if r]
     if pattern:
         rows = [r for r in rows if fnmatch.fnmatch(r['name'], pattern)]
@@ -104,27 +104,27 @@ def adb_file_ls(remote_dir: str, pattern: str = '', serial: str = '') -> list:
 
 def adb_file_latest(remote_dir: str, pattern: str = '*', serial: str = '') -> dict:
     """
-    Самый свежий файл в каталоге — ответ на «скачалось ли и как зовётся».
+    The freshest file in the directory — the answer to «did it download and what is it called».
 
     Args:
-        remote_dir: каталог на устройстве.
-        pattern: фильтр по имени (`*.pdf`); по умолчанию любой файл.
-        serial: устройство; пусто — единственное подключённое.
+        remote_dir: the directory on the device.
+        pattern: a name filter (`*.pdf`); by default any file.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        Строка из `adb_file_ls` самого нового файла.
+        The row from `adb_file_ls` of the newest file.
 
     Raises:
-        RuntimeError: каталога нет или в нём нет файлов под фильтр.
+        RuntimeError: the directory is not there or it has no files under the filter.
     """
     files = [r for r in adb_file_ls(remote_dir, pattern, serial=serial) if not r['dir']]
     if not files:
-        raise RuntimeError(f"в {remote_dir} нет файлов под {pattern!r}")
+        raise RuntimeError(f"there are no files under {pattern!r} in {remote_dir}")
     return max(files, key=lambda r: r['mtime'])
 
 
 def _ls_line(line: str) -> dict:
-    """Строка toybox `ls -l` в словарь; `total` и прочий мусор — None."""
+    """A toybox `ls -l` row into a dict; `total` and other noise — None."""
     match = _ADB_FILE_LS_LINE.match(line.rstrip('\r'))
     if not match:
         return None
@@ -135,12 +135,12 @@ def _ls_line(line: str) -> dict:
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Файлы на андроид-устройстве.')
+    parser = argparse.ArgumentParser(description='Files on an Android device.')
     parser.add_argument('command', choices=['push', 'pull', 'ls', 'latest'])
-    parser.add_argument('src', help='push: файл на машине; pull/ls/latest: путь на устройстве')
-    parser.add_argument('dst', nargs='?', default='', help='push: путь на устройстве; pull: каталог на машине')
-    parser.add_argument('--pattern', default='', help='фильтр имени для ls/latest')
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
+    parser.add_argument('src', help='push: the file on the machine; pull/ls/latest: the path on the device')
+    parser.add_argument('dst', nargs='?', default='', help='push: the path on the device; pull: the directory on the machine')
+    parser.add_argument('--pattern', default='', help='the name filter for ls/latest')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
     ns = parser.parse_args()
     try:
         if ns.command == 'push':
@@ -154,4 +154,4 @@ if __name__ == '__main__':
             print(json.dumps(adb_file_latest(ns.src, ns.pattern, serial=ns.serial),
                              ensure_ascii=False))
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f"ошибка: {err}")
+        raise SystemExit(f"error: {err}")

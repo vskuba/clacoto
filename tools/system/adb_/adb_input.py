@@ -1,13 +1,13 @@
 """
-Руки: нажатия, жесты, ввод текста и аппаратные клавиши.
+Hands: taps, gestures, text input and hardware keys.
 
-Координаты сюда приходят из `adb_ui` — угадывать их по снимку экрана нельзя,
-промах в соседнюю кнопку внешне неотличим от попадания. Отсюда и главный вход
-пакета: `adb_input_tap_on('надпись')` — найти, дождаться и нажать.
+The coordinates come here from `adb_ui` — guessing them from the screen shot is not allowed,
+a miss into the neighbouring button is outwardly indistinguishable from a hit. Hence the main entrance
+of the package: `adb_input_tap_on('label')` — find, wait and tap.
 
-Доли экрана вместо пикселей везде, где жест не привязан к элементу: у телефонов
-разные экраны, и зашитая координата означает жест не туда на первом же другом
-устройстве.
+Screen fractions instead of pixels everywhere the gesture is not tied to an element: phones
+have different screens, and a hardcoded coordinate means a gesture to the wrong place on the first other
+device.
 """
 import argparse
 import time
@@ -15,25 +15,25 @@ import time
 from adb_.adb_ import adb_run, adb_screen_size
 from adb_.adb_ui import ADB_UI_WAIT_TIMEOUT, adb_ui_wait
 
-# Длительность жестов, миллисекунды. Нажатие короткое; протяжка должна быть
-# длиннее порога распознавания, иначе система принимает её за бросок и экран
-# улетает на несколько страниц вместо одной.
+# Gesture durations, milliseconds. The tap is short; the drag must be
+# longer than the recognition threshold, otherwise the system takes it for a throw and the screen
+# flies several pages instead of one.
 ADB_INPUT_SWIPE_MS = 400
 
-# Какую долю экрана берёт один прокрут и сколько отступать от краёв: жест,
-# начатый у самого края, перехватывают системные жесты «назад» и «шторка».
+# What fraction of the screen one scroll takes and how much to back off from the edges: a gesture
+# started at the very edge is caught by the system gestures «back» and «curtain».
 ADB_INPUT_SCROLL_PART = 0.5
 ADB_INPUT_EDGE = 0.1
 
 
 def adb_input_tap(x: int, y: int, serial: str = '') -> None:
     """
-    Нажать в точку экрана.
+    Tap at a point of the screen.
 
     Args:
-        x: координата по горизонтали, пиксели.
-        y: координата по вертикали, пиксели.
-        serial: устройство; пусто — единственное подключённое.
+        x: the horizontal coordinate, pixels.
+        y: the vertical coordinate, pixels.
+        serial: the device; empty — the only connected one.
     """
     adb_run('shell', 'input', 'tap', str(int(x)), str(int(y)), serial=serial)
 
@@ -41,20 +41,20 @@ def adb_input_tap(x: int, y: int, serial: str = '') -> None:
 def adb_input_tap_on(query: str, serial: str = '', exact: bool = False,
                      timeout: float = ADB_UI_WAIT_TIMEOUT) -> dict:
     """
-    Нажать на элемент по надписи — дождавшись, пока он появится.
+    Tap an element by its label — waiting for it to appear.
 
     Args:
-        query: надпись элемента или её часть.
-        serial: устройство; пусто — единственное подключённое.
-        exact: только полное совпадение надписи.
-        timeout: секунды ожидания элемента.
+        query: the element label or its part.
+        serial: the device; empty — the only connected one.
+        exact: full match of the label only.
+        timeout: seconds to wait for the element.
 
     Returns:
-        Словарь нажатого элемента (см. `adb_ui_nodes`) — по нему видно, во что
-        попали на самом деле.
+        The dict of the tapped element (see `adb_ui_nodes`) — it shows what
+        was actually hit.
 
     Raises:
-        TimeoutError: элемент не появился за `timeout`.
+        TimeoutError: the element did not appear within `timeout`.
     """
     node = adb_ui_wait(query, serial=serial, timeout=timeout, exact=exact)
     adb_input_tap(node['tap'][0], node['tap'][1], serial=serial)
@@ -64,16 +64,16 @@ def adb_input_tap_on(query: str, serial: str = '', exact: bool = False,
 def adb_input_swipe(x1: int, y1: int, x2: int, y2: int, ms: int = ADB_INPUT_SWIPE_MS,
                     serial: str = '') -> None:
     """
-    Провести пальцем из точки в точку.
+    Drag a finger from point to point.
 
     Args:
-        x1: начало по горизонтали.
-        y1: начало по вертикали.
-        x2: конец по горизонтали.
-        y2: конец по вертикали.
-        ms: длительность жеста; сотни миллисекунд — прокрутка, больше секунды —
-            перетаскивание (долгое нажатие и перенос).
-        serial: устройство; пусто — единственное подключённое.
+        x1: the start horizontally.
+        y1: the start vertically.
+        x2: the end horizontally.
+        y2: the end vertically.
+        ms: the gesture duration; hundreds of milliseconds — a scroll, more than a second —
+            a drag (a long press and a move).
+        serial: the device; empty — the only connected one.
     """
     adb_run('shell', 'input', 'swipe', str(int(x1)), str(int(y1)),
             str(int(x2)), str(int(y2)), str(int(ms)), serial=serial)
@@ -82,17 +82,17 @@ def adb_input_swipe(x1: int, y1: int, x2: int, y2: int, ms: int = ADB_INPUT_SWIP
 def adb_input_scroll(direction: str = 'down', serial: str = '',
                      part: float = ADB_INPUT_SCROLL_PART, ms: int = ADB_INPUT_SWIPE_MS) -> None:
     """
-    Прокрутить экран на долю его высоты (или ширины).
+    Scroll the screen by a fraction of its height (or width).
 
     Args:
-        direction: куда едет содержимое глазами читателя — `down` (смотреть ниже),
+        direction: where the content goes in the reader's eyes — `down` (look lower),
             `up`, `left`, `right`.
-        serial: устройство; пусто — единственное подключённое.
-        part: доля экрана за один жест, 0..1.
-        ms: длительность жеста.
+        serial: the device; empty — the only connected one.
+        part: the fraction of the screen per one gesture, 0..1.
+        ms: the gesture duration.
 
     Raises:
-        ValueError: направление не из четырёх.
+        ValueError: the direction is not one of the four.
     """
     width, height = adb_screen_size(serial=serial)
     if direction in ('down', 'up'):
@@ -104,74 +104,74 @@ def adb_input_scroll(direction: str = 'down', serial: str = '',
         start, end = _scroll_span(width, part, sign)
         adb_input_swipe(start, height // 2, end, height // 2, ms=ms, serial=serial)
     else:
-        raise ValueError(f'направление «{direction}»: ожидается down, up, left или right')
+        raise ValueError(f'direction «{direction}»: down, up, left or right is expected')
 
 
 def adb_input_text(value: str, serial: str = '') -> None:
     """
-    Ввести текст в поле, которое сейчас в фокусе.
+    Type text into the field that is now in focus.
 
-    Поле должно быть выбрано заранее (`adb_input_tap_on`) — команда печатает туда,
-    где стоит курсор, и молча теряет текст, если курсора нет нигде.
+    The field must be selected beforehand (`adb_input_tap_on`) — the command types there,
+    where the cursor stands, and silently loses the text if the cursor is nowhere.
 
     Args:
-        value: текст; только ASCII — см. `Raises`.
-        serial: устройство; пусто — единственное подключённое.
+        value: the text; ASCII only — see `Raises`.
+        serial: the device; empty — the only connected one.
 
     Raises:
-        RuntimeError: в тексте есть символы вне ASCII. `input text` шлёт нажатия
-            текущей раскладки, а кириллицы и эмодзи в ней нет: на устройство
-            уедут либо пропуски, либо мусор. Ввод не-ASCII делают отдельной
-            клавиатурой-приёмником (IME вроде ADBKeyBoard) — молча печатать
-            испорченное хуже, чем отказаться.
+        RuntimeError: the text has characters outside ASCII. `input text` sends the keys of
+            the current layout, and there is no Cyrillic or emoji in it: the device
+            will receive either gaps or garbage. Non-ASCII input is done by a separate
+            receiver keyboard (an IME like ADBKeyBoard) — silently typing
+            the spoiled is worse than refusing.
     """
     if not value.isascii():
         bad = ''.join(sorted({ch for ch in value if not ch.isascii()}))[:20]
-        raise RuntimeError(f'input text: не-ASCII символы ({bad}) набрать нечем — '
-                           f'нужна клавиатура-приёмник (IME) на устройстве')
+        raise RuntimeError(f'input text: non-ASCII characters ({bad}) cannot be typed — '
+                           f'an IME keyboard is needed on the device')
     adb_run('shell', 'input', 'text', _text_quote(value), serial=serial)
 
 
 def adb_input_key(name: str, serial: str = '') -> None:
     """
-    Нажать аппаратную или системную клавишу.
+    Press a hardware or system key.
 
     Args:
-        name: имя клавиши — `BACK`, `HOME`, `ENTER`, `TAB`, `DEL`, `APP_SWITCH`,
-            `WAKEUP`; префикс `KEYCODE_` можно не писать. Числовой код тоже принят.
-        serial: устройство; пусто — единственное подключённое.
+        name: the key name — `BACK`, `HOME`, `ENTER`, `TAB`, `DEL`, `APP_SWITCH`,
+            `WAKEUP`; the `KEYCODE_` prefix may be omitted. A numeric code is also accepted.
+        serial: the device; empty — the only connected one.
     """
     adb_run('shell', 'input', 'keyevent', _key_code(name), serial=serial)
 
 
 def adb_input_wake(serial: str = '') -> None:
     """
-    Разбудить экран, если он погашен.
+    Wake the screen if it is off.
 
-    Ищут словами: включить экран; разбудить устройство.
+    Search words: turn on the screen; wake the device.
 
-    Замок не снимает: пин-код и рисунок отсюда не вводятся. Вызов повторно
-    безвреден — `WAKEUP` на включённом экране ничего не делает (в отличие от
-    `POWER`, который его погасит).
+    It does not unlock: the pin and the pattern are not typed from here. A repeated
+    call is harmless — `WAKEUP` on an already on screen does nothing (unlike
+    `POWER`, which turns it off).
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
+        serial: the device; empty — the only connected one.
     """
     adb_input_key('WAKEUP', serial=serial)
 
 
 def adb_input_stayon(on: bool = True, serial: str = '') -> None:
     """
-    Не гасить экран, пока устройство на зарядке (`svc power stayon`).
+    Do not turn the screen off while the device is charging (`svc power stayon`).
 
-    Для серий и замеров: без этого экран между действиями уходит в сон, и
-    половина серии снимает блокировку. По окончании — `on=False`: телефон с
-    вечно горящим экраном разряжается и греется сам, а вместе с этим и
-    доверие к замерам.
+    For series and measurements: without this the screen goes to sleep between actions, and
+    half the series takes the lock screen. When done — `on=False`: a phone with
+    a forever burning screen drains and heats up by itself, and with it
+    the trust in the measurements.
 
     Args:
-        on: True — не гасить на зарядке, False — штатный таймер (вернуть).
-        serial: устройство; пусто — единственное подключённое.
+        on: True — do not turn off on charge, False — the regular timer (put back).
+        serial: the device; empty — the only connected one.
     """
     adb_run('shell', 'svc', 'power', 'stayon', 'true' if on else 'false',
             serial=serial)
@@ -181,36 +181,36 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
                         stayon: bool = True, tries: int = 5,
                         serial: str = '') -> dict:
     """
-    Полный ритуал пробуждения: экран → замок → шторка → домашний экран, с
-    проверкой фокуса. `adb_input_wake` будит только экран; этот доводит до
-    состояния «можно жать и снимать» на HyperOS/MIUI, где ритуал руками
-    повторяется по три раза за сессию.
+    The full wake ritual: screen → lock → curtain → home screen, with
+    a focus check. `adb_input_wake` wakes only the screen; this one brings it to
+    the «can tap and take» state on HyperOS/MIUI, where the ritual by hand
+    repeats three times per session.
 
-    Три каприза HyperOS, из-за которых одна команда не работает. Первый —
-    AOD (`Dozing`) не реагирует на однократный сигнал: жмём `POWER` циклом,
-    пока `mWakefulness` не станет `Awake` (на уже разбуженном экране `POWER`
-    не жмём — погасит). Второй — окно `AOD`/`NotificationShade` держит
-    `mCurrentFocus` даже когда `mFocusedApp` уже лаунчер, и тогда тапы уходят
-    в систему, а не в приложение: `cmd statusbar collapse` помогает не
-    всегда, `HOME` с AOD не снимает вовсе — отсюда повтор с паузой и свайп
-    вверх (жест, которым живой человек сбрасывает AOD на лаунчер). Третий —
-    сон между действиями: `svc power stayon true` на время работы (вернуть
-    самому, см. `adb_input_stayon`).
+    Three HyperOS whims for which one command does not work. The first —
+    the AOD (`Dozing`) does not react to a single signal: we press `POWER` in a loop,
+    until `mWakefulness` becomes `Awake` (on an already woken screen we do not press `POWER`
+    — it turns it off). The second — the `AOD`/`NotificationShade` window holds
+    `mCurrentFocus` even when `mFocusedApp` is already the launcher, and then the taps go
+    to the system, not to the application: `cmd statusbar collapse` helps not
+    always, `HOME` with the AOD does not release it at all — hence the repeat with a pause and a swipe
+    up (the gesture with which a live human drops the AOD to the launcher). The third —
+    sleep between actions: `svc power stayon true` for the duration of the work (put it back
+    yourself, see `adb_input_stayon`).
 
     Args:
-        unlock: снять замок (`wm dismiss-keyguard`); пин-код не снимается ничем.
-        home: выйти на домашний экран после пробуждения.
-        stayon: включить «не гаснуть на зарядке» (обратно — `adb_input_stayon(False)`).
-        tries: сколько раз жать `POWER`, ожидая `Awake`.
-        serial: устройство; пусто — единственное подключённое.
+        unlock: release the lock (`wm dismiss-keyguard`); the pin is not released by anything.
+        home: go to the home screen after waking.
+        stayon: turn on «do not turn off on charge» (back — `adb_input_stayon(False)`).
+        tries: how many times to press `POWER`, waiting for `Awake`.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        {'awake': bool, 'focus': str, 'shade': bool} — `focus` строка
-        `mCurrentFocus`, `shade=True` — шторка украла фокус даже после
-        повтора (тогда трогать экран рано, читать причину).
+        {'awake': bool, 'focus': str, 'shade': bool} — `focus` is the
+        `mCurrentFocus` string, `shade=True` — the curtain stole the focus even after
+        the repeat (then it is too early to touch the screen, read the reason).
 
     Raises:
-        RuntimeError: экран не разбужен за `tries` нажатий POWER.
+        RuntimeError: the screen was not woken in `tries` POWER presses.
     """
     awake = False
     for _ in range(max(1, tries)):
@@ -218,18 +218,18 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
                                            serial=serial, timeout=15):
             awake = True
             break
-        adb_input_key('POWER', serial=serial)  # на Dozing/Waking именно POWER
+        adb_input_key('POWER', serial=serial)  # on Dozing/Waking exactly POWER
         time.sleep(1.0)
     if not awake:
-        raise RuntimeError(f'экран не разбужен за {tries} нажатий POWER — '
-                           f'устройство спит глубже или adb не там')
+        raise RuntimeError(f'the screen was not woken in {tries} POWER presses — '
+                           f'the device sleeps deeper or adb is not there')
     if stayon:
         adb_input_stayon(True, serial=serial)
     adb_run('shell', 'cmd', 'statusbar', 'collapse', serial=serial, timeout=15)
     if unlock:
         adb_run('shell', 'wm', 'dismiss-keyguard', serial=serial, timeout=15)
-        # dismiss-keyguard асинхронный: keyguard опадает ~1.5 с; нажатия
-        # внутри анимации съедаются ей и до приложения не доходят.
+        # dismiss-keyguard is asynchronous: the keyguard falls for ~1.5 s; the taps
+        # inside the animation are eaten by it and do not reach the application.
         time.sleep(1.2)
     if home:
         adb_input_key('HOME', serial=serial)
@@ -237,12 +237,12 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
     for _ in range(2):
         if not _stuck_focus(focus):
             break
-        # Первый collapse мог прийтись на анимацию и не поднять фокус со
-        # шторки. На AOD-устройствах фокус стоит на окне `AOD`/
-        # `NotificationShade` и HOME с AOD не справляется — тогда свайп
-        # вверх, то, что делает человек: снимает AOD с keyguard на лаунчер.
-        # Жесты идут строго после оседания фокуса, иначе предыдущая анимация
-        # съест и этот.
+        # The first collapse may have landed on an animation and not lifted the focus from
+        # the curtain. On AOD devices the focus stays on the `AOD`/
+        # `NotificationShade` window and HOME with the AOD does not cope — then the swipe
+        # up, what a human does: takes the AOD from the keyguard to the launcher.
+        # The gestures go strictly after the focus settles, otherwise the previous animation
+        # will eat this one too.
         adb_run('shell', 'cmd', 'statusbar', 'collapse', serial=serial, timeout=15)
         if home:
             adb_input_swipe(*_wake_swipe(serial), serial=serial)
@@ -253,18 +253,18 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
 
 
 def _wake_swipe(serial: str) -> tuple:
-    """Нижняя треть экрана, вверх: жест «разбудить и домой» для AOD-окна."""
+    """The lower third of the screen, up: the «wake and home» gesture for the AOD window."""
     w, h = adb_screen_size(serial)
     return (w // 2, int(h * 0.8), w // 2, int(h * 0.3))
 
 
 def _stuck_focus(focus: str) -> bool:
-    """Фокус на шторке/AOD или ещё не отдан: экран горит, трогать рано."""
+    """The focus is on the curtain/AOD or not yet released: the screen burns, it is too early to touch."""
     return not focus or 'NotificationShade' in focus or 'AOD' in focus
 
 
 def _settled_focus(serial: str, wait: float = 2.5) -> str:
-    """Читает `mCurrentFocus`, ожидая до `wait` с, пока он сойдёт на нет-окно."""
+    """Reads `mCurrentFocus`, waiting up to `wait` s while it settles on a no-window."""
     focus = _current_focus(serial)
     deadline = time.monotonic() + wait
     while _stuck_focus(focus) and time.monotonic() < deadline:
@@ -274,7 +274,7 @@ def _settled_focus(serial: str, wait: float = 2.5) -> str:
 
 
 def _current_focus(serial: str) -> str:
-    """Строка mCurrentFocus из window-сервиса; пусто — фокуса нет вовсе."""
+    """The mCurrentFocus string from the window service; empty — there is no focus at all."""
     for line in adb_run('shell', 'dumpsys', 'window', serial=serial,
                         timeout=15).splitlines():
         if 'mCurrentFocus' in line:
@@ -284,11 +284,11 @@ def _current_focus(serial: str) -> str:
 
 def _scroll_span(size: int, part: float, sign: int) -> tuple[int, int]:
     """
-    Начало и конец жеста вдоль одной стороны экрана, с отступом от краёв.
+    The start and the end of the gesture along one side of the screen, backed off from the edges.
 
-    Отступ не косметический: жест, начатый вплотную к краю, забирает себе система —
-    снизу «назад» и «домой», сверху шторка, — и до приложения он не доходит вовсе.
-    Поэтому большая доля обрезается по краям, а не выходит за них.
+    The back-off is not cosmetic: a gesture started flush against the edge is taken by the system —
+    from below «back» and «home», from above the curtain — and it does not reach the application at all.
+    Therefore the big fraction is trimmed by the edges, not goes past them.
     """
     middle, step = size / 2, size * part / 2
     low, high = size * ADB_INPUT_EDGE, size * (1 - ADB_INPUT_EDGE)
@@ -297,7 +297,7 @@ def _scroll_span(size: int, part: float, sign: int) -> tuple[int, int]:
 
 
 def _key_code(name: str) -> str:
-    """Имя клавиши в том виде, в каком его ждёт `input keyevent`."""
+    """The key name in the form `input keyevent` expects it."""
     code = name.strip().upper().replace(' ', '_')
     if code.isdigit() or code.startswith('KEYCODE_'):
         return code
@@ -306,26 +306,26 @@ def _key_code(name: str) -> str:
 
 def _text_quote(value: str) -> str:
     """
-    Текст в виде, который переживёт оболочку устройства.
+    The text in the form that will survive the device shell.
 
-    Аргументы adb склеивает в одну строку и отдаёт `sh` **на телефоне**, поэтому
-    пробелы, кавычки и `$` там разбираются заново — как в любой командной строке.
-    Одинарные кавычки снимают вопрос целиком; сама одинарная кавычка внутри
-    закрывает строку, поэтому её приходится склеивать через экранированную.
+    adb glues the arguments into one line and hands them to `sh` **on the phone**, so
+    the spaces, quotes and `$` are parsed there anew — like in any command line.
+    Single quotes settle the question entirely; the single quote itself inside
+    closes the string, so it has to be glued through an escaped one.
     """
     return "'" + value.replace("'", "'\\''") + "'"
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Нажатия, жесты и ввод на устройстве.',
-        epilog="tap-on 'надпись' | tap 540 1200 | scroll down | text hello | key BACK | "
+        description='Taps, gestures and input on the device.',
+        epilog="tap-on 'label' | tap 540 1200 | scroll down | text hello | key BACK | "
                "wake-full [no-unlock no-home no-stayon] | stayon on|off")
     parser.add_argument('command', choices=['tap', 'tap-on', 'swipe', 'scroll', 'text',
                                             'key', 'wake', 'wake-full', 'stayon'])
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
-    parser.add_argument('--ms', type=int, default=ADB_INPUT_SWIPE_MS, help='длительность жеста')
-    parser.add_argument('args', nargs='*', help='аргументы команды')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
+    parser.add_argument('--ms', type=int, default=ADB_INPUT_SWIPE_MS, help='the gesture duration')
+    parser.add_argument('args', nargs='*', help='the command arguments')
     ns = parser.parse_args()
 
     try:
@@ -350,6 +350,6 @@ if __name__ == '__main__':
         else:
             adb_input_wake(serial=ns.serial)
     except (IndexError, ValueError) as err:
-        raise SystemExit(f'ошибка в аргументах: {err}')
+        raise SystemExit(f'error in the arguments: {err}')
     except (RuntimeError, TimeoutError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

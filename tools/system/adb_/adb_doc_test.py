@@ -1,9 +1,9 @@
-"""Тесты `adb_doc`: диалог сохранения DocumentsUI — фокус, кнопка, ожидание файла (без устройства).
+"""Tests for `adb_doc`: the DocumentsUI save dialog — focus, button, waiting for the file (without a device).
 
-Время подменено часами, которые идут по `sleep`, а не по стенке: циклы ожидания
-отрабатывают за десятки итераций мгновенно. Каталог на устройстве — вывод `stat`,
-его подменяют снимки, поэтому проверяется настоящее решение «появился ли файл и
-дописался ли», а не факт вызова мока.
+Time is substituted with a clock that walks by `sleep`, not by the wall: the wait loops run
+through dozens of iterations instantly. The directory on the device is the output of `stat`,
+its substitutes are snapshots, so the real decision «did the file appear and finish writing»
+is checked, not the fact of a mock call.
 """
 import pytest
 
@@ -11,22 +11,22 @@ import adb_.adb_doc as doc_mod
 from adb_.adb_doc import adb_doc_save
 
 
-# ————— снимок каталога —————
+# ————— the directory snapshot —————
 
 def test_adb_doc_stat_snapshot_reads_name_size_and_mtime(monkeypatch):
-    """Штамп файла — `(размер, mtime)` из `stat`; имя берётся из пути, путь отбрасывается."""
+    """The file stamp is `(size, mtime)` from `stat`; the name is taken from the path, the path is dropped."""
     _fake_run(monkeypatch, '/sdcard/Download/eVOD_1.pdf|1700000000|1234')
     assert doc_mod._stat_snapshot('/sdcard/Download', '') == {'eVOD_1.pdf': (1234, 1700000000)}
 
 
 def test_adb_doc_stat_snapshot_skips_glob_noise(monkeypatch):
-    """Шум нераскрытого glob — пустой снимок, а не несуществующий файл с именем из ошибки."""
+    """The noise of an unexpanded glob — an empty snapshot, not a nonexistent file named from the error."""
     _fake_run(monkeypatch, "stat: '/sdcard/Download/*': No such file or directory")
     assert doc_mod._stat_snapshot('/sdcard/Download', '') == {}
 
 
 def test_adb_doc_stat_snapshot_treats_dead_catalog_as_empty(monkeypatch):
-    """Каталог недоступен — пустой снимок: отсутствие каталога узнаёт цикл, а не этот разбор."""
+    """The directory is unavailable — an empty snapshot: the loop learns about a missing directory, not this parse."""
     def boom(*args, **kwargs):
         raise RuntimeError('adb shell stat')
     monkeypatch.setattr(doc_mod, 'adb_run', boom)
@@ -34,7 +34,7 @@ def test_adb_doc_stat_snapshot_treats_dead_catalog_as_empty(monkeypatch):
 
 
 def test_adb_doc_file_diff_names_new_or_updated_file():
-    """Свежий или обновлённый файл назван; неизменённый каталог — пустая строка."""
+    """A fresh or updated file is named; an unchanged directory — an empty string."""
     before = {'a.pdf': (10, 100), 'b.pdf': (20, 200)}
     assert doc_mod._file_diff(before, {**before, 'c.pdf': (5, 300)}) == 'c.pdf'
     assert doc_mod._file_diff(before, {**before, 'a.pdf': (11, 100)}) == 'a.pdf'
@@ -42,29 +42,29 @@ def test_adb_doc_file_diff_names_new_or_updated_file():
     assert doc_mod._file_diff(before, dict(before)) == ''
 
 
-# ————— кнопка —————
+# ————— the button —————
 
 @pytest.mark.parametrize('text', ['Зберегти', 'Save', 'ЗБЕРЕГТИ', 'Сохранить (Зберегти)'])
 def test_adb_doc_pick_button_matches_label_any_locale(text):
-    """Кнопка ищется по подстроке без регистра: UA-локаль и EN равноправны."""
+    """The button is searched by substring without case: the UA locale and EN are equal."""
     assert doc_mod._pick_button([_node(text, tap=(1, 2))], doc_mod._ADB_DOC_SAVE_TEXTS) == \
         {'text': text, 'clickable': True, 'tap': (1, 2)}
 
 
 def test_adb_doc_pick_button_skips_non_clickable_and_other_text():
-    """Некликабельная надпись «Save» — заголовок, а не кнопка: тап в неё отменяет диалог."""
-    nodes = [_node('Save to PDF', clickable=False), _node('Скасувати')]
+    """A non-clickable «Save» label — a heading, not a button: a tap on it cancels the dialog."""
+    nodes = [_node('Save to PDF', clickable=False), _node('Cancel')]
     assert doc_mod._pick_button(nodes, doc_mod._ADB_DOC_SAVE_TEXTS) == {}
 
 
-# ————— путь сохранения —————
+# ————— the save path —————
 
 @pytest.mark.parametrize('save_dir, expected', [
-    ('Download', '/sdcard/Download'),        # без `/` — под `/sdcard/`
-    ('/sdcard/Documents', '/sdcard/Documents'),  # абсолютный — как есть
+    ('Download', '/sdcard/Download'),        # without `/` — under `/sdcard/`
+    ('/sdcard/Documents', '/sdcard/Documents'),  # absolute — as is
 ])
 def test_adb_doc_save_dir_normalized_once(save_dir, expected, monkeypatch):
-    """Каталог нормализуется один раз: `stat` и путь на выходе называют одно и то же место."""
+    """The directory is normalized once: `stat` and the output path name the same place."""
     _clock(monkeypatch)
     seen = _fake_catalog(monkeypatch, [{}, {'eVOD_1.pdf': (100, 5)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
@@ -74,13 +74,13 @@ def test_adb_doc_save_dir_normalized_once(save_dir, expected, monkeypatch):
     assert set(seen) == {expected}
 
 
-# ————— весь цикл —————
+# ————— the whole cycle —————
 
 def test_adb_doc_save_waits_for_the_file_to_finish_writing(monkeypatch):
-    """Файл отдаётся, только когда штамп совпал два опроса и размер ненулевой.
+    """The file is given only when the stamp matched two polls and the size is nonzero.
 
-    Запись через MediaStore начинается с дырки нулевого размера: отданная сразу,
-    она приезжает оборванным PDF — этот случай и ловит тест.
+    A write through MediaStore starts with a zero-size hole: given at once, it
+    arrives as a truncated PDF — this is the case the test catches.
     """
     _clock(monkeypatch)
     old = {'report.pdf': (10, 100)}
@@ -97,7 +97,7 @@ def test_adb_doc_save_waits_for_the_file_to_finish_writing(monkeypatch):
 
 
 def test_adb_doc_save_confirms_overwrite_dialog(monkeypatch):
-    """Коллизия имени: «Замінити» подтверждается в том же цикле, файл приезжает после."""
+    """A name collision: «Замінити» is confirmed in the same loop, the file arrives after."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{}, {}, {'eVOD_1.pdf': (0, 5)}, {'eVOD_1.pdf': (70, 5)},
                                 {'eVOD_1.pdf': (70, 5)}])
@@ -110,7 +110,7 @@ def test_adb_doc_save_confirms_overwrite_dialog(monkeypatch):
 
 
 def test_adb_doc_save_names_package_that_kept_the_focus(monkeypatch):
-    """Диалог не открылся — назван пакет, который держит экран, а не молчаливый таймаут."""
+    """The dialog did not open — the package holding the screen is named, not a silent timeout."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{}])
     _fake_focus(monkeypatch, 'ua.gov.diia.app')
@@ -118,24 +118,24 @@ def test_adb_doc_save_names_package_that_kept_the_focus(monkeypatch):
     _fake_tap(monkeypatch)
     with pytest.raises(RuntimeError) as err:
         adb_doc_save(timeout=2)
-    assert 'не перехватил фокус' in str(err.value) and 'ua.gov.diia.app' in str(err.value)
+    assert 'did not take the focus' in str(err.value) and 'ua.gov.diia.app' in str(err.value)
 
 
 def test_adb_doc_save_without_button_lists_clickable_labels(monkeypatch):
-    """Кнопки нет — диагностика перечисляет то, что кликабельно, этим и сверяют экран."""
+    """There is no button — the diagnostics list what is clickable, and by that the screen is checked."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
-    _fake_nodes(monkeypatch, [_node('OK'), _node('Внутренняя память', clickable=False)])
+    _fake_nodes(monkeypatch, [_node('OK'), _node('Internal storage', clickable=False)])
     _fake_tap(monkeypatch)
     with pytest.raises(RuntimeError) as err:
         adb_doc_save(timeout=2)
-    assert '«Зберегти» не дождались' in str(err.value) and 'OK' in str(err.value)
-    assert 'Внутренняя' not in str(err.value)
+    assert '«Зберегти» was not waited for' in str(err.value) and 'OK' in str(err.value)
+    assert 'Internal' not in str(err.value)
 
 
 def test_adb_doc_save_reports_file_that_never_came(monkeypatch):
-    """Диалог отработал, файла нет — это `TimeoutError` с каталогом, а не пустой путь."""
+    """The dialog worked, the file is missing — this is a `TimeoutError` with the directory, not an empty path."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{'report.pdf': (10, 100)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
@@ -146,7 +146,7 @@ def test_adb_doc_save_reports_file_that_never_came(monkeypatch):
 
 
 def test_adb_doc_save_returns_early_file_of_stable_size(monkeypatch):
-    """Файл, уже дописанный к первому опросу, не ждёт лишних пауз: штамп совпал — ответ есть."""
+    """A file already finished by the first poll does not wait for extra pauses: the stamp matched — the answer is there."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{}, {'eVOD_9.pdf': (400, 5)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
@@ -155,11 +155,11 @@ def test_adb_doc_save_returns_early_file_of_stable_size(monkeypatch):
     assert adb_doc_save(timeout=30) == '/sdcard/Download/eVOD_9.pdf'
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Clock:
-    """Часы теста: `sleep` передвигает стрелку, `monotonic` её показывает."""
+    """The test clock: `sleep` moves the hand, `monotonic` shows it."""
 
     def __init__(self, start: float = 1_000.0):
         self.now = start
@@ -184,10 +184,10 @@ def _fake_run(monkeypatch, out: str):
 
 
 def _fake_catalog(monkeypatch, snapshots: list) -> list:
-    """Каталог на устройстве: `{имя: (размер, mtime)}` по снимку на опрос `stat`.
+    """The directory on the device: `{name: (size, mtime)}` per `stat` poll snapshot.
 
-    Последний снимок повторяется — так цикл доживает до своего дедлайна, если файл
-    так и не появился. Возвращается список каталогов, которые реально опрашивались.
+    The last snapshot repeats — so the cycle lives out its deadline if the file
+    never appeared. The list of directories actually polled is returned.
     """
     asked = []
 

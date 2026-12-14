@@ -1,22 +1,21 @@
-"""Тесты карты экрана: разбор дампа, точка нажатия, поиск цели, карта текстом — офлайн, на готовом XML.
+"""Tests of the screen map: the dump parsing, the tap point, the target search, the map in text — offline, on a ready XML.
 
-`adb_run` (команда adb) подменён во всех тестах, где что-то вообще доходит до
-устройства; остальное функции принимают готовый XML или список узлов, так что
-разбирается настоящая механика: границы, предки, ранжирование совпадений, склейка
-узлов в цель. `time` подставлен — ожидания не спят по-настоящему.
+`adb_run` (the adb command) is replaced in all tests where something actually reaches
+the device; the rest of the functions take a ready XML or a list of nodes, so the
+real mechanics is parsed: bounds, ancestors, ranking of matches, gluing nodes into a target. `time` is a stand-in — the waits do not sleep for real.
 """
 import pytest
 
 import adb_.adb_ui as ui
 
-# Живой дамп типичного экрана: строка поиска, кнопка с подписью доступности,
-# кликабельная строка с надписью внутри, прокручиваемый список и нижняя вкладка
-# с ярлыком нулевых границ.
+# A live dump of a typical screen: a search line, a button with an accessibility label,
+# a clickable row with a label inside, a scrollable list, and a bottom tab
+# with a zero-bounds label.
 SCREEN = '''<?xml version="1.0" encoding="UTF-8"?>
 <hierarchy rotation="0">
   <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.app" content-desc="" bounds="[0,0][1080,1920]" clickable="false" enabled="true" scrollable="false">
     <node index="0" text="Search" resource-id="com.app:id/search" class="android.widget.EditText" package="com.app" content-desc="" bounds="[40,100][1040,180]" clickable="false" enabled="true" scrollable="false"/>
-    <node index="1" text="" resource-id="" class="android.widget.ImageButton" package="com.app" content-desc="Отправить" bounds="[900,100][1040,180]" clickable="true" enabled="true" scrollable="false"/>
+    <node index="1" text="" resource-id="" class="android.widget.ImageButton" package="com.app" content-desc="Send" bounds="[900,100][1040,180]" clickable="true" enabled="true" scrollable="false"/>
     <node index="2" text="" resource-id="com.app:id/row" class="android.view.ViewGroup" package="com.app" content-desc="" bounds="[0,400][1080,560]" clickable="true" enabled="true" scrollable="false">
       <node text="Settings" resource-id="" class="android.widget.TextView" package="com.app" content-desc="" bounds="[100,450][400,510]" clickable="false" enabled="true" scrollable="false"/>
     </node>
@@ -32,10 +31,10 @@ SCREEN = '''<?xml version="1.0" encoding="UTF-8"?>
 </hierarchy>'''
 
 
-# ————— границы —————
+# ————— bounds —————
 
 def test_bounds_parse_reads_four_numbers():
-    """`[110,347][970,479]` — четыре числа; всё остальное — не границы."""
+    """`[110,347][970,479]` — four numbers; everything else is not bounds."""
     assert ui._bounds_parse('[110,347][970,479]') == (110, 347, 970, 479)
     assert ui._bounds_parse('bounds="[-5,0][10,20]"') == (-5, 0, 10, 20)
     assert ui._bounds_parse('') == ()
@@ -44,29 +43,29 @@ def test_bounds_parse_reads_four_numbers():
 
 
 def test_area_gives_sizeless_nodes_infinity():
-    """Безразмерный элемент в споре площади — бесконечность, иначе он побеждал бы любой."""
+    """A dimensionless element in an area dispute — infinity, otherwise it would beat anything."""
     assert ui._area((0, 0, 10, 20)) == 200
     assert ui._area((0, 0, 0, 0)) == 2 ** 31
     assert ui._area(()) == 2 ** 31
 
 
-# ————— срез XML из вывода —————
+# ————— the XML slice from the output —————
 
 def test_xml_slice_cuts_utility_tail():
-    """Строка об успехе, приклеенная к дампу в тот же поток, вырезается, дерево остаётся."""
-    assert ui._xml_slice('мусор ' + SCREEN + '\r\nUI hierchary dumped to: /dev/tty') == SCREEN
+    """A success line glued to the dump in the same stream is cut out, the tree stays."""
+    assert ui._xml_slice('junk ' + SCREEN + '\r\nUI hierchary dumped to: /dev/tty') == SCREEN
 
 
 def test_xml_slice_without_tree_raises():
-    """Ни дерева, ни хвоста — это не вывод дампа, а ошибка."""
-    with pytest.raises(RuntimeError, match='нет дерева'):
+    """Neither a tree nor a tail — this is not a dump output, but an error."""
+    with pytest.raises(RuntimeError, match='no tree'):
         ui._xml_slice('ERROR: could not get idle state.')
 
 
-# ————— дамп с попытками —————
+# ————— the dump with retries —————
 
 def test_dump_calls_uiautomator_and_slices_answer(monkeypatch):
-    """Команда — exec-out uiautomator dump /dev/tty; ответ режется до чистого XML."""
+    """The command — exec-out uiautomator dump /dev/tty; the answer is cut to clean XML."""
     seen = []
 
     def fake_run(*args, serial='', timeout=0):
@@ -80,7 +79,7 @@ def test_dump_calls_uiautomator_and_slices_answer(monkeypatch):
 
 
 def test_dump_retries_while_screen_animates(monkeypatch):
-    """Экран анимируется — дамп повторяется с паузой, пока не замрёт; первая удача обрывает цикл."""
+    """The screen is animating — the dump repeats with a pause until it freezes; the first success breaks the cycle."""
     answers = ['ERROR could not get idle state.', '', SCREEN]
     pauses = []
     monkeypatch.setattr(ui, 'adb_run', lambda *a, **k: answers.pop(0))
@@ -90,77 +89,77 @@ def test_dump_retries_while_screen_animates(monkeypatch):
 
 
 def test_dump_raises_after_last_try_with_output_excerpt(monkeypatch):
-    """Все попытки мимо — ошибка с кусочком вывода: почему именно было пусто, видно сразу."""
+    """All misses — an error with a piece of the output: why exactly it was empty is seen at once."""
     monkeypatch.setattr(ui, 'adb_run', lambda *a, **k: 'ERROR: could not get idle state.')
     monkeypatch.setattr(ui.time, 'sleep', lambda s: None)
-    with pytest.raises(RuntimeError, match='дерево не получено.*could not get idle state'):
+    with pytest.raises(RuntimeError, match='the tree was not obtained.*could not get idle state'):
         ui.adb_ui_dump()
 
 
 def test_dump_tries_at_least_once_even_with_zero(monkeypatch):
-    """tries=0 — всё равно одна попытка, а не тишина нулевого цикла."""
+    """tries=0 — still one try, not the silence of a zero cycle."""
     calls = []
     monkeypatch.setattr(ui, 'adb_run', lambda *a, **k: (calls.append(1), SCREEN)[1])
     ui.adb_ui_dump(tries=0)
     assert len(calls) == 1
 
 
-# ————— узлы из дерева —————
+# ————— nodes from the tree —————
 
 def test_nodes_reads_flags_and_finds_clickable_ancestor(monkeypatch):
-    """Флаги из атрибутов; точка нажатия надписи — центр кликабельного предка, а не самой надписи."""
+    """The flags from the attributes; the tap point of a label — the centre of the clickable ancestor, not of the label itself."""
     monkeypatch.setattr(ui, 'adb_run', lambda *a, **k: SCREEN)
     nodes = {n['text'] or n['desc']: n for n in ui.adb_ui_nodes()}
     search = nodes['Search']
     assert search['edit'] is True and search['clickable'] is False
     assert search['id'] == 'com.app:id/search'
-    assert search['tap'] == (540, 140)                     # своего центра: кликабельных предков нет
+    assert search['tap'] == (540, 140)                     # of its own: there are no clickable ancestors
     settings = nodes['Settings']
-    assert settings['tap'] == (540, 480)                   # центр строки-родителя, не надписи (250, 480)
-    assert nodes['Отправить']['tap'] == (970, 140)         # сам кликабельный
+    assert settings['tap'] == (540, 480)                   # the centre of the parent row, not of the label (250, 480)
+    assert nodes['Send']['tap'] == (970, 140)              # clickable itself
 
 
 def test_nodes_keeps_zero_bounds_label_under_clickable_parent():
-    """Ярлык вкладки с `[0,0][0,0]` — не мусор: координату даёт предок, а надпись остаётся при цели."""
+    """A tab label with `[0,0][0,0]` — not garbage: the coordinate is given by the ancestor, and the label stays with the target."""
     nodes = ui.adb_ui_nodes(xml=SCREEN)
     files = next(n for n in nodes if n['text'] == 'Files')
     assert files['bounds'] == (0, 0, 0, 0)
-    assert files['tap'] == (270, 1860)                     # центр кликабельного предка
+    assert files['tap'] == (270, 1860)                     # the centre of the clickable ancestor
 
 
 def test_nodes_drops_targetless_node():
-    """Ни своих границ, ни предка с координатами — нажимать некуда, узел выбрасывается."""
+    """Neither its own bounds nor an ancestor with coordinates — nowhere to tap, the node is dropped."""
     xml = ('<hierarchy><node text="ghost" content-desc="" resource-id="" class="c" '
            'package="p" bounds="[0,0][0,0]"/></hierarchy>')
     assert ui.adb_ui_nodes(xml=xml) == []
 
 
 def test_nodes_broken_xml_raises():
-    """Дамп — не XML: та же RuntimeError, что и у других сбоев разбора, а не ET.ParseError."""
-    with pytest.raises(RuntimeError, match='XML не разобран'):
+    """The dump — not XML: the same RuntimeError as for other parsing failures, not ET.ParseError."""
+    with pytest.raises(RuntimeError, match='the XML was not parsed'):
         ui.adb_ui_nodes(xml='<<broken')
 
 
-# ————— поиск цели —————
+# ————— the target search —————
 
 def test_find_exact_beats_substring_and_text_beats_desc():
-    """Целимое совпадение старше вхождения; среди цельных — текст старше подписи доступности."""
+    """An exact match beats a substring; among exacts — the text beats the accessibility label."""
     nodes = ui.adb_ui_nodes(xml=SCREEN)
     assert ui.adb_ui_find('Settings', nodes=nodes)['text'] == 'Settings'
-    assert ui.adb_ui_find('отправ', nodes=nodes)['desc'] == 'Отправить'    # регистр не важен
-    assert ui.adb_ui_find('settings', nodes=nodes)['text'] == 'Settings'   # вхождение тоже ищется
+    assert ui.adb_ui_find('sen', nodes=nodes)['desc'] == 'Send'    # the case does not matter
+    assert ui.adb_ui_find('settings', nodes=nodes)['text'] == 'Settings'   # a substring is searched too
     assert ui.adb_ui_find('search', nodes=nodes)['id'] == 'com.app:id/search'
 
 
 def test_find_exact_mode_rejects_substrings():
-    """--exact: часть надписи не цель, целиком — по-прежнему цель."""
+    """--exact: a part of the label is not a target, the whole one — still a target."""
     nodes = ui.adb_ui_nodes(xml=SCREEN)
     assert ui.adb_ui_find('Setting', nodes=nodes, exact=True) == {}
     assert ui.adb_ui_find('SETTINGS', nodes=nodes, exact=True)['text'] == 'Settings'
 
 
 def test_find_ties_break_by_smaller_area():
-    """Одинаковое совпадение у двух целей — берётся меньшая: надпись, а не обёртка вокруг."""
+    """An identical match at two targets — the smaller one is taken: the label, not the wrapper around."""
     xml = ('<hierarchy>'
            '<node text="OK" content-desc="" resource-id="" class="android.view.ViewGroup" '
            'package="p" clickable="true" enabled="true" bounds="[0,0][1080,2000]"/>'
@@ -172,7 +171,7 @@ def test_find_ties_break_by_smaller_area():
 
 
 def test_find_prefers_bounded_node_over_zero_bounds():
-    """Цельное совпадение у узла без границ — проигрывает равному с границами: тот хотя бы видим."""
+    """An exact match at a node without bounds — loses to an equal one with bounds: that one is at least visible."""
     xml = ('<hierarchy>'
            '<node text="" content-desc="" resource-id="" class="c" package="p" '
            'clickable="true" enabled="true" bounds="[0,10][20,30]">'
@@ -186,14 +185,14 @@ def test_find_prefers_bounded_node_over_zero_bounds():
 
 
 def test_find_missing_returns_empty():
-    """Нет такой надписи — пустой словарь: вызывающий решает сам, ругаться или ждать."""
+    """No such label — an empty dict: the caller decides itself, to complain or to wait."""
     assert ui.adb_ui_find('Nope', nodes=ui.adb_ui_nodes(xml=SCREEN)) == {}
 
 
-# ————— ожидание —————
+# ————— the waiting —————
 
 def test_wait_returns_when_element_appears(monkeypatch):
-    """Экран перерисовывается не мгновенно: ждём между опросами, дождались — отдаём элемент."""
+    """The screen does not redraw instantly: we wait between polls, got it — we return the element."""
     node = {'text': 'Done'}
     answers = [{}, {}, node]
     pauses = []
@@ -204,47 +203,47 @@ def test_wait_returns_when_element_appears(monkeypatch):
 
 
 def test_wait_raises_after_timeout(monkeypatch):
-    """Не появился за потолок — TimeoutError с названным временем, а не бесконечный цикл."""
+    """Did not appear within the ceiling — TimeoutError with the named time, not an endless cycle."""
     clock = [0.0]
     monkeypatch.setattr(ui, 'adb_ui_find', lambda *a, **k: {})
     monkeypatch.setattr(ui.time, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(ui.time, 'monotonic', lambda: clock[0])
-    with pytest.raises(TimeoutError, match='не появился за 3 с'):
+    with pytest.raises(TimeoutError, match='did not appear within 3 s'):
         ui.adb_ui_wait('Done', timeout=3)
 
 
-# ————— карта текстом —————
+# ————— the map in text —————
 
 def test_text_merges_nodes_shares_one_tap_point():
-    """Строка и её надпись — одна цель: строка одна, обе надписи через точку, метка родителя."""
+    """A row and its label — one target: the row is one, both labels through the point, the parent's mark."""
     lines = ui.adb_ui_text(nodes=ui.adb_ui_nodes(xml=SCREEN)).splitlines()
-    assert lines[0] == 'com.app'                                   # чьё окно — самый частый пакет
+    assert lines[0] == 'com.app'                                   # whose window — the most frequent package
     assert len(lines) == 6
     row = next(line for line in lines if 'Settings' in line)
-    assert '[ 540, 480]' in row and row.rstrip().endswith('нажать')
-    assert sum('480' in line for line in lines) == 1               # строка+ярлык не разъехались
+    assert '[ 540, 480]' in row and row.rstrip().endswith('tap')
+    assert sum('480' in line for line in lines) == 1               # the row+label did not fall apart
 
 
 def test_text_orders_top_down_and_marks_capabilities():
-    """Порядок сверху вниз; пометки — что с целью можно делать; у поля ввода — свой флаг."""
+    """The order is top down; the marks — what can be done with the target; an input field has its own flag."""
     lines = ui.adb_ui_text(nodes=ui.adb_ui_nodes(xml=SCREEN)).splitlines()
     bodies = [line.partition(']')[2].split() for line in lines[1:]]
-    assert [b[0] for b in bodies[:2]] == ['Search', 'Отправить']   # одна высота — по x
-    assert lines[1].rstrip().endswith('ввод')
+    assert [b[0] for b in bodies[:2]] == ['Search', 'Send']        # one height — by x
+    assert lines[1].rstrip().endswith('input')
     assert next(line for line in lines if 'Long list' in line) == '[ 160, 730] Long list'
-    assert next(line for line in lines if 'Files' in line).rstrip().endswith('нажать')
+    assert next(line for line in lines if 'Files' in line).rstrip().endswith('tap')
 
 
 def test_text_names_class_without_labels_and_mutes_disabled():
-    """Цель без надписей называется классом; выключенный элемент помечается, цель не пропадает."""
+    """A target without labels is named by its class; a disabled element is marked, the target does not disappear."""
     xml = ('<hierarchy><node text="" content-desc="" resource-id="" class="android.widget.ImageButton" '
            'package="p" clickable="true" enabled="false" bounds="[0,10][20,30]"/></hierarchy>')
     [header, line] = ui.adb_ui_text(nodes=ui.adb_ui_nodes(xml=xml)).splitlines()
     assert header == 'p'
-    assert '<ImageButton>' in line and line.rstrip().endswith('нажать выключен')
+    assert '<ImageButton>' in line and line.rstrip().endswith('tap disabled')
 
 
 def test_text_empty_screen_is_empty_string():
-    """Canvas/WebView: целей нет — пустая строка, это сигнал звать зрение, а не молчание CLI."""
+    """Canvas/WebView: no targets — an empty string, this is a signal to call vision, not the silence of the CLI."""
     assert ui.adb_ui_text(nodes=[]) == ''
-    assert ui._package_main([]) == 'приложение неизвестно'
+    assert ui._package_main([]) == 'unknown application'

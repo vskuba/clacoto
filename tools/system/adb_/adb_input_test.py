@@ -1,9 +1,9 @@
-"""Тесты `adb_input`: жесты по долям экрана, экранирование текста, ритуал пробуждения — офлайн.
+"""Tests for `adb_input`: gestures by screen fractions, text escaping, the wake ritual — offline.
 
-Команды `adb shell input …` не выполняются: `adb_run` записывает аргументы, `adb_screen_size`
-отдаёт фиксированный экран, `dumpsys` отвечает заранее написанным текстом, а время идут
-подставные часы. Проверяется то, что решает исход проверки: куда пойдёт палец на чужом
-экране, что уедет в оболочку и считается ли экран разбуженным.
+The `adb shell input …` commands are not executed: `adb_run` records the arguments, `adb_screen_size`
+hands out a fixed screen, `dumpsys` answers with pre-written text, and the time runs on a stand-in clock.
+What is checked is what decides the outcome of a check: where the finger goes on a foreign screen,
+what gets sent to the shell, and whether the screen counts as woken.
 """
 import subprocess
 import sys
@@ -21,34 +21,34 @@ REPO = Path(__file__).resolve().parents[3]
 SCREEN = (1080, 2400)
 
 
-# ————— нажатия и жесты —————
+# ————— taps and gestures —————
 
 def test_adb_input_tap_sends_whole_pixels(monkeypatch):
-    """Дробные координаты из `adb_ui` обрезаются до пикселей — `input tap` целые ждёт."""
+    """Fractional coordinates from `adb_ui` are cut to pixels — `input tap` waits for whole ones."""
     calls = _fake_run(monkeypatch)
     adb_input_tap(540.7, 1200.9, serial='S1')
     assert calls == [(('shell', 'input', 'tap', '540', '1200'), 'S1')]
 
 
 def test_adb_input_tap_on_presses_found_element(monkeypatch):
-    """Нажатие по надписи возвращает сам элемент — по нему видно, во что попали."""
+    """A tap on a label returns the element itself — by it you can see what was hit."""
     calls = _fake_run(monkeypatch)
-    node = {'text': 'Далее', 'tap': (540, 2200), 'bounds': (400, 2150, 680, 2250)}
+    node = {'text': 'Next', 'tap': (540, 2200), 'bounds': (400, 2150, 680, 2250)}
     seen = _fake_ui_wait(monkeypatch, node)
-    assert adb_input_tap_on('Далее', serial='S9', exact=True) == node
-    assert seen == [('Далее', 'S9', True)]
+    assert adb_input_tap_on('Next', serial='S9', exact=True) == node
+    assert seen == [('Next', 'S9', True)]
     assert calls[-1] == (('shell', 'input', 'tap', '540', '2200'), 'S9')
 
 
 @pytest.mark.parametrize('direction, args', [
-    # swipe идёт против движения содержимого: смотреть ниже — палец вверх
+    # swipe goes against the movement of the content: to look lower — the finger goes up
     ('down', ('540', '1800', '540', '600')),
     ('up', ('540', '600', '540', '1800')),
     ('right', ('810', '1200', '270', '1200')),
     ('left', ('270', '1200', '810', '1200')),
 ])
 def test_adb_input_scroll_uses_screen_shares(direction, args, monkeypatch):
-    """Прокрут считается от фактического размера экрана, а не от зашитых пикселей."""
+    """The scroll is computed from the actual screen size, not from hardcoded pixels."""
     calls = _fake_run(monkeypatch)
     _fake_size(monkeypatch)
     adb_input_scroll(direction, serial='S1')
@@ -56,7 +56,7 @@ def test_adb_input_scroll_uses_screen_shares(direction, args, monkeypatch):
 
 
 def test_adb_input_scroll_unknown_direction_lists_four(monkeypatch):
-    """Направления ровно четыре — опечатка называется, а не крутит экран молча."""
+    """There are exactly four directions — a typo is named, not silently spinning the screen."""
     _fake_run(monkeypatch)
     _fake_size(monkeypatch)
     with pytest.raises(ValueError, match='sideways'):
@@ -64,19 +64,19 @@ def test_adb_input_scroll_unknown_direction_lists_four(monkeypatch):
 
 
 @pytest.mark.parametrize('size, part, sign, expected', [
-    (2400, 0.5, 1, (1800, 600)),    # вниз: начать ниже середины, закончить выше
-    (2400, 0.5, -1, (600, 1800)),   # вверх — зеркально
-    (2400, 1.0, 1, (2160, 240)),    # весь экран — но с отступом от краёв
+    (2400, 0.5, 1, (1800, 600)),    # down: start below the middle, end above
+    (2400, 0.5, -1, (600, 1800)),   # up — mirrored
+    (2400, 1.0, 1, (2160, 240)),    # whole screen — but with a margin from the edges
 ])
 def test_adb_scroll_span_stays_inside_screen(size, part, sign, expected):
-    """Жест целиком в пределах экрана с отступом `ADB_INPUT_EDGE`: край забирает система."""
+    """The gesture is entirely inside the screen with the `ADB_INPUT_EDGE` margin: the edge is taken by the system."""
     assert input_mod._scroll_span(size, part, sign) == expected
     low, high = int(size * ADB_INPUT_EDGE), int(size * (1 - ADB_INPUT_EDGE))
     assert all(low <= value <= high for value in expected)
 
 
 def test_adb_key_code_accepts_short_names(monkeypatch):
-    """`KEYCODE_` можно не писать, имя можно набрать с пробелом и в нижнем регистре."""
+    """`KEYCODE_` can be left out, the name can be typed with a space and in lowercase."""
     calls = _fake_run(monkeypatch)
     for name, code in [('back', 'KEYCODE_BACK'), ('KEYCODE_HOME', 'KEYCODE_HOME'),
                        ('app switch', 'KEYCODE_APP_SWITCH'), (' menu ', 'KEYCODE_MENU'),
@@ -87,37 +87,37 @@ def test_adb_key_code_accepts_short_names(monkeypatch):
 
 
 def test_adb_input_wake_uses_wakeup_not_power(monkeypatch):
-    """Будить — `WAKEUP`: `POWER` на горящем экране его же и погасит."""
+    """Waking — `WAKEUP`: `POWER` on a lit screen would switch it right back off."""
     calls = _fake_run(monkeypatch)
     adb_input_wake(serial='S1')
     assert calls == [(('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'), 'S1')]
 
 
 def test_adb_input_stayon_returns_power_to_timer(monkeypatch):
-    """`stayon` включается и выключается тем же вызовом: вечно горящий экран греется."""
+    """`stayon` is turned on and off by the same call: an always-lit screen heats up."""
     calls = _fake_run(monkeypatch)
     adb_input_stayon(True)
     adb_input_stayon(False)
     assert [args[-1] for args, _ in calls] == ['true', 'false']
 
 
-# ————— ввод текста —————
+# ————— text input —————
 
 @pytest.mark.parametrize('value, quoted', [
     ('hello', "'hello'"),
-    ('a b', "'a b'"),                      # пробел живёт в одинарных кавычках
-    ('$HOME/x', "'$HOME/x'"),              # `$` внутри одинарных не раскрывается
-    ("it's", "'it'\\''s'"),                # кавычка внутри — склейка через экранированную
+    ('a b', "'a b'"),                      # the space lives in single quotes
+    ('$HOME/x', "'$HOME/x'"),              # `$` inside singles is not expanded
+    ("it's", "'it'\\''s'"),                # a quote inside — a join via an escaped one
 ])
 def test_adb_input_text_survives_device_shell(value, quoted, monkeypatch):
-    """Аргументы склеиваются в `sh` на телефоне — текст доезжает целиком, без потерь."""
+    """The arguments are glued into one `sh` line on the phone — the text arrives whole, without losses."""
     calls = _fake_run(monkeypatch)
     adb_input_text(value)
     assert calls == [(('shell', 'input', 'text', quoted), '')]
 
 
 def test_adb_input_text_refuses_non_ascii_and_names_it(monkeypatch):
-    """Кириллица в `input text` — отказ с перечислением символов, а не мусор на экране."""
+    """Cyrillic in `input text` — a refusal with the character list, not garbage on the screen."""
     calls = _fake_run(monkeypatch)
     with pytest.raises(RuntimeError, match='IME') as err:
         adb_input_text('пароль aбв')
@@ -126,27 +126,27 @@ def test_adb_input_text_refuses_non_ascii_and_names_it(monkeypatch):
 
 
 def test_adb_input_text_dedupes_reported_symbols(monkeypatch):
-    """Один и тот же символ в сообщении один раз: список — набор, а не текст целиком."""
+    """The same symbol appears in the message once: the list is a set, not the text whole."""
     with pytest.raises(RuntimeError) as err:
         adb_input_text('ыыы')
     assert str(err.value).partition('(')[2].partition(')')[0] == 'ы'
 
 
-# ————— фокус экрана —————
+# ————— screen focus —————
 
 @pytest.mark.parametrize('focus, stuck', [
-    ('', True),                                          # фокуса нет — трогать рано
+    ('', True),                                          # no focus — too early to touch
     ('Window{1 u0 com.android.systemui.NotificationShade}', True),
     ('Window{2 u0 com.miui.screenreader/.AOD}', True),
     ('Window{3 u0 com.example/.MainActivity}', False),
 ])
 def test_adb_stuck_focus_recognizes_stealer_windows(focus, stuck):
-    """Шторка и AOD держат фокус, даже когда приложение уже на экране."""
+    """The shade and AOD hold the focus even when the app is already on screen."""
     assert input_mod._stuck_focus(focus) is stuck
 
 
 def test_adb_current_focus_reads_mcurrentfocus_only(monkeypatch):
-    """Берётся `mCurrentFocus`, а не соседняя `mFocusedApp`: та враньём показывает приложение."""
+    """`mCurrentFocus` is taken, not the neighbouring `mFocusedApp`: the latter lies about the app."""
     _fake_run(monkeypatch, answers={('shell', 'dumpsys', 'window'): """
       mCurrentFocus=Window{7f9e u0 com.android.systemui.NotificationShade}
       mFocusedApp=Window{1a2b u0 com.example/.MainActivity}"""})
@@ -154,15 +154,15 @@ def test_adb_current_focus_reads_mcurrentfocus_only(monkeypatch):
 
 
 def test_adb_current_focus_without_line_is_empty(monkeypatch):
-    """Строки нет — пустая строка, а не `None`: `_stuck_focus` ждёт строку."""
+    """No line — an empty string, not `None`: `_stuck_focus` waits for a string."""
     _fake_run(monkeypatch, answers={('shell', 'dumpsys', 'window'): 'no windows'})
     assert input_mod._current_focus('') == ''
 
 
-# ————— полный ритуал пробуждения —————
+# ————— the full wake ritual —————
 
 def test_adb_input_wake_full_on_awake_screen_presses_nothing(monkeypatch):
-    """Экран уже горит — `POWER` не жмём вовсе: одним нажатием он бы и погас."""
+    """The screen is already lit — `POWER` is not pressed at all: with one press it would go right off."""
     calls = _wake_screen(monkeypatch, awake=True, focus='Window{1 u0 com.example/.Main}')
     assert adb_input_wake_full(serial='S1') == {'awake': True,
                                                 'focus': 'Window{1 u0 com.example/.Main}',
@@ -171,22 +171,22 @@ def test_adb_input_wake_full_on_awake_screen_presses_nothing(monkeypatch):
 
 
 def test_adb_input_wake_full_powers_until_awake(monkeypatch):
-    """AOD (`Dozing`) с одного сигнала не встаёт: жмём POWER, пока `mWakefulness` не Awake."""
+    """AOD (`Dozing`) does not rise from one signal: we press POWER until `mWakefulness` is Awake."""
     calls = _wake_screen(monkeypatch, awake_after=3, focus='Window{1 u0 com.example/.Main}')
     assert adb_input_wake_full(tries=5, serial='S1')['awake'] is True
     assert [args for args, _ in calls].count(('shell', 'input', 'keyevent', 'KEYCODE_POWER')) == 3
 
 
 def test_adb_input_wake_full_gives_up_with_reason(monkeypatch):
-    """За `tries` нажатий экран не встал — ошибка, а не работа по чёрному кадру дальше."""
+    """The screen did not rise within `tries` presses — an error, not work on a black frame further on."""
     calls = _wake_screen(monkeypatch, awake_after=99)
-    with pytest.raises(RuntimeError, match='не разбужен за 2'):
+    with pytest.raises(RuntimeError, match='not woken in 2'):
         adb_input_wake_full(tries=2)
     assert [args for args, _ in calls].count(('shell', 'input', 'keyevent', 'KEYCODE_POWER')) == 2
 
 
 def test_adb_input_wake_full_order_of_actions(monkeypatch):
-    """Порядок фиксирован: будить → stayon → свернуть шторку → снять keyguard → HOME."""
+    """The order is fixed: wake → stayon → collapse the shade → dismiss keyguard → HOME."""
     calls = _wake_screen(monkeypatch, awake=True, focus='Window{1 u0 com.example/.Main}')
     adb_input_wake_full(serial='S1')
     kinds = [args for args, _ in calls if args[:2] != ('shell', 'dumpsys')]
@@ -197,7 +197,7 @@ def test_adb_input_wake_full_order_of_actions(monkeypatch):
 
 
 def test_adb_input_wake_full_flags_skip_their_commands(monkeypatch):
-    """`no-unlock`/`no-home`/`no-stayon` убирают ровно свои команды, остальное остаётся."""
+    """`no-unlock`/`no-home`/`no-stayon` remove exactly their commands, the rest stays."""
     calls = _wake_screen(monkeypatch, awake=True, focus='Window{1 u0 com.example/.Main}')
     adb_input_wake_full(unlock=False, home=False, stayon=False)
     kinds = [args for args, _ in calls if args[:2] != ('shell', 'dumpsys')]
@@ -205,18 +205,18 @@ def test_adb_input_wake_full_flags_skip_their_commands(monkeypatch):
 
 
 def test_adb_input_wake_full_clears_stolen_focus_with_gesture(monkeypatch):
-    """Шторка удержала фокус после collapse — повторяем жестом вверх, этим делает человек."""
+    """The shade held the focus after collapse — we repeat with an upward gesture, the way a human does it."""
     calls = _wake_screen(monkeypatch, awake=True, focus='NotificationShade',
                          then='com.example/.Main')
     report = adb_input_wake_full(serial='S1')
-    assert report['shade'] is False, 'шторка открыта — читать экран рано'
+    assert report['shade'] is False, 'the shade is open — it is too early to read the screen'
     assert report['focus'] == 'com.example/.Main'
     assert ('shell', 'input', 'swipe', '540', '1920', '540', '720', '400') in \
-        [args for args, _ in calls], 'AOD снимается свайпом вверх по нижней трети'
+        [args for args, _ in calls], 'AOD is dismissed by a swipe up along the bottom third'
 
 
 def test_adb_input_wake_full_reports_focus_that_stayed_stuck(monkeypatch):
-    """Повтор не помог — `shade=True`: проверка читает причину, а не жмет вслепую."""
+    """The repeat did not help — `shade=True`: the check reads the cause, not presses blindly."""
     shade = 'Window{9 u0 com.android.systemui.NotificationShade}'
     _wake_screen(monkeypatch, awake=True, focus=shade)
     assert adb_input_wake_full()['shade'] is True
@@ -225,25 +225,25 @@ def test_adb_input_wake_full_reports_focus_that_stayed_stuck(monkeypatch):
 # ————— CLI —————
 
 def test_adb_input_cli_without_key_exits_with_arg_error():
-    """`key` без имени — код 1 и «ошибка в аргументах», без стека и без обращения к adb."""
+    """`key` without a name — code 1 and «error in the arguments», without a stack and without an adb call."""
     proc = subprocess.run([sys.executable, '-m', 'adb_.adb_input', 'key'], cwd=str(REPO),
                           env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
-    assert proc.returncode == 1 and 'ошибка в аргументах' in proc.stderr
+    assert proc.returncode == 1 and 'error in the arguments' in proc.stderr
 
 
 def test_adb_input_cli_refuses_non_ascii_text():
-    """Отказ печатать не-ASCII доходит до оператора, adb не вызывается."""
+    """The refusal to type non-ASCII reaches the operator, adb is not called."""
     proc = subprocess.run([sys.executable, '-m', 'adb_.adb_input', 'text', 'привет'],
                           cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
-    assert proc.returncode == 1 and 'ошибка:' in proc.stderr and 'набрать нечем' in proc.stderr
+    assert proc.returncode == 1 and 'error:' in proc.stderr and 'cannot be typed' in proc.stderr
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Clock:
-    """Часы теста: `sleep` передвигает стрелку, `monotonic` её показывает."""
+    """The test clock: `sleep` moves the hand, `monotonic` shows it."""
 
     def __init__(self, start: float = 1_000.0):
         self.now = start
@@ -256,7 +256,7 @@ class _Clock:
 
 
 def _fake_run(monkeypatch, answers: dict | None = None) -> list:
-    """Журнал adb-вызовов; ответы — по началу команды, остальное пустой вывод."""
+    """The journal of adb calls; the answers are by the command start, the rest is empty output."""
     calls: list = []
     table = answers or {}
 
@@ -288,13 +288,13 @@ def _fake_ui_wait(monkeypatch, node: dict) -> list:
 
 def _wake_screen(monkeypatch, awake: bool = False, awake_after: int = 0,
                  focus: str = '', then: str = '') -> list:
-    """Экран либо уже горит, либо встаёт после N нажатий POWER; фокус — по списку вызовов."""
+    """The screen is either already lit, or rises after N POWER presses; the focus is by the call list."""
     monkeypatch.setattr(input_mod, 'time', _Clock())
     _fake_size(monkeypatch)
     reads = []
 
     def power_state():
-        # каждое обращение к `dumpsys power` — один круг цикла; после N кругов экран встаёт
+        # every call to `dumpsys power` is one loop round; after N rounds the screen rises
         if awake or len(reads) > awake_after:
             return '  mWakefulness=Awake'
         return '  mWakefulness=Dozing'

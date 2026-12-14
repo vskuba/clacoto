@@ -1,23 +1,23 @@
 """
-DevTools внутри WebView: читать и двигать содержимое страницы приложения.
+DevTools inside WebView: read and move the content of the application page.
 
-Третий канал к устройству, когда двух остальных мало. `uiautomator` видит
-WebView одним узлом — текста и кнопок страницы в нём нет; зрение
-(`adb_screen_describe`) описать такое может, но не может ни вычислить, ни
-нажать, и второй раз даст другой ответ. CDP же даёт точный DOM, `eval` с
-возвратом значения и навигацию — воспроизводимо, без модели.
+The third channel to the device when the other two are not enough. `uiautomator` sees
+WebView as one node — the page text and buttons are not in it; vision
+(`adb_screen_describe`) can describe such a screen but can neither compute nor
+tap, and the second time gives a different answer. CDP gives an exact DOM, `eval` with
+a returned value and navigation — reproducible, without a model.
 
-Условия: сборка приложения обязана быть debuggable (debug-APK или
-`setWebContentsDebuggingEnabled`) — иначе сокет `webview_devtools_remote_<pid>`
-не поднимется. Страницы ассетов открываются схемой `https://localhost/<страница>`:
-на `file://` обработчик схемы не реагирует, а `chrome://`-переходы WebView
-блокирует.
+Conditions: the application build must be debuggable (a debug APK or
+`setWebContentsDebuggingEnabled`) — otherwise the `webview_devtools_remote_<pid>`
+socket does not come up. Asset pages open with the `https://localhost/<page>` scheme:
+on `file://` the scheme handler does not react, and WebView
+blocks `chrome://` transitions.
 
-Транспорт — `adb_ws` (WebSocket на stdlib), протокол — голые CDP-вызовы без
-обвязки пакетов DevTools: из всего протокола этим пользователям нужны ровно
-`Runtime.evaluate` и `Page.navigate`. Forward живёт до перезапуска приложения,
-поэтому `adb_cdp_connect` переповешивает его на свежий pid каждый раз: висячий
-forward на старый pid — типовая грабля после переустановки APK.
+The transport is `adb_ws` (WebSocket on stdlib), the protocol — bare CDP calls without
+the DevTools package scaffolding: of the whole protocol these users need exactly
+`Runtime.evaluate` and `Page.navigate`. The forward lives until the application restarts,
+so `adb_cdp_connect` rehangs it on the fresh pid every time: a dangling
+forward on the old pid is the typical trap after an APK reinstall.
 """
 import argparse
 import base64
@@ -33,68 +33,68 @@ from adb_.adb_app import adb_app_start, adb_app_stop, adb_app_wait
 from adb_.adb_ui import adb_ui_nodes
 from adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
 
-# Порт, на который вешается unix-сокет DevTools. Правило adb: локальный порт —
-# наш, удалённый — адрес сокета приложения; конфликт с другим инструментом —
-# лечится другим портом, а не другим сокетом.
+# The port the DevTools unix socket hangs on. The adb rule: the local port —
+# ours, the remote — the address of the application socket; a conflict with another tool —
+# is cured by another port, not another socket.
 ADB_CDP_PORT = 9222
 
-# Ожидание ответа на один CDP-вызов, секунды. eval по открытой странице —
-# доли секунды; секунды означает, что страница зависла или сокет достался не тот.
+# Waiting for the answer to one CDP call, seconds. eval on an open page —
+# fractions of a second; seconds means the page hung or the wrong socket was taken.
 ADB_CDP_TIMEOUT = 10.0
 
-# Ожидание завершения навигации, секунды. Страница ассетов грузится мгновенно;
-# больше — сеть в самой странице тянет загрузку, это уже не наш случай.
+# Waiting for the navigation to finish, seconds. An asset page loads instantly;
+# more — the network inside the page itself drags the load, that is no longer our case.
 ADB_CDP_NAV_TIMEOUT = 15.0
 
-# Пауза между опросами адреса при ожидании навигации, секунды.
+# The pause between address polls while waiting for the navigation, seconds.
 ADB_CDP_POLL = 0.4
 
-# Ожидание JS-условия по умолчанию, секунды, и шаг опроса. Страница
-# докладывает состояние (анимация, рендер, загрузка) за доли секунды;
-# фиксированный sleep в скриптах либо ждёт лишнего, либо не дожидается —
-# отсюда опрос с условием вместо пауз.
+# The default wait for a JS condition, seconds, and the poll step. The page
+# reports its state (animation, render, load) in fractions of a second;
+# a fixed sleep in scripts either waits too much or does not wait enough —
+# hence a poll with a condition instead of pauses.
 ADB_CDP_WAIT_TIMEOUT = 10.0
 ADB_CDP_WAIT_POLL = 0.3
 
-# Пауза после загрузки страницы перед снимком, секунды: адрес уже правильный,
-# но шрифты и фоновые картинки дорисовываются ещё мгновение.
+# The pause after the page loads before the shot, seconds: the address is already right,
+# but the fonts and background images are still being drawn for a moment.
 ADB_CDP_SETTLE = 0.7
 
-# Ожидание живого DevTools после перезапуска, секунды, и шаг опроса. Сокет
-# оживает с новым pid, и первый /json/list на молодом процессе часто
-# отказывается в соединении — отсюда повторы connect, а не однократное долгое
-# ожидание. Шаг в секунду: сокет либо есть, либо нет, чаще незачем.
+# Waiting for a live DevTools after a restart, seconds, and the poll step. The socket
+# comes alive with the new pid, and the first /json/list on a young process often
+# refuses the connection — hence the connect retries instead of a single long
+# wait. The step in a second: the socket either is or is not, more often is needless.
 ADB_CDP_RESTART_TIMEOUT = 30.0
 ADB_CDP_RESTART_POLL = 1.0
 
 
 def adb_cdp_connect(package: str, serial: str = '', port: int = ADB_CDP_PORT) -> dict:
     """
-    Подключить DevTools запущенного приложения: pid → forward → список страниц.
+    Connect the DevTools of a running application: pid → forward → page list.
 
     Args:
-        package: пакет приложения, в котором WebView (debuggable-сборка).
-        serial: устройство; пусто — единственное подключённое.
-        port: локальный порт, на который вешается сокет DevTools.
+        package: the package of the application with the WebView (a debuggable build).
+        serial: the device; empty — the only connected one.
+        port: the local port the DevTools socket hangs on.
 
     Returns:
         {'pid': ..., 'port': ..., 'pages': [{'title','url','ws'}]}.
 
     Raises:
-        RuntimeError: приложение не запущено, отладка WebView не включена
-            или сокет DevTools не отвечает.
+        RuntimeError: the application is not running, the WebView debugging is not on
+            or the DevTools socket does not answer.
     """
     out = adb_run('shell', 'pidof', package, serial=serial).strip()
     if not out:
-        raise RuntimeError(f'приложение {package} не запущено (pidof пуст) — сначала adb_app_start')
+        raise RuntimeError(f'the application {package} is not running (pidof empty) — adb_app_start first')
     pid = int(out.split()[0])
     adb_run('forward', f'tcp:{port}', f'localabstract:webview_devtools_remote_{pid}', serial=serial)
     try:
         pages = adb_cdp_pages(port)
     except RuntimeError as err:
         raise RuntimeError(
-            f'DevTools {package} (pid {pid}) не отвечает: отладка WebView бывает только '
-            f'в debuggable-сборке; {err}') from err
+            f'DevTools {package} (pid {pid}) does not answer: the WebView debugging exists only '
+            f'in a debuggable build; {err}') from err
     return {'pid': pid, 'port': port, 'pages': pages}
 
 
@@ -102,30 +102,30 @@ def adb_cdp_restart(package: str, serial: str = '', activity: str = '',
                     port: int = ADB_CDP_PORT,
                     timeout: float = ADB_CDP_RESTART_TIMEOUT) -> dict:
     """
-    Перезапустить приложение и дождаться живого DevTools — весь ритуал разом.
+    Restart the application and wait for a live DevTools — the whole ritual at once.
 
-    Нужен после переустановки APK или `pm clear`: HTTP-кэш WebView `install -r`
-    не сбрасывает (старый webp переживает обновление, и тон замеры сверяют не
-    те байты), а `pm clear` приложение умерщвляет и поднимает сокет с новым
-    pid. Однократный `adb_cdp_connect` в этот момент обычно отказывается —
-    процесс молод, и «DevTools не отвечает» с первой попытки ничего не значит.
-    Потому: stop → start → ожидание переднего плана → connect с повторами до
-    ответа сокета; forward переповешивается на каждой попытке (висячий forward
-    на старый pid — типовая грабля).
+    Needed after an APK reinstall or `pm clear`: the WebView HTTP cache `install -r`
+    does not reset (the old webp survives the update, and the tone measurements compare
+    the wrong bytes), and `pm clear` kills the application and raises the socket with a new
+    pid. A single `adb_cdp_connect` at this moment usually refuses —
+    the process is young, and «DevTools does not answer» on the first try means nothing.
+    Hence: stop → start → wait for the foreground → connect with retries until the
+    socket answers; the forward is rehung on every try (a dangling forward
+    on the old pid is the typical trap).
 
     Args:
-        package: пакет приложения.
-        serial: устройство; пусто — единственное подключённое.
-        activity: запускаемая активность; пусто — по умолчанию системы.
-        port: локальный порт DevTools.
-        timeout: сколько секунд после старта ждать ответа сокета.
+        package: the package of the application.
+        serial: the device; empty — the only connected one.
+        activity: the activity to start; empty — the system default.
+        port: the local DevTools port.
+        timeout: how many seconds after the start to wait for the socket answer.
 
     Returns:
-        Как `adb_cdp_connect`: {'pid', 'port', 'pages'} уже живого процесса.
+        Like `adb_cdp_connect`: {'pid', 'port', 'pages'} of an already live process.
 
     Raises:
-        RuntimeError: приложение не поднялось или DevTools не ответил за
-            `timeout`. TimeoutError: передний план не дождался (`adb_app_wait`).
+        RuntimeError: the application did not come up or the DevTools did not answer within
+            `timeout`. TimeoutError: the foreground was not waited for (`adb_app_wait`).
     """
     adb_app_stop(package, serial=serial)
     adb_app_start(package, serial=serial, activity=activity)
@@ -137,24 +137,24 @@ def adb_cdp_restart(package: str, serial: str = '', activity: str = '',
         except RuntimeError as err:
             if time.monotonic() >= deadline:
                 raise RuntimeError(
-                    f'DevTools {package} не отозвался за {timeout} с после перезапуска: '
-                    f'{err} — проверь debuggable-сборку; если только что был pm clear, '
-                    f'страницы поднимаются медленнее обычного') from err
+                    f'DevTools {package} did not answer within {timeout} s after the restart: '
+                    f'{err} — check the debuggable build; if a pm clear just happened, '
+                    f'the pages come up slower than usual') from err
             time.sleep(ADB_CDP_RESTART_POLL)
 
 
 def adb_cdp_pages(port: int = ADB_CDP_PORT) -> list[dict]:
     """
-    Страницы (`type == 'page'`) текущего DevTools-списка.
+    The pages (`type == 'page'`) of the current DevTools list.
 
     Args:
-        port: локальный порт, подключённый `adb_cdp_connect`.
+        port: the local port connected by `adb_cdp_connect`.
 
     Returns:
-        Список {'title': заголовок, 'url': адрес, 'ws': адрес отладки цели}.
+        A list of {'title': title, 'url': address, 'ws': the target debug address}.
 
     Raises:
-        RuntimeError: DevTools на порту не отвечает (не подключён или приложение мертво).
+        RuntimeError: the DevTools on the port does not answer (not connected or the application is dead).
     """
     targets = _http_json(port, '/json')
     return [{'title': t.get('title', ''), 'url': t.get('url', ''),
@@ -165,21 +165,21 @@ def adb_cdp_pages(port: int = ADB_CDP_PORT) -> list[dict]:
 def adb_cdp_eval(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
                  timeout: float = ADB_CDP_TIMEOUT):
     """
-    Вычислить JS в странице и вернуть значение.
+    Compute JS in the page and return the value.
 
     Args:
-        expr: выражение; результат должен сериализоваться в JSON — на него
-            живёт `returnByValue` (DOM-объекты так не вернуть, только данные).
-        port: локальный порт, подключённый `adb_cdp_connect`.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        timeout: секунды ожидания ответа.
+        expr: the expression; the result must serialize to JSON — that is what
+            `returnByValue` lives on (DOM objects cannot be returned this way, only data).
+        port: the local port connected by `adb_cdp_connect`.
+        url_part: the address part of the target page; empty — the first page.
+        timeout: seconds to wait for the answer.
 
     Returns:
-        Значение, сериализованное страницей (dict, list, str, число...).
+        The value serialized by the page (dict, list, str, number...).
 
     Raises:
-        RuntimeError: страница с таким адресом не найдена или JS бросил исключение.
-        TimeoutError: страница не ответила за timeout.
+        RuntimeError: the page with such an address was not found or the JS threw an exception.
+        TimeoutError: the page did not answer within timeout.
     """
     sock = adb_ws_open(_socket_target(port, url_part))
     try:
@@ -194,41 +194,41 @@ def adb_cdp_eval(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
 def adb_cdp_storage(items: dict, url_part: str = '', reload: bool = False,
                     port: int = ADB_CDP_PORT) -> dict:
     """
-    Залить `items` в localStorage целевой страницы и прочитать обратно.
+    Pour `items` into the localStorage of the target page and read back.
 
-    Сценарии сверки начинаются с шины: персона в `diaData`, режимы, флаги.
-    Настраивать их этапами по секретному редактору — дольше и менее
-    воспроизводимо, чем писать в то же место, откуда приложение читает.
-    Значения кладутся как `JSON.stringify` (контракт шины: читают
-    `JSON.parse`), поэтому число возвращается числом, а строка с кавычками
-    не ломается. `reload` перезагружает страницу — приложение читает шину
-    на старте; чтение обратно делается до перезагрузки, после неё гонка.
+    The verification scenarios start with the bus: the persona in `diaData`, the modes, the flags.
+    Configuring them step by step through the secret editor is longer and less
+    reproducible than writing into the same place where the application reads.
+    The values are placed as `JSON.stringify` (the bus contract: they read
+    `JSON.parse`), so a number returns a number, and a string with quotes
+    does not break. `reload` reloads the page — the application reads the bus
+    at the start; the read-back is done before the reload, after it a race.
 
     Args:
-        items: {ключ: значение} — сериализуемое в JSON. Строка, похожая на
-            готовый JSON (начинается с `{` или `[`), — ошибка: сериализует
-            эта функция, такая строка закодировалась бы дважды.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        reload: перезагрузить страницу после записи (с settle-паузой).
-        port: локальный порт, подключённый `adb_cdp_connect`.
+        items: {key: value} — serializable to JSON. A string that looks like
+            ready JSON (starts with `{` or `[`) — an error: this function serializes,
+            such a string would be encoded twice.
+        url_part: the address part of the target page; empty — the first page.
+        reload: reload the page after the write (with a settle pause).
+        port: the local port connected by `adb_cdp_connect`.
 
     Returns:
-        {'seeded': [ключи], 'values': {ключ: строка из хранилища}} —
-        значения обратного чтения сырые, распаковывает вызывающий.
+        {'seeded': [keys], 'values': {key: string from the storage}} —
+        the read-back values are raw, the caller unpacks them.
 
     Raises:
-        ValueError: значение — строка вида JSON; приложение прочитало бы
-            строку вместо объекта и молча live на дефолтах шины.
+        ValueError: the value is a JSON-looking string; the application would read
+            a string instead of an object and silently live on the bus defaults.
     """
-    # Проверка до первого обращения к странице: двойное кодирование
-    # живучее — ошибка тоньше, чем пустой экран, и гадать по живому приложению
-    # «почему diaData строка» дороже, чем отклонить вызов на пороге.
+    # The check before the first call to the page: double encoding
+    # is sticky — an error is finer than an empty screen, and guessing on a live application
+    # «why diaData is a string» costs more than refusing the call at the threshold.
     for key, value in items.items():
         if isinstance(value, str) and value.lstrip()[:1] in ('{', '['):
             raise ValueError(
-                f'ключ {key!r}: строка похожа на готовый JSON — storage '
-                'сериализует сам, передайте объект либо распарсенное '
-                'значение (json.loads)')
+                f'key {key!r}: a string looks like ready JSON — storage '
+                'serializes itself, pass an object or a parsed '
+                'value (json.loads)')
     adb_cdp_eval(_storage_js(items), port=port, url_part=url_part)
     keys = [str(k) for k in items]
     got = adb_cdp_eval(
@@ -236,8 +236,8 @@ def adb_cdp_storage(items: dict, url_part: str = '', reload: bool = False,
         '.map(k => [k, localStorage.getItem(k)])))', port=port, url_part=url_part)
     values = json.loads(got) if isinstance(got, str) else dict(got)
     if reload:
-        # reload асинхронен: выражение вернётся до выгрузки документа,
-        # осесть даём settle-паузой, чтобы следующий вызов не поймал разгрузку
+        # reload is asynchronous: the expression returns before the document unloads,
+        # we let it settle with a settle pause so the next call does not catch the unload
         adb_cdp_eval('location.reload()', port=port, url_part=url_part)
         time.sleep(ADB_CDP_SETTLE)
     return {'seeded': keys, 'values': values}
@@ -246,28 +246,28 @@ def adb_cdp_storage(items: dict, url_part: str = '', reload: bool = False,
 def adb_cdp_waitfor(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
                     timeout: float = ADB_CDP_WAIT_TIMEOUT, poll: float = ADB_CDP_WAIT_POLL):
     """
-    Опрашивать `expr`, пока значение не станет истинным, и вернуть его.
+    Poll `expr` until the value becomes truthy and return it.
 
-    Замена слепому пауза-then-проверка: условие — любое JS-выражение,
-    истинность — по правилам JS (`''`, `0`, `null`, `undefined` — ложь),
-    дождавшееся значение возвращается, чтобы результат можно было проверить
-    сразу тем же вызовом. На время навигации страница исчезает на мгновение —
-    ошибку «страница не найдена» ожидание пережидает, а не считает провалом.
+    A replacement for the blind pause-then-check: the condition — any JS expression,
+    the truthiness — by the JS rules (`''`, `0`, `null`, `undefined` are falsy),
+    the waited-for value is returned so the result can be verified
+    right away with the same call. For the time of the navigation the page disappears for a moment —
+    the «page not found» error the wait rides over, it does not count it as a failure.
 
     Args:
-        expr: выражение; как у `adb_cdp_eval`, значение должно сериализоваться.
-        port: локальный порт, подключённый `adb_cdp_connect`.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        timeout: секунды ожидания условия.
-        poll: шаг опроса, секунды.
+        expr: the expression; like `adb_cdp_eval`, the value must serialize.
+        port: the local port connected by `adb_cdp_connect`.
+        url_part: the address part of the target page; empty — the first page.
+        timeout: seconds to wait for the condition.
+        poll: the poll step, seconds.
 
     Returns:
-        Первое истинное значение выражения.
+        The first truthy value of the expression.
 
     Raises:
-        TimeoutError: за timeout условие не стало истинным; в сообщении
-            последнее значение (или последний диагноз eval).
-        RuntimeError: сокет не поднят (к `port` никто не подключался).
+        TimeoutError: within timeout the condition did not become truthy; in the message
+            the last value (or the last eval diagnosis).
+        RuntimeError: the socket is not up (nobody connected to `port`).
     """
     deadline = time.monotonic() + timeout
     last = None
@@ -277,45 +277,45 @@ def adb_cdp_waitfor(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
             if last:
                 return last
         except RuntimeError as err:
-            last = f'ошибка eval: {err}'
+            last = f'eval error: {err}'
         if time.monotonic() > deadline:
-            raise TimeoutError(f'waitfor {expr!r}: не дождался за {timeout} c, '
-                               f'последнее значение {last!r}')
+            raise TimeoutError(f'waitfor {expr!r}: did not wait within {timeout} s, '
+                               f'the last value is {last!r}')
         time.sleep(poll)
 
 
 def adb_cdp_navigate(url: str, port: int = ADB_CDP_PORT, url_part: str = '',
                      timeout: float = ADB_CDP_NAV_TIMEOUT, waitfor: str = '') -> str:
     """
-    Открыть адрес в странице и дождаться, что он загрузился.
+    Open the address in the page and wait for it to load.
 
-    Навигация асинхронна: `Page.navigate` отвечает сразу, до того как страница
-    сменилась. Без ожидания следующий шаг уйдёт в старую страницу и примет её
-    за новую.
+    The navigation is asynchronous: `Page.navigate` answers right away, before the page
+    has changed. Without waiting the next step would go into the old page and take it
+    for the new one.
 
-    Завершение узнаётся по игле — подстроке ИТОГОВОГО адреса (после
-    редиректов), а не запрошенного: страница входа может осесть на
-    `reserve.html`, и игла `auth` тут никогда не сработает. При этом точное
-    совпадение href с запрошенным адресом засчитывается всегда, какой бы
-    иглы ни просили: возврат на текущую страницу — успех, а не провал
-    (ложные 15-секундные паузы на этом месте — измеренная цена старого
-    правила).
+    The finish is recognized by the needle — the substring of the FINAL address (after
+    the redirects), not the requested one: the login page may settle on
+    `reserve.html`, and the needle `auth` here would never fire. At the same time an exact
+    match of the href with the requested address counts always, whatever
+    needle is asked for: a return to the current page is a success, not a failure
+    (false 15-second pauses at this place — the measured price of the old
+    rule).
 
     Args:
-        url: адрес; страницы ассетов — `https://localhost/<страница>`, не `file://`.
-        port: локальный порт, подключённый `adb_cdp_connect`.
-        url_part: игла завершения — часть итогового href; по умолчанию путь из url.
-        timeout: секунды ожидания.
-        waitfor: JS-условие, которого дождаться после смены адреса (пусто — не
-            ждать). Адрес сам по себе ещё не готовность: данные страница
-            дораскладывает после смены href.
+        url: the address; asset pages — `https://localhost/<page>`, not `file://`.
+        port: the local port connected by `adb_cdp_connect`.
+        url_part: the finish needle — part of the final href; by default the path from url.
+        timeout: seconds to wait.
+        waitfor: the JS condition to wait for after the address change (empty — do not
+            wait). The address by itself is not yet readiness: the page
+            lays out the data after the href change.
 
     Returns:
-        Итоговый адрес страницы.
+        The final page address.
 
     Raises:
-        RuntimeError: страница не найдена.
-        TimeoutError: за timeout адрес не стал ожидаемым (или не истинно waitfor).
+        RuntimeError: the page was not found.
+        TimeoutError: within timeout the address did not become the expected one (or waitfor is not truthy).
     """
     needle = url_part or urlsplit(url).path
     sock = adb_ws_open(_socket_target(port))
@@ -330,16 +330,16 @@ def adb_cdp_navigate(url: str, port: int = ADB_CDP_PORT, url_part: str = '',
                                           'returnByValue': True}, ADB_CDP_TIMEOUT))
             if href == url or (needle and needle in (href or '')):
                 if waitfor:
-                    # Ждём на ИТОГОВОМ адресе: до-навигационная выборка и игла
-                    # описывают прошлую страницу — после редиректа подстрока
-                    # 'auth' на новой странице не встретится никогда.
+                    # We wait at the FINAL address: the pre-navigation draw and the needle
+                    # describe the past page — after the redirect the substring
+                    # 'auth' on the new page will never be met.
                     adb_cdp_waitfor(waitfor, port=port, url_part=href or needle or url_part)
                 return href
             if time.monotonic() > deadline:
                 raise TimeoutError(
-                    f'навигация к {url}: href остался {href!r} через {timeout} c — '
-                    f'игла {needle!r} сверяется с ИТОГОВЫМ адресом страницы '
-                    f'(после редиректов), проверь, куда страница легла на самом деле')
+                    f'navigation to {url}: the href stayed {href!r} after {timeout} s — '
+                    f'the needle {needle!r} is compared with the FINAL page address '
+                    f'(after the redirects), check where the page actually settled')
             msg_id += 1
             time.sleep(ADB_CDP_POLL)
     finally:
@@ -349,29 +349,29 @@ def adb_cdp_navigate(url: str, port: int = ADB_CDP_PORT, url_part: str = '',
 def adb_cdp_capture_all(package: str, urls: list, out_dir: str, serial: str = '',
                         port: int = ADB_CDP_PORT, settle: float = ADB_CDP_SETTLE) -> list:
     """
-    Открыть каждый адрес по очереди и снять экран; сложить кадры в каталог.
+    Open each address in turn and take a screen shot; put the frames into a directory.
 
-    Пачка «как выглядит каждая страница» одним вызовом: навигация, ожидание
-    дорисовки, снимок и имя файла без ручной цикла-по-страницам. Снимок —
-    голый PNG без нормализации JPEG: кадры берут для замеров, и сжатие не
-    должно двигать яркость. Сбой одного адреса не гонит пачку — остальные
-    доснимаются, ошибка лежит в строке результата.
+    A batch of «how each page looks» in one call: navigation, waiting
+    for the drawing, the shot and the file name without a manual per-page loop. The shot —
+    a bare PNG without JPEG normalization: the frames are taken for measurements, and the compression
+    must not move the brightness. A failure of one address does not drive the batch — the rest
+    are still shot, the error lies in the result line.
 
     Args:
-        package: пакет запущенного приложения (debuggable-сборка) — forward
-            переповешивается на его свежий pid.
-        urls: адреса; страницы ассетов — `https://localhost/<страница>`.
-            Несуществующую страницу обёртка откроет диалогом ошибки, и он
-            отравит следующие снимки — список адресов проверяют заранее.
-        out_dir: каталог снимков; имя файла — из адреса (`menu.html` →
-            `menu.png`), при коллизии дописывается счётчик, старая пачка
-            не затирается.
-        serial: устройство; пусто — единственное подключённое.
-        port: локальный порт DevTools.
-        settle: пауза после загрузки перед кадром, секунды.
+        package: the package of the running application (a debuggable build) — the forward
+            is rehung on its fresh pid.
+        urls: the addresses; asset pages — `https://localhost/<page>`.
+            A nonexistent page the wrapper opens with an error dialog, and it
+            will poison the following shots — the address list is checked beforehand.
+        out_dir: the shot directory; the file name — from the address (`menu.html` →
+            `menu.png`), on a collision a counter is appended, the old batch
+            is not overwritten.
+        serial: the device; empty — the only connected one.
+        port: the local DevTools port.
+        settle: the pause after the load before the frame, seconds.
 
     Returns:
-        По записи на каждый url: {'url', 'file'} либо {'url', 'error'}.
+        One record per url: {'url', 'file'} or {'url', 'error'}.
     """
     adb_cdp_connect(package, serial=serial, port=port)
     Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -390,23 +390,23 @@ def adb_cdp_capture_all(package: str, urls: list, out_dir: str, serial: str = ''
 
 def adb_cdp_target_pick(url_part: str, port: int = ADB_CDP_PORT) -> dict:
     """
-    Выбрать цель DevTools по части адреса — одну и ровно ту, что названа.
+    Pick the DevTools target by the address part — the one and exactly the named one.
 
-    `adb_cdp_pages` при открытых нескольких страницах отдаёт список, а
-    «первая страница» при живом оффскрин-WebView (свой `evod_pdf.html` плюс
-    видимый `reserve.html`) — лотерея: eval уезжает не туда и молчит
-    правильным ответом не на тот вопрос.
+    `adb_cdp_pages` with several open pages gives a list, and
+    «the first page» with a live offscreen WebView (its own `evod_pdf.html` plus
+    the visible `reserve.html`) is a lottery: the eval goes to the wrong place and is silent
+    with the right answer to the wrong question.
 
     Args:
-        url_part: подстрока адреса цели (`reserve`, `evod_pdf`).
-        port: локальный порт, подключённый `adb_cdp_connect`.
+        url_part: the address substring of the target (`reserve`, `evod_pdf`).
+        port: the local port connected by `adb_cdp_connect`.
 
     Returns:
-        Строка страницы `{'title','url','ws'}`.
+        The page line `{'title','url','ws'}`.
 
     Raises:
-        RuntimeError: ни одна страница не подошла или подошли несколько —
-            в сообщении перечислены доступные адреса.
+        RuntimeError: no page matched or several matched —
+            the available addresses are listed in the message.
     """
     return _pick_target(adb_cdp_pages(port), url_part)
 
@@ -414,26 +414,26 @@ def adb_cdp_target_pick(url_part: str, port: int = ADB_CDP_PORT) -> dict:
 def adb_cdp_viewport(url_part: str = '', serial: str = '',
                      port: int = ADB_CDP_PORT) -> dict:
     """
-    geometrie страницы глазами самого WebView: dpr, CSS-размер и сдвиги кадра.
+    The page geometry through the eyes of the WebView itself: dpr, CSS size and the frame shifts.
 
-    Страница приложения видит не весь кадр экрана: сверху съеден статус-бар,
-    снизу — панель навигации, и обе полосы надо учесть. CSS-пиксели
-    страницы переводятся в экранные умножением на `dpr` и сдвигом `(x0, y0)`;
-    `dpr` и CSS-размер называет сама страница, а сдвиг — uiautomator по окну
-    WebView: сам WebView о своём положении не знает (`screenTop` = 0).
+    The application page does not see the whole screen frame: the status bar eats the top,
+    the navigation panel the bottom, and both bands must be counted. The CSS pixels
+    of the page are translated to the screen ones by multiplying on `dpr` and the shift `(x0, y0)`;
+    the `dpr` and the CSS size are named by the page itself, and the shift — by uiautomator over the WebView
+    window: the WebView itself does not know its position (`screenTop` = 0).
 
     Args:
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        serial: устройство; пусто — единственное подключённое.
-        port: локальный порт, подключённый `adb_cdp_connect`.
+        url_part: the address part of the target page; empty — the first page.
+        serial: the device; empty — the only connected one.
+        port: the local port connected by `adb_cdp_connect`.
 
     Returns:
         `{'dpr', 'css_w', 'css_h', 'screen_w', 'screen_h', 'x0', 'y0'}`;
-        `x0`/`y0` — левый верхний угол страницы в пикселях экрана.
+        `x0`/`y0` — the top left corner of the page in the screen pixels.
     """
     view = adb_cdp_eval(_VIEWPORT_JS, port=port, url_part=url_part)
     if not view:
-        raise RuntimeError('страница не отдала геометрию (documentElement мёртв?)')
+        raise RuntimeError('the page did not give the geometry (documentElement dead?)')
     screen_w, screen_h = adb_screen_size(serial=serial)
     x0, y0 = _webview_origin(serial)
     dpr, css_w, css_h = float(view['dpr']), float(view['w']), float(view['h'])
@@ -444,38 +444,38 @@ def adb_cdp_viewport(url_part: str = '', serial: str = '',
 def adb_cdp_tap(selector: str, url_part: str = '', serial: str = '',
                 port: int = ADB_CDP_PORT) -> tuple:
     """
-    Нажать на элемент страницы — координаты считает сам WebView.
+    Tap an element of the page — the coordinates are counted by the WebView itself.
 
-    `uiautomator` не видит узлов WebView, а тап в угаданную точку экрана
-    промахивается на статус-бар и масштаб. Здесь центр элемента берётся из
-    `getBoundingClientRect` целевой страницы и переводит в экранные пиксели
-    калибровкой из `adb_cdp_viewport`.
+    `uiautomator` does not see the nodes of the WebView, and a tap at a guessed
+    screen point misses on the status bar and the scale. Here the centre of the element is taken from
+    `getBoundingClientRect` of the target page and translated into the screen pixels
+    by the calibration from `adb_cdp_viewport`.
 
-    Событие доставляется напрямую в страницу через CDP Input, а не системным
-    `input tap`: тот идёт через SurfaceFlinger и попадает окну только после
-    отрисованного кадра — на холодном, загруженном WebView клик доживает до
-    обработчика 3–5 с, и любая проверка «нажал — открылось» превращается в
-    лотерею. Доставка в тот же рендерер, где читали прямоугольник, идёт
-    столько же, сколько eval.
+    The event is delivered straight into the page through the CDP Input, not the system
+    `input tap`: that one goes through SurfaceFlinger and reaches the window only after
+    the drawn frame — on a cold, loading WebView the click lives until
+    the handler for 3–5 s, and any check «tapped — opened» turns into
+    a lottery. Delivery to the same renderer where the rectangle was read goes
+    as fast as eval.
 
     Args:
-        selector: CSS-селектор, передаётся в `querySelector` как есть.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        serial: устройство; нужно для калибровки возвращаемых координат.
-        port: локальный порт, подключённый `adb_cdp_connect`.
+        selector: the CSS selector, passed to `querySelector` as is.
+        url_part: the address part of the target page; empty — the first page.
+        serial: the device; needed for the calibration of the returned coordinates.
+        port: the local port connected by `adb_cdp_connect`.
 
     Returns:
-        `(x, y)` — экранные пиксели, куда попал тап (для сверки со снимком).
+        `(x, y)` — the screen pixels where the tap landed (for checking against the shot).
 
     Raises:
-        RuntimeError: элемент не найден или невидим (нулевой прямоугольник).
+        RuntimeError: the element was not found or is invisible (a zero rectangle).
     """
     js = _TAP_JS % json.dumps(selector, ensure_ascii=False)
     rect = adb_cdp_eval(js, port=port, url_part=url_part)
     if not rect:
-        raise RuntimeError(f'элемент {selector!r} не найден на странице')
+        raise RuntimeError(f'the element {selector!r} was not found on the page')
     if rect['w'] <= 0 or rect['h'] <= 0:
-        raise RuntimeError(f'элемент {selector!r} невидим (нулевой прямоугольник)')
+        raise RuntimeError(f'the element {selector!r} is invisible (a zero rectangle)')
     vp = adb_cdp_viewport(url_part=url_part, serial=serial, port=port)
     _cdp_touch(port, url_part, rect['x'], rect['y'])
     return int(round(vp['x0'] + rect['x'] * vp['dpr'])), int(round(vp['y0'] + rect['y'] * vp['dpr']))
@@ -484,22 +484,22 @@ def adb_cdp_tap(selector: str, url_part: str = '', serial: str = '',
 def adb_cdp_element_at(x: float, y: float, port: int = ADB_CDP_PORT,
                        url_part: str = '', device_px: bool = True) -> dict:
     """
-    Сказать, что за элемент под экранными координатами — ответ на «что тут».
+    Say what element is under the screen coordinates — the answer to «what is here».
 
-    Координаты берут из снимка экрана (пиксели устройства): разница между
-    ними и CSS-пикселями страницы делится здесь же, на devicePixelRatio.
-    Без этого элемент ищется в (x/3, y/3) от того места, куда смотрят.
+    The coordinates come from the screen shot (the device pixels): the difference between
+    them and the CSS pixels of the page is divided here, on the devicePixelRatio.
+    Without it the element is searched at (x/3, y/3) from the place being looked at.
 
     Args:
-        x, y: координаты; по умолчанию — пиксели снимка.
-        port: локальный порт DevTools.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        device_px: False — координаты уже CSS-пиксели, делить не надо.
+        x, y: the coordinates; by default — the pixels of the shot.
+        port: the local DevTools port.
+        url_part: the address part of the target page; empty — the first page.
+        device_px: False — the coordinates are already CSS pixels, no need to divide.
 
     Returns:
-        {'tag', 'id', 'cls', 'text' (первые 80 символов), 'href',
-         'rect': {'x','y','w','h'} в CSS-пикселях, 'chain' — теги от
-        элемента вверх} или None, если под координатами ничего нет.
+        {'tag', 'id', 'cls', 'text' (the first 80 characters), 'href',
+         'rect': {'x','y','w','h'} in CSS pixels, 'chain' — the tags from
+        the element upward} or None if there is nothing under the coordinates.
     """
     js = _ELEMENT_AT_JS % (float(x), float(y), 'true' if device_px else 'false')
     return adb_cdp_eval(js, port=port, url_part=url_part)
@@ -508,30 +508,30 @@ def adb_cdp_element_at(x: float, y: float, port: int = ADB_CDP_PORT,
 def adb_cdp_element_rect(selector: str, port: int = ADB_CDP_PORT,
                          url_part: str = '', serial: str = '') -> dict:
     """
-    Прямоугольники элементов по CSS-селектору — и в CSS-пикселях, и в пикселях
-    снимка экрана. Обратный ход к `adb_cdp_element_at`: тот ищет элемент
-    под экранным пикселем, этот говорит, где на снимке лежит элемент.
+    The rectangles of the elements by a CSS selector — both in CSS pixels and in the screen
+    shot pixels. The reverse move of `adb_cdp_element_at`: that one searches the element
+    under a screen pixel, this one says where the element lies in the shot.
 
-    Нужен, чтобы проверять картинку по адресу: «замерь фон под этой крышкой
-    текста» без ручной арифметики vw→px и без угадывания, где крышка встала
-    после поворота вёрстки. Экранные координаты считаются по devicePixelRatio
-    с поправкой на начало WebView на экране — сдвиг статус-бара берётся
-    из окон системы (`_status_bar_height`), DOM его не знает. Статус-бар
-    на эмуляторе (Android 16) даёт 66 px, на телефоне — 91 px; один промах
-    на эту высоту и профиль меряет не там.
+    Needed to check the picture by address: «measure the background under this text cover»
+    without the manual vw→px arithmetic and without guessing where the cover settled
+    after the layout turn. The screen coordinates are counted on the devicePixelRatio
+    with a correction for the WebView start on the screen — the status bar shift is taken
+    from the system windows (`_status_bar_height`), the DOM does not know it. The status bar
+    on the emulator (Android 16) gives 66 px, on the phone — 91 px; one miss
+    on this height and the profile measures not there.
 
     Args:
-        selector: CSS-селектор; совпадение ищет `querySelectorAll` —
-            возвращает все элементы, не только первый.
-        port: локальный порт DevTools.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        serial: устройство для чтения статуса-бара; пусто — единственное.
+        selector: the CSS selector; the match searches `querySelectorAll` —
+            it returns all the elements, not only the first.
+        port: the local DevTools port.
+        url_part: the address part of the target page; empty — the first page.
+        serial: the device for reading the status bar; empty — the only one.
 
     Returns:
-        {'selector', 'count', 'dpr', 'origin': {'x','y'} — сдвиг WebView
-         на экране, 'items': [{'tag','cls','text' (первые 40 символов),
+        {'selector', 'count', 'dpr', 'origin': {'x','y'} — the WebView shift
+         on the screen, 'items': [{'tag','cls','text' (the first 40 characters),
          'css': {'x','y','w','h'}, 'screen': {'x','y','w','h'}}]};
-         items пуст, если селектор ничего не нашёл.
+         items is empty if the selector found nothing.
     """
     js = _ELEMENT_RECT_JS % json.dumps(selector)
     result = adb_cdp_eval(js, port=port, url_part=url_part) or {}
@@ -549,34 +549,34 @@ def adb_cdp_element_rect(selector: str, port: int = ADB_CDP_PORT,
 def adb_cdp_element_shot(selector: str, out: str, port: int = ADB_CDP_PORT,
                          url_part: str = '', serial: str = '') -> dict:
     """
-    Снять элемент по селектору отдельным png — кадр ровно по границам элемента.
+    Shot an element by the selector into a separate png — a frame exactly along the element bounds.
 
-    Это выкройка для `image_seam`/`image_rect_seams`/`image_audit`: в полном
-    снимке каждый раз надо не испортить вычитание статус-бара, а здесь
-    координаты берёт `adb_cdp_element_rect`, и крой просит странице в её
-    CSS-пикселях с масштабом devicePixelRatio — на выходе физические пиксели,
-    те самые, которыми меряют инструменты. Отдельный кадр ещё и тем удобен,
-    что `image_diff_zones` сворачивает его с эталоном без ручной обрезки.
+    It is a pattern for `image_seam`/`image_rect_seams`/`image_audit`: in the full
+    shot every time you must not spoil the subtraction of the status bar, and here
+    the coordinates are taken by `adb_cdp_element_rect`, and the crop asks the page in its
+    CSS pixels with the devicePixelRatio scale — on the exit the physical pixels,
+    the very ones the tools measure with. A separate frame is also handy because
+    `image_diff_zones` folds it with the reference without a manual crop.
 
     Args:
-        selector: CSS-селектор; берут первое совпадение.
-        out: файл для записи; если заканчивается `/` (или это существующий
-            каталог) — имя выводят из селектора (не-буквы-и-цифры в дефисы).
-        port: локальный порт DevTools.
-        url_part: часть адреса целевой страницы; пусто — первая страница.
-        serial: устройство; пусто — единственное подключённое.
+        selector: the CSS selector; the first match is taken.
+        out: the file to write; if it ends with `/` (or is an existing
+            directory) — the name is derived from the selector (non-alphanumerics to dashes).
+        port: the local DevTools port.
+        url_part: the address part of the target page; empty — the first page.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        {'file': записанный путь, 'rect': экранный прямоугольник
-         {'x','y','w','h'}} элемента.
+        {'file': the written path, 'rect': the screen rectangle
+         {'x','y','w','h'}} of the element.
 
     Raises:
-        RuntimeError: селектор ничего не нашёл или страница не отдала кадр.
-        TimeoutError: страница не ответила за timeout.
+        RuntimeError: the selector found nothing or the page gave no frame.
+        TimeoutError: the page did not answer within timeout.
     """
     rect = adb_cdp_element_rect(selector, port=port, url_part=url_part, serial=serial)
     if not rect['items']:
-        raise RuntimeError(f'селектор {selector!r} не нашёл ничего — проверь адрес и вёрстку')
+        raise RuntimeError(f'the selector {selector!r} found nothing — check the address and the layout')
     css, screen = rect['items'][0]['css'], rect['items'][0]['screen']
     target = Path(out)
     if out.endswith('/') or target.is_dir():
@@ -585,10 +585,10 @@ def adb_cdp_element_shot(selector: str, out: str, port: int = ADB_CDP_PORT,
         target = target / f'{name}.png'
     sock = adb_ws_open(_socket_target(port, url_part))
     try:
-        # captureBeyondViewport (по умолчанию true) уже домножает кадр на
-        # devicePixelRatio: scale: dpr удвоил бы степень и выкройка вышла бы
-        # чужого размера. Держим scale=1 и явно просим за границами вьюпорта —
-        # так выходит ровно css×dpr, то есть экранный прямоугольник элемента.
+        # captureBeyondViewport (true by default) already multiplies the frame on the
+        # devicePixelRatio: scale: dpr would double the power and the pattern would come out
+        # of the wrong size. We keep scale=1 and explicitly ask beyond the viewport bounds —
+        # so it comes out exactly css×dpr, i.e. the screen rectangle of the element.
         shot = _cdp_call(sock, 1, 'Page.captureScreenshot',
                          {'format': 'png', 'captureBeyondViewport': True,
                           'clip': {'x': css['x'], 'y': css['y'],
@@ -597,22 +597,22 @@ def adb_cdp_element_shot(selector: str, out: str, port: int = ADB_CDP_PORT,
     finally:
         sock.close()
     if not shot.get('data'):
-        raise RuntimeError('Page.captureScreenshot вернул пустой кадр')
+        raise RuntimeError('Page.captureScreenshot returned an empty frame')
     png = base64.b64decode(shot['data'])
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(png)
-    # Chrome берёт целые пиксели с округлением вниз, и кадр выходит на 1–2 px
-    # короче теоретического css×dpr. Прямоугольник в ответе описывает записанный
-    # кадр (ширина и высота PNG лежат в IHDR, big-endian со смещения 16 —
-    # Pillow ради двух чисел сюда не нужен), чтобы seam не мерил за его краем.
+    # Chrome takes whole pixels with rounding down, and the frame comes out 1–2 px
+    # shorter than the theoretical css×dpr. The rectangle in the answer describes the written
+    # frame (the width and height of the PNG lie in the IHDR, big-endian from offset 16 —
+    # Pillow for two numbers is not needed here), so that the seam does not measure past its edge.
     w_px, h_px = int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
     return {'file': str(target),
             'rect': {'x': screen['x'], 'y': screen['y'], 'w': w_px, 'h': h_px}}
 
 
-# docstring для eval: прямоугольник считается страницей — dpr и прокрутка
-# берутся с неё же. Селектор подставляется через json.dumps: кавычки и
-# скобки селектора не ломают выражение.
+# The docstring for eval: the rectangle is counted by the page — the dpr and the scroll
+# are taken from it too. The selector is substituted through json.dumps: the quotes and
+# brackets of the selector do not break the expression.
 _ELEMENT_RECT_JS = """
 ((sel) => {
   const els = document.querySelectorAll(sel);
@@ -632,31 +632,31 @@ _ELEMENT_RECT_JS = """
 """
 
 
-# Окно статус-бара в выводе dumpsys: строка вида
-# `mAttrs={(0,0)(fillx66) gr=TOP ... ty=STATUS_BAR` — 66 есть высота бара
-# в физических пикселях, на столько WebView начинается ниже верха снимка.
-# DOM этого сдвига не знает; на эмуляторе (Android 16) бар 66 px, на телефоне —
-# 91 px, и промах на эту высоту означает «профиль мерит не там».
+# The status bar window in the dumpsys output: a line like
+# `mAttrs={(0,0)(fillx66) gr=TOP ... ty=STATUS_BAR` — 66 is the bar height
+# in physical pixels, that much the WebView starts below the top of the shot.
+# The DOM does not know this shift; on the emulator (Android 16) the bar is 66 px, on the phone —
+# 91 px, and a miss on this height means «the profile measures not there».
 _STATUS_BAR_RE = re.compile(r'\((\d+),(\d+)\)\((\S+)x(\d+)\).*ty=STATUS_BAR')
 
 
 def _status_bar_height(serial: str) -> int:
-    """Высота статус-бара в физических пикселях по списку окон; 0 — если не нашёлся."""
+    """The status bar height in physical pixels by the window list; 0 — if none was found."""
     out = adb_run('shell', 'dumpsys window windows | grep -m1 ty=STATUS_BAR', serial=serial)
     match = _STATUS_BAR_RE.search(out)
     return int(match.group(4)) if match else 0
 
 
 def _screencap_png_raw(serial: str) -> bytes:
-    """Голый PNG со снимка экрана; JPEG-нормализация не нужна — кадры для замеров."""
+    """The bare PNG from the screen shot; the JPEG normalization is not needed — the frames are for measurements."""
     png = adb_run_bytes('exec-out', 'screencap', '-p', serial=serial)
     if not png.startswith(b'\x89PNG'):
-        raise RuntimeError('screencap: вывод не похож на PNG (устройство спит?)')
+        raise RuntimeError('screencap: the output does not look like a PNG (is the device asleep?)')
     return png
 
 
 def _shot_path(out_dir: Path, url: str) -> Path:
-    """Имя файла снимка из адреса; существующее имя получает счётчик."""
+    """The shot file name from the address; an existing name gets a counter."""
     name = urlsplit(url).path.rsplit('/', 1)[-1].rsplit('.', 1)[0] or 'page'
     name = re.sub(r'[^0-9A-Za-z._-]', '-', name)
     target = out_dir / f'{name}.png'
@@ -667,9 +667,9 @@ def _shot_path(out_dir: Path, url: str) -> Path:
     return target
 
 
-# docstring для eval: одна страница считает элемент сама — только так
-# devicePixelRatio берётся с неё, а не догадкой с хоста. Шаблоны подставляют
-# числа до вставки в выражение; % в JS нет, форматирование безопасное.
+# The docstring for eval: one page counts the element itself — only this way
+# the devicePixelRatio is taken from it, not a guess from the host. The templates substitute
+# the numbers before the insertion into the expression; there is no % in JS, the formatting is safe.
 _ELEMENT_AT_JS = """
 ((x, y, dev) => {
   const d = dev ? (window.devicePixelRatio || 1) : 1;
@@ -689,11 +689,11 @@ _ELEMENT_AT_JS = """
 })(%s, %s, %s)
 """
 
-# Геометрия страницы — её же глазами: dpr у WebView отличается от
-# `wm density` системы, а CSS-размер знает только сам документ.
+# The page geometry — through its own eyes: the dpr of the WebView differs from
+# the system `wm density`, and the CSS size is known only to the document itself.
 _VIEWPORT_JS = "({dpr: window.devicePixelRatio || 1, w: innerWidth, h: innerHeight})"
 
-# Центр элемента в CSS-пикселях страницы; null — селектор никого не нашёл.
+# The centre of the element in the page CSS pixels; null — the selector found nobody.
 _TAP_JS = """
 (() => {
   const el = document.querySelector(%s);
@@ -706,32 +706,32 @@ _TAP_JS = """
 
 def _webview_origin(serial: str) -> tuple:
     """
-    Верхний левый угол окна WebView — его знает uiautomator, а не страница.
+    The top left corner of the WebView window — uiautomator knows it, not the page.
 
-    Сам WebView о своём сдвиге молчит (`screenTop` = 0, `screen.height` уже
-    делится на dpr), а арифметика `screen_h − dpr·css_h` предполагает, что
-    всё несъеденное место — сверху; на реальном Reserve сверху статус-бар,
-    снизу панель навигации, и остаток делится между ними пополам. Окно
-    берём из дампа: среди WebView-узлов крупнейшего (мелкие — чужие врезки).
+    The WebView itself is silent about its shift (`screenTop` = 0, `screen.height` already
+    divides on the dpr), and the `screen_h − dpr·css_h` arithmetic assumes that
+    all the uneaten space is on top; on the real Reserve there is the status bar on top,
+    the navigation panel below, and the rest is split between them in half. The window
+    is taken from the dump: among the WebView nodes the largest one (the small ones are foreign insets).
     """
     views = [n for n in adb_ui_nodes(serial=serial)
              if n['class'] == 'android.webkit.WebView' and n['bounds']]
     if not views:
-        raise RuntimeError('на экране нет окна WebView (uiautomator) — приложение открыто?')
+        raise RuntimeError('there is no WebView window on the screen (uiautomator) — is the application open?')
     bounds = max(views, key=lambda n: (n['bounds'][2] - n['bounds'][0])
                  * (n['bounds'][3] - n['bounds'][1]))['bounds']
     return bounds[0], bounds[1]
 
 
 def _cdp_call(sock, msg_id: int, method: str, params: dict, timeout: float) -> dict:
-    """Один вызов CDP: события по дороге пропускаются, error — исключение."""
+    """One CDP call: the events on the way are skipped, error — an exception."""
     sock.settimeout(timeout)
     adb_ws_send(sock, json.dumps({'id': msg_id, 'method': method, 'params': params}))
     while True:
         try:
             answer = json.loads(adb_ws_recv(sock))
         except TimeoutError as err:
-            raise TimeoutError(f'{method}: DevTools не ответил за {timeout} c') from err
+            raise TimeoutError(f'{method}: the DevTools did not answer within {timeout} s') from err
         if answer.get('id') == msg_id:
             if 'error' in answer:
                 raise RuntimeError(f"{method}: {answer['error'].get('message', answer['error'])}")
@@ -740,11 +740,11 @@ def _cdp_call(sock, msg_id: int, method: str, params: dict, timeout: float) -> d
 
 def _cdp_touch(port: int, url_part: str, x: float, y: float) -> None:
     """
-    Касание страницы через CDP Input: touchStart + touchEnd в css-пикселях.
+    A page touch through the CDP Input: touchStart + touchEnd in css-pixels.
 
-    Системный `input tap` SurfaceFlinger отдаёт окну только после отрисованного
-    им кадра, и холодный WebView держит клик в очереди секундами; здесь событие
-    идёт прямо в рендерер — та же страница, та же очередь, что у eval.
+    The system `input tap` SurfaceFlinger hands to the window only after the frame
+    it has drawn, and a cold WebView keeps the click in the queue for seconds; here the event
+    goes straight into the renderer — the same page, the same queue as eval.
     """
     sock = adb_ws_open(_socket_target(port, url_part))
     try:
@@ -757,50 +757,50 @@ def _cdp_touch(port: int, url_part: str, x: float, y: float) -> None:
 
 
 def _http_json(port: int, path: str) -> list:
-    """GET к DevTools-эндпоинту с JSON-ответом."""
+    """A GET to the DevTools endpoint with a JSON answer."""
     request = urllib.request.Request(f'http://127.0.0.1:{port}{path}')
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
             return json.loads(response.read().decode('utf-8'))
     except OSError as err:
-        raise RuntimeError(f'DevTools на порту {port} не отвечает (нужен adb_cdp_connect): {err}') from err
+        raise RuntimeError(f'the DevTools on port {port} does not answer (adb_cdp_connect is needed): {err}') from err
 
 
 def _socket_target(port: int, url_part: str = '') -> str:
-    """Адрес отладки целевой страницы; пусто в url_part — первой страницы."""
+    """The debug address of the target page; empty in url_part — of the first page."""
     if url_part:
         return adb_cdp_target_pick(url_part, port)['ws']
     pages = [p for p in adb_cdp_pages(port) if p['ws']]
     if not pages:
-        raise RuntimeError('ни одной страницы с ws в DevTools — приложение мертво?')
+        raise RuntimeError('not one page with ws in the DevTools — is the application dead?')
     return pages[0]['ws']
 
 
 def _pick_target(pages: list, url_part: str) -> dict:
     """
-    Ровно одна страница из списка по подстроке адреса; кандидаты — в ошибку.
+    Exactly one page from the list by the address substring; the candidates — into the error.
 
-    Молча взять первую из двух подошедших — тот же грех, что и «первая
-    страница» при живом оффскрин-WebView: ответ приходит, но не от той цели.
+    To silently take the first of two that matched is the same sin as «the first
+    page» with a live offscreen WebView: the answer comes, but not from that target.
     """
     hits = [p for p in pages if p.get('ws') and url_part in p['url']]
     if not hits:
-        seen = ', '.join(p['url'] for p in pages if p.get('ws')) or 'ни одной страницы'
-        raise RuntimeError(f'страница {url_part!r} не найдена; доступны: {seen}')
+        seen = ', '.join(p['url'] for p in pages if p.get('ws')) or 'not one page'
+        raise RuntimeError(f'the page {url_part!r} was not found; available: {seen}')
     if len(hits) > 1:
-        raise RuntimeError(f'выбор цели {url_part!r} неоднозначно: '
+        raise RuntimeError(f'the target pick {url_part!r} is ambiguous: '
                            + ', '.join(p['url'] for p in hits)
-                           + ' — уточните подстроку')
+                           + ' — refine the substring')
     return hits[0]
 
 
 def _storage_js(items: dict) -> str:
     """
-    JS записи items в localStorage.
+    The JS that writes items into localStorage.
 
-    Двойное json.dumps: внешнее превращает JSON значения в строковый
-    литерал JS — в хранилище кладётся ровно то, что вернул бы
-    JSON.stringify в самой странице (кириллица остаётся читаемой).
+    A double json.dumps: the outer one turns the JSON value into a JS string
+    literal — exactly what JSON.stringify in the page itself would return
+    is placed into the storage (the Cyrillic stays readable).
     """
     return ';'.join(
         f'localStorage.setItem({json.dumps(str(k))}, '
@@ -809,56 +809,56 @@ def _storage_js(items: dict) -> str:
 
 
 def _eval_value(result: dict):
-    """Значение из ответа Runtime.evaluate; исключение страницы — наше исключение."""
+    """The value from the Runtime.evaluate answer; the page exception — our exception."""
     details = result.get('exceptionDetails')
     if details:
         raised = details.get('exception', {}).get('description') or details.get('text', '')
-        raise RuntimeError(f'JS бросил исключение: {raised}')
+        raise RuntimeError(f'the JS threw an exception: {raised}')
     return result.get('result', {}).get('value')
 
 
 def _cli_out(value, as_json: bool) -> str:
     """
-    Формат вывода значения: без флага — как print, с `--json` — JSON.
+    The output format of the value: without the flag — like print, with `--json` — JSON.
 
-    Головой print даёт Python-repr: `True`, `None`, одиночные кавычки у
-    строк — `jq` и shell-скрипты это не едят, и каждый дописывал свой
-    постпроцессинг. `--json` отдаёт `true`/`false`/`null` и двойные кавычки;
-    `ensure_ascii=False` — чтобы кириллица оставалась читаемой.
+    A bare print gives a Python repr: `True`, `None`, single quotes at
+    the strings — `jq` and shell scripts do not eat this, and everyone wrote their own
+    postprocessing. `--json` gives `true`/`false`/`null` and double quotes;
+    `ensure_ascii=False` — so that the Cyrillic stays readable.
     """
     return json.dumps(value, ensure_ascii=False) if as_json else str(value)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='DevTools внутри WebView: читать и двигать страницы приложения.',
+        description='DevTools inside WebView: read and move the pages of the application.',
         epilog="connect com.example.app | restart com.example.app | pages | eval 'location.href' | "
                "waitfor 'window.ready' | "
                "navigate https://localhost/menu.html --waitfor 'document.title' | "
                "capture com.example.app shots/ https://localhost/a.html https://localhost/b.html | "
                "element 540 300 | element-rect .card-cover | element-shot .card-cover shots/cover.png | "
                "target reserve | viewport | tap '#download' | "
-               "storage diaData='{\"name\":\"СКУБА\"}' --reload")
+               "storage diaData='{\"name\":\"SCUBA\"}' --reload")
     parser.add_argument('command', choices=['connect', 'restart', 'pages', 'target', 'eval',
                                             'navigate',
                                             'waitfor', 'capture', 'element', 'element-rect',
                                             'element-shot', 'viewport', 'tap', 'storage'])
-    parser.add_argument('args', nargs='*', help='пакет / JS / адрес / снимки / координаты')
-    parser.add_argument('--serial', default='', help='устройство для connect и снимков')
-    parser.add_argument('--activity', default='', help='активность для restart')
-    parser.add_argument('--port', type=int, default=ADB_CDP_PORT, help='локальный порт DevTools')
-    parser.add_argument('--url-part', default='', help='часть адреса целевой страницы')
+    parser.add_argument('args', nargs='*', help='package / JS / address / shots / coordinates')
+    parser.add_argument('--serial', default='', help='the device for connect and the shots')
+    parser.add_argument('--activity', default='', help='the activity for restart')
+    parser.add_argument('--port', type=int, default=ADB_CDP_PORT, help='the local DevTools port')
+    parser.add_argument('--url-part', default='', help='the address part of the target page')
     parser.add_argument('--settle', type=float, default=ADB_CDP_SETTLE,
-                        help='пауза после загрузки перед кадром, capture')
+                        help='the pause after the load before the frame, capture')
     parser.add_argument('--timeout', type=float, default=0.0,
-                        help='секунды ожидания (navigate, waitfor, restart); '
-                             '0 — значение по умолчанию команды')
+                        help='the wait seconds (navigate, waitfor, restart); '
+                             '0 — the default of the command')
     parser.add_argument('--waitfor', default='',
-                        help='для navigate: JS-условие, которого дождаться после смены адреса')
+                        help='for navigate: the JS condition to wait for after the address change')
     parser.add_argument('--json', action='store_true',
-                        help='вывести значение как JSON: true/false/null вместо True/False/None')
+                        help='print the value as JSON: true/false/null instead of True/False/None')
     parser.add_argument('--reload', action='store_true',
-                        help='для storage: перезагрузить страницу после записи')
+                        help='for storage: reload the page after the write')
     ns = parser.parse_args()
 
     try:
@@ -884,12 +884,12 @@ if __name__ == '__main__':
             for pair in ns.args:
                 key, sep, raw = pair.partition('=')
                 if not sep or not key:
-                    raise SystemExit(f'storage: ждём КЛЮЧ=ЗНАЧЕНИЕ-в-JSON, получил {pair!r}')
+                    raise SystemExit(f'storage: we expect KEY=VALUE-in-JSON, got {pair!r}')
                 items[key] = json.loads(raw)
             out = adb_cdp_storage(items, url_part=ns.url_part, reload=ns.reload,
                                   port=ns.port)
-            print('записано:', ', '.join(out['seeded']),
-                  '— страница перезагружена' if ns.reload else '')
+            print('written:', ', '.join(out['seeded']),
+                  '— the page is reloaded' if ns.reload else '')
         elif ns.command == 'waitfor':
             value = adb_cdp_waitfor(ns.args[0], port=ns.port, url_part=ns.url_part,
                                     timeout=ns.timeout or ADB_CDP_WAIT_TIMEOUT)
@@ -897,14 +897,14 @@ if __name__ == '__main__':
         elif ns.command == 'capture':
             for row in adb_cdp_capture_all(ns.args[0], ns.args[2:], ns.args[1],
                                            serial=ns.serial, port=ns.port, settle=ns.settle):
-                print(row.get('file') or f"{row['url']}: ОШИБКА {row['error']}")
+                print(row.get('file') or f"{row['url']}: ERROR {row['error']}")
         elif ns.command == 'element':
             print(adb_cdp_element_at(float(ns.args[0]), float(ns.args[1]),
                                      port=ns.port, url_part=ns.url_part))
         elif ns.command == 'element-rect':
             r = adb_cdp_element_rect(ns.args[0], port=ns.port,
                                      url_part=ns.url_part, serial=ns.serial)
-            print(f"{r['selector']}: {r['count']} совпадений, dpr={r.get('dpr')}, "
+            print(f"{r['selector']}: {r['count']} matches, dpr={r.get('dpr')}, "
                   f"origin y={r['origin']['y']}")
             for item in r['items']:
                 css, scr = item['css'], item['screen']
@@ -921,6 +921,6 @@ if __name__ == '__main__':
                                    timeout=ns.timeout or ADB_CDP_NAV_TIMEOUT,
                                    waitfor=ns.waitfor))
     except (IndexError, ValueError) as err:
-        raise SystemExit(f'ошибка в аргументах: {err}')
+        raise SystemExit(f'error in the arguments: {err}')
     except (RuntimeError, TimeoutError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

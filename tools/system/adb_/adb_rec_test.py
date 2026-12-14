@@ -1,10 +1,11 @@
-"""Тесты `adb_rec`: порядок ffmpeg-ключей, разбор записей на кадры, сетка и пара — без ffmpeg и adb.
+"""Tests for `adb_rec`: the order of the ffmpeg keys, parsing the recordings into frames, the sheet and the pair — without ffmpeg and adb.
 
-Ни `ffmpeg`, ни `adb` не запускаются: `subprocess` в модуле подменён (ffmpeg пишет
-настоящие PNG в `tmp_path`, ffprobe отвечает напечатанной длительностью), `shutil.which`
-и `tempfile.mkdtemp` тоже подставные, `adb_file_pull` кладёт файл локально. Проверяется
-то, что иначе проверил бы только глаз: точный `-ss` после `-i`, имена кадров со временем,
-геометрия листа и решение «запись оборвалась» по паре «сколько прожил + сколько записал».
+Neither `ffmpeg` nor `adb` is run: `subprocess` in the module is replaced (ffmpeg writes real
+PNGs into `tmp_path`, ffprobe answers with a printed duration), `shutil.which` and
+`tempfile.mkdtemp` are stand-ins too, `adb_file_pull` puts the file locally. What is checked
+is what only the eye would check otherwise: the exact `-ss` after `-i`, the frame names with
+the time, the sheet geometry and the «the recording broke» decision by the pair
+«how long the process lived + how much it recorded».
 """
 import shutil as real_shutil
 import subprocess as real_subprocess
@@ -23,11 +24,11 @@ CELL_W, CELL_H = 270, 480
 GAP = 8
 
 
-# ————— разбор mp4 на кадры —————
+# ————— parsing the mp4 into frames —————
 
 def test_adb_rec_frames_seeks_after_input_for_exact_frames(monkeypatch, tmp_path):
-    """`-ss` стоит после `-i`: у screenrecord ключевые кадры раз в секунду, быстрый
-    поиск до `-i` притянул бы кадр к соседу, и «момент тапа» приехал бы не тот."""
+    """`-ss` stands after `-i`: screenrecord has key frames once a second, a fast
+    seek before `-i` would pull the frame to a neighbour, and the «moment of the tap» would come wrong."""
     mp4 = _fake_video(tmp_path)
     sub = _fake_sub(monkeypatch)
     paths = adb_rec_frames(str(mp4), str(tmp_path / 'f'), times=[0.5, '1.25'])
@@ -38,7 +39,7 @@ def test_adb_rec_frames_seeks_after_input_for_exact_frames(monkeypatch, tmp_path
 
 
 def test_adb_rec_frames_by_fps_names_them_in_order(monkeypatch, tmp_path):
-    """Частота вместо моментов — шаблон `f-%04d.png`, список отсортирован по времени."""
+    """The rate instead of the moments — the template `f-%04d.png`, the list sorted by time."""
     mp4 = _fake_video(tmp_path)
     sub = _fake_sub(monkeypatch, frames=3)
     paths = adb_rec_frames(str(mp4), str(tmp_path / 'f'), fps=2)
@@ -47,7 +48,7 @@ def test_adb_rec_frames_by_fps_names_them_in_order(monkeypatch, tmp_path):
 
 
 def test_adb_rec_frames_without_times_or_fps_refuses(monkeypatch, tmp_path):
-    """Ни моментов, ни частоты — отказ, а не молча пустой каталог кадров."""
+    """Neither the moments nor the rate — a refusal, not a silently empty frames directory."""
     mp4 = _fake_video(tmp_path)
     _fake_sub(monkeypatch)
     with pytest.raises(ValueError, match='times'):
@@ -55,7 +56,7 @@ def test_adb_rec_frames_without_times_or_fps_refuses(monkeypatch, tmp_path):
 
 
 def test_adb_rec_frames_missing_video_named(monkeypatch, tmp_path):
-    """Файла записи нет — `FileNotFoundError` с путём, ffmpeg не дёргается."""
+    """The recording file is missing — `FileNotFoundError` with the path, ffmpeg is not touched."""
     sub = _fake_sub(monkeypatch)
     with pytest.raises(FileNotFoundError, match='nope.mp4'):
         adb_rec_frames(str(tmp_path / 'nope.mp4'), str(tmp_path / 'f'), times=[1.0])
@@ -63,7 +64,7 @@ def test_adb_rec_frames_missing_video_named(monkeypatch, tmp_path):
 
 
 def test_adb_rec_frames_broken_container_passes_ffmpeg_reason(monkeypatch, tmp_path):
-    """Битый контейнер — в ошибке хвост stderr от ffmpeg, а не «что-то пошло не так»."""
+    """A broken container — the error carries the stderr tail from ffmpeg, not «something went wrong»."""
     mp4 = _fake_video(tmp_path)
     _fake_sub(monkeypatch, ok=False, err='Invalid data found when processing input')
     with pytest.raises(RuntimeError, match='Invalid data'):
@@ -71,37 +72,37 @@ def test_adb_rec_frames_broken_container_passes_ffmpeg_reason(monkeypatch, tmp_p
 
 
 def test_adb_rec_frames_without_ffmpeg_names_the_system_package(monkeypatch, tmp_path):
-    """ffmpeg — системный пакет: отсутствие названо ошибкой, а не тихим пустым списком."""
+    """ffmpeg is a system package: the absence is named by an error, not a quiet empty list."""
     mp4 = _fake_video(tmp_path)
     _fake_sub(monkeypatch)
     _fake_which(monkeypatch, ffmpeg=None)
-    with pytest.raises(FileNotFoundError, match='ffmpeg не найден'):
+    with pytest.raises(FileNotFoundError, match='ffmpeg is not found'):
         adb_rec_frames(str(mp4), str(tmp_path / 'f'), times=[1.0])
 
 
-# ————— длительность —————
+# ————— the duration —————
 
 @pytest.mark.parametrize('answer, expected', [
     ('9.750000\n', 9.75),
-    ('N/A\n8.5\n', 8.5),          # moov без общей длительности — число ищется дальше
+    ('N/A\n8.5\n', 8.5),          # moov without a total duration — the number is searched further
 ])
 def test_adb_ffprobe_duration_takes_the_first_number(answer, expected, monkeypatch):
-    """Эмулятор пишет контейнер без общей длительности — длительность берётся из потока."""
+    """The emulator writes a container without a total duration — the duration is taken from the stream."""
     _fake_sub(monkeypatch, duration=answer)
     assert rec_mod._ffprobe_duration('a.mp4') == expected
 
 
 def test_adb_ffprobe_duration_without_numbers_says_so(monkeypatch):
-    """Ни одного числа — `RuntimeError` о файле, а не `ValueError` из парсинга."""
+    """Not a single number — `RuntimeError` about the file, not `ValueError` from the parsing."""
     _fake_sub(monkeypatch, duration='N/A\n')
-    with pytest.raises(RuntimeError, match='не назвал длительность'):
+    with pytest.raises(RuntimeError, match='did not name the duration'):
         rec_mod._ffprobe_duration('a.mp4')
 
 
-# ————— запись экрана —————
+# ————— the screen recording —————
 
 def test_adb_rec_record_acts_after_the_first_frame(monkeypatch, tmp_path):
-    """Тап в ту же секунду, что и старт, попадает в тишину до первой рамки — отсюда выдержка."""
+    """A tap in the same second as the start falls into the silence before the first frame — hence the delay."""
     out = tmp_path / 'rec.mp4'
     journal = _record(monkeypatch, tmp_path, seconds=10)[0]
     adb_rec_record(out=str(out), during='input tap 540 2200', seconds=10, serial='S1')
@@ -110,7 +111,7 @@ def test_adb_rec_record_acts_after_the_first_frame(monkeypatch, tmp_path):
 
 
 def test_adb_rec_record_pulls_only_after_the_recorder_exits(monkeypatch, tmp_path):
-    """mp4 дописывается по завершении процесса: `pull` раньше срока — битый контейнер."""
+    """The mp4 is finished at the process exit: `pull` too early — a broken container."""
     out = tmp_path / 'rec.mp4'
     journal = _record(monkeypatch, tmp_path, seconds=4, lived=4.0)[0]
     assert adb_rec_record(out=str(out), seconds=4) == \
@@ -119,16 +120,16 @@ def test_adb_rec_record_pulls_only_after_the_recorder_exits(monkeypatch, tmp_pat
 
 
 def test_adb_rec_record_removes_the_recording_of_failed_attempt(monkeypatch, tmp_path):
-    """Файл на устройстве удаляется и при успехе, и при отказе: /sdcard не засоряется сериями."""
+    """The file on the device is removed both on success and on refusal: /sdcard is not clogged with series."""
     out = tmp_path / 'rec.mp4'
     journal = _record(monkeypatch, tmp_path, seconds=10, lived=0.2, duration='0.2\n')[0]
-    with pytest.raises(RuntimeError, match='screenrecord прожил'):
+    with pytest.raises(RuntimeError, match='screenrecord lived'):
         adb_rec_record(out=str(out), seconds=10)
     assert journal[-1][0] == 'rm' and journal[-1][1].startswith('/sdcard/adb_rec-')
 
 
 def test_adb_rec_record_trims_length_to_device_ceiling(monkeypatch, tmp_path):
-    """Больше `ADB_REC_LIMIT` устройство не пишет — потолок называется в аргументах."""
+    """The device does not record more than `ADB_REC_LIMIT` — the ceiling is named in the arguments."""
     out = tmp_path / 'rec.mp4'
     journal = _record(monkeypatch, tmp_path, seconds=ADB_REC_LIMIT, lived=170)[0]
     result = adb_rec_record(out=str(out), seconds=10_000)
@@ -138,41 +139,41 @@ def test_adb_rec_record_trims_length_to_device_ceiling(monkeypatch, tmp_path):
 
 
 def test_adb_rec_record_cut_short_names_the_fallback(monkeypatch, tmp_path):
-    """HyperOS после переподключения USB обрывает запись молча — нужен фолбек кадрами."""
+    """HyperOS after a USB reconnection breaks the recording silently — a frame fallback is needed."""
     out = tmp_path / 'rec.mp4'
     _record(monkeypatch, tmp_path, seconds=10, lived=0.0, duration='0.3\n')
     with pytest.raises(RuntimeError, match='adb_burst') as err:
         adb_rec_record(out=str(out), seconds=10)
-    assert 'прожил 1.0 с из 10 с' in str(err.value) and 'записал 0.3 с' in str(err.value)
+    assert 'lived 1.0 s of 10 s' in str(err.value) and 'recorded 0.3 s' in str(err.value)
 
 
 def test_adb_rec_record_static_screen_short_file_is_not_a_cut(monkeypatch, tmp_path):
-    """Статичный экран даёт короткую длительность при живой записи — решение по паре признаков."""
+    """A static screen gives a short duration with a live recording — the decision is by the pair of signs."""
     out = tmp_path / 'rec.mp4'
     _record(monkeypatch, tmp_path, seconds=10, lived=6.0, duration='0.7\n')
     assert adb_rec_record(out=str(out), seconds=10)['recorded'] == 0.7
 
 
 def test_adb_rec_record_hanged_recorder_points_at_the_limit(monkeypatch, tmp_path):
-    """Экран не перестал писаться за срок с запасом — процесс гасится, вина названа."""
+    """The screen did not stop being written within the term with a margin — the process is killed, the guilt is named."""
     out = tmp_path / 'rec.mp4'
     procs = _record(monkeypatch, tmp_path, seconds=10, hang=True)[2]
-    with pytest.raises(RuntimeError, match='не перестал писаться за 20 с'):
+    with pytest.raises(RuntimeError, match='did not stop being written for 20 s'):
         adb_rec_record(out=str(out), seconds=10)
     assert procs[0].killed is True
 
 
 def test_adb_rec_record_without_ffprobe_reports_file_without_length(monkeypatch, tmp_path):
-    """Без ffprobe длина недоступна — это `None`, но саму запись оно не отменяет."""
+    """Without ffprobe the length is unavailable — it is `None`, but it does not cancel the recording itself."""
     out = tmp_path / 'rec.mp4'
     _record(monkeypatch, tmp_path, seconds=5, ffprobe=False)
     assert adb_rec_record(out=str(out), seconds=5)['recorded'] is None
 
 
-# ————— обзорная сетка —————
+# ————— the overview sheet —————
 
 def test_adb_rec_sheet_lays_cells_and_pads_the_last_row(monkeypatch, tmp_path):
-    """Неполный ряд доклеивается чёрным: ffmpeg-овский `tile` хвост записи терял молча."""
+    """The short row is padded with black: ffmpeg's `tile` lost the tail of the recording silently."""
     mp4 = _fake_video(tmp_path)
     _fake_sheet(monkeypatch, tmp_path, frames=6, duration='12.0\n')
     out = tmp_path / 'sheet.png'
@@ -184,7 +185,7 @@ def test_adb_rec_sheet_lays_cells_and_pads_the_last_row(monkeypatch, tmp_path):
 
 
 def test_adb_rec_sheet_thins_fps_to_stay_readable(monkeypatch, tmp_path):
-    """Рядов больше потолка — частота режется самой сеткой: лист обязан обозреваться."""
+    """More rows than the ceiling — the rate is cut by the sheet itself: the sheet must be overviewable."""
     mp4 = _fake_video(tmp_path)
     sub = _fake_sheet(monkeypatch, tmp_path, frames=4, duration='200.0\n')
     adb_rec_sheet(str(mp4), out=str(tmp_path / 's.png'), fps=2, cols=5)
@@ -192,17 +193,17 @@ def test_adb_rec_sheet_thins_fps_to_stay_readable(monkeypatch, tmp_path):
 
 
 def test_adb_rec_sheet_without_frames_says_so(monkeypatch, tmp_path):
-    """ffmpeg не вытащил ни одного кадра — это ошибка, а не пустой png."""
+    """ffmpeg did not pull out a single frame — this is an error, not an empty png."""
     mp4 = _fake_video(tmp_path)
     _fake_sheet(monkeypatch, tmp_path, frames=0)
-    with pytest.raises(RuntimeError, match='не вытащил кадров'):
+    with pytest.raises(RuntimeError, match='did not pull out frames'):
         adb_rec_sheet(str(mp4), out=str(tmp_path / 's.png'))
 
 
-# ————— парная сверка —————
+# ————— the paired comparison —————
 
 def test_adb_rec_compare_pairs_rows_by_time(monkeypatch, tmp_path):
-    """Строка — момент, колонки — записи: оригинал и клон читаются на одних временах."""
+    """A row is a moment, the columns are the recordings: the original and the clone are read at the same times."""
     mp4_a, mp4_b = _fake_video(tmp_path, 'a.mp4'), _fake_video(tmp_path, 'b.mp4')
     _fake_sub(monkeypatch)
     out = tmp_path / 'cmp.png'
@@ -211,7 +212,7 @@ def test_adb_rec_compare_pairs_rows_by_time(monkeypatch, tmp_path):
 
 
 def test_adb_rec_compare_without_times_refuses(monkeypatch, tmp_path):
-    """Общего таймлайна нет — сравнивать нечего, сравнивать не будут."""
+    """There is no shared timeline — there is nothing to compare, they will not be compared."""
     mp4_a, mp4_b = _fake_video(tmp_path, 'a.mp4'), _fake_video(tmp_path, 'b.mp4')
     _fake_sub(monkeypatch)
     with pytest.raises(ValueError, match='times'):
@@ -219,25 +220,25 @@ def test_adb_rec_compare_without_times_refuses(monkeypatch, tmp_path):
 
 
 def test_adb_rec_compare_names_the_missing_recording(monkeypatch, tmp_path):
-    """Одной из записей нет — в ошибке путь именно отсутствующей, а не обеих подряд."""
+    """One of the recordings is missing — the error carries the path of exactly the missing one, not both in a row."""
     mp4_a = _fake_video(tmp_path, 'a.mp4')
     _fake_sub(monkeypatch)
     with pytest.raises(FileNotFoundError, match='b.mp4'):
         adb_rec_compare(str(mp4_a), str(tmp_path / 'b.mp4'), [1.0])
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
 class _Done:
-    """Ответ `subprocess.run`: код возврата и то, что ffmpeg/ffprobe напечатали бы."""
+    """The `subprocess.run` answer: the return code and what ffmpeg/ffprobe would have printed."""
 
     def __init__(self, returncode=0, stdout='', stderr=''):
         self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
 
 
 class _Clock:
-    """Часы теста: `sleep` передвигает стрелку, `time` и `monotonic` её показывают."""
+    """The test clock: `sleep` moves the hand, `time` and `monotonic` show it."""
 
     def __init__(self):
         self.now = 1_000.0
@@ -253,7 +254,7 @@ class _Clock:
 
 
 class _Proc:
-    """`adb shell screenrecord`: живёт `lived` секунд либо не завершается вовсе."""
+    """`adb shell screenrecord`: lives `lived` seconds or does not finish at all."""
 
     def __init__(self, clock, args, journal, lived=0.0, hang=False):
         self.clock, self.args, self.journal = clock, args, journal
@@ -261,7 +262,7 @@ class _Proc:
 
     def wait(self, timeout=0):
         if self.hang and not self.killed:
-            # завис: первый `wait` таймаутится, после `kill` процесс завершается
+            # hung: the first `wait` times out, after `kill` the process finishes
             raise real_subprocess.TimeoutExpired(cmd=self.args, timeout=timeout)
         self.journal.append(('wait',))
         self.clock.sleep(self.lived)
@@ -274,7 +275,7 @@ class _Proc:
 
 
 class _Sub:
-    """`subprocess` модуля adb_rec для разбора готового mp4: ffmpeg пишет кадры в `tmp_path`."""
+    """The `subprocess` of the adb_rec module for parsing a ready mp4: ffmpeg writes the frames into `tmp_path`."""
 
     def __init__(self, frames=1, duration='9.75\n', ok=True, err=''):
         self.ffmpeg_cmds = []
@@ -299,7 +300,7 @@ def _fake_sub(monkeypatch, **kwargs) -> _Sub:
 
 
 def _fake_which(monkeypatch, ffmpeg='/usr/bin/ffmpeg', ffprobe='/usr/bin/ffprobe'):
-    """Наличие ffmpeg/ffprobe в PATH — настраиваемое: отсутствие тоже сценарий."""
+    """The presence of ffmpeg/ffprobe in PATH — configurable: the absence is a scenario too."""
     table = {'ffmpeg': ffmpeg, 'ffprobe': ffprobe}
     monkeypatch.setattr(rec_mod, 'shutil', SimpleNamespace(
         which=lambda name: table.get(name), rmtree=real_shutil.rmtree))
@@ -312,7 +313,7 @@ def _fake_video(tmp_path, name='a.mp4') -> Path:
 
 
 def _write_frames(target, frames=1):
-    """Выход ffmpeg: один PNG либо ряд `f-%04d.png` — как в настоящих вызовах модуля."""
+    """The ffmpeg output: one PNG or a row of `f-%04d.png` — as in the module's real calls."""
     if '%04d' in target:
         for i in range(1, frames + 1):
             _write_frame(target % i)
@@ -326,7 +327,7 @@ def _write_frame(path):
 
 
 def _fake_sheet(monkeypatch, tmp_path, frames=1, duration='12.0\n') -> _Sub:
-    """Сетка: ffmpeg пишет `frames` кадров во временный каталог, ffprobe зовёт длительность."""
+    """The sheet: ffmpeg writes `frames` frames into a temporary directory, ffprobe is called for the duration."""
     sub = _Sub(frames=frames, duration=duration)
     monkeypatch.setattr(rec_mod, 'subprocess', SimpleNamespace(
         run=sub.run, Popen=None, DEVNULL=None, TimeoutExpired=real_subprocess.TimeoutExpired))
@@ -343,7 +344,7 @@ def _fake_sheet(monkeypatch, tmp_path, frames=1, duration='12.0\n') -> _Sub:
 
 def _record(monkeypatch, tmp_path, seconds=10, lived=9.5, hang=False, ffprobe=True,
             duration='9.75\n') -> tuple:
-    """Запись без adb: часы, процесс на `lived` секунд, `adb_file_pull` и журнал событий."""
+    """A recording without adb: the clock, a process for `lived` seconds, `adb_file_pull` and the event journal."""
     clock = _Clock()
     journal: list = []
     procs: list = []

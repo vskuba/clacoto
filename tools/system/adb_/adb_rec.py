@@ -1,25 +1,27 @@
 """
-Экран телефона видеозаписью: `screenrecord` с действием посреди записи и разбор
-готового mp4 на кадры.
+The phone screen as a video recording: `screenrecord` with an action in the
+middle of the recording and the finished mp4 broken into frames.
 
-Скриншот ловит один миг, а переходы между страницами (тап по вкладке, всплытие
-клавиатуры, появление попапа) живут в движении: чтобы увидеть, что мелькает
-между кадрами, нужен mp4 и его кадры.
+A screenshot catches a single moment, while the transitions between pages (a
+tap on a tab, the keyboard rising, a popup appearing) live in the movement: to
+see what flashes between the frames, an mp4 and its frames are needed.
 
-Две грабли, обе наступают молча:
+Two rakes, both stepped on silently:
 
-- mp4 `screenrecord` дописывается только по `SIGINT` или по исчерпании
-  `--time-limit`; стянуть файл раньше — получить битый контейнер, который
-  ffmpeg не откроет. Поэтому потолок времени задаётся всегда, а `adb pull`
-  идёт только после того, как процесс adb завершился сам;
-- запись стартует не мгновенно: тап, отданный в ту же секунду, попадает в
-  тишину до первой записанной рамки. Отсюда выдержка `ADB_REC_START_DELAY`.
+- the mp4 of `screenrecord` is finished only by `SIGINT` or by the exhaustion
+  of `--time-limit`; pulling the file earlier — is to get a broken container
+  that ffmpeg will not open. Therefore the time ceiling is always set, and
+  `adb pull` goes only after the adb process finished itself;
+- the recording does not start instantly: a tap given in the same second falls
+  into the silence before the first recorded frame. Hence the exposure of
+  `ADB_REC_START_DELAY`.
 
-`adb_rec_frames` разбирает готовый mp4 `ffmpeg`-ом — системной зависимостью
-(как poppler для генератора PDF): колесом в pip его не поставить, отсутствие —
-отдельная ошибка, а не тихий отказ. Тем же ffmpeg-ом делаются обзорная сетка
-`adb_rec_sheet` (вся запись читается одним изображением) и парная сверка
-записей `adb_rec_compare` (оригинал против клона на одних и тех же моментах).
+`adb_rec_frames` breaks the finished mp4 down with `ffmpeg` — a system
+dependency (like poppler for the PDF generator): it cannot be installed as a
+pip wheel, its absence is a separate error, not a silent refusal. The same
+ffmpeg makes the overview grid `adb_rec_sheet` (the whole recording is read by
+one image) and the paired comparison of recordings `adb_rec_compare` (the
+original against the clone at the same moments).
 """
 import argparse
 import os
@@ -31,60 +33,60 @@ import time
 from adb_.adb_ import adb_run
 from adb_.adb_file import adb_file_pull
 
-# Потолок `--time-limit` у screenrecord, секунды; больше устройство не пишет.
+# The `--time-limit` ceiling at screenrecord, seconds; the device writes no more.
 ADB_REC_LIMIT = 180
 
-# Пауза перед действием, секунды: screenrecord начинает писать не сразу,
-# действие раньше первой рамки — действие вне кадра.
+# The pause before the action, seconds: screenrecord does not start writing
+# instantly, an action before the first frame — an action outside the frame.
 ADB_REC_START_DELAY = 1.0
 
-# Сколько секунд сверх потолка ждём завершения записи; свой ход — ошибка.
+# How many seconds beyond the ceiling we wait for the recording to finish; a own move — an error.
 ADB_REC_TAIL = 10.0
 
-# Запись короче этой длины **и** завершённая раньше срока — не запись: так
-# HyperOS после переподключения USB молча обрывает screenrecord ~на 0.3 с
-# (диалога разрешений на экране нет, права adb ни при чём). Сам по себе
-# короткий mp4 ничего не доказывает: статичный экран даёт редкие кадры и
-# маленькую длительность метаданных при исправной записи (на эмуляторе
-# 2-секундный статичный файл читается как 0.7 с) — поэтому решение принимает
-# пара «длительность + сколько реально прожил процесс».
+# A recording shorter than this length **and** finished earlier than the deadline — is not a recording: this
+# is how HyperOS silently breaks screenrecord at ~0.3 s after a USB reconnection
+# (there is no permissions dialog on the screen, adb rights are not involved). A
+# short mp4 by itself proves nothing: a static screen gives rare frames and
+# a small metadata duration even with a sound recording (on the emulator
+# a 2-second static file reads as 0.7 s) — therefore the decision is taken by
+# the pair «duration + how long the process actually lived».
 ADB_REC_MIN_KEEP = 1.0
 
-# Обзорная сетка: кадры раз в ADB_REC_SHEET_FPS секунд, колонками по
-# ADB_REC_SHEET_COLS, ширина кадра ADB_REC_SHEET_WIDTH px. Ширины хватает
-# прочесть заголовок экрана, а вся двухминутная запись остаётся на одном листе.
+# The overview grid: frames once per ADB_REC_SHEET_FPS seconds, in columns of
+# ADB_REC_SHEET_COLS, the frame width ADB_REC_SHEET_WIDTH px. The widths are enough
+# to read the screen title, and the whole two-minute recording stays on one sheet.
 ADB_REC_SHEET_FPS = 2
 ADB_REC_SHEET_COLS = 5
 ADB_REC_SHEET_WIDTH = 270
 
-# Потолок строк обзорной сетки: выше — изображение в десятки тысяч пикселей,
-# такое не обозреть, поэтому длинную запись сетка прореживает по fps сама.
+# The row ceiling of the overview grid: above — the image is tens of thousands of pixels,
+# such is not overviewable, therefore the grid thins a long recording by fps itself.
 ADB_REC_SHEET_MAX_ROWS = 40
 
 
 def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
                    seconds: int = 10, serial: str = '') -> dict:
     """
-    Записать экран устройства mp4 и стянуть его на машину.
+    Record the device screen as mp4 and pull it onto the machine.
 
     Args:
-        out: куда положить mp4.
-        during: одна shell-строка на устройстве, выполненная посреди записи
-            (после выдержки `ADB_REC_START_DELAY`), например `input tap 540 2200`
-            или `am start -n ua.gov.diia.app/.MainActivity`.
-        seconds: длительность записи, от 1 до `ADB_REC_LIMIT`.
-        serial: устройство; пусто — единственное подключённое.
+        out: where to put the mp4.
+        during: one shell string on the device, performed in the middle of the recording
+            (after the `ADB_REC_START_DELAY` exposure), for example `input tap 540 2200`
+            or `am start -n ua.gov.diia.app/.MainActivity`.
+        seconds: the recording duration, from 1 to `ADB_REC_LIMIT`.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        {'file', 'bytes', 'seconds', 'recorded'} — `recorded` фактическая
-        длина в секундах по ffprobe (None если ffprobe нет в PATH); короткая
-        запись — ошибка, а не тихий укороченный файл.
+        {'file', 'bytes', 'seconds', 'recorded'} — `recorded` is the actual
+        length in seconds by ffprobe (None if ffprobe is not in PATH); a short
+        recording is an error, not a quietly shortened file.
 
     Raises:
-        RuntimeError: adb/устройство подвело, запись не завершилась, файл
-            не пришёл или записалось меньше `ADB_REC_MIN_KEEP` с (ограничение
-            устройства); запись и временный файл на устройстве погасятся/
-            удалятся в любом случае.
+        RuntimeError: adb/the device let us down, the recording did not finish, the file
+            did not come or less than `ADB_REC_MIN_KEEP` s was recorded (a device
+            limitation); the recording and the temporary file on the device are switched off/
+            deleted in any case.
     """
     seconds = max(1, min(int(seconds), ADB_REC_LIMIT))
     remote = f'/sdcard/adb_rec-{int(time.time())}.mp4'
@@ -101,9 +103,9 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
             proc.wait(timeout=seconds + ADB_REC_TAIL)
         except subprocess.TimeoutExpired:
             raise RuntimeError(
-                f'экран не перестал писаться за {seconds + ADB_REC_TAIL:g} с; '
-                f'если устройство ограничивает запись (HyperOS после переподключения '
-                f'USB), фолбек — серия кадров: python -m adb_.adb_burst launch ПАКЕТ')
+                f'the screen did not stop being written for {seconds + ADB_REC_TAIL:g} s; '
+                f'if the device limits the recording (HyperOS after a USB reconnection), '
+                f'the fallback is a series of frames: python -m adb_.adb_burst launch PACKAGE')
         pulled = adb_file_pull(remote, os.path.dirname(os.path.abspath(out)) or '.', serial=serial)
         os.replace(pulled, out)
         lived = time.monotonic() - started
@@ -111,18 +113,18 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
         try:
             recorded = _ffprobe_duration(out)
         except FileNotFoundError:
-            pass  # без ffprobe длина недоступна: саму запись это не отменяет
-        # Ранний выход процесса — единственный честный признак обрыва:
-        # статичный экран даёт короткую длительность метаданных и при
-        # исправной записи (эмулятор из 2 с пишет 0.7), HyperOS при обрыве
-        # забирает и процесс, и файл.
+            pass  # without ffprobe the length is unavailable: this does not cancel the recording itself
+        # An early exit of the process is the only honest sign of a break:
+        # a static screen gives a short metadata duration even with a
+        # sound recording (the emulator of 2 s writes 0.7), HyperOS on a break
+        # takes away both the process and the file.
         if lived < seconds * 0.5 and (recorded is None or recorded < ADB_REC_MIN_KEEP):
             raise RuntimeError(
-                f'screenrecord прожил {lived:.1f} с из {seconds} с и записал '
-                f'{recorded:.1f} с: так HyperOS молча обрывает запись после '
-                f'переподключения USB (диалога разрешений нет, перетыкать '
-                f'бесполезно). Фолбек — серия кадров: python -m adb_.adb_burst '
-                f'launch ПАКЕТ, см. mobile_device.md')
+                f'screenrecord lived {lived:.1f} s of {seconds} s and recorded '
+                f'{recorded:.1f} s: this is how HyperOS silently breaks the recording after '
+                f'a USB reconnection (there is no permissions dialog, replugging is '
+                f'pointless). The fallback is a series of frames: python -m adb_.adb_burst '
+                f'launch PACKAGE, see mobile_device.md')
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -135,27 +137,27 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
 def adb_rec_frames(mp4: str, out_dir: str = '/tmp/adb_rec_frames',
                    times=(), fps: float = 0) -> list:
     """
-    Разобрать mp4 на PNG-кадры; вернуть список путей.
+    Break the mp4 into PNG frames; return the list of paths.
 
-    Кадр на указанное время ищется точным поиском (`-ss` после `-i`): у
-    screenrecord ключевые кадры ~раз в секунду, быстрый поиск перед `-i`
-    притянул бы кадр к ближайшему ключевому и «момент тапа» приехал бы соседним.
+    The frame at the given time is found by exact search (`-ss` after `-i`): screenrecord
+    has key frames ~once a second, a fast search before `-i` would pull the frame to the
+    nearest key one and the «tap moment» would arrive neighbouring.
 
     Args:
-        mp4: файл записи (свежесть проверяет сам ffmpeg, битый контейнер — его
-            ненулевой выход).
-        out_dir: каталог для кадров, создаётся.
-        times: моменты в секундах (числа или строки «0.5»), кадр на каждый;
-            имена `f0.50.png` — время в имени, чтобы не переспаривать с событиями.
-        fps: если times пусто — брать каждые 1/fps секунды, имена `f-%04d.png`.
+        mp4: the recording file (ffmpeg checks the freshness itself, a broken container — its
+            non-zero exit).
+        out_dir: the directory for the frames, created.
+        times: the moments in seconds (numbers or strings «0.5»), a frame for each;
+            the names `f0.50.png` — the time in the name, so as not to re-pair with the events.
+        fps: if times is empty — take every 1/fps seconds, the names `f-%04d.png`.
 
     Raises:
-        FileNotFoundError: ffmpeg не установлен или mp4 нет.
-        ValueError: не задано ни times, ни fps.
+        FileNotFoundError: ffmpeg is not installed or the mp4 is not there.
+        ValueError: neither times nor fps is set.
     """
     ffmpeg = _ffmpeg_bin()
     if not os.path.isfile(mp4):
-        raise FileNotFoundError(f'запись не найдена: {mp4}')
+        raise FileNotFoundError(f'the recording is not found: {mp4}')
     os.makedirs(out_dir, exist_ok=True)
     paths = []
     if times:
@@ -170,7 +172,7 @@ def adb_rec_frames(mp4: str, out_dir: str = '/tmp/adb_rec_frames',
         paths = sorted(os.path.join(out_dir, f) for f in os.listdir(out_dir)
                        if f.startswith('f-'))
     else:
-        raise ValueError('нужны times (моменты) или fps (частота)')
+        raise ValueError('times (the moments) or fps (the rate) are needed')
     return paths
 
 
@@ -178,35 +180,35 @@ def adb_rec_sheet(mp4: str, out: str = '/tmp/adb_rec_sheet.png',
                   fps: float = ADB_REC_SHEET_FPS, cols: int = ADB_REC_SHEET_COLS,
                   width: int = ADB_REC_SHEET_WIDTH) -> str:
     """
-    Обзорная сетка кадров: вся запись читается одним изображением.
+    The overview grid of frames: the whole recording is read by one image.
 
-    Десяток одиночных кадров, открытых по очереди, теряет последовательность;
-    сетка показывает таймлайн движения одним взглядом — где начался переход,
-    что мелькнуло между состояниями. Кадры отбираются `fps`-фильтром за одно
-    декодирование и склеиваются Pillow-ом: у ffmpeg-овского `tile` нет
-    сброса неполного ряда, и хвост записи — самый интересный — терялся бы
-    молча. Каждая клетка подписана временем на плашке, неполный последний
-    ряд доклеивается чёрным.
+    A dozen of single frames, opened one by one, lose the sequence;
+    the grid shows the movement timeline in one glance — where the transition began,
+    what flashed between the states. The frames are selected by the `fps` filter in one
+    decoding and glued by Pillow: the ffmpeg `tile` has no
+    reset of an incomplete row, and the tail of the recording — the most interesting — would be lost
+    silently. Every cell is signed with the time on a chip, the incomplete last
+    row is finished with black.
 
     Args:
-        mp4: файл записи.
-        out: куда положить png.
-        fps: частота кадров сетки; ряды выше разумного потолка автоматически
-            прореживают fps — лист обязан оставаться обозримым.
-        cols: колонок в сетке.
-        width: ширина кадра в сетке, px.
+        mp4: the recording file.
+        out: where to put the png.
+        fps: the frame rate of the grid; rows above the sensible ceiling automatically
+            thin the fps — the sheet must stay overviewable.
+        cols: the columns in the grid.
+        width: the frame width in the grid, px.
 
     Returns:
-        Путь записанного png.
+        The path of the written png.
 
     Raises:
-        FileNotFoundError: ffmpeg/ffprobe не установлены или mp4 нет.
-        RuntimeError: ffmpeg не вытащил ни одного кадра.
+        FileNotFoundError: ffmpeg/ffprobe are not installed or the mp4 is not there.
+        RuntimeError: ffmpeg did not pull out a single frame.
     """
-    from PIL import Image        # тяжёлый стек — лениво, он нужен только склейке
+    from PIL import Image        # the heavy stack — lazily, it is needed only for the gluing
     ffmpeg = _ffmpeg_bin()
     if not os.path.isfile(mp4):
-        raise FileNotFoundError(f'запись не найдена: {mp4}')
+        raise FileNotFoundError(f'the recording is not found: {mp4}')
     duration = _ffprobe_duration(mp4)
     if duration * fps / cols > ADB_REC_SHEET_MAX_ROWS:
         fps = ADB_REC_SHEET_MAX_ROWS * cols / duration
@@ -214,13 +216,13 @@ def adb_rec_sheet(mp4: str, out: str = '/tmp/adb_rec_sheet.png',
     tmp = tempfile.mkdtemp(prefix='adb_rec_sheet-')
     try:
         pattern = os.path.join(tmp, 'f-%04d.png')
-        # Длинная запись декодируется не секунду: потолок щедрый, иначе sheet
-        # падал бы таймаутом ровно на тех записях, для которых и нужен.
+        # A long recording is not decoded for a second: the ceiling is generous, otherwise the sheet
+        # would fall by timeout exactly on those recordings for which it is needed.
         _ffmpeg(ffmpeg, ['-vf', f'fps={fps:g},scale={int(width)}:-1:flags=lanczos',
                          pattern], mp4, timeout=300)
         frames = sorted(os.path.join(tmp, f) for f in os.listdir(tmp))
         if not frames:
-            raise RuntimeError(f'ffmpeg не вытащил кадров из {mp4}')
+            raise RuntimeError(f'ffmpeg did not pull out frames from {mp4}')
         cells = [_rec_cell(p, width) for p in frames]
         grid, chips = [], []
         for i in range(0, len(cells), cols):
@@ -238,38 +240,38 @@ def adb_rec_compare(mp4_a: str, mp4_b: str, times,
                     out: str = '/tmp/adb_rec_compare.png',
                     labels=('A', 'B'), cell_width: int = ADB_REC_SHEET_WIDTH) -> str:
     """
-    Две записи рядом на одних и тех же моментах: сравнение оригинала и клона.
+    Two recordings side by side at the same moments: the comparison of the original and the clone.
 
-    Кадры берутся точным поиском (`adb_rec_frames`) из обоих файлов по одним и
-    тем же временам и склеиваются парами: строка — момент, колонки — записи,
-    каждая клетка подписана меткой и временем. Это финальная сверка «клон
-    открывается как оригинал»: сравнивать нужно записи с записями — экран,
-    записанный screenrecord, темнее исходных hex-ов, и прямое сравнение
-    записи с макетом даёт ложную разницу.
+    The frames are taken by exact search (`adb_rec_frames`) from both files at the same
+    times and glued in pairs: the row is a moment, the columns are the recordings,
+    every cell is signed with the label and the time. This is the final check «the clone
+    opens as the original»: the recordings must be compared with the recordings — the screen,
+    recorded by screenrecord, is darker than the source hexes, and a direct comparison
+    of the recording with the mock gives a false difference.
 
     Args:
-        mp4_a, mp4_b: файлы записей.
-        times: моменты в секундах, общий таймлайн обеих записей (отсчёт от
-            старта записи каждого файла).
-        out: куда положить png.
-        labels: подписи колонок (Cyrillic выдерживается, если в системе есть
-            DejaVu; шрифт подбирается приватно).
-        cell_width: ширина клетки, px.
+        mp4_a, mp4_b: the recording files.
+        times: the moments in seconds, the shared timeline of both recordings (counted from
+            the recording start of each file).
+        out: where to put the png.
+        labels: the column labels (Cyrillic is kept if the system has
+            DejaVu; the font is picked privately).
+        cell_width: the cell width, px.
 
     Returns:
-        Путь записанного png.
+        The path of the written png.
 
     Raises:
-        FileNotFoundError: ffmpeg не установлен, файлов записей нет.
-        ValueError: times пусто.
-        RuntimeError: ffmpeg не вытащил кадр.
+        FileNotFoundError: ffmpeg is not installed, the recording files are not there.
+        ValueError: times is empty.
+        RuntimeError: ffmpeg did not pull out a frame.
     """
     times = [float(t) for t in times]
     if not times:
-        raise ValueError('нужны times: моменты, общие для обеих записей')
+        raise ValueError('times are needed: the moments, shared for both recordings')
     for path in (mp4_a, mp4_b):
         if not os.path.isfile(path):
-            raise FileNotFoundError(f'запись не найдена: {path}')
+            raise FileNotFoundError(f'the recording is not found: {path}')
     tmp = tempfile.mkdtemp(prefix='adb_rec_compare-')
     try:
         frames_a = adb_rec_frames(mp4_a, os.path.join(tmp, 'a'), times=times)
@@ -278,7 +280,7 @@ def adb_rec_compare(mp4_a: str, mp4_b: str, times,
         grid = [[_rec_cell(pa, cell_width), _rec_cell(pb, cell_width)]
                 for pa, pb in zip(frames_a, frames_b)]
         chips = [[f'{lab[0]} t={t:g}', f'{lab[1]} t={t:g}'] for t in times]
-        # Плашки разных цветов: глаз собирает пары раньше, чем прочитается текст.
+        # Chips of different colours: the eye assembles the pairs before the text is read.
         out = _grid_png(grid, chips, out,
                         chip_colors=((176, 42, 42), (38, 110, 52)))
     finally:
@@ -287,7 +289,7 @@ def adb_rec_compare(mp4_a: str, mp4_b: str, times,
 
 
 def _ffmpeg(ffmpeg: str, after_i: list, mp4: str, timeout: int = 60) -> None:
-    """ffmpeg на один выход; точный `-ss` стоит после `-i`, поэтому он в after_i."""
+    """ffmpeg for one output; the exact `-ss` stands after `-i`, therefore it is in after_i."""
     cmd = [ffmpeg, '-loglevel', 'error', '-i', mp4] + after_i
     done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if done.returncode != 0:
@@ -295,26 +297,26 @@ def _ffmpeg(ffmpeg: str, after_i: list, mp4: str, timeout: int = 60) -> None:
 
 
 def _ffmpeg_bin() -> str:
-    """ffmpeg из PATH — системная зависимость, отсутствие которой названо прямо."""
+    """ffmpeg from PATH — a system dependency whose absence is named directly."""
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
-        raise FileNotFoundError('ffmpeg не найден в PATH — это системный пакет, '
-                                'кадров из mp4 без него не будет')
+        raise FileNotFoundError('ffmpeg is not found in PATH — this is a system package, '
+                                'there will be no frames from the mp4 without it')
     return ffmpeg
 
 
 def _ffprobe_duration(mp4: str) -> float:
     """
-    Длительность записи, секунды; ffprobe едет в комплекте с ffmpeg.
+    The recording duration, seconds; ffprobe comes with ffmpeg.
 
-    Берёт первое число из format=duration, а если контейнер его не несёт
-    (эмулятор пишет moov без общей длительности — ffprobe отвечает `N/A` при
-    исправном файле) — из длительностей потоков.
+    It takes the first number from format=duration, and if the container does not carry it
+    (the emulator writes moov without a general duration — ffprobe answers `N/A` with a
+    sound file) — from the stream durations.
     """
     probe = shutil.which('ffprobe')
     if not probe:
-        raise FileNotFoundError('ffprobe не найден в PATH — он идёт с ffmpeg, '
-                                'без него сетку не размечать по рядам')
+        raise FileNotFoundError('ffprobe is not found in PATH — it comes with ffmpeg, '
+                                'without it the grid is not marked by rows')
     done = subprocess.run([probe, '-v', 'error', '-show_entries',
                            'format=duration:stream=duration',
                            '-of', 'default=nk=1:nw=1', mp4],
@@ -324,12 +326,12 @@ def _ffprobe_duration(mp4: str) -> float:
             return float(word)
         except ValueError:
             continue
-    raise RuntimeError(f'ffprobe не назвал длительность {mp4}') from None
+    raise RuntimeError(f'ffprobe did not name the duration of {mp4}') from None
 
 
 def _rec_cell(path: str, width: int):
-    """Клетка сетки сравнения: кадр, сжатый до ширины width с сохранением пропорций."""
-    from PIL import Image        # тяжёлый стек — лениво, он нужен только склейке
+    """The cell of the comparison grid: the frame, squeezed to the width width keeping the proportions."""
+    from PIL import Image        # the heavy stack — lazily, it is needed only for the gluing
     im = Image.open(path).convert('RGB')
     h = max(1, round(im.height * width / im.width))
     return im.resize((width, h), Image.LANCZOS)
@@ -338,13 +340,13 @@ def _rec_cell(path: str, width: int):
 def _grid_png(grid, chips, out: str,
               chip_colors=((90, 90, 90),)) -> str:
     """
-    Склеить строки клеток в лист; над каждой клеткой — плашка chips[row][col].
+    Glue the cell rows into a sheet; above each cell — the chip chips[row][col].
 
-    Пустая строка плашки не рисуется: клетка остаётся голой. Плашка ложится
-    поверх кадра, а не отдельной строкой, — лист остаётся кратным кадрам и по
-    высоте, и по ширине.
+    An empty chip string is not drawn: the cell stays bare. The chip lies
+    on top of the frame, not as a separate row, — the sheet stays a multiple of the frames both in
+    height and in width.
     """
-    from PIL import Image, ImageDraw     # лениво, как выше
+    from PIL import Image, ImageDraw     # lazily, as above
     gap = 8
     cw = grid[0][0].width
     canvas = Image.new('RGB', (cw * len(grid[0]) + gap * (len(grid[0]) + 1),
@@ -370,11 +372,11 @@ def _grid_png(grid, chips, out: str,
 
 def _label_font(size: int = 15):
     """
-    Шрифт подписей с кириллицей: DejaVu с системы, иначе встроенный растровый.
+    The font of the labels with Cyrillic: DejaVu from the system, otherwise the built-in raster one.
 
-    Встроенный шрифт Pillow (Aileron) кириллицы не имеет и рисует вместо неё
-    пустые квадраты — подпись «оригинал» превращается в рябь, поэтому первым
-    пробуется DejaVu, который стоит практически везде.
+    The built-in Pillow font (Aileron) has no Cyrillic and draws empty squares instead of it
+    — the «original» label turns into a ripple, therefore DejaVu, which stands practically
+    everywhere, is tried first.
     """
     from PIL import ImageFont
     for path in ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -393,40 +395,40 @@ def _label_font(size: int = 15):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Видеоэкран устройства: запись с действием посреди, разбор '
-                    'mp4 на кадры, обзорная сетка, парная сверка двух записей.')
+        description='The device video screen: recording with an action in the middle, breaking '
+                    'the mp4 into frames, the overview grid, the paired check of two recordings.')
     ap.add_argument('command', choices=['record', 'frames', 'sheet', 'compare'])
     ap.add_argument('mp4', nargs='?', default='/tmp/adb_rec.mp4',
-                    help='файл записи (куда писать для record)')
+                    help='the recording file (where to write for record)')
     ap.add_argument('mp4_b', nargs='?', default='',
-                    help='вторая запись для compare')
-    ap.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
-    ap.add_argument('--seconds', type=int, default=10, help='длительность записи, до 180')
-    ap.add_argument('--during', default='', help='shell-строка на устройстве посреди записи')
-    ap.add_argument('--out-dir', default='/tmp/adb_rec_frames', help='каталог кадров')
-    ap.add_argument('--out', default='', help='лист для sheet/compare '
-                    '(пусто — имя по умолчанию)')
-    ap.add_argument('--times', default='', help='моменты через запятую: 0.5,1.25')
+                    help='the second recording for compare')
+    ap.add_argument('--serial', default='', help='the device; by default the only one')
+    ap.add_argument('--seconds', type=int, default=10, help='the recording duration, up to 180')
+    ap.add_argument('--during', default='', help='the shell string on the device in the middle of the recording')
+    ap.add_argument('--out-dir', default='/tmp/adb_rec_frames', help='the frames directory')
+    ap.add_argument('--out', default='', help='the sheet for sheet/compare '
+                    '(empty — the default name)')
+    ap.add_argument('--times', default='', help='the moments separated by commas: 0.5,1.25')
     ap.add_argument('--fps', type=float, default=0,
-                    help='частота кадров (frames — если times пусто; sheet)')
-    ap.add_argument('--cols', type=int, default=ADB_REC_SHEET_COLS, help='колонок в sheet')
+                    help='the frame rate (frames — if times is empty; sheet)')
+    ap.add_argument('--cols', type=int, default=ADB_REC_SHEET_COLS, help='the columns in sheet')
     ap.add_argument('--cell-width', type=int, default=ADB_REC_SHEET_WIDTH,
-                    help='ширина клетки в sheet/compare, px')
-    ap.add_argument('--labels', default='A,B', help='подписи колонок compare')
+                    help='the cell width in sheet/compare, px')
+    ap.add_argument('--labels', default='A,B', help='the column labels of compare')
     ns = ap.parse_args()
     times = [t for t in ns.times.split(',') if t]
     try:
         if ns.command == 'record':
             res = adb_rec_record(out=ns.mp4, during=ns.during,
                                  seconds=ns.seconds, serial=ns.serial)
-            print(f"{res['file']} ({res['bytes']} байт, {res['seconds']} с)")
+            print(f"{res['file']} ({res['bytes']} bytes, {res['seconds']} s)")
         elif ns.command == 'sheet':
             print(adb_rec_sheet(ns.mp4, out=ns.out or '/tmp/adb_rec_sheet.png',
                                 fps=ns.fps or ADB_REC_SHEET_FPS,
                                 cols=ns.cols, width=ns.cell_width))
         elif ns.command == 'compare':
             if not ns.mp4_b:
-                raise SystemExit('compare требует вторую запись: compare a.mp4 b.mp4')
+                raise SystemExit('compare requires a second recording: compare a.mp4 b.mp4')
             labels = tuple(s.strip() for s in ns.labels.split(','))
             print(adb_rec_compare(ns.mp4, ns.mp4_b, times,
                                   out=ns.out or '/tmp/adb_rec_compare.png',
@@ -436,4 +438,4 @@ if __name__ == '__main__':
                                        times=times, fps=ns.fps):
                 print(path)
     except (RuntimeError, FileNotFoundError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

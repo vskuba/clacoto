@@ -1,15 +1,15 @@
 """
-Приложения на устройстве: что открыто, что установлено, запуск и остановка.
+Applications on the device: what is open, what is installed, start and stop.
 
-Вопрос «а нужный экран вообще открылся?» решается здесь одной командой и без
-снимка: `adb_app_current()` называет пакет и активность. Зрение и карта экрана
-(`adb_ui`) отвечают, что на экране нарисовано, — но не отличат чужое приложение
-поверх нашего от нашего же.
+The question «did the needed screen open at all?» is solved here with one command and without
+a shot: `adb_app_current()` names the package and the activity. Vision and the screen map
+(`adb_ui`) answer what is drawn on the screen — but will not tell a foreign application
+over ours from our own.
 
-Имя пакета — единственное надёжное имя приложения: заголовок на экране
-переводится, меняется от версии и повторяется у разных программ. Установленное
-приложение можно и снять с устройства целиком (`adb_app_pull_apk`) — дальше его
-разбирает `apk_.apk_`, не подключая телефона.
+The package name is the single reliable name of an application: the title on the screen
+is translated, changes from version and repeats across different programs. An installed
+application can also be pulled off the device whole (`adb_app_pull_apk`) — further on it is
+dissected by `apk_.apk_`, without connecting the phone.
 """
 import argparse
 import os
@@ -20,30 +20,30 @@ import time
 from adb_.adb_ import adb_run
 from adb_.adb_file import adb_file_pull
 
-# Ожидание приложения на переднем плане: холодный старт тяжёлого приложения —
-# это секунды, а опрашивать чаще, чем идёт `dumpsys`, бессмысленно.
+# Waiting for the application on the foreground: a cold start of a heavy application is
+# seconds, and polling more often than `dumpsys` goes is pointless.
 ADB_APP_WAIT_TIMEOUT = 20.0
 ADB_APP_WAIT_STEP = 0.5
 
-# Установка — не мгновенная команда: APK перетекает через usb/эмулятор секундами,
-# а на устройстве ещё оптимизация; полминуты на неё в самый раз.
+# An install is not an instant command: the APK flows over usb/emulator for seconds,
+# and the device does optimization on top; half a minute for it is just right.
 ADB_APP_INSTALL_TIMEOUT = 120.0
 
 
 def adb_app_current(serial: str = '') -> dict:
     """
-    Что сейчас на переднем плане.
+    What is on the foreground now.
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        `{'package': ..., 'activity': ...}`; пустой словарь — фокуса нет вовсе
-        (экран погашен, замок, шторка поверх всего). Это не ошибка: телефон
-        имеет право лежать выключенным.
+        `{'package': ..., 'activity': ...}`; an empty dict — there is no focus at all
+        (the screen is off, a lock, a curtain over everything). This is not an error: the phone
+        has the right to lie switched off.
 
     Raises:
-        RuntimeError: adb подвёл.
+        RuntimeError: adb let down.
     """
     out = adb_run('shell', 'dumpsys', 'window', serial=serial)
     for line in out.splitlines():
@@ -57,16 +57,16 @@ def adb_app_current(serial: str = '') -> dict:
 
 def adb_app_list(serial: str = '', query: str = '', system: bool = False) -> list[str]:
     """
-    Имена установленных пакетов.
+    Names of the installed packages.
 
     Args:
-        serial: устройство; пусто — единственное подключённое.
-        query: оставить только пакеты, содержащие эту подстроку.
-        system: показывать и системные; по умолчанию только поставленные
-            пользователем — системных на телефоне сотни, и в них не ищут.
+        serial: the device; empty — the only connected one.
+        query: keep only the packages containing this substring.
+        system: show the system ones too; by default only the ones
+            the user installed — there are hundreds of system ones on a phone, and they are not searched in.
 
     Returns:
-        Отсортированный список имён пакетов.
+        The sorted list of package names.
     """
     args = ['shell', 'pm', 'list', 'packages'] + ([] if system else ['-3'])
     names = [line.partition(':')[2].strip() for line in adb_run(*args, serial=serial).splitlines()]
@@ -75,29 +75,29 @@ def adb_app_list(serial: str = '', query: str = '', system: bool = False) -> lis
 
 def adb_app_start(package: str, serial: str = '', activity: str = '') -> str:
     """
-    Запустить приложение (или его конкретный экран) и вернуть запущенное.
+    Start the application (or its concrete screen) and return what was started.
 
-    Уже открытое приложение выносится на передний план, а не запускается заново.
+    An already open application is brought to the foreground, not started anew.
 
     Args:
-        package: имя пакета.
-        serial: устройство; пусто — единственное подключённое.
-        activity: активность внутри пакета — `.MainActivity` или полное имя;
-            пусто — экран, назначенный приложением стартовым.
+        package: the package name.
+        serial: the device; empty — the only connected one.
+        activity: the activity inside the package — `.MainActivity` or a full name;
+            empty — the screen the application assigned as the start one.
 
     Returns:
-        Строка `пакет/активность` для явного запуска, иначе имя пакета.
+        The `package/activity` string for an explicit start, otherwise the package name.
 
     Raises:
-        RuntimeError: пакета нет на устройстве или запуск отклонён.
+        RuntimeError: the package is not on the device or the start was refused.
     """
     if activity:
         target = f'{package}/{activity}'
         out = adb_run('shell', 'am', 'start', '-n', target, serial=serial)
     else:
         target = package
-        # monkey вместо `am start`: стартовую активность он находит сам, а её имя
-        # у приложения своё и меняется между версиями.
+        # monkey instead of `am start`: it finds the start activity itself, and its name
+        # is the application's own and changes between versions.
         out = adb_run('shell', 'monkey', '-p', package,
                       '-c', 'android.intent.category.LAUNCHER', '1', serial=serial)
     _start_check(out, target)
@@ -106,71 +106,70 @@ def adb_app_start(package: str, serial: str = '', activity: str = '') -> str:
 
 def adb_app_stop(package: str, serial: str = '') -> None:
     """
-    Остановить приложение целиком (`force-stop`).
+    Stop the application whole (`force-stop`).
 
-    Данные и настройки остаются на месте — теряется только несохранённое в
-    текущем сеансе, как при закрытии из списка недавних. Открытые приложения
-    человека этим не гасят: экран, на который он смотрел, исчезнет.
+    The data and the settings stay in place — only the unsaved in the current session
+    is lost, like when closing from the recents list. The person's open applications
+    are not put out by this: the screen they were looking at will disappear.
 
     Args:
-        package: имя пакета.
-        serial: устройство; пусто — единственное подключённое.
+        package: the package name.
+        serial: the device; empty — the only connected one.
     """
     adb_run('shell', 'am', 'force-stop', package, serial=serial)
 
 
 def adb_app_clear(package: str, serial: str = '', confirm: bool = False) -> str:
     """
-    Сбросить данные приложения (`pm clear`) — безвозвратно, до состояния свежего установщика.
+    Reset the application data (`pm clear`) — irrecoverably, to the state of a fresh installer.
 
-    Нужна редко и в одном месте: HTTP-кэш WebView переживает `install -r`, и
-    после переустановки APK страница продолжает показывать старый webp — тон
-    замеры сверяют не с теми байтами, что лежат в новом пакете. `pm clear`
-    вычищает кэш вместе со всем остальным; поднимать всё потом одним
-    `adb_cdp_restart`. На телефоне пользователя — не запускать никогда: вместе
-    с кэшем стираются аккаунты, настройки и локальные данные, отката нет.
-    Поэтому вызов без `confirm=True` отказывается — промах глазами сюда не должен
-    долетать даже через CLI.
+    Needed rarely and in one place: the WebView HTTP cache survives `install -r`, and
+    after reinstalling the APK the page keeps showing the old webp — the tone of the
+    measurement is compared not with the bytes that lie in the new package. `pm clear`
+    cleans the cache together with everything else; raising everything afterwards is one
+    `adb_cdp_restart`. On a personal phone — never run it: together with the cache the
+    accounts, settings and local data are erased, there is no rollback. Therefore a call
+    without `confirm=True` refuses — a miss by eye should not reach here even through the CLI.
 
     Args:
-        package: имя пакета.
-        serial: устройство; пусто — единственное подключённое.
-        confirm: подтверждение, что данных на устройстве не жалко.
+        package: the package name.
+        serial: the device; empty — the only connected one.
+        confirm: confirmation that the data on the device is not a pity.
 
     Returns:
-        Вывод команды (`Success`).
+        The command output (`Success`).
 
     Raises:
-        ValueError: без confirm=True — функция не для случайных вызовов.
-        RuntimeError: пакет не найден или сброс не удался (в выводе не Success).
+        ValueError: without confirm=True — the function is not for casual calls.
+        RuntimeError: the package is not found or the reset did not succeed (no Success in the output).
     """
     if not confirm:
         raise ValueError(
-            f'pm clear {package} сотрёт все данные приложения безвозвратно — '
-            'повтори вызов с confirm=True, а на телефоне пользователя не делай этого вовсе')
+            f'pm clear {package} erases all the application data irrecoverably — '
+            'repeat the call with confirm=True, and do not do it at all on a personal phone')
     out = adb_run('shell', 'pm', 'clear', package, serial=serial)
     if 'Success' not in out:
-        raise RuntimeError(f'pm clear {package} не вышел в Success: {out.strip()[:200]}')
+        raise RuntimeError(f'pm clear {package} did not answer Success: {out.strip()[:200]}')
     return out
 
 
 def adb_app_wait(package: str, serial: str = '', timeout: float = ADB_APP_WAIT_TIMEOUT) -> dict:
     """
-    Дождаться, пока приложение окажется на переднем плане.
+    Wait until the application turns up on the foreground.
 
-    Ставится сразу за `adb_app_start`: команда запуска возвращается мгновенно, а
-    первый экран рисуется секунды — нажатие в этом промежутке уходит в пустоту.
+    Put right after `adb_app_start`: the start command returns instantly, and the first
+    screen is drawn for seconds — a tap in this gap goes into the void.
 
     Args:
-        package: имя пакета.
-        serial: устройство; пусто — единственное подключённое.
-        timeout: секунды ожидания.
+        package: the package name.
+        serial: the device; empty — the only connected one.
+        timeout: seconds to wait.
 
     Returns:
-        То же, что `adb_app_current`.
+        The same as `adb_app_current`.
 
     Raises:
-        TimeoutError: приложение не вышло вперёд за `timeout`.
+        TimeoutError: the application did not come forward within `timeout`.
     """
     deadline = time.monotonic() + timeout
     current = {}
@@ -179,24 +178,23 @@ def adb_app_wait(package: str, serial: str = '', timeout: float = ADB_APP_WAIT_T
         if current.get('package') == package:
             return current
         time.sleep(ADB_APP_WAIT_STEP)
-    seen = current.get('package') or 'фокуса нет'
-    raise TimeoutError(f'«{package}» не вышел на передний план за {timeout:g} с (сейчас {seen})')
+    seen = current.get('package') or 'there is no focus'
+    raise TimeoutError(f'«{package}» did not come to the foreground within {timeout:g} s (now {seen})')
 
 
 def adb_app_version(package: str, serial: str = '') -> dict:
     """
-    Версия установленного приложения и даты установки.
+    The version of an installed application and the install dates.
 
     Args:
-        package: имя пакета.
-        serial: устройство; пусто — единственное подключённое.
+        package: the package name.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        `{'package', 'version', 'code', 'installed', 'updated'}`; неизвестные
-        поля — пустые строки.
+        `{'package', 'version', 'code', 'installed', 'updated'}`; unknown fields — empty strings.
 
     Raises:
-        RuntimeError: пакет на устройстве не найден.
+        RuntimeError: the package is not found on the device.
     """
     out = adb_run('shell', 'dumpsys', 'package', package, serial=serial)
     fields = {'package': package}
@@ -205,79 +203,78 @@ def adb_app_version(package: str, serial: str = '') -> dict:
         found = re.search(pattern, out)
         fields[name] = found.group(1).strip() if found else ''
     if not fields['version'] and not fields['code']:
-        raise RuntimeError(f'пакет «{package}» на устройстве не найден')
+        raise RuntimeError(f'package «{package}» was not found on the device')
     return fields
 
 
 def adb_app_install(apk: str, serial: str = '', downgrade: bool = False,
                     timeout: float = ADB_APP_INSTALL_TIMEOUT) -> str:
     """
-    Поставить APK на устройство.
+    Install the APK on the device.
 
-    `adb install` о провале пишет в обычный вывод и возвращает ненулевой код;
-    `adb_run` на ненулевом бросает свою ошибку без разбора — здесь вывод
-    расшифровывается в человеческую подсказку (`_install_error`).
+    `adb install` writes the failure to the ordinary output and returns a nonzero code;
+    `adb_run` on nonzero throws its own error without parsing — here the output
+    is decoded into a human hint (`_install_error`).
 
     Args:
-        apk: путь к APK на машине.
-        serial: устройство; пусто — единственное подключённое.
-        downgrade: ставить и поверх более свежей версии (`-d`) — иначе
-            пересборка с прежним versionCode отклоняется как понижение.
-        timeout: секунды на установку (передача большого APK медленная).
+        apk: the path to the APK on the machine.
+        serial: the device; empty — the only connected one.
+        downgrade: install over a newer version too (`-d`) — otherwise a rebuild with the same
+            versionCode is refused as a downgrade.
+        timeout: seconds for the install (transferring a big APK is slow).
 
     Returns:
-        Вывод adb (`Success` в последней строке при успехе).
+        The adb output (`Success` in the last line on success).
 
     Raises:
-        ValueError: файла нет на машине.
-        RuntimeError: установка отклонена — в тексте подсказка, что делать.
+        ValueError: the file is not on the machine.
+        RuntimeError: the install was refused — the text carries the hint what to do.
     """
     if not os.path.exists(apk):
-        raise ValueError(f"APK {apk} на машине не найден")
+        raise ValueError(f"APK {apk} was not found on the machine")
     args = ['install', '-r', '-t'] + (['-d'] if downgrade else []) + [apk]
     try:
         out = adb_run(*args, serial=serial, timeout=timeout)
     except RuntimeError as err:
-        # adb пишет «Failure [...]» то в stdout, то в stderr — adb_run уже
-        # собрал непустое в сообщение, разворачиваем его подсказкой.
+        # adb writes «Failure [...]» sometimes to stdout and sometimes to stderr — adb_run
+        # already gathered the nonempty into the message, unfold it with a hint.
         why = _install_error(str(err))
-        raise RuntimeError(f'установка {os.path.basename(apk)}: {why}') from None
+        raise RuntimeError(f'install {os.path.basename(apk)}: {why}') from None
     why = _install_error(out)
     if why:
-        raise RuntimeError(f'установка {os.path.basename(apk)}: {why}')
+        raise RuntimeError(f'install {os.path.basename(apk)}: {why}')
     return out
 
 
 def adb_app_pull_apk(package: str, out_dir: str = '/tmp/apk', serial: str = '') -> list:
     """
-    Снять APK установленного приложения с устройства на машину.
+    Pull the APKs of an installed application from the device to the machine.
 
-    `pm path` перечисляет все файлы пакета: современное приложение приходит
-    base.apk-ом с хвостом `split_config.*.apk`, и ресурсы — иконки, drawable
-    плотности экрана — лежат не в base, а в сплитах. Поэтому снимают весь
-    набор, а не первый файл: осмотр «как оригинал собран» по одному base
-    оставляет дыры, которые выглядят как «ресурса нет».
+    `pm path` lists all the files of the package: a modern application comes with a base.apk
+    with a tail of `split_config.*.apk`, and the resources — icons, screen-density drawable —
+    lie not in base but in the splits. Therefore the whole set is pulled, not the first file:
+    an inspection «how the original is assembled» by one base leaves holes that look like «the resource is missing».
 
     Args:
-        package: имя пакета.
-        out_dir: каталог на машине, создаётся.
-        serial: устройство; пусто — единственное подключённое.
+        package: the package name.
+        out_dir: the directory on the machine, created.
+        serial: the device; empty — the only connected one.
 
     Returns:
-        Пути снятых APK на хосте; base.apk первым, сплиты за ним.
+        The paths of the pulled APKs on the host; base.apk first, the splits behind it.
 
     Raises:
-        RuntimeError: пакета на устройстве нет или передача не удалась.
+        RuntimeError: the package is not on the device or the transfer did not succeed.
     """
-    # `pm path` несуществующего пакета выходит с ненулевым кодом, и adb_run
-    # бросился бы ошибкой без текста (причину pm пишет не в stdout). Гасим код
-    # хвостовым `true`, чтобы пустой ответ стал штатным путём к внятной ошибке.
+    # `pm path` of a nonexistent package exits with a nonzero code, and adb_run
+    # would throw an error without text (pm writes the reason not to stdout). The code is
+    # damped by the tail `true`, so the empty answer becomes the normal path to a clear error.
     out = adb_run('shell', f'pm path {shlex.quote(package)} || true', serial=serial)
     remote = [line.partition(':')[2].strip() for line in out.splitlines()]
     remote = [p for p in remote if p.endswith('.apk')]
     if not remote:
-        raise RuntimeError(f'пакет «{package}» на устройстве не найден (pm path пуст)')
-    # Сплиты называются split_*; сортировка ставит главный APK ответа первым.
+        raise RuntimeError(f'package «{package}» was not found on the device (pm path is empty)')
+    # The splits are named split_*; the sorting puts the main APK of the answer first.
     remote.sort(key=lambda p: (os.path.basename(p) != 'base.apk', p))
     return [adb_file_pull(p, out_dir, serial=serial, timeout=ADB_APP_INSTALL_TIMEOUT)
             for p in remote]
@@ -285,78 +282,78 @@ def adb_app_pull_apk(package: str, out_dir: str = '/tmp/apk', serial: str = '') 
 
 def _component_parse(line: str) -> dict:
     """
-    Пакет и активность из строки dumpsys, если они там есть.
+    The package and the activity from a dumpsys line, if they are there.
 
-    В этих строках лежит то `Window{… пакет/активность}`, то `null`, то системное
-    окно без активности (шторка, клавиатура) — из последних брать нечего.
+    These lines carry either `Window{… package/activity}`, or `null`, or a system window
+    without an activity (a curtain, a keyboard) — from the last ones there is nothing to take.
     """
     found = re.search(r'([A-Za-z][\w.]+\.[\w.]+)/([\w.]+)', line)
     if not found:
         return {}
     package, activity = found.group(1), found.group(2)
-    # Короткая запись `пакет/.Экран` — своя активность пакета, разворачиваем.
+    # The short form `package/.Screen` — the package's own activity, unfold it.
     return {'package': package, 'activity': package + activity if activity.startswith('.') else activity}
 
 
 def _start_check(out: str, target: str) -> None:
     """
-    Запуск удался?
+    Did the start succeed?
 
-    И `am start`, и `monkey` о провале сообщают **нулевым кодом** и словом в
-    выводе — молчаливо верить коду возврата здесь нельзя. Слова у них разные:
-    `am` пишет `Error:`, `monkey` — «No activities found to run» (так выглядит
-    пакет без стартового экрана: сервис, плагин, опечатка в имени).
+    Both `am start` and `monkey` tell about a failure with a **zero code** and a word in the
+    output — silently trusting the return code here is not allowed. Their words differ:
+    `am` writes `Error:`, `monkey` — «No activities found to run» (this is how a package
+    without a start screen looks: a service, a plugin, a typo in the name).
     """
     marks = ('error:', 'exception', 'no activities found', 'aborted')
     if any(mark in out.lower() for mark in marks):
-        raise RuntimeError(f'запуск «{target}»: {out.strip()[:200]}')
+        raise RuntimeError(f'start «{target}»: {out.strip()[:200]}')
 
 
 def _install_error(out: str) -> str:
     """
-    Расшифровать вывод установки: пусто — успех, иначе — причина с подсказкой.
+    Decode the install output: empty — success, otherwise — the reason with a hint.
 
-    `adb install` о провале молчит кодом возврата наполовину: пишет
-    `Failure [...]` и в stdout, и в stderr. Две беды из него лечатся
-    аргументом или вторым шагом, и угадать их без подсказки — пара гуглений:
-    понижение версии (`-d`) и несовпадение подписей (старый пакет снять).
+    `adb install` is half silent about a failure by the return code: it writes
+    `Failure [...]` to both stdout and stderr. Two troubles from it are cured by an argument
+    or a second step, and guessing them without a hint is a couple of googlings:
+    a version downgrade (`-d`) and mismatched signatures (pull the old package).
     """
     if 'Success' in out:
         return ''
     low = out.lower()
     if 'downgrade' in low:
-        return (out.strip()[:200] + ' — пересборка со старым versionCode: повтори с '
-                'downgrade=True (или подними versionCode в config.xml)')
+        return (out.strip()[:200] + ' — a rebuild with an old versionCode: repeat with '
+                'downgrade=True (or raise the versionCode in config.xml)')
     if 'signature' in low or 'update_incompatible' in low:
-        return (out.strip()[:200] + ' — подписи разные (собирал другим ключом): сними старый '
-                'пакет: adb uninstall <package>, потом ставь заново')
+        return (out.strip()[:200] + ' — the signatures differ (built with another key): pull the old '
+                'package: adb uninstall <package>, then install anew')
     return out.strip()[:300]
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Приложения устройства: текущее, список, запуск, остановка, '
-                    'версия, установка, снятие APK.',
+        description='Device applications: current, list, start, stop, '
+                    'version, install, pull APK.',
         epilog='list --query telegram | start com.example | install app-debug.apk [-d] | '
                'pull-apk ua.gov.diia.app --out /tmp/apk | clear com.example --confirm')
     parser.add_argument('command', choices=['current', 'list', 'start', 'stop', 'wait',
                                             'version', 'install', 'pull-apk', 'clear'])
-    parser.add_argument('package', nargs='?', default='', help='имя пакета (путь к APK для install)')
-    parser.add_argument('--serial', default='', help='устройство; по умолчанию единственное')
-    parser.add_argument('--activity', default='', help='активность для start')
-    parser.add_argument('--query', default='', help='подстрока имени для list')
-    parser.add_argument('--system', action='store_true', help='включить системные пакеты в list')
+    parser.add_argument('package', nargs='?', default='', help='the package name (the APK path for install)')
+    parser.add_argument('--serial', default='', help='the device; by default the only one')
+    parser.add_argument('--activity', default='', help='the activity for start')
+    parser.add_argument('--query', default='', help='the name substring for list')
+    parser.add_argument('--system', action='store_true', help='include the system packages in list')
     parser.add_argument('--downgrade', action='store_true',
-                        help='разрешить понижение версии (install -d)')
+                        help='allow a version downgrade (install -d)')
     parser.add_argument('--confirm', action='store_true',
-                        help='для clear: подтверждение, что данные приложения стирать не жалко')
-    parser.add_argument('--out', default='/tmp/apk', help='каталог для pull-apk')
+                        help='for clear: confirmation that the application data is not a pity to erase')
+    parser.add_argument('--out', default='/tmp/apk', help='the directory for pull-apk')
     ns = parser.parse_args()
 
     try:
         if ns.command == 'current':
             found = adb_app_current(serial=ns.serial)
-            print('{package} / {activity}'.format(**found) if found else 'переднего плана нет')
+            print('{package} / {activity}'.format(**found) if found else 'there is no foreground')
         elif ns.command == 'list':
             print('\n'.join(adb_app_list(serial=ns.serial, query=ns.query, system=ns.system)))
         elif ns.command == 'start':
@@ -372,7 +369,7 @@ if __name__ == '__main__':
         elif ns.command == 'clear':
             print(adb_app_clear(ns.package, serial=ns.serial, confirm=ns.confirm).strip())
         else:
-            print('{package} {version} ({code}), обновлено {updated}'.format(
+            print('{package} {version} ({code}), updated {updated}'.format(
                 **adb_app_version(ns.package, serial=ns.serial)))
     except (RuntimeError, TimeoutError, ValueError) as err:
-        raise SystemExit(f'ошибка: {err}')
+        raise SystemExit(f'error: {err}')

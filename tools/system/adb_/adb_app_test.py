@@ -1,7 +1,7 @@
-"""Тесты `adb_app`: разбор dumpsys/am/pm вывода, решения запуска и установки — офлайн.
+"""Tests for `adb_app`: parsing dumpsys/am/pm output, start and install decisions — offline.
 
-`adb_run` подменный: живое — регулярки фокуса, версии, разбор отказов `am start`,
-`monkey` и `adb install`. Время в ожидании — подменные часы, без реальных секунд.
+`adb_run` is substituted: what is live is the focus regexes, versions, parsing of `am start`,
+`monkey` and `adb install` refusals. Waiting time is a substituted clock, without real seconds.
 """
 import shlex
 import time
@@ -14,7 +14,7 @@ from adb_.adb_app import (_component_parse, adb_app_clear, adb_app_current,
                           adb_app_start, adb_app_stop, adb_app_version, adb_app_wait)
 
 
-# ————— строка фокуса —————
+# ————— the focus line —————
 
 def test_component_full_names():
     line = '  mCurrentFocus=Window{1a2b3c u0 com.example.app/com.example.app.MainActivity}'
@@ -23,7 +23,7 @@ def test_component_full_names():
 
 
 def test_component_short_activity_expands():
-    """Короткая запись `пакет/.Экран` — своя активность пакета, разворачиваем в полное имя."""
+    """The short form `package/.Screen` — the package's own activity, unfold it into the full name."""
     assert _component_parse('mFocusedApp=com.android.settings/.Settings') == \
         {'package': 'com.android.settings', 'activity': 'com.android.settings.Settings'}
 
@@ -43,7 +43,7 @@ def test_current_reads_focus_line(monkeypatch):
 
 
 def test_current_falls_to_focused_app_when_focus_null(monkeypatch):
-    """mCurrentFocus=null (шторка, замок) — берём mFocusedApp, а не пустой ответ наугад."""
+    """mCurrentFocus=null (the curtain, the lock) — take mFocusedApp, not an empty answer by guess."""
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: (
         '  mCurrentFocus=null\n'
         '  mFocusedApp=AppWindowToken{abc token=ActivityRecord{1 u0 com.a.b/.Main t2}}\n'))
@@ -55,7 +55,7 @@ def test_current_empty_without_focus(monkeypatch):
     assert adb_app_current() == {}
 
 
-# ————— список пакетов —————
+# ————— the package list —————
 
 def test_list_third_party_sorted_and_filtered(monkeypatch):
     seen = []
@@ -63,10 +63,10 @@ def test_list_third_party_sorted_and_filtered(monkeypatch):
     def fake_run(*args, **k):
         seen.append(args)
         return ('package:com.zeta.app\npackage:com.Alpha.game\n'
-                'package:com.zeta.other\nмусорная строка без двоеточия')
+                'package:com.zeta.other\na garbage line without a colon')
     monkeypatch.setattr(app_mod, 'adb_run', fake_run)
     assert adb_app_list() == ['com.Alpha.game', 'com.zeta.app', 'com.zeta.other']
-    assert '-3' in seen[0], 'по умолчанию только пользовательские пакеты'
+    assert '-3' in seen[0], 'by default only the user packages'
 
 
 def test_list_query_case_insensitive(monkeypatch):
@@ -86,7 +86,7 @@ def test_list_system_keeps_platform_packages(monkeypatch):
     assert '-3' not in seen[0]
 
 
-# ————— запуск —————
+# ————— start —————
 
 def test_start_with_activity_uses_am_component(monkeypatch):
     seen = []
@@ -117,9 +117,9 @@ def test_start_default_uses_monkey_launcher(monkeypatch):
     'Exception occurred while executing...\n',
 ])
 def test_start_failure_with_zero_code_detected(monkeypatch, out):
-    """И `am`, и `monkey` о провале сообщают нулевым кодом — верить коду тут нельзя."""
+    """Both `am` and `monkey` tell about a failure with a zero code — trusting the code here is not allowed."""
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: out)
-    with pytest.raises(RuntimeError, match='запуск'):
+    with pytest.raises(RuntimeError, match='start «com.x/.Main»'):
         adb_app_start('com.x', activity='.Main')
 
 
@@ -130,10 +130,10 @@ def test_stop_sends_force_stop(monkeypatch):
     assert seen[0] == ('shell', 'am', 'force-stop', 'com.example.app')
 
 
-# ————— сброс данных —————
+# ————— data reset —————
 
 def test_clear_refuses_without_confirm(monkeypatch):
-    """Без confirm случайный вызов не должен дотронуться до телефона вообще."""
+    """Without confirm a casual call must not touch the phone at all."""
     calls = []
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: calls.append(a))
     with pytest.raises(ValueError, match='confirm=True'):
@@ -152,10 +152,10 @@ def test_clear_returns_output_on_success(monkeypatch):
     assert adb_app_clear('com.example.app', confirm=True) == 'Success\n'
 
 
-# ————— ожидание переднего плана —————
+# ————— waiting for the foreground —————
 
 class _Clock:
-    """Часы и пауза заодно: sleep двигает monotonic, тесты идут без реальных секунд."""
+    """The clock and the pause at once: sleep moves monotonic, the tests go without real seconds."""
 
     def __init__(self):
         self.now = 0.0
@@ -187,7 +187,7 @@ def test_wait_timeout_names_what_is_foreground(monkeypatch):
     clock.patch(monkeypatch)
     monkeypatch.setattr(app_mod, 'adb_app_current',
                         lambda **k: {'package': 'com.other', 'activity': 'X'})
-    with pytest.raises(TimeoutError, match='сейчас com.other'):
+    with pytest.raises(TimeoutError, match='now com.other'):
         adb_app_wait('com.example.app', timeout=2)
 
 
@@ -195,11 +195,11 @@ def test_wait_timeout_says_no_focus_when_screen_dark(monkeypatch):
     clock = _Clock()
     clock.patch(monkeypatch)
     monkeypatch.setattr(app_mod, 'adb_app_current', lambda **k: {})
-    with pytest.raises(TimeoutError, match='фокуса нет'):
+    with pytest.raises(TimeoutError, match='there is no focus'):
         adb_app_wait('com.example.app', timeout=1)
 
 
-# ————— версия —————
+# ————— version —————
 
 def test_version_parses_dumpsys_fields(monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: (
@@ -215,14 +215,14 @@ def test_version_parses_dumpsys_fields(monkeypatch):
 
 def test_version_unknown_package_raises(monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: '')
-    with pytest.raises(RuntimeError, match='не найден'):
+    with pytest.raises(RuntimeError, match='was not found'):
         adb_app_version('com.nope.app')
 
 
-# ————— установка —————
+# ————— install —————
 
 def test_install_missing_file_is_value_error(tmp_path):
-    with pytest.raises(ValueError, match='не найден'):
+    with pytest.raises(ValueError, match='was not found'):
         adb_app_install(str(tmp_path / 'absent.apk'))
 
 
@@ -240,7 +240,7 @@ def test_install_passes_reinstall_and_downgrade_flags(tmp_path, monkeypatch):
 
 
 def test_install_failure_in_stdout_expands_to_hint(tmp_path, monkeypatch):
-    """`adb install` пишет Failure и в stdout с нулевым кодом — подсказка обязательна."""
+    """`adb install` writes Failure to stdout with a zero code too — the hint is obligatory."""
     apk = tmp_path / 'app.apk'
     apk.write_bytes(b'APK')
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: (
@@ -271,7 +271,7 @@ def test_install_plain_failure_keeps_text(tmp_path, monkeypatch):
         adb_app_install(str(apk))
 
 
-# ————— снятие APK —————
+# ————— pulling the APK —————
 
 def test_pull_apk_orders_base_first(tmp_path, monkeypatch):
     seen_args = []
@@ -290,7 +290,7 @@ def test_pull_apk_orders_base_first(tmp_path, monkeypatch):
 
 def test_pull_apk_unknown_package_raises(monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: 'error: package com.x not found\n')
-    with pytest.raises(RuntimeError, match='pm path пуст'):
+    with pytest.raises(RuntimeError, match='pm path is empty'):
         adb_app_pull_apk('com.x')
 
 
