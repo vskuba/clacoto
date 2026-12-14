@@ -57,23 +57,6 @@ def test_wraps_maps_project_imports_to_wrapper_modules(tmp_path):
     assert ('logs_/logs_.py', 'logs_login') not in found                     # own — not outward
 
 
-# ── stand-ins ──
-
-
-def _write(path: Path, body: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(textwrap.dedent(body), encoding='utf-8')
-
-
-def _tree(tmp_path):
-    base = tmp_path / 'layer'
-    _write(base / 'adb_/adb_shot.py', 'from image_.image_diff import image_diff\nimport image_.image_x\n')
-    _write(base / 'image_/image_diff.py', 'def image_diff(): pass\n')
-    _write(base / 'jira_/jira_x.py', 'import json\n')
-    _imports.cache_clear()
-    return base
-
-
 def test_pip_owner_maps_every_layout(tmp_path):
     """Without clacoto_path the package area comes from the path shape itself."""
     from clacoto.tool_.tool_find_affinity import _pip_owner
@@ -90,3 +73,20 @@ def test_pip_layer_dirs_of_a_src_checkout(tmp_path):
         (tmp_path / path).mkdir(parents=True)
     names = [p.name for p in _pip_layer_dirs(tmp_path)]
     assert names == ['claude_hook', 'claude_plugin', 'docs', 'mysql_']
+
+
+# ── stand-ins ──
+
+
+def _write(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(body), encoding='utf-8')
+
+
+def _tree(tmp_path):
+    base = tmp_path / 'layer'
+    _write(base / 'adb_/adb_shot.py', 'from image_.image_diff import image_diff\nimport image_.image_x\n')
+    _write(base / 'image_/image_diff.py', 'def image_diff(): pass\n')
+    _write(base / 'jira_/jira_x.py', 'import json\n')
+    _imports.cache_clear()
+    return base

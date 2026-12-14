@@ -456,6 +456,13 @@ PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_def_order .clacoto/
 inside a class and a hook out of place. The last one is exactly what costs a `NameError` when
 launched through the CLI — while the tests stay green, because the module imports fine.
 
+Order findings: run `code_def_order --fix` — it moves the offending private definitions below
+the last public one and the `__main__` hook to the very end, whole blocks with their leading
+comments and decorators (`--fix --dry` shows the diff without writing). A private needed at
+definition time of something above its new place — a decorator, a default argument, a base
+class, a class attribute, a module-level call — is refused with `manual: <reason>` and left
+untouched: that move is a human decision.
+
 ⚠ A private **constant** in the header is not considered a violation: it is declared before
 whoever reads it, and its place is there. The private part is opened only by a
 definition — `def` or `class`. Without this caveat the check gave 43 files on the common layer, almost

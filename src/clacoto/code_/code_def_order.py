@@ -28,14 +28,32 @@ It answers the question crudely and misses three things **forever**:
 functions alone: a closure inside a function is part of its machinery, and the order rule
 does not apply to it.
 
-## ⚠ What the tool does not decide
+## ⚠ The safe automatic fix
 
-It does not move things around. Moving changes the reading order too and sometimes the
-behaviour (a function called at module level) — that is a human decision.
+Search: fix function order automatically, move private definitions below public ones,
+reorder defs in a file, put the __main__ hook last, autofix the deploy order gate.
+
+`--fix` (or `code_def_order_fix(path)`) moves the offending top-level private definitions
+below the last public one and the `__main__` hook to the very end. Each block travels
+whole — with its leading comments, decorators and blank-line separation; the relative
+order inside the moved group is kept, section headers stay with what they introduce.
+Private constants are not moved: the rule lets them live in the header (§3).
+
+⚠⚠ A move is refused (`manual: <reason>`, the file stays untouched) when a private is
+needed at **definition time** of something that stays above it: a decorator, a default
+argument, a base class, a class attribute, a module-level statement executed at import,
+`__all__`, a type alias evaluated at import. Calls from function bodies are safe — by
+call time the whole module is assembled. After a rewrite the file must still parse and
+pass the check; otherwise it is reverted and reported.
+
+`--fix --dry` shows a unified diff and writes nothing; `--check` (the default) only reports.
 """
 import argparse
 import ast
+import difflib
+import io
 import sys
+import tokenize
 from pathlib import Path
 
 # The file is also run by path (`python3 clacoto/code_/code_def_order.py`).
@@ -75,18 +93,9 @@ def code_def_order(root: str) -> list:
     Raises:
         RuntimeError: the path does not exist.
     """
-    path = Path(root)
-
-    if not path.exists():
-        raise RuntimeError(f'no such path: {root}')
-
-    files = [path] if path.is_file() else sorted(
-        one for one in path.rglob('*.py')
-        if not any(part in CODE_DEF_ORDER_SKIP for part in one.parts))
-
     out = []
 
-    for one in files:
+    for one in _files_of(Path(root)):
         out.extend(_file_check(one))
 
     return out
@@ -137,23 +146,84 @@ def code_def_order_format(found: list, full: bool = False) -> str:
     return '\n'.join(lines).lstrip('\n')
 
 
+def code_def_order_fix(path: str, dry: bool = False) -> list:
+    """
+    Fix the order violations in a file or a tree: privates below publics, `__main__` last.
+
+    Search: fix function order automatically, move private definitions below public ones.
+
+    Args:
+        path: a path to a `.py` or to a directory — then the tree is walked.
+        dry: compute and report the unified diff, write nothing.
+
+    Returns:
+        A list of report lines: `"<file>: moved <names> below <public>"`,
+        `"<file>: __main__ moved to the end"`, or `"<file>: manual: <reason>"` when the
+        move is unsafe (a definition-time dependency) or the rewrite did not clear the
+        findings — such a file is left unchanged. With `dry`, the unified diff of every
+        rewrite follows its report line. Files without findings give no lines.
+
+    ⚠ Only top-level private **definitions** move (`def`, `class`); private constants
+    stay in the header — the rule (§3) does not count them as the private section.
+    Findings inside class bodies are reported as `manual`: a top-level move cannot fix
+    them. Encoding, final newline and the two blank lines between top-level defs are
+    preserved; a rewritten file must still parse and pass `code_def_order`, otherwise
+    it is reverted.
+
+    Raises:
+        RuntimeError: the path does not exist.
+    """
+    out = []
+
+    for one in _files_of(Path(path)):
+        lines, diff = _fix_file(one, write=not dry)
+        out.extend(lines)
+
+        if dry and diff:
+            out.append(diff)
+
+    return out
+
+
+def _files_of(path: Path) -> list:
+    """The `.py` files of a file-or-tree path; the skip directories are never walked."""
+    if not path.exists():
+        raise RuntimeError(f'no such path: {path}')
+
+    if path.is_file():
+        return [path]
+
+    return sorted(one for one in path.rglob('*.py')
+                  if not any(part in CODE_DEF_ORDER_SKIP for part in one.parts))
+
+
 def _file_check(path: Path) -> list:
     """Violations of one file: the module body, the class bodies, and the hook's place."""
     try:
-        tree = ast.parse(path.read_text(encoding='utf-8'))
-    except (SyntaxError, UnicodeDecodeError, OSError):
+        text = path.read_text(encoding='utf-8')
+    except (UnicodeDecodeError, OSError):
         # ⚠ We skip silently: in a tree there are files for another python and
         # templates with substitutions. Falling on them would mean not checking
         # the rest — and those are the ones we need.
         return []
 
-    out = _body_check(tree.body, str(path), 'module')
+    return _text_check(text, str(path))
+
+
+def _text_check(text: str, path: str) -> list:
+    """The check over source text — the fix verifies its rewrite with it before writing."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+
+    out = _body_check(tree.body, path, 'module')
 
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
-            out.extend(_body_check(node.body, str(path), node.name))
+            out.extend(_body_check(node.body, path, node.name))
 
-    out.extend(_main_check(tree.body, str(path)))
+    out.extend(_main_check(tree.body, path))
 
     return out
 
@@ -251,6 +321,258 @@ def _name_of(node) -> str:
     return ''
 
 
+def _fix_file(path: Path, write: bool) -> tuple:
+    """One file: (report lines, unified diff). The diff is filled only when `write` is False.
+
+    ⚠ The rewrite is verified (parses, no findings) BEFORE it is written — a bad move
+    never lands on disk, so "revert" means "was never written".
+    """
+    found = _file_check(path)
+
+    if not found:
+        return [], ''
+
+    try:
+        raw = path.read_bytes()
+        encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+        text = raw.decode(encoding)
+        tree = ast.parse(text)
+    except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+        return [f'{path}: manual: unreadable ({exc})'], ''
+
+    nodes = tree.body
+    lines = text.splitlines(keepends=True)
+    eol = '\r\n' if '\r\n' in text else '\n'
+
+    # Block i = the lines from the previous statement's end through this statement's
+    # end: the leading blank lines and comments travel with the definition they introduce.
+    spans, prev_end = [], 0
+
+    for node in nodes:
+        start = node.lineno - 1
+
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                and node.decorator_list:
+            start = min(start, node.decorator_list[0].lineno - 1)
+
+        spans.append((start if not spans else prev_end, start, node.end_lineno))
+        prev_end = node.end_lineno
+
+    preamble = ''.join(lines[:spans[0][1]]) if spans else text
+    tail = ''.join(lines[prev_end:])
+    blocks = [''.join(lines[begin:end]) for begin, _, end in spans]
+
+    # The anchor — the last public definition; the moved group lands right below it.
+    anchor = None
+
+    for index, node in enumerate(nodes):
+        name = _name_of(node)
+
+        if name and not name.startswith('_'):
+            anchor = index
+
+    moved = [index for index, node in enumerate(nodes)
+             if anchor is not None and index < anchor
+             and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+             and node.name.startswith('_') and not node.name.startswith('__')]
+
+    guard = None
+
+    for index, node in enumerate(nodes):
+        if isinstance(node, ast.If) and _is_main_guard(node):
+            guard = index
+
+    move_guard = guard is not None and guard != len(nodes) - 1
+
+    if not moved and not move_guard:
+        return [f'{path}: manual: findings are inside class bodies, a top-level move '
+                f'cannot fix them ({found[0]["name"]} in {found[0]["scope"]})'], ''
+
+    # ⚠⚠ Safety: everything that stays ABOVE the moved group must not need a moved
+    # name at definition time. Nodes below the anchor keep their place below the group;
+    # the hook goes to the very end — both are safe by position.
+    future_annotations = any(
+        isinstance(node, ast.ImportFrom) and node.module == '__future__'
+        and any(alias.name == 'annotations' for alias in node.names) for node in nodes)
+    moved_names = {nodes[index].name for index in moved}
+    moved_set = set(moved)
+
+    for index, node in enumerate(nodes):
+        if index in moved_set or (move_guard and index == guard):
+            continue
+
+        if anchor is not None and index > anchor:
+            continue
+
+        used = _def_time_names(node, future_annotations) & moved_names
+
+        if used:
+            name = sorted(used)[0]
+            consumer = _name_of(node) or type(node).__name__
+            return [f'{path}: manual: {name} is needed at definition time of '
+                    f'{consumer} (line {node.lineno}) — move by hand'], ''
+
+    order = []
+
+    for index in range(len(nodes)):
+        if index in moved_set or (move_guard and index == guard):
+            continue
+
+        order.append(index)
+
+        if index == anchor:
+            order.extend(moved)
+
+    if move_guard:
+        order.append(guard)
+
+    new_text = _fix_join(preamble, blocks, order, nodes, tail, eol)
+
+    if not new_text.endswith(('\n', '\r')) and text.endswith(('\n', '\r')):
+        new_text += eol
+
+    if new_text.endswith(('\n', '\r')) and not text.endswith(('\n', '\r')):
+        new_text = new_text[:-len(eol)] if new_text.endswith(eol) else new_text[:-1]
+
+    try:
+        ast.parse(new_text)
+    except SyntaxError as exc:
+        return [f'{path}: manual: rewrite did not parse ({exc}) — left unchanged'], ''
+
+    left = _text_check(new_text, str(path))
+
+    if left:
+        return [f'{path}: manual: rewrite left findings ({left[0]["name"]}) — '
+                f'left unchanged'], ''
+
+    report = []
+
+    if moved:
+        names = ', '.join(nodes[index].name for index in moved)
+        report.append(f'{path}: moved {names} below {_name_of(nodes[anchor])}')
+
+    if move_guard:
+        report.append(f'{path}: __main__ moved to the end')
+
+    diff = ''
+
+    if write:
+        path.write_bytes(new_text.encode(encoding))
+    else:
+        diff = ''.join(difflib.unified_diff(
+            text.splitlines(keepends=True), new_text.splitlines(keepends=True),
+            fromfile=str(path), tofile=str(path)))
+
+    return report, diff
+
+
+def _fix_join(preamble: str, blocks: list, order: list, nodes: list, tail: str,
+              eol: str) -> str:
+    """Assemble the blocks in the new order; two blank lines between top-level defs."""
+    parts = [preamble]
+
+    for place, index in enumerate(order):
+        text = blocks[index]
+
+        if not place and not preamble:
+            # The old first block travelled down; the file must not open with blank lines.
+            head = text.splitlines(keepends=True)
+            skip = 0
+
+            while skip < len(head) and not head[skip].strip():
+                skip += 1
+
+            text = ''.join(head[skip:])
+
+        if place:
+            prev = nodes[order[place - 1]]
+            here = nodes[index]
+            defs = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+            if isinstance(prev, defs) and isinstance(here, defs):
+                head = text.splitlines(keepends=True)
+                skip = 0
+
+                while skip < len(head) and not head[skip].strip():
+                    skip += 1
+
+                if skip != 2:
+                    text = eol * 2 + ''.join(head[skip:])
+
+            if not parts[-1].endswith(('\n', '\r')):
+                parts[-1] += eol
+
+        parts.append(text)
+
+    return ''.join(parts) + tail
+
+
+def _def_time_names(node, future_annotations: bool) -> set:
+    """Names the node evaluates at definition time — not inside function bodies.
+
+    A function body runs at call time, when the whole module is assembled; decorators,
+    default arguments, annotations (without `from __future__ import annotations`), base
+    classes, class attributes and module-level statements run at import — a private
+    name there pins the definition above its consumer.
+    """
+    names = set()
+
+    def add(expr):
+        if expr is None:
+            return
+
+        for one in ast.walk(expr):
+            if isinstance(one, ast.Name) and isinstance(one.ctx, ast.Load):
+                names.add(one.id)
+
+    def signature(func):
+        for decorator in func.decorator_list:
+            add(decorator)
+
+        args = func.args
+
+        for default in list(args.defaults) + [one for one in args.kw_defaults if one]:
+            add(default)
+
+        if not future_annotations:
+            for arg in list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs):
+                add(arg.annotation)
+
+            if args.vararg:
+                add(args.vararg.annotation)
+
+            if args.kwarg:
+                add(args.kwarg.annotation)
+
+            add(func.returns)
+
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        signature(node)
+    elif isinstance(node, ast.ClassDef):
+        for decorator in node.decorator_list:
+            add(decorator)
+
+        for base in node.bases:
+            add(base)
+
+        for keyword in node.keywords:
+            add(keyword.value)
+
+        for stmt in node.body:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                signature(stmt)
+            elif isinstance(stmt, ast.ClassDef):
+                names.update(_def_time_names(stmt, future_annotations))
+            else:
+                add(stmt)
+    elif not isinstance(node, (ast.Import, ast.ImportFrom)):
+        # A module-level statement executes at import: assignments (`__all__`, type
+        # aliases), calls, `if`/`try` blocks — everything they name is needed then.
+        add(node)
+
+    return names
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='Private definitions must stand below public ones '
@@ -259,9 +581,25 @@ if __name__ == '__main__':
     parser.add_argument('--full', action='store_true',
                         help='all findings, not the first per file')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--check', action='store_true',
+                        help='only report, write nothing (the default behaviour)')
+    parser.add_argument('--fix', action='store_true',
+                        help='move private definitions below publics, __main__ to the end')
+    parser.add_argument('--dry', action='store_true',
+                        help='with --fix: show a unified diff, write nothing')
     args = parser.parse_args()
 
+    if args.dry and not args.fix:
+        raise SystemExit('error: --dry needs --fix')
+
     try:
+        if args.fix:
+            got = code_def_order_fix(args.root, dry=args.dry)
+            print('\n'.join(got) if got else 'order is correct: nothing to move')
+            # A refusal ("manual:") means the gate still blocks — the exit code says so.
+            raise SystemExit(1 if any(': manual:' in one for one in got
+                                      if not one.startswith('--- ')) else 0)
+
         got = code_def_order(args.root)
     except RuntimeError as err:
         raise SystemExit(f'error: {err}')

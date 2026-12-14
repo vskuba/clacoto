@@ -280,59 +280,6 @@ def code_import_prefix_modules_file(path, modules, prefix='clacoto', strings=Tru
             'unrewritten': unrewritten}
 
 
-def _modules_from_edit(source, lines, starts, node, prefix, edits) -> None:
-    """The span of the module part on a `from X…` line, prefixed."""
-    col = _char_col(lines[node.lineno - 1], node.col_offset)
-    found = re.match(r'from\s+([\w.]+)', lines[node.lineno - 1][col:])
-    if not found:
-        return
-    begin = starts[node.lineno - 1] + col + found.start(1)
-    edits.append((begin, begin + len(node.module), f'{prefix}.{node.module}'))
-
-
-def _modules_string_edits(tree, source, modules, prefix, path, edits, unrewritten) -> None:
-    """Dotted string literals naming a listed module: the same guards as the package mode."""
-    starts = _line_starts(source)
-    lines = source.splitlines()
-    docstrings = set()
-    fstring_parts = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            if (node.body and isinstance(node.body[0], ast.Expr)
-                    and isinstance(node.body[0].value, ast.Constant)):
-                docstrings.add(id(node.body[0].value))
-        if isinstance(node, ast.JoinedStr):
-            for part in node.values:
-                if isinstance(part, ast.Constant):
-                    fstring_parts.add(id(part))
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-            continue
-        value = node.value
-        hit = value in modules or any(value.startswith(m + '.') for m in modules)
-        if not hit or '.' not in value:
-            continue
-        if value.endswith(CODE_IMPORT_PREFIX_FILE_EXT):
-            continue
-        if id(node) in docstrings:
-            continue
-        if id(node) in fstring_parts:
-            unrewritten.append(f'{path}:{node.lineno} f-string literal {value!r} — rewrite by hand')
-            continue
-        if not CODE_IMPORT_PREFIX_DOTTED.match(value):
-            if CODE_IMPORT_PREFIX_NEAR.match(value):
-                unrewritten.append(f'{path}:{node.lineno} string {value!r} has a non-name tail')
-            continue
-        begin = _offset(starts, lines, node.lineno, node.col_offset)
-        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
-        literal = source[begin:end]
-        replaced = literal.replace(value, f'{prefix}.{value}', 1)
-        if replaced == literal:
-            unrewritten.append(f'{path}:{node.lineno} string {value!r} — escaped spelling, by hand')
-            continue
-        edits.append((begin, end, replaced))
-
-
 def main() -> int:
     """CLI: python3 -m code_.code_import_prefix ROOT… --names-dir src/clacoto [--apply]."""
     ap = argparse.ArgumentParser(
@@ -472,6 +419,59 @@ def code_import_rename_file(path, rename, strings=True):
         return None
     return {'file': str(path), 'text': text, 'changes': len(edits),
             'unrewritten': unrewritten}
+
+
+def _modules_from_edit(source, lines, starts, node, prefix, edits) -> None:
+    """The span of the module part on a `from X…` line, prefixed."""
+    col = _char_col(lines[node.lineno - 1], node.col_offset)
+    found = re.match(r'from\s+([\w.]+)', lines[node.lineno - 1][col:])
+    if not found:
+        return
+    begin = starts[node.lineno - 1] + col + found.start(1)
+    edits.append((begin, begin + len(node.module), f'{prefix}.{node.module}'))
+
+
+def _modules_string_edits(tree, source, modules, prefix, path, edits, unrewritten) -> None:
+    """Dotted string literals naming a listed module: the same guards as the package mode."""
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    docstrings = set()
+    fstring_parts = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (node.body and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)):
+                docstrings.add(id(node.body[0].value))
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant):
+                    fstring_parts.add(id(part))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            continue
+        value = node.value
+        hit = value in modules or any(value.startswith(m + '.') for m in modules)
+        if not hit or '.' not in value:
+            continue
+        if value.endswith(CODE_IMPORT_PREFIX_FILE_EXT):
+            continue
+        if id(node) in docstrings:
+            continue
+        if id(node) in fstring_parts:
+            unrewritten.append(f'{path}:{node.lineno} f-string literal {value!r} — rewrite by hand')
+            continue
+        if not CODE_IMPORT_PREFIX_DOTTED.match(value):
+            if CODE_IMPORT_PREFIX_NEAR.match(value):
+                unrewritten.append(f'{path}:{node.lineno} string {value!r} has a non-name tail')
+            continue
+        begin = _offset(starts, lines, node.lineno, node.col_offset)
+        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+        literal = source[begin:end]
+        replaced = literal.replace(value, f'{prefix}.{value}', 1)
+        if replaced == literal:
+            unrewritten.append(f'{path}:{node.lineno} string {value!r} — escaped spelling, by hand')
+            continue
+        edits.append((begin, end, replaced))
 
 
 def _name_scopes(tree, names):

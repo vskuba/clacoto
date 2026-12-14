@@ -15,7 +15,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
-| `order` | `code_def_order` | stop | a public above a private |
+| `order` | `code_def_order` | stop | a public above a private — order findings: run `code_def_order --fix` |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
 | `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |

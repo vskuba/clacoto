@@ -549,6 +549,22 @@ def project_git(cwd, *args: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ''
 
 
+def project_path_in_install(path) -> bool:
+    """Whether `path` lies inside the running Python install (`sys.prefix` or a `site-packages`).
+
+    The pip-install test for the layer: an installed layer lives at
+    `site-packages/clacoto`, so its place is inside the interpreter's own prefix —
+    unlike a submodule (`.clacoto/core`) or a standalone checkout, which are not.
+    """
+    try:
+        target = Path(path).resolve()
+        roots = [Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()]
+    except (OSError, RuntimeError):
+        return False
+    roots.extend(_site_packages_dirs())
+    return any(target == base or base in target.parents for base in roots)
+
+
 # ── implementation details ──
 
 def _site_packages_dirs() -> list:
@@ -570,22 +586,6 @@ def _site_packages_dirs() -> list:
         except (OSError, RuntimeError):
             continue
     return out
-
-
-def project_path_in_install(path) -> bool:
-    """Whether `path` lies inside the running Python install (`sys.prefix` or a `site-packages`).
-
-    The pip-install test for the layer: an installed layer lives at
-    `site-packages/clacoto`, so its place is inside the interpreter's own prefix —
-    unlike a submodule (`.clacoto/core`) or a standalone checkout, which are not.
-    """
-    try:
-        target = Path(path).resolve()
-        roots = [Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()]
-    except (OSError, RuntimeError):
-        return False
-    roots.extend(_site_packages_dirs())
-    return any(target == base or base in target.parents for base in roots)
 
 
 def _project_in_pip() -> bool:
