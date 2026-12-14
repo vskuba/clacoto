@@ -44,7 +44,7 @@ registry and no entry point.
 ### ⚠⚠ The rule is backed by a gate — from memory it did not work
 
 This rule stood here and in each project's `CLAUDE.md`. The measured outcome: in one
-session, on top of ready code people wrote their own wrapper over `ssh` to prod (`src/clacoto/ssh/ssh_x.py`),
+session, on top of ready code people wrote their own wrapper over `ssh` to prod (`src/clacoto/ssh_/ssh_x.py`),
 their own one-off database query (`src/clacoto/mysql_/mysql_query.py`), their own search of Cyrillic in names
 (`src/clacoto/code_/code_cyrillic.py`), their own migration rehearsal (`src/clacoto/mysql_/mysql_rehearse.py`)
 and their own page snapshot (`src/clacoto/web_/web_drive_page.py`). Meanwhile the search found each of them
@@ -279,7 +279,7 @@ moving into a subfolder does not change public function names.
 The layer is already arranged this way:
 
 ```
-src/clacoto/comfyui/trainer/comfyui_trainer_lora.py     src/clacoto/comfyui/trainer/comfyui_trainer_toolkit.py
+src/clacoto/comfyui_/trainer/comfyui_trainer_lora.py     src/clacoto/comfyui_/trainer/comfyui_trainer_toolkit.py
 src/clacoto/mysql_/migration/mysql_migration_up.py       src/clacoto/mysql_/migration/mysql_migration_seed.py
 src/clacoto/ai/vision/ai_vision_json.py                  src/clacoto/ai/framework/ai_framework_manager.py
 ```

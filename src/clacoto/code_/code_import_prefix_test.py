@@ -253,7 +253,7 @@ def test_format_counts_and_refusals(tmp_path):
     assert code_import_prefix_format([]) == 'Nothing to rewrite.'
 
 
-RENAMES = {'project_': 'project', 'browser_': 'browser', 'text_': 'text'}
+RENAMES = {'project_': 'project', 'browser_': 'browser', 'video_': 'video'}
 
 
 def test_rename_from_module_and_namesake(tmp_path):

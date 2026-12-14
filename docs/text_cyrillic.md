@@ -1,6 +1,6 @@
 # Text: Cyrillic (text_cyrillic)
 
-`src/clacoto/text/text_cyrillic.py` — one check: whether there is at least one Cyrillic
+`src/clacoto/text_/text_cyrillic.py` — one check: whether there is at least one Cyrillic
 character in a string. The answer is `True`/`False`, without positions or other parsing.
 
 ## Why there are two Cyrillic tools here
@@ -10,7 +10,7 @@ There are two tools with this word, and confusing them is expensive — they loo
 | | What it finds | Why so |
 |---|---|---|
 | `src/clacoto/code_/code_cyrillic.py` | Cyrillic in code **names** | in code, Russian comments and strings are the norm, a text search over them drowns; only `ast` sees names |
-| `src/clacoto/text/text_cyrillic.py` | Cyrillic in an **arbitrary string** | names are not needed at all: the very fact of a foreign alphabet in text matters |
+| `src/clacoto/text_/text_cyrillic.py` | Cyrillic in an **arbitrary string** | names are not needed at all: the very fact of a foreign alphabet in text matters |
 
 ## How it is arranged
 

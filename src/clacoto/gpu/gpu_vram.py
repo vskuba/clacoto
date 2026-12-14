@@ -90,7 +90,7 @@ def gpu_vram_procs(*, host: str = '', timeout: float = GPU_VRAM_TIMEOUT) -> dict
 def _run(query: str, host: str, timeout: float) -> dict:
     """A query to nvidia-smi: own subprocess or a trip through ssh_x."""
     if host:
-        from clacoto.ssh.ssh_x import ssh_x
+        from clacoto.ssh_.ssh_x import ssh_x
         return ssh_x(host, query, timeout=timeout)
     try:
         r = subprocess.run(query.split(), capture_output=True, text=True,

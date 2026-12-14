@@ -51,7 +51,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from clacoto.text.text_grammar import text_grammar_blocks
+from clacoto.text_.text_grammar import text_grammar_blocks
 from clacoto.translate_.translate_fixes import translate_fixes_guard
 
 TRANSLATE_REVIEW_MODEL = 'gx10/qwen-large'

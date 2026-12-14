@@ -33,7 +33,7 @@ import shutil
 import sys
 import tempfile
 
-from clacoto.text.text_grammar import text_grammar_apply
+from clacoto.text_.text_grammar import text_grammar_apply
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 _APOS = re.compile(r"(?<=[Ѐ-ӿ])'(?=[Ѐ-ӿ])")

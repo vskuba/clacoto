@@ -28,7 +28,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.ssh.ssh_x import ssh_x
+from clacoto.ssh_.ssh_x import ssh_x
 
 
 def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str:

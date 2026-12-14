@@ -6,7 +6,7 @@ accounted" as `None`, the state of a nonexistent unit and error paths.
 """
 import subprocess
 
-import clacoto.ssh.ssh_x as ssh_mod
+import clacoto.ssh_.ssh_x as ssh_mod
 import clacoto.systemd_.systemd_status as mod
 from clacoto.systemd_.systemd_status import SYSTEMD_MEMORY_UNSET, SYSTEMD_STATUS_PROPS
 

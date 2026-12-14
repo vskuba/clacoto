@@ -83,10 +83,9 @@ CLACOTO_PATH_PLUGINS = 'plugins'
 # (`clacoto.project.project_tools`); the namesake module renames too (`project_.project_` →
 # `clacoto.project.project`). Remove together with the alias finder once consumers migrate.
 CLACOTO_PATH_RENAMED = {
-    'browser_': 'browser', 'comfyui_': 'comfyui', 'gnome_': 'gnome', 'gpu_': 'gpu',
+    'browser_': 'browser', 'gnome_': 'gnome', 'gpu_': 'gpu',
     'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
-    'qdrant_': 'qdrant', 'sentry_': 'sentry', 'setting_': 'setting', 'ssh_': 'ssh',
-    'symfony_': 'symfony', 'text_': 'text', 'tiktok_': 'tiktok', 'tmux_': 'tmux',
+    'qdrant_': 'qdrant', 'symfony_': 'symfony', 'tiktok_': 'tiktok', 'tmux_': 'tmux',
     'video_': 'video', 'whatsapp_': 'whatsapp', 'x11_': 'x11',
 }
 

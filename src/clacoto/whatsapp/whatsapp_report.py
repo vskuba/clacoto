@@ -46,8 +46,8 @@ def whatsapp_report_prepare(src_html: str, to: str, text: str = '', caption: str
     page, diff, changed = work / src.name, None, 0
     shutil.copyfile(src, page)
     if humanize:
-        from clacoto.text.text_humanize import text_humanize
-        from clacoto.text.text_humanize_diff import text_humanize_diff_html
+        from clacoto.text_.text_humanize import text_humanize
+        from clacoto.text_.text_humanize_diff import text_humanize_diff_html
         got = text_humanize(src.read_text(encoding='utf-8'), lang=lang, fmt='html', workers=workers, call=call)
         page = work / f'{src.stem}.human.html'
         page.write_text(got['text'], encoding='utf-8')

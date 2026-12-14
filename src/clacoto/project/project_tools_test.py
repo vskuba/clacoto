@@ -186,7 +186,7 @@ def test_resolve_short_full_and_dash(tmp_path):
     assert project_tools_resolve('hello_world', root)['module'] == 'hello_.hello_world'
     assert project_tools_resolve('hello-world', root)['module'] == 'hello_.hello_world'
     # the layer's full name — by its own file in clacoto, no import
-    assert project_tools_resolve('clacoto.text.text_cyrillic', root)['known']
+    assert project_tools_resolve('clacoto.text_.text_cyrillic', root)['known']
 
 
 def test_resolve_legacy_layout_without_migrate(tmp_path):
@@ -208,7 +208,7 @@ def test_resolve_layer_short_name(tmp_path):
     """The layer's short names resolve: a project need not know the layer's namespace."""
     root = _project(tmp_path)
     assert project_tools_resolve('circleci_watch', root)['module'] == 'clacoto.circleci_.circleci_watch'
-    assert project_tools_resolve('text-cyrillic', root)['module'] == 'clacoto.text.text_cyrillic'
+    assert project_tools_resolve('text-cyrillic', root)['module'] == 'clacoto.text_.text_cyrillic'
 
 
 def test_resolve_project_wins_over_layer_same_name(tmp_path):
@@ -1238,10 +1238,10 @@ def test_init_keeps_legacy_entry_where_it_stands(tmp_path):
 def test_init_namespace_glues_colliding_package(tmp_path):
     """A namespace collided with the layer's: the glue is in, a repeated edit is already skipped."""
     root = tmp_path / 'proj'
-    (root / CLACOTO_DIR / 'text').mkdir(parents=True)
-    assert project_tools_init_namespace(root, 'text') == (f'{CLACOTO_DIR}/text/__init__.py', 'created')
-    assert 'extend_path' in (root / CLACOTO_DIR / 'text' / '__init__.py').read_text(encoding='utf-8')
-    assert project_tools_init_namespace(root, 'text') == (f'{CLACOTO_DIR}/text/__init__.py', 'skipped')
+    (root / CLACOTO_DIR / 'text_').mkdir(parents=True)
+    assert project_tools_init_namespace(root, 'text_') == (f'{CLACOTO_DIR}/text_/__init__.py', 'created')
+    assert 'extend_path' in (root / CLACOTO_DIR / 'text_' / '__init__.py').read_text(encoding='utf-8')
+    assert project_tools_init_namespace(root, 'text_') == (f'{CLACOTO_DIR}/text_/__init__.py', 'skipped')
 
 
 def test_init_namespace_without_collision_touches_nothing(tmp_path):
@@ -1255,19 +1255,19 @@ def test_init_namespace_without_collision_touches_nothing(tmp_path):
 def test_init_namespace_appends_to_filled_init(tmp_path):
     """Foreign code in the glue gets an append only; the content stays byte for byte."""
     root = tmp_path / 'proj'
-    (root / CLACOTO_DIR / 'text').mkdir(parents=True)
-    (root / CLACOTO_DIR / 'text' / '__init__.py').write_text('import os\n', encoding='utf-8')
-    assert project_tools_init_namespace(root, 'text')[1] == 'appended'
-    text = (root / CLACOTO_DIR / 'text' / '__init__.py').read_text(encoding='utf-8')
+    (root / CLACOTO_DIR / 'text_').mkdir(parents=True)
+    (root / CLACOTO_DIR / 'text_' / '__init__.py').write_text('import os\n', encoding='utf-8')
+    assert project_tools_init_namespace(root, 'text_')[1] == 'appended'
+    text = (root / CLACOTO_DIR / 'text_' / '__init__.py').read_text(encoding='utf-8')
     assert text.startswith('import os\n') and 'extend_path' in text
 
 
 def test_init_scans_existing_namespaces(tmp_path):
     """`init` finds the colliding packages in the tools directory itself — no need to hunt them by hand."""
     root = tmp_path / 'proj'
-    (root / CLACOTO_DIR / CLACOTO_TOOLS_NAME / 'text').mkdir(parents=True)
+    (root / CLACOTO_DIR / 'text_').mkdir(parents=True)
     report = dict(project_tools_init(root))
-    assert report[f'{CLACOTO_DIR}/{CLACOTO_TOOLS_NAME}/text/__init__.py'] == 'created'
+    assert report[f'{CLACOTO_DIR}/text_/__init__.py'] == 'created'
     assert f'{CLACOTO_DIR}/{CLACOTO_TOOLS_NAME}/hello_/__init__.py' in report     # hello_ was made by scaffold, not by glue
     assert 'extend_path' not in (root / CLACOTO_DIR / CLACOTO_TOOLS_NAME / 'hello_' / '__init__.py').read_text(encoding='utf-8')
 
@@ -1285,7 +1285,7 @@ def test_namespace_glue_makes_both_halves_importable(tmp_path):
         env={'PYTHONPATH': f'{root / CLACOTO_DIR}{os.pathsep}{REPO}', 'HOME': str(tmp_path)},
         capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
-    assert 'ours' in done.stdout and 'clacoto.text.text_cyrillic' in done.stdout
+    assert 'ours' in done.stdout and 'clacoto.text_.text_cyrillic' in done.stdout
 
 
 def test_init_bin_end_to_end(tmp_path):
@@ -1307,7 +1307,7 @@ def test_init_bin_end_to_end(tmp_path):
     wrong = run('hello_word')
     assert wrong.returncode == 2 and 'did you mean' in wrong.stderr
     # the layer's full name works through the same entry point
-    layer = run('clacoto.text.text_cyrillic', 'Привет')
+    layer = run('clacoto.text_.text_cyrillic', 'Привет')
     assert layer.returncode == 0
     # the journal signs with the directory's name — the entry point name does not depend on the project
     usage = run('usage')

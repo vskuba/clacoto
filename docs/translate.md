@@ -6,20 +6,20 @@ on its own. Hence a pipeline of four modules: three search, one merges.
 
 | Step | Module | What it catches | What it does not catch |
 |-----|--------|-----------|---------------|
-| 1 | `src/clacoto/text/text_grammar.py check` | words not from the dictionary («вопрос», «именно» — Russian words inside Ukrainian text), agreement («без всякій теми»), the u/v alternation, і/й | a word that exists in Ukrainian but means something else |
+| 1 | `src/clacoto/text_/text_grammar.py check` | words not from the dictionary («вопрос», «именно» — Russian words inside Ukrainian text), agreement («без всякій теми»), the u/v alternation, і/й | a word that exists in Ukrainian but means something else |
 | 2 | `src/clacoto/translate_/translate_falsefriend.py scan` | false friends and calques by a dictionary: «лист» (a letter, not a sheet), «маєток» (an estate, not a property), «сварка» (a quarrel), «ні один», «поза панелі» | something new that is not in the dictionary |
 | 3 | `src/clacoto/translate_/translate_review.py` | meaning: nonsense, a botched gender, an inverted phrase — a model, under a guard | nothing reliably: these are candidates, the list is read |
 | 4 | `src/clacoto/translate_/translate_fixes.py merge` | merges the edits of all hands | — |
-| 5 | `src/clacoto/text/text_grammar.py apply` | applies only to the visible text | — |
+| 5 | `src/clacoto/text_/text_grammar.py apply` | applies only to the visible text | — |
 
 ```bash
 cd clacoto; export PYTHONPATH=.
-python3 -m clacoto.text.text_grammar check site/index.html --json lt.json
+python3 -m clacoto.text_.text_grammar check site/index.html --json lt.json
 python3 -m clacoto.translate_.translate_falsefriend scan site/index.html --fixes ff.json
 set -a; . ~/.claude/gx10.env; set +a
 .venv/bin/python3 -m clacoto.translate_.translate_review site/index.html --out rv.json
 python3 -m clacoto.translate_.translate_fixes merge ff.json rv.json agent*.json --file site/index.html --out ok.json
-python3 -m clacoto.text.text_grammar apply site/index.html --fixes ok.json
+python3 -m clacoto.text_.text_grammar apply site/index.html --fixes ok.json
 ```
 
 ## ⚠⚠ The pitfalls this already cost time on

@@ -22,8 +22,8 @@ doubt, the underscore stays.
    `docker`→`docker`, `jira`→`jira`, `systemd-python`→`systemd`, `slackclient`→`slack`,
    `panel`→`panel`, `web.py`→`web`, `x402`→`x402`, `cloudflare`→`cloudflare`).
 4. **Well-known PyPI name** — even if not installed here, a real distribution owns that
-   top-level import name (checked with `pip index versions <name>`; a real release history,
-   not an empty squat).
+   top-level import name. Checked against `https://pypi.org/pypi/<name>/json`: HTTP 200 means
+   the name is taken (keep the underscore), 404 means free. Any risk of a conflict keeps it.
 5. **`tests_`** — many sdists install a top-level `tests` package; the name stays.
 
 **Project packages** in `.clacoto/tools/` ALWAYS keep the underscore — they are top-level
@@ -35,23 +35,21 @@ layer name (`clacoto/json`, `clacoto/config`) would shadow a library. The alias 
 a bare layer name only when no project package or installed library owns it. A runtime guard
 and a test enforce this.
 
-## Renamed (18) — bare name free of keyword / stdlib / installed / required / PyPI
+## Renamed (13) — bare name free of keyword / stdlib / installed / required / PyPI
+
+Every bare name below was re-checked against `https://pypi.org/pypi/<name>/json` and returns
+**404** (no distribution owns it).
 
 | old | new | why free |
 |---|---|---|
 | `browser_` | `browser` | no PyPI `browser`, not stdlib/keyword, in no venv |
-| `comfyui_` | `comfyui` | no PyPI distribution (ComfyUI is a repo, not a pip import) |
 | `gnome_` | `gnome` | no PyPI `gnome` |
 | `gpu_` | `gpu` | no PyPI `gpu` |
 | `jetbrains_` | `jetbrains` | no PyPI `jetbrains` |
 | `person_` | `person` | no PyPI `person` |
 | `project_` | `project` | no PyPI `project`, not stdlib/keyword, in no venv |
 | `qdrant_` | `qdrant` | the client imports `qdrant_client`, not `qdrant`; no PyPI `qdrant` |
-| `sentry_` | `sentry` | the SDK imports `sentry_sdk`, not `sentry`; no PyPI `sentry` |
-| `setting_` | `setting` | no PyPI `setting` |
-| `ssh_` | `ssh` | clients import `paramiko`/`fabric`; no PyPI `ssh` |
 | `symfony_` | `symfony` | no PyPI `symfony` (a PHP framework) |
-| `text_` | `text` | no PyPI `text` |
 | `tiktok_` | `tiktok` | no PyPI `tiktok` (TikTokApi imports `TikTokApi`) |
 | `tmux_` | `tmux` | the lib imports `libtmux`; no PyPI `tmux` |
 | `video_` | `video` | no PyPI `video` |
@@ -62,7 +60,7 @@ For each, the package dir, its namesake module (`<n>_/<n>_.py` → `<n>/<n>.py`)
 namesake test (`<n>__test.py` → `<n>_test.py`) rename; every other file name stays
 (`mysql_query.py`-style compound names are untouched). Function names never change.
 
-## Kept (67) — bare name owned by a keyword, stdlib, library or PyPI
+## Kept (72) — bare name owned by a keyword, stdlib, library or PyPI
 
 | package | bare | reason |
 |---|---|---|
@@ -94,6 +92,11 @@ namesake test (`<n>__test.py` → `<n>_test.py`) rename; every other file name s
 | `web_` | `web` | web.py |
 | `x402_` | `x402` | x402 |
 | `cloudflare_` | `cloudflare` | cloudflare |
+| `comfyui_` | `comfyui` | real PyPI distribution (HTTP 200) — reverted from a bare rename |
+| `sentry_` | `sentry` | real PyPI distribution, the old server imports `sentry` (HTTP 200) — reverted |
+| `setting_` | `setting` | real PyPI distribution (HTTP 200) — reverted |
+| `ssh_` | `ssh` | real PyPI distribution, the old paramiko fork imports `ssh` (HTTP 200) — reverted |
+| `text_` | `text` | real PyPI distribution (HTTP 200) — reverted |
 | `adb_` | `adb` | PyPI adb 1.3.0 (3 releases) |
 | `apk_` | `apk` | PyPI apk 0.0.6 (5) |
 | `circleci_` | `circleci` | PyPI circleci 1.2.2 (5) |
@@ -138,9 +141,23 @@ Single-release PyPI names (`confluence`, `css`, `dictionary`, `insta`, `js`, `cr
 look like squats, but "when in doubt keep" — the underscore stays until a release history
 proves the name genuinely free.
 
-## Already bare (8) — not candidates
+## Already bare (8) — not candidates, never renamed
 
-`ai`, `config`, `flux_schnell`, `microphone`, `sqllite3`, `state`, `tests_e2e`, `translator`
-never carried the underscore (see the migration report). Several are collision-prone
-(`config`, `state`, `translator`); they are safe only because `src/clacoto` stays off
-`sys.path` and the alias finder defers to any project package or installed library.
+These never carried the underscore (see the migration report); this pass did not rename them.
+Re-checked against `https://pypi.org/pypi/<name>/json`:
+
+| package | PyPI HTTP | collides with a PyPI distribution |
+|---|---|---|
+| `ai` | 200 | yes |
+| `config` | 200 | yes |
+| `flux_schnell` | 404 | no |
+| `microphone` | 200 | yes |
+| `sqllite3` | 404 | no |
+| `state` | 200 | yes |
+| `tests_e2e` | 404 | no |
+| `translator` | 200 | yes |
+
+Five of the eight (`ai`, `config`, `microphone`, `state`, `translator`) share a name with a real
+PyPI distribution. They are safe only because `src/clacoto` stays off `sys.path` and the alias
+finder defers to any project package or installed library — the layer never offers a bare name
+that a consumer already owns.

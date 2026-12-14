@@ -10,7 +10,7 @@
 |---|---|---|
 | `src/clacoto/code_/code_cyrillic.py` | Cyrillic in **names** | strings and html |
 | `src/clacoto/tool_/tool_typo.py --kind cjk` | ideographs in **prose** (docstrings, comments, md) | strings outside prose, html entirely |
-| `src/clacoto/text/text_charset.py` | **the alphabet by file role**: py-strings outside docstrings, html entirely, sql syntax, ideographs anywhere | spelling, style, the texts themselves |
+| `src/clacoto/text_/text_charset.py` | **the alphabet by file role**: py-strings outside docstrings, html entirely, sql syntax, ideographs anywhere | spelling, style, the texts themselves |
 
 The rules by roles:
 
@@ -30,9 +30,9 @@ ASCII would chase them all out of every English text. What is judged is the Cyri
 ## 3. CLI
 
 ```bash
-python3 -m clacoto.text.text_charset [root]            # finds; exit 1 — there are finds
-python3 -m clacoto.text.text_charset --no-strings      # a project with Russian text as a product
-python3 -m clacoto.text.text_charset --json            # for parsing
+python3 -m clacoto.text_.text_charset [root]            # finds; exit 1 — there are finds
+python3 -m clacoto.text_.text_charset --no-strings      # a project with Russian text as a product
+python3 -m clacoto.text_.text_charset --json            # for parsing
 ```
 
 ## Pitfalls
