@@ -1,8 +1,8 @@
-"""Тесты `sentry_api` — офлайн: подменён транспорт, HTTP не трогается.
+"""Tests of `sentry_api` — offline: the transport is replaced, HTTP is untouched.
 
-Проверяем то, что в живом API выглядит как поломка, а является ловушкой: регион
-организации (в чужом регионе список пустой), повторяющиеся `field=` в Discover,
-403 read-only токена на resolve, пустой поиск issue по короткому id.
+We check what looks like breakage in the live API but is a trap: the organization
+region (in a foreign region the list is empty), repeating `field=` in Discover,
+the 403 of a read-only token on resolve, an empty issue search by short id.
 """
 import io
 
@@ -18,8 +18,8 @@ _REGIONS_BODY = [{'slug': _ORG, 'id': '1', 'links': {'regionUrl': 'https://us.se
 
 
 def test_region_resolved_from_links_and_cached_per_process(monkeypatch):
-    """Регион берётся из `links.regionUrl` и спрашивается один раз на процесс:
-    в чужом регионе организации не видно, это выглядит как отказ токена."""
+    """The region comes from `links.regionUrl` and is asked once per process: in a
+    foreign region the organization is not visible, which reads like a token refusal."""
     req = _Req(**{'organizations/': [_REGIONS_BODY]})
     monkeypatch.setattr(api, 'sentry_api_request', req)
 
@@ -29,7 +29,7 @@ def test_region_resolved_from_links_and_cached_per_process(monkeypatch):
 
 
 def test_region_without_region_url_falls_back_to_default_base(monkeypatch):
-    """У одно-регионных установок `regionUrl` пустой — остаётся базовый адрес."""
+    """Single-region installs have an empty `regionUrl` — the base address stays."""
     body = [{'slug': _ORG, 'links': {'regionUrl': None}}]
     monkeypatch.setattr(api, 'sentry_api_request', _Req(**{'organizations/': [body]}))
 
@@ -37,15 +37,15 @@ def test_region_without_region_url_falls_back_to_default_base(monkeypatch):
 
 
 def test_region_unknown_org_raises_with_hint(monkeypatch):
-    """Организации нет среди видимых токену — отказ называет её, а не пустоту."""
+    """The organization is not among the visible ones — the refusal names it, not emptiness."""
     monkeypatch.setattr(api, 'sentry_api_request', _Req(**{'organizations/': [[]]}))
 
-    with pytest.raises(RuntimeError, match='не видна'):
+    with pytest.raises(RuntimeError, match='not visible'):
         api.sentry_api_region('ghost-org')
 
 
 def test_projects_goes_to_region_base(monkeypatch):
-    """Org-scoped вызов без `base` сам решает регион и идёт на его адрес."""
+    """An org-scoped call without `base` resolves the region itself and uses its address."""
     req = _Req(**{'organizations/': [_REGIONS_BODY],
                   'organizations/acme-corp/projects/': [[{'slug': 'api', 'id': 5}]]})
     monkeypatch.setattr(api, 'sentry_api_request', req)
@@ -55,7 +55,7 @@ def test_projects_goes_to_region_base(monkeypatch):
 
 
 def test_request_sends_bearer_and_repeated_field_params(monkeypatch):
-    """Повторяющиеся `field=` передаёт только список пар: dict их не умеет."""
+    """Only a list of pairs carries repeating `field=`: a dict cannot."""
     seen = _fake_open(monkeypatch, result=b'{"data": []}')
     monkeypatch.setattr(api, 'sentry_api_token', lambda env_var='': 'tok')
 
@@ -67,7 +67,7 @@ def test_request_sends_bearer_and_repeated_field_params(monkeypatch):
 
 
 def test_request_drops_empty_params_and_keeps_zero_like(monkeypatch):
-    """Пустые значения dict-params отбрасываются, `-1` (все проекты) — остаётся."""
+    """Empty dict-param values are dropped, `-1` (all projects) stays."""
     seen = _fake_open(monkeypatch, result=b'{}')
     monkeypatch.setattr(api, 'sentry_api_token', lambda env_var='': 'tok')
 
@@ -77,7 +77,7 @@ def test_request_drops_empty_params_and_keeps_zero_like(monkeypatch):
 
 
 def test_request_empty_body_returns_empty_dict(monkeypatch):
-    """PUT без тела (204-подобный ответ) — пустой dict, а не json.loads('')."""
+    """PUT without a body (a 204-like answer) — an empty dict, not json.loads('')."""
     _fake_open(monkeypatch, result=b'')
     monkeypatch.setattr(api, 'sentry_api_token', lambda env_var='': 'tok')
 
@@ -85,8 +85,8 @@ def test_request_empty_body_returns_empty_dict(monkeypatch):
 
 
 def test_request_403_raises_forbidden_explaining_scope(monkeypatch):
-    """Read-only токен на запись даёт 403 «You do not have permission…» — под этим
-    текстом почти всегда scope, и сообщение обязано называть event:write."""
+    """A read-only token on a write gives 403 "You do not have permission…" — under
+    that text it is almost always the scope, and the message must name event:write."""
     _fake_open(monkeypatch, error=(403, b'{"detail":"You do not have permission to perform this action."}'))
     monkeypatch.setattr(api, 'sentry_api_token', lambda env_var='': 'tok')
 
@@ -101,7 +101,7 @@ def test_request_403_raises_forbidden_explaining_scope(monkeypatch):
 
 
 def test_request_404_raises_not_found_stays_runtime_error(monkeypatch):
-    """404 — `SentryNotFound`, но и потомок RuntimeError: старые `except RuntimeError` живы."""
+    """404 — `SentryNotFound`, yet also a RuntimeError descendant: old `except RuntimeError` survive."""
     _fake_open(monkeypatch, error=(404, b'{"detail":"Not found"}'))
     monkeypatch.setattr(api, 'sentry_api_token', lambda env_var='': 'tok')
 
@@ -113,7 +113,7 @@ def test_request_404_raises_not_found_stays_runtime_error(monkeypatch):
 
 
 def test_issue_by_short_id_searches_whole_org(monkeypatch):
-    """Короткий id ищется `shortIdLookup=1&project=-1` по всем проектам, а не внутри одного."""
+    """A short id is searched with `shortIdLookup=1&project=-1` across all projects, not inside one."""
     req = _Req(**{'organizations/': [_REGIONS_BODY],
                   'organizations/acme-corp/issues/': [
                       [{'id': '123', 'shortId': 'APP-1', 'title': 'boom'}]]})
@@ -127,7 +127,7 @@ def test_issue_by_short_id_searches_whole_org(monkeypatch):
 
 
 def test_issue_not_found_raises_with_short_id(monkeypatch):
-    """Пустой список поиска — RuntimeError с названием id, а не IndexError на пустом списке."""
+    """An empty search list — a RuntimeError naming the id, not an IndexError on an empty list."""
     req = _Req(**{'organizations/': [_REGIONS_BODY],
                   'organizations/acme-corp/issues/': [[]]})
     monkeypatch.setattr(api, 'sentry_api_request', req)
@@ -137,7 +137,7 @@ def test_issue_not_found_raises_with_short_id(monkeypatch):
 
 
 def test_issues_top_params(monkeypatch):
-    """Топ — это `sort=freq` и `statsPeriod`, а не дефолтный Sort=date last seen."""
+    """Top means `sort=freq` and `statsPeriod`, not the default Sort=date last seen."""
     req = _Req(**{'organizations/': [_REGIONS_BODY], 'organizations/acme-corp/issues/': [[]]})
     monkeypatch.setattr(api, 'sentry_api_request', req)
 
@@ -181,7 +181,7 @@ def test_issue_latest_picks_exception_frames_and_tags(monkeypatch):
 
 
 def test_event_counts_maps_count_parens_and_repeats_fields(monkeypatch):
-    """Discover: `field=` уходит списком пар, `count()` ответа становится ключом `count`."""
+    """Discover: `field=` goes out as a list of pairs, the answer's `count()` becomes the `count` key."""
     req = _Req(**{'organizations/': [_REGIONS_BODY], 'organizations/acme-corp/events/': [
         {'data': [{'release': 'v1.2', 'issue': 'APP-1', 'issue.id': 7, 'count()': 42},
                   {'release': 'v1.1', 'issue': 'APP-2', 'issue.id': 8, 'count()': 3}]}]})
@@ -228,7 +228,7 @@ def test_format_issues_one_line_per_issue():
     assert len(lines) == 2
     assert '1204' in lines[0] and '7' in lines[0]
     assert '2026-12-08T09:15' in lines[0] and '2026-12-10T23:59' in lines[0]
-    assert '00Z' not in lines[0]  # секунды отрезаны (firstSeen[:16])
+    assert '00Z' not in lines[0]  # seconds are cut off (firstSeen[:16])
     assert 'api APP-1 | app/views/pay in charge | ZeroDivisionError: division by zero' in lines[0]
     assert lines[1].endswith('x' * 110) and 'x' * 111 not in lines[1]
 
@@ -240,7 +240,7 @@ def test_token_env_var_file_then_error(tmp_path, monkeypatch):
     monkeypatch.setenv('OTHER_TOKEN', 'from-var')
     assert api.sentry_api_token('OTHER_TOKEN') == 'from-var'
     monkeypatch.delenv('OTHER_TOKEN')
-    monkeypatch.setenv('HOME', str(tmp_path))  # expanduser читает HOME
+    monkeypatch.setenv('HOME', str(tmp_path))  # expanduser reads HOME
     (tmp_path / '.config').mkdir()
     (tmp_path / '.config' / 'sentry_token').write_text('from-file\n')
     assert api.sentry_api_token() == 'from-file'
@@ -276,11 +276,11 @@ def test_cli_without_org_refuses(monkeypatch, capsys):
     assert '--org' in capsys.readouterr().err
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 @pytest.fixture(autouse=True)
 def _fresh_process():
-    """Кэш регионов — на процесс; между тестами его обнуляем, иначе тесты заражают друг друга."""
+    """The region cache is per process; we zero it between tests or they infect each other."""
     saved = dict(api._ORG_REGIONS)
     api._ORG_REGIONS.clear()
     yield
@@ -289,7 +289,7 @@ def _fresh_process():
 
 
 class _Req:
-    """`sentry_api_request` из очереди ответов на путь; вызовы записаны по порядку."""
+    """`sentry_api_request` from an answer queue by path; the calls are logged in order."""
 
     def __init__(self, **responses):
         self.responses = {path: list(items) for path, items in responses.items()}
@@ -306,7 +306,7 @@ class _Req:
 
 
 def _fake_open(monkeypatch, result: bytes = b'{}', error: tuple = ()):
-    """Транспорт на уровне `urlopen`: запросы пишутся в `seen`; `error=(код, тело)` — HTTPError на каждый запрос."""
+    """Transport at the `urlopen` level: requests are logged to `seen`; `error=(code, body)` — an HTTPError for every request."""
     seen = {}
 
     class _Resp(io.BytesIO):
