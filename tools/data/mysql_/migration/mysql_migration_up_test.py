@@ -161,14 +161,12 @@ def test_apply_runs_under_lock(monkeypatch):
     assert any('Applying: 20240101_x.sql' in m for m in logs)
 
 
-def test_migrations_path_is_from_file_not_cwd(monkeypatch, tmp_path):
-    """The migration path counts from the file: changing cwd does not move it."""
+def test_migrations_path_is_project_root_not_cwd(monkeypatch, tmp_path):
+    """Migrations are read from `<project root>/migrations`; changing cwd does not move them."""
     log = []
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path / 'proj')
     _run(monkeypatch, log)
     got = next(t[1] for t in log if t[0] == 'read_migrations')
-    expected = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(mod.__file__)),
-                                            '..', '..', '..', 'migrations'))
-    assert got == expected
-    # and this is exactly the `migrations` directory three levels up from the module file
-    assert Path(got) == Path(mod.__file__).resolve().parents[3] / 'migrations'
+    assert got == str(tmp_path / 'proj' / 'migrations')
+

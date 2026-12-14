@@ -6,6 +6,7 @@ from yoyo import read_migrations, get_backend
 
 from logging_.logging_ import logger_info
 from mysql_.mysql_ import mysql_get_url
+from project_.project_ import project_root
 
 
 def mysql_migration_up():
@@ -19,8 +20,10 @@ def mysql_migration_up():
     an error of this step is survived silently — only a line in the log. Further on yoyo
     will go to connect anyway and fail with its own exception.
 
-    ⚠ The path to migrations counts from the file — `<root>/migrations`. In a
-    standalone checkout of clacoto that is the directory **above** the repository, not inside it.
+    ⚠ The path to migrations is `<project root>/migrations`, the root from `project_root()`
+    (computed from the layer's location, not from cwd). Until 2026-12-14 it was counted as three
+    folders up from this file — after the move to `tools/<topic>/` that pointed into the layer's
+    `tools/`, and every start logged "No migrations found" without applying anything.
     """
     mysql_url = mysql_get_url()
 
@@ -46,8 +49,7 @@ def mysql_migration_up():
     # 2. Now we start the standard yoyo process
     logger_info('Yoyo: mysql migrations start')
 
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    migrations_path = os.path.abspath(os.path.join(current_dir, "..", "..", "..", "migrations"))
+    migrations_path = str(project_root() / 'migrations')
 
     backend = get_backend(mysql_url)
     migrations = read_migrations(migrations_path)
