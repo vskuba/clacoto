@@ -40,7 +40,7 @@ async def mail_wait_letter(box: dict, contains: str = '', timeout: float = 180,
     """Wait for a letter on the box: fresh, matching, with links from the full body.
 
     Args:
-        box: {'login','token'} из `mail_box_new`.
+        box: {'login','token'} from `mail_box_new`.
         contains: a substring of from/subject/greeting (the platform domain) — when
             empty any fresh letter is awaited.
         timeout: seconds to wait; a platform writes in a minute, or five.
