@@ -27,7 +27,7 @@ def compose_x(service, cmd, *, args=None, quiet=('[Warning]',),
     """Run a command in a compose-stack service from the project root.
 
     Args:
-        service: the service name (`persona_mysql`, `persona_uvicorn`, …).
+        service: the service name (`app_mysql`, `app_uvicorn`, …).
         cmd: the command to the container: a string (one, with the arguments separated
             by spaces is not split — it is one element) or a list `[binary, arg...]`.
         args: flags to the binary: {'-p': '$MYSQL_PASSWORD', '--db': True} —
@@ -81,7 +81,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(
         description='a command in a compose-stack service from the project root; '
                     'the output — JSON without the client noise (--no-quiet does not hush).')
-    ap.add_argument('service', help='the service name (persona_mysql, …)')
+    ap.add_argument('service', help='the service name (app_mysql, …)')
     ap.add_argument('-a', '--arg', action='append', default=[],
                     metavar='flag=value',
                     help='a flag to the container; a $NAME value is taken from the environment; '

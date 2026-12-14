@@ -38,7 +38,7 @@ from clacoto.file_.file_walk import file_walk
 # ⚠ There used to be a 600-character window here, and it lied in the worst
 # direction: a route with a detailed docstring (in projects that explain
 # decisions right in the code, those are the most important ones) dropped out of
-# the check ENTIRELY — silently, with no line in the output. Two ProfileApp pages
+# the check ENTIRELY — silently, with no line in the output. Two AnotherAi pages
 # vanished that way as soon as their docstrings grew. A guard that cannot see the
 # plainly valid is worse than absent: its output is read as "no holes".
 _ROUTE = re.compile(r'@\w+\.(?:get|post|put|delete)\(\s*[\'"]([^\'"]+)[\'"]'

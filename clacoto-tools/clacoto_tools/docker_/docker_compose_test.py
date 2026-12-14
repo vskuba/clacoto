@@ -97,9 +97,9 @@ def test_python_timeout_is_answer_not_exception(monkeypatch):
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 12)
     monkeypatch.setattr(dc.subprocess, 'run', boom)
-    got = dc.docker_compose_python('persona_uvicorn', 'return 1', timeout=12.0)
+    got = dc.docker_compose_python('app_uvicorn', 'return 1', timeout=12.0)
     assert got['code'] == -1 and got['output'] == ''
-    assert 'did not answer in 12 s' in got['error'] and 'persona_uvicorn' in got['error']
+    assert 'did not answer in 12 s' in got['error'] and 'app_uvicorn' in got['error']
 
 
 def test_python_docker_missing_reports_path(monkeypatch):

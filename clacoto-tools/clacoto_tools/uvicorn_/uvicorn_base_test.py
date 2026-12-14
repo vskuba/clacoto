@@ -26,24 +26,24 @@ def test_uvicorn_base_empty_means_root(monkeypatch):
 
 
 def test_uvicorn_base_adds_leading_slash(monkeypatch):
-    """A bare "match" gets a leading slash: templates write `{{ base }}/static`."""
-    assert _path_with(monkeypatch, 'match') == '/match'
+    """A bare "app" gets a leading slash: templates write `{{ base }}/static`."""
+    assert _path_with(monkeypatch, 'app') == '/app'
 
 
 def test_uvicorn_base_keeps_explicit_slash(monkeypatch):
     """An already leading slash is not doubled."""
-    assert _path_with(monkeypatch, '/match') == '/match'
+    assert _path_with(monkeypatch, '/app') == '/app'
 
 
 def test_uvicorn_base_strips_trailing_slash(monkeypatch):
     """A trailing slash is cut off: `{{ base }}/static` would give `//static` — another host."""
-    assert _path_with(monkeypatch, '/match/') == '/match'
-    assert _path_with(monkeypatch, '//match//') == '/match'
+    assert _path_with(monkeypatch, '/app/') == '/app'
+    assert _path_with(monkeypatch, '//app//') == '/app'
 
 
 def test_uvicorn_base_ignores_surrounding_spaces(monkeypatch):
     """Spaces around the value (traces of .env) do not get into the path."""
-    assert _path_with(monkeypatch, '  /match/  ') == '/match'
+    assert _path_with(monkeypatch, '  /app/  ') == '/app'
 
 
 def test_uvicorn_base_bare_slash_is_root(monkeypatch):
@@ -58,10 +58,10 @@ def test_uvicorn_base_keeps_inner_slashes(monkeypatch):
 
 def test_uvicorn_base_accessors_agree(monkeypatch):
     """The function and the constant — one value: templates and code will not drift apart."""
-    monkeypatch.setenv('BASE_PATH', '/match/')
+    monkeypatch.setenv('BASE_PATH', '/app/')
     importlib.reload(base_mod)
     try:
-        assert base_mod.UVICORN_BASE_PATH == base_mod.uvicorn_base_path() == '/match'
+        assert base_mod.UVICORN_BASE_PATH == base_mod.uvicorn_base_path() == '/app'
     finally:
         monkeypatch.undo()
         importlib.reload(base_mod)

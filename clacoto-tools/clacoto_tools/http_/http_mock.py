@@ -20,7 +20,7 @@ invisible** — the test greens, it simply goes to the foreign system and does w
 ## ⚠⚠ Why on HTTP, not on the socket
 
 A socket guard is the first thing that comes to mind, and it **does not catch**. Verified
-live in MatchApp: the suite logged into a live match site under live accounts four times
+live in ExampleAi: the suite logged into a live match site under live accounts four times
 per run, and a guard on `socket.connect` did not see it. Two reasons, and both are
 accounted for here:
 

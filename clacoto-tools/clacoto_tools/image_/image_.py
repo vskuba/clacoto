@@ -120,7 +120,7 @@ def image_font(size: int = 15):
     and Cyrillic turns into boxes again. Tell: the object lacks a `path`
     attribute. It is cured by one line in the image (`fonts-dejavu-core`), not
     here; until cured, write captions in Latin. Verified: DejaVu is found on
-    the host, in `persona_photo_gen` — not.
+    the host, in `app_photo_gen` — not.
 
     ⚠ The same pick also sits privately in `adb_/adb_rec.py:_label_font` — it
     was the first one. Collapse them into one call at that file's next edit;

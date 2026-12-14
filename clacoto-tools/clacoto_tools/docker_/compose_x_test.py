@@ -32,13 +32,13 @@ def _fake_run(*, returncode=0, stdout='', stderr=''):
 
 def test_compose_x_flags_come_before_command(monkeypatch):
     """The flags from `args` are inserted before the command to the container; a cmd string — one element."""
-    monkeypatch.setenv('PERSONA_TEST_PWD_X', 's3cret')
+    monkeypatch.setenv('APP_TEST_PWD_X', 's3cret')
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
-    cx.compose_x('persona_mysql', 'mysql',
-                 args={'-p': '$PERSONA_TEST_PWD_X', '--db': True, '-e': 'SELECT 1'})
+    cx.compose_x('app_mysql', 'mysql',
+                 args={'-p': '$APP_TEST_PWD_X', '--db': True, '-e': 'SELECT 1'})
     [argv, kw] = [calls[0][0], calls[0][1]]
-    assert argv == ['docker', 'compose', 'exec', '-T', 'persona_mysql',
+    assert argv == ['docker', 'compose', 'exec', '-T', 'app_mysql',
                     '-p', 's3cret', '--db', '-e', 'SELECT 1', 'mysql']
     assert kw['capture_output'] is True and kw['text'] is True
 
@@ -53,10 +53,10 @@ def test_compose_x_cmd_list_expands_in_order(monkeypatch):
 
 def test_compose_x_env_missing_becomes_empty(monkeypatch):
     """A `$NAME` that is not in the environment — an empty string, not a literal `$NAME`."""
-    monkeypatch.delenv('PERSONA_TEST_ABSENT_X', raising=False)
+    monkeypatch.delenv('APP_TEST_ABSENT_X', raising=False)
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
-    cx.compose_x('svc', 'cmd', args={'-p': '$PERSONA_TEST_ABSENT_X'})
+    cx.compose_x('svc', 'cmd', args={'-p': '$APP_TEST_ABSENT_X'})
     assert calls[0][0][-3:] == ['-p', '', 'cmd']
 
 
@@ -101,9 +101,9 @@ def test_compose_x_timeout_is_answer_not_exception(monkeypatch):
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 5)
     monkeypatch.setattr(cx.subprocess, 'run', boom)
-    got = cx.compose_x('persona_mysql', 'mysql', timeout=5.0)
+    got = cx.compose_x('app_mysql', 'mysql', timeout=5.0)
     assert got['code'] == -1 and got['output'] == ''
-    assert 'did not answer in 5 s' in got['error'] and 'persona_mysql' in got['error']
+    assert 'did not answer in 5 s' in got['error'] and 'app_mysql' in got['error']
 
 
 def test_compose_x_docker_missing_reports_path(monkeypatch):
@@ -130,13 +130,13 @@ def _cli(monkeypatch, capsys, argv, fake):
 
 def test_cli_flags_and_no_quiet_reach_argv(monkeypatch, capsys):
     """`--arg=flag=value` is parsed into the flag and the value; `--no-quiet` does not hush the noise."""
-    monkeypatch.setenv('PERSONA_TEST_PWD_X', 's3cret')
+    monkeypatch.setenv('APP_TEST_PWD_X', 's3cret')
     fake, calls = _fake_run(stdout=f'{NOISE}\n{{"n": 1}}\n')
     code, out = _cli(monkeypatch, capsys,
-                     ['compose_x', 'persona_mysql', '--arg=--db',
-                      '--arg=-p=$PERSONA_TEST_PWD_X', 'mysql', '--no-quiet'], fake)
+                     ['compose_x', 'app_mysql', '--arg=--db',
+                      '--arg=-p=$APP_TEST_PWD_X', 'mysql', '--no-quiet'], fake)
     assert code == 0
-    assert calls[0][0] == ['docker', 'compose', 'exec', '-T', 'persona_mysql',
+    assert calls[0][0] == ['docker', 'compose', 'exec', '-T', 'app_mysql',
                            '--db', '-p', 's3cret', 'mysql']
     assert NOISE in out  # the noise is intact at --no-quiet
     assert json.loads(out)['code'] == 0

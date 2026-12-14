@@ -31,10 +31,10 @@ def test_prefix_reads_and_strips(monkeypatch):
     monkeypatch.setattr(mod, 'ROUND_PREFIX', 'round')
 
     assert mod.round_prefix() == 'round'
-    assert mod.round_prefix('  match  ') == 'match'
-    assert mod.round_prefix('') == 'match'      # empty — does not touch
-    assert mod.round_prefix('   ') == 'match'   # spaces — also empty
-    assert mod.round_prefix_set('persona') == 'persona'
+    assert mod.round_prefix('  app  ') == 'app'
+    assert mod.round_prefix('') == 'app'      # empty — does not touch
+    assert mod.round_prefix('   ') == 'app'   # spaces — also empty
+    assert mod.round_prefix_set('shop') == 'shop'
 
 
 def test_log_line_carries_prefix_and_round_name(monkeypatch):

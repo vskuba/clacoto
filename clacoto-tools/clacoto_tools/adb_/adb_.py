@@ -35,7 +35,7 @@ ADB_INFO_SHELL = ('getprop ro.product.model; echo -n "<|>";'
 
 # `ai_vision` is connected lazily, inside the functions, — not with the module header:
 # a screen shot is needed in lean projects without an LLM stack either, and `ai_vision`
-# through the provider registry pulls `pydantic_ai` (checked on BookingApp: without
+# through the provider registry pulls `pydantic_ai` (checked on a consumer project: without
 # it even `adb_capture` fell, although no model was sniffed there anyway).
 
 

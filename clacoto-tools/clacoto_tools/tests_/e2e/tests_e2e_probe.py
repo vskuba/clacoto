@@ -23,11 +23,11 @@ in the case honestly:
 | Kind | When | Example |
 |-----|-------|--------|
 | `value` | the value is stable and explains itself | `value: mail` |
-| `label` | the value is technical, the label human | `label: Ladadate` |
+| `label` | the value is technical, the label human | `label: Acme` |
 | `index` | order matters, not a specific option | `index: 0` |
 
 `label` searches for an **occurrence**, not an exact match: labels carry counters and
-badges ("Ladadate · 42"), and exact comparison would break on every digit.
+badges ("Acme · 42"), and exact comparison would break on every digit.
 
 ⚠⚠ **`label` works even where there is no `<select>` anymore.** Selection in panels
 moved from a dropdown to a tab strip: the node stayed the same and with the same
@@ -187,7 +187,7 @@ for (const step of steps) {
         // Option by LABEL: in `value` such lists carry a technical number
         // (site, row, node id), one per installation, while the label is human
         // and readable in the case. Match by occurrence, not exact: the label
-        // carries counters and badges ("Ladadate · 42").
+        // carries counters and badges ("Acme · 42").
         const want = String(step.label);
         const options = [...(node.options || [])];
 

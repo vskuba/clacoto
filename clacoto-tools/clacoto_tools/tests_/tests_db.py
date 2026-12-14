@@ -5,7 +5,7 @@ did them their own way: a database address valid from the host, and cleanup afte
 
 ## ⚠⚠ Address: the container name does not resolve from the host
 
-`MYSQL_HOST` in `.env` is a name in the compose network (`match_mysql`), and inside the container
+`MYSQL_HOST` in `.env` is a name in the compose network (`app_mysql`), and inside the container
 it is correct. But the suite runs from the host, where that name does not exist; the database comes out
 through the published port.
 
@@ -122,7 +122,7 @@ def tests_db_env_load() -> None:
     `.env` (the sample keeps passwords empty and puts the real ones in `.env.local`)
     turned the password into an empty string: the suite went to log in with `''` and fell
     with "Fill in the password" while the panel was alive and the account correct. Caught on a fresh
-    MessengerApp project; neighbours did not show it because their passwords lie
+    consumer project; neighbours did not show it because their passwords lie
     in `.env` itself.
 
     Paths — the same as `config.config` (project root from the module, not a walk

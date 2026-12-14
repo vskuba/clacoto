@@ -710,7 +710,7 @@ def _webview_origin(serial: str) -> tuple:
 
     The WebView itself is silent about its shift (`screenTop` = 0, `screen.height` already
     divides on the dpr), and the `screen_h − dpr·css_h` arithmetic assumes that
-    all the uneaten space is on top; on the real BookingApp there is the status bar on top,
+    all the uneaten space is on top; on the real device there is the status bar on top,
     the navigation panel below, and the rest is split between them in half. The window
     is taken from the dump: among the WebView nodes the largest one (the small ones are foreign insets).
     """

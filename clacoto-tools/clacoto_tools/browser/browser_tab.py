@@ -53,8 +53,9 @@ BROWSER_TAB_CDP = 'http://127.0.0.1:9223'
 BROWSER_TAB_TIMEOUT = 20.0
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
-# without cookies, and the whole point of the module is lost.
-BROWSER_TAB_CHROME_PROFILE = '~/.freelanceai-chrome'
+# without cookies, and the whole point of the module is lost. A machine names its own
+# profile through the `BROWSER_TAB_CHROME_PROFILE` environment variable.
+BROWSER_TAB_CHROME_PROFILE = os.environ.get('BROWSER_TAB_CHROME_PROFILE', '~/.app-chrome')
 BROWSER_TAB_CHROME_BIN = 'google-chrome'
 BROWSER_TAB_CHROME_WAIT = 20.0    # seconds we wait for Chrome to bring up DevTools
 BROWSER_TAB_OPEN_TIMEOUT = 30.0   # seconds for document.readyState == 'complete'

@@ -1,7 +1,7 @@
 """Network proxy: assemble an address, check it, learn the external IP.
 
 ⚠ **Why in the common layer, not in a project.** The proxy is needed by both ends of
-one job: MusicApp drives Chromium through it, MatchApp knocks on the site's API
+one job: OtherAi drives Chromium through it, ExampleAi knocks on the site's API
 through the very same one, keeps presence and the websocket. Had we spread this across
 projects, we would have gotten two assemblies of one URL and two different readings of
 "the proxy does not answer", diverging at the very first edit.

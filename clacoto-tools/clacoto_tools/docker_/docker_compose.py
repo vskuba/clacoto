@@ -35,7 +35,7 @@ def docker_compose_python(service: str, code: str, *, timeout: float = 120.0,
     """Run Python code with the interpreter of a compose-stack service.
 
     Args:
-        service: the service name (`cyber_worker`, `persona_uvicorn`, …).
+        service: the service name (`app_worker`, `app_uvicorn`, …).
         code: the program. It is written as if it were already inside a coroutine: `await`
             is allowed, and the returned value (`return {...}`) is printed
             as JSON; an ordinary `print` also gets through.

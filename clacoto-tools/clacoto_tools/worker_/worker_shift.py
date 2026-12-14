@@ -43,7 +43,7 @@ worker restarted" — the same one and far more frequent — remains. The keeper
 must be someone who survives the worker's crash, and it must keep watch all the
 time.
 
-An hour of such downtime already happened in MatchApp, and it was noticed by
+An hour of such downtime already happened in ExampleAi, and it was noticed by
 accident.
 
 ## ⚠⚠ The entry point stays in the project and cannot be moved here

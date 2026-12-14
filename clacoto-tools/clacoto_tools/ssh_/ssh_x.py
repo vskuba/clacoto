@@ -66,7 +66,7 @@ def ssh_x(target: str, script, *, container: str = '', args: dict = None,
     try:
         # ⚠ `ClearAllForwardings`: the script never needs port forwarding, and an alias
         # with `LocalForward` on a busy port answers "Could not request local
-        # forwarding" and executes nothing (MatchApp prod, 03.12.2026).
+        # forwarding" and executes nothing (ExampleAi prod, 03.12.2026).
         r = subprocess.run(['ssh', '-o', 'ClearAllForwardings=yes', *str(target).split(),
                             remote], input=stdin_data,
                            capture_output=True, text=True, encoding='utf-8',

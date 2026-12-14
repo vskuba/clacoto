@@ -1,7 +1,7 @@
 """The base path: under which URI the panel is visible from outside.
 
 Projects on a shared server regularly split one domain divided by path
-(`/match`, `/persona`), and later get their own name and move to the root. The variable
+(`/app`, `/shop`), and later get their own name and move to the root. The variable
 is not there as a spare: sorting paths out retrospectively would take all templates at
 once.
 

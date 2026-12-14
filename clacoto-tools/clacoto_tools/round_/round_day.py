@@ -82,7 +82,7 @@ async def round_day_count(table: str, where: dict, *,
 
             # ⚠⚠ A range over the **plain** column, not `DATE(column + …) = …`:
             # an expression over a column does not take the index, and every call
-            # walked all the filtered rows. MatchApp measurement 30.11.2026: an
+            # walked all the filtered rows. ExampleAi measurement 30.11.2026: an
             # invitations table of 47 thousand rows, a hundred calls a minute —
             # 1331 seconds of database time over 35 minutes, more than half a
             # core. The sense is the same: local day `[today, today + 1)` is the

@@ -137,7 +137,7 @@ def test_enqueue_places_job_with_limits_from_hold(monkeypatch):
     monkeypatch.setattr(mod, 'redis_queue_get',
                         lambda name: names.append(name) or queue)
 
-    job_id = mod.worker_shift_enqueue(_job, queue='shifts', key='k', what='match',
+    job_id = mod.worker_shift_enqueue(_job, queue='shifts', key='k', what='app',
                                       hold=3600, result_ttl=90.5)
 
     assert job_id == queue.job_id

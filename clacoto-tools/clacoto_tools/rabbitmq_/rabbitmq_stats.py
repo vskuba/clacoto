@@ -1,7 +1,7 @@
 """
 Queue statistics of a cloud console vhost: delivery counters, DLX, "received but not acknowledged".
 
-Born on the shop DLQ analysis (2026-11). The question "how did the message get into
+Born on a consumer DLQ analysis (2026-11). The question "how did the message get into
 `_dl`" was solved not by looking at the message (`/get_messages` of the console LB is cut, see
 `rabbitmq_peek`), but by the arithmetic of `message_stats` of the main queue: `get` 53896
 against `ack` 53841 with `redeliver` 54 — of the 55 unacknowledged, 54 came back to the

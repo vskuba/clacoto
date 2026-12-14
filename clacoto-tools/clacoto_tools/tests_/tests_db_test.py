@@ -19,7 +19,7 @@ def test_reachable_swaps_host_when_name_does_not_resolve(monkeypatch):
     """A compose name does not resolve on the host — the 127.0.0.1 address and the published port step in."""
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _never_resolves)
-    monkeypatch.setenv('MYSQL_HOST', 'match_mysql')
+    monkeypatch.setenv('MYSQL_HOST', 'app_mysql')
     monkeypatch.setenv('MYSQL_PORT_HOST', '33071')
 
     assert db.tests_db_reachable() is True
@@ -31,11 +31,11 @@ def test_reachable_keeps_address_when_name_resolves(monkeypatch):
     """In a container the name resolves — substitute nothing, answer False."""
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _resolves)
-    monkeypatch.setenv('MYSQL_HOST', 'match_mysql')
+    monkeypatch.setenv('MYSQL_HOST', 'app_mysql')
     monkeypatch.delenv('MYSQL_PORT', raising=False)
 
     assert db.tests_db_reachable() is False
-    assert os.environ['MYSQL_HOST'] == 'match_mysql'
+    assert os.environ['MYSQL_HOST'] == 'app_mysql'
     assert 'MYSQL_PORT' not in os.environ
 
 
