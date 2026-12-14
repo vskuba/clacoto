@@ -1,20 +1,20 @@
-"""Тесты `round_.round_`: скелет круга — тик, дедлайн, отказ круга, отмена. Офлайн.
+"""Tests for `round_.round_`: the round skeleton — tick, deadline, round failure, cancellation. Offline.
 
-Часы и сон подставные: монотонное время крутится счётчиком, `asyncio.sleep` его
-же и двигает. Так видны ровно правила скелета — сначала сон, потом дело; сон не
-ниже нижней границы и не длиннее остатка до дедлайна; отказ одного круга не
-роняет смену; отмена — роняет нарочно.
+Clock and sleep are stubs: monotonic time runs on a counter, `asyncio.sleep` moves
+it too. So exactly the rules of the skeleton are visible — sleep first, then work;
+sleep no lower than the floor and no longer than the remainder to the deadline; a
+failed round does not drop the shift; cancellation drops it on purpose.
 """
 
-# импорт `round_` спотыкается о соседний `round_.py`, когда pytest выставляет каталог
-# в `sys.path`; разворачиваем пути так же, как делает `mysql_/mysql__test.py`.
+# importing `round_` stumbles over the neighbouring `round_.py` when pytest puts
+# the directory into `sys.path`; we unfold the paths the way `mysql_/mysql__test.py` does.
 import sys
 from pathlib import Path
 
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — itself lays out hooks/, scripts/ and tools/* on the path
 
 import asyncio
 
@@ -23,45 +23,45 @@ import pytest
 import round_.round_ as mod
 
 
-# ————— слово журнала —————
+# ————— the log word —————
 
 
 def test_prefix_reads_and_strips(monkeypatch):
-    """Пустой довод — только чтение; с доводом — чистит пробелы, задаёт, возвращает."""
+    """Empty argument — read only; with an argument — strips spaces, sets, returns."""
     monkeypatch.setattr(mod, 'ROUND_PREFIX', 'round')
 
     assert mod.round_prefix() == 'round'
     assert mod.round_prefix('  dating  ') == 'dating'
-    assert mod.round_prefix('') == 'dating'      # пусто — не трогает
-    assert mod.round_prefix('   ') == 'dating'   # пробелы — тоже пусто
+    assert mod.round_prefix('') == 'dating'      # empty — does not touch
+    assert mod.round_prefix('   ') == 'dating'   # spaces — also empty
     assert mod.round_prefix_set('persona') == 'persona'
 
 
 def test_log_line_carries_prefix_and_round_name(monkeypatch):
-    """Строка отказа: `[слово] круг имя: текст` — по ней отказ ищут в общем журнале."""
+    """Failure line: `[word] round name: text` — the failure is searched by it in the shared log."""
     lines = _wire(monkeypatch, deadline=1, tick=1, body=_body_raise_once())
 
     assert len(lines) == 1
-    assert lines[0][0].startswith('[round] круг my_round:')
+    assert lines[0][0].startswith('[round] round my_round:')
     assert isinstance(lines[0][1], RuntimeError)
 
 
-# ————— дедлайн —————
+# ————— deadline —————
 
 
 def test_deadline_is_monotonic_plus_hold(monkeypatch):
-    """Дедлайн — монотонные часы плюс выдержка; строка выдержки тоже годится."""
+    """Deadline — monotonic clock plus the hold; a hold line is fine too."""
     clock = _clock(monkeypatch, start=1000.0)
 
     assert mod.round_deadline(120) == pytest.approx(1120.0)
     assert mod.round_deadline('90') == pytest.approx(1090.0)
 
 
-# ————— скелет: тики, границы, порядок —————
+# ————— skeleton: ticks, boundaries, order —————
 
 
 def test_ticks_until_deadline_then_stops(monkeypatch):
-    """Тик 2 с до дедлайна 10 — пять заходов, и на дедлайне круг кончается сам."""
+    """Tick 2 s to a deadline of 10 — five passes, and at the deadline the round ends itself."""
     clock = _clock(monkeypatch)
     seen = []
 
@@ -75,7 +75,7 @@ def test_ticks_until_deadline_then_stops(monkeypatch):
 
 
 def test_sleeps_before_first_work(monkeypatch):
-    """Сначала сон, потом работа: в первую секунду смены тяжёлое не начинается."""
+    """Sleep first, then work: something heavy does not start in the first second of the shift."""
     clock = _clock(monkeypatch)
     calls = []
 
@@ -89,7 +89,7 @@ def test_sleeps_before_first_work(monkeypatch):
 
 
 def test_last_sleep_clipped_to_remaining(monkeypatch):
-    """Тик крупнее остатка: последний сон режется до дедлайна — смена не залётная."""
+    """Tick larger than the remainder: the last sleep is cut to the deadline — the shift does not overfly."""
     clock = _clock(monkeypatch)
     seen = []
 
@@ -103,7 +103,7 @@ def test_last_sleep_clipped_to_remaining(monkeypatch):
 
 
 def test_sleep_never_below_min_floor(monkeypatch):
-    """Остаток — доли секунды: сон всё равно не ниже `ROUND_SLEEP_MIN_SEC`, без ротота CPU."""
+    """Remainder — a fraction of a second: the sleep is still no lower than `ROUND_SLEEP_MIN_SEC`, no CPU spinning."""
     clock = _clock(monkeypatch)
     seen = []
 
@@ -113,31 +113,31 @@ def test_sleep_never_below_min_floor(monkeypatch):
     _run(mod.round_loop(0.2, 30.0, 'r', body))
 
     assert [s for kind, s in clock.events if kind == 'sleep'] == [mod.ROUND_SLEEP_MIN_SEC]
-    assert seen == [mod.ROUND_SLEEP_MIN_SEC]      # один заход, дальше дедлайн пройден
+    assert seen == [mod.ROUND_SLEEP_MIN_SEC]      # one pass, then the deadline is passed
 
 
-# ————— отказы и отмена —————
+# ————— failures and cancellation —————
 
 
 def test_failure_logged_and_next_tick_continues(monkeypatch):
-    """Отказ одного круга — в журнал, смена идёт: следующий тик зовёт `body` снова."""
+    """A failed round — to the log, the shift goes on: the next tick calls `body` again."""
     lines = _wire(monkeypatch, deadline=3, tick=1, body=_body_raise_once())
 
-    assert len(lines) == 1                       # роняли один раз — и один раз записали
+    assert len(lines) == 1                       # dropped once — and written once
 
 
 def test_failure_reaches_logger_with_frames(monkeypatch):
-    """В журнал летит и исключение (`exc=`) — без кадров «NoneType …» беспомощен."""
+    """The exception flies to the log too (`exc=`) — without frames "NoneType …" is helpless."""
     boom = KeyError('answer')
     lines = _wire(monkeypatch, deadline=1, tick=1,
                   body=_body_raise_once(boom))
 
-    assert lines[0][0] == f"[round] круг my_round: {boom}"
+    assert lines[0][0] == f"[round] round my_round: {boom}"
     assert lines[0][1] is boom
 
 
 def test_cancellation_is_not_swallowed(monkeypatch):
-    """`CancelledError` — не отказ круга, а выключение: он обязан выйти наружу."""
+    """`CancelledError` is not a round failure but a shutdown: it must go out."""
     lines = []
     monkeypatch.setattr(mod, 'logger_exception', lambda msg, exc=None, **k: lines.append((msg, exc)))
     clock = _clock(monkeypatch)
@@ -148,14 +148,14 @@ def test_cancellation_is_not_swallowed(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         _run(mod.round_loop(10.0, 1.0, 'r', body))
 
-    assert lines == []                           # выключение не пишется как отказ
+    assert lines == []                           # a shutdown is not written as a failure
 
 
-# ————— круг с часовым смещением —————
+# ————— round with an hour offset —————
 
 
 def test_offset_loop_reloads_setting_every_tick(monkeypatch):
-    """Смещение перечитывается каждым кругом: правка пояса видна не через час, а сразу."""
+    """The offset is re-read by every round: a timezone edit is visible at once, not in an hour."""
     _clock(monkeypatch)
     values = ['+3', '+2']
     asked = []
@@ -174,12 +174,12 @@ def test_offset_loop_reloads_setting_every_tick(monkeypatch):
     monkeypatch.setattr(mod, 'setting_get', setting)
     _run(main())
 
-    assert asked == [('timezone', '+0')] * 2     # имя настройки и дефолт — слойные
-    assert got == [3, 2]                         # каждый круг — своё, а не первое
+    assert asked == [('timezone', '+0')] * 2     # the setting name and default — the layer's
+    assert got == [3, 2]                         # every round — its own, not the first
 
 
 def test_offset_loop_custom_setting_key(monkeypatch):
-    """Своё имя настройки пояса доходит до чтения, а не подменяется общим."""
+    """A custom timezone setting name reaches the read, and is not replaced by the common one."""
     _clock(monkeypatch)
     asked = []
 
@@ -199,11 +199,11 @@ def test_offset_loop_custom_setting_key(monkeypatch):
     assert asked == ['site_tz']
 
 
-# ————— подставные —————
+# ————— stubs —————
 
 
 class _Clock:
-    """Монотонные часы со сном: `sleep` не ждёт, а двигает время; события — в лог."""
+    """Monotonic clock with sleep: `sleep` does not wait but moves time; events go to a log."""
 
     def __init__(self, start=0.0):
         self.t = start
@@ -225,12 +225,12 @@ def _clock(monkeypatch, start=0.0):
 
 
 def _run(coro):
-    """Гонка без реального ожидания: сон уже подменён, петля событий не нужна."""
+    """A race without real waiting: sleep is already replaced, no event loop needed."""
     return asyncio.run(coro)
 
 
 def _body_raise_once(exc=None):
-    """Работа, что падает первым заходом и после молча работает."""
+    """Work that falls on the first pass and works silently afterwards."""
     state = {'n': 0}
 
     async def body():
@@ -242,7 +242,7 @@ def _body_raise_once(exc=None):
 
 
 def _wire(monkeypatch, deadline, tick, body):
-    """Часы + журнал: возвращает список отказов `(текст, исключение)`."""
+    """Clock + log: returns the list of failures `(text, exception)`."""
     _clock(monkeypatch)
     lines = []
     monkeypatch.setattr(mod, 'logger_exception', lambda msg, exc=None, **k: lines.append((msg, exc)))

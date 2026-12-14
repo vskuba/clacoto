@@ -1,64 +1,64 @@
-"""Отметка захода в общей памяти: пора ли этой единице, и «уже ходили».
+"""Pass mark in shared memory: whether it is time for this unit, and "already visited".
 
-Круг просыпается часто, а дело делается редко: тик — минута, а обойти единицу
-надо раз в полчаса. Разницу между «как часто просыпаемся» и «как часто идём»
-держит отметка с собственным сроком: поставили — значит ходили, и пока она жива,
-этой единице не пора.
+A round wakes up often, but the thing is done rarely: the tick is a minute, while
+a unit must be walked once every half hour. The gap between "how often we wake up"
+and "how often we go" is kept by a mark with its own term: set — meaning visited,
+and while it lives, this unit is not due.
 
-## ⚠ Срок отметки **и есть** настройка
+## ⚠ The term of the mark **is** the setting
 
-Отдельного «когда можно снова» мы не храним: отметка кладётся с выдержкой,
-равной сроку круга, и гаснет сама. Поэтому правка настройки действует без
-перезапуска.
+We store no separate "when it may go again": the mark is laid with a hold equal to
+the round term, and it goes out by itself. So an edit of the setting takes effect
+without a restart.
 
-⚠ Но одной самогасимости мало: отметка, поставленная по прежнему сроку,
-додержала бы его до конца — человек поправил час на три минуты, а круг
-«держит» ещё сорок (живьём: правка `template_every` на панели, а счётчик
-«заход через 41 мин» стоит по-старому). Поэтому отметка хранит **свой срок
-значением**, а `due` и `left` с доводом `every` сверяют его с настройкой
-сегодня: срок меряется от захода, а не от дня постановки отметки. Поправил
-60 на 3 — если последний заход был дальше трёх минут назад, на ближайшем
-тике круг идёт; поправил 3 на 60 — следующий заход отодвигается до часа от
-него. Выдержку ключа Redis мы переставить не можем, так что при удлинении
-срока отметка доживает старую и гаснет — это один заход раньше нового темпа,
-не больше: следующий тик отметит уже новый срок.
+⚠ But self-expiry alone is not enough: a mark set at the old term would hold the
+old term to the end — a person corrected the hour by three minutes, and the round
+"holds" for another forty (live example: editing `template_every` on the panel,
+while the "pass in 41 min" counter still stands at the old). So the mark keeps
+**its term as its value**, and `due` and `left` with an `every` argument compare
+it with the setting today: the term is measured from the pass, not from the day
+the mark was set. Corrected 60 to 3 — if the last pass was further than three
+minutes ago, the round goes at the nearest tick; corrected 3 to 60 — the next pass
+is pushed to an hour from it. We cannot re-set the Redis key hold, so when the
+term grows the mark lives out the old one and goes out — that is one pass ahead of
+the new tempo, no more: the next tick marks the new term.
 
-Без `every` обе функции отвечают по-старому — «есть отметка?»: слой не знает,
-настройка это или константа, и угадывать не вправе.
+Without `every` both functions answer the old way — "is there a mark?": the layer
+does not know whether it is a setting or a constant, and has no right to guess.
 
-## ⚠⚠ Отметка ставится **до** дела, а не после
+## ⚠⚠ The mark is set **before** the work, not after
 
-Дело идёт минутами — вызовы модели, вкладка браузера, обход страниц. Отметь мы
-после, соседний тик успел бы завести второе такое же поверх первого. Цена
-ошибки в эту сторону — пропущенный заход; в обратную — двойная работа, а у
-занятий, которые ходят наружу, ещё и подозрение со стороны чужого сервиса.
+The work takes minutes — model calls, a browser tab, walking pages. If we marked
+after, a neighbouring tick could start a second such on top of the first. The cost
+of an error in this direction is a missed pass; in the other direction — double
+work, and for activities that go outside, suspicion from a foreign service too.
 
-## ⚠ Сомнение решается бездействием — но решает его круг
+## ⚠ Doubt is resolved by inaction — but the round resolves it
 
-Общая память бывает недоступна. Прочитать не удалось — по умолчанию отвечаем
-«не пора»: лишний заход стоит дела (вызовы модели, вкладка браузера),
-пропущенный — только задержки. Где цена ошибок несимметрична, сомнение решается
-молчанием.
+Shared memory may be unavailable. If the read failed, by default we answer "not
+due": an extra pass costs the work (model calls, a browser tab), a missed one only
+delay. Where the cost of errors is asymmetric, doubt is resolved by silence.
 
-⚠⚠ Умолчание — не правило: у кого цена перевёрнута, тот говорит
-`unknown=True`. Слой не знает, что дороже, и угадывать не вправе; подробности и
-живой случай — в докстринге `round_slot_due`.
+⚠⚠ The default is not a rule: whoever has the cost flipped says `unknown=True`.
+The layer does not know what is dearer and has no right to guess; details and a
+live case — in the docstring of `round_slot_due`.
 
-Поставить не удалось — говорим в журнал и идём: заход важнее отметки. Снять не
-удалось — молчим вовсе, отметка всё равно погаснет по сроку.
+If setting failed — we say it in the log and go on: the pass matters more than the
+mark. If releasing failed — we keep silent altogether, the mark will go out by its
+term anyway.
 
-## Чем отличается от `round_mem.py`
+## How it differs from `round_mem.py`
 
 | | `round_slot` | `round_mem` |
 |---|---|---|
-| где живёт | общая память (Redis) | словарь в памяти процесса |
-| переживает перезапуск | да | нет |
-| видна соседним процессам | да | нет |
-| цена вопроса | запрос к Redis | сравнение двух чисел |
+| where it lives | shared memory (Redis) | a dict in the memory of the process |
+| survives a restart | yes | no |
+| visible to neighbouring processes | yes | no |
+| price of the question | a request to Redis | a comparison of two numbers |
 
-Выбор не про вкус: если заход стоит дорого и его нельзя повторять после
-перезапуска смены — слот. Если перезапуск стоит одного лишнего захода и
-ошибаться туда безопасно — память процесса.
+The choice is not about taste: if a pass is dear and cannot be repeated after a
+shift restart — the slot. If a restart costs one extra pass and erring there is
+safe — the memory of the process.
 """
 
 from logging_.logging_ import logger_info
@@ -66,30 +66,30 @@ from redis_.redis_ import redis_conn_get
 
 from round_.round_ import round_prefix
 
-# Метка единицы в шаблоне ключа. ⚠ Одна на слой: шаблон с чужой меткой молча
-# остался бы ключом с фигурными скобками внутри — то есть одним общим слотом на
-# все единицы, и круг ходил бы к одной из них вместо всех.
+# The unit mark in the key template. ⚠ One for the layer: a template with a foreign
+# mark would silently remain a key with curly braces inside — that is, one shared
+# slot for all units, and the round would go to one of them instead of all.
 ROUND_SLOT_MARK = '{id}'
 
-# Нижняя граница выдержки. Нулевой срок общая память не принимает — отметка не
-# поставилась бы вовсе, и круг ходил бы каждым тиком.
+# Floor of the hold. Shared memory does not accept a zero term — the mark would not
+# be set at all, and the round would go every tick.
 ROUND_SLOT_EVERY_MIN = 1
 
 
 def round_slot_key(key: str, unit=None) -> str:
-    """Готовый ключ отметки: шаблон плюс единица обхода.
+    """Ready mark key: template plus walked unit.
 
     Args:
-        key: ключ целиком либо шаблон с меткой `{id}`.
-        unit: единица обхода (номер сайта, аккаунта, устройства). `None` —
-            ключ уже готов.
+        key: the key whole, or a template with the `{id}` mark.
+        unit: the walked unit (site number, account, device). `None` — the key is
+            already ready.
 
     Returns:
-        Строку ключа.
+        The key string.
 
-    ⚠ Метка подставляется, только если она в шаблоне есть: ключ без метки —
-    законный случай «слот один на всю установку» (так ходят уборщики и сверки,
-    у которых единиц обхода нет вовсе).
+    ⚠ The mark is substituted only if it is in the template: a key without a mark
+    is the lawful case "one slot for the whole installation" (so go the cleaners
+    and reconciliations, which have no walked units at all).
     """
     text = str(key)
 
@@ -98,33 +98,33 @@ def round_slot_key(key: str, unit=None) -> str:
 
 def round_slot_due(key: str, unit=None, what: str = '',
                    unknown: bool = False, every: float | None = None) -> bool:
-    """Пора ли идти этой единице; отметки ещё нет — пора.
+    """Whether it is time to go for this unit; no mark yet — time to go.
 
     Args:
-        key: ключ или шаблон с `{id}`.
-        unit: единица обхода; `None` — ключ готов.
-        what: чей слот — словом, для журнала («рассылке», «панели»).
-        unknown: что ответить, если спросить не удалось. По умолчанию «не
-            пора» — см. ниже.
-        every: срок круга **сейчас**, в секундах. С ним правка настройки
-            видна сразу: срок меряется от захода, а не от выдержки отметки
-            (см. заголовок файла). Без него — прежнее «есть отметка?».
+        key: the key or a template with `{id}`.
+        unit: the walked unit; `None` — the key is ready.
+        what: whose slot — in words, for the log ("the mailing", "the panel").
+        unknown: what to answer if asking failed. By default "not due" — see below.
+        every: the round term **now**, in seconds. With it an edit of the setting
+            is visible at once: the term is measured from the pass, not from the
+            hold of the mark (see the file header). Without it — the former "is
+            there a mark?".
 
     Returns:
-        `True` — пора; `False` — отметка жива.
+        `True` — time to go; `False` — the mark lives.
 
-    ⚠⚠ **Сторона решения при сбое — довод вызывающего, а не правило слоя**, и
-    это та же мысль, что у `unknown` в `round_day.py`: слой не знает, что
-    дороже. Умолчание стоит на «не пора», потому что так у большинства:
-    лишний заход платит вызовами модели и вкладкой браузера, пропущенный —
-    только задержкой.
+    ⚠⚠ **The side of the decision on failure is the caller's argument, not a rule
+    of the layer**, and this is the same thought as `unknown` in `round_day.py`:
+    the layer does not know what is dearer. The default stands on "not due",
+    because that is how most are: an extra pass pays with model calls and a browser
+    tab, a missed one only with delay.
 
-    ⚠ Но бывает ровно наоборот, и тогда довод обязателен. Забор чужой
-    переписки: пропущенный заход означает, что сообщение полежит до
-    следующего круга, — **и это замечает человек** («она не отвечает»);
-    лишний стоит сорока секунд, которых не замечает никто. Там
-    `unknown=True`, и написать это доводом честнее, чем держать рядом свою
-    копию функции с перевёрнутым `return`.
+    ⚠ But sometimes it is exactly the other way round, and then the argument is
+    required. Reading someone else's correspondence: a missed pass means the
+    message will lie until the next round, — **and a person notices this** ("she
+    does not answer"); an extra one costs forty seconds, which nobody notices.
+    There `unknown=True`, and writing it as an argument is more honest than keeping
+    a copy of the function nearby with a flipped `return`.
     """
     try:
         slot = round_slot_key(key, unit)
@@ -135,20 +135,21 @@ def round_slot_due(key: str, unit=None, what: str = '',
         if every is None:
             return False
 
-        # Прошедшее с захода — выдержка минус живой остаток; пора, когда оно
-        # дотянуло до **текущего** срока. Отметки прежнего слоя несли `'1'`:
-        # выдержка выходит нулевая и ответ — «отметка жива», то есть ровно
-        # прежнее поведение на ключах, поставленных до этой правки.
+        # What has passed since the pass — the hold minus the living remainder;
+        # time to go when it has reached the **current** term. Marks of the former
+        # layer carried `'1'`: the hold comes out zero and the answer — "the mark
+        # lives", that is, exactly the former behaviour on keys set before this
+        # edit.
         left = int(redis_conn_get().ttl(slot))
         was = int(mark)
     except Exception as e:
-        logger_info(f'[{round_prefix()}] отметка {what} не прочиталась: {e}')
+        logger_info(f'[{round_prefix()}] mark {what} could not be read: {e}')
 
         return bool(unknown)
 
-    if left == -2:                      # ключ погас между двумя вопросами
+    if left == -2:                      # the key went out between the two questions
         return True
-    if left < 0:                        # ключ без срока — слой таких не ставит
+    if left < 0:                        # a key without a term — the layer sets none
         return False
 
     return was - int(every) >= left
@@ -156,97 +157,99 @@ def round_slot_due(key: str, unit=None, what: str = '',
 
 def round_slot_left(key: str, unit=None, what: str = '',
                     every: float | None = None) -> int:
-    """Сколько секунд до следующего захода этой единицы. `0` — можно сейчас.
+    """How many seconds until the next pass of this unit. `0` — may go now.
 
     Args:
-        key: ключ или шаблон с `{id}`.
-        unit: единица обхода; `None` — ключ готов.
-        what: чей слот — словом, для журнала («инвайтам», «ответам»).
-        every: срок круга **сейчас**, в секундах; с ним счётчик честен сразу
-            после правки настройки (`round_slot_due`). Без него — прежнее
-            «сколько до гашения ключа».
+        key: the key or a template with `{id}`.
+        unit: the walked unit; `None` — the key is ready.
+        what: whose slot — in words, for the log ("invitations", "answers").
+        every: the round term **now**, in seconds; with it the counter is honest
+            right after an edit of the setting (`round_slot_due`). Without it —
+            the former "how long until the key goes out".
 
     Returns:
-        int: секунды до того, как отметка погаснет. `0` — отметки нет, круг
-        возьмётся за единицу на ближайшем тике. `-1` — спросить не вышло.
+        int: seconds until the mark goes out. `0` — no mark, the round will take
+        the unit at the nearest tick. `-1` — asking did not work out.
 
-    ⚠ **Это не `round_slot_due` с другим ответом.** Тот отвечает «да или нет» и
-    при сбое общей памяти молчит в сторону «не пора» — лишний заход там дороже
-    пропущенного. Здесь ответ — число секунд, и сторона ошибки своя: `-1`,
-    «врать сроком нельзя». Два разных вопроса — две функции с именами, а не одна
-    с флагом.
+    ⚠ **This is not `round_slot_due` with another answer.** That one answers "yes
+    or no" and on a shared-memory failure keeps silent towards "not due" — there
+    an extra pass costs more than a missed one. Here the answer is a number of
+    seconds, and the side of the error is its own: `-1`, "the term must not lie".
+    Two different questions — two functions with names, not one with a flag.
 
-    ⚠⚠ **Заведена потому, что её писали копиями, и копии ломались.** Два круга
-    соседнего проекта держали её у себя дословно, и обе подставляли единицу в
-    ключ сами — `KEY.format(site_id=…)` на шаблоне с меткой `{id}`. `.format`
-    бросал `KeyError`, его глотал `except`, и счётчик «следующий заход через N»
-    молча отвечал «спросить не вышло» на живой отметке со сроком 1767 секунд.
-    Страница не показывала срок месяцами, и выглядело это как «данных нет», а не
-    как поломка.
+    ⚠⚠ **Created because it was written in copies, and the copies broke.** Two
+    rounds of a neighbouring project kept it at their own word for word, and both
+    substituted the unit into the key themselves — `KEY.format(site_id=…)` on a
+    template with the `{id}` mark. `.format` threw `KeyError`, its `except`
+    swallowed it, and the "next pass in N" counter silently answered "asking did
+    not work out" on a live mark with a term of 1767 seconds. The page showed no
+    term for months, and it looked like "no data", not like a breakdown.
 
-    Лекарство не в том, чтобы поправить обе, а в том, чтобы подставлять ключ
-    руками стало неоткуда: здесь это делает `round_slot_key`, и метка у него одна
-    на весь слой (`ROUND_SLOT_MARK`).
+    The cure is not to fix both, but to leave no place to substitute the key by
+    hand: here it is done by `round_slot_key`, and its mark is the one for the
+    whole layer (`ROUND_SLOT_MARK`).
     """
     try:
         slot = round_slot_key(key, unit)
         left = int(redis_conn_get().ttl(slot))
 
         if every is not None and left > 0:
-            # Тот же пересчёт, что в `round_slot_due`: срок от захода, а не от
-            # выдержки ключа. `due` и `left` считают одинаково — страница и круг
-            # не разъедутся (графля, случавшаяся в этом проекте дважды).
+            # The same recount as in `round_slot_due`: the term from the pass, not
+            # from the hold of the key. `due` and `left` count the same way — page
+            # and round do not drift apart (the graph-clash that happened twice in
+            # this project).
             left -= max(0, int(redis_conn_get().get(slot)) - int(every))
     except Exception as e:
-        logger_info(f'[{round_prefix()}] срок {what} не спросился: {e}')
+        logger_info(f'[{round_prefix()}] slot term {what} could not be asked: {e}')
 
         return -1
 
-    # `-2` — ключа нет, `-1` — ключ есть, но без срока. Первое значит «пора»,
-    # второе мы завести не можем (ставим только `setex`), но отвечать на него
-    # сроком всё равно нельзя.
+    # `-2` — no key, `-1` — the key is there but without a term. The first means
+    # "time to go", the second we cannot set (we set only `setex`), but answering
+    # it with a term is still not allowed.
     return 0 if left == -2 else max(0, left)
 
 
 def round_slot_mark(key: str, unit=None, every: float = 0,
                     what: str = '') -> None:
-    """Отмечает заход: следующему `every` секунд сюда нельзя.
+    """Marks the pass: for the next `every` seconds nothing may come here.
 
     Args:
-        key: ключ или шаблон с `{id}`.
-        unit: единица обхода; `None` — ключ готов.
-        every: срок в секундах — он же выдержка отметки **и её значение**:
-            по нему `due` и `left` пересчитывают срок, когда настройку
-            поправят (см. заголовок файла).
-        what: чей слот — словом, для журнала.
+        key: the key or a template with `{id}`.
+        unit: the walked unit; `None` — the key is ready.
+        every: the term in seconds — it is also the hold of the mark **and its
+            value**: by it `due` and `left` recount the term when the setting is
+            corrected (see the file header).
+        what: whose slot — in words, for the log.
 
-    ⚠ Ноль поднимаем до секунды: нулевую выдержку память не принимает, отметка
-    не поставилась бы вовсе — и круг ходил бы каждым тиком, то есть настройка
-    «ноль» означала бы ровно обратное задуманному.
+    ⚠ Zero is raised to a second: shared memory does not accept a zero hold, the
+    mark would not be set at all — and the round would go every tick, that is, the
+    "zero" setting would mean exactly the opposite of what was meant.
     """
     try:
         held = max(ROUND_SLOT_EVERY_MIN, int(every or 0))
         redis_conn_get().setex(round_slot_key(key, unit), held, str(held))
     except Exception as e:
-        logger_info(f'[{round_prefix()}] отметка {what} не поставилась: {e}')
+        logger_info(f'[{round_prefix()}] mark {what} could not be set: {e}')
 
 
 def round_slot_release(key: str, unit=None, what: str = '') -> None:
-    """Снимает отметку: захода не было — и держать слот нечем.
+    """Releases the mark: the pass did not happen — and there is nothing to hold the slot for.
 
     Args:
-        key: ключ или шаблон с `{id}`.
-        unit: единица обхода; `None` — ключ готов.
-        what: чей слот — словом, для журнала.
+        key: the key or a template with `{id}`.
+        unit: the walked unit; `None` — the key is ready.
+        what: whose slot — in words, for the log.
 
-    Нужна там, где шлюз уже пройден и отметка поставлена, а дело не состоялось
-    по причине, которая пройдёт сама (нечего делать, никого нет в сети). Держать
-    слот в этом случае значит ждать полчаса ради ничего.
+    Needed where the gate is already passed and the mark is set, but the work did
+    not happen for a reason that will pass by itself (nothing to do, nobody online).
+    Holding the slot in this case means waiting half an hour for nothing.
 
-    ⚠ Сбой глотаем молча: отметка погаснет по сроку сама, а уронить обход
-    остальных единиц из-за неубранного ключа — цена заметно выше.
+    ⚠ The failure is swallowed silently: the mark will go out by its term itself,
+    and dropping the walk of the remaining units over an uncleared key — a
+    noticeably higher price.
     """
     try:
         redis_conn_get().delete(round_slot_key(key, unit))
     except Exception as e:
-        logger_info(f'[{round_prefix()}] отметка {what} не снялась: {e}')
+        logger_info(f'[{round_prefix()}] mark {what} could not be released: {e}')
