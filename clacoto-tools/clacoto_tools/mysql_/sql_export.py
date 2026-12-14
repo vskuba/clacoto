@@ -1,0 +1,77 @@
+"""SQL serialization: a value into a literal, and tables into a dump text.
+
+`sql_export_value` turns a Python value into a SQL literal, `sql_export_tables`
+builds the dump text (DDL and rows, table after table). The driver escapes
+(`pymysql.converters.escape_string`), not us: our own escaping will sooner or later
+miss some character, and the file tears down the middle.
+
+No connection comes here — the caller creates it itself (see `backup_engine`)
+and compresses the result itself: the function returns text, not a file.
+"""
+
+import io
+from datetime import datetime, timezone
+
+import pymysql
+import pymysql.converters
+
+
+def sql_export_value(value) -> str:
+    """A value into a SQL literal: NULL, bool into 1/0, bytes and strings through the driver."""
+    if value is None:
+        return 'NULL'
+    if isinstance(value, bool):
+        return '1' if value else '0'
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (bytes, bytearray)):
+        return "'" + pymysql.converters.escape_string(value.decode('utf-8', errors='replace')) + "'"
+
+    return "'" + pymysql.converters.escape_string(str(value)) + "'"
+
+
+def sql_export_tables(connection, tables, database='') -> str:
+    """The dump text of a table list: DDL and rows, table after table.
+
+    `connection` — a live pymysql connection with a dict cursor (rows as dicts),
+    `tables` — a list of names. Returns text: compressing into a file and closing the
+    connection are done by the caller. Triggers and procedures will not be in it.
+    """
+    buffer = io.StringIO()
+    buffer.write('-- Backup (pymysql fallback)\n')
+    buffer.write(f'-- Generated: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")} UTC\n')
+    if database:
+        buffer.write(f'-- Database: {database}\n')
+    buffer.write('\n')
+    buffer.write('SET NAMES utf8mb4;\n')
+    buffer.write('SET FOREIGN_KEY_CHECKS = 0;\n\n')
+
+    for table in tables:
+        buffer.write(_sql_export_table(connection, table))
+
+    buffer.write('SET FOREIGN_KEY_CHECKS = 1;\n')
+
+    return buffer.getvalue()
+
+
+def _sql_export_table(connection, table: str) -> str:
+    """One table: DROP, CREATE and all rows in a single INSERT. An empty one — the DDL only."""
+    with connection.cursor() as cursor:
+        cursor.execute(f'SHOW CREATE TABLE `{table}`')
+        create = list(cursor.fetchone().values())[1]
+
+    lines = [f'-- TABLE: {table}\n', f'DROP TABLE IF EXISTS `{table}`;\n', create + ';\n\n']
+
+    with connection.cursor() as cursor:
+        cursor.execute(f'SELECT * FROM `{table}`')
+        rows = cursor.fetchall()
+
+    if not rows:
+        return '\n'.join(lines)
+
+    columns = list(rows[0].keys())
+    values = ['  (' + ', '.join(sql_export_value(row[c]) for c in columns) + ')' for row in rows]
+    lines.append(f'INSERT INTO `{table}` ({", ".join(f"`{c}`" for c in columns)}) VALUES\n')
+    lines.append(',\n'.join(values) + ';\n\n')
+
+    return '\n'.join(lines)

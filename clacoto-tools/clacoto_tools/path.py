@@ -1,39 +1,51 @@
 """
-Layer layout: how clacoto's namespace packages are found once they are spread across `hooks/`, `scripts/`, and `tools/<topic>/`.
+Layer layout: how the `clacoto` package and the hook/plugin floors are found, and how the
+old short names keep importing the very same modules during the transition.
 
-The project puts only the layer root on the path (via the `PYTHONPATH` variable, a `sys.path.insert`
-line, or `pythonpath` in pytest ini) — but the layer's packages sit one floor deeper. This file lays out the floors on `sys.path` once:
-it is called from `sitecustomize` (when the layer root is on `PYTHONPATH`), from the root `conftest.py` (own tests), and from the hook file wrappers
-(when a hook is run as a file). A repeated import does nothing.
+The package lives in `src/clacoto/` (the standard Python src layout); `hooks/` and
+`scripts/` stay beside it with the `claude_hook` and `claude_plugin` packages. The project
+puts only the layer root on the path (via the `PYTHONPATH` variable, a `sys.path.insert`
+line, or `pythonpath` in pytest ini) — this file lays out the rest once: it is called from
+`sitecustomize` (when the layer root is on `PYTHONPATH`), from the root `conftest.py` (own
+tests), and from the hook file wrappers (when a hook is run as a file). A repeated import
+does nothing.
 
 ⚠ This file is imported at the start of every python whose layer root is on the path
 (`sitecustomize`), so only `os`/`sys` here: `pathlib` is imported lazily inside the
 functions that need `Path` — it is not loaded at all at startup.
 
 Entries are written later than the layer root: the project's own packages remain
-primary, `import config` in a project finds the project's `config`, not the layer's (the shadow of
-`pkgutil.extend_path` still works as before).
+primary, `import config` in a project finds the project's `config`, not the layer's.
 
-A package of the same name found in several directories of the path is glued into one
-automatically: `clacoto_path_merge_install` puts a finder at the front of `sys.meta_path`,
-and a top-level package gets the union of all its directories into `__path__`, in
-`sys.path` order — the project first, the layer after. The hand-written
-`extend_path` glue keeps working: the finder spells locations the same way `PathFinder`
-does, so the glue adds no duplicate entries. Installed libraries (stdlib, site-packages) are
-excluded: a project directory of the same name is not glued into them and cannot shadow their
-modules. What the merge does not fix — the same-named files inside such a package — is what
-`clacoto_path_conflicts` reports; `cct doctor` and the tool gate read the report.
+TRANSITION (mark for removal once the consumers migrate): the projects and the private
+plugin still import the short names (`mysql_.mysql_query`, `config.config`). The alias
+finder (`clacoto_path_alias_install`) makes a short name the SAME module object as
+`clacoto.<name>`: `mysql_` → `clacoto.mysql_`, `mysql_.mysql_query` →
+`clacoto.mysql_.mysql_query` — `sys.modules` aliasing through a loader that returns the
+already-imported module, no double import. Importing `clacoto` itself never installs the
+finder: a wheel user gets the plain package, no path magic.
+
+If the PROJECT has its own top-level package of that name (`.clacoto/tools/jira_/`), the
+project package wins; its missing submodules fall back to aliases of the layer's
+(`jira_.jira_api` → `clacoto.jira_.jira_api`). The hand-written `pkgutil.extend_path` glue
+keeps working: the layer's package directory stands on `sys.path`, so the glue finds it,
+and the finder still aliases the layer-located submodules — one module object per address.
+Installed libraries are never aliased over: a name whose first path hit is outside the
+layer passes through untouched.
+
+What the alias does not merge — the same-named files inside a project package and the
+layer's — is what `clacoto_path_conflicts` reports: the project file wins, the layer copy
+is hidden. `cct doctor` and the tool gate read the report.
 
 Three questions answered here, in one place:
     where the layer root is      → `layer_root` (also accepts the old flat layout),
     which directories to put     → `topic_dirs` (for paths), `layer_dirs` (for listings),
-    how a module is named by path → `module_name` (the same address in the old layout too).
+    how a module is named by path → `module_name` (the old addresses still fold).
 
 The layout itself:
-    <layer>/hooks/             Claude Code hooks: the `claude_hook` package (+ the `hook.sh` launcher)
-    <layer>/scripts/           plugin code: the `claude_plugin` package
-    <layer>/tools/<topic>/      universal packages of six topics (data, web, media, service, system, dev),
-                                session code (`tools/dev/claude_/` — the `claude_` package)
+    <layer>/src/clacoto/        the universal packages, flat (the former `tools/<topic>/`)
+    <layer>/hooks/              Claude Code hooks: the `claude_hook` package (+ the `hook.sh` launcher)
+    <layer>/scripts/            plugin code: the `claude_plugin` package
 
 ⚠ Plugins live outside the layer — each in its own marketplace. The plugin's floors are its `hooks/` and `scripts/`
 directories: a search through the installations registry (`~/.claude/plugins/installed_plugins.json`)
@@ -52,11 +64,14 @@ import sys
 CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
 
 # Layout directories of this checkout — layer names, not inherited by projects.
+CLACOTO_PATH_SRC = 'src'
+CLACOTO_PATH_PACKAGE = 'clacoto'
+# The former package floor: old checkouts (projects keep a pinned submodule) still have it.
 CLACOTO_PATH_TOOLS = 'tools'
 # Code floors: plugin hooks and its python code; names from the official plugin layout.
 CLACOTO_PATH_HOOKS = 'hooks'
 CLACOTO_PATH_SCRIPTS = 'scripts'
-# Floors of the layer's own code, put on the path next to the topics.
+# Floors of the layer's own code, put on the path next to the package.
 CLACOTO_PATH_FLOORS = (CLACOTO_PATH_HOOKS, CLACOTO_PATH_SCRIPTS)
 # Former Claude Code code directory — one more release as a fallback floor for extension plugins.
 CLACOTO_PATH_PLUGIN = 'harness'
@@ -181,57 +196,119 @@ def clacoto_path_expand(core=None) -> list:
     return added
 
 
-# ------------------------------------------------- automatic merge of same-named packages
+# ------------------------------------------------- the short-name alias finder (transition)
 
 
-class _ClacotoMergeFinder:
-    """Meta-path finder: a top-level package of the same name in several path directories
-    becomes one package with all those directories in `__path__`, in `sys.path` order.
+class _ClacotoAliasLoader:
+    """Loader of an alias: the module object is the already-imported `clacoto.<name>`.
 
-    Without it two rules of the import machinery decide by accident: the first directory
-    with `__init__.py` swallows a same-named directory without one (its modules are not
-    visible at all), and plain directories assemble into a namespace package only when no
-    `__init__.py` exists anywhere. With the finder both cases give the same result: the
-    union of the directories, an earlier file wins.
-
-    Only top-level names and only packages: a plain module or a name found in one place
-    passes through untouched (`None`), so `BuiltinImporter`, `FrozenImporter` and finders
-    registered after `PathFinder` keep their ordinary say.
-
-    Installed libraries are never touched: a package whose home is an installation directory
-    (stdlib or site-packages) passes through, and installation directories are not merge floors —
-    a project `email/` or `test/` cannot shadow the stdlib. Floors nested below an installation
-    directory (the pip layout) still merge.
+    `create_module` returns the real module (importing it once through the ordinary
+    machinery), `exec_module` runs nothing — the code has already run under the real
+    name. The import system overwrites `__spec__` on the shared module; the real spec
+    is restored here so both names carry the same, truthful metadata. `get_code` serves
+    `runpy` (`python -m short.name`): the real loader compiles the real file, the module
+    itself is not executed twice.
     """
 
-    _clacoto_merge_finder = True      # marker: the finder is installed once per process
-    _path_finder = None               # `importlib.machinery.PathFinder`, primed once
-    _loading = False                  # re-entry guard for the priming import
+    def __init__(self, real: str):
+        self._real = real
+
+    def create_module(self, spec):
+        import importlib
+        return importlib.import_module(self._real)
+
+    def exec_module(self, module):
+        real = sys.modules.get(self._real)
+        if real is module and getattr(real, '__spec__', None) is not None:
+            module.__spec__ = real.__spec__
+
+    def get_code(self, fullname):
+        import importlib.util
+        spec = importlib.util.find_spec(self._real)
+        if spec is None or spec.loader is None or not hasattr(spec.loader, 'get_code'):
+            return None
+        return spec.loader.get_code(self._real)
+
+
+class _ClacotoAliasFinder:
+    """Meta-path finder: a short layer name imports the SAME module as `clacoto.<name>`.
+
+    Top-level `X` of the layer: when the first `sys.path` hit is the layer's own
+    `src/clacoto/X`, the name aliases `clacoto.X`; a project directory earlier on the
+    path wins and passes through untouched (its missing submodules still fall back to
+    the layer's, below). An installed library of the same name is never aliased over.
+
+    Submodule `X.sub`: a file found in the project's own package passes through; a file
+    found under the layer's `src/clacoto/` (including a directory the `extend_path` glue
+    added to the project package's `__path__`) aliases `clacoto.X.sub`; nothing found —
+    the alias is offered when `clacoto.X.sub` exists.
+
+    Only the layer's own top-level names are intercepted; everything else passes
+    (`None`), so the usual import chain keeps its say.
+    """
+
+    _clacoto_alias_finder = True    # marker: the finder is installed once per process
+    _path_finder = None             # `importlib.machinery.PathFinder`, primed once
+    _loading = False                # re-entry guard for the priming import
+
+    def __init__(self, names, package_dir):
+        self._names = frozenset(names)
+        self._package_dir = os.path.realpath(package_dir)
 
     def find_spec(self, fullname, path=None, target=None):
-        if '.' in fullname or path is not None or self._loading:
-            return None               # not top-level: the parent's `__path__` decides the rest
+        top = fullname.split('.')[0]
+        if top not in self._names or self._loading:
+            return None
+        if top in sys.builtin_module_names or top in getattr(sys, 'stdlib_module_names', ()):
+            return None           # a stdlib name is never aliased (the layer's naming avoids these)
         if self._path_finder is None:
             self._path_finder = _prime_path_finder()
             if self._path_finder is None:
                 return None           # the machinery failed to load: the usual chain decides
-        spec = self._path_finder.PathFinder.find_spec(fullname, None)
-        if spec is None:
-            return None                       # not on the path: the rest of meta_path decides
-        locations = spec.submodule_search_locations
-        if locations is None:
-            return None                       # a module, not a package
+        if path is None:
+            spec = self._path_finder.PathFinder.find_spec(fullname, None)
+            if spec is None:
+                return self._alias_spec(fullname)
+            where = _spec_home(spec)
+            if where is None or not self._under_layer(where):
+                return None           # a project package or an installed library wins
+            return self._alias_spec(fullname)
+        spec = self._path_finder.PathFinder.find_spec(fullname, path)
+        if spec is not None:
+            where = _spec_home(spec)
+            if where is None or not self._under_layer(where):
+                return None           # the project's own submodule
+            return self._alias_spec(fullname)
+        return self._alias_spec(fullname)   # missing in the project — the layer's, if it exists
+
+    def _under_layer(self, where: str) -> bool:
+        return os.path.realpath(where).startswith(self._package_dir + os.sep)
+
+    def _alias_spec(self, fullname: str):
+        import importlib.util
+        real = f'{CLACOTO_PATH_PACKAGE}.{fullname}'
         try:
-            first = str(locations[0])
-        except (IndexError, TypeError):
+            found = importlib.util.find_spec(real)
+        except (ImportError, ValueError, ModuleNotFoundError):
             return None
-        if _in_install_dir(os.path.dirname(first)):
-            return None                       # an installed library: the merge never touches it
-        merged = _merged_locations(fullname, locations)
-        if merged is None:
-            return None                       # one home, or the namespace is already whole
-        spec.submodule_search_locations = merged
+        if found is None:
+            return None
+        spec = importlib.util.spec_from_loader(fullname, _ClacotoAliasLoader(real),
+                                               origin=found.origin)
+        if spec is not None and found.submodule_search_locations is not None:
+            spec.submodule_search_locations = list(found.submodule_search_locations)
         return spec
+
+
+def _spec_home(spec):
+    """The directory or file a found spec lives at: its origin, or the first search location."""
+    if spec.origin:
+        return spec.origin
+    locations = spec.submodule_search_locations
+    try:
+        return str(locations[0])
+    except (IndexError, TypeError):
+        return None
 
 
 def _prime_path_finder():
@@ -245,153 +322,67 @@ def _prime_path_finder():
     """
     machinery = sys.modules.get('importlib.machinery')
     if machinery is None:
-        _ClacotoMergeFinder._loading = True
+        _ClacotoAliasFinder._loading = True
         try:
             import importlib.machinery as machinery_mod      # noqa: F811 — once, guarded
             machinery = machinery_mod
         except ImportError:
             machinery = None
         finally:
-            _ClacotoMergeFinder._loading = False
+            _ClacotoAliasFinder._loading = False
     return machinery if getattr(machinery, 'PathFinder', None) is not None else None
 
 
-# Installation directories of the running interpreter: its stdlib and site-packages, and those of
-# the base interpreter behind a virtual environment. A package living DIRECTLY in one of them is an
-# installed library — the merge never touches it, so a project directory of the same name (`email/`,
-# `test/`, `scripts/`…) is not glued into it and cannot shadow its modules. A directory BELOW an
-# installation directory (a layer floor inside site-packages — the pip layout) is not itself an
-# installation directory and still merges. Computed once and cached on the module; a test may point
-# the cache at a fake installation.
-_INSTALL_DIRS = None
-_install_loading = False
+def clacoto_path_layer_packages(core=None) -> set:
+    """The layer's top-level package names: the children of `src/clacoto/` (dirs and modules).
 
-
-def _install_key(where: str) -> str:
-    """The comparison key of a directory: case-folded and symlink-resolved, both sides alike."""
-    return os.path.normcase(os.path.realpath(where))
-
-
-def _compute_install_dirs() -> frozenset:
-    dirs = set()
-    try:
-        import sysconfig
-        for prefix in {sys.prefix, sys.base_prefix}:
-            try:
-                paths = sysconfig.get_paths(vars={'base': prefix, 'platbase': prefix,
-                                                  'installed_base': prefix,
-                                                  'installed_platbase': prefix})
-            except Exception:
-                continue
-            for key in ('stdlib', 'platstdlib', 'purelib', 'platlib'):
-                value = paths.get(key)
-                if value:
-                    dirs.add(value)
-    except Exception:
-        pass
-    try:
-        import site
-        try:
-            for one in site.getsitepackages():
-                dirs.add(one)
-        except Exception:
-            pass
-        try:
-            dirs.add(site.getusersitepackages())
-        except Exception:
-            pass
-    except Exception:
-        pass
-    return frozenset(_install_key(one) for one in dirs)
-
-
-def _install_dirs() -> frozenset:
-    """The cached installation-directory set; computed once, never inside the finder's hot path.
-
-    The setup block primes it before the finder is installed, so the imports here (`sysconfig`,
-    `site`) cannot re-enter `find_spec`. The `_install_loading` guard is the belt for a direct
-    `clacoto_path_merge_install()` call: a re-entry while computing skips nothing and recurses never.
+    The alias finder's name set and the dispatcher's «is this a layer name» question share
+    this one listing. An old checkout without `src/clacoto/` gives the empty set.
     """
-    global _INSTALL_DIRS, _install_loading
-    if _INSTALL_DIRS is not None:
-        return _INSTALL_DIRS
-    if _install_loading:
-        return frozenset()
-    _install_loading = True
+    base = os.path.join(str(core) if core else CLACOTO_PATH_CORE,
+                        CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    names = set()
     try:
-        _INSTALL_DIRS = _compute_install_dirs()
-    finally:
-        _install_loading = False
-    return _INSTALL_DIRS
+        with os.scandir(base) as it:
+            for entry in it:
+                if entry.name.startswith(('__', '.')):
+                    continue
+                if entry.is_dir():
+                    names.add(entry.name)
+                elif entry.name.endswith('.py'):
+                    names.add(entry.name[:-3])
+    except OSError:
+        pass
+    return names
 
 
-def _in_install_dir(where: str) -> bool:
-    try:
-        return _install_key(where) in _install_dirs()
-    except (OSError, ValueError):
-        return False
-
-
-def _merged_locations(name: str, locations) -> list:
-    """All `<sys.path entry>/<name>` directories in `sys.path` order; None — nothing to add.
-
-    The spelling is `os.path.join(entry, name)` from the raw path entry, the same spelling
-    `PathFinder` and `pkgutil.extend_path` use (the empty entry and `.` stand for the
-    working directory there too): a hand-written `extend_path` compares entries as
-    strings, so after our merge it adds no duplicates. Locations the path scan cannot
-    reach (a package inside a zip archive) stay at the end.
-    """
-    homes = []
-    for entry in sys.path:
-        if not isinstance(entry, str):
-            continue
-        base = os.getcwd() if entry in ('', os.curdir) else entry
-        if _in_install_dir(base):
-            continue                          # an installation directory itself: not a merge floor
-        cand = os.path.join(base, name)
-        try:
-            if not os.path.isdir(cand):
-                continue
-        except (OSError, ValueError):           # a broken path entry — nothing to merge here
-            continue
-        if not any(os.path.normcase(one) == os.path.normcase(cand) for one in homes):
-            homes.append(cand)
-    try:
-        own = [str(one) for one in locations]
-    except TypeError:                           # a namespace path recalculation raced with us
-        return None
-    # The verdict is by EXTRAS, not by list equality: a namespace `__path__` lists one
-    # duplicate per sys.path entry, and a plain comparison would "improve" — i.e. replace —
-    # a perfectly calculated `_NamespacePath`. No new directories — we say nothing.
-    keys = [os.path.normcase(one) for one in own]
-    extras = [one for one in homes if os.path.normcase(one) not in keys]
-    if not extras:
-        return None
-    return homes + [one for one in own
-                    if not any(os.path.normcase(one) == os.path.normcase(h) for h in homes)]
-
-
-def clacoto_path_merge_install() -> bool:
-    """Put the same-name merge finder at the front of `sys.meta_path`, once per process.
+def clacoto_path_alias_install(core=None) -> bool:
+    """Put the short-name alias finder at the front of `sys.meta_path`, once per process.
 
     Returns True when the finder was added by this call. The check is by the marker on the
     finder itself, not by a flag in this module: different copies of `clacoto_path` (a
     checkout and a plugin clone) import as separate modules, and each would install a
     second finder.
 
-    Idempotent and cheap: repeated calls are one pass over `sys.meta_path`.
+    TRANSITION: remove together with the finder once the consumers import `clacoto.<pkg>`
+    themselves. Importing `clacoto` never calls this — the wheel stays plain.
     """
     for finder in sys.meta_path:
-        if getattr(finder, '_clacoto_merge_finder', False):
+        if getattr(finder, '_clacoto_alias_finder', False):
             return False
-    sys.meta_path.insert(0, _ClacotoMergeFinder())
+    core_entry = str(core) if core else CLACOTO_PATH_CORE
+    package_dir = os.path.join(core_entry, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    names = clacoto_path_layer_packages(core_entry)
+    if not names:
+        return False                    # an old flat checkout: nothing to alias
+    sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
     return True
 
 
 def clacoto_path_conflicts(roots) -> list:
     """Where same-named packages from different path directories still lose content: a report.
 
-    The merge finder glues the directories together, and after it two kinds of loss stay
+    The project package wins over the layer's namesake, and two kinds of loss stay
     silent — the report lists exactly them:
       (a) kind `module` — the same-named `.py` in a same-named package directory: an
           earlier file wins, the later copy is never imported by that name;
@@ -405,7 +396,7 @@ def clacoto_path_conflicts(roots) -> list:
             layer's floors after (the order the import machinery sees).
 
     Returns:
-        list: rows {'kind', 'package', 'winner', 'hidden'}; empty — the merge is clean.
+        list: rows {'kind', 'package', 'winner', 'hidden'}; empty — no shadow.
             The same directory under two spellings (a symlinked root) is not a conflict.
 
     ⚠ Reads the directories (one `scandir` per package directory); not for the import
@@ -565,12 +556,12 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, each `tools/` topic, the floor of an enabled plugin.
+    """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, `src/`, `src/clacoto/`, the old `tools/` topics, an enabled plugin's floor.
 
     Strings (for `sys.path`); the package list is given by `layer_dirs`. Topics and plugin floors are found
     by listing (topics — directories of `tools/`, floors — the installations registry), not by a list from memory:
     a new topic or a new plugin is a folder or an installation, not an edit of this file.
-    The old flat layout gives an empty list: there everything lies in the root anyway.
+    The old flat layout gives only the floors that exist: there the packages lie in the root anyway.
     """
     core = str(core) if core else CLACOTO_PATH_CORE
     dirs = []
@@ -578,6 +569,12 @@ def clacoto_path_topic_dirs(core=None) -> list:
         floor = os.path.join(core, name)
         if os.path.isdir(floor):
             dirs.append(floor)
+    package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    if os.path.isdir(package):
+        dirs.append(os.path.join(core, CLACOTO_PATH_SRC))
+        # the package directory itself: the projects' `pkgutil.extend_path` glue scans
+        # `sys.path` for a same-named package — the layer's must be findable there
+        dirs.append(package)
     tools = os.path.join(core, CLACOTO_PATH_TOOLS)
     if os.path.isdir(tools):
         try:
@@ -600,37 +597,39 @@ def clacoto_path_topic_dirs(core=None) -> list:
 
 
 def clacoto_path_layer_dirs(core=None) -> list:
-    """Layer package directories for listings and labels: the same showcase that the flat root had.
+    """Layer package directories for listings and labels: the showcase of packages, not layout dirs.
 
-    The new layout exposes packages from all floors (`hooks/*`, `scripts/*`, `tools/<topic>/*`) plus
-    what always lay in the root (`docs`, `bin`); the old — the root's children as before.
+    The new layout exposes `src/clacoto/*` plus the `hooks/` and `scripts/` packages and
+    what always lay in the root (`docs`, `bin`); the old — the `tools/<topic>/*` packages
+    and the root's children as before.
     """
     from pathlib import Path    # lazily: the package list is needed by listings, not startup
 
     core = Path(str(core) if core else CLACOTO_PATH_CORE)
     dirs = _child_dirs(core)
-    if any((core / name).is_dir() for name in (CLACOTO_PATH_TOOLS, *CLACOTO_PATH_FLOORS)):
-        dirs = [d for d in dirs
-                if d.name not in (CLACOTO_PATH_TOOLS, *CLACOTO_PATH_FLOORS,
-                                  CLACOTO_PATH_PLUGIN, CLACOTO_PATH_PLUGINS)]
-        for base in (Path(one) for one in clacoto_path_topic_dirs(str(core))):
-            dirs.extend(_child_dirs(base))
+    floors = (CLACOTO_PATH_SRC, CLACOTO_PATH_TOOLS, *CLACOTO_PATH_FLOORS,
+              CLACOTO_PATH_PLUGIN, CLACOTO_PATH_PLUGINS)
+    if any((core / name).is_dir() for name in (CLACOTO_PATH_SRC, CLACOTO_PATH_TOOLS,
+                                               *CLACOTO_PATH_FLOORS)):
+        dirs = [d for d in dirs if d.name not in floors]
+        for base in _package_bases(str(core)):
+            dirs.extend(_child_dirs(Path(base)))
     return sorted(set(dirs), key=lambda p: p.name)
 
 
 def clacoto_path_module_name(where, core=None) -> str:
-    """Module name by a file path: `tools/dev/tool_/tool_find.py` → `tool_.tool_find`.
+    """Module name by a file path: `src/clacoto/tool_/tool_find.py` → `clacoto.tool_.tool_find`.
 
-    The module address does not depend on the layout floor — in the old flat checkout as well as next to
-    the `cct` entry point the module is named the same. Project (not layer) paths are returned as
-    they were: they have no layout floor.
+    The old addresses still fold to their old names (`tools/dev/tool_/tool_find.py` →
+    `tool_.tool_find`): the statistics lines of the old years keep their keys. Project
+    (not layer) paths are returned as they were: they have no layout floor.
 
     Args:
         where: path to a .py (or a module string via `/`) relative to the layer root or absolute.
         core: layer root; needed only for absolute paths outside this checkout.
 
     Returns:
-        str: a name of the form `package.module`; without `.py` at the end.
+        str: a dot-name; without `.py` at the end.
     """
     text = _strip_plugin_floor(str(where))     # a plugin floor from the registry — not part of the address
     text = text.replace(os.sep, '/')
@@ -648,6 +647,10 @@ def clacoto_path_module_name(where, core=None) -> str:
         parts = parts[3:]                        # a new-layout plugin floor — also not the address
     elif parts and parts[0] == 'plugin':
         parts = parts[1:]                           # former floor: old-year statistics lines
+    elif len(parts) > 2 and parts[0] == CLACOTO_PATH_SRC and parts[1] == CLACOTO_PATH_PACKAGE:
+        parts = [CLACOTO_PATH_PACKAGE] + parts[2:]   # src/clacoto/<pkg>/… → clacoto.<pkg>.…
+    elif parts[:2] == [CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE]:
+        parts = [CLACOTO_PATH_PACKAGE]               # the package's own __init__
     elif len(parts) > 2 and parts[0] == CLACOTO_PATH_TOOLS:
         parts = parts[2:]
     else:
@@ -660,10 +663,11 @@ def clacoto_path_module_name(where, core=None) -> str:
 
 
 def clacoto_path_module_path(module: str, core=None):
-    """Module file by name: `tool_.tool_find` → `.../tools/dev/tool_/tool_find.py`; none — None.
+    """Module file by name: `clacoto.tool_.tool_find` → `.../src/clacoto/tool_/tool_find.py`; none — None.
 
-    The same address that `module_name` prints, in both directions and for both layouts — by it
-    statistics decides whose module it is (the layer or this project).
+    The short layer address (`tool_.tool_find`) finds the same file — the consumers have
+    not migrated yet. The same address that `module_name` prints, in both directions and
+    for both layouts — by it statistics decides whose module it is (the layer or this project).
     """
     from pathlib import Path    # lazily: statistics needs the module address, not startup
 
@@ -675,7 +679,9 @@ def clacoto_path_module_path(module: str, core=None):
     # known name must be found, even when the floor is not on the path — the layout here is not for imports.
     floors = clacoto_path_topic_dirs(core)
     floors += [one for _, one in clacoto_path_plugin_floors() if one not in floors]
-    for base in [core, *floors]:
+    bases = [core, os.path.join(core, CLACOTO_PATH_SRC),
+             os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE), *floors]
+    for base in bases:
         target = os.path.join(base, *parts)
         if os.path.isfile(target + '.py'):
             return Path(target + '.py')         # module — a file
@@ -687,7 +693,8 @@ def clacoto_path_module_path(module: str, core=None):
 def clacoto_path_owner(base, path) -> str:
     """Name of the package-area a file inside the root belongs to (layer or tools directory).
 
-    Computes the area from the relative path: `tools/dev/tool_/tool_find.py` → `tool_`,
+    Computes the area from the relative path: `src/clacoto/tool_/tool_find.py` → `tool_`,
+    `tools/dev/tool_/tool_find.py` → `tool_` (the old layout),
     `hooks/claude_hook/...` → `claude_hook`, `scripts/claude_plugin/...` → `claude_plugin`,
     a flat path → the first component, as before. A file from a registry plugin floor —
     the package-area under the floor (a single file under a floor is not enough: there is no package-area);
@@ -707,6 +714,8 @@ def clacoto_path_owner(base, path) -> str:
     if (parts and parts[0] == CLACOTO_PATH_PLUGINS and len(parts) > 4
             and parts[2] in CLACOTO_PATH_FLOORS):
         parts = parts[3:]                # a new-layout plugin floor — also not an area
+    if len(parts) > 2 and parts[0] == CLACOTO_PATH_SRC and parts[1] == CLACOTO_PATH_PACKAGE:
+        return parts[2]                  # src/clacoto/<pkg>/… → the package
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
     folded = _FLOOR_PACKAGES.get(parts[0] if parts else '', ())
@@ -763,6 +772,28 @@ def clacoto_path_module_alias(module) -> str:
 
 
 # ------------------------------------------------------------------ internals
+
+
+def _package_bases(core: str) -> list:
+    """Directories whose children are the layer's packages: the showcase bases, in order."""
+    bases = []
+    for name in CLACOTO_PATH_FLOORS:
+        floor = os.path.join(core, name)
+        if os.path.isdir(floor):
+            bases.append(floor)
+    package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    if os.path.isdir(package):
+        bases.append(package)
+    tools = os.path.join(core, CLACOTO_PATH_TOOLS)
+    if os.path.isdir(tools):
+        try:
+            with os.scandir(tools) as it:
+                bases.extend(sorted(entry.path for entry in it
+                                    if entry.is_dir() and not entry.name.startswith(('__', '.'))))
+        except OSError:
+            pass
+    bases.extend(floor for _, floor in clacoto_path_plugin_floors())
+    return bases
 
 
 def clacoto_path_plugin_floors(home=None) -> list:
@@ -930,7 +961,6 @@ def _child_dirs(base):
 
 # The import already happened (a second entry in the same process) — we do not touch the path.
 if not getattr(sys.modules[__name__], _SETUP_DONE, False):
-    _install_dirs()                     # prime the cache before the finder exists: no import in find_spec
-    clacoto_path_merge_install()
+    clacoto_path_alias_install()
     clacoto_path_expand()
     setattr(sys.modules[__name__], _SETUP_DONE, True)

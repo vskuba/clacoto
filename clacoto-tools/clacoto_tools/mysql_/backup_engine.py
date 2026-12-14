@@ -1,0 +1,101 @@
+"""Taking a dump and restoring the database by connection parameters.
+
+The connection arrives as arguments — host/port/user/password/db, without a tie to
+a particular deployment: the project pulls them from the config itself and passes them here.
+
+The dump is first taken by the standard utility `mysqldump`; if the image lacks it —
+by the fallback path on pymysql itself (through `sql_export_tables`). Restoring feeds
+the dump to the `mysql` client: without the client there is nothing to load with, and
+that turns out exactly when the restore is needed.
+
+The password goes to the utility through `MYSQL_PWD`, not as an argument: arguments are
+visible in `ps` to anyone who got into the container.
+"""
+
+import gzip
+import os
+import subprocess
+
+import pymysql
+
+from clacoto.logging_.logging_ import logger_info
+from clacoto.mysql_.sql_export import sql_export_tables
+
+# Dumping is faster than loading the file back: loading replays the whole file
+# line by line and on a live database takes many times longer. Hence the different ceilings.
+BACKUP_ENGINE_DUMP_TIMEOUT = 300
+BACKUP_ENGINE_RESTORE_TIMEOUT = 600
+
+
+def backup_engine_dump(path: str, host: str, port: int, user: str,
+                       password: str, db: str) -> None:
+    """Takes a dump into a file: first by the standard utility, in its absence — by the driver."""
+    try:
+        _backup_engine_dump_mysqldump(path, host, port, user, password, db)
+    except FileNotFoundError:
+        logger_info('[backup_engine] mysqldump not found — dumping with the driver, without triggers or procedures')
+        _backup_engine_dump_pymysql(path, host, port, user, password, db)
+
+
+def backup_engine_restore(path: str, host: str, port: int, user: str,
+                          password: str, db: str) -> None:
+    """Unpacks the dump and feeds it to the MySQL client on stdin.
+
+    The client is mandatory: without it a dump can be taken but there is nothing to restore from it.
+    """
+    with gzip.open(path, 'rb') as archive:
+        sql = archive.read()
+
+    env = os.environ.copy()
+    env['MYSQL_PWD'] = password
+
+    try:
+        result = subprocess.run(
+            ['mysql', f'--host={host}', f'--port={port}', f'--user={user}',
+             '--default-character-set=utf8mb4', db],
+            input=sql, stderr=subprocess.PIPE, env=env, timeout=BACKUP_ENGINE_RESTORE_TIMEOUT)
+    except FileNotFoundError:
+        raise RuntimeError('the mysql client is not in the image — there is nothing to load the dump with')
+
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode('utf-8', errors='replace').strip())
+
+
+def _backup_engine_dump_mysqldump(path: str, host: str, port: int, user: str,
+                                  password: str, db: str) -> None:
+    """The standard path. `--single-transaction` — so the snapshot is consistent and
+    does not lock the tables: the panel keeps working meanwhile."""
+    env = os.environ.copy()
+    env['MYSQL_PWD'] = password
+
+    result = subprocess.run(
+        ['mysqldump', f'--host={host}', f'--port={port}', f'--user={user}',
+         '--single-transaction', '--routines', '--triggers',
+         '--default-character-set=utf8mb4', db],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=BACKUP_ENGINE_DUMP_TIMEOUT)
+
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode('utf-8', errors='replace').strip())
+
+    with gzip.open(path, 'wb', compresslevel=6) as archive:
+        archive.write(result.stdout)
+
+
+def _backup_engine_dump_pymysql(path: str, host: str, port: int, user: str,
+                                password: str, db: str) -> None:
+    """The fallback path: DDL and rows, table after table. It will hold no triggers or
+    procedures — in general one cannot rely on their absence."""
+    connection = pymysql.connect(
+        host=host, port=port, user=user, password=password, db=db,
+        cursorclass=pymysql.cursors.DictCursor)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SHOW TABLES')
+            tables = [list(row.values())[0] for row in cursor.fetchall()]
+
+        sql = sql_export_tables(connection, tables, db)
+
+        with gzip.open(path, 'wb', compresslevel=6) as archive:
+            archive.write(sql.encode('utf-8'))
+    finally:
+        connection.close()
