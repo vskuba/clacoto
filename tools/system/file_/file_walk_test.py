@@ -1,9 +1,9 @@
-"""Тесты `file_walk`: обход дерева без служебных веток — всё в tmp_path.
+"""`file_walk` tests: a tree walk without the service branches — all in tmp_path.
 
-Дерево строится руками: свои файлы, `node_modules` на двух уровнях, `.venv`,
-`.hidden`, `build`, симлинк на чужую папку. Проверяется именно обрезка веток
-на входе в каталог, а не фильтр после обхода, и обещания из докстринга:
-точки режутся всегда, корень с точкой — не в счёт, симлинки не разворачиваются.
+The tree is built by hand: own files, `node_modules` at two levels, `.venv`,
+`.hidden`, `build`, a symlink to a foreign folder. What is checked is exactly the branch cut
+at the directory entry, not a filter after the walk, and the docstring promises:
+dots are always cut, a dotted root does not count, symlinks are not expanded.
 """
 import os
 import subprocess
@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def _tree(tmp_path):
-    """Дерево вида: a.py, notes.md, pkg/{b.py, sub/c.py} плюс служебные ветки."""
+    """A tree of the shape: a.py, notes.md, pkg/{b.py, sub/c.py} plus service branches."""
     tree = tmp_path / 'tree'
     files = {'a.py': 'x', 'notes.md': 'x', 'pkg/b.py': 'x', 'pkg/sub/c.py': 'x',
              'txts/d.txt': 'x', 'node_modules/x.py': 'x', 'pkg/node_modules/y.py': 'x',
@@ -31,14 +31,14 @@ def _tree(tmp_path):
 
 
 def test_file_walk_skips_service_dirs_at_every_depth(tmp_path):
-    """`node_modules` не обойдется ни в корне, ни внутри пакета; как и `.venv`, `.git`, `build`."""
+    """`node_modules` is walked neither at the root nor inside a package; nor `.venv`, `.git`, `build`."""
     tree = _tree(tmp_path)
     assert file_walk(tree, ('.py',)) == [tree / 'a.py', tree / 'pkg/b.py',
                                          tree / 'pkg/sub/c.py']
 
 
 def test_file_walk_no_suffixes_returns_only_regular_files(tmp_path):
-    """Без фильтра по расширению — все файлы кроме служебных веток: и .md, и .txt."""
+    """Without an extension filter — all files except the service branches: both .md and .txt."""
     tree = _tree(tmp_path)
     found = set(file_walk(tree))
     assert {tree / 'a.py', tree / 'notes.md', tree / 'txts/d.txt'} <= found
@@ -48,15 +48,15 @@ def test_file_walk_no_suffixes_returns_only_regular_files(tmp_path):
 
 
 def test_file_walk_hidden_dirs_pruned_even_with_custom_skip(tmp_path):
-    """Каталоги с точки не обходятся никогда — даже когда свой skip пустой."""
+    """Dotted directories are never walked — even when the custom skip is empty."""
     tree = _tree(tmp_path)
     found = set(file_walk(tree, ('.py',), skip=()))
-    assert tree / 'node_modules/x.py' in found      # список заменен — ветка обошлась
-    assert tree / '.hidden/p.py' not in found        # а точка режется и без списка
+    assert tree / 'node_modules/x.py' in found      # the list replaced — the branch was walked
+    assert tree / '.hidden/p.py' not in found        # and the dot is cut even without the list
 
 
 def test_file_walk_custom_skip_replaces_defaults(tmp_path):
-    """Свой skip — свой список: `build` срезан, а `venv` и `__pycache__` обошлись."""
+    """A custom skip — a custom list: `build` is cut, while `venv` and `__pycache__` were walked."""
     tree = _tree(tmp_path)
     found = set(file_walk(tree, ('.py', '.pyc'), skip=('build',)))
     assert tree / 'venv/lib/r.py' in found and tree / '__pycache__/q.pyc' in found
@@ -64,13 +64,13 @@ def test_file_walk_custom_skip_replaces_defaults(tmp_path):
 
 
 def test_file_walk_hidden_files_are_included(tmp_path):
-    """Точка отсекает каталоги, а не файлы: `.env` в выдаче есть."""
+    """The dot cuts directories, not files: `.env` is in the output."""
     tree = _tree(tmp_path)
     assert tree / '.env' in set(file_walk(tree))
 
 
 def test_file_walk_file_on_input_returns_itself(tmp_path):
-    """Файл на входе — [он сам]; несовпадение расширения — пустой список."""
+    """A file at the input — [itself]; an extension mismatch — an empty list."""
     tree = _tree(tmp_path)
     assert file_walk(tree / 'a.py', ('.py',)) == [tree / 'a.py']
     assert file_walk(tree / 'a.py', ('.md',)) == []
@@ -78,12 +78,12 @@ def test_file_walk_file_on_input_returns_itself(tmp_path):
 
 
 def test_file_walk_missing_root_is_empty(tmp_path):
-    """Корня нет — пустой список, без исключения: обход чужого пути молчит."""
+    """No root — an empty list, without an exception: a walk of a foreign path stays silent."""
     assert file_walk(tmp_path / 'nowhere') == []
 
 
 def test_file_walk_dot_named_root_is_walked(tmp_path):
-    """Сам корень с точкой — не служебная ветка: его содержимое находится."""
+    """The root itself with a dot — not a service branch: its content is found."""
     root = tmp_path / '.repo'
     (root / 'x.py').parent.mkdir(parents=True)
     (root / 'x.py').write_text('x', encoding='utf-8')
@@ -91,7 +91,7 @@ def test_file_walk_dot_named_root_is_walked(tmp_path):
 
 
 def test_file_walk_symlinked_dir_not_followed(tmp_path):
-    """Симлинк на каталог не разворачивается: иначе общее дерево обошлось бы дважды."""
+    """A symlink to a directory is not expanded: otherwise a shared tree would be walked twice."""
     tree = _tree(tmp_path)
     outside = tmp_path / 'outside'
     outside.mkdir()
@@ -103,31 +103,31 @@ def test_file_walk_symlinked_dir_not_followed(tmp_path):
 
 
 def test_file_walk_result_is_sorted(tmp_path):
-    """Порядок устойчив между запусками: выдача отсортирована, совпадение точное."""
+    """The order is stable between runs: the output is sorted, the match is exact."""
     tree = _tree(tmp_path)
     found = file_walk(tree, ('.md', '.txt'))
     assert found == sorted(found) == [tree / 'notes.md', tree / 'txts/d.txt']
 
 
 def test_file_walk_prune_cuts_branch_by_predicate(tmp_path):
-    """`prune` режет ветку по предикату на путь — там, где имя в `skip` ни при чём."""
+    """`prune` cuts a branch by a predicate on the path — where the name in `skip` has nothing to do with it."""
     tree = _tree(tmp_path)
     found = file_walk(tree, ('.py',), prune=lambda p: p.name == 'sub')
-    assert found == [tree / 'a.py', tree / 'pkg/b.py']       # `sub` со своим c.py не обойдён
+    assert found == [tree / 'a.py', tree / 'pkg/b.py']       # `sub` with its c.py was not walked
 
 
 def test_file_walk_prune_never_sees_the_root(tmp_path):
-    """Корень обхода предикату не показывается и не режется: обходят всегда."""
+    """The walk root is not shown to the predicate and not cut: it is always walked."""
     tree = _tree(tmp_path)
     seen = []
     found = file_walk(tree, ('.py',), prune=lambda p: seen.append(p) or True)
-    assert tree / 'a.py' in found and tree not in seen       # верхний уровень цел
-    assert tree / 'pkg' not in found                        # ветки ниже обрезаны
+    assert tree / 'a.py' in found and tree not in seen       # the top level is intact
+    assert tree / 'pkg' not in found                        # the branches below were cut
     assert seen and all(p != tree for p in seen)
 
 
 def test_file_walk_cli_counts_without_service_dirs(tmp_path):
-    """Дым CLI: `--count` считает только свои файлы, выходит нулем."""
+    """The CLI smoke: `--count` counts only own files, exits zero."""
     tree = _tree(tmp_path)
     proc = subprocess.run(
         [sys.executable, '-m', 'file_.file_walk', str(tree), '--suffix', '.py', '--count'],

@@ -1,72 +1,71 @@
-"""Файлы дерева без служебных веток: обход, который не заходит в `.venv`.
+"""Tree files without the service branches: a walk that does not enter `.venv`.
 
-Обойти репозиторий за исходниками нужно четырём инструментам сразу — описи
-(`tool_catalog`), вычитке (`tool_typo`), поиску имени по слоям (`code_impact`),
-сверке разметки (`page_wire`), — и все четверо писали это одинаково:
-`rglob('*')` со списком служебных папок в фильтре ПОСЛЕ обхода. Фильтр после
-обхода не экономит ничего: дерево виртуалки перебирается целиком и только
-потом выбрасывается.
+Four tools at once need a walk over a repository for sources — the inventories
+(`tool_catalog`), the proofreading (`tool_typo`), the name search by layers (`code_impact`),
+the layout check (`page_wire`), — and all four wrote this the same way:
+`rglob('*')` with a list of service folders in the filter AFTER the walk. A filter after
+the walk saves nothing: the whole virtual-env tree is walked and only then
+thrown away.
 
-Цифры этого репозитория: `rglob('*.py')` отдаёт 22 237 путей ради 204 своих —
-0.31 c; тот же обход с обрезкой веток на входе в каталог — 0.001 c. Триста
-раз. На `rglob('*')` (так ищет `code_impact`) разница ещё грубее: 78 722 пути
-против 280.
+The numbers of this repository: `rglob('*.py')` gives 22,237 paths for 204 of its own —
+0.31 s; the same walk with the branches cut at the directory entry — 0.001 s. Three hundred
+times. On `rglob('*')` (how `code_impact` searches) the difference is even rougher: 78,722 paths
+against 280.
 
-Отсюда одна функция вместо четырёх копий: список служебных веток и порядок
-обхода названы один раз, а вызывающий говорит только, какие расширения ему
-нужны.
+Hence one function instead of four copies: the list of service branches and the walk order
+are named once, and the caller says only which extensions it needs.
 """
 import argparse
 import os
 
 from pathlib import Path
 
-# Ветки, в которые не заходят никогда: чужой код, кеши, служебное. Обрезаются
-# ПРИ обходе (`dirs[:]`), а не фильтром после него, — в этом вся экономия.
-# Любая папка с точки — служебная по соглашению (`.claude/worktrees` — чужие
-# выкладки, и в описи они дают дубли той же библиотеки), поэтому список
-# ниже — лишь напоминание: срезается по признаку `.` в начале имени, а не по нему.
+# The branches never entered: other people's code, caches, the service stuff. Cut
+# DURING the walk (`dirs[:]`), not by a filter after it — that is the whole saving.
+# Any dotted folder is a service one by convention (`.claude/worktrees` — someone else's
+# checkouts, and in an inventory they give duplicates of the same library), so the list
+# below is only a reminder: the cut is by the `.` sign at the start of the name, not by the list.
 FILE_WALK_SKIP = ('.venv', 'venv', '__pycache__', '.git', 'node_modules',
                   '.idea', '.mypy_cache', '.pytest_cache', '.ruff_cache',
                   'dist', 'build', '.next')
 
-# Точка, которая не «мусор»: `.clacoto/` — рабочий каталог инструментов проекта,
-# его обходят и find, и опись, и pytest. Срезается любая точка, кроме названной.
+# The dot that is not «junk»: `.clacoto/` — the working directory of the project tools,
+# it is walked by both find and the inventory, and by pytest. Any dot is cut, except the named one.
 FILE_WALK_DOT_KEEP = ('.clacoto',)
 
 
 def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
-    """Файлы дерева, минуя `.venv`, `.git`, `node_modules` и прочее служебное.
+    """Tree files, bypassing `.venv`, `.git`, `node_modules` and the rest of the service stuff.
 
     Args:
-        root: корень обхода; файл на входе возвращается сам собой (одним
-            элементом) — вызывающему не нужна ветка «а если это файл».
-        suffixes: расширения с точкой (`('.py',)`, `('.py', '.md')`);
-            пусто — все файлы.
-        skip: имена веток, в которые не заходить; по умолчанию
-            `FILE_WALK_SKIP` и `FILE_WALK_DOT_KEEP`. Каталоги с точки не обходятся всегда —
-            и с этим списком, и с своим.
-        prune: предикат `путь -> bool` на каждый подкаталог перед входом:
-            True — ветка обрезается. Имена на всё дерево (`skip`) таким не
-            выразить, а бывают правила не про имя: каталог чужого проекта
-            отсекают по признаку внутри него. Сам корень обхода предикату
-            не показывается — его обходят всегда.
+        root: the walk root; a file at the input is returned as itself (a single
+            element) — the caller needs no branch «what if this is a file».
+        suffixes: extensions with a dot (`('.py',)`, `('.py', '.md')`);
+            empty — all files.
+        skip: the branch names not to enter; by default
+            `FILE_WALK_SKIP` and `FILE_WALK_DOT_KEEP`. Dotted directories are never walked —
+            with this list and with a custom one.
+        prune: a `path -> bool` predicate on every subdirectory before entry:
+            True — the branch is cut. Names for the whole tree (`skip`) cannot be expressed
+            by it, and there are rules not about the name: a foreign project directory
+            is cut by a sign inside it. The walk root itself is not shown to the predicate
+            — it is always walked.
 
     Returns:
-        list[Path]: отсортированный список путей от `root` — порядок
-        устойчив между запусками, на нём можно сравнивать выдачи.
+        list[Path]: the sorted list of paths from `root` — the order is
+        stable between runs, one can compare the outputs on it.
 
-    ⚠ Ветка обрезается **по имени каталога на любом уровне**, а не по пути:
-    `node_modules` не обойдётся ни в корне, ни внутри пакета. Обратная
-    сторона — свой каталог с таким именем тоже не обойдётся; назовите его
-    иначе, а не расширяйте `skip` исключением. Тот же закон — для точек:
-    каталоги с `.` в начале имени не обходятся никогда (`.claude/worktrees`
-    — чужие выкладки той же библиотеки), сам корень обхода не в счёт.
-    Правилам не про имя — место в `prune`; порядок отсечек: сначала `skip`
-    и точки, потом `prune`.
+    ⚠ A branch is cut **by the directory name at any level**, not by the path:
+    `node_modules` will not be walked either at the root or inside a package. The flip
+    side — your own directory with such a name will not be walked either; name it
+    otherwise, rather than widen `skip` with an exception. The same law — for dots:
+    directories with `.` at the start of the name are never walked (`.claude/worktrees`
+    — someone else's checkouts of the same library), the walk root itself does not count.
+    Rules not about the name — their place is in `prune`; the order of the cuts: first `skip`
+    and dots, then `prune`.
 
-    ⚠ Симлинки на каталоги не разворачиваются (`os.walk` без `followlinks`):
-    `docs-common -> ../clacoto/docs` иначе обошёлся бы дважды.
+    ⚠ Symlinks to directories are not expanded (`os.walk` without `followlinks`):
+    `docs-common -> ../clacoto/docs` would otherwise be walked twice.
     """
     base = Path(root)
     if base.is_file():
@@ -86,12 +85,12 @@ def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Файлы дерева без служебных веток (.venv, .git, '
-                    'node_modules): что вообще обойдёт инструмент.')
-    ap.add_argument('root', nargs='?', default='.', help='корень обхода')
+        description='Tree files without the service branches (.venv, .git, '
+                    'node_modules): what a tool would walk at all.')
+    ap.add_argument('root', nargs='?', default='.', help='the walk root')
     ap.add_argument('--suffix', action='append', default=[], metavar='.py',
-                    help='расширение с точкой, повторять; пусто — все файлы')
-    ap.add_argument('--count', action='store_true', help='только число')
+                    help='an extension with a dot, repeatable; empty — all files')
+    ap.add_argument('--count', action='store_true', help='only the number')
     ns = ap.parse_args()
     paths = file_walk(ns.root, tuple(ns.suffix))
     print(len(paths) if ns.count else '\n'.join(str(p) for p in paths))

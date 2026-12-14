@@ -1,21 +1,21 @@
-"""Снимок таблицы «ключ→значение» и дифф против прошлого захода.
+"""A «key→value» table snapshot and the diff against the previous visit.
 
-Наблюдение за сетью живёт сравнениями: сериал SOA вчера и сегодня, набор PTR
-имён на фронте, хеши страниц. Руками это каждый раз одинаково: снять таблицу,
-прочитать старую, руками разложить «что сдвинулось / появилось / пропало» —
-и каждый раз есть шанс напутать по памяти («в прошлый раз у widget был
-2015101325, кажется»). Здесь память — файл: один вызов кладёт снимок, второй
-снимает и тут же отвечает диффом. Формат — плоский dict строк; для вложенного
-хранилища есть `setting_/setting_state`, здесь — ровно таблица.
+Network watching lives on comparisons: the SOA serial yesterday and today, a set of PTR
+names at the front, page hashes. By hand it is the same every time: take a snapshot,
+read the old one, break «what moved / appeared / disappeared» apart by hand —
+and every time there is a chance to mix up from memory («last time widget had
+2015101325, I think»). Here the memory — a file: one call lays down a snapshot, the second
+takes one and answers with the diff right away. The format — a flat dict of strings; for a nested
+store there is `setting_/setting_state`, here — exactly a table.
 
-## Что здесь есть
+## What is here
 
-* `file_snap_save` — положить таблицу в файл (атомарно, с меткой времени);
-* `file_snap_diff` — снять новую и ответить, что сдвинулось с прошлого раза;
-* `file_snap_load` — просто последний снимок.
+* `file_snap_save` — lay the table into a file (atomically, with a timestamp);
+* `file_snap_diff` — take a new one and answer what moved since the last time;
+* `file_snap_load` — just the last snapshot.
 
-⚠ Дифф считает изменения только по ключам обеих таблиц; ключ, пропавший из
-новой, — `removed`, а не «изменился на пусто» — различай consciously.
+⚠ The diff counts changes only over the keys of both tables; a key gone from the
+new one — is `removed`, not «changed to empty» — tell them apart consciously.
 """
 import json
 import os
@@ -24,17 +24,17 @@ from datetime import datetime, timezone
 
 
 def file_snap_save(path: str, table: dict) -> dict:
-    """Положить таблицу снимком: атомарно, прежняя копия — рядом с .bak.
+    """Lay the table down as a snapshot: atomically, the previous copy — beside it as .bak.
 
     Args:
-        path: файл снимка (JSON).
-        table: плоский dict «ключ → значение-строка».
+        path: the snapshot file (JSON).
+        table: a flat dict «key → value-string».
 
     Returns:
         {'ok': bool, 'path': …, 'count': int, 'saved_at': ISO,
-         'error': словами (пусто при удаче)}
+         'error': in words (empty on success)}
     """
-    tmp = ''                     # ветка ошибки читает его: makedirs может упасть до mkstemp
+    tmp = ''                     # the error branch reads it: makedirs may fall before mkstemp
     try:
         os.makedirs(os.path.dirname(os.path.abspath(path)) or '.', exist_ok=True)
         if os.path.exists(path):
@@ -58,19 +58,19 @@ def file_snap_save(path: str, table: dict) -> dict:
 
 
 def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
-    """Снять таблицу и ответить диффом против последнего снимка.
+    """Take the table and answer with the diff against the last snapshot.
 
     Args:
-        path: файл снимка; нет файла — первый снимок, пустой diff.
-        table: новая таблица.
-        save: положить новый снимок после сравнения (иначе — только сверка).
+        path: the snapshot file; no file — the first snapshot, an empty diff.
+        table: the new table.
+        save: lay the new snapshot after the comparison (otherwise — only the check).
 
     Returns:
-        {'ok': bool, 'first': нет прежнего снимка,
-         'changed': {ключ: {'was', 'now'}}, 'added': {ключ: значение},
-         'removed': {ключ: прежнее}, 'same': int,
-         'prev_saved_at': ISO|'', 'saved_at': ISO|'' (если save),
-         'error': словами}
+        {'ok': bool, 'first': no previous snapshot,
+         'changed': {key: {'was', 'now'}}, 'added': {key: value},
+         'removed': {key: the former}, 'same': int,
+         'prev_saved_at': ISO|'', 'saved_at': ISO|'' (if save),
+         'error': in words}
     """
     prev = file_snap_load(path)
     if prev['table'] is None:
@@ -94,9 +94,9 @@ def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
 
 
 def file_snap_load(path: str) -> dict:
-    """Последний снимок: {'table': dict|None, 'saved_at': ISO|'', 'error'}.
+    """The last snapshot: {'table': dict|None, 'saved_at': ISO|'', 'error'}.
 
-    Нет файла — table None без ошибки (первый заход — не поломка).
+    No file — table None without an error (the first visit is not a breakage).
     """
     try:
         with open(path, encoding='utf-8') as f:
@@ -111,7 +111,7 @@ def file_snap_load(path: str) -> dict:
 
 
 def _snap_bak(path: str) -> None:
-    """Прежний снимок — в .bak; порченый файл не должен остаться единственным."""
+    """The previous snapshot — into .bak; a corrupted file must not remain the only one."""
     try:
         os.replace(path, path + '.bak')
     except OSError:
@@ -124,7 +124,7 @@ if __name__ == '__main__':
     _P = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     _P.add_argument('cmd', choices=('show', 'diff'))
     _P.add_argument('path')
-    _P.add_argument('--json', help='новая таблица JSON-файлом (для diff)')
+    _P.add_argument('--json', help='the new table as a JSON file (for diff)')
     _C = _P.parse_args()
     if _C.cmd == 'show':
         _got = file_snap_load(_C.path)
@@ -135,9 +135,9 @@ if __name__ == '__main__':
     else:
         _table = json.load(open(_C.json, encoding='utf-8')) if _C.json else {}
         _res = file_snap_diff(_C.path, _table)
-        print(f"первый={_res['first']} сдвинулось={len(_res['changed'])} "
-              f"новых={len(_res['added'])} пропало={len(_res['removed'])} "
-              f"тех=же={_res['same']} (был от {_res['prev_saved_at']})")
+        print(f"first={_res['first']} moved={len(_res['changed'])} "
+              f"new={len(_res['added'])} gone={len(_res['removed'])} "
+              f"same={_res['same']} (was from {_res['prev_saved_at']})")
         for _k, _c in _res['changed'].items():
             print(f'  ~ {_k}: {_c["was"]} -> {_c["now"]}')
     raise SystemExit(0 if _res.get('ok') else 1)

@@ -1,36 +1,35 @@
-"""Настоящий формат файла по первым байтам: расширение может врать, сигнатура — нет.
+"""The real file format by the first bytes: the extension can lie, the signature cannot.
 
-Кадр прогона лежит в `data/.../shot/…/1525.png`, а внутри JPEG: `read_image`
-такое отвергает, PIL требует верного имени, а проверяющий глаз видит «файл не
-открывается» там, где картинка целая. Расширение — ярлык, его ставит тот, кто
-писал файл, и оно устаревает после смены кодека; начало файла ошибиться не
-может.
+A run frame lies in `data/.../shot/…/1525.png`, and inside it a JPEG: `read_image`
+rejects such a thing, PIL demands a true name, and a checking eye sees «the file does not
+open» where the picture is whole. The extension — is a label, put there by whoever
+wrote the file, and it goes stale after a codec change; the start of a file cannot be wrong.
 
-`file_check` отвечает на «цел ли файл» и сверяет голову с ожидаемым
-расширением; этот модуль — обратный вопрос: «что это, если ярлык ничего не
-стоит», и показывает верное имя. Таблица магий одна на двоих — `FILE_CHECK_MAGIC`.
+`file_check` answers «is the file intact» and checks the head against the expected
+extension; this module — is the reverse question: «what is this if the label is worth nothing»,
+and it shows the right name. The magic table is one for both — `FILE_CHECK_MAGIC`.
 """
 import argparse
 import os
 
 from file_.file_check import FILE_CHECK_MAGIC
 
-# Реестр `file_check` перевёрнут «голова → формат»: там по расширению ищут
-# голову, здесь голова называет формат. `apk` и `zip` — одна магия, формат тоже
-# один; `webp` — RIFF, а RIFF бывает и WAV, поэтому из таблицы он убран и
-# проверяется отдельно, знаком `WEBP` на девятом байте.
+# The `file_check` registry turned around «head → format»: there the head is looked up by
+# extension, here the head names the format. `apk` and `zip` — one magic, the format too
+# is one; `webp` — is RIFF, and RIFF can be WAV too, so it is removed from the table and
+# checked separately, by the `WEBP` mark at the ninth byte.
 _EXT_BY_MAGIC: dict[bytes, str] = {}
 for _ext, _magic in FILE_CHECK_MAGIC.items():
     if _ext != 'webp':
         _EXT_BY_MAGIC.setdefault(_magic, 'zip' if _ext == 'apk' else _ext)
 
-# Один формат, вписанный двумя ярлыками: `.jpeg` — тот же JPEG, и `FILE_CHECK_MAGIC`
-# считает их равными, поэтому враньем ярлык не считается. `apk` сюда не кладём:
-# по договору модуля это другой ярлык, и его правят на `.zip`.
+# One format wrapped in two labels: `.jpeg` — the same JPEG, and `FILE_CHECK_MAGIC`
+# counts them equal, so a label lie does not count. `apk` does not go here:
+# by the module contract it is another label, and it is fixed to `.zip`.
 _ALIASES = {'jpg': ('.jpg', '.jpeg')}
 
-# Форматов, которых нет у `file_check`, здесь три: их ярлык тоже надо уметь
-# подобрать, а спрашивать о них нечего — голова молчит, только сигнатура.
+# Three formats that `file_check` lacks are here: their label also has to be
+# guessable, and there is nothing to ask about them — the head is silent, only the signature.
 _KINDS = tuple((magic, ext, ext) for magic, ext in _EXT_BY_MAGIC.items()) + (
     (b'BM', 'bmp', 'bmp'),
     (b'II*\x00', 'tif', 'tif'),
@@ -45,18 +44,18 @@ _MIME = {'jpg': 'image/jpeg', 'png': 'image/png', 'gif': 'image/gif',
 
 
 def file_kind(path: str) -> dict:
-    """Что это за файл на самом деле и не врёт ли расширение.
+    """What this file actually is and whether the extension lies.
 
     Args:
-        path: файл на диске.
+        path: the file on disk.
 
     Returns:
-        {'path', 'kind', 'mime', 'ext', 'ok', 'suggest'}: `suggest` — путь с
-        правильным расширением, если нынешнее врёт (пусто — не врёт). У текста
-        расширение не правим: .txt/.md/.html читаются равно, спорить не о чем.
+        {'path', 'kind', 'mime', 'ext', 'ok', 'suggest'}: `suggest` — the path with
+        the right extension, if the current one lies (empty — it does not lie). For text
+        the extension is not corrected: .txt/.md/.html read equal, there is nothing to argue about.
 
     Raises:
-        FileNotFoundError: файла нет.
+        FileNotFoundError: the file is not there.
     """
     with open(path, 'rb') as fh:
         head = fh.read(64)
@@ -90,7 +89,7 @@ def _sniff(head: bytes) -> str:
         if probe[:5].lower() in (b'<!doc', b'<html', b'<?xml'):
             return 'html'
         if probe.startswith(b'<'):
-            return 'txt'          # svg и прочая разметка — на текстовую долю
+            return 'txt'          # svg and other markup — into the text share
         return 'txt'
     return ''
 
@@ -103,13 +102,13 @@ def _looks_text(head: bytes) -> bool:
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
-        description='Настоящий формат файла по сигнатуре; враньё расширения — полем ok.')
+        description='The real file format by the signature; the extension lie — as the ok field.')
     ap.add_argument('paths', nargs='+')
     ns = ap.parse_args()
     broken = 0
     for one in ns.paths:
         got = file_kind(one)
-        mark = '' if got['ok'] else f"   !=  клади {got['suggest']}"
+        mark = '' if got['ok'] else f"   !=  put {got['suggest']}"
         print(f"{one}: {got['kind']} ({got['mime']}){mark}")
         broken += not got['ok']
     raise SystemExit(1 if broken else 0)
