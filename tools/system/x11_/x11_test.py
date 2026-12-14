@@ -1,9 +1,9 @@
-"""Тесты сессии X11: разбор DISPLAY, сыск Xauthority, снаряжение env и argv — офлайн.
+"""X11 session tests: DISPLAY parsing, Xauthority search, equipping env and argv — offline.
 
-Сокет, файлы, окружение и домашний каталог подставные: ни одного настоящего TCP-коннекта
-и похода в реальный `~/.cache`. Проверяется арифметика портов, порядок обхода кандидатов,
-решение «X-сервера нет», права временного профиля и сборка argv — а не то, что моки
-вызваны.
+Sockets, files, environment and the home directory are stand-ins: not a single real TCP
+connect or trip into the real `~/.cache`. What is checked is the port arithmetic, the
+candidate walk order, the "no X server" decision, the temporary profile's permissions
+and the argv assembly — not that the mocks were called.
 """
 import os
 import runpy
@@ -19,11 +19,11 @@ from x11_.x11_ import (X11_XAUTH_CANDIDATES, x11_display_env, x11_display_find,
                        x11_fingerprint_eval, x11_launch_args, x11_xauthority_find)
 
 
-# ————— разбор DISPLAY —————
+# ————— DISPLAY parsing —————
 
 
 def test_x11_display_num_plain_and_hosted_forms():
-    """':1' → 1, 'host:1' → 1, 'unix:0' → 0: номер берётся из хвоста после последнего «:»."""
+    """':1' → 1, 'host:1' → 1, 'unix:0' → 0: the number is taken from the tail after the last ":"."""
     assert x11_display_num(':1') == (1, None)
     assert x11_display_num('host:1') == (1, None)
     assert x11_display_num('unix:0') == (0, None)
@@ -31,27 +31,27 @@ def test_x11_display_num_plain_and_hosted_forms():
 
 
 def test_x11_display_num_screen_after_slash_dropped():
-    """Хвост после косой — не номер: ':12/1' остаётся экраном 12."""
+    """The tail after the slash is not the number: ':12/1' stays screen 12."""
     assert x11_display_num(':12/1') == (12, None)
 
 
 @pytest.mark.parametrize('raw', ['', None, 'abc', ':x', ':'])
 def test_x11_display_num_without_number_is_error(raw):
-    """Без номера экрана — внятный отказ, а не 0: иначе коннект пойдёт на :6000 всегда."""
+    """Without a screen number — a clear refusal, not 0: otherwise the connect would always go to :6000."""
     num, err = x11_display_num(raw)
     assert num is None and 'DISPLAY' in err and ':N' in err
 
 
 def test_x11_display_num_accepts_screen_after_dot():
-    """X11-синтаксис допускает `hostname:display.screen`; ':0.0' — это экран 0."""
+    """X11 syntax allows `hostname:display.screen`; ':0.0' is screen 0."""
     assert x11_display_num(':0.0') == (0, None)
 
 
-# ————— открыт ли X-сервер —————
+# ————— whether the X server is open —————
 
 
 def test_x11_display_is_open_connects_to_6000_plus_number(tmp_path, monkeypatch):
-    """':2' → коннект на 127.0.0.1:6002; сокет закрыт, таймаут задан — висячего коннекта нет."""
+    """':2' → connect to 127.0.0.1:6002; the socket is closed, a timeout set — no hanging connect."""
     log, socks = _sockets(monkeypatch, open_ports=(6002,))
     assert x11_display_is_open('host:2') == (True, None)
     assert log == [('127.0.0.1', 6002)]
@@ -59,64 +59,64 @@ def test_x11_display_is_open_connects_to_6000_plus_number(tmp_path, monkeypatch)
 
 
 def test_x11_display_is_open_refused_is_false_not_error(monkeypatch):
-    """ECONNREFUSED — «слушателя нет» (False), а не ошибка: по этому решению выбирают headless."""
+    """ECONNREFUSED — "no listener" (False), not an error: this decision is how headless is chosen."""
     _sockets(monkeypatch, open_ports=())
     assert x11_display_is_open(':1') == (False, None)
 
 
 def test_x11_display_is_open_socket_error_names_port(monkeypatch):
-    """OSError при коннекте назван вместе с портом — по тексту видно, куда не достали."""
+    """An OSError on connect is named together with the port — the text shows where it could not reach."""
     _sockets(monkeypatch, raise_oserror=True)
     result, err = x11_display_is_open(':1')
     assert result is None and '6001' in err
 
 
 def test_x11_display_is_open_bad_display_propagates_reason(monkeypatch):
-    """DISPLAY без номера — отказ разбора, сокет не открывается вовсе."""
+    """DISPLAY without a number — a parsing refusal, the socket is not opened at all."""
     log, _ = _sockets(monkeypatch, open_ports=(6001,))
     result, err = x11_display_is_open('bogus')
     assert result is None and ':N' in err
     assert log == []
 
 
-# ————— сыск DISPLAY —————
+# ————— DISPLAY search —————
 
 
 def test_x11_display_find_keeps_env_value_when_listening(monkeypatch):
-    """DISPLAY из env и на нём слушатель — брать его, обходы не трогать."""
+    """DISPLAY from env with a listener on it — take it, do not touch the fallbacks."""
     log, _ = _sockets(monkeypatch, open_ports=(6004,))
     assert x11_display_find({'DISPLAY': ':4'}) == (':4', None)
     assert log == [('127.0.0.1', 6004)]
 
 
 def test_x11_display_find_trims_spaces_of_env_value(monkeypatch):
-    """Пробелы по краям DISPLAY — мусор окружения, а не часть имени."""
+    """Spaces at the edges of DISPLAY are environment junk, not part of the name."""
     _sockets(monkeypatch, open_ports=(6004,))
     assert x11_display_find({'DISPLAY': ' :4 '}) == (':4', None)
 
 
 def test_x11_display_find_falls_back_to_gdm_one(monkeypatch):
-    """DISPLAY пуст — gdm-сессия сидит на :1, её и назвать."""
+    """DISPLAY empty — the gdm session sits on :1, name it."""
     log, _ = _sockets(monkeypatch, open_ports=(6001,))
     assert x11_display_find({'DISPLAY': ''}) == (':1', None)
     assert log == [('127.0.0.1', 6001)]
 
 
 def test_x11_display_find_walks_fallbacks_in_order(monkeypatch):
-    """На :1 слушателя нет — обход идёт дальше до :0, порядок кандидатов важен."""
+    """No listener on :1 — the walk continues to :0, the candidate order matters."""
     log, _ = _sockets(monkeypatch, open_ports=(6000,))
     assert x11_display_find({}) == (':0', None)
     assert log == [('127.0.0.1', 6001), ('127.0.0.1', 6000)]
 
 
 def test_x11_display_find_ignores_dead_env_display(monkeypatch):
-    """DISPLAY указан, но сервера на нём нет — брать живой обходной, а не мёртвый из env."""
+    """DISPLAY is set but no server on it — take the live fallback, not the dead one from env."""
     _sockets(monkeypatch, open_ports=(6001,))
     assert x11_display_find({'DISPLAY': ':7'}) == (':1', None)
 
 
 def test_x11_display_find_without_listener_says_work_headless(monkeypatch):
-    """Ни env, ни обходы — отказ с обоими номерами и прямым советом идти в headless."""
+    """Neither env nor fallbacks — a refusal with both numbers and direct advice to go headless."""
     _sockets(monkeypatch, open_ports=())
     display, err = x11_display_find({})
     assert display is None
@@ -124,37 +124,37 @@ def test_x11_display_find_without_listener_says_work_headless(monkeypatch):
 
 
 def test_x11_display_find_default_env_is_process_environment(monkeypatch):
-    """Без аргумента env берётся os.environ, а не пустой мап."""
+    """Without the env argument os.environ is taken, not an empty map."""
     _sockets(monkeypatch, open_ports=(6004,))
     _fs(monkeypatch, environ={'DISPLAY': ':4'})
     assert x11_display_find() == (':4', None)
 
 
-# ————— сыск Xauthority —————
+# ————— Xauthority search —————
 
 
 def test_x11_xauthority_env_value_wins(monkeypatch):
-    """Xauthority из env и файл есть — брать его, кандидатов не трогать."""
+    """Xauthority from env and the file exists — take it, do not touch the candidates."""
     _fs(monkeypatch, files={'/run/user/1000/custom/Xauth'},
         environ={'XAUTHORITY': '/run/user/1000/custom/Xauth'})
     assert x11_xauthority_find(':1') == ('/run/user/1000/custom/Xauth', None)
 
 
 def test_x11_xauthority_stale_env_value_falls_to_candidates(monkeypatch):
-    """Xauthority демона указывает в несуществующий файл — идти к кандидатам по uid."""
+    """The daemon's Xauthority points to a nonexistent file — go to the candidates by uid."""
     _fs(monkeypatch, files={'/run/user/1000/gdm/Xauthority'},
         environ={'XAUTHORITY': '/run/user/9999/gdm/Xauthority'})
     assert x11_xauthority_find()[0] == '/run/user/1000/gdm/Xauthority'
 
 
 def test_x11_xauthority_lightdm_candidate_used(monkeypatch):
-    """lightdm-система: файл лежит у своего пути — он и называется."""
+    """A lightdm system: the file lies at its own path — it is the one named."""
     _fs(monkeypatch, files={'/run/lightdm/Xauthority'})
     assert x11_xauthority_find()[0] == '/run/lightdm/Xauthority'
 
 
 def test_x11_xauthority_missing_lists_tried_paths(monkeypatch):
-    """Ничего не сыскано — в отказе перечислены все перепробованные пути с подставленным uid."""
+    """Nothing found — the refusal lists every tried path with the uid substituted."""
     _fs(monkeypatch, files=set(), environ={'USER': 'alice'})
     path, err = x11_xauthority_find()
     assert path is None
@@ -164,16 +164,16 @@ def test_x11_xauthority_missing_lists_tried_paths(monkeypatch):
 
 
 def test_x11_xauthority_home_candidate_uses_user_name(monkeypatch):
-    """Домашний Xauthority лежит в /home/<имя пользователя>, а не в /home/<uid>."""
+    """The home Xauthority lies in /home/<user name>, not in /home/<uid>."""
     _fs(monkeypatch, files={'/home/alice/.Xauthority'}, environ={'USER': 'alice'}, getuid=1000)
     assert x11_xauthority_find() == ('/home/alice/.Xauthority', None)
 
 
-# ————— снаряжение env headed-запуска —————
+# ————— equipping the env for a headed launch —————
 
 
 def test_x11_display_env_fills_display_xauth_and_profile(tmp_path, monkeypatch):
-    """Готовый env: DISPLAY+XAUTHORITY+MOZ_HEADLESS в мапе, профиль назван, чужие переменны целы."""
+    """Ready env: DISPLAY+XAUTHORITY+MOZ_HEADLESS in the map, the profile named, foreign variables intact."""
     _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, files={'/run/user/1000/gdm/Xauthority'})
     profile = tmp_path / 'prof'
@@ -188,7 +188,7 @@ def test_x11_display_env_fills_display_xauth_and_profile(tmp_path, monkeypatch):
 
 
 def test_x11_display_env_creates_tmp_profile_private(tmp_path, monkeypatch):
-    """Профиля нет — он создаётся под tmp_profile_root и доступен только владельцу (0700)."""
+    """No profile — it is created under tmp_profile_root and accessible only to the owner (0700)."""
     _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, files={'/run/user/1000/gdm/Xauthority'})
     res, err = x11_display_env(tmp_profile_root=str(tmp_path / 'root'))
@@ -199,7 +199,7 @@ def test_x11_display_env_creates_tmp_profile_private(tmp_path, monkeypatch):
 
 
 def test_x11_display_env_existing_profile_left_alone(tmp_path, monkeypatch):
-    """Профиль уже есть — его не пересоздавать и не трогать права живого профиля."""
+    """The profile already exists — do not recreate it and do not touch a live profile's permissions."""
     _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, files={'/run/user/1000/gdm/Xauthority'})
     profile = tmp_path / 'live'
@@ -210,14 +210,14 @@ def test_x11_display_env_existing_profile_left_alone(tmp_path, monkeypatch):
 
 
 def test_x11_display_env_refuses_without_x_server(tmp_path, monkeypatch):
-    """DISPLAY назван, слушателя нет — запуск не снаряжается, причина названа."""
+    """DISPLAY named, no listener — the launch is not equipped, the reason named."""
     _sockets(monkeypatch, open_ports=())
     res, err = x11_display_env(display=':3', profile_dir=str(tmp_path))
-    assert res is None and ':3' in err and 'X-сервера' in err
+    assert res is None and ':3' in err and 'X server' in err
 
 
 def test_x11_display_env_refuses_without_xauthority(tmp_path, monkeypatch):
-    """X-сервер есть, Xauthority не сыскан — отказа достаточно, браузер пустил бы Access denied."""
+    """X server present, Xauthority not found — a refusal suffices, the browser would give Access denied."""
     _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, files=set())
     res, err = x11_display_env(profile_dir=str(tmp_path))
@@ -225,20 +225,20 @@ def test_x11_display_env_refuses_without_xauthority(tmp_path, monkeypatch):
 
 
 def test_x11_display_env_names_profile_failure(tmp_path, monkeypatch):
-    """Временный профиль не собрался — путь и причина в отказе, а не голое исключение."""
+    """Temporary profile could not be created — the path and reason in the refusal, not a bare exception."""
     _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, files={'/run/user/1000/gdm/Xauthority'})
     blocker = tmp_path / 'file'
     blocker.write_text('')
     res, err = x11_display_env(tmp_profile_root=str(blocker))
-    assert res is None and 'профиль' in err and str(blocker) in err
+    assert res is None and 'profile' in err and str(blocker) in err
 
 
-# ————— бинарь Firefox и argv запуска —————
+# ————— Firefox binary and launch argv —————
 
 
 def test_x11_firefox_binary_found_in_nested_dir(tmp_path, monkeypatch):
-    """Обход ms-playwright находит бинарь в глубине (`collect-*/firefox/firefox`)."""
+    """The ms-playwright walk finds the binary deep inside (`collect-*/firefox/firefox`)."""
     leaf = tmp_path / 'firefox-107' / 'firefox'
     leaf.mkdir(parents=True)
     binary = leaf / 'firefox'
@@ -249,7 +249,7 @@ def test_x11_firefox_binary_found_in_nested_dir(tmp_path, monkeypatch):
 
 
 def test_x11_firefox_binary_needs_exec_bit(tmp_path, monkeypatch):
-    """Файл `firefox` без бита исполнения — не бинарь: запуск Popen упал бы позже, молча."""
+    """A `firefox` file without the exec bit is not a binary: a Popen launch would fail later, silently."""
     dead = tmp_path / 'firefox'
     dead.write_text('')
     dead.chmod(0o644)
@@ -259,7 +259,7 @@ def test_x11_firefox_binary_needs_exec_bit(tmp_path, monkeypatch):
 
 
 def test_x11_firefox_binary_env_root_used(tmp_path, monkeypatch):
-    """PLAYWRIGHT_BROWSERS_PATH без явного root — тот же поиск по нему."""
+    """PLAYWRIGHT_BROWSERS_PATH without an explicit root — the same search over it."""
     binary = tmp_path / 'firefox'
     binary.write_text('#!/bin/sh\n')
     binary.chmod(0o755)
@@ -268,7 +268,7 @@ def test_x11_firefox_binary_env_root_used(tmp_path, monkeypatch):
 
 
 def test_x11_firefox_binary_missing_lists_roots(tmp_path, monkeypatch):
-    """Ничего не сыскано — в отказе названы корни поиска, включая домашний кэш."""
+    """Nothing found — the refusal names the search roots, including the home cache."""
     home_cache = tmp_path / 'empty-cache'
     _fs(monkeypatch, environ={}, expanduser=lambda p: str(home_cache))
     path, err = x11_firefox_binary_find(root=str(tmp_path))
@@ -276,7 +276,7 @@ def test_x11_firefox_binary_missing_lists_roots(tmp_path, monkeypatch):
 
 
 def test_x11_launch_args_shape_with_extra_tail(tmp_path, monkeypatch):
-    """argv headed-Firefox: бинарь, `-no-remote -profile DIR`, `-display`, хвост, about:blank."""
+    """Headed-Firefox argv: binary, `-no-remote -profile DIR`, `-display`, tail, about:blank."""
     _sockets(monkeypatch, open_ports=())
     argv, err = x11_launch_args(str(tmp_path / 'prof'), env={'DISPLAY': ':4'},
                                 firefox_binary='/opt/firefox/firefox', extra_args=('-foreground',))
@@ -286,7 +286,7 @@ def test_x11_launch_args_shape_with_extra_tail(tmp_path, monkeypatch):
 
 
 def test_x11_launch_args_finds_display_when_env_silent(tmp_path, monkeypatch):
-    """DISPLAY не передан — argv берёт его из сыска, а не запускает Firefox без дисплея."""
+    """DISPLAY not passed — argv takes it from the search, not launching Firefox without a display."""
     _sockets(monkeypatch, open_ports=(6001,))
     argv, err = x11_launch_args(str(tmp_path / 'prof'), env={},
                                 firefox_binary='/opt/firefox/firefox')
@@ -294,7 +294,7 @@ def test_x11_launch_args_finds_display_when_env_silent(tmp_path, monkeypatch):
 
 
 def test_x11_launch_args_without_binary_fails_before_sockets(tmp_path, monkeypatch):
-    """Без бинаря argv не собирается вовсе — и сокеты не трогать (порядок проверок важен)."""
+    """Without a binary argv is not assembled at all — and sockets untouched (the check order matters)."""
     log, _ = _sockets(monkeypatch, open_ports=(6001,))
     _fs(monkeypatch, environ={}, expanduser=lambda p: str(tmp_path / 'none'))
     argv, err = x11_launch_args(str(tmp_path / 'prof'), env={})
@@ -302,11 +302,11 @@ def test_x11_launch_args_without_binary_fails_before_sockets(tmp_path, monkeypat
     assert log == []
 
 
-# ————— JS-зонд отпечатка —————
+# ————— fingerprint JS probe —————
 
 
 def test_x11_fingerprint_eval_reads_all_three_signals():
-    """Зонд — самовызывающееся выражение с webdriver, chrome и plugins: по нему видна подмена."""
+    """The probe is a self-invoking expression with webdriver, chrome and plugins: the spoof is visible through it."""
     js = x11_fingerprint_eval()
     assert js.startswith('(() =>') and js.rstrip().endswith('}))()')
     for signal in ('navigator.webdriver', 'window.chrome', 'navigator.plugins.length'):
@@ -317,36 +317,36 @@ def test_x11_fingerprint_eval_reads_all_three_signals():
 
 
 def test_x11_cli_probe_prints_search_result(monkeypatch, capsys):
-    """`probe` при мёртвых сокетах печатает и сыск DISPLAY, и отказ Xauthority — без tracebacks."""
+    """`probe` with dead sockets prints both the DISPLAY search and the Xauthority refusal — no tracebacks."""
     _patch_real_io(monkeypatch, open_ports=())
     monkeypatch.setattr(sys, 'argv', ['x11_.x11_', 'probe'])
     monkeypatch.delitem(sys.modules, 'x11_.x11_', raising=False)
-    with pytest.raises(SystemExit) as got:      # хук `__main__` всегда выходит явно
+    with pytest.raises(SystemExit) as got:      # the `__main__` hook always exits explicitly
         runpy.run_module('x11_.x11_', run_name='__main__')
     assert got.value.code == 0
     out = capsys.readouterr().out
-    assert 'сессии X11 нет' in out and 'Xauthority' in out
+    assert 'no X11 session' in out and 'Xauthority' in out
 
 
 def test_x11_cli_env_without_session_exits_with_reason(monkeypatch, capsys):
-    """`env` без X-сессии — код 1 и внятная причина в stderr, а не печать пустого DISPLAY=."""
+    """`env` without an X session — code 1 and a clear reason in stderr, not printing an empty DISPLAY=."""
     _patch_real_io(monkeypatch, open_ports=())
     monkeypatch.setattr(sys, 'argv', ['x11_.x11_', 'env'])
     monkeypatch.delitem(sys.modules, 'x11_.x11_', raising=False)
     with pytest.raises(SystemExit) as got:
         runpy.run_module('x11_.x11_', run_name='__main__')
     assert got.value.code == 1
-    assert 'DISPLAY пуст' in capsys.readouterr().err
+    assert 'DISPLAY is empty' in capsys.readouterr().err
 
 
-# ————— подставные —————
+# ————— stand-ins —————
 
 
-X11_TEST_NO_HOME_CACHE = '/nonexistent/ms-playwright-home-cache'  # живой домашний кэш не трогать
+X11_TEST_NO_HOME_CACHE = '/nonexistent/ms-playwright-home-cache'  # do not touch the live home cache
 
 
 class _Delegate:
-    """Обёртка поверх модуля: переопределены лишь названные атрибуты, прочее — как в оригинале."""
+    """Wrapper over a module: only the named attributes are overridden, the rest as in the original."""
 
     def __init__(self, real, **overrides):
         self.__dict__['_real'] = real
@@ -360,10 +360,10 @@ class _Delegate:
 
 
 def _fs(monkeypatch, files=None, environ=None, getuid=1000, expanduser=None):
-    """Файлы и окружение модуля — подставные: `files` — какие пути считаются существующими.
+    """The module's files and environment are stand-ins: `files` — which paths count as existing.
 
-    Домашний кэш Playwright (`~/.cache/ms-playwright`) всегда указывает в несуществующий
-    путь: живой кэш пользователя в тестах не обходится.
+    The Playwright home cache (`~/.cache/ms-playwright`) always points to a nonexistent
+    path: the user's live cache is not walked in tests.
     """
     existing = set(files or ())
     path = _Delegate(os.path, isfile=lambda p: str(p) in existing,
@@ -374,7 +374,7 @@ def _fs(monkeypatch, files=None, environ=None, getuid=1000, expanduser=None):
 
 
 def _sockets(monkeypatch, open_ports=(), raise_oserror=False):
-    """socket в модуле — подставной: открыты лишь порты из `open_ports`. Отдаёт (адреса, сокеты)."""
+    """socket in the module is a stand-in: only the ports from `open_ports` are open. Returns (addresses, sockets)."""
     log, socks = [], []
 
     class _Sock:
@@ -401,7 +401,7 @@ def _sockets(monkeypatch, open_ports=(), raise_oserror=False):
 
 
 def _patch_real_io(monkeypatch, open_ports=()):
-    """То же, но на настоящих модулях — для запуска модуля через runpy (`__main__`)."""
+    """The same, but on the real modules — for running the module via runpy (`__main__`)."""
     log = []
 
     class _Sock:

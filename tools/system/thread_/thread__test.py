@@ -1,10 +1,11 @@
-"""`thread__test`: `thread_with_callback` — результат и ошибка через `context.after`, офлайн.
+"""`thread__test`: `thread_with_callback` — result and error via `context.after`, offline.
 
-Стратегия: не мокаем ни threading, ни asyncio — в модуле всё настоящее, демон-поток, а
-единственное наблюдаемое — вызов `context.after(delay, fn)`, передача в UI-поток Tk.
-Контекст-подделка записывает вызовы, а исполнение оставляет тесту; воркер держим на
-гейте, пока не успеем его увидеть и join'нуть — к моменту проверок finally потока
-гарантированно отработал, без единого «.waitFor на авось».
+Strategy: neither threading nor asyncio is mocked — everything in the module is real,
+a daemon thread, and the only observable is the `context.after(delay, fn)` call, the
+handoff to the Tk UI thread. The fake context records calls but leaves execution to
+the test; the worker is held on a gate until we can see it and join it — by the time
+of the assertions the thread's finally has guaranteed to run, without a single
+"waitFor and hope".
 """
 import asyncio
 import sys
@@ -12,18 +13,19 @@ import threading
 import time
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import thread_` спотыкается
-# о соседний `thread_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import thread_` trips over
+# the neighbouring `thread_.py`; we arrange the paths the same way the layer's own
+# modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 from thread_.thread_ import thread_with_callback
 
 
 class _Ctx:
-    """Окно Tk-подделка: записывает вызовы after(), но не исполняет их — момент за тестом."""
+    """Fake Tk window: records after() calls but does not run them — timing is up to the test."""
 
     def __init__(self):
         self.calls = []
@@ -42,7 +44,7 @@ async def _await_event(event):
 
 
 def _gated_coro(events, result='payload', error=None):
-    """Корутина: доложить о старте, сидеть на гейте, вернуть `result` или поднять `error`."""
+    """Coroutine: report the start, sit on the gate, return `result` or raise `error`."""
 
     async def init_func():
         events['started'].set()
@@ -55,47 +57,47 @@ def _gated_coro(events, result='payload', error=None):
 
 
 def _worker_since(before):
-    """Поток-воркер, появившийся после снимка (обязан быть жив: корутина держится на гейте)."""
+    """Worker thread that appeared after the snapshot (must be alive: the coroutine sits on the gate)."""
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         for t in threading.enumerate():
             if t.ident not in before and t.name.startswith('Thread-'):
                 return t
         time.sleep(0.002)
-    raise AssertionError('поток-воркер не виден в threading.enumerate')
+    raise AssertionError('worker thread is not visible in threading.enumerate')
 
 
 def _finish(events, before):
-    """Пропустить гейт и дождаться конца: после этого finally воркера точно отработал."""
+    """Open the gate and wait for the end: after this the worker's finally has certainly run."""
     events['gate'].set()
     worker = _worker_since(before)
     worker.join(5.0)
-    assert not worker.is_alive(), 'воркер не завершился'
+    assert not worker.is_alive(), 'worker did not finish'
 
 
 def _delivered(ctx, got):
-    """Коллбэк пришёл ровно один раз с задержкой 100; исполнить руками — вернуть принятое."""
+    """Callback arrived exactly once with delay 100; run it by hand — return what it received."""
     assert [(d, callable(f)) for d, f in ctx.calls] == [(100, True)]
     ctx.calls[0][1]()
     assert len(got) == 1
     return got[0]
 
 
-# ————— успех —————
+# ————— success —————
 
 
 def test_result_reaches_callback_through_context_after():
-    """Результат корутины приходит в коллбэк через `after(100, ...)` ровно один раз."""
+    """The coroutine result reaches the callback via `after(100, ...)` exactly once."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
     assert thread_with_callback(_gated_coro(events), got.append, ctx) is None
-    assert events['started'].wait(5), 'корутина так и не начала исполняться'
+    assert events['started'].wait(5), 'coroutine never started executing'
     _finish(events, before)
     assert _delivered(ctx, got) == 'payload'
 
 
 def test_none_result_still_reaches_callback():
-    """Корутина ничего не вернула — в коллбэк None, а не тишина."""
+    """The coroutine returned nothing — the callback gets None, not silence."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
     thread_with_callback(_gated_coro(events, result=None), got.append, ctx)
@@ -104,11 +106,11 @@ def test_none_result_still_reaches_callback():
     assert _delivered(ctx, got) is None
 
 
-# ————— ошибки —————
+# ————— errors —————
 
 
 def test_error_reaches_callback_as_object_and_is_printed(capsys):
-    """Исключение не улетает наружу, а приезжает объектом в коллбэк и печатается в stdout."""
+    """The exception does not escape; it arrives as an object in the callback and is printed to stdout."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
     thread_with_callback(_gated_coro(events, error=ValueError('boom')), got.append, ctx)
@@ -121,9 +123,9 @@ def test_error_reaches_callback_as_object_and_is_printed(capsys):
 
 
 def test_bad_init_func_arrives_as_error_object():
-    """init_func не корутина, и init_func с синхронным броском — в коллбэк ошибка объектом."""
+    """init_func is not a coroutine, and init_func with a synchronous raise — the error reaches the callback as an object."""
 
-    def not_coro():  # вернёт не awaitable — asyncio.run поднимет TypeError
+    def not_coro():  # returns a non-awaitable — asyncio.run raises TypeError
         events['started'].set()
         while not events['gate'].is_set():
             time.sleep(0.002)
@@ -136,7 +138,7 @@ def test_bad_init_func_arrives_as_error_object():
     _finish(events, before)
     assert isinstance(_delivered(ctx, got), TypeError)
 
-    def sync_boom():  # бросок на месте вызова init_func() — тоже в try
+    def sync_boom():  # raise at the init_func() call site — also inside the try
         events['started'].set()
         while not events['gate'].is_set():
             time.sleep(0.002)
@@ -150,11 +152,11 @@ def test_bad_init_func_arrives_as_error_object():
     assert isinstance(_delivered(ctx, got), RuntimeError)
 
 
-# ————— контекст —————
+# ————— context —————
 
 
 def test_result_without_context_is_lost_silently():
-    """Контекста нет — коллбэк не зовём, воркер не падает, функция отдаёт None сразу."""
+    """No context — the callback is not called, the worker does not crash, the function returns None immediately."""
     events, got = _events(), []
     before = {t.ident for t in threading.enumerate()}
     assert thread_with_callback(_gated_coro(events), got.append, None) is None
@@ -164,7 +166,7 @@ def test_result_without_context_is_lost_silently():
 
 
 def test_context_without_after_method_does_not_crash_worker(capsys):
-    """Контекст без метода `after` — результат теряется, воркер не осыпается трейсбеком."""
+    """Context without an `after` method — the result is lost, the worker does not collapse with a traceback."""
     events, got = _events(), []
     before = {t.ident for t in threading.enumerate()}
     thread_with_callback(_gated_coro(events), got.append, object())
@@ -174,11 +176,11 @@ def test_context_without_after_method_does_not_crash_worker(capsys):
     assert 'Traceback' not in capsys.readouterr().err
 
 
-# ————— свойства потока —————
+# ————— thread properties —————
 
 
 def test_call_returns_before_coroutine_finishes():
-    """Управление возвращается сразу: при полсекундной корутине вызов — доли секунды."""
+    """Control returns immediately: with a half-second coroutine the call takes fractions of a second."""
 
     async def slow_coro():
         await asyncio.sleep(0.4)
@@ -189,7 +191,7 @@ def test_call_returns_before_coroutine_finishes():
     t0 = time.monotonic()
     thread_with_callback(slow_coro, got.append, ctx)
     elapsed = time.monotonic() - t0
-    assert elapsed < 0.3, f'функция ждала результат ({elapsed:.2f} с)'
+    assert elapsed < 0.3, f'function waited for the result ({elapsed:.2f} s)'
     assert ctx.calls == [] and got == []
     worker = _worker_since(before)
     worker.join(5.0)
@@ -197,7 +199,7 @@ def test_call_returns_before_coroutine_finishes():
 
 
 def test_worker_thread_is_daemon():
-    """Поток демонический: процесс не будет ждать его при завершении (контракт докстринга)."""
+    """The thread is daemonic: the process will not wait for it on exit (the docstring contract)."""
     events = _events()
     ctx, got = _Ctx(), []
     before = {t.ident for t in threading.enumerate()}

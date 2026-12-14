@@ -1,11 +1,11 @@
-"""Тесты `ssh_x`: что уходит в argv ssh. Сеть не трогается — `subprocess.run` подменён."""
+"""`ssh_x` tests: what goes into the ssh argv. The network is untouched — `subprocess.run` is replaced."""
 import subprocess
 
 from ssh_ import ssh_x as mod
 
 
 def test_forwardings_are_cleared(monkeypatch):
-    """Алиас с `LocalForward` при занятом порте не выполнял скрипт вовсе."""
+    """An alias with `LocalForward` on a busy port did not execute the script at all."""
     seen = {}
 
     def _run(argv, **kwargs):

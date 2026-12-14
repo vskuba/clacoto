@@ -1,20 +1,21 @@
-"""`setting_state_test`: JSON-состояние над `setting_` — разборка, дефолты, dynamic=1.
+"""`setting_state_test`: JSON state over `setting_` — parsing, defaults, dynamic=1.
 
-`setting_get`/`setting_set`/`setting_delete` подменены в пространстве имён модуля:
-база не нужна, проверяется приём слоя — разобрать JSON, долить дефолтами,
-записать с `dynamic=1` и человекочитаемым юникодом, ошибиться — назвать причину.
+`setting_get`/`setting_set`/`setting_delete` are replaced in the module's namespace:
+no database needed, the layer's trick is checked — parse JSON, top up with defaults,
+write with `dynamic=1` and human-readable unicode, on error — name the reason.
 """
 import asyncio
 import json
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import setting_` спотыкается
-# о соседний `setting_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import setting_` trips over
+# the neighbouring `setting_.py`; we arrange the paths the same way the layer's own
+# modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 import pytest
 
@@ -22,14 +23,14 @@ import setting_.setting_state as mod
 
 
 def _row(monkeypatch, raw):
-    """Строка настройки — подделка: `setting_get` отдаёт `raw` как есть."""
+    """Fake setting row: `setting_get` returns `raw` as is."""
     async def fake_get(key, default=None, **kw):
         return raw
     monkeypatch.setattr(mod, 'setting_get', fake_get)
 
 
 def _recorder(monkeypatch, raw=None):
-    """Читаем `raw`, запись собираем в список `writes` кортежами (key, value, kwargs)."""
+    """We read `raw`, writes are collected into the list `writes` as tuples (key, value, kwargs)."""
     _row(monkeypatch, raw)
     writes = []
 
@@ -45,11 +46,11 @@ def _recorder(monkeypatch, raw=None):
     return writes
 
 
-# ————— setting_state: чтение —————
+# ————— setting_state: reading —————
 
 
 def test_state_absent_row_is_defaults_copy(monkeypatch):
-    """Строки нет — ответ живёт на дефолтах и это копия: круг не портит шаблон."""
+    """No row — the answer lives on defaults and it is a copy: the round does not spoil the template."""
     _row(monkeypatch, '')
     defaults = {'active': False, 'shifts': []}
 
@@ -61,13 +62,13 @@ def test_state_absent_row_is_defaults_copy(monkeypatch):
 
 
 def test_state_without_row_and_without_defaults_is_empty_dict(monkeypatch):
-    """Ни строки, ни дефолтов — пустой dict, а не None: звено круга без развилки."""
+    """Neither a row nor defaults — an empty dict, not None: a round step without a fork."""
     _row(monkeypatch, '')
     assert asyncio.run(mod.setting_state('k')) == {}
 
 
 def test_state_saved_wins_over_defaults(monkeypatch):
-    """Ключ в ключ: сохранённое перекрывает дефолт, недостающие ключи доливаются."""
+    """Key by key: the saved overrides the default, missing keys are topped up."""
     _row(monkeypatch, json.dumps({'last_run': '2026-12-05', 'active': True}))
 
     state = asyncio.run(mod.setting_state(
@@ -77,39 +78,39 @@ def test_state_saved_wins_over_defaults(monkeypatch):
 
 
 def test_state_without_defaults_returns_saved_as_is(monkeypatch):
-    """Дефолтов нет — что в строке, то и ответ."""
+    """No defaults — whatever is in the row is the answer."""
     _row(monkeypatch, '{"a": 1}')
     assert asyncio.run(mod.setting_state('k')) == {'a': 1}
 
 
 def test_state_garbage_names_key_and_is_not_json(monkeypatch):
-    """В строке мусор — ValueError называет ключ и говорит, что там не JSON."""
-    _row(monkeypatch, 'руками вбитый текст {')
+    """Junk in the row — ValueError names the key and says it is not JSON."""
+    _row(monkeypatch, 'hand-typed text {')
 
     with pytest.raises(ValueError) as err:
         asyncio.run(mod.setting_state('circle.search'))
     assert "'circle.search'" in str(err.value)
-    assert 'не JSON' in str(err.value)
+    assert 'is not JSON' in str(err.value)
 
 
 @pytest.mark.parametrize('raw, type_name', [
     ('[1, 2]', 'list'),
     ('123', 'int'),
-    ('"текст"', 'str'),
+    ('"text"', 'str'),
     ('null', 'NoneType'),
 ])
 def test_state_valid_json_but_not_object_is_rejected(monkeypatch, raw, type_name):
-    """JSON валиден, но это не объект — то же ValueError с именем типа."""
+    """JSON is valid but not an object — the same ValueError with the type name."""
     _row(monkeypatch, raw)
 
     with pytest.raises(ValueError) as err:
         asyncio.run(mod.setting_state('k'))
-    assert 'не объект JSON' in str(err.value)
+    assert 'not a JSON object' in str(err.value)
     assert type_name in str(err.value)
 
 
 def test_state_error_shows_only_first_80_chars(monkeypatch):
-    """Длинный мусор в ошибке обрезается: в сообщение попадают первые 80 символов."""
+    """Long junk is trimmed in the error: the first 80 characters make it into the message."""
     _row(monkeypatch, 'y' * 200)
 
     with pytest.raises(ValueError) as err:
@@ -122,7 +123,7 @@ def test_state_error_shows_only_first_80_chars(monkeypatch):
 
 
 def test_patch_merges_returns_and_saves(monkeypatch):
-    """Патч поверх сохранённого: итог вернулся, та же пара ключей уехала в базу."""
+    """Patch on top of the saved: the result returned, the same pair of keys went to the database."""
     writes = _recorder(monkeypatch, json.dumps({'a': 1}))
 
     state = asyncio.run(mod.setting_state_patch('circle.search', {'b': 2}))
@@ -135,7 +136,7 @@ def test_patch_merges_returns_and_saves(monkeypatch):
 
 
 def test_patch_over_empty_row_starts_from_defaults(monkeypatch):
-    """Состояния ещё нет — патч ложится на дефолты, а не на пустой dict."""
+    """No state yet — the patch lands on defaults, not on an empty dict."""
     writes = _recorder(monkeypatch, '')
 
     state = asyncio.run(mod.setting_state_patch('k', {'active': True},
@@ -146,7 +147,7 @@ def test_patch_over_empty_row_starts_from_defaults(monkeypatch):
 
 
 def test_patch_keeps_unmentioned_keys(monkeypatch):
-    """Патч правит свои ключи и не трогает чужие — состояние не теряется на полпути."""
+    """The patch edits its own keys and does not touch others — state is not lost halfway."""
     _recorder(monkeypatch, json.dumps({'last_run': 'X', 'active': True}))
 
     state = asyncio.run(mod.setting_state_patch('k', {'active': False}))
@@ -155,14 +156,14 @@ def test_patch_keeps_unmentioned_keys(monkeypatch):
 
 
 def test_patch_written_with_dynamic_flag(monkeypatch):
-    """Запись идёт с `dynamic=1` — иначе состояние человека лезет на страницу настроек."""
+    """The write carries `dynamic=1` — otherwise human-facing state climbs onto the settings page."""
     writes = _recorder(monkeypatch, '')
     asyncio.run(mod.setting_state_patch('k', {'a': 1}))
     assert writes[0][2].get('dynamic') == 1
 
 
 def test_patch_saves_unicode_readable(monkeypatch):
-    """ensure_ascii=False: кириллица в JSON лежит буквами, а не `\\uXXXX`."""
+    """ensure_ascii=False: Cyrillic in JSON lies as letters, not `\\uXXXX`."""
     writes = _recorder(monkeypatch, '')
 
     asyncio.run(mod.setting_state_patch('k', {'reason': 'нет смены'}))
@@ -172,8 +173,8 @@ def test_patch_saves_unicode_readable(monkeypatch):
 
 
 def test_patch_on_garbage_raises_without_write(monkeypatch):
-    """Читаем битое состояние — ошибка до записи: руками написанное не затираем."""
-    writes = _recorder(monkeypatch, 'не json {')
+    """Reading broken state — error before the write: hand-written content is not overwritten."""
+    writes = _recorder(monkeypatch, 'not json {')
 
     with pytest.raises(ValueError):
         asyncio.run(mod.setting_state_patch('k', {'a': 1}))
@@ -184,7 +185,7 @@ def test_patch_on_garbage_raises_without_write(monkeypatch):
 
 
 def test_clear_removes_the_row(monkeypatch):
-    """Снятие состояния — delete по тому же ключу без лишних параметров."""
+    """Clearing the state — delete by the same key without extra parameters."""
     writes = _recorder(monkeypatch)
 
     assert asyncio.run(mod.setting_state_clear('circle.search')) is None

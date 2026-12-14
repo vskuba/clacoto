@@ -1,32 +1,33 @@
-"""`setting__test`: чтение, upsert и удаление настроек — офлайн, база — двойник.
+"""`setting__test`: reading, upsert and deletion of settings — offline, the database is a double.
 
-`mysql_get_db_async` подменён курсором-подделкой с логом запросов: проверяем,
-как собирается условие области (`None` = `IS NULL`, а не «любой»), порядок
-шагов upsert (UPDATE → проверка наличия → INSERT) и пути к `default`. К живой
-MySQL тесты не ходят и `.env` для работы не требуют.
+`mysql_get_db_async` is replaced with a fake cursor with a query log: we check how
+the scope condition is assembled (`None` = `IS NULL`, not "any"), the order of the
+upsert steps (UPDATE → presence check → INSERT) and the paths to `default`. The
+tests do not go to a live MySQL and do not require `.env` to work.
 """
 import asyncio
 import sys
 from pathlib import Path
 
-# pytest подсовывает в sys.path каталог этого файла, и `import setting_` спотыкается
-# о соседний `setting_.py`; разворачиваем пути так же, как делают сами модули слоя.
+# pytest puts this file's directory into sys.path, and `import setting_` trips over
+# the neighbouring `setting_.py`; we arrange the paths the same way the layer's own
+# modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — сам раскладывает hooks/, scripts/ и tools/* по пути
+import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* on the path itself
 
 import setting_.setting_ as mod
 
 
-# ————— двойник базы —————
+# ————— database double —————
 
 
 class _DB:
-    """Курсор-подделка: запросы кладутся в `queries`, ответы `fetchone` — из очереди."""
+    """Fake cursor: queries go into `queries`, `fetchone` answers come from a queue."""
 
     def __init__(self, replies=(), rowcounts=()):
-        self.queries = []          # [(sql, params), ...] по порядку
+        self.queries = []          # [(sql, params), ...] in order
         self.commits = 0
         self._replies = list(replies)
         self._rowcounts = list(rowcounts)
@@ -67,39 +68,39 @@ def _wire(monkeypatch, replies=(), rowcounts=()):
     return db
 
 
-# ————— условие области —————
+# ————— scope condition —————
 
 
 def test_scope_condition_general_is_null_pair():
-    """Без области — обе колонки `IS NULL`: общая строка и пользовательская — разные."""
+    """No scope — both columns `IS NULL`: a general row and a user one are different."""
     condition, params = mod._scope_condition(None, None)
     assert condition == 'user_id IS NULL AND node_id IS NULL'
     assert params == []
 
 
 def test_scope_condition_user_scope_binds_only_user():
-    """Область пользователя: `user_id = %s`, узел по-прежнему `IS NULL`."""
+    """User scope: `user_id = %s`, the node still `IS NULL`."""
     condition, params = mod._scope_condition(5, None)
     assert condition == 'user_id = %s AND node_id IS NULL'
     assert params == [5]
 
 
 def test_scope_condition_node_scope_params_follow_sql():
-    """Область узла: порядок параметров обязан идти за порядком `%s` в SQL."""
+    """Node scope: the parameter order must follow the order of `%s` in the SQL."""
     condition, params = mod._scope_condition(None, 7)
     assert condition == 'user_id IS NULL AND node_id = %s'
     assert params == [7]
 
 
 def test_scope_condition_both_params_in_sql_order():
-    """Обе области — два плейсхолдера и два параметра в том же порядке."""
+    """Both scopes — two placeholders and two parameters in the same order."""
     condition, params = mod._scope_condition(5, 7)
     assert condition == 'user_id = %s AND node_id = %s'
     assert params == [5, 7]
 
 
 def test_scope_condition_zero_is_not_null():
-    """`0` — это id, а не «пусто»: ноль привязывается параметром, не `IS NULL`."""
+    """`0` is an id, not "empty": zero is bound as a parameter, not `IS NULL`."""
     condition, params = mod._scope_condition(0, 0)
     assert condition == 'user_id = %s AND node_id = %s'
     assert params == [0, 0]
@@ -109,7 +110,7 @@ def test_scope_condition_zero_is_not_null():
 
 
 def test_get_returns_stored_value_with_general_scope(monkeypatch):
-    """Строка есть — ответ «как лежит»; запрос собран по общей области."""
+    """The row exists — the answer "as stored"; the query is built for the general scope."""
     db = _wire(monkeypatch, replies=[{'value': '42'}])
 
     async def use():
@@ -123,18 +124,18 @@ def test_get_returns_stored_value_with_general_scope(monkeypatch):
 
 
 def test_get_default_when_row_missing(monkeypatch):
-    """Строки нет — `default`, а не пустая строка и не None в обход договорённости."""
+    """No row — `default`, not an empty string and not None against the contract."""
     db = _wire(monkeypatch, replies=[None])
 
     async def use():
         return await mod.setting_get('missing.key', default='fallback')
 
     assert asyncio.run(use()) == 'fallback'
-    assert len(db.queries) == 1  # один SELECT, ничего не доискиваемся
+    assert len(db.queries) == 1  # one SELECT, no extra digging
 
 
 def test_get_default_is_none_by_default(monkeypatch):
-    """`default` не назван — недостающая настройка отвечает None."""
+    """`default` not named — a missing setting answers None."""
     _wire(monkeypatch, replies=[None])
 
     async def use():
@@ -144,7 +145,7 @@ def test_get_default_is_none_by_default(monkeypatch):
 
 
 def test_get_handles_tuple_row(monkeypatch):
-    """Курсор отдаёт кортеж, а не словарь — берём первое поле, а не ломаемся."""
+    """The cursor returns a tuple, not a dict — take the first field, do not break."""
     _wire(monkeypatch, replies=[('abc',)])
 
     async def use():
@@ -154,7 +155,7 @@ def test_get_handles_tuple_row(monkeypatch):
 
 
 def test_get_user_scope_binds_user_after_key(monkeypatch):
-    """Область пользователя: параметры идут `[key, user_id]` за плейсхолдерами SQL."""
+    """User scope: parameters go `[key, user_id]` following the SQL placeholders."""
     db = _wire(monkeypatch, replies=[{'value': 'v'}])
 
     async def use():
@@ -167,7 +168,7 @@ def test_get_user_scope_binds_user_after_key(monkeypatch):
 
 
 def test_get_user_scope_does_not_match_general_row(monkeypatch):
-    """`user_id` назван — в условии стоит `user_id = %s`: общую строку так не найти."""
+    """`user_id` named — the condition holds `user_id = %s`: a general row is not found this way."""
     db = _wire(monkeypatch, replies=[None])
 
     async def use():
@@ -183,7 +184,7 @@ def test_get_user_scope_does_not_match_general_row(monkeypatch):
 
 
 def test_set_updates_existing_row_and_commits(monkeypatch):
-    """UPDATE задел строку — на этом запись кончена: один запрос и один commit."""
+    """UPDATE touched the row — the write ends there: one query and one commit."""
     db = _wire(monkeypatch, rowcounts=[1])
 
     async def use():
@@ -198,7 +199,7 @@ def test_set_updates_existing_row_and_commits(monkeypatch):
 
 
 def test_set_stringifies_non_string_value(monkeypatch):
-    """Значение приводится к строке: число 7 уезжает в базу как `'7'`."""
+    """The value is converted to a string: the number 7 goes to the database as `'7'`."""
     db = _wire(monkeypatch, rowcounts=[1])
 
     async def use():
@@ -206,11 +207,11 @@ def test_set_stringifies_non_string_value(monkeypatch):
 
     asyncio.run(use())
     _, params = db.queries[0]
-    assert params == ['7', 0, 'k']  # dynamic по умолчанию — 0
+    assert params == ['7', 0, 'k']  # dynamic defaults to 0
 
 
 def test_set_inserts_when_row_absent(monkeypatch):
-    """UPDATE не задел ничего и строки нет — три шага: UPDATE, проверка, INSERT."""
+    """UPDATE touched nothing and there is no row — three steps: UPDATE, check, INSERT."""
     db = _wire(monkeypatch, replies=[None], rowcounts=[0])
 
     async def use():
@@ -226,19 +227,19 @@ def test_set_inserts_when_row_absent(monkeypatch):
 
 
 def test_set_no_second_insert_when_row_exists_but_value_unchanged(monkeypatch):
-    """rowcount 0 и при неизменившемся значении: проверка нашла строку — INSERT лишён."""
+    """rowcount 0 also when the value did not change: the check found the row — INSERT spared."""
     db = _wire(monkeypatch, replies=[{'id': 5}], rowcounts=[0])
 
     async def use():
         return await mod.setting_set('k', 'same')
 
     asyncio.run(use())
-    assert len(db.queries) == 2  # UPDATE + SELECT, задвоения строки нет
+    assert len(db.queries) == 2  # UPDATE + SELECT, no row doubling
     assert not any(q[0].startswith('INSERT') for q in db.queries)
 
 
 def test_set_select_checks_same_scope(monkeypatch):
-    """Проверка наличия ищет в той же области, что и UPDATE, — не по всем строкам."""
+    """The presence check looks in the same scope as the UPDATE — not across all rows."""
     db = _wire(monkeypatch, replies=[{'id': 5}], rowcounts=[0])
 
     async def use():
@@ -254,7 +255,7 @@ def test_set_select_checks_same_scope(monkeypatch):
 
 
 def test_delete_builds_scoped_delete_and_commits(monkeypatch):
-    """DELETE по общей области: `IS NULL` в обеих колонках, коммит, ответ True."""
+    """DELETE in the general scope: `IS NULL` in both columns, a commit, answer True."""
     db = _wire(monkeypatch, rowcounts=[1])
 
     async def use():
@@ -269,7 +270,7 @@ def test_delete_builds_scoped_delete_and_commits(monkeypatch):
 
 
 def test_delete_true_without_rows_scope_untouched_by_rowcount(monkeypatch):
-    """Нечего было удалять — всё равно True: успех меряется не числом строк."""
+    """Nothing to delete — still True: success is not measured by the row count."""
     db = _wire(monkeypatch, rowcounts=[0])
 
     async def use():

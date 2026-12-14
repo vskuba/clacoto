@@ -1,8 +1,9 @@
-"""Тесты `worker_shift`: замок смены, постановка в очередь, продление, сторож — офлайн.
+"""`worker_shift` tests: the shift lock, queuing, renewal, the keeper — offline.
 
-Redis, очередь `rq`, пул MySQL и журнал — поддельные: проверяется живая логика
-смены (кто победил в замке, из чего считается потолок задания, что убирается на
-любом выходе, когда сторож молчит, а когда поднимает смену), без контейнеров.
+Redis, the `rq` queue, the MySQL pool and the journal are fakes: the shift's live
+logic is checked (who won the lock, what the job ceiling is computed from, what is
+cleaned up on any exit, when the keeper stays silent and when it raises a shift),
+without containers.
 """
 import asyncio
 from contextlib import suppress
@@ -13,18 +14,18 @@ import pytest
 import worker_.worker_shift as mod
 
 
-# ————— подделки —————
+# ————— fakes —————
 
 
 class _Redis:
-    """Redis-подделка: SET/DELETE/EXISTS для замка — словарь в процессе.
+    """Redis fake: SET/DELETE/EXISTS for the lock — a dict in the process.
 
-    `fail_set=True` — каждая попытка SET бросает, как недоступный сервер.
+    `fail_set=True` — every SET attempt raises, like an unreachable server.
     """
 
     def __init__(self, fail_set=False):
         self.store = {}      # key → (value, ex)
-        self.sets = []       # история (key, nx, ex)
+        self.sets = []       # history of (key, nx, ex)
         self.deletes = []
         self.fail_set = fail_set
 
@@ -33,7 +34,7 @@ class _Redis:
         if self.fail_set:
             raise ConnectionError('redis unreachable')
         if nx and key in self.store:
-            return None      # живой redis на отказе SET NX возвращает None
+            return None      # a live redis returns None on a refused SET NX
         self.store[key] = (value, ex)
         return True
 
@@ -46,7 +47,7 @@ class _Redis:
 
 
 class _Queue:
-    """Очередь `rq`-подделка: enqueue помнит доводы и может бросить, как живой брокер."""
+    """`rq` queue fake: enqueue remembers the arguments and can raise, like a live broker."""
 
     def __init__(self, error=None, job_id='d48a1f0e-77c2'):
         self.error, self.job_id, self.calls = error, job_id, []
@@ -59,14 +60,14 @@ class _Queue:
 
 
 def _wire(monkeypatch, *, fail_set=False):
-    """Подменить всё внешнее вокруг модуля; вернуть окружение с журналами и событиями."""
+    """Replace everything external around the module; return an environment with journals and events."""
     redis = _Redis(fail_set=fail_set)
     env = SimpleNamespace(redis=redis, logs=[], events=[], closes=[])
 
     async def close_pool():
         env.closes.append(True)
         env.events.append('close')
-        await asyncio.sleep(0)  # отдача циклу: за это время отмена доходит до будильника
+        await asyncio.sleep(0)  # yield to the loop: during this the cancellation reaches the beater
 
     monkeypatch.setattr(mod, 'redis_conn_get', lambda: redis)
     monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: env.logs.append(msg))
@@ -75,26 +76,26 @@ def _wire(monkeypatch, *, fail_set=False):
     return env
 
 
-def _job():  # точка входа смены — сюда её только кладут, не зовут
+def _job():  # the shift's entry point — it is only placed here, never called
     pass
 
 
-# ————— замок: кто победил —————
+# ————— the lock: who won —————
 
 
 def test_lock_takes_free_key_and_refuses_busy_one(monkeypatch):
-    """Первый SET NX берёт замок, второй — отказ; живёт тот же ключ."""
+    """The first SET NX takes the lock, the second — refusal; the same key lives."""
     env = _wire(monkeypatch)
 
     assert mod.worker_shift_lock('shift:key') is True
     assert mod.worker_shift_lock('shift:key') is False
     assert env.redis.store['shift:key'][0] == '1'
-    # оба вызова — именно NX: без этого второй бы просто перезаписал чужой замок
+    # both calls are exactly NX: without it the second would simply overwrite a foreign lock
     assert [nx for _, nx, _ in env.redis.sets] == [True, True]
 
 
 def test_lock_casts_ttl_to_whole_seconds(monkeypatch):
-    """Redis понимает только целые секунды — ttl дробный обязан обрезаться, а не уехать строкой."""
+    """Redis understands only whole seconds — a fractional ttl must be truncated, not sent as a string."""
     env = _wire(monkeypatch)
 
     mod.worker_shift_lock('k', ttl=150.9)
@@ -103,7 +104,7 @@ def test_lock_casts_ttl_to_whole_seconds(monkeypatch):
 
 
 def test_busy_follows_the_lock(monkeypatch):
-    """`busy` читает тот же ключ: занят до смены, свободен после уборки."""
+    """`busy` reads the same key: taken before the shift, free after cleanup."""
     env = _wire(monkeypatch)
 
     assert mod.worker_shift_busy('k') is False
@@ -115,7 +116,7 @@ def test_busy_follows_the_lock(monkeypatch):
 
 
 def test_unlock_is_harmless_when_repeat(monkeypatch):
-    """Повторная уборка без замка — безвредно: `finally` может налететь на уже снятое."""
+    """Repeated cleanup without a lock — harmless: `finally` can run into an already removed one."""
     env = _wire(monkeypatch)
 
     mod.worker_shift_unlock('k')
@@ -125,11 +126,11 @@ def test_unlock_is_harmless_when_repeat(monkeypatch):
     assert mod.worker_shift_busy('k') is False
 
 
-# ————— постановка в очередь —————
+# ————— queuing —————
 
 
 def test_enqueue_places_job_with_limits_from_hold(monkeypatch):
-    """Потолок задания = смена + запас; исход живёт result_ttl; замок остаётся занят."""
+    """Job ceiling = shift + margin; the outcome lives result_ttl; the lock stays taken."""
     env = _wire(monkeypatch)
     queue = _Queue()
     names = []
@@ -145,12 +146,12 @@ def test_enqueue_places_job_with_limits_from_hold(monkeypatch):
     assert placed[0] is _job
     assert placed[1]['job_timeout'] == 3600 + mod.WORKER_SHIFT_JOB_EXTRA_SEC
     assert placed[1]['result_ttl'] == placed[1]['failure_ttl'] == 90
-    assert mod.worker_shift_busy('k') is True  # замок держит смена, не enqueue
-    assert any('смена поставлена в очередь' in m and 'd48a1f0e' in m for m in env.logs)
+    assert mod.worker_shift_busy('k') is True  # the lock is held by the shift, not by enqueue
+    assert any('shift queued' in m and 'd48a1f0e' in m for m in env.logs)
 
 
 def test_enqueue_default_limits_follow_declared_constants(monkeypatch):
-    """Умолчания взяты из констант модуля: смена + запас, а не потолок `rq` (180 с)."""
+    """Defaults come from the module constants: shift + margin, not the `rq` ceiling (180 s)."""
     env = _wire(monkeypatch)
     queue = _Queue()
     monkeypatch.setattr(mod, 'redis_queue_get', lambda name: queue)
@@ -163,7 +164,7 @@ def test_enqueue_default_limits_follow_declared_constants(monkeypatch):
 
 
 def test_enqueue_is_noop_when_shift_busy(monkeypatch):
-    """Смена уже идёт — повторный вызов не вторая смена, а бездействие: ни задания, ни шума."""
+    """A shift already running — a repeated call is a no-op, not a second shift: no job, no noise."""
     env = _wire(monkeypatch)
     queue = _Queue()
     monkeypatch.setattr(mod, 'redis_queue_get', lambda name: queue)
@@ -171,11 +172,11 @@ def test_enqueue_is_noop_when_shift_busy(monkeypatch):
 
     assert mod.worker_shift_enqueue(_job, queue='q', key='k', what='t') is None
     assert queue.calls == []
-    assert mod.worker_shift_busy('k') is True  # живой замок никто не тронул
+    assert mod.worker_shift_busy('k') is True  # nobody touched the live lock
 
 
 def test_enqueue_releases_lock_when_queue_rejects(monkeypatch):
-    """Брокер отказал — замок снимается и ошибка идёт наружу: иначе работа заперта, а задания нет."""
+    """The broker refused — the lock is removed and the error goes out: otherwise the work is locked with no job."""
     env = _wire(monkeypatch)
     queue = _Queue(error=ConnectionError('redis down'))
     monkeypatch.setattr(mod, 'redis_queue_get', lambda name: queue)
@@ -186,11 +187,11 @@ def test_enqueue_releases_lock_when_queue_rejects(monkeypatch):
     assert mod.worker_shift_busy('k') is False
 
 
-# ————— смена целиком —————
+# ————— the whole shift —————
 
 
 def test_run_returns_work_result_as_string_and_cleans_up(monkeypatch):
-    """Удачная смена: результат строкой для журнала `rq`, замок снят, пул закрыт, журнал поднят."""
+    """A successful shift: the result as a string for the `rq` journal, lock removed, pool closed, journal started."""
     env = _wire(monkeypatch)
     holds = []
 
@@ -208,13 +209,13 @@ def test_run_returns_work_result_as_string_and_cleans_up(monkeypatch):
     assert holds == [3600]
     assert 'k' not in env.redis.store and env.redis.deletes == ['k']
     assert env.closes == [True]
-    # порядок: инфраструктура до работы, уборка после
+    # order: infrastructure before the work, cleanup after
     assert [e for e in env.events if e in ('logging', 'work')] == ['logging', 'work']
     assert env.events[-1] == 'close'
 
 
 def test_run_failed_shift_frees_key_but_leaves_next_to_keeper(monkeypatch):
-    """⚠⚠ Сорвавшаяся смена убирает за собой, но следующую НЕ ставит — иначе круг падений."""
+    """⚠⚠ A crashed shift cleans up after itself but does NOT queue the next — otherwise a crash loop."""
     env = _wire(monkeypatch)
     again_calls = []
 
@@ -233,7 +234,7 @@ def test_run_failed_shift_frees_key_but_leaves_next_to_keeper(monkeypatch):
 
 
 def test_run_success_schedules_next_shift_after_cleanup(monkeypatch):
-    """⚠⚠ Следующая смена ставится ПОСЛЕ всей уборки, а не внутри `finally`."""
+    """⚠⚠ The next shift is queued AFTER all cleanup, not inside `finally`."""
     env = _wire(monkeypatch)
     snapshots = []
 
@@ -247,11 +248,11 @@ def test_run_success_schedules_next_shift_after_cleanup(monkeypatch):
         return await mod.worker_shift_run(work, key='k', what='t', again=again)
 
     assert asyncio.run(scenario()) == 'ok'
-    assert snapshots == [(['k'], [True])]  # к моменту постановки замок снят, пул закрыт
+    assert snapshots == [(['k'], [True])]  # by queuing time the lock is removed, the pool closed
 
 
 def test_run_cancels_beater_when_shift_ends(monkeypatch):
-    """Смена кончилась — будильник обязан быть снят, а не остаться продлевать мёртвый ключ."""
+    """The shift ended — the beater must be removed, not left extending a dead key."""
     env = _wire(monkeypatch)
     started, cancelled = [], []
 
@@ -265,7 +266,7 @@ def test_run_cancels_beater_when_shift_ends(monkeypatch):
             raise
 
     async def work(hold):
-        await asyncio.sleep(0)  # живая смена всегда отдаёт цикл: будильник успевает стартовать
+        await asyncio.sleep(0)  # a live shift always yields the loop: the beater manages to start
         return 'ok'
 
     monkeypatch.setattr(mod, 'worker_shift_beat', fake_beat)
@@ -279,11 +280,11 @@ def test_run_cancels_beater_when_shift_ends(monkeypatch):
     assert cancelled == [True]
 
 
-# ————— продление замка —————
+# ————— lock renewal —————
 
 
 def test_beat_extends_lock_until_cancelled(monkeypatch):
-    """Будильник продлевает тот же ключ без NX и живёт, пока его не отменят."""
+    """The beater extends the same key without NX and lives until cancelled."""
     env = _wire(monkeypatch)
 
     async def scenario():
@@ -296,13 +297,13 @@ def test_beat_extends_lock_until_cancelled(monkeypatch):
 
     asyncio.run(scenario())
 
-    # одна пропущенная отметка не должна отпирать работу: отметок заведомо несколько
+    # one missed beat must not unlock the work: there are deliberately several beats
     assert len(env.redis.sets) >= 3
     assert all((key, nx, ex) == ('k', False, 40) for key, nx, ex in env.redis.sets)
 
 
 def test_beat_survives_redis_failure_and_notes_it(monkeypatch):
-    """⚠ Сбой Redis не роняет смену: продление молча пробует дальше, смена идёт без ключа."""
+    """⚠ A Redis failure does not drop the shift: renewal quietly keeps trying, the shift runs without the key."""
     env = _wire(monkeypatch, fail_set=True)
 
     async def scenario():
@@ -316,15 +317,15 @@ def test_beat_survives_redis_failure_and_notes_it(monkeypatch):
 
     attempts = asyncio.run(scenario())
 
-    assert attempts >= 2  # после первой неудачи цикл не умер
-    assert any('ключ смены не продлился' in m for m in env.logs)
+    assert attempts >= 2  # the loop did not die after the first failure
+    assert any('shift key not extended' in m for m in env.logs)
 
 
-# ————— сторож —————
+# ————— the keeper —————
 
 
 def test_keep_raises_shift_immediately_and_stop_dismisses_it(monkeypatch):
-    """При старте смену ставят сразу, не дожидаясь шага; снятый сторож — отменённая задача."""
+    """At startup the shift is queued at once, not waiting for a step; a dismissed keeper is a cancelled task."""
     env = _wire(monkeypatch)
     calls = []
 
@@ -333,7 +334,7 @@ def test_keep_raises_shift_immediately_and_stop_dismisses_it(monkeypatch):
         return 'job-1'
 
     async def scenario():
-        task = mod.worker_shift_keep(enqueue, 't', step=10)  # шаг огромный — только стартовый вызов
+        task = mod.worker_shift_keep(enqueue, 't', step=10)  # a huge step — only the startup call
         assert len(calls) == 1
         assert not task.done()
         mod.worker_shift_keep_stop(task)
@@ -344,15 +345,15 @@ def test_keep_raises_shift_immediately_and_stop_dismisses_it(monkeypatch):
     task = asyncio.run(scenario())
 
     assert task.cancelled()
-    assert any('смена поднята при старте' in m for m in env.logs)
+    assert any('shift started at startup' in m for m in env.logs)
 
 
 def test_keep_stays_quiet_while_shift_alive(monkeypatch):
-    """Живая смена — молчание: enqueue зовётся вслепую каждый шаг, журнал не тонет."""
+    """A live shift — silence: enqueue is called blind every step, the journal does not drown."""
     env = _wire(monkeypatch)
     calls = []
 
-    def enqueue():  # как живой worker_shift_enqueue при занятом замке
+    def enqueue():  # like a live worker_shift_enqueue with the lock taken
         calls.append(1)
         return None
 
@@ -365,14 +366,14 @@ def test_keep_stays_quiet_while_shift_alive(monkeypatch):
 
     asyncio.run(scenario())
 
-    assert len(calls) >= 2  # сторож заглядывал, а не уснул
-    assert env.logs == []   # ни одной строки на живой смене
+    assert len(calls) >= 2  # the keeper was checking, not asleep
+    assert env.logs == []   # not a single line while the shift is alive
 
 
 def test_keep_restores_shift_when_previous_died(monkeypatch):
-    """Суть сторожа: смена пропала — в пределах пары шагов она поднята заново и названа."""
+    """The keeper's essence: the shift vanished — within a couple of steps it is raised anew and named."""
     env = _wire(monkeypatch)
-    mod.worker_shift_lock('k')  # при старте смена жива
+    mod.worker_shift_lock('k')  # at startup the shift is alive
 
     def enqueue():
         if mod.worker_shift_busy('k'):
@@ -383,7 +384,7 @@ def test_keep_restores_shift_when_previous_died(monkeypatch):
     async def scenario():
         task = mod.worker_shift_keep(enqueue, 't', step=0.005)
         await asyncio.sleep(0.03)
-        env.redis.delete('k')   # воркер умер — ключ истёк, сторож этого не видит напрямую
+        env.redis.delete('k')   # the worker died — the key expired, the keeper does not see it directly
         await asyncio.sleep(0.05)
         mod.worker_shift_keep_stop(task)
         with suppress(asyncio.CancelledError):
@@ -392,11 +393,11 @@ def test_keep_restores_shift_when_previous_died(monkeypatch):
     asyncio.run(scenario())
 
     assert mod.worker_shift_busy('k') is True
-    assert any('смена поднята заново' in m for m in env.logs)
+    assert any('shift restarted' in m for m in env.logs)
 
 
 def test_keep_survives_enqueue_crash_and_keeps_trying(monkeypatch):
-    """⚠ Исключение в фоновой задаче утонуло бы бесследно — сторож обязан его проглотить и жить."""
+    """⚠ An exception in a background task would sink without a trace — the keeper must swallow it and live."""
     env = _wire(monkeypatch)
     state = {'n': 0}
 
@@ -416,12 +417,12 @@ def test_keep_survives_enqueue_crash_and_keeps_trying(monkeypatch):
 
     asyncio.run(scenario())
 
-    assert state['n'] >= 2  # после срыва сторож продолжил заглядывать
-    assert any('смену поставить не вышло' in m for m in env.logs)
+    assert state['n'] >= 2  # after the crash the keeper kept checking
+    assert any('could not queue the shift' in m for m in env.logs)
 
 
 def test_keep_stop_tolerates_none_and_finished_task(monkeypatch):
-    """Снять нечего или уже снято — безвредно: звать-то будут на остановке сервера."""
+    """Nothing to dismiss or already dismissed — harmless: it will be called on server shutdown anyway."""
     mod.worker_shift_keep_stop(None)
 
     async def scenario():
@@ -435,11 +436,11 @@ def test_keep_stop_tolerates_none_and_finished_task(monkeypatch):
     assert task.done() and not task.cancelled()
 
 
-# ————— константы: заявленные соотношения —————
+# ————— constants: the declared relations —————
 
 
 def test_constants_hold_documented_relations():
-    """Продлеваем заметно чаще, чем замок гаснет; сторож — чаще срока замка."""
+    """We renew noticeably more often than the lock expires; the keeper — more often than the lock term."""
     assert mod.WORKER_SHIFT_BEAT * 2 < mod.WORKER_SHIFT_LOCK_TTL
     assert mod.WORKER_SHIFT_KEEP_STEP < mod.WORKER_SHIFT_LOCK_TTL
     assert mod.WORKER_SHIFT_JOB_EXTRA_SEC > 0

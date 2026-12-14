@@ -1,15 +1,16 @@
-"""Файл на другой хост: перенос целиком, права на месте, секретов в `ps` нет.
+"""A file to another host: transferred whole, permissions in place, no secrets in `ps`.
 
-Руки постоянно тянулись скопировать готовое: обёртку сервиса, конфиг, скрипт
-проверки. `ssh_x` умеет везти **скрипт**, но не файл: его stdin занят телом
-команды, а похода `scp` в этом слое до сих пор не было вовсе — каждый раз
-вспоминался заново и каждый раз с вопросом, как же передать права, чтобы не
-танцевать `chmod` отдельным походом.
+Hands kept reaching to copy something ready-made: a service wrapper, a config,
+a check script. `ssh_x` can carry a **script** but not a file: its stdin is busy
+with the command body, and this layer had no `scp` trip at all until now — it
+was recalled from scratch every time, each time with the question of how to pass
+permissions without dancing a separate `chmod` trip.
 
-`ssh_put` везёт файл `rsync`-ом (а где его нет — `scp`-ом), цель та же строка,
-что у `ssh_x`: адрес с флагами и ключом одной строкой. Права ставятся тем же
-вызовом, если попросить. Ответ — той же формы `{code, output, error}`:
-недоступный хост остаётся данными, а не исключением.
+`ssh_put` carries the file with `rsync` (or `scp` where rsync is absent), the
+target is the same string as `ssh_x`: an address with flags and key in one
+string. Permissions are set by the same call if requested. The answer has the
+same shape `{code, output, error}`: an unreachable host stays data, not an
+exception.
 """
 import re
 import shlex
@@ -17,35 +18,35 @@ import subprocess
 
 SSH_PUT_TIMEOUT = 300.0
 
-# Права как их просят: 644, 0755 — ок; `--reference` и прочее сюда не годится.
+# Permissions as requested: 644, 0755 — ok; `--reference` and the like do not fit here.
 SSH_PUT_MODE = re.compile(r'^[0-7]{3,4}$')
 
 
 def ssh_put(src: str, target: str, dest: str, *, mode: str = '',
             timeout: float = SSH_PUT_TIMEOUT) -> dict:
-    """Перенести локальный файл на удалённый хост и, если просят, выставить права.
+    """Transfer a local file to a remote host and, if requested, set permissions.
 
     Args:
-        src: локальный файл.
-        target: куда — цель в формате `ssh_x`: адрес с флагами и ключом одной
-            строкой (`user@example.net`, `-i ~/.ssh/k ключ user@example.net`).
-        dest: путь на том хосте; каталог должен существовать.
-        mode: права на перенесённый файл (`'0755'`); пусто — как сложился
-            перенос.
-        timeout: потолок секунд на перенос и на права вместе.
+        src: local file.
+        target: where — a target in `ssh_x` format: an address with flags and key
+            in one string (`user@example.net`, `-i ~/.ssh/k key user@example.net`).
+        dest: path on that host; the directory must exist.
+        mode: permissions on the transferred file (`'0755'`); empty — whatever
+            the transfer produced.
+        timeout: ceiling in seconds for the transfer and the permissions together.
 
     Returns:
-        {'code': rc, 'output': str, 'error': str} — форма как у `ssh_x`;
-        код возврата — часть ответа, таймаут тоже (`code` = -1).
+        {'code': rc, 'output': str, 'error': str} — the shape like `ssh_x`;
+        the exit code is part of the answer, and so is a timeout (`code` = -1).
 
-    ⚠ `rsync` предпочтён, но если его нет на **обеих** машинах, поход
-    сворачивается на `scp`, а тот не умеет `--chmod` — права тогда ставятся
-    отдельным походцем `chmod`, и файл между переносом и правами короткое
-    время живёт чужими.
+    ⚠ `rsync` is preferred, but if it is missing on **both** machines the trip
+    falls back to `scp`, which cannot `--chmod` — permissions are then set by a
+    separate `chmod` trip, and between the transfer and the permissions the file
+    briefly lives with foreign ones.
     """
     flags, hostspec = _target_split(target)
     if mode and not SSH_PUT_MODE.match(mode):
-        raise ValueError(f'права надо как 644/0755, а не {mode!r}')
+        raise ValueError(f'mode must look like 644/0755, not {mode!r}')
     moved = _move(src, flags, hostspec, dest, timeout)
     if moved['code'] != 0:
         return moved
@@ -55,29 +56,29 @@ def ssh_put(src: str, target: str, dest: str, *, mode: str = '',
     return chmod if chmod['code'] != 0 else moved
 
 
-# ── детали реализации ──
+# ── implementation details ──
 
 def _target_split(target: str) -> tuple:
-    """Разделить цель `ssh_x` на флаги и `user@host`: флаги — что с минусом.
+    """Split an `ssh_x` target into flags and `user@host`: flags are what starts with a minus.
 
-    ⚠ Токен сразу за флагом — это значение флага (`-i ~/.ssh/k`), а не второй
-    хост: цель с ключом обещает и `ssh_x`, и докстринг `ssh_put`.
+    ⚠ The token right after a flag is the flag's value (`-i ~/.ssh/k`), not a second
+    host: a target with a key is promised by both `ssh_x` and the `ssh_put` docstring.
     """
     tokens = str(target).split()
     flags, hosts = [], []
     for n, tok in enumerate(tokens):
         if tok.startswith('-') or (n and tokens[n - 1].startswith('-')):
-            flags.append(tok)             # флаг и его значение уезжают в argv как были
+            flags.append(tok)             # the flag and its value go into argv as they were
         else:
             hosts.append(tok)
     if len(hosts) != 1:
-        raise ValueError(f'в цели должен быть ровно один хост, а в {target!r} '
-                         f'их {len(hosts)}')
+        raise ValueError(f'target must contain exactly one host, but {target!r} '
+                         f'has {len(hosts)}')
     return flags, hosts[0]
 
 
 def _move(src: str, flags: list, hostspec: str, dest: str, timeout: float) -> dict:
-    """Перенести тело: rsync, а где его нет — scp. Значений в argv секрета нет."""
+    """Transfer the body: rsync, or scp where it is absent. No secret values in argv."""
     remote = f'{hostspec}:{dest}'
     try:
         r = subprocess.run(['rsync', '-a', *flags, '--', src, remote],
@@ -89,18 +90,18 @@ def _move(src: str, flags: list, hostspec: str, dest: str, timeout: float) -> di
                                capture_output=True, text=True, encoding='utf-8',
                                errors='replace', timeout=timeout)
         except FileNotFoundError:
-            return {'code': -1, 'output': '', 'error': 'ни rsync, ни scp не найдены'}
+            return {'code': -1, 'output': '', 'error': 'neither rsync nor scp found'}
         except subprocess.TimeoutExpired:
             return {'code': -1, 'output': '',
-                    'error': f'scp не дошёл за {timeout:g} c'}
+                    'error': f'scp did not finish within {timeout:g} s'}
     except subprocess.TimeoutExpired:
-        return {'code': -1, 'output': '', 'error': f'rsync не дошёл за {timeout:g} c'}
+        return {'code': -1, 'output': '', 'error': f'rsync did not finish within {timeout:g} s'}
     return {'code': r.returncode, 'output': r.stdout.strip(),
             'error': r.stderr.strip()}
 
 
 def _chmod(target: str, mode: str, dest: str, timeout: float) -> dict:
-    """Выставить права отдельным походцем: тот же транспорт, что у скриптов."""
+    """Set permissions with a separate trip: the same transport as for scripts."""
     from ssh_.ssh_x import ssh_x
     return ssh_x(target, f'chmod {mode} {shlex.quote(dest)}', timeout=timeout)
 
@@ -109,14 +110,14 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='локальный файл на удалённый хост: rsync (fallback scp), '
-                    'права тем же вызовом; вывод — JSON {code, output, error}.')
-    ap.add_argument('src', help='локальный файл')
-    ap.add_argument('target', help='куда: адрес с флагами и ключом одной строкой')
-    ap.add_argument('dest', help='путь на том хосте')
-    ap.add_argument('--mode', default='', help='права на файле, например 0755')
+        description='local file to a remote host: rsync (fallback scp), '
+                    'permissions in the same call; output — JSON {code, output, error}.')
+    ap.add_argument('src', help='local file')
+    ap.add_argument('target', help='where: address with flags and key in one string')
+    ap.add_argument('dest', help='path on that host')
+    ap.add_argument('--mode', default='', help='permissions on the file, e.g. 0755')
     ap.add_argument('--timeout', type=float, default=SSH_PUT_TIMEOUT,
-                    help='потолок секунд на перенос и права вместе')
+                    help='ceiling in seconds for the transfer and permissions together')
     ns = ap.parse_args()
     out = ssh_put(ns.src, ns.target, ns.dest, mode=ns.mode, timeout=ns.timeout)
     print(json.dumps(out, ensure_ascii=False))

@@ -1,56 +1,58 @@
-"""Команда удалённому стеку: скрипт доезжает как есть, кавычки не съедаются.
+"""A command to a remote stack: the script arrives as is, quotes are not eaten.
 
-Ферма — второй компьютер, и до сих пор каждый поход к ней писал заклинание
-заново: `ssh хост "docker exec -i контейнер sh -c '...'"`. Кавычки внутри
-команды при этом съедаются дважды (ssh-оболочка, потом sh контейнера), grep-
-паттерн с `$` или кавычкой долбился на середине, а значения из `.env` светились
-в аргументах `ps`. `compose_x` для таких случаев — про ЛОКАЛЬНЫЙ compose-стек:
-он подставляет `$ИМЯ` из окружения, но ходит им в свою машину.
+The farm is a second computer, and until now every trip to it rewrote the
+incantation from scratch: `ssh host "docker exec -i container sh -c '...'"`.
+Quotes inside the command get eaten twice on the way (the ssh shell, then the
+container's sh), a grep pattern with `$` or a quote broke in the middle, and
+values from `.env` showed up in `ps` arguments. `compose_x` is for such cases
+but for the LOCAL compose stack: it substitutes `$NAME` from the environment
+yet runs it on its own machine.
 
-`ssh_x` — тот же приём, но к удалённому стеку: скрипт (строка или строки)
-уходит на ту машину как есть, через stdin, минуя любой слой кавычек; `args` —
-это `{'ИМЯ': '$ПЕРЕМЕННАЯ'}`, имя дописывается в скрипт экспортом, значение
-подставляется СЮДА из окружения и наружу флагом не уезжает вовсе. Шум
-сессии (`Warning: Permanently added…`) из вывода выбрасывается.
+`ssh_x` is the same trick but to a remote stack: the script (a string or lines)
+goes to that machine as is, via stdin, bypassing any quoting layer; `args` is
+`{'NAME': '$VARIABLE'}`, the name is prepended to the script as an export, the
+value is substituted HERE from the environment and never leaves as a flag.
+Session noise (`Warning: Permanently added…`) is dropped from the output.
 """
 import os
 import shlex
 import subprocess
 
-# Потолок на поход к ферме. Трейн и выгрузка весов идут долго, поэтому он
-# щедрый; смысл — в том, что ssh к уснувшей машине обязан вернуться: без
-# потолка он висит до TCP-таймаута ядра, то есть десятки минут.
+# Ceiling for a trip to the farm. Training and weight uploads run long, so it
+# is generous; the point is that ssh to a sleeping machine must return: without
+# a ceiling it hangs until the kernel TCP timeout, i.e. tens of minutes.
 SSH_X_TIMEOUT = 900.0
 
 
 def ssh_x(target: str, script, *, container: str = '', args: dict = None,
           quiet=('Warning: Permanently added',),
           timeout: float = SSH_X_TIMEOUT) -> dict:
-    """Выполнить скрипт на удалённом хосте (или в контейнере его стека).
+    """Execute a script on a remote host (or in a container of its stack).
 
-    Ищут словами: ssh на прод; зайти на прод по ssh; выполнить скрипт на удалённом хосте.
+    Search: ssh to production; ssh into prod; run a script on a remote host;
+    remote command over ssh; execute script in remote container; ssh stdin script.
 
-    Скрипт уходит как есть, через stdin: никакие кавычки по дороге не
-    съедаются, значения не светятся в списке процессов.
+    The script goes as is, via stdin: no quotes are eaten on the way, values
+    do not show up in the process list.
 
     Args:
-        target: куда ходить — `пользователь@хост` с флагами и ключом одной
-            строкой (как `photo_train_ssh_target()`): строка делится пробелами
-            и уходит в argv как есть.
-        script: скрипт: строка или список строк; доезжает как есть, stdin-ом.
-        container: контейнер стека на том хосте (`comfyui-gb10`); пусто — скрипт
-            выполняет сам хост.
-        args: {'ИМЯ': 'значение'} — дописываются в начало скрипта экспортом;
-            значение `'$ИМЯ'` берётся из локального окружения (`.env`).
-        quiet: подстроки-шум, такие строки вывода выбрасываются.
-        timeout: потолок в секундах; исчерпан — `code` = -1 и слово в `error`.
+        target: where to go — `user@host` with flags and key in one string
+            (like `photo_train_ssh_target()`): the string is split on spaces
+            and goes into argv as is.
+        script: the script: a string or a list of lines; arrives as is, via stdin.
+        container: a stack container on that host (`comfyui-gb10`); empty — the
+            host itself runs the script.
+        args: {'NAME': 'value'} — prepended to the script as exports; a value
+            of `'$NAME'` is taken from the local environment (`.env`).
+        quiet: noise substrings; such output lines are dropped.
+        timeout: ceiling in seconds; exhausted — `code` = -1 and a word in `error`.
 
     Returns:
-        {'code': rc, 'output': stdout без шума, 'error': stderr без шума};
-        код возврата — часть ответа, а не исключение.
+        {'code': rc, 'output': stdout without noise, 'error': stderr without noise};
+        the exit code is part of the answer, not an exception.
 
-    ⚠ Таймаут отвечает так же: `{'code': -1}` и строка в `error`. Ферма,
-    ушедшая в сон, иначе вешает вызывающего до TCP-таймаута ядра.
+    ⚠ A timeout answers the same way: `{'code': -1}` and a line in `error`. A farm
+    that went to sleep would otherwise hang the caller until the kernel TCP timeout.
     """
     head = []
     for name, value in (args or {}).items():
@@ -62,29 +64,29 @@ def ssh_x(target: str, script, *, container: str = '', args: dict = None,
     stdin_data = '\n'.join(head + [body])
     remote = f'docker exec -i {container} sh -s' if container else 'sh -s'
     try:
-        # ⚠ `ClearAllForwardings`: скрипту проброс портов не нужен никогда, а алиас с
-        # `LocalForward` при занятом порте отвечает «Could not request local
-        # forwarding» и не выполняет ничего (прод DatingAi, 03.12.2026).
+        # ⚠ `ClearAllForwardings`: the script never needs port forwarding, and an alias
+        # with `LocalForward` on a busy port answers "Could not request local
+        # forwarding" and executes nothing (DatingAi prod, 03.12.2026).
         r = subprocess.run(['ssh', '-o', 'ClearAllForwardings=yes', *str(target).split(),
                             remote], input=stdin_data,
                            capture_output=True, text=True, encoding='utf-8',
                            errors='replace', timeout=timeout)
     except subprocess.TimeoutExpired:
         return {'code': -1, 'output': '',
-                'error': f'ферма не ответила за {timeout:g} c: машина спит '
-                         f'или команда не завершается сама'}
+                'error': f'farm did not respond within {timeout:g} s: the machine is asleep '
+                         f'or the command does not finish on its own'}
     except FileNotFoundError:
-        return {'code': -1, 'output': '', 'error': 'ssh не найден в PATH'}
+        return {'code': -1, 'output': '', 'error': 'ssh not found in PATH'}
     return {'code': r.returncode, 'output': _quiet(r.stdout, quiet),
             'error': _quiet(r.stderr, quiet)}
 
 
 def _quiet(text: str, marks) -> str:
-    """Выбросить шумовые строки вывода.
+    """Drop noise lines from the output.
 
-    Копия такой же в `docker_/compose_x.py` осознанная — причина там же
-    (`code_rules.md`, §4.2): две копии ещё не паттерн, а общий файл ради трёх
-    строк связал бы ssh с docker.
+    The identical copy in `docker_/compose_x.py` is deliberate — the reason is
+    there (`code_rules.md`, §4.2): two copies are not yet a pattern, and a shared
+    file for three lines would tie ssh to docker.
     """
     return '\n'.join(line for line in text.splitlines()
                      if not any(m in line for m in marks))
@@ -95,20 +97,20 @@ if __name__ == '__main__':
     import json
     import sys
     ap = argparse.ArgumentParser(
-        description='скрипт удалённому стеку как есть, через stdin; вывод — '
-                    'JSON без шума (--no-quiet не гасить).')
-    ap.add_argument('target', help='куда ходить: адрес с флагами и ключом '
-                                   'одной строкой')
-    ap.add_argument('script', help='скрипт; «-» — прочитать со stdin')
-    ap.add_argument('--container', default='', help='контейнер стека на том '
-                                                    'хосте')
-    ap.add_argument('--var', action='append', default=[], metavar='ИМЯ=значение',
-                    help='экспорт в начало скрипта; значение $ИМЯ берётся из '
-                         'окружения; повторять')
+        description='script to a remote stack as is, via stdin; output — '
+                    'JSON without noise (--no-quiet to keep it).')
+    ap.add_argument('target', help='where to go: address with flags and key '
+                                   'in one string')
+    ap.add_argument('script', help='the script; "-" — read from stdin')
+    ap.add_argument('--container', default='', help='a stack container on that '
+                                                    'host')
+    ap.add_argument('--var', action='append', default=[], metavar='NAME=value',
+                    help='export at the top of the script; a $NAME value is taken '
+                         'from the environment; repeatable')
     ap.add_argument('--no-quiet', action='store_true',
-                    help='не выбрасывать шумовые строки из вывода')
+                    help='do not drop noise lines from the output')
     ap.add_argument('--timeout', type=float, default=SSH_X_TIMEOUT,
-                    help='потолок в секундах; исчерпан — code -1 и слово в error')
+                    help='ceiling in seconds; exhausted — code -1 and a word in error')
     ns = ap.parse_args()
     body = sys.stdin.read() if ns.script == '-' else ns.script
     out = ssh_x(ns.target, body, container=ns.container, timeout=ns.timeout,

@@ -1,9 +1,9 @@
-"""Тесты `tmux_`: разбор списка панелей, выбор клиента, аргументы команд tmux — офлайн.
+"""`tmux_` tests: pane list parsing, client choice, tmux command arguments — offline.
 
-Бинарь `tmux` не зовётся: `_tmux_run`/`_tmux_ok` и `shutil.which` внутри модуля подменены,
-`proc_ps_ancestors` — двойник. Проверяется своя логика модуля: как разбираются строки
-`list-panes`/`list-clients`, какой клиент выбирается `focus` и когда окно переезжает,
-какой argv отдать `os.execvp` в `session_enter`.
+The `tmux` binary is never called: `_tmux_run`/`_tmux_ok` and `shutil.which` inside the module
+are replaced, `proc_ps_ancestors` is a double. The module's own logic is checked: how
+`list-panes`/`list-clients` lines are parsed, which client `focus` picks and when a window moves,
+which argv `session_enter` hands to `os.execvp`.
 """
 import subprocess
 from types import SimpleNamespace
@@ -12,7 +12,7 @@ import tmux_.tmux_ as mod
 
 
 def _fake(seen, result=''):
-    """Обманка `_tmux_run`/`_tmux_ok`: пишет вызов в `seen`, отдаёт `result` (или по вызову)."""
+    """Stand-in for `_tmux_run`/`_tmux_ok`: records the call in `seen`, returns `result` (or per call)."""
     def call(*args):
         seen.append(list(args))
         return result(*args) if callable(result) else result
@@ -21,7 +21,7 @@ def _fake(seen, result=''):
 
 def _pane_row(pid='100', session='main', window='0', pane='1', name='zsh',
               attached='1', title='top', active='11', label=''):
-    """Строка `tmux list-panes -a -F …` в том же порядке полей, что просит модуль."""
+    """A `tmux list-panes -a -F …` line in the same field order the module requests."""
     return '\t'.join([pid, session, window, pane, name, attached, title, active, label])
 
 
@@ -33,10 +33,10 @@ def _patch_tmux_present(monkeypatch):
     monkeypatch.setattr(mod, 'shutil', SimpleNamespace(which=lambda _: '/usr/bin/tmux'))
 
 
-# ————— лист панелей —————
+# ————— pane list —————
 
 def test_panes_parse_row_fields(monkeypatch):
-    """Активная панель подключённой сессии: поля разобраны, `target` собран, `shown` истинно."""
+    """Active pane of an attached session: fields parsed, `target` assembled, `shown` true."""
     _patch_tmux_present(monkeypatch)
     seen = []
     monkeypatch.setattr(mod, '_tmux_run', _fake(seen, _pane_row()))
@@ -47,14 +47,14 @@ def test_panes_parse_row_fields(monkeypatch):
 
 
 def test_panes_shown_requires_active_window_and_attached_session(monkeypatch):
-    """`shown` — только панель активного окна сессии с клиентом; остальные — False."""
+    """`shown` — only the active window's pane in a session with a client; the rest — False."""
     _patch_tmux_present(monkeypatch)
     cases = [
-        # active(pane+window), attached, ожидаемый shown
-        ('11', '1', True),    # панель активного окна, сессию кто-то показывает
-        ('11', '0', False),   # всё активно, но клиентов нет — на экране ни у кого
-        ('10', '1', False),   # панель активна в неактивном окне
-        ('01', '1', False),   # окно активно, но это не та панель
+        # active(pane+window), attached, expected shown
+        ('11', '1', True),    # pane of the active window, someone shows the session
+        ('11', '0', False),   # everything active but no clients — on nobody's screen
+        ('10', '1', False),   # pane active in an inactive window
+        ('01', '1', False),   # window active but not this pane
     ]
     for i, (active, attached, shown) in enumerate(cases):
         monkeypatch.setattr(mod, '_tmux_run',
@@ -65,11 +65,11 @@ def test_panes_shown_requires_active_window_and_attached_session(monkeypatch):
 
 
 def test_panes_skips_malformed_lines(monkeypatch):
-    """Мусор и строки не из нашего формата не попадают в список и не валят разбор."""
+    """Junk and lines not in our format do not enter the list and do not break parsing."""
     _patch_tmux_present(monkeypatch)
     junk = '\n'.join(['no tabs here',
-                      '123\tmain',                        # мало полей
-                      'abc\tmain\t0\t1\tzsh\t1\tx\t11\t',  # pid не число
+                      '123\tmain',                        # too few fields
+                      'abc\tmain\t0\t1\tzsh\t1\tx\t11\t',  # pid not a number
                       _pane_row(pid='55', session='other')])
     monkeypatch.setattr(mod, '_tmux_run', _fake([], junk))
     rows = mod.tmux_panes()
@@ -77,20 +77,20 @@ def test_panes_skips_malformed_lines(monkeypatch):
 
 
 def test_panes_empty_when_tmux_binary_missing(monkeypatch):
-    """tmux не установлен — пустой список, и сервер не дёргается вовсе."""
+    """tmux not installed — an empty list, and the server is not touched at all."""
     monkeypatch.setattr(mod, 'shutil', SimpleNamespace(which=lambda _: None))
 
     def _boom(*args):
-        raise AssertionError('без бинаря tmux звать нельзя')
+        raise AssertionError('must not call tmux without the binary')
 
     monkeypatch.setattr(mod, '_tmux_run', _boom)
     assert mod.tmux_panes() == []
 
 
-# ————— панель и процесс —————
+# ————— pane and process —————
 
 def test_pane_of_pid_matches_pane_pid_itself(monkeypatch):
-    """PID процесса панели — её и есть; поиск по предкам идёт с ограничением глубины."""
+    """The pane process's PID is the pane itself; the ancestor walk is depth-limited."""
     seen = []
     monkeypatch.setattr(mod, 'proc_ps_ancestors', _fake(seen, []))
     panes = [{'pane_pid': 42, 'target': 'main:0.0'}]
@@ -99,30 +99,30 @@ def test_pane_of_pid_matches_pane_pid_itself(monkeypatch):
 
 
 def test_pane_of_pid_walks_up_to_ancestor(monkeypatch):
-    """Программа в панели — потомок `pane_pid`: панель находится по родителю."""
+    """A program in a pane is a descendant of `pane_pid`: the pane is found via a parent."""
     monkeypatch.setattr(mod, 'proc_ps_ancestors', _fake([], [77, 5]))
     panes = [{'pane_pid': 77, 'target': 'dev:2.0'}]
     assert mod.tmux_pane_of_pid(42, panes) == 'dev:2.0'
 
 
 def test_pane_of_pid_empty_when_outside_tmux(monkeypatch):
-    """Ни сам pid, ни предки не панели — пустая строка, не исключение."""
+    """Neither the pid nor its ancestors are panes — an empty string, not an exception."""
     monkeypatch.setattr(mod, 'proc_ps_ancestors', _fake([], [999, 1]))
     assert mod.tmux_pane_of_pid(42, [{'pane_pid': 77, 'target': 'dev:2.0'}]) == ''
 
 
 def test_pane_of_pid_fetches_panes_when_not_passed(monkeypatch):
-    """Без готового списка панели снимаются с сервера; pid строкой тоже работает."""
+    """Without a ready list the panes are fetched from the server; a string pid works too."""
     _patch_tmux_present(monkeypatch)
     monkeypatch.setattr(mod, '_tmux_run', _fake([], _pane_row()))
     monkeypatch.setattr(mod, 'proc_ps_ancestors', _fake([], []))
     assert mod.tmux_pane_of_pid('100') == 'main:0.1'
 
 
-# ————— клиенты —————
+# ————— clients —————
 
 def test_clients_sorted_freshest_first(monkeypatch):
-    """Свежие по активности сверху: разбор четырёх полей и порядок по `activity` вниз."""
+    """Freshest by activity on top: four fields parsed and ordered by `activity` descending."""
     monkeypatch.setattr(mod, '_tmux_run',
                        _fake([], _client_row(pid='1', activity='5') + '\n'
                                 + _client_row(pid='2', name='tty7', session='main', activity='9')))
@@ -132,7 +132,7 @@ def test_clients_sorted_freshest_first(monkeypatch):
 
 
 def test_clients_bad_activity_and_malformed_rows(monkeypatch):
-    """Не-число в activity — нуль; битые строки мимо; сервер молчит — пустой список."""
+    """Non-number in activity — zero; broken lines skipped; silent server — an empty list."""
     monkeypatch.setattr(mod, '_tmux_run',
                        _fake([], 'junk line\n' + _client_row(pid='7', activity='nan')))
     [row] = mod.tmux_clients()
@@ -141,10 +141,10 @@ def test_clients_bad_activity_and_malformed_rows(monkeypatch):
     assert mod.tmux_clients() == []
 
 
-# ————— focus: выбор клиента и переезд окна —————
+# ————— focus: client choice and window move —————
 
 def test_focus_switches_client_already_showing_session(monkeypatch):
-    """Клиент, показывающий сессию цели, переводится на её окно и панель; ответ — True."""
+    """The client showing the target's session is switched to its window and pane; answer — True."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't1', 'session': 'main',
                                                        'activity': 9}])
     seen = []
@@ -156,7 +156,7 @@ def test_focus_switches_client_already_showing_session(monkeypatch):
 
 
 def test_focus_without_any_client_selects_locally_and_says_false(monkeypatch):
-    """Клиентов нет — окно и панель всё равно выбираются (подключившийся увидит), но False."""
+    """No clients — the window and pane are still selected (a later attacher will see them), but False."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [])
     seen = []
     monkeypatch.setattr(mod, '_tmux_ok', _fake(seen, True))
@@ -165,7 +165,7 @@ def test_focus_without_any_client_selects_locally_and_says_false(monkeypatch):
 
 
 def test_focus_steal_false_leaves_foreign_client_untouched(monkeypatch):
-    """`steal=False` — чужую вкладку не переключаем: без `switch-client`, ответ False."""
+    """`steal=False` — a foreign tab is not switched: no `switch-client`, answer False."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't1', 'session': 'dev',
                                                        'activity': 9}])
     seen = []
@@ -175,7 +175,7 @@ def test_focus_steal_false_leaves_foreign_client_untouched(monkeypatch):
 
 
 def test_focus_steal_true_falls_back_to_recent_client(monkeypatch):
-    """Сессию цели никто не показывает — на неё переводят самого свежего клиента."""
+    """Nobody shows the target's session — the freshest client is switched to it."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't9', 'session': 'dev',
                                                        'activity': 1}])
     seen = []
@@ -185,7 +185,7 @@ def test_focus_steal_true_falls_back_to_recent_client(monkeypatch):
 
 
 def test_focus_named_client_in_other_session_moves_window(monkeypatch):
-    """Кликнувшая вкладка в своей сессии — окно цели переезжает к ней, вкладка цела."""
+    """The clicked tab is in its own session — the target window moves to it, the tab stays intact."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 'tty5', 'session': 'dev',
                                                        'activity': 5}])
     monkeypatch.setattr(mod, '_tmux_run', _fake([], lambda *a: {'#{window_id}': '@3',
@@ -200,7 +200,7 @@ def test_focus_named_client_in_other_session_moves_window(monkeypatch):
 
 
 def test_focus_named_client_without_target_window_just_switches(monkeypatch):
-    """Цель не читается (панель исчезла) — переезда нет, но клиент на сессию переводится."""
+    """Target unreadable (the pane is gone) — no move, but the client is switched to the session."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 'tty5', 'session': 'dev',
                                                        'activity': 5}])
     monkeypatch.setattr(mod, '_tmux_run', _fake([], ''))
@@ -211,7 +211,7 @@ def test_focus_named_client_without_target_window_just_switches(monkeypatch):
 
 
 def test_focus_unknown_client_name_falls_back_to_recent(monkeypatch):
-    """Имя вкладки не нашлось — переключаем самого свежего, а не молчим."""
+    """Tab name not found — switch the freshest client instead of staying silent."""
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't1', 'session': 'dev',
                                                        'activity': 2}])
     seen = []
@@ -220,10 +220,10 @@ def test_focus_unknown_client_name_falls_back_to_recent(monkeypatch):
     assert seen[0] == ['switch-client', '-c', 't1', '-t', 'main:0']
 
 
-# ————— запуск программ и сессии —————
+# ————— launching programs and sessions —————
 
 def test_window_new_builds_args_with_and_without_name(monkeypatch):
-    """Окно: `-t СЕССИЯ:` и `-c` всегда; `-n` — только когда имя назвали."""
+    """Window: `-t SESSION:` and `-c` always; `-n` — only when a name was given."""
     seen = []
     monkeypatch.setattr(mod, '_tmux_ok', _fake(seen, True))
     assert mod.tmux_window_new('main', '/srv', ['bash', '-ic', 'claude'], name='nm') is True
@@ -235,7 +235,7 @@ def test_window_new_builds_args_with_and_without_name(monkeypatch):
 
 
 def test_session_new_runs_detached_named_session(monkeypatch):
-    """Сессия — в фоне (`-d`), со своим именем и рабочей папкой."""
+    """Session — in the background (`-d`), with its own name and working directory."""
     seen = []
     monkeypatch.setattr(mod, '_tmux_ok', _fake(seen, True))
     assert mod.tmux_session_new('job', '/srv', ['bash']) is True
@@ -243,7 +243,7 @@ def test_session_new_runs_detached_named_session(monkeypatch):
 
 
 def test_sessions_splits_names_or_empty(monkeypatch):
-    """Имена сессий из вывода; сервер не отвечает — пустой список."""
+    """Session names from the output; server silent — an empty list."""
     monkeypatch.setattr(mod, '_tmux_run', _fake([], 'main\ndev\n'))
     assert mod.tmux_sessions() == ['main', 'dev']
     monkeypatch.setattr(mod, '_tmux_run', _fake([], ''))
@@ -251,7 +251,7 @@ def test_sessions_splits_names_or_empty(monkeypatch):
 
 
 def test_pane_title_strips_output(monkeypatch):
-    """Заголовок панели — как его поставила программа, с обрезкой пробелов."""
+    """Pane title — as set by the program, with whitespace trimmed."""
     seen = []
     monkeypatch.setattr(mod, '_tmux_run', _fake(seen, '  ✳ job  \n'))
     assert mod.tmux_pane_title('main:0.1') == '✳ job'
@@ -259,7 +259,7 @@ def test_pane_title_strips_output(monkeypatch):
 
 
 def test_pane_label_sets_option_and_clears_it(monkeypatch):
-    """Своё название — в опцию `@claude_name`; пусто — опция снимается (`-u`)."""
+    """Custom name — into the `@claude_name` option; empty — the option is unset (`-u`)."""
     seen = []
     monkeypatch.setattr(mod, '_tmux_ok', _fake(seen, True))
     assert mod.tmux_pane_label('main:0.1', 'build') is True
@@ -271,7 +271,7 @@ def test_pane_label_sets_option_and_clears_it(monkeypatch):
 
 
 def test_pane_kill_targets_pane(monkeypatch):
-    """Закрытие панели — `kill-pane` ровно по цели, без лишних флагов."""
+    """Closing a pane — `kill-pane` exactly at the target, no extra flags."""
     seen = []
     monkeypatch.setattr(mod, '_tmux_ok', _fake(seen, True))
     assert mod.tmux_pane_kill('main:0.1') is True
@@ -279,7 +279,7 @@ def test_pane_kill_targets_pane(monkeypatch):
 
 
 def test_enter_free_session_adds_window_and_attaches(monkeypatch):
-    """Свободная сессия — программа становится её окном, терминал подключается к ней."""
+    """Free session — the program becomes its window, the terminal attaches to it."""
     monkeypatch.setattr(mod, '_tmux_run', _fake([], 'job\n'))
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't1', 'session': 'other',
                                                        'activity': 1}])
@@ -291,7 +291,7 @@ def test_enter_free_session_adds_window_and_attaches(monkeypatch):
 
 
 def test_enter_missing_base_creates_session_with_command(monkeypatch):
-    """Сессии нет — она заводится прямо этой командой; без имени — без `-n`."""
+    """No session — it is created by this very command; without a name — no `-n`."""
     monkeypatch.setattr(mod, '_tmux_run', _fake([], ''))
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [])
     seen = []
@@ -302,7 +302,7 @@ def test_enter_missing_base_creates_session_with_command(monkeypatch):
 
 
 def test_enter_shown_base_increments_to_free_name(monkeypatch):
-    """Базу показывает другой терминал — заводим свою `job-3`, а не зеркало; окно не добавляем."""
+    """Another terminal shows the base — create a private `job-3`, not a mirror; no window added."""
     monkeypatch.setattr(mod, '_tmux_run', _fake([], 'job\njob-2\nother\n'))
     monkeypatch.setattr(mod, 'tmux_clients', lambda: [{'pid': 1, 'name': 't1', 'session': 'job',
                                                        'activity': 1}])
@@ -313,10 +313,10 @@ def test_enter_shown_base_increments_to_free_name(monkeypatch):
     assert all(call[0] != 'new-window' for call in seen)
 
 
-# ————— механика вызовов tmux —————
+# ————— tmux call mechanics —————
 
 def test_run_and_ok_swallown_os_error(monkeypatch):
-    """tmux-бинарь не запустился (нет файла, таймаут) — пустой вывод/False, не исключение."""
+    """tmux binary failed to start (no file, timeout) — empty output/False, not an exception."""
     def _raise(argv, **kwargs):
         raise OSError('no such file')
 
@@ -335,7 +335,7 @@ def test_run_and_ok_swallown_os_error(monkeypatch):
 
 
 def test_ok_follows_exit_code_run_returns_stdout(monkeypatch):
-    """Успех команды — нулевой код возврата; вывод — stdout без похода в stderr."""
+    """Command success — zero exit code; output — stdout without touching stderr."""
     calls = []
 
     def _run(argv, **kwargs):
