@@ -80,6 +80,8 @@
 прочитать -> read
 читать -> read
 записать -> write record log
+написать -> write
+следить -> watch monitor follow
 удалить -> delete remove
 переименовать -> rename
 получить -> get fetch receive
@@ -93,6 +95,8 @@
 деплой -> deploy deployment
 
 # --- things and domains ---
+комментарий -> comment comments
+пайплайн -> pipeline pipelines
 тикет -> ticket issue
 задача -> task issue job
 репа -> repo repository

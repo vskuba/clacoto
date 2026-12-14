@@ -157,6 +157,8 @@ def circleci_board_state(workflows: dict) -> str:
 def circleci_board_line(row: dict, width: int = 0) -> str:
     """One target on the board: slug, branch, pipeline number, sha, workflow statuses, verdict.
 
+    Search: circleci board line, watch pipelines on staging, pipeline status per branch, follow circleci pipelines
+
     "no pipelines" — about a target with no pipeline at all (`number: None`);
     a pipeline with still-unreadable workflows is still named by number and sha.
     """
