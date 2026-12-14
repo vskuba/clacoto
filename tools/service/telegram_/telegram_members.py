@@ -1,11 +1,12 @@
-"""Подписчики каналов и чатов с открытым номером телефона: строки для базы номеров.
+"""Channel and chat subscribers with a visible phone number: rows for a phone database.
 
-Здесь только сбор: вход — в `telegram_session`, куда сохранять — решает
-вызывающий, а как номер выглядит канонно — в `phone_.phone_country`. Список
-подписчиков Telegram открывает не всем и не везде: чужой канал молчит, пока
-аккаунт в нём не админ, а чаты, куда аккаунт вписан, отдают список сами.
-Номер при этом показывают единицы — те, кому он открыт настройками
-приватности: молчаливое большинство за этой стеной, и это не поломка, а
+Only collection here: signing in is in `telegram_session`, where to save is up
+to the caller, and what a number looks like canonically is in
+`phone_.phone_country`. Telegram does not open the subscriber list to everyone
+or everywhere: someone else's channel stays silent until the account is an
+admin there, while chats the account is enrolled in give up the list on their
+own. Even then only a few show a number — those whose privacy settings leave it
+open: the silent majority is behind that wall, and this is not a failure but
 Telegram.
 """
 import argparse
@@ -16,32 +17,34 @@ from phone_.phone_country import phone_parse
 
 
 async def telegram_members_phones(client, channels: list, limit: int = 0) -> dict:
-    """Читать подписчиков каналов и вернуть строки тех, у кого номер телефона виден.
+    """Read channel subscribers and return rows of those whose phone number is visible.
 
     Args:
-        client: авторизованный TelegramClient (см. `telegram_session_start`).
-        channels: что читать — `@имя`, ссылки `t.me/имя` или entity из
-            `client.get_dialogs()` (свои чаты аккаунта); можно вперемешку.
-        limit: первых N подписчиков на канал; 0 — сколько канал отдаст.
+        client: authorized TelegramClient (see `telegram_session_start`).
+        channels: what to read — `@name`, `t.me/name` links or entities from
+            `client.get_dialogs()` (the account's own chats); can be mixed.
+        limit: first N subscribers per channel; 0 — as many as the channel gives.
 
     Returns:
         dict: {'rows': [{'phone', 'first_name', 'last_name', 'middle_name',
         'operator_code', 'username', 'channel'}], 'failed': [{'channel', 'err'}]} —
-        номера нормализованы к виду +380XXXXXXXXX; `middle_name` всегда пуст:
-        отчества Telegram не знает; у неукраинских номеров `operator_code` пуст;
-        дубликаты номера по каналам не повторяются — побеждает первая встреча;
-        канал, который не разрешён или не найден, — в `failed`, а не отказ всего
-        сбора; подписчик без видимого номера в `rows` не попадает вовсе.
+        numbers normalized to the +380XXXXXXXXX form; `middle_name` always empty:
+        Telegram knows no patronymics; for non-Ukrainian numbers `operator_code`
+        is empty; duplicate numbers across channels are not repeated — the first
+        occurrence wins; a channel that cannot be resolved or found goes into
+        `failed` instead of failing the whole collection; a subscriber without a
+        visible number does not enter `rows` at all.
 
-    ⚠ Список подписчиков Telegram открывает не всем и не везде: чужой канал
-    молчит, пока аккаунт в нём не админ; чаты, куда аккаунт вписан, отдают
-    список сами. И всё равно дальше ~10 000 подписчиков список не идёт —
-    потолок MTProto: «все подписчики» крупного канала недостижимы.
+    ⚠ Telegram does not open the subscriber list to everyone or everywhere:
+    someone else's channel stays silent until the account is an admin there;
+    chats the account is enrolled in give up the list on their own. And still
+    the list does not go beyond ~10,000 subscribers — the MTProto ceiling:
+    "all subscribers" of a large channel are unreachable.
     """
     rows, failed, seen = [], [], set()
     for channel in channels:
-        # строку правят руками (там опечатка — не трейсбек), entity приходит из
-        # get_dialogs уже готовым: имя чата берётся из него самого
+        # a string is edited by hand (a typo there — not a traceback), an entity
+        # arrives from get_dialogs ready-made: the chat name is taken from it
         if isinstance(channel, str):
             name = channel.strip().rstrip('/').split('/')[-1].removeprefix('@')
         else:
@@ -65,23 +68,23 @@ async def telegram_members_phones(client, channels: list, limit: int = 0) -> dic
                     'channel': name,
                 })
         except Exception as exc:
-            # сорванный канал не должен хоронить остальные: имена каналов правят
-            # руками, и одна опечатка — строка в ведомости, а не трейсбек
+            # a failed channel must not bury the rest: channel names are edited
+            # by hand, and one typo is a row in the report, not a traceback
             failed.append({'channel': name, 'err': f'{type(exc).__name__}: {exc}'})
     return {'rows': rows, 'failed': failed}
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(
-        description='Подписчики каналов с открытым номером: строки для базы номеров.')
-    p.add_argument('channel', nargs='+', help='каналы: @имя или ссылки t.me/имя')
-    p.add_argument('--phone', required=True, help='номер аккаунта (сессия уже цела — не спросит)')
+        description='Channel subscribers with a visible number: rows for a phone database.')
+    p.add_argument('channel', nargs='+', help='channels: @name or t.me/name links')
+    p.add_argument('--phone', required=True, help='account number (session already intact — will not ask)')
     p.add_argument('--api-id', required=True)
     p.add_argument('--api-hash', required=True)
-    p.add_argument('--session', required=True, help='путь к файлу сессии без .session')
-    p.add_argument('--code', default='', help='код входа, если сессия цела не оказалась')
-    p.add_argument('--code-file', default='', help='файл, в который положат код')
-    p.add_argument('--limit', type=int, default=0, help='первые N подписчиков на канал (0 — все)')
+    p.add_argument('--session', required=True, help='path to the session file without .session')
+    p.add_argument('--code', default='', help='login code, if the session turned out not intact')
+    p.add_argument('--code-file', default='', help='file the code will be placed into')
+    p.add_argument('--limit', type=int, default=0, help='first N subscribers per channel (0 — all)')
     ns = p.parse_args()
 
     async def _run():

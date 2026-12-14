@@ -1,8 +1,8 @@
-"""Тесты `telegram_public`: разбор превью `t.me/s/<channel>` — офлайн, сеть подменена.
+"""Tests for `telegram_public`: parsing the `t.me/s/<channel>` preview — offline, network replaced.
 
-`httpx.get` подменён записывателем: адрес, пагинация и разбор шапки/ленты
-остаются модульными — регулярки, очистка HTML, часы в UTC и ветки отказов.
-Живого `t.me` тест не трогает вовсе.
+`httpx.get` is replaced with a recorder: the address, pagination and
+header/feed parsing stay unit-level — regexes, HTML cleanup, UTC clock and
+failure branches. The test never touches live `t.me` at all.
 """
 import pytest
 
@@ -12,7 +12,7 @@ from http_.http_mock import http_mock_guard
 
 @pytest.fixture(autouse=True)
 def _no_outside_http():
-    """Сторож наружу на весь тест: подмена `httpx.get` забыта — тест красный."""
+    """Outside guard for the whole test: a forgotten `httpx.get` replacement — red test."""
     with http_mock_guard():
         yield
 
@@ -24,7 +24,7 @@ class _Response:
 
 
 class _Get:
-    """`httpx.get` из очереди страниц; адреса и params записаны по порядку."""
+    """`httpx.get` from a queue of pages; addresses and params recorded in order."""
 
     def __init__(self, pages=(), error=None):
         self.pages = list(pages)
@@ -48,7 +48,7 @@ _INFO_PAGE = '''
 
 _POST = '''<div class="tgme_widget_message" data-post="durov/{n}" dir="auto">
 <div class="tgme_widget_message_meta"><time datetime="{ts}">12:00</time></div>
-<div class="tgme_widget_message_text js-message_text" dir="auto">Привет<br>мир
+<div class="tgme_widget_message_text js-message_text" dir="auto">Hello<br>world
 <a href="https://t.me/durov">t.me/durov</a> <a href="https://x.io/a">read</a> @durov
 </div></div>'''
 
@@ -57,10 +57,10 @@ _FEED = ('<div>' + _POST.format(n=101, ts='2024-05-01T12:00:00+00:00') + '</div>
          '<a href="/s/durov?before=101">Next</a>')
 
 
-# ————— шапка канала —————
+# ————— channel header —————
 
 def test_info_reads_title_description_and_counter(monkeypatch):
-    """Описание из og-меты, счётчик — числом: тонкий пробел и неразрывный не ломают счёт."""
+    """Description from og-meta, counter as a number: thin and non-breaking spaces don't break the count."""
     monkeypatch.setattr(m.httpx, 'get', _Get([_INFO_PAGE]))
 
     info = m.telegram_public_info('durov')
@@ -71,7 +71,7 @@ def test_info_reads_title_description_and_counter(monkeypatch):
 
 
 def test_info_plaque_keeps_whole_month_name(monkeypatch):
-    """Дата заведения из служебной плашки обязана приезжать целиком."""
+    """The creation date from the service plaque must arrive whole."""
     page = ('<div class="tgme_channel_info">x</div>'
             '<div class="tgme_widget_message_service_text">May 1, 2019</div>')
     monkeypatch.setattr(m.httpx, 'get', _Get([page]))
@@ -80,7 +80,7 @@ def test_info_plaque_keeps_whole_month_name(monkeypatch):
 
 
 def test_info_counter_with_plain_space_and_members_word(monkeypatch):
-    """`member(s)` вместо `subscriber(s)` и обычный пробел — счётчик тот же."""
+    """`member(s)` instead of `subscriber(s)` and a plain space — same counter."""
     page = ('<div class="tgme_channel_info">x</div>'
             '<span class="counter_value">9 000</span>'
             '<span class="counter_type">members</span>')
@@ -90,7 +90,7 @@ def test_info_counter_with_plain_space_and_members_word(monkeypatch):
 
 
 def test_info_without_counter_or_plaque_is_still_ok(monkeypatch):
-    """Ни счётчика, ни плашки — `ok`, поля пустые: это не отказ, страница такая."""
+    """Neither counter nor plaque — `ok`, fields empty: not a failure, the page is just like that."""
     monkeypatch.setattr(m.httpx, 'get', _Get(['<div class="tgme_channel_info">x</div>']))
 
     info = m.telegram_public_info('x')
@@ -99,7 +99,7 @@ def test_info_without_counter_or_plaque_is_still_ok(monkeypatch):
 
 
 def test_info_counter_with_comma_separator(monkeypatch):
-    """Регулярка счётчика допускает запятую — значит `12,345` обязан стать числом, а не падать."""
+    """The counter regex allows a comma — so `12,345` must become a number, not fail."""
     page = ('<span class="counter_value">12,345</span>'
             '<span class="counter_type">subscribers</span>')
     monkeypatch.setattr(m.httpx, 'get', _Get([page]))
@@ -108,7 +108,7 @@ def test_info_counter_with_comma_separator(monkeypatch):
 
 
 def test_info_sends_name_only_and_no_params(monkeypatch):
-    """Ссылка целиком и `@имя` сворачиваются в имя канала; `before=0` в запрос не идёт."""
+    """A full link and `@name` collapse to the channel name; `before=0` does not go into the request."""
     got = _Get([_INFO_PAGE])
     monkeypatch.setattr(m.httpx, 'get', got)
 
@@ -120,7 +120,7 @@ def test_info_sends_name_only_and_no_params(monkeypatch):
 
 
 def test_info_http_status_becomes_error_not_exception(monkeypatch):
-    """Не 200 — ответ с `ok=False` и статусом внутри, без исключения наружу."""
+    """Not 200 — a response with `ok=False` and the status inside, no exception outside."""
     monkeypatch.setattr(m.httpx, 'get', _Get([_Response('', 404)]))
 
     info = m.telegram_public_info('ghost')
@@ -130,25 +130,25 @@ def test_info_http_status_becomes_error_not_exception(monkeypatch):
 
 
 def test_info_private_page_recognized_without_marker(monkeypatch):
-    """200, но ни постов, ни шапки — это заглушка приватного канала, а не пустой публичный."""
+    """200, but neither posts nor header — this is a private-channel stub, not an empty public one."""
     monkeypatch.setattr(m.httpx, 'get', _Get(['<div>tgme page preview</div>']))
 
     info = m.telegram_public_info('private')
 
-    assert info['ok'] is False and 'приватный' in info['error']
+    assert info['ok'] is False and 'private' in info['error']
 
 
 def test_info_network_error_reports_type_only(monkeypatch):
-    """Сеть оборвалась — в ошибке тип исключения, адреса с токеном/запросом нет."""
+    """Network dropped — the error carries the exception type, no address with token/query."""
     monkeypatch.setattr(m.httpx, 'get', _Get(error=m.httpx.ConnectTimeout('boom')))
 
     assert m.telegram_public_info('durov')['error'] == 'ConnectTimeout'
 
 
-# ————— лента —————
+# ————— feed —————
 
 def test_posts_parses_ids_dates_and_text(monkeypatch):
-    """Пост: id, дата в UTC с `Z`, перевод строки из `<br>`, сущности раскрыты."""
+    """Post: id, date in UTC with `Z`, line break from `<br>`, entities expanded."""
     monkeypatch.setattr(m.httpx, 'get', _Get([_FEED]))
 
     feed = m.telegram_public_posts('durov')
@@ -156,12 +156,12 @@ def test_posts_parses_ids_dates_and_text(monkeypatch):
     assert [p['post'] for p in feed['posts']] == ['durov/101', 'durov/102']
     assert [p['ts'] for p in feed['posts']] == ['2024-05-01 12:00:00Z',
                                                 '2024-05-02 12:30:00Z']
-    assert feed['posts'][0]['text'].startswith('Привет\nмир')
+    assert feed['posts'][0]['text'].startswith('Hello\nworld')
     assert feed['ok'] is True and feed['error'] == ''
 
 
 def test_posts_keeps_visible_link_and_collects_urls(monkeypatch):
-    """Ссылка, повторяющая адрес, остаётся адресом; отдельный текст — текстом с адресом."""
+    """A link repeating the address stays the address; separate text — text with the address."""
     monkeypatch.setattr(m.httpx, 'get', _Get([_FEED]))
 
     post = m.telegram_public_posts('durov')['posts'][0]
@@ -171,7 +171,7 @@ def test_posts_keeps_visible_link_and_collects_urls(monkeypatch):
 
 
 def test_posts_mentions_shorter_than_four_letters_skipped(monkeypatch):
-    """Упоминание — `@` и от четырёх знаков: `@ab` в текст поста не упоминает никого."""
+    """A mention is `@` and four characters or more: `@ab` mentions nobody in the post text."""
     page = ('<div class="tgme_widget_message" data-post="c/1"><time datetime="'
             '2024-05-01T12:00:00+00:00"></time><div class="tgme_widget_message_text">'
             'see @ab and @longname</div></div>')
@@ -181,7 +181,7 @@ def test_posts_mentions_shorter_than_four_letters_skipped(monkeypatch):
 
 
 def test_posts_walks_pages_and_reports_next(monkeypatch):
-    """`pages=2`: вторая страница запрошена по `before` из первой; `next` — курсор листания."""
+    """`pages=2`: the second page requested with `before` from the first; `next` is the paging cursor."""
     got = _Get([_FEED, _POST.format(n=90, ts='2024-04-01T00:00:00+00:00')
                 + '<a href="/s/durov?before=90">Next</a>'])
     monkeypatch.setattr(m.httpx, 'get', got)
@@ -194,7 +194,7 @@ def test_posts_walks_pages_and_reports_next(monkeypatch):
 
 
 def test_posts_last_page_without_pager_ends_paging(monkeypatch):
-    """Последняя взята, ссылки старше неё на странице нет — листание окончено, `next=None`."""
+    """Last page taken, no older link on it — paging is over, `next=None`."""
     got = _Get([_FEED, _POST.format(n=90, ts='2024-04-01T00:00:00+00:00')])
     monkeypatch.setattr(m.httpx, 'get', got)
 
@@ -205,7 +205,7 @@ def test_posts_last_page_without_pager_ends_paging(monkeypatch):
 
 
 def test_posts_stops_when_pager_repeats_current_cursor(monkeypatch):
-    """`?before=` указывает на уже пройденную страницу — листание обрывается, а не крутится."""
+    """`?before=` points at an already visited page — paging breaks off instead of looping."""
     loop = _POST.format(n=90, ts='2024-04-01T00:00:00+00:00') + '<a href="?before=101">'
     got = _Get([_FEED, loop])
     monkeypatch.setattr(m.httpx, 'get', got)
@@ -216,7 +216,7 @@ def test_posts_stops_when_pager_repeats_current_cursor(monkeypatch):
 
 
 def test_posts_without_posts_carries_the_reason(monkeypatch):
-    """Ни одного поста и страница не взялась — `ok=False` и та же причина в `error`."""
+    """Not a single post and the page not fetched — `ok=False` and the same reason in `error`."""
     got = _Get([_Response('', 429)])
     monkeypatch.setattr(m.httpx, 'get', got)
 
@@ -226,9 +226,9 @@ def test_posts_without_posts_carries_the_reason(monkeypatch):
 
 
 def test_posts_bad_datetime_stays_as_is(monkeypatch):
-    """Дата в разметке битая — пост не теряется, `ts` отдаётся как прочитано."""
+    """Broken date in the markup — the post is not lost, `ts` returned as read."""
     page = ('<div class="tgme_widget_message" data-post="c/1"><time datetime="not-a-date">'
-            '</time><div class="tgme_widget_message_text">текст</div></div>')
+            '</time><div class="tgme_widget_message_text">text</div></div>')
     monkeypatch.setattr(m.httpx, 'get', _Get([page]))
 
     assert m.telegram_public_posts('c')['posts'][0]['ts'] == 'not-a-date'
