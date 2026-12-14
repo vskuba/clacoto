@@ -1,8 +1,9 @@
-"""Тесты `cronicle_api`: адрес, ключ, тела запросов и разбор отказа — офлайн, транспорт подменён.
+"""Tests for `cronicle_api`: address, key, request bodies and refusal parsing — offline, transport replaced.
 
-Сеть не поднимается: `httpx.AsyncClient` заменён записывателем, окружение —
-словарём. Разбираем то, что решение живёт в коде: заголовок вместо параметра,
-строковый `code` отказа, пустой `timing` как отказ, «сегодня» в поясе показа.
+The network is not started: `httpx.AsyncClient` is replaced with a recorder,
+the environment with a dictionary. We parse what lives as a decision in the
+code: header instead of parameter, string refusal `code`, empty `timing` as a
+refusal, "today" in the display timezone.
 """
 import asyncio
 import datetime
@@ -13,10 +14,10 @@ import types
 import cronicle_.cronicle_api as api
 
 
-# ————— подставные —————
+# ————— fakes —————
 
 class _Answer:
-    """Ответ Cronicle: тело `body`, статус — `status`; `broken` — тело не JSON."""
+    """Cronicle response: body `body`, status — `status`; `broken` — body is not JSON."""
 
     def __init__(self, body, status=200, broken=False):
         self._body, self.status_code, self._broken = body, status, broken
@@ -28,7 +29,7 @@ class _Answer:
 
 
 class _Transport:
-    """Подмена `httpx.AsyncClient`: вместо сети — запись походов и заготовленный ответ."""
+    """Replacement for `httpx.AsyncClient`: instead of the network — a record of trips and a prepared answer."""
 
     def __init__(self, answer, error=None):
         self.calls, self.answer, self.error = [], answer, error
@@ -54,7 +55,7 @@ class _Transport:
 
 
 def _setup(monkeypatch, answer=None, error=None, key='k-1', **env):
-    """Окружение — словарём, транспорт — подменой; ключ по умолчанию задан."""
+    """Environment as a dictionary, transport as a replacement; key set by default."""
     values = {'CRONICLE_API_KEY': key, **env}
     monkeypatch.setattr(api, 'config_get',
                         lambda name, default='': values.get(name.upper(), default))
@@ -64,10 +65,10 @@ def _setup(monkeypatch, answer=None, error=None, key='k-1', **env):
     return transport
 
 
-# ————— адрес и ключ —————
+# ————— address and key —————
 
 def test_base_default_and_override(monkeypatch):
-    """Без `CRONICLE_URL` — имя сервиса compose; со слэшем на конце адрес чистится."""
+    """Without `CRONICLE_URL` — the compose service name; a trailing slash is cleaned off the address."""
     _setup(monkeypatch)
     assert api.cronicle_api_base() == 'http://cronicle:3012'
 
@@ -76,17 +77,17 @@ def test_base_default_and_override(monkeypatch):
 
 
 def test_key_absent_means_refusal_before_any_request(monkeypatch):
-    """Без ключа ход не начинается вовсе — и в тексте сказано, где ключ завести."""
+    """Without a key the trip does not start at all — and the text says where to create the key."""
     transport = _setup(monkeypatch, key='')
     with pytest.raises(RuntimeError, match='CRONICLE_API_KEY'):
         asyncio.run(api.cronicle_api_schedule())
     assert transport.calls == []
 
 
-# ————— расписание / история —————
+# ————— schedule / history —————
 
 def test_schedule_gets_rows_with_key_in_header(monkeypatch):
-    """`get_schedule`: лимит параметром, ключ — заголовком (не в адресе!), rows — списком."""
+    """`get_schedule`: limit as parameter, key as header (not in the address!), rows as a list."""
     transport = _setup(monkeypatch, _Answer({'code': 0, 'rows': [{'id': 'e1'}]}))
     assert asyncio.run(api.cronicle_api_schedule(limit=7)) == [{'id': 'e1'}]
 
@@ -97,22 +98,22 @@ def test_schedule_gets_rows_with_key_in_header(monkeypatch):
 
 
 def test_schedule_without_rows_is_empty_list(monkeypatch):
-    """Ответ без `rows` — пустой список, а не `None`: вызывающий перебирает сразу."""
+    """Answer without `rows` — empty list, not `None`: the caller iterates right away."""
     _setup(monkeypatch, _Answer({'code': 0}))
     assert asyncio.run(api.cronicle_api_schedule()) == []
 
 
 def test_history_passes_limit_default_hundred(monkeypatch):
-    """История — тот же механизм: `get_history` с лимитом по умолчанию в сотню."""
+    """History — the same mechanism: `get_history` with the default limit of a hundred."""
     transport = _setup(monkeypatch, _Answer({'code': 0, 'rows': [{'id': 'r1'}]}))
     assert asyncio.run(api.cronicle_api_history()) == [{'id': 'r1'}]
     assert transport.calls[0][2] == {'limit': 100}
 
 
-# ————— выключатель и расписание события —————
+# ————— switch and event schedule —————
 
 def test_enable_switch_travels_as_flag(monkeypatch):
-    """`update_event`: идентификатор строкой, выключатель — 1/0, служебный `code` срезан."""
+    """`update_event`: identifier as string, switch as 1/0, service `code` cut off."""
     transport = _setup(monkeypatch, _Answer({'code': 0, 'result': 'ok'}))
     assert asyncio.run(api.cronicle_api_enable('e7', True)) == {'result': 'ok'}
     assert transport.calls[0][2] == {'id': 'e7', 'enabled': 1}
@@ -122,25 +123,25 @@ def test_enable_switch_travels_as_flag(monkeypatch):
 
 
 def test_timing_empty_is_refusal_not_schedule(monkeypatch):
-    """Пустой `timing` у Cronicle — «каждую минуту»: отдать его молча значит разогнать браузер."""
+    """Empty `timing` in Cronicle is "every minute": passing it silently means racing the browser."""
     transport = _setup(monkeypatch)
     for timing in ({}, {'hours': [], 'minutes': []}, None):
-        with pytest.raises(ValueError, match='каждую'):
+        with pytest.raises(ValueError, match='every minute'):
             asyncio.run(api.cronicle_api_timing('e7', timing))
     assert transport.calls == []
 
 
 def test_timing_sends_given_schedule_untouched(monkeypatch):
-    """Непустое расписание уходит как есть, полем `timing` того же `update_event`."""
+    """Non-empty schedule goes as is, in the `timing` field of the same `update_event`."""
     transport = _setup(monkeypatch)
     asyncio.run(api.cronicle_api_timing('e7', {'hours': [2], 'minutes': [0]}))
     assert transport.calls[0][2] == {'id': 'e7', 'timing': {'hours': [2], 'minutes': [0]}}
 
 
-# ————— заведение события —————
+# ————— creating an event —————
 
 def test_create_defaults_when_no_template(monkeypatch):
-    """Без образца — дефолты `general/urlplug/allgrp`, событие заведено включённым."""
+    """Without a sample — defaults `general/urlplug/allgrp`, event created enabled."""
     transport = _setup(monkeypatch, _Answer({'code': 0, 'id': 'new1'}))
     created = asyncio.run(api.cronicle_api_create('My job', {'url': 'http://x'},
                                                   {'hours': [2]}))
@@ -152,7 +153,7 @@ def test_create_defaults_when_no_template(monkeypatch):
 
 
 def test_create_takes_identifiers_from_template(monkeypatch):
-    """`category/plugin/target` — идентификаторы установки: берутся из образца, не из памяти."""
+    """`category/plugin/target` are installation identifiers: taken from the sample, not from memory."""
     transport = _setup(monkeypatch, _Answer({'code': 0, 'id': 'n2'}))
     asyncio.run(api.cronicle_api_create('j', {}, {},
                                         like={'category': 'cat9', 'plugin': 'urlplug',
@@ -160,19 +161,19 @@ def test_create_takes_identifiers_from_template(monkeypatch):
                                         timeout=60, enabled=0))
     body = transport.calls[0][2]
     assert (body['category'], body['target']) == ('cat9', 'main')
-    assert body['timeout'] == 60 and body['enabled'] == 0   # extra перекрывает дефолт
+    assert body['timeout'] == 60 and body['enabled'] == 0   # extra overrides the default
 
 
 def test_create_without_id_in_answer_is_empty_string(monkeypatch):
-    """Отказ без поля `id` не роняет разбор — пустая строка вместо падения."""
+    """An answer without the `id` field does not crash the parsing — empty string instead of a fall."""
     _setup(monkeypatch, _Answer({'code': 0}))
     assert asyncio.run(api.cronicle_api_create('j', {}, {})) == ''
 
 
-# ————— разбор ответа и отказы —————
+# ————— response parsing and refusals —————
 
 def test_string_error_code_is_failure_not_crash(monkeypatch):
-    """`code` бывает строкой (`session`, `api`): это отказ текстом Cronicle, а не `ValueError`."""
+    """`code` can be a string (`session`, `api`): this is a refusal as Cronicle text, not a `ValueError`."""
     _setup(monkeypatch, _Answer({'code': 'session', 'description': 'Invalid or missing API key'}))
     with pytest.raises(RuntimeError, match='session.*Invalid or missing API key'):
         asyncio.run(api.cronicle_api_schedule())
@@ -180,44 +181,44 @@ def test_string_error_code_is_failure_not_crash(monkeypatch):
 
 @pytest.mark.parametrize('code', [0, '0', None, ''])
 def test_success_codes_pass_and_service_key_stripped(monkeypatch, code):
-    """Удача — ноль в любом обличье; `code` из ответа вырезается, остальное — вызывающему."""
+    """Success is zero in any guise; `code` is cut from the answer, the rest goes to the caller."""
     _setup(monkeypatch, _Answer({'code': code, 'rows': []}))
     assert asyncio.run(api.cronicle_api_schedule()) == []
 
 
 def test_non_json_answer_named(monkeypatch):
-    """HTML вместо JSON (упавший прокси) — назван статус, а не `TypeError` разбора."""
+    """HTML instead of JSON (fallen proxy) — the status is named, not a parsing `TypeError`."""
     _setup(monkeypatch, _Answer(None, status=502, broken=True))
-    with pytest.raises(RuntimeError, match='не JSON.*502'):
+    with pytest.raises(RuntimeError, match='non-JSON.*502'):
         asyncio.run(api.cronicle_api_history())
 
 
 def test_connection_error_names_class(monkeypatch):
-    """Соединение не встало — в тексте тип ошибки httpx и адрес, поиск начинает с этого."""
+    """Connection did not come up — the text carries the httpx error type and address, the search starts there."""
     _setup(monkeypatch, error=httpx.ConnectError('boom'))
-    with pytest.raises(RuntimeError, match='Cronicle недоступен.*ConnectError'):
+    with pytest.raises(RuntimeError, match='Cronicle unreachable.*ConnectError'):
         asyncio.run(api.cronicle_api_schedule())
 
 
 def test_connection_error_with_public_port_adds_hint(monkeypatch):
-    """Порт извне в `CRONICLE_URL` — вероятная причина: к тексту добавляется подсказка про 3012."""
+    """External port in `CRONICLE_URL` — the likely cause: a hint about 3012 is added to the text."""
     _setup(monkeypatch, error=httpx.ConnectError('boom'), CRONICLE_URL='http://cronicle:3013')
-    with pytest.raises(RuntimeError, match='Проверьте порт'):
+    with pytest.raises(RuntimeError, match='Check the port'):
         asyncio.run(api.cronicle_api_schedule())
 
 
 def test_port_hint_quiet_on_correct_address(monkeypatch):
-    """Подсказка молчит на верном адресе: ни на умолчании, ни при явном 3012."""
+    """The hint is silent on the correct address: neither on the default nor with explicit 3012."""
     _setup(monkeypatch)
     assert api._cronicle_api_port_hint() == ''
     _setup(monkeypatch, CRONICLE_URL='http://whatever:3012')
     assert api._cronicle_api_port_hint() == ''
 
 
-# ————— «сегодня» по истории —————
+# ————— "today" from history —————
 
 class _Now(datetime.datetime):
-    """Часы по стоянке: `now` отвечает зафиксированный момент, остальное `datetime` настоящее."""
+    """Parked clock: `now` answers a fixed moment, the rest of `datetime` is real."""
     moment = None
 
     @classmethod
@@ -236,40 +237,40 @@ def _ts(text):
 
 
 def test_last_ok_today_picks_freshest_success_per_event(monkeypatch):
-    """История свежим вперёд: на событие — первый удачный прогон, провалы и чужие дни мимо."""
+    """History freshest first: per event — the first successful run, failures and other days skipped."""
     today = datetime.datetime(2026, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
     history = [
-        {'event': 'e1', 'code': 0, 'time_start': _ts('2026-06-15T09:00')},   # свежий успех — берём
-        {'event': 'e1', 'code': 0, 'time_start': _ts('2026-06-15T02:00')},   # тот же день, старше
-        {'event': 'e2', 'code': 1, 'time_start': _ts('2026-06-15T10:00')},   # провал — не вердикт
-        {'event': 'e2', 'code': 0, 'time_start': _ts('2026-06-15T08:00')},   # ниже есть успех
-        {'event': 'e3', 'code': 0, 'time_start': _ts('2026-06-14T23:00')},   # вчера — мимо
-        {'event': '', 'code': 0, 'time_start': _ts('2026-06-15T06:00')},     # без идентификатора
-        {'event': 'e4', 'code': 0},                                          # без времени старта
-        {'event': 'e5', 'code': '0', 'time_start': _ts('2026-06-15T07:30')}, # код строкой — успех
+        {'event': 'e1', 'code': 0, 'time_start': _ts('2026-06-15T09:00')},   # fresh success — take it
+        {'event': 'e1', 'code': 0, 'time_start': _ts('2026-06-15T02:00')},   # same day, older
+        {'event': 'e2', 'code': 1, 'time_start': _ts('2026-06-15T10:00')},   # failure — not the verdict
+        {'event': 'e2', 'code': 0, 'time_start': _ts('2026-06-15T08:00')},   # there is a success below
+        {'event': 'e3', 'code': 0, 'time_start': _ts('2026-06-14T23:00')},   # yesterday — skip
+        {'event': '', 'code': 0, 'time_start': _ts('2026-06-15T06:00')},     # no identifier
+        {'event': 'e4', 'code': 0},                                          # no start time
+        {'event': 'e5', 'code': '0', 'time_start': _ts('2026-06-15T07:30')}, # code as string — success
     ]
     _clock(monkeypatch, today)
 
     out = api.cronicle_api_last_ok_today(history)
 
     assert set(out) == {'e1', 'e2', 'e5'}
-    assert out['e1']['time_start'] == _ts('2026-06-15T09:00'), 'берётся свежий, не первый встречный'
-    assert out['e2']['code'] == 0, 'провал события не засчитывается вместо позднего успеха'
+    assert out['e1']['time_start'] == _ts('2026-06-15T09:00'), 'the fresh one is taken, not the first encountered'
+    assert out['e2']['code'] == 0, 'an event failure is not counted instead of a later success'
 
 
 def test_last_ok_today_counts_day_in_display_tz(monkeypatch):
-    """«Сегодня» — в поясе показа: пояс +3 в 01:30 по местным уже другой день, чем в UTC."""
+    """"Today" is in the display timezone: timezone +3 at 01:30 local is already another day than in UTC."""
     today = datetime.datetime(2026, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
     history = [{'event': 'e1', 'code': 0, 'time_start': _ts('2026-06-15T22:30')},
                {'event': 'e2', 'code': 0, 'time_start': _ts('2026-06-14T22:30')}]
     _clock(monkeypatch, today)
 
-    assert set(api.cronicle_api_last_ok_today(history)) == {'e1'}               # пояс UTC
+    assert set(api.cronicle_api_last_ok_today(history)) == {'e1'}               # UTC timezone
     assert set(api.cronicle_api_last_ok_today(history, offset_minutes=180)) == {'e2'}
-    # +3: прогон 15-го в 22:30 UTC — уже 16-е по местным (не сегодня),
-    # прогон 14-го в 22:30 — 15-е по местным (сегодня).
+    # +3: the run of the 15th at 22:30 UTC is already the 16th local (not today),
+    # the run of the 14th at 22:30 is the 15th local (today).
 
 
 def test_last_ok_today_empty_history():
-    """Пустая история — пустой словарь, без делёжа и падений."""
+    """Empty history — empty dictionary, no division and no falls."""
     assert api.cronicle_api_last_ok_today([]) == {}

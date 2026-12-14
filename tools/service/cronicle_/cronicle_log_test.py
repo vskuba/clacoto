@@ -1,7 +1,7 @@
-"""Тесты `cronicle_log`: уборка по сроку, страховки, размеры, отчёт — офлайн, всё в tmp_path.
+"""Tests for `cronicle_log`: cleanup by deadline, guards, sizes, report — offline, everything in tmp_path.
 
-Файлы заводятся в временном каталоге, mtime ставится вручную; живой каталог
-Cronicle, сеть и журнал (подменой) не трогаются.
+Files are created in a temporary directory, mtime set by hand; the live
+Cronicle directory, the network and the journal (via replacement) are not touched.
 """
 import os
 import types
@@ -21,7 +21,7 @@ DAY = 86400
 
 
 def _touch(path: str, age_days: float, size: int = 10) -> str:
-    """Файл с содержимым и возрастом в сутках: возраст — mtime, как у ротации Cronicle."""
+    """File with content and age in days: age is mtime, as in Cronicle's rotation."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'wb') as handle:
         handle.write(b'x' * size)
@@ -34,10 +34,10 @@ def _silence(monkeypatch):
     monkeypatch.setattr(log_mod, 'logger_info', lambda *a, **k: None)
 
 
-# ————— уборка по сроку —————
+# ————— cleanup by deadline —————
 
 def test_prune_removes_old_keeps_recent_and_empty_dirs(tmp_path, monkeypatch):
-    """Старше срока — файл и опустевшая дата выметены; свежее и корень — на месте."""
+    """Older than the deadline — file and emptied date swept out; fresh and root — in place."""
     _silence(monkeypatch)
     base = str(tmp_path)
     old = _touch(os.path.join(base, 'logs', 'archives', '2026', '01', '05', 'a.log.gz'), age_days=5)
@@ -45,19 +45,19 @@ def test_prune_removes_old_keeps_recent_and_empty_dirs(tmp_path, monkeypatch):
 
     stats = cronicle_log_prune(keep_days=3, base_dir=base)
 
-    assert not os.path.exists(old), 'файл старше срока обязан исчезнуть'
-    assert os.path.exists(fresh), 'свежий лог трогать нельзя'
+    assert not os.path.exists(old), 'a file older than the deadline must disappear'
+    assert os.path.exists(fresh), 'the fresh log must not be touched'
     root = os.path.join(base, 'logs', 'archives')
-    assert os.path.isdir(root), 'корень archives остаётся: Cronicle пишет в него'
-    assert not os.path.isdir(os.path.join(root, '2026', '01')), 'опустевшая дата убирается'
+    assert os.path.isdir(root), 'the archives root stays: Cronicle writes into it'
+    assert not os.path.isdir(os.path.join(root, '2026', '01')), 'the emptied date is removed'
     assert stats['files'] == 1 and stats['bytes'] > 0
     assert stats['kept_days'] == 3
-    # Опустели 05-е и месяц 01 — два каталога; 2026-й стоит до сих пор в нём 06-й.
+    # The 05th and month 01 emptied — two directories; 2026 still stands with 06 inside.
     assert stats['dirs'] == 2
 
 
 def test_prune_zero_days_clamped_to_one(tmp_path, monkeypatch):
-    """Ноль превращается в сутки: «снести и сегодняшний лог» уборка не делает."""
+    """Zero turns into one day: the cleanup does not "remove today's log too"."""
     _silence(monkeypatch)
     base = str(tmp_path)
     two_days = _touch(os.path.join(base, 'logs', 'archives', 'x.log'), age_days=2)
@@ -70,7 +70,7 @@ def test_prune_zero_days_clamped_to_one(tmp_path, monkeypatch):
 
 
 def test_prune_second_target_dir_also_cleaned(tmp_path, monkeypatch):
-    """`logs/jobs` — вторая цель уборки: и там старое сносится."""
+    """`logs/jobs` is the second cleanup target: the old is removed there too."""
     _silence(monkeypatch)
     base = str(tmp_path)
     old = _touch(os.path.join(base, 'logs', 'jobs', 'run-1.log'), age_days=10)
@@ -81,14 +81,14 @@ def test_prune_second_target_dir_also_cleaned(tmp_path, monkeypatch):
 
 
 def test_prune_missing_dirs_is_quiet_zero(tmp_path, monkeypatch):
-    """Свежая установка без ротации — нули, а не ошибка."""
+    """Fresh installation without rotation — zeros, not an error."""
     _silence(monkeypatch)
     stats = cronicle_log_prune(keep_days=3, base_dir=str(tmp_path / 'nowhere'))
     assert stats == {'files': 0, 'bytes': 0, 'dirs': 0, 'kept_days': 3}
 
 
 def test_prune_never_follows_symlink_out(tmp_path, monkeypatch):
-    """Симлинк из архивов наружу: уборка не разыменовывает его — цель живёт дальше."""
+    """Symlink from archives outside: the cleanup does not dereference it — the target lives on."""
     _silence(monkeypatch)
     base = str(tmp_path / 'cronicle')
     outside = str(tmp_path / 'outside.log')
@@ -101,11 +101,11 @@ def test_prune_never_follows_symlink_out(tmp_path, monkeypatch):
 
     cronicle_log_prune(keep_days=3, base_dir=base)
 
-    assert os.path.exists(outside), 'чужой файл по симлинку удалён быть не может'
+    assert os.path.exists(outside), 'a foreign file via symlink cannot be deleted'
 
 
 def test_prune_skips_archives_symlinked_outside(tmp_path, monkeypatch):
-    """Целый `archives` — симлинк наружу: страховка `_inside` обязана промолчать и не чистить."""
+    """Whole `archives` is a symlink outside: the `_inside` guard must stay silent and not clean."""
     _silence(monkeypatch)
     base = str(tmp_path / 'cronicle')
     elsewhere = tmp_path / 'elsewhere' / 'deep'
@@ -115,14 +115,14 @@ def test_prune_skips_archives_symlinked_outside(tmp_path, monkeypatch):
 
     stats = cronicle_log_prune(keep_days=3, base_dir=base)
 
-    assert os.path.exists(victim), 'уборка ушла бы в чужой каталог по симлинку'
+    assert os.path.exists(victim), 'the cleanup would go into a foreign directory via the symlink'
     assert stats['files'] == 0
 
 
-# ————— страховка `_inside` —————
+# ————— the `_inside` guard —————
 
 def test_inside_paths(tmp_path):
-    """Внутри — только лежащее под каталогом; сам каталог себе не «внутри»."""
+    """Inside — only what lies under the directory; the directory itself is not "inside" itself."""
     base = str(tmp_path)
     assert _inside(os.path.join(base, 'logs', 'a'), base)
     assert not _inside(base, base)
@@ -130,15 +130,15 @@ def test_inside_paths(tmp_path):
 
 
 def test_inside_rejects_relative_mix_and_bogus():
-    """Смесь относительного с абсолютным и пустяковые пути — «не внутри», без падения."""
+    """A mix of relative and absolute and trivial paths — "not inside", without a crash."""
     assert not _inside('logs/archives', '/nonexistent-base-xyz')
     assert not _inside('', '')
 
 
-# ————— размеры —————
+# ————— sizes —————
 
 def test_sizes_reports_both_heaps(tmp_path, monkeypatch):
-    """Архивы и история прогонов считаются раздельно; каталога нет — ноль."""
+    """Archives and run history counted separately; no directory — zero."""
     import stat
     monkeypatch.setattr(log_mod, '_file_size',
                         lambda info: info.st_size if stat.S_ISREG(info.st_mode) else 0)
@@ -151,43 +151,43 @@ def test_sizes_reports_both_heaps(tmp_path, monkeypatch):
 
 
 def test_dir_size_counts_directories_too(tmp_path, monkeypatch):
-    """Каталоги тоже в счёте (как `du`): сотни тысяч хеш-каталогов — это гигабайты."""
+    """Directories are in the count too (like `du`): hundreds of thousands of hash directories are gigabytes."""
     monkeypatch.setattr(log_mod, '_file_size', lambda info: 512)
     root = tmp_path / 'jobs'
     _touch(str(root / 'a' / 'b' / 'f.json'), age_days=0)
 
-    # root + a + b + f.json = 4 записи по 512.
+    # root + a + b + f.json = 4 entries of 512.
     assert _dir_size(str(root)) == 4 * 512
 
 
 def test_file_size_blocks_not_length():
-    """Мерим блоки (как `du`), а не длину: 110 тысяч файлов по байту — гигабайт на диске."""
+    """We measure blocks (like `du`), not length: 110 thousand one-byte files — a gigabyte on disk."""
     assert _file_size(types.SimpleNamespace(st_blocks=8, st_size=1)) == 8 * 512
     assert _file_size(types.SimpleNamespace(st_blocks=None, st_size=7)) == 7
 
 
-# ————— отчёт —————
+# ————— report —————
 
 def test_size_text_steps_by_thresholds():
-    """КБ до мегабайта, МБ до гигабайта, дальше ГБ: порядок читается с одного взгляда."""
-    assert _size_text(0) == '0 КБ'
-    assert _size_text(3 * 1024) == '3 КБ'
-    assert _size_text(2 * 1024 * 1024 + 512 * 1024) == '2.5 МБ'
-    assert _size_text(3 * 1024 ** 3) == '3.00 ГБ'
+    """KB up to a megabyte, MB up to a gigabyte, then GB: the order reads at one glance."""
+    assert _size_text(0) == '0 KB'
+    assert _size_text(3 * 1024) == '3 KB'
+    assert _size_text(2 * 1024 * 1024 + 512 * 1024) == '2.5 MB'
+    assert _size_text(3 * 1024 ** 3) == '3.00 GB'
 
 
 def test_report_line_holds_both_halves():
-    """Строка отчёта: сколько убрали и сколько осталось — обе кучи названы."""
+    """Report line: how much removed and how much remains — both piles named."""
     line = cronicle_log_report(
         {'files': 12, 'bytes': 4096, 'dirs': 3, 'kept_days': 3},
         {'archives': 2 * 1024 * 1024, 'jobs': 512 * 1024})
 
-    assert 'держим 3 сут.' in line
-    assert 'убрано 12 файлов' in line and '4 КБ' in line
-    assert 'архивы 2.0 МБ' in line and 'история прогонов 512 КБ' in line
+    assert 'keeping 3 days' in line
+    assert 'removed 12 files' in line and '4 KB' in line
+    assert 'archives 2.0 MB' in line and 'run history 512 KB' in line
 
 
 def test_report_survives_missing_keys():
-    """Пустые словари — прежние нули и значение по умолчанию, а не `KeyError`."""
+    """Empty dictionaries — the same zeros and default value, not a `KeyError`."""
     line = cronicle_log_report({}, {})
-    assert 'убрано 0 файлов' in line and 'архивы 0 КБ' in line
+    assert 'removed 0 files' in line and 'archives 0 KB' in line
