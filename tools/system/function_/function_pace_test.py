@@ -1,7 +1,7 @@
-"""Тесты `function_pace`: распознавание rate-limit, пережидания и checkpoint — офлайн.
+"""`function_pace` tests: rate-limit recognition, waits and the checkpoint — offline.
 
-Часы и джиттер подставные: паузы измеряются списком, а не временем, экспонента
-и `Retry-After` проверяются ровно до секунды. Ни сети, ни файлов кроме tmp_path.
+The clock and the jitter are fakes: the pauses are measured by a list, not by time, the exponent
+and `Retry-After` are checked exactly to the second. No network, no files except tmp_path.
 """
 import json
 
@@ -13,7 +13,7 @@ from function_.function_pace import function_pace_rate, function_pace_run
 
 @pytest.fixture
 def clock(monkeypatch):
-    """Паузы собираются в список, джиттер всегда ноль — паузы точные."""
+    """The pauses are collected into a list, the jitter is always zero — the pauses are exact."""
     sleeps = []
 
     class _T:
@@ -32,23 +32,23 @@ def clock(monkeypatch):
 
 
 class _Resp:
-    """Ответ-подделка у исключения: только заголовок Retry-After."""
+    """A fake answer on the exception: only the Retry-After header."""
 
     def __init__(self, headers):
         self.headers = headers
 
 
-# ————— распознавание rate-limit —————
+# ————— rate-limit recognition —————
 
 def test_rate_recognizes_429_under_any_status_key():
-    """Код 429 в code/status/status_code — лимит, retry_after отдаётся как есть."""
+    """The code 429 in code/status/status_code — a limit, retry_after is passed through as is."""
     for key in ('code', 'status', 'status_code'):
         assert function_pace_rate({'ok': False, key: 429, 'retry_after': 30}) == (True, 30), key
-    assert function_pace_rate({'status_code': '429'})[0] is True  # строковый код
+    assert function_pace_rate({'status_code': '429'})[0] is True  # a string code
 
 
 def test_rate_error_text_recognized_only_with_failure_flag():
-    """Текст-пометка ловится, лишь когда вызов сам сказал, что провалился."""
+    """A text mark is caught only when the call itself said it failed."""
     assert function_pace_rate({'ok': False, 'error': 'Too Many Requests'})[0] is True
     assert function_pace_rate({'success': False, 'error': 'rate_limit hit'})[0] is True
     assert function_pace_rate({'ok': False, 'message': 'превышен лимит запросов'})[0] is True
@@ -56,44 +56,44 @@ def test_rate_error_text_recognized_only_with_failure_flag():
 
 
 def test_rate_dict_without_failure_flag_is_not_limited():
-    """Пометка есть, а провала вызов не объявлял — не выдумываем лимит."""
+    """The mark is there, but the call did not declare a failure — we do not invent a limit."""
     assert function_pace_rate({'error': '429 rate limit'}) == (False, None)
 
 
 def test_rate_non_dict_result_is_never_limited():
-    """Не-словарные ответы классификатор не разбирает."""
+    """Non-dict answers the classifier does not parse."""
     for value in (None, 'HTTP 429', ['429'], 429):
         assert function_pace_rate(value) == (False, None)
 
 
 def test_rate_exception_status_and_retry_after_from_headers():
-    """status_code (requests) и status (aiohttp) плюс Retry-After в секундах."""
+    """status_code (requests) and status (aiohttp) plus Retry-After in seconds."""
     exc = Exception('quota'); exc.status_code = 429
     exc.response = _Resp({'Retry-After': '30'})
     assert function_pace_rate(exc=exc) == (True, 30.0)
-    other = Exception('quota'); other.status = 429          # без status_code
-    other.response = object()                              # и без заголовков
+    other = Exception('quota'); other.status = 429          # without status_code
+    other.response = object()                              # and without headers
     assert function_pace_rate(exc=other) == (True, None)
 
 
 def test_rate_exception_without_status_recognized_by_text():
-    """Исключение без статуса узнается по тексту; посторонняя беда — не лимит."""
+    """An exception without a status is recognized by the text; an unrelated trouble — not a limit."""
     assert function_pace_rate(exc=Exception('Rate limit exceeded'))[0] is True
     assert function_pace_rate(exc=Exception('HTTP 429 Too Many Requests'))[0] is True
     assert function_pace_rate(exc=RuntimeError('disk full')) == (False, None)
 
 
 def test_rate_exception_http_date_retry_after_is_graceful():
-    """HTTP-date в Retry-After законен; классификатор обязан вернуть None, а не осыпаться."""
+    """An HTTP-date in Retry-After is legal; the classifier must return None, not crumble."""
     exc = Exception('slow down'); exc.status_code = 429
     exc.response = _Resp({'Retry-After': 'Fri, 31 Dec 1999 23:59:59 GMT'})
     assert function_pace_rate(exc=exc) == (True, None)
 
 
-# ————— бегунок: обход и паузы —————
+# ————— the runner: the walk and the pauses —————
 
 def test_run_happy_path_paces_between_items_not_after_last(clock):
-    """Все элементы пройдут по порядку, пауза — между, но не после последнего."""
+    """All items pass in order, the pause — between, but not after the last."""
     seen = []
 
     def fn(item):
@@ -106,18 +106,18 @@ def test_run_happy_path_paces_between_items_not_after_last(clock):
     assert got['rows'][0] == {'index': 0, 'item': 'a', 'tries': 1,
                               'result': {'ok': True, 'got': 'a'}}
     assert [r['index'] for r in got['rows']] == [0, 1, 2]
-    assert clock == [1.5, 1.5]  # две паузы на три элемента
+    assert clock == [1.5, 1.5]  # two pauses for three items
 
 
 def test_run_empty_items_is_clean_noop(clock):
-    """Пустая пачка — пустые строки, ok и ни одной паузы."""
+    """An empty batch — empty rows, ok and not a single pause."""
     assert function_pace_run([], lambda i: None) == \
         {'ok': True, 'done': 0, 'resumed': 0, 'rows': []}
     assert clock == []
 
 
 def test_run_failure_dict_lands_in_error_not_result(clock):
-    """Провал без пометки лимита: словарь уходит в error, ok пачки — False."""
+    """A failure without a limit mark: the dict goes into error, the batch ok — False."""
     def fn(item):
         return {'ok': False, 'error': 'bad item'} if item == 'b' else {'ok': True}
 
@@ -129,7 +129,7 @@ def test_run_failure_dict_lands_in_error_not_result(clock):
 
 
 def test_run_records_plain_exception_in_row(clock):
-    """Исключение, не похожее на лимит, должно быть видно в строке как ошибка."""
+    """An exception not looking like a limit must be visible in the row as an error."""
     def fn(item):
         if item == 'b':
             raise RuntimeError('disk full')
@@ -140,10 +140,10 @@ def test_run_records_plain_exception_in_row(clock):
     assert 'error' in got['rows'][1] and 'disk full' in repr(got['rows'][1]['error'])
 
 
-# ————— бегунок: пережидания —————
+# ————— the runner: the waits —————
 
 def test_run_rate_limited_element_is_retried_in_place(clock):
-    """429 на элементе — тот же элемент ещё раз; Retry-After правит паузу."""
+    """A 429 on an item — the same item again; Retry-After rules the pause."""
     seen, attempts = [], {}
 
     def fn(item):
@@ -157,12 +157,12 @@ def test_run_rate_limited_element_is_retried_in_place(clock):
     assert seen == ['a', 'b', 'b', 'c']
     assert got['ok'] is True and got['done'] == 3
     assert got['rows'][1]['tries'] == 2
-    # пауза a→b, пережидание 7 (>= пола 5), b→c; после c — ничего
+    # the pause a→b, the wait 7 (>= the floor 5), b→c; after c — nothing
     assert clock == [2.0, 7.0, 2.0]
 
 
 def test_run_short_retry_after_uses_five_second_floor(clock):
-    """API назвал 2 секунды — не меньше пола в 5, иначе пережидание впустую."""
+    """The API named 2 seconds — not less than the floor of 5, otherwise the wait is wasted."""
     attempts = {}
 
     def fn(item):
@@ -176,7 +176,7 @@ def test_run_short_retry_after_uses_five_second_floor(clock):
 
 
 def test_run_backoff_grows_exponentially_to_cap(clock):
-    """Без Retry-After пауза удваивается от retry_base и упирается в retry_cap."""
+    """Without Retry-After the pause doubles from retry_base and hits retry_cap."""
     attempts = {}
 
     def fn(item):
@@ -191,7 +191,7 @@ def test_run_backoff_grows_exponentially_to_cap(clock):
 
 
 def test_run_gives_up_after_retries_and_marks_row_error(clock):
-    """После `retries` пережиданий элемент сломан: error в строке, ok пачки — False."""
+    """After `retries` waits the item is broken: error in the row, the batch ok — False."""
     calls = []
 
     def fn(item):
@@ -199,7 +199,7 @@ def test_run_gives_up_after_retries_and_marks_row_error(clock):
         return {'ok': False, 'code': 429}
 
     got = function_pace_run(['a'], fn, retries=2, retry_base=1)
-    assert calls == ['a', 'a', 'a']                           # 2 пережидания + проверка
+    assert calls == ['a', 'a', 'a']                           # 2 waits + the check
     assert got['ok'] is False
     assert got['rows'][0]['tries'] == 3
     assert got['rows'][0]['error']['ok'] is False
@@ -207,7 +207,7 @@ def test_run_gives_up_after_retries_and_marks_row_error(clock):
 
 
 def test_run_retries_exception_with_429_status(clock):
-    """Исключение со status_code=429 — тот же retry по тому же элементу."""
+    """An exception with status_code=429 — the same retry on the same item."""
     class Limited(Exception):
         status_code = 429
 
@@ -226,7 +226,7 @@ def test_run_retries_exception_with_429_status(clock):
 
 
 def test_run_custom_rate_when_owns_the_decision(clock):
-    """Свой классификатор решает сам: его лимит пережидается, стандартный — нет."""
+    """A custom classifier decides itself: its limit is waited out, the standard one — not."""
     class Throttled(Exception):
         pass
 
@@ -234,20 +234,20 @@ def test_run_custom_rate_when_owns_the_decision(clock):
         fn.seen[item] = fn.seen.get(item, 0) + 1
         if item == 'b' and fn.seen[item] == 1:
             raise Throttled()
-        return {'ok': True, 'code': 429}   # стандартный классификатор счёл бы лимитом — свой нет
+        return {'ok': True, 'code': 429}   # the standard classifier would count a limit — the custom one does not
     fn.seen = {}
 
     got = function_pace_run(['a', 'b'], fn, every=2.0, retry_base=60,
                             rate_when=lambda result, exc: (isinstance(exc, Throttled), None))
     assert fn.seen == {'a': 1, 'b': 2}
     assert got['ok'] is True
-    assert clock == [2.0, 60.0]     # после b — последний элемент, паузы нет
+    assert clock == [2.0, 60.0]     # after b — the last item, no pause
 
 
-# ————— бегунок: checkpoint —————
+# ————— the runner: the checkpoint —————
 
 def test_run_resumes_from_checkpoint_and_rewrites_it(tmp_path, clock):
-    """Есть done=N — старт с N-го, файл переписан новым счётчиком."""
+    """done=N present — start from the N-th, the file rewritten with the new counter."""
     cp = tmp_path / 'cp.json'
     cp.write_text(json.dumps({'done': 2}))
     seen = []
@@ -256,17 +256,17 @@ def test_run_resumes_from_checkpoint_and_rewrites_it(tmp_path, clock):
                             checkpoint=str(cp))
     assert seen == ['c', 'd']
     assert got['resumed'] == 2 and got['done'] == 4
-    assert [r['index'] for r in got['rows']] == [2, 3]        # строки — только за запуск
+    assert [r['index'] for r in got['rows']] == [2, 3]        # the rows — only for the run
     assert json.loads(cp.read_text()) == {'done': 4}
 
 
 def test_run_checkpoint_survives_interrupt(tmp_path, clock):
-    """Обрыв посреди пачки: счётчик уже записан, продолжение — с оборванного."""
+    """A break in the middle of the batch: the counter is already written, the continuation — from the broken one."""
     cp = tmp_path / 'cp.json'
 
     def fn(item):
         if item == 'c':
-            raise KeyboardInterrupt('обрыв посреди пачки')
+            raise KeyboardInterrupt('an interrupt in the middle of the batch')
         return {'ok': True}
 
     with pytest.raises(KeyboardInterrupt):
@@ -275,7 +275,7 @@ def test_run_checkpoint_survives_interrupt(tmp_path, clock):
 
 
 def test_run_resume_past_the_end_calls_nothing(tmp_path, clock):
-    """done за концом пачки — ни вызова, ни строк, счётчик не уменьшается."""
+    """done past the end of the batch — neither a call nor rows, the counter does not shrink."""
     cp = tmp_path / 'cp.json'
     cp.write_text(json.dumps({'done': 5}))
     calls = []
@@ -285,16 +285,16 @@ def test_run_resume_past_the_end_calls_nothing(tmp_path, clock):
 
 
 def test_run_broken_checkpoint_starts_from_scratch(tmp_path, clock):
-    """Мусор или нецелый счётчик — не повод падать: идём с нуля."""
+    """Junk or a non-integer counter — no reason to fall: we go from zero."""
     cp = tmp_path / 'cp.json'
-    for garbage in ('не json вовсе', json.dumps({'done': 'много'})):
+    for garbage in ('not json at all', json.dumps({'done': 'many'})):
         cp.write_text(garbage)
         got = function_pace_run(['a', 'b'], lambda i: {'ok': True}, checkpoint=str(cp))
         assert got['resumed'] == 0 and got['done'] == 2
 
 
 def test_run_unwritable_checkpoint_does_not_break_the_run(tmp_path, clock):
-    """Checkpoint — каталог: запись мимо, но пачка проходит целиком."""
+    """The checkpoint — a directory: the write misses, but the batch passes whole."""
     cp = tmp_path / 'dir_cp'
     cp.mkdir()
     got = function_pace_run(['a', 'b'], lambda i: {'ok': True}, checkpoint=str(cp))
