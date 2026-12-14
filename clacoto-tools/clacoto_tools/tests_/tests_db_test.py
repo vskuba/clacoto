@@ -91,10 +91,10 @@ def test_env_load_lays_both_layers_in_order(monkeypatch):
     calls: list = []
     dotenv = types.ModuleType('dotenv')
     dotenv.load_dotenv = lambda path, override: calls.append((path, override))
-    cfg = types.ModuleType('clacoto.config.config')
+    cfg = types.ModuleType('clacoto.config_.config_')
     cfg.ENV_PATH, cfg.ENV_LOCAL_PATH = '/inst/.env', '/inst/.env.local'
     monkeypatch.setitem(sys.modules, 'dotenv', dotenv)
-    monkeypatch.setitem(sys.modules, 'clacoto.config.config', cfg)
+    monkeypatch.setitem(sys.modules, 'clacoto.config_.config_', cfg)
 
     db.tests_db_env_load()
 

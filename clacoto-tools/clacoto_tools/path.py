@@ -78,15 +78,19 @@ CLACOTO_PATH_PLUGIN = 'harness'
 # Former plugins directory inside the layer — only for old-year addresses and old projects.
 CLACOTO_PATH_PLUGINS = 'plugins'
 
-# TRANSITION: packages that dropped their trailing underscore (docs/naming_rules.md). A
-# consumer's old short name (`project_.project_tools`) still aliases the renamed package
-# (`clacoto.project.project_tools`); the namesake module renames too (`project_.project_` →
-# `clacoto.project.project`). Remove together with the alias finder once consumers migrate.
+# TRANSITION: packages whose name changed (docs/naming_rules.md). A consumer's old short name
+# still aliases the renamed package, in both directions: the underscore dropped
+# (`project_.project_tools` → `clacoto.project.project_tools`) and the underscore added because
+# the bare name is taken on PyPI (`config.config` → `clacoto.config_.config_`). The namesake
+# module renames too (`project_.project_` → `clacoto.project.project`). Remove together with the
+# alias finder once consumers migrate.
 CLACOTO_PATH_RENAMED = {
     'browser_': 'browser', 'gnome_': 'gnome', 'gpu_': 'gpu',
     'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
     'qdrant_': 'qdrant', 'symfony_': 'symfony', 'tiktok_': 'tiktok', 'tmux_': 'tmux',
     'video_': 'video', 'whatsapp_': 'whatsapp', 'x11_': 'x11',
+    'ai': 'ai_', 'config': 'config_', 'microphone': 'microphone_',
+    'state': 'state_', 'translator': 'translator_',
 }
 
 # Layer checkout markers: new — these files, old — the flat layout before the move.

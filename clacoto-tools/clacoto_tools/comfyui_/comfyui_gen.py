@@ -264,11 +264,11 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
     comfyui_gen_batch. The measurements, stages and verdicts — in the manifest line.
     """
     from PIL import Image
-    from clacoto.ai.ai_face import ai_face_crop, ai_face_paste, ai_face_score
-    from clacoto.ai.ai_landmark import ai_landmark_dense
-    from clacoto.ai.ai_look import (ai_look_probe, ai_look_prompt, ai_look_parts,
+    from clacoto.ai_.ai_face import ai_face_crop, ai_face_paste, ai_face_score
+    from clacoto.ai_.ai_landmark import ai_landmark_dense
+    from clacoto.ai_.ai_look import (ai_look_probe, ai_look_prompt, ai_look_parts,
                            ai_look_fit, ai_look_anchor, ai_look_integrity)
-    from clacoto.ai.ai_mask import ai_mask_face
+    from clacoto.ai_.ai_mask import ai_mask_face
     from clacoto.image_.image_grain import (image_grain_match, image_grain_measure,
                                    image_grain_ref)
     rows = []
@@ -512,7 +512,7 @@ def _swap_centroid(folder):
     `centroid.json` next to the patches and is recomputed only when the batch
     changed (the file count).
     """
-    from clacoto.ai.ai_face import ai_face_centroid
+    from clacoto.ai_.ai_face import ai_face_centroid
     # ⚠ We take ALL the batch's frames, not only `*.png`. While only pngs were taken,
     # whatever lay in the folder in that format became the judge: one persona had three
     # FOREIGN faces among a hundred of its own jpgs, and similarity was measured to
@@ -688,7 +688,7 @@ def _comfy_gen_qa(rows, out, anchor, det=COMFYUI_GEN_QA_DET,
     numbers.
     """
     import tempfile
-    from clacoto.ai.ai_face import ai_face_crop, ai_face_score
+    from clacoto.ai_.ai_face import ai_face_crop, ai_face_score
     by_file = {}
     mp = Path(out) / 'manifest.json'
     if mp.exists():

@@ -63,7 +63,7 @@ import contextlib
 import pymysql
 import pymysql.cursors
 
-from clacoto.config.config import config_setting
+from clacoto.config_.config_ import config_setting
 from clacoto.mysql_.mysql_host import mysql_host_address, mysql_host_reachable
 from clacoto.net_.net_wireguard import net_wireguard_tcp, net_wireguard_up
 from clacoto.sql_.sql_split import sql_split_statements

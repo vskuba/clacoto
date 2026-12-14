@@ -245,9 +245,9 @@ def _provider(monkeypatch, endpoint, body_model, no_thinking, provider='self', p
     """Registry and httpx under a stand-in: `_ask` assembles without `pydantic_ai` and without the network."""
     stub = types.SimpleNamespace(raw_endpoint=lambda name: endpoint, raw_model=lambda name: body_model,
                                  raw_body_no_thinking=lambda: no_thinking)
-    registry = types.ModuleType('clacoto.ai.provider.ai_provider_registry')
+    registry = types.ModuleType('clacoto.ai_.provider.ai_provider_registry')
     registry.ai_provider_registry_get = lambda name: stub if provider else None
-    monkeypatch.setitem(sys.modules, 'clacoto.ai.provider.ai_provider_registry', registry)
+    monkeypatch.setitem(sys.modules, 'clacoto.ai_.provider.ai_provider_registry', registry)
     sent = {}
 
     def post(url, json=None, headers=None, timeout=None):

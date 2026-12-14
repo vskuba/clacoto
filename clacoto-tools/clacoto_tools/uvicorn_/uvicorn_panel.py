@@ -31,7 +31,7 @@ if __package__ in (None, ''):
 
 import httpx
 
-from clacoto.config.config import config_setting
+from clacoto.config_.config_ import config_setting
 from clacoto.http_.http_pool import http_pool_client, http_pool_transport
 
 

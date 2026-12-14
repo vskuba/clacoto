@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional, Any
 from pydantic import BaseModel, Field
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_info
 
 

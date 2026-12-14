@@ -101,7 +101,7 @@ import urllib.parse
 import urllib.request
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
-from clacoto.config.config import config_env
+from clacoto.config_.config_ import config_env
 
 ISSUE_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'priority', 'issuetype',
                 'created', 'updated', 'description', 'comment', 'labels', 'parent']

@@ -27,7 +27,7 @@ mysql -u… -p…` with the same password in `ps`.
 import re
 import subprocess
 
-from clacoto.config.config import config_setting
+from clacoto.config_.config_ import config_setting
 from clacoto.net_.net_port import net_port_free
 from clacoto.project.project import project_main_root
 

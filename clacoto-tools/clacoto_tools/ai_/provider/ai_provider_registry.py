@@ -1,0 +1,98 @@
+"""
+Strategy selection by model name and model assembly by it.
+
+The only point that knows all services at once. Everything that differs
+between them lies in their files; here only the "name prefix — class" correspondence.
+
+The registry is listed explicitly, not assembled by a module walk. The service list is part
+of the contract: it shows what is supported at all, and an unfamiliar service name
+must give a clear refusal, not a silent pass.
+"""
+import httpx
+
+from pydantic_ai.models import Model
+
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto.ai_.provider.ai_provider import AiProvider
+from clacoto.ai_.provider.ai_provider_fake import AiProviderFake
+from clacoto.ai_.provider.ai_provider_gemini import AiProviderGemini
+from clacoto.ai_.provider.ai_provider_gx10 import AiProviderGx10
+from clacoto.ai_.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
+                                            AiProviderGroq, AiProviderHuggingface,
+                                            AiProviderMistral, AiProviderOllama,
+                                            AiProviderOpenai)
+from clacoto.ai_.provider.ai_provider_openrouter import AiProviderOpenrouter
+
+# All strategies. Key — what stands before the first slash in the model name.
+AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {
+    provider.name: provider for provider in (
+        AiProviderOpenrouter,
+        AiProviderGx10,
+        AiProviderGemini,
+        AiProviderOpenai,
+        AiProviderClaude,
+        AiProviderOllama,
+        AiProviderGroq,
+        AiProviderMistral,
+        AiProviderHuggingface,
+        AiProviderCerebras,
+        # ⚠⚠ The test substitute service. Chosen **by model name**, like any
+        # other: the test node holds `fake/echo`, and the registry finds it by
+        # prefix. No process mode is needed for this — the substitute is
+        # a property of the node, that is, of the same data where the model is already chosen.
+        AiProviderFake,
+    )
+}
+
+
+def ai_provider_registry_get(model_name: str,
+                             http_client: httpx.AsyncClient = None) -> AiProvider | None:
+    """
+    Service strategy by model name — without assembling the model itself.
+
+    Needed by those who talk to the service by raw HTTP and do not assemble a model: the pool ping
+    (`team_llm_ping`) needs from the strategy only the address with key and the fields silencing
+    thinking. Assembling a model object for this would mean requiring `thinking`,
+    run settings and the rest, which the ping does not and cannot have.
+
+    `None` — the service is unfamiliar. Here this is not a refusal, unlike model assembly:
+    the raw request call has the right to decide what to do with an unknown name — the ping,
+    for example, marks such a model "could not check", not "dead".
+
+    `http_client` is optional: a raw call does not need it, it has its own.
+    """
+    provider_name, _, model_name_clean = str(model_name or '').partition('/')
+    provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
+
+    if not provider_class or not model_name_clean:
+        return None
+
+    return provider_class(http_client)
+
+
+def ai_provider_registry_model_get(model_name: str, framework_model: AiFrameworkModel,
+                                   http_client: httpx.AsyncClient) -> Model:
+    """
+    Assemble the model by its service strategy.
+
+    Args:
+        model_name: full name with the service prefix — `openrouter/deepseek/…`.
+        framework_model: the whole run; the strategy takes thinking settings from it.
+        http_client: shared client with request logging.
+
+    Raises:
+        ValueError: a name without a known prefix. We refuse at once and by name: without
+            this the call would go nowhere and fall later, already on the provider answer.
+
+    ⚠ Nothing about the substitute needs to be known here: `fake/echo` is the same name with
+    a service prefix as `openrouter/…`, and is parsed by the same rule.
+    """
+    provider_name, _, model_name_clean = str(model_name or '').partition('/')
+    provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
+
+    if not provider_class or not model_name_clean:
+        raise ValueError(
+            f"No suitable provider found for LLM model '{model_name}'. "
+            f"Known: {', '.join(sorted(AI_PROVIDER_REGISTRY))}. Check the configuration.")
+
+    return provider_class(http_client).model_get(model_name_clean, framework_model)

@@ -50,7 +50,7 @@ import time
 
 from clacoto.browser.browser_cdp_unstick import browser_cdp_unstick
 from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_copy_readonly
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 
 BROWSER_LOGIN_CHECK_CDP = config_get('BROWSER_LOGIN_CHECK_CDP', 'http://127.0.0.1:9223')
 BROWSER_LOGIN_CHECK_MIN_SEC = int(config_get('BROWSER_LOGIN_CHECK_MIN_SEC', '3600'))

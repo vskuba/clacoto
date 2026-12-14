@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 from playwright.async_api import async_playwright, Browser, Playwright
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 from clacoto.http_.http_proxy import http_proxy_hide
 from clacoto.logging_.logging_ import logger_info
 

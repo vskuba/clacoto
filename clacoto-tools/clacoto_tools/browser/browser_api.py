@@ -17,7 +17,7 @@ live in `browser_api_page`: this file is about the sessions themselves.
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 
 from clacoto.browser.browser_memory import browser_memory_stat
 from clacoto.browser.browser_pool import (

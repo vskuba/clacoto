@@ -131,7 +131,7 @@ def _chunks(blocks: list[dict], size: int) -> list[dict]:
 
 
 def _ask(model: str, prompt: str, timeout: float) -> str:
-    from clacoto.ai.provider.ai_provider_registry import ai_provider_registry_get
+    from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
     provider = ai_provider_registry_get(model)
     if not provider:
         raise ValueError(f"model '{model}' not found in the provider registry")

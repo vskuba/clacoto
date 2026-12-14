@@ -18,7 +18,7 @@ An empty `BASE_PATH` gives the same absolute paths, and the difference disappear
 slash would give `//static`, which the browser treats as an address of another host.
 """
 
-from clacoto.config.config import config_get
+from clacoto.config_.config_ import config_get
 
 # Under which URI the project is visible from outside. Empty — at the domain root.
 # We drop the trailing slash: templates write `{{ base }}/static/...`, and a second

@@ -98,7 +98,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from clacoto.config.config import ENV_LOCAL_PATH
+from clacoto.config_.config_ import ENV_LOCAL_PATH
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 # '' — the project's `.env.local`: config computes the root from itself (the parent of the

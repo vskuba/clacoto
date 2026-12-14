@@ -1,0 +1,227 @@
+"""
+Model name in the request body: `raw_model` and its places of use.
+
+vLLM accepts only the name it raised the model under, and answers the registry tail
+(`qwen-large`) with 404; llama.cpp accepted any. The test checks the name
+selection rule (`GX10_<SIZE>_MODEL` > `GX10_MODEL` > name as is) and that
+raw body assemblers (`translate_review._ask`, `ai_vision`) take the name from
+the strategy, not substituting the registry one or an ad-hoc own.
+
+No server here: HTTP is stubbed, images are synthetic. A live pass —
+a separate check on the stand.
+
+Also here the request body assembled by `model_get`: the GBNF grammar
+must go to both stacks at once (`grammar` for llama.cpp,
+`structured_outputs` for vLLM), and the thinking ceiling
+`thinking_token_budget` — lie in the request always, with and without grammar.
+And the address key — first own per size (`GX10_<SIZE>_API_KEY`, as for
+the vLLM farm), without an override — the common `GX10_API_KEY`.
+"""
+import io
+
+import pytest
+from PIL import Image
+
+import httpx
+
+from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+import clacoto.ai_.provider.ai_provider_gx10 as gx10
+from clacoto.ai_.provider.ai_provider_gx10 import AI_PROVIDER_GX10_THINKING_BUDGET
+from clacoto.ai_.vision import ai_vision
+from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
+import clacoto.translate_.translate_review as tr
+
+
+def test_raw_model_other_provider_passthrough():
+    """Foreign services put the registry name into the request unchanged."""
+    provider = ai_provider_registry_get('openrouter/deepseek/deepseek-v4-flash-0731')
+    assert provider.raw_model('deepseek/deepseek-v4-flash-0731') == 'deepseek/deepseek-v4-flash-0731'
+
+
+def test_raw_model_gx10_served_name(monkeypatch):
+    """`GX10_MODEL` beats the registry tail: vLLM knows no other."""
+    monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
+    monkeypatch.setenv('GX10_MODEL', 'qwen3.8-flash-next')
+    provider = ai_provider_registry_get('gx10/qwen-large')
+    assert provider.raw_model('qwen-large') == 'qwen3.8-flash-next'
+
+
+def test_raw_model_gx10_per_size_wins(monkeypatch):
+    """The per-size override beats the common `GX10_MODEL`."""
+    monkeypatch.setenv('GX10_MODEL', 'qwen3.8-flash-next')
+    monkeypatch.setenv('GX10_LARGE_MODEL', 'served-large')
+    provider = ai_provider_registry_get('gx10/qwen-large')
+    assert provider.raw_model('qwen-large') == 'served-large'
+
+
+def test_raw_model_gx10_fallback(monkeypatch):
+    """Not a single variable — the registry name, as it was under llama.cpp."""
+    monkeypatch.delenv('GX10_MODEL', raising=False)
+    monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
+    provider = ai_provider_registry_get('gx10/qwen-large')
+    assert provider.raw_model('qwen-large') == 'qwen-large'
+
+
+class _Resp:
+    status_code = 200
+
+    @staticmethod
+    def json():
+        return {'choices': [{'message': {'content': 'ok'}}]}
+
+    @staticmethod
+    def raise_for_status():
+        pass
+
+
+def test_ask_uses_raw_model_and_no_retry(monkeypatch):
+    """`_ask`: the strategy name in the body, one request is enough — `/models` not called."""
+    monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
+    monkeypatch.setenv('GX10_MODEL', 'served-x')
+    monkeypatch.setenv('GX10_LARGE_API_URL', 'http://gx10.test/v1')
+    monkeypatch.setenv('GX10_API_KEY', 'k')
+    posts = []
+
+    def fake_post(url, json=None, **_kw):
+        posts.append((url, json))
+        return _Resp()
+
+    def fake_get(*_a, **_kw):
+        raise AssertionError('retry on /models is no longer needed')
+
+    monkeypatch.setattr(tr.httpx, 'post', fake_post)
+    monkeypatch.setattr(tr.httpx, 'get', fake_get)
+
+    assert tr._ask('gx10/qwen-large', 'question', 5) == 'ok'
+    assert len(posts) == 1
+    assert posts[0][1]['model'] == 'served-x'
+
+
+class _FakeAsyncClient:
+    """`httpx.AsyncClient` stub for `ai_vision`: the same contract, without network."""
+
+    def __init__(self, **_kw):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def post(self, url, json=None, **_kw):
+        _FakeAsyncClient.sent.append(json)
+        return _Resp()
+
+
+def test_vision_body_uses_raw_model(monkeypatch):
+    """`ai_vision` puts the strategy name into `body['model']`, not the registry tail."""
+    monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
+    monkeypatch.setenv('GX10_MODEL', 'served-x')
+    monkeypatch.setenv('GX10_LARGE_API_URL', 'http://gx10.test/v1')
+    monkeypatch.setenv('GX10_API_KEY', 'k')
+    monkeypatch.setenv('AI_VISION_MODEL_NAME', 'gx10/qwen-large')
+
+    _FakeAsyncClient.sent = []
+    monkeypatch.setattr(ai_vision, 'httpx', type('_m', (), {'AsyncClient': _FakeAsyncClient}))
+
+    img = io.BytesIO()
+    Image.new('RGB', (8, 8)).save(img, 'PNG')
+    assert ai_vision.ai_vision_describe_wait(img.getvalue()) == 'ok'
+    assert len(_FakeAsyncClient.sent) == 1
+    assert _FakeAsyncClient.sent[0]['model'] == 'served-x'
+
+
+def test_model_get_grammar_sends_both_stacks(monkeypatch):
+    """GBNF goes to both stacks: `grammar` — llama.cpp, `structured_outputs` — vLLM."""
+    extra = _gx10_extra_body(monkeypatch, gbnf='root ::= "pong"')
+    assert extra['grammar'] == 'root ::= "pong"'
+    assert extra['structured_outputs'] == {'grammar': 'root ::= "pong"'}
+    # Where the grammar goes, thinking is extinguished — regardless of the step's request.
+    assert extra['chat_template_kwargs']['enable_thinking'] is False
+    assert extra['thinking_token_budget'] == AI_PROVIDER_GX10_THINKING_BUDGET
+
+
+def test_model_get_without_grammar_still_caps_thinking(monkeypatch):
+    """Without grammar the request is free, but the thinking ceiling is still in it."""
+    extra = _gx10_extra_body(monkeypatch, gbnf='')
+    assert 'grammar' not in extra and 'structured_outputs' not in extra
+    assert extra['thinking_token_budget'] == AI_PROVIDER_GX10_THINKING_BUDGET
+
+
+def test_raw_endpoint_gx10_per_size_key_wins(monkeypatch):
+    """`GX10_<SIZE>_API_KEY` beats the common one: qwen4 on vLLM has its own key."""
+    monkeypatch.setenv('GX10_API_KEY', 'common-k')
+    monkeypatch.setenv('GX10_QWEN4_API_KEY', 'qwen4-k')
+    monkeypatch.setenv('GX10_QWEN4_API_URL', 'http://qwen4.test/v1')
+    url, key = ai_provider_registry_get('gx10/qwen4').raw_endpoint(
+        'qwen4')
+    assert (url, key) == ('http://qwen4.test/v1', 'qwen4-k')
+
+
+def test_raw_endpoint_gx10_common_key_fallback(monkeypatch):
+    """No per-size override — the common `GX10_API_KEY`, as it was."""
+    monkeypatch.setenv('GX10_API_KEY', 'common-k')
+    monkeypatch.delenv('GX10_QWEN4_API_KEY', raising=False)
+    _, key = ai_provider_registry_get('gx10/qwen4').raw_endpoint(
+        'qwen4')
+    assert key == 'common-k'
+
+
+def test_model_get_gx10_per_size_key_wins(monkeypatch):
+    """Model assembly takes the key by the same rule: size beats common."""
+    kwargs = _gx10_provider_kwargs(monkeypatch, per_size_key='qwen4-k')
+    assert kwargs['api_key'] == 'qwen4-k'
+    assert kwargs['base_url'] == 'http://qwen4.test/v1'
+
+
+def test_model_get_gx10_common_key_fallback(monkeypatch):
+    """Not a single `GX10_<SIZE>_API_KEY` — the common key goes into the provider."""
+    kwargs = _gx10_provider_kwargs(monkeypatch, per_size_key='')
+    assert kwargs['api_key'] == 'common-k'
+
+
+def _gx10_extra_body(monkeypatch, gbnf: str) -> dict:
+    """Assemble the model by the gx10 strategy without network and return its `extra_body`."""
+    monkeypatch.setenv('GX10_LARGE_API_URL', 'http://gx10.test/v1')
+    monkeypatch.setenv('GX10_API_KEY', 'k')
+    monkeypatch.delenv('GX10_LARGE_MODEL', raising=False)
+    monkeypatch.delenv('GX10_MODEL', raising=False)
+
+    run = AiFrameworkModel(name='gx10/qwen-large', prompt_user='', prompt_system='',
+                           user_id=0, request_uuid='', session_uuid='',
+                           gbnf_grammar=gbnf)
+    settings = ai_provider_registry_get('gx10/qwen-large').model_get('qwen-large', run).settings
+    return settings['extra_body'] if isinstance(settings, dict) else settings.extra_body
+
+
+def _gx10_provider_kwargs(monkeypatch, per_size_key: str) -> dict:
+    """
+    Assemble the model by the gx10 strategy without network, intercepting `OpenAIProvider` arguments.
+
+    The provider does not stick out of the model, so it is substituted with a wrapper over
+    the real one: arguments are recorded, and the same object is assembled.
+    """
+    monkeypatch.setenv('GX10_API_KEY', 'common-k')
+    monkeypatch.setenv('GX10_QWEN4_API_URL', 'http://qwen4.test/v1')
+    if per_size_key:
+        monkeypatch.setenv('GX10_QWEN4_API_KEY', per_size_key)
+    else:
+        monkeypatch.delenv('GX10_QWEN4_API_KEY', raising=False)
+    monkeypatch.delenv('GX10_MODEL', raising=False)
+    monkeypatch.delenv('GX10_QWEN4_MODEL', raising=False)
+
+    seen: dict = {}
+    real = gx10.OpenAIProvider
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(gx10, 'OpenAIProvider', capture)
+    run = AiFrameworkModel(name='gx10/qwen4', prompt_user='',
+                           prompt_system='', user_id=0, request_uuid='',
+                           session_uuid='')
+    ai_provider_registry_get('gx10/qwen4').model_get(
+        'qwen4', run)
+    return seen
