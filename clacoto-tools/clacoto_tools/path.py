@@ -203,31 +203,31 @@ class _ClacotoAliasLoader:
     """Loader of an alias: the module object is the already-imported `clacoto.<name>`.
 
     `create_module` returns the real module (importing it once through the ordinary
-    machinery), `exec_module` runs nothing — the code has already run under the real
-    name. The import system overwrites `__spec__` on the shared module; the real spec
-    is restored here so both names carry the same, truthful metadata. `get_code` serves
-    `runpy` (`python -m short.name`): the real loader compiles the real file, the module
-    itself is not executed twice.
+    machinery), `exec_module` runs nothing — the code has already run under the real name.
+    The import system sets `__spec__` to this alias spec and it stays: the spec is shared by
+    both names (one module object), and its loader serves `get_code` for either name — the
+    short one `runpy` asks for and the real one — compiling through the real loader captured
+    before the alias was built. Going back to `find_spec(real)` for the code would recurse
+    (the cached spec is this alias), and restoring the real spec would make `runpy` hand the
+    short name to a `SourceFileLoader` that only answers to the real one.
     """
 
-    def __init__(self, real: str):
+    def __init__(self, real: str, real_spec):
         self._real = real
+        self._real_spec = real_spec
 
     def create_module(self, spec):
         import importlib
         return importlib.import_module(self._real)
 
     def exec_module(self, module):
-        real = sys.modules.get(self._real)
-        if real is module and getattr(real, '__spec__', None) is not None:
-            module.__spec__ = real.__spec__
+        return None    # the code already ran under the real name; the alias spec stays put
 
     def get_code(self, fullname):
-        import importlib.util
-        spec = importlib.util.find_spec(self._real)
-        if spec is None or spec.loader is None or not hasattr(spec.loader, 'get_code'):
+        loader = getattr(self._real_spec, 'loader', None)
+        if loader is None or not hasattr(loader, 'get_code'):
             return None
-        return spec.loader.get_code(self._real)
+        return loader.get_code(self._real)
 
 
 class _ClacotoAliasFinder:
@@ -293,7 +293,7 @@ class _ClacotoAliasFinder:
             return None
         if found is None:
             return None
-        spec = importlib.util.spec_from_loader(fullname, _ClacotoAliasLoader(real),
+        spec = importlib.util.spec_from_loader(fullname, _ClacotoAliasLoader(real, found),
                                                origin=found.origin)
         if spec is not None and found.submodule_search_locations is not None:
             spec.submodule_search_locations = list(found.submodule_search_locations)
