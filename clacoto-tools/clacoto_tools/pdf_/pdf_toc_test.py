@@ -39,18 +39,18 @@ def _printer(plan):
     return print_fn
 
 
-def test_pdf_toc_entries_берёт_текст_из_соседнего_t_span(tmp_path):
+def test_pdf_toc_entries_takes_text_from_the_neighbour_t_span(tmp_path):
     got = pdf_toc_entries(_html([('s-a', 'Alpha'), ('s-b', 'Beta Two')]))
     assert got == [{'id': 's-a', 'find': 'Alpha'}, {'id': 's-b', 'find': 'BetaTwo'}]
 
 
-def test_pdf_toc_entries_data_find_перебивает_t_span():
+def test_pdf_toc_entries_data_find_overrides_t_span():
     html = ('<li><span class="t">Completely different</span>'
             '<span class="pg" data-for="x" data-find="Target">3</span></li>')
     assert pdf_toc_entries(html) == [{'id': 'x', 'find': 'Target'}]
 
 
-def test_pdf_build_toc_проставляет_номера_и_сходится(tmp_path):
+def test_pdf_build_toc_numbers_entries_and_converges(tmp_path):
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta'), ('s-c', 'Gamma')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
@@ -63,7 +63,7 @@ def test_pdf_build_toc_проставляет_номера_и_сходится(t
     assert re.search(r'data-for="s-a">3<', html.read_text(encoding='utf-8'))
 
 
-def test_pdf_build_toc_не_ловит_страницу_оглавления_за_секцию(tmp_path):
+def test_pdf_build_toc_does_not_take_the_contents_page_for_a_section(tmp_path):
     # the same heading in both the contents and the content — its page is
     # one, and it is not the one with more than half the lines
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta'), ('s-c', 'Gamma')]
@@ -75,7 +75,7 @@ def test_pdf_build_toc_не_ловит_страницу_оглавления_з�
     assert got['pages']['s-a'] == 2  # the content, not the contents
 
 
-def test_pdf_build_toc_несходимость_видна_в_unresolved(tmp_path):
+def test_pdf_build_toc_divergence_is_visible_in_unresolved(tmp_path):
     entries = [('s-a', 'Alpha'), ('s-z', 'Zeta')]
     html = tmp_path / 'doc.html'
     html.write_text(_html(entries), encoding='utf-8')
@@ -86,7 +86,7 @@ def test_pdf_build_toc_несходимость_видна_в_unresolved(tmp_pat
     assert 'data-for="s-z">?' in html.read_text(encoding='utf-8')
 
 
-def test_pdf_build_toc_качели_упираются_в_потолок_раундов(tmp_path):
+def test_pdf_build_toc_flapping_hits_the_round_ceiling(tmp_path):
     # each next printer pass arranges the sections differently: the check never
     # matches — the loop must hit the rounds ceiling, not run printing forever
     entries = [('s-a', 'Alpha'), ('s-b', 'Beta')]
@@ -105,7 +105,7 @@ def test_pdf_build_toc_качели_упираются_в_потолок_рау�
     assert len(calls) == 4  # rounds of prints + the final one from the final HTML
 
 
-def test_pdf_build_toc_ноль_раундов_это_не_печать(tmp_path):
+def test_pdf_build_toc_zero_rounds_is_not_a_print(tmp_path):
     html = tmp_path / 'doc.html'
     html.write_text(_html([('s-a', 'Alpha')]), encoding='utf-8')
     with pytest.raises(ValueError):
@@ -113,7 +113,7 @@ def test_pdf_build_toc_ноль_раундов_это_не_печать(tmp_path
                       print_fn=_printer(['Alpha']), rounds=0)
 
 
-def test_атомарная_правка_переживает_сбой_посреди_замены(tmp_path, monkeypatch):
+def test_atomic_edit_survives_a_crash_mid_replacement(tmp_path, monkeypatch):
     src = tmp_path / 'doc.html'
     src.write_text('full document', encoding='utf-8')
 
@@ -127,7 +127,7 @@ def test_атомарная_правка_переживает_сбой_поср�
     assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']  # the temp is cleaned up
 
 
-def test_атомарная_правка_не_оставляет_мусора(tmp_path):
+def test_atomic_edit_leaves_no_debris(tmp_path):
     src = tmp_path / 'doc.html'
     src.write_text('one', encoding='utf-8')
     _atomic_write(str(src), 'two')

@@ -16,20 +16,20 @@ def _pdf(tmp_path, n=3):
     return str(path)
 
 
-def test_pdf_contact_sheet_кладёт_все_страницы(tmp_path):
+def test_pdf_contact_sheet_places_all_pages(tmp_path):
     out = tmp_path / 'sheet.png'
     got = pdf_contact_sheet(_pdf(tmp_path, 3), str(out))
     assert got['pages'] == 3 and out.exists()
     assert Image.open(out).size == (6 * 300, 330)  # cols*thumb, thumb+bar
 
 
-def test_pdf_contact_sheet_выборка_страниц(tmp_path):
+def test_pdf_contact_sheet_takes_a_page_sample(tmp_path):
     out = tmp_path / 'two.png'
     got = pdf_contact_sheet(_pdf(tmp_path, 5), str(out), pages=[2, 4])
     assert got['pages'] == 2 and Image.open(out).size == (6 * 300, 330)
 
 
-def test_pdf_contact_sheet_страница_вне_документа_объясняет_себя(tmp_path):
+def test_pdf_contact_sheet_page_out_of_document_explains_itself(tmp_path):
     with pytest.raises(RuntimeError, match='it has 3'):
         pdf_contact_sheet(_pdf(tmp_path, 3), str(tmp_path / 'x.png'), pages=[4])
     with pytest.raises(RuntimeError, match='it has 3'):  # page 0 is not the last one
