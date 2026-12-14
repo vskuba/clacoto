@@ -81,7 +81,7 @@ from pathlib import Path
 # ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
 # onto the search path itself, while running the file by path does, via sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and tools/* onto the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and src/ onto the path itself
 from claude_hook.claude_hook import (claude_hook_is_tool, claude_hook_journal_path,      # noqa: E402
                                       claude_hook_run, claude_hook_tool_calls,
                                       claude_hook_transcript_rows)
@@ -89,10 +89,10 @@ from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          
                                           claude_hook_gate_forget, claude_hook_gate_note,
                                           claude_hook_gate_noted, claude_hook_gate_off,
                                           claude_hook_gate_spot)
-from code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
-from code_.code_overengineering import code_overengineering                              # noqa: E402
-from tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
-from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+from clacoto.code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
+from clacoto.code_.code_overengineering import code_overengineering                              # noqa: E402
+from clacoto.tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
+from clacoto.project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
@@ -309,7 +309,7 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         'reads it, not the whole repository):',
         '1. Whether the same functionality is smeared across files: one logic is answered by',
         '   one pattern, a second similar place is already a point of difference in it, not a second',
-        f'   function (§4.2, §4.4). `{project_exec("code_.code_impact", "<name>")}` — who else',
+        f'   function (§4.2, §4.4). `{project_exec("clacoto.code_.code_impact", "<name>")}` — who else',
         f'   does this; `{project_find_cmd()} "<what you are doing>"` — whether this is not in the common layer.',
         '2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action',
         '   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a',
@@ -320,13 +320,13 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
         *_cyrillic_lines(lint),
         *_order_lines(lint),
-        f'5. The dead left by this edit is removed: `{project_exec("code_.code_import", "<file>")}`',
-        f'   — imports not read by it, `{project_exec("code_.code_dead", "<directory>", "--private")}`',
+        f'5. The dead left by this edit is removed: `{project_exec("clacoto.code_.code_import", "<file>")}`',
+        f'   — imports not read by it, `{project_exec("clacoto.code_.code_dead", "<directory>", "--private")}`',
         '   — names nobody calls.',
         '6. The documentation is up to date: the new functionality is described in detail, the removed',
         '   is no longer mentioned — a line per touched module in `docs/` or in',
-        f'   the project\'s `.claude/docs/` (`{project_exec("commit_.commit_scope")}` will show the holes).',
-        f'7. No typos in the written prose: `{project_exec("dictionary_.dictionary_spell_check_ru")}` —',
+        f'   the project\'s `.claude/docs/` (`{project_exec("clacoto.commit_.commit_scope")}` will show the holes).',
+        f'7. No typos in the written prose: `{project_exec("clacoto.dictionary_.dictionary_spell_check_ru")}` —',
         '   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.',
         '   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —',
         '   into `.spell-allow`.',
@@ -406,7 +406,7 @@ def _over_lines(lint) -> list:
 
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND:
         lines.append(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'
-                     f' — `{project_exec("code_.code_overengineering", "<files>")}`')
+                     f' — `{project_exec("clacoto.code_.code_overengineering", "<files>")}`')
 
     return lines
 
@@ -417,7 +417,7 @@ def _cyrillic_lines(lint) -> list:
 
     if not found:
         return ['3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;',
-                f'   in the rest of the repository and in non-`.py`: `{project_exec("tool_.tool_typo", "--cyrillic")}`.']
+                f'   in the rest of the repository and in non-`.py`: `{project_exec("clacoto.tool_.tool_typo", "--cyrillic")}`.']
 
     lines = ['3. Cyrillic in names and keys (§1.2) — the checkpoint found itself:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('word', '')}"

@@ -12,11 +12,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_hook.claude_hook import claude_hook_run  # noqa: E402
-from tool_.tool_usage_bash import tool_usage_bash_log  # noqa: E402
+from clacoto.tool_.tool_usage_bash import tool_usage_bash_log  # noqa: E402
 
 
 def claude_hook_tool_usage_check(data: dict) -> str:

@@ -38,33 +38,37 @@ git submodule update --init --recursive     # the first pull
 | tests | `pythonpath = [".", ".clacoto/core"]` in `pyproject.toml` |
 
 Both paths in `PYTHONPATH` are not by chance: the root is needed for the project's code, `.clacoto/core` — so
-modules are imported short, `from mysql_.mysql_ import …`, without the package prefix.
+the layer's path bootstrap (`clacoto_path`) lays out `src/` and the hook floors. The canonical
+import is `from clacoto.mysql_.mysql_ import …`; the short `from mysql_.mysql_ import …` still
+works during the transition and resolves to the very same module object (see below).
 In not-yet-migrated projects the submodule may still lie at the root as `clacoto/` or
 `py_modules/` — the layer understands all three paths; the move: `cct migrate` (`--apply`).
 
 ### ⚠️ Import in one way
 
-If a project still sees the layer under two names — a folder or a symlink
-`clacoto/` lies at the root — **the same module is visible under two names** and may be loaded
-twice:
+The canonical address is `clacoto.<pkg>.<mod>`. During the transition the short names
+(`mysql_.mysql_`) still import, and the layer's alias finder makes a short name the **same
+module object** as `clacoto.<pkg>.<mod>` — so the two spellings never load the module twice:
 
 ```python
-from mysql_.mysql_ import mysql_get_db_async              # like this — everywhere
-from clacoto.mysql_.mysql_ import mysql_get_db_async   # like this — not needed
+from clacoto.mysql_.mysql_ import mysql_get_db_async   # the canonical form — everywhere
+from mysql_.mysql_ import mysql_get_db_async           # the short form — still works, same object
 ```
 
-This is not style. Python counts them as **different modules**: you get two objects, two
+This is not style. Python would otherwise count them as **different modules**: two objects, two
 sets of module variables, two singletons. `mysql_` has `pool` at the module level —
 which means two independent connection pools instead of one, and the database's connection
-limit is spent twice. Checked with one line:
+limit is spent twice. The alias finder prevents that; it is checked with one line:
 
 ```python
 import mysql_.mysql_ as a, clacoto.mysql_.mysql_ as b
 assert a is b, 'module loaded twice — different state'
 ```
 
-**The accepted form is the short one, without the layer folder's prefix (`clacoto.`)** It is also the prevailing
-one in the code.
+**New code writes the canonical `clacoto.` form.** The short form is kept alive only so the
+projects and the plugin that have not migrated yet keep working; the alias finder is marked
+for removal once they do. Importing `clacoto` itself installs no finder — a wheel user gets
+the plain package.
 
 ### pip install — the layer as a package
 
@@ -78,30 +82,31 @@ pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # w
 
 | What lands | What it does |
 |-----|--------------|
-| `site-packages/clacoto/` | the whole layer tree — ONE directory, no hundred top-level packages |
-| `site-packages/clacoto.pth` | puts `site-packages/clacoto` on `sys.path` and lays the floors (`hooks/`, `scripts/`, `tools/<topic>/`) AFTER the existing entries — the project's own packages stay primary |
-| `<venv>/bin/cct` | the console twin of `bin/cct`: finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `project_.project_tools` |
+| `site-packages/clacoto/` | the single importable package: the 93 packages flat under it (`clacoto/mysql_/`, `clacoto/tool_/`, …) plus `cct.py` — a plain src-layout install, no path bootstrap |
+| `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project_.project_tools` |
 
 The extras map to the requirements halves: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the core
 (Pillow, numpy, cryptography, pycryptodome) installs always. The project root under pip comes
 from cwd — `CLACOTO_PROJECT_ROOT` override, then the `.clacoto/` and `.git` markers up the tree,
-never a directory inside site-packages (`project_.project_root()`).
+never a directory inside site-packages (`clacoto.project_.project_root()`).
 
-⚠ `sitecustomize.py` is NOT in the wheel: a top-level `sitecustomize` in site-packages would
-hijack (or race) the system one in every interpreter of the machine. The `.pth` import line
-replaces it for the pip mode; the checkout keeps it for the `PYTHONPATH`/submodule mode.
+The wheel is a **plain package**: no `clacoto.pth`, no `sitecustomize.py`, no floors. Importing
+`clacoto.<pkg>.<mod>` works directly; the hook/plugin floors (`hooks/`, `scripts/`) and the repo
+docs/config stay in the checkout and are not part of the pip distribution. A top-level
+`sitecustomize` in site-packages would hijack (or race) the system one in every interpreter of
+the machine, so it never ships; the checkout keeps it for the `PYTHONPATH`/submodule mode.
 
-**Dev mode — a checkout, not a wheel.** `pip install -e` is refused with a hint: setuptools'
-editable path never runs the layer's build hook, so it would lay no floors and the imports would
-die. The explicit step instead — it writes the same `clacoto.pth` pointing at the checkout:
+**Dev mode — a checkout, not a wheel.** The standard editable install works natively now that
+the layer is a plain src-layout package (PEP 660):
 
 ```bash
-PYTHONPATH=<checkout> python3 -m project_.project_venv pth-install --venv <venv>   # link the checkout
-PYTHONPATH=<checkout> python3 -m project_.project_venv pth-remove --venv <venv>    # take it back
+pip install -e <checkout>          # edits live at the next start, no reinstall
 ```
 
-`--layer` names another checkout (the default — the one the module runs from). Edits are live at
-the next interpreter start, no reinstall; both modes lay the same floors in the same order.
+The tests are excluded from the distribution: it is built sdist-first (`setup.py sdist`, then
+`pip wheel <sdist>`), and `MANIFEST.in`'s `global-exclude *_test.py` drops them from the sdist the
+wheel is built from. The requirements files stay in the repository — a project's docker still
+installs them by path (`-r .clacoto/core/requirements.txt`).
 
 ## 3. What is inside
 

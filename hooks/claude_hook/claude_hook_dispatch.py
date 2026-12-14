@@ -47,7 +47,7 @@ from pathlib import Path
 # ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer root
 # on the search path by itself, while running a file by path — does, through sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 from claude_hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # noqa: E402
                                       claude_hook_input, claude_hook_wanted)

@@ -92,7 +92,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: E402,F401  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: E402,F401  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_plugin import claude_plugin_ext  # noqa: E402
@@ -365,7 +365,7 @@ def claude_hook_claude_pid() -> int:
     The key of "our" session next to `session_id`: after `/resume` inside a session Claude Code
     gives the hooks the id of a new conversation, while the sessions table knows the process and the former id.
     """
-    from proc_.proc_ps import proc_ps_ancestors
+    from clacoto.proc_.proc_ps import proc_ps_ancestors
     for ancestor in proc_ps_ancestors(os.getpid()):
         try:
             with open(f'/proc/{ancestor}/comm', encoding='utf-8') as handle:

@@ -39,12 +39,12 @@ from pathlib import Path
 # ⚠ Loading via `spec_from_file_location` (what the dispatcher does) does not put the layer's root
 # onto the search path itself, while running the file by path does, via sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and tools/* onto the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and src/ onto the path itself
 from claude_hook.claude_hook import claude_hook_run                    # noqa: E402
 from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
                                                claude_hook_gate_off, claude_hook_gate_remember,
                                                claude_hook_gate_spot)
-from project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,  # noqa: E402
+from clacoto.project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,  # noqa: E402
                                PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs)
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.

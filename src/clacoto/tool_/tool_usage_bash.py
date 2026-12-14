@@ -1,0 +1,282 @@
+"""
+Tool runs seen in the agent's Bash command — into the stats journal (`tool_usage`).
+
+Only two points write to the journal themselves: the project's bin-script that runs tools with a
+return code (the common name `cct`), and the search (`ToolFindProject.search`). Everything else went unnoticed: a shared-layer
+module via `python -m`, an import in a script (`python - <<EOF … from web_.web_shot import …`),
+a console script from a venv. On 02.12 `web_shot`, `code_import`
+and `mysql_query` dropped out of the stats this way for a whole task — and the stats are needed for **all** tools.
+
+The agent calls everything through Bash, so the collector is one — the `PostToolUse` hook on Bash
+(`claude_/hook/claude_hook_tool_usage.py`): it parses the command text and writes a `run` for each
+found tool. A module counts as a tool only if its file lies in the `clacoto` root
+or in the project's `.clacoto/` (in un-migrated ones — in `src/`; the hook's own directory and the `cd`
+in the command), — the standard
+library and third-party packages (`json`, `pytest`, `PIL`) filter themselves out, without lists.
+
+⚠ The hook does not see the return code (the bridge does not pass `PostToolUseFailure`), so such
+events have no `rc` — for the stats this is "was run", not "passed". The exact `rc` is written by the project's bin-script;
+its commands and the search are skipped by the hook so as not to count twice.
+⚠ Command arguments do not enter the journal — only the module name, function and project.
+
+    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
+        | python3 hooks/claude_hook/claude_hook_tool_usage.py
+"""
+import os
+import re
+import shutil
+from pathlib import Path
+
+from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
+                               CLACOTO_SUBMODULE_HOME,
+                               CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
+                               PROJECT_LEGACY_TOOLS_DIR)
+from clacoto.tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
+
+# They write the journal themselves (a bin script — a run with rc, the search — `find`), we do
+# not count them twice. The service modules of search and diagnostics (`TOOL_USAGE_SERVICE_PREFIXES`)
+# do not count as runs here either.
+TOOL_USAGE_BASH_SELF = ('clacoto.tool_.tool_find', 'clacoto.tool_.tool_usage', 'clacoto.tool_.tool_usage_bash')
+# The shared layer's root — the project `clacoto` in the journal.
+TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[3]
+# How many bytes of a console script to read looking for its module.
+TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
+
+_MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
+_FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)', re.M)
+_IMPORT = re.compile(r'^\s*import\s+([A-Za-z_][\w.]*)', re.M)
+_CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
+_BIN_PREFIX = '(?:' + '|'.join(re.escape(d) + '/' for d in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)) + ')?'
+_BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ and the former project_ai/
+_CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')             # the `cct` entry — bare or with a path
+_SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
+_SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
+_HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
+
+
+def tool_usage_bash_runs(command: str, roots: list) -> list:
+    """
+    The tools a Bash command runs — without duplicates.
+
+    Args:
+        command: the whole command text (with heredoc).
+        roots: the roots where modules are searched (the shared-layer root, project directories); directories
+            from `cd` in the command itself are added on their own.
+
+    Returns:
+        [{'name': 'web_.web_shot', 'project': 'clacoto', 'via': 'cli'|'import'|'script',
+          'func': 'web_shot_capture'?}]
+    """
+    text = str(command)
+    bases = _tool_usage_bash_bases(roots, _CD.findall(text))
+    text = '\n'.join(line for line in _tool_usage_bash_code(text)
+                     if not _tool_usage_bash_self_bin(line, bases))
+    runs, seen = [], set()
+
+    def add(name, project, via, func=''):
+        name = _tool_usage_bash_canonical(name, bases)
+        key = (name, func)
+        # A service module of search and diagnostics is not a tool run: do not write the journal.
+        if key in seen or name in TOOL_USAGE_BASH_SELF or name.startswith(TOOL_USAGE_SERVICE_PREFIXES):
+            return
+        seen.add(key)
+        runs.append({'name': name, 'project': project, 'via': via, **({'func': func} if func else {})})
+
+    for module in _MODULE_CLI.findall(text):
+        project = _tool_usage_bash_project(module, bases)
+        if project:
+            add(module, project, 'cli')
+    for module, names in _FROM_IMPORT.findall(text):
+        project = _tool_usage_bash_project(module, bases)
+        for func in _tool_usage_bash_names(names) if project else ():
+            # `from package import module` — the module itself is imported, not a function of the package.
+            inner = f'{module}.{func}'
+            if _tool_usage_bash_project(inner, bases):
+                add(inner, project, 'import')
+            else:
+                add(module, project, 'import', func)
+    for module in _IMPORT.findall(text):
+        project = _tool_usage_bash_project(module, bases)
+        if project:
+            add(module, project, 'import')
+    for _env, word in _SEGMENT.findall(text):
+        project = _tool_usage_bash_script(word)
+        if project:
+            add(Path(word).name, project, 'script')
+    return runs
+
+
+def tool_usage_bash_log(data: dict, path: str = '') -> int:
+    """
+    Write runs from a `PostToolUse` hook input on Bash into the journal.
+
+    Args:
+        data: the hook input (`tool_input.command`, `cwd`, `session_id`).
+        path: the journal file; empty — as in `tool_usage_log`.
+
+    Returns:
+        How many events were written.
+    """
+    command = str(((data.get('tool_input') or {}).get('command')) or '')
+    if not command:
+        return 0
+    roots = [TOOL_USAGE_BASH_SHARED] + ([Path(data['cwd'])] if data.get('cwd') else [])
+    session = str(data.get('session_id') or '')
+    written = 0
+    for run in tool_usage_bash_runs(command, roots):
+        fields = {key: value for key, value in run.items() if key != 'project'}
+        written += tool_usage_log('run', run['project'], path, src='bash',
+                                  **({'session': session} if session else {}), **fields)
+    return written
+
+
+def _tool_usage_bash_code(command: str) -> list:
+    """Command lines without heredoc bodies that Python does not execute.
+
+    ⚠ `cat > t.py <<'EOF' … from code_.code_import import … EOF` — writing a file, not a run:
+    on 02.12 a "run" of a package from a test that was only being written to disk counted this way. The
+    heredoc body stays only if the line with `<<` is read by `python`.
+    """
+    out, until, keep = [], '', True
+    for line in command.splitlines():
+        if until:
+            if line.strip() == until:
+                until = ''
+            elif keep:
+                out.append(line)
+            continue
+        out.append(line)
+        marker = _HEREDOC.search(line)
+        if marker:
+            until, keep = marker.group(1), 'python' in line
+    return out
+
+
+def _tool_usage_bash_self_bin(line: str, bases: list) -> bool:
+    """The line calls an entry that writes the journal itself: the project's namespace dispatcher."""
+    for name in _BIN_CALL.findall(line):
+        if any(_tool_usage_bash_dispatches(where / 'bin' / name)
+               for root, _ in bases for where in (root, root.parent)):
+            return True
+    if _CCT_CALL.search(line):
+        # an entry outside a project: `cct` from PATH or from env — and the former entry file at the root.
+        cands = [where / 'cct' for root, _ in bases for where in (root, root.parent)]
+        env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
+        if env:
+            cands.append(Path(env))
+        found = shutil.which('cct')
+        if found:
+            cands.append(Path(found))
+        if any(_tool_usage_bash_dispatches(cand) for cand in cands):
+            return True
+    return False
+
+
+def _tool_usage_bash_dispatches(path: Path) -> bool:
+    """The file calls shared-layer tools or writes the journal — so it counts itself."""
+    try:
+        head = path.read_bytes()[:TOOL_USAGE_BASH_SCRIPT_HEAD]
+    except OSError:
+        return False
+    return b'tool_usage' in head or b'tool_.' in head or b'-m ' in head
+
+
+def _tool_usage_bash_bases(roots: list, cds: list) -> list:
+    """Module directories: (directory, project) — the root, `.clacoto/` (in un-migrated —
+    `project_ai/` and `src/`) and the `clacoto/` layer (in un-migrated — `py_modules/`)."""
+    bases = []
+    for root in [Path(root) for root in roots] + [Path(cd).expanduser() for cd in cds]:
+        if not root.is_absolute() or not root.is_dir():
+            continue
+        if root.resolve() == TOOL_USAGE_BASH_SHARED:
+            bases.append((root.resolve(), 'clacoto'))
+            continue
+        name = tool_usage_bash_owner(root)
+        for sub, project in ((root / CLACOTO_TOOLS_DIR, name),
+                            (root / CLACOTO_DIR, name),
+                            (root / CLACOTO_LEGACY_DIR, name),
+                            (root / PROJECT_LEGACY_TOOLS_DIR, name),
+                            (root / CLACOTO_SUBMODULE_HOME, 'clacoto'),
+                            (root / CLACOTO_SUBMODULE_DIR, 'clacoto'),
+                            (root / PROJECT_LEGACY_SUBMODULE_DIR, 'clacoto'),
+                            (root, name)):
+            if sub.is_dir():
+                bases.append((sub.resolve(), project))
+    return bases
+
+
+def tool_usage_bash_owner(root: Path) -> str:
+    """Project name by directory; a repository copy (`<project>/.claude/worktrees/<name>`) — of its project.
+
+    Otherwise every copy would become its own "project" in the stats: `retro-integration`,
+    `retro-5-doctor-…` instead of one project name (03.12).
+
+    Search: which project a worktree belongs to; attributing a worktree run in stats.
+    """
+    parts = Path(root).parts
+    for index in range(len(parts) - 2, 0, -1):
+        if parts[index] == '.claude' and parts[index + 1] == 'worktrees':
+            return parts[index - 1]
+    return Path(root).name
+
+
+def _tool_usage_bash_project(module: str, bases: list) -> str:
+    """The project where the module lies; empty — not ours (stdlib, third-party package)."""
+    parts = module.split('.')
+    if len(parts) < 2:
+        return ''                              # layer and project tools live in `x_.x_y` packages
+    try:
+        from clacoto_path import clacoto_path_module_path
+    except ImportError:
+        return ''                              # a wheel: no layout file, no bash journal attribution
+    for base, project in bases:
+        if clacoto_path_module_path('.'.join(parts), core=base):
+            return project
+    return ''
+
+
+def _tool_usage_bash_canonical(module: str, bases: list) -> str:
+    """The journal name: a layer module of the src layout goes under its canonical `clacoto.` address.
+
+    The command may type the short name (the consumers have not migrated); the journal
+    key is the same one the dispatcher writes, so the stats do not split one tool in two.
+    """
+    if module.startswith('clacoto.'):
+        return module
+    parts = module.split('.')
+    for base, project in bases:
+        if project != 'clacoto':
+            continue
+        pkg = Path(base) / 'src' / 'clacoto'
+        if pkg.joinpath(*parts).with_suffix('.py').is_file() \
+                or (pkg.joinpath(*parts) / '__init__.py').is_file():
+            return f'clacoto.{module}'
+    return module
+
+
+def _tool_usage_bash_names(names: str) -> list:
+    """Names from `from m import a, b as c` — without aliases and the star."""
+    out = []
+    for item in names.split(','):
+        name = item.strip().split(' as ')[0].strip().strip('()')
+        if name and name != '*' and name.isidentifier():
+            out.append(name)
+    return out
+
+
+def _tool_usage_bash_script(word: str) -> str:
+    """A Python console script from someone's venv: the project — the directory above `.venv`; otherwise empty."""
+    if '/' in word or word in ('cd', 'python', 'python3', 'bash', 'sh'):
+        return ''
+    found = shutil.which(word)
+    if not found:
+        return ''
+    try:
+        head = Path(found).read_text(encoding='utf-8', errors='replace')[:TOOL_USAGE_BASH_SCRIPT_HEAD]
+    except OSError:
+        return ''
+    first = head.splitlines()[0] if head else ''
+    if not first.startswith('#!') or 'python' not in first or not _SCRIPT_IMPORT.search(head):
+        return ''
+    venv = re.search(r'#!\s*(\S+?)/\.?venv/bin/', first)
+    return tool_usage_bash_owner(Path(venv.group(1))) if venv else ''

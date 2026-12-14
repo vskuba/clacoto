@@ -50,7 +50,7 @@ from pathlib import Path
 # ⚠ Loading via `spec_from_file_location` (the suite does it that way) does not put the layer
 # root on the search path itself, while running the file by path — does, through sys.path[0].
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and tools/* along the path itself
+import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
 from claude_hook.claude_hook import claude_hook_run                     # noqa: E402
 from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                # noqa: E402
 
@@ -67,7 +67,7 @@ def _precheck() -> None:
                                        deploy_precheck_format)):
         return
 
-    import deploy_.deploy_precheck as dp                         # noqa: PLC0415
+    import clacoto.deploy_.deploy_precheck as dp                         # noqa: PLC0415
 
     for name in ('deploy_precheck', 'deploy_precheck_stopped', 'deploy_precheck_format'):
         if globals()[name] is None:

@@ -1,0 +1,421 @@
+"""
+Search miss registry: where we looked and did not find — with the project and the human's context.
+
+A search step with `reranker_none` — "there is no suitable tool" — sinks into the impressions
+journal (`tool_find_journal`): there it is a search line, and a miss is one field inside. Without
+context a miss is useless: "send a callback again" says nothing about what the human was doing.
+Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
+the last human remark before the search; `tool_missing_report` collapses the lines into a
+repetition table — what is searched again and again is the candidate for a tool
+(`docs/retrospective.md`, §3.2–3.3).
+
+    python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
+
+It writes the impressions journal itself (`tool_find_journal_add` calls `tool_missing_add` only
+when the record has a miss): without a miss the transcript is not read at all. `--backfill`
+backfills old misses from `recipes.jsonl` that are not yet in the registry — idempotently.
+
+    from tool_.tool_missing import tool_missing_add, tool_missing_report
+    n = tool_missing_add(record)                       # from the impressions journal
+    rows = tool_missing_report(days=7)                 # repetition table
+
+⚠ The context is the **last human remark**, not the intent: an entire agent turn may have lain
+between it and the query, and the remark may have gone stale. This is an anchor for memory, not a quote.
+
+⚠ Grouping is textual (case, spaces, trailing punctuation): "find payment" and "payment by uuid"
+— different report lines, even about the same thing. Synonyms are collapsed by the human eye, not code.
+
+Search: search miss registry; what was searched and not found; misses repetition table; tool candidate mining.
+"""
+import argparse
+import datetime
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_path
+from clacoto.tool_.tool_find_journal import tool_find_journal_load
+from clacoto.tool_.tool_usage import tool_usage_session_id
+
+# The registry lies next to the `tool_usage` journal — the same directory, the same switch.
+TOOL_MISSING_DIR = Path.home() / '.cache' / 'tool_usage'
+TOOL_MISSING_FILE = TOOL_MISSING_DIR / 'missing.jsonl'
+TOOL_MISSING_FILE_ENV = 'TOOL_MISSING_FILE'          # path from the environment: tests and their own places
+TOOL_MISSING_OFF_ENV = 'TOOL_USAGE_OFF'              # the same switch as both records
+# Context characters in the registry and in the table: the remark is trimmed, the tables must not spread.
+TOOL_MISSING_CONTEXT_CHARS = 400
+TOOL_MISSING_TABLE_CONTEXT_CHARS = 120
+# Records of the transcript tail: the human remark stands before all the turn's tools,
+# 400 lines — with a margin for a turn of dozens of calls; the tail is read, not the file.
+TOOL_MISSING_ROWS = 400
+# Seconds for the git question about the root: `rev-parse` answers instantly, if it hangs we fall back to cwd.
+TOOL_MISSING_GIT_TIMEOUT = 2
+# Marks "this was said by the human": harness inserts (`system`, `task_notification`) pass by.
+TOOL_MISSING_HUMAN_MARKS = ('', 'human', 'user', 'typed')
+# The tail sign when trimming.
+TOOL_MISSING_ELLIPSIS = '…'
+
+
+def tool_missing_add(record, path=None) -> int:
+    """Record the search misses from one journal record: a line per step with `reranker_none`.
+
+    Args:
+        record: the impressions journal record (`tool_find_journal_add`) — `t`, `session`, `cwd`,
+            `query`, `steps`.
+        path: the registry file; empty — `TOOL_MISSING_FILE` from the environment or the default.
+
+    Returns:
+        int: how many lines were appended; 0 — no misses, the record is off or did not write.
+
+    ⚠ It does not throw and does not hold the search: the transcript is read only when a miss
+    exists, any read failure — a line without context, a write failure — silence.
+
+    ⚠ `context` is the last human remark before the search, not the query's intent; an entire
+    agent turn may have lain between it and the step.
+    """
+    if os.environ.get(TOOL_MISSING_OFF_ENV) == '1':
+        return 0
+    record = record if isinstance(record, dict) else {}
+    steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and s.get('reranker_none')]
+    if not steps:
+        return 0                                     # no miss — the transcript is not touched
+    target = _target(path)
+    if target is None:
+        return 0                                     # under pytest without an explicit path we do not write
+    session = str(record.get('session') or '') or tool_usage_session_id()
+    cwd = str(record.get('cwd') or os.getcwd())
+    project = _project_of(cwd)
+    context = _context_of(session, cwd)
+    written = 0
+    for step in steps:
+        if _write(target, _row_of(record, step, session, cwd, project, context)):
+            written += 1
+    return written
+
+
+def tool_missing_backfill(journal=None, path=None) -> int:
+    """Backfill old misses from the impressions journal that are not yet in the registry; idempotently.
+
+    A registry repeat does not multiply: the `session` + record time + step text tie, already
+    present in the registry, is skipped.
+
+    Args:
+        journal: the `recipes.jsonl` file; empty — the usual `tool_find_journal` path:
+            environment or default.
+        path: the registry file; empty — the `tool_missing_add` default.
+
+    Returns:
+        int: how many lines were appended.
+
+    ⚠ The context here is the last human remark **before** the record time: the transcript
+    is read from the tail and lines newer than the record are cut; sessions that ran far ahead
+    with context would be missed (the remark is already another).
+    """
+    if os.environ.get(TOOL_MISSING_OFF_ENV) == '1':
+        return 0
+    target = _target(path)
+    if target is None:
+        return 0
+    records = tool_find_journal_load(path=journal)
+    seen = {_key(r) for r in tool_missing_load(path=target)}
+    added = 0
+    for record in records:
+        steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and s.get('reranker_none')]
+        session = str(record.get('session') or '')
+        cwd = str(record.get('cwd') or '')
+        stamp = _num(record.get('t'))
+        project = context = fetched = None
+        for step in steps:
+            row_key = _key({'session': session, 't': stamp, 'step': step.get('text')})
+            if row_key in seen:
+                continue
+            if not fetched:
+                project, context, fetched = _project_of(cwd), _context_of(session, cwd, before=stamp), True
+            if _write(target, _row_of(record, step, session, cwd, project, context)):
+                seen.add(row_key)
+                added += 1
+    return added
+
+
+def tool_missing_load(days=None, project=None, path=None) -> list:
+    """The miss registry lines in append order; broken lines pass by.
+
+    Args:
+        days: window in days from now; empty or 0 — the whole registry.
+        project: the project name; empty — all.
+        path: the registry file; empty — environment or default.
+
+    Returns:
+        list: dictionaries of records; no file — an empty list. Under pytest without an explicit
+        path — an empty list: the home cache is not read by tests.
+    """
+    target = _target(path)
+    if target is None:
+        return []
+    try:
+        rows = target.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return []
+    since = time.time() - days * 86400 if days else None
+    out = []
+    for line in rows:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if since is not None and (_num(row.get('t')) or 0.0) < since:
+            continue
+        if project and row.get('project') != project:
+            continue
+        out.append(row)
+    return out
+
+
+def tool_missing_report(days=None, project=None) -> list:
+    """The misses summary: a line per (project, step text), repeats in front.
+
+    Grouping is textual: case, spaces and trailing punctuation are normalized, synonyms of one
+    intent are different lines (see the ⚠ in the module docstring).
+
+    Args:
+        days: window in days; 0 — the whole registry.
+        project: the project name; empty — all.
+
+    Returns:
+        list: rows `{'count', 'project', 'step', 'query', 'sessions', 'first_t',
+        'last_t', 'context', 'lexical', 'reranker', 'reranker_score'}` — the repeat count,
+        the number of distinct sessions, the times of the first and last miss, the context and
+        what the lexical and reranker offered — from the **last** record of the group. Order:
+        count descending, then the last time.
+    """
+    groups: dict = {}
+    for row in tool_missing_load(days=days, project=project):
+        stamp = _num(row.get('t')) or 0.0
+        key = (str(row.get('project') or ''), _norm(row.get('step')))
+        group = groups.setdefault(key, {'count': 0, 'sessions': set(), 'first_t': stamp,
+                                        'last_t': stamp, 'last': row})
+        group['count'] += 1
+        group['sessions'].add(str(row.get('session') or ''))
+        group['first_t'] = min(group['first_t'], stamp)
+        group['last_t'] = max(group['last_t'], stamp)
+        if stamp >= group['last_t'] and stamp > 0:
+            group['last'] = row
+    out = []
+    for (name, _norm_step), group in groups.items():
+        last = group['last']
+        out.append({'count': group['count'], 'project': name,
+                    'step': str(last.get('step') or ''), 'query': str(last.get('query') or ''),
+                    'sessions': len(group['sessions']), 'first_t': group['first_t'],
+                    'last_t': group['last_t'], 'context': str(last.get('context') or ''),
+                    'lexical': last.get('lexical'), 'lexical_score': last.get('lexical_score'),
+                    'reranker': last.get('reranker'), 'reranker_score': last.get('reranker_score')})
+    return sorted(out, key=lambda r: (-r['count'], -r['last_t']))
+
+
+def tool_missing_text(rows: list, limit=None) -> str:
+    """The repetition table for printing: `Times | Project | Query | Sessions | Last time | Context`.
+
+    Args:
+        rows: the `tool_missing_report` rows.
+        limit: maximum lines; empty or 0 — all.
+
+    Returns:
+        str: print-ready text with the header.
+    """
+    lines = ['Times | Project | Query | Sessions | Last time | Context']
+    for row in (rows[:limit] if limit else rows):
+        lines.append(' | '.join([str(row['count']), row['project'] or '—', row['step'],
+                                 str(row['sessions']), _when(row['last_t']),
+                                 _trim(row['context'], TOOL_MISSING_TABLE_CONTEXT_CHARS)]))
+    return '\n'.join(lines)
+
+
+# ── implementation details ──
+
+def _target(path):
+    """The registry file: explicit path, else environment, else default; under pytest without a path — None."""
+    if path:
+        return Path(path)
+    override = os.environ.get(TOOL_MISSING_FILE_ENV)
+    if override:
+        return Path(override)
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None                                  # tests do not write the home cache
+    return TOOL_MISSING_FILE
+
+
+def _write(target: Path, row: dict) -> bool:
+    """Append a registry line: the directory is created, the file is 0600; a failure is False, without a throw."""
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, 'a', encoding='utf-8') as out:
+            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _row_of(record, step, session, cwd, project, context) -> dict:
+    """The registry line from a journal record and its miss step; the scores — whatever there are."""
+    row = {'t': _num(record.get('t')) or time.time(), 'session': session, 'project': project,
+           'cwd': cwd, 'query': str(record.get('query') or ''), 'step': str(step.get('text') or ''),
+           'lexical': step.get('lexical'), 'reranker': step.get('reranker'),
+           'reranker_score': step.get('reranker_score'), 'context': context}
+    if step.get('lexical_score') is not None:
+        row['lexical_score'] = step['lexical_score']
+    return row
+
+
+def _key(row: dict) -> str:
+    """The repeat-miss key: session + record time + step text — `--backfill` judges by it."""
+    return f"{row.get('session') or ''}|{round(_num(row.get('t')) or 0.0, 3)}|{row.get('step') or ''}"
+
+
+def _project_of(cwd: str) -> str:
+    """The project name: the basename of the git toplevel from cwd, no git — the basename of cwd itself."""
+    root = ''
+    if cwd:
+        try:
+            got = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
+                                 capture_output=True, text=True, timeout=TOOL_MISSING_GIT_TIMEOUT)
+            root = got.stdout.strip() if got.returncode == 0 else ''
+        except Exception:                            # noqa: BLE001 — git has no right to interfere
+            root = ''
+    return os.path.basename(root.rstrip('/')) or os.path.basename(str(cwd).rstrip('/')) or ''
+
+
+def _context_of(session: str, cwd: str, before=None) -> str:
+    """The last human remark before the search; no transcript or a failure — empty.
+
+    `before` — unix time: transcript lines newer than it do not count (needed for `--backfill`).
+    """
+    try:
+        from claude_hook.claude_hook import claude_hook_transcript_rows  # lazy: hooks/ is outside the wheel
+        path = claude_session_transcript_path(session, cwd)
+        if not path:
+            return ''
+        return _last_human_text(claude_hook_transcript_rows(path, TOOL_MISSING_ROWS), before)
+    except Exception:                                # noqa: BLE001 — the context is not worth the search
+        return ''
+
+
+def _last_human_text(rows, before=None) -> str:
+    """The text of the last human remark in the tail: without tool outputs, in one line."""
+    for row in reversed(rows or []):
+        if not isinstance(row, dict) or not _row_is_human(row):
+            continue
+        if before is not None:
+            stamp = _epoch_of(row.get('timestamp') or row.get('time'))
+            if stamp is not None and stamp > before:
+                continue
+        text = _trim(_row_text(row), TOOL_MISSING_CONTEXT_CHARS)
+        if text:
+            return text
+    return ''
+
+
+def _row_is_human(row: dict) -> bool:
+    """A human remark, not a harness insert: the forms of Claude Code and the subagent harness journal."""
+    kind = str(row.get('type') or '')
+    if kind == 'user/message':                       # journal form: the remark is in `data.message`
+        return ((row.get('data') or {}).get('source') or {}).get('kind') == 'user'
+    if kind != 'user' or row.get('isMeta'):
+        return False
+    for name in ('promptSource', 'turnOrigin'):
+        value = str(row.get(name) or '').lower()
+        if value and value not in TOOL_MISSING_HUMAN_MARKS:
+            return False
+    origin = row.get('origin')
+    if isinstance(origin, dict) and str(origin.get('kind') or '').lower() not in TOOL_MISSING_HUMAN_MARKS:
+        return False
+    content = (row.get('message') or {}).get('content')
+    if isinstance(content, list):                    # tool output arrives as type: user
+        return not any(isinstance(part, dict) and part.get('type') == 'tool_result' for part in content)
+    return bool(str(content or '').strip())
+
+
+def _row_text(row: dict) -> str:
+    """The remark text: as a string or in `text` parts; we do not peek into the call arguments."""
+    body = row.get('message')
+    if not isinstance(body, dict):
+        body = (row.get('data') or {}).get('message') if isinstance(row.get('data'), dict) else {}
+    content = body.get('content') if isinstance(body, dict) else body
+    if isinstance(content, list):
+        return ' '.join(str(part.get('text') or '') for part in content
+                        if isinstance(part, dict) and part.get('type') == 'text')
+    return str(content or '') if isinstance(content, str) else ''
+
+
+def _trim(text, chars) -> str:
+    """Prose in one line and no longer than chars: line breaks and gaps — into a space, the tail — …"""
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= chars else text[:chars].rstrip() + TOOL_MISSING_ELLIPSIS
+
+
+def _norm(text) -> str:
+    """The step text for grouping: lower case, spaces into one, trailing punctuation removed."""
+    text = ' '.join(str(text or '').split()).casefold()
+    return text.rstrip('.,;:!?-—«»"\'() ')
+
+
+def _num(value):
+    """The record time as a number; not a number — None."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _epoch_of(stamp):
+    """The ISO time of a transcript line (`2026-09-25T11:49:26.264Z`) as a number; none — None."""
+    text = str(stamp or '').strip()
+    if not text:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+
+
+def _when(stamp) -> str:
+    """The record time for the table: `dd.mm hh:mm` local time."""
+    try:
+        return time.strftime('%d.%m %H:%M', time.localtime(float(stamp)))
+    except (TypeError, ValueError):
+        return '—'
+
+
+def _main(argv=None) -> int:
+    """CLI: `python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
+    ap = argparse.ArgumentParser(
+        prog='python3 -m tool_.tool_missing',
+        description='Search miss registry: what was searched and not found, by project and context.')
+    ap.add_argument('--days', type=int, default=0, help='registry window in days; 0 — the whole registry')
+    ap.add_argument('--project', default='', help='only this project')
+    ap.add_argument('--limit', type=int, default=0, help='maximum table lines; 0 — all')
+    ap.add_argument('--json', action='store_true', help='JSON lines instead of the table')
+    ap.add_argument('--backfill', action='store_true',
+                    help='append the misses from the impressions journal that are not yet in the registry')
+    args = ap.parse_args(argv)
+
+    if args.backfill:
+        print(f'Journal: backfilled {tool_missing_backfill()} misses.')
+
+    rows = tool_missing_report(days=args.days or None, project=args.project or None)
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    elif not rows:
+        print('No misses: either the reranker trusted everything, or the registry is empty — use `--backfill`.')
+    else:
+        print(tool_missing_text(rows, limit=args.limit or None))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())

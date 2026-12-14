@@ -44,13 +44,13 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — its own directory is below the floors: claude_hook.py does not shadow the package
 
 from claude_hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
-from tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402
+from clacoto.tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402
                                      TOOL_FIND_JOURNAL_KIND_FLAT, tool_find_journal_load)
-from tool_.tool_usage import tool_usage_session_id  # noqa: E402
+from clacoto.tool_.tool_usage import tool_usage_session_id  # noqa: E402
 
 MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticker
 RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter

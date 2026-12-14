@@ -25,7 +25,7 @@ git commit -m "clacoto submodule"
 git submodule update --init --recursive
 ```
 
-Turnkey setup — `.clacoto/core/tools/dev/project_/bin/cct_setup`: it creates
+Turnkey setup — `.clacoto/core/src/clacoto/project_/bin/cct_setup`: it creates
 `.clacoto/` with a `cct` entry point, registers the Claude Code hooks, and shows a checklist
 of what is left (`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`, project
 tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
@@ -33,7 +33,7 @@ tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besid
 Check that it is alive (that same plain python3):
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m tool_.tool_find "send a message to telegram"
+PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_find "send a message to telegram"
 ```
 
 Nothing found — `cct find --map` shows the namespace map: what lives where and under which
@@ -47,7 +47,7 @@ descriptions.
 - [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
 - [`docs/project_tools.md`](docs/project_tools.md) — the mechanics of the `cct` entry point:
-  the `project_.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
+  the `clacoto.project_.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
 - [`docs/tool_find.md`](docs/tool_find.md) — how the search itself works: roots, layers, labels.
 - <https://vskuba.github.io/clacoto-slides/> — slides and a post about the layer (a separate slides repository).
 - [`docs/readme.md`](docs/readme.md) — table of contents of all documentation.
@@ -66,24 +66,29 @@ clacoto/
 ├── skills/            skills: /clacoto:setup, /code-map, and the rest
 ├── config/            project layout config (.clacoto/{core,tools,report})
 ├── LICENSE            MIT — the layer is open
-├── tools/             universal packages, split into six topics:
-│   ├── data/          databases and data: mysql_, sql_, json_, journal_, redis_ …
-│   ├── web/           web: web_, browser_, page_, html_, uvicorn_ …
-│   ├── media/         image, sound, video: image_, pdf_, video_, translator_ …
-│   ├── service/       service glue: telegram_, github_, whatsapp_ …
-│   ├── system/        environment: config, state, tmux_, docker_, adb_ …
-│   └── dev/           development: tool_, project_, ai, commit_, tests_e2e …
-├── tools/dev/claude_/ Claude Code sessions and statistics
+├── src/clacoto/       the single importable package: the 93 packages flat under it
+│   ├── mysql_/ sql_/ json_/ journal_/ redis_ …    databases and data
+│   ├── web_/ browser_/ page_/ html_/ uvicorn_ …   web
+│   ├── image_/ pdf_/ video_/ translator_ …        image, sound, video
+│   ├── telegram_/ github_/ whatsapp_ …            service glue
+│   ├── config/ state/ tmux_/ docker_/ adb_ …      environment
+│   ├── tool_/ project_/ ai/ commit_/ …            development
+│   ├── claude_/       Claude Code sessions and statistics
+│   └── cct.py         the pip console entry (clacoto.cct:cct_main)
 ├── docs/              documentation: one topic — one file, table of contents — docs/readme.md
 └── .claude-plugin/    plugin and marketplace manifest
 ```
 
-Imports do not change with the layout: `from mysql_.mysql_query import …`,
-`python -m tool_.tool_find` work anywhere the layer root is on the path —
+The canonical import is `from clacoto.mysql_.mysql_query import …`,
+`python -m clacoto.tool_.tool_find`. The short names (`from mysql_.mysql_query import …`) still
+work during the transition: the layer's alias finder makes a short name the **same module object**
+as `clacoto.<pkg>.<mod>`, so nothing loads twice. They work anywhere the layer root is on the path —
 the `PYTHONPATH` variable (mode a), `sys.path.insert` in a file's wrapper (mode b), or
-`pythonpath` in pytest-ini with `clacoto_path` imported in conftest (mode c). Layers are appended
+`pythonpath` in pytest-ini with `clacoto_path` imported in conftest (mode c). Floors are appended
 after the layer root, so the project's own packages come first: `import config` in a project
-finds the project's `config`, not the layer's.
+finds the project's `config`, not the layer's. A pip install (`pip install clacoto`) is a plain
+package: `import clacoto.<pkg>.<mod>` works directly, no path bootstrap; `pip install -e` is the
+dev mode.
 
 ## Layer extension plugins
 
@@ -100,4 +105,4 @@ just a pointer line.
 
 An edit here is an edit of all projects at once: public function signatures must not break,
 knowledge of any specific project does not come here. Rules — `CLAUDE.md` and `docs/`;
-the suite: `pytest -q -n 8` (in a project — via `project_.project_worktree test`).
+the suite: `pytest -q -n 8` (in a project — via `clacoto.project_.project_worktree test`).

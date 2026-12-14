@@ -1,0 +1,647 @@
+"""Run driver tests — offline: httpx/subprocess are substituted, there is no farm.
+
+The driver's decisions are checked, not the network: what fills the graph, at
+which memory to send and when to refuse, how an app restart is survived, how a
+frame gets its name and manifest line. Live runs, detectors and ssh are at the
+substituted points.
+"""
+import hashlib
+import json
+import sys
+import time
+import types
+
+import pytest
+from PIL import Image
+
+import clacoto.comfyui_.comfyui_gen as gen
+from clacoto.comfyui_.comfyui_gen import (COMFYUI_GEN_MEM_MARGIN, _gen_await, _save,
+                                 _swap_render, _wf_fill, _wf_set,
+                                 comfyui_gen_batch, comfyui_gen_free,
+                                 comfyui_gen_model, comfyui_gen_train,
+                                 comfyui_gen_upload)
+
+BASE = 'http://farm:8188'
+
+
+class _Resp:
+    """The httpx substitute's answer: json/text/status from the arguments."""
+
+    def __init__(self, payload=None, status=200, text='', content=b''):
+        self._payload = payload if payload is not None else {}
+        self.status_code = status
+        self.text = text
+        self.content = content
+        self.is_success = 200 <= status < 300
+
+    def json(self):
+        return self._payload
+
+    def raise_for_status(self):
+        if not self.is_success:
+            raise RuntimeError(f'http {self.status_code}')
+
+
+def _gib(n):
+    return int(n * 2 ** 30)
+
+
+def _png(tmp_path, name, w=64, h=80):
+    p = tmp_path / name
+    Image.new('RGB', (w, h), 'gray').save(p)
+    return p
+
+
+def _wf(tmp_path, graph, name='wf.json'):
+    p = tmp_path / name
+    p.write_text(json.dumps(graph), encoding='utf-8')
+    return p
+
+
+def _graph():
+    """A graph with markers in the project form (`_cls`), plus `_mem` as a top key."""
+    return {'_mem': 18,
+            '1': {'_cls': 'CheckpointLoader', 'inputs': {'ckpt_name': 'flux.safetensors'}},
+            '2': {'_cls': 'CLIPTextEncode',
+                  'inputs': {'text': '__PROMPT__', 'style': 'female, __DETAIL__'}},
+            '3': {'_cls': 'KSampler',
+                  'inputs': {'seed': '__SEED__', 'denoise': '__DENOISE__'}}}
+
+
+SCENE = {'id': 's1', 'prompt': 'sunset', 'nsfw': False, 'face_on': True}
+
+
+# ————— marker substitution —————
+
+def test_wf_fill_whole_marker_takes_value_as_is():
+    """A marker string as a whole is given the value without framing (a number — as a number)."""
+    got = _wf_fill({'a': '__WIDTH__', 'b': 'x__WIDTH__y', 'c': 5, 'd': ['__SEED__']},
+                   {'__WIDTH__': 1024, '__SEED__': '7'})
+    assert got == {'a': 1024, 'b': 'x1024y', 'c': 5, 'd': ['7']}
+
+
+def test_wf_fill_leaves_unknown_strings_alone():
+    """A string without our markers (a path, a model name) is not touched."""
+    assert _wf_fill({'m': 'flux-v1.safetensors'}, {'__SEED__': '1'})['m'] == \
+        'flux-v1.safetensors'
+
+
+def test_wf_fill_reaches_nested_lists():
+    """A marker deep in lists/dicts — across the whole tree, not the top layer."""
+    graph = {'n': {'inputs': {'lora': [['x'], {'y': '__LORA__'}]}}}
+    assert _wf_fill(graph, {'__LORA__': '0.8'})['n']['inputs']['lora'][1]['y'] == '0.8'
+
+
+def test_wf_set_writes_node_input_by_path():
+    """`_wf_set` pointwise edits `node.input` without markers."""
+    graph = {'12': {'inputs': {'image': 'old.png'}}}
+    _wf_set(graph, '12.image', 'new.png')
+    assert graph['12']['inputs']['image'] == 'new.png'
+
+
+# ————— _swap_render: render in the pattern's proportions —————
+
+def test_swap_render_keeps_aspect_multiples_of_16():
+    """400x200 at long side 768 → 768x384: the aspect is alive, both sides /16."""
+    assert _swap_render((0, 0, 400, 200), 768) == (768, 384)
+
+
+def test_swap_render_offset_box_same_result():
+    """The box offset does not matter: only width x height is counted."""
+    assert _swap_render((10, 20, 110, 120), 768) == (768, 768)
+
+
+def test_swap_render_clamps_thin_side_to_16():
+    """A super-narrow pattern: the thin side is never below 16 px (VAE stride)."""
+    assert _swap_render((0, 0, 1, 1000), 768) == (16, 768)
+
+
+# ————— comfyui_gen_free: the memory gate before a task —————
+
+def test_free_reuse_keeps_cache_when_enough(monkeypatch):
+    """`reuse` and the free memory suffices — we leave the cache alone, do not poke /free."""
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: 20.0)
+    posts = []
+    monkeypatch.setattr(gen.httpx, 'post', lambda *a, **k: posts.append(a))
+    assert comfyui_gen_free(BASE, need=10.0, reuse=True) == 20.0
+    assert posts == []
+
+
+def test_free_reuse_insufficient_then_unloads(monkeypatch):
+    """With `reuse` it is low — we take the regular path: /free, and now it suffices."""
+    alive = iter([5.0, 60.0])
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: next(alive))
+    posts = []
+    monkeypatch.setattr(gen.httpx, 'post',
+                        lambda url, **k: posts.append(url) or _Resp())
+    assert comfyui_gen_free(BASE, need=10.0, reuse=True) == 60.0
+    assert posts == [BASE + '/free']
+
+
+def test_free_refuses_without_farm_ssh(monkeypatch):
+    """Nothing to unload (no farm_ssh) and it does not fit — the refusal says \"not sending\"."""
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: 5.0)
+    monkeypatch.setattr(gen.httpx, 'post', lambda url, **k: _Resp())
+    with pytest.raises(RuntimeError, match='not sending'):
+        comfyui_gen_free(BASE, need=10.0)
+
+
+def test_free_silent_farm_words_differently(monkeypatch):
+    """The farm did not answer /free at all — the refusal says \"and did not answer\"."""
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: 5.0)
+    monkeypatch.setattr(gen.httpx, 'post',
+                        lambda *a, **k: (_ for _ in ()).throw(gen.httpx.ConnectError('down')))
+    with pytest.raises(RuntimeError, match='and did not answer'):
+        comfyui_gen_free(BASE, need=10.0)
+
+
+def test_free_restarts_container_and_waits(monkeypatch):
+    """farm_ssh is there — container restart and the return of a fresh volume."""
+    alive = iter([5.0, 90.0])
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: next(alive))
+    monkeypatch.setattr(gen.httpx, 'post', lambda url, **k: _Resp())
+    runs = []
+    monkeypatch.setattr(gen.subprocess, 'run',
+                        lambda cmd, **k: runs.append(cmd))
+    got = comfyui_gen_free(BASE, farm_ssh='user@farm', farm_container='comfy',
+                           need=10.0)
+    assert got == 90.0
+    assert runs == [['ssh', 'user@farm', 'docker restart comfy']]
+
+
+def test_free_margin_is_included_in_gate(monkeypatch):
+    """The threshold is need + the COMFYUI_GEN_MEM_MARGIN reserve, right on the edge we let through."""
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: 10.0 + COMFYUI_GEN_MEM_MARGIN)
+    assert comfyui_gen_free(BASE, need=10.0, reuse=True) == 10.0 + COMFYUI_GEN_MEM_MARGIN
+
+
+# ————— _gen_await: sending and waiting through restarts —————
+
+class _Script:
+    """The httpx substitute's answer script: a list of (verb, payload/exception) in order."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def __call__(self, verb, url, **kw):
+        self.calls.append((verb, url))
+        item = self.script[min(len(self.calls) - 1, len(self.script) - 1)]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _http(monkeypatch, script):
+    s = _Script(script)
+    monkeypatch.setattr(gen.httpx, 'post', lambda url, **k: s('post', url, **k))
+    monkeypatch.setattr(gen.httpx, 'get', lambda url, **k: s('get', url, **k))
+    return s
+
+
+def test_gen_await_returns_history_entry(monkeypatch):
+    """An ordinary success: /prompt accepted, /history returned success — the history entry."""
+    entry = {'status': {'status_str': 'success'}, 'outputs': {}}
+    s = _http(monkeypatch, [_Resp({'prompt_id': 'pid1'}), _Resp({'pid1': entry})])
+    assert _gen_await({'prompt': {}}, BASE, time.monotonic() + 60, 60) == entry
+    assert [u for v, u in s.calls] == [BASE + '/prompt', BASE + '/history/pid1']
+
+
+def test_gen_await_error_status_words(monkeypatch):
+    """status_str error — a RuntimeError with the pid and the status body, not silence."""
+    _http(monkeypatch, [_Resp({'prompt_id': 'pid1'}),
+                         _Resp({'pid1': {'status': {'status_str': 'error',
+                                                    'messages': []}}})])
+    with pytest.raises(RuntimeError, match='workflow pid1'):
+        _gen_await({'prompt': {}}, BASE, time.monotonic() + 60, 60)
+
+
+def test_gen_await_prompt_rejected_raises_immediately(monkeypatch):
+    """/prompt 400 with validation words — a RuntimeError with the status and text."""
+    s = _http(monkeypatch, [_Resp(status=400, text='bad node')])
+    with pytest.raises(RuntimeError, match=r'/prompt 400: bad node'):
+        _gen_await({'prompt': {}}, BASE, time.monotonic() + 60, 60)
+    assert len(s.calls) == 1
+
+
+def test_gen_await_resends_after_graph_vanished(monkeypatch):
+    """The graph vanished from a live farm (queue clean, history empty) — a resend, without losing the task."""
+    sleeps = []
+    monkeypatch.setattr(gen.time, 'sleep', lambda s: sleeps.append(s))
+    _http(monkeypatch, [_Resp({'prompt_id': 'p'}),
+                         _Resp({}),
+                         _Resp({'queue_running': [], 'queue_pending': []}),
+                         _Resp({'prompt_id': 'p'}),
+                         _Resp({'p': {'status': {'status_str': 'success'}}})])
+    got = _gen_await({'prompt': {}}, BASE, time.monotonic() + 60, 60)
+    assert got['status']['status_str'] == 'success'
+    assert sleeps == [5]  # a pause for the app restart — without live seconds
+
+
+def test_gen_await_lost_past_deadline_becomes_timeout(monkeypatch):
+    """Resending is already late — _GenLost is wrapped into a TimeoutError with the reason."""
+    _http(monkeypatch, [_Resp({'prompt_id': 'p'}),
+                         _Resp({'queue_running': [], 'queue_pending': []})])
+    with pytest.raises(TimeoutError) as e:
+        _gen_await({'prompt': {}}, BASE, time.monotonic() - 1, 60)
+    assert isinstance(e.value.__cause__, gen._GenLost)
+
+
+def test_gen_await_still_queued_past_deadline_times_out(monkeypatch):
+    """The graph is still in the queue, time is up — a TimeoutError \"did not finish\"."""
+    _http(monkeypatch, [_Resp({'prompt_id': 'p'}), _Resp({}),
+                         _Resp({'queue_running': [['meta', 'p']], 'queue_pending': []})])
+    with pytest.raises(TimeoutError, match='did not finish'):
+        _gen_await({'prompt': {}}, BASE, time.monotonic() - 1, 60)
+
+
+def test_gen_await_transport_gap_then_success(monkeypatch):
+    """Connection refused in the restart gap — we wait, resend, and bring it to the end."""
+    sleeps = []
+    monkeypatch.setattr(gen.time, 'sleep', lambda s: sleeps.append(s))
+    _http(monkeypatch, [gen.httpx.ConnectError('refused'),
+                         _Resp({'prompt_id': 'p'}),
+                         _Resp({'p': {'status': {'status_str': 'success'}}})])
+    assert _gen_await({'prompt': {}}, BASE, time.monotonic() + 60, 60)['status']
+    assert sleeps == [5]
+
+
+# ————— _run_one: the memory gate, form conversion, frame to disk —————
+
+def _farm_stats(monkeypatch, free_gib):
+    """system_stats in the substitute: how many GiB are free; /view returns bytes."""
+    def fake_get(url, params=None, timeout=None):
+        if url.endswith('/system_stats'):
+            return _Resp({'system': {'ram_total': _gib(120),
+                                     'ram_free': _gib(free_gib)}})
+        return _Resp(content=b'PNGBYTES')
+    monkeypatch.setattr(gen.httpx, 'get', fake_get)
+
+
+def test_run_one_refuses_when_memory_short(monkeypatch):
+    """After cleaning it does not fit (need+margin) — refusal, /prompt untouched."""
+    _farm_stats(monkeypatch, 10.0)
+    sent = []
+    monkeypatch.setattr(gen, '_gen_await', lambda *a, **k: sent.append(a))
+    graph = _graph()
+    graph.pop('_mem')  # `_mem` is the batch driver's concern, _run_one does not expect it
+    with pytest.raises(RuntimeError, match='not sending'):
+        gen._run_one(graph, SCENE, '', BASE, 1, need=50)
+    assert sent == []
+
+
+def test_run_one_sends_when_memory_ok(monkeypatch):
+    """Free with a margin — the task goes out, the classes are shifted into API form."""
+    _farm_stats(monkeypatch, 100.0)
+    sent = {}
+
+    def fake_await(body, base, deadline, timeout):
+        sent.update(body)
+        return {'outputs': {}}
+
+    monkeypatch.setattr(gen, '_gen_await', fake_await)
+    graph = _graph()
+    graph.pop('_mem')
+    assert gen._run_one(graph, SCENE, '', BASE, 1, need=50) == []
+    assert sent['prompt']['1'] == {'inputs': {'ckpt_name': 'flux.safetensors'},
+                                   'class_type': 'CheckpointLoader'}
+
+
+def test_run_one_accepts_pure_api_format(monkeypatch):
+    """API form without `_cls` (only `class_type`) — the run goes as promised."""
+    _farm_stats(monkeypatch, 100.0)
+    sent = {}
+    monkeypatch.setattr(gen, '_gen_await',
+                        lambda body, *a, **k: sent.update(body) or {'outputs': {}})
+    gen._run_one({'1': {'class_type': 'Sampler', 'inputs': {}}}, SCENE, '', BASE, 1)
+    assert sent['prompt']['1']['class_type'] == 'Sampler'
+
+
+def test_run_one_saves_frames_and_clears_farm(monkeypatch):
+    """The frame: bytes from /view → _save, the finished file erased on the farm; temp untouched."""
+    _farm_stats(monkeypatch, 100.0)
+    monkeypatch.setattr(gen, '_gen_await', lambda *a, **k: {'outputs': {
+        '9': {'images': [{'filename': 'a-001.png', 'subfolder': '', 'type': 'output'},
+                         {'filename': 'a-002.png', 'subfolder': '', 'type': 'temp'}]}}})
+    saved, wiped = [], []
+    monkeypatch.setattr(gen, '_save',
+                        lambda data, ext, *a, **k: saved.append((data, ext)) or {'file': 'x.png'})
+    monkeypatch.setattr(gen, '_farm_sh',
+                        lambda h, c, sh: wiped.append(sh))
+    rows = gen._run_one({'1': {'_cls': 'X', 'inputs': {}}}, SCENE, '/out', BASE, 7,
+                        farm_ssh='u@f')
+    assert [e for _, e in saved] == ['.png', '.png'] and len(rows) == 2
+    assert wiped == ['rm -f /opt/ComfyUI/output/a-001.png']
+
+
+# ————— _save: hash name, EXIF, manifest —————
+
+def _no_exiftool(monkeypatch):
+    calls = []
+    monkeypatch.setattr(gen.subprocess, 'run',
+                        lambda cmd, **k: calls.append(cmd) and types.SimpleNamespace())
+    return calls
+
+
+def test_save_names_by_content_hash(tmp_path, monkeypatch):
+    """The file name — sha256[:32] of the content + the farm's extension; EXIF erased by a call."""
+    calls = _no_exiftool(monkeypatch)
+    row = _save(b'BYTES', '.jpg', str(tmp_path), SCENE, 3)
+    assert row['file'] == hashlib.sha256(b'BYTES').hexdigest()[:32] + '.jpg'
+    assert (tmp_path / row['file']).read_bytes() == b'BYTES'
+    assert calls and calls[0][:2] == ['exiftool', '-all=']
+
+
+def test_save_appends_manifest_rows(tmp_path, monkeypatch):
+    """Every frame — a line in manifest.json with scene/seed/face_on and an empty verdict."""
+    _no_exiftool(monkeypatch)
+    _save(b'one', '.png', str(tmp_path), SCENE, 1)
+    _save(b'two', '.png', str(tmp_path), SCENE, 2)
+    man = json.loads((tmp_path / 'manifest.json').read_text())
+    assert [r['seed'] for r in man] == [1, 2]
+    assert man[0] == {'file': man[0]['file'], 'scene': 's1', 'seed': 1, 'nsfw': False,
+                      'face_on': True, 'score': None, 'pass': None}
+
+
+def test_save_same_bytes_same_name(tmp_path, monkeypatch):
+    """The same bytes — the same name: re-framing does not breed copies as different files."""
+    _no_exiftool(monkeypatch)
+    a = _save(b'SAME', '.png', str(tmp_path), SCENE, 1)
+    b = _save(b'SAME', '.png', str(tmp_path), SCENE, 2)
+    assert a['file'] == b['file']
+
+
+# ————— comfyui_gen_batch: a batch over a scene —————
+
+def _batch_env(monkeypatch, tmp_path, graph=None, alive=True):
+    """The batch rig: wf on disk, uploads/free/run_qa/qa substituted; catches the run bodies."""
+    wf = _wf(tmp_path, graph or _graph())
+    bodies, seeds = [], []
+    monkeypatch.setattr(gen, 'comfyui_gen_free',
+                        lambda base, h, c, need, **k: None)
+    monkeypatch.setattr(gen, 'comfyui_gen_upload',
+                        lambda path, base, **k: 'up.png')
+
+    def fake_run(body, scene, out, base, seed, need, **k):
+        bodies.append(body)
+        seeds.append(seed)
+        return [{'file': f'f{seed}.png', 'seed': seed, 'pass': None}]
+
+    monkeypatch.setattr(gen, '_run_one', fake_run)
+    qa_seen = []
+
+    def fake_qa(rows, out, anchor, det, qa_pass):
+        qa_seen.append([r['seed'] for r in rows])
+        for r in rows:
+            r['pass'] = r['seed'] >= 1001
+
+    monkeypatch.setattr(gen, '_comfy_gen_qa', fake_qa)
+    return wf, bodies, seeds, qa_seen
+
+
+def test_batch_fills_prompt_with_persona_prefix(tmp_path, monkeypatch):
+    """The frame's prompt — \"persona, scene\"; markers in substrings are substituted too."""
+    wf, bodies, seeds, _ = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, persona='diana', seed=7)
+    assert bodies[0]['2']['inputs']['text'] == 'diana, sunset'
+    assert bodies[0]['2']['inputs']['style'] == 'female, 0.22'
+    assert bodies[0]['3']['inputs'] == {'seed': '7', 'denoise': '1.0'}
+
+
+def test_batch_without_persona_drops_stray_comma(tmp_path, monkeypatch):
+    """No persona — no trash is left after the comma: just the scene text."""
+    wf, bodies, _, _ = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, seed=1)
+    assert bodies[0]['2']['inputs']['text'] == 'sunset'
+
+
+def test_batch_seeds_step_and_wfs_never_bleed(tmp_path, monkeypatch):
+    """n frames: seed, seed+1; wf is not mutated — the marker lives until each run."""
+    wf, bodies, seeds, _ = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, seed=5, n=3)
+    assert seeds == [5, 6, 7]
+    assert bodies[0]['2']['inputs']['text'] == bodies[2]['2']['inputs']['text'] == 'sunset'
+    assert json.loads(wf.read_text())['2']['inputs']['text'] == '__PROMPT__'
+
+
+def test_batch_drops_mem_key_from_sent_graph(tmp_path, monkeypatch):
+    """`_mem` is the driver's service key: it has no business in /prompt."""
+    wf, bodies, _, _ = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE)
+    assert '_mem' not in bodies[0]
+
+
+def test_batch_anchor_uploaded_and_filled(tmp_path, monkeypatch):
+    """The anchor is uploaded into input, its new name — instead of __ANCHOR__ and via anchor_input."""
+    graph = _graph()
+    graph['4'] = {'_cls': 'LoadImage', 'inputs': {'image': '__ANCHOR__'}}
+    wf, bodies, _, _ = _batch_env(monkeypatch, tmp_path, graph)
+    comfyui_gen_batch(wf, {'id': 's', 'prompt': '', 'nsfw': False}, str(tmp_path),
+                      base=BASE, anchor=tmp_path / 'a.png')
+    assert bodies[0]['4']['inputs']['image'] == 'up.png'
+
+
+def test_batch_anchor_input_overwrites_explicit_field(tmp_path, monkeypatch):
+    """A workflow without a marker: anchor_input \"node.input\" is rewritten with the upload name."""
+    graph = _graph()
+    graph['4'] = {'_cls': 'LoadImage', 'inputs': {'image': 'stale.png'}}
+    wf, bodies, _, _ = _batch_env(monkeypatch, tmp_path, graph)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE,
+                      anchor=tmp_path / 'a.png', anchor_input='4.image')
+    assert bodies[0]['4']['inputs']['image'] == 'up.png'
+
+
+def test_batch_qa_failure_resows_on_seed_plus_1000(tmp_path, monkeypatch):
+    """The face did not match — the same frame is reseeded to seed+1000 and scored anew."""
+    wf, bodies, seeds, qa_seen = _batch_env(monkeypatch, tmp_path)
+    rows = comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, seed=1,
+                             qa_anchor='anchor.png')
+    assert seeds == [1, 1001]
+    assert rows[0]['pass'] is True and rows[0]['seed'] == 1001
+
+
+def test_batch_qa_pass_zero_never_resows(tmp_path, monkeypatch):
+    """qa_pass=0 — \"never reseed\": one run, even with a defect."""
+    wf, bodies, seeds, _ = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, seed=1,
+                      qa_anchor='a.png', qa_pass=0)
+    assert seeds == [1]
+
+
+def test_batch_faceless_scene_skips_qa(tmp_path, monkeypatch):
+    """A scene without a face (face_on=False) — no scoring, no reseeding."""
+    wf, _, seeds, qa_seen = _batch_env(monkeypatch, tmp_path)
+    comfyui_gen_batch(wf, dict(SCENE, face_on=False), str(tmp_path), base=BASE,
+                      seed=1, qa_anchor='a.png')
+    assert seeds == [1] and qa_seen == []
+
+
+# ————— comfyui_gen_train —————
+
+def _train_env(monkeypatch, tmp_path, graph):
+    """The train rig: uploads/run/ssh substituted; the manifest is a stub."""
+    wf = _wf(tmp_path, graph, 'train.json')
+    ups, runs = [], []
+    monkeypatch.setattr(gen, 'comfyui_gen_free', lambda *a, **k: None)
+    monkeypatch.setattr(gen, 'comfyui_gen_upload',
+                        lambda path, base, **k: ups.append((str(path), k.get('subfolder'))))
+
+    def fake_run(body, scene, out, base, seed, need, **kw):
+        runs.append(body)
+        return []
+
+    monkeypatch.setattr(gen, '_run_one', fake_run)
+    man = types.ModuleType('image_manifest')
+    saved = []
+    man.image_manifest_save = lambda got, out, **k: saved.append((got, k))
+    monkeypatch.setitem(sys.modules, 'clacoto.image_.image_manifest', man)
+    return wf, ups, runs, saved
+
+
+def _train_graph():
+    return {'_mem': 42,
+            '1': {'_cls': 'LoadImageTextDataSetFromFolder',
+                  'inputs': {'folder': 'old'}},
+            '2': {'_cls': 'TrainLoraNode', 'inputs': {'steps': 900, 'rank': 16,
+                                                      'lr': '1e-4'}},
+            '3': {'_cls': 'SaveLoRA', 'inputs': {'prefix': 'loras/diana'}},
+            '4': {'_cls': 'Foo', 'inputs': {'seed': '__SEED__'}}}
+
+
+def test_train_points_dataset_folder_at_caption(tmp_path, monkeypatch):
+    """The dataset folder on the farm = the persona's caption; the __SEED__ marker along the way."""
+    wf, ups, runs, _ = _train_env(monkeypatch, tmp_path, _train_graph())
+    comfyui_gen_train(wf, [_png(tmp_path, 'a.png')], base=BASE, caption='diana',
+                      seed=9)
+    assert runs[0]['1']['inputs']['folder'] == 'diana'
+    assert runs[0]['4']['inputs']['seed'] == '9'
+
+
+def test_train_uploads_frames_under_caption_subfolder(tmp_path, monkeypatch):
+    """A frame that fits the budget is loaded as is, into the caption subfolder."""
+    wf, ups, _, _ = _train_env(monkeypatch, tmp_path, _train_graph())
+    f = _png(tmp_path, 'a.png', 64, 80)
+    comfyui_gen_train(wf, [f], base=BASE, caption='diana')
+    assert ups == [(str(f), 'diana')]
+
+
+def test_train_downscales_to_budget_by_area(tmp_path, monkeypatch):
+    """A frame above the area budget — squeezed proportionally and to /16, the original is whole."""
+    wf, ups, _, _ = _train_env(monkeypatch, tmp_path, _train_graph())
+    f = _png(tmp_path, 'big.png', 1000, 1000)
+    comfyui_gen_train(wf, [f], base=BASE, caption='d', budget=(512, 512))
+    assert len(ups) == 1 and ups[0][0] != str(f)
+    with Image.open(ups[0][0]) as im:
+        assert im.size == (512, 512)
+    with Image.open(f) as im:
+        assert im.size == (1000, 1000)
+
+
+def test_train_steps_marker_replaced_when_given(tmp_path, monkeypatch):
+    """steps given — the __STEPS__ marker is closed by a number (peak measured by a short run)."""
+    graph = _train_graph()
+    graph['2']['inputs']['steps'] = '__STEPS__'
+    wf, _, runs, _ = _train_env(monkeypatch, tmp_path, graph)
+    comfyui_gen_train(wf, [], base=BASE, caption='d', steps=8)
+    assert runs[0]['2']['inputs']['steps'] == '8'
+
+
+def test_train_pulls_lora_and_clears_farm(tmp_path, monkeypatch):
+    """With farm_ssh the finished lora is pulled into out and erased on the farm; the passport — nearby."""
+    wf, ups, runs, saved = _train_env(monkeypatch, tmp_path, _train_graph())
+    monkeypatch.setattr(gen, '_farm_sh',
+                        lambda h, c, sh: 'diana-000096.safetensors notes.txt'
+                        if sh.startswith('ls ') else '')
+    pulled = []
+
+    def fake_pull(h, c, remote, rel, out, name):
+        pulled.append((rel, name))
+        return out / name
+
+    monkeypatch.setattr(gen, '_farm_pull', fake_pull)
+    got = comfyui_gen_train(wf, [_png(tmp_path, 'a.png')], base=BASE, caption='d',
+                            out=str(tmp_path / 'o'), farm_ssh='u@f', farm_container='c')
+    assert pulled == [('loras/diana-000096.safetensors', 'diana.safetensors')]
+    [(files, params)] = saved
+    assert params['steps'] == 900 and params['params']['rank'] == 16
+    assert params['dataset'] == 1 and params['caption'] == 'd'
+
+
+def test_train_without_farm_ssh_leaves_lora_on_farm(tmp_path, monkeypatch):
+    """Without farm_ssh the lora stays on the farm — no local paths, ssh not touched."""
+    wf, ups, runs, saved = _train_env(monkeypatch, tmp_path, _train_graph())
+    called = []
+    monkeypatch.setattr(gen, '_farm_sh',
+                        lambda h, c, sh: called.append(sh) or '')
+    assert comfyui_gen_train(wf, [], base=BASE, caption='d') == []
+    assert called == [] and saved == []
+
+
+def test_train_accepts_pure_api_format(tmp_path, monkeypatch):
+    """The API form of the training graph — the dataset folder substituted, the run not canceled."""
+    graph = _train_graph()
+    for n in graph.values():
+        if isinstance(n, dict) and '_cls' in n:
+            n['class_type'] = n.pop('_cls')
+    wf, _, runs, _ = _train_env(monkeypatch, tmp_path, graph)
+    comfyui_gen_train(wf, [], base=BASE, caption='d')
+    assert runs[0]['1']['inputs']['folder'] == 'd'
+
+
+# ————— comfyui_gen_upload / comfyui_gen_model —————
+
+def test_upload_posts_file_with_subfolder(tmp_path, monkeypatch):
+    """/upload/image: the file name in multipart, subfolder and overwrite — in data."""
+    seen = []
+    monkeypatch.setattr(gen.httpx, 'post',
+                        lambda url, **k: seen.append(k) or _Resp({'name': 'in.png'}))
+    f = tmp_path / 'anchor.png'
+    f.write_bytes(b'ABCD')
+    assert comfyui_gen_upload(f, BASE, subfolder='diana') == 'in.png'
+    assert seen[0]['files']['image'] == ('anchor.png', b'ABCD')
+    assert seen[0]['data'] == {'subfolder': 'diana', 'overwrite': 'true'}
+
+
+def test_model_splits_ssh_options_and_restarts(monkeypatch):
+    """farm_ssh with flags: scp gets the options separately, the host — as the last word; the restart is there."""
+    runs = []
+    monkeypatch.setattr(gen.subprocess, 'run',
+                        lambda cmd, **k: runs.append(cmd))
+    monkeypatch.setattr(gen, '_gen_alive', lambda base: 90.0)
+    got = comfyui_gen_model(['lora.safetensors'], BASE,
+                            '-i ~/.ssh/id user@farm', 'comfy')
+    assert got == ['lora.safetensors']
+    assert runs[0][:3] == ['scp', '-i', '~/.ssh/id']
+    assert runs[0][-1] == 'user@farm:/tmp/lora.safetensors'
+    assert runs[-1] == ['ssh', '-i', '~/.ssh/id', 'user@farm',
+                        'docker restart comfy']
+
+
+# ————— _comfy_gen_qa: the verdict by the face —————
+
+def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
+    """Scoring: score/pass into the lines and the manifest; the face not found — 0.0 and a failure."""
+    out = tmp_path / 'out'
+    out.mkdir()
+    rows = [{'file': 'a.png', 'seed': 1, 'score': None, 'pass': None},
+            {'file': 'b.png', 'seed': 2, 'score': None, 'pass': None}]
+    for r in rows:
+        (out / r['file']).write_bytes(b'x')
+    (out / 'manifest.json').write_text(json.dumps(rows))
+    fake = types.ModuleType('ai_face')
+    fake.ai_face_crop = lambda src, dst, det_size=None: dst.write_bytes(b'crop')
+    scores = {'a.png': 0.9, 'b.png': None}  # None — the detection throws (no face)
+
+    def fake_score(crop, anchor, det_size=None):
+        s = scores[crop.stem + '.png']
+        if s is None:
+            raise ValueError('face not found')
+        return s
+
+    fake.ai_face_score = fake_score
+    monkeypatch.setitem(sys.modules, 'clacoto.ai.ai_face', fake)
+    gen._comfy_gen_qa(rows, str(out), 'anchor.png', (320, 320), 0.5)
+    assert rows[0]['score'] == 0.9 and rows[0]['pass'] is True
+    assert rows[1]['score'] == 0.0 and rows[1]['pass'] is False
+    man = json.loads((out / 'manifest.json').read_text())
+    assert [r['pass'] for r in man] == [True, False]

@@ -24,10 +24,10 @@ import time
 
 # The hook lives in `hooks/claude_hook/` inside Clacoto: the layer root is three levels above the file.
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[2]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
-from tool_.tool_stats import (  # noqa: E402  (the path is added above)
+from clacoto.tool_.tool_stats import (  # noqa: E402  (the path is added above)
     tool_stats_collect, tool_stats_html, tool_stats_report, tool_stats_reports_dir)
 
 
@@ -94,7 +94,7 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
         path = os.path.join(target, f'tool-stats-{stamp}.{fmt}')
         if fmt == 'pdf':
             import tempfile
-            from tool_.tool_stats import _tool_stats_pdf
+            from clacoto.tool_.tool_stats import _tool_stats_pdf
             with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as tmp:
                 tmp.write(tool_stats_html(stats))
                 tmp_name = tmp.name

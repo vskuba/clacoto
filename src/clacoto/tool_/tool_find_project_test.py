@@ -1,0 +1,750 @@
+"""Tests of the project search base: delegation, gluing, fallback, header (no network).
+
+The shared layer is substituted: `tool_find` in the base module is replaced by a fixture so the
+inventory of four hundred files does not take part in the gluing check — here we check what the
+base does with its result. A live call remains where the base is responsible for the format whole:
+the `Search roots:` header is compared with `tool_find`'s own output.
+"""
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from clacoto.tool_.tool_find import TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find_text
+from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
+import clacoto.tool_.tool_find_project as base_module
+import clacoto.tool_.tool_find_steps as steps_module
+import clacoto.tool_.tool_usage as usage_module
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def project(tmp_path):
+    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/cai` beside it."""
+    base = tmp_path / 'proj'
+    _write(base / 'src/ci_/acme_ci_which.py', '''
+        def acme_ci_which(repo):
+            """Показать, какой CI собирает этот репозиторий."""
+    ''')
+    _write(base / 'src/db_/db_query.py', '''
+        def db_query(sql):
+            """Разовый запрос к базе."""
+    ''')
+    _write(base / 'bin/cai', '#!/bin/sh\n')
+    (base / '.git').mkdir()
+    return base / 'src'
+
+
+def test_base_requires_roots_only_and_names_the_common_entry():
+    """The only required thing of an heir is `roots()`; the entry name is common to all projects."""
+    assert ToolFindProject.__abstractmethods__ == frozenset({'roots'})
+
+    with pytest.raises(TypeError):
+        ToolFindProject()
+
+    class One(ToolFindProject):
+        def roots(self):
+            return []
+
+    assert One().entry() == 'cct find'
+
+
+def test_default_runner_is_the_common_entry():
+    """A class that did not override `entry()` calls the found `cct <module>`."""
+    class Plain(ToolFindProject):
+        def roots(self):
+            return []
+
+    assert Plain()._runner() == 'cct'
+
+
+def test_journal_label_prefers_project_name(monkeypatch):
+    """The journal label: `CLACOTO_NAME` outranks the entry name — a common bin does not hide the project."""
+    import clacoto.tool_.tool_usage as usage
+    logged = []
+    monkeypatch.setattr(usage, 'tool_usage_log', lambda *a, **k: logged.append(a))
+    monkeypatch.setenv('CLACOTO_NAME', 'sferum')
+    _Finder([])._log('запрос', [])
+    monkeypatch.delenv('CLACOTO_NAME')
+    _Finder([])._log('запрос', [])
+
+    assert logged[0][1] == 'sferum'
+    assert logged[1][1] == 'proj'          # the old way: the basename of `bin/proj find`
+
+
+def test_defaults_are_empty_and_limit_is_shared_one():
+    """`docs()` and `local()` are empty by default, the base's `limit` is shared with `tool_find`."""
+    finder = _Finder([])
+
+    assert finder.docs() == []
+    assert finder.local('что угодно', TOOL_FIND_LIMIT) == []
+    assert finder.limit == TOOL_FIND_LIMIT
+
+
+def test_project_roots_go_to_shared_search_as_roots(project, monkeypatch):
+    """Its own roots are the `roots` of the common `tool_find`, not a separate local reranker."""
+    calls = _layer(monkeypatch, [])
+
+    _Finder([project]).search('какой репозиторий')
+
+    assert calls['roots'] == [str(project)]
+    assert calls['query'] == 'какой репозиторий'
+
+
+def test_local_strong_hit_goes_first_shared_order_kept(project, monkeypatch):
+    """A strong own hit stands above the common list, the common order is not touched."""
+    shared = [_shared('db_query', 'db_/db_query.py'), _shared('ns_thing', 'ns_/ns_thing.py')]
+    _layer(monkeypatch, shared)
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+
+    hits = _Finder([project], [mine]).search('какой репозиторий')
+
+    assert hits[0] is mine
+    assert [hit['name'] for hit in hits[1:]] == ['db_query', 'ns_thing']
+
+
+def test_local_hit_already_in_shared_output_is_not_repeated(project, monkeypatch):
+    """A module the shared layer showed does not surface again in its own block."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+    mine = _mine('db_query', project / 'db_/db_query.py')
+
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')
+
+    assert [hit['name'] for hit in hits] == ['db_query']
+
+
+def test_strong_local_hit_lifts_its_module_from_deep_in_shared_list(project, monkeypatch):
+    """The duplicate of a strong own hit does not sink: the record of the same module in the common list stands first."""
+    shared = [_shared('ns_a', 'ns_/ns_a.py'), _shared('ns_b', 'ns_/ns_b.py'),
+              _shared('db_helper', 'db_/db_query.py'), _shared('db_query_other', 'db_/db_query.py')]
+    _layer(monkeypatch, shared)
+    mine = _mine('db_query', project / 'db_/db_query.py')
+
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')
+
+    assert [hit['name'] for hit in hits] == ['db_helper', 'ns_a', 'ns_b', 'db_query_other']
+
+
+def test_lifted_module_keeps_local_score_order_among_local_hits(project, monkeypatch):
+    """The lifted record stands at the place of its own local hit, not after all its own."""
+    shared = [_shared('ns_a', 'ns_/ns_a.py'), _shared('db_helper', 'db_/db_query.py')]
+    _layer(monkeypatch, shared)
+    best = dict(_mine('db_query', project / 'db_/db_query.py'), score=9.0)
+    weaker = dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'), score=3.0)
+
+    hits = _Finder([project], [best, weaker]).search('разовый запрос к базе')
+
+    assert [hit['name'] for hit in hits] == ['db_helper', 'acme_ci_which', 'ns_a']
+
+
+def test_local_hit_of_shared_module_named_by_dotted_module_is_not_repeated(project, monkeypatch):
+    """An own record with the dotted `module` name is recognized as the same module, not a new one."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+    mine = {'name': 'db_query', 'module': 'db_.db_query', 'summary': 'Запрос', 'score': 4.0}
+
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')
+
+    assert [hit['name'] for hit in hits] == ['db_query']
+
+
+def test_local_hit_of_other_function_in_shared_module_survives(project, monkeypatch):
+    """An own hit about another function of the same module is a new hit, not a repeat."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+    mine = _mine('db_export', project / 'db_/db_query.py')
+
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')
+
+    assert hits[0] is mine
+
+
+def test_local_hit_below_strong_threshold_stays_out(project, monkeypatch):
+    """A weak match of the local index is not placed over the common answer: it is read first."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=1.0)
+
+    hits = _Finder([project], [mine]).search('какой репозиторий')
+
+    assert [hit['name'] for hit in hits] == ['db_query']
+
+
+def test_fragment_local_hit_below_shared_top_is_not_prepended(project, monkeypatch):
+    """A local finding that rests only on containment (`kin` 0.5) and is weaker than the shared
+    top is not prepended: a short token merely inside a longer word must not push a strong shared
+    match down. It is fresh (absent from the shared list), so it leaves the output altogether."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
+    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
+
+    hits = _Finder([project], [frag]).search('show the board line')
+
+    assert hits[0]['name'] == 'board_line'
+    assert all(hit['name'] != 'dashboard' for hit in hits)
+
+
+def test_fragment_local_hit_at_least_as_strong_as_shared_top_is_prepended(project, monkeypatch):
+    """The same fragment finding, but at least as strong as the shared top, keeps its place on
+    top — the gate is relative strength, not a ban on containment."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=2.0)])
+    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
+
+    hits = _Finder([project], [frag]).search('show the board line')
+
+    assert hits[0]['name'] == 'dashboard'
+
+
+def test_word_match_local_hit_prepends_even_over_stronger_shared_top(project, monkeypatch):
+    """A local finding with a real word match (`kin` 1.0) is not gated: it prepends even when the
+    shared top carries more weight — the gate targets fragments, not genuine own findings."""
+    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
+    exact = dict(_mine('queue_unstick', project / 'queue_/queue_unstick.py', score=2.5), kin=1.0)
+
+    hits = _Finder([project], [exact]).search('hung queue')
+
+    assert hits[0]['name'] == 'queue_unstick'
+
+
+def test_local_block_capped_at_prepend(project, monkeypatch):
+    """No more than `prepend` own hits above the common list: the index does not drown the common answer."""
+    _layer(monkeypatch, [])
+    mine = [_mine(f'ci_part{i}', project / f'ci_/ci_part{i}.py') for i in range(5)]
+
+    hits = _Finder([project], mine, prepend=2).search('какой репозиторий')
+
+    assert [hit['name'] for hit in hits] == ['ci_part0', 'ci_part1']
+
+
+def test_fallback_to_local_index_when_shared_search_raises(project, monkeypatch, capsys):
+    """Without the shared layer the search does not break: the local index remains, and the person is warned."""
+    def boom(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        raise RuntimeError('нет Clacoto')
+
+    monkeypatch.setattr(base_module, 'tool_find', boom)
+    weak = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=0.5)
+
+    hits = _Finder([project], [weak]).search('какой репозиторий')
+
+    assert [hit['name'] for hit in hits] == ['acme_ci_which']  # nothing to divide among the weak
+    assert 'shared search did not answer' in capsys.readouterr().err
+    assert 'local index' in _Finder([project], [weak]).show(hits)
+
+
+def test_show_explains_fallback_even_when_local_index_silent(project, monkeypatch, capsys):
+    """An empty output because of a dead shared layer does not look like a successful answer."""
+    def boom(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        raise RuntimeError('нет Clacoto')
+
+    monkeypatch.setattr(base_module, 'tool_find', boom)
+    finder = _Finder([project])
+
+    text = finder.show(finder.search('какой репозиторий'))
+
+    assert 'shared search did not answer' in text
+    assert 'nothing to search with' in text
+    capsys.readouterr()  # the reason lives in the output, stderr has nothing to do with it here
+
+
+def test_show_header_is_the_line_the_shared_cli_prints(project):
+    """The `Search roots:` header is `tool_find`'s own line; the test does not tolerate a second format."""
+    proc = subprocess.run(
+        [sys.executable, '-m', 'clacoto.tool_.tool_find', '--root', 'src', 'какой репозиторий'],
+        # A clean environment without PYTEST_CURRENT_TEST — we switch the statistics journal off explicitly,
+        # otherwise the subprocess writes the search into the real `~/.cache/tool_usage`.
+        cwd=project.parent, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},
+        capture_output=True, text=True, timeout=120)
+
+    assert proc.returncode == 0, proc.stderr
+    finder = _Finder([project])
+    assert finder.show(finder.search('какой репозиторий')).splitlines()[0] \
+        == proc.stdout.splitlines()[0]
+    assert '[proj/src]' in proc.stdout.splitlines()[0]
+
+
+def test_show_holds_shared_hits_as_shared_search_prints_them(project, monkeypatch):
+    """The delegated output lands in the line in `tool_find`'s letters, not a retelling."""
+    shared = [_shared('db_query', 'db_/db_query.py', weight=6.0)]
+    _layer(monkeypatch, shared)
+    finder = _Finder([project])
+
+    text = finder.show(finder.search('разовый запрос к базе'))
+
+    assert tool_find_text(shared) in text
+    assert 'Tool db_query' in text
+
+
+def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsys):
+    """`--limit` and the query words reach the shared layer once and without loss."""
+    calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+
+    _Finder([project]).main(['разовый', 'запрос', '--limit', '2'])
+
+    out = capsys.readouterr().out
+    assert 'db_/db_query.py:db_query' in out
+    assert 'Search roots:' in out
+    assert calls['query'] == 'разовый запрос' and calls['limit'] == 2
+
+
+def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, capsys):
+    """Confident lexicon: the project entry does not call the top-up — instead of a block, one hint line."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    asked = []
+    monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос'])
+
+    out = capsys.readouterr().out
+    assert asked == [] and 'by meaning — `--sem`' in out
+
+
+def test_cli_flat_sem_flag_forces_semantic(project, monkeypatch, capsys):
+    """`--sem` is an explicit call: the top-up is called even on confident lexicon, the hint is not printed."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    asked = []
+    monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос', '--sem'])
+
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and 'by meaning' not in out
+
+
+def test_cli_chain_sem_flag_reaches_steps(project, monkeypatch, capsys):
+    """`--sem` reaches the chain steps: the top-up is called on each, although the steps' lexicon is correct."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    strong = [_shared('db_query', 'db_/db_query.py', weight=6.0)]
+    _layer_by(monkeypatch, {'разовый запрос к базе': strong * 3, 'какой CI собирает': strong * 3})
+    _offline_affinity(monkeypatch)
+    asked = []
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
+
+    _Finder([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает',
+                             '--sem'])
+
+    out = capsys.readouterr().out
+    assert 'Chain of 2 steps' in out and len(asked) == 2 and 'by meaning' not in out
+
+
+def test_cli_without_words_is_usage_with_code_two(capsys):
+    """An empty call — a hint in `stderr` and code 2, not a map and not a silent list."""
+    with pytest.raises(SystemExit) as stop:
+        _Finder([]).main([])
+
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert 'usage: bin/proj find' in err and '--map' in err
+
+
+def test_cli_map_shows_namespaces_of_project_and_shared_layers(project, monkeypatch, capsys):
+    """`--map` is a map of the same roots: the project's namespaces and topics, the shared layer's code."""
+    chart = {'roots': [{'tag': 'proj/src', 'namespaces': [('db_', 1, 1)]},
+                       {'tag': 'clacoto', 'namespaces': [('tool_', 9, 4)]}],
+             'namespaces': [('db_', 1, 1)], 'topics': [('tool_find', 'Найти инструмент')]}
+    monkeypatch.setattr(base_module, 'tool_find_map', lambda roots=None, warn=True: chart)
+
+    _Finder([project]).main(['--map'])
+
+    out = capsys.readouterr().out
+    assert '📦 NAMESPACE' in out and '[proj/src]' in out and '📄 TOPICS' in out
+
+
+def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, capsys):
+    """A multi-step query is a chain: each step is searched by its own query, the project's module closes its step.
+
+    The base does not implement the chain — it hands it to `tool_find_steps`; the gluing is checked:
+    a local-index record without `kind` enters the step, and the step's shared layer did not sink in
+    the neighbour's words."""
+    calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],
+                                    'какой CI собирает': []})
+    _offline_affinity(monkeypatch)
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'какой CI' in query else []
+
+    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает'])
+
+    out = capsys.readouterr().out
+    assert calls == ['разовый запрос к базе', 'какой CI собирает']  # not as a single query
+    assert 'Chain of 2 steps' in out and 'Search roots:' in out
+    assert '→ db_query' in out                            # step 1 — the shared layer, by its own query
+    assert '→ acme_ci_which' in out                    # step 2 — by its own module, not "not found"
+    assert '⚠ weak' not in out                     # the step's strong own hit is not weak
+    assert '`bin/proj find --flat`' in out           # the flat list is mentioned under the chain
+
+
+def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
+    """The chain in the journal — one event per step, as in `tool_find_steps`: not the whole query and not twice."""
+    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],
+                            'какой CI собирает': []})
+    _offline_affinity(monkeypatch)
+    events = _journal(monkeypatch)
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'какой CI' in query else []
+
+    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает'])
+    capsys.readouterr()
+
+    finds = [e for e in events if e['kind'] == 'find']  # the recipe block writes its own events — we filter them out
+    assert [e['query'] for e in finds] == ['разовый запрос к базе', 'какой CI собирает']
+    assert finds[0]['source'] == 'proj' and finds[0]['hits'] == ['db_.db_query']
+    assert finds[1]['hits'] == ['ci_.acme_ci_which']
+    assert finds[1]['weak'] is False  # the step is closed strongly — the journal must not lie about weakness
+
+
+def test_cli_single_step_is_flat_list_to_the_byte(project, monkeypatch, capsys):
+    """A single-step query — output and journal as before chains: `main` does not distinguish them."""
+    _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')]})
+    _offline_affinity(monkeypatch)
+    events = _journal(monkeypatch)
+    finder = _Finder([project], [_mine('db_query', project / 'db_/db_query.py')])
+
+    finder.main(['разовый', 'запрос', 'к', 'базе'])
+    plain = capsys.readouterr().out
+
+    finder.main(['разовый', 'запрос', 'к', 'базе', '--flat'])
+    flat = capsys.readouterr().out
+
+    assert plain == flat and 'Chain' not in plain
+    finds = [e for e in events if e['kind'] == 'find']  # the recipe block writes its own events — we filter them out
+    assert [e['query'] for e in finds] == ['разовый запрос к базе'] * 2  # without chain probes
+
+
+def test_cli_flat_flag_keeps_list_for_multi_step_query(project, monkeypatch, capsys):
+    """`--flat` on the same query — the old behavior: the chain is not built and not searched by steps."""
+    calls = _layer_by(monkeypatch, {'разовый запрос к базе потом какой CI собирает':
+                                    [_shared('db_query', 'db_/db_query.py')]})
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI',
+                             'собирает', '--flat'])
+
+    out = capsys.readouterr().out
+    assert 'Chain' not in out and 'Search roots:' in out
+    assert calls == ['разовый запрос к базе потом какой CI собирает']  # once, whole
+
+
+def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
+    """The step picked a wrapped function of the shared layer — the project's module is picked, the address is in `wraps:`.
+
+    The wrapper takes part in the step as an ordinary project record (with `run`); the import scan
+    is taken from `tool_find_wraps` over the project's roots. A function without a wrapper in the
+    project stays as it is — no rearrangement out of thin air here.
+    """
+    _write(project / 'logs_/logs_.py', '''
+        def logs_count(env):
+            """Сколько строк в логах за смену."""
+            from opensearch_.opensearch_ import opensearch_count
+    ''')
+    _layer_by(monkeypatch, {
+        'посчитать ошибки в логах': [_shared('opensearch_count', 'opensearch_/opensearch_.py',
+                                             weight=5.0),
+                                     {**_shared('logs_count', 'logs_/logs_.py', weight=2.0),
+                                      'run': 'bin/cai logs_.logs_count'}],
+        'найти файлы билда': [_shared('circleci_api_pipelines', 'circleci_/circleci_api.py')]})
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['посчитать', 'ошибки', 'в', 'логах', 'потом', 'найти', 'файлы',
+                             'билда'])
+
+    out = capsys.readouterr().out
+    assert '→ logs_count' in out                                   # the step is closed by the wrapper
+    assert 'wraps: opensearch_/opensearch_.py:opensearch_count' in out
+    assert 'run: bin/cai logs_.logs_count' in out              # what to call it with, not only the name
+    assert '→ circleci_api_pipelines' in out                      # without a wrapper — as it was
+    assert out.count('wraps:') == 1
+
+    _Finder([project]).main(['посчитать', 'ошибки', 'в', 'логах', 'потом', 'найти', 'файлы',
+                             'билда', '--flat'])
+    assert 'Chain' not in capsys.readouterr().out               # the flat path knows no wrappers
+
+
+def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
+    """The step's candidates are ordered by weight: a weak own hit does not go ahead of a strong
+    shared-layer function just because it is its own."""
+    _layer_by(monkeypatch, {'покажи поды на проде':
+                            [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=16.0)],
+                            'сверь дашборд': []})
+    _offline_affinity(monkeypatch)
+    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=2.7)
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'поды' in query else []
+
+    Local([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    assert '→ logs_rollout' in capsys.readouterr().out  # 16 against 2.7 — the layer's is stronger
+
+
+def test_chain_step_winner_matches_flat_find_when_module_is_lifted(project, monkeypatch, capsys):
+    """The same words — the same winner: what the flat search lifted first (its own module that the
+    layer showed somewhere at the bottom of the list), the step takes too — despite the weight of the layer's top."""
+    _layer_by(monkeypatch, {'разовый запрос к базе':
+                            [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
+                             _shared('db_helper', 'db_/db_query.py', weight=5.0)],
+                            'сверь дашборд': []})
+    _offline_affinity(monkeypatch)
+    mine = _mine('db_query', project / 'db_/db_query.py')
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'дашборд' not in query else []
+
+    finder = Local([project])
+    assert finder.search('разовый запрос к базе')[0]['name'] == 'db_helper'   # the lifted one — first
+
+    finder.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ db_helper' in out                                    # the step — the same winner
+    assert '→ ns_heavy' not in out                                 # the order decides, not the weight
+
+
+def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
+    """The wrapper is not in the step's short list — the step is re-asked deeper: it is visible in the
+    narrow follow-up — the pick changes to the wrapper, even when its word was not in the short list."""
+    _write(project / 'dash_/dash_.py', '''
+        def dash_rollout(env):
+            """Открыть экран выката."""
+            from logs_.logs_rollout import logs_rollout
+    ''')
+    deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
+        [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
+        [{**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
+          'run': 'bin/cai dash_.dash_rollout'}]
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ dash_rollout' in out                                  # the wrapper was found in the depth
+    assert 'wraps: logs_/logs_rollout.py:logs_rollout' in out
+    assert 'run: bin/cai dash_.dash_rollout' in out
+
+
+def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsys):
+    """In the depth there are two candidates of the same wrapper: the one whose name echoes the wrapped
+    word is taken (`dash_rollout` ← `logs_rollout`), not just the first by weight."""
+    _write(project / 'dash_/dash_.py', '''
+        def dash_rollout(env):
+            """Открыть экран выката."""
+            from logs_.logs_rollout import logs_rollout
+
+        def dash_status(env):
+            """Открыть статус проекта."""
+            from logs_.logs_rollout import logs_rollout
+    ''')
+    deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
+        [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
+        [{**_shared('dash_status', 'dash_/dash_.py', weight=0.4),
+          'run': 'bin/cai dash_.dash_status'},
+         {**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
+          'run': 'bin/cai dash_.dash_rollout'}]
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    _offline_affinity(monkeypatch)
+
+    _Finder([project]).main(['покажи', 'поды', 'на', 'проде', 'потом', 'сверь', 'дашборд'])
+
+    out = capsys.readouterr().out
+    assert '→ dash_rollout' in out                                  # the name echoes — it is the pick
+
+
+def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, capsys):
+    """`tool_find_project_main(class)` is the same CLI as `class().main()`: the project writes two words."""
+    calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+
+    class AcmeFind(ToolFindProject):
+        def roots(self):
+            return [project]
+
+        def entry(self):
+            return 'bin/cai find'
+
+        def local(self, query, limit):
+            return [_mine('acme_ci_which', project / 'ci_/acme_ci_which.py')][:limit]
+
+    tool_find_project_main(AcmeFind, ['какой репозиторий'])
+
+    out = capsys.readouterr().out
+    assert 'Search roots:' in out and 'acme_ci_which' in out
+    assert calls['roots'] == [str(project)]
+
+
+def test_doc_dirs_reach_shared_search_as_roots(project, tmp_path, monkeypatch):
+    """`docs()` is one more root of the shared layer: its own topics are read by it, not a separate scanner."""
+    docs = tmp_path / 'proj' / 'docs'
+    docs.mkdir(parents=True)
+    calls = _layer(monkeypatch, [])
+
+    class WithDocs(_Finder):
+        def docs(self):
+            return [docs]
+
+    WithDocs([project]).search('какой репозиторий')
+
+    assert calls['roots'] == [str(project), str(docs)]
+
+
+@pytest.fixture(autouse=True)
+def _no_env_roots(monkeypatch):
+    """A foreign machine's environment variable must not mix its roots into the tests."""
+    monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_cwd_project(tmp_path, monkeypatch):
+    """The auto-root looks into cwd: the tests do not pick up the git toplevel they were launched from."""
+    monkeypatch.chdir(tmp_path)
+
+
+class _Finder(ToolFindProject):
+    """A fake project: roots from the fixture, own hits — the list placed by the test.
+
+    The base's fields (`strong`, `prepend`, `limit`) the test changes by a named argument —
+    spawning own subclasses for each threshold is costlier than one typo in setattr.
+    """
+
+    def __init__(self, roots, mine=(), **fields):
+        self._roots = list(roots)
+        self.mine = list(mine)
+        for key, value in fields.items():
+            setattr(self, key, value)
+
+    def roots(self):
+        return self._roots
+
+    def entry(self):
+        return 'bin/proj find'
+
+    def local(self, query, limit):
+        return self.mine[:limit]
+
+
+def _write(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(body), encoding='utf-8')
+
+
+def _shared(name, where, weight=3.0):
+    """A shared-layer hit — the full record `tool_find()` returns (`kind` is required)."""
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
+            'text': '', 'search': '', 'cli': False, 'line': 1,
+            'score': weight, 'coverage': 1.0, 'weight': weight}
+
+
+def _mine(name, path, score=4.0):
+    """An own hit of the local index: the project's module with its docstring, without `kind`."""
+    return {'name': name, 'path': str(path), 'summary': 'Что умеет модуль', 'score': score}
+
+
+def _layer(monkeypatch, hits):
+    """A substituted shared layer: returns a ready output and remembers what it was passed."""
+    calls: dict = {}
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        calls.update(query=query, limit=limit, roots=[str(item) for item in roots or []])
+        return [dict(hit) for hit in hits]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    return calls
+
+
+def _layer_by(monkeypatch, by_query):
+    """A substituted shared layer for the chain: output by the step's query, the query list — in order."""
+    calls: list[str] = []
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        calls.append(query)
+        return [dict(hit) for hit in by_query.get(query, [])]
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    return calls
+
+
+def _offline_affinity(monkeypatch):
+    """Area affinity is `tool_find_steps`'s business, not the base's gluing: an empty table without a repository scan."""
+    monkeypatch.setattr(steps_module, 'tool_find_affinity',
+                        lambda roots=None, journal=None: {'pairs': {}})
+
+
+def _journal(monkeypatch):
+    """The `tool_usage` journal — a list in the test: what exactly the search logged (under pytest it is silent)."""
+    events: list[dict] = []
+
+    def fake(kind, project, path='', **fields):
+        events.append(dict(kind=kind, source=project, **fields))
+        return False
+
+    monkeypatch.setattr(usage_module, 'tool_usage_log', fake)
+    return events
+
+
+def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
+    """A layer module the project replaced with its own leaves the output; the rest — as it was."""
+    import clacoto.tool_.tool_find_project as tfp
+
+    hits = [{'where': 'project_/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
+            {'where': 'mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'база'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['clacoto.project_.project_db']
+
+    mine, shared, failed = Find()._halves('база', 5)
+    assert failed is None and mine == []
+    assert [hit['where'] for hit in shared] == ['mysql_/mysql_query.py']
+
+
+def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
+    """A name in `shadowed()` knows no floors: a `tools/<topic>/…` record leaves the same way."""
+    import clacoto.tool_.tool_find_project as tfp
+
+    hits = [{'where': 'src/clacoto/project_/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
+            {'where': 'plugins/pp/harness/pp_/pp_wait.py', 'name': 'pp_wait', 'summary': 'логи'},
+            {'where': 'src/clacoto/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
+    monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
+
+    class Find(tfp.ToolFindProject):
+        def roots(self): return []
+        def shadowed(self): return ['clacoto.project_.project_logs', 'pp_.pp_wait']
+
+    _, shared, failed = Find()._halves('логи', 5)
+    assert failed is None
+    assert [hit['where'] for hit in shared] == ['src/clacoto/mysql_/mysql_query.py']
+
+
+def test_show_card_flag_matches_shared_cli(project, monkeypatch):
+    """The project output follows the same law as the common CLI: without a flag a card, with `--all` a list."""
+    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]
+    _layer(monkeypatch, shared)
+    finder = _Finder([project])
+
+    card = finder.show(finder.search('разовый запрос к базе'), full=False)
+
+    assert '2 more — `--all`' in card
+    for hit in shared[:3]:
+        assert f"🔧 {hit['where']}:{hit['name']}" in card
+    assert f"🔧 {shared[4]['where']}" not in card
+
+    whole = finder.show(finder.search('разовый запрос к базе'))          # by default — as it was
+
+    assert 'more' not in whole
+    assert all(f"🔧 {hit['where']}:{hit['name']}" in whole for hit in shared)
+    assert tool_find_text(shared) in whole

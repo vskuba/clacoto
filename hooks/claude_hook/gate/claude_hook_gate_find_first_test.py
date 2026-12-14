@@ -52,7 +52,7 @@ def _no_valve(monkeypatch):
 
 
 EARLIER = [('Bash', {'command': 'ls'}, 30)]
-SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m tool_.tool_find "query a database"'}, 120)]
+SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m clacoto.tool_.tool_find "query a database"'}, 120)]
 
 
 class TestWhatItWatches:
@@ -118,7 +118,7 @@ class TestItHoldsUntilSearched:
         assert got['block'] is False
 
     def test_an_old_search_does_not_count(self, tmp_path):
-        old = [('Bash', {'command': 'python -m tool_.tool_find "x"'},
+        old = [('Bash', {'command': 'python -m clacoto.tool_.tool_find "x"'},
                 gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 60)]
         got = claude_hook_gate_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, old)), now=NOW)
@@ -154,7 +154,7 @@ class TestTheHourIsNotByteLimited:
     def test_search_older_than_the_hour_is_not_rescued_by_growth(self, tmp_path):
         """Tail growth does not cancel the window: a search half an hour ago is accepted, a search two hours ago — not."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
-                                 + [('Bash', {'command': 'tool_.tool_find "x"'},
+                                 + [('Bash', {'command': 'clacoto.tool_.tool_find "x"'},
                                      gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 600),
                                     ('Bash', {'command': 'ls'}, 60)])
 

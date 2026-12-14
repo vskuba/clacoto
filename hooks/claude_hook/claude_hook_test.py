@@ -309,7 +309,7 @@ class TestClaudePid:
                 raise OSError('no access')
             return io.StringIO(stage['comm'][pid])
 
-        monkeypatch.setattr('proc_.proc_ps.proc_ps_ancestors', ancestors)
+        monkeypatch.setattr('clacoto.proc_.proc_ps.proc_ps_ancestors', ancestors)
         monkeypatch.setattr(hook, 'open', fake_open, raising=False)
         return stage
 

@@ -8,7 +8,7 @@ import json
 import sys
 
 from claude_hook import claude_hook_tool_usage as gate
-from tool_ import tool_usage_bash
+from clacoto.tool_ import tool_usage_bash
 
 
 def _journal(monkeypatch):

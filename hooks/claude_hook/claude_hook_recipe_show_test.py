@@ -21,7 +21,7 @@ import time
 
 import pytest
 
-import tool_.tool_find_journal as journal
+import clacoto.tool_.tool_find_journal as journal
 from claude_hook import claude_hook_recipe_show as gate
 
 SESSION = 's-1'          # the default records session: the same as in `CLAUDE_CODE_SESSION_ID`

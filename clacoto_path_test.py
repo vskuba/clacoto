@@ -1,16 +1,22 @@
 """`clacoto_path_test`: the layer layout works from a clean shell in all three modes.
 
 The layer in tests is a toy (copies of `clacoto_path.py` and `sitecustomize.py` + a couple
-of packages on both floors): testing addresses, not the live repository. Each scene is
-raised by a separate `python` with an empty environment — like a human in a shell.
+of packages on the floors and under `src/clacoto`): testing addresses, not the live
+repository. Each scene is raised by a separate `python` with an empty environment — like a
+human in a shell.
 
 Three promises this file holds:
     (a) `PYTHONPATH=<layer>`       — one variable is enough, no code edits;
     (b) `sys.path.insert` + import — one import is enough in a hook file;
     (c) `pythonpath` in pytest-ini — one line (plus the import line in conftest).
-The project's shadow is sacred: a project package overrides the layer, topics sit right after the
-layer root, stdlib — below all. The old flat layout must survive both import
-and `expand` — projects keep a pinned submodule.
+The project's shadow is sacred: a project package overrides the layer, the floors sit right
+after the layer root, stdlib — below all. The old flat layout must survive both import and
+`expand` — projects keep a pinned submodule.
+
+The transition promise: a short layer name (`pkg_b.mod`) imports the SAME module object as
+`clacoto.pkg_b.mod` — the alias finder, `sys.modules` aliasing, no double import. A project
+package of the same name wins; its missing submodules fall back to the layer's aliases; the
+`pkgutil.extend_path` glue keeps working. Importing `clacoto` itself installs no finder.
 """
 import json
 import os
@@ -28,18 +34,32 @@ CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
 
 
 def _layer(base: Path) -> Path:
-    """Toy layer of the new layout: copies of the wrapper + a package on each floor."""
+    """Toy layer of the src layout: the wrapper + a package on each floor and under src/clacoto."""
     core = base / 'layer'
     (core / 'hooks' / 'pkg_a').mkdir(parents=True)
     (core / 'hooks' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
     (core / 'scripts' / 'pkg_s').mkdir(parents=True)
     (core / 'scripts' / 'pkg_s' / '__init__.py').write_text('MARK = "s"\n', encoding='utf-8')
-    (core / 'tools' / 't1' / 'pkg_b').mkdir(parents=True)
-    (core / 'tools' / 't1' / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
-    (core / 'tools' / 't1' / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
+    pkg = core / 'src' / 'clacoto'
+    (pkg / 'pkg_b').mkdir(parents=True)
+    (pkg / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
+    (pkg / 'pkg_r').mkdir(parents=True)
+    (pkg / 'pkg_r' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_r' / '__main__.py').write_text('print("ran-r")\n', encoding='utf-8')
     shutil.copyfile(REPO / 'clacoto_path.py', core / 'clacoto_path.py')
     shutil.copyfile(REPO / 'sitecustomize.py', core / 'sitecustomize.py')
     return core
+
+
+def _src_pkg(core: Path, name: str, files: dict) -> Path:
+    """A package under the toy layer's `src/clacoto/` with the given files."""
+    where = core / 'src' / 'clacoto' / name
+    where.mkdir(parents=True)
+    for one, text in files.items():
+        (where / one).write_text(text, encoding='utf-8')
+    return where
 
 
 def _run(code: str, env: dict, cwd=None) -> subprocess.CompletedProcess:
@@ -55,7 +75,7 @@ def _py_code(snippet: str, code: str) -> str:
 
 
 def test_pythonpath_mode_imports_both_floors(tmp_path):
-    """PYTHONPATH=layer — both the `hooks/`/`scripts/` floors and a topic from `tools/` import without edits."""
+    """PYTHONPATH=layer — the `hooks/`/`scripts/` floors and a `src/clacoto` package import without edits."""
     core = _layer(tmp_path)
     env = {**CLEAN, 'PYTHONPATH': str(core)}
     done = _run('import pkg_a, pkg_s, pkg_b.mod; print(pkg_a.MARK, pkg_s.MARK, pkg_b.mod.MARK)', env)
@@ -64,7 +84,7 @@ def test_pythonpath_mode_imports_both_floors(tmp_path):
 
 
 def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch):
-    """A plugin floor — `<installPath>/harness` from the installations registry: only for an enabled plugin with a clacoto dependency.
+    """A plugin floor — `<installPath>/hooks|scripts|harness` from the installations registry: only for an enabled plugin with a clacoto dependency.
 
     Plugins live outside the layer (each in its own marketplace): the registry
     `~/.claude/plugins/installed_plugins.json` stores `installPath` (a list of records by
@@ -202,14 +222,12 @@ def test_plugin_enabled_survives_broken_settings(tmp_path):
 
 
 def test_pythonpath_mode_project_shadows_layer(tmp_path):
-    """A project package overrides the layer: order — project, layer root, layer topics."""
+    """A project package overrides the layer: order — project, layer root, layer floors."""
     core = _layer(tmp_path)
     proj = tmp_path / 'proj'
     (proj / 'config').mkdir(parents=True)
     (proj / 'config' / '__init__.py').write_text('MARK = "own"\n', encoding='utf-8')
-    (core / 'tools' / 't1' / 'config').mkdir(parents=True)
-    (core / 'tools' / 't1' / 'config' / '__init__.py').write_text('MARK = "layer"\n',
-                                                                  encoding='utf-8')
+    _src_pkg(core, 'config', {'__init__.py': 'MARK = "layer"\n'})
     env = {**CLEAN, 'PYTHONPATH': f'{proj}{os.pathsep}{core}'}
     code = ('import sys\n'
             'from pathlib import Path\n'
@@ -224,7 +242,7 @@ def test_pythonpath_mode_project_shadows_layer(tmp_path):
 
 
 def test_pythonpath_mode_topics_stay_after_core(tmp_path):
-    """Topics are inserted right after the layer root, not at the start: the project's shadow lives on the left."""
+    """Floors are inserted right after the layer root, not at the start: the project's shadow lives on the left."""
     core = _layer(tmp_path)
     env = {**CLEAN, 'PYTHONPATH': str(core)}
     done = _run(_py_code(
@@ -281,7 +299,7 @@ def test_bootstrap_mode_imports_layer(tmp_path):
 
 
 def test_bootstrap_is_noop_for_old_flat_layer(tmp_path):
-    """Old flat checkout: expand adds nothing, packages are in the root anyway."""
+    """Old flat checkout: expand adds nothing, the alias finder installs nothing, packages are in the root."""
     flat = tmp_path / 'flat'
     (flat / 'pkg_f').mkdir(parents=True)
     (flat / 'pkg_f' / '__init__.py').write_text('MARK = "f"\n', encoding='utf-8')
@@ -291,9 +309,10 @@ def test_bootstrap_is_noop_for_old_flat_layer(tmp_path):
                 f'flat_core = {str(flat)!r}\n'
                 'import clacoto_path as cp\n'
                 'print(pkg_f.MARK, cp.clacoto_path_topic_dirs(flat_core) == [],\n'
-                '      cp.clacoto_path_expand(flat_core) == [])\n', env)
+                '      cp.clacoto_path_expand(flat_core) == [],\n'
+                '      cp.clacoto_path_alias_install(flat_core))\n', env)
     assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ['f', 'True', 'True']
+    assert done.stdout.split() == ['f', 'True', 'True', 'False']
 
 
 # ————— (c) pytest-ini pythonpath —————
@@ -321,14 +340,16 @@ def test_pytest_ini_mode(tmp_path):
 
 
 @pytest.mark.parametrize('where, want', [
-    ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),
+    ('src/clacoto/tool_/tool_find.py', 'clacoto.tool_.tool_find'),
+    ('src/clacoto/ai/ai_llm.py', 'clacoto.ai.ai_llm'),
+    ('src/clacoto/web_/__init__.py', 'clacoto.web_'),
+    ('tools/dev/tool_/tool_find.py', 'tool_.tool_find'),       # old tools layout — short, old-year keys
+    ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),
+    ('tools/dev/ai/ai_llm.py', 'ai.ai_llm'),
+    ('browser_/browser_tab.py', 'browser_.browser_tab'),       # old flat layout
     ('hooks/claude_hook/claude_hook.py', 'claude_hook.claude_hook'),
     ('hooks/claude_hook/gate/claude_hook_gate.py', 'claude_hook.gate.claude_hook_gate'),
-    ('plugin/claude_/hook/claude_hook.py', 'claude_hook.claude_hook'),   # former floor: old-year statistics lines
-    ('tools/data/mysql_/mysql_query.py', 'mysql_.mysql_query'),
-    ('browser_/browser_tab.py', 'browser_.browser_tab'),      # old flat layout
-    ('tools/dev/ai/ai_llm.py', 'ai.ai_llm'),
-    ('tools/web/web_/__init__.py', 'web_'),
+    ('plugin/claude_/hook/claude_hook.py', 'claude_hook.claude_hook'),   # former floor: old-year lines
     ('plugins/p1/harness/pkg/mod.py', 'pkg.mod'),                # former plugin floor — not the address
     ('plugins/p1/hooks/pkg/mod.py', 'pkg.mod'),                  # new-layout plugin floor
     ('scripts/claude_plugin/claude_plugin_ext.py', 'claude_plugin.claude_plugin_ext'),
@@ -337,17 +358,19 @@ def test_pytest_ini_mode(tmp_path):
     ('hooks/hooks.py', 'hooks.hooks'),                           # project `hooks/` directory — not a floor
 ])
 def test_module_name_both_layouts(where, want):
-    """The name on paper — always `pkg.module`, from any floor and in the old layout too."""
+    """The name on paper: `clacoto.pkg.module` from the src layout, the old short name from the old floors."""
     from clacoto_path import clacoto_path_module_name
     assert clacoto_path_module_name(where) == want
 
 
 def test_module_path_round_trip_on_real_repo():
-    """Path → name → path: the module address returns to the same layout."""
+    """Path → name → path: the module address returns to the same file, both spellings."""
     from clacoto_path import clacoto_path_module_name, clacoto_path_module_path
-    found = clacoto_path_module_path('tool_.tool_find', core=REPO)
-    assert found == REPO / 'tools' / 'dev' / 'tool_' / 'tool_find.py'
-    assert clacoto_path_module_name(str(found.relative_to(REPO)), core=REPO) == 'tool_.tool_find'
+    found = clacoto_path_module_path('clacoto.tool_.tool_find', core=REPO)
+    assert found == REPO / 'src' / 'clacoto' / 'tool_' / 'tool_find.py'
+    assert clacoto_path_module_name(str(found.relative_to(REPO)), core=REPO) == 'clacoto.tool_.tool_find'
+    # the short address finds the same file — the consumers have not migrated yet
+    assert clacoto_path_module_path('tool_.tool_find', core=REPO) == found
     # a package from the `hooks/` floor is found the same way (external plugin floors — see the separate test)
     found = clacoto_path_module_path('claude_hook.claude_hook', core=REPO)
     assert found == REPO / 'hooks' / 'claude_hook' / 'claude_hook.py'
@@ -361,11 +384,13 @@ def test_module_path_round_trip_on_real_repo():
 
 
 @pytest.mark.parametrize('rel, want', [
-    ('tools/dev/tool_/tool_find.py', 'tool_'),
+    ('src/clacoto/tool_/tool_find.py', 'tool_'),
+    ('src/clacoto/mysql_/mysql_query.py', 'mysql_'),
+    ('tools/dev/tool_/tool_find.py', 'tool_'),                 # old tools layout
     ('tools/data/mysql_/mysql_query.py', 'mysql_'),
     ('hooks/claude_hook/claude_hook.py', 'claude_hook'),
     ('scripts/claude_plugin/claude_plugin_ext.py', 'claude_plugin'),
-    ('tools/dev/claude_/session/claude_session.py', 'claude_'),
+    ('src/clacoto/claude_/session/claude_session.py', 'claude_'),
     ('docs/tool_typo.md', 'docs'),
     ('browser_/browser_tab.py', 'browser_'),                  # old flat layout
     ('plugins/p1/harness/pkg/mod.py', 'pkg'),                 # plugin floor — not an area
@@ -378,10 +403,10 @@ def test_owner_by_relative_path(rel, want):
 
 
 def test_layer_root_finds_new_and_old(tmp_path):
-    """The layer root is recognized in the new layout (by the file) and in the old one (by the pair of markers)."""
+    """The layer root is recognized in the src layout (by the file) and in the old one (by the pair of markers)."""
     from clacoto_path import clacoto_path_layer_root
     core = _layer(tmp_path)
-    inside = core / 'tools' / 't1' / 'pkg_b' / 'mod.py'
+    inside = core / 'src' / 'clacoto' / 'pkg_b' / 'mod.py'
     assert clacoto_path_layer_root(inside) == core
     flat = tmp_path / 'flat'
     (flat / 'project_').mkdir(parents=True)
@@ -390,8 +415,8 @@ def test_layer_root_finds_new_and_old(tmp_path):
     deep = flat / 'project_' / 'bin'
     deep.mkdir()
     assert clacoto_path_layer_root(deep / 'x.py') == flat
-    # a topic directory alone does not count as a root: no markers
-    assert clacoto_path_layer_root(core / 'tools' / 't1') != core / 'tools' / 't1'
+    # the package directory alone does not count as a root: the marker is above it
+    assert clacoto_path_layer_root(core / 'src' / 'clacoto') == core
 
 
 def test_layer_dirs_lists_packages_of_both_floors(tmp_path):
@@ -400,111 +425,130 @@ def test_layer_dirs_lists_packages_of_both_floors(tmp_path):
     from clacoto_path import clacoto_path_layer_dirs
     names = [p.name for p in clacoto_path_layer_dirs(core)]
     assert 'pkg_a' in names and 'pkg_s' in names and 'pkg_b' in names
-    assert 'tools' not in names and 'hooks' not in names and 'scripts' not in names
+    for floor in ('tools', 'hooks', 'scripts', 'src', 'clacoto'):
+        assert floor not in names
 
 
-# ————— same-name merge of packages —————
+# ————— the short-name alias (transition) —————
 
 GLUE = 'from pkgutil import extend_path\n__path__ = extend_path(__path__, __name__)\n'
 
 
-def _merge_code(extra: str, tail: str) -> str:
-    return 'import sys\n' + extra + tail
+def test_alias_short_name_is_the_same_module(tmp_path):
+    """The transition promise: `pkg_b.mod` IS `clacoto.pkg_b.mod` — one module object, no double import."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import pkg_b, pkg_b.mod, clacoto.pkg_b, clacoto.pkg_b.mod, sys\n'
+            'print(pkg_b is clacoto.pkg_b,\n'
+            '      pkg_b.mod is clacoto.pkg_b.mod,\n'
+            '      sys.modules["pkg_b.mod"] is sys.modules["clacoto.pkg_b.mod"],\n'
+            '      pkg_b.mod.MARK)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'True', 'True', 'b']
 
 
-def test_merge_glue_package_sees_the_plain_dir(tmp_path):
-    """Project's `__init__.py` + glue, the layer's directory without one: after the merge both modules import.
+def test_alias_glue_package_merges_layer_submodule(tmp_path):
+    """Project's `__init__.py` + glue, the layer's directory without one: both modules import, one object each.
 
-    Without the finder the first `__init__.py` in the path swallows the same-named
-    directory: the layer's `sub` is not even looked at. With it — the union of directories.
+    The glue scans `sys.path` and finds the layer's package directory (it stands on the path);
+    the finder aliases the layer-located submodule to `clacoto.<pkg>.<sub>` — no duplicate.
     """
     core = _layer(tmp_path)
-    twin = core / 'tools' / 't1' / 'pkg_t'
-    twin.mkdir(parents=True)
-    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    _src_pkg(core, 'pkg_t', {'sub.py': 'MARK = "layer"\n'})
     proj = tmp_path / 'proj'
-    (proj / 'pkg_t').mkdir(parents=True)
-    (proj / 'pkg_t' / '__init__.py').write_text(GLUE, encoding='utf-8')
-    (proj / 'pkg_t' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
-
+    _pkg(proj, 'pkg_t', {'__init__.py': GLUE, 'own.py': 'MARK = "proj"\n'})
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
-                       'import pkg_t.own, pkg_t.sub\n'
-                       'print(pkg_t.own.MARK, pkg_t.sub.MARK, '
-                       'len(set(pkg_t.__path__)) == len(list(pkg_t.__path__)))\n')
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import pkg_t.own, pkg_t.sub, clacoto.pkg_t.sub\n'
+                    'print(pkg_t.own.MARK, pkg_t.sub.MARK,\n'
+                    '      pkg_t.sub is clacoto.pkg_t.sub,\n'
+                    '      len(set(pkg_t.__path__)) == len(list(pkg_t.__path__)))\n')
     done = _run(code, env, cwd=proj)
     assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ['proj', 'layer', 'True']
+    assert done.stdout.split() == ['proj', 'layer', 'True', 'True']
 
 
-def test_merge_layer_init_package_gains_the_project_dir(tmp_path):
-    """The project's directory without `__init__.py` beside the layer's living package: the project's modules are visible.
-
-    This is the silent swallowing, now undone: before, `pkg_u` settled on the layer's
-    `__init__.py` and the project's `own.py` was simply not there for the import.
-    """
+def test_alias_project_package_wins_and_submodule_falls_back(tmp_path):
+    """The project's own package wins; a submodule it lacks falls back to the layer's alias (no glue needed)."""
     core = _layer(tmp_path)
-    twin = core / 'tools' / 't1' / 'pkg_u'
-    twin.mkdir(parents=True)
-    (twin / '__init__.py').write_text('MARK = "layer-init"\n', encoding='utf-8')
+    _src_pkg(core, 'pkg_u', {'sub.py': 'MARK = "layer"\n'})
     proj = tmp_path / 'proj'
-    (proj / 'pkg_u').mkdir(parents=True)
-    (proj / 'pkg_u' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
-
+    _pkg(proj, 'pkg_u', {'__init__.py': 'MARK = "proj-init"\n', 'own.py': 'MARK = "proj"\n'})
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
-                       'import pkg_u, pkg_u.own\nprint(pkg_u.MARK, pkg_u.own.MARK)\n')
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import pkg_u, pkg_u.own, pkg_u.sub, clacoto.pkg_u.sub\n'
+                    'print(pkg_u.MARK, pkg_u.own.MARK, pkg_u.sub.MARK,\n'
+                    '      pkg_u.sub is clacoto.pkg_u.sub)\n')
     done = _run(code, env, cwd=proj)
     assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ['layer-init', 'proj']
+    assert done.stdout.split() == ['proj-init', 'proj', 'layer', 'True']
 
 
-def test_merge_leaves_the_namespace_package_namespace(tmp_path):
+def test_alias_namespace_stays_namespace(tmp_path):
     """Two directories without `__init__.py` — the namespace machinery does its job; the finder must not replace it."""
     core = _layer(tmp_path)
-    twin = core / 'tools' / 't1' / 'pkg_v'
-    twin.mkdir(parents=True)
-    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    _src_pkg(core, 'pkg_v', {'sub.py': 'MARK = "layer"\n'})
     proj = tmp_path / 'proj'
-    (proj / 'pkg_v').mkdir(parents=True)
-    (proj / 'pkg_v' / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
-
+    _pkg(proj, 'pkg_v', {'own.py': 'MARK = "proj"\n'})
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
-                       'import pkg_v.own, pkg_v.sub\nprint(type(pkg_v.__path__).__name__)\n')
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import pkg_v.own, pkg_v.sub\n'
+                    'print(pkg_v.own.MARK, pkg_v.sub.MARK, type(pkg_v.__path__).__name__)\n')
     done = _run(code, env, cwd=proj)
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == '_NamespacePath'
+    assert done.stdout.split() == ['proj', 'layer', '_NamespacePath']
 
 
-def test_merge_does_not_touch_plain_modules(tmp_path):
-    """The same-named module (not package) of two floors: the earlier wins as before, the finder passes through."""
+def test_alias_plain_module_project_wins(tmp_path):
+    """The same-named module (not package) of project and layer: the project's wins, the finder passes through."""
     core = _layer(tmp_path)
-    (core / 'tools' / 't1' / 'modx.py').write_text('MARK = "layer"\n', encoding='utf-8')
+    (core / 'src' / 'clacoto' / 'modx.py').write_text('MARK = "layer"\n', encoding='utf-8')
     proj = tmp_path / 'proj'
     proj.mkdir()
     (proj / 'modx.py').write_text('MARK = "proj"\n', encoding='utf-8')
-
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
-                       'import modx, os\nprint(modx.MARK, os.path.dirname(modx.__file__) == {0!r})\n'
-                       .format(str(proj)))
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import modx, os\nprint(modx.MARK, os.path.dirname(modx.__file__) == {0!r})\n'
+                    .format(str(proj)))
     done = _run(code, env, cwd=proj)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['proj', 'True']
 
 
-def test_merge_install_is_idempotent(tmp_path):
+def test_alias_install_is_idempotent(tmp_path):
     """Installing the finder twice more changes nothing: the marker counts one finder per process."""
     core = _layer(tmp_path)
     env = {**CLEAN, 'PYTHONPATH': str(core)}
     code = ('import sys, clacoto_path\n'
             'count = lambda: sum(1 for f in sys.meta_path '
-            "if getattr(f, '_clacoto_merge_finder', False))\n"
-            'print(count(), clacoto_path.clacoto_path_merge_install(), count())\n')
+            "if getattr(f, '_clacoto_alias_finder', False))\n"
+            'print(count(), clacoto_path.clacoto_path_alias_install(), count())\n')
     done = _run(code, env)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['1', 'False', '1']
+
+
+def test_import_clacoto_installs_no_finder(tmp_path):
+    """A wheel-like scene (only `src` on the path, no bootstrap): importing `clacoto` lays no path magic."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core / 'src')}
+    code = ('import sys, clacoto, clacoto.pkg_b.mod\n'
+            'print(any(getattr(f, "_clacoto_alias_finder", False) for f in sys.meta_path),\n'
+            '      clacoto.pkg_b.mod.MARK)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['False', 'b']
+
+
+def test_alias_dash_m_runs(tmp_path):
+    """`python -m <short.name>` runs through the alias: runpy gets the real code, the module runs once."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    done = subprocess.run([sys.executable, '-m', 'pkg_r'], env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == 'ran-r'
 
 
 def test_floors_land_after_the_project_root(tmp_path):
@@ -516,7 +560,7 @@ def test_floors_land_after_the_project_root(tmp_path):
     code = ('import os, sys\n'
             'proj, core = os.environ["PYTHONPATH"].split(os.pathsep)\n'
             'floors = [os.path.join(core, *part) for part in '
-            "[('hooks',), ('scripts',), ('tools', 't1')]]\n"
+            "[('hooks',), ('scripts',), ('src',), ('src', 'clacoto')]]\n"
             'print(sys.path.index(proj) < sys.path.index(core) '
             '< min(sys.path.index(one) for one in floors))\n')
     done = _run(code, env)
@@ -524,96 +568,44 @@ def test_floors_land_after_the_project_root(tmp_path):
     assert done.stdout.strip() == 'True'
 
 
-def test_merge_relative_entry_glue_adds_no_duplicates(tmp_path):
-    """A floor written relatively (as a consumer's `pythonpath` writes it): the glue must add no second copy.
-
-    The finder spells locations exactly as `extend_path` does — `os.path.join(raw entry, name)`
-    — otherwise the hand-written glue would compare strings and duplicate the directory.
-    """
+def test_alias_relative_entry_glue_adds_no_duplicates(tmp_path):
+    """A floor written relatively (as a consumer's `pythonpath` writes it): the glue must add no second copy."""
     core = _layer(tmp_path)
     tools = tmp_path / 'proj' / '.clacoto' / 'tools'
-    pkg = tools / 'pkg_w'
-    pkg.mkdir(parents=True)
-    (pkg / '__init__.py').write_text(GLUE, encoding='utf-8')
-    (pkg / 'own.py').write_text('MARK = "proj"\n', encoding='utf-8')
-    twin = core / 'tools' / 't1' / 'pkg_w'
-    twin.mkdir(parents=True)
-    (twin / 'sub.py').write_text('MARK = "layer"\n', encoding='utf-8')
-
+    _pkg(tools, 'pkg_w', {'__init__.py': GLUE, 'own.py': 'MARK = "proj"\n'})
+    _src_pkg(core, 'pkg_w', {'sub.py': 'MARK = "layer"\n'})
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code("sys.path.insert(0, '.clacoto/tools')\n",
-                       'import pkg_w.own, pkg_w.sub\n'
-                       'print(len(pkg_w.__path__) == len(set(pkg_w.__path__)), '
-                       'pkg_w.own.MARK, pkg_w.sub.MARK)\n')
+    code = _py_code("sys.path.insert(0, '.clacoto/tools')\n",
+                    'import pkg_w.own, pkg_w.sub\n'
+                    'print(len(pkg_w.__path__) == len(set(pkg_w.__path__)), '
+                    'pkg_w.own.MARK, pkg_w.sub.MARK)\n')
     done = _run(code, env, cwd=tools.parent.parent)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['True', 'proj', 'layer']
 
 
-def test_merge_never_shadows_an_installed_library(tmp_path):
+def test_alias_never_shadows_an_installed_library(tmp_path):
     """A plain project `email/` first on the path: `email.utils` still resolves to the stdlib.
 
-    Before the finder a regular package won over a namespace portion, so the project's plain
-    `email/` was ignored. The merge keeps that: an installed library is never a merge target and
-    the project directory is not glued into its `__path__` — otherwise `email/utils.py` in the
-    project would shadow `email.utils`.
+    `email` is not a layer name, so the finder passes it through; the stdlib regular package
+    wins over the project's namespace portion, and the project directory is not glued into
+    its `__path__` — otherwise `email/utils.py` in the project would shadow `email.utils`.
     """
     core = _layer(tmp_path)
     proj = tmp_path / 'proj'
     (proj / 'email').mkdir(parents=True)
     (proj / 'email' / 'utils.py').write_text('MARK = "proj-shadow"\n', encoding='utf-8')
-
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
-                       'import os, email, email.utils\n'
-                       f'proj = {str(proj)!r}\n'
-                       'print(hasattr(email.utils, "formataddr"), '
-                       'email.utils.__file__.startswith(proj), '
-                       'any(os.path.realpath(p).startswith(os.path.realpath(proj)) '
-                       'for p in email.__path__))\n')
+    code = _py_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                    'import os, email, email.utils\n'
+                    f'proj = {str(proj)!r}\n'
+                    'print(hasattr(email.utils, "formataddr"), '
+                    'email.utils.__file__.startswith(proj), '
+                    'any(os.path.realpath(p).startswith(os.path.realpath(proj)) '
+                    'for p in email.__path__))\n')
     done = _run(code, env, cwd=proj)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['True', 'False', 'False']
-
-
-def test_merge_skips_install_dir_but_merges_a_floor_below_it(tmp_path):
-    """A fake installation directory is skipped as a merge floor; a floor nested under it still merges.
-
-    The pip layout puts layer floors below site-packages: the installation directory itself must
-    not contribute its same-named package, but a floor nested under it is an ordinary directory.
-    The cached install-dir set is pointed at the fake installation, as a test may.
-    """
-    core = _layer(tmp_path)
-    inst = tmp_path / 'inst'                        # the fake purelib
-    (inst / 'pkg_m').mkdir(parents=True)
-    (inst / 'pkg_m' / 'rootmod.py').write_text('MARK = "install-root"\n', encoding='utf-8')
-    nested = inst / 'clacoto' / 'tools' / 'service'   # a floor BELOW the installation directory
-    (nested / 'pkg_m').mkdir(parents=True)
-    (nested / 'pkg_m' / '__init__.py').write_text('MARK = "nested-init"\n', encoding='utf-8')
-    (nested / 'pkg_m' / 'nestedmod.py').write_text('MARK = "nested"\n', encoding='utf-8')
-    proj = tmp_path / 'proj'
-    (proj / 'pkg_m').mkdir(parents=True)
-    (proj / 'pkg_m' / 'projmod.py').write_text('MARK = "proj"\n', encoding='utf-8')
-
-    env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = _merge_code(
-        f'sys.path.insert(0, {str(nested)!r})\n'
-        f'sys.path.insert(0, {str(inst)!r})\n'
-        f'sys.path.insert(0, {str(proj)!r})\n'
-        'import os, clacoto_path\n'
-        f'clacoto_path._INSTALL_DIRS = {{os.path.normcase(os.path.realpath({str(inst)!r}))}}\n',
-        'import pkg_m, pkg_m.projmod, pkg_m.nestedmod\n'
-        'print(pkg_m.projmod.MARK, pkg_m.nestedmod.MARK, pkg_m.MARK)\n'
-        f'inst_pkg = {str(inst / "pkg_m")!r}\n'
-        'print(any(os.path.realpath(p) == os.path.realpath(inst_pkg) for p in pkg_m.__path__))\n'
-        'try:\n'
-        '    import pkg_m.rootmod\n'
-        '    print("root-visible")\n'
-        'except ModuleNotFoundError:\n'
-        '    print("root-hidden")\n')
-    done = _run(code, env, cwd=proj)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ['proj', 'nested', 'nested-init', 'False', 'root-hidden']
 
 
 # ————— the conflict report —————
@@ -637,7 +629,7 @@ def test_conflicts_names_module_and_init_losses(tmp_path):
     _pkg(proj, 'panel_', {'__init__.py': GLUE})
     _pkg(lay, 'panel_', {'__init__.py': '"""Panel."""\nPANEL = True\n'})
     _pkg(proj, 'db_', {'db_.py': 'A = 1\n'})
-    _pkg(lay, 'db_', {'__init__.py': 'MARK = True\n', 'side.py': 'B = 2\n'})   # earlier dir without init — the merge copes
+    _pkg(lay, 'db_', {'__init__.py': 'MARK = True\n', 'side.py': 'B = 2\n'})   # earlier dir without init
     _pkg(proj, 'clean_', {'a.py': 'A = 1\n'})
     _pkg(lay, 'clean_', {'b.py': 'B = 2\n'})
 
@@ -650,15 +642,15 @@ def test_conflicts_names_module_and_init_losses(tmp_path):
 
 
 def test_conflicts_quiet_on_the_layer_config_showcase(tmp_path):
-    """`config` in the layer itself (a data directory + a package) — the merge is harmless, the report silent."""
+    """`config` in the layer itself (a data directory + a package) — the shadow is harmless, the report silent."""
     from clacoto_path import clacoto_path_conflicts
 
     lay = tmp_path / 'lay'
     (lay / 'config').mkdir(parents=True)
     (lay / 'config' / 'layout.json').write_text('{}', encoding='utf-8')
-    _pkg(lay / 'tools' / 'system', 'config', {'__init__.py': 'MARK = True\n'})
+    _pkg(lay / 'src' / 'clacoto', 'config', {'__init__.py': 'MARK = True\n'})
 
-    assert clacoto_path_conflicts([lay, lay / 'tools' / 'system']) == []
+    assert clacoto_path_conflicts([lay, lay / 'src' / 'clacoto']) == []
 
 
 def test_conflicts_same_directory_under_two_spellings_is_not_a_conflict(tmp_path):

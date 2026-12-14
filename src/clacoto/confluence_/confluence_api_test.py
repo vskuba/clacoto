@@ -1,0 +1,290 @@
+"""Tests of Confluence page creation and attachments; HTTP is faked, no network needed."""
+import sys
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from clacoto.confluence_ import confluence_api
+from clacoto.jira_ import jira_api
+
+
+def _assert_well_formed(storage: str):
+    """storage XHTML is valid XML (Confluence would not accept broken one)."""
+    ET.fromstring(f'<root xmlns:ac="a" xmlns:ri="r">{storage}</root>')
+
+
+def test_confluence_search_cli_counts_results_and_zero(monkeypatch, capsys):
+    """Minor c: search prints a summary; at zero — "total: 0 pages", not emptiness."""
+    monkeypatch.setattr(confluence_api, 'jira_api_env', lambda root: {'url': 'https://x'})
+    rows = [{'id': str(i), 'space': 'PLAT', 'title': f'T{i}', 'excerpt': 'x'} for i in (1, 2)]
+    monkeypatch.setattr(confluence_api, 'confluence_api_search', lambda cql, limit, env: rows)
+    monkeypatch.setattr(sys, 'argv', ['confluence', 'search', 'type=page', '--limit', '2'])
+    confluence_api._confluence_main()
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith('1\tPLAT\t') and out[-1] == 'total: 2 pages (limit 2)'
+
+    monkeypatch.setattr(confluence_api, 'confluence_api_search', lambda cql, limit, env: [])
+    monkeypatch.setattr(sys, 'argv', ['confluence', 'search', 'nothing=here'])
+    confluence_api._confluence_main()
+    out = capsys.readouterr().out.splitlines()
+    assert out == ['total: 0 pages']
+
+
+def test_jira_api_multipart_has_xsrf_header_and_file_parts(tmp_path):
+    """Both products need `X-Atlassian-Token: no-check`; a PDF goes out with application/pdf."""
+    png, pdf = tmp_path / 'a.png', tmp_path / 'r.pdf'
+    png.write_bytes(b'PNG')
+    pdf.write_bytes(b'PDF')
+
+    raw, headers = jira_api.jira_api_multipart([str(png), str(pdf)])
+
+    assert headers['X-Atlassian-Token'] == 'no-check'
+    assert b'filename="a.png"\r\nContent-Type: image/png' in raw
+    assert b'filename="r.pdf"\r\nContent-Type: application/pdf' in raw
+
+
+def test_confluence_api_page_create_posts_storage_under_parent(monkeypatch):
+    """The page — v2 `pages` with the numeric space id, the parent, and the storage body."""
+    calls = []
+    monkeypatch.setattr(confluence_api, 'confluence_api_space', lambda key, env=None: {'id': '42'})
+    monkeypatch.setattr(confluence_api, 'jira_api_request',
+                        lambda *a, **k: calls.append((a, k)) or {'id': '777'})
+
+    page = confluence_api.confluence_api_page_create('ABC', 234422617, 'T', '<p>x</p>', env={'url': 'https://site.test'})
+
+    (method, path), kwargs = calls[0]
+    assert (method, path, page['id']) == ('POST', 'wiki/api/v2/pages', '777')
+    assert kwargs['body']['spaceId'] == '42' and kwargs['body']['parentId'] == '234422617'
+    assert kwargs['body']['body'] == {'representation': 'storage', 'value': '<p>x</p>'}
+    assert kwargs['product'] == 'confluence'
+
+
+def test_confluence_api_attach_uses_v1_multipart(monkeypatch, tmp_path):
+    """Attachments — v1 `child/attachment` with the same multipart; outward — the `results` list."""
+    shot = tmp_path / 's.png'
+    shot.write_bytes(b'PNG')
+    seen = {}
+    monkeypatch.setattr(confluence_api, 'jira_api_request',
+                        lambda *a, **k: seen.update(path=a[1], headers=k['headers'])
+                        or {'results': [{'id': 'att1', 'title': 's.png'}]})
+
+    out = confluence_api.confluence_api_attach('777', [str(shot)], env={'url': 'https://site.test'})
+
+    assert seen['path'] == 'wiki/rest/api/content/777/child/attachment'
+    assert seen['headers']['X-Atlassian-Token'] == 'no-check'
+    assert out == [{'id': 'att1', 'title': 's.png'}]
+
+
+def test_confluence_api_page_update_bumps_version_and_keeps_title(monkeypatch):
+    """A new version = current + 1; without a title the old one stays (v2 answers 409 without a version)."""
+    seen = {}
+    monkeypatch.setattr(confluence_api, 'confluence_api_page',
+                        lambda page, env=None: {'title': 'Old', 'version': {'number': 3}})
+    monkeypatch.setattr(confluence_api, 'jira_api_request',
+                        lambda *a, **k: seen.update(method=a[0], path=a[1], body=k['body']) or {'id': '777'})
+
+    confluence_api.confluence_api_page_update('777', '<p>y</p>', message='m', env={'url': 'https://site.test'})
+
+    assert (seen['method'], seen['path']) == ('PUT', 'wiki/api/v2/pages/777')
+    assert seen['body']['version'] == {'number': 4, 'message': 'm'} and seen['body']['title'] == 'Old'
+
+
+def test_confluence_api_page_create_sets_full_width_appearance(monkeypatch):
+    """`appearance` sets both width properties: without them the page comes out narrow, centered."""
+    calls = []
+    monkeypatch.setattr(confluence_api, 'confluence_api_space', lambda key, env=None: {'id': '42'})
+    monkeypatch.setattr(confluence_api, 'jira_api_request',
+                        lambda *a, **k: calls.append((a[1], k.get('body'))) or {'id': '777'})
+
+    confluence_api.confluence_api_page_create('ABC', 1, 'T', '<p/>', env={'url': 'https://site.test'},
+                                              appearance='full-width')
+
+    props = [body for path, body in calls if body and path.endswith('/properties')]
+    assert {p['key'] for p in props} == {'content-appearance-draft', 'content-appearance-published'}
+    assert all(p['value'] == 'full-width' for p in props)
+
+
+# ── markdown → storage ────────────────────────────────────────────────────────
+
+
+def test_confluence_api_markdown_storage_table_and_lists_are_well_formed():
+    """A table, numbered and nested lists → valid XHTML storage."""
+    storage = confluence_api.confluence_api_markdown_storage(
+        '| a | b |\n|---|---|\n| 1 | 2 |\n\n1. one\n    * nested\n        1. deep\n')
+    assert '<table>' in storage and '<th>a</th>' in storage and '<td>1</td>' in storage
+    assert '<ol>' in storage and '<ul>' in storage and '<li>deep</li>' in storage
+    _assert_well_formed(storage)
+
+
+def test_confluence_api_markdown_storage_fenced_code_becomes_code_macro():
+    """```lang → the `code` macro with `language` and CDATA without HTML entities; inline — `<code>`."""
+    storage = confluence_api.confluence_api_markdown_storage(
+        '```python\nif a < b:\n    print("x")\n```\n\ninline `y > 0` code\n')
+    assert '<ac:structured-macro ac:name="code">' in storage
+    assert '<ac:parameter ac:name="language">python</ac:parameter>' in storage
+    assert '<![CDATA[if a < b:\n    print("x")\n]]>' in storage
+    assert 'class="language-' not in storage
+    assert '<code>y &gt; 0</code>' in storage
+    _assert_well_formed(storage)
+
+
+def test_confluence_api_markdown_storage_code_without_language_has_no_parameter():
+    """``` without a language — the same macro, but without the `language` parameter."""
+    storage = confluence_api.confluence_api_markdown_storage('```\nplain\n```\n')
+    assert '<ac:structured-macro ac:name="code">' in storage
+    assert 'ac:name="language"' not in storage
+    assert '<![CDATA[plain\n]]>' in storage
+    _assert_well_formed(storage)
+
+
+def test_confluence_api_markdown_storage_splits_cdata_terminator():
+    """`]]>` in code must not close the CDATA: we split it as `]]]]><![CDATA[>`."""
+    storage = confluence_api.confluence_api_markdown_storage('```\nx = "]]>"\n```\n')
+    assert ']]]]><![CDATA[>' in storage
+    root = ET.fromstring(f'<root xmlns:ac="a" xmlns:ri="r">{storage}</root>')
+    body = root.find('.//{a}plain-text-body')
+    assert body.text == 'x = "]]>"\n'
+
+
+def test_confluence_api_markdown_title_takes_first_h1_line():
+    """`# Title` as the first non-empty line — the title and the text without it; otherwise empty."""
+    title, body = confluence_api.confluence_api_markdown_title("\n\n# Заголовок\n\nПривет\n")
+    assert title == 'Заголовок' and body == 'Привет\n'
+    assert confluence_api.confluence_api_markdown_title("## Только H2\n\nтекст") == \
+        ('', "## Только H2\n\nтекст")
+    assert confluence_api.confluence_api_markdown_title("текст\n\n# Позже")[0] == ''
+
+
+# ── page width ───────────────────────────────────────────────────────────
+
+
+def _appearance_calls(monkeypatch, props: list) -> list:
+    calls = []
+
+    def fake(method, path, body=None, **kw):
+        calls.append((method, path, body))
+        return {'results': props} if method == 'GET' else {}
+
+    monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
+    return calls
+
+
+def test_confluence_api_page_appearance_creates_missing_properties(monkeypatch):
+    """No width properties — two POSTs with key and value; the map after the changes comes back."""
+    calls = _appearance_calls(monkeypatch, [])
+
+    out = confluence_api.confluence_api_page_appearance('777', 'full-width', env={'url': 'u'})
+
+    posts = {b['key']: b['value'] for m, p, b in calls if m == 'POST'}
+    assert posts == {'content-appearance-draft': 'full-width', 'content-appearance-published': 'full-width'}
+    assert [m for m, _, _ in calls if m == 'PUT'] == []
+    assert out == {'content-appearance-draft': 'full-width', 'content-appearance-published': 'full-width'}
+
+
+def test_confluence_api_page_appearance_updates_other_value_with_next_version(monkeypatch):
+    """A different value — a PUT of the property with version +1, not a second POST."""
+    props = [{'id': 'p1', 'key': 'content-appearance-draft', 'value': 'fixed-width', 'version': {'number': 2}},
+             {'id': 'p2', 'key': 'content-appearance-published', 'value': 'fixed-width', 'version': {'number': 7}}]
+    calls = _appearance_calls(monkeypatch, props)
+
+    confluence_api.confluence_api_page_appearance('777', 'full-width', env={'url': 'u'})
+
+    puts = {p.rsplit('/', 1)[-1]: b['version'] for m, p, b in calls if m == 'PUT'}
+    assert puts == {'p1': {'number': 3}, 'p2': {'number': 8}}
+    assert [m for m, _, _ in calls if m == 'POST'] == []
+
+
+def test_confluence_api_page_appearance_skips_equal_values(monkeypatch):
+    """Values already equal — idempotence: no PUT, no POST, GET only."""
+    props = [{'id': 'p1', 'key': 'content-appearance-draft', 'value': 'full-width', 'version': {'number': 1}},
+             {'id': 'p2', 'key': 'content-appearance-published', 'value': 'full-width', 'version': {'number': 1}}]
+    calls = _appearance_calls(monkeypatch, props)
+
+    confluence_api.confluence_api_page_appearance('777', 'full-width', env={'url': 'u'})
+
+    assert [m for m, _, _ in calls if m != 'GET'] == []
+
+
+# ── markdown publishing ───────────────────────────────────────────────────────
+
+
+def test_confluence_api_markdown_publish_creates_page_under_parent(monkeypatch, tmp_path):
+    """Creation: H1 is the title (removed from the body), the page POST with parentId, width full-width."""
+    md_file = tmp_path / 'doc.md'
+    md_file.write_text("# Титул\n\nТекст\n", encoding='utf-8')
+    calls = []
+
+    def fake(method, path, body=None, **kw):
+        calls.append((method, path, body))
+        if method == 'GET':
+            return {'results': []}
+        return {'id': '777', 'title': (body or {}).get('title', '')}
+
+    monkeypatch.setattr(confluence_api, 'confluence_api_space', lambda key, env=None: {'id': '42'})
+    monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
+
+    result = confluence_api.confluence_api_markdown_publish(str(md_file), space_key='ABC',
+                                                            parent_id='234422617',
+                                                            env={'url': 'https://site.test'})
+
+    method, path, body = calls[0]
+    assert (method, path) == ('POST', 'wiki/api/v2/pages')
+    assert body['title'] == 'Титул' and body['parentId'] == '234422617'
+    assert '<p>Текст</p>' in body['body']['value'] and '<h1>' not in body['body']['value']
+    props = {b['key']: b['value'] for m, p, b in calls if m == 'POST' and p.endswith('/properties')}
+    assert props == {'content-appearance-draft': 'full-width', 'content-appearance-published': 'full-width'}
+    assert result == {'id': '777', 'title': 'Титул', 'action': 'created',
+                      'url': 'https://site.test/wiki/pages/viewpage.action?pageId=777'}
+
+
+def test_confluence_api_markdown_publish_updates_page_with_next_version(monkeypatch):
+    """Update by the id from a link: PUT of the page with version +1, title stays without `title`."""
+    monkeypatch.setattr(confluence_api, 'confluence_api_page',
+                        lambda page, env=None: {'title': 'Old', 'version': {'number': 3}})
+    calls = []
+
+    def fake(method, path, body=None, **kw):
+        calls.append((method, path, body))
+        if method == 'GET':
+            return {'results': []}
+        return {'id': '777', 'title': (body or {}).get('title', '')}
+
+    monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
+
+    result = confluence_api.confluence_api_markdown_publish(
+        'новый текст', page_id='https://site.test/wiki/spaces/ABC/pages/777/Title',
+        appearance='', message='обновил', env={'url': 'https://site.test'})
+
+    method, path, body = calls[-1]
+    assert (method, path) == ('PUT', 'wiki/api/v2/pages/777')
+    assert body['title'] == 'Old' and body['version'] == {'number': 4, 'message': 'обновил'}
+    assert result['action'] == 'updated' and result['title'] == 'Old'
+    assert result['url'] == 'https://site.test/wiki/pages/viewpage.action?pageId=777'
+
+
+def test_confluence_api_markdown_publish_requires_exactly_one_target(monkeypatch):
+    """No addressee, both at once, or only `--space` — ValueError without a single request."""
+    monkeypatch.setattr(confluence_api, 'jira_api_request',
+                        lambda *a, **k: pytest.fail('with an addressee error the API is not touched'))
+
+    for kwargs in ({}, {'page_id': '777', 'space_key': 'ABC', 'parent_id': '1'}, {'space_key': 'ABC'}):
+        with pytest.raises(ValueError):
+            confluence_api.confluence_api_markdown_publish('# T\n\nx', env={'url': 'u'}, **kwargs)
+
+
+def test_confluence_cli_publish_dry_makes_no_api_calls(monkeypatch, tmp_path, capsys):
+    """`--dry` prints the title and storage XHTML, touching neither env nor the API."""
+    md_file = tmp_path / 'doc.md'
+    md_file.write_text("# Заголовок\n\nТело\n", encoding='utf-8')
+
+    def boom(*a, **k):
+        raise AssertionError('dry must not call the API')
+
+    monkeypatch.setattr(confluence_api, 'jira_api_request', boom)
+    monkeypatch.setattr(confluence_api, 'jira_api_env', boom)
+    monkeypatch.setattr(sys, 'argv', ['confluence_api', 'publish', str(md_file), '--dry'])
+
+    confluence_api._confluence_main()
+
+    out = capsys.readouterr().out
+    assert 'title: Заголовок' in out and '<p>Тело</p>' in out

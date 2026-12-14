@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-from project_.project_setup import PROJECT_SETUP_HOOKS
+from clacoto.project_.project_setup import PROJECT_SETUP_HOOKS
 
 # Where the file is written (from the layer root) and how the launcher is named in commands.
 CLAUDE_PLUGIN_HOOKS_FILE = Path('hooks/hooks.json')

@@ -12,7 +12,7 @@ import sys
 import pytest
 
 from claude_hook import claude_hook_session_goal as hook
-from claude_.session import claude_session_goal as store
+from clacoto.claude_.session import claude_session_goal as store
 
 SID = 'sid-1'
 PID = 4242

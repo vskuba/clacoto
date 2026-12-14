@@ -5,17 +5,37 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "clacoto"
 version = "0.1.0"
-description = "The shared library layer: universal tools, hooks and docs, one directory in site-packages"
+description = "The shared library layer: universal tools as one importable package, clacoto"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dynamic = ["dependencies", "optional-dependencies"]
 
 [project.scripts]
-cct = "clacoto_cct:clacoto_cct_main"
+cct = "clacoto.cct:cct_main"
 
-# One package directory: the whole layer tree ships under site-packages/clacoto/,
-# the floors are laid by clacoto.pth at interpreter start (setup.py's build_py).
-[tool.setuptools]
-packages = ["clacoto"]
-package-dir = {clacoto = "."}
+# Standard src layout: the 93 packages sit flat under src/clacoto and ship as the single
+# importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
+# namespaces=true: a third of the packages are namespace dirs (no __init__.py).
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+# The data files the shipped code reads at runtime: templates, word lists, the report
+# layout, the bridge scripts. Globs are relative to the `clacoto` package directory.
+[tool.setuptools.package-data]
+clacoto = [
+    "**/*.tmpl",
+    "**/*.txt",
+    "**/*.html",
+    "**/*.json",
+    "**/*.mjs",
+    "**/*.php",
+    "**/bin/*",
+]
+
+# Tests travel with their packages in the source tree but never ship: the distribution is
+# built sdist-first (`setup.py sdist` then `pip wheel <sdist>`), and MANIFEST.in's
+# `global-exclude *_test.py` drops them from the sdist the wheel is built from. (Setuptools
+# has no declarative per-module exclude for a direct `pip wheel .`, so the sdist step is the
+# mechanism — see clacoto_pack_test.py.)

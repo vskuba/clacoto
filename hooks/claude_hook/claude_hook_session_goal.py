@@ -23,12 +23,12 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and tools/* on the path itself
+import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_plugin import claude_plugin_ext  # noqa: E402
 from claude_hook.claude_hook import claude_hook_claude_pid  # noqa: E402
-from claude_.session.claude_session_goal import (  # noqa: E402
+from clacoto.claude_.session.claude_session_goal import (  # noqa: E402
     claude_session_goal_get, claude_session_goal_hold, claude_session_goal_loop, claude_session_goal_loop_brief,
     claude_session_goal_seen, claude_session_goal_set)
 
