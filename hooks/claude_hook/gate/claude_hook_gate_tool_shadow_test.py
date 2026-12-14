@@ -14,22 +14,6 @@ from claude_hook.gate.claude_hook_gate_tool_shadow import (claude_hook_gate_tool
 NOW = 1_800_000_000.0
 
 
-@pytest.fixture(autouse=True)
-def _clean_env(monkeypatch):
-    """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
-    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_SHADOW_PASS, raising=False)
-    monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
-
-
-def _floors(tmp_path, name='jira_'):
-    """Project floor and layer floor of the same-named package; the twin on the layer, the write in the project."""
-    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
-    (proj / name).mkdir(parents=True)
-    (lay / name).mkdir(parents=True)
-    (lay / name / 'api.py').write_text('A = 2\n', encoding='utf-8')
-    return proj, lay
-
-
 def test_first_attempt_shows_twin_second_passes(tmp_path):
     """⚠⚠ The law of cancellation: shown once with the twins named, the second attempt goes."""
     seen = tmp_path / 'seen.json'
@@ -132,3 +116,19 @@ def test_valve_releases_everything(tmp_path, monkeypatch):
     verdict = claude_hook_gate_tool_shadow(proj / 'jira_' / 'api.py', [proj, lay],
                                            seen_path=tmp_path / 'seen.json')
     assert verdict['block'] is False and 'released' in verdict['why']
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch):
+    """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
+    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_SHADOW_PASS, raising=False)
+    monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
+
+
+def _floors(tmp_path, name='jira_'):
+    """Project floor and layer floor of the same-named package; the twin on the layer, the write in the project."""
+    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
+    (proj / name).mkdir(parents=True)
+    (lay / name).mkdir(parents=True)
+    (lay / name / 'api.py').write_text('A = 2\n', encoding='utf-8')
+    return proj, lay

@@ -139,16 +139,6 @@ def claude_hook_gate_tool_shadow_format(verdict) -> str:
     return '\n'.join(lines)
 
 
-def _shadow_roots(where: str, roots) -> list:
-    """Path directories in priority order: the project's floors first, the layer's after."""
-    if roots:
-        return [str(one) for one in roots]
-    got = [str(one) for one in clacoto_tool_dirs(Path.cwd())]
-    got.append(str(clacoto_path.clacoto_path_layer_root()))
-    got += clacoto_path.clacoto_path_topic_dirs()
-    return got
-
-
 def main() -> int:
     """The `PreToolUse` hook on `Write`/`Edit`: code 2 cancels the write, 0 lets it through.
 
@@ -165,6 +155,16 @@ def _look(data: dict) -> str:
     where = got.get('file_path') or got.get('notebook_path') or ''
 
     return claude_hook_gate_tool_shadow_format(claude_hook_gate_tool_shadow(where))
+
+
+def _shadow_roots(where: str, roots) -> list:
+    """Path directories in priority order: the project's floors first, the layer's after."""
+    if roots:
+        return [str(one) for one in roots]
+    got = [str(one) for one in clacoto_tool_dirs(Path.cwd())]
+    got.append(str(clacoto_path.clacoto_path_layer_root()))
+    got += clacoto_path.clacoto_path_topic_dirs()
+    return got
 
 
 if __name__ == '__main__':
