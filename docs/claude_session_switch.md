@@ -11,7 +11,7 @@ tokens spent. A click on the radio button or the name brings the session on scre
 | `src/clacoto/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
 | `src/clacoto/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
 | `src/clacoto/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
-| `src/clacoto/tmux_/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
+| `src/clacoto/tmux/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
 | `src/clacoto/claude_/session/claude_session_host.py` | where a session is visible: PyCharm, PhpStorm, terminal — by process ancestors |
 
 ```bash
@@ -146,8 +146,8 @@ build and install — `./build.sh`, then an IDE restart):
 | Module | What it does |
 |--------|-----------|
 | `src/clacoto/claude_/session/claude_session_transcript.py` | the path to the session's transcript |
-| `src/clacoto/jetbrains_/jetbrains_tab.py` | `GET /api/claude-tab?title=…` to all IDEs on ports 63342… — to select a tab |
-| `src/clacoto/gnome_/gnome_window.py` | bring a window forward by title — through the GNOME extension `claude-window@local` |
+| `src/clacoto/jetbrains/jetbrains_tab.py` | `GET /api/claude-tab?title=…` to all IDEs on ports 63342… — to select a tab |
+| `src/clacoto/gnome/gnome_window.py` | bring a window forward by title — through the GNOME extension `claude-window@local` |
 
 - The tab is searched **by the title**: Claude Code puts it into the tab header itself. The connection with
   the process is deliberately not searched — the terminal's internals change from IDE version to version,
@@ -157,7 +157,7 @@ build and install — `./build.sh`, then an IDE restart):
 - The plugin additionally intercepts opening links `127.0.0.1:8797/switch/…`: if the terminal
   opens them through the IDE platform, the browser does not open at all.
 - ⚠ Without the plugin the IDE answers to the address with 404 — that is "there is no tab", not an error.
-- `python3 -m clacoto.jetbrains_.jetbrains_tab list` — which tabs the plugin sees in each IDE.
+- `python3 -m clacoto.jetbrains.jetbrains_tab list` — which tabs the plugin sees in each IDE.
 - **The hover tip** (plugin 0.9, `ClaudeTabHover`). The terminal has no `title` attribute, and an OSC 8 link does not carry the tip text. Therefore the table builder writes
   `~/.cache/claude-session-titles.json` — `[{shown, full}]`, "text on screen → tip"
   (`CLAUDE_SESSION_SWITCH_TIPS`) — and the plugin puts a tip over this text (`full` —
@@ -425,7 +425,7 @@ On Wayland a program cannot raise neither its own window nor a foreign one: the 
 selects the tab, but the other IDE's window stays behind; the IDE windows are native Wayland,
 `xdotool` does not see them. The shell raises it: the GNOME Shell extension `claude-window@local`
 (lies in the harness wrapper's repository, D-Bus `Activate(title, class)`), the call —
-`src/clacoto/gnome_/gnome_window.py`. After the tab choice the server raises the window with the class `jetbrains`
+`src/clacoto/gnome/gnome_window.py`. After the tab choice the server raises the window with the class `jetbrains`
 and the project name in the title.
 
 - ⚠ A new extension the shell on Wayland sees only after logging out of the session and in

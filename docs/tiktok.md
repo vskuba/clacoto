@@ -36,9 +36,9 @@ the `.env` was not found (from the host this is a forwarded port, not a docker n
 ## 3. CLI
 
 ```bash
-python3 -m clacoto.tiktok_.tiktok_ exists a quad77 handle_x
-python3 -m clacoto.tiktok_.tiktok_ search "Mykhailo Chernivtsi" --browser http://127.0.0.1:8014
-python3 -m clacoto.tiktok_.tiktok_ profile webtechnics24
+python3 -m clacoto.tiktok.tiktok exists a quad77 handle_x
+python3 -m clacoto.tiktok.tiktok search "Mykhailo Chernivtsi" --browser http://127.0.0.1:8014
+python3 -m clacoto.tiktok.tiktok profile webtechnics24
 ```
 
 ## 4. Pitfalls

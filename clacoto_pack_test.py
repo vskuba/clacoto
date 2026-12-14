@@ -39,17 +39,17 @@ PACK_COPY_IGNORE = shutil.ignore_patterns(
 PACK_DATA_FILES = (
     'clacoto/cct.py',
     'clacoto/__init__.py',
-    'clacoto/project_/report/tool_report.html',
-    'clacoto/project_/bin/cct_setup',
-    'clacoto/project_/bin/project_ai_setup',
-    'clacoto/project_/template/conftest.py.tmpl',
+    'clacoto/project/report/tool_report.html',
+    'clacoto/project/bin/cct_setup',
+    'clacoto/project/bin/project_ai_setup',
+    'clacoto/project/template/conftest.py.tmpl',
     'clacoto/tool_/tool_find_synonyms.txt',
     'clacoto/tool_/tool_find_ru_en.txt',
     'clacoto/tool_/tool_find_cyrillic_allow.txt',
     'clacoto/opensearch_/logwatch_known.example.txt',
     'clacoto/translate_/translate_falsefriend_ru_uk.json',
-    'clacoto/whatsapp_/bridge/package.json',
-    'clacoto/whatsapp_/bridge/listen.mjs',
+    'clacoto/whatsapp/bridge/package.json',
+    'clacoto/whatsapp/bridge/listen.mjs',
     'clacoto/code_/code_overengineering_php_dump.php',
 )
 # The import check from an unrelated cwd: the package must import and every module must
@@ -59,12 +59,12 @@ import json
 import clacoto
 import clacoto.mysql_.mysql_query
 import clacoto.tool_.tool_find
-import clacoto.project_.project_
+import clacoto.project.project
 import clacoto.config.config
 print(json.dumps({'clacoto_file': clacoto.__file__,
                   'query_file': clacoto.mysql_.mysql_query.__file__,
                   'find_file': clacoto.tool_.tool_find.__file__,
-                  'project_file': clacoto.project_.project_.__file__}))
+                  'project_file': clacoto.project.project.__file__}))
 '''
 # The fake project's tool: prints which `config` package the entry resolved.
 PACK_PROBE_TOOL = '''"""Print which config package the entry resolved."""
@@ -162,7 +162,7 @@ def test_installed_project_root_by_cwd_markers(pack):
     deep = proj / 'sub'
     deep.mkdir()
     done = _pack_child(pack, [str(pack['python']), '-c',
-                              'from clacoto.project_.project_ import project_root; '
+                              'from clacoto.project.project import project_root; '
                               'print(project_root())'], cwd=deep)
     assert done.stdout.strip() == str(proj)
 

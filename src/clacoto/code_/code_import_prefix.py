@@ -187,8 +187,31 @@ def main() -> int:
                     help='leave dotted string literals alone')
     ap.add_argument('--exclude', action='append', default=[],
                     help='path glob to skip (repeatable)')
+    ap.add_argument('--rename', default='',
+                    help='component rename old=new,… inside clacoto.* names (project_=project)')
     ap.add_argument('--apply', action='store_true', help='write the files (default: dry-run)')
     ns = ap.parse_args()
+    if ns.rename:
+        rename = {}
+        for pair in ns.rename.split(','):
+            if not pair.strip():
+                continue
+            old, _, new = pair.partition('=')
+            if not old.strip() or not new.strip():
+                print(f'bad --rename pair: {pair!r} (want old=new)', file=sys.stderr)
+                return 2
+            rename[old.strip()] = new.strip()
+        rows = code_import_rename(ns.roots or ['.'], rename,
+                                  strings=not ns.no_strings, exclude=ns.exclude)
+        print(code_import_prefix_format(rows))
+        if ns.apply:
+            for row in rows:
+                if row['changes']:
+                    Path(row['file']).write_text(row['text'], encoding='utf-8')
+            print(f'\nwritten: {sum(1 for row in rows if row["changes"])} file(s)')
+        elif any(row['changes'] for row in rows):
+            print('\ndry-run: pass --apply to write')
+        return 0
     names = {one.strip() for one in ns.names.split(',') if one.strip()}
     if ns.names_dir:
         names |= code_import_prefix_names_dir(ns.names_dir)
@@ -206,6 +229,73 @@ def main() -> int:
     elif any(row['changes'] for row in rows):
         print('\ndry-run: pass --apply to write')
     return 0
+
+
+def code_import_rename(roots, rename, strings=True, exclude=()) -> list:
+    """Rename dotted-name components inside `clacoto.*` addresses: the underscore-drop codemod.
+
+    Search: rename package components, drop trailing underscore, codemod clacoto names.
+
+    The layer drops a trailing underscore from a package (`project_` → `project`); every
+    `clacoto.project…` address — import, usage, dotted string — must follow. Unlike the
+    prefix move, the root `clacoto` stays: only the named components change, so an attribute
+    chain `clacoto.project.project_tools` is rewritten component by component. A namesake
+    module renames with its package (`clacoto.project.project` → `clacoto.project.project`);
+    every other module name (`project_tools`) stays.
+
+    Args:
+        roots: files or directories to walk (`.py` only in directories).
+        rename: `{old_component: new_component}` (`{'project_': 'project', …}`).
+        strings: rewrite dotted string literals too.
+        exclude: path globs to skip.
+
+    Returns:
+        list[dict]: rows `{'file', 'text', 'changes', 'unrewritten'}` as in the prefix move.
+    """
+    import fnmatch
+    rows = []
+    seen = set()
+    for root in roots:
+        for path in file_walk(root, ('.py',), skip=FILE_WALK_SKIP):
+            text_path = str(path)
+            if text_path in seen:
+                continue
+            seen.add(text_path)
+            if any(fnmatch.fnmatch(text_path, glob) for glob in exclude):
+                continue
+            row = code_import_rename_file(path, rename, strings)
+            if row is not None:
+                rows.append(row)
+    return rows
+
+
+def code_import_rename_file(path, rename, strings=True):
+    """The component rename of one file; None — nothing to do (shape as the prefix move)."""
+    path = Path(path)
+    try:
+        source = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError) as exc:
+        return {'file': str(path), 'text': '', 'changes': 0,
+                'unrewritten': [f'{path}:0 unreadable: {exc}']}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return {'file': str(path), 'text': source, 'changes': 0,
+                'unrewritten': [f'{path}:{exc.lineno} syntax error, not rewritten']}
+    edits = []
+    unrewritten = []
+    refused, bound, clacoto_root = _rename_scopes(tree, rename)
+    _rename_import_edits(tree, source, rename, refused, edits)
+    _rename_bound_edits(tree, source, bound, rename, edits)
+    if clacoto_root:
+        _rename_attr_edits(tree, source, rename, edits, unrewritten, path)
+    if strings:
+        _rename_string_edits(tree, source, rename, path, edits, unrewritten)
+    text = _apply_edits(source, edits)
+    if not edits and not unrewritten:
+        return None
+    return {'file': str(path), 'text': text, 'changes': len(edits),
+            'unrewritten': unrewritten}
 
 
 def _name_scopes(tree, names):
@@ -423,6 +513,277 @@ def _string_edits(tree, source, names, prefix, path, edits, unrewritten) -> None
         end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
         literal = source[begin:end]
         replaced = literal.replace(value, f'{prefix}.{value}', 1)
+        if replaced == literal:
+            unrewritten.append(f'{path}:{node.lineno} string {value!r} — escaped spelling, by hand')
+            continue
+        edits.append((begin, end, replaced))
+
+
+def _rename_dotted(name, rename) -> str:
+    """A dotted address with its renamed components substituted (`clacoto.project` → `clacoto.project`)."""
+    return '.'.join(rename.get(part, part) for part in name.split('.'))
+
+
+def _rename_scopes(tree, rename):
+    """Bindings the rename touches: refused names, bound-name usages, and the `clacoto` root.
+
+    A renamed component bound by a non-aliased `from clacoto… import X_` (or `from clacoto
+    import X_`) renames with its module, so its usages follow; an explicit `as` alias is the
+    caller's own name and stays. `import clacoto.X_` binds the root `clacoto` — its attribute
+    chains are rewritten separately. A name rebound at module level is refused whole.
+
+    Returns:
+        (refused, bound, clacoto_root): refused component names, the `ast.Name` Load nodes
+        whose token renames, and whether `clacoto` stands as a module-import root.
+    """
+    module = {'kind': 'module', 'bind': {}, 'parent': None}
+    refused = set()
+    loads = []
+    clacoto_root = False
+
+    def bind(scope, name, kind):
+        if name not in rename and name != 'clacoto':
+            return
+        prev = scope['bind'].get(name)
+        if prev is not None and prev != kind:
+            kind = 'mixed'
+        scope['bind'][name] = kind
+        if scope is module and kind in ('local', 'mixed'):
+            refused.add(name)
+
+    def bind_args(scope, args):
+        for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]:
+            if arg:
+                bind(scope, arg.arg, 'local')
+        for default in [*args.defaults, *(one for one in args.kw_defaults if one)]:
+            visit(default, scope['parent'])
+        for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]:
+            if arg and arg.annotation:
+                visit(arg.annotation, scope['parent'])
+
+    def visit(node, scope):
+        nonlocal clacoto_root
+        if isinstance(node, ast.Name):
+            if node.id in rename or node.id == 'clacoto':
+                if isinstance(node.ctx, (ast.Store, ast.Del)):
+                    bind(scope, node.id, 'local')
+                elif isinstance(node.ctx, ast.Load):
+                    loads.append((node, scope))
+            return
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            refused.update(one for one in node.names if one in rename or one == 'clacoto')
+            return
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split('.')[0] == 'clacoto' and not alias.asname:
+                    clacoto_root = True
+                if alias.asname:
+                    bind(scope, alias.asname, 'other')
+            return
+        if isinstance(node, ast.ImportFrom):
+            if not node.level:
+                for alias in node.names:
+                    if alias.asname:
+                        bind(scope, alias.asname, 'other')
+                    elif alias.name in rename:
+                        bind(scope, alias.name, 'root')
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            bind(scope, node.name, 'local')
+            inner = {'kind': 'function', 'bind': {}, 'parent': scope}
+            bind_args(inner, node.args)
+            for deco in node.decorator_list:
+                visit(deco, scope)
+            if node.returns:
+                visit(node.returns, scope)
+            for stmt in node.body:
+                visit(stmt, inner)
+            return
+        if isinstance(node, ast.Lambda):
+            inner = {'kind': 'function', 'bind': {}, 'parent': scope}
+            bind_args(inner, node.args)
+            visit(node.body, inner)
+            return
+        if isinstance(node, ast.ClassDef):
+            bind(scope, node.name, 'local')
+            inner = {'kind': 'class', 'bind': {}, 'parent': scope}
+            for part in [*node.decorator_list, *node.bases,
+                         *(kw.value for kw in node.keywords)]:
+                visit(part, scope)
+            for stmt in node.body:
+                visit(stmt, inner)
+            return
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            inner = {'kind': 'comp', 'bind': {}, 'parent': scope}
+            for number, gen in enumerate(node.generators):
+                visit(gen.iter, scope if number == 0 else inner)
+                visit(gen.target, inner)
+                for cond in gen.ifs:
+                    visit(cond, inner)
+            for part in ([node.key, node.value] if isinstance(node, ast.DictComp)
+                         else [node.elt]):
+                visit(part, inner)
+            return
+        if isinstance(node, ast.NamedExpr):
+            outer = scope
+            while outer['kind'] == 'comp':
+                outer = outer['parent']
+            visit(node.target, outer)
+            visit(node.value, scope)
+            return
+        if isinstance(node, ast.ExceptHandler):
+            if node.name:
+                bind(scope, node.name, 'local')
+            for child in ast.iter_child_nodes(node):
+                visit(child, scope)
+            return
+        if isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            bind(scope, node.name, 'local')
+        if isinstance(node, ast.MatchMapping) and node.rest:
+            bind(scope, node.rest, 'local')
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope)
+
+    visit(tree, module)
+
+    def kind_of(scope, name):
+        here, direct = scope, True
+        while here is not None:
+            if name in here['bind'] and (here['kind'] != 'class' or direct):
+                return here['bind'][name]
+            direct = False
+            here = here['parent']
+        return None
+
+    bound = [node for node, scope in loads
+             if node.id in rename and kind_of(scope, node.id) == 'root']
+    if 'clacoto' in refused:
+        clacoto_root = False
+    return refused, bound, clacoto_root
+
+
+def _rename_import_edits(tree, source, rename, refused, edits) -> None:
+    """Spans of `clacoto.*` module parts and renamed imported names in import statements."""
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level or not node.module or not node.module.startswith('clacoto.'):
+                continue
+            new_module = _rename_dotted(node.module, rename)
+            if new_module != node.module:
+                col = _char_col(lines[node.lineno - 1], node.col_offset)
+                found = re.match(r'from\s+([\w.]+)', lines[node.lineno - 1][col:])
+                if found:
+                    begin = starts[node.lineno - 1] + col + found.start(1)
+                    edits.append((begin, begin + len(node.module), new_module))
+            # an imported namesake module renames with its package (`import project_` → `project`);
+            # an explicit `as` alias keeps the bound name, but the imported module name still renames
+            for alias in node.names:
+                if alias.name in rename:
+                    _rename_token(source, lines, starts, node, alias.name,
+                                  rename[alias.name], edits)
+        elif isinstance(node, ast.Import):
+            begin = _offset(starts, lines, node.lineno, node.col_offset)
+            end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+            segment = source[begin:end]
+            taken = 0
+            for alias in node.names:
+                if not alias.name.startswith('clacoto.'):
+                    continue
+                new_name = _rename_dotted(alias.name, rename)
+                if new_name == alias.name:
+                    continue
+                found = re.search(r'(?<![\w.])' + re.escape(alias.name) + r'(?![\w.])',
+                                  segment[taken:])
+                if not found:
+                    continue
+                at = begin + taken + found.start()
+                edits.append((at, at + len(alias.name), new_name))
+                taken += found.end()
+
+
+def _rename_token(source, lines, starts, node, old, new, edits) -> None:
+    """One imported-name token on an ImportFrom line (`from … import project_`)."""
+    col = _char_col(lines[node.lineno - 1], node.col_offset)
+    tail = lines[node.lineno - 1][col:]
+    found = re.search(r'(?<![\w.])' + re.escape(old) + r'(?![\w.])', tail)
+    if found:
+        begin = starts[node.lineno - 1] + col + found.start()
+        edits.append((begin, begin + len(old), new))
+
+
+def _rename_bound_edits(tree, source, bound, rename, edits) -> None:
+    """Usages of a bound renamed component (`from clacoto.project import project_` → `project`)."""
+    if not bound:
+        return
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    for node in bound:
+        begin = _offset(starts, lines, node.lineno, node.col_offset)
+        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+        edits.append((begin, end, rename[node.id]))
+
+
+def _rename_attr_edits(tree, source, rename, edits, unrewritten, path) -> None:
+    """Attribute chains rooted at the module-import `clacoto`: rename the named components."""
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute) or node.attr not in rename:
+            continue
+        root = node
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if not (isinstance(root, ast.Name) and root.id == 'clacoto'):
+            continue
+        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+        begin = end - len(node.attr)
+        if source[begin:end] != node.attr:
+            unrewritten.append(f'{path}:{node.lineno} attribute {node.attr!r} — unusual span, by hand')
+            continue
+        edits.append((begin, end, rename[node.attr]))
+
+
+def _rename_string_edits(tree, source, rename, path, edits, unrewritten) -> None:
+    """Dotted string literals naming a `clacoto.*` module: rename their components."""
+    starts = _line_starts(source)
+    lines = source.splitlines()
+    docstrings = set()
+    fstring_parts = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (node.body and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)):
+                docstrings.add(id(node.body[0].value))
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant):
+                    fstring_parts.add(id(part))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            continue
+        value = node.value
+        if not value.startswith('clacoto.') or '.' not in value:
+            continue
+        new_value = _rename_dotted(value, rename)
+        if new_value == value:
+            continue
+        if value.endswith(CODE_IMPORT_PREFIX_FILE_EXT):
+            continue
+        if id(node) in docstrings:
+            continue
+        if id(node) in fstring_parts:
+            unrewritten.append(f'{path}:{node.lineno} f-string literal {value!r} — rewrite by hand')
+            continue
+        if not CODE_IMPORT_PREFIX_DOTTED.match(value):
+            if CODE_IMPORT_PREFIX_NEAR.match(value):
+                unrewritten.append(f'{path}:{node.lineno} string {value!r} has a non-name tail')
+            continue
+        begin = _offset(starts, lines, node.lineno, node.col_offset)
+        end = _offset(starts, lines, node.end_lineno, node.end_col_offset)
+        literal = source[begin:end]
+        replaced = literal.replace(value, new_value, 1)
         if replaced == literal:
             unrewritten.append(f'{path}:{node.lineno} string {value!r} — escaped spelling, by hand')
             continue

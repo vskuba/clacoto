@@ -2,7 +2,8 @@
 import textwrap
 
 from clacoto.code_.code_import_prefix import (code_import_prefix, code_import_prefix_file,
-                                      code_import_prefix_format, code_import_prefix_names_dir)
+                                      code_import_prefix_format, code_import_prefix_names_dir,
+                                      code_import_rename_file)
 
 NAMES = {'mysql_', 'config', 'jira_'}
 
@@ -250,6 +251,130 @@ def test_format_counts_and_refusals(tmp_path):
 
     assert '1 file(s), 1 spot(s)' in report
     assert code_import_prefix_format([]) == 'Nothing to rewrite.'
+
+
+RENAMES = {'project_': 'project', 'browser_': 'browser', 'text_': 'text'}
+
+
+def test_rename_from_module_and_namesake(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from clacoto.project_ import project_tools
+        from clacoto.project_ import project_
+        from clacoto.project_.project_ import project_root
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == textwrap.dedent('''\
+        from clacoto.project import project_tools
+        from clacoto.project import project
+        from clacoto.project.project import project_root
+    ''')
+    assert row['unrewritten'] == []
+
+
+def test_rename_import_dotted_attribute_chain(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        import clacoto.project_.project_tools
+        import clacoto.browser_.browser
+
+
+        def go():
+            return clacoto.project_.project_tools.project_tools_scan(), clacoto.browser_.browser.x
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == textwrap.dedent('''\
+        import clacoto.project.project_tools
+        import clacoto.browser.browser
+
+
+        def go():
+            return clacoto.project.project_tools.project_tools_scan(), clacoto.browser.browser.x
+    ''')
+
+
+def test_rename_bound_namesake_usages(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from clacoto.project_ import project_
+
+
+        def go():
+            return project_.project_root()
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == textwrap.dedent('''\
+        from clacoto.project import project
+
+
+        def go():
+            return project.project_root()
+    ''')
+
+
+def test_rename_alias_keeps_bound_name(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from clacoto.browser_ import browser_ as b
+
+
+        def go():
+            return b.browser_login()
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == textwrap.dedent('''\
+        from clacoto.browser import browser as b
+
+
+        def go():
+            return b.browser_login()
+    ''')
+
+
+def test_rename_leaves_other_packages_and_foreign_attrs(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        import clacoto.mysql_.mysql_query
+        import clacoto.project_.project_tools
+
+
+        def go(obj):
+            return clacoto.mysql_.mysql_query.x, obj.project_, clacoto.project_.project_tools.y
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == textwrap.dedent('''\
+        import clacoto.mysql_.mysql_query
+        import clacoto.project.project_tools
+
+
+        def go(obj):
+            return clacoto.mysql_.mysql_query.x, obj.project_, clacoto.project.project_tools.y
+    ''')
+
+
+def test_rename_dotted_string(tmp_path):
+    path = _file(tmp_path, 'a.py', "MOD = 'clacoto.project_.project_'\n")
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['text'] == "MOD = 'clacoto.project.project'\n"
+
+
+def test_rename_module_level_rebind_refused(tmp_path):
+    path = _file(tmp_path, 'a.py', textwrap.dedent('''\
+        from clacoto.project_ import project_
+        project_ = None
+    '''))
+
+    row = code_import_rename_file(path, RENAMES)
+
+    assert row['unrewritten'] == [] or any('rebound' in u for u in row['unrewritten'])
+    assert 'project = None' not in row['text']
 
 
 def _file(tmp_path, rel, text):

@@ -26,7 +26,7 @@ from datetime import datetime
 from html import escape
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
-from clacoto.project_.project_ import CLACOTO_DIR, CLACOTO_LEGACY_DIR
+from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_missing import tool_missing_load

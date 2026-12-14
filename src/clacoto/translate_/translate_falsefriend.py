@@ -45,7 +45,7 @@ import os
 import re
 import sys
 
-from clacoto.text_.text_grammar import text_grammar_blocks
+from clacoto.text.text_grammar import text_grammar_blocks
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 TRANSLATE_FALSEFRIEND_RULES = os.path.join(os.path.dirname(__file__), 'translate_falsefriend_ru_uk.json')

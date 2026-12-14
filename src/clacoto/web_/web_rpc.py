@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.browser_.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_read_cookies
+from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_read_cookies
 from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly, sqllite3_read_localstorage
 
 # ── constants ──

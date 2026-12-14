@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import clacoto.project_.project_ as project_mod
+import clacoto.project.project as project_mod
 import clacoto.uvicorn_.uvicorn_panel as panel_mod
 from clacoto.uvicorn_.uvicorn_panel import UvicornPanelClient, uvicorn_panel_base, uvicorn_panel_login
 

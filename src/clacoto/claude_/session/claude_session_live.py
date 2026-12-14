@@ -27,7 +27,7 @@ from clacoto.claude_.session.claude_session_name import claude_session_name_get
 from clacoto.claude_.session.claude_session_rate import CLAUDE_SESSION_RATE_DIR, CLAUDE_SESSION_RATE_DRIFT
 from clacoto.claude_.session.claude_session_ready import claude_session_ready_mark
 from clacoto.proc_.proc_ps import proc_ps_ancestors
-from clacoto.tmux_.tmux_ import tmux_clients, tmux_pane_label, tmux_pane_of_pid, tmux_panes
+from clacoto.tmux.tmux import tmux_clients, tmux_pane_label, tmux_pane_of_pid, tmux_panes
 from clacoto.tool_.tool_usage_session import tool_usage_session_counts
 
 

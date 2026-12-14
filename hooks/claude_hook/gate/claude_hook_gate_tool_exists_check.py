@@ -57,7 +57,7 @@ from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_ho
                                       claude_hook_gate_off, claude_hook_gate_remember,
                                       claude_hook_gate_spot)
 from clacoto.tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
-from clacoto.project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 

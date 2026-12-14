@@ -5,8 +5,8 @@
 > first import. `project_test()` — exactly `project_run_python(module='pytest',
 > ...)`: the project's interpreter, the project's root, PYTHONPATH with the common layer; plus
 > the target, `-k`/`-m` and the exit code. The tool —
-> `.clacoto/core/src/clacoto/project_/project_test.py`,
-> CLI: `python3 -m clacoto.project_.project_test tests/ --k <filter>`.
+> `.clacoto/core/src/clacoto/project/project_test.py`,
+> CLI: `python3 -m clacoto.project.project_test tests/ --k <filter>`.
 
 ## 1. The run is not about the arguments, it is about the launch environment
 

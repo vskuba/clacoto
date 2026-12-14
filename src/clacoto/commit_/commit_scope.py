@@ -14,7 +14,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from clacoto.project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
+from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
                                CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
 

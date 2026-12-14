@@ -130,7 +130,7 @@ def test_cli_example_renders(capsys):
     kinds = {key for card in data['cards'] for key in ('rows', 'bars', 'items') if key in card}
     assert kinds == {'rows', 'bars', 'items'}  # the example shows all three kinds of card
     assert '{{' not in tool_report_html(data)
-    assert TOOL_REPORT_LAYOUT.endswith('project_/report/tool_report.html')
+    assert TOOL_REPORT_LAYOUT.endswith('project/report/tool_report.html')
 
 
 # ── implementation details ──

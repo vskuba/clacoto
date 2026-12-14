@@ -18,7 +18,7 @@ in the project: connect the layer here. The layer is a git submodule, so step 0 
    If the project already has the layer under another name or as an ordinary directory — do not reconnect,
    say it as it is and move on with it.
 
-2. Run the setup from the project root (if the binary is not in PATH — `.clacoto/core/src/clacoto/project_/bin/cct_setup`):
+2. Run the setup from the project root (if the binary is not in PATH — `.clacoto/core/src/clacoto/project/bin/cct_setup`):
 
    ```bash
    cct_setup --claude-hooks

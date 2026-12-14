@@ -2,7 +2,7 @@
 The pip `cct`: the console_scripts twin of the plugin's `bin/cct`.
 
 `bin/cct` walks cwd for the project, puts the project's tools and the layer on
-`PYTHONPATH` and runs `clacoto.project_.project_tools --root <project>`. A console script has
+`PYTHONPATH` and runs `clacoto.project.project_tools --root <project>`. A console script has
 no `PYTHONPATH` step and — measured — no cwd on `sys.path` at all: the layer's
 `config` would win over the project's own. So this entry puts the project FIRST on
 `sys.path` before importing anything from the project: the root itself (the project's
@@ -10,7 +10,7 @@ top-level packages — `config` above all) and its tool directories (`.clacoto/t
 and the inherited ones), exactly the places `bin/cct` prepends. The layer itself is a
 plain installed package (`clacoto` in site-packages) — no path bootstrap is needed.
 
-The root comes from `clacoto.project_.project_root()` — under pip that is the cwd walk
+The root comes from `clacoto.project.project_root()` — under pip that is the cwd walk
 (`CLACOTO_PROJECT_ROOT` override, `.clacoto/` then `.git` markers, never a directory
 inside site-packages); the resolver is the layer's own module and imports nothing from
 the project. Outside pip (a checkout, the plugin clone) the same entry works too: the
@@ -32,10 +32,10 @@ def cct_main(argv=None) -> int:
         int: the dispatcher's return code, passed through as it is.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    from clacoto.project_.project_ import clacoto_tool_dirs, project_root
+    from clacoto.project.project import clacoto_tool_dirs, project_root
     root = project_root()
     _cct_project_first(root, clacoto_tool_dirs(root))
-    from clacoto.project_.project_tools import project_tools_main
+    from clacoto.project.project_tools import project_tools_main
     return project_tools_main(['--root', str(root), *argv])
 
 

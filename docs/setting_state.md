@@ -7,7 +7,7 @@
 > onto the settings page. `setting_state(key, defaults)` parses and tops up;
 > `setting_state_patch(key, patch)` edits over the state and writes with `dynamic=1`;
 > `setting_state_clear(key)` removes it. The tool — `.clacoto/core/setting_/setting_state.py`,
-> CLI: `python3 -m clacoto.setting_.setting_state read|patch|clear <key>`.
+> CLI: `python3 -m clacoto.setting.setting_state read|patch|clear <key>`.
 
 ## 1. One acceptance, not one per domain
 

@@ -30,8 +30,8 @@ from clacoto.claude_.session.claude_session_goal import claude_session_goal_get
 from clacoto.claude_.session.claude_session_live import claude_session_live_find
 from clacoto.claude_.session.claude_session_transcript import CLAUDE_SESSION_TRANSCRIPT_ROOT, \
     claude_session_transcript_path
-from clacoto.jetbrains_.jetbrains_tab import jetbrains_tab_attach
-from clacoto.tmux_.tmux_ import tmux_session_new
+from clacoto.jetbrains.jetbrains_tab import jetbrains_tab_attach
+from clacoto.tmux.tmux import tmux_session_new
 
 # How many seconds the arming waits for the second click.
 CLAUDE_SESSION_PIN_WINDOW = 10

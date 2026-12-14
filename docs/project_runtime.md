@@ -60,7 +60,7 @@ system utility `timeout`, so the caller does not have to remember a special numb
 
 ## 4. The tools of this repository
 
-### `project_` — the environment (file `src/clacoto/project_/project_.py`)
+### `project_` — the environment (file `src/clacoto/project/project_.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -82,7 +82,7 @@ The two roots differ only in a deployment, and the difference is not cosmetic: e
 the project **by directory** (the container orchestrator first of all) knows only the main one.
 The rule is simple: yours — from `project_root()`, someone else's — from `project_main_root()`.
 
-### `project_run` — the one-off run (file `src/clacoto/project_/project_run.py`)
+### `project_run` — the one-off run (file `src/clacoto/project/project_run.py`)
 
 | Function | Contract |
 |---------|----------|

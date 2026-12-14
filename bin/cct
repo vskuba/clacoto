@@ -12,7 +12,7 @@
 #      by this script, and `migrate` runs with fresh plugin code;
 #   2. <project>/.clacoto (the layer in .clacoto/core, old submodule clacoto/ or
 #      py_modules/) — project without an entry point, the current layout: we call
-#      clacoto.project_.project_tools ourselves, PYTHONPATH = project's .clacoto/tools + layer;
+#      clacoto.project.project_tools ourselves, PYTHONPATH = project's .clacoto/tools + layer;
 #   3. otherwise — the layer's own tools from the plugin directory: `find`/`list` over
 #      the universal tools work without any project connection.
 #
@@ -34,19 +34,19 @@ while :; do
     [ -z "$PROOT" ] && { [ -x "$d/.clacoto/bin/cct" ] || [ -x "$d/project_ai/bin/project_ai" ] \
             || [ -x "$d/bin/project_ai" ]; } \
         && PROOT="$d" && CORE="$d/.clacoto/core"
-    # Project layout: the `project_` package — in the layer, on the src/clacoto floor,
+    # Project layout: the `project` package — in the layer, on the src/clacoto floor,
     # on the former tools/dev floor, or at its root.
-    [ -z "$PROOT" ] && { [ -d "$d/.clacoto/core/src/clacoto/project_" ] \
-            || [ -d "$d/.clacoto/core/tools" ] || [ -d "$d/.clacoto/core/project_" ] \
-            || [ -d "$d/.clacoto/core/tools/dev/project_" ]; } \
+    [ -z "$PROOT" ] && { [ -d "$d/.clacoto/core/src/clacoto/project" ] \
+            || [ -d "$d/.clacoto/core/tools" ] || [ -d "$d/.clacoto/core/project" ] \
+            || [ -d "$d/.clacoto/core/tools/dev/project" ]; } \
         && PROOT="$d" && CORE="$d/.clacoto/core"
-    [ -z "$PROOT" ] && { [ -f "$d/clacoto/src/clacoto/project_/project_.py" ] \
-            || [ -f "$d/clacoto/tools/dev/project_/project_.py" ] \
-            || [ -f "$d/clacoto/project_/project_.py" ]; } \
+    [ -z "$PROOT" ] && { [ -f "$d/clacoto/src/clacoto/project/project.py" ] \
+            || [ -f "$d/clacoto/tools/dev/project/project.py" ] \
+            || [ -f "$d/clacoto/project/project.py" ]; } \
         && PROOT="$d" && CORE="$d/clacoto"                    # the former submodule directory
-    [ -z "$PROOT" ] && { [ -f "$d/py_modules/src/clacoto/project_/project_.py" ] \
-            || [ -f "$d/py_modules/tools/dev/project_/project_.py" ] \
-            || [ -f "$d/py_modules/project_/project_.py" ]; } \
+    [ -z "$PROOT" ] && { [ -f "$d/py_modules/src/clacoto/project/project.py" ] \
+            || [ -f "$d/py_modules/tools/dev/project/project.py" ] \
+            || [ -f "$d/py_modules/project/project.py" ]; } \
         && PROOT="$d" && CORE="$d/py_modules"
     [ -z "$VENV" ] && [ -x "$d/.venv/bin/python" ] && VENV="$d/.venv/bin/python"
     [ "$d" = "/" ] && break
@@ -69,14 +69,14 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
     if [ -d "$CORE/src/clacoto" ]; then  # the src layout: the package is imported by its full name
         export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src${PYTHONPATH:+:$PYTHONPATH}"
-        exec "$PY" -m clacoto.project_.project_tools --root "$PROOT" "$@"
+        exec "$PY" -m clacoto.project.project_tools --root "$PROOT" "$@"
     fi
     export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
-    exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
+    exec "$PY" -m project.project_tools --root "$PROOT" "$@"
 fi
 if [ -d "$PLUGIN/src/clacoto" ]; then    # the plugin clone itself, no project around
     export PYTHONPATH="$PLUGIN/src:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
-    exec "$PY" -m clacoto.project_.project_tools --root "$PLUGIN" "$@"
+    exec "$PY" -m clacoto.project.project_tools --root "$PLUGIN" "$@"
 fi
 export PYTHONPATH="$PLUGIN/tools/dev:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
-exec "$PY" -m project_.project_tools --root "$PLUGIN" "$@"
+exec "$PY" -m project.project_tools --root "$PLUGIN" "$@"

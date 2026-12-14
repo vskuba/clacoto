@@ -10,7 +10,7 @@
 ```bash
 cd <your-project>
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks
+.clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks
 git add -A && git commit -m "Clacoto: agent tools"
 ```
 
@@ -40,7 +40,7 @@ them:
 
 ```bash
 git clone --recursive <repository>
-cd <repository> && .clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks
+cd <repository> && .clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks
 ```
 
 (a clone without `--recursive` is fixed by `git submodule update --init --recursive`).
@@ -72,7 +72,7 @@ modules too, a search class is created in the project — a descendant of `ToolF
 (`src/clacoto/tool_/tool_find_project.py`) and an entry point `cct` — with one common name
 in all projects.
 
-All of this at once is created by one command: `.clacoto/core/src/clacoto/project_/bin/cct_setup` unfolds
+All of this at once is created by one command: `.clacoto/core/src/clacoto/project/bin/cct_setup` unfolds
 `cct`, the search class, an example tool with a
 test and the configs, then prints a checklist of what else is left (keys, hooks, reranker);
 idempotent, touches what exists. The device of the entry point,
@@ -122,7 +122,7 @@ The file `cct` — the same in every project, the project name is irrelevant in 
 # src/) as <name>.py, then <name>_.py; a dash is the same as an underscore.
 # A full `ns_.module` — as is; Clacoto's modules are called by the same name.
 # `list` — all tools, `find "<what you need>"` — word search (yours first),
-# `usage` — run statistics. The mechanics — Clacoto: src/clacoto/project_/project_tools.py.
+# `usage` — run statistics. The mechanics — Clacoto: src/clacoto/project/project_tools.py.
 # The interpreter: CLACOTO_PYTHON, else the project's .venv, else python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -310,8 +310,8 @@ PYTHONPATH=.clacoto/core python3 -m clacoto.tool_.tool_usage --days 0 --project 
 The layer's hooks are plain stdin/stdout JSON, living in `hooks/claude_hook/`. Setup creates them:
 
 ```bash
-.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks        # into the project's .claude/settings.local.json
-.clacoto/core/src/clacoto/project_/bin/cct_setup --claude-hooks=user   # or globally, into ~/.claude/settings.json
+.clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks        # into the project's .claude/settings.local.json
+.clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks=user   # or globally, into ~/.claude/settings.json
 ```
 
 The commands are written as absolute paths, the interpreter — **the project's

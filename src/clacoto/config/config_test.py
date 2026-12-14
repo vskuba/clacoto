@@ -73,7 +73,7 @@ def _write(path, text):
 def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
     """An installed layer resolves through `project_root()` — the consumer, not site-packages."""
     import site
-    import clacoto.project_.project_ as pj
+    import clacoto.project.project as pj
     venv = tmp_path / 'venv'
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
     layer = sp / 'clacoto'
@@ -92,7 +92,7 @@ def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
 def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
     """`CLACOTO_PROJECT_ROOT` wins for the installed layer's `.env` lookup too."""
     import site
-    import clacoto.project_.project_ as pj
+    import clacoto.project.project as pj
     venv = tmp_path / 'venv'
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
     layer = sp / 'clacoto'
@@ -121,7 +121,7 @@ def test_config_pip_layout_reads_project_env(tmp_path):
     ignore = shutil.ignore_patterns('__pycache__')
     # the wheel layout: the packages flat under `site-packages/clacoto`, no path bootstrap
     shutil.copytree(layer_src / 'src' / 'clacoto' / 'config', layer / 'config', ignore=ignore)
-    shutil.copytree(layer_src / 'src' / 'clacoto' / 'project_', layer / 'project_', ignore=ignore)
+    shutil.copytree(layer_src / 'src' / 'clacoto' / 'project', layer / 'project', ignore=ignore)
     shutil.copy2(layer_src / 'src' / 'clacoto' / '__init__.py', layer / '__init__.py')
     proj = tmp_path / 'proj'
     (proj / '.clacoto').mkdir(parents=True)

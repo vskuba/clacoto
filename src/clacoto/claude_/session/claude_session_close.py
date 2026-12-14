@@ -14,7 +14,7 @@ import signal
 import time
 
 from clacoto.claude_.session.claude_session_live import claude_session_live_find, claude_session_live_list
-from clacoto.tmux_.tmux_ import tmux_pane_kill
+from clacoto.tmux.tmux import tmux_pane_kill
 
 # How many seconds the arming waits for the second click.
 CLAUDE_SESSION_CLOSE_WINDOW = 10

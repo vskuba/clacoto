@@ -29,7 +29,7 @@ import pymysql
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_conn_get
-from clacoto.project_.project_ import project_root
+from clacoto.project.project import project_root
 from clacoto.sql_.sql_split import sql_split_statements
 
 # Where seed files live by default — from the project root.

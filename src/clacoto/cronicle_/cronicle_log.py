@@ -24,7 +24,7 @@ import os
 import time
 
 from clacoto.logging_.logging_ import logger_info
-from clacoto.project_.project_ import project_root
+from clacoto.project.project import project_root
 
 # Default Cronicle directory, from the project root. Inside it are both the
 # logs (`logs/`) and the run history (`data/jobs`).

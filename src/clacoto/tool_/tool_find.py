@@ -62,7 +62,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path by itself
 
-from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
+from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_entry_shown)
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,

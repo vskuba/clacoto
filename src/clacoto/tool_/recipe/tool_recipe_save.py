@@ -42,7 +42,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path
 
-from clacoto.project_.project_ import CLACOTO_DIR, PROJECT_LEGACY_TOOLS_DIR
+from clacoto.project.project import CLACOTO_DIR, PROJECT_LEGACY_TOOLS_DIR
 from clacoto.tool_.tool_find import _kinship, _tokens
 from clacoto.tool_.recipe.tool_recipe_live import tool_recipe_live
 from clacoto.tool_.recipe.tool_recipe_store import (

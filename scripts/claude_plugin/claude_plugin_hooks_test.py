@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 from claude_plugin import claude_plugin_hook, claude_plugin_hooks, claude_plugin_launcher
-from clacoto.project_.project_setup import PROJECT_SETUP_HOOKS
+from clacoto.project.project_setup import PROJECT_SETUP_HOOKS
 
 REPO = Path(__file__).resolve().parents[2]
 

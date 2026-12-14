@@ -65,7 +65,7 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
     checkout — the cookie lives on the host you ask with, and an extra address here only
     muddles things.
     """
-    from clacoto.project_.project_ import project_main_root
+    from clacoto.project.project import project_main_root
     import subprocess
 
     if not root:

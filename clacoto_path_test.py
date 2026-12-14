@@ -588,12 +588,76 @@ def test_floors_land_after_the_project_root(tmp_path):
     code = ('import os, sys\n'
             'proj, core = os.environ["PYTHONPATH"].split(os.pathsep)\n'
             'floors = [os.path.join(core, *part) for part in '
-            "[('hooks',), ('scripts',), ('src',), ('src', 'clacoto')]]\n"
+            "[('hooks',), ('scripts',), ('src',)]]\n"
             'print(sys.path.index(proj) < sys.path.index(core) '
             '< min(sys.path.index(one) for one in floors))\n')
     done = _run(code, env)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'True'
+
+
+def test_package_dir_never_on_path(tmp_path):
+    """`src/clacoto` itself stays off `sys.path` (only `src`): a bare layer name must not shadow a
+    library. The guard also strips the package dir if something put it there."""
+    core = _layer(tmp_path)
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import os, sys, clacoto_path\n'
+            'pkg = os.path.realpath(os.path.join(str(clacoto_path.CLACOTO_PATH_CORE), "src", "clacoto"))\n'
+            'bad = [p for p in sys.path if os.path.realpath(p) == pkg\n'
+            '       or os.path.realpath(p).startswith(pkg + os.sep)]\n'
+            'print(bad)\n'
+            'sys.path.insert(0, os.path.join(str(clacoto_path.CLACOTO_PATH_CORE), "src", "clacoto"))\n'
+            'removed = clacoto_path.clacoto_path_package_guard()\n'
+            'print(len(removed) >= 1 and not any(os.path.realpath(p) == pkg for p in sys.path))\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.strip().splitlines()
+    assert lines[0] == '[]'
+    assert lines[1] == 'True'
+
+
+def test_no_bootstrap_code_adds_the_package_dir():
+    """No shim/hook/bin/conftest/compat code puts `src/clacoto` (or a subdir) on the path.
+
+    A path-addition line (`sys.path.insert/append`, a `PYTHONPATH` export or assignment, a
+    pytest `pythonpath`) must not carry the package dir — only `src`. Mere detection of the
+    directory (`[ -d …/src/clacoto ]`) is not a path addition and passes.
+    """
+    import re
+    files = [REPO / 'clacoto_path.py', REPO / 'sitecustomize.py', REPO / 'conftest.py',
+             REPO / 'bin' / 'cct', REPO / 'hooks' / 'hook.sh',
+             REPO / 'scripts' / 'claude_plugin' / 'claude_plugin_launcher.py']
+    files += sorted((REPO / 'hooks').glob('*.py'))
+    pat = re.compile(r'(sys\.path\.(?:insert|append)|export PYTHONPATH|PYTHONPATH[\'"]?\s*[:=]|pythonpath)'
+                     r'[^\n]*src/clacoto')
+    offenders = []
+    for f in files:
+        if not f.is_file():
+            continue
+        for number, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
+            if pat.search(line):
+                offenders.append(f'{f.name}:{number}')
+    assert offenders == []
+
+
+def test_alias_old_short_name_of_a_renamed_package(tmp_path):
+    """A package that dropped its underscore still answers to the old short name: `project_` and
+    `project_.project_` alias `clacoto.project` and `clacoto.project.project` — the same objects."""
+    core = _layer(tmp_path)
+    _src_pkg(core, 'project', {'__init__.py': '', 'project.py': 'MARK = "ns"\n',
+                               'project_tools.py': 'MARK = "tools"\n'})
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import project_, clacoto.project\n'
+            'import project_.project_, clacoto.project.project\n'
+            'import project_.project_tools, clacoto.project.project_tools\n'
+            'import project.project_tools\n'
+            'print(project_ is clacoto.project,\n'
+            '      project_.project_ is clacoto.project.project,\n'
+            '      project_.project_tools is clacoto.project.project_tools,\n'
+            '      project.project_tools is clacoto.project.project_tools)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'True', 'True', 'True']
 
 
 def test_alias_relative_entry_glue_adds_no_duplicates(tmp_path):

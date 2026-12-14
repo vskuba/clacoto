@@ -44,7 +44,7 @@ from claude_hook.claude_hook import claude_hook_run                    # noqa: E
 from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
                                                claude_hook_gate_off, claude_hook_gate_remember,
                                                claude_hook_gate_spot)
-from clacoto.project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,  # noqa: E402
+from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,  # noqa: E402
                                PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs)
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.

@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-from clacoto.browser_.browser_profile import browser_profile_cookies_db
+from clacoto.browser.browser_profile import browser_profile_cookies_db
 from clacoto.sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_copy_readonly
 
 # ── constants ──

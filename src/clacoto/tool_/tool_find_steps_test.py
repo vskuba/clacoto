@@ -581,7 +581,7 @@ def test_cli_live_repo_gives_chain_of_steps():
 def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsys):
     """Inside a project the steps are probed by the project search: its own module lifted by it — the step's
     pick — loses by weight in the shared layer. Without a project the probes stay common: the pick by weight."""
-    import clacoto.project_.project_tools as tools_module
+    import clacoto.project.project_tools as tools_module
     import clacoto.tool_.tool_find as find_module
     import clacoto.tool_.tool_find_project as project_module
     import clacoto.tool_.tool_find_steps as steps_module

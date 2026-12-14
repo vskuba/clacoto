@@ -1,7 +1,7 @@
 # Tool Report — data → HTML by a single layout; the first consumer is the tools' statistics
 
 > `src/clacoto/tool_/tool_report.py` assembles a ready HTML page from a data dictionary and the common layout
-> `src/clacoto/project_/report/tool_report.html`: the layout lives in one file, only the
+> `src/clacoto/project/report/tool_report.html`: the layout lives in one file, only the
 > filling comes from Python. The first consumer is `src/clacoto/tool_/tool_stats.py`: the `usage.jsonl` journals (searches and
 > launches), `recipes.jsonl` (what was shown) and `missing.jsonl` (what was not found) plus the inventory
 > are summed into one report — the inventory against the launches, a search funnel, recipes, misses, a breakdown
@@ -66,7 +66,7 @@ are counted into the main project.
 | What | Where | Notes |
 |-----|-----|------------|
 | markdown | the CLI's stdout; a hook's stderr | the header `# Tools — <project> — over N d.` (built by `tool_stats_text`) |
-| HTML | `--html FILE`; a hook's `html` | standalone: inline CSS, a dark/light theme through `prefers-color-scheme`, bar lines by days — divs, without external libraries and a CDN. **The layout — the `src/clacoto/project_/report/tool_report.html` layout**: the KPI tiles, the menu-buttons, the section cards, the header and the print rules live there; `tool_stats_html` prepares the filling, the engine assembles the HTML (§ 7), view edits — only in the layout |
+| HTML | `--html FILE`; a hook's `html` | standalone: inline CSS, a dark/light theme through `prefers-color-scheme`, bar lines by days — divs, without external libraries and a CDN. **The layout — the `src/clacoto/project/report/tool_report.html` layout**: the KPI tiles, the menu-buttons, the section cards, the header and the print rules live there; `tool_stats_html` prepares the filling, the engine assembles the HTML (§ 7), view edits — only in the layout |
 | The "data → HTML" engine | `src/clacoto/tool_/tool_report.py` | `tool_report_html(data, layout='')` — a page from any dictionary by the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains of tools — `tool_report_chain_html/plain`; the CLI with `--example` (§ 7) |
 | PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import inside the function); the hook puts the file into `<the project's root>/.clacoto/report/tool-stats-<stamp>.<fmt>` and prints the path as the last line. The directory is overridden by the `TOOL_STATS_REPORTS_DIR` variable (the environment, then `.env.local` and the `.env` of the project's root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` — "Access to the file was denied". In a repository without a `.clacoto` (and in the layer's own checkout) the layout folder is not started: reports go into `~/.cache/clacoto/report/<project>` |
 
@@ -76,7 +76,7 @@ On a file write failure the hook still prints the report: a file is an addition,
 
 | Place | What it does |
 |-------|------------|
-| `PROJECT_SETUP_HOOKS` in `src/clacoto/project_/project_setup.py` | the record of `hooks/claude_hook/claude_hook_tool_stats.py`, the `UserPromptSubmit` event, optional |
+| `PROJECT_SETUP_HOOKS` in `src/clacoto/project/project_setup.py` | the record of `hooks/claude_hook/claude_hook_tool_stats.py`, the `UserPromptSubmit` event, optional |
 | `project_.project_setup setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates, with a copy of the file |
 | `~/.claude/settings.json` | a manual global registration: the command — an absolute path to the hook; ⚠ outside the repository, moved only together with the host |
 

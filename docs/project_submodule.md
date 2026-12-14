@@ -7,8 +7,8 @@
 > the second checkout, merges the unfused part through a temporary branch and leaves the tip on
 > the merge. The commands work **against the project** — the one found by cwd or
 > named by `--project`, not against the checkout they were launched from (§4). The tool —
-> `.clacoto/core/src/clacoto/project_/project_submodule.py`,
-> CLI: `python3 -m clacoto.project_.project_submodule state|bump [--line] [--from] [--project]`.
+> `.clacoto/core/src/clacoto/project/project_submodule.py`,
+> CLI: `python3 -m clacoto.project.project_submodule state|bump [--line] [--from] [--project]`.
 
 ## 1. Why two checkouts are two lines
 
@@ -104,7 +104,7 @@ because nobody uses it.
 This looks like the tool lying, and is not recognized at once:
 
 ```bash
-python3 -m clacoto.project_.project_submodule bump --line master
+python3 -m clacoto.project.project_submodule bump --line master
 {'sha': 'aabe1d5…', 'merged': true, 'files': []}     # ← the same sha as before
 ```
 
@@ -117,8 +117,8 @@ The target is named in one of two ways — both point at the live line:
 
 ```bash
 git -C .clacoto/core fetch origin                     # refresh first
-python3 -m clacoto.project_.project_submodule bump --line origin/master
-python3 -m clacoto.project_.project_submodule bump --line master --from .clacoto/core
+python3 -m clacoto.project.project_submodule bump --line origin/master
+python3 -m clacoto.project.project_submodule bump --line master --from .clacoto/core
 ```
 
 ⚠ A check on the spot, in one line: if `sha` in the answer equals the previous `checkout`
@@ -180,7 +180,7 @@ standalone checkout. The outcome of 05.12.2026 on acme-service-ai:
   refused to merge into it;
 * no error, no warning — the tool's lie was discovered only at land.
 
-How the target is found now (in `src/clacoto/project_/project_submodule.py`, `_target`):
+How the target is found now (in `src/clacoto/project/project_submodule.py`, `_target`):
 
 1. **`--project DIR`** — the named project; if its tree has no submodule gitlink of the layer
    (`.clacoto/core`, for the un-migrated ones — `clacoto`/`py_modules`) —
@@ -200,7 +200,7 @@ the checkout and shows how to call the command:
 error: I cannot tell against which project the command runs: above the checkout /home/…/clacoto
         there is no project with the clacoto pointer, and cwd is not such a project; this very
         checkout is standalone, not a submodule. … Show the project:
-        cd <project directory> && PYTHONPATH=.clacoto/core python3 -m clacoto.project_.project_submodule state|bump …
+        cd <project directory> && PYTHONPATH=.clacoto/core python3 -m clacoto.project.project_submodule state|bump …
         or --project <project directory>
 ```
 

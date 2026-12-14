@@ -7,7 +7,7 @@ header, cards, print rules) lives in one file `project_/report/tool_report.html`
 filling from data is built. The first consumer is the tool statistics
 (`tool_.tool_stats.tool_stats_html`); the layout does not care what the rows are about, so your
 own topic is your own `dict`, not your own renderer. `--example` prints the shape of `data`.
-The layout file itself: `src/clacoto/project_/report/tool_report.html`.
+The layout file itself: `src/clacoto/project/report/tool_report.html`.
 
 ⚠ All values from `data` are escaped: HTML markup in a data string will not work — it needs its
 own layout, not a tag pasted into a cell.
@@ -24,9 +24,9 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-# The default layout: <clacoto>/project_/report/tool_report.html, counted from this file —
+# The default layout: <clacoto>/project/report/tool_report.html, counted from this file —
 # the same relative place in a checkout (`src/clacoto/`) and in an installed wheel.
-TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[1] / 'project_' / 'report' / 'tool_report.html')
+TOOL_REPORT_LAYOUT = str(Path(__file__).resolve().parents[1] / 'project' / 'report' / 'tool_report.html')
 TOOL_REPORT_TIME_FORMAT = '%d.%m.%Y %H:%M'
 TOOL_REPORT_FOOTER_DEFAULT = 'Built by clacoto.tool_.tool_report from the shared layout.'
 

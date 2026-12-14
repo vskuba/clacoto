@@ -699,13 +699,13 @@ def test_shadowed_layer_modules_leave_the_answer(monkeypatch):
     """A layer module the project replaced with its own leaves the output; the rest — as it was."""
     import clacoto.tool_.tool_find_project as tfp
 
-    hits = [{'where': 'project_/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
+    hits = [{'where': 'project/project_db.py', 'name': 'project_db_query', 'summary': 'база'},
             {'where': 'mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'база'}]
     monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
 
     class Find(tfp.ToolFindProject):
         def roots(self): return []
-        def shadowed(self): return ['clacoto.project_.project_db']
+        def shadowed(self): return ['clacoto.project.project_db']
 
     mine, shared, failed = Find()._halves('база', 5)
     assert failed is None and mine == []
@@ -716,14 +716,14 @@ def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
     """A name in `shadowed()` knows no floors: a `tools/<topic>/…` record leaves the same way."""
     import clacoto.tool_.tool_find_project as tfp
 
-    hits = [{'where': 'src/clacoto/project_/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
+    hits = [{'where': 'src/clacoto/project/project_logs.py', 'name': 'project_logs_search', 'summary': 'логи'},
             {'where': 'plugins/pp/harness/pp_/pp_wait.py', 'name': 'pp_wait', 'summary': 'логи'},
             {'where': 'src/clacoto/mysql_/mysql_query.py', 'name': 'mysql_query_run', 'summary': 'логи'}]
     monkeypatch.setattr(tfp, 'tool_find', lambda query, limit, roots: list(hits))
 
     class Find(tfp.ToolFindProject):
         def roots(self): return []
-        def shadowed(self): return ['clacoto.project_.project_logs', 'pp_.pp_wait']
+        def shadowed(self): return ['clacoto.project.project_logs', 'pp_.pp_wait']
 
     _, shared, failed = Find()._halves('логи', 5)
     assert failed is None

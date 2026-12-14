@@ -38,8 +38,8 @@ import time
 from clacoto.claude_.session.claude_session_goal import claude_session_goal_get
 from clacoto.claude_.session.claude_session_live import claude_session_live_list
 from clacoto.claude_.session.claude_session_name import claude_session_name_get
-from clacoto.jetbrains_.jetbrains_tab import jetbrains_tab_attach
-from clacoto.tmux_.tmux_ import tmux_clients, tmux_session_new
+from clacoto.jetbrains.jetbrains_tab import jetbrains_tab_attach
+from clacoto.tmux.tmux import tmux_clients, tmux_session_new
 
 # The snapshot of open sessions: {sessionId: {cwd, title, project, seen}}.
 CLAUDE_SESSION_RESTORE_FILE = '~/.cache/claude-session-snapshot.json'

@@ -27,7 +27,7 @@ import re
 import shutil
 from pathlib import Path
 
-from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
+from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
                                CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)

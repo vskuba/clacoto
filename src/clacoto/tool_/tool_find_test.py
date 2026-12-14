@@ -384,7 +384,7 @@ def test_cdp_connect_query_covers_unstick_and_meet():
     assert any(h in ('browser_tab_open', 'browser_tab_read') for h in top)
     assert 'browser_cdp_unresponsive' in [h['name'] for h in hits[:4]]
     assert not [h for h in top if h.startswith('adb_')]
-    assert any(h['where'].endswith('browser_/browser_meet.py') for h in hits)
+    assert any(h['where'].endswith('browser/browser_meet.py') for h in hits)
 
 
 def test_meet_query_leads_with_join():

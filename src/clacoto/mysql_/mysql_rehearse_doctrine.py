@@ -46,7 +46,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
 
 from clacoto.mysql_.mysql_source import mysql_source_ask
-from clacoto.project_.project_worktree_php import project_worktree_php_run
+from clacoto.project.project_worktree_php import project_worktree_php_run
 
 MYSQL_REHEARSE_DOCTRINE_IMAGE = 'mysql:8.0'      # the disposable database image; --image overrides
 MYSQL_REHEARSE_DOCTRINE_DB = 'rehearse'           # the database name inside the container

@@ -54,7 +54,7 @@ def _base_dir(modules: Path) -> Path:
     if modules.name == 'core' and modules.parent.name == '.clacoto':
         return modules.parent.parent
     try:
-        from clacoto.project_.project_ import project_path_in_install, project_root
+        from clacoto.project.project import project_path_in_install, project_root
     except ImportError:                                 # layer floors not laid — the positional rule
         return modules.parent
     if project_path_in_install(modules):

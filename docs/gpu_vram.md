@@ -3,7 +3,7 @@
 > "Will the model fit" and "who ate all the memory" are one probe, but `nvidia-smi`
 > answers with a table with units and hides the processes in a separate
 > query `--query-compute-apps`, which one forgets while debugging.
-> Both halves live in `src/clacoto/gpu_/gpu_vram.py`: numbers as numbers, processes as processes.
+> Both halves live in `src/clacoto/gpu/gpu_vram.py`: numbers as numbers, processes as processes.
 
 ## 1. Boards
 
@@ -34,8 +34,8 @@ A snapshot of the current instant: between two calls a holder could have changed
 is not a watcher, but the question "right now".
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.gpu_.gpu_vram                # JSON per board
-PYTHONPATH=. python3 -m clacoto.gpu_.gpu_vram --procs --host node-2
+PYTHONPATH=. python3 -m clacoto.gpu.gpu_vram                # JSON per board
+PYTHONPATH=. python3 -m clacoto.gpu.gpu_vram --procs --host node-2
 ```
 
 ## Rakes

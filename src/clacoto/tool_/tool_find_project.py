@@ -56,7 +56,7 @@ if __package__ in (None, ''):
 # be the same text the shared layer CLI prints, not a second variant of it (the rules live there
 # too: a root with zero records does not get into the header). Printing is taken from the public
 # `tool_find_text`/`tool_find_map_text` — there is no second format implementation here.
-from clacoto.project_.project_ import clacoto_env_value
+from clacoto.project.project import clacoto_env_value
 from clacoto.tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text,
@@ -181,7 +181,7 @@ class ToolFindProject(ABC):
     def shadowed(self) -> list:
         """The shared-layer modules the project replaced with its own; by default there are none.
 
-        Dot-names (`project_.project_db` or the canonical `clacoto.project_.project_db`):
+        Dot-names (`project_.project_db` or the canonical `clacoto.project.project_db`):
         their findings are removed from the output. Needed when
         the shared base exists but the project has its own tool of the same purpose and the shared
         one would not work for it (another key scheme, its own tunnel) — otherwise the search puts

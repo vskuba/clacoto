@@ -75,7 +75,7 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
     Raises:
         RuntimeError: compose did not find the service; TimeoutError — did not wait it out.
     """
-    from clacoto.project_.project_ import project_main_root
+    from clacoto.project.project import project_main_root
     from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_base
     root = project_main_root()
     done = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],

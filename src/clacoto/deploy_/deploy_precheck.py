@@ -81,7 +81,7 @@ from clacoto.code_.code_dead import CODE_DEAD_GONE, code_dead
 from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
-from clacoto.project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
 
 # Strictness levels. ⚠ Only `stop` may hold a deploy: a set that fires on guesses

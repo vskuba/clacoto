@@ -78,6 +78,18 @@ CLACOTO_PATH_PLUGIN = 'harness'
 # Former plugins directory inside the layer — only for old-year addresses and old projects.
 CLACOTO_PATH_PLUGINS = 'plugins'
 
+# TRANSITION: packages that dropped their trailing underscore (docs/naming_rules.md). A
+# consumer's old short name (`project_.project_tools`) still aliases the renamed package
+# (`clacoto.project.project_tools`); the namesake module renames too (`project_.project_` →
+# `clacoto.project.project`). Remove together with the alias finder once consumers migrate.
+CLACOTO_PATH_RENAMED = {
+    'browser_': 'browser', 'comfyui_': 'comfyui', 'gnome_': 'gnome', 'gpu_': 'gpu',
+    'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
+    'qdrant_': 'qdrant', 'sentry_': 'sentry', 'setting_': 'setting', 'ssh_': 'ssh',
+    'symfony_': 'symfony', 'text_': 'text', 'tiktok_': 'tiktok', 'tmux_': 'tmux',
+    'video_': 'video', 'whatsapp_': 'whatsapp', 'x11_': 'x11',
+}
+
 # Layer checkout markers: new — these files, old — the flat layout before the move.
 _MARKER_NEW = 'clacoto_path.py'
 _MARKER_OLD = ('requirements.txt', 'project_/project_.py')
@@ -193,7 +205,37 @@ def clacoto_path_expand(core=None) -> list:
             added.append(entry)
             _insert_after(core_entry, entry)
             have.add(os.path.realpath(entry))
+    clacoto_path_package_guard(core)
     return added
+
+
+def clacoto_path_package_guard(core=None) -> list:
+    """Keep `src/clacoto` (and anything under it) OFF `sys.path`; return the entries removed.
+
+    The package dir on the path would let a bare layer name shadow a library: `import json`
+    would find `src/clacoto/json` before the stdlib. Only `src` belongs on the path; the short
+    names reach the layer through the alias finder. This runs at the end of `expand`, so even a
+    hook or launcher that put the package dir on the path is corrected before any import.
+
+    Args:
+        core: layer root; empty — the root of this file.
+
+    Returns:
+        list: the sys.path strings removed (empty — the rule already held).
+    """
+    core_entry = str(core) if core else CLACOTO_PATH_CORE
+    package = os.path.realpath(os.path.join(core_entry, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE))
+    removed = []
+    kept = []
+    for entry in sys.path:
+        real = os.path.realpath(entry) if entry else entry
+        if real == package or real.startswith(package + os.sep):
+            removed.append(entry)
+        else:
+            kept.append(entry)
+    if removed:
+        sys.path[:] = kept
+    return removed
 
 
 # ------------------------------------------------- the short-name alias finder (transition)
@@ -254,6 +296,7 @@ class _ClacotoAliasFinder:
     def __init__(self, names, package_dir):
         self._names = frozenset(names)
         self._package_dir = os.path.realpath(package_dir)
+        self._renamed = CLACOTO_PATH_RENAMED
 
     def find_spec(self, fullname, path=None, target=None):
         top = fullname.split('.')[0]
@@ -284,9 +327,24 @@ class _ClacotoAliasFinder:
     def _under_layer(self, where: str) -> bool:
         return os.path.realpath(where).startswith(self._package_dir + os.sep)
 
+    def _canonical(self, fullname: str) -> str:
+        """A short address with its renamed components folded to the new names.
+
+        `project_` → `project`, `project_.project_tools` → `project.project_tools`, and the
+        namesake module `project_.project_` → `project.project`. A name that did not rename
+        passes through unchanged.
+        """
+        parts = fullname.split('.')
+        old = parts[0]
+        if old in self._renamed:
+            parts[0] = self._renamed[old]
+            if len(parts) > 1 and parts[1] == old:
+                parts[1] = self._renamed[old]
+        return '.'.join(parts)
+
     def _alias_spec(self, fullname: str):
         import importlib.util
-        real = f'{CLACOTO_PATH_PACKAGE}.{fullname}'
+        real = f'{CLACOTO_PATH_PACKAGE}.{self._canonical(fullname)}'
         try:
             found = importlib.util.find_spec(real)
         except (ImportError, ValueError, ModuleNotFoundError):
@@ -375,6 +433,9 @@ def clacoto_path_alias_install(core=None) -> bool:
     names = clacoto_path_layer_packages(core_entry)
     if not names:
         return False                    # an old flat checkout: nothing to alias
+    # the old short names of the renamed packages stay intercepted, so a consumer that still
+    # says `project_.project_tools` reaches `clacoto.project.project_tools`
+    names |= {old for old, new in CLACOTO_PATH_RENAMED.items() if new in names}
     sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
     return True
 
@@ -556,12 +617,18 @@ def clacoto_path_layer_root(start=None):
 
 
 def clacoto_path_topic_dirs(core=None) -> list:
-    """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, `src/`, `src/clacoto/`, the old `tools/` topics, an enabled plugin's floor.
+    """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, `src/`, the old `tools/` topics, an enabled plugin's floor.
 
     Strings (for `sys.path`); the package list is given by `layer_dirs`. Topics and plugin floors are found
     by listing (topics — directories of `tools/`, floors — the installations registry), not by a list from memory:
     a new topic or a new plugin is a folder or an installation, not an edit of this file.
     The old flat layout gives only the floors that exist: there the packages lie in the root anyway.
+
+    ⚠ `src/clacoto` itself is NEVER put on the path — only `src`. Otherwise a bare layer name
+    (`json`, `config`, `logging`) would shadow the library of the same name. The short names
+    reach the layer through the alias finder, and a project package's missing submodule falls
+    back to the layer's alias — the `pkgutil.extend_path` glue does not need the package dir on
+    the path. `clacoto_path_package_guard` enforces the rule at runtime.
     """
     core = str(core) if core else CLACOTO_PATH_CORE
     dirs = []
@@ -572,9 +639,6 @@ def clacoto_path_topic_dirs(core=None) -> list:
     package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
     if os.path.isdir(package):
         dirs.append(os.path.join(core, CLACOTO_PATH_SRC))
-        # the package directory itself: the projects' `pkgutil.extend_path` glue scans
-        # `sys.path` for a same-named package — the layer's must be findable there
-        dirs.append(package)
     tools = os.path.join(core, CLACOTO_PATH_TOOLS)
     if os.path.isdir(tools):
         try:

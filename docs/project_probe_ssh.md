@@ -1,10 +1,10 @@
 # Project probe ssh — domain code inside the prod container
 
-> `src/clacoto/project_/project_probe_ssh.py`: a piece of code is executed by a container raised
+> `src/clacoto/project/project_probe_ssh.py`: a piece of code is executed by a container raised
 > on that host — its `PYTHONPATH`, its `.env`, the service names from the internal
 > network. The answer — stdout; a foreign exit code — a `RuntimeError` with the tail of stderr.
 
-    PYTHONPATH=.clacoto/core python3 src/clacoto/project_/project_probe_ssh.py \
+    PYTHONPATH=.clacoto/core python3 src/clacoto/project/project_probe_ssh.py \
         -a "from src.dating.site_setting import SITE_KNOWN as S; print(len(S))" \
         --target rhapsody-prod --container uvicorn
 

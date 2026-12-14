@@ -55,7 +55,7 @@ from claude_hook.claude_hook import CLAUDE_HOOK_TAIL_BYTES, claude_hook_journal_
 from claude_hook.claude_hook import claude_hook_run, claude_hook_tool_calls             # noqa: E402
 from claude_hook.claude_hook import claude_hook_transcript_rows                         # noqa: E402
 from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                         # noqa: E402
-from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: E402
+from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 
 # The tools the gate is set on.

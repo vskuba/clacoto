@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
-from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME,
+from clacoto.project.project import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME,
                                CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_SUBMODULE_DIR, project_is_layer_dir)
 

@@ -541,9 +541,9 @@ def _project_probe():
     would be a cycle. A failure is not a search failure: the probes stay shared.
     """
     try:
-        from clacoto.project_.project_ import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
+        from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                        PROJECT_LEGACY_TOOLS_DIR)
-        from clacoto.project_.project_tools import project_tools_find_class
+        from clacoto.project.project_tools import project_tools_find_class
         from clacoto.tool_.tool_find import _auto_roots
 
         for src in _auto_roots():

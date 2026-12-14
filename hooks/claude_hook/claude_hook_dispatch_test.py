@@ -25,7 +25,7 @@ WRITE = {'tool_name': 'Edit', 'tool_input': {'file_path': 'a.py'}, 'cwd': '.'}
 
 def test_groups_cover_grouped_hooks_of_the_table():
     """Every grouped hook of the project_setup table stands in its group — and the other way round."""
-    from clacoto.project_.project_setup import PROJECT_SETUP_HOOKS
+    from clacoto.project.project_setup import PROJECT_SETUP_HOOKS
 
     table = {(spec['group'], spec['file']) for spec in PROJECT_SETUP_HOOKS if spec.get('group')}
     wired = {(group, dispatch.CLAUDE_HOOK_DISPATCH_CHECKS[name]['file'])

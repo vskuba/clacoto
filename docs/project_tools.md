@@ -20,7 +20,7 @@ both set up the files and show what is still left:
 
 ```bash
 git submodule add https://github.com/vskuba/clacoto .clacoto/core
-.clacoto/core/src/clacoto/project_/bin/cct_setup
+.clacoto/core/src/clacoto/project/bin/cct_setup
 ```
 
 First off `setup` sets up the environment: no own `.venv` — it creates one itself and
@@ -56,7 +56,7 @@ looks at the deed, not at the files:
 - the Claude Code hooks — in the project's `settings.json` or the user's (§14);
 - the reranker — ➖ by default, the search works without it too.
 
-Flags (the same in `python3 -m clacoto.project_.project_tools setup [--root .]`):
+Flags (the same in `python3 -m clacoto.project.project_tools setup [--root .]`):
 
 | Flag | Why |
 |------|-------|
@@ -84,7 +84,7 @@ reminder line. The move — with one command, kindly, via `git mv`:
 
 ```bash
 cct project_.project_tools migrate           # the plan only, touches nothing
-python3 -m clacoto.project_.project_tools migrate --root . --apply          # move: git mv of src/ and the entry
+python3 -m clacoto.project.project_tools migrate --root . --apply          # move: git mv of src/ and the entry
 ```
 
 `--apply` moves the old tool roots into `.clacoto/tools/`, and `bin/project_ai` —
@@ -109,7 +109,7 @@ cct find "one-off database query"   # search by words: yours first, the layer be
 cct db_query "select 1"            # launch by a short name
 cct list                           # all project tools with a description
 cct usage                          # the log: what is launched, what is not found
-python3 -m clacoto.project_.project_tools init [--root .]         # set all this up from scratch (§4)
+python3 -m clacoto.project.project_tools init [--root .]         # set all this up from scratch (§4)
 ```
 
 The whole mechanics is in `project_.project_tools.py`: name resolution, launching through
@@ -176,11 +176,11 @@ a `conftest.py` from the scaffold (§4) — `pytest .clacoto/tools` runs without
 ## 4. `init`: setting the tools up from scratch
 
 ```bash
-python3 -m clacoto.project_.project_tools init [--root .]
+python3 -m clacoto.project.project_tools init [--root .]
 ```
 
 `init` has no name — the entry point is called the same everywhere, there is nothing to substitute.
-In a bare project `src/clacoto/project_/bin/cct_setup` (§0) is called instead: it runs `init` and
+In a bare project `src/clacoto/project/bin/cct_setup` (§0) is called instead: it runs `init` and
 complements it with the readiness checklist.
 Idempotent: a created file stays as is (`=` in the report), only these get appended:
 `CLAUDE.md` (the "Tools: search first" section) and `.gitignore` (`.env.local`,
@@ -198,7 +198,7 @@ Idempotent: a created file stays as is (`=` in the report), only these get appen
 | `.env.example` | the project's keys with comments (§7) |
 | `conftest.py` | the paths `.clacoto/tools`, `.clacoto` and `.clacoto/core` for `pytest`, the layer in collect_ignore |
 
-The templates — `src/clacoto/project_/template/*.tmpl` (the suffix so that pytest and walkers do not confuse
+The templates — `src/clacoto/project/template/*.tmpl` (the suffix so that pytest and walkers do not confuse
 the blanks with live code). The templates carry no substitutions: the same entry name for everyone — and one file
 for all projects.
 
@@ -349,7 +349,7 @@ load the registries from `.clacoto/tools/clacoto_` (or `src/...`), and without t
 nor accounts.
 
 The layer puts the run traces into `~/.cache/<project>/runs` (`project_run_save`,
-`src/clacoto/project_/project_run_artifact.py`): a file per launch, a name with a timestamp, rights 0600
+`src/clacoto/project/project_run_artifact.py`): a file per launch, a name with a timestamp, rights 0600
 in a 0700 directory, a name collision — a suffix, there is never an overwrite. Project
 tools owe for the ready part — only the metadata dictionary; secret values must not
 get in there.
@@ -525,7 +525,7 @@ head), a rerun skips these rungs. Every executed step leaves a trace in runs (§
   are looked up in all of them at once, and same-named modules in `.clacoto/tools/` and the old directories — a refusal
   of the short name ("call it by the full one"); move the layout whole, not file by file.
 - **`init` never overwrites** — after the templates are edited in clacoto an existing
-  project will not get them: diff the templates by hand (`git diff .clacoto/core/src/clacoto/project_/template`).
+  project will not get them: diff the templates by hand (`git diff .clacoto/core/src/clacoto/project/template`).
 - **The log is common across all projects**, and the entry is now one for everyone: only the `project`
   field distinguishes them (`CLACOTO_NAME` or the root's name). `usage` without its own project lies
   with the volume of foreign launches — a filter by project name is built into `usage` silently.

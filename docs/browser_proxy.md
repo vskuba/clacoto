@@ -1,6 +1,6 @@
 # Exit for the browser: check and not let go
 
-Module: `src/clacoto/browser_/browser_proxy.py`. Answers one question — **will the
+Module: `src/clacoto/browser/browser_proxy.py`. Answers one question — **will the
 browser open this page through this exit**, and, if needed, keeps the open
 session for work.
 

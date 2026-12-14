@@ -10,7 +10,7 @@ by the executable path of an ancestor (`/snap/phpstorm/733/bin/phpstorm` → Php
 import os
 
 from clacoto.proc_.proc_ps import proc_ps_ancestors
-from clacoto.tmux_.tmux_ import tmux_clients
+from clacoto.tmux.tmux import tmux_clients
 
 # Application marks in the executable path of an ancestor: the first match is the answer.
 CLAUDE_SESSION_HOST_APPS = (

@@ -33,7 +33,7 @@ from clacoto.code_.map.code_map_render_tree import CODE_MAP_RENDER_TREE_IDE
 from clacoto.code_.pattern.code_pattern_catalog import CODE_PATTERN_CATALOG
 from clacoto.code_.pattern.code_pattern_detect import code_pattern_detect, _CodePatternCtx
 from clacoto.code_.pattern.code_pattern_render import code_pattern_render_diagram
-from clacoto.project_.project_ import CLACOTO_DIR, project_git
+from clacoto.project.project import CLACOTO_DIR, project_git
 
 
 # Report catalog override from the environment — like tool_stats; without it the path

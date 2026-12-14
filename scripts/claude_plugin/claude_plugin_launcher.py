@@ -9,7 +9,7 @@ choose the same way.
 Three questions per hook:
 
 * **is this the project?** — `.clacoto/`, `project_ai/`, `clacoto/` or `py_modules/` (see
-  `CLACOTO_SUBMODULE_DIR` and its former neighbour in `project_/project_.py`). In a project without
+  `CLACOTO_SUBMODULE_DIR` and its former neighbour in `project/project.py`). In a project without
   the layer the checkpoints stay silent: a "whole machine" plugin install must not start blocking
   code writes in projects that live their own life;
 * **is this same hook already run from settings.json?** — the hook copy in the plugin is NOT
@@ -194,7 +194,7 @@ def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_
     env = {**os.environ, 'PYTHONPATH': str(CLAUDE_PLUGIN_ROOT)
            + os.pathsep + os.environ.get('PYTHONPATH', '')}
     try:
-        return subprocess.run([py, '-c', 'import project_.project_tools, dotenv'],
+        return subprocess.run([py, '-c', 'import project.project_tools, dotenv'],
                               capture_output=True, env=env, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False

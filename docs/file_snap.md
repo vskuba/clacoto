@@ -17,7 +17,7 @@ d['first']     # True — no previous snapshot (first visit, not a breakage)
 d['prev_saved_at']
 ```
 
-The table is flat (`str → str`); nested — `src/clacoto/setting_/setting_state.py`,
+The table is flat (`str → str`); nested — `src/clacoto/setting/setting_state.py`,
 not here. The write is atomic, the previous copy — next door as `.bak`.
 
 ```bash

@@ -7,4 +7,4 @@ include pyproject.toml setup.py MANIFEST.in
 include requirements.txt requirements-tools.txt requirements-doc.txt requirements-vision.txt requirements-rerank.txt
 include LICENSE README.md
 global-exclude *_test.py conftest.py *.pyc
-prune src/clacoto/whatsapp_/bridge/node_modules
+prune src/clacoto/whatsapp/bridge/node_modules

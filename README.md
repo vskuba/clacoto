@@ -25,7 +25,7 @@ git commit -m "clacoto submodule"
 git submodule update --init --recursive
 ```
 
-Turnkey setup — `.clacoto/core/src/clacoto/project_/bin/cct_setup`: it creates
+Turnkey setup — `.clacoto/core/src/clacoto/project/bin/cct_setup`: it creates
 `.clacoto/` with a `cct` entry point, registers the Claude Code hooks, and shows a checklist
 of what is left (`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`, project
 tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
@@ -47,7 +47,7 @@ descriptions.
 - [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
 - [`docs/project_tools.md`](docs/project_tools.md) — the mechanics of the `cct` entry point:
-  the `clacoto.project_.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
+  the `clacoto.project.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
 - [`docs/tool_find.md`](docs/tool_find.md) — how the search itself works: roots, layers, labels.
 - <https://vskuba.github.io/clacoto-slides/> — slides and a post about the layer (a separate slides repository).
 - [`docs/readme.md`](docs/readme.md) — table of contents of all documentation.
@@ -104,4 +104,4 @@ just a pointer line.
 
 An edit here is an edit of all projects at once: public function signatures must not break,
 knowledge of any specific project does not come here. Rules — `CLAUDE.md` and `docs/`;
-the suite: `pytest -q -n 8` (in a project — via `clacoto.project_.project_worktree test`).
+the suite: `pytest -q -n 8` (in a project — via `clacoto.project.project_worktree test`).

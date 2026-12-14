@@ -32,9 +32,9 @@ from clacoto.claude_.session.claude_session_restore import claude_session_restor
 from clacoto.claude_.session.claude_session_goal_plan import claude_session_goal_plan_summary
 from clacoto.claude_.session.claude_session_live import claude_session_live_find, claude_session_live_list, \
     claude_session_live_orphans
-from clacoto.gnome_.gnome_window import gnome_window_activate
-from clacoto.jetbrains_.jetbrains_tab import jetbrains_tab_attach, jetbrains_tab_new, jetbrains_tab_select
-from clacoto.tmux_.tmux_ import tmux_focus, tmux_pane_title, tmux_window_new
+from clacoto.gnome.gnome_window import gnome_window_activate
+from clacoto.jetbrains.jetbrains_tab import jetbrains_tab_attach, jetbrains_tab_new, jetbrains_tab_select
+from clacoto.tmux.tmux import tmux_focus, tmux_pane_title, tmux_window_new
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 

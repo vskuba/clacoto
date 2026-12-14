@@ -121,7 +121,7 @@ def test_html_layout_template(tmp_path):
     import os
     from clacoto.tool_ import tool_stats as module
     layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(module.__file__))),
-                          'project_', 'report', 'tool_report.html')
+                          'project', 'report', 'tool_report.html')
     assert os.path.isfile(layout), layout
     page = tool_stats_html(_collect(tmp_path))
     assert '{{' not in page  # there are no unfilled tokens

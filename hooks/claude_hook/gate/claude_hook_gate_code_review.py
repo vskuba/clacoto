@@ -92,7 +92,7 @@ from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          
 from clacoto.code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
 from clacoto.code_.code_overengineering import code_overengineering                              # noqa: E402
 from clacoto.tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
-from clacoto.project_.project_ import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
+from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
                                project_exec, project_find_cmd)
 

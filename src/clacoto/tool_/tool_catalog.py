@@ -46,7 +46,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
 
 from clacoto.file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
-from clacoto.project_.project_ import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
+from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,

@@ -66,7 +66,7 @@ from clacoto.tool_.tool_find import _is_test, _kinship, _tokens
 
 # The hint in the report must be a command runnable right here: inside the project — from the
 # entry point, outside — PYTHONPATH and python3.
-from clacoto.project_.project_ import project_find_cmd
+from clacoto.project.project import project_find_cmd
 
 # How many candidates to show per mark. ⚠ Deliberately few: a long list is read diagonally, and
 # the point of the check is to see that the ready one **exists**.

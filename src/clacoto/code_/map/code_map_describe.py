@@ -21,7 +21,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from clacoto.text_.text_humanize import text_humanize_gx10
+from clacoto.text.text_humanize import text_humanize_gx10
 
 CODE_MAP_DESCRIBE_CACHE = Path(os.environ.get('CODE_MAP_DESCRIBE_CACHE')
                                or Path.home() / '.cache' / 'code_map' / 'describe.json')

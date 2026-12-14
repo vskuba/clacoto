@@ -38,7 +38,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
 
 from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
-from clacoto.project_.project_ import project_is_layer_dir
+from clacoto.project.project import project_is_layer_dir
 
 # Branches in the walk: besides the standard service ones — drafts and someone else's submodule of a
 # common layer (it is judged in itself, not from every project).
