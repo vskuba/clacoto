@@ -1,52 +1,51 @@
 """
-Сводка алертов Slack-канала: какой алерт, по чему, когда впервые и сколько раз повторился.
+Summary of a Slack alert channel: which alert, over what, when it first fired and how often it repeated.
 
-Родилась на разборе DLQ (2026-11): время, когда сообщение легло в DLQ,
-нашлось только по первому `FIRING` в истории канала, а всё, что после, —
-суточные повторы Alertmanager того же самого состояния. Читать это глазами в
-канале нельзя: один пост `[FIRING:2]` несёт два разных алерта (две очереди), у
-elastalert текст лежит не в `text`, а в `attachments[].text`.
+Born during a DLQ investigation (2026-11): the time a message landed in the DLQ was found
+only from the first `FIRING` in the channel history, and everything after it — daily
+Alertmanager repeats of the very same state. Reading this by eye in the channel is
+impossible: one `[FIRING:2]` post carries two different alerts (two queues), and elastalert
+puts the text not in `text` but in `attachments[].text`.
 
-## Что здесь
+## What is here
 
-* `slack_alerts_bot_token` — bot-токен из env-файла; протух — освежает по
-  refresh-токену (`oauth.v2.access`) и пишет обе новые половины обратно в файл.
-  ⚠ refresh-токен одноразовый: ответ всегда несёт новый, и он сохраняется
-  раньше, чем используется access-токен.
-* `slack_alerts_history` — `conversations.history` канала постранично (`next_cursor`).
-* `slack_alerts_events` — посты → события: `[FIRING:N] Имя` разбирается на N
-  алертов по блокам `*Alert:*`, предмет — очередь (`Queue: \\`x\\``) либо значения
-  в обратных кавычках первой строки блока. У прочих ботов (elastalert) имя —
-  заголовок вложения, предмет — `\\`…\\``-значения первой строки текста. Каждое
-  событие несёт ещё `sender` (username либо bot_profile.name, может быть '') и
-  `text` — до трёх строк тела алерта со ссылками, свёрнутыми в подписи.
-* `slack_alerts_summary` — группировка по (имя, предмет): первый и последний
-  FIRING, число повторов, RESOLVED.
-* `slack_alerts_event_lines` — события → строки ленты: строка события и, если не
-  `brief`, до трёх отступленных строк с отправителем и телом алерта.
+* `slack_alerts_bot_token` — the bot token from an env file; once stale it refreshes via the
+  refresh token (`oauth.v2.access`) and writes both new halves back into the file.
+  ⚠ the refresh token is single-use: the response always carries a new one, and it is saved
+  before the access token is ever used.
+* `slack_alerts_history` — the channel's `conversations.history` page by page (`next_cursor`).
+* `slack_alerts_events` — posts → events: a `[FIRING:N] Name` parses into N alerts along the
+  `*Alert:*` blocks, the subject being the queue (`Queue: \\`x\\``) or the back-tick values of
+  the block's first line. For other bots (elastalert) the name is the attachment title, the
+  subject — the `\\`…\\`` values of the text's first line. Each event also carries `sender`
+  (username or bot_profile.name, may be '') and `text` — up to three lines of the alert body
+  with links collapsed into captions.
+* `slack_alerts_summary` — grouping by (name, subject): first and last FIRING, repeat count,
+  RESOLVED.
+* `slack_alerts_event_lines` — events → feed lines: the event line and, unless `brief`, up to
+  three indented lines with the sender and the alert body.
 
-Все времена в выводе — UTC; строки сводки и ленты печатаются под шапкой
-`время UTC` (`SLACK_ALERTS_UTC_HEADER`), сами значения времени не смещаются.
+All times in the output are UTC; summary and feed lines print under the header
+`UTC time` (`SLACK_ALERTS_UTC_HEADER`); the time values themselves are not shifted.
 
-⚠ PII: в алертах elastalert бывают письма клиентов и PAN в `data:` запросов.
-Сводка берёт только заголовки и значения в обратных кавычках первой строки;
-лента событий добавляет до трёх строк тела, каждая режется до ~160 символов —
-полные тела сообщений наружу не попадают.
+⚠ PII: elastalert alerts sometimes carry client emails and PANs in `data:` queries.
+The summary takes only titles and back-tick values of the first line; the event feed adds
+up to three body lines, each cut to ~160 characters — full message bodies never get out.
 
-## Env-файл
+## Env file
 
-    SLACK_BOT_TOKEN=xoxe.xoxb-…            # живёт ~12 ч (token rotation)
-    SLACK_BOT_TOKEN_EXPIRES_AT=1794950000  # epoch конца жизни
-    SLACK_REFRESH_TOKEN=xoxe-1-…           # одноразовый
+    SLACK_BOT_TOKEN=xoxe.xoxb-…            # lives ~12 h (token rotation)
+    SLACK_BOT_TOKEN_EXPIRES_AT=1794950000  # epoch end of life
+    SLACK_REFRESH_TOKEN=xoxe-1-…           # single-use
     SLACK_CLIENT_ID=… / SLACK_CLIENT_SECRET=…
     SLACK_CHANNEL_ALERTS_CRITICAL=C0123456789
 
 CLI:
 
-    python -m slack_.slack_alerts --env-file /var/www/<проект>/.env.local \\
+    python -m slack_.slack_alerts --env-file /var/www/<project>/.env.local \\
         --channel-var SLACK_CHANNEL_ALERTS_CRITICAL --days 14
-    python -m slack_.slack_alerts --env-file … --channel C0123456789 --events   # лента событий
-    python -m slack_.slack_alerts --env-file … --events --brief                 # лента без тел алертов
+    python -m slack_.slack_alerts --env-file … --channel C0123456789 --events   # event feed
+    python -m slack_.slack_alerts --env-file … --events --brief                 # feed without alert bodies
 """
 import argparse
 import datetime
@@ -56,29 +55,29 @@ import time
 
 from slack_.slack_ import slack_api_call
 
-SLACK_ALERTS_API_BASE = 'https://slack.com/api'  # bot-токен: slack.com/api, не api.slack.com
+SLACK_ALERTS_API_BASE = 'https://slack.com/api'  # bot token: slack.com/api, not api.slack.com
 SLACK_ALERTS_PAGE = 200
-SLACK_ALERTS_REFRESH_MARGIN = 300  # освежать за 5 минут до конца жизни
+SLACK_ALERTS_REFRESH_MARGIN = 300  # refresh 5 minutes before end of life
 SLACK_ALERTS_TITLE_RE = re.compile(r'^\[(FIRING|RESOLVED)(?::\d+)?\]\s*(\S+)')
 SLACK_ALERTS_BLOCK_RE = re.compile(r'\*Alert:\*')
 SLACK_ALERTS_QUEUE_RE = re.compile(r'Queue:\s*`([^`]+)`')
 SLACK_ALERTS_TICK_RE = re.compile(r'`([^`]+)`')
 SLACK_ALERTS_LINK_RE = re.compile(r'<[^>|]*\|([^>]*)>|<([^>]*)>')
 SLACK_ALERTS_SUBJECT_MAX = 80
-SLACK_ALERTS_BODY_LINES = 3    # строк тела алерта в ленте событий максимум
-SLACK_ALERTS_BODY_MAX = 160    # символов на строку тела (длиннее — «…»)
-SLACK_ALERTS_UTC_HEADER = 'время UTC'  # шапка вывода: времена не смещены, это UTC
+SLACK_ALERTS_BODY_LINES = 3    # max alert-body lines in the event feed
+SLACK_ALERTS_BODY_MAX = 160    # characters per body line (longer — "…")
+SLACK_ALERTS_UTC_HEADER = 'UTC time'  # output header: times are not shifted, they are UTC
 
 
 def slack_alerts_bot_token(env_file: str, now: float | None = None) -> str:
-    """Живой bot-токен из env-файла; протух — refresh и запись обратно в файл.
+    """Live bot token from the env file; when stale — refresh and write back into the file.
 
     Args:
-        env_file: путь к env-файлу с ключами SLACK_* (см. докстринг модуля).
-        now: текущее epoch-время (для тестов); None — time.time().
+        env_file: path to the env file with SLACK_* keys (see the module docstring).
+        now: current epoch time (for tests); None — time.time().
 
     Returns:
-        access-токен.
+        the access token.
     """
     env = _env_read(env_file)
     now = time.time() if now is None else now
@@ -92,7 +91,7 @@ def slack_alerts_bot_token(env_file: str, now: float | None = None) -> str:
         'refresh_token': env.get('SLACK_REFRESH_TOKEN', ''),
     }, base=SLACK_ALERTS_API_BASE)
     if err or not isinstance(got, dict) or not got.get('ok'):
-        raise RuntimeError(f"refresh bot-токена не удался: {err or (got or {}).get('error')}")
+        raise RuntimeError(f"bot token refresh failed: {err or (got or {}).get('error')}")
     _env_write(env_file, {
         'SLACK_BOT_TOKEN': got['access_token'],
         'SLACK_REFRESH_TOKEN': got['refresh_token'],
@@ -102,13 +101,13 @@ def slack_alerts_bot_token(env_file: str, now: float | None = None) -> str:
 
 
 def slack_alerts_history(token: str, channel: str, oldest: float = 0, limit: int = 1000) -> list:
-    """Сообщения канала (свежие сверху) постранично до `limit` штук.
+    """Channel messages (fresh on top) page by page, up to `limit` of them.
 
     Args:
-        token: bot-токен.
-        channel: id канала (`C0123456789`).
-        oldest: epoch-граница снизу; 0 — без границы.
-        limit: максимум сообщений всего.
+        token: bot token.
+        channel: channel id (`C0123456789`).
+        oldest: lower epoch bound; 0 — no bound.
+        limit: maximum number of messages overall.
     """
     messages, cursor = [], ''
     while len(messages) < limit:
@@ -128,14 +127,14 @@ def slack_alerts_history(token: str, channel: str, oldest: float = 0, limit: int
 
 
 def slack_alerts_events(messages: list) -> list:
-    """Посты канала → события [{'ts','state','name','subject','text','sender'}] по времени вверх.
+    """Channel posts → events [{'ts','state','name','subject','text','sender'}] in time order up.
 
-    `[FIRING:2] Имя` с двумя блоками `*Alert:*` даёт два события; state —
-    FIRING/RESOLVED или '' (не Alertmanager). Берутся только посты ботов:
-    реплики людей и служебные `channel_join` — не алерты, и их текст наружу не идёт.
-    Каждое событие несёт `sender` — имя отправителя (username либо bot_profile.name,
-    может быть '') — и `text`: до трёх строк тела алерта (описание, Queue,
-    Num messages), ссылки свёрнуты в подписи, строки обрезаны до ~160 символов.
+    A `[FIRING:2] Name` with two `*Alert:*` blocks gives two events; state is FIRING/RESOLVED
+    or '' (not Alertmanager). Only bot posts are taken: human replies and `channel_join`
+    service messages are not alerts, and their text does not get out. Each event carries
+    `sender` — the sender name (username or bot_profile.name, may be '') — and `text`: up to
+    three lines of the alert body (description, Queue, Num messages), links collapsed into
+    captions, lines cut to ~160 characters.
     """
     events = []
     for msg in messages:
@@ -150,7 +149,7 @@ def slack_alerts_events(messages: list) -> list:
 
 
 def slack_alerts_summary(events: list) -> list:
-    """События → [{'name','subject','first','last','fired','resolved','state'}], свежие сверху."""
+    """Events → [{'name','subject','first','last','fired','resolved','state'}], fresh on top."""
     groups: dict = {}
     for ev in events:
         row = groups.setdefault((ev['name'], ev['subject']), {
@@ -171,12 +170,12 @@ def slack_alerts_format_ts(ts: float) -> str:
 
 
 def slack_alerts_event_lines(events: list, brief: bool = False) -> list:
-    """События → строки ленты: на событие строка «время состояние имя предмет»,
-    а при `brief=False` ещё до трёх отступленных строк с отправителем и телом алерта.
+    """Events → feed lines: per event one "time state name subject" line,
+    and with `brief=False` also up to three indented lines with the sender and alert body.
 
     Args:
-        events: события из slack_alerts_events (по времени вверх).
-        brief: True — старая однострочная форма без тела алерта.
+        events: events from slack_alerts_events (in time order up).
+        brief: True — the old one-line form without the alert body.
     """
     lines = []
     for ev in events:
@@ -191,11 +190,11 @@ def slack_alerts_event_lines(events: list, brief: bool = False) -> list:
 
 
 def _events_of(ts: float, title: str, text: str, sender: str = '', fields: list | None = None) -> list:
-    """Одно вложение → события: блоки `*Alert:*` у Alertmanager, иначе одно.
+    """One attachment → events: `*Alert:*` blocks for Alertmanager, otherwise a single event.
 
-    У каждого события — `sender` и до трёх строк тела `text` (поля вложения и
-    строки текста, ссылки свёрнуты в подписи). Состояние ищется и в заголовке
-    вложения, и в первой строке текста (посты без вложений, только blocks).
+    Each event carries `sender` and up to three `text` body lines (attachment fields and text
+    lines, links collapsed into captions). The state is looked for both in the attachment
+    title and in the first text line (posts without attachments, blocks only).
     """
     title = _plain(title).strip()
     head = SLACK_ALERTS_TITLE_RE.match(title)
@@ -214,7 +213,7 @@ def _events_of(ts: float, title: str, text: str, sender: str = '', fields: list 
 
 
 def _slack_alerts_attachments(msg: dict) -> list:
-    """Вложения сообщения; без них тело — секции blocks либо голый text."""
+    """Message attachments; without them the body is block sections or the bare text."""
     if msg.get('attachments'):
         return msg['attachments']
     blocks = _slack_alerts_blocks(msg.get('blocks'))
@@ -224,7 +223,7 @@ def _slack_alerts_attachments(msg: dict) -> list:
 
 
 def _slack_alerts_blocks(blocks: list) -> list:
-    """blocks → псевдовложение: header-блок заголовок, остальные секции — через строку."""
+    """blocks → a pseudo-attachment: the header block is the title, other sections joined by a line."""
     title, texts = '', []
     for block in blocks or []:
         if not isinstance(block, dict):
@@ -240,7 +239,7 @@ def _slack_alerts_blocks(blocks: list) -> list:
 
 
 def _slack_alerts_sender(msg: dict) -> str:
-    """Имя отправителя поста: username (Alertmanager, elastalert) либо bot_profile.name."""
+    """Sender name of the post: username (Alertmanager, elastalert) or bot_profile.name."""
     if msg.get('username'):
         return str(msg['username'])
     profile = msg.get('bot_profile') if isinstance(msg.get('bot_profile'), dict) else {}
@@ -248,8 +247,8 @@ def _slack_alerts_sender(msg: dict) -> str:
 
 
 def _slack_alerts_body(text: str, fields: list) -> list:
-    """Тело алерта → до трёх строк: поля вложения как «Заголовок: значение» и строки
-    текста; ссылки свёрнуты в подписи, повторы убраны, строка режется до ~160 символов."""
+    """Alert body → up to three lines: attachment fields as "Title: value" and text
+    lines; links collapsed into captions, duplicates removed, a line cut to ~160 characters."""
     lines = []
     for field in fields or []:
         if isinstance(field, dict) and (field.get('title') or field.get('value')):
@@ -269,7 +268,7 @@ def _slack_alerts_body(text: str, fields: list) -> list:
 
 
 def _subject(block: str) -> str:
-    """Предмет алерта: очередь, иначе `…`-значения первой непустой строки."""
+    """Alert subject: the queue, otherwise the `…` values of the first non-empty line."""
     queue = SLACK_ALERTS_QUEUE_RE.search(block)
     if queue:
         return queue.group(1)
@@ -279,12 +278,12 @@ def _subject(block: str) -> str:
 
 
 def _plain(text: str) -> str:
-    """Slack-разметку ссылок `<url|текст>` → текст, `<url>` → url."""
+    """Slack link markup `<url|text>` → text, `<url>` → url."""
     return SLACK_ALERTS_LINK_RE.sub(lambda m: m.group(1) or m.group(2) or '', text or '')
 
 
 def _env_read(env_file: str) -> dict:
-    """KEY=VALUE env-файла в dict (комментарии и пустые строки пропускаются)."""
+    """KEY=VALUE lines of the env file as a dict (comments and blank lines skipped)."""
     out = {}
     for line in pathlib.Path(env_file).read_text().splitlines():
         m = re.match(r'^([A-Z_][A-Z0-9_]*)=(.*)$', line.strip())
@@ -294,7 +293,7 @@ def _env_read(env_file: str) -> dict:
 
 
 def _env_write(env_file: str, values: dict) -> None:
-    """Заменить значения ключей в env-файле на месте; отсутствующие дописать в конец."""
+    """Replace key values in the env file in place; append missing ones at the end."""
     path = pathlib.Path(env_file)
     text = path.read_text()
     for key, value in values.items():
@@ -307,27 +306,27 @@ def _env_write(env_file: str, values: dict) -> None:
 def _main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('--env-file', required=True)
-    ap.add_argument('--channel', default='', help='id канала')
+    ap.add_argument('--channel', default='', help='channel id')
     ap.add_argument('--channel-var', default='SLACK_CHANNEL_ALERTS_CRITICAL',
-                    help='ключ env-файла с id канала (если --channel пуст)')
+                    help='env-file key holding the channel id (if --channel is empty)')
     ap.add_argument('--days', type=float, default=14)
     ap.add_argument('--limit', type=int, default=1000)
-    ap.add_argument('--events', action='store_true', help='ленту событий вместо сводки')
-    ap.add_argument('--brief', action='store_true', help='лента одной строкой, без тела алерта')
+    ap.add_argument('--events', action='store_true', help='event feed instead of the summary')
+    ap.add_argument('--brief', action='store_true', help='feed one line per event, no alert body')
     args = ap.parse_args()
     channel = args.channel or _env_read(args.env_file).get(args.channel_var, '')
     if not channel:
-        raise SystemExit(f'нет id канала: --channel или {args.channel_var} в {args.env_file}')
+        raise SystemExit(f'no channel id: --channel or {args.channel_var} in {args.env_file}')
     try:
         token = slack_alerts_bot_token(args.env_file)
         messages = slack_alerts_history(token, channel, time.time() - args.days * 86400, args.limit)
     except RuntimeError as exc:
-        raise SystemExit(f'ошибка: {exc}')
+        raise SystemExit(f'error: {exc}')
     events = slack_alerts_events(messages)
-    if not events:  # пустота неотличима от поломки — тишину называем словами
-        print(f'алертов за {args.days:g} дн. нет (канал {channel})')
+    if not events:  # emptiness is indistinguishable from breakage — name the silence in words
+        print(f'no alerts for {args.days:g} d (channel {channel})')
         return
-    print(SLACK_ALERTS_UTC_HEADER)  # времена ниже — UTC, без смещения на локальную зону
+    print(SLACK_ALERTS_UTC_HEADER)  # the times below are UTC, no shift to the local zone
     if args.events:
         for line in slack_alerts_event_lines(events, brief=args.brief):
             print(line)

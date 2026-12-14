@@ -1,10 +1,9 @@
-"""Адреса целой страны из выгрузки OpenStreetMap — без очереди Overpass.
+"""Addresses of a whole country from an OpenStreetMap dump — without the Overpass queue.
 
-Overpass отвечает на вопрос «что вокруг этой точки» и берёт за это секунды:
-замер показал 35–50 с на запрос у единственного живого зеркала. Пятьдесят
-тысяч точек по такой цене — месяц работы. Выгрузка отвечает на другой вопрос —
-«все адреса страны разом», — и платится один раз: файл Украины весит 880 МБ и
-разбирается минутами.
+Overpass answers "what is around this point" and charges seconds for it: a measurement
+showed 35–50 s per query on the only live mirror. Fifty thousand points at that price —
+a month of work. The dump answers a different question — "all addresses of a country at
+once" — and is paid for once: the Ukraine file weighs 880 MB and parses in minutes.
 
 ```python
 from geo_.geo_osm_dump import geo_osm_dump_fetch, geo_osm_dump_addresses
@@ -14,41 +13,41 @@ for row in geo_osm_dump_addresses(path):
     ...  # {'street', 'house', 'city', 'postcode', 'lat', 'lon', 'kind'}
 ```
 
-## ⚠⚠ Вид адреса важнее, чем кажется
+## ⚠⚠ The address form matters more than it looks
 
-В выгрузке три разных вещи с одинаковым `addr:housenumber`:
+The dump holds three different things with the same `addr:housenumber`:
 
-| `kind` | Что это | Годится в заказ |
-|--------|---------|-----------------|
-| `live` | здание жилого типа (`apartments`, `house`, …) | да |
-| `point` | адресная точка без здания — так размечают дома | да |
-| `other` | `building=yes`, магазин, школа, гараж | **нет** |
+| `kind` | What it is | Fits an order |
+|--------|------------|---------------|
+| `live` | a building of a residential type (`apartments`, `house`, …) | yes |
+| `point` | an address point without a building — this is how houses get tagged | yes |
+| `other` | `building=yes`, a shop, a school, a garage | **no** |
 
-Разделение сделано ЗДЕСЬ, потому что по тегам его видно, а по готовой строке
-«вул. Шкільна, 7» — уже нет. Берущий сам решает, какие виды ему нужны; смешав
-их в один список, он однажды пошлёт посылку в школу.
+The split is done HERE, because the tags show it while a finished line
+"вул. Шкільна, 7" no longer does. The taker decides which kinds it needs; mixing
+them into one list, it will one day ship a parcel to a school.
 
-## ⚠ Улица приводится к виду, каким её пишут в заказе
+## ⚠ The street is brought to the form people write in an order
 
-Тем же `geo_osm_address_street`, что и у Overpass: «Теремська вулиця» →
-«вул. Теремська». Два источника обязаны давать одинаковые строки, иначе один
-и тот же дом ляжет в базу дважды.
+The same `geo_osm_address_street` as with Overpass: "Теремська вулиця" →
+"вул. Теремська". Two sources must give identical lines, or the very same house
+lands in the database twice.
 
-## ⚠⚠ Разбор потоковый, и память не растёт
+## ⚠⚠ The parsing is streaming, and memory does not grow
 
-`FileProcessor` читает файл потоком, а функция — генератор: страна целиком
-никогда не лежит в памяти. Собирать её в список `list(...)` можно, но это
-миллионы словарей; лучше писать пачками прямо из обхода.
+`FileProcessor` reads the file as a stream and the function is a generator: the whole
+country never sits in memory. Collecting it into a `list(...)` is possible, but that
+is millions of dicts; better write them in batches straight from the walk.
 
-⚠ `with_locations()` обязателен: без него у контура здания нет координат
-узлов, и центр посчитать нечем. Платится это памятью на индекс узлов —
-полгигабайта на Украину.
+⚠ `with_locations()` is mandatory: without it a building outline has no node
+coordinates and there is nothing to compute the center with. The price is memory for
+the node index — half a gigabyte for Ukraine.
 
-## ⚠ Свежесть
+## ⚠ Freshness
 
-Geofabrik обновляет выгрузки ежедневно. `geo_osm_dump_fetch` качает файл
-заново, только если локальный старше `fresh_days` — перекачивать 880 МБ ради
-суточной разницы незачем.
+Geofabrik refreshes the dumps daily. `geo_osm_dump_fetch` re-downloads a file only
+if the local one is older than `fresh_days` — re-pulling 880 MB for a one-day
+difference is pointless.
 """
 
 import time
@@ -58,47 +57,47 @@ import httpx
 
 from geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING, geo_osm_address_street
 
-# Откуда берутся выгрузки. ⚠ Geofabrik, а не planet.osm: тот весит 80 ГБ, и
-# страна из него вырезается дольше, чем качается готовая.
+# Where the dumps come from. ⚠ Geofabrik, not planet.osm: the latter weighs 80 GB,
+# and cutting a country out of it takes longer than downloading a ready one.
 GEO_OSM_DUMP_BASE = 'https://download.geofabrik.de'
 
-# Сколько дней выгрузка считается свежей. ⚠ Неделя, а не сутки: адреса домов
-# меняются медленно, а 880 МБ каждый день — это чужой трафик впустую.
+# How many days a dump counts as fresh. ⚠ A week, not a day: house addresses change
+# slowly, and 880 MB every day is other people's traffic wasted.
 GEO_OSM_DUMP_FRESH_DAYS = 7
 
-# Сколько ждать скачивания, секунды. ⚠ Щедро: 880 МБ на медленном канале идут
-# четверть часа, и обрыв на двенадцатой минуте означает начать сначала.
+# How long to wait for the download, seconds. ⚠ Generously: 880 MB over a slow link
+# takes a quarter of an hour, and a break at the twelfth minute means starting over.
 GEO_OSM_DUMP_TIMEOUT = 3600
 
-# Размер куска при скачивании. Мегабайт — компромисс между числом записей на
-# диск и памятью под буфер.
+# Chunk size while downloading. A megabyte — the compromise between the number of
+# disk writes and the buffer memory.
 GEO_OSM_DUMP_CHUNK = 1024 * 1024
 
 
 async def geo_osm_dump_fetch(region: str, to: str = '',
                              fresh_days: int = 0) -> str:
-    """Скачать выгрузку региона с Geofabrik; вернуть путь к файлу.
+    """Download a region's dump from Geofabrik; return the file path.
 
     Args:
-        region: путь региона у Geofabrik без расширения — `europe/ukraine`,
+        region: the region path at Geofabrik without extension — `europe/ukraine`,
             `europe/poland`, `europe/andorra`.
-        to: куда положить; пусто — рядом, по имени региона.
-        fresh_days: сколько дней местный файл считается свежим; `0` —
+        to: where to put it; empty — alongside, under the region name.
+        fresh_days: how many days a local file counts as fresh; `0` —
             `GEO_OSM_DUMP_FRESH_DAYS`.
 
     Returns:
-        Путь к файлу `.osm.pbf`.
+        The path to the `.osm.pbf` file.
 
     Raises:
-        RuntimeError: источник ответил не 200 или оборвал передачу.
+        RuntimeError: the source answered non-200 or dropped the transfer.
 
-    ⚠⚠ Свежий местный файл НЕ перекачивается. Выгрузка весит сотни мегабайт, и
-    повторная закачка ради суточной разницы в адресах — чужой трафик, за
-    который платит тот, кто раздаёт карту бесплатно.
+    ⚠⚠ A fresh local file is NOT re-downloaded. A dump weighs hundreds of megabytes,
+    and re-downloading for a one-day address difference is other people's traffic paid
+    by whoever serves the map for free.
 
-    ⚠ Файл пишется во временный и переименовывается в конце: оборванная
-    закачка иначе оставляет огрызок, который при следующем запуске выглядит
-    как готовый и разбирается с ошибкой посреди страны.
+    ⚠ The file is written to a temporary one and renamed at the end: otherwise a cut
+    download leaves a stub that looks complete on the next run and parses with an
+    error in the middle of the country.
     """
     name = region.strip('/').split('/')[-1]
     path = Path(to) if to else Path(f'{name}-latest.osm.pbf')
@@ -119,7 +118,7 @@ async def geo_osm_dump_fetch(region: str, to: str = '',
             async with client.stream('GET', url) as answer:
                 if answer.status_code != 200:
                     raise RuntimeError(
-                        f'Geofabrik ответил {answer.status_code} на {url}')
+                        f'Geofabrik answered {answer.status_code} for {url}')
 
                 with draft.open('wb') as file:
                     async for chunk in answer.aiter_bytes(GEO_OSM_DUMP_CHUNK):
@@ -127,7 +126,7 @@ async def geo_osm_dump_fetch(region: str, to: str = '',
     except httpx.HTTPError as fault:
         draft.unlink(missing_ok=True)
 
-        raise RuntimeError(f'выгрузка не скачалась: {fault}') from fault
+        raise RuntimeError(f'the dump did not download: {fault}') from fault
 
     draft.replace(path)
 
@@ -135,30 +134,31 @@ async def geo_osm_dump_fetch(region: str, to: str = '',
 
 
 def geo_osm_dump_addresses(path: str, kinds: tuple = ()):
-    """Адреса из выгрузки — генератором, страна в память не грузится.
+    """Addresses from the dump — as a generator; the country is not loaded into memory.
 
     Args:
-        path: файл `.osm.pbf`.
-        kinds: какие виды отдавать (`live`, `point`, `other`); пусто — все.
+        path: the `.osm.pbf` file.
+        kinds: which kinds to yield (`live`, `point`, `other`); empty — all.
 
     Yields:
         `{'street', 'house', 'city', 'postcode', 'lat', 'lon', 'kind'}`.
 
     Raises:
-        RuntimeError: не установлен `osmium` либо файл не читается.
+        RuntimeError: `osmium` is not installed or the file cannot be read.
 
-    ⚠⚠ Виды разделены намеренно (см. шапку): `other` — это `building=yes`,
-    магазины и школы, и адрес «вул. Шкільна, 7» из них неотличим от жилого,
-    пока теги рядом. Фильтровать надо здесь, а не потом.
+    ⚠⚠ The kinds are split on purpose (see the header): `other` is `building=yes`,
+    shops and schools, and the address "вул. Шкільна, 7" from them is
+    indistinguishable from a residential one while the tags are nearby. Filter here,
+    not later.
 
-    ⚠ `osmium` импортируется ЛЕНИВО: пакет весит мегабайты и нужен одной этой
-    функции, а модуль рядом (`geo_osm_address`) обходится без него.
+    ⚠ `osmium` is imported LAZILY: the package weighs megabytes and only this one
+    function needs it, while the module next door (`geo_osm_address`) works without it.
     """
     try:
         import osmium
     except ImportError as fault:
         raise RuntimeError(
-            'для разбора выгрузки нужен osmium: pip install osmium') from fault
+            'parsing the dump needs osmium: pip install osmium') from fault
 
     want = set(kinds or ())
     flow = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY) \
@@ -186,10 +186,10 @@ def geo_osm_dump_addresses(path: str, kinds: tuple = ()):
                'lat': spot[0], 'lon': spot[1], 'kind': kind}
 
 
-# ── детали реализации ──────────────────────────────────────────────────────
+# ── implementation details ──────────────────────────────────────────────────────
 
 def _dump_kind(building: str) -> str:
-    """Что это: жильё, адресная точка или прочее. См. таблицу в шапке."""
+    """What this is: housing, an address point, or other. See the table in the header."""
     if building in GEO_OSM_ADDRESS_LIVING:
         return 'live'
 
@@ -197,15 +197,15 @@ def _dump_kind(building: str) -> str:
 
 
 def _dump_spot(obj):
-    """Координаты объекта: у точки свои, у контура — средние по узлам.
+    """Object coordinates: a point has its own, an outline — the node average.
 
-    ⚠ Именно среднее по узлам, а не первый узел: у длинного дома первый угол
-    отстоит от середины на полсотни метров, и расстояние до отделения
-    считалось бы по углу.
+    ⚠ Exactly the node average, not the first node: on a long house the first corner
+    sits fifty metres from the middle, and the distance to the branch would be
+    measured to the corner.
 
-    ⚠ Узел без координат пропускается: в урезанной выгрузке (регион вырезан по
-    границе) часть узлов контура лежит за её краем, и `nd.location` у них
-    невалиден. Контур без единого годного узла отдаёт `None`.
+    ⚠ A node without coordinates is skipped: in a regional extract (the region cut
+    along a border) part of the outline's nodes lie beyond its edge, and their
+    `nd.location` is invalid. An outline with no single usable node returns `None`.
     """
     if obj.is_node():
         return (obj.location.lat, obj.location.lon)
