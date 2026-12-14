@@ -1,7 +1,7 @@
-// Слушатель WhatsApp: держит номер подключённым, пишет входящие в журнал, обслуживает status/send по сокету.
-//   node listen.mjs          (запускает и останавливает whatsapp_/whatsapp_listen.py)
-// Журнал — jsonl: {id, ts, chat, alt, name, fromMe, text, media}. Входящие, пришедшие пока слушателя нет, потеряны:
-// истории по запросу WhatsApp не отдаёт.
+// WhatsApp listener: keeps the number connected, writes inbound messages to the journal, serves status/send over the socket.
+//   node listen.mjs          (started and stopped by whatsapp_/whatsapp_listen.py)
+// The journal is jsonl: {id, ts, chat, alt, name, fromMe, text, media}. Messages that arrived while the listener was down are lost:
+// WhatsApp gives no history on request.
 import fs from 'node:fs';
 import net from 'node:net';
 import {DisconnectReason, die, hasCreds, INBOX, makeSock, out, PIDFILE, sendTo, SOCK} from './core.mjs';
@@ -31,7 +31,7 @@ async function connectLoop() {
         current = null;
         const status = lastDisconnect?.error?.output?.statusCode;
         if (status === DisconnectReason.loggedOut || status === DisconnectReason.connectionReplaced) {
-            process.stderr.write(`слушатель остановлен: код ${status}\n`);
+            process.stderr.write(`listener stopped: code ${status}\n`);
             cleanup(3);
         } else setTimeout(connectLoop, RECONNECT_MS);
     });
@@ -46,10 +46,10 @@ function serve() {
             let reply;
             try {
                 const req = JSON.parse(buf);
-                if (!current) throw new Error('слушатель переподключается — повторите через несколько секунд');
+                if (!current) throw new Error('the listener is reconnecting — retry in a few seconds');
                 reply = req.cmd === 'status' ? {ok: true, me: current.user?.id, listener: true}
                     : req.cmd === 'send' ? await sendTo(current, {...req, file: req.file || []})
-                    : (() => { throw new Error('неизвестная команда'); })();
+                    : (() => { throw new Error('unknown command'); })();
             } catch (e) { reply = {ok: false, error: String(e.message || e)}; }
             conn.end(JSON.stringify(reply) + '\n');
         });
@@ -63,8 +63,8 @@ function cleanup(code = 0) {
     process.exit(code);
 }
 
-if (!hasCreds()) die('сессии нет — сначала `login`', 2);
-fs.rmSync(SOCK, {force: true});   // старый сокет мёртвого слушателя; живой Python-обёртка не допускает
+if (!hasCreds()) die('no session — `login` first', 2);
+fs.rmSync(SOCK, {force: true});   // the stale socket of a dead listener; a live Python wrapper rules this out
 fs.writeFileSync(PIDFILE, String(process.pid), {mode: 0o600});
 process.on('SIGTERM', () => cleanup(0));
 process.on('SIGINT', () => cleanup(0));

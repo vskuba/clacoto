@@ -1,32 +1,33 @@
 """
-Написать клиенту в WhatsApp от имени владельца номера: текст, отчёты, файлы — через черновик.
+Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.
 
-Связка с личным номером по QR (как WhatsApp Web), Node-мост на Baileys лежит в
-`whatsapp_/bridge/`. Прямой отправки «текст → адресату» здесь **нет намеренно**:
-сообщение клиенту не отозвать, поэтому путь один — `whatsapp_draft` (готовим и
-показываем человеку) → `whatsapp_approve` (только после его «ок») → `whatsapp_send`.
-Черновик неизменяем: правка — новый черновик, одобрение привязано к содержимому.
-Отправленный черновик второй раз не уходит — дубль клиенту хуже опоздания.
+Pairing with the personal number by QR (like WhatsApp Web); the Node bridge on
+Baileys lives in `whatsapp_/bridge/`. There is deliberately **no direct** "text
+→ recipient" send: a message to a client cannot be recalled, so the only path
+is `whatsapp_draft` (prepare and show it to the human) → `whatsapp_approve`
+(only after their "ok") → `whatsapp_send`. A draft is immutable: an edit is a
+new draft, and approval binds to content. A sent draft never goes a second
+time — a duplicate hurts the client more than a delay.
 
-Порядок первого запуска: `npm install` в `whatsapp_/bridge/`, затем `login` (QR
-показывается в терминале, сканировать в WhatsApp → Связанные устройства) —
-интерактивно, из сессии Claude Code командой `! python -m whatsapp_.whatsapp_ login`.
+First-run order: `npm install` in `whatsapp_/bridge/`, then `login` (the QR
+shows in the terminal, scan it in WhatsApp → Linked devices) —
+interactive, from a Claude Code session with `! python -m whatsapp_.whatsapp_ login`.
 
 CLI:
 
     python -m whatsapp_.whatsapp_ login
     python -m whatsapp_.whatsapp_ status
-    python -m whatsapp_.whatsapp_ draft 380501234567 --text "Добрый день…" --file report.pdf
+    python -m whatsapp_.whatsapp_ draft 380501234567 --text "Good day…" --file report.pdf
     python -m whatsapp_.whatsapp_ show ID
-    python -m whatsapp_.whatsapp_ approve ID      # ⚠ только после «ок» человека
+    python -m whatsapp_.whatsapp_ approve ID      # ⚠ only after the human says "ok"
     python -m whatsapp_.whatsapp_ send ID
-    python -m whatsapp_.whatsapp_ listen start|stop   # без слушателя входящие не читаются
-    python -m whatsapp_.whatsapp_ inbox [НОМЕР] [--limit N]
+    python -m whatsapp_.whatsapp_ listen start|stop   # without the listener, inbound mail is unread
+    python -m whatsapp_.whatsapp_ inbox [NUMBER] [--limit N]
 
-⚠⚠ Неофициальный канал: WhatsApp запрещает его условиями, номер могут заблокировать,
-а библиотека (Baileys) ломается от обновлений протокола. Не слать рассылки и холодные
-сообщения незнакомым — блокируют именно за это. Ключи сессии (`WHATSAPP_SESSION_DIR`,
-по умолчанию `~/.local/share/clacoto/whatsapp_session`) равны доступу к номеру.
+⚠⚠ Unofficial channel: WhatsApp bans it by terms, the number may get blocked,
+and the library (Baileys) breaks on protocol updates. Do not send broadcasts or
+cold messages to strangers — that is exactly what gets accounts blocked. Session
+keys (`WHATSAPP_SESSION_DIR`, default `~/.local/share/clacoto/whatsapp_session`)
 """
 import argparse
 import hashlib
@@ -43,38 +44,38 @@ WHATSAPP_BRIDGE = Path(__file__).parent / 'bridge' / 'bridge.mjs'
 WHATSAPP_DATA = Path(os.environ.get('WHATSAPP_DATA_DIR',
                                     os.path.expanduser('~/.local/share/clacoto/whatsapp_drafts')))
 WHATSAPP_TIMEOUT = 240
-WHATSAPP_MAX_FILE = 64 * 1024 * 1024   # у WhatsApp потолок документа ~100 МБ; с запасом и на память моста
+WHATSAPP_MAX_FILE = 64 * 1024 * 1024   # WhatsApp caps documents at ~100 MB; roomy, and the bridge needs memory
 
 
 def whatsapp_status() -> dict:
-    """Жива ли связка с WhatsApp: {'ok', 'me'} или {'ok': False, 'error'}; сообщений не шлёт."""
+    """Whether the WhatsApp link is alive: {'ok', 'me'} or {'ok': False, 'error'}; sends no messages."""
     return _bridge(['status'])
 
 
 def whatsapp_login() -> int:
-    """Привязать номер по QR (интерактивно): QR идёт в терминал, код возврата — моста."""
+    """Pair the number by QR (interactive): the QR goes to the terminal, the exit code — the bridge's."""
     return subprocess.run(['node', str(WHATSAPP_BRIDGE), 'login'], cwd=WHATSAPP_BRIDGE.parent).returncode
 
 
 def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict:
-    """Подготовить сообщение клиенту, ничего не отправляя; вернуть черновик с `id` для показа человеку.
+    """Prepare a message to the client without sending anything; return a draft with an `id` to show the human.
 
-    `to` — номер цифрами в международном формате (`380501234567`, плюс и пробелы допустимы).
-    Файлы проверяются сразу: нет, пустой или тяжелее `WHATSAPP_MAX_FILE` — ValueError.
-    Картинки уходят фото, всё прочее (pdf, html, xlsx…) — документом; `caption` — подпись к файлам.
-    ⚠ Показать человеку номер, текст и имена файлов целиком и ждать «ок»: черновик не отправка.
+    `to` — the number in digits, international format (`380501234567`, plus and spaces allowed).
+    Files are checked at once: missing, empty, or heavier than `WHATSAPP_MAX_FILE` — ValueError.
+    Images go as photos, everything else (pdf, html, xlsx…) as a document; `caption` labels the files.
+    ⚠ Show the human the number, text and file names in full and wait for "ok": a draft is not a send.
     """
     digits = re.sub(r'\D', '', to or '')
     if len(digits) < 8:
-        raise ValueError('номер — международный формат цифрами, например 380501234567')
+        raise ValueError('the number is international format in digits, e.g. 380501234567')
     paths = [str(Path(one).expanduser().resolve()) for one in files]
     if not text.strip() and not paths:
-        raise ValueError('пустое сообщение: нужен текст или файл')
+        raise ValueError('empty message: text or a file is needed')
     for path in paths:
         if not os.path.isfile(path) or os.path.getsize(path) == 0:
-            raise ValueError(f'файл не найден или пуст: {path}')
+            raise ValueError(f'file not found or empty: {path}')
         if os.path.getsize(path) > WHATSAPP_MAX_FILE:
-            raise ValueError(f'файл тяжелее {WHATSAPP_MAX_FILE // 2**20} МБ: {path}')
+            raise ValueError(f'file heavier than {WHATSAPP_MAX_FILE // 2**20} MB: {path}')
     body = {'to': digits, 'text': text, 'files': paths, 'caption': caption}
     ident = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:10]
     draft = {**body, 'id': ident, 'created': int(time.time()), 'approved': False, 'sent': None}
@@ -83,15 +84,15 @@ def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict
 
 
 def whatsapp_show(draft_id: str) -> dict:
-    """Прочитать черновик по `id` (получатель, текст, файлы, одобрен ли, отправлен ли)."""
+    """Read a draft by `id` (recipient, text, files, whether approved, whether sent)."""
     return _load(draft_id)
 
 
 def whatsapp_approve(draft_id: str) -> dict:
-    """Одобрить черновик к отправке.
+    """Approve a draft for sending.
 
-    ⚠ Вызывать только после явного «ок» человека на именно этот текст, получателя и файлы.
-    Сам по себе вызов ничего не шлёт; отправляет `whatsapp_send`.
+    ⚠ Call only after the human's explicit "ok" for exactly this text, recipient and files.
+    The call itself sends nothing; `whatsapp_send` sends.
     """
     draft = _load(draft_id)
     draft['approved'] = True
@@ -100,16 +101,16 @@ def whatsapp_approve(draft_id: str) -> dict:
 
 
 def whatsapp_send(draft_id: str) -> dict:
-    """Отправить одобренный черновик; вернуть {'ok', 'to', 'ids'} или {'ok': False, 'error'}.
+    """Send an approved draft; return {'ok', 'to', 'ids'} or {'ok': False, 'error'}.
 
-    Неодобренный или уже отправленный черновик — отказ без обращения к WhatsApp.
-    Успех помечает черновик отправленным, поэтому повтор того же `id` дубля не даст.
+    An unapproved or already-sent draft is refused without touching WhatsApp.
+    Success marks the draft sent, so repeating the same `id` cannot duplicate.
     """
     draft = _load(draft_id)
     if draft['sent']:
-        return {'ok': False, 'error': 'черновик уже отправлен — повтор не делаем'}
+        return {'ok': False, 'error': 'the draft is already sent — no repeats'}
     if not draft['approved']:
-        return {'ok': False, 'error': 'черновик не одобрен: покажите его человеку и дождитесь «ок»'}
+        return {'ok': False, 'error': 'the draft is not approved: show it to the human and wait for "ok"'}
     argv = ['send', '--to', draft['to']]
     if draft['text']:
         argv += ['--text', draft['text']]
@@ -124,7 +125,7 @@ def whatsapp_send(draft_id: str) -> dict:
     return got
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _bridge(argv: list) -> dict:
@@ -132,20 +133,20 @@ def _bridge(argv: list) -> dict:
         proc = subprocess.run(['node', str(WHATSAPP_BRIDGE), *argv], cwd=WHATSAPP_BRIDGE.parent,
                               capture_output=True, text=True, timeout=WHATSAPP_TIMEOUT)
     except FileNotFoundError:
-        return {'ok': False, 'error': 'нет node — поставьте Node 20+'}
+        return {'ok': False, 'error': 'no node — install Node 20+'}
     except subprocess.TimeoutExpired:
-        return {'ok': False, 'error': f'мост молчит дольше {WHATSAPP_TIMEOUT} с'}
+        return {'ok': False, 'error': f'the bridge is silent for over {WHATSAPP_TIMEOUT} s'}
     lines = [one for one in proc.stdout.splitlines() if one.startswith('{')]
     if not lines:
         tail = (proc.stderr or '').strip()[-300:]
-        hint = ' (в whatsapp_/bridge выполнить `npm install`)' if 'Cannot find' in tail else ''
-        return {'ok': False, 'error': f'мост не ответил: {tail}{hint}'}
+        hint = ' (run `npm install` in whatsapp_/bridge)' if 'Cannot find' in tail else ''
+        return {'ok': False, 'error': f'the bridge did not answer: {tail}{hint}'}
     return json.loads(lines[-1])
 
 
 def _path(draft_id: str) -> Path:
     if not re.fullmatch(r'[0-9a-f]{10}', draft_id or ''):
-        raise ValueError(f'неверный id черновика: {draft_id!r}')
+        raise ValueError(f'invalid draft id: {draft_id!r}')
     return WHATSAPP_DATA / f'{draft_id}.json'
 
 
@@ -159,13 +160,13 @@ def _save(draft: dict) -> None:
 def _load(draft_id: str) -> dict:
     path = _path(draft_id)
     if not path.exists():
-        raise ValueError(f'нет черновика {draft_id}')
+        raise ValueError(f'no draft {draft_id}')
     return json.loads(path.read_text(encoding='utf-8'))
 
 
 def _cli(argv=None):
     ap = ToolArgumentParser(prog='python -m whatsapp_.whatsapp_',
-                                 description='WhatsApp клиентам от вашего имени: черновик → «ок» → отправка')
+                                 description='WhatsApp to clients on your behalf: draft → "ok" → send')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('login')
     sub.add_parser('status')
@@ -200,7 +201,7 @@ def _cli(argv=None):
                'show': lambda: whatsapp_show(ns.id), 'approve': lambda: whatsapp_approve(ns.id),
                'send': lambda: whatsapp_send(ns.id)}[ns.cmd]()
     except ValueError as exc:
-        print(f'отказ: {exc}', file=sys.stderr)
+        print(f'refused: {exc}', file=sys.stderr)
         return 1
     print(json.dumps(got, ensure_ascii=False, indent=1))
     return 0 if got.get('ok', True) else 1

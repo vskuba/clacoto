@@ -1,4 +1,4 @@
-"""Тесты `whatsapp_inbox` — на журнале-образце, без сети."""
+"""Tests for `whatsapp_inbox` — on a sample journal, without network."""
 import json
 
 from whatsapp_ import whatsapp_inbox as m
@@ -6,7 +6,7 @@ from whatsapp_ import whatsapp_inbox as m
 
 def _log(tmp_path, monkeypatch, rows):
     path = tmp_path / 'inbox.jsonl'
-    path.write_text('\n'.join(json.dumps(r) for r in rows) + '\nмусор\n', encoding='utf-8')
+    path.write_text('\n'.join(json.dumps(r) for r in rows) + '\ngarbage\n', encoding='utf-8')
     monkeypatch.setattr(m, 'WHATSAPP_INBOX_FILE', path)
 
 
@@ -29,5 +29,5 @@ def test_own_since_limit_and_missing_file(tmp_path, monkeypatch):
     assert [r['dir'] for r in m.whatsapp_inbox_read(own=False)] == ['они', 'они']
     assert [r['text'] for r in m.whatsapp_inbox_read(since=150)] == ['Здравствуйте', 'Счёт']
     assert len(m.whatsapp_inbox_read(limit=1)) == 1
-    monkeypatch.setattr(m, 'WHATSAPP_INBOX_FILE', tmp_path / 'нет.jsonl')
+    monkeypatch.setattr(m, 'WHATSAPP_INBOX_FILE', tmp_path / 'gone.jsonl')
     assert m.whatsapp_inbox_read() == []

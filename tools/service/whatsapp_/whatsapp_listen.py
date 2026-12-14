@@ -1,13 +1,14 @@
 """
-Включить и выключить слушатель WhatsApp: без него входящие не читаются.
+Turn the WhatsApp listener on and off: without it inbound messages go unread.
 
-WhatsApp не отдаёт переписку по запросу — сообщения приходят событиями, пока номер
-подключён. Слушатель (`bridge/listen.mjs`) висит фоном, пишет входящие в журнал
-(`whatsapp_inbox`) и держит номер один: пока он жив, `status` и `send` моста идут через
-его сокет. Второе подключение с теми же ключами выбило бы первое.
+WhatsApp does not hand out correspondence on request — messages arrive as events
+while the number is connected. The listener (`bridge/listen.mjs`) hangs in the
+background, writes inbound messages to the journal (`whatsapp_inbox`) and keeps
+the number single: while it lives, the bridge's `status` and `send` go through
+its socket. A second connection with the same keys would kick the first out.
 
-⚠ Что пришло, пока слушателя не было, потеряно — истории задним числом нет.
-⚠ Слушатель живёт до перезагрузки машины; после неё его включают заново.
+⚠ Whatever arrived while the listener was off is lost — there is no catch-up history.
+⚠ The listener lives until the machine reboots; after that it is started again.
 """
 import os
 import signal
@@ -17,11 +18,11 @@ from pathlib import Path
 
 WHATSAPP_LISTEN_HOME = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~/.local/share/clacoto')))
 WHATSAPP_LISTEN_BRIDGE = Path(__file__).parent / 'bridge'
-WHATSAPP_LISTEN_WAIT = 25   # секунд ждать, пока слушатель подключится и откроет сокет
+WHATSAPP_LISTEN_WAIT = 25   # seconds to wait for the listener to connect and open the socket
 
 
 def whatsapp_listen_start() -> dict:
-    """Запустить слушатель фоном; вернуть {'ok', 'pid'} или {'ok': False, 'error'}. Уже жив — не дублирует."""
+    """Start the listener in the background; return {'ok', 'pid'} or {'ok': False, 'error'}. Already alive — no duplicate."""
     pid = _pid()
     if pid:
         return {'ok': True, 'pid': pid, 'already': True}
@@ -33,15 +34,15 @@ def whatsapp_listen_start() -> dict:
     deadline = time.time() + WHATSAPP_LISTEN_WAIT
     while time.time() < deadline:
         if proc.poll() is not None:
-            return {'ok': False, 'error': f'слушатель вышел (код {proc.returncode}): см. whatsapp_listener.log'}
+            return {'ok': False, 'error': f'the listener exited (code {proc.returncode}): see whatsapp_listener.log'}
         if sock.exists():
             return {'ok': True, 'pid': proc.pid}
         time.sleep(0.5)
-    return {'ok': False, 'error': f'слушатель не открыл сокет за {WHATSAPP_LISTEN_WAIT} с'}
+    return {'ok': False, 'error': f'the listener did not open the socket within {WHATSAPP_LISTEN_WAIT} s'}
 
 
 def whatsapp_listen_stop() -> dict:
-    """Остановить слушатель; вернуть {'ok', 'stopped': pid|None}. Не запущен — ok без ошибки."""
+    """Stop the listener; return {'ok', 'stopped': pid|None}. Not running — ok without an error."""
     pid = _pid()
     if pid:
         os.kill(pid, signal.SIGTERM)
@@ -49,11 +50,11 @@ def whatsapp_listen_stop() -> dict:
 
 
 def whatsapp_listen_alive() -> bool:
-    """Жив ли слушатель сейчас."""
+    """Whether the listener is alive right now."""
     return _pid() is not None
 
 
-# ── приватное ──
+# ── private ──
 
 
 def _pid():

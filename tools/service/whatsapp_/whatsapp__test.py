@@ -1,8 +1,8 @@
-"""Тесты `whatsapp_` (дополнение к `whatsapp_test.py`) — офлайн: разбор ответа моста, лимиты, коды CLI.
+"""Tests for `whatsapp_` (an add-on to `whatsapp_test.py`) — offline: bridge answer parsing, limits, CLI codes.
 
-Поток «черновик → «ок» → отправка» покрыт в `whatsapp_test.py`; здесь — остальное:
-что делает `_bridge` с чужим stdout/stderr, адресность id черновика, потолок файла,
-права на файл черновика и коды возврата CLI. node в тестах не запускается.
+The "draft → ok → send" flow is covered in `whatsapp_test.py`; here is the rest:
+what `_bridge` does with foreign stdout/stderr, draft-id addressing, the file
+ceiling, draft file permissions and CLI exit codes. node is never run in tests.
 """
 import json
 import stat
@@ -20,7 +20,7 @@ def _data(tmp_path, monkeypatch):
 
 
 def _stub_run(monkeypatch, *, stdout='', stderr='', raises=None, rc=0):
-    """Подмена subprocess.run в модуле: запись вызова + заготовленный вывод или исключение."""
+    """A subprocess.run substitute in the module: logs the call + canned output or exception."""
     calls = []
 
     def fake_run(argv, **kw):
@@ -32,10 +32,10 @@ def _stub_run(monkeypatch, *, stdout='', stderr='', raises=None, rc=0):
     return calls
 
 
-# ————— _bridge: разбор ответа моста —————
+# ————— _bridge: parsing the bridge answer —————
 
 def test_bridge_takes_last_json_line_ignoring_logs(monkeypatch):
-    """Мост печатает лог до json — берётся последняя `{`-строка, остальное шум."""
+    """The bridge logs before json — the last `{` line wins, the rest is noise."""
     _stub_run(monkeypatch, stdout='connect ok\n{"ok": true, "stage": "pair"}\n{"ok": true, "me": "a@s.whatsapp.net"}\n')
     assert m.whatsapp_status() == {'ok': True, 'me': 'a@s.whatsapp.net'}
 
@@ -54,11 +54,11 @@ def test_bridge_timeout_is_named_with_its_seconds(monkeypatch):
 def test_bridge_silence_reports_stderr_tail(monkeypatch):
     _stub_run(monkeypatch, stdout='', stderr='Error: connect ECONNREFUSED')
     got = m.whatsapp_status()
-    assert 'мост не ответил' in got['error'] and 'ECONNREFUSED' in got['error']
+    assert 'did not answer' in got['error'] and 'ECONNREFUSED' in got['error']
 
 
 def test_bridge_missing_npm_deps_gets_install_hint(monkeypatch):
-    """Свежий clone без `npm install` — в отказе подсказка, что сделать, а не голый stderr."""
+    """A fresh clone without `npm install` — the refusal says what to do, not bare stderr."""
     _stub_run(monkeypatch, stdout='', stderr="Error: Cannot find module 'baileys'")
     assert 'npm install' in m.whatsapp_status()['error']
 
@@ -70,10 +70,10 @@ def test_login_runs_bridge_and_returns_its_code(monkeypatch):
     assert argv[:2] == ['node', str(m.WHATSAPP_BRIDGE)] and argv[2] == 'login'
 
 
-# ————— черновик: адресность id, лимиты, права файла —————
+# ————— draft: id addressing, limits, file rights —————
 
 def test_draft_id_is_content_addressed_and_recreation_resets_approval(_data):
-    """Тот же номер+текст+файлы — тот же id; пересозданный черновик снова не одобрен."""
+    """Same number+text+files — same id; a recreated draft is unapproved again."""
     first = m.whatsapp_draft('380501234567', text='Отчёт', caption='Итоги')
     m.whatsapp_approve(first['id'])
     same = m.whatsapp_draft('+380 50 123-45-67', text='Отчёт', caption='Итоги')
@@ -86,22 +86,22 @@ def test_file_heavier_than_limit_refused(_data, monkeypatch):
     monkeypatch.setattr(m, 'WHATSAPP_MAX_FILE', 8)
     heavy = _data / 'big.pdf'
     heavy.write_bytes(b'x' * 20)
-    with pytest.raises(ValueError, match='тяжелее'):
+    with pytest.raises(ValueError, match='heavier'):
         m.whatsapp_draft('380501234567', files=[str(heavy)])
 
 
 def test_draft_file_saved_mode_0600(_data):
     draft = m.whatsapp_draft('380501234567', text='Секрет для клиента')
     mode = stat.S_IMODE((m.WHATSAPP_DATA / f"{draft['id']}.json").stat().st_mode)
-    assert mode == 0o600   # черновик — переписка клиента, посторонним не читать
+    assert mode == 0o600   # the draft is client correspondence, not for outsiders
 
 
 def test_missing_draft_named_by_id(_data):
-    with pytest.raises(ValueError, match='нет черновика aaaaaaaaaa'):
+    with pytest.raises(ValueError, match='no draft aaaaaaaaaa'):
         m.whatsapp_show('aaaaaaaaaa')
 
 
-# ————— CLI: коды возврата и вывод —————
+# ————— CLI: exit codes and output —————
 
 def test_cli_draft_prints_json_and_exits_zero(_data, capsys):
     rc = m._cli(['draft', '380501234567', '--text', 'Добрый день'])
@@ -112,24 +112,24 @@ def test_cli_draft_prints_json_and_exits_zero(_data, capsys):
 
 def test_cli_bad_number_exits_one_with_refusal(_data, capsys):
     assert m._cli(['draft', '12']) == 1
-    assert 'отказ' in capsys.readouterr().err
+    assert 'refused' in capsys.readouterr().err
 
 
 def test_cli_status_failure_exits_one(_data, monkeypatch, capsys):
-    monkeypatch.setattr(m, '_bridge', lambda argv: {'ok': False, 'error': 'нет связи'})
+    monkeypatch.setattr(m, '_bridge', lambda argv: {'ok': False, 'error': 'no connection'})
     assert m._cli(['status']) == 1
-    assert 'нет связи' in capsys.readouterr().out
+    assert 'no connection' in capsys.readouterr().out
 
 
 def test_cli_send_of_missing_draft_exits_one(_data, capsys):
     assert m._cli(['send', 'a' * 10]) == 1
-    assert 'нет черновика' in capsys.readouterr().err
+    assert 'no draft' in capsys.readouterr().err
 
 
 def test_cli_listen_routes_and_maps_ok_to_exit_code(_data, monkeypatch, capsys):
     from whatsapp_ import whatsapp_listen as listen
     monkeypatch.setattr(listen, 'whatsapp_listen_start', lambda: {'ok': True, 'pid': 5})
-    monkeypatch.setattr(listen, 'whatsapp_listen_stop', lambda: {'ok': False, 'error': 'нет node'})
+    monkeypatch.setattr(listen, 'whatsapp_listen_stop', lambda: {'ok': False, 'error': 'no node'})
     assert m._cli(['listen', 'start']) == 0
     assert json.loads(capsys.readouterr().out)['pid'] == 5
     assert m._cli(['listen', 'stop']) == 1
