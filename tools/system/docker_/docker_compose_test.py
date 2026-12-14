@@ -1,8 +1,8 @@
-"""Тесты `docker_compose_python`: обёртка корутины, отступ, stdin и ответ о таймауте — офлайн.
+"""`docker_compose_python` tests: the coroutine wrapper, the indent, stdin and the timeout answer — offline.
 
-Единственная дверь наружу — `subprocess.run`, она подменена. Проверяется своё:
-генерируемый исходник (шапка из 5 строк, отступ тела, JSON-хвост), argv `python -`,
-`cwd`, ветки таймаута и «docker нет», и то, как CLI разбирает stdin и код выхода.
+The single door outward — `subprocess.run`, it is substituted. Our own is checked:
+the generated source (the 5-line header, the body indent, the JSON tail), the argv `python -`,
+the `cwd`, the timeout and «docker missing» branches, and how the CLI parses stdin and the exit code.
 """
 import io
 import runpy
@@ -16,7 +16,7 @@ import docker_.docker_compose as dc
 
 
 def _fake_run(*, returncode=0, stdout='', stderr=''):
-    """Подмена `subprocess.run`: помнит вызовы, отвечает заготовкой."""
+    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
     calls = []
 
     def fake(command, **kw):
@@ -25,25 +25,25 @@ def _fake_run(*, returncode=0, stdout='', stderr=''):
     return fake, calls
 
 
-# ————— обёртка исходника —————
+# ————— the source wrapper —————
 
 
 def test_python_code_wrapped_into_coroutine_with_indent(monkeypatch):
-    """Кусок индексируется в тело корутины; генерируемый исходник — валидный Python."""
+    """The piece is indented into the coroutine body; the generated source — valid Python."""
     fake, calls = _fake_run()
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     dc.docker_compose_python('svc', 'x = 1\n\nreturn {"x": x}')
     source = calls[0][1]['input']
-    compile(source, '<t>', 'exec')          # синтаксис обёртки не сломан
+    compile(source, '<t>', 'exec')          # the wrapper syntax is not broken
     lines = source.splitlines()
     assert lines[5] == '    x = 1'
-    assert lines[6] == '    '              # пустая строка куска тоже получает отступ
+    assert lines[6] == '    '              # the blank line of the piece also gets the indent
     assert lines[7] == '    return {"x": x}'
     assert '_json.dumps(_got, ensure_ascii=False, default=str)' in source
 
 
 def test_python_traceback_offset_is_exactly_five_lines(monkeypatch):
-    """Первая строка куска — шестая в исходнике: сдвиг трейсбека постоянен и равен 5."""
+    """The first line of the piece — the sixth in the source: the traceback shift is constant and equals 5."""
     fake, calls = _fake_run()
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     dc.docker_compose_python('svc', 'return 1')
@@ -51,18 +51,18 @@ def test_python_traceback_offset_is_exactly_five_lines(monkeypatch):
 
 
 def test_python_empty_code_gets_pass(monkeypatch):
-    """Пустой кусок — тело из `pass`, иначе корутина синтаксически пуста."""
+    """An empty piece — a body of `pass`, otherwise the coroutine is syntactically empty."""
     fake, calls = _fake_run()
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     dc.docker_compose_python('svc', '')
     assert '    pass' in calls[0][1]['input'].splitlines()
 
 
-# ————— вызов контейнера —————
+# ————— the container call —————
 
 
 def test_python_runs_interpreter_via_stdin(monkeypatch):
-    """`exec -T <svc> python -` и текст на stdin: без heredoc снаружи."""
+    """`exec -T <svc> python -` and the text on stdin: no heredoc from outside."""
     fake, calls = _fake_run()
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     dc.docker_compose_python('cyber_worker', 'return 1')
@@ -72,7 +72,7 @@ def test_python_runs_interpreter_via_stdin(monkeypatch):
 
 
 def test_python_root_becomes_cwd_empty_means_none(monkeypatch):
-    """root уходит в cwd; пустой root — None (текущий каталог процесса)."""
+    """root goes into cwd; an empty root — None (the current directory of the process)."""
     fake, calls = _fake_run()
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     dc.docker_compose_python('svc', 'return 1', root='/proj')
@@ -82,24 +82,24 @@ def test_python_root_becomes_cwd_empty_means_none(monkeypatch):
 
 
 def test_python_streams_and_rc_pass_through(monkeypatch):
-    """rc, stdout и stderr контейнера — наружу без правок."""
+    """The rc, stdout and stderr of the container — outward without edits."""
     fake, _ = _fake_run(returncode=2, stdout='{"a": 1}\n', stderr='Traceback...\n')
     monkeypatch.setattr(dc.subprocess, 'run', fake)
     got = dc.docker_compose_python('svc', 'return 1')
     assert got == {'code': 2, 'output': '{"a": 1}\n', 'error': 'Traceback...\n'}
 
 
-# ————— таймаут и отсутствие docker —————
+# ————— the timeout and the missing docker —————
 
 
 def test_python_timeout_is_answer_not_exception(monkeypatch):
-    """Потолок истёк: code=-1 и имя сервиса в error, вызов не рвётся."""
+    """The ceiling expired: code=-1 and the service name in error, the call does not tear."""
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 12)
     monkeypatch.setattr(dc.subprocess, 'run', boom)
     got = dc.docker_compose_python('persona_uvicorn', 'return 1', timeout=12.0)
     assert got['code'] == -1 and got['output'] == ''
-    assert 'не ответил за 12 c' in got['error'] and 'persona_uvicorn' in got['error']
+    assert 'did not answer in 12 s' in got['error'] and 'persona_uvicorn' in got['error']
 
 
 def test_python_docker_missing_reports_path(monkeypatch):
@@ -107,14 +107,14 @@ def test_python_docker_missing_reports_path(monkeypatch):
         raise FileNotFoundError('docker')
     monkeypatch.setattr(dc.subprocess, 'run', boom)
     got = dc.docker_compose_python('svc', 'return 1')
-    assert got['code'] == -1 and 'docker не найден' in got['error']
+    assert got['code'] == -1 and 'docker not found' in got['error']
 
 
-# ————— CLI —————
+# ————— the CLI —————
 
 
 def _cli(monkeypatch, capsys, argv, fake, stdin_text=''):
-    """Прогон модуля как `__main__` (runpy), docker подменён глобально."""
+    """A run of the module as `__main__` (runpy), docker substituted globally."""
     sys.modules.pop('docker_.docker_compose', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', argv)
@@ -127,7 +127,7 @@ def _cli(monkeypatch, capsys, argv, fake, stdin_text=''):
 
 
 def test_cli_reads_code_from_stdin_on_dash(monkeypatch, capsys):
-    """Код «-» — читаем stdin; в контейнер уходит обёрнутый исходник куска."""
+    """The code «-» — read from stdin; the wrapped source of the piece goes into the container."""
     fake, calls = _fake_run()
     code, _, _ = _cli(monkeypatch, capsys, ['dc', 'svc', '-'], fake,
                       stdin_text='return {"x": 1}')
@@ -136,15 +136,15 @@ def test_cli_reads_code_from_stdin_on_dash(monkeypatch, capsys):
 
 
 def test_cli_exit_code_follows_container(monkeypatch, capsys):
-    """rc=3 контейнера — те же 3 снаружи; stderr контейнера доезжает до stderr."""
+    """The rc=3 of the container — the same 3 outside; the container's stderr reaches the stderr."""
     fake, _ = _fake_run(returncode=3, stdout='ok\n', stderr='boom\n')
     code, out, err = _cli(monkeypatch, capsys, ['dc', 'svc', 'print(1)'], fake)
     assert code == 3 and out == 'ok\n' and err == 'boom\n'
 
 
 def test_cli_negative_code_exits_one(monkeypatch, capsys):
-    """-1 (таймаут/no docker) наружу не уходит — CLI чинит его в 1."""
+    """-1 (timeout/no docker) does not go outward — the CLI fixes it to 1."""
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 120)
     code, _, err = _cli(monkeypatch, capsys, ['dc', 'svc', 'print(1)'], boom)
-    assert code == 1 and 'не ответил' in err
+    assert code == 1 and 'did not answer' in err

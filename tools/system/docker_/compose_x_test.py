@@ -1,8 +1,8 @@
-"""Тесты `compose_x`: сборка argv, подстановка учёток, шум и таймаут — офлайн, docker подменён.
+"""`compose_x` tests: the argv build, the account substitution, the noise and the timeout — offline, docker is substituted.
 
-Стратегия: `subprocess.run` — единственная дверь наружу, её подменяет monkeypatch.
-Проверяется своя логика: порядок флагов и команды, `$ПЕРЕМЕННАЯ` из окружения,
-голые флаги, фильтрация шума, ветки таймаута и «docker нет в PATH», код возврата.
+The strategy: `subprocess.run` — is the single door outward, it is substituted by monkeypatch.
+Our own logic is checked: the order of the flags and the command, `$VARIABLE` from the environment,
+bare flags, the noise filtering, the timeout branches and «docker not in PATH», the return code.
 """
 import json
 import runpy
@@ -18,7 +18,7 @@ NOISE = '[Warning] Using a password on the command line interface can be insecur
 
 
 def _fake_run(*, returncode=0, stdout='', stderr=''):
-    """Подмена `subprocess.run`: помнит вызовы, отвечает заготовкой."""
+    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
     calls = []
 
     def fake(command, **kw):
@@ -27,11 +27,11 @@ def _fake_run(*, returncode=0, stdout='', stderr=''):
     return fake, calls
 
 
-# ————— сборка argv —————
+# ————— the argv build —————
 
 
 def test_compose_x_flags_come_before_command(monkeypatch):
-    """Флаги из `args` вставляются до команды контейнеру; строка cmd — один элемент."""
+    """The flags from `args` are inserted before the command to the container; a cmd string — one element."""
     monkeypatch.setenv('PERSONA_TEST_PWD_X', 's3cret')
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
@@ -44,7 +44,7 @@ def test_compose_x_flags_come_before_command(monkeypatch):
 
 
 def test_compose_x_cmd_list_expands_in_order(monkeypatch):
-    """Список cmd раскладывается по элементам и в своём порядке, без склейки."""
+    """A cmd list is laid out by elements and in its own order, without gluing."""
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
     cx.compose_x('svc', ['mysql', '-uroot', '--default-character-set=utf8mb4'])
@@ -52,7 +52,7 @@ def test_compose_x_cmd_list_expands_in_order(monkeypatch):
 
 
 def test_compose_x_env_missing_becomes_empty(monkeypatch):
-    """`$ИМЯ`, которого в окружении нет, — пустая строка, а не буквальный `$ИМЯ`."""
+    """A `$NAME` that is not in the environment — an empty string, not a literal `$NAME`."""
     monkeypatch.delenv('PERSONA_TEST_ABSENT_X', raising=False)
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
@@ -61,7 +61,7 @@ def test_compose_x_env_missing_becomes_empty(monkeypatch):
 
 
 def test_compose_x_plain_value_passes_untouched(monkeypatch):
-    """Значение без `$` идёт как есть, даже если содержит `$` не на первом месте."""
+    """A value without `$` goes as is, even if it contains `$` not in the first place."""
     fake, calls = _fake_run()
     monkeypatch.setattr(cx.subprocess, 'run', fake)
     cx.compose_x('svc', 'cmd', args={'-e': "WHERE a='$b'"})
@@ -69,57 +69,57 @@ def test_compose_x_plain_value_passes_untouched(monkeypatch):
 
 
 def test_compose_x_returncode_and_streams_pass_through(monkeypatch):
-    """rc и оба потока — наружу как есть, шум из каждого вычищен."""
+    """The rc and both streams — outward as is, the noise from each is cleaned out."""
     fake, _ = _fake_run(returncode=7, stdout=f'{NOISE}\nrow\n', stderr='warn me\n')
     monkeypatch.setattr(cx.subprocess, 'run', fake)
     got = cx.compose_x('svc', 'cmd')
     assert got == {'code': 7, 'output': 'row', 'error': 'warn me'}
 
 
-# ————— шум и его отключение —————
+# ————— the noise and its switch-off —————
 
 
 def test_quiet_drops_mark_lines_keeps_the_rest():
-    """Шумовая подстрока где угодно в строке — строка выбрасывается, остальные целы."""
+    """A noise substring anywhere in the line — the line is dropped, the rest are intact."""
     assert cx._quiet(f'a\n{NOISE}\nb', ('[Warning]',)) == 'a\nb'
     assert cx._quiet('a\nb', ()) == 'a\nb'
 
 
 def test_compose_x_quiet_off_keeps_everything(monkeypatch):
-    """quiet=() — вывод отдаётся дословно, ни одной строки не потеряно."""
+    """quiet=() — the output is given verbatim, not one line is lost."""
     fake, _ = _fake_run(stdout=f'{NOISE}\nvalue=1\n')
     monkeypatch.setattr(cx.subprocess, 'run', fake)
     got = cx.compose_x('svc', 'cmd', quiet=())
     assert got['output'] == f'{NOISE}\nvalue=1'
 
 
-# ————— таймаут и отсутствие docker: ответ, а не авария —————
+# ————— the timeout and the missing docker: an answer, not an accident —————
 
 
 def test_compose_x_timeout_is_answer_not_exception(monkeypatch):
-    """Сервис не ответил за потолок: code=-1 и слово про сервис в error, без исключения."""
+    """The service did not answer in time: code=-1 and a word about the service in error, without an exception."""
     def boom(command, **kw):
         raise subprocess.TimeoutExpired(command, 5)
     monkeypatch.setattr(cx.subprocess, 'run', boom)
     got = cx.compose_x('persona_mysql', 'mysql', timeout=5.0)
     assert got['code'] == -1 and got['output'] == ''
-    assert 'не ответил за 5 c' in got['error'] and 'persona_mysql' in got['error']
+    assert 'did not answer in 5 s' in got['error'] and 'persona_mysql' in got['error']
 
 
 def test_compose_x_docker_missing_reports_path(monkeypatch):
-    """Демона нет в PATH — тот же формат ответа, `-1` и внятное слово."""
+    """The daemon is not in PATH — the same answer format, `-1` and a clear word."""
     def boom(command, **kw):
         raise FileNotFoundError('docker')
     monkeypatch.setattr(cx.subprocess, 'run', boom)
     got = cx.compose_x('svc', 'cmd')
-    assert got['code'] == -1 and 'docker не найден' in got['error']
+    assert got['code'] == -1 and 'docker not found' in got['error']
 
 
-# ————— CLI —————
+# ————— the CLI —————
 
 
 def _cli(monkeypatch, capsys, argv, fake):
-    """Прогон модуля как `__main__` (runpy), docker подменён глобально."""
+    """A run of the module as `__main__` (runpy), docker substituted globally."""
     sys.modules.pop('docker_.compose_x', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', argv)
@@ -129,7 +129,7 @@ def _cli(monkeypatch, capsys, argv, fake):
 
 
 def test_cli_flags_and_no_quiet_reach_argv(monkeypatch, capsys):
-    """`--arg=флаг=значение` разбирается на флаг и значение; `--no-quiet` не глушит шум."""
+    """`--arg=flag=value` is parsed into the flag and the value; `--no-quiet` does not hush the noise."""
     monkeypatch.setenv('PERSONA_TEST_PWD_X', 's3cret')
     fake, calls = _fake_run(stdout=f'{NOISE}\n{{"n": 1}}\n')
     code, out = _cli(monkeypatch, capsys,
@@ -138,12 +138,12 @@ def test_cli_flags_and_no_quiet_reach_argv(monkeypatch, capsys):
     assert code == 0
     assert calls[0][0] == ['docker', 'compose', 'exec', '-T', 'persona_mysql',
                            '--db', '-p', 's3cret', 'mysql']
-    assert NOISE in out  # шум цел при --no-quiet
+    assert NOISE in out  # the noise is intact at --no-quiet
     assert json.loads(out)['code'] == 0
 
 
 def test_cli_quiet_by_default_and_fail_exits_one(monkeypatch, capsys):
-    """Без `--no-quiet` шум выбрит; ненулевой rc контейнера — код выхода 1."""
+    """Without `--no-quiet` the noise is shaved; a nonzero rc of the container — the exit code 1."""
     fake, _ = _fake_run(returncode=5, stdout=f'{NOISE}\nvalue=1\n')
     code, out = _cli(monkeypatch, capsys,
                      ['compose_x', 'svc', 'mysql'], fake)
