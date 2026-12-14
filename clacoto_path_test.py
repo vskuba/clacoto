@@ -550,6 +550,72 @@ def test_merge_relative_entry_glue_adds_no_duplicates(tmp_path):
     assert done.stdout.split() == ['True', 'proj', 'layer']
 
 
+def test_merge_never_shadows_an_installed_library(tmp_path):
+    """A plain project `email/` first on the path: `email.utils` still resolves to the stdlib.
+
+    Before the finder a regular package won over a namespace portion, so the project's plain
+    `email/` was ignored. The merge keeps that: an installed library is never a merge target and
+    the project directory is not glued into its `__path__` — otherwise `email/utils.py` in the
+    project would shadow `email.utils`.
+    """
+    core = _layer(tmp_path)
+    proj = tmp_path / 'proj'
+    (proj / 'email').mkdir(parents=True)
+    (proj / 'email' / 'utils.py').write_text('MARK = "proj-shadow"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(f'sys.path.insert(0, {str(proj)!r})\n',
+                       'import os, email, email.utils\n'
+                       f'proj = {str(proj)!r}\n'
+                       'print(hasattr(email.utils, "formataddr"), '
+                       'email.utils.__file__.startswith(proj), '
+                       'any(os.path.realpath(p).startswith(os.path.realpath(proj)) '
+                       'for p in email.__path__))\n')
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'False', 'False']
+
+
+def test_merge_skips_install_dir_but_merges_a_floor_below_it(tmp_path):
+    """A fake installation directory is skipped as a merge floor; a floor nested under it still merges.
+
+    The pip layout puts layer floors below site-packages: the installation directory itself must
+    not contribute its same-named package, but a floor nested under it is an ordinary directory.
+    The cached install-dir set is pointed at the fake installation, as a test may.
+    """
+    core = _layer(tmp_path)
+    inst = tmp_path / 'inst'                        # the fake purelib
+    (inst / 'pkg_m').mkdir(parents=True)
+    (inst / 'pkg_m' / 'rootmod.py').write_text('MARK = "install-root"\n', encoding='utf-8')
+    nested = inst / 'clacoto' / 'tools' / 'service'   # a floor BELOW the installation directory
+    (nested / 'pkg_m').mkdir(parents=True)
+    (nested / 'pkg_m' / '__init__.py').write_text('MARK = "nested-init"\n', encoding='utf-8')
+    (nested / 'pkg_m' / 'nestedmod.py').write_text('MARK = "nested"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    (proj / 'pkg_m').mkdir(parents=True)
+    (proj / 'pkg_m' / 'projmod.py').write_text('MARK = "proj"\n', encoding='utf-8')
+
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = _merge_code(
+        f'sys.path.insert(0, {str(nested)!r})\n'
+        f'sys.path.insert(0, {str(inst)!r})\n'
+        f'sys.path.insert(0, {str(proj)!r})\n'
+        'import os, clacoto_path\n'
+        f'clacoto_path._INSTALL_DIRS = {{os.path.normcase(os.path.realpath({str(inst)!r}))}}\n',
+        'import pkg_m, pkg_m.projmod, pkg_m.nestedmod\n'
+        'print(pkg_m.projmod.MARK, pkg_m.nestedmod.MARK, pkg_m.MARK)\n'
+        f'inst_pkg = {str(inst / "pkg_m")!r}\n'
+        'print(any(os.path.realpath(p) == os.path.realpath(inst_pkg) for p in pkg_m.__path__))\n'
+        'try:\n'
+        '    import pkg_m.rootmod\n'
+        '    print("root-visible")\n'
+        'except ModuleNotFoundError:\n'
+        '    print("root-hidden")\n')
+    done = _run(code, env, cwd=proj)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['proj', 'nested', 'nested-init', 'False', 'root-hidden']
+
+
 # ————— the conflict report —————
 
 

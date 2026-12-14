@@ -19,9 +19,10 @@ automatically: `clacoto_path_merge_install` puts a finder at the front of `sys.m
 and a top-level package gets the union of all its directories into `__path__`, in
 `sys.path` order — the project first, the layer after. The hand-written
 `extend_path` glue keeps working: the finder spells locations the same way `PathFinder`
-does, so the glue adds no duplicate entries. What the merge does not fix — the same-named
-files inside such a package — is what `clacoto_path_conflicts` reports; `cct doctor`
-and the tool gate read the report.
+does, so the glue adds no duplicate entries. Installed libraries (stdlib, site-packages) are
+excluded: a project directory of the same name is not glued into them and cannot shadow their
+modules. What the merge does not fix — the same-named files inside such a package — is what
+`clacoto_path_conflicts` reports; `cct doctor` and the tool gate read the report.
 
 Three questions answered here, in one place:
     where the layer root is      → `layer_root` (also accepts the old flat layout),
@@ -196,6 +197,11 @@ class _ClacotoMergeFinder:
     Only top-level names and only packages: a plain module or a name found in one place
     passes through untouched (`None`), so `BuiltinImporter`, `FrozenImporter` and finders
     registered after `PathFinder` keep their ordinary say.
+
+    Installed libraries are never touched: a package whose home is an installation directory
+    (stdlib or site-packages) passes through, and installation directories are not merge floors —
+    a project `email/` or `test/` cannot shadow the stdlib. Floors nested below an installation
+    directory (the pip layout) still merge.
     """
 
     _clacoto_merge_finder = True      # marker: the finder is installed once per process
@@ -215,6 +221,12 @@ class _ClacotoMergeFinder:
         locations = spec.submodule_search_locations
         if locations is None:
             return None                       # a module, not a package
+        try:
+            first = str(locations[0])
+        except (IndexError, TypeError):
+            return None
+        if _in_install_dir(os.path.dirname(first)):
+            return None                       # an installed library: the merge never touches it
         merged = _merged_locations(fullname, locations)
         if merged is None:
             return None                       # one home, or the namespace is already whole
@@ -244,6 +256,82 @@ def _prime_path_finder():
     return machinery if getattr(machinery, 'PathFinder', None) is not None else None
 
 
+# Installation directories of the running interpreter: its stdlib and site-packages, and those of
+# the base interpreter behind a virtual environment. A package living DIRECTLY in one of them is an
+# installed library — the merge never touches it, so a project directory of the same name (`email/`,
+# `test/`, `scripts/`…) is not glued into it and cannot shadow its modules. A directory BELOW an
+# installation directory (a layer floor inside site-packages — the pip layout) is not itself an
+# installation directory and still merges. Computed once and cached on the module; a test may point
+# the cache at a fake installation.
+_INSTALL_DIRS = None
+_install_loading = False
+
+
+def _install_key(where: str) -> str:
+    """The comparison key of a directory: case-folded and symlink-resolved, both sides alike."""
+    return os.path.normcase(os.path.realpath(where))
+
+
+def _compute_install_dirs() -> frozenset:
+    dirs = set()
+    try:
+        import sysconfig
+        for prefix in {sys.prefix, sys.base_prefix}:
+            try:
+                paths = sysconfig.get_paths(vars={'base': prefix, 'platbase': prefix,
+                                                  'installed_base': prefix,
+                                                  'installed_platbase': prefix})
+            except Exception:
+                continue
+            for key in ('stdlib', 'platstdlib', 'purelib', 'platlib'):
+                value = paths.get(key)
+                if value:
+                    dirs.add(value)
+    except Exception:
+        pass
+    try:
+        import site
+        try:
+            for one in site.getsitepackages():
+                dirs.add(one)
+        except Exception:
+            pass
+        try:
+            dirs.add(site.getusersitepackages())
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return frozenset(_install_key(one) for one in dirs)
+
+
+def _install_dirs() -> frozenset:
+    """The cached installation-directory set; computed once, never inside the finder's hot path.
+
+    The setup block primes it before the finder is installed, so the imports here (`sysconfig`,
+    `site`) cannot re-enter `find_spec`. The `_install_loading` guard is the belt for a direct
+    `clacoto_path_merge_install()` call: a re-entry while computing skips nothing and recurses never.
+    """
+    global _INSTALL_DIRS, _install_loading
+    if _INSTALL_DIRS is not None:
+        return _INSTALL_DIRS
+    if _install_loading:
+        return frozenset()
+    _install_loading = True
+    try:
+        _INSTALL_DIRS = _compute_install_dirs()
+    finally:
+        _install_loading = False
+    return _INSTALL_DIRS
+
+
+def _in_install_dir(where: str) -> bool:
+    try:
+        return _install_key(where) in _install_dirs()
+    except (OSError, ValueError):
+        return False
+
+
 def _merged_locations(name: str, locations) -> list:
     """All `<sys.path entry>/<name>` directories in `sys.path` order; None — nothing to add.
 
@@ -258,6 +346,8 @@ def _merged_locations(name: str, locations) -> list:
         if not isinstance(entry, str):
             continue
         base = os.getcwd() if entry in ('', os.curdir) else entry
+        if _in_install_dir(base):
+            continue                          # an installation directory itself: not a merge floor
         cand = os.path.join(base, name)
         try:
             if not os.path.isdir(cand):
@@ -840,6 +930,7 @@ def _child_dirs(base):
 
 # The import already happened (a second entry in the same process) — we do not touch the path.
 if not getattr(sys.modules[__name__], _SETUP_DONE, False):
+    _install_dirs()                     # prime the cache before the finder exists: no import in find_spec
     clacoto_path_merge_install()
     clacoto_path_expand()
     setattr(sys.modules[__name__], _SETUP_DONE, True)
