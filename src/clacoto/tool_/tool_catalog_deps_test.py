@@ -17,38 +17,38 @@ from clacoto.tool_.tool_catalog import tool_catalog
 from clacoto.tool_.tool_find import tool_find, tool_find_text
 
 NEEDS = '''
-    """Страницы pdf — по библиотеке, которой может не быть."""
+    """Pdf pages — via a library that may be absent."""
 
-    import sure_absent_mod_7c2                 # верхняя: на уровне модуля
+    import sure_absent_mod_7c2                 # top: at module level
 
     def needs_pdf_read(src):
-        """Прочитать страницы pdf файла."""
-        from sure_absent_pkg_9e1 import Reader # нижняя: ленивая, в теле функции
+        """Read the pages of a pdf file."""
+        from sure_absent_pkg_9e1 import Reader # bottom: lazy, in the function body
         return Reader(src)
 '''
 
 FINE = '''
-    """Системные мелочи — только стандартная библиотека."""
+    """System trivia — standard library only."""
 
     import sys
 
     def fine_sys_now():
-        """Вернуть номер версии Python."""
+        """Return the Python version number."""
         return sys.version
 '''
 
 LOCAL = '''
-    """Своё, из этого же корня: импорт пакета-пространства."""
+    """One's own, from this same root: a namespace package import."""
 
     import shop_ns_
 
     def local_shop_total():
-        """Посчитать сумму по чеку."""
+        """Total up a receipt."""
         return shop_ns_.total()
 '''
 
 GUARDED = '''
-    """Запасной ускоритель: без него работаем медленнее, но работаем."""
+    """A spare accelerator: without it we work slower, but we work."""
 
     try:
         import totally_missing_opt_zz
@@ -56,7 +56,7 @@ GUARDED = '''
         totally_missing_opt_zz = None
 
     def guarded_fast(text):
-        """Ускоренно разобрать текст, если ускоритель на месте."""
+        """Parse text fast when the accelerator is present."""
         return text
 '''
 
@@ -93,7 +93,7 @@ def test_missing_and_clean(layer):
 
 def test_marker_in_find_text(layer):
     """In the search output ⚠ with the library name stands only on the problematic hit."""
-    found = [f for f in tool_find('страницы pdf прочитать', roots=[layer], limit=300)
+    found = [f for f in tool_find('read pdf pages', roots=[layer], limit=300)
              if f['where'].startswith('needs_')]
     assert found
 
@@ -101,7 +101,7 @@ def test_marker_in_find_text(layer):
     assert '⚠ missing sure_absent_mod_7c2' in text
     assert 'sure_absent_pkg_9e1' in text          # both named, not just the first
 
-    clean = tool_find_text([f for f in tool_find('вернуть версию python', roots=[layer],
+    clean = tool_find_text([f for f in tool_find('return python version', roots=[layer],
                                                  limit=300) if f['where'].startswith('fine_')])
     assert '⚠' not in clean
 
@@ -120,7 +120,7 @@ def test_marker_survives_cache_hit(layer, tmp_path, monkeypatch):
 def test_check_glitch_means_present(layer, monkeypatch):
     """The check glitched — we assume the library is present: there is nothing to scare the hit with in vain."""
     def _boom(name):
-        raise ValueError('finder не в себе')
+        raise ValueError('finder is unwell')
 
     monkeypatch.setattr(tc.importlib.util, 'find_spec', _boom)
     marks = by_where(tool_catalog(layer))

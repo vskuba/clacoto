@@ -117,8 +117,8 @@ def test_invoice_payload_is_counted_in_bytes_not_chars(monkeypatch):
     assert asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'x' * 128, 1))['ok']
     assert len(calls) == 1
 
-    # 'я' is a two-byte UTF-8 character: 65 of them make 130 bytes — intentional Cyrillic data
-    res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'я' * 65, 1))
+    # 'я' is a two-byte UTF-8 character: 65 of them make 130 bytes — intentional Cyrillic data  # cyrillic-key: two-byte UTF-8 length data (ya = 2 bytes)
+    res = asyncio.run(m.telegram_stars_invoice_send('tok', 1, 'T', 'D', 'я' * 65, 1))  # cyrillic-key: two-byte UTF-8 length data (ya = 2 bytes)
 
     assert res['ok'] is False and '130' in res['error']
     assert len(calls) == 1                       # did not go to the network a second time

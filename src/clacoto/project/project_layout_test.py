@@ -73,7 +73,7 @@ def test_shipped_config_matches_defaults():
 
 
 def test_name_guard_rejects_tricks():
-    for bad in ('.', '..', '', 'a/b', 'папка', 'a b', 7, None):   # a Cyrillic name is not a trick: the guard is by shape
+    for bad in ('.', '..', '', 'a/b', 'папка', 'a b', 7, None):   # a Cyrillic name is not a trick: the guard is by shape  # cyrillic-key: Cyrillic name shape-guard case (guard is by shape)
         assert not project_layout._ok_name(bad), bad
     for good in ('.clacoto', 'src', 'bin', 'my-dir_1', '.hidden'):
         assert project_layout._ok_name(good), good

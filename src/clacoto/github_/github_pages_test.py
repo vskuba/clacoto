@@ -62,10 +62,10 @@ def test_forbid_stops_publish(tmp_path, monkeypatch):
     """A `--forbid` match (case-insensitive) stops before the repository is created."""
     calls = _fake(monkeypatch)
     root = _site(tmp_path)
-    (root / 'index.html').write_text('<p>Отчёт за 2024 год</p>', encoding='utf-8')
+    (root / 'index.html').write_text('<p>Report for 2024</p>', encoding='utf-8')
 
     with pytest.raises(gp.GithubPagesError, match='forbid'):
-        gp.github_pages_publish(root, 'demo', forbid=['отчёт'])
+        gp.github_pages_publish(root, 'demo', forbid=['report'])
 
     assert calls == []  # not a single call: forbid is checked even before gh
 
@@ -281,7 +281,7 @@ def test_inline_style_srcset_and_poster_are_collected(tmp_path):
 
 def test_own_title_is_kept():
     """The page title is not doubled; a foreign one is escaped."""
-    assert gp._pages_html_final('<title>Моё</title>', 'Demo', 'ru', False).count('<title') == 1
+    assert gp._pages_html_final('<title>Mine</title>', 'Demo', 'ru', False).count('<title') == 1
     assert '<title>a&lt;b</title>' in gp._pages_html_final('<p>x</p>', 'a<b', 'ru', False)
 
 
@@ -299,7 +299,7 @@ def _site(tmp_path):
     root = tmp_path / 'site'
     root.mkdir()
     (root / 'index.html').write_text(
-        '<h1>Привет</h1>\n'
+        '<h1>Hello</h1>\n'
         '<link rel="stylesheet" href="style.css">\n'
         '<img src="pic.png" alt="x">\n', encoding='utf-8')
     (root / 'style.css').write_text('body { background: url(bg.gif); }', encoding='utf-8')

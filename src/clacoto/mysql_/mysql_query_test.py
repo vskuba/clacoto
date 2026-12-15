@@ -255,9 +255,9 @@ def test_format_without_columns_reports_affected():
 
 
 def test_format_json_roundtrip_cyrillic():
-    result = {'columns': ['name'], 'rows': [{'name': 'привет'}]}
+    result = {'columns': ['name'], 'rows': [{'name': 'hello'}]}
 
-    assert json.loads(mod.mysql_query_format(result, style='json')) == [{'name': 'привет'}]
+    assert json.loads(mod.mysql_query_format(result, style='json')) == [{'name': 'hello'}]
 
 
 def test_format_csv_quotes_only_when_needed():

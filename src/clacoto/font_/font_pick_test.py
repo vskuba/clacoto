@@ -41,14 +41,14 @@ def _font_file(tmp_path, name: str, chars: dict) -> str:
 
 @pytest.fixture
 def latin_font(tmp_path):
-    """A font that can only Latin 'a' (no Cyrillic in cmap)."""
+    """A font that can only Latin 'a' (no accented glyph in cmap)."""
     return _font_file(tmp_path, 'latin.ttf', {97: 'latinA'})
 
 
 @pytest.fixture
-def cyr_font(tmp_path):
-    """A font that can 'Я' (0x042f) and 'a'."""
-    return _font_file(tmp_path, 'cyr.ttf', {97: 'cyrA', 0x042F: 'cyrYa'})
+def ext_font(tmp_path):
+    """A font that can 'é' (0xe9) and 'a'."""
+    return _font_file(tmp_path, 'ext.ttf', {97: 'extA', 0xE9: 'extE'})
 
 
 # ————— font_pick_covers: raster coverage —————
@@ -59,7 +59,7 @@ def test_covers_true_for_glyph_having_font(latin_font):
 
 def test_covers_flags_char_drawn_as_notdef(latin_font):
     """A symbol outside cmap draws with the same .notdef as a knowingly absent sign — False."""
-    assert font_pick_covers(_font_load(latin_font, 20), 'Я') is False
+    assert font_pick_covers(_font_load(latin_font, 20), 'é') is False
 
 
 def test_covers_ignores_whitespace_and_empty_text(latin_font):
@@ -83,33 +83,33 @@ def test_covers_duplicate_chars_checked_once(latin_font):
     """A set of symbols: duplicates change no answer, absence does."""
     font = _font_load(latin_font, 20)
     assert font_pick_covers(font, 'aaaa') is True
-    assert font_pick_covers(font, 'aaaaЯ') is False
+    assert font_pick_covers(font, 'aaaaé') is False
 
 
 # ————— font_pick: picking from paths and the built-in fallback —————
 
-def test_pick_prefers_first_covering_candidate(monkeypatch, latin_font, cyr_font):
-    """The path order is the preference order: for 'a' the first, for 'Я' the second candidate."""
-    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [latin_font, cyr_font])
+def test_pick_prefers_first_covering_candidate(monkeypatch, latin_font, ext_font):
+    """The path order is the preference order: for 'a' the first, for 'é' the second candidate."""
+    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [latin_font, ext_font])
     picked = font_pick(20, 'a')
     assert bytes(picked.getmask('a')) == bytes(_font_load(latin_font, 20).getmask('a'))
-    picked = font_pick(20, 'Я')
-    assert font_pick_covers(picked, 'Я') is True
+    picked = font_pick(20, 'é')
+    assert font_pick_covers(picked, 'é') is True
 
 
-def test_pick_ignores_text_when_not_given(monkeypatch, latin_font, cyr_font):
+def test_pick_ignores_text_when_not_given(monkeypatch, latin_font, ext_font):
     """Without text coverage is not needed — the first readable path is taken."""
-    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [latin_font, cyr_font])
+    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [latin_font, ext_font])
     picked = font_pick(20)
     assert bytes(picked.getmask('a')) == bytes(_font_load(latin_font, 20).getmask('a'))
 
 
-def test_pick_skips_missing_and_broken_files(monkeypatch, tmp_path, cyr_font):
+def test_pick_skips_missing_and_broken_files(monkeypatch, tmp_path, ext_font):
     """No path / the file is not a font — skipped in silence, it reaches the working candidate."""
     junk = tmp_path / 'junk.ttf'
     junk.write_text('not a font')
-    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [str(tmp_path / 'nope.ttf'), str(junk), cyr_font])
-    assert font_pick_covers(font_pick(20, 'Я'), 'Я') is True
+    monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [str(tmp_path / 'nope.ttf'), str(junk), ext_font])
+    assert font_pick_covers(font_pick(20, 'é'), 'é') is True
 
 
 def test_pick_falls_back_to_builtin(monkeypatch, tmp_path):
@@ -141,16 +141,16 @@ def test_scan_sorted_and_capped(monkeypatch, tmp_path):
     assert [p.rsplit('/', 1)[-1] for p in _font_scan()] == ['a.ttf', 'm.ttc']
 
 
-def test_scan_covers_text_after_paths_miss(monkeypatch, tmp_path, cyr_font):
+def test_scan_covers_text_after_paths_miss(monkeypatch, tmp_path, ext_font):
     """Known paths miss — the second queue, walking directories, finds a working font."""
     fonts_dir = tmp_path / 'usr_fonts'
     fonts_dir.mkdir()
-    moved = str(fonts_dir / 'cyr.ttf')
+    moved = str(fonts_dir / 'ext.ttf')
     import shutil
-    shutil.copy(cyr_font, moved)
+    shutil.copy(ext_font, moved)
     monkeypatch.setattr(pick_mod, 'FONT_PICK_PATHS', [])
     monkeypatch.setattr(pick_mod, 'FONT_PICK_DIRS', (str(fonts_dir), str(tmp_path / 'no_dir')))
-    assert font_pick_covers(font_pick(20, 'Я'), 'Я') is True
+    assert font_pick_covers(font_pick(20, 'é'), 'é') is True
 
 
 # ————— the refusal without Pillow —————

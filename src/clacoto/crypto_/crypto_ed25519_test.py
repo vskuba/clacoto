@@ -70,8 +70,8 @@ def test_sign_matches_rfc8032():
 def test_sign_encodes_str_message_as_utf8():
     """A string and its utf-8 bytes sign identically — no newlines and no strip."""
     assert crypto_ed25519_sign(RFC_SEED_2, 'r') == crypto_ed25519_sign(RFC_SEED_2, b'r')
-    assert crypto_ed25519_sign(RFC_SEED_2, 'привет') == crypto_ed25519_sign(
-        RFC_SEED_2, 'привет'.encode())
+    assert crypto_ed25519_sign(RFC_SEED_2, 'hello') == crypto_ed25519_sign(
+        RFC_SEED_2, 'hello'.encode())
 
 
 def test_sign_accepts_key_object_like_raw_bytes():

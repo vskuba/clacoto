@@ -9,11 +9,11 @@ import pytest
 import clacoto.image_.body_.body_find as bf
 from clacoto.image_.body_.body_find import body_find
 
-SRC = {'silhouette': 'песочные часы', 'volume': 'стройное', 'build': 'среднее',
-       'waist': 'выражен', 'shoulders_vs_hips': 'равны', 'legs_vs_torso': 'равны',
-       'muscle': 'гладко'}
-NEAR = dict(SRC, volume='среднее')      # a neighbor on the fullness scale: score 0.9
-FAR = dict(SRC, silhouette='яблоко')    # a silhouette dispute: score 0.7
+SRC = {'silhouette': 'песочные часы', 'volume': 'стройное', 'build': 'среднее',  # cyrillic-key: Russian body-dictionary values under test (body_)
+       'waist': 'выражен', 'shoulders_vs_hips': 'равны', 'legs_vs_torso': 'равны',  # cyrillic-key: Russian body-dictionary values under test (body_)
+       'muscle': 'гладко'}  # cyrillic-key: Russian body-dictionary values under test (body_)
+NEAR = dict(SRC, volume='среднее')      # a neighbor on the fullness scale: score 0.9  # cyrillic-key: Russian body-dictionary values under test (body_)
+FAR = dict(SRC, silhouette='яблоко')    # a silhouette dispute: score 0.7  # cyrillic-key: Russian body-dictionary values under test (body_)
 
 
 def _insta(monkeypatch, batches):

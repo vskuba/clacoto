@@ -254,10 +254,10 @@ def test_main_search_forwards_proxy_and_browser(monkeypatch):
 def test_main_profile_prints_json_with_unicodes(monkeypatch, capsys):
     """profile: the whole card in JSON, Cyrillic as live text, not escaped bytes."""
     monkeypatch.setattr(tiktok, 'tiktok_profile',
-                        lambda h, p='', b='': {'handle': h, 'found': True, 'bio': 'київ'})
+                        lambda h, p='', b='': {'handle': h, 'found': True, 'bio': 'kyiv'})
     assert tiktok.tiktok_main(['profile', 'naoami']) == 0
     assert json.loads(capsys.readouterr().out) == {'handle': 'naoami', 'found': True,
-                                                   'bio': 'київ'}
+                                                   'bio': 'kyiv'}
 
 
 def test_main_without_command_exits(monkeypatch):

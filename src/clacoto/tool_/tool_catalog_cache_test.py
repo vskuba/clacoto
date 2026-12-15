@@ -19,10 +19,10 @@ import clacoto.tool_.tool_catalog as tc
 from clacoto.tool_.tool_catalog import tool_catalog
 
 SOURCE = '''
-    """Модуль про плёнку."""
+    """A module about film."""
 
     def film_scan(frame):
-        """Считать кадры старой плёнки."""
+        """Count frames of aged film."""
         return frame
 '''
 
@@ -57,10 +57,10 @@ def test_edit_seen_next_search(cache_dir, layer):
     inventory cache ("files do not change within one run"), while in the test they change
     between calls right in the middle of a run.
     """
-    assert 'кадры' in tool_catalog(layer)[0]['summary']
+    assert 'frames' in tool_catalog(layer)[0]['summary']
 
-    edited = SOURCE.replace('Считать кадры старой плёнки',
-                            'Кадрировать плёнку ровно по краям кадра')
+    edited = SOURCE.replace('Count frames of aged film',
+                            'Crop the film exactly by the frame edges')
     assert len(edited) != len(SOURCE)  # otherwise the file mark might not move
     path = layer / 'film_' / 'film_scan.py'
     path.write_text(textwrap.dedent(edited), encoding='utf-8')
@@ -70,7 +70,7 @@ def test_edit_seen_next_search(cache_dir, layer):
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
 
     found = tool_catalog(layer)
-    assert 'Кадрировать' in found[0]['summary']
+    assert 'Crop' in found[0]['summary']
     assert _cache_files(cache_dir)             # and the cache file is rewritten, not ignored
 
 
@@ -78,7 +78,7 @@ def test_same_size_edit_seen(cache_dir, layer):
     """An edit without a size change is an edit too: the file mark moves."""
     tool_catalog(layer)                       # the cache is built
 
-    same_size = SOURCE.replace('старой', 'тёмной')   # the same 6 letters — the size is the same
+    same_size = SOURCE.replace('aged', 'dark')   # the same 4 letters — the size is the same
     assert len(same_size) == len(SOURCE)
     path = layer / 'film_' / 'film_scan.py'
     path.write_text(textwrap.dedent(same_size), encoding='utf-8')
@@ -86,7 +86,7 @@ def test_same_size_edit_seen(cache_dir, layer):
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
 
     records = tool_catalog(layer)
-    assert 'тёмной' in records[0]['summary']
+    assert 'dark' in records[0]['summary']
 
 
 def test_cache_hit_skips_walk(cache_dir, layer, monkeypatch):
@@ -108,7 +108,7 @@ def test_new_file_goes_to_catalog(cache_dir, layer):
     """A file that was not there moves the folder mark: the inventory sees it at once."""
     tool_catalog(layer)
     (layer / 'film_' / 'film_cut.py').write_text(
-        '"""\nРезка плёнки.\n"""\n\n\ndef film_cut(strip):\n    """Резать плёнку по перфорации."""\n'
+        '"""\nFilm cutting.\n"""\n\n\ndef film_cut(strip):\n    """Cut the film by perforation."""\n'
         '    return strip\n', encoding='utf-8')
 
     names = {r['name'] for r in tool_catalog(layer) if r['kind'] == 'func'}
@@ -118,7 +118,7 @@ def test_new_file_goes_to_catalog(cache_dir, layer):
 def test_deleted_file_goes_away(cache_dir, layer):
     """A deleted file moves the folder mark: it disappears from the cache too."""
     (layer / 'film_' / 'film_cut.py').write_text(
-        'def film_cut(strip):\n    """Резать плёнку."""\n    return strip\n', encoding='utf-8')
+        'def film_cut(strip):\n    """Cut the film."""\n    return strip\n', encoding='utf-8')
     tool_catalog(layer)
     (layer / 'film_' / 'film_cut.py').unlink()
 
@@ -218,7 +218,7 @@ def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
     for base, name, where, source in (
             (first, 'film_scan', 'film_', SOURCE),
             (second, 'strip_cut', 'strip_',
-             SOURCE.replace('film_scan', 'strip_cut').replace('Модуль про плёнку', 'Модуль про полосы'))):
+             SOURCE.replace('film_scan', 'strip_cut').replace('A module about film', 'A module about strips'))):
         module = base / where / f'{name}.py'
         module.parent.mkdir(parents=True)
         module.write_text(textwrap.dedent(source), encoding='utf-8')
@@ -231,7 +231,7 @@ def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
 def test_write_failure_does_not_raise(layer, monkeypatch, tmp_path):
     """The cache is not written (the path is taken by a regular file) — the inventory comes anyway."""
     blocked = tmp_path / 'a_regular_file'
-    blocked.write_text('не каталог', encoding='utf-8')
+    blocked.write_text('not a catalog', encoding='utf-8')
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, str(blocked / 'cache.pickle'))
 
     records = tool_catalog(layer)

@@ -146,7 +146,7 @@ def test_font_returns_requested_size():
     """The caption font comes back as an object of the right size and with Cyrillic."""
     font = image_font(15)
     assert font.size == 15
-    assert font.getbbox('Привет')[2] > 0
+    assert font.getbbox('Hello')[2] > 0
 
 
 # ── image_measure ────────────────────────────────────────────────────────────

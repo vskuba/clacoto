@@ -142,10 +142,10 @@ def test_send_chooses_length_form_at_boundaries(size):
 def test_send_counts_utf8_bytes_not_chars():
     """The length in the header — the utf-8 bytes, otherwise the server will cut a non-ASCII message."""
     sock = FakeSock()
-    adb_ws_send(sock, 'привет')
+    adb_ws_send(sock, 'café')
     opcode, payload = _client_decode(bytes(sock.sent))
-    assert sock.sent[1] & 0x7F == 12
-    assert payload.decode('utf-8') == 'привет'
+    assert sock.sent[1] & 0x7F == len("café".encode("utf-8"))
+    assert payload.decode('utf-8') == 'café'
 
 
 # ————— receiving the messages —————

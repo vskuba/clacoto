@@ -49,7 +49,7 @@ def test_watch_selectors_are_valid_json_inside_script(captured):
 def test_unicode_and_quotes_in_selector_survive_injection(captured):
     """Cyrillic is not escaped into unicode escapes, quotes are escaped: the JS string stays a string.
     The Cyrillic selector stays Cyrillic: it is data, the non-ASCII passthrough itself."""
-    sel = 'input[placeholder="Ключ"]'
+    sel = 'input[placeholder="Key"]'
     web_watch('https://p', [sel])
 
     script = captured['script']

@@ -50,33 +50,33 @@ def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
 
 def test_only_this_session_records_are_shown(tmp_path):
     """Shows the records of its session: foreign records pass by, the cursor of each session is its own."""
-    _add(_journal(tmp_path), 'запрос первой сессии', when=1.0)
-    _add(_journal(tmp_path), 'запрос второй сессии', when=2.0, session='s-2')
+    _add(_journal(tmp_path), 'query of the first session', when=1.0)
+    _add(_journal(tmp_path), 'query of the second session', when=2.0, session='s-2')
 
     said = gate.claude_hook_recipe_show_text({'session_id': SESSION})
     other = gate.claude_hook_recipe_show_text({'session_id': 's-2'})
 
-    assert said.splitlines() == ['Recipe: "запрос первой сессии"']
-    assert other.splitlines() == ['Recipe: "запрос второй сессии"']
+    assert said.splitlines() == ['Recipe: "query of the first session"']
+    assert other.splitlines() == ['Recipe: "query of the second session"']
 
 
 def test_shown_once_then_silence_and_the_cursor_moves(tmp_path, capsys):
     """Shown once: the message outward, the cursor at the time of the last shown, then — silence."""
     path = _journal(tmp_path)
-    _add(path, 'первый запрос', when=1.0)
-    _add(path, 'второй запрос', when=2.0)
+    _add(path, 'first query', when=1.0)
+    _add(path, 'second query', when=2.0)
 
     assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
     said = json.loads(capsys.readouterr().out)
     assert _cursor(tmp_path, SESSION) == 2.0                # the cursor — the time of the last show
-    _add(path, 'третий запрос', when=3.0)
+    _add(path, 'third query', when=3.0)
     assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
     rest = json.loads(capsys.readouterr().out)
 
     assert said['systemMessage'].startswith('\n')           # the beginning — from a new line, without a sign
-    assert said['systemMessage'].splitlines()[1:] == ['Recipe: "первый запрос"', '',
-                                                     'Recipe: "второй запрос"']
-    assert rest['systemMessage'].splitlines()[1:] == ['Recipe: "третий запрос"']
+    assert said['systemMessage'].splitlines()[1:] == ['Recipe: "first query"', '',
+                                                     'Recipe: "second query"']
+    assert rest['systemMessage'].splitlines()[1:] == ['Recipe: "third query"']
     assert _cursor(tmp_path, SESSION) == 3.0                # the cursor went further after the next show
     assert gate.claude_hook_recipe_show_text({'session_id': SESSION}) == ''   # and there is nothing more
 
@@ -84,81 +84,81 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path, capsys):
 def test_cursor_skips_older_and_survives_garbage(tmp_path):
     """The cursor older than the record — already shown, pass by; garbage in the cursor — like "nothing shown yet"."""
     path = _journal(tmp_path)
-    _add(path, 'старый запрос', when=1.0)
-    _add(path, 'новый запрос', when=3.0)
-    _add(path, 'запрос чужой сессии', when=4.0, session='s-2')
+    _add(path, 'old query', when=1.0)
+    _add(path, 'new query', when=3.0)
+    _add(path, 'query of a foreign session', when=4.0, session='s-2')
     (tmp_path / f'cursor-{SESSION}').write_text('2.0\n', encoding='utf-8')
     (tmp_path / 'cursor-s-2').write_text('garbage\n', encoding='utf-8')
 
     mine = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
     other = gate.claude_hook_recipe_show_text({'session_id': 's-2'}).splitlines()
 
-    assert mine == ['Recipe: "новый запрос"']               # t=1.0 already shown by the cursor
-    assert other == ['Recipe: "запрос чужой сессии"']       # the cursor does not read — we show everything
+    assert mine == ['Recipe: "new query"']               # t=1.0 already shown by the cursor
+    assert other == ['Recipe: "query of a foreign session"']       # the cursor does not read — we show everything
 
 
 def test_chain_record_shows_header_steps_and_saved_recipe(tmp_path):
     """The chain: the header without a sign, the step number with the text and the choice signs, the line of the saved recipe."""
-    _add(_journal(tmp_path), 'проверить выкладку на проде, потом посмотреть ошибки в логах', when=1.0,
-         steps=[_step('проверить выкладку на проде', lexical='logs_rollout'),
-                _step('посмотреть ошибки в логах', lexical='logs_count', reranker='logs_errors',
+    _add(_journal(tmp_path), 'check the rollout in prod, then look at errors in the logs', when=1.0,
+         steps=[_step('check the rollout in prod', lexical='logs_rollout'),
+                _step('look at errors in the logs', lexical='logs_count', reranker='logs_errors',
                       score=0.88, moved=True),
-                _step('написать комментарий в Jira', lexical='jira_api_comment', score=0.05, none=True)],
-         saved={'title': 'проверить выкладку и написать в Jira', 'similarity': 0.42})
+                _step('write a comment in Jira', lexical='jira_api_comment', score=0.05, none=True)],
+         saved={'title': 'check the rollout and write in Jira', 'similarity': 0.42})
 
     lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Recipe: "проверить выкладку на проде, потом посмотреть ошибки в логах"',
-                     '1. "проверить выкладку на проде" → logs_rollout ✓',
-                     '2. "посмотреть ошибки в логах" → logs_count ↺ ✓ → logs_errors ✓ (0.88)',
-                     '3. "написать комментарий в Jira" → jira_api_comment ✓ '
+    assert lines == ['Recipe: "check the rollout in prod, then look at errors in the logs"',
+                     '1. "check the rollout in prod" → logs_rollout ✓',
+                     '2. "look at errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (0.88)',
+                     '3. "write a comment in Jira" → jira_api_comment ✓ '
                      '→ no suitable tool (0.05)',
-                     '📒 saved recipe found: проверить выкладку и написать в Jira (similarity 0.42)']
+                     '📒 saved recipe found: check the rollout and write in Jira (similarity 0.42)']
 
 
 def test_flat_record_is_one_line_without_header(tmp_path):
     """The flat search: one line "Search: …", without the header and without the step numbering."""
-    _add(_journal(tmp_path), 'снять скриншот страницы', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
-         steps=[_step('снять скриншот страницы', lexical='browser_capture_shot',
+    _add(_journal(tmp_path), 'take a page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('take a page screenshot', lexical='browser_capture_shot',
                       reranker='browser_capture_shot', score=0.95)])
 
     lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "снять скриншот страницы" → browser_capture_shot ✓ (0.95)']
+    assert lines == ['Search: "take a page screenshot" → browser_capture_shot ✓ (0.95)']
 
 
 def test_step_without_any_choice_says_not_found(tmp_path):
     """Neither the lexical nor the reranker choice: the step honest "— nothing found", not a name without letters."""
-    _add(_journal(tmp_path), 'непонятный запрос', when=1.0,
-         steps=[_step('непонятный запрос'), _step('второй шаг', lexical='db_query')])
+    _add(_journal(tmp_path), 'an unclear query', when=1.0,
+         steps=[_step('an unclear query'), _step('second step', lexical='db_query')])
 
     lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Recipe: "непонятный запрос"', '1. "непонятный запрос" — nothing found',
-                     '2. "второй шаг" → db_query ✓']
+    assert lines == ['Recipe: "an unclear query"', '1. "an unclear query" — nothing found',
+                     '2. "second step" → db_query ✓']
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
     """The old journal record (without `kind` and without the recipe) — the chain: the hook reads the journal and foreign hands."""
     path = _journal(tmp_path)
-    _add(path, 'запрос старой записи', when=1.0, kind=None, steps=[_step('запрос старой записи')])
-    _add(path, 'запрос без шагов', when=2.0, steps=[])
+    _add(path, 'query of an old record', when=1.0, kind=None, steps=[_step('query of an old record')])
+    _add(path, 'query without steps', when=2.0, steps=[])
 
     lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Recipe: "запрос старой записи"', '1. "запрос старой записи" — nothing found',
-                     '', 'Recipe: "запрос без шагов"']        # no steps — only the header
+    assert lines == ['Recipe: "query of an old record"', '1. "query of an old record" — nothing found',
+                     '', 'Recipe: "query without steps"']        # no steps — only the header
 
 
 def test_long_recipe_is_cut_to_the_line_cap(tmp_path):
     """The recipe longer than `MESSAGE_MAX_LINES` lines is cut: the header, the steps, and "…" in the last place."""
-    _add(_journal(tmp_path), 'длинный запрос', when=1.0,
-         steps=[_step(f'шаг номер {n}', lexical=f'tool_{n}') for n in range(1, 21)])
+    _add(_journal(tmp_path), 'long query', when=1.0,
+         steps=[_step(f'step number {n}', lexical=f'tool_{n}') for n in range(1, 21)])
 
     lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
 
     assert len(lines) == gate.MESSAGE_MAX_LINES
-    assert lines[0] == 'Recipe: "длинный запрос"' and lines[1].startswith('1. "шаг номер 1"')
+    assert lines[0] == 'Recipe: "long query"' and lines[1].startswith('1. "step number 1"')
     assert lines[-1] == '…'
 
 
@@ -166,12 +166,12 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path, capsys):
     """The recipes are more than `RECIPE_SHOW_MAX_RECIPES`: that many are shown, then the counter; the cursor — by the shown."""
     path = _journal(tmp_path)
     for n in range(1, 11):
-        _add(path, f'запрос номер {n}', when=float(n))
+        _add(path, f'query number {n}', when=float(n))
 
     blocks = gate.claude_hook_recipe_show_text({'session_id': SESSION}).split('\n\n')
 
     assert len(blocks) == gate.RECIPE_SHOW_MAX_RECIPES + 1  # the recipes plus the counter
-    assert blocks[0] == 'Recipe: "запрос номер 1"' and blocks[-1] == '… 2 more'
+    assert blocks[0] == 'Recipe: "query number 1"' and blocks[-1] == '… 2 more'
     assert _cursor(tmp_path, SESSION) == 0.0                # `_text` — a pure show, the cursor does not move
 
     assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
@@ -179,14 +179,14 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path, capsys):
     assert _cursor(tmp_path, SESSION) == float(gate.RECIPE_SHOW_MAX_RECIPES)   # beyond the show — they wait
     rest = gate.claude_hook_recipe_show_text({'session_id': SESSION}).split('\n\n')
 
-    assert rest == ['Recipe: "запрос номер 9"', 'Recipe: "запрос номер 10"']
+    assert rest == ['Recipe: "query number 9"', 'Recipe: "query number 10"']
 
 
 def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     """The color: `CLAUDE_RECIPE_SHOW_COLOR=0` — the signs by ordinary characters; otherwise — ANSI by the lines."""
-    _add(_journal(tmp_path), 'раскрашенный запрос', when=1.0,
-         steps=[_step('шаг подтверждён', lexical='logs_rollout'),
-                _step('шаг сменил реранкер', lexical='logs_count', reranker='logs_errors',
+    _add(_journal(tmp_path), 'colored query', when=1.0,
+         steps=[_step('step confirmed', lexical='logs_rollout'),
+                _step('step changed reranker', lexical='logs_count', reranker='logs_errors',
                       score=0.88, moved=True)])
 
     plain = gate.claude_hook_recipe_show_text({'session_id': SESSION})
@@ -226,7 +226,7 @@ def test_malformed_stdin_exits_zero_without_output(tmp_path):
 
 def test_other_tool_stays_silent(tmp_path):
     """The foreign tool (not Bash) — there is no gap: the journal does not read, the cursor does not move."""
-    _add(_journal(tmp_path), 'запрос поиска', when=1.0)
+    _add(_journal(tmp_path), 'search query', when=1.0)
 
     got = subprocess.run([sys.executable, HOOK], input=json.dumps(
         {'session_id': SESSION, 'tool_name': 'Read', 'tool_input': {'file_path': 'README.md'}}).encode(),
@@ -243,15 +243,15 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     home.mkdir(parents=True)
     with (home / RECIPES).open('w', encoding='utf-8') as out:
         out.write(json.dumps({'t': 1.0, 'session': SESSION, 'cwd': '/work/project',
-                              'kind': journal.TOOL_FIND_JOURNAL_KIND_FLAT, 'query': 'снять скриншот страницы',
-                              'steps': [_step('снять скриншот страницы', lexical='browser_capture_shot',
+                              'kind': journal.TOOL_FIND_JOURNAL_KIND_FLAT, 'query': 'take a page screenshot',
+                              'steps': [_step('take a page screenshot', lexical='browser_capture_shot',
                                               reranker='browser_capture_shot', score=0.95)],
                               'saved_recipe': None}, ensure_ascii=False) + '\n')
         out.write(json.dumps({'t': 2.0, 'session': SESSION, 'cwd': '/work/project',
                               'kind': journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
-                              'query': 'проверить выкладку, потом написать в Jira',
-                              'steps': [_step('проверить выкладку', lexical='db_query')],
-                              'saved_recipe': {'title': 'проверить выкладку', 'similarity': 0.51}},
+                              'query': 'check the rollout, then write in Jira',
+                              'steps': [_step('check the rollout', lexical='db_query')],
+                              'saved_recipe': {'title': 'check the rollout', 'similarity': 0.51}},
                              ensure_ascii=False) + '\n')
 
     first = subprocess.run([sys.executable, HOOK], input=json.dumps(
@@ -263,10 +263,10 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     said = json.loads(first.stdout.decode())['systemMessage']
 
     assert first.returncode == 0 and second.returncode == 0 and second.stdout == b''
-    assert said.splitlines() == ['', 'Search: "снять скриншот страницы" → browser_capture_shot ✓ (0.95)',
-                                 '', 'Recipe: "проверить выкладку, потом написать в Jira"',
-                                 '1. "проверить выкладку" → db_query ✓',
-                                 '📒 saved recipe found: проверить выкладку (similarity 0.51)']
+    assert said.splitlines() == ['', 'Search: "take a page screenshot" → browser_capture_shot ✓ (0.95)',
+                                 '', 'Recipe: "check the rollout, then write in Jira"',
+                                 '1. "check the rollout" → db_query ✓',
+                                 '📒 saved recipe found: check the rollout (similarity 0.51)']
     assert _cursor(home, SESSION) == 2.0                 # the cursor — by the home path, for the time of the show
 
 

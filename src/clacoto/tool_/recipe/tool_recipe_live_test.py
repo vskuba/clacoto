@@ -18,37 +18,37 @@ def tree(tmp_path):
     """A root with `web_/web_shot.py` and two functions; a recipe for them."""
     _write(tmp_path / 'web_/web_shot.py', '''
         def web_shot_capture(src, out):
-            """Снять скриншот страницы."""
+            """Take a page screenshot."""
 
         def web_shot_crop(path):
-            """Обрезать кадр."""
+            """Crop the frame."""
         ''')
     return tmp_path
 
 
 def _recipe(*refs: str) -> dict:
     """A recipe with steps from the list of `path.py:fn` references."""
-    return {'id': 'рецепт', 'task': 'задача', 'phrases': [],
-            'steps': [{'text': 'шаг', 'fn': ref} for ref in refs]}
+    return {'id': 'recipe', 'task': 'task', 'phrases': [],
+            'steps': [{'text': 'step', 'fn': ref} for ref in refs]}
 
 
 def test_alive_step_is_not_dead(tree):
     """The existing step function — `dead: False`; the original recipe is not mutated."""
-    recipe = {'id': 'рецепт', 'task': 'задача', 'phrases': [], 'steps': [
-        {'text': 'снять', 'fn': 'web_/web_shot.py:web_shot_capture'}]}
+    recipe = {'id': 'recipe', 'task': 'task', 'phrases': [], 'steps': [
+        {'text': 'take', 'fn': 'web_/web_shot.py:web_shot_capture'}]}
     annotated = live.tool_recipe_live(recipe, roots=[tree])
     assert annotated['steps'][0]['dead'] is False
-    assert recipe['steps'][0] == {'text': 'снять', 'fn': 'web_/web_shot.py:web_shot_capture'}
+    assert recipe['steps'][0] == {'text': 'take', 'fn': 'web_/web_shot.py:web_shot_capture'}
 
 
 def test_renamed_function_is_dead(tree):
     """The function was renamed: the step is marked dead, the recipe stays in the output."""
     _write(tree / 'web_/web_shot.py', '''
         def web_shot_capture(src, out):
-            """Снять скриншот страницы."""
+            """Take a page screenshot."""
 
         def crop_frame(path):  # was web_shot_crop
-            """Обрезать кадр."""
+            """Crop the frame."""
         ''')
     live._LIVE_FILE_NAMES.clear()  # the per-process file-names cache — cleared between fixture edits
     annotated = live.tool_recipe_live(
@@ -60,9 +60,9 @@ def test_renamed_function_is_dead(tree):
 
 def test_missing_file_is_dead(tree):
     """The step file vanished — the step is dead for sure, no catalog needed."""
-    annotated = live.tool_recipe_live(_recipe('нет_/пропал.py:пропал_fn'), roots=[tree])
+    annotated = live.tool_recipe_live(_recipe('no_/gone.py:gone_fn'), roots=[tree])
     assert annotated['steps'][0]['dead'] is True
-    assert live.tool_recipe_dead_steps(annotated) == ['нет_/пропал.py:пропал_fn']
+    assert live.tool_recipe_dead_steps(annotated) == ['no_/gone.py:gone_fn']
 
 
 def test_step_alive_under_any_root(tmp_path):
@@ -85,7 +85,7 @@ def test_unparseable_file_counts_as_alive(tree):
     _write(tree / 'web_/web_shot.py', 'def web_shot_capture(src, out)  # no colon — SyntaxError\n')
     live._LIVE_FILE_NAMES.clear()  # the file-names cache — cleared after the fixture edit
     annotated = live.tool_recipe_live(
-        _recipe('web_/web_shot.py:web_shot_capture', 'нет_/пропал.py:fn'), roots=[tree])
+        _recipe('web_/web_shot.py:web_shot_capture', 'no_/gone.py:fn'), roots=[tree])
     assert [step['dead'] for step in annotated['steps']] == [False, True]  # the broken file is alive, the vanished one is dead
     live._LIVE_FILE_NAMES.clear()
 
@@ -98,7 +98,7 @@ def test_roots_default_to_search_roots(monkeypatch, tmp_path):
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
     monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)
 
-    steps = _recipe('web_/web_shot.py:web_shot_capture', 'нет_/пропал.py:fn')
+    steps = _recipe('web_/web_shot.py:web_shot_capture', 'no_/gone.py:fn')
     annotated = live.tool_recipe_live(steps)
     assert [step['dead'] for step in annotated['steps']] == [False, True]
 

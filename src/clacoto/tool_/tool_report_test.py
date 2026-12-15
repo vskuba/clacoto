@@ -27,32 +27,32 @@ def test_html_renders_repo_layout():
     assert page.lstrip().startswith('<!doctype html>')
     assert '{{' not in page and 'acme' in page and '/srv/acme' in page
     assert 'prefers-color-scheme: dark' in page and '@media print' in page
-    assert 'class="kpi"' in page and '<h2>Таблица</h2>' in page
+    assert 'class="kpi"' in page and '<h2>Table</h2>' in page
     assert 'http://' not in page and 'https://' not in page  # the page is self-contained
 
 
 def test_html_escapes_every_cell():
     page = tool_report_html(_data(
-        project='<b>проект</b>', root='a&b',
-        cards=[{'title': 'Т', 'head': ['<i>'], 'rows': [['<script>x</script>', '«&»']]},
-               {'title': 'С', 'items': ['<li>вложенный</li>']}]))
+        project='<b>project</b>', root='a&b',
+        cards=[{'title': 'T', 'head': ['<i>'], 'rows': [['<script>x</script>', '«&»']]},
+               {'title': 'S', 'items': ['<li>nested</li>']}]))
     assert '<script>' not in page and '<i>' not in page
-    assert '&lt;script&gt;x&lt;/script&gt;' in page and '&lt;b&gt;проект&lt;/b&gt;' in page
+    assert '&lt;script&gt;x&lt;/script&gt;' in page and '&lt;b&gt;project&lt;/b&gt;' in page
     assert '&amp;' in page
 
 
 def test_html_skips_empty_cards():
     page = tool_report_html(_data(cards=[
-        {'title': 'Без строк', 'head': ['А'], 'rows': []},
-        {'title': 'Без полос', 'bars': []},
-        {'title': 'Без пунктов', 'items': []},
-        {'title': 'Живая', 'rows': [['1']]}]))
-    assert 'Без строк' not in page and 'Без полос' not in page and 'Без пунктов' not in page
-    assert '<h2>Живая</h2>' in page
+        {'title': 'No rows', 'head': ['A'], 'rows': []},
+        {'title': 'No bars', 'bars': []},
+        {'title': 'No items', 'items': []},
+        {'title': 'Live', 'rows': [['1']]}]))
+    assert 'No rows' not in page and 'No bars' not in page and 'No items' not in page
+    assert '<h2>Live</h2>' in page
 
 
 def test_html_bars_scaled_to_max():
-    page = tool_report_html(_data(cards=[{'title': 'По дням', 'bars': [
+    page = tool_report_html(_data(cards=[{'title': 'By days', 'bars': [
         {'date': '2026-12-01', 'value': 10, 'label': '7+3'},
         {'date': '2026-12-02', 'value': 5, 'label': '5+0'},
         {'date': '2026-12-03', 'value': 0, 'label': '0'}]}]))
@@ -61,13 +61,13 @@ def test_html_bars_scaled_to_max():
 
 
 def test_html_zero_bars_do_not_divide_by_zero():
-    assert 'width:0%' in tool_report_html(_data(cards=[{'title': 'Тишина',
-                                                        'bars': [{'date': 'д', 'value': 0}]}]))
+    assert 'width:0%' in tool_report_html(_data(cards=[{'title': 'Silence',
+                                                        'bars': [{'date': 'd', 'value': 0}]}]))
 
 
 def test_html_missing_layout_raises(tmp_path):
     with pytest.raises(ValueError, match='no report layout at'):
-        tool_report_html(_data(), layout=str(tmp_path / 'нет-такого.html'))
+        tool_report_html(_data(), layout=str(tmp_path / 'no-such.html'))
 
 
 def test_html_custom_layout(tmp_path):
@@ -83,10 +83,10 @@ def test_html_defaults_generated_and_footer():
 
 def test_html_bad_card_raises():
     with pytest.raises(ValueError, match='rows/bars/items'):
-        tool_report_html(_data(cards=[{'title': 'Пусто'}]))
+        tool_report_html(_data(cards=[{'title': 'Empty'}]))
     with pytest.raises(ValueError, match='without a number'):
-        tool_report_html(_data(cards=[{'title': 'Полосы',
-                                       'bars': [{'date': 'д', 'value': 'много'}]}]))
+        tool_report_html(_data(cards=[{'title': 'Bars',
+                                       'bars': [{'date': 'd', 'value': 'many'}]}]))
 
 
 def test_cli_roundtrip(tmp_path, capsys):
@@ -98,7 +98,7 @@ def test_cli_roundtrip(tmp_path, capsys):
     assert '{{' not in out_path.read_text(encoding='utf-8')
 
     assert _main(['--data', str(data_path), '--layout', _mini_layout(tmp_path)]) == 0
-    assert '<h2>Таблица</h2>' in capsys.readouterr().out
+    assert '<h2>Table</h2>' in capsys.readouterr().out
 
 
 def test_cli_bad_input_explained(tmp_path, capsys):
@@ -118,7 +118,7 @@ def test_cli_bad_input_explained(tmp_path, capsys):
     assert _main(['--data', str(data_path), '--layout', str(greedy)]) == 1
     assert 'TAMBOUR' in capsys.readouterr().err
 
-    assert _main(['--data', str(tmp_path / 'нет-файла.json')]) == 2
+    assert _main(['--data', str(tmp_path / 'no-file.json')]) == 2
     assert 'not read' in capsys.readouterr().err
 
 
@@ -145,6 +145,6 @@ def _mini_layout(tmp_path, text: str = MINI_LAYOUT) -> str:
 def _data(**kwargs) -> dict:
     """A small report of all three kinds of cards; overrides — by named arguments."""
     data = {'project': 'acme', 'days': 7, 'root': '/srv/acme',
-            'kpis': [('12', 'поисков')],
-            'cards': [{'title': 'Таблица', 'head': ['А', 'Б'], 'rows': [['1', '2']]}]}
+            'kpis': [('12', 'searches')],
+            'cards': [{'title': 'Table', 'head': ['A', 'B'], 'rows': [['1', '2']]}]}
     return {**data, **kwargs}

@@ -21,35 +21,35 @@ def _journals(tmp_path):
     """Three journals of one small project: two events in scope and two foreign ones."""
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'find', 'project': 'tool_find_steps', 'session': 's1',
-         'cwd': '', 'query': 'статистика инструментов',
+         'cwd': '', 'query': 'tool statistics',
          'hits': ['clacoto.tool_.tool_stats', 'clacoto.tool_.tool_usage'], 'n': 2, 'weak': False},
         {'t': NOW - 3500, 'kind': 'run', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.2},
         {'t': NOW - 7200, 'kind': 'find', 'project': 'tool_find', 'session': 's2',
-         'cwd': str(tmp_path / 'proj'), 'query': 'нет такого модуля xyz',
+         'cwd': str(tmp_path / 'proj'), 'query': 'no such module xyz',
          'hits': [], 'n': 0, 'weak': True},
-        {'t': NOW - 86400 * 3, 'kind': 'run', 'project': 'другой', 'session': 's9',
+        {'t': NOW - 86400 * 3, 'kind': 'run', 'project': 'other', 'session': 's9',
          'cwd': '/home/x/other', 'name': 'other_.thing', 'rc': 0},
     ])
     recipes = _write(tmp_path, 'recipes.jsonl', [
         {'t': NOW - 3600, 'session': 's1', 'cwd': str(tmp_path / 'proj'), 'kind': 'chain',
-         'query': 'статистика инструментов',
-         'steps': [{'text': 'статистика инструментов', 'lexical': 'clacoto.tool_.tool_stats'}],
-         'saved_recipe': {'title': 'Отчёт по инструментам', 'similarity': 0.9}},
+         'query': 'tool statistics',
+         'steps': [{'text': 'tool statistics', 'lexical': 'clacoto.tool_.tool_stats'}],
+         'saved_recipe': {'title': 'Tool report', 'similarity': 0.9}},
     ])
     missing = _write(tmp_path, 'missing.jsonl', [
         {'t': NOW - 7200, 'session': 's2', 'project': 'proj', 'cwd': str(tmp_path / 'proj'),
-         'query': 'нет такого модуля xyz', 'step': 'Нет такого модуля XYZ',
+         'query': 'no such module xyz', 'step': 'No such module XYZ',
          'lexical': 'clacoto.tool_.tool_find', 'reranker': None, 'reranker_score': None,
-         'context': 'а что тут есть?'},
+         'context': 'what is here?'},
     ])
     return usage, recipes, missing
 
 
 CATALOG = [
-    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'сбор'},
-    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_usage.py', 'name': 'tool_usage_load', 'summary': 'чтение'},
-    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats_test.py', 'name': 'test_x', 'summary': 'тест'},
+    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'collect'},
+    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_usage.py', 'name': 'tool_usage_load', 'summary': 'read'},
+    {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats_test.py', 'name': 'test_x', 'summary': 'test'},
     {'kind': 'topic', 'where': 't.md', 'name': 'x', 'summary': ''},
 ]
 
@@ -94,9 +94,9 @@ def test_collect_tools_shown_not_run(tmp_path):
 
 def test_collect_weak_and_recipes_and_misses(tmp_path):
     data = _collect(tmp_path)
-    assert any(r['query'] == 'нет такого модуля xyz' for r in data['weak'])
+    assert any(r['query'] == 'no such module xyz' for r in data['weak'])
     recipe = data['recipes'][0]
-    assert recipe['shown'] == 1 and recipe['saved'] == 1 and recipe['why'] == 'Отчёт по инструментам'
+    assert recipe['shown'] == 1 and recipe['saved'] == 1 and recipe['why'] == 'Tool report'
     miss = data['misses'][0]
     assert miss['count'] == 1 and miss['project'] == 'proj' and miss['sessions'] == 1
     assert len(data['daily']) == 7 and sum(d['searches'] for d in data['daily']) == 2
@@ -200,7 +200,7 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
 def test_recipes_chain_marks(tmp_path):
     """Tool chain next to the recipe: hook colors in HTML and marks in markdown."""
     data = _collect(tmp_path)
-    data['recipes'][0]['chain'] = [{'text': 'шаг', 'lexical': 'aaa', 'reranker': 'bbb',
+    data['recipes'][0]['chain'] = [{'text': 'step', 'lexical': 'aaa', 'reranker': 'bbb',
                                     'reranker_score': 0.9}]
     page = tool_stats_html(data)
     assert 'class="chain"' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page

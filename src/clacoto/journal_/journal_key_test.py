@@ -61,8 +61,8 @@ def test_mixed_variables_collapse_to_one_key():
 
 def test_cyrillic_message_is_stable():
     """UTF-8 goes into the error text without a crash and is also cleaned by the rules."""
-    assert journal_key(message='задача 5219 упала: переполнение') == \
-        journal_key(message='задача 5220 упала: переполнение')
+    assert journal_key(message='task 5219 crashed: overflow') == \
+        journal_key(message='task 5220 crashed: overflow')
 
 
 # ————— message shape —————

@@ -4,8 +4,8 @@ import os
 from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_key, tool_usage_load, tool_usage_log,
                               tool_usage_probe, tool_usage_stats)
 
-INV = [{'module': 'a_.a_x', 'summary': 'делать икс'}, {'module': 'b_.b_y', 'summary': 'делать игрек'},
-       {'module': 'c_.c_z', 'summary': 'делать зет'}, {'module': 'd_.d_w', 'summary': ''}]
+INV = [{'module': 'a_.a_x', 'summary': 'do x'}, {'module': 'b_.b_y', 'summary': 'do y'},
+       {'module': 'c_.c_z', 'summary': 'do z'}, {'module': 'd_.d_w', 'summary': ''}]
 
 
 def test_key_from_hit_variants():
@@ -61,15 +61,15 @@ def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
 
 
 def test_stats_counts_runs_find_outcome_and_failures():
-    ev = [{'t': 100, 'kind': 'find', 'query': 'икс', 'hits': ['a_.a_x', 'b_.b_y']},
+    ev = [{'t': 100, 'kind': 'find', 'query': 'x', 'hits': ['a_.a_x', 'b_.b_y']},
           {'t': 160, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0},
-          {'t': 5000, 'kind': 'find', 'query': 'пусто', 'hits': []},
-          {'t': 9000, 'kind': 'find', 'query': 'без запуска', 'hits': ['b_.b_y']},
+          {'t': 5000, 'kind': 'find', 'query': 'empty', 'hits': []},
+          {'t': 9000, 'kind': 'find', 'query': 'no run', 'hits': ['b_.b_y']},
           {'t': 90000, 'kind': 'run', 'name': 'a_.a_x', 'rc': 1}]
     got = tool_usage_stats(ev)
     assert got['finds'] == {'total': 3, 'zero': 1, 'weak': 0, 'followed': 1}
     assert got['runs'] == [('a_.a_x', 2)] and got['declined'] == [('a_.a_x', 1)] and got['failed'] == []
-    assert got['misses'] == ['пусто', 'без запуска'] and got['shown']['b_.b_y'] == 2
+    assert got['misses'] == ['empty', 'no run'] and got['shown']['b_.b_y'] == 2
 
 
 def test_idle_diagnosis_splits_three_causes():
@@ -88,8 +88,8 @@ def test_run_tool_is_never_idle_even_if_unfindable():
 
 
 def test_probe_ranks_by_own_summary_and_empty_summary_is_unfindable():
-    table = {'делать икс': [{'module': 'b_.b_y'}, {'module': 'a_.a_x'}],
-             'делать игрек': [], 'делать зет': [{'where': 'c_/c_z.py'}]}
+    table = {'do x': [{'module': 'b_.b_y'}, {'module': 'a_.a_x'}],
+             'do y': [], 'do z': [{'where': 'c_/c_z.py'}]}
     got = tool_usage_probe(INV, lambda q, n: table[q], limit=2)
     assert got == {'a_.a_x': 2, 'b_.b_y': 0, 'c_.c_z': 1, 'd_.d_w': 0}
 
@@ -111,9 +111,9 @@ def test_find_project_search_writes_find_event(tmp_path, monkeypatch):
 
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
-    P().search('сделать иксы')
+    P().search('do the x')
     event = tool_usage_load(str(tmp_path / 'u.jsonl'))[0]
-    assert event['kind'] == 'find' and event['project'] == 'zed' and event['query'] == 'сделать иксы'
+    assert event['kind'] == 'find' and event['project'] == 'zed' and event['query'] == 'do the x'
     assert 'z_.z_x' in event['hits']
 
 
@@ -138,7 +138,7 @@ def test_func_key_and_probe_by_function():
     from clacoto.tool_.tool_usage import tool_usage_func_key
     assert tool_usage_func_key({'where': 'a_/a_x.py', 'name': 'a_x_run'}) == 'a_.a_x:a_x_run'
     assert tool_usage_func_key({'where': 'docs/a.md', 'name': 'x'}) == ''
-    inv = [{'module': 'a_.a_x:a_x_run', 'summary': 'бег'}, {'module': 'a_.a_x:a_x_stop', 'summary': 'стоп'}]
+    inv = [{'module': 'a_.a_x:a_x_run', 'summary': 'run'}, {'module': 'a_.a_x:a_x_stop', 'summary': 'stop'}]
     hits = [{'where': 'a_/a_x.py', 'name': 'a_x_run'}]
     assert tool_usage_probe(inv, lambda q, n: hits, key=tool_usage_func_key) == {'a_.a_x:a_x_run': 1, 'a_.a_x:a_x_stop': 0}
 
@@ -147,9 +147,9 @@ def test_catalog_probe_skips_private_tests_and_empty(tmp_path):
     from clacoto.tool_.tool_usage import tool_usage_catalog_probe
     ns = tmp_path / 'z_'
     ns.mkdir()
-    (ns / 'z_job.py').write_text('def z_job_paint_fence():\n    """Покрасить забор зелёной краской."""\n\n'
-                                 'def _hidden():\n    """Скрытое."""\n\ndef z_job_bare():\n    pass\n')
-    (ns / 'z_job_test.py').write_text('def test_x():\n    """Тест."""\n')
+    (ns / 'z_job.py').write_text('def z_job_paint_fence():\n    """Paint the fence with green paint."""\n\n'
+                                 'def _hidden():\n    """Hidden."""\n\ndef z_job_bare():\n    pass\n')
+    (ns / 'z_job_test.py').write_text('def test_x():\n    """Test."""\n')
     assert tool_usage_catalog_probe(str(tmp_path)) == {'z_.z_job:z_job_paint_fence': 1}
 
 
@@ -158,21 +158,21 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
     import clacoto.tool_.tool_find as tf
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
-    monkeypatch.setattr(sys, 'argv', ['tool_find', 'покрасить', 'забор'])
+    monkeypatch.setattr(sys, 'argv', ['tool_find', 'paint', 'fence'])
     monkeypatch.setattr(tf, 'tool_find', lambda *a, **k: [{'where': 'z_/z_job.py', 'name': 'z', 'coverage': 1.0,
                                                            'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
     monkeypatch.setattr(tf, 'tool_find_text', lambda found: '')
     tf.main()
     events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # the recipe block writes its own events
     event = events[0]
-    assert event['project'] == 'tool_find' and event['query'] == 'покрасить забор' and event['hits'] == ['z_.z_job']
+    assert event['project'] == 'tool_find' and event['query'] == 'paint fence' and event['hits'] == ['z_.z_job']
 
 
 def test_catalog_probe_skips_cli_main(tmp_path):
     from clacoto.tool_.tool_usage import tool_usage_catalog_probe
     ns = tmp_path / 'z_'
     ns.mkdir()
-    (ns / 'z_job.py').write_text('def main():\n    """CLI: запуск покраски."""\n')
+    (ns / 'z_job.py').write_text('def main():\n    """CLI: paint launch."""\n')
     assert tool_usage_catalog_probe(str(tmp_path)) == {}
 
 
@@ -187,13 +187,13 @@ def test_crash_and_signal_are_failures_rc_one_two_are_declines():
 
 
 def test_weak_finds_counted_and_listed_once():
-    ev = [{'t': 1, 'kind': 'find', 'query': 'факс', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
-          {'t': 2, 'kind': 'find', 'query': 'факс', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
-          {'t': 3, 'kind': 'find', 'query': 'база', 'hits': ['d_.d'], 'best': 1.0, 'weak': False}]
+    ev = [{'t': 1, 'kind': 'find', 'query': 'fax', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
+          {'t': 2, 'kind': 'find', 'query': 'fax', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
+          {'t': 3, 'kind': 'find', 'query': 'base', 'hits': ['d_.d'], 'best': 1.0, 'weak': False}]
     got = tool_usage_stats(ev)
-    assert got['finds']['weak'] == 2 and got['weak'] == ['факс', 'факс']
+    assert got['finds']['weak'] == 2 and got['weak'] == ['fax', 'fax']
     text = tool_usage_format(got)
-    assert 'weak 2' in text and text.count('"факс"') == 2  # once in «weak», once in «Queries without an outcome»
+    assert 'weak 2' in text and text.count('"fax"') == 2  # once in «weak», once in «Queries without an outcome»
 
 
 def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):
@@ -208,9 +208,9 @@ def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setattr(base, 'tool_find', lambda *a, **k: [
         {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 0.3}])
-    P().search('отправить факс')
+    P().search('send a fax')
     monkeypatch.setattr(base, 'tool_find', lambda *a, **k: [
         {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 1.0}])
-    P().search('запрос к базе')
+    P().search('database query')
     first, second = tool_usage_load(str(tmp_path / 'u.jsonl'))
     assert (first['best'], first['weak']) == (0.3, True) and (second['best'], second['weak']) == (1.0, False)

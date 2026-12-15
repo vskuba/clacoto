@@ -1,14 +1,20 @@
 """Cyrillic guard: a whole-repo scan of docstrings, comments and strings against the allowlist.
 
 The prose translation is complete, so the scan is a real gate: every Cyrillic line must be
-covered by the allowlist (tool_find_cyrillic_allow.txt), which records the files and patterns
-where Russian is kept on purpose as data. New Russian prose fails the scan — translate it,
-do not widen the allowlist.
+covered by the allowlist (tool_find_cyrillic_allow.txt) — which lists only the files where
+Russian is kept on purpose as data (Russian-by-design features) — or carry an inline
+`# cyrillic-key: reason` mark with a non-empty reason. New Russian prose fails the scan:
+translate it, do not widen the allowlist. A Russian example query dropped into a test of
+language-agnostic logic is a finding, not "test data".
 """
 import fnmatch
+import io
+import tokenize
+from functools import lru_cache
 from pathlib import Path
 
 from clacoto.tool_.tool_find import tool_find_cyrillic_lines
+from clacoto.tool_.tool_typo import TOOL_TYPO_KEY_ALLOW
 
 REPO = Path(__file__).resolve().parents[3]
 ALLOW = Path(__file__).with_name('tool_find_cyrillic_allow.txt')
@@ -71,5 +77,90 @@ def test_repo_has_no_cyrillic_outside_allowlist():
     paths += sorted(p.name for p in REPO.glob('*.py'))
     hits = tool_find_cyrillic_lines(paths)
     patterns = allow_patterns(ALLOW)
-    stray = [h for h in hits if not any(fnmatch.fnmatch(str(h), pat) for pat in patterns)]
+    stray = [h for h in hits
+             if not any(fnmatch.fnmatch(str(h), pat) for pat in patterns) and not _hit_marked(h)]
     assert not stray, f'{len(stray)} Cyrillic lines outside the allowlist, e.g. {stray[:5]}'
+
+
+def test_cyrillic_key_mark_with_reason_owns_the_line(tmp_path, monkeypatch):
+    """A reasoned `# cyrillic-key:` mark on the hit's line keeps it out of the stray set."""
+    monkeypatch.setattr('clacoto.tool_.tool_find_cyrillic_test.REPO', tmp_path)
+    _marked_lines.cache_clear()
+    src = tmp_path / 'kept.py'
+    src.write_text("data = {'ключ': 1}  # cyrillic-key: a protocol field on the far side\n",
+                   encoding='utf-8')
+    hits = tool_find_cyrillic_lines([src])
+    assert hits, 'the fixture must carry a Cyrillic hit'
+    assert all(_hit_marked(h) for h in hits)
+
+
+def test_cyrillic_key_mark_without_reason_stays_a_finding(tmp_path, monkeypatch):
+    """A bare `# cyrillic-key:` (no reason) is "shut up", not an owner — the hit stays stray."""
+    monkeypatch.setattr('clacoto.tool_.tool_find_cyrillic_test.REPO', tmp_path)
+    _marked_lines.cache_clear()
+    src = tmp_path / 'bare.py'
+    src.write_text("data = {'ключ': 1}  # cyrillic-key:\n", encoding='utf-8')
+    hits = tool_find_cyrillic_lines([src])
+    assert hits
+    assert not any(_hit_marked(h) for h in hits)
+
+
+def test_cyrillic_key_mark_inside_multiline_string_owns_the_hit(tmp_path, monkeypatch):
+    """A multi-line string is reported at its start line; a reasoned mark on the inner Cyrillic
+    line still owns it (the chain fixtures write their Russian docstrings inside such strings)."""
+    monkeypatch.setattr('clacoto.tool_.tool_find_cyrillic_test.REPO', tmp_path)
+    _marked_lines.cache_clear()
+    _multiline_spans.cache_clear()
+    src = tmp_path / 'fixture.py'
+    src.write_text("write('''\n    def f():\n        \"\"\"Делает дело.\"\"\"  # cyrillic-key: chain fixture data\n''')\n",
+                   encoding='utf-8')
+    hits = tool_find_cyrillic_lines([src])
+    assert hits, 'the fixture must carry a Cyrillic hit'
+    assert all(_hit_marked(h) for h in hits)
+
+
+@lru_cache(maxsize=None)
+def _marked_lines(path):
+    """Line numbers of `path` carrying a `# cyrillic-key: <reason>` mark with a non-empty reason.
+
+    The reason is required: a bare `# cyrillic-key:` is "shut up", not an owner, and stays a
+    finding (the same rule tool_typo applies). The mark covers the line it stands on.
+    """
+    try:
+        lines = (REPO / path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return frozenset()
+    out = set()
+    for num, line in enumerate(lines, 1):
+        said = TOOL_TYPO_KEY_ALLOW.search(line)
+        if said and said.group('why').strip():
+            out.add(num)
+    return frozenset(out)
+
+
+@lru_cache(maxsize=None)
+def _multiline_spans(path):
+    """Start-line -> end-line of every multi-line STRING token, so a mark inside owns the hit.
+
+    The helper reports a multi-line string at its START line; the reasoned mark may stand on
+    any line of the token (the Cyrillic line itself), not only the opener.
+    """
+    try:
+        text = (REPO / path).read_text(encoding='utf-8')
+        return {tok.start[0]: tok.end[0]
+                for tok in tokenize.generate_tokens(io.StringIO(text).readline)
+                if tok.type == tokenize.STRING and tok.end[0] > tok.start[0]}
+    except (OSError, tokenize.TokenError, IndentationError, SyntaxError):
+        return {}
+
+
+def _hit_marked(hit):
+    """Is this `path:line: text` hit owned by a reasoned cyrillic-key mark within its token?"""
+    path, lineno, _ = hit.split(':', 2)
+    try:
+        start = int(lineno)
+    except ValueError:
+        return False
+    marked = _marked_lines(path)
+    end = _multiline_spans(path).get(start, start)
+    return any(num in marked for num in range(start, end + 1))

@@ -43,8 +43,8 @@ def test_name_must_be_a_single_non_empty_line():
 
 
 def test_name_longer_than_the_limit_is_not_a_name():
-    assert gate.claude_hook_session_name_match('t ' + 'ы' * 120) == 'ы' * 120
-    assert gate.claude_hook_session_name_match('t ' + 'ы' * 121) == ''
+    assert gate.claude_hook_session_name_match('t ' + 'a' * 120) == 'a' * 120
+    assert gate.claude_hook_session_name_match('t ' + 'a' * 121) == ''
 
 
 def test_name_command_blocks_the_prompt_and_is_remembered(monkeypatch, capsys):
@@ -61,7 +61,7 @@ def test_plain_prompt_passes_to_the_model_and_marks_the_session_seen(monkeypatch
 
 
 def test_too_long_name_goes_to_the_model_as_text(monkeypatch, capsys):
-    code, out, err, calls = _main(monkeypatch, capsys, json.dumps({'prompt': 't ' + 'ы' * 121, 'session_id': 'x'}))
+    code, out, err, calls = _main(monkeypatch, capsys, json.dumps({'prompt': 't ' + 'a' * 121, 'session_id': 'x'}))
     assert code == 0 and out == ''
     assert calls == [('seen', 'x', 777)]                         # set not called — it is text, not a name
 

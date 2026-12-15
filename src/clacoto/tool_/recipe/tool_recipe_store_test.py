@@ -36,9 +36,9 @@ def isolated_store(tmp_path, monkeypatch):
 
 def _recipe(recipe_id: str, fn: str = 'web_/web_shot.py:web_shot_capture') -> dict:
     """A fit recipe with one step — the common constructor of the write tests."""
-    return {'id': recipe_id, 'task': 'задача', 'phrases': [],
-            'steps': [{'text': 'шаг', 'fn': fn}],
-            'why': 'hidden_step', 'why_text': 'скрытый шаг', 'added': '2026-12-07'}
+    return {'id': recipe_id, 'task': 'task', 'phrases': [],
+            'steps': [{'text': 'step', 'fn': fn}],
+            'why': 'hidden_step', 'why_text': 'hidden step', 'added': '2026-12-07'}
 
 
 def test_split_fn_parses_where_and_name():
@@ -46,8 +46,8 @@ def test_split_fn_parses_where_and_name():
     assert tool_recipe_split_fn('web_/web_shot.py:web_shot_capture') == \
         ('web_/web_shot.py', 'web_shot_capture')
     assert tool_recipe_split_fn('tool_find.py:tool_find') == ('tool_find.py', 'tool_find')
-    assert tool_recipe_split_fn('без двоеточия') is None
-    assert tool_recipe_split_fn('файл.py:1начало') is None  # the name starts with a digit
+    assert tool_recipe_split_fn('no colon') is None
+    assert tool_recipe_split_fn('file.py:1start') is None  # the name starts with a digit
 
 
 def test_area_is_first_step_namespace():
@@ -56,26 +56,26 @@ def test_area_is_first_step_namespace():
     assert tool_recipe_area([{'text': 'a', 'fn': 'deep/nested/x_/a.py:fn'}]) == 'deep'
     assert tool_recipe_area([{'text': 'a', 'fn': 'tool_find.py:tool_find'}]) == 'tool_find'
     assert tool_recipe_area([]) == ''       # no steps — no area (save will substitute its own)
-    assert tool_recipe_area([{'text': 'a', 'fn': 'битая-ссылка'}]) == ''  # fn does not parse
+    assert tool_recipe_area([{'text': 'a', 'fn': 'broken-link'}]) == ''  # fn does not parse
 
 
 def test_check_accepts_good_and_lists_problems():
     """A fit recipe — an empty list of violations; broken fields — a reason for each."""
-    assert tool_recipe_check(_recipe('рецепт-1')) == []
+    assert tool_recipe_check(_recipe('recipe-1')) == []
 
-    problems = tool_recipe_check({'id': 'плохой и!', 'task': '', 'phrases': 'не список',
-                                  'steps': [{'text': 'шаг', 'fn': 'без-двоеточия'}],
-                                  'added': 'сегодня'})
+    problems = tool_recipe_check({'id': 'bad id!', 'task': '', 'phrases': 'not a list',
+                                  'steps': [{'text': 'step', 'fn': 'no-colon'}],
+                                  'added': 'today'})
     assert len(problems) >= 4  # id, task, phrases, step, added — every violation named
-    assert tool_recipe_check('не объект')  # not a recipe — exactly one problem
+    assert tool_recipe_check('not an object')  # not a recipe — exactly one problem
 
 
 def test_check_requires_why_category_and_text():
     """`why` is one of four categories, `why_text` a non-empty text; without them the recipe is unfit."""
-    base = {key: value for key, value in _recipe('рецепт-1').items() if key != 'added'}
+    base = {key: value for key, value in _recipe('recipe-1').items() if key != 'added'}
     for why in ('context_choice', 'hidden_step', 'order', 'split'):
-        assert tool_recipe_check({**base, 'why': why, 'why_text': 'чем-то полезен'}) == []
-    assert tool_recipe_check({**base, 'why': 'потому-то', 'why_text': 'текст'})
+        assert tool_recipe_check({**base, 'why': why, 'why_text': 'useful for something'}) == []
+    assert tool_recipe_check({**base, 'why': 'because', 'why_text': 'text'})
     assert tool_recipe_check({key: value for key, value in base.items()
                               if key != 'why_text'})  # no why_text — unfit
     assert tool_recipe_check({**base, 'why': 'hidden_step', 'why_text': '   '})
@@ -85,9 +85,9 @@ def test_check_requires_why_category_and_text():
 
 def test_save_creates_folder_with_self_ignoring_gitignore(tmp_path):
     """The first save creates a folder with a `.gitignore` of `'*'` — the folder does not enter git itself."""
-    path = tool_recipe_save(_recipe('рецепт-1'))
+    path = tool_recipe_save(_recipe('recipe-1'))
     assert path == tmp_path / '.recipe' / 'web_.jsonl'  # the area is the first step's namespace
-    assert json.loads(path.read_text(encoding='utf-8'))['id'] == 'рецепт-1'
+    assert json.loads(path.read_text(encoding='utf-8'))['id'] == 'recipe-1'
     ignore = (tmp_path / '.recipe' / '.gitignore')
     assert ignore.read_text(encoding='utf-8') == '*\n'
 
@@ -100,7 +100,7 @@ def test_save_in_git_repo_leaves_status_clean(tmp_path, monkeypatch):
     monkeypatch.delenv(TOOL_RECIPE_DIR_ENV, raising=False)
     monkeypatch.chdir(repo)
 
-    path = tool_recipe_save(_recipe('рецепт-1'))
+    path = tool_recipe_save(_recipe('recipe-1'))
     assert path == repo / TOOL_RECIPE_FOLDER / 'web_.jsonl'
     assert _git(repo, 'status', '--porcelain') == ''  # the folder ignores itself
     assert (repo / '.gitignore').exists() is False    # a foreign .gitignore is not created
@@ -108,22 +108,22 @@ def test_save_in_git_repo_leaves_status_clean(tmp_path, monkeypatch):
 
 def test_save_rejects_duplicate_id(tmp_path):
     """A duplicate `id` in the area file — a `ValueError` referencing the file; the file does not change."""
-    tool_recipe_save(_recipe('дубль'))
+    tool_recipe_save(_recipe('dup'))
     with pytest.raises(ValueError) as exc:
-        tool_recipe_save(_recipe('дубль'))
-    assert 'дубль' in str(exc.value) and 'web_.jsonl' in str(exc.value)
+        tool_recipe_save(_recipe('dup'))
+    assert 'dup' in str(exc.value) and 'web_.jsonl' in str(exc.value)
     lines = (tmp_path / '.recipe' / 'web_.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == 1
 
 
 def test_save_sequential_keeps_file_integrity(tmp_path):
     """A lock on the area file: sequential writes of different sessions all read, the order intact."""
-    first = tool_recipe_save(_recipe('первый'))
-    assert tool_recipe_save(_recipe('второй')) == first  # the same sessions — the same area file
-    tool_recipe_save(_recipe('третий'))
+    first = tool_recipe_save(_recipe('first'))
+    assert tool_recipe_save(_recipe('second')) == first  # the same sessions — the same area file
+    tool_recipe_save(_recipe('third'))
     lines = [json.loads(line) for line in first.read_text(encoding='utf-8').splitlines()
              if line.strip()]
-    assert [recipe['id'] for recipe in lines] == ['первый', 'второй', 'третий']
+    assert [recipe['id'] for recipe in lines] == ['first', 'second', 'third']
 
 
 def test_save_appends_after_file_without_trailing_newline(tmp_path):
@@ -139,29 +139,29 @@ def test_save_appends_after_file_without_trailing_newline(tmp_path):
 def test_save_rejects_unfit_recipe():
     """An unfit recipe does not reach the disk: a `ValueError` with the list of violations."""
     with pytest.raises(ValueError):
-        tool_recipe_save({'id': 'плохой и!', 'task': '', 'steps': []})# ── reading ──
+        tool_recipe_save({'id': 'bad id!', 'task': '', 'steps': []})# ── reading ──
 
 def test_load_tags_and_skips_bad_lines(tmp_path, capsys):
     """A broken line and an unfit recipe — skipped with `⚠` in stderr; the fit ones get `_root` and `_area`."""
     (tmp_path / '.recipe').mkdir(parents=True, exist_ok=True)
     (tmp_path / '.recipe' / 'web_.jsonl').write_text(
-        json.dumps(_recipe('целый'), ensure_ascii=False) + '\n' +
-        '{битая строка\n' +
-        json.dumps({**_recipe('негодный'), 'why': 'потому-то'}, ensure_ascii=False) + '\n',
+        json.dumps(_recipe('whole'), ensure_ascii=False) + '\n' +
+        '{broken line\n' +
+        json.dumps({**_recipe('unfit'), 'why': 'because'}, ensure_ascii=False) + '\n',
         encoding='utf-8')
 
     loaded = tool_recipe_load()
-    assert [recipe['id'] for recipe in loaded] == ['целый']
+    assert [recipe['id'] for recipe in loaded] == ['whole']
     assert loaded[0]['_area'] == 'web_'
     assert loaded[0]['_root'] == str(tmp_path / '.recipe')  # override: the owner is the folder itself
     err = capsys.readouterr().err
-    assert 'web_.jsonl:2' in err and 'потому-то' in err  # both skipped lines are named
+    assert 'web_.jsonl:2' in err and 'because' in err  # both skipped lines are named
 
 
 def test_load_reads_only_the_project_folder(tmp_path):
     """The old placement is no longer read: files outside the recipe folder are not visible."""
     _write(tmp_path / 'proj' / 'tool_' / 'recipe' / 'data' / 'web_.jsonl',
-           json.dumps(_recipe('из-старого-корня'), ensure_ascii=False) + '\n')
+           json.dumps(_recipe('from-old-root'), ensure_ascii=False) + '\n')
     assert tool_recipe_load() == []  # the recipe folder is empty — foreign directories are not called
 
 

@@ -24,20 +24,20 @@ def layer(tmp_path):
     """A fake shared layer: a module with a CLI, a module with an empty main block, a module without a CLI."""
     base = tmp_path / 'pym'
     _write(base / 'ns_/ns_cli.py', '''
-        """Модуль с CLI: команда `work` доезжает до функции, `dispatched` — только именем."""
+        """A module with a CLI: the `work` command reaches the function, `dispatched` — by name only."""
         import argparse
         import sys
 
         def ns_cli_doing(x):
-            """Что-то делает — до неё доезжает команда `work`."""
+            """Does something — the `work` command reaches it."""
             return _ns_helper(x)
 
         def ns_cli_dispatched(x):
-            """Команда названа как функция — диспетчер собран на лету, обход вызова не видит."""
+            """The command is named like the function — the dispatcher is built on the fly, the call bypass does not see it."""
             return x
 
         def ns_cli_skipped(x):
-            """CLI-команды её не зовут вовсе."""
+            """CLI commands do not call it at all."""
             return x
 
         def _ns_helper(x):
@@ -56,27 +56,27 @@ def layer(tmp_path):
             print(_ns_main([args.cmd]))
     ''')
     _write(base / 'ns_/ns_plain.py', '''
-        """Модуль с main-блоком, который функций не вызывает."""
+        """A module with a main block that calls no functions."""
 
         def ns_plain_run():
-            """Из main-блока не вызывается."""
+            """Not called from the main block."""
 
         if __name__ == '__main__':
-            print('привет')
+            print('hello')
     ''')
     _write(base / 'other_/other_doc.py', '''
-        """Модуль, где `__main__` встречается только в тексте документации.
+        """A module where `__main__` appears only in the documentation text.
 
-        Старая метка реагировала на подстроку `__main__` в исходнике и помечала
-        всё в файле — здесь она обязана остаться пустой.
+        The old mark reacted to the `__main__` substring in the source and marked
+        everything in the file — here it must stay empty.
         """
 
         def other_doc_check():
-            """Проверка."""
+            """A check."""
     ''')
     _write(base / 'odd_/odd_flipped.py', '''
         def odd_flipped_go():
-            """Доезжается через сторож с обратным порядком операндов."""
+            """Reached through a guard with reversed operand order."""
 
         if '__main__' == __name__:
             odd_flipped_go()
@@ -251,7 +251,7 @@ def test_repo_search_lines_are_clean():
 def test_catalog_skips_nested_projects(tmp_path):
     """The layer inventory does not take nested projects.
 
-    The defect 12.2026: a foreign project's demo stood No. 1 for the query «собрать pdf из
+    The defect 12.2026: a foreign project's demo stood No. 1 for the query «assemble pdf from
     markdown» — its docstring is written for a showcase, denser than the real one, and in the
     output it outweighed the real PDF assembly. The presentation (`presentation/`) left the
     layer with its move to its own slides repository — a separate pruning for it is not needed.
@@ -259,16 +259,16 @@ def test_catalog_skips_nested_projects(tmp_path):
     base = tmp_path / 'pym'
     _write(base / 'ns_/ns_own.py', '''
         def ns_own_do():
-            """Делает своё."""
+            """Does its own thing."""
     ''')
     _write(base / 'vendor/shop_tool/bin/project_ai', '#!/bin/sh\n')     # a nested project's entry
     _write(base / 'vendor/shop_tool/src/shop_ai_/shop_report.py', '''
         def shop_ai_report():
-            """Отчёт чужого проекта."""
+            """A foreign project's report."""
     ''')
     _write(base / 'tools/inner/src/clacoto_x/x_run.py', '''          # an entry without a bin — by namespace
         def x_run():
-            """Тоже чужой проект."""
+            """Also a foreign project."""
     ''')
 
     got = _by_name(base)
@@ -284,7 +284,7 @@ def test_catalog_root_with_own_project_mark_is_indexed(tmp_path):
     _write(tmp_path / 'bin/project_ai', '#!/bin/sh\n')
     _write(tmp_path / 'ns_/ns_top.py', '''
         def ns_top_do():
-            """Наверху."""
+            """At the top."""
     ''')
     assert 'ns_top_do' in _by_name(tmp_path)
 
@@ -298,16 +298,16 @@ def test_catalog_prunes_nested_new_layout_and_artifacts(tmp_path):
     root = tmp_path / '.clacoto'
     _write(root / 'ns_/ns_own.py', '''
         def ns_own_do():
-            """Делает своё."""
+            """Does its own thing."""
     ''')
     _write(root / 'report/report_gen.py', '''                         # an artifact, not a tool
         def report_gen_run():
-            """Собрать pdf отчёт."""
+            """Assemble a pdf report."""
     ''')
     _write(root / 'vendor/shop/.clacoto/bin/cct', '#!/bin/sh\n')   # nested, not yet migrated
     _write(root / 'vendor/shop/.clacoto/shop_/shop_do.py', '''
         def shop_do():
-            """Чужой проект."""
+            """A foreign project."""
     ''')
 
     got = _by_name(root)
@@ -325,11 +325,11 @@ def test_catalog_prunes_src_under_tools_dir(tmp_path):
     tools = tmp_path / '.clacoto'
     _write(tools / 'src' / 'shop_' / 'shop_do.py', '''
         def shop_do():
-            """Делает своё."""
+            """Does its own thing."""
     ''')
     _write(tools / 'db_' / 'db_tool.py', '''                         # a topic of the former layout — visible
         def db_tool():
-            """К базе сходит."""
+            """Goes to the database."""
     ''')
 
     assert {r['name'] for r in tool_catalog(tools) if r['kind'] == 'func'} == {'db_tool'}
@@ -340,29 +340,29 @@ def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
     """The layer's root launch bootstrap does not enter the inventory: these are paths, not tools."""
     base = tmp_path / 'pym'
     _write(base / 'clacoto_path.py', """
-        \"\"\"Раскладка sys.path.\"\"\"
+        \"\"\"The sys.path layout.\"\"\"
         def clacoto_tool_dirs(root):
-            \"\"\"Корни слоя под `root`.\"\"\"
+            \"\"\"The layer roots under `root`.\"\"\"
             return []
     """)
     _write(base / 'clacoto_path_test.py', """
-        \"\"\"Тесты обвязки.\"\"\"
+        \"\"\"The harness tests.\"\"\"
         def test_dirs():
-            \"\"\"Корни.\"\"\"
+            \"\"\"The roots.\"\"\"
             assert clacoto_tool_dirs('.') == []
     """)
     _write(base / 'sitecustomize.py', """
-        \"\"\"Запуск: разложить этажи и не мешать чужому sitecustomize.\"\"\"
+        \"\"\"Launch: lay out the floors and do not disturb a foreign sitecustomize.\"\"\"
         import os
     """)
     _write(base / 'conftest.py', """
-        \"\"\"Pytest видит этажи.\"\"\"
+        \"\"\"Pytest sees the floors.\"\"\"
         import sys
     """)
     _write(base / 'pkg_/pkg_a.py', """
-        \"\"\"Дело.\"\"\"
+        \"\"\"The business.\"\"\"
         def pkg_a(x):
-            \"\"\"Делает.\"\"\"
+            \"\"\"Does.\"\"\"
             return x
     """)
 
@@ -375,15 +375,15 @@ def test_catalog_order_ignores_floors(tmp_path):
     """The record order is by path without floors: a package move does not change the order."""
     base = tmp_path / 'pym'
     _write(base / 'harness/browser_/browser_a.py', """
-        \"\"\"Браузер.\"\"\"
+        \"\"\"The browser.\"\"\"
         def browser_a():
-            \"\"\"Дело браузера.\"\"\"
+            \"\"\"The browser business.\"\"\"
             return 1
     """)
     _write(base / 'tools/web/pager_/pager_a.py', """
-        \"\"\"Страницы.\"\"\"
+        \"\"\"The pages.\"\"\"
         def pager_a():
-            \"\"\"Дело страниц.\"\"\"
+            \"\"\"The pages business.\"\"\"
             return 1
     """)
 

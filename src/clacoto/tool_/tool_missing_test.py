@@ -58,7 +58,7 @@ def _transcript_at(tmp_path, monkeypatch, rows):
     return path
 
 
-def _record(steps, stamp=None, query='первый шаг, отправить колбэк повторно'):
+def _record(steps, stamp=None, query='first step, send the callback again'):
     """An impressions journal record with steps — exactly what `tool_find_journal_add` passes."""
     return {'t': stamp if stamp is not None else time.time(), 'session': 's-1',
             'cwd': os.getcwd(), 'kind': 'chain', 'query': query, 'steps': steps}
@@ -71,14 +71,14 @@ def _miss(text, lexical='notify_send', score=0.04):
 
 def test_add_writes_one_row_per_miss_step(tmp_path):
     """Every step with `reranker_none` is a registry line; steps where the reranker believed pass by."""
-    record = _record([{'text': 'найти платёж', 'lexical': 'db_query', 'reranker': 'db_query',
-                       'reranker_score': 0.9, 'reranker_none': False}, _miss('отправить колбэк повторно')])
+    record = _record([{'text': 'find the payment', 'lexical': 'db_query', 'reranker': 'db_query',
+                       'reranker_score': 0.9, 'reranker_none': False}, _miss('send the callback again')])
 
     assert missing.tool_missing_add(record) == 1
 
     row, = _registry(tmp_path / 'missing.jsonl')
     assert row['session'] == 's-1' and row['project'] == tmp_path.name     # git missed — the cwd name
-    assert row['query'] == record['query'] and row['step'] == 'отправить колбэк повторно'
+    assert row['query'] == record['query'] and row['step'] == 'send the callback again'
     assert row['lexical'] == 'notify_send' and row['lexical_score'] == 3.2
     assert row['reranker'] is None and row['reranker_score'] == 0.04
     assert abs(row['t'] - record['t']) < 0.01
@@ -90,7 +90,7 @@ def test_add_without_miss_never_reads_transcript(tmp_path, monkeypatch):
     monkeypatch.setattr(missing, 'claude_session_transcript_path',
                         lambda session, cwd='': calls.append(session) or '')
 
-    assert missing.tool_missing_add(_record([{'text': 'шаг', 'lexical': 'a', 'reranker': 'a',
+    assert missing.tool_missing_add(_record([{'text': 'step', 'lexical': 'a', 'reranker': 'a',
                                               'reranker_score': 0.7, 'reranker_none': False}])) == 0
     assert not calls and not (tmp_path / 'missing.jsonl').exists()
 
@@ -99,7 +99,7 @@ def test_add_without_transcript_keeps_record_without_context(tmp_path, monkeypat
     """No transcript (the session is not from Claude Code) — the registry line is still written, without context."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
-    assert missing.tool_missing_add(_record([_miss('отправить колбэк повторно')])) == 1
+    assert missing.tool_missing_add(_record([_miss('send the callback again')])) == 1
 
     row, = _registry(tmp_path / 'missing.jsonl')
     assert row['context'] == ''
@@ -108,25 +108,25 @@ def test_add_without_transcript_keeps_record_without_context(tmp_path, monkeypat
 def test_context_is_last_human_message_trimmed(tmp_path, monkeypatch):
     """The context is the last human remark: tool outputs and harness inserts pass by, newer lines — into spaces."""
     _transcript_at(tmp_path, monkeypatch, [
-        {'type': 'user', 'message': {'role': 'user', 'content': 'Нужно\n\nвручную отправить\nколбэк'},
+        {'type': 'user', 'message': {'role': 'user', 'content': 'Need\n\nto manually send\nthe callback'},
          'timestamp': _iso(time.time() - 300)},
-        {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': 'ок'}]}},
-        {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'content': 'вывод команды'}]}},
-        {'type': 'user', 'isMeta': True, 'message': {'content': 'Stop hook feedback: доделай'}},
+        {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': 'ok'}]}},
+        {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'content': 'command output'}]}},
+        {'type': 'user', 'isMeta': True, 'message': {'content': 'Stop hook feedback: finish it'}},
     ])
 
-    assert missing.tool_missing_add(_record([_miss('отправить колбэк повторно')])) == 1
+    assert missing.tool_missing_add(_record([_miss('send the callback again')])) == 1
 
     row, = _registry(tmp_path / 'missing.jsonl')
-    assert row['context'] == 'Нужно вручную отправить колбэк'
+    assert row['context'] == 'Need to manually send the callback'
 
 
 def test_context_of_endless_reply_trims_to_four_hundred(tmp_path, monkeypatch):
     """A remark longer than 400 characters — trimmed with an ellipsis, the table does not spread from it."""
     _transcript_at(tmp_path, monkeypatch, [
-        {'type': 'user', 'message': {'role': 'user', 'content': 'д' * 900}, 'timestamp': _iso(time.time())}])
+        {'type': 'user', 'message': {'role': 'user', 'content': 'x' * 900}, 'timestamp': _iso(time.time())}])
 
-    missing.tool_missing_add(_record([_miss('отправить колбэк повторно')]))
+    missing.tool_missing_add(_record([_miss('send the callback again')]))
 
     row, = _registry(tmp_path / 'missing.jsonl')
     assert len(row['context']) == missing.TOOL_MISSING_CONTEXT_CHARS + 1
@@ -137,18 +137,18 @@ def test_journal_miss_lands_in_registry(tmp_path, monkeypatch):
     """A flat-search miss: the journal wrote a line and appended the registry at the same place."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
-    assert journal.tool_find_journal_flat('что-то редкое', [{'name': 'a_tool'}],
+    assert journal.tool_find_journal_flat('something rare', [{'name': 'a_tool'}],
                                           rerank={'head': None, 'score': 0.02, 'none': True})
 
     row, = _registry(tmp_path / 'missing.jsonl')
-    assert row['step'] == 'что-то редкое' and row['session'] == 's-1'
+    assert row['step'] == 'something rare' and row['session'] == 's-1'
 
 
 def test_off_switch_writes_nothing(tmp_path, monkeypatch):
     """`TOOL_USAGE_OFF=1` turns off both the journal and the registry: both records are on one switch."""
     monkeypatch.setenv(missing.TOOL_MISSING_OFF_ENV, '1')
 
-    assert missing.tool_missing_add(_record([_miss('отправить колбэк повторно')])) == 0
+    assert missing.tool_missing_add(_record([_miss('send the callback again')])) == 0
     assert not (tmp_path / 'missing.jsonl').exists()
 
 
@@ -157,26 +157,26 @@ def test_load_filters_days_and_project(tmp_path):
     path = tmp_path / 'missing.jsonl'
     now = time.time()
     path.write_text('\n'.join([
-        json.dumps({'t': now - 8 * 86400, 'session': 's-1', 'project': 'alpha', 'step': 'старое'}),
-        json.dumps({'t': now - 60, 'session': 's-1', 'project': 'alpha', 'step': 'свежее'}),
-        json.dumps({'t': now - 60, 'session': 's-2', 'project': 'beta', 'step': 'чужой проект'}),
-        'не json',
+        json.dumps({'t': now - 8 * 86400, 'session': 's-1', 'project': 'alpha', 'step': 'old'}),
+        json.dumps({'t': now - 60, 'session': 's-1', 'project': 'alpha', 'step': 'fresh'}),
+        json.dumps({'t': now - 60, 'session': 's-2', 'project': 'beta', 'step': 'other project'}),
+        'not json',
     ]), encoding='utf-8')
 
-    assert [r['step'] for r in missing.tool_missing_load(path=path)] == ['старое', 'свежее', 'чужой проект']
-    assert [r['step'] for r in missing.tool_missing_load(days=7, path=path)] == ['свежее', 'чужой проект']
-    assert [r['step'] for r in missing.tool_missing_load(project='alpha', path=path)] == ['старое', 'свежее']
+    assert [r['step'] for r in missing.tool_missing_load(path=path)] == ['old', 'fresh', 'other project']
+    assert [r['step'] for r in missing.tool_missing_load(days=7, path=path)] == ['fresh', 'other project']
+    assert [r['step'] for r in missing.tool_missing_load(project='alpha', path=path)] == ['old', 'fresh']
 
 
 def test_report_groups_repeats_regardless_of_letters_and_dots(tmp_path):
     """The summary: one intent in different spelling — one line; the count, sessions, times — collapsed."""
     path = tmp_path / 'missing.jsonl'
     now = time.time()
-    rows = [{'t': now - 200, 'session': 's-1', 'project': 'alpha', 'step': 'отправить колбэк повторно',
-             'context': 'ранний контекст', 'lexical': 'notify_send', 'reranker': None, 'reranker_score': 0.05},
-            {'t': now - 100, 'session': 's-2', 'project': 'alpha', 'step': 'Отправить  колбэк   повторно.',
-             'context': 'поздний контекст', 'lexical': 'callback_send', 'reranker': None, 'reranker_score': 0.01},
-            {'t': now - 50, 'session': 's-1', 'project': 'alpha', 'step': 'прочее',
+    rows = [{'t': now - 200, 'session': 's-1', 'project': 'alpha', 'step': 'send the callback again',
+             'context': 'early context', 'lexical': 'notify_send', 'reranker': None, 'reranker_score': 0.05},
+            {'t': now - 100, 'session': 's-2', 'project': 'alpha', 'step': 'Send  the callback   again.',
+             'context': 'late context', 'lexical': 'callback_send', 'reranker': None, 'reranker_score': 0.01},
+            {'t': now - 50, 'session': 's-1', 'project': 'alpha', 'step': 'misc',
              'context': '', 'lexical': None, 'reranker': None, 'reranker_score': None}]
     path.write_text('\n'.join(json.dumps(r) for r in rows), encoding='utf-8')
 
@@ -185,7 +185,7 @@ def test_report_groups_repeats_regardless_of_letters_and_dots(tmp_path):
     first, second = report                                   # the repeats in front, the singleton after
     assert first['count'] == 2 and first['sessions'] == 2 and first['project'] == 'alpha'
     assert first['first_t'] == pytest.approx(now - 200) and first['last_t'] == pytest.approx(now - 100)
-    assert first['context'] == 'поздний контекст'            # the context of the group's last record
+    assert first['context'] == 'late context'            # the context of the group's last record
     assert first['lexical'] == 'callback_send'
     assert second['count'] == 1
 
@@ -194,7 +194,7 @@ def test_report_table_shortens_context(tmp_path):
     """The table: header and columns; the context in the table is no longer than 120 characters."""
     path = tmp_path / 'missing.jsonl'
     path.write_text(json.dumps({'t': time.time(), 'session': 's-1', 'project': 'alpha',
-                                'step': 'отправить колбэк повторно', 'context': 'к' * 300}),
+                                'step': 'send the callback again', 'context': 'x' * 300}),
                     encoding='utf-8')
 
     table = missing.tool_missing_text(missing.tool_missing_report())
@@ -206,16 +206,16 @@ def test_report_table_shortens_context(tmp_path):
 def test_backfill_imports_once_and_takes_context_before_record(tmp_path, monkeypatch):
     """`--backfill`: the journal misses land in the registry once; the context is the remark BEFORE the record time."""
     stamp = time.time() - 3600
-    journal.tool_find_journal_add('найти платёж, отправить колбэк', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
-                                  [{'text': 'отправить колбэк повторно', 'reranker_none': True,
+    journal.tool_find_journal_add('find the payment, send the callback', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+                                  [{'text': 'send the callback again', 'reranker_none': True,
                                     'lexical': 'notify_send', 'reranker_score': 0.03}], path=tmp_path / 'recipes.jsonl')
     record, = journal.tool_find_journal_load(path=tmp_path / 'recipes.jsonl')
     record['t'] = stamp                              # the record into the past: checking the time cut
     (tmp_path / 'recipes.jsonl').write_text(json.dumps(record), encoding='utf-8')
     _transcript_at(tmp_path, monkeypatch, [
-        {'type': 'user', 'message': {'role': 'user', 'content': 'проверял платёж в stage'},
+        {'type': 'user', 'message': {'role': 'user', 'content': 'was checking the payment in stage'},
          'timestamp': _iso(stamp - 60)},
-        {'type': 'user', 'message': {'role': 'user', 'content': 'реплика после записи'},
+        {'type': 'user', 'message': {'role': 'user', 'content': 'a line after the record'},
          'timestamp': _iso(stamp + 600)},
     ])
     registry = tmp_path / 'other.jsonl'         # not the env one: the journal's live append does not flow here
@@ -223,8 +223,8 @@ def test_backfill_imports_once_and_takes_context_before_record(tmp_path, monkeyp
     assert missing.tool_missing_backfill(journal=tmp_path / 'recipes.jsonl', path=registry) == 0
 
     row, = _registry(registry)
-    assert row['step'] == 'отправить колбэк повторно' and row['session'] == 's-1'
-    assert row['context'] == 'проверял платёж в stage'
+    assert row['step'] == 'send the callback again' and row['session'] == 's-1'
+    assert row['context'] == 'was checking the payment in stage'
 
 
 def test_backfill_skips_rows_already_in_registry(tmp_path):
@@ -232,13 +232,13 @@ def test_backfill_skips_rows_already_in_registry(tmp_path):
     stamp = 1234567890.5
     registry = tmp_path / 'other.jsonl'
     journal_path = tmp_path / 'recipes.jsonl'
-    journal.tool_find_journal_add('запрос', journal.TOOL_FIND_JOURNAL_KIND_FLAT,
-                                  [{'text': 'редкий шаг', 'reranker_none': True}],
+    journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_FLAT,
+                                  [{'text': 'rare step', 'reranker_none': True}],
                                   path=journal_path)
     rows = journal.tool_find_journal_load(path=journal_path)
     rows[0]['t'] = stamp
     journal_path.write_text(json.dumps(rows[0]), encoding='utf-8')
-    registry.write_text(json.dumps({'t': stamp, 'session': 's-1', 'project': 'x', 'step': 'редкий шаг'}),
+    registry.write_text(json.dumps({'t': stamp, 'session': 's-1', 'project': 'x', 'step': 'rare step'}),
                         encoding='utf-8')
 
     assert missing.tool_missing_backfill(journal=journal_path, path=registry) == 0
@@ -252,14 +252,14 @@ def test_cli_table_and_json(tmp_path, capsys):
 
     (tmp_path / 'missing.jsonl').write_text(
         json.dumps({'t': time.time(), 'session': 's-1', 'project': 'alpha',
-                    'step': 'отправить колбэк повторно', 'context': 'проверял платёж'}), encoding='utf-8')
+                    'step': 'send the callback again', 'context': 'was checking the payment'}), encoding='utf-8')
 
     assert missing._main(['--json']) == 0
     rows = json.loads(capsys.readouterr().out)
     assert rows[0]['project'] == 'alpha' and rows[0]['count'] == 1
 
     assert missing._main(['--project', 'alpha', '--limit', '1']) == 0
-    assert 'отправить колбэк повторно' in capsys.readouterr().out
+    assert 'send the callback again' in capsys.readouterr().out
 
 
 def test_project_of_falls_back_to_cwd(tmp_path, monkeypatch):

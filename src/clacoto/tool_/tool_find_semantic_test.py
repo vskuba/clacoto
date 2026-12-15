@@ -21,14 +21,14 @@ def tree(tmp_path):
     base = tmp_path / 'proj'
     _write(base / 'ui_/ui_screen.py', '''
         def ui_screen_shot():
-            """Снять скриншот окна."""
+            """Take a window screenshot."""
 
         def ui_screen_wake():
-            """Разбудить экран."""
+            """Wake the screen."""
     ''')
     _write(base / 'db_/db_run.py', '''
         def db_run(sql):
-            """Выполнить один запрос.
+            """Run a single query.
 
             Search: database query; SQL run;
             """
@@ -39,8 +39,8 @@ def tree(tmp_path):
 def test_switch_off_gives_no_block(monkeypatch):
     """`TOOL_FIND_SEMANTIC=0` — the top-up is off: no hits, the block is an empty string."""
     monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
-    assert tool_find_semantic_hits('скриншот экрана') == []
-    assert tool_find_semantic_block('скриншот экрана') == ''
+    assert tool_find_semantic_hits('screen screenshot') == []
+    assert tool_find_semantic_block('screen screenshot') == ''
 
 
 def test_hint_names_the_flag_only_while_enabled(monkeypatch):
@@ -55,7 +55,7 @@ def test_hint_names_the_flag_only_while_enabled(monkeypatch):
 def test_hits_ranked_shown_excluded(tree, tmp_path):
     """The hits are ordered by closeness, `shown` is not repeated, the cosine is no more than 1."""
     index = ToolFindSemanticIndex([tree], encoder=_fake_encoder, cache=tmp_path / 'hits.npz')
-    hits = index.hits('скриншот экрана', shown={'ui_screen_shot'}, limit=5)
+    hits = index.hits('screen screenshot', shown={'ui_screen_shot'}, limit=5)
     names = [hit['name'] for hit in hits]
     assert names == ['ui_screen_wake', 'db_run']
     assert hits[0]['coverage'] == 1.0
@@ -66,7 +66,7 @@ def test_hits_ranked_shown_excluded(tree, tmp_path):
 def test_hits_limit_and_blank(tree, tmp_path):
     """`limit` truncates the list; an empty query — empty hits."""
     index = ToolFindSemanticIndex([tree], encoder=_fake_encoder, cache=tmp_path / 'limit.npz')
-    assert [hit['name'] for hit in index.hits('скриншот экрана', limit=1)] == ['ui_screen_shot']
+    assert [hit['name'] for hit in index.hits('screen screenshot', limit=1)] == ['ui_screen_shot']
     assert index.hits('   ') == []
     assert index.hits('') == []
 
@@ -74,14 +74,14 @@ def test_hits_limit_and_blank(tree, tmp_path):
 def test_block_renders_header_and_hits(monkeypatch, tree):
     """The block: the "by meaning:" header, then the hits — name, root label, cosine, a description line."""
     monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)  # the shared layer is this tree: the test is hermetic
-    block = tool_find_semantic_block('скриншот экрана', roots=[tree])
+    block = tool_find_semantic_block('screen screenshot', roots=[tree])
     lines = block.split('\n')
     assert lines[0] == '  by meaning:'
     hit_lines = [line for line in lines if line.startswith('      🔧')]
     assert len(hit_lines) == sem.TOOL_FIND_SEMANTIC_TOP
     assert any('ui_screen_shot' in line for line in hit_lines)
     assert any('[proj]' in line for line in hit_lines)
-    assert any('— Снять скриншот окна' in line for line in hit_lines)
+    assert any('— Take a window screenshot' in line for line in hit_lines)
     assert any('0.77' in line for line in hit_lines)  # the db_run cosine is 0.77, rounded to hundredths
     assert not block.endswith('\n')
 
@@ -104,13 +104,13 @@ def test_cache_reencodes_only_changed_text(tmp_path, tree):
 
     _write(tree / 'ui_/ui_screen.py', '''
         def ui_screen_shot():
-            """Захватить окно в файл."""
+            """Capture the window to a file."""
 
         def ui_screen_wake():
-            """Разбудить экран."""
+            """Wake the screen."""
     ''')
     ToolFindSemanticIndex([tree], encoder=counting, cache=cache)
-    assert calls == ['Захватить окно в файл.']  # only the changed summary was re-encoded
+    assert calls == ['Capture the window to a file.']  # only the changed summary was re-encoded
 
 
 def test_cache_merges_across_roots(tmp_path, tree):
@@ -119,7 +119,7 @@ def test_cache_merges_across_roots(tmp_path, tree):
     other = tmp_path / 'other'
     _write(other / 'api_/api_.py', '''
         def api_ping():
-            """Ответить на пинг."""
+            """Answer the ping."""
     ''')
     ToolFindSemanticIndex([other], encoder=_fake_encoder)
     np = sem._semantic_np()
@@ -134,12 +134,12 @@ def test_broken_root_is_skipped(monkeypatch, tmp_path, tree):
 
     def flaky(base):
         if base.name == 'broken':
-            raise OSError('корень битый')
+            raise OSError('the root is broken')
         return real(base)
 
     monkeypatch.setattr(sem, 'tool_catalog', flaky)
     monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tmp_path / 'no_layer')   # the layer is empty: the test is about its own roots
-    hits = tool_find_semantic_hits('скриншот экрана', roots=[tree, tmp_path / 'broken'],
+    hits = tool_find_semantic_hits('screen screenshot', roots=[tree, tmp_path / 'broken'],
                                    limit=2, encoder=_fake_encoder)
     assert [hit['name'] for hit in hits] == ['ui_screen_shot', 'ui_screen_wake']
 
@@ -147,36 +147,36 @@ def test_broken_root_is_skipped(monkeypatch, tmp_path, tree):
 def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
     """The project block in halves: its own (up to `limit`) first, regardless of closeness; the layer — next, no more than two.
 
-    The layer's «скриншот» summaries are closer to the query than its own: in a common closeness
+    The layer's «screenshot» summaries are closer to the query than its own: in a common closeness
     list the layer would take all the block's places (the Acme measure 07.12.2026 — the top-up
     added not a single own tool). The halves cure this: its own are always visible when they exist.
     """
     proj = tmp_path / 'proj'
     _write(proj / 'ui_/ui_screen.py', '''
         def ui_monitor_shot():
-            """Картинка экрана монитора."""
+            """A picture of the monitor screen."""
     ''')
     _write(proj / 'db_/db_run.py', '''
         def db_run(sql):
-            """Выполнить запрос."""
+            """Run a query."""
     ''')
     layer = tmp_path / 'layer'
     _write(layer / 'stream_/stream_.py', '''
         def stream_window():
-            """Скриншот чужого окна."""
+            """Screenshot of a foreign window."""
 
         def stream_screen():
-            """Экран в потоке трансляции."""
+            """Screen in a broadcast stream."""
 
         def stream_monitor():
-            """Монитор по сети."""
+            """Monitor over the network."""
 
         def stream_noise():
-            """Пустяк не в тему."""
+            """A trifle off topic."""
     ''')
     monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', layer)   # the shared layer is this tree: the test is hermetic
     monkeypatch.setattr(sem, 'TOOL_FIND_SEMANTIC_CACHE', tmp_path / 'halves.npz')
-    hits = tool_find_semantic_hits('скриншот экрана', roots=[proj], encoder=_fake_encoder)
+    hits = tool_find_semantic_hits('screen screenshot', roots=[proj], encoder=_fake_encoder)
     names = [hit['name'] for hit in hits]
     assert names == ['ui_monitor_shot', 'db_run', 'stream_window', 'stream_screen']
     assert [hit['root'] for hit in hits] == ['proj', 'proj', 'layer', 'layer']
@@ -185,7 +185,7 @@ def test_project_block_splits_own_tree_and_shared_layer(monkeypatch, tmp_path):
 def test_str_root_direct_index(tree):
     """An index created straight from a string root: the string is normalized to a path, the label — the directory name."""
     index = ToolFindSemanticIndex([str(tree)], encoder=_fake_encoder)
-    hits = index.hits('скриншот экрана', limit=2)
+    hits = index.hits('screen screenshot', limit=2)
     assert [hit['name'] for hit in hits] == ['ui_screen_shot', 'ui_screen_wake']
     assert all(hit['root'] == 'proj' for hit in hits)
 
@@ -195,14 +195,14 @@ def test_vendor_copy_inside_project_is_not_indexed(tmp_path):
     root = tmp_path / 'shop'
     _write(root / 'cart_/cart_.py', '''
         def cart_total():
-            """Итог корзины."""
+            """Cart total."""
     ''')
     _write(root / 'clacoto' / 'tool_' / 'tool_.py', '''
         def tool_helper():
-            """Помощник из вендоренной копии."""
+            """A helper from the vendored copy."""
     ''')
     index = ToolFindSemanticIndex([str(root)], encoder=_fake_encoder)
-    hits = index.hits('итог корзины', limit=10)
+    hits = index.hits('cart total', limit=10)
     assert [hit['name'] for hit in hits] == ['cart_total']
     assert all(hit['root'] == 'shop' for hit in hits)
 
@@ -210,8 +210,8 @@ def test_vendor_copy_inside_project_is_not_indexed(tmp_path):
 def test_empty_index_gives_no_hits(tmp_path):
     """An index without roots — empty hits; the block via the shared layer is meanwhile not empty."""
     index = ToolFindSemanticIndex([], encoder=_fake_encoder, cache=tmp_path / 'empty.npz')
-    assert index.hits('что угодно') == []
-    assert tool_find_semantic_block('скриншот экрана', roots=[]).startswith('  by meaning:')
+    assert index.hits('anything') == []
+    assert tool_find_semantic_block('screen screenshot', roots=[]).startswith('  by meaning:')
 
 
 def test_steps_text_has_block_per_step(monkeypatch, tree):
@@ -221,18 +221,19 @@ def test_steps_text_has_block_per_step(monkeypatch, tree):
 
     def search(text, limit):
         hits = []
-        if 'скриншот' in text:
+        if 'скриншот' in text:  # cyrillic-key: tool_find_steps chain search — handled elsewhere
             hits.append(_rec('ui_screen_shot', 'ui_/ui_screen.py'))
-        if 'запрос' in text or 'баз' in text:
+        if 'запрос' in text or 'баз' in text:  # cyrillic-key: tool_find_steps chain search — handled elsewhere
             hits.append(_rec('db_run', 'db_/db_run.py'))
         return hits
 
-    result = steps_module.tool_find_steps('скриншот экрана; потом запрос к базе',
+    result = steps_module.tool_find_steps('скриншот экрана; потом запрос к базе',  # cyrillic-key: tool_find_steps Russian chain — handled elsewhere
                                           roots=[tree], search=search)
     text = steps_module.tool_find_steps_text(result, roots=[tree])
     assert 'Chain of 2' in text
     assert text.count('by meaning:') == 2  # a block under each step
     assert 'ui_screen_shot' in text  # the step's lexical pick stayed in the header
+
 
 
 def test_vendor_copy_is_not_separate_root():
@@ -260,9 +261,9 @@ def _fake_encoder(texts):
     vectors = []
     for text in texts:
         low = text.lower()
-        if 'скриншот' in low or 'экран' in low:
+        if 'screenshot' in low or 'screen' in low:
             vectors.append([1.0, 0.1, 0.0])
-        elif 'запрос' in low or 'sql' in low:
+        elif 'query' in low or 'sql' in low:
             vectors.append([0.7, 0.7, 0.0])
         else:
             vectors.append([0.0, 1.0, 0.0])
@@ -277,6 +278,6 @@ def _write(path: Path, text: str) -> None:
 
 def _rec(name: str, where: str, weight: float = 5.0) -> dict:
     """A shared-layer hit record — the shape `tool_find()` returns."""
-    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'О функции {name}',
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'About function {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}

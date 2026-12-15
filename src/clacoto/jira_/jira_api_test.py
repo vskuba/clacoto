@@ -83,7 +83,7 @@ def test_issue_transitions_detailed_returns_transition_objects(monkeypatch):
 
 # ── pushed to Prod ─────────────────────────────────────────────────────────────
 
-ME = {'accountId': 'me-1', 'displayName': 'Владелец токена'}
+ME = {'accountId': 'me-1', 'displayName': 'Token owner'}
 QA_REC = {'items': [{'field': 'status', 'fromString': 'In Progress', 'toString': 'QA Verified',
                      'author': {'accountId': 'qa-1', 'displayName': 'QA Person'}}]}
 
@@ -150,25 +150,25 @@ def test_prod_pushed_takes_last_author_across_pages(monkeypatch):
     """The history is paged by `startAt`: the author of the last move is taken, even on the next page."""
     first = [{'items': [{'field': 'status', 'toString': 'In Progress'}]} for _ in range(100)]
     late = {'items': [{'field': 'status', 'toString': 'QA Verified',
-                       'author': {'accountId': 'qa-2', 'displayName': 'Поздний QA'}}]}
+                       'author': {'accountId': 'qa-2', 'displayName': 'Late QA'}}]}
     request, calls = _prod_api({0: {'values': first, 'isLast': False},
                                 100: {'values': [late], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     got = jira_api.jira_api_prod_pushed('APP-2159', env=ENV)
 
-    assert got['qa'] == {'accountId': 'qa-2', 'displayName': 'Поздний QA'}
+    assert got['qa'] == {'accountId': 'qa-2', 'displayName': 'Late QA'}
     assert sum(1 for m, p, _ in calls if p.endswith('/changelog')) == 2
 
 
 def test_prod_pushed_falls_back_to_reporter(monkeypatch):
     """«QA Verified» is not in the history — the reporter is mentioned; the key went through the aliases."""
-    request, calls = _prod_api({}, reporter={'accountId': 'rep-1', 'displayName': 'Репортёр'})
+    request, calls = _prod_api({}, reporter={'accountId': 'rep-1', 'displayName': 'Reporter'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     got = jira_api.jira_api_prod_pushed('CORE-1635', env=ENV)
 
-    assert got['qa'] == {'accountId': 'rep-1', 'displayName': 'Репортёр'}
+    assert got['qa'] == {'accountId': 'rep-1', 'displayName': 'Reporter'}
     assert calls[-1][:2] == ('POST', 'rest/api/3/issue/CORE2-1635/comment')
     assert ('GET', 'rest/api/3/myself', None) in calls
 
@@ -200,12 +200,12 @@ def test_prod_pushed_dry_posts_nothing(monkeypatch):
 
 def test_prod_pushed_mention_by_account_id_looks_up_name(monkeypatch):
     """mention as a string — the name is refined via `rest/api/3/user`, the history is not paged."""
-    request, calls = _prod_api({}, user={'accountId': 'u-9', 'displayName': 'Ваня'})
+    request, calls = _prod_api({}, user={'accountId': 'u-9', 'displayName': 'Vanya'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     got = jira_api.jira_api_prod_pushed('APP-2159', mention='u-9', env=ENV)
 
-    assert got['qa'] == {'accountId': 'u-9', 'displayName': 'Ваня'}
+    assert got['qa'] == {'accountId': 'u-9', 'displayName': 'Vanya'}
     assert [c for c in calls if c[1].endswith('/changelog')] == []
     assert _posted(calls)['content'][0]['attrs']['id'] == 'u-9'
 
@@ -245,7 +245,7 @@ def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
 
 def test_cli_prod_pushed_mention_fallback_once_per_run(monkeypatch, capsys):
     """--mention covers keys without QA; the person by accountId is called once per run."""
-    request, calls = _prod_api({}, reporter=ME, user={'accountId': 'u-9', 'displayName': 'Ваня'})
+    request, calls = _prod_api({}, reporter=ME, user={'accountId': 'u-9', 'displayName': 'Vanya'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197',
@@ -590,16 +590,16 @@ def test_attach_sends_one_request_per_file(monkeypatch, tmp_path):
 # ── issue text via the CLI ───────────────────────────────────────────────────────
 
 ISSUE_TEXT = {'key': 'CORE2-1635', 'fields': {
-    'summary': 'Отваливается платёж', 'issuetype': {'name': 'Story'},
-    'status': {'name': 'In Progress'}, 'assignee': {'displayName': 'Ваня'},
-    'reporter': {'displayName': 'Оля'}, 'priority': {'name': 'High'},
+    'summary': 'Payment fails', 'issuetype': {'name': 'Story'},
+    'status': {'name': 'In Progress'}, 'assignee': {'displayName': 'Vanya'},
+    'reporter': {'displayName': 'Olya'}, 'priority': {'name': 'High'},
     'created': '2026-11-28T09:00:00.000+0000', 'updated': '2026-11-30T10:00:00.000+0000',
     'description': {'content': [
-        {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Шлюз отвечает 502.'}]}]},
+        {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'The gateway responds 502.'}]}]},
     'comment': {'comments': [
         {'author': {'displayName': 'QA Person'}, 'created': '2026-11-30T10:00:00.000+0000',
          'body': {'content': [
-             {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Проверил, работает.'}]}]}}]},
+             {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Checked, it works.'}]}]}}]},
 }}
 
 
@@ -612,9 +612,9 @@ def test_cli_issue_text_prints_task_as_text(monkeypatch, capsys):
     jira_api._jira_main()
 
     out = capsys.readouterr().out
-    assert 'CORE2-1635' in out and '[Story]' in out and 'Отваливается платёж' in out
-    assert '## Description' in out and 'Шлюз отвечает 502.' in out
-    assert '## Comments (1)' in out and 'Проверил, работает.' in out
+    assert 'CORE2-1635' in out and '[Story]' in out and 'Payment fails' in out
+    assert '## Description' in out and 'The gateway responds 502.' in out
+    assert '## Comments (1)' in out and 'Checked, it works.' in out
 
 
 def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
@@ -1012,7 +1012,7 @@ def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
 # ── append paragraphs to a comment (a PDF link to the end of a comment with images) ──────
 
 COMMENT_BODY = {'type': 'doc', 'version': 1, 'content': [
-    {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Старое тело.'}]},
+    {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Old body.'}]},
     {'type': 'mediaSingle', 'attrs': {'layout': 'center'}, 'content': [
         {'type': 'media', 'attrs': {'type': 'file', 'id': 'uuid-old',
                                     'collection': '', 'alt': 'shot.png'}}]}]}
@@ -1049,7 +1049,7 @@ def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
 
-    got = jira_api.jira_api_comment_append('CORE-1635', '256359', 'Отчёт: [^report.pdf]',
+    got = jira_api.jira_api_comment_append('CORE-1635', '256359', 'Report: [^report.pdf]',
                                            paths=['/tmp/report.pdf'], env=ENV)
 
     assert got == {'id': '256359'}
@@ -1058,7 +1058,7 @@ def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
     doc = _put_doc(calls)
     assert doc['content'][:2] == COMMENT_BODY['content']  # the old body untouched
     assert doc['content'][2:] == [{'type': 'paragraph', 'content': [
-        {'type': 'text', 'text': 'Отчёт: '},
+        {'type': 'text', 'text': 'Report: '},
         {'type': 'text', 'text': 'report.pdf',
          'marks': [{'type': 'link', 'attrs': {'href': PDF_URL}}]}]}]
 
@@ -1069,13 +1069,13 @@ def test_comment_append_without_paths_edits_body_in_place(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
 
-    jira_api.jira_api_comment_append('APP-1', '7', 'Раз.\n\nДва.', env=ENV)
+    jira_api.jira_api_comment_append('APP-1', '7', 'One.\n\nTwo.', env=ENV)
 
     assert [c for c in calls if c[0] == 'ATTACH'] == []
     doc = _put_doc(calls)
     assert [n['type'] for n in doc['content']] == ['paragraph', 'mediaSingle',
                                                    'paragraph', 'paragraph']
-    assert doc['content'][3]['content'][0]['text'] == 'Два.'
+    assert doc['content'][3]['content'][0]['text'] == 'Two.'
 
 
 def test_comment_append_image_placeholder_uses_fresh_media(monkeypatch):
@@ -1087,7 +1087,7 @@ def test_comment_append_image_placeholder_uses_fresh_media(monkeypatch):
     monkeypatch.setattr(jira_api, 'jira_api_media_id',
                         lambda att_id, env=None: f'uuid-{att_id}')
 
-    jira_api.jira_api_comment_append('APP-1', '7', 'После фикса:\n\n!fix.png!',
+    jira_api.jira_api_comment_append('APP-1', '7', 'After the fix:\n\n!fix.png!',
                                      paths=['fix.png'], env=ENV)
 
     doc = _put_doc(calls)
@@ -1109,21 +1109,21 @@ def test_comment_append_missing_placeholder_raises_before_publish(monkeypatch):
 
 def test_text_adf_file_placeholder_without_links_stays_text():
     """`[^file]` without links — literal text, not a broken link; with links — a link to the URL."""
-    plain = jira_api.jira_api_text_adf('См. [^report.pdf]')
+    plain = jira_api.jira_api_text_adf('See [^report.pdf]')
     nodes = plain['content'][0]['content']
-    assert ''.join(n['text'] for n in nodes) == 'См. [^report.pdf]'
+    assert ''.join(n['text'] for n in nodes) == 'See [^report.pdf]'
     assert all('marks' not in n for n in nodes)  # not a single link to nowhere
 
-    doc = jira_api.jira_api_text_adf('См. [^report.pdf]', links={'report.pdf': PDF_URL})
+    doc = jira_api.jira_api_text_adf('See [^report.pdf]', links={'report.pdf': PDF_URL})
     assert doc['content'][0]['content'][1] == {'type': 'text', 'text': 'report.pdf',
                                                'marks': [{'type': 'link', 'attrs': {'href': PDF_URL}}]}
 
 
 def test_text_adf_file_placeholder_keeps_mention_link_and_code():
     """The new alternative did not break the old: mention, [text](url), `code` and a bare URL — as they were."""
-    line = '[~accountid:u-1|Ваня] [доки](https://site.test/d) `cmd` https://site.test/x'
+    line = '[~accountid:u-1|Vanya] [docs](https://site.test/d) `cmd` https://site.test/x'
     nodes = jira_api.jira_api_text_adf(line)['content'][0]['content']
-    assert nodes[0] == {'type': 'mention', 'attrs': {'id': 'u-1', 'text': '@Ваня'}}
+    assert nodes[0] == {'type': 'mention', 'attrs': {'id': 'u-1', 'text': '@Vanya'}}
     assert nodes[2]['marks'][0]['attrs']['href'] == 'https://site.test/d'
     assert nodes[4]['marks'][0]['type'] == 'code'
     assert nodes[6]['marks'][0]['attrs']['href'] == 'https://site.test/x'
@@ -1137,7 +1137,7 @@ def test_cli_comment_append_uses_attach_and_puts(monkeypatch, capsys):
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'comment', 'CORE-1635',
-                                      'Итог: [^report.pdf]', '--append', '256359',
+                                      'Summary: [^report.pdf]', '--append', '256359',
                                       '--attach', '/tmp/report.pdf'])
 
     jira_api._jira_main()
@@ -1152,7 +1152,7 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'comment', 'APP-1', 'текст',
+    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'comment', 'APP-1', 'text',
                                       '--edit', '1', '--append', '2'])
 
     with pytest.raises(SystemExit) as gone:
@@ -1163,7 +1163,7 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
 
 def test_text_adf_markdown_table_becomes_adf_table():
     """`| a | b |` + `|---|---|` → table: a tableHeader header, cells with inline, the text around intact."""
-    doc = jira_api.jira_api_text_adf('Итог:\n\n| Service | Tag |\n|---|:-:|\n| deposit | `v3.1.4` |\n| cts |\n\nКонец')
+    doc = jira_api.jira_api_text_adf('Summary:\n\n| Service | Tag |\n|---|:-:|\n| deposit | `v3.1.4` |\n| cts |\n\nEnd')
     kinds = [b['type'] for b in doc['content']]
     assert kinds == ['paragraph', 'table', 'paragraph']
     rows = doc['content'][1]['content']
@@ -1174,5 +1174,5 @@ def test_text_adf_markdown_table_becomes_adf_table():
 
 def test_text_adf_pipe_line_without_rule_stays_text():
     """A line with `|` without a header separator — a plain paragraph, not a table."""
-    doc = jira_api.jira_api_text_adf('| не | таблица |')
+    doc = jira_api.jira_api_text_adf('| not | a table |')
     assert doc['content'][0]['type'] == 'paragraph'

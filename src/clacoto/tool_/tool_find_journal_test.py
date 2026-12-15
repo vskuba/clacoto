@@ -40,14 +40,14 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     """The chain record: the kind, the query, the choice steps (the top find, the reranker, the shift) and the top of the recipe."""
     result = {
         'steps': [
-            {'text': 'проверить выкладку на проде', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False,
+            {'text': 'check the rollout in prod', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False,
              'rerank': {'head': 'logs_/logs_rollout.py:logs_rollout', 'score': 1.0, 'none': False, 'same': True}},
-            {'text': 'посмотреть ошибки в логах', 'found': [{'name': 'logs_count'}], 'moved': True,
+            {'text': 'look at errors in the logs', 'found': [{'name': 'logs_count'}], 'moved': True,
              'rerank': {'head': 'logs_/logs_errors.py:logs_errors', 'score': 0.88, 'none': False, 'same': False}},
-            {'text': 'написать комментарий в Jira', 'found': [], 'moved': False, 'rerank': None},
+            {'text': 'write a comment in Jira', 'found': [], 'moved': False, 'rerank': None},
         ],
-        'saved_recipe': {'title': 'проверить выкладку и написать в Jira', 'similarity': 0.42}}
-    query = 'проверить выкладку на проде, потом посмотреть ошибки в логах'
+        'saved_recipe': {'title': 'check the rollout and write in Jira', 'similarity': 0.42}}
+    query = 'check the rollout in prod, then look at errors in the logs'
 
     assert journal.tool_find_journal_chain(query, result)
 
@@ -57,14 +57,14 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['query'] == query
     assert record['session'] == 's-journal' and record['cwd'] == os.getcwd()
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
-    assert record['steps'][0] == {'text': 'проверить выкладку на проде', 'lexical': 'db_query',
+    assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
                                   'reranker_none': False, 'affinity_moved': False}
     assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
-    assert record['steps'][2] == {'text': 'написать комментарий в Jira', 'lexical': None, 'lexical_score': None,
+    assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
                                   'reranker': None, 'reranker_score': None,
                                   'reranker_none': False, 'affinity_moved': False}
-    assert record['saved_recipe'] == {'title': 'проверить выкладку и написать в Jira', 'similarity': 0.42}
+    assert record['saved_recipe'] == {'title': 'check the rollout and write in Jira', 'similarity': 0.42}
 
 
 def test_flat_record_is_one_step_holding_the_query():
@@ -73,13 +73,13 @@ def test_flat_record_is_one_step_holding_the_query():
     rerank = {'head': 'browser_/browser_capture_shot.py:browser_capture_shot', 'score': 0.95,
               'none': False, 'same': True}
 
-    assert journal.tool_find_journal_flat('снять скриншот страницы', hits, rerank=rerank)
+    assert journal.tool_find_journal_flat('take a page screenshot', hits, rerank=rerank)
 
     record, = journal.tool_find_journal_load()
 
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_FLAT
-    assert record['query'] == 'снять скриншот страницы'
-    assert record['steps'] == [{'text': 'снять скриншот страницы', 'lexical': 'browser_capture_shot',
+    assert record['query'] == 'take a page screenshot'
+    assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
                                 'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
                                 'reranker_none': False, 'affinity_moved': False}]
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
@@ -89,30 +89,30 @@ def test_reranker_that_believed_no_one_is_remembered():
     """The reranker believed no candidate: the choice is gone (`null`), but the mark and the score are in place."""
     rerank = {'head': None, 'score': 0.05, 'none': True, 'same': False}
 
-    journal.tool_find_journal_flat('что-нибудь новое', [{'name': 'db_query'}], rerank=rerank)
+    journal.tool_find_journal_flat('something new', [{'name': 'db_query'}], rerank=rerank)
 
     step, = journal.tool_find_journal_load()[0]['steps']
 
-    assert step == {'text': 'что-нибудь новое', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
+    assert step == {'text': 'something new', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
                     'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False}
 
 
 def test_empty_flat_search_still_writes_its_query():
     """An empty output — the record is still there: a step with the query and without a choice; the human sees "nothing found"."""
-    journal.tool_find_journal_flat('непонятный запрос', [])
+    journal.tool_find_journal_flat('an unclear query', [])
 
     record, = journal.tool_find_journal_load()
 
-    assert record['steps'] == [{'text': 'непонятный запрос', 'lexical': None, 'lexical_score': None,
+    assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
                                 'reranker': None, 'reranker_score': None,
                                 'reranker_none': False, 'affinity_moved': False}]
 
 
 def test_step_fields_survive_junk():
     """A step is not a dict and the fields are wrong: the record keeps its shape, the extra bypasses, a missing field is empty."""
-    journal.tool_find_journal_add('запрос', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
-                                  ['мусор', None, {'text': 42, 'lexical': 'a_:b_tool',
-                                                   'reranker_score': 'не число', 'affinity_moved': 'да'}])
+    journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+                                  ['junk', None, {'text': 42, 'lexical': 'a_:b_tool',
+                                                   'reranker_score': 'not a number', 'affinity_moved': 'yes'}])
 
     steps = journal.tool_find_journal_load()[0]['steps']
     empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
@@ -125,9 +125,9 @@ def test_step_fields_survive_junk():
 
 def test_saved_recipe_without_title_is_dropped():
     """A saved recipe without a title does not go into the journal; `id` serves instead of `title`."""
-    journal.tool_find_journal_flat('первый запрос', [], saved_recipe={'similarity': 0.5})
-    journal.tool_find_journal_flat('второй запрос', [], saved_recipe={'id': 'r-1', 'similarity': None})
-    journal.tool_find_journal_flat('третий запрос', [], saved_recipe='мусор')
+    journal.tool_find_journal_flat('first query', [], saved_recipe={'similarity': 0.5})
+    journal.tool_find_journal_flat('second query', [], saved_recipe={'id': 'r-1', 'similarity': None})
+    journal.tool_find_journal_flat('third query', [], saved_recipe='junk')
 
     saved = [record['saved_recipe'] for record in journal.tool_find_journal_load()]
 
@@ -138,48 +138,48 @@ def test_tool_usage_off_writes_nothing(monkeypatch):
     """The measurement (`TOOL_USAGE_OFF=1`): the journal is not written at all — neither chain nor flat search."""
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, '1')
 
-    assert not journal.tool_find_journal_chain('запрос', {'steps': []})
-    assert not journal.tool_find_journal_flat('запрос', [{'name': 'db_query'}])
+    assert not journal.tool_find_journal_chain('query', {'steps': []})
+    assert not journal.tool_find_journal_flat('query', [{'name': 'db_query'}])
 
 
 def test_records_append_in_order_not_replace(tmp_path):
     """Two searches — two lines in append order: the file is not overwritten."""
-    journal.tool_find_journal_flat('первый', [])
-    journal.tool_find_journal_flat('второй', [])
+    journal.tool_find_journal_flat('first', [])
+    journal.tool_find_journal_flat('second', [])
 
     queries = [record['query'] for record in journal.tool_find_journal_load()]
 
-    assert queries == ['первый', 'второй']
+    assert queries == ['first', 'second']
     assert len((tmp_path / RECIPES).read_text(encoding='utf-8').splitlines()) == 2
 
 
 def test_journal_file_is_private(tmp_path):
     """The journal file is 0600: it holds the human's queries and paths, strangers do not need to read them."""
-    journal.tool_find_journal_flat('приватный запрос', [])
+    journal.tool_find_journal_flat('private query', [])
 
     assert stat.S_IMODE((tmp_path / RECIPES).stat().st_mode) == 0o600
 
 
 def test_write_failure_is_silent_not_fatal(tmp_path):
     """The path is taken by a directory: the write does not happen, but there is no throw either — the show does not hold the run."""
-    assert not journal.tool_find_journal_flat('запрос', [], path=tmp_path)
-    assert not journal.tool_find_journal_add('запрос', journal.TOOL_FIND_JOURNAL_KIND_FLAT, [], path=tmp_path)
+    assert not journal.tool_find_journal_flat('query', [], path=tmp_path)
+    assert not journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_FLAT, [], path=tmp_path)
 
 
 def test_load_filters_by_session_and_time(monkeypatch):
     """Reading: the filter by session and by time — own and new, the rest bypasses."""
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'a')
-    journal.tool_find_journal_flat('запрос первой', [])
+    journal.tool_find_journal_flat('query of the first', [])
     first = journal.tool_find_journal_load()[0]['t']
 
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'b')
-    journal.tool_find_journal_flat('запрос второй', [])
+    journal.tool_find_journal_flat('query of the second', [])
     second = journal.tool_find_journal_load()[-1]['t']
 
     assert second > first                                # the write time grows: the filter has something to cut
-    assert [record['query'] for record in journal.tool_find_journal_load(session='a')] == ['запрос первой']
-    assert [record['query'] for record in journal.tool_find_journal_load(session='b')] == ['запрос второй']
-    assert [record['query'] for record in journal.tool_find_journal_load(since=first)] == ['запрос второй']
+    assert [record['query'] for record in journal.tool_find_journal_load(session='a')] == ['query of the first']
+    assert [record['query'] for record in journal.tool_find_journal_load(session='b')] == ['query of the second']
+    assert [record['query'] for record in journal.tool_find_journal_load(since=first)] == ['query of the second']
     assert journal.tool_find_journal_load(since=second) == []
     assert len(journal.tool_find_journal_load()) == 2    # without filters — all of them, in order
 
@@ -187,10 +187,10 @@ def test_load_filters_by_session_and_time(monkeypatch):
 def test_load_skips_garbage_lines_and_missing_file(tmp_path):
     """The journal is someone else's file: garbage in lines bypasses, a broken path — an empty list, not a throw."""
     (tmp_path / RECIPES).write_text(
-        '{"t": 1, "query": "живая"}\nне json\n[1, 2]\n\n{"query": "без времени"}\n', encoding='utf-8')
+        '{"t": 1, "query": "alive"}\nnot json\n[1, 2]\n\n{"query": "without time"}\n', encoding='utf-8')
 
-    assert journal.tool_find_journal_load() == [{'t': 1, 'query': 'живая'}]
-    assert journal.tool_find_journal_load(path=tmp_path / 'нет-файла.jsonl') == []
+    assert journal.tool_find_journal_load() == [{'t': 1, 'query': 'alive'}]
+    assert journal.tool_find_journal_load(path=tmp_path / 'no-file.jsonl') == []
 
 
 def test_flat_cli_writes_a_flat_record(monkeypatch):

@@ -17,9 +17,9 @@ from clacoto.tool_ import tool_cost as tc
 
 def test_detect_ai_and_new_layout():
     repo = '/unused'
-    assert ('clacoto.tool_.tool_find', {''}) in tc.tool_cost_detect('bin/project_ai find логир', repo)
+    assert ('clacoto.tool_.tool_find', {''}) in tc.tool_cost_detect('bin/project_ai find logs', repo)
     assert ('clacoto.tool_.tool_find', {''}) in tc.tool_cost_detect(
-        'cct find что', repo)
+        'cct find what', repo)
     # a dispatcher call without a module address is a tool step, not a repository module.
     assert ('bin:db', {''}) in tc.tool_cost_detect('bin/project_ai db --sql "select 1"', repo)
 
@@ -39,7 +39,7 @@ def test_detect_python_m_and_from_import_with_repo(tmp_path):
 
 
 def test_detect_step_with_two_tools_shares_step():
-    calls = tc.tool_cost_detect('bin/project_ai find а && bin/project_ai find б', '')
+    calls = tc.tool_cost_detect('bin/project_ai find a && bin/project_ai find b', '')
     assert calls == [('clacoto.tool_.tool_find', {''})]
 
 
@@ -52,7 +52,7 @@ def test_parse_timing_measured_and_fallback(tmp_path):
         json.dumps({'type': 'system', 'subtype': 'init', 'cwd': str(tmp_path),
                     'session_id': 's1', 'timestamp': _ts(100)}),
         # a tool_use without a timestamp — the step starts at the last visible timestamp.
-        _assistant(None, 'c1', 'bin/project_ai find раз'),
+        _assistant(None, 'c1', 'bin/project_ai find one'),
         _user_result(_ts(105), 'c1'),
         _assistant(_ts(110), 'c2', 'python3 -m json.tool'),
         _user_result(_ts(112), 'c2'),
@@ -66,7 +66,7 @@ def test_parse_timing_measured_and_fallback(tmp_path):
 
 def test_parse_empty_and_junk(tmp_path):
     p = tmp_path / 'w2.jsonl'
-    p.write_text('не json\n\n' + json.dumps({'type': 'result', 'duration_ms': 500}) + '\n',
+    p.write_text('not json\n\n' + json.dumps({'type': 'result', 'duration_ms': 500}) + '\n',
                  encoding='utf-8')
     runs = tc.tool_cost_parse([str(p)])
     assert runs[0]['measured_s'] == 0.5 and runs[0]['steps'] == []
@@ -120,7 +120,7 @@ def test_pitfalls_from_fix_commit(tmp_path):
                                     check=True)
     git('init', '-q', '-b', 'main')
     git('add', '-A')
-    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'починили падение на пустом входе')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'починили падение на пустом входе')  # cyrillic-key: Russian fix-word regex under test (tool_cost.py)
     cx = tc.tool_cost_complexity('ns_.mod', str(repo), [''], None, blame=True)
     assert cx['pitfalls'] > 0
     # without blame there are no traps, and points is smaller by exactly their contribution.
@@ -141,7 +141,7 @@ def test_fit_through_origin_and_load(tmp_path):
     p = tmp_path / 'cal.json'
     p.write_text(json.dumps({'k': 0.4, 'rms': 0.1}), encoding='utf-8')
     assert tc.tool_cost_load_calibration(str(p))['k'] == 0.4
-    assert tc.tool_cost_load_calibration(str(tmp_path / 'нет.json')) == {}
+    assert tc.tool_cost_load_calibration(str(tmp_path / 'missing.json')) == {}
 
 
 # ------------------------------------------------------------------ report
@@ -156,7 +156,7 @@ def test_report_arithmetic_and_text(tmp_path):
         json.dumps({'type': 'system', 'subtype': 'init', 'cwd': str(run), 'timestamp': _ts(100)}),
         _assistant(_ts(100), 'c1', 'python3 -m ns_.mod'),
         _user_result(_ts(106), 'c1'),
-        _assistant(_ts(110), 'c2', 'echo не-инструмент'),
+        _assistant(_ts(110), 'c2', 'echo not-a-tool'),
         _user_result(_ts(120), 'c2'),
         json.dumps({'type': 'result', 'duration_ms': 130000}),
     ])
@@ -180,7 +180,7 @@ def test_main_cli_fit_and_report(tmp_path, capsys):
                    encoding='utf-8')
     assert tc.main(['fit', str(cal)]) == 0
     assert 'k = 0.2' in capsys.readouterr().out
-    assert tc.main(['fit', str(tmp_path / 'нет')]) == 2
+    assert tc.main(['fit', str(tmp_path / 'missing')]) == 2
     capsys.readouterr()
 
     p = tmp_path / 'run.jsonl'
@@ -254,7 +254,7 @@ def _mini_repo(tmp_path: Path) -> Path:
     """A repository with the tool `ns_.mod`: the entry calls functions of its own and foreign modules."""
     (tmp_path / 'ns_').mkdir()
     (tmp_path / 'ns_' / 'mod.py').write_text(
-        '"""Инструмент."""\n'
+        '"""Tool."""\n'
         'import json\n'
         'from ns_ import dep\n'
         'try:\n'
@@ -272,7 +272,7 @@ def _mini_repo(tmp_path: Path) -> Path:
         '    return dep.dep_work(x)\n',
         encoding='utf-8')
     (tmp_path / 'ns_' / 'dep.py').write_text(
-        '"""Зависимость."""\n'
+        '"""Dependency."""\n'
         'import os\n'
         '\n'
         'def dep_work(value):\n'

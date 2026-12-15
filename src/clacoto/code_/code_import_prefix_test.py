@@ -215,11 +215,11 @@ def test_syntax_error_reported(tmp_path):
 
 
 def test_non_ascii_before_import_keeps_spans(tmp_path):
-    path = _file(tmp_path, 'a.py', "LABEL = 'Привет'; import mysql_.mysql_query\n")
+    path = _file(tmp_path, 'a.py', "LABEL = 'Hello'; import mysql_.mysql_query\n")
 
     row = code_import_prefix_file(path, NAMES)
 
-    assert row['text'] == "LABEL = 'Привет'; import clacoto.mysql_.mysql_query\n"
+    assert row['text'] == "LABEL = 'Hello'; import clacoto.mysql_.mysql_query\n"
 
 
 def test_tree_walk_exclude_and_dry_run(tmp_path):

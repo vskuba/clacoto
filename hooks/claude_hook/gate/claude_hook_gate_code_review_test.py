@@ -98,7 +98,7 @@ def test_batch_with_cyrillic_name_shows_finding(tmp_path):
     """The mechanics speak themselves: Cyrillic in a batch function name — a finding with file and line in the remark."""
     seen = tmp_path / 'seen.json'
     dirty = tmp_path / 'ai_face.py'
-    dirty.write_text('def ai_лицо():\n    return 1\n', encoding='utf-8')
+    dirty.write_text('def ai_лицо():\n    return 1\n', encoding='utf-8')  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
     files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
@@ -106,9 +106,9 @@ def test_batch_with_cyrillic_name_shows_finding(tmp_path):
 
     assert verdict['block'] is True
     hits = [one for one in verdict['lint']['cyrillic'] if one['file'] == str(dirty)]
-    assert hits and 'лицо' in hits[0]['word']
+    assert hits and 'лицо' in hits[0]['word']  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
     text = claude_hook_gate_code_review_format(verdict)
-    assert str(dirty) in text and 'лицо' in text
+    assert str(dirty) in text and 'лицо' in text  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
 
 
 def test_budget_three_batches_then_silence(tmp_path):
