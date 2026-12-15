@@ -110,6 +110,17 @@ def test_pending_excludes_synthetic_unless_asked():
         '1 new tool decisions (create 0, improve 0, fix 1)'
 
 
+def test_pending_cache_keys_separate_the_synthetic_view():
+    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd=WORKTREE)
+    # The same journal mtime under both views: the cache must not serve one view's line to the other.
+    assert tool_usage_decisions_pending([crash], journal_mtime=123.0) == \
+        '0 new tool decisions (create 0, improve 0, fix 0)'
+    assert tool_usage_decisions_pending([crash], journal_mtime=123.0, with_synthetic=True) == \
+        '1 new tool decisions (create 0, improve 0, fix 1)'
+    assert tool_usage_decisions_pending([crash], journal_mtime=123.0) == \
+        '0 new tool decisions (create 0, improve 0, fix 0)'
+
+
 def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeypatch, capsys):
     from clacoto.tool_.tool_usage import _main
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)

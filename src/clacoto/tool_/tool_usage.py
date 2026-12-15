@@ -629,7 +629,7 @@ def _main(argv=None) -> int:
         target = Path(a.file or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         mtime = target.stat().st_mtime if target.is_file() else 0
         print(tool_usage_decisions_pending(events, [], signals, state, a.days, scope, a.jaccard,
-                                           journal_mtime=mtime))
+                                           journal_mtime=mtime, with_synthetic=a.with_synthetic))
         return 0
     if a.json:
         report = tool_usage_decisions(events, [], signals, state, light=False, **common)
