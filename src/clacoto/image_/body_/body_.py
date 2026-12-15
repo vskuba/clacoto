@@ -8,9 +8,9 @@ evaluates only what is visible; height is never in the passport — from one
 frame it is always invented.
 
 How many photos: each is read separately, merged into one passport by mode per
-field; when frames disagree the field becomes «не видно» instead of a
+field; when frames disagree the field becomes "not visible" instead of a
 plausible invention. Frame caveats (framing/coverage) do not enter the compare
-as features: they show why a field is «не видно» and which frame is to blame.
+as features: they show why a field is "not visible" and which frame is to blame.
 """
 import argparse
 import asyncio
@@ -21,14 +21,14 @@ from collections import Counter
 # body_compare checks neighboring values at half weight, such rows go by rising
 # feature; outside ORDERED the value order is arbitrary, the compare is exact only.
 BODY_CORE_FIELDS = {
-    'silhouette': ['песочные часы', 'груша', 'перевернутый треугольник',
-                   'прямоугольник', 'яблоко'],  # silhouette type
-    'volume': ['стройное', 'среднее', 'полное'],  # fullness
-    'build': ['хрупкое', 'среднее', 'крупное'],  # build
-    'waist': ['отсутствует', 'слажен', 'выражен'],
-    'shoulders_vs_hips': ['уже', 'равны', 'шире'],
-    'legs_vs_torso': ['короче', 'равны', 'длиннее'],
-    'muscle': ['гладко', 'рельефно'],
+    'silhouette': ['hourglass', 'pear', 'inverted triangle',
+                   'rectangle', 'apple'],  # silhouette type
+    'volume': ['slim', 'average', 'full'],  # fullness
+    'build': ['slight', 'average', 'large'],  # build
+    'waist': ['absent', 'slight', 'defined'],
+    'shoulders_vs_hips': ['narrower', 'equal', 'wider'],
+    'legs_vs_torso': ['shorter', 'equal', 'longer'],
+    'muscle': ['smooth', 'defined'],
 }
 BODY_ORDERED = {'volume', 'build', 'waist', 'shoulders_vs_hips',
                 'legs_vs_torso', 'muscle'}
@@ -36,11 +36,30 @@ BODY_ORDERED = {'volume', 'build', 'waist', 'shoulders_vs_hips',
 # Frame caveats, ordered from "hurts the compare more" to "hurts less": when
 # frames disagree, the most interfering reading wins (minimum index).
 BODY_FRAME_FIELDS = {
-    'framing': ['портрет', 'по пояс', 'по колено', 'весь силуэт'],
-    'coverage': ['скрывающая', 'свободная', 'облегающая'],
+    'framing': ['portrait', 'waist-up', 'knee-up', 'full-body'],
+    'coverage': ['covering', 'loose', 'tight'],
 }
 
-BODY_NOT_VISIBLE = 'не видно'  # data: the model answers it verbatim
+BODY_NOT_VISIBLE = 'not visible'  # data: the model answers it verbatim
+
+# Passports saved before the dictionaries went English carry Russian values on
+# disk. The map is applied on read (body_compare normalizes both sides), so old
+# files keep loading and comparing; new passports are written in English only.
+BODY_LEGACY_VALUES = {  # cyrillic-key: legacy ru-to-en read map — the keys are the old persisted Russian values
+    'песочные часы': 'hourglass', 'груша': 'pear',
+    'перевернутый треугольник': 'inverted triangle',
+    'прямоугольник': 'rectangle', 'яблоко': 'apple',
+    'стройное': 'slim', 'среднее': 'average', 'полное': 'full',
+    'хрупкое': 'slight', 'крупное': 'large',
+    'отсутствует': 'absent', 'слажен': 'slight', 'выражен': 'defined',
+    'уже': 'narrower', 'равны': 'equal', 'шире': 'wider',
+    'короче': 'shorter', 'длиннее': 'longer',
+    'гладко': 'smooth', 'рельефно': 'defined',
+    'портрет': 'portrait', 'по пояс': 'waist-up', 'по колено': 'knee-up',
+    'весь силуэт': 'full-body',
+    'скрывающая': 'covering', 'свободная': 'loose', 'облегающая': 'tight',
+    'не видно': BODY_NOT_VISIBLE,
+}
 
 
 async def body_passport(paths: list[str], model_name: str = '') -> dict:
@@ -48,7 +67,7 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
 
     Each frame is read by the vision model strictly as JSON per the dictionaries
     BODY_CORE_FIELDS and BODY_FRAME_FIELDS; frames merge field by field (mode),
-    on disagreement the field becomes «не видно» and lands in conflicts.
+    on disagreement the field becomes "not visible" and lands in conflicts.
 
     Args:
         paths: photo source files
@@ -95,15 +114,26 @@ def body_passport_wait(paths: list[str], model_name: str = '') -> dict:
     return asyncio.run(body_passport(paths, model_name))
 
 
+def body_legacy_normalize(passport: dict) -> dict:
+    """A passport saved with the old Russian values → the English dictionaries.
+
+    Applied on read (body_compare normalizes both sides), so passports written
+    before the dictionaries went English keep loading and comparing unchanged.
+    Field names and unknown values pass through untouched; the map is value-wise
+    (BODY_LEGACY_VALUES), the ordered rows keep their neighbor relations.
+    """
+    return {k: BODY_LEGACY_VALUES.get(v, v) for k, v in passport.items()}
+
+
 def _body_prompt() -> str:
-    """The model task: fields, closed dictionaries, «не видно» instead of guessing."""
+    """The model task: fields, closed dictionaries, "not visible" instead of guessing."""
     lines = '; '.join(f'{f}: {" | ".join(vals + [BODY_NOT_VISIBLE])}'
                       for f, vals in {**BODY_CORE_FIELDS, **BODY_FRAME_FIELDS}.items())
-    return ('Оцени телосложение человека на фото. Ответь ТОЛЬКО JSON-объектом '
-            'без пояснений, полями: ' + lines + '. '
-            f'Пиши «{BODY_NOT_VISIBLE}», когда поле по кадру не определить '
-            '(портрет, одежда, ракурс). Ничего не додумывай: рост по одному '
-            'кадру не оценивай вовсе — его в списке полей нет.')
+    return ('Assess the physique of the person in the photo. Answer ONLY with a JSON '
+            'object, no explanations, with the fields: ' + lines + '. '
+            f'Write "{BODY_NOT_VISIBLE}" verbatim when the frame cannot determine a '
+            'field (portrait, clothing, angle). Invent nothing: never estimate height '
+            'from a single frame — it is not in the field list.')
 
 
 def _body_json(text: str) -> dict:
@@ -135,7 +165,7 @@ def _body_merge(profiles: list[dict]) -> tuple[dict, dict]:
         if len(set(vals)) == 1:
             merged[field] = vals[0]
         elif field in BODY_FRAME_FIELDS:
-            # the worst of the frame readings: «не видно» is worse than any row
+            # the worst of the frame readings: "not visible" is worse than any row
             # reading — a frame that shows nothing devalues the neighbors' reports.
             merged[field] = (BODY_NOT_VISIBLE if BODY_NOT_VISIBLE in vals
                              else min(vals, key=order.index))

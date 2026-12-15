@@ -27,6 +27,13 @@ Reliance on the ready: reading a frame — `ai_vision_describe` (data-URI, JPEG)
 sources — `web_insta_*` (a polaris dump under a crawler-UA, without a browser).
 Qdrant is deliberately not attached: the run is one-off, there is no corpus.
 
+The field dictionaries are English (`hourglass`, `slim`, `not visible`…); the vision
+prompt asks for these values verbatim. Passports saved with the old Russian values
+still load and compare: `body_compare` maps both sides on read
+(`BODY_LEGACY_VALUES` / `body_legacy_normalize` in `body_.py`). The map is value-wise
+and keeps the row order, so ordered neighbors keep their half weight; unknown
+values pass through untouched.
+
 ## 3. Rakes
 
 1. **The model answers in prose, not JSON** — the task demands "JSON ONLY", but

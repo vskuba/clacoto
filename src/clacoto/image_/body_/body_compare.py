@@ -4,15 +4,18 @@ A compare of body passports: two passports → a 0..1 score with a per-field exp
 The compare is not by embedding but field by field: "the silhouette matched,
 the fullness is adjacent" — what a person reads with the eye and disputes; a
 vector cosine explains no such words. A field undeterminable on at least one
-side («не видно» or empty) drops out of the compare, its weight is
+side ("not visible" or empty) drops out of the compare, its weight is
 redistributed over the rest — a portrait does not punish a candidate for
 invisible hips.
+
+Passports saved with the old Russian values are mapped to the English
+dictionaries on read (body_legacy_normalize), so old files compare unchanged.
 """
 import argparse
 import json
 
 from clacoto.image_.body_.body_ import BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BODY_ORDERED, \
-    BODY_NOT_VISIBLE
+    BODY_NOT_VISIBLE, body_legacy_normalize
 
 # Field weights in the final score; the sum is one. Silhouette and fullness
 # are what people come for; muscle and shoulders-hips are a nuance, their
@@ -29,10 +32,12 @@ def body_compare(a: dict, b: dict) -> dict:
     An exact value match — the field's whole weight, neighboring values of an
     ordered row (BODY_ORDERED) — half. Fields invisible on at least one side
     drop out of the compare, their weight is redistributed over the comparable.
+    Both sides pass body_legacy_normalize first: a passport saved with the old
+    Russian values compares exactly like its English twin.
 
     Args:
-        a: the source passport (from `body_passport`)
-        b: the candidate passport (from `body_passport`)
+        a: the source passport (from `body_passport`, or a saved JSON file)
+        b: the candidate passport (from `body_passport`, or a saved JSON file)
 
     Returns:
         success: always True but for error cases
@@ -41,6 +46,7 @@ def body_compare(a: dict, b: dict) -> dict:
         caveats: the checked frame caveats where the frames differ (framing...)
         error: only when success=false
     """
+    a, b = body_legacy_normalize(a), body_legacy_normalize(b)
     rows, used = [], 0.0
     for field, order in BODY_CORE_FIELDS.items():
         va, vb = a.get(field) or BODY_NOT_VISIBLE, b.get(field) or BODY_NOT_VISIBLE
@@ -49,7 +55,7 @@ def body_compare(a: dict, b: dict) -> dict:
         if va == vb:
             points = 1.0
         elif field in BODY_ORDERED and abs(order.index(va) - order.index(vb)) == 1:
-            points = 0.5  # a neighbor on the scale: стройное~среднее — no dispute, but no match either
+            points = 0.5  # a neighbor on the scale: slim~average — no dispute, but no match either
         else:
             points = 0.0
         weight = BODY_COMPARE_WEIGHTS[field]
