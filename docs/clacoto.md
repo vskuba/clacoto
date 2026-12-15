@@ -273,9 +273,10 @@ the file; `cct doctor` reports it missing, open to other readers, or tracked by 
 key names only, values never. The loader is `config_/config_local.py`, one for the
 whole layer. It finds the project by an explicit `CLACOTO_PROJECT_ROOT` or by the
 layer's own place (a checkout is its own project, a submodule points above itself, a
-pip install finds the consumer by cwd) — never by a working directory that merely
-borrowed the layer, so a test or tool launched from inside another project does not
-inherit that project's machine settings.
+pip install finds the consumer by cwd, an editable install by the venv standing in the
+consumer's folder) — never by a working directory that merely borrowed the layer, so a
+test or tool launched from inside another project does not inherit that project's
+machine settings.
 
 ## 4. Naming
 

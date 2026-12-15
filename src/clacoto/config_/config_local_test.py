@@ -2,10 +2,12 @@
 
 Every test pins `CLACOTO_PROJECT_ROOT` at `tmp_path` (or names the file outright), so a
 stray `.clacoto/.env` of the host is never read — the suite stays hermetic on any machine.
-The two borrowed-cwd tests drop the pin on purpose: they prove the place rule itself.
+The borrowed-cwd and place-rule tests drop the pin on purpose: they prove the place rule
+itself in a subprocess with a clean environment.
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -171,6 +173,95 @@ def test_mode_flags_group_or_other_access(tmp_path):
     os.chmod(spot, 0o600)
     assert config_local_mode_ok(str(spot))
     assert config_local_mode_ok(str(tmp_path / 'absent'))
+
+
+def test_editable_consumer_venv_reads_the_consumer_file(tmp_path):
+    """An editable install (the layer from its checkout, the interpreter from the consumer's
+    venv): the machine file is the consumer's — the venv's place says whose project runs,
+    even from a working directory that stands in no project at all."""
+    proj = tmp_path / 'proj'
+    (proj / '.clacoto').mkdir(parents=True)
+    (proj / '.clacoto' / '.env').write_text('CLACOTO_NAME=editable-probe\n', encoding='utf-8')
+    venv = proj / '.venv'
+    venv.mkdir()
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()                                        # a neutral cwd: the venv carries the answer
+    src = Path(__file__).resolve().parents[2]                # the layer's src floor — the editable source
+    script = ('import sys\n'
+              f'sys.prefix = {str(venv)!r}\n'                # the interpreter runs inside the consumer's venv
+              'import clacoto.config_.config_local as local\n'
+              'print(local.config_local_path())\n'
+              'print(local.config_local_get("CLACOTO_NAME"))\n')
+    got = subprocess.run([sys.executable, '-c', script], cwd=elsewhere, capture_output=True,
+                         text=True, timeout=120,
+                         env={'PYTHONPATH': f'{src}:{src.parent}', 'PATH': '/usr/bin:/bin',
+                              'HOME': str(tmp_path / 'home')})
+    assert got.returncode == 0, got.stderr
+    path, name = got.stdout.split()
+    assert path == str(proj / '.clacoto' / '.env')
+    assert name == 'editable-probe'
+
+
+def test_layer_own_venv_reads_its_own_file(tmp_path):
+    """The layer's own dev venv (inside a Clacoto checkout): the machine file stays the
+    layer's own — a working directory borrowed from a foreign project does not redirect it."""
+    layer = tmp_path / 'layer-checkout'
+    (layer / '.clacoto').mkdir(parents=True)
+    (layer / '.clacoto' / '.env').write_text('CLACOTO_NAME=layer-own-probe\n', encoding='utf-8')
+    (layer / '.venv').mkdir()
+    foreign = tmp_path / 'foreign'                           # the borrowed working directory
+    (foreign / '.clacoto').mkdir(parents=True)
+    (foreign / '.clacoto' / '.env').write_text('CLACOTO_NAME=foreign-probe\n', encoding='utf-8')
+    src = Path(__file__).resolve().parents[2]
+    ignore = shutil.ignore_patterns('__pycache__')
+    shutil.copytree(src / 'clacoto' / 'config_', layer / 'src' / 'clacoto' / 'config_', ignore=ignore)
+    shutil.copytree(src / 'clacoto' / 'project', layer / 'src' / 'clacoto' / 'project', ignore=ignore)
+    shutil.copy2(src / 'clacoto' / '__init__.py', layer / 'src' / 'clacoto' / '__init__.py')
+    script = ('import sys\n'
+              f'sys.prefix = {str(layer / ".venv")!r}\n'     # the interpreter runs inside the layer's own venv
+              'import clacoto.config_.config_local as local\n'
+              'print(local.config_local_path())\n'
+              'print(local.config_local_get("CLACOTO_NAME"))\n')
+    got = subprocess.run([sys.executable, '-c', script], cwd=foreign, capture_output=True,
+                         text=True, timeout=120,
+                         env={'PYTHONPATH': str(layer / 'src'), 'PATH': '/usr/bin:/bin',
+                              'HOME': str(tmp_path / 'home')})
+    assert got.returncode == 0, got.stderr
+    path, name = got.stdout.split()
+    assert path == str(layer / '.clacoto' / '.env')
+    assert name == 'layer-own-probe'
+
+
+def test_pinned_wheel_consumer_reads_the_consumer_file(tmp_path):
+    """A pinned wheel (the layer inside `site-packages`): its place says nothing about the
+    project, the consumer is found by cwd — the machine file is the consumer's."""
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    ignore = shutil.ignore_patterns('__pycache__')
+    src = Path(__file__).resolve().parents[2]
+    shutil.copytree(src / 'clacoto' / 'config_', layer / 'config_', ignore=ignore)
+    shutil.copytree(src / 'clacoto' / 'project', layer / 'project', ignore=ignore)
+    shutil.copy2(src / 'clacoto' / '__init__.py', layer / '__init__.py')
+    proj = tmp_path / 'proj'
+    (proj / '.clacoto').mkdir(parents=True)
+    (proj / '.clacoto' / '.env').write_text('CLACOTO_NAME=wheel-probe\n', encoding='utf-8')
+    deep = proj / 'sub' / 'deep'
+    deep.mkdir(parents=True)
+    script = ('import sys, site\n'
+              f'sys.prefix = {str(venv)!r}\n'
+              f'site.getsitepackages = lambda: [{str(sp)!r}]\n'
+              'import clacoto.config_.config_local as local\n'
+              'print(local.config_local_path())\n'
+              'print(local.config_local_get("CLACOTO_NAME"))\n')
+    got = subprocess.run([sys.executable, '-c', script], cwd=deep, capture_output=True,
+                         text=True, timeout=120,
+                         env={'PYTHONPATH': str(sp), 'PATH': '/usr/bin:/bin',
+                              'HOME': str(tmp_path / 'home')})
+    assert got.returncode == 0, got.stderr
+    path, name = got.stdout.split()
+    assert path == str(proj / '.clacoto' / '.env')
+    assert name == 'wheel-probe'
 
 
 def _write(tmp_path, text):
