@@ -4,8 +4,9 @@
 > entry point. A second variant of an existing function is usually written not from laziness
 > but from the fact that the first one was **never found**. There is one entry point: say in
 > words what you need. The inventory is built by walking the tree — seconds; a repeat of the
-> same tree comes from a disk cache with file-stamp checks (`~/.cache/clacoto/tool_catalog.pickle`):
-> editing any file rebuilds the walk, and the cache never serves stale answers.
+> same tree comes from a disk cache with file-stamp checks, one file per root
+> (`~/.cache/clacoto/tool_catalog.<root hash>.pickle`): editing any file rebuilds the walk of
+> its own root, and the cache never serves stale answers.
 
 ## 1. When to call
 
@@ -49,7 +50,11 @@ PYTHONPATH=.clacoto:src:clacoto python3 -m clacoto.tool_.tool_find --root .claco
 
 `--root` is repeatable; the same roots are read from the `TOOL_FIND_ROOTS` variable (paths
 through `os.pathsep`). The variable is read by `tool_find()` itself, so hooks and calls from
-code see the project layer without any edits.
+code see the project layer without any edits. Duplicate paths count once; so does a root inside
+a root: if the outer walk indexes the inner tree anyway (`src` of a checkout given beside the
+checkout itself), the inner root goes out before the scan — the tree is walked once, the
+findings stay the same. A root the outer walk prunes (the project `.clacoto/tools` inside the
+project root) is not covered and keeps its own scan.
 
 Neither `--root` nor the variable — the roots are taken automatically: tool directories
 (`.clacoto/tools/`, on un-migrated ones still `.clacoto/`, `project_ai/` and `src/`) of the
@@ -140,8 +145,13 @@ lies in the very root, are its own, local. A failure of the check itself counts 
 ## 3.1. Inventory cache: where it lives and when it gets re-read
 
 The first call walks the tree and reads syntax trees — seconds. A repeat of the same tree comes
-from the pickle cache `~/.cache/clacoto/tool_catalog.pickle` — tens of milliseconds. The cache
-holds the inventory records and tree stamps: folders — `mtime_ns`, files — `(mtime_ns, size)`.
+from the pickle cache — tens of milliseconds — **one file per root**:
+`~/.cache/clacoto/tool_catalog.<root hash>.pickle`. A search over several roots (the project
+tools and the layer) no longer thrashes a single shared slot: each root keeps its own inventory,
+so both hit from the second call. No more than `TOOL_CATALOG_CACHE_ROOTS_MAX` (16) root files
+live in the directory — a hit touches its file, and the trim after a write drops the least
+recently used. The cache holds the inventory records and tree stamps: folders — `mtime_ns`,
+files — `(mtime_ns, size)`.
 
 **Validity is `stat` only, without a walk.** Before answering, the stamps of the recorded folders
 and files are checked; a changed file is caught by its stamp, a new or deleted one under a folder —
@@ -152,7 +162,8 @@ records.
 
 **Turn off and move:**
 
-- `TOOL_CATALOG_CACHE=/path/to/file.pickle` — a ready path to the cache file;
+- `TOOL_CATALOG_CACHE=/path/to/file.pickle` — a ready path to the cache file (the root hash is
+  appended to the name all the same, so several roots do not push each other out);
 - `TOOL_CATALOG_CACHE=` (empty) or `TOOL_CATALOG_CACHE=0` — the cache is off entirely, every call
   walks the tree;
 - `TOOL_CATALOG_CACHE_DIR=/directory` — the directory for the default name (tests).

@@ -68,7 +68,8 @@ from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_entry_shown)
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,
-                                tool_catalog_cli_mark, tool_catalog_namespace)
+                                tool_catalog_cli_mark, tool_catalog_covers,
+                                tool_catalog_namespace)
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
@@ -833,8 +834,12 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
 
     A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the
     `ci_/` package with `ci_*.py` files); the inventory is taken by the same `tool_catalog`,
-    there is no separate scanner for the project. Duplicate paths count once. A missing or
-    empty **project** root is not an error: it goes into `skipped`; an empty shared layer
+    there is no separate scanner for the project. Duplicate paths count once. Duplicate
+    containment counts once too: a root inside a root (`src` of the checkout beside the
+    checkout itself) is a second inventory of the same files — the outer root is kept, the
+    inner goes out before the scan, without losing a record; a root the outer walk does not
+    index (`.clacoto/tools` inside the project — the branch is pruned there) stays. A missing
+    or empty **project** root is not an error: it goes into `skipped`; an empty shared layer
     silently gives an empty output, as before.
 
     Args:
@@ -860,12 +865,21 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
     todo += [(item, False) for item in ([] if given else _auto_roots())]
     todo.append((default, False))
 
+    candidates: list[tuple[Path, bool]] = []
     for item, is_project in todo:
         base = Path(item).resolve()
         if str(base) in seen:
             continue
         seen.add(str(base))
+        candidates.append((base, is_project))
 
+    # A root inside another root is inventoried by the outer walk already — the inner one
+    # is dropped before the scan, so the tree is walked once, not twice.
+    todo = [(base, is_project) for base, is_project in candidates
+            if not any(tool_catalog_covers(other, base) for other, _ in candidates
+                       if other != base)]
+
+    for base, is_project in todo:
         records = _scan(base)
         if not records:
             if is_project and not _declaration_only_root(base):

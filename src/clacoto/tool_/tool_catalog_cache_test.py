@@ -4,10 +4,13 @@ The main test is `test_edit_seen_next_search`: the next search sees a docstring 
 without any flags. The rest hold smaller promises: cache validity by the tree marks (edit,
 addition, deletion), equality of a hit and a fresh walk, atomic file replacement, silent
 resilience to a corrupt cache and a write failure, the switch and the pytest rule (under tests
-without an explicit path — no `~/.cache`).
+without an explicit path — no `~/.cache`). The per-root group holds the promises of the
+slot-per-root scheme: two roots hit both, an edit rebuilds its own root only, the directory
+of slots holds the cap.
 """
 import os
 import pickle
+import re
 import textwrap
 import threading
 import time
@@ -208,7 +211,11 @@ def test_touch_only_rebuilds(cache_dir, layer, monkeypatch):
 
 
 def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
-    """One cache file for two different roots: each gets its own inventory, a foreign one does not stick."""
+    """The `roots` stamp of the payload is the second guard: a foreign inventory does not stick.
+
+    The per-root file names already separate the slots, but the stamp must keep holding too:
+    a file moved under another root's name — a rebuild, not a foreign answer.
+    """
     first = tmp_path / 'layer_a'
     second = tmp_path / 'layer_b'
     for base, name, where, source in (
@@ -222,6 +229,94 @@ def test_roots_mismatch_rebuilds(cache_dir, tmp_path):
     assert [r['name'] for r in tool_catalog(first) if r['kind'] == 'func'] == ['film_scan']
     assert [r['name'] for r in tool_catalog(second) if r['kind'] == 'func'] == ['strip_cut']
     assert [r['name'] for r in tool_catalog(first) if r['kind'] == 'func'] == ['film_scan']
+
+
+def test_two_roots_both_hit(cache_dir, tmp_path, monkeypatch):
+    """Two roots of one search do not push each other out of the cache: both hit from the second call.
+
+    This is the whole reason for the per-root files: a search over a project and the layer
+    inventories two roots every call, and in one shared slot they overwrote each other's
+    file — the cache worked for neither.
+    """
+    first = _layer_at(tmp_path / 'first', 'film_scan', 'film_', 'Count frames of aged film.')
+    second = _layer_at(tmp_path / 'second', 'strip_cut', 'strip_', 'Cut the strip by perforation.')
+
+    tool_catalog(first)                                  # the first round builds both
+    tool_catalog(second)
+
+    calls = []
+    original = tc._build
+    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or original(base))
+    a, b = tool_catalog(first), tool_catalog(second)
+    assert not calls, 'the second round took both roots from the cache'
+    assert _plain(a) == _plain(original(first))          # and each root's own inventory, not the other's
+    assert _plain(b) == _plain(original(second))
+
+    files = _cache_files(cache_dir)
+    assert len(files) == 2                               # a slot per root
+    assert all(re.fullmatch(r'tool_catalog\.[0-9a-f]{12}\.pickle', x.name) for x in files)
+    assert {pickle.loads(x.read_bytes())['roots'][0] for x in files} == \
+           {str(first.resolve()), str(second.resolve())}
+
+
+def test_edit_rebuilds_only_own_root(cache_dir, tmp_path, monkeypatch):
+    """An edit in one root rebuilds that root: the second slot stays valid and hits."""
+    first = _layer_at(tmp_path / 'first', 'film_scan', 'film_', 'Count frames of aged film.')
+    second = _layer_at(tmp_path / 'second', 'strip_cut', 'strip_', 'Cut the strip by perforation.')
+    tool_catalog(first)
+    tool_catalog(second)
+
+    calls = []
+    original = tc._build
+    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or original(base))
+
+    edited = first / 'film_' / 'film_scan.py'
+    edited.write_text(edited.read_text(encoding='utf-8').replace('Count frames', 'Count seconds'),
+                      encoding='utf-8')
+    stat = edited.stat()                                 # the edit past the former tick, as above
+    os.utime(edited, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+
+    assert 'seconds' in [r['summary'] for r in tool_catalog(first) if r['kind'] == 'func'][0]
+    assert calls == [first]                              # the edit rebuilt its own root only
+    tool_catalog(second)
+    assert calls == [first]                              # the second root came from its slot
+
+
+def test_hit_marks_slot_used(cache_dir, layer):
+    """A hit brings the slot file up to date: the cap throws out a stale root, not a needed one."""
+    tool_catalog(layer)
+    path = _cache_files(cache_dir)[0]
+    os.utime(path, ns=(1_000_000, 1_000_000))            # the slot is "from a past life"
+    tool_catalog(layer)                                  # a hit — and a touch
+    assert path.stat().st_mtime_ns > 1_000_000
+
+
+def test_root_slots_are_capped(cache_dir, tmp_path):
+    """No more than `TOOL_CATALOG_CACHE_ROOTS_MAX` roots live in the cache directory.
+
+    The slot of the first root is made deliberately the oldest — so eviction goes by time,
+    not by the order of the file system. The evicted root loses speed, not truth: its
+    inventory is simply rebuilt.
+    """
+    legacy = cache_dir / tc.TOOL_CATALOG_CACHE_FILENAME  # the relic of the single-slot era
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_bytes(b'one slot, all roots')
+    os.utime(legacy, ns=(1, 1))
+
+    roots = []
+    for index in range(tc.TOOL_CATALOG_CACHE_ROOTS_MAX + 1):
+        base = _layer_at(tmp_path / f'layer{index}', f'film{index}_scan', f'film{index}_',
+                         'Count frames.')
+        tool_catalog(base)
+        os.utime(tc._cache_path(base), ns=(1_000_000 + index,) * 2)
+        roots.append(base)
+
+    assert len(_cache_files(cache_dir)) == tc.TOOL_CATALOG_CACHE_ROOTS_MAX
+    assert not legacy.exists()                           # the relic left with the others
+    assert not tc._cache_path(roots[0]).exists()         # the least used root went out
+    assert tc._cache_path(roots[-1]).exists()
+    names = {r['name'] for r in tool_catalog(roots[0]) if r['kind'] == 'func'}
+    assert names == {'film0_scan'}                      # the answer of an evicted root is the same
 
 
 def test_write_failure_does_not_raise(layer, monkeypatch, tmp_path):
@@ -268,3 +363,16 @@ def test_under_pytest_home_untouched(layer, monkeypatch):
 
 def _cache_files(cache_dir):
     return sorted(Path(cache_dir).glob('*.pickle')) if cache_dir.is_dir() else []
+
+
+def _layer_at(base, func, pkg, summary):
+    """A fake layer of one module in its own folder: material for per-root cache tests."""
+    module = base / pkg / f'{func}.py'
+    module.parent.mkdir(parents=True)
+    module.write_text(f'"""\nA module about {func}.\n"""\n\n\ndef {func}(x):\n'
+                      f'    """{summary}"""\n    return x\n', encoding='utf-8')
+    return base
+
+
+def _plain(records):
+    return [(r['name'], r['where']) for r in records]

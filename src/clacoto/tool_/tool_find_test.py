@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.tool_.tool_catalog import tool_catalog_covers
 from clacoto.tool_.tool_find import (TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find,
                              tool_find_card, tool_find_map, tool_find_semantic_needed,
                              tool_find_text)
@@ -171,6 +172,78 @@ def test_same_root_from_cli_and_env_counted_once(project, layer, monkeypatch):
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))
     chart = tool_find_map(root=layer, roots=[project])
     assert [part['tag'] for part in chart['roots']].count('proj/src') == 1
+
+
+def test_root_inside_a_root_is_scanned_once(tmp_path, layer):
+    """A root inside a root is not a second inventory: the outer one covers the inner one.
+
+    The case from the timing report: a checkout given beside its own `src`. The walk of the
+    checkout indexes the src tree anyway; the inner root only doubled the same functions and
+    doubled the walk. The set of findings must stay the same — one copy each.
+    """
+    outer = tmp_path / 'nest'
+    _write(outer / 'ci_/acme_ci_which.py', '''
+        def acme_ci_which(repo):
+            """Показать, какой CI собирает этот репозиторий."""
+    ''')
+    inner = outer / 'src'
+    _write(inner / 'db_/db_query.py', '''
+        def db_query(sql):
+            """Разовый запрос к базе."""
+    ''')
+
+    bases, skipped = tf_module._roots([outer, inner], root=layer)
+    assert [b['base'] for b in bases] == [outer.resolve(), layer.resolve()]
+    assert not skipped
+
+    hits = tool_find('разовый запрос к базе', roots=[outer, inner], root=layer)
+    found = [h for h in hits if h['name'] == 'db_query']
+    assert len(found) == 1
+    assert found[0]['where'] == 'src/db_/db_query.py'
+    assert found[0]['root'].endswith('nest')
+
+
+def test_pruned_root_inside_a_root_stays(tmp_path, layer):
+    """The project `.clacoto/tools` inside the project root is not covered: the outer walk cuts it.
+
+    Dedupe may drop a root only when the outer walk really indexes its tree — otherwise the
+    project tools would disappear from the output entirely.
+    """
+    outer = tmp_path / 'acme'
+    _write(outer / 'ci_/acme_ci_which.py', '''
+        def acme_ci_which(repo):
+            """Показать, какой CI собирает этот репозиторий."""
+    ''')
+    inner = outer / '.clacoto' / 'tools'
+    _write(inner / 'db_/db_query.py', '''
+        def db_query(sql):
+            """Разовый запрос к базе."""
+    ''')
+
+    bases, _ = tf_module._roots([outer, inner], root=layer)
+    assert [b['base'] for b in bases] == [outer.resolve(), inner.resolve(), layer.resolve()]
+
+
+def test_covers_rule(tmp_path):
+    """Coverage is about the walk, not about the map: only what the outer walk indexes counts.
+
+    Nested and reachable — yes. The same path, a different tree, a service step on the way,
+    the topics file of a nested root — no: each of these keeps both roots.
+    """
+    outer = tmp_path / 'out'
+    _write(outer / 'ci_/ci_mod.py', '''
+        def ci_mod(x):
+            """Show."""
+    ''')
+    (outer / 'src').mkdir()
+    (outer / '.git' / 'hooks').mkdir(parents=True)
+    _write(outer / 'pkg' / 'docs/readme.md', 'topics\n')
+
+    assert tool_catalog_covers(outer, outer / 'src')
+    assert not tool_catalog_covers(outer, outer)                  # the same path is not an inner root
+    assert not tool_catalog_covers(outer, tmp_path / 'side')      # a different tree
+    assert not tool_catalog_covers(outer, outer / '.git' / 'hooks')   # the walk does not enter dots
+    assert not tool_catalog_covers(outer, outer / 'pkg')          # its topics the outer walk does not see
 
 
 def test_tie_prefers_project_root(tmp_path):

@@ -6,12 +6,16 @@ Search: layer inventory, what tools exist, public functions list, catalog cache.
 clacoto has no registry and no entry point; a neighbouring namespace is unseen until you
 look into it. The inventory is built by walking the tree; a function renamed yesterday is
 visible today. The walk is slow — seconds for the whole layer — so its result is stored in a
-pickle cache `~/.cache/clacoto/tool_catalog.pickle`, and before a repeat the tree is checked
-not by a walk but by one `stat` of each recorded folder and file — tens of milliseconds. Any
-missing or moved stamp, another root or another format version — the inventory is rebuilt:
-**a stale answer the cache never gives**, a cache failure (no rights, broken file) — silently
-walk again. The cache path is set by `TOOL_CATALOG_CACHE` (empty value or `0` — cache off),
-the directory of the default name — `TOOL_CATALOG_CACHE_DIR`.
+pickle cache, **one file per root** — `~/.cache/clacoto/tool_catalog.<root hash>.pickle`; a
+repeat is checked not by a walk but by one `stat` of each recorded folder and file — tens of
+milliseconds. A root of the cache directory does not push another one out: a search over two
+roots (the project tools and the layer) hits both from the second call, while one shared slot
+thrashed between them and never hit at all. No more than `TOOL_CATALOG_CACHE_ROOTS_MAX` root
+files live in the directory, the least recently used goes out. Any missing or moved stamp,
+another root or another format version — the inventory is rebuilt: **a stale answer the cache
+never gives**, a cache failure (no rights, broken file) — silently walk again. The cache path
+is set by `TOOL_CATALOG_CACHE` (empty value or `0` — cache off; the root hash is appended to
+the file name all the same), the directory of the default name — `TOOL_CATALOG_CACHE_DIR`.
 
 The two halves of the inventory answer different questions. A function says "what does it do"
 (`uvicorn_panel_request`), a topic from `docs/readme.md` — "how it is built and what already
@@ -29,6 +33,7 @@ under the tools directory (§ `tool_find_project`): both live by their own entry
 their docstrings in the layer inventory — only noise rising in output above the real tools.
 """
 import ast
+import hashlib
 import importlib.util
 import json
 import os
@@ -83,15 +88,20 @@ TOOL_CATALOG_SEARCH_NEAR = re.compile(
 TOOL_CATALOG_SUBS_SHOWN = 6
 
 # The inventory cache on disk: a pickle file with the records and tree stamps (folders — `mtime_ns`,
-# files — `(mtime_ns, size)`). Cache validity — only `stat` of what was recorded, without a walk:
-# a changed file is caught by its stamp, a new or deleted one under a folder — by the timestamp
-# of the folder itself. Any cache failure (no rights, broken file) — silently walk again, the answer does not change.
+# files — `(mtime_ns, size)`), one file per root — the base name plus the hash of the resolved
+# root path. A search inventories two and more roots (the project tools, the layer); in a single
+# shared slot the roots overwrote each other and the cache never hit. Cache validity — only
+# `stat` of what was recorded, without a walk: a changed file is caught by its stamp, a new or
+# deleted one under a folder — by the timestamp of the folder itself. Any cache failure (no
+# rights, broken file) — silently walk again, the answer does not change.
 TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' or `0` — cache off
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
 TOOL_CATALOG_CACHE_VERSION = 3    # cache format; editing record fields — +1
                                   # (3: the src/clacoto layout; 2: the hooks/scripts floors)
+TOOL_CATALOG_CACHE_DIGITS = 12    # hex digits of the root hash in the file name of the slot
+TOOL_CATALOG_CACHE_ROOTS_MAX = 16  # root slots in the directory; the least used goes out
 
 # Branches the inventory does not take — the rule lives in the `file_walk` prune (`_prune_branch`):
 # a nested project (its own `.clacoto/core` layout; the un-migrated ones — the old entry) is searched
@@ -210,6 +220,40 @@ def tool_catalog(root=None) -> list[dict]:
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
     return _catalog(base)
+
+
+def tool_catalog_covers(outer, inner) -> bool:
+    """Whether the walk of the `outer` root already indexes the tree of `inner`.
+
+    Search: root inside a root, duplicate search roots, nested root covered by the outer one.
+
+    A root inside another root is a second inventory of the same files: the records differ
+    only by the path prefix, and the search pays for it with a full second walk of the tree.
+    The inner root is covered when the outer walk really reaches it — no step of the path is
+    a service directory or a dot (except `.clacoto`), no branch on the way is cut by
+    `_prune_branch` — and when the inner inventory has nothing outside that walk: the topics
+    index `docs/readme.md` is read from a root itself, not from a nested tree.
+
+    Symlinks answer through the resolved paths: both roots are walked resolved in the search
+    (`tool_find._roots`), and a resolved path has no symlink steps left in it.
+    """
+    inner_base, outer_base = Path(inner).resolve(), Path(outer).resolve()
+    try:
+        rel = inner_base.relative_to(outer_base)
+    except ValueError:
+        return False                                   # a different tree altogether
+    if not rel.parts:
+        return False                                   # the same path — not an inner root
+    if (inner_base / TOOL_CATALOG_TOPICS).exists():
+        return False                 # the topics of a nested root the outer walk does not see
+    path = outer_base
+    for part in rel.parts:
+        path = path / part
+        if (path.name in FILE_WALK_SKIP
+                or (path.name.startswith('.') and path.name not in FILE_WALK_DOT_KEEP)
+                or _prune_branch(path)):
+            return False                               # the outer walk does not come here
+    return True
 
 
 def tool_catalog_subcommand(where: str, name: str, subs) -> str:
@@ -398,6 +442,9 @@ def _catalog(base: Path) -> list[dict]:
     if path is not None:
         saved = _cache_load(path)
         if saved is not None and _cache_fresh(saved, base):
+            # the slot is marked as used even on a hit: the directory of roots trims
+            # by the file time — the least used root goes out, not the least rebuilt one
+            _cache_touch(path)
             # the dependency mark is set again even on a hit: the tree is the same, but
             # the environment (venv, paths) may have changed — the cache does not know about it
             return _mark_missing(saved['entries'], base)
@@ -453,14 +500,14 @@ def _build(base: Path) -> list[dict]:
 
 
 def _cache_path(base: Path) -> Path | None:
-    """The cache file of this root; None — the cache is off or there is nowhere to write.
+    """The cache slot of this root; None — the cache is off or there is nowhere to write.
 
     Empty path: `TOOL_CATALOG_CACHE` — a ready path to the file (empty value or `0`
     — cache off), else the directory `TOOL_CATALOG_CACHE_DIR` with the default name,
-    else `TOOL_CATALOG_CACHE_FILE`. One file for all roots: a foreign root does not pass
-    the `roots` check and is simply overwritten — two checkouts of one layer share the file in
-    turn, each takes only its own from the cache. The directory is read at the moment of the call —
-    otherwise a test could not swap it for its own. Under pytest without an explicit path — None: the tests do not
+    else `TOOL_CATALOG_CACHE_FILE`. Whichever name comes out, the hash of the resolved root
+    goes into it (`_cache_slot`): each root of a search keeps its own inventory, roots do not
+    overwrite each other. The directory is read at the moment of the call — otherwise a test
+    could not swap it for its own. Under pytest without an explicit path — None: the tests do not
     write into the home `~/.cache` (the same rule as `tool_find_journal`).
     """
     raw = os.environ.get(TOOL_CATALOG_CACHE_ENV)
@@ -469,13 +516,62 @@ def _cache_path(base: Path) -> Path | None:
         if raw in ('', '0'):
             return None                                # empty value — cache off
         if raw:
-            return Path(raw)
+            return _cache_slot(Path(raw), base)
     directory = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
     if directory:
-        return Path(directory) / TOOL_CATALOG_CACHE_FILENAME
+        return _cache_slot(Path(directory) / TOOL_CATALOG_CACHE_FILENAME, base)
     if 'PYTEST_CURRENT_TEST' in os.environ:
         return None                                    # the tests do not write into the home ~/.cache
-    return TOOL_CATALOG_CACHE_FILE
+    return _cache_slot(TOOL_CATALOG_CACHE_FILE, base)
+
+
+def _cache_slot(path: Path, base: Path) -> Path:
+    """The file name of the root: the base name plus the hash of the resolved root path.
+
+    The hash is the address, not the guard: even at a collision a foreign root is rejected
+    by the `roots` stamp of the payload (`_cache_fresh`) — a rebuild, never a stale answer.
+    The old single-slot name (the base name without a hash) matches the trim pattern of
+    `_cache_trim` and leaves the directory with the others.
+    """
+    stem, suffix = os.path.splitext(path.name)
+    digest = hashlib.sha256(str(base.resolve()).encode('utf-8')).hexdigest()
+    return path.with_name(f'{stem}.{digest[:TOOL_CATALOG_CACHE_DIGITS]}{suffix}')
+
+
+def _cache_touch(path: Path) -> None:
+    """A hit marks the slot as used: the trim of the root files keeps the living ones.
+
+    One `utime`, the content is not rewritten; a failed touch does not change the answer.
+    """
+    try:
+        os.utime(path, None)
+    except OSError:
+        pass
+
+
+def _cache_trim(path: Path) -> None:
+    """No more than `TOOL_CATALOG_CACHE_ROOTS_MAX` root slots live in the directory.
+
+    "Stale" — by the file time: a hit touches its slot (`_cache_touch`), so the least recently
+    used root goes out, not the least often rebuilt one. Besides the per-root names, the
+    pattern catches the old single-slot file (the name without a hash): nobody reads it
+    anymore, and there is no sense in its taking up room. A slot of another tool in the same
+    directory is untouched — the pattern knows only the names that this cache gives out.
+    """
+    stem, suffix = os.path.splitext(path.name)
+    stem = re.sub(rf'\.[0-9a-f]{{{TOOL_CATALOG_CACHE_DIGITS}}}$', '', stem)
+    pattern = re.compile(rf'^{re.escape(stem)}'
+                         rf'(?:\.[0-9a-f]{{{TOOL_CATALOG_CACHE_DIGITS}}})?{re.escape(suffix)}$')
+    try:
+        slots = sorted((f.stat().st_mtime_ns, f) for f in path.parent.iterdir()
+                       if f.is_file() and pattern.match(f.name))
+    except OSError:
+        return
+    for _, stale in slots[:-TOOL_CATALOG_CACHE_ROOTS_MAX]:
+        try:
+            stale.unlink()
+        except OSError:
+            pass
 
 
 def _cache_fresh(saved: dict, base: Path) -> bool:
@@ -596,6 +692,7 @@ def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files:
         with os.fdopen(fd, 'wb') as handle:
             pickle.dump(payload, handle)
         os.replace(tmp, path)
+        _cache_trim(path)                # the directory of roots holds the cap, not the whole history
     except (OSError, TypeError, pickle.PicklingError):
         try:
             os.unlink(tmp)
