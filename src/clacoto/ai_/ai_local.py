@@ -24,7 +24,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from clacoto.config_.config_local import config_local_get, config_local_values
+from clacoto.config_.config_local import (config_local_default, config_local_get,
+                                          config_local_values)
 
 # Environment name of the wrapper binary; an absolute path.
 LLM_LOCAL_BIN = 'LLM_LOCAL_BIN'
@@ -68,16 +69,20 @@ def ai_local_env(suffix: str, prefix: str = 'LLM') -> str:
     Fallback — a setting of the old machine shape with the same suffix (`XX9_LARGE_API_URL`),
     from the environment, the machine file or a legacy config file: while the new name is
     unset, a working deployment keeps answering from its own config. Sorted key order —
-    the answer is deterministic.
+    the answer is deterministic. A value equal to the registry's generic default
+    (`config_.config_local`) reads as unset too — the machine file states defaults as text,
+    and stating the default is not choosing it; with nothing set the generic default answers.
     """
+    name = f'{prefix.upper()}_{suffix}'
+    generic = config_local_default(name)
     values = ai_local_config()
-    value = values.get(f'{prefix.upper()}_{suffix}', '')
-    if value:
+    value = values.get(name, '')
+    if value and value != generic:
         return value
     for key in sorted(values):
         if key.endswith(f'_{suffix}') and AI_LOCAL_SHAPE.match(key):
             return values[key]
-    return ''
+    return generic
 
 
 def ai_local_bin() -> str:

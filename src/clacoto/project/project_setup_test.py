@@ -630,16 +630,21 @@ LOCAL_ENV_ROW = '.clacoto/.env: the machine file'
 
 
 def test_setup_lays_the_machine_file_once_and_closed(tmp_path):
-    """setup creates `.clacoto/.env` (0600, gitignored) and never touches an edited one."""
+    """setup creates `.clacoto/.env` with every key at its default (0600, gitignored);
+    a re-run keeps the person's values and returns only the keys the file lost, by name."""
     root = _project(tmp_path)
     _capture(root)
     machine = root / '.clacoto' / '.env'
     assert machine.is_file() and not machine.stat().st_mode & 0o077   # 0600 — secrets may live here
-    assert 'CLACOTO_NAME=' in machine.read_text(encoding='utf-8')     # the empty template
+    assert f'CLACOTO_NAME={root.name}' in machine.read_text(encoding='utf-8')   # the registry defaults
+    assert 'LLM_LARGE_API_URL=http://127.0.0.1:8000/v1' in machine.read_text(encoding='utf-8')
     assert '.clacoto/.env' in (root / '.gitignore').read_text(encoding='utf-8')
-    machine.write_text('LLM_MODEL=mine\n', encoding='utf-8')
-    _capture(root)
-    assert machine.read_text(encoding='utf-8') == 'LLM_MODEL=mine\n'  # a second setup: hands off
+    machine.write_text('LLM_MODEL=mine\n', encoding='utf-8')          # the person trimmed the file
+    _, out = _capture(root)
+    text = machine.read_text(encoding='utf-8')
+    assert 'LLM_MODEL=mine' in text                                   # a second setup never edits
+    assert 'CLACOTO_NAME=acme' in text                               # the missing keys came back
+    assert 'updated: LLM_MODEL' not in out and 'updated: ' in out    # the report names the additions
 
 
 def test_doctor_local_env_flags_absent_mode_and_git(tmp_path):

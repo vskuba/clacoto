@@ -252,9 +252,15 @@ was recommended, but physically was not there.
 
 Each project keeps what belongs to one machine in one gitignored file at its root:
 `<project root>/.clacoto/.env` (the layer checkout is a project itself — its own
-`<clone>/.clacoto/.env`). Rights `600`, secrets allowed; setup lays the file from an
-empty template and adds the `.clacoto/.env` line to the project's `.gitignore`, so the
-file can never reach the public history. The keys: `CLACOTO_NAME`,
+`<clone>/.clacoto/.env`). Rights `600`, secrets allowed; setup lays the file with every
+key present and its default filled in — the defaults come from one key registry in
+`config_/config_local.py`, and the loader's fallbacks and `cct doctor` read the same
+registry, so template, code and diagnostics cannot drift. The loopback addresses in the
+file are the defaults the code itself falls back to; stating a default is not choosing
+it — through such a value an old machine's config still answers, a real edit wins. The
+added `.clacoto/.env` line in the project's `.gitignore` keeps the file out of the
+public history; a re-run of setup never edits a value — it appends only the missing
+keys and names them in the report. The keys: `CLACOTO_NAME`,
 `BROWSER_TAB_CHROME_PROFILE`, `CLAUDE_SESSION_WRAPPER`, `LLM_LOCAL_BIN`, `LLM_MODEL`,
 `LLM_LARGE_API_URL`, `LLM_VISION_API_URL`, `LLM_VISION_API_URL_FALLBACK`,
 `LLM_RERANK_API_URL`, `LLM_API_KEY` (per-role variants keep the role word:

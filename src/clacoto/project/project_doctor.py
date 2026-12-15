@@ -330,11 +330,12 @@ def project_doctor_local_env(root: str = '.') -> DoctorCheck:
     def run():
         import subprocess
         from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE,
-                                                  config_local_mode_ok, config_local_values)
+                                                  config_local_default, config_local_mode_ok,
+                                                  config_local_values)
         spot = Path(root) / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE
         if not spot.is_file():
             return False, f'{CONFIG_LOCAL_DIR}/{CONFIG_LOCAL_FILE} is absent — ' \
-                          'setup creates it from the template (0600, all keys empty)'
+                          'setup creates it from the key registry (0600, defaults filled in)'
         rel = spot.relative_to(Path(root)).as_posix()
         tracked = subprocess.run(['git', '-C', str(root), 'ls-files', '--error-unmatch', rel],
                                  capture_output=True)
@@ -344,10 +345,12 @@ def project_doctor_local_env(root: str = '.') -> DoctorCheck:
         if not config_local_mode_ok(str(spot)):
             return False, f'{rel} has mode {oct(spot.stat().st_mode & 0o777)} — ' \
                           'group or others can read it, the template is 0600'
-        names = sorted(key for key, value in config_local_values(str(spot)).items() if value)
-        return True, ('set: ' + ', '.join(names)) if names else 'empty — every key by its default'
+        values = config_local_values(str(spot))
+        names = sorted(key for key, value in values.items()
+                       if value and value != config_local_default(key, str(root)))
+        return True, ('set: ' + ', '.join(names)) if names else 'every key — by its default'
     return DoctorCheck(name='.clacoto/.env: the machine file', group='files', run=run,
-                       hint='run setup: it creates the file from the template, closes it to 0600 '
+                       hint='run setup: it lays the file from the key registry, closes it to 0600 '
                             'and keeps it out of git; fill in only the keys this machine differs in')
 
 

@@ -1069,11 +1069,22 @@ def test_init_creates_and_is_idempotent(tmp_path):
     machine = root / CLACOTO_DIR / '.env'
     assert first[f'{CLACOTO_DIR}/.env'] == 'created'
     assert machine.is_file() and not machine.stat().st_mode & 0o077   # 0600 — secrets may live here
-    assert 'CLACOTO_NAME=' in machine.read_text(encoding='utf-8')     # the empty template
+    # the registry fills the file: every key with its generic default, the name — the folder's.
+    assert f'CLACOTO_NAME={root.name}' in machine.read_text(encoding='utf-8')
 
     second = dict(project_tools_init(root))
     assert second[f'{CLACOTO_DIR}/.env'] == 'skipped'
     assert set(second.values()) == {'skipped'}
+
+    # a trimmed machine file: the next init returns only the missing keys, values it never edits
+    machine.write_text('LLM_MODEL=mine\n', encoding='utf-8')
+    third = dict(project_tools_init(root))
+    added = third[f'{CLACOTO_DIR}/.env']
+    assert added.startswith('updated: ') and 'LLM_MODEL' not in added.split(': ', 1)[1].split(', ')
+    assert 'LLM_LARGE_API_URL' in added
+    text = machine.read_text(encoding='utf-8')
+    assert 'LLM_MODEL=mine' in text and f'CLACOTO_NAME={root.name}' in text   # the edit stays
+    assert not machine.stat().st_mode & 0o077
     assert (root / 'CLAUDE.md').read_text(encoding='utf-8').count('## Tools') == 1
     assert (root / '.gitignore').read_text(encoding='utf-8').count('.env.local') == 1
     # our own is not overwritten: the person's edit stays

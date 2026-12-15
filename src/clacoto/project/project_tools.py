@@ -699,12 +699,14 @@ def project_tools_init(root='.') -> list[tuple]:
         rel = f'{CLACOTO_DIR}/.env.example'
         report.append((rel, _project_tools_write_template(root, rel, 'env.example.tmpl')))
 
-    # The project's machine file `.clacoto/.env`: the empty template, mode 0600; the gitignore
-    # mark below keeps it out of commits. An existing file is never touched.
+    # The project's machine file `.clacoto/.env`: every key with its default, mode 0600; the
+    # gitignore mark below keeps it out of commits. A re-run appends missing keys, never edits.
     try:
         from clacoto.config_.config_local import config_local_ensure
+        created, added = config_local_ensure(root)
         report.append((f'{CLACOTO_DIR}/.env',
-                       'created' if config_local_ensure(root) else 'skipped'))
+                       'created' if created else
+                       ('updated: ' + ', '.join(added) if added else 'skipped')))
     except ImportError:  # noqa: BLE001 — without dotenv the file is the person's; the doctor reminds
         pass
 
@@ -855,9 +857,15 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
 
 
 def project_tools_init_text(report: list) -> str:
-    """The scaffold report as text: `+` created, `~` appended, `=` skipped — one line per file."""
-    marks = {'created': '+', 'appended': '~', 'replaced': '~', 'skipped': '='}
-    return '\n'.join(f'{marks[action]} {rel}' for rel, action in report)
+    """The scaffold report as text: `+` created, `~` appended, `=` skipped — one line per file.
+
+    An action may carry a note after a colon (`updated: KEY, KEY`); the note goes to the
+    line after `—`, so a re-run of setup says which keys it added to the machine file.
+    """
+    marks = {'created': '+', 'appended': '~', 'replaced': '~', 'updated': '~', 'skipped': '='}
+    return '\n'.join(f'{marks.get(action.partition(":")[0], "~")} {rel}'
+                     + (f' — {action}' if ':' in action else '')
+                     for rel, action in report)
 
 
 def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True,
