@@ -7,9 +7,11 @@ the docstring style each keep their own page (`code_rules.md`, `naming_rules.md`
 validator encodes. The validator is `src/clacoto/code_/code_lint.py`:
 
     cct code_.code_lint <file|dir> [--json] [--full] [--fix] [--profile layer|project]
+    cct code_.code_lint <dir> --coverage      # public functions no test names — a hint, never a gate
 
 It also runs by itself in two plug-in points: the edit checkpoint
-(`claude_hook_gate_code_review`) and the `lint` line of `deploy_precheck`.
+(`claude_hook_gate_code_review`) and the `lint` line of `deploy_precheck`. Both pick up the
+test profile automatically — a `*_test.py` in the batch is judged by the test rules below.
 
 > **Not this kind of tool.** `docs/tool_rules.md` describes tools of a different kind — functions
 > a DB registry calls from the scenario engine (async, returning a `dict`, errors as values).
@@ -81,6 +83,47 @@ if __name__ == '__main__':
 * Names, comments and docstrings are Latin letters and English words (`code_rules.md` §1.2);
   `code_lint` reports Cyrillic the way the old `code_cyrillic` lane did.
 
+## The test file
+
+A test is not a tool: the catalog does not index it, so the naming/Search/CLI rules above stand
+down. A file is a test when it is `*_test.py` or `test_*.py`, when it is pytest's `conftest.py`,
+or when it lives under a `tests/` suite dir. (`src/clacoto/tests_/e2e/` is harness code, not a
+suite dir — its part is `tests_`, and its files carry no `_test` suffix; the test rules skip it.)
+
+| Rule | Shape |
+|------|-------|
+| **T1** the file is `<module>_test.py` **beside the module it tests**, or in a `tests/` suite dir for cross-cutting tests | `note_take.py` + `note_take_test.py`; `tests/layer_root_test.py` |
+| **T2** a public test is named `test_<what>`, in Latin letters and English words | `test_note_take_returns_the_note`; a helper that is not a test becomes private `_` |
+| **T3** the module docstring says what is covered (no `Search:` line is asked of a test) | `"""Checks for note_take: the note comes back as written."""` |
+| **T4** every `test_` function has a one-line docstring saying what it catches | `"""The note text is returned unchanged."""` |
+| **T5** a network import pairs with a stub/guard in the file (advisory) | `import requests` + `monkeypatch`/`http_mock_guard` (`testing_rules.md` §5.1) |
+| **T7** one helper body copied across ≥3 test files → a shared fixture (advisory) | `_rows` in three files → the family `conftest.py` |
+| **T8** a test asserts or uses `pytest.raises`; a documented no-raise test carries a `no-assert` note | `assert …`, `with pytest.raises(…):`, or `"""A no-assert test: …"""` |
+| **order** public tests above, private helpers/fixtures below — the same rule as code | `--fix` moves a helper below the last test |
+
+```python
+"""Checks for note_take: the note comes back as written."""
+
+
+def test_note_take_returns_the_note():
+    """The note text is returned unchanged."""
+    assert note_take_note('x') == 'x'
+
+
+def _note_fixture() -> str:
+    """Privates sit below the tests, exactly as in a tool."""
+    return 'x'
+```
+
+* The docstring is in **English**, like every identifier and comment (`code_rules.md` §1.2,
+  `testing_rules.md` §2) — the old "docstring in Russian" line was stale; the measured tree is
+  98.7% English.
+* **T9** (`--coverage`) reports public functions of non-test modules that no test file references
+  by name. It is a **hint, never a gate**: a function may be covered indirectly, and a name search
+  cannot see that. It exits 0 whatever it says.
+* `conftest.py` is glue: it gets the module-docstring and network checks and the order rule, but
+  no shape/name/docstring/assert rule — it holds fixtures, not `test_` functions.
+
 ## What the validator reports
 
 | kind | means |
@@ -95,7 +138,9 @@ if __name__ == '__main__':
 | `package_dir` | a package folder breaks the underscore policy (`naming_rules.md`) |
 | `test_file` | a runnable tool without its next-door `_test.py` |
 | `cli_help` | a runnable module without the argument-parsing contract |
-| `public_after_private`, `main_not_last` | the two order rules — always stop, `--fix` moves the block |
+| `test_shape`, `test_name`, `test_docstring`, `test_assert` | the test profile T1/T2/T4/T8 over a `*_test.py` |
+| `test_network`, `test_duplicate` | the test profile T5/T7 — advisory only |
+| `public_after_private`, `main_not_last` | the two order rules — always stop in a tool, `--fix` moves the block; in a test the debt is look |
 
 ## Stop and look
 
@@ -103,8 +148,10 @@ A rule over code your change touched (against `HEAD`, or a `--base` ref) **stops
 The same rule over code you did not touch **looks**: it rides along silently and is listed only
 with `--full` — an old tree is debt, not a wall, and a task of one file must not turn into a task
 of the whole repository. The order rules and the `__main__` rule keep the old always-stop
-behaviour: `code_def_order.py` stayed as a deprecated alias of this module for exactly that
-history.
+behaviour in **tool** files: `code_def_order.py` stayed as a deprecated alias of this module for
+exactly that history. In a **test** file the order rule reads the same but its debt is `look` —
+321 files grew helpers-first, and `--fix` moves them when someone touches the file. The test
+profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never gates.
 
 ## Where the pieces live
 
