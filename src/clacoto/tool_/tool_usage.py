@@ -288,7 +288,7 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
         'weak': [query, …] — for a query there is no tool or it is badly described,
         'weak_events': [event, …] — the weak find events themselves (the material of the
         missing-tool clusters, `tool_usage_weak`), 'runs_at': [(t, name), …] — run times for
-        the follow-up check}` —
+        the follow-up check, 'inventory_run': int — inventory tools with at least one run}` —
         `followed`: after a search, within the window, one of its top results was run; `misses` — queries
         without hits or without a follow-up run (material for description edits).
     """
@@ -339,9 +339,14 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
             idle['shown_not_run'].append(module)
         else:
             idle['never_surfaced'].append(module)
+    # The inventory tools that actually ran — the distinct-run count is larger: the journal
+    # carries foreign and external tool names too, so "X of Y" must not read as a subset.
+    inventory_keys = {tool_usage_name_key(tool['module'], short_map) for tool in inventory or []}
+    inventory_run = sum(1 for key in runs if key in inventory_keys)
     return {'finds': finds, 'runs': runs.most_common(), 'failed': failed.most_common(),
             'declined': declined.most_common(), 'shown': dict(shown), 'idle': idle,
-            'misses': misses, 'weak': weak, 'weak_events': weak_events, 'runs_at': runs_at}
+            'misses': misses, 'weak': weak, 'weak_events': weak_events, 'runs_at': runs_at,
+            'inventory_run': inventory_run}
 
 
 def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
@@ -359,8 +364,12 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
     rate = f'{100 * finds["followed"] // finds["total"]}%' if finds['total'] else '—'
     lines.append(f'Search: {finds["total"]} queries, weak {finds.get("weak", 0)} (no tool or it is '
                  f'badly described), ended with a run of a found one {finds["followed"]} ({rate})')
-    lines.append(f'Runs: {sum(n for _, n in stats["runs"])}, distinct tools {len(stats["runs"])}'
-                 + (f' of {total_tools}' if total_tools else ''))
+    runs_sum = sum(n for _, n in stats['runs'])
+    tail = ''
+    if total_tools:
+        tail = (f' (inventory tools run {stats["inventory_run"]} of {total_tools})'
+                if 'inventory_run' in stats else f' of {total_tools}')
+    lines.append(f'Runs: {runs_sum}, distinct tools {len(stats["runs"])}' + tail)
     lines += ['', f'Most often ({top}):'] + [f'  {n:>5}  {name}' for name, n in stats['runs'][:top]]
     if stats['failed']:
         lines += ['', 'Crash (traceback or signal — a defect):'] + [f'  {n:>5}  {name}' for name, n in stats['failed'][:top]]

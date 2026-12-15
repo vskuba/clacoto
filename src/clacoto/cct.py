@@ -14,7 +14,8 @@ The root comes from `clacoto.project.project_root()` — under pip that is the c
 (`CLACOTO_PROJECT_ROOT` override, `.clacoto/` then `.git` markers, never a directory
 inside site-packages); the resolver is the layer's own module and imports nothing from
 the project. Outside pip (a checkout, the plugin clone) the same entry works too: the
-root comes by place, and putting it first changes no order that mattered.
+root comes by place — or, when the cwd stands outside the checkout (the code borrowed
+by `PYTHONPATH`), by the cwd; putting it first changes no order that mattered.
 
     cct find "one-off database query"      # the same commands as bin/cct
     cct <short-name> [args…]

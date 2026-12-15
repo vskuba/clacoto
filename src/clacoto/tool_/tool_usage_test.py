@@ -99,6 +99,32 @@ def test_stats_counts_one_tool_across_name_forms():
     assert 'a_.a_x' not in sum(idle.values(), [])        # its runs keep the tool out of the idle rows
 
 
+def test_name_key_keeps_sibling_tools_apart():
+    """`db_.db_query` and `db_.db_` are two tools: stem expansion must not collapse one into the other."""
+    inv = [{'module': 'db_.db_query', 'summary': 'query'}, {'module': 'db_.db_', 'summary': 'console'}]
+    short = tool_usage_short_map(inv)
+    assert short == {'db_query': 'db_.db_query', 'db_': 'db_.db_'}
+    assert tool_usage_name_key('db_query', short) == 'db_.db_query'
+    assert tool_usage_name_key('db_', short) == 'db_.db_'
+    assert tool_usage_name_key('clacoto.db_.db_query', short) == 'db_.db_query'   # the pip form of the same tool
+    ev = [{'t': 1, 'kind': 'run', 'name': 'db_query', 'rc': 0},
+          {'t': 2, 'kind': 'run', 'name': 'db_.db_', 'rc': 0},
+          {'t': 3, 'kind': 'run', 'name': 'clacoto.db_.db_query', 'rc': 0}]
+    assert dict(tool_usage_stats(ev, inv)['runs']) == {'db_.db_query': 2, 'db_.db_': 1}
+
+
+def test_format_tells_inventory_tools_run_from_foreign_names():
+    """The journal's distinct-run count exceeds the inventory — foreign and external names live there
+    too: the header says which of the project's tools actually ran, no false "X of Y" subset."""
+    ev = [{'t': 1, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0},
+          {'t': 2, 'kind': 'run', 'name': 'b_.b_y', 'rc': 0},
+          {'t': 3, 'kind': 'run', 'name': 'dsh-board', 'rc': 0}]
+    got = tool_usage_stats(ev, INV)
+    assert got['inventory_run'] == 2
+    text = tool_usage_format(got, total_tools=len(INV))
+    assert 'distinct tools 3 (inventory tools run 2 of 4)' in text
+
+
 def test_idle_diagnosis_splits_three_causes():
     ev = [{'t': 1, 'kind': 'find', 'query': 'q', 'hits': ['b_.b_y']},
           {'t': 2, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0}]

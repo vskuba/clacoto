@@ -20,9 +20,9 @@ import clacoto.project.project as mod
 # ————— root —————
 
 def test_root_is_derived_from_module_place_not_from_cwd(tmp_path, monkeypatch):
-    """The root comes from the module's place; walking up from the working directory takes no part."""
+    """The root comes from the module's place; a cwd without markers takes no part."""
     monkeypatch.chdir(tmp_path)
-    assert mod.project_root() == Path(mod.__file__).resolve().parents[4]
+    assert mod.project_root() == Path(mod.__file__).resolve().parents[3]
 
 
 @pytest.mark.parametrize('common, expect', [
@@ -209,14 +209,53 @@ def test_root_submodule_layout_by_place(tmp_path, monkeypatch):
 
 
 def test_root_standalone_checkout_by_place(tmp_path, monkeypatch):
-    """A standalone checkout (not installed, not a submodule) — the folder above the layer."""
+    """A standalone checkout (not installed, not a submodule) — its own root, not its parent."""
     checkout = tmp_path / 'clacoto'
     fake = checkout / 'tools' / 'dev' / 'project_' / 'project_.py'
     fake.parent.mkdir(parents=True)
+    fake.write_text('', encoding='utf-8')             # the marker file itself must be on disk
     monkeypatch.setattr(mod, '__file__', str(fake))
     monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
-    assert mod.project_root() == checkout.parent
+    bare = tmp_path / 'nowhere'
+    bare.mkdir()
+    monkeypatch.chdir(bare)                            # a bare cwd: no marker anywhere
+    assert mod.project_root() == checkout
+
+
+def test_root_checkout_runs_its_own_code(tmp_path, monkeypatch):
+    """The checkout runs its own code — the root is the checkout, not the folder above it."""
+    checkout, fake = _fake_checkout(tmp_path)
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
+    monkeypatch.setattr(mod, '__file__', str(fake))
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    monkeypatch.chdir(checkout)
+    assert mod.project_root() == checkout
+
+
+def test_root_borrowed_layer_finds_consumer_by_cwd(tmp_path, monkeypatch):
+    """`PYTHONPATH=<checkout>/src cct …` inside a project: the code is borrowed — the
+    consumer found by the cwd wins, never the folder the borrowed checkout sits in."""
+    checkout, fake = _fake_checkout(tmp_path)
+    proj = tmp_path / 'proj'
+    (proj / '.clacoto').mkdir(parents=True)
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
+    monkeypatch.setattr(mod, '__file__', str(fake))
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    monkeypatch.chdir(proj)
+    assert mod.project_root() == proj
+
+
+def test_root_borrowed_layer_falls_back_to_the_checkout(tmp_path, monkeypatch):
+    """Borrowed code, a cwd with no markers — the checkout itself, never the borrowed-from folder."""
+    checkout, fake = _fake_checkout(tmp_path)
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', checkout)
+    monkeypatch.setattr(mod, '__file__', str(fake))
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    bare = tmp_path / 'nowhere'
+    bare.mkdir()
+    monkeypatch.chdir(bare)
+    assert mod.project_root() == checkout
 
 
 def test_root_pip_finds_clacoto_project_from_deep_cwd(tmp_path, monkeypatch):
@@ -385,6 +424,15 @@ def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     return venv, sp, layer, proj
+
+
+def _fake_checkout(tmp_path):
+    """A fake src-layout checkout standing aside of everything: the module file inside it."""
+    checkout = tmp_path / 'elsewhere' / 'checkout'
+    fake = checkout / 'src' / 'clacoto' / 'project' / 'project.py'
+    fake.parent.mkdir(parents=True)
+    fake.write_text('', encoding='utf-8')
+    return checkout, fake
 
 
 # ————— layer checkout root —————

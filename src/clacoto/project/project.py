@@ -240,8 +240,11 @@ def project_root() -> Path:
        root is the first ancestor of the working directory holding `.clacoto/`, or
        failing that `.git`; never a directory inside `site-packages`; nothing found
        — the working directory itself.
-    4. Otherwise (a standalone Clacoto checkout, a plugin clone) — by place, as
-       before: the folder above the layer.
+    4. Otherwise (a standalone Clacoto checkout, a plugin clone) — by place: the
+       checkout around the layer; the former flat layout — the folder above it.
+       A working directory standing outside that checkout (the checkout's code
+       borrowed from elsewhere by `PYTHONPATH`) is a stronger claim: the consumer
+       found by cwd wins, as under pip.
 
     Returns:
         Absolute path to the root. For a worktree — the worktree's own root.
@@ -254,7 +257,7 @@ def project_root() -> Path:
         return layer.parent.parent                      # `<root>/.clacoto/core/`
     if _project_in_pip():
         return _project_root_from_cwd()                 # installed layer — the project is by cwd
-    return layer.parent                                 # `<root>/clacoto/` or a checkout
+    return _project_root_by_place()                     # a checkout or the flat layer — by place, by cwd if borrowed
 
 
 def clacoto_submodule_dirs(root=None) -> list:
@@ -643,13 +646,12 @@ def _project_in_pip() -> bool:
     return source == Path(CLACOTO_MODULES_DIR).resolve()
 
 
-def _project_root_from_cwd() -> Path:
-    """The project root by the working directory — for an installed layer only.
+def _cwd_root_by_markers() -> Path | None:
+    """The first ancestor of the working directory holding the project's mark.
 
-    The first ancestor holding `.clacoto/` (the project's own tools folder, the mark
-    the plugin launcher uses), or failing that the first holding `.git`. Ancestors
-    inside `site-packages` are skipped: the distribution is never the project. No
-    marker anywhere — the working directory itself.
+    `.clacoto/` first (the project's own tools folder, the mark the plugin launcher
+    uses), failing that `.git`. Ancestors inside `site-packages` are skipped: the
+    distribution is never the project. No marker anywhere — None.
     """
     try:
         from clacoto_path import _ancestors             # the layer's own ancestor walk, reused
@@ -674,7 +676,36 @@ def _project_root_from_cwd() -> Path:
     for base in chain:
         if outside_install(base) and (base / '.git').exists():
             return base
-    return cwd
+    return None
+
+
+def _project_root_from_cwd() -> Path:
+    """The project root by the working directory — for an installed layer.
+
+    The marks are the ones `_cwd_root_by_markers` knows. No marker anywhere —
+    the working directory itself: with the layer installed, an arbitrary folder
+    is the best candidate for the project.
+    """
+    return _cwd_root_by_markers() or Path.cwd()
+
+
+def _project_root_by_place() -> Path:
+    """The project root by the layer's place — a checkout or the former flat layer.
+
+    The checkout is the repository around the layer (`project_layer_checkout`); when no
+    repository surrounds it — a wheel, a flat layer — the folder above the layer, as
+    ever. A working directory standing outside the checkout — a foreign interpreter
+    borrowed this code by `PYTHONPATH` and runs it over someone else's project —
+    is a stronger claim: the consumer found by the cwd markers wins, exactly as under
+    pip. Nothing found — the checkout itself, never the borrowed-from directory.
+    """
+    checkout = project_layer_checkout(__file__)
+    if checkout is None:
+        return Path(__file__).resolve().parents[project_layer_up(__file__)].parent
+    cwd = Path.cwd()
+    if checkout == cwd or checkout in cwd.parents:
+        return checkout                                 # the checkout runs its own code
+    return _cwd_root_by_markers() or checkout
 
 
 def _project_in_consumer() -> bool:
