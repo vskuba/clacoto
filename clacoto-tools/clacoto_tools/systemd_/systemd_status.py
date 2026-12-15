@@ -35,7 +35,7 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
 
     Args:
         unit: unit name; an instance — as is, with the at sign and the angle
-            (`ds-shell@home.service`).
+            (`app@home.service`).
         host: where to look: a target in `ssh_x` format (`example.net`); empty —
             own machine.
         user: a unit of the user manager (`--user`), not the system one.

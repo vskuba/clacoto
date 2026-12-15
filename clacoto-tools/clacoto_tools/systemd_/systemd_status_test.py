@@ -31,8 +31,8 @@ def _fake_ssh(seen, output='', code=0, error=''):
 
 def test_parse_keeps_equals_inside_value():
     """A value with its own `=` (a unit description) is not cut in half."""
-    fields = mod._parse('Description=DS shell = daemon\nActiveState=active\n')
-    assert fields['Description'] == 'DS shell = daemon'
+    fields = mod._parse('Description=App shell = daemon\nActiveState=active\n')
+    assert fields['Description'] == 'App shell = daemon'
     assert fields['ActiveState'] == 'active'
 
 
@@ -62,9 +62,9 @@ def test_local_argv_lists_every_property(monkeypatch):
     """argv has `systemctl show UNIT` and one `--property=` per poll field."""
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _fake_run(seen))
-    mod.systemd_status_get('ds-shell.service')
+    mod.systemd_status_get('app.service')
     argv = seen[0]
-    assert argv[:3] == ['systemctl', 'show', 'ds-shell.service']
+    assert argv[:3] == ['systemctl', 'show', 'app.service']
     assert argv[3:] == [f'--property={p}' for p in SYSTEMD_STATUS_PROPS]
 
 
@@ -80,14 +80,14 @@ def test_fields_map_from_show_output(monkeypatch):
     """Full show output: state/sub/enabled/pid/restarts and memory in bytes."""
     raw = ('ActiveState=active\nSubState=running\nUnitFileState=enabled\n'
            'MainPID=4242\nMemoryCurrent=1048576\nNRestarts=7\n'
-           'Description=DS shell = daemon\n')
+           'Description=App shell = daemon\n')
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _fake_run(seen, output=raw))
-    out = mod.systemd_status_get('ds-shell.service')
+    out = mod.systemd_status_get('app.service')
     assert out['code'] == 0 and out['error'] == ''
     assert (out['state'], out['sub'], out['enabled']) == ('active', 'running', 'enabled')
     assert out['pid'] == 4242 and out['memory'] == 1048576
-    assert out['restarts'] == 7 and out['description'] == 'DS shell = daemon'
+    assert out['restarts'] == 7 and out['description'] == 'App shell = daemon'
 
 
 def test_memory_outside_accounting_is_none(monkeypatch):
@@ -154,10 +154,10 @@ def test_remote_script_shows_props_with_instance_name(monkeypatch):
     """On the farm — the same show in one line; an instance with the at sign arrives as is."""
     seen = []
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output='ActiveState=active\n'))
-    out = mod.systemd_status_get('ds-shell@home.service', host='example.net')
+    out = mod.systemd_status_get('app@home.service', host='example.net')
     [host, script, kwargs] = seen[0]
     assert host == 'example.net' and kwargs['timeout']
-    assert script.startswith('systemctl show ds-shell@home.service ')
+    assert script.startswith('systemctl show app@home.service ')
     assert '--property=NRestarts' in script and '--property=MemoryCurrent' in script
     assert out['state'] == 'active' and out['code'] == 0
 

@@ -41,7 +41,7 @@ def systemd_journal_tail(unit: str = '', *, pid: int = 0,
     systemd service logs.
 
     Args:
-        unit: unit name, an instance — with the at sign (`ds-shell@home.service`).
+        unit: unit name, an instance — with the at sign (`app@home.service`).
         pid: process number (journald's `_PID`) — when there is no unit name. A
             foreign daemon's unit is called anything, or even started by hand,
             but the number of the process listening on a port is always visible.
