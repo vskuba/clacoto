@@ -52,75 +52,75 @@ prompt_default = "B&W comic book style, ink drawing, 320x448"
 data = [
     {
         "img_desc": "A heavy robot R-600 sitting in a dark corner of the 'Oil Tank' diner, a single shaft of light illuminating a tiny espresso cup in his massive iron hand, steam rising.",
-        "text": "В этом масле явно не хватало присадок, но это был лучший эспрессо в этом секторе."
+        "text": "This oil clearly lacked additives, but it was the best espresso in this sector."
     },
     {
         "img_desc": "Close-up of robot R-600's optical sensor flickering from blue to deep violet as he 'drinks', internal gears whirring behind a semi-transparent neck plate.",
-        "text": "Сканирование вкуса... Заметки: терпко, с привкусом ржавчины. Мне нравится."
+        "text": "Taste scan... Notes: tannic, with a hint of rust. I like it."
     },
     {
         "img_desc": "Atmospheric wide shot: a lonely waitress cleaning a neon-lit bar, shadows of ceiling fans spinning, a jukebox in the corner playing silent music.",
-        "text": "Тишина здесь была такой густой, что её можно было резать лазером."
+        "text": "The silence here was thick enough to cut with a laser."
     },
     {
         "img_desc": "The front window shatters as three bandits with heavy cybernetic implants and shotguns kick the door open, glass raining down like diamonds.",
-        "text": "Бам! Громкая музыка сменилась симфонией битого стекла."
+        "text": "Bam! The loud music gave way to a symphony of broken glass."
     },
     {
         "img_desc": "A bandit with a red mask slams his boot on a table, pointing a sawed-off shotgun at the waitress's head, terror reflected in her eyes.",
-        "text": "— Кассу на стол, крошка! Иначе я превращу твой мозг в цифровой мусор!"
+        "text": "— All the cash on the table, sweetheart, or I'll turn your brains into digital garbage!"
     },
     {
         "img_desc": "Robot R-600 slowly placing his cup on the saucer, his shoulder servos locking into combat mode with a heavy metallic 'click'.",
-        "text": "Директива 4: Защита гражданских. Режим вежливости: Отключен."
+        "text": "Directive 4: Protect civilians. Courtesy mode: Disabled."
     },
     {
         "img_desc": "Action freeze-frame: robot R-600 draws a glowing blue energy cannon from his thigh, the first shot ionizing the air with a blinding streak of light.",
-        "text": "— У вас 0.04 секунды, чтобы бросить оружие. Время вышло."
+        "text": "— You have 0.04 seconds to drop your weapons. Time is up."
     },
     {
         "img_desc": "One bandit is blasted backward through a wooden partition, blue sparks dancing on his armor, debris flying in slow motion.",
-        "text": "Первый пошел. Система оценивает точность: 99.8%."
+        "text": "One down. Accuracy rating: 99.8%."
     },
     {
         "img_desc": "The cafe turns into a war zone, bullets leaving trails in the air, robot R-600 walking through a hailstorm of lead, unmoved and lethal.",
-        "text": "Свинец — это плохой аргумент против титанового сплава."
+        "text": "Lead is a poor argument against a titanium alloy."
     },
     {
         "img_desc": "The surviving bandits scramble toward a rusted armored van outside, firing blindly over their shoulders in pure panic.",
-        "text": "— Валим! Это не робот, это ходячий утилизатор!"
+        "text": "— Run! That's no robot, that's a walking scrap crusher!"
     },
     {
         "img_desc": "Robot R-600 standing in the doorway, the desert sun behind him creating a silhouette, his sensors glowing red as he locks onto the target.",
-        "text": "Попытка бегства зафиксирована. Начисляю штраф за превышение скорости."
+        "text": "Flight attempt detected. Issuing a fine for speeding."
     },
     {
         "img_desc": "Low-angle shot: robot R-600 looks at his shattered espresso cup and a stain on his metallic chest, his fist clenching with a screech of metal.",
-        "text": "Это была моя любимая чашка. И мой последний чистый воротник."
+        "text": "That was my favorite cup. And my last clean collar."
     },
     {
         "img_desc": "Robot R-600 marching onto the cracked asphalt, a heavy dust storm beginning to brew, his revolver humming with power.",
-        "text": "Пустыня скроет всё. Кроме моего гнева."
+        "text": "The desert hides everything. Except my anger."
     },
     {
         "img_desc": "Robot R-600 punching a data spike into a parked interceptor bike, the machine's headlights flashing blue as it wakes up with a roar.",
-        "text": "Авторизация пройдена. Покатаемся."
+        "text": "Authorization accepted. Let's take it for a ride."
     },
     {
         "img_desc": "A chase at 200 mph, robot R-600 leaning the bike so low sparks fly, bandits throwing grenades from the van's roof.",
-        "text": "— Эй, парни! Вы уронили кошелек! Сейчас верну!"
+        "text": "— Hey, boys! You dropped your wallet! Returning it now!"
     },
     {
         "img_desc": "Robot R-600 jumps the bike over a dune, firing mid-air, the plasma bolt melting the van's axle in a shower of molten metal.",
-        "text": "Точка прицеливания: задний мост. Результат: фатальный."
+        "text": "Aiming point: rear axle. Result: fatal."
     },
     {
         "img_desc": "The van somersaults through the air, crashing into a giant cactus, a massive fireball erupting in the background.",
-        "text": "Приземление: 3 из 10. За артистизм — ноль."
+        "text": "Landing: 3 out of 10. Artistry: zero."
     },
     {
         "img_desc": "Robot R-600 stands over the crawling bandits, the barrel of his gun smoking, his red visor reflecting the flames of the wreck.",
-        "text": "— Итак, господа. Кофе стоил пять кредитов. С вас — пять тысяч. За моральный ущерб и разбитую посуду."
+        "text": "— Well, gentlemen. The coffee cost five credits. That will be five thousand. For moral damages and broken crockery."
     }
 ]
 
