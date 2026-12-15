@@ -17,7 +17,7 @@ from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
                                CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value)
-from project_.project_tools import (PROJECT_TOOLS_GITIGNORE, project_tools_find_local,
+from project_.project_tools import (PROJECT_TOOLS_GITIGNORE, project_tools_local_find,
                                     project_tools_list_text, project_tools_usage)
 from tool_.tool_cost import tool_cost_detect
 
@@ -59,7 +59,7 @@ class TestDotFolderIsVisible:
         root = _hello(tmp_path / 'acme', CLACOTO_DIR)
 
         assert 'hello_world' in project_tools_list_text(root)
-        hits = project_tools_find_local('greet', root=root)
+        hits = project_tools_local_find('greet', root=root)
         assert any('hello_world' in str(h.get('name', '')) for h in hits), hits
 
     def test_journal_usage_counts_new_entry(self, tmp_path):

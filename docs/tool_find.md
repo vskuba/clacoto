@@ -247,7 +247,7 @@ layer does not index module docstrings, and the query "one-off database query" f
 database query", which is exactly what the human asked about.
 
 The local index scores by the same Cyrillic→English expansion as the shared layer (§4):
-`project_tools_find_local` takes the query groups from `tool_find_query_groups` — the very function
+`project_tools_local_find` takes the query groups from `tool_find_query_groups` — the very function
 the shared path uses, no second copy of the dictionary walk. Every form of a group scores with the
 local weights (the name 3.0, the summary 1.0, the "Search:" line 1.5), and coverage counts the best
 kinship per group — concepts, not word forms. So an English module docstring answers a Russian query,
@@ -268,7 +268,7 @@ class ClacotoFind(ToolFindProject):
     def roots(self): return clacoto_tool_dirs(ROOT)    # go into tool_find as roots
 
     def local(self, query, limit):        # what the shared layer does not see
-        return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
+        return project_tools_local_find(query, records=project_tools_index(ROOT), limit=limit)
 
 if __name__ == '__main__':
     tool_find_project_main(ClacotoFind)  # argv parsing, output, exit code — in the base

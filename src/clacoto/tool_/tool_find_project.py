@@ -183,6 +183,11 @@ class ToolFindProject(ABC):
         ⚠ Only findings with `score >= strong` reach the surface and no more than `prepend` of them:
         they are read first over the shared answer. A record without `score` counts as strong — the
         project picked it itself, there is nothing to rank it with.
+
+        ⚠ A finding must rest on a **content** word of the query, not a lone generic action
+        (check/query/show/…): the built-in scorer (`project_tools_local_find`) drops a hit whose
+        only match is a generic verb/noun, so the block above the ranked list stays honest. An heir
+        with its own `local()` keeps the same law — a generic-word match alone is not an answer.
         """
         return []
 

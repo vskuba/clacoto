@@ -14,7 +14,7 @@ knows: where its tools live.
 from pathlib import Path
 
 from project_.project_ import clacoto_tool_dirs
-from project_.project_tools import project_tools_find_local, project_tools_index
+from project_.project_tools import project_tools_local_find, project_tools_index
 from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -36,7 +36,7 @@ class ClacotoFind(ToolFindProject):
         Own sources of hits (the project's registries, docs tables of contents) are added here:
         field by field, the way the base expects them — `name`, `summary`, `module`, `score`.
         """
-        return project_tools_find_local(query, records=project_tools_index(ROOT), limit=limit)
+        return project_tools_local_find(query, records=project_tools_index(ROOT), limit=limit)
 
 
 if __name__ == '__main__':

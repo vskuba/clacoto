@@ -22,7 +22,7 @@ from clacoto.project.project import CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_
 from clacoto.project.project_tools import (PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS_NS,
                                     PROJECT_TOOLS_SERVICES_FILE,
                                     project_tools_declaration, project_tools_find_class,
-                                    project_tools_find_local, project_tools_index,
+                                    project_tools_local_find, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
                                     project_tools_journal_labels, project_tools_list_text,
                                     project_tools_main,
@@ -148,7 +148,7 @@ def test_index_skips_artifact_dirs(tmp_path):
         """Notes for runs — a report file, not a tool."""
     ''')
     assert {r['module'] for r in project_tools_index(root)} == {'hello_.hello_world'}
-    assert project_tools_find_local('notes for runs', root=root) == []
+    assert project_tools_local_find('notes for runs', root=root) == []
     assert 'notes' not in project_tools_list_text(root)
 
 
@@ -261,10 +261,12 @@ def test_list_text_marks_broken_and_empty_docstring(tmp_path):
 
 
 def test_find_local_ranks_module_docstrings(tmp_path):
+    """The local index ranks a module by its docstring: `greet by name` finds hello_world, and a
+    query the module does not answer (`check a certificate`) returns nothing."""
     root = _project(tmp_path)
-    hits = project_tools_find_local('greet by name', root=root)
+    hits = project_tools_local_find('greet by name', root=root)
     assert hits and hits[0]['module'] == 'hello_.hello_world' and hits[0]['score'] > 0
-    assert project_tools_find_local('check a certificate', root=root) == []
+    assert project_tools_local_find('check a certificate', root=root) == []
 
 
 def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
@@ -286,7 +288,7 @@ def test_find_local_reads_search_phrases_and_scores_coverage(tmp_path):
             print(sys.argv)
     ''')
 
-    hits = project_tools_find_local('parse a crashed order', root=root)
+    hits = project_tools_local_find('parse a crashed order', root=root)
 
     assert hits and hits[0]['module'] == 'logs_.logs_errors'
     assert 'parsing the order log' in hits[0]['search']
@@ -299,8 +301,8 @@ def test_find_local_russian_query_scores_english_docstrings(tmp_path):
     first and strong; the English query still finds it with full coverage."""
     root = _queue_project(tmp_path)
 
-    ru = project_tools_find_local('зависла очередь', root=root)
-    en = project_tools_find_local('hung queue', root=root)
+    ru = project_tools_local_find('зависла очередь', root=root)
+    en = project_tools_local_find('hung queue', root=root)
 
     assert ru and ru[0]['module'] == 'queue_.queue_unstick'
     assert ru[0]['score'] >= TOOL_FIND_PROJECT_STRONG      # strong: reaches the surface over the shared answer
@@ -326,7 +328,7 @@ def test_find_local_latin_token_in_russian_query_is_not_a_whole_answer(tmp_path)
             print(sys.argv)
     ''')
 
-    hits = project_tools_find_local('зависла очередь payments', root=root)
+    hits = project_tools_local_find('зависла очередь payments', root=root)
 
     assert hits and hits[0]['module'] == 'queue_.queue_unstick'
     echo = next(hit for hit in hits if hit['module'] == 'pay_.payments_report')
@@ -369,7 +371,7 @@ def test_find_local_substring_does_not_outrank_word_match(tmp_path):
     module strong and put it first."""
     root = _substring_project(tmp_path)
 
-    hits = project_tools_find_local('payment', root=root)
+    hits = project_tools_local_find('payment', root=root)
 
     names = [hit['name'] for hit in hits]
     assert 'page_run' in names
@@ -389,6 +391,108 @@ def test_find_search_fragment_locals_do_not_push_shared_top(tmp_path, monkeypatc
 
     assert hits and hits[0]['name'] == 'circleci_board_line'
     assert not any(hit['name'].startswith('dashboard') for hit in hits[:3])
+
+
+def test_find_local_generic_word_alone_does_not_surface():
+    """The content gate: a module matched only by a generic action (`check`) stays out of the
+    local block, while the module answering a content word (`deploy`) surfaces. Before the gate
+    `report_check` rode into the block on the lone generic verb and pushed the real answer down."""
+    records = [_gate_rec('report_check', 'A check of the report before publication.'),
+               _gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+
+    names = [hit['name'] for hit in project_tools_local_find('check a deploy in CircleCI', records=records)]
+
+    assert 'report_check' not in names                  # its only match was the generic `check`
+    assert 'deploy_watch' in names                      # a content word (`deploy`) matched
+
+
+def test_find_local_generic_name_match_alone_does_not_surface():
+    """A generic word in the module NAME alone (weight 3.0, over the strong threshold) is still
+    not an answer: `provider_secret_check` matched `check` in its name and nothing else."""
+    records = [_gate_rec('provider_secret_check',
+                         'Payment-gateway merchant settings against the credentials from a Jira issue.')]
+
+    assert project_tools_local_find('check a deploy in CircleCI', records=records) == []
+
+
+def test_find_local_content_word_surfaces_with_generic():
+    """A module that answers content words surfaces even though it also matches a generic one:
+    the gate drops generic-ONLY hits, not every hit that touches a generic word."""
+    records = [_gate_rec('provider_status', 'Check the provider readiness to accept payments.')]
+
+    hits = project_tools_local_find('check provider readiness to accept payments', records=records)
+
+    assert hits and hits[0]['name'] == 'provider_status'
+
+
+def test_find_local_generic_only_query_is_empty():
+    """A query of nothing but generic actions has no local signal: the block stays empty rather
+    than admit every module that says `check` or `status`."""
+    records = [_gate_rec('report_check', 'A check of the report.'),
+               _gate_rec('provider_status', 'Check the provider status.')]
+
+    assert project_tools_local_find('check status', records=records) == []
+
+
+def test_find_local_russian_generic_verb_gates_like_english():
+    """A Russian generic verb gates exactly like its English twin: the group is judged by its
+    first English form (проверить → check), so `report_check` stays out while `deploy_watch`
+    (деплой → deploy, a content word) surfaces."""
+    records = [_gate_rec('report_check', 'A check of the report before publication.'),
+               _gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+
+    names = [hit['name'] for hit in project_tools_local_find('проверить деплой в CircleCI', records=records)]
+
+    assert 'report_check' not in names
+    assert 'deploy_watch' in names
+
+
+def test_find_local_subject_word_stays_content():
+    """A high-DF subject word is content, not generic: `database` outranks `query` in document
+    frequency yet must still surface `db_query`, while the module echoing only the generic
+    `query` (`dashboard_query`) stays out."""
+    records = [_gate_rec('dashboard_query', 'The dashboard over GraphQL: a query in one line.'),
+               _gate_rec('db_query', 'Run one query against a service database.')]
+
+    names = [hit['name'] for hit in project_tools_local_find('query the database', records=records)]
+
+    assert 'dashboard_query' not in names               # only the generic `query`
+    assert 'db_query' in names                          # the content subject `database`
+
+
+def test_find_local_content_match_in_search_line_surfaces():
+    """The only route to a tool can be its Search line: a content word matched there surfaces the
+    module even when the generic verb of the query is the title's only echo."""
+    records = [_gate_rec('queue_unstick', 'Unstick a hung queue.',
+                         search='hung queue, stuck queue consumers')]
+
+    hits = project_tools_local_find('peek the queue head', records=records)
+
+    assert hits and hits[0]['name'] == 'queue_unstick'  # content `queue`, not the generic `peek`
+
+
+def test_group_generic_judges_by_first_english_form():
+    """The concept classifier: an English word is its own judge; a Cyrillic group is judged by its
+    first English translation; a content subject and an untranslated token are not generic."""
+    from clacoto.project.project_tools import _project_tools_group_generic
+
+    assert _project_tools_group_generic(('check',))
+    assert _project_tools_group_generic(('проверить', 'check', 'verify', 'validate'))
+    assert _project_tools_group_generic(('query',))
+    assert not _project_tools_group_generic(('database',))
+    assert not _project_tools_group_generic(('деплой', 'deploy', 'deployment'))
+    assert not _project_tools_group_generic(('circleci',))
+
+
+def test_find_local_old_name_is_a_deprecated_alias():
+    """The object-first rename keeps the old name as a thin alias for callers outside the layer
+    (the cashier project's clacoto_find imports it): both names are the same scorer, same hits."""
+    from clacoto.project import project_tools
+
+    assert project_tools.project_tools_find_local is project_tools.project_tools_local_find
+    records = [_gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+    assert (project_tools.project_tools_find_local('watch the deploy', records=records)
+            == project_tools.project_tools_local_find('watch the deploy', records=records))
 
 
 def test_find_class_comes_from_fixed_namespace(tmp_path):
@@ -1426,7 +1530,7 @@ def _legacy(tmp_path, name='old', git: bool = False):
     _write(root / 'src' / 'clacoto_' / 'clacoto_find.py', '''
         from pathlib import Path
 
-        from project_.project_tools import project_tools_find_local, project_tools_index
+        from project_.project_tools import project_tools_local_find, project_tools_index
         from tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
         ROOT = Path(__file__).resolve().parents[4]
@@ -1527,6 +1631,13 @@ def _queue_project(tmp_path):
             print(sys.argv)
     ''')
     return root
+
+
+def _gate_rec(name, summary, search='', package='gate_'):
+    """A synthetic inventory record for the content gate: no disk, no real project files."""
+    return {'package': package, 'name': name, 'module': f'{package}.{name}',
+            'path': f'/synthetic/{package}/{name}.py', 'summary': summary,
+            'search': search, 'runnable': True, 'broken': False}
 
 
 def _substring_project(tmp_path):
