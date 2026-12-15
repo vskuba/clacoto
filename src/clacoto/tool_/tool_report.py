@@ -110,8 +110,8 @@ def tool_report_fill(page: str, tokens: dict) -> str:
 def tool_report_chain_html(steps: list) -> str:
     """
     The step's tool chain in the show hook's colours: the arrow orange, the first pick yellow
-    when the reranker changed it, the final one green; the marks come from
-    `claude_hook_recipe_show_step_parts` so the terminal and the page do not drift apart.
+    when the reranker changed it, the final one green, a weak final — yellow `⚠`; the marks come
+    from `claude_hook_recipe_show_step_parts` so the terminal and the page do not drift apart.
 
     Args:
         steps: the show-journal steps (`text`, `lexical`, `reranker`, `reranker_none`, …).
@@ -133,6 +133,8 @@ def tool_report_chain_html(steps: list) -> str:
                 parts.append(f'<span class="ck-y">{escape(text)}</span>')
             elif kind == 'check_final':
                 parts.append(f'<span class="ck-g">{escape(text)}</span>')
+            elif kind == 'check_weak':
+                parts.append(f'<span class="ck-y">{escape(text)}</span>')
             else:
                 parts.append(escape(text))
         lines.append(f'<div class="chain-line">«{escape(str(step.get("text") or ""))}» '

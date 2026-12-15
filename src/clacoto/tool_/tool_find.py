@@ -82,9 +82,14 @@ TOOL_FIND_MIN_STEM = 5          # the shared piece from which words count as kin
 TOOL_FIND_MIN_ROOT = 4          # the root left after stripping an ending
 TOOL_FIND_PREFIX = 0.85         # a shared start: "picture" and "picture-DAT" are one word
 TOOL_FIND_FRAGMENT = 0.45       # a piece in the middle: "login" inside "relogin" — maybe chance
-TOOL_FIND_WEAK = 0.5            # match quality below which the output is called weak
-TOOL_FIND_WEAK_WEIGHT = 2.5     # the weight of the top finding at which weak coverage is no longer a reason to doubt:
-                                # an exact name match (weight 5.0) at TOOL_FIND_WEAK coverage is already an answer
+# The weak verdict is measured, not invented: the bench tops give the strong rows coverage
+# 0.82–1.0 and the lightest weight-saved row 11.47, while a query answered by fragments lands
+# at 0.73 / 6.18 — both thresholds sit in those measured gaps.
+TOOL_FIND_WEAK = 0.8            # match quality below which the output is called weak: a finding covering
+                                # most word groups but not the query whole is a starting point, not an answer
+TOOL_FIND_WEAK_WEIGHT = 10.0    # the weight of the top finding at which moderate coverage is no longer a reason
+                                # to doubt: the weight carries the answer when coverage is partial — two name-field
+                                # matches (`TOOL_FIND_WEIGHT['name']` × 2) at moderate coverage already answer
 TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # enough findings for the "by meaning" top-up to be an add-on,
                                                # not the only window: fewer — the lexis answered thinly
 TOOL_FIND_SYNONYM = 0.9         # a match by a synonym-group word — a bit cheaper than exact
@@ -343,12 +348,13 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 def tool_find_weak(found: list[dict]) -> bool:
     """Call the output weak: best coverage below `TOOL_FIND_WEAK` and no finding weighs enough.
 
-    ⚠ A single weak coverage is not yet a verdict: family matches (several functions of one
+    ⚠ A single moderate coverage is not yet a verdict: family matches (several functions of one
     topic, each covering part of the query words) give coverage below the threshold, but the
-    weight of the top finding is no worse than an exact name match at weak coverage
-    (`TOOL_FIND_WEIGHT['name']` × `TOOL_FIND_WEAK` = 2.5) — such output is already an answer,
-    and a map instead of it only adds noise. The threshold is kept high so that "I want to log
-    in" (weight 1.6) stays weak.
+    weight of the top finding is then no worse than two name-field matches
+    (`TOOL_FIND_WEIGHT['name']` × 2 = 10) — such output is already an answer, and a map instead
+    of it only adds noise. Both thresholds sit in measured gaps (the bench and the journal):
+    coverage 0.8 between the weak fragment query (0.73) and the lowest strong row (0.82);
+    weight 10 between the weak query (6.18) and the lightest weight-saved strong row (11.47).
 
     Findings of the local index (no `coverage`) count as full coverage — the same rule as
     `_chain_hit` in the project entry: the `strong` threshold of the local ranker carries them
@@ -520,12 +526,12 @@ def main(argv: list[str] | None = None) -> None:
     if rerank_line:
         print(rerank_line)
 
-    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved)
+    weak = tool_find_weak(found)
+    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak)
 
-    if tool_find_weak(found):
-        print(f'\n⚠ Query "{query}" is weakly covered'
-              f' (match quality {best:.0%}) — do not trust the output above:'
-              ' the words matched by fragments, not whole.')
+    if weak:
+        print(f'\n⚠ No fitting tool found for "{query}" (match quality {best:.0%}) — the words '
+              'matched by fragments, not whole; the candidates above are a starting point, not an answer.')
         print('  Take a namespace or topic from the map below and ask again'
               ' using the words the module is described with.\n')
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))

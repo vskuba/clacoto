@@ -63,7 +63,7 @@ if __package__ in (None, ''):
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 # `_ru_en_map` and `_stem` are tool_find internals on purpose: the Cyrillic action test reuses the
 # dictionary and its stemming instead of growing a second Russian morphology here.
-from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, TOOL_FIND_WEAK, _ru_en_map, _stem,
+from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, _ru_en_map, _stem,
                                      tool_find, tool_find_semantic_needed, tool_find_weak)
 from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
@@ -88,8 +88,10 @@ TOOL_FIND_STEPS_PROJECT = 0.5       # bonus for a project finding (`project`) in
                                     # bonus a layer area's affinity would take the step from the project tool
 TOOL_FIND_STEPS_MIN_WORDS = 2       # significant words in a part: fewer — not a task of its own
 TOOL_FIND_STEPS_MIN_WORD = 3        # word length; shorter does not count as significant
+TOOL_FIND_STEPS_ACTION = 0.5        # part coverage at which a part starting with an action is deemed
+                                    # searchable on its own: the verb exception is a lower bar than STRONG
 TOOL_FIND_STEPS_STRONG = 0.75       # part coverage at which its search is deemed confident:
-                                    # midway between TOOL_FIND_WEAK and full coverage
+                                    # midway between TOOL_FIND_STEPS_ACTION and full coverage
 TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\|'   # the trailing `|` of "do A | otherwise B" is swept too
 
 TOOL_FIND_STEPS_WORD = re.compile(r'[a-zа-яё]+')
@@ -192,8 +194,8 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     `TOOL_FIND_STEPS_STRONG`, no worse than the best of the whole piece — otherwise the parts
     stay glued. Exception: a part starting with an action (the English verb lexicon, or, for a
     Cyrillic part, a word the ru→en dictionary maps onto such a verb) is a task of its own, not
-    a dependent word of someone else's phrase; its coverage of `TOOL_FIND_WEAK` is enough, also
-    no worse than the whole. "log in to the stage dashboard, find the transaction by uuid, take
+    a dependent word of someone else's phrase; its coverage of `TOOL_FIND_STEPS_ACTION` is enough,
+    also no worse than the whole. "log in to the stage dashboard, find the transaction by uuid, take
     a screenshot for the report" — three actions and three steps; "check the build and model
     loading process on the server by ssh" — the second part starts with a noun and searches worse than
     the whole, the cut is glued (the W34 lesson).
@@ -452,9 +454,10 @@ def _piece_best(piece: str, probe) -> float:
 
 def _piece_searchable(piece: str, best: float, whole: float) -> bool:
     """The part is searched on its own: no worse than the whole and either confident (not below
-    STRONG) or — when it starts with an action rather than a dependent word — not weak (not below
-    TOOL_FIND_WEAK). The concessive tail on "хоть/пусть" is a refinement of the previous task, not
-    a second task: it is not searched separately and not cut, however strong its coverage looks."""
+    STRONG) or — when it starts with an action rather than a dependent word — not below the verb
+    bar (TOOL_FIND_STEPS_ACTION). The concessive tail on "хоть/пусть" is a refinement of the previous
+    task, not a second task: it is not searched separately and not cut, however strong its coverage
+    looks."""
     if best < whole:
         return False
     words = TOOL_FIND_STEPS_WORD.findall(piece.lower().replace('ё', 'е'))
@@ -462,7 +465,7 @@ def _piece_searchable(piece: str, best: float, whole: float) -> bool:
         return False
     if best >= TOOL_FIND_STEPS_STRONG:
         return True
-    return best >= TOOL_FIND_WEAK and _starts_with_action(piece)
+    return best >= TOOL_FIND_STEPS_ACTION and _starts_with_action(piece)
 
 
 def _starts_with_action(text: str) -> bool:

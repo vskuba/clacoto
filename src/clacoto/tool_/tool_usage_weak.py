@@ -43,7 +43,7 @@ TOOL_USAGE_WEAK_VERSION = 1
 TOOL_USAGE_WEAK_JACCARD = 0.6
 # Best coverage from which a cluster counts as "a tool exists, described with other words":
 # below it the search never offered anything close — a new tool is wanted. Weak events
-# already stay below TOOL_FIND_WEAK (0.5); this cuts the lower half of that band.
+# already stay below TOOL_FIND_WEAK (0.8); this cuts the lower part of that band.
 TOOL_USAGE_WEAK_TOOL = 0.3
 # Recency boost half-life in days: a cluster last seen two weeks ago weighs half as much
 # as the same cluster seen today (rank = count × sessions × 2^(-age/half-life)).

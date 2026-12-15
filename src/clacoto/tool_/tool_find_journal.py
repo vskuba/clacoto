@@ -56,9 +56,9 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         query: the human's query — what they asked; for a chain the query whole, for a flat
             search the same query (it is also the text of the single step).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
-        steps: the search steps — a list of dicts; seven choice fields are taken from each
+        steps: the search steps — a list of dicts; eight choice fields are taken from each
             (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
-            `affinity_moved`), the extra is dropped, the missing — empty. An empty list
+            `affinity_moved`, `weak`), the extra is dropped, the missing — empty. An empty list
             still writes a record: the search happened, the output did not.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
@@ -107,7 +107,7 @@ def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
                                  saved_recipe=result.get('saved_recipe'), path=path)
 
 
-def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, path=None) -> bool:
+def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, weak=None, path=None) -> bool:
     """Record a flat search: one output under the query, without a step chain.
 
     Args:
@@ -115,13 +115,14 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, pat
         hits: the flat-output findings of `tool_find` (the first — the chosen one); empty — there was no output.
         rerank: the reranker's choice for the same query — `tool_find_rerank_choice` or empty.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
+        weak: the output is weak (`tool_find_weak`) — the hook shows the miss instead of a check.
         path: the journal file; empty — the default.
 
     Returns:
         bool: True — written (see `tool_find_journal_add`).
     """
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_FLAT,
-                                 [_flat_step(query, hits, rerank)],
+                                 [_flat_step(query, hits, rerank, weak)],
                                  saved_recipe=saved_recipe, path=path)
 
 
@@ -212,12 +213,13 @@ def _missing_note(record: dict) -> None:
 
 
 def _step_of(step) -> dict:
-    """One step of the record: seven choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
+    """One step of the record: eight choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
     step = step if isinstance(step, dict) else {}
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
             'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
-            'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved'))}
+            'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved')),
+            'weak': bool(step.get('weak'))}
 
 
 def _chain_step(step) -> dict:
@@ -229,10 +231,11 @@ def _chain_step(step) -> dict:
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved'))}
+            'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved')),
+            'weak': bool(step.get('weak'))}
 
 
-def _flat_step(query: str, hits, rerank=None) -> dict:
+def _flat_step(query: str, hits, rerank=None, weak=None) -> dict:
     """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choice)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
@@ -240,7 +243,7 @@ def _flat_step(query: str, hits, rerank=None) -> dict:
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False}
+            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False, 'weak': bool(weak)}
 
 
 def _saved_of(saved) -> dict:

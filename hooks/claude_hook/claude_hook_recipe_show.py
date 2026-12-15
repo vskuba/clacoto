@@ -61,7 +61,7 @@ RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
 RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # the arrow →
-RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker
+RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker, and the weak final
 RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
 
 # Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
@@ -69,8 +69,9 @@ _ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
 _TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in orange
 _TOOL_REJECTED = '\ue006'                               # the name rejected by the reranker — in yellow
 _TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
+_CHECK_WEAK = '\ue008'                                  # the weak final — the search showed a candidate but did not answer
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
-          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN)}
+          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN), _CHECK_WEAK: ('⚠', RECIPE_SHOW_YELLOW)}
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
 RERANK_NONE_TEXT = 'no suitable tool'                  # the reranker believed none of the candidates
@@ -115,6 +116,46 @@ def claude_hook_recipe_show_say(data: dict) -> int:
     return 0
 
 
+def claude_hook_recipe_show_step_parts(step: dict) -> list:
+    """
+    The step choice signs as a "view → text" structure: the arrow, the tool name, the checks,
+    the score, and "no suitable tool". One source of truth about the chain: the hook paints
+    it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
+
+    Args:
+        step: the show journal step (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
+            `affinity_moved`, `weak`).
+
+    Returns:
+        list: `(view, text)` pairs; views: `arrow`, `tool_rejected`, `tool_final`,
+        `check_first`, `check_final`, `check_weak`, `plain` (spaces, score, "↺", rejection).
+
+    ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
+    change the view — only here, otherwise the terminal and the report will show different things.
+    A weak step (`weak`) ends with `⚠` instead of the final `✓`: the search showed a candidate but
+    did not answer the query — a record without the field stays as it was (the check `✓`).
+    """
+    lexical = str(step.get('lexical') or '')
+    chosen = str(step.get('reranker') or '')
+    score = _score_of(step, 'reranker_score')
+    tail = f' ({score:.2f})' if score is not None else ''
+    if not lexical and not chosen:
+        return [('plain', '— nothing found')]
+    changed = bool(lexical) and bool(chosen) and chosen != lexical
+    final = ('check_weak', '⚠') if step.get('weak') else ('check_final', '✓')
+    parts = [('arrow', '→'), ('plain', ' '),
+             ('tool_rejected' if changed else 'tool_final', lexical)]
+    if step.get('affinity_moved'):
+        parts.append(('plain', ' ↺'))
+    if step.get('reranker_none'):
+        return parts + [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
+                        ('arrow', '→'), ('plain', ' ' + RERANK_NONE_TEXT + tail)]
+    if changed:
+        parts += [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
+                  ('arrow', '→'), ('plain', ' '), ('tool_final', chosen)]
+    return parts + [('plain', ' '), final, ('plain', tail)]
+
+
 # ── implementation details: below the public ones (code_rules.md, §3) ──
 
 def _session_of(data) -> str:
@@ -148,43 +189,6 @@ def _cursor_advance(session: str, shown: list) -> None:
         path.write_text(f'{latest!r}\n', encoding='utf-8')
     except OSError:
         pass
-
-
-def claude_hook_recipe_show_step_parts(step: dict) -> list:
-    """
-    The step choice signs as a "view → text" structure: the arrow, the tool name, the checks,
-    the score, and "no suitable tool". One source of truth about the chain: the hook paints
-    it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
-
-    Args:
-        step: the show journal step (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
-            `affinity_moved`).
-
-    Returns:
-        list: `(view, text)` pairs; views: `arrow`, `tool_rejected`, `tool_final`,
-        `check_first`, `check_final`, `plain` (spaces, score, "↺", rejection).
-
-    ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
-    change the view — only here, otherwise the terminal and the report will show different things.
-    """
-    lexical = str(step.get('lexical') or '')
-    chosen = str(step.get('reranker') or '')
-    score = _score_of(step, 'reranker_score')
-    tail = f' ({score:.2f})' if score is not None else ''
-    if not lexical and not chosen:
-        return [('plain', '— nothing found')]
-    changed = bool(lexical) and bool(chosen) and chosen != lexical
-    parts = [('arrow', '→'), ('plain', ' '),
-             ('tool_rejected' if changed else 'tool_final', lexical)]
-    if step.get('affinity_moved'):
-        parts.append(('plain', ' ↺'))
-    if step.get('reranker_none'):
-        return parts + [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
-                        ('arrow', '→'), ('plain', ' ' + RERANK_NONE_TEXT + tail)]
-    if changed:
-        parts += [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
-                  ('arrow', '→'), ('plain', ' '), ('tool_final', chosen)]
-    return parts + [('plain', ' '), ('check_final', '✓'), ('plain', tail)]
 
 
 def _cursor_path(session: str):
@@ -233,10 +237,11 @@ def _step_marks(step: dict) -> str:
     """The step choice signs: what the lexical search found, what the reranker chose, and with what score.
 
     The lexical choice — the first, the final tool in green, if the reranker did not change it;
-    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The reranker
-    believed none of the candidates — after the first `✓` in yellow, `→` and "no suitable tool"
-    with the best score. `↺` — the step was reshuffled by connection with neighbors. Neither choice nor score —
-    "— nothing found".
+    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The weak
+    output — the final check `⚠` in yellow instead of `✓`: a candidate was shown but the query was not
+    answered. The reranker believed none of the candidates — after the first `✓` in yellow, `→` and
+    "no suitable tool" with the best score. `↺` — the step was reshuffled by connection with neighbors.
+    Neither choice nor score — "— nothing found".
     """
     out = []
     for kind, text in claude_hook_recipe_show_step_parts(step):
@@ -246,6 +251,8 @@ def _step_marks(step: dict) -> str:
             out.append(_CHECK_FIRST)
         elif kind == 'check_final':
             out.append(_CHECK_FINAL)
+        elif kind == 'check_weak':
+            out.append(_CHECK_WEAK)
         elif kind == 'tool_rejected':
             out.append(_tool(text, rejected=True))
         elif kind == 'tool_final':

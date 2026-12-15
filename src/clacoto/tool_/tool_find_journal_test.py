@@ -45,11 +45,11 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
-                                  'reranker_none': False, 'affinity_moved': False}
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': False}
     assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
                                   'reranker': None, 'reranker_score': None,
-                                  'reranker_none': False, 'affinity_moved': False}
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': False}
     assert record['saved_recipe'] == {'title': 'check the rollout and write in Jira', 'similarity': 0.42}
 
 
@@ -67,7 +67,7 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['query'] == 'take a page screenshot'
     assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
                                 'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
-                                'reranker_none': False, 'affinity_moved': False}]
+                                'reranker_none': False, 'affinity_moved': False, 'weak': False}]
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
 
 
@@ -80,7 +80,7 @@ def test_reranker_that_believed_no_one_is_remembered():
     step, = journal.tool_find_journal_load()[0]['steps']
 
     assert step == {'text': 'something new', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
-                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False}
+                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': False}
 
 
 def test_empty_flat_search_still_writes_its_query():
@@ -91,7 +91,19 @@ def test_empty_flat_search_still_writes_its_query():
 
     assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
                                 'reranker': None, 'reranker_score': None,
-                                'reranker_none': False, 'affinity_moved': False}]
+                                'reranker_none': False, 'affinity_moved': False, 'weak': False}]
+
+
+def test_weak_search_is_remembered_as_a_miss():
+    """A weak flat search and a weak chain step carry `weak`: the hook shows the miss, not a success check."""
+    journal.tool_find_journal_flat('resolve merge conflict markers', [{'name': 'confluence_apm'}], weak=True)
+    journal.tool_find_journal_chain('parse the logs, then file a task',
+                                    {'steps': [{'text': 'parse the logs', 'found': [{'name': 'logs_count'}],
+                                                'moved': False, 'weak': True}]})
+
+    flat, chain = journal.tool_find_journal_load()
+
+    assert flat['steps'][0]['weak'] is True and chain['steps'][0]['weak'] is True
 
 
 def test_step_fields_survive_junk():
@@ -102,11 +114,11 @@ def test_step_fields_survive_junk():
 
     steps = journal.tool_find_journal_load()[0]['steps']
     empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
-             'reranker_none': False, 'affinity_moved': False}
+             'reranker_none': False, 'affinity_moved': False, 'weak': False}
 
     assert steps[0] == empty and steps[1] == empty       # not a dict — a step without a shape, but the line is there
     assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'reranker': None,
-                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True}
+                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True, 'weak': False}
 
 
 def test_saved_recipe_without_title_is_dropped():

@@ -70,7 +70,7 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
 
 Short and actionable — one line when possible, a maximum of two:
 
-- say what happened and what to do next: `⚠ Query "…" is weakly covered` + a line telling the
+- say what happened and what to do next: `⚠ No fitting tool found for "…"` + a line telling the
   reader to take a namespace from the map and ask again;
 - no decoration, no apology, no filler; the mark (`⚠`, `→`, `✓`, `↺`, `℞`) carries the mood;
 - messages that an agent reads (gate `why` text, LLM prompts) must tell the agent the action to

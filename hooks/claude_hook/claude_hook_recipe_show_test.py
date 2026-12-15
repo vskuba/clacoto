@@ -6,7 +6,7 @@ So the records here are put into the journal by hand (one JSON line per show) �
 the message and for the cursor, not for the shape of the record.
 
 Checked: the new records of this session and only them; shown once and then silence; the header
-of the chain and the numbering of the steps; the choice signs (confirmation, change by the reranker, `↺`, "nothing found");
+of the chain and the numbering of the steps; the choice signs (confirmation, change by the reranker, `↺`, weak `⚠`, "nothing found");
 flat search in one line; a saved recipe; the cut of a long recipe and the counter beyond the show;
 the color and its switch; broken input and a foreign tool — a silent zero.
 
@@ -126,6 +126,30 @@ def test_step_without_any_choice_says_not_found(tmp_path):
 
     assert lines == ['Recipe: "an unclear query"', '1. "an unclear query" — nothing found',
                      '2. "second step" → db_query ✓']
+
+
+def test_weak_step_shows_warning_instead_of_check(tmp_path):
+    """A weak output — the honest miss: the final `⚠` instead of `✓` — the search showed a candidate but did not answer."""
+    _add(_journal(tmp_path), 'resolve git merge conflict markers',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('resolve git merge conflict markers', lexical='confluence_apm',
+                      reranker='confluence_apm', score=0.31, weak=True)])
+
+    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ⚠ (0.31)']
+
+
+def test_weak_chain_step_keeps_the_change_mark_and_warns_at_the_end(tmp_path):
+    """A weak step in a chain: the reranker's change keeps its `✓`, the final of the step — `⚠`."""
+    _add(_journal(tmp_path), 'parse the logs and file a task', when=1.0,
+         steps=[_step('parse the logs', lexical='logs_rollout', reranker='logs_count',
+                      score=0.31, moved=True, weak=True)])
+
+    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Recipe: "parse the logs and file a task"',
+                     '1. "parse the logs" → logs_rollout ↺ ✓ → logs_count ⚠ (0.31)']
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
@@ -308,7 +332,7 @@ def _add(path, query, kind=journal.TOOL_FIND_JOURNAL_KIND_CHAIN, steps=(), saved
         out.write(json.dumps(record, ensure_ascii=False) + '\n')
 
 
-def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False):
-    """The step of the record: six fields of choice; what is not set — empty (the shape of the record is kept by the journal)."""
+def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False, weak=False):
+    """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal)."""
     return {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
-            'reranker_none': none, 'affinity_moved': moved}
+            'reranker_none': none, 'affinity_moved': moved, 'weak': weak}

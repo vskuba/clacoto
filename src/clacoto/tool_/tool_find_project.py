@@ -60,7 +60,7 @@ from clacoto.project.project import clacoto_env_value
 from clacoto.tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_ENTRY, TOOL_FIND_LIMIT,
                              TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text,
-                             tool_find_semantic_needed, tool_find_text)
+                             tool_find_semantic_needed, tool_find_text, tool_find_weak)
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_FLOOR
 from clacoto.tool_.tool_find_affinity import tool_find_wraps
 
@@ -87,6 +87,12 @@ TOOL_FIND_PROJECT_PREPEND = 3
 # The threshold from which an own finding counts as strong: two full words in the module's
 # inventory (or one in the name) — an intention, not noise. The same number `acme_find` held.
 TOOL_FIND_PROJECT_STRONG = 2.0
+
+# The coverage floor for an own finding to join the output: the local score counts a word match
+# with its weight, so a module sharing one common word with a long query passes even when most of
+# the query words are not in it at all. The floor sits in the measured gap of the local index rows
+# (pinned modules 1.0 / 0.63 / 0.33 against the noise 0.11) — the score gate alone let the noise in.
+TOOL_FIND_PROJECT_MIN_COVERAGE = 0.25
 
 # The kinship ceiling below which a local finding rests only on containment (a fragment, not a
 # word): the local scorer grades an exact word 1.0, a shared prefix 0.9, containment 0.5. Such a
@@ -270,8 +276,8 @@ class ToolFindProject(ABC):
         # When the shared layer did not answer, the reason is already named by the block above, and
         # coverage has nothing to measure: local findings are ranked by the local index, not `coverage`.
         if failed is None:
-            best = max((hit.get('coverage', 0.0) for hit in shared), default=0.0)
-            if best < TOOL_FIND_WEAK:
+            best = max((hit.get('coverage', 0.0) for hit in [*shared, *mine]), default=0.0)
+            if tool_find_weak([*shared, *mine]):
                 chart = tool_find_map(roots=self._roots_all(), warn=False)
                 blocks.append(self._weak_note(query, best) + '\n\n'
                               + tool_find_map_text(chart))
@@ -378,7 +384,8 @@ class ToolFindProject(ABC):
         if rerank_line:
             print(rerank_line)
 
-        tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe)
+        tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe,
+                               weak=tool_find_weak(found))
 
     def _chain(self, query: str) -> dict | None:
         """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.
@@ -560,6 +567,11 @@ class ToolFindProject(ABC):
         `TOOL_FIND_PROJECT_FRAGMENT`) is prepended only when it is at least as strong as the shared
         top: a weak substring match must not push a strong shared answer down. A finding with a real
         word match, and the lift of a module the shared layer already showed, are not gated.
+
+        ⚠ An own finding joins the output only with a real score (`strong`) and a real coverage
+        (`TOOL_FIND_PROJECT_MIN_COVERAGE`): the local score counts a word match with its weight, so
+        a module sharing one common word with a long query passes the score gate even when most of
+        the query words are not in it at all — the coverage floor keeps that noise out of the block.
         """
         roots = self._roots_all()
 
@@ -577,7 +589,9 @@ class ToolFindProject(ABC):
         if failed is not None:
             return hits[:cap], shared, failed
 
-        mine = [hit for hit in hits if _score(hit, self.strong) >= self.strong]
+        mine = [hit for hit in hits
+                if _score(hit, self.strong) >= self.strong
+                and float(hit.get('coverage', 1.0)) >= TOOL_FIND_PROJECT_MIN_COVERAGE]
         fresh = _unseen(mine, shared, roots)
         # A strong own finding whose module the shared layer also showed goes as a duplicate —
         # but its record in the shared list may stand low: the inventory ranks functions, while the
@@ -615,10 +629,10 @@ class ToolFindProject(ABC):
         return self.limit if limit is None else limit
 
     def _weak_note(self, query: str, best: float) -> str:
-        """An honest "not found": instead of an invented output — a hint and the map below."""
+        """An honest "no fitting tool found": instead of an invented output — the miss, a hint and the map below."""
         about = f' "{query}"' if query else ''
-        return (f'⚠ Query{about} is weakly covered (match quality {best:.0%}) — '
-                'do not trust the output above: the words matched in pieces, not whole.\n'
+        return (f'⚠ No fitting tool found for{about} (match quality {best:.0%}) — '
+                'the words matched in pieces, not whole; the candidates above are a starting point, not an answer.\n'
                 '  Take a namespace or a topic from the map below and ask again with the '
                 f'words the module is described by; the full list — `{self.entry()} --map`.')
 

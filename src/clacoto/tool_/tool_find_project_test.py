@@ -15,6 +15,7 @@ import pytest
 from clacoto.tool_.tool_find import TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_find_text
 from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
 import clacoto.tool_.tool_find_project as base_module
+import clacoto.tool_.tool_find_journal as journal_module
 import clacoto.tool_.tool_find_steps as steps_module
 import clacoto.tool_.tool_usage as usage_module
 
@@ -168,6 +169,41 @@ def test_local_hit_below_strong_threshold_stays_out(project, monkeypatch):
     hits = _Finder([project], [mine]).search('which repository')
 
     assert [hit['name'] for hit in hits] == ['db_query']
+
+
+def test_local_noise_hit_below_coverage_floor_stays_out(project, monkeypatch):
+    """A local module sharing one common word with a long query passes the score gate but covers
+    almost none of the query words: the coverage floor keeps that noise out of the local block."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
+    noisy = dict(_mine('confluence_apm', project / 'wiki_/confluence_apm.py', score=4.95), coverage=0.11)
+
+    hits = _Finder([project], [noisy]).search('resolve git merge conflict markers take one side')
+
+    assert [hit['name'] for hit in hits] == ['db_query']
+
+
+def test_show_says_no_fitting_tool_on_a_weak_query(project, monkeypatch):
+    """An irrelevant query answered by fragment matches gets an honest verdict: the output says
+    "No fitting tool found" and points at the map instead of presenting the candidates as an answer."""
+    _layer(monkeypatch, [dict(_shared('confluence_apm', 'wiki_/confluence_apm.py', weight=4.95), coverage=0.31)])
+
+    text = _Finder([project]).show(_Finder([project]).search('resolve git merge conflict markers'))
+
+    assert 'No fitting tool found' in text
+
+
+def test_cli_flat_journal_records_the_weak_verdict(project, monkeypatch, tmp_path):
+    """The flat search of the project entry writes the weak verdict into the show journal: the hook
+    will show the miss, not a success check."""
+    monkeypatch.setenv(journal_module.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / 'recipes.jsonl'))
+    _layer(monkeypatch, [dict(_shared('confluence_apm', 'wiki_/confluence_apm.py', weight=4.95), coverage=0.31)])
+
+    _Finder([project]).main(['resolve', 'merge', 'conflict', 'markers'])
+
+    record, = journal_module.tool_find_journal_load(tmp_path / 'recipes.jsonl')
+
+    assert record['kind'] == journal_module.TOOL_FIND_JOURNAL_KIND_FLAT
+    assert record['steps'][0]['weak'] is True
 
 
 def test_fragment_local_hit_below_shared_top_is_not_prepended(project, monkeypatch):

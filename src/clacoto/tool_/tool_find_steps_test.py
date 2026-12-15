@@ -202,7 +202,7 @@ def test_verb_rules_english():
 
 
 def test_verb_parts_stay_whole_when_weak():
-    """A verb is a verb, but a part below TOOL_FIND_WEAK is not searched — the cut loses the whole query."""
+    """A verb is a verb, but a part below TOOL_FIND_STEPS_ACTION is not searched — the cut loses the whole query."""
     hits = _search_by({
         'log in to the dashboard, find the transaction': [_rec('a_whole', coverage=0.2)],
         'log in to the dashboard': [_rec('b_login', coverage=0.3)],
@@ -350,7 +350,7 @@ def test_cyrillic_concessive_tail_stays_with_previous_step():
 # ————— voting and affinity —————
 
 def test_weak_flag_and_empty_step():
-    """A weak step output — coverage below the threshold and weight below 2.5 — is `weak`; an empty step is also `weak`."""
+    """A weak step output — coverage below TOOL_FIND_WEAK and weight below TOOL_FIND_WEAK_WEIGHT — is `weak`; an empty step is also `weak`."""
     result = tool_find_steps('step one, then step two',
                              search=_search_by({'step one': [_rec('aa_one', coverage=0.2, weight=1.6)],
                                                 'step two': []}))

@@ -234,7 +234,7 @@ word `login` is nowhere near it — but the map shows `uvicorn_panel`, and the s
 hits. **An honest "not found, here is the map" is cheaper than a confidently wrong answer.**
 
 From 06.12.2026 the weakness is measured by two numbers: the best coverage below `TOOL_FIND_WEAK`
-and the weight of the best finding below `TOOL_FIND_WEAK_WEIGHT` (2.5) — a family match with small
+and the weight of the best finding below `TOOL_FIND_WEAK_WEIGHT` (10.0) — a family match with small
 coverage but real weight (for example, code_map on "node-type schema icon") is no longer declared
 weak, and "I want to log in" (weight 1.6) stays weak.
 
@@ -370,7 +370,7 @@ by it the hook shows a recipe to the human.
   the whole's coverage; otherwise "check the build process and model loading on the home GPU box by ssh" gets
   cut at "and" and the first half loses the gpu/ssh context (06.12.2026, holdout W34). A verb part
   is an exception: it starts with an action — it is not a dependent word of another phrase, and it
-  is enough with `TOOL_FIND_WEAK` coverage (also not below the whole): "log in to the stage
+  is enough with `TOOL_FIND_STEPS_ACTION` (0.5) coverage (also not below the whole): "log in to the stage
   dashboard, find a transaction by uuid, take a screenshot for the report" — three steps. The action
   test is English-first: a part starting with a verb of the compact lexicon — the lexicon derived
   from data on 15.12.2026 (docstring lead words of the layer, the English query starts of the
