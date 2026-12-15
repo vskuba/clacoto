@@ -827,8 +827,20 @@ def _bin_runner(base: Path) -> str:
     project from this spot itself, so the run line is the same in all projects and does not
     depend on whether the tools lie in `tools/`, in the old folders, or the layer is inside
     the project itself.
+
+    The answer is a property of the root's place, not of the record: the ranking loop asks it
+    once per inventory record, so the climb is memoized per resolved root (like `_ROOTS_SCAN`,
+    the tree does not change within one run). Without the memo a wheel install — whose root
+    `site-packages/clacoto` has no `.git` above it — climbed the whole venv path to the
+    filesystem root on every record, hundreds of thousands of times per search.
     """
-    for d in [Path(base)] + list(Path(base).resolve().parents):
+    return _bin_runner_cached(Path(base).resolve())
+
+
+@lru_cache(maxsize=64)
+def _bin_runner_cached(base: Path) -> str:
+    """The climb itself, once per resolved root: project markers up the parents, `.git` stops it."""
+    for d in [base] + list(base.parents):
         if (d / CLACOTO_DIR).is_dir() or _bin_executable(d / CLACOTO_ENTRY) \
                 or _bin_executable(d / CLACOTO_LEGACY_ENTRY) \
                 or _bin_executable(d / PROJECT_LEGACY_ENTRY):

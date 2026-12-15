@@ -49,7 +49,7 @@ _CLACOTO_TEST_DICT_CACHES = (
     ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
 )
 _CLACOTO_TEST_LRU_CACHES = (
-    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map')),
+    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner_cached')),
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),
 )

@@ -136,6 +136,46 @@ def test_runner_argument_beats_bin_folder(project, layer):
         'cct ci_.acme_ci_which'
 
 
+def test_bin_runner_climb_memoized_per_root_not_per_record(tmp_path, monkeypatch):
+    """A wheel-like root (no `.git` above) is climbed once, not once per inventory record.
+
+    With a project root beside the shared layer the ranking loop asks `_bin_runner` for every
+    func record of the layer. In a wheel install the root `site-packages/clacoto` has no `.git`
+    above it, so each uncached climb walks the whole venv path up to the filesystem root —
+    hundreds of thousands of stat/open probes per search (a project suite went from ~135 s to
+    ~330 s on the wheel alone). The climb is a property of the root's place, not of the record:
+    it must be memoized, so the probe count stays bounded by the climb depth, independent of
+    the inventory size.
+    """
+    layer = tmp_path / 'venv/lib/python3.12/site-packages/clacoto'
+    for i in range(10):
+        mod = '\n'.join(f'def ns{i}_thing{k}(x):\n    """Thing {k} of area {i}."""\n'
+                        for k in range(6))
+        _write(layer / f'ns{i}_' / f'ns{i}_thing.py', mod)
+    funcs = [r for r in tf_module.tool_catalog(layer) if r['kind'] == 'func']
+    assert len(funcs) >= 40                      # enough records that per-record climbing is obvious
+    project = tmp_path / 'proj/src'              # a second root: the layer run line is computed per record
+    _write(project / 'ci_/acme_ci.py', 'def acme_ci(x):\n    """CI thing."""\n')
+    (tmp_path / 'proj/.git').mkdir()             # the project climb stops here; the layer climb does not
+
+    probes = {'n': 0}
+    real = tf_module._bin_executable
+
+    def counting(path):
+        probes['n'] += 1
+        return real(path)
+
+    monkeypatch.setattr(tf_module, '_bin_executable', counting)
+    if hasattr(tf_module, '_bin_runner_cached'):
+        tf_module._bin_runner_cached.cache_clear()
+
+    tool_find('thing', root=layer, roots=[project])
+
+    depth = len(layer.resolve().parents) + 1     # levels the layer climb visits, the root included
+    # one climb is at most 3 probes per level; a handful of climbs at most — never one per record
+    assert probes['n'] <= 3 * depth * 8, (probes['n'], depth, len(funcs))
+
+
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
     """`TOOL_FIND_ROOTS` is read by the function itself: the hooks need no edits."""
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))
