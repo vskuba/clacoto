@@ -4,7 +4,7 @@ import sys
 import clacoto.opensearch_.opensearch_ as generic
 import clacoto.opensearch_.opensearch_agg as agg_mod
 from clacoto.opensearch_.opensearch_ import main
-from clacoto.opensearch_.opensearch_agg import opensearch_agg_report
+from clacoto.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_rows
 
 
 def _search(total, buckets=None, agg_key='_g0'):
@@ -85,3 +85,31 @@ def test_cli_agg_hist_empty_field_says_so(monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['opensearch_', 'agg', 'idx', 'all', '--hist', 'ts'])
     main()
     assert '# 42 documents, but the field ts is empty — the wrong field?' in capsys.readouterr().out
+
+
+def test_agg_rows_missing_aggregations_block_is_empty():
+    """A zero-hit window answers with no `aggregations` block at all — an empty result, not a
+    KeyError (the background agg loop crash of 2026-12-04)."""
+    assert opensearch_agg_rows({'hits': {'total': {'value': 0}}}, groups=['severity']) == []
+    assert opensearch_agg_rows({'hits': {'total': {'value': 0}}}, hist='timestamp') == []
+
+
+def test_agg_rows_missing_top_node_is_empty():
+    """The block is present but the grouping node is not — still an empty result, no KeyError."""
+    assert opensearch_agg_rows({'aggregations': {}}, groups=['severity']) == []
+    assert opensearch_agg_rows({'aggregations': {'_g0': {}}}, groups=['severity']) == []
+
+
+def test_report_zero_hits_without_aggregations_block(monkeypatch):
+    """The report path over a response that carries no aggregations block: the zero-hit note,
+    not a traceback."""
+    monkeypatch.setattr(agg_mod, 'opensearch_search', _search(0, agg_key=None))
+    [line] = opensearch_agg_report('idx', groups=['severity'])
+    assert line.startswith('# 0 documents for the query')
+
+
+def test_report_zero_hits_single_bound_window_not_doubled(monkeypatch):
+    """One open time bound renders with a single ellipsis, not a doubled `now-3m……`."""
+    monkeypatch.setattr(agg_mod, 'opensearch_search', _search(0, agg_key=None))
+    [line] = opensearch_agg_report('idx', groups=['severity'], time_from='now-3m')
+    assert 'now-3m…' in line and 'now-3m……' not in line
