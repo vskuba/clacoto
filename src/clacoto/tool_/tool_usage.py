@@ -27,14 +27,21 @@ inventory's untouched tools and the `usage_signals` contributed by other plugins
 "Tool decisions" report (create / improve description / fix / remove-merge), each with a stable id,
 a weight, evidence by source, nearest tools and a suggested name. A short top list rides along with
 the default summary; `--decisions` prints the full report, `--json` the versioned whole-report
-contract, `--pending` a cheap one-line summary for a hook, `--decide <id> accept|reject|later`
-settles one on the machine (`~/.cache/clacoto/usage/decisions.json`).
+contract, `--pending` a cheap one-line summary for a hook, `--decide <id> accept|reject|later|done`
+settles one on the machine (`~/.cache/clacoto/usage/decisions.json`); an accepted or done decision
+leaves the active list and re-opens only on evidence that arrived after its settle time.
+
+Synthetic records are not people's work: bench probes (`TOOL_USAGE_SYNTHETIC=1`), DSH agent-card
+shells (`DSH_SHELL=1` without a Claude Code console), board card sessions (`continuous-…`) and
+calls from `.claude/worktrees/dsh-*` worktrees are marked `synthetic: true` (+ `origin`) at the
+source; old unmarked records are judged by the record-decidable rules at read time. The stats,
+the weak clusters and the decisions report exclude them; `--with-synthetic` shows them.
 
     python3 -m tool_.tool_usage --days 30 --project <project-name>   # summary from the journal
     python3 -m tool_.tool_usage --project tool_find                  # finds by direct `tool_find`
     python3 -m tool_.tool_usage --weak [--all-projects]              # missing-tool candidates
     python3 -m tool_.tool_usage --decisions [--json] [--all-projects]  # the unified tool decisions
-    python3 -m tool_.tool_usage --decide <id> accept|reject|later [--note …]
+    python3 -m tool_.tool_usage --decide <id> accept|reject|later|done [--note …]
     python3 -m tool_.tool_usage --pending                            # one-line hook summary
     python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
 
@@ -67,13 +74,27 @@ TOOL_USAGE_DECLINE_RC = (1, 2)
 TOOL_USAGE_CRASH_RC = 70
 # The shell signal convention: 128+N means the process died on signal N — a crash, not an answer.
 TOOL_USAGE_SIGNAL_RC_MIN = 128
-# A synthetic event (a bench / A-B probe / measurement run, not a person's live work) is marked
-# at the source: `TOOL_USAGE_SYNTHETIC=1` in the environment makes `tool_usage_log` write
-# `synthetic: true`. The bench (`tool_find_bench`) and the visibility measure
-# (`tool_find_semantic_measure`) set it through `tool_usage_synthetic_scope`. The decisions
-# report drops synthetic events (`tool_usage_event_live`); a session-less event is not synthetic
-# by itself — the junk filter and the topic gate remove the probe-like ones.
+# A synthetic event (a bench / A-B probe / measurement run / agent-card verification, not a
+# person's live work) is marked at the source: `TOOL_USAGE_SYNTHETIC=1` in the environment makes
+# `tool_usage_log` write `synthetic: true`. The bench (`tool_find_bench`) and the visibility measure
+# (`tool_find_semantic_measure`) set it through `tool_usage_synthetic_scope`. A DSH agent shell
+# (`DSH_SHELL=1` without a Claude Code console session) and a DSH board card session
+# (`continuous-…` session id) are marked the same way, with an `origin` label; so is a call from
+# a `.claude/worktrees/dsh-*` card worktree. The decisions report and the weak-query stats drop
+# synthetic events (`tool_usage_event_live`, also applied to old unmarked records at read time);
+# `--with-synthetic` shows them. A session-less event is not synthetic by itself — the junk filter
+# and the topic gate remove the probe-like ones.
 TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
+# The DSH agent-shell marker: every shell tool execution of a DSH session carries it. Without a
+# Claude Code console session beside it the shell is a DSH card worker, not the person's console.
+TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
+# A DSH board card session id starts with this prefix (`continuous-<uuid>`); a Claude Code
+# session id is a bare uuid. Decidable from the journal record alone — also at read time.
+TOOL_USAGE_DSH_SESSION_PREFIX = 'continuous-'
+# A card worktree path carries `.claude/worktrees/dsh-<card>` — a verification probe run from it
+# is not a person's search. Decidable from the record's `cwd` alone — also at read time.
+TOOL_USAGE_DSH_WORKTREE_PARTS = ('.claude', 'worktrees')
+TOOL_USAGE_DSH_WORKTREE_PREFIX = 'dsh-'
 # The session number is put into the command environment by the agent console: Claude Code —
 # `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
 # the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
@@ -122,16 +143,52 @@ def tool_usage_is_crash(rc, crash_codes=()) -> bool:
 
 
 def tool_usage_event_live(event: dict) -> bool:
-    """Whether a journal event is live work (counts toward decisions).
+    """Whether a journal event is live work (counts toward decisions and the weak-query stats).
 
-    A synthetic event — a bench / A-B probe / measurement run marked `synthetic: true` at the
-    source — is not live work. Absence of a session alone is NOT taken as synthetic: the live
-    journal shows real project intents recorded without a session id (8 of 12 session-less
-    cashier weak clusters are genuine intents), so a blanket no-session rule would drop real
-    decisions. The probe-like session-less events are removed instead by the topic gate and
-    the junk filter in `tool_usage_decisions` (they carry no project affinity / no content word).
+    A synthetic event — a bench / A-B probe / measurement run / DSH card verification marked
+    `synthetic: true` at the source — is not live work. Old records written before the marking
+    are judged by the same rules where the record alone decides (`tool_usage_synthetic_origin`):
+    a `continuous-…` board session id or a `cwd` inside a `.claude/worktrees/dsh-*` card worktree.
+    Absence of a session alone is NOT taken as synthetic: the live journal shows real project
+    intents recorded without a session id (8 of 12 session-less cashier weak clusters are genuine
+    intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
+    events are removed instead by the topic gate and the junk filter in `tool_usage_decisions`
+    (they carry no project affinity / no content word).
     """
-    return not event.get('synthetic')
+    if event.get('synthetic'):
+        return False
+    return not tool_usage_synthetic_origin(str(event.get('session') or ''), str(event.get('cwd') or ''))
+
+
+def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
+    """The synthetic origin of a journal record judged by the record alone; '' — live work.
+
+    Two rules are decidable from the record itself, so they apply to old unmarked records at
+    read time exactly as to new ones at the source:
+
+    * a DSH board card session (`continuous-<uuid>` session id — a Claude Code session id is a
+      bare uuid) → `dsh-session`;
+    * a working directory inside a `.claude/worktrees/dsh-*` card worktree → `dsh-worktree`
+      (the card's own searches and the verification probes run from it are not a person's intent).
+
+    The environment markers (the explicit probe flag, the DSH agent shell) are judged at the
+    source only — `tool_usage_log` — an old record carries no environment.
+
+    Args:
+        session: the record's session id.
+        cwd: the record's working directory.
+
+    Returns:
+        str: the origin label (`dsh-session`, `dsh-worktree`); '' — nothing synthetic decidable.
+    """
+    if str(session or '').startswith(TOOL_USAGE_DSH_SESSION_PREFIX):
+        return 'dsh-session'
+    parts = Path(str(cwd or '')).parts
+    left, right = TOOL_USAGE_DSH_WORKTREE_PARTS
+    for i in range(len(parts) - 2):
+        if parts[i] == left and parts[i + 1] == right and parts[i + 2].startswith(TOOL_USAGE_DSH_WORKTREE_PREFIX):
+            return 'dsh-worktree'
+    return ''
 
 
 def tool_usage_synthetic_scope():
@@ -252,7 +309,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
             column counts them, they do not enter run or find statistics). `find` and `run` events
             also get a `cwd` field — the working directory the record was written from: by it the stats
             assign the event to a project when the `project` label is unreliable (old records
-            without `cwd` stay as they are).
+            without `cwd` stay as they are). A synthetic call — the explicit probe flag
+            (`TOOL_USAGE_SYNTHETIC=1`), a DSH agent shell, a board card session or a card-worktree
+            `cwd` — gets `synthetic: true` and an `origin` label; the stats and decisions exclude
+            such records (`tool_usage_event_live`).
         project: whose journal (project name — `CLACOTO_NAME` or the root name); by it
             the statistics filters.
         path: journal file; empty — `TOOL_USAGE_FILE` from the environment or the default.
@@ -274,13 +334,22 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         # environment.
         session = tool_usage_session_id()
         extra = {'session': session} if session else {}
-        if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
-            extra['synthetic'] = True       # a bench / probe run, not a person's live work
+        try:
+            cwd = str(fields.get('cwd') or os.getcwd())
+        except OSError:
+            cwd = str(fields.get('cwd') or '')
+        # Synthetic at the source: the explicit probe flag, a DSH agent shell (a card worker,
+        # not the person's console), or the record-level rules (board session, card worktree).
+        origin = _synthetic_origin_env() or tool_usage_synthetic_origin(
+            str(fields.get('session') or session), cwd)
+        if origin:
+            extra['synthetic'] = True       # a bench / probe / card run, not a person's live work
+            extra['origin'] = origin
         if kind in ('find', 'run'):
             # where the project lay: the search's own `project` label is sometimes a module name
             # (tool_find_steps), so the statistics' project binding goes by `cwd`; the caller's explicit
             # field is stronger
-            extra['cwd'] = fields.get('cwd') or os.getcwd()
+            extra['cwd'] = cwd
         line = json.dumps({'t': int(time.time()), 'kind': kind, 'project': project,
                            **extra, **fields}, ensure_ascii=False)
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
@@ -474,6 +543,22 @@ def _tool_usage_unique(keys) -> list:
     return list(dict.fromkeys(key for key in keys if key))
 
 
+def _synthetic_origin_env() -> str:
+    """The synthetic origin the command environment declares; '' — no environment marker.
+
+    `TOOL_USAGE_SYNTHETIC=1` — an explicit bench / probe scope. `DSH_SHELL=1` without a Claude
+    Code console session — a DSH agent shell: every shell of a DSH card worker carries it, and
+    its searches are the card's work (often verification probes), not the person's live intent.
+    A Claude Code session id beside it means the shell serves the person's console — live.
+    """
+    if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
+        return 'probe'
+    if (os.environ.get(TOOL_USAGE_DSH_SHELL_ENV) == '1'
+            and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
+        return 'dsh-subagent'
+    return ''
+
+
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='tool_usage', description=__doc__.split('\n')[1])
     ap.add_argument('--days', type=int, default=0, help='how many days back; 0 — all time')
@@ -493,8 +578,10 @@ def _main(argv=None) -> int:
     ap.add_argument('--decisions', action='store_true',
                     help='the full unified tool-decisions report (create/improve/fix/remove)')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
-                    help='settle a decision: accept | reject | later')
+                    help='settle a decision: accept | reject | later | done')
     ap.add_argument('--note', default='', help='a note kept with --decide')
+    ap.add_argument('--with-synthetic', action='store_true',
+                    help='include synthetic records (bench probes, DSH card searches) in the stats and decisions')
     ap.add_argument('--pending', action='store_true',
                     help='a cheap one-line summary of new decisions (for a hook)')
     ap.add_argument('--remove-days', type=int, default=60,
@@ -521,10 +608,13 @@ def _main(argv=None) -> int:
     if a.roots:
         from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
         events = [e for e in events if tool_usage_weak_under_roots(e, a.roots)]
+    if not a.with_synthetic:
+        events = [e for e in events if tool_usage_event_live(e)]
     weights = json.loads(a.weights) if a.weights else None
     signals = tool_usage_signals()
     state = tool_usage_decisions_load_state()
-    common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days, weights=weights)
+    common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
+                  weights=weights, with_synthetic=a.with_synthetic)
     if a.decide:
         report = tool_usage_decisions(events, [], signals, state, light=False, **common)
         result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)

@@ -22,15 +22,24 @@ Four kinds, each a different remedy:
 The weight is a configurable formula over occurrences, distinct sessions, distinct
 projects, recency and the minutes lost to contributed `time_sink`s. Decisions are settled
 on the machine (`~/.cache/clacoto/usage/decisions.json`, outside any repo):
-`cct usage --decide <id> accept|reject|later [--note]`. A rejected decision never returns;
+`cct usage --decide <id> accept|reject|later|done [--note]`. A rejected decision never returns;
 a `later` one resurfaces after 7 days or when its weight grows by half; an accepted one
-prints a ready task text and is marked done when a tool of the suggested name appears.
+prints a ready task text and leaves the active list. An accepted `create` is marked done
+when a tool of the suggested name appears; an accepted `improve`/`fix` whose evidence went
+quiet after the settle time is shown as **ready to close** (suggest `done`); a shown-but-never-run
+improve whose tool ran after the settle resolves entirely (the absence claim is no longer true).
+`done` is the terminal settlement (`--note 'commit …'`). A settled decision RE-OPENS only on evidence that
+arrived AFTER its settle time — new crashes of that tool after the fix, new weak searches of
+that intent after the description change; older journal events no longer feed it. Settled ids
+are stable; a legacy state file is migrated in place on the next write (a `.bak` backup first).
 
 The journal is read-only here; only `--decide` writes the state file. `--json` emits the
-versioned whole-report contract, `--pending` a cheap one-line summary for a hook.
+versioned whole-report contract, `--pending` a cheap one-line summary for a hook. Synthetic
+records (bench probes, DSH card searches — `tool_usage_event_live`) are not evidence;
+`with_synthetic=True` keeps them.
 
-    python3 -m tool_.tool_usage --decisions [--json] [--all-projects]
-    python3 -m tool_.tool_usage --decide <id> accept|reject|later [--note …]
+    python3 -m tool_.tool_usage --decisions [--json] [--all-projects] [--with-synthetic]
+    python3 -m tool_.tool_usage --decide <id> accept|reject|later|done [--note …]
     python3 -m tool_.tool_usage --pending
 
 Search: tool decisions; create improve fix remove; missing tool candidates; usage signals; retrospective tool report.
@@ -72,6 +81,13 @@ TOOL_USAGE_DECISIONS_WEIGHTS = {'half_life': TOOL_USAGE_DECISIONS_HALF_LIFE,
 # The machine-wide state file (outside any repo) and the cheap pending cache.
 TOOL_USAGE_DECISIONS_STATE = Path.home() / '.cache' / 'clacoto' / 'usage' / 'decisions.json'
 TOOL_USAGE_DECISIONS_PENDING = Path.home() / '.cache' / 'clacoto' / 'usage' / 'pending.json'
+# The state-file schema: 2 — the settle-time lifecycle (accept/done leave the active list,
+# re-open only on post-settle evidence). The reserved `_schema` key carries it; a legacy file
+# (schema 1: a bare id map) is migrated on the next write, backed up to `<name>.bak` first.
+TOOL_USAGE_DECISIONS_STATE_SCHEMA = 2
+TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY = '_schema'
+# The settle actions: accept — the work is taken; done — the work is finished (terminal).
+TOOL_USAGE_DECISIONS_SETTLE_ACTIONS = ('accept', 'done')
 # The extension hook that contributes signals, and the family it lives in.
 TOOL_USAGE_SIGNALS_HOOK = 'usage_signals'
 # The signal kinds a plugin may contribute; `time_sink` carries `minutes`, the rest an intent.
@@ -157,7 +173,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                          state: dict | None = None, now: float | None = None,
                          jaccard: float | None = None, remove_days: int = TOOL_USAGE_DECISIONS_REMOVE_DAYS,
                          days: int = 0, scope: str = 'project', weights: dict | None = None,
-                         search=None, light: bool = False) -> dict:
+                         search=None, light: bool = False, with_synthetic: bool = False) -> dict:
     """The unified tool-decisions report: every signal weighed together, ranked, settled.
 
     Args:
@@ -178,12 +194,19 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             layer's `tool_find`. Ignored when `light`.
         light: skip the expensive nearest-tools lookup and name suggestion (the default
             short list and `--pending` use this).
+        with_synthetic: keep synthetic records (bench probes, DSH card searches) as evidence;
+            by default they are dropped (`tool_usage_event_live`, also for old unmarked records).
 
     Returns:
         dict: the versioned report `{version, generated, days, scope, jaccard, remove_days,
-        weights, finds, counts, decisions}`. `decisions` — active rows (rejected and hidden
-        `later` dropped), each `{id, kind, key, title, status, weight, occurrences, sessions,
+        weights, finds, counts, decisions, ready_to_close, settled}`. `decisions` — active rows
+        (status `new`, including re-opened settled ones; rejected, hidden `later` and settled
+        rows dropped), each `{id, kind, key, title, status, weight, occurrences, sessions,
         projects, days, first_t, last_t, first, last, minutes, evidence, nearest, suggest}`.
+        `ready_to_close` — accepted improve/fix rows quiet since their settle time (suggest
+        `done`); `settled` — accepted (create awaiting its tool) and done rows. A settled row
+        carries `settled_t`/`settled`/`settle_note`; a re-opened row carries `reopened: True`
+        and only post-settle evidence.
     """
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_clusters
 
@@ -192,10 +215,12 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     threshold = TOOL_USAGE_DECISIONS_JACCARD if jaccard is None else jaccard
     signals = [s for s in (_signal_normalize(x) for x in (signals or [])) if s is not None]
     state = state or {}
-    # Rule 1 — synthetic events are not evidence: drop bench / A-B probes marked at the source.
+    # Rule 1 — synthetic events are not evidence: drop bench / A-B probes marked at the source
+    # and DSH card searches (also old unmarked records, judged by the record-decidable rules).
     # A session-less event is not blanket-dropped (real intents sometimes lack a session id);
     # the probe-like ones fall to the junk filter and the topic gate below.
-    events = [e for e in events if tool_usage_event_live(e)]
+    if not with_synthetic:
+        events = [e for e in events if tool_usage_event_live(e)]
     vocab = _inventory_vocab(inventory) if inventory else None
     # One key per tool in the shown-vs-run join: the journal carries `clacoto.`-prefixed layer
     # names and short stems too; unnormalized they split one tool into several "never run" rows.
@@ -223,17 +248,25 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     if inventory:
         decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
                                          weights, short_map))
+    _apply_state(decisions, state, now, inventory, events, signals, weights, threshold, short_map)
     if not light:
         for decision in decisions:
+            if decision['status'] != 'new':
+                continue                         # settled rows need no expensive lookup
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'])
-    _apply_state(decisions, state, now, inventory)
-    decisions = [d for d in decisions if d['status'] not in ('rejected', 'hidden')]
-    decisions.sort(key=lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key']))
-    counts = _counts(decisions)
+    rank = lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key'])  # noqa: E731
+    active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
+    ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
+    settled = sorted((d for d in decisions if d['status'] in ('accepted', 'done')), key=rank)
+    counts = _counts(active)
+    counts['ready_to_close'] = len(ready)
+    counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
+    counts['done'] = sum(1 for d in settled if d['status'] == 'done')
+    counts['settled'] = len(settled)
     finds = [e for e in events if e.get('kind') == 'find']
     # `days` in the contract is the window the events were loaded for; with no window asked (0 —
     # all time) it reports the span the journal actually covers, not a bare zero.
@@ -243,7 +276,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'remove_days': remove_days, 'weights': weights,
             'finds': {'total': len(finds), 'weak': sum(1 for e in finds if e.get('weak')),
                       'zero': sum(1 for e in finds if not e.get('hits'))},
-            'counts': counts, 'decisions': decisions}
+            'counts': counts, 'decisions': active,
+            'ready_to_close': ready, 'settled': settled}
 
 
 def tool_usage_decisions_state_path() -> Path:
@@ -252,7 +286,12 @@ def tool_usage_decisions_state_path() -> Path:
 
 
 def tool_usage_decisions_load_state(path: str = '') -> dict:
-    """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent."""
+    """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent.
+
+    A legacy file (schema 1, no `_schema` key) is returned as it is — the fields the lifecycle
+    needs (`action`, `ts`) are already there; the migration to schema 2 happens on the next
+    write (`tool_usage_decisions_save_state`), never on a read.
+    """
     target = Path(path) if path else tool_usage_decisions_state_path()
     if not target.is_file():
         return {}
@@ -263,11 +302,57 @@ def tool_usage_decisions_load_state(path: str = '') -> dict:
         return {}
 
 
+def tool_usage_decisions_migrate_state(state: dict) -> dict:
+    """A settled-decisions state normalized to the current schema; ids and actions kept.
+
+    Every entry gains the full field set (`action, note, ts, weight, name, done`); an `accept`
+    stays `accept`, a `done` carries `done: True`, nothing is dropped. The reserved `_schema`
+    key marks the version — it is never a decision id (ids are 12-hex hashes). A malformed
+    entry is kept as it is: a migration must not lose a settlement it cannot parse.
+    """
+    out = {key: value for key, value in (state or {}).items()
+           if key != TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY}
+    for key, entry in out.items():
+        if not isinstance(entry, dict):
+            continue
+        action = str(entry.get('action') or '')
+        try:
+            ts = int(entry.get('ts') or 0)
+        except (TypeError, ValueError):
+            ts = 0
+        try:
+            weight = float(entry.get('weight') or 0)
+        except (TypeError, ValueError):
+            weight = 0.0
+        out[key] = {'action': action, 'note': str(entry.get('note') or ''), 'ts': ts,
+                    'weight': weight, 'name': str(entry.get('name') or ''),
+                    'done': bool(entry.get('done')) or action == 'done'}
+    out[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] = TOOL_USAGE_DECISIONS_STATE_SCHEMA
+    return out
+
+
 def tool_usage_decisions_save_state(state: dict, path: str = '') -> bool:
-    """Write the state file (0600, outside any repo); never throws. True — written."""
+    """Write the state file (0600, outside any repo); never throws. True — written.
+
+    The state is migrated to the current schema first. A legacy file on disk is backed up to
+    `<name>.bak` before the rewrite (once — the backup keeps the pre-migration original);
+    ids, actions and notes survive the migration unchanged.
+    """
     target = Path(path) if path else tool_usage_decisions_state_path()
+    state = tool_usage_decisions_migrate_state(state)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            raw = target.read_text(encoding='utf-8')
+            try:
+                old = json.loads(raw)
+            except ValueError:
+                old = None
+            if not (isinstance(old, dict)
+                    and old.get(TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY) == TOOL_USAGE_DECISIONS_STATE_SCHEMA):
+                backup = target.with_name(target.name + '.bak')
+                backup.write_text(raw, encoding='utf-8')
+                os.chmod(backup, 0o600)
         target.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
         os.chmod(target, 0o600)
         return True
@@ -277,17 +362,22 @@ def tool_usage_decisions_save_state(state: dict, path: str = '') -> bool:
 
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
                                 report: dict | None = None, now: float | None = None) -> dict:
-    """Settle one decision: `accept`, `reject` or `later`; persists the state.
+    """Settle one decision: `accept`, `reject`, `later` or `done`; persists the state.
 
     `accept` also returns the ready task text (`tool_usage_decisions_task`) for the decision
     found in `report` (build it with `light=False` so the name and nearest tools are present).
+    `done` is the terminal settlement — the work is finished (`--note 'commit …'`); it works
+    on a ready-to-close or settled row, and even on an id that left the current report's
+    window entirely, as long as the state file knows it. A settled decision re-opens only on
+    evidence that arrived after its settle time (`_apply_state`).
 
     Args:
         decision_id: the stable decision id.
-        action: `accept` | `reject` | `later`.
+        action: `accept` | `reject` | `later` | `done`.
         note: a free note kept with the settlement.
         path: a custom state file; empty — the machine-wide one.
-        report: the decisions report to look the decision up in (for the accept task text).
+        report: the decisions report to look the decision up in (active, ready-to-close and
+            settled rows are all searched).
         now: the settlement time; empty — the report's `generated` time, else the current time
             (the same reference the report's recency uses, so a deferral ages consistently).
 
@@ -295,18 +385,30 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         dict: `{ok, id, action, task, state}`; `ok` False on an unknown action or id, `task`
         the English task text on accept (empty otherwise).
     """
-    if action not in ('accept', 'reject', 'later'):
+    if action not in ('accept', 'reject', 'later', 'done'):
         return {'ok': False, 'id': decision_id, 'action': action,
-                'task': '', 'error': 'action must be accept, reject or later'}
-    decision = next((d for d in (report or {}).get('decisions', []) if d['id'] == decision_id), None)
+                'task': '', 'error': 'action must be accept, reject, later or done'}
+    report = report or {}
+    pool = (list(report.get('decisions', [])) + list(report.get('ready_to_close', []))
+            + list(report.get('settled', [])))
+    decision = next((d for d in pool if d['id'] == decision_id), None)
+    stamp = int(now if now is not None else report.get('generated') or time.time())
+    state = tool_usage_decisions_load_state(path)
     if decision is None:
+        prior = state.get(decision_id)
+        if action == 'done' and isinstance(prior, dict):
+            # The evidence aged out of the report window, but the settlement is known: close it.
+            state[decision_id] = {'action': 'done', 'note': note, 'ts': stamp,
+                                  'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
+                                  'done': True}
+            tool_usage_decisions_save_state(state, path)
+            return {'ok': True, 'id': decision_id, 'action': action, 'task': '', 'state': state}
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': 'no such decision in the current report'}
-    stamp = int(now if now is not None else (report or {}).get('generated') or time.time())
-    state = tool_usage_decisions_load_state(path)
+    prior = state.get(decision_id) if isinstance(state.get(decision_id), dict) else {}
+    name = (decision.get('suggest') or {}).get('name', '') or prior.get('name', '')
     state[decision_id] = {'action': action, 'note': note, 'ts': stamp,
-                          'weight': decision['weight'],
-                          'name': (decision.get('suggest') or {}).get('name', ''), 'done': False}
+                          'weight': decision['weight'], 'name': name, 'done': action == 'done'}
     tool_usage_decisions_save_state(state, path)
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
     return {'ok': True, 'id': decision_id, 'action': action, 'task': task, 'state': state}
@@ -338,20 +440,24 @@ def tool_usage_decisions_task(decision: dict) -> str:
 
 
 def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
-    """The full decisions report in words: every active decision with weight, evidence, name."""
+    """The full decisions report in words: active decisions, ready-to-close and settled rows."""
     decisions = report.get('decisions', [])
     counts = report.get('counts', {})
     head = (f"Tool decisions: {counts.get('active', len(decisions))} active "
             f"(create {counts.get('create', 0)}, improve {counts.get('improve_description', 0)}, "
             f"fix {counts.get('fix', 0)}, remove {counts.get('remove_merge', 0)}); "
             f"{counts.get('new', 0)} new")
-    if not decisions:
-        return head + ':\n  none — no signal in the window'
-    shown = decisions[:top] if top else decisions
+    if counts.get('ready_to_close'):
+        head += f"; {counts['ready_to_close']} ready to close"
+    if counts.get('settled'):
+        head += f"; {counts['settled']} settled ({counts.get('done', 0)} done)"
     lines = [head + ':']
+    if not decisions:
+        lines.append('  none — no signal in the window')
+    shown = decisions[:top] if top else decisions
     for decision in shown:
         lines.append('')
-        status = '' if decision['status'] == 'new' else f"  [{decision['status']}]"
+        status = '  [reopened]' if decision.get('reopened') else ''
         lines.append(f"  {decision['id']}  {decision['kind']}  weight {decision['weight']}{status}")
         lines.append(f"    {decision.get('title') or decision['key']}")
         lines.append(f"    occurrences {decision['occurrences']}, sessions {decision['sessions']}, "
@@ -363,39 +469,60 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
         for nearest in decision.get('nearest') or []:
             lines.append(f"    nearest: {nearest['key']} — {nearest['summary']}")
         lines += [f'    evidence: {line}' for line in _evidence_lines(decision)]
+    ready = report.get('ready_to_close', [])
+    if ready:
+        lines += ['', 'Ready to close — accepted, no new evidence since the settle time '
+                      '(close: `cct usage --decide <id> done --note "commit …"`):']
+        for decision in ready:
+            lines.append(f"  {decision['id']}  {decision['kind']}  settled {decision.get('settled', '?')}"
+                         f"  {decision.get('title') or decision['key']}")
+    settled = report.get('settled', [])
+    if settled:
+        lines += ['', f"Settled: {counts.get('accepted', 0)} accepted, {counts.get('done', 0)} done "
+                      '(left the active list; re-open only on evidence after the settle time):']
+        for decision in settled:
+            note = f"  note: {_trim(decision['settle_note'], 60)}" if decision.get('settle_note') else ''
+            lines.append(f"  {decision['id']}  {decision['kind']}  [{decision['status']}]"
+                         f"  settled {decision.get('settled', '?')}"
+                         f"  {decision.get('title') or decision['key']}{note}")
     return '\n'.join(lines)
 
 
 def tool_usage_decisions_top(report: dict, top: int = TOOL_USAGE_DECISIONS_TOP) -> str:
-    """The short top list for the default `cct usage` output: one line per decision."""
-    decisions = [d for d in report.get('decisions', []) if d['status'] != 'done']
-    if not decisions:
-        return 'Tool decisions: none new'
-    lines = [f'Tool decisions (top {min(top, len(decisions))}, full — `--decisions`):']
-    for decision in decisions[:top]:
-        status = '' if decision['status'] == 'new' else f" [{decision['status']}]"
-        title = _trim(decision.get('title') or decision['key'], 48)
-        lines.append(f"  {decision['id']}  {decision['kind']:<18} w={decision['weight']:<6}{status}  {title}")
-    return '\n'.join(lines)
+    """The short top list for the default `cct usage` output: one line per active decision."""
+    decisions = report.get('decisions', [])
+    ready = report.get('counts', {}).get('ready_to_close', 0)
+    lines = []
+    if decisions:
+        lines.append(f'Tool decisions (top {min(top, len(decisions))}, full — `--decisions`):')
+        for decision in decisions[:top]:
+            status = ' [reopened]' if decision.get('reopened') else ''
+            title = _trim(decision.get('title') or decision['key'], 48)
+            lines.append(f"  {decision['id']}  {decision['kind']:<18} w={decision['weight']:<6}{status}  {title}")
+    if ready:
+        lines.append(f'{ready} accepted decisions ready to close — `--decisions` lists them, '
+                     '`--decide <id> done` closes one')
+    return '\n'.join(lines) if lines else 'Tool decisions: none new'
 
 
 def tool_usage_decisions_pending(events: list, inventory: list | None = None, signals: list | None = None,
                                  state: dict | None = None, days: int = 0, scope: str = 'project',
                                  jaccard: float | None = None, cache: bool = True,
-                                 journal_mtime: float | None = None) -> str:
+                                 journal_mtime: float | None = None,
+                                 with_synthetic: bool = False) -> str:
     """The cheap one-line summary for a hook: "N new tool decisions (create X, improve Y, fix Z)".
 
     Light decisions (no nearest-tools lookup, no name suggestion), cached keyed by the
     journal and state mtimes so a repeat call is a file read. Exit code is always 0.
     """
     state = state if state is not None else tool_usage_decisions_load_state()
-    key = _pending_key(journal_mtime, days, scope, jaccard)
+    key = _pending_key(journal_mtime, days, scope, jaccard, with_synthetic)
     if cache:
         cached = _pending_cache_read(key)
         if cached is not None:
             return cached
     report = tool_usage_decisions(events, inventory, signals, state, days=days, scope=scope,
-                                  jaccard=jaccard, light=True)
+                                  jaccard=jaccard, light=True, with_synthetic=with_synthetic)
     counts = report['counts']
     line = (f"{counts.get('new', 0)} new tool decisions "
             f"(create {counts.get('new_create', 0)}, improve {counts.get('new_improve_description', 0)}, "
@@ -791,13 +918,23 @@ def _declarations(module: str, inventory: list | None) -> dict:
     return decl
 
 
-def _apply_state(decisions: list, state: dict, now: float, inventory: list | None) -> None:
-    """Set the status of each decision from the state: rejected/hidden dropped, later resurfaced, done."""
+def _apply_state(decisions: list, state: dict, now: float, inventory: list | None,
+                 events: list, signals: list, weights: dict, jaccard: float,
+                 short_map: dict | None) -> None:
+    """Set the status of each decision from the state: the settle-time lifecycle.
+
+    rejected/hidden are dropped by the caller; `later` resurfaces on age or weight growth.
+    An accepted or done decision leaves the active list: it RE-OPENS (status `new`, only
+    post-settle evidence) when evidence arrived AFTER its settle time — new crashes of that
+    tool, new weak searches of that intent. Quiet since settle: an accepted improve/fix is
+    `ready_to_close` (suggest `done`), an accepted create is `done` when its suggested tool
+    appeared in the inventory and `accepted` while the tool is still to write; `done` stays done.
+    """
     names = {tool['module'] for tool in (inventory or [])}
     short = {module.split('.')[-1] for module in names}
     for decision in decisions:
         entry = state.get(decision['id'])
-        if not entry:
+        if not isinstance(entry, dict) or not entry:
             decision['status'] = 'new'
             continue
         action = entry.get('action')
@@ -807,13 +944,142 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
             grown = decision['weight'] >= entry.get('weight', 0) * TOOL_USAGE_DECISIONS_LATER_GROWTH
             aged = now - entry.get('ts', 0) >= TOOL_USAGE_DECISIONS_LATER_DAYS * 86400
             decision['status'] = 'new' if (grown or aged) else 'hidden'
-        elif action == 'accept':
-            name = entry.get('name', '')
-            done = bool(name) and (name in names or name in short
-                                   or any(module.endswith('.' + name) for module in names))
-            decision['status'] = 'done' if done else 'accepted'
+        elif action in TOOL_USAGE_DECISIONS_SETTLE_ACTIONS:
+            settle = float(entry.get('ts') or 0)
+            decision['settled_t'] = settle
+            decision['settled'] = _day(settle)
+            decision['settle_note'] = str(entry.get('note') or '')
+            fresh = _fresh_evidence(decision, events, signals, settle, now, weights,
+                                    jaccard, inventory, short_map)
+            if fresh is not None:
+                decision.update(fresh)           # re-opened: only post-settle evidence feeds it
+                decision['status'] = 'new'
+                decision['reopened'] = True
+            elif action == 'done':
+                decision['status'] = 'done'
+            else:
+                name = entry.get('name', '')
+                appeared = bool(name) and (name in names or name in short
+                                           or any(module.endswith('.' + name) for module in names))
+                if appeared:
+                    decision['status'] = 'done'
+                elif decision['kind'] in (TOOL_USAGE_DECISION_IMPROVE, TOOL_USAGE_DECISION_FIX):
+                    decision['status'] = 'ready_to_close'
+                else:
+                    decision['status'] = 'accepted'
         else:
             decision['status'] = 'new'
+
+
+def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, now: float,
+                    weights: dict, jaccard: float, inventory: list | None,
+                    short_map: dict | None) -> dict | None:
+    """The decision's evidence strictly AFTER the settle time, rebuilt; None — quiet since settle.
+
+    Old journal events no longer feed a settled decision: a fix is judged by crashes after the
+    settle, a description change by weak searches of the intent after it. The rebuilt fields
+    (occurrences, sessions, projects, days, first/last, weight, evidence) replace the full-window
+    ones when the decision re-opens.
+    """
+    kind, key = decision['kind'], decision['key']
+    if kind == TOOL_USAGE_DECISION_REMOVE:
+        return None                              # an absence claim has no journal evidence to refresh
+    if kind == TOOL_USAGE_DECISION_FIX:
+        crash_codes = _declarations(key, inventory)['crash']
+        rows = [e for e in events if e.get('kind') == 'run' and e.get('t', 0) > settle
+                and tool_usage_name_key(e.get('name', ''), short_map) == key
+                and tool_usage_is_crash(e.get('rc', 0), crash_codes)]
+        if not rows:
+            return None
+        stamps = [e.get('t', 0) for e in rows]
+        sessions = {str(e.get('session')) for e in rows if e.get('session')}
+        projects = sorted({_project(e) for e in rows} - {''})
+        days = len({_day(t) for t in stamps})
+        last_t = max(stamps)
+        return {'occurrences': len(rows), 'sessions': len(sessions), 'projects': len(projects),
+                'days': days, 'first_t': min(stamps), 'last_t': last_t,
+                'first': _day(min(stamps)), 'last': _day(last_t), 'minutes': 0.0,
+                'weight': _weight(len(rows), len(sessions), len(projects), last_t, 0.0, now, weights),
+                'evidence': {'run_journal': [{'crashes': len(rows), 'days': days,
+                                              'rc': sorted({e.get('rc', 0) for e in rows}),
+                                              'last': _day(last_t),
+                                              'last_error': _last_error_line(
+                                                  key, [s for s in signals if s['ts'] > settle])}]}}
+    if kind == TOOL_USAGE_DECISION_IMPROVE and any(
+            'shown' in item for item in decision.get('evidence', {}).get('search_journal', [])):
+        # shown-but-never-run: fresh shows after the settle and still no run of the tool since
+        shows = [e for e in events if e.get('kind') == 'find' and e.get('t', 0) > settle
+                 and any(tool_usage_name_key(hit, short_map) == key for hit in e.get('hits') or [])]
+        ran = any(e.get('kind') == 'run' and e.get('t', 0) > settle
+                  and tool_usage_name_key(e.get('name', ''), short_map) == key for e in events)
+        if not shows or ran:
+            return None
+        stamps = [e.get('t', 0) for e in shows]
+        sessions = {str(e.get('session')) for e in shows if e.get('session')}
+        projects = sorted({_project(e) for e in shows} - {''})
+        last_t = max(stamps)
+        summary = next((t.get('summary', '') for t in (inventory or [])
+                        if tool_usage_name_key(t['module'], short_map) == key), '')
+        return {'occurrences': len(shows), 'sessions': len(sessions), 'projects': len(projects),
+                'days': len({_day(t) for t in stamps}), 'first_t': min(stamps), 'last_t': last_t,
+                'first': _day(min(stamps)), 'last': _day(last_t), 'minutes': 0.0,
+                'weight': _weight(len(shows), len(sessions), len(projects), last_t, 0.0, now, weights),
+                'evidence': {'search_journal': [{'shown': len(shows), 'run': 0, 'summary': summary}]}}
+    # A weak-cluster / contributed intent (create, or improve of the reword kind): fresh weak
+    # searches of the same intent after the settle, plus fresh contributed signals for a create.
+    matched = [e for e in events if e.get('kind') == 'find' and e.get('weak') and e.get('t', 0) > settle
+               and _intent_matches(key, str(e.get('query') or ''), jaccard)]
+    fresh_signals = ([s for s in signals if s['ts'] > settle
+                      and _intent_matches(key, s.get('what') or s.get('note') or '', jaccard)]
+                     if kind == TOOL_USAGE_DECISION_CREATE else [])
+    if not matched and not fresh_signals:
+        return None
+    stamps = [e.get('t', 0) for e in matched] + [s['ts'] for s in fresh_signals]
+    sessions = ({str(e.get('session')) for e in matched if e.get('session')}
+                | {s['session'] for s in fresh_signals if s['session']})
+    projects = sorted((({_project(e) for e in matched} | {s['project'] for s in fresh_signals}) - {''}))
+    minutes = sum(s['minutes'] for s in fresh_signals if s['kind'] == 'time_sink')
+    occurrences = len(matched) + sum(1 for s in fresh_signals if s['kind'] != 'time_sink')
+    first_t, last_t = min(stamps), max(stamps)
+    evidence: dict = {}
+    if matched:
+        best_event = max(matched, key=lambda e: (float(e.get('best') or 0.0), e.get('t', 0)))
+        hits = list(best_event.get('hits') or [])
+        counts = Counter(str(e.get('query') or '').strip() for e in matched)
+        examples = [q for q, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+        runs_at = [(e.get('t', 0), tool_usage_name_key(e.get('name', ''), short_map))
+                   for e in events if e.get('kind') == 'run' and e.get('t', 0) > settle]
+        evidence['search_journal'] = [{
+            'count': len(matched), 'examples': examples,
+            'sessions': len({str(e.get('session')) for e in matched if e.get('session')}),
+            'projects': sorted({_project(e) for e in matched} - {''}),
+            'first': _day(min(e.get('t', 0) for e in matched)),
+            'last': _day(max(e.get('t', 0) for e in matched)),
+            'best': {'score': round(float(best_event.get('best') or 0.0), 2),
+                     'hit': str(hits[0]) if hits else ''},
+            'followed': any(t >= e.get('t', 0) and t - e.get('t', 0) <= TOOL_USAGE_WINDOW_MIN * 60
+                            and name in (e.get('hits') or [])
+                            for e in matched for t, name in runs_at)}]
+    if fresh_signals:
+        evidence['contributed'] = [
+            {'source': s['source'], 'kind': s['kind'], 'date': _day(s['ts']), 'session': s['session'],
+             'card': s['card'], 'project': s['project'], 'minutes': s['minutes'], 'note': s['note'],
+             'what': s.get('what') or s.get('note') or ''} for s in fresh_signals]
+    return {'occurrences': occurrences, 'sessions': len(sessions), 'projects': len(projects),
+            'days': len({_day(t) for t in stamps}), 'first_t': first_t, 'last_t': last_t,
+            'first': _day(first_t), 'last': _day(last_t), 'minutes': minutes,
+            'weight': _weight(occurrences, len(sessions), len(projects), last_t, minutes, now, weights),
+            'evidence': evidence}
+
+
+def _intent_matches(key: str, text: str, jaccard: float) -> bool:
+    """Whether a query/signal text is the same intent as a decision key (the cluster grouping rule)."""
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    if key.startswith('raw:'):
+        return ' '.join(str(text or '').split()).casefold() == key[4:]
+    tokens = tool_usage_weak_tokens(text)
+    return bool(tokens) and _jaccard(tokens, frozenset(key.split())) >= jaccard
 
 
 def _counts(decisions: list) -> dict:
@@ -826,9 +1092,7 @@ def _counts(decisions: list) -> dict:
             'active': len(decisions), 'new': pending,
             'new_create': new[TOOL_USAGE_DECISION_CREATE],
             'new_improve_description': new[TOOL_USAGE_DECISION_IMPROVE],
-            'new_fix': new[TOOL_USAGE_DECISION_FIX],
-            'accepted': sum(1 for d in decisions if d['status'] == 'accepted'),
-            'done': sum(1 for d in decisions if d['status'] == 'done')}
+            'new_fix': new[TOOL_USAGE_DECISION_FIX]}
 
 
 def _signal_normalize(record) -> dict | None:
@@ -910,7 +1174,8 @@ def _day(stamp) -> str:
 
 
 def _days_span(events: list) -> int:
-    """Distinct days the events cover — the tracking window an absence claim is judged against."""
+    """Distinct days the events cover — the tracking window an absence claim is judged against,
+    and the honest `days` when no window was asked (0, all time)."""
     return len({_day(e.get('t', 0)) for e in events})
 
 
@@ -919,16 +1184,11 @@ def _trim(text: str, cap: int) -> str:
     return text if len(text) <= cap else text[:cap].rstrip() + '…'
 
 
-def _days_span(events: list) -> int:
-    """Distinct days the events cover — the honest `days` when no window was asked (0, all time)."""
-    return len({_day(e.get('t', 0)) for e in events})
-
-
-def _pending_key(journal_mtime, days: int, scope: str, jaccard) -> dict:
+def _pending_key(journal_mtime, days: int, scope: str, jaccard, with_synthetic: bool = False) -> dict:
     state_path = tool_usage_decisions_state_path()
     state_mtime = state_path.stat().st_mtime if state_path.is_file() else 0
     return {'journal_mtime': journal_mtime or 0, 'state_mtime': state_mtime,
-            'days': days, 'scope': scope, 'jaccard': jaccard}
+            'days': days, 'scope': scope, 'jaccard': jaccard, 'with_synthetic': with_synthetic}
 
 
 def _pending_cache_read(key: dict) -> str | None:

@@ -466,7 +466,8 @@ cct usage --weak                   # all clusters, no top cap
 cct usage --decisions              # the full unified tool-decisions report (§13.3)
 cct usage --json                   # the machine contract: the whole decisions report (§13.3)
 cct usage --pending                # one cheap line "N new tool decisions (…)" for a hook
-cct usage --decide <id> accept|reject|later [--note …]   # settle one decision (§13.3)
+cct usage --decide <id> accept|reject|later|done [--note …]   # settle one decision (§13.3)
+cct usage --with-synthetic         # include the synthetic records (probes, card searches)
 cct usage --all-projects           # the whole machine journal, projects column added
 cct usage --all-projects --roots /path/one /path/two   # only events whose cwd lies under the roots
 cct usage --jaccard 0.8            # a stricter grouping threshold
@@ -585,9 +586,30 @@ minutes to the weight. The retire kind needs a window long enough to prove "neve
 cct usage --decide <id> accept [--note …]   # prints a ready English subagent task text
 cct usage --decide <id> reject [--note …]   # never shown again
 cct usage --decide <id> later  [--note …]   # hidden; resurfaces after 7 days OR when weight grows ≥ 50%
+cct usage --decide <id> done   [--note 'commit …']   # terminal: the work is finished
 ```
 
-An accepted decision is marked `done` when a tool of the suggested name appears in the inventory.
+**The settle-time lifecycle.** An accepted or done decision **leaves the active list**: the
+journal events before its settle time (`ts` in the state entry) no longer feed it. It
+**re-opens** (status `new`, flag `reopened`, only post-settle evidence counted) when evidence
+arrives AFTER the settle time — new crashes of that tool after the fix, new weak searches of
+that intent after the description change. Quiet since settle:
+
+* an accepted `improve`/`fix` is shown as **`ready_to_close`** — the report suggests
+  `--decide <id> done` (the automatic check: no crash since the settle / the intent's queries
+  are no longer weak);
+* an accepted `create` is marked `done` when a tool of the suggested name appears in the
+  inventory, and stays `accepted` (in the `settled` list) while the tool is still to write;
+* a shown-but-never-run `improve` whose tool ran after the settle resolves entirely — the
+  absence claim is no longer true, the row disappears;
+* `done` stays done until post-settle evidence re-opens it (a regression).
+
+`done` works on a ready-to-close or settled row, and even on an id whose evidence left the
+report window entirely — the state file knows it. Settled ids are stable across settle and
+re-open. The state file is schema-versioned (`_schema: 2`); a legacy file is migrated on the
+next write — ids, actions and notes kept (`accept` stays `accept`), the pre-migration original
+backed up to `decisions.json.bak` first. A read never rewrites the state.
+
 The accept task text names the tool, its place, the nearest tools to reuse, the evidence, and the
 layer rules (a test next to the code, a "Search:" line, public-before-private, verify `cct find`
 finds it). `--pending` prints one cheap line — `N new tool decisions (create X, improve Y, fix Z)` —
@@ -604,7 +626,7 @@ The `--json` whole-report contract (versioned, `version` currently 1):
   "finds": {"total": 100, "weak": 12, "zero": 3},
   "counts": {"create": 2, "improve_description": 1, "fix": 1, "remove_merge": 1,
              "active": 5, "new": 4, "new_create": 2, "new_improve_description": 1,
-             "new_fix": 1, "accepted": 0, "done": 0},
+             "new_fix": 1, "ready_to_close": 0, "accepted": 0, "done": 0, "settled": 0},
   "decisions": [
     {"id": "d302401892ec", "kind": "create", "key": "email fax send",
      "title": "send a fax to email", "status": "new", "weight": 5.71,
@@ -617,14 +639,18 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "nearest": [{"key": "email_make", "summary": "…", "weight": 3.45}],
      "suggest": {"name": "email_fax", "place": ".clacoto/tools/email_/email_fax.py",
                  "scope": "project", "rule": "docs/naming_rules.md"}}
-  ]
+  ],
+  "ready_to_close": [],
+  "settled": []
 }
 ```
 
-`status` is `new`, `accepted`, `done` (rejected and hidden `later` decisions are dropped from the
-list). ⚠ `title`, `examples` and contributed `note`/`what` are people's words: a report shown to a
-human outside the project must not quote them — counts, ids and weights are safe. The journal stays
-read-only; only `--decide` writes the state file.
+`decisions` holds the active rows (status `new`, including re-opened settled ones with
+`reopened: true`); `ready_to_close` the accepted improve/fix rows quiet since settle; `settled`
+the `accepted` and `done` rows (each carries `settled_t`, `settled`, `settle_note`). Rejected and
+hidden `later` decisions are dropped. ⚠ `title`, `examples` and contributed `note`/`what` are
+people's words: a report shown to a human outside the project must not quote them — counts, ids
+and weights are safe. The journal stays read-only; only `--decide` writes the state file.
 
 #### 13.3.1. Noise filters (derived from the live journal)
 
@@ -635,10 +661,16 @@ threshold below was measured on the live journal (`~/.cache/tool_usage/usage.jso
 1. **Synthetic events are not evidence.** A bench / A-B probe / measurement run is marked at the
    source: `TOOL_USAGE_SYNTHETIC=1` makes `tool_usage_log` write `synthetic: true`, and
    `tool_find_bench` / `tool_find_semantic_measure` wrap their probes in `tool_usage_synthetic_scope`.
-   The report drops marked events (`tool_usage_event_live`). A session-less event is **not**
-   blanket-dropped: the journal shows real intents recorded without a session id (8 of 12
-   session-less cashier weak clusters are genuine intents), so the probe-like ones fall to the junk
-   filter and the topic gate instead.
+   Agent-card work is marked the same way, with an `origin` label: a DSH agent shell
+   (`DSH_SHELL=1` without a Claude Code console session → `dsh-subagent`), a DSH board card
+   session (`continuous-…` session id → `dsh-session`), and a call from a
+   `.claude/worktrees/dsh-*` card worktree (`dsh-worktree`). The last two rules are decidable
+   from the record alone, so old unmarked records are judged by them at read time
+   (`tool_usage_synthetic_origin`); the journal history is never rewritten. The stats, the weak
+   clusters and the report drop synthetic events (`tool_usage_event_live`); `--with-synthetic`
+   shows them. A session-less event is **not** blanket-dropped: the journal shows real intents
+   recorded without a session id (8 of 12 session-less cashier weak clusters are genuine
+   intents), so the probe-like ones fall to the junk filter and the topic gate instead.
 2. **Junk queries never become `create`/`improve`.** A query that folds to fewer than
    `TOOL_USAGE_DECISIONS_MIN_TOKENS` (2) concept tokens is junk — punctuation only, a single letter,
    or a lone tool/package name. The weak-query token histogram (189 weak searches) puts every junk

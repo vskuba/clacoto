@@ -242,11 +242,14 @@ def test_accept_prints_task_and_marks_done_when_the_tool_appears(tmp_path):
     assert result['ok'] and 'Task:' in result['task'] and decision['suggest']['name'] in result['task']
     state = tool_usage_decisions_load_state(state_file)
     accepted = _report(_weak_pair(), state=state)
-    assert any(d['id'] == decision['id'] and d['status'] == 'accepted' for d in accepted['decisions'])
+    # An accepted decision leaves the active list: the old weak searches no longer feed it.
+    assert all(d['id'] != decision['id'] for d in accepted['decisions'])
+    assert any(d['id'] == decision['id'] and d['status'] == 'accepted' for d in accepted['settled'])
     name = decision['suggest']['name']
     inventory = [{'module': f'fax_.{name}', 'summary': 'now exists'}]
     done = _report(_weak_pair(), inventory, state=state)
-    assert any(d['id'] == decision['id'] and d['status'] == 'done' for d in done['decisions'])
+    assert any(d['id'] == decision['id'] and d['status'] == 'done' for d in done['settled'])
+    assert all(d['id'] != decision['id'] for d in done['decisions'])
 
 
 def test_decide_rejects_unknown_action_and_id(tmp_path):
@@ -333,10 +336,16 @@ def test_empty_report_answers_cleanly():
 
 
 def test_state_roundtrip(tmp_path):
+    from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISIONS_STATE_SCHEMA,
+                                                   TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY)
     state_file = str(tmp_path / 'decisions.json')
     assert tool_usage_decisions_load_state(state_file) == {}
     assert tool_usage_decisions_save_state({'x': {'action': 'reject'}}, state_file)
-    assert tool_usage_decisions_load_state(state_file) == {'x': {'action': 'reject'}}
+    state = tool_usage_decisions_load_state(state_file)
+    # The write migrates to the current schema: the entry gains the full field set, nothing lost.
+    assert state[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
+    assert state['x'] == {'action': 'reject', 'note': '', 'ts': 0, 'weight': 0.0,
+                          'name': '', 'done': False}
 
 
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):

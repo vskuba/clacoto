@@ -254,8 +254,9 @@ def test_synthetic_marker_and_live_predicate(tmp_path, monkeypatch):
     path = str(tmp_path / 'usage.jsonl')
     monkeypatch.setenv('TOOL_USAGE_OFF', '0')
     with tool_usage_synthetic_scope():
-        tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1')
-    tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1')
+        tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1', cwd=str(tmp_path))
+    # An explicit live cwd: the suite may run from a card worktree, whose cwd is synthetic by rule.
+    tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1', cwd=str(tmp_path))
     rows = [json.loads(line) for line in tmp_path.joinpath('usage.jsonl').read_text().splitlines()]
     assert rows[0]['synthetic'] is True and 'synthetic' not in rows[1]
     assert not tool_usage_event_live(rows[0]) and tool_usage_event_live(rows[1])

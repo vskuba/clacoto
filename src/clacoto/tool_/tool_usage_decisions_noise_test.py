@@ -31,9 +31,10 @@ def test_synthetic_marker_written_at_source(tmp_path, monkeypatch):
     path = str(tmp_path / 'usage.jsonl')
     monkeypatch.setenv('TOOL_USAGE_OFF', '0')
     monkeypatch.setenv(TOOL_USAGE_SYNTHETIC_ENV, '1')
-    tool_usage_log('find', 'alpha', path, query='probe', session='s1')
+    tool_usage_log('find', 'alpha', path, query='probe', session='s1', cwd=str(tmp_path))
     monkeypatch.delenv(TOOL_USAGE_SYNTHETIC_ENV)
-    tool_usage_log('find', 'alpha', path, query='real', session='s1')
+    # An explicit live cwd: the suite may run from a card worktree, whose cwd is synthetic by rule.
+    tool_usage_log('find', 'alpha', path, query='real', session='s1', cwd=str(tmp_path))
     import json
     rows = [json.loads(line) for line in tmp_path.joinpath('usage.jsonl').read_text().splitlines()]
     assert rows[0]['synthetic'] is True and 'synthetic' not in rows[1]

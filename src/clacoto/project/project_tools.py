@@ -469,7 +469,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         as_json: bool = False, all_projects: bool = False,
                         roots=(), jaccard: float | None = None, decisions: bool = False,
                         decide=None, note: str = '', pending: bool = False,
-                        remove_days: int = 60, weights: dict | None = None) -> str:
+                        remove_days: int = 60, weights: dict | None = None,
+                        with_synthetic: bool = False) -> str:
     """The journal summary for a project, and the unified tool-decisions report over it.
 
     Without `--probe` untouched tools split into "was shown" and "was never shown";
@@ -487,7 +488,9 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     `all_projects` aggregates the whole machine journal (one file, a `project` label per
     record — no project registry); `roots` narrows the cross-project view by event `cwd`;
     `jaccard` sets the grouping threshold; `remove_days` the retire window; `weights` the
-    weight-formula knobs.
+    weight-formula knobs. Synthetic records (bench probes, DSH card searches — marked at the
+    source, old ones judged by the record-decidable rules) are excluded from the stats, the
+    weak clusters and the decisions; `with_synthetic` shows them.
 
     Args:
         project: the project name (`project_tools_project`) — the journal filter's key.
@@ -502,14 +505,15 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
         roots: directories to narrow the cross-project view by event `cwd`.
         jaccard: token-overlap threshold for grouping near-duplicate weak queries.
         decisions: return the full unified tool-decisions report in words.
-        decide: a `(id, action)` pair — settle a decision (accept | reject | later).
+        decide: a `(id, action)` pair — settle a decision (accept | reject | later | done).
         note: a note kept with the settlement.
         pending: return the cheap one-line "N new tool decisions" summary.
         remove_days: the never-shown-never-run window for a retire candidate.
         weights: overrides for the weight-formula knobs.
+        with_synthetic: include synthetic records (bench probes, DSH card searches).
     """
-    from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_load, tool_usage_probe,
-                                  tool_usage_stats, TOOL_USAGE_FILE)
+    from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_format, tool_usage_load,
+                                  tool_usage_probe, tool_usage_stats, TOOL_USAGE_FILE)
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
                                              tool_usage_decisions_format, tool_usage_decisions_pending,
@@ -529,9 +533,12 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                   if _project_tools_event_mine(e, labels, root)]
     if roots:
         events = [e for e in events if tool_usage_weak_under_roots(e, roots)]
+    if not with_synthetic:
+        events = [e for e in events if tool_usage_event_live(e)]
     inventory = [{'module': t['module'], 'summary': t['summary'], 'path': t.get('path', '')}
                  for t in project_tools_tools(root)]
-    common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days, weights=weights)
+    common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days,
+                  weights=weights, with_synthetic=with_synthetic)
     if decide or pending or decisions or as_json:
         signals = tool_usage_signals()
         state = tool_usage_decisions_load_state()
@@ -547,7 +554,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
             target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
             mtime = target.stat().st_mtime if target.is_file() else 0
             return tool_usage_decisions_pending(events, inventory, signals, state, days, scope,
-                                                jaccard, journal_mtime=mtime)
+                                                jaccard, journal_mtime=mtime,
+                                                with_synthetic=with_synthetic)
         report = tool_usage_decisions(events, inventory, signals, state, search=search,
                                       light=False, **common)
         if as_json:
@@ -2729,7 +2737,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--note …] [--pending] [--remove-days N] [--weights JSON]` — flags over `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--note …] [--pending] [--remove-days N] [--weights JSON] [--with-synthetic]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
@@ -2749,7 +2757,7 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
     ap.add_argument('--decisions', action='store_true',
                     help='the full unified tool-decisions report (create/improve/fix/remove)')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
-                    help='settle a decision: accept | reject | later')
+                    help='settle a decision: accept | reject | later | done')
     ap.add_argument('--note', default='', help='a note kept with --decide')
     ap.add_argument('--pending', action='store_true',
                     help='a cheap one-line summary of new decisions (for a hook)')
@@ -2757,13 +2765,16 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                     help='never-shown-never-run window for a retire candidate (default 60)')
     ap.add_argument('--weights', default='',
                     help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
+    ap.add_argument('--with-synthetic', action='store_true',
+                    help='include synthetic records (bench probes, DSH card searches) in the stats and decisions')
     ns = ap.parse_args(rest)
     weights = json.loads(ns.weights) if ns.weights else None
     print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file,
                               weak=ns.weak, as_json=ns.json, all_projects=ns.all_projects,
                               roots=ns.roots, jaccard=ns.jaccard, decisions=ns.decisions,
                               decide=ns.decide, note=ns.note, pending=ns.pending,
-                              remove_days=ns.remove_days, weights=weights))
+                              remove_days=ns.remove_days, weights=weights,
+                              with_synthetic=ns.with_synthetic))
     return 0
 
 

@@ -21,7 +21,10 @@ Memory discipline for the suite (the full run must fit a small container):
   regression is visible in the run output, not only under a cap;
 * the machine's real home is nobody's playground: every test runs under a temporary `HOME`, and
   a write into the real `~/.claude` settings fails the run — a file that moves on its own (the
-  running tool's state) is reported as a note at the end of the session (the fixtures below).
+  running tool's state) is reported as a note at the end of the session (the fixtures below);
+* the launching console's markers (`DSH_SHELL`, `DSH_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`,
+  `TOOL_USAGE_SYNTHETIC`) are cleared for every test: a suite started from a DSH card shell
+  must not mark every test journal record synthetic; a test that needs a console sets it itself.
 """
 import ctypes
 import hashlib
@@ -234,6 +237,19 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch):
     # the same way by all three; the fixture's home is the fallback when HOME is cleared.
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path(os.environ.get('HOME') or home)))
     return home
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_console_env_guard(monkeypatch):
+    """The console that launched the suite must not leak into the journal tests.
+
+    A suite started from a DSH card shell carries `DSH_SHELL` / `DSH_SESSION_ID`; the journal
+    writer would mark every test record synthetic (`tool_usage_log`). The console markers and
+    the probe flag are cleared for every test; a test that needs a console or a probe scope
+    sets it itself (`monkeypatch.setenv`) — the guard is a default, not a cage.
+    """
+    for name in ('DSH_SHELL', 'DSH_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'TOOL_USAGE_SYNTHETIC'):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
