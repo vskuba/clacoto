@@ -1,4 +1,7 @@
-"""Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it."""
+"""Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it.
+
+Search: read the environment, load .env and .env.local, the machine overlay, where is the project root.
+"""
 import os
 from pathlib import Path
 from typing import Any
@@ -55,6 +58,8 @@ def config_base_dir(modules: Path) -> Path:
     (`.clacoto/core`, `.git` a file) and the legacy `clacoto/` resolve by place. A pip
     install — the layer inside `site-packages` — resolves through `project_root()`
     (the consumer project by `CLACOTO_PROJECT_ROOT` / cwd), never the distribution folder.
+
+    Search: find the project root, resolve the base dir from the layer, where is the project root.
     """
     if (modules / '.git').is_dir():
         try:

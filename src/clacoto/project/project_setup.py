@@ -28,6 +28,8 @@ itself (`project_.project_venv` and carries on inside it; `--no-venv` turns this
 
 Exit codes: 0 — no ❌ at all, 1 — there is something to fix (the lines themselves say what);
 a `.venv` never created or half installed — a red line and 1, the files being laid out all the same.
+
+Search: deploy a project over clacoto, set up project readiness, init and check a project.
 """
 import argparse
 import importlib
@@ -367,6 +369,8 @@ def project_setup_settings_write(path, owned, backup=True) -> dict:
 
     Raises:
         ValueError: the file exists and is not a JSON object — it is reported, not overwritten.
+
+    Search: write settings.json without losing keys, deep-merge owned settings, safe settings write.
     """
     path = Path(path)
     data = dict(owned)
@@ -431,6 +435,8 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     Raises:
         ValueError: settings.json does not parse as JSON — setup does not edit someone else's
             broken file, a person fixes it themselves.
+
+    Search: install the layer hooks, append hooks to settings.json, register Claude hooks without duplicates.
     """
     root = Path(root).resolve()
     if project_setup_plugin_enabled(root):

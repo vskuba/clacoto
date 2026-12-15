@@ -30,6 +30,8 @@ separate working directory of the same repository. For Python it is a standalone
 root: its own `clacoto`, symlinks to `.env` and `.venv`. But everything addressed
 by *repository* rather than by directory must look at the main checkout —
 `project_main_root`.
+
+Search: where is the project root, which Python runs in the project, the project environment.
 """
 import argparse
 import os

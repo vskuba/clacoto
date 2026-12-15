@@ -162,6 +162,8 @@ def tool_usage_event_live(event: dict) -> bool:
     intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
     events are removed instead by the topic gate and the junk filter in `tool_usage_decisions`
     (they carry no project affinity / no content word).
+
+    Search: is a journal event live, does a search count toward decisions, exclude synthetic events.
     """
     if event.get('synthetic'):
         return False
@@ -188,6 +190,8 @@ def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
 
     Returns:
         str: the origin label (`dsh-session`, `dsh-worktree`); '' — nothing synthetic decidable.
+
+    Search: is a record synthetic, judge an old journal record, board session worktree probe origin.
     """
     if str(session or '').startswith(TOOL_USAGE_DSH_SESSION_PREFIX):
         return 'dsh-session'
@@ -206,6 +210,8 @@ def tool_usage_synthetic_scope(env: str = TOOL_USAGE_SYNTHETIC_ENV):
     are probes, not a person's intent — their journal events must not feed the decisions
     report. Wrap the probe run: `with tool_usage_synthetic_scope(): …`. `env` — the marker
     the scope sets; the default is the bench marker, `TOOL_USAGE_PROBE_ENV` the probe one.
+
+    Search: mark journal writes synthetic, wrap a bench probe run, the synthetic scope.
     """
     import contextlib
 
@@ -223,10 +229,12 @@ def tool_usage_synthetic_scope(env: str = TOOL_USAGE_SYNTHETIC_ENV):
     return _scope()
 
 
-def tool_usage_probe_scope():
+def tool_usage_scope_probe():
     """The scope of a verification probe: `cct find --probe` and a programmatic probe run
     mark every journal write inside it synthetic at the source (`origin: probe`) — the
     explicit opt-out for an agent's verification queries. Intent is never guessed from the
+
+    Search: mark a verification probe, cct find --probe synthetic, opt probe queries out of decisions.
     query text: a real session without the marker keeps its searches real."""
     return tool_usage_synthetic_scope(TOOL_USAGE_PROBE_ENV)
 
@@ -338,6 +346,8 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     Returns:
         True — written; False — turned off (`TOOL_USAGE_OFF`, or pytest runs without an explicit path)
         or the write failed.
+
+    Search: append a journal event, log a tool search or run, write the usage journal.
     """
     if os.environ.get('TOOL_USAGE_OFF') == '1':
         return False
@@ -517,6 +527,8 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
     `weak_all` lifts the top cap (`--weak`), `all_projects` adds the projects column,
     `jaccard` sets the grouping threshold. A stats dict without `weak_events` (built by
     hand, an old caller) falls back to the raw list of the last weak queries.
+
+    Search: format the usage summary, most frequent tools, missing tool candidates, the usage report in words.
     """
     finds, lines = stats['finds'], []
     rate = f'{100 * finds["followed"] // finds["total"]}%' if finds['total'] else '—'
@@ -623,7 +635,7 @@ def _main(argv=None) -> int:
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
                                              tool_usage_decisions_format, tool_usage_decisions_pending,
                                              tool_usage_decisions_top, tool_usage_signals,
-                                             tool_usage_decisions_load_state)
+                                             tool_usage_decisions_state_load)
     cross = bool(a.all_projects or a.roots)
     scope = 'all-projects' if cross else 'project'
     events = tool_usage_load(a.file, a.days, '' if cross else a.project)
@@ -634,7 +646,7 @@ def _main(argv=None) -> int:
         events = [e for e in events if tool_usage_event_live(e)]
     weights = json.loads(a.weights) if a.weights else None
     signals = tool_usage_signals()
-    state = tool_usage_decisions_load_state()
+    state = tool_usage_decisions_state_load()
     common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
                   weights=weights, with_synthetic=a.with_synthetic)
     if a.decide:

@@ -195,7 +195,7 @@ def test_flat_cli_writes_a_flat_record(monkeypatch):
     """The flat entry (`--flat`) leaves the record itself: the kind `flat`, the query, the top of finds, the reranker off."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
-    tf_module.main(['one-off', 'database', 'query', '--flat'])
+    tf_module.tool_find_main(['one-off', 'database', 'query', '--flat'])
 
     record, = journal.tool_find_journal_load()
 
@@ -212,7 +212,7 @@ def test_chain_cli_writes_a_chain_record(monkeypatch):
     """A multi-step query — a chain record: one step per each step, the step order as in the output."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
-    tf_module.main(['one-off', 'database', 'query', 'then', 'open', 'the', 'console'])
+    tf_module.tool_find_main(['one-off', 'database', 'query', 'then', 'open', 'the', 'console'])
 
     record, = journal.tool_find_journal_load()
 

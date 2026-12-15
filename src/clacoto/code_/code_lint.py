@@ -31,12 +31,14 @@ is not a tool: the naming/Search/CLI rules above stand down, and the test rules 
 (`docs/tool_pattern.md`, "The test file"):
 
 * `test_shape` (T1) — `<module>_test.py` beside the module it tests, or in a `tests/` dir;
-* `test_name` (T2) — a public test is named `test_<what>`, in Latin letters;
+* `test_name` (T2) — a public test is named `test_<what>`, in Latin letters; a
+  `@pytest.fixture` is glue and keeps its public name;
 * `module_docstring` (T3) — the file says what it covers (no Search line is asked of a test);
 * `test_docstring` (T4) — every `test_` function says what it catches;
 * `test_network` (T5) — a network import pairs with a stub/guard (advisory);
 * `test_duplicate` (T7) — one helper body copied across ≥3 test files (advisory);
-* `test_assert` (T8) — a test asserts or raises, or documents itself `no-assert`;
+* `test_assert` (T8) — a test asserts, raises, delegates to a local asserting helper, or
+  documents itself `no-assert`;
 * the order rules read the same in a test (public tests above, private helpers below),
   but their debt is **look** there — `--fix` moves it when the file is touched.
 
@@ -565,7 +567,8 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
 
     `conftest.py` is glue: it gets the module-docstring and network checks (and the order
     rule, applied by the caller), but no shape/name/docstring/assert rule — it holds
-    fixtures, not `test_` functions.
+    fixtures, not `test_` functions. A `@pytest.fixture` in a test file is glue too: T2
+    leaves its public name alone, the order rule still owns its place.
     """
     out = []
     glue = path.name == 'conftest.py'
@@ -603,6 +606,9 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
         if name.startswith('_'):
             continue                      # a private helper: the order rule owns its place
 
+        if _is_fixture(node):
+            continue                      # a pytest fixture is glue, not a test nor a helper
+
         level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
 
         # T2 — a public function of a test file is a test named `test_<what>`, in Latin.
@@ -626,6 +632,22 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
                            CODE_LINT_HINTS[CODE_LINT_TEST_ASSERT], level))
 
     return out
+
+
+def _is_fixture(node) -> bool:
+    """A pytest fixture is glue: it keeps its public name because test parameters request it
+    by that name, and pytest discovers it by the decorator, not by the `test_` convention.
+    """
+    for dec in node.decorator_list:
+        target = dec.func if isinstance(dec, ast.Call) else dec
+
+        if isinstance(target, ast.Attribute) and target.attr == 'fixture':
+            return True
+
+        if isinstance(target, ast.Name) and target.id == 'fixture':
+            return True
+
+    return False
 
 
 def _test_shape_check(path: Path, change: dict) -> list:

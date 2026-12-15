@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
-    tool_usage_decisions_format, tool_usage_decisions_load_state, tool_usage_decisions_pending,
-    tool_usage_decisions_save_state, tool_usage_decisions_task, tool_usage_decisions_top,
+    tool_usage_decisions_format, tool_usage_decisions_state_load, tool_usage_decisions_pending,
+    tool_usage_decisions_state_save, tool_usage_decisions_task, tool_usage_decisions_top,
     tool_usage_signals)
 
 NOW = 1_900_000_000
@@ -231,33 +231,36 @@ def test_light_skips_nearest_and_suggest():
 
 
 def test_reject_never_returns(tmp_path):
+    """A rejected decision never returns, even after a long time and new searches."""
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair())
     decision = report['decisions'][0]
     tool_usage_decisions_decide(decision['id'], 'reject', path=state_file, report=report)
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     later = _report(_weak_pair() + [_find(NOW, 'fax to email', session='s9')],
                     state=state, now=NOW + 100 * DAY)
     assert all(d['id'] != decision['id'] for d in later['decisions'])
 
 
 def test_later_hidden_then_resurfaces_after_seven_days(tmp_path):
+    """A later decision hides, then resurfaces as new after seven days."""
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair())
     decision = report['decisions'][0]
     tool_usage_decisions_decide(decision['id'], 'later', path=state_file, report=report)
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     assert all(d['id'] != decision['id'] for d in _report(_weak_pair(), state=state)['decisions'])
     aged = _report(_weak_pair(), state=state, now=NOW + 8 * DAY)
     assert any(d['id'] == decision['id'] and d['status'] == 'new' for d in aged['decisions'])
 
 
 def test_later_resurfaces_on_weight_growth(tmp_path):
+    """A later decision resurfaces early when its intent weight grows."""
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair())
     decision = report['decisions'][0]
     tool_usage_decisions_decide(decision['id'], 'later', path=state_file, report=report)
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     grown = _weak_pair() + [_find(NOW - DAY, 'send a fax to email', session='s3'),
                             _find(NOW - DAY, 'fax to email', session='s4'),
                             _find(NOW - DAY, 'fax email', session='s5')]
@@ -266,12 +269,13 @@ def test_later_resurfaces_on_weight_growth(tmp_path):
 
 
 def test_accept_prints_task_and_marks_done_when_the_tool_appears(tmp_path):
+    """accept returns the task text, and the decision marks done once the tool appears in the inventory."""
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair(), light=False)
     decision = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
     result = tool_usage_decisions_decide(decision['id'], 'accept', path=state_file, report=report)
     assert result['ok'] and 'Task:' in result['task'] and decision['suggest']['name'] in result['task']
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     accepted = _report(_weak_pair(), state=state)
     # An accepted decision leaves the active list: the old weak searches no longer feed it.
     assert all(d['id'] != decision['id'] for d in accepted['decisions'])
@@ -337,6 +341,7 @@ def test_pending_one_line_and_cache(monkeypatch, tmp_path):
 
 
 def test_pending_excludes_remove_and_settled(tmp_path):
+    """The pending count excludes remove and already-settled decisions."""
     state_file = str(tmp_path / 'decisions.json')
     inventory = [{'module': 'demo_.demo_idle', 'summary': 'idle'}]
     # The intent must be about this project's tools (the topic gate): 'demo' is in the inventory.
@@ -345,7 +350,7 @@ def test_pending_excludes_remove_and_settled(tmp_path):
     report = _report(events, inventory)
     create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
     tool_usage_decisions_decide(create['id'], 'reject', path=state_file, report=report)
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     line = tool_usage_decisions_pending(events, inventory, state=state, cache=False)
     assert line == '0 new tool decisions (create 0, improve 0, fix 0)'   # remove never counts
 
@@ -360,6 +365,7 @@ def test_format_and_top_render():
 
 
 def test_empty_report_answers_cleanly():
+    """An empty report answers cleanly: no decisions, and the format and top both say none."""
     report = _report([])
     assert report['decisions'] == [] and report['counts']['new'] == 0
     assert 'none' in tool_usage_decisions_format(report)
@@ -367,12 +373,13 @@ def test_empty_report_answers_cleanly():
 
 
 def test_state_roundtrip(tmp_path):
+    """The state loads empty, saves with a schema migration, and loads back with the full field set."""
     from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISIONS_STATE_SCHEMA,
                                                    TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY)
     state_file = str(tmp_path / 'decisions.json')
-    assert tool_usage_decisions_load_state(state_file) == {}
-    assert tool_usage_decisions_save_state({'x': {'action': 'reject'}}, state_file)
-    state = tool_usage_decisions_load_state(state_file)
+    assert tool_usage_decisions_state_load(state_file) == {}
+    assert tool_usage_decisions_state_save({'x': {'action': 'reject'}}, state_file)
+    state = tool_usage_decisions_state_load(state_file)
     # The write migrates to the current schema: the entry gains the full field set, nothing lost.
     assert state[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
     assert state['x'] == {'action': 'reject', 'note': '', 'ts': 0, 'weight': 0.0,

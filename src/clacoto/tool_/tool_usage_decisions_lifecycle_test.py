@@ -11,20 +11,21 @@ from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISIONS_STATE_SCHEMA, TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
     tool_usage_decisions, tool_usage_decisions_decide, tool_usage_decisions_format,
-    tool_usage_decisions_load_state, tool_usage_decisions_migrate_state,
-    tool_usage_decisions_save_state, tool_usage_decisions_top)
+    tool_usage_decisions_state_load, tool_usage_decisions_migrate_state,
+    tool_usage_decisions_state_save, tool_usage_decisions_top)
 
 NOW = 1_900_000_000
 DAY = 86400
 
 
 def test_accepted_fix_leaves_active_and_is_ready_to_close(tmp_path):
+    """An accepted fix leaves the active list and sits ready-to-close while no new crash appears."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     report = _report(events)
     fix = _by_kind(report, TOOL_USAGE_DECISION_FIX)[0]
     assert tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=report)['ok']
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     after = _report(events, state=state)
     assert all(d['id'] != fix['id'] for d in after['decisions'])          # left the active list
     ready = after['ready_to_close']
@@ -34,11 +35,12 @@ def test_accepted_fix_leaves_active_and_is_ready_to_close(tmp_path):
 
 
 def test_accepted_fix_reopens_only_on_post_settle_crash(tmp_path):
+    """An accepted fix reopens only when a new crash lands after the settlement, not before."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
     tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=_report(events))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     fresh = events + [_run(NOW + DAY, 'pdf_.pdf_rotate', 70, session='s3')]
     reopened = _report(fresh, state=state, now=NOW + 2 * DAY)
     row = next(d for d in reopened['decisions'] if d['id'] == fix['id'])
@@ -49,27 +51,29 @@ def test_accepted_fix_reopens_only_on_post_settle_crash(tmp_path):
 
 
 def test_old_crashes_before_settle_do_not_reopen(tmp_path):
+    """Crashes older than the settlement do not reopen an accepted fix."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair() + [_run(NOW - 3 * DAY, 'pdf_.pdf_rotate', 70, session='s0')]
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
     tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=_report(events))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     after = _report(events, state=state)
     assert all(d['id'] != fix['id'] for d in after['decisions'])
     assert [d['id'] for d in after['ready_to_close']] == [fix['id']]
 
 
 def test_done_is_terminal_until_post_settle_evidence(tmp_path):
+    """A done decision stays terminal until fresh post-settle evidence reopens it."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
     tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=_report(events))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     quiet = _report(events, state=state)
     result = tool_usage_decisions_decide(fix['id'], 'done', note='commit abc123',
                                          path=state_file, report=quiet)
     assert result['ok']
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     assert state[fix['id']]['action'] == 'done' and state[fix['id']]['done'] is True
     assert state[fix['id']]['note'] == 'commit abc123'
     closed = _report(events, state=state)
@@ -85,6 +89,7 @@ def test_done_is_terminal_until_post_settle_evidence(tmp_path):
 
 
 def test_done_works_from_state_when_the_window_aged_out(tmp_path):
+    """done settles from the stored state even when the crashes have left the report window."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
@@ -94,16 +99,17 @@ def test_done_works_from_state_when_the_window_aged_out(tmp_path):
     result = tool_usage_decisions_decide(fix['id'], 'done', note='commit later',
                                          path=state_file, report=empty)
     assert result['ok']
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     assert state[fix['id']]['action'] == 'done' and state[fix['id']]['note'] == 'commit later'
 
 
 def test_accepted_improve_ready_to_close_then_reopens_on_new_weak_search(tmp_path):
+    """An accepted improve is ready-to-close, then a new weak search of the same intent reopens it."""
     state_file = str(tmp_path / 'decisions.json')
     events = [_find(NOW - DAY, 'screenshot the page', hits=['web_.web_shot'], best=0.42)]
     improve = _by_kind(_report(events), TOOL_USAGE_DECISION_IMPROVE)[0]
     tool_usage_decisions_decide(improve['id'], 'accept', path=state_file, report=_report(events))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     quiet = _report(events, state=state)
     assert [d['id'] for d in quiet['ready_to_close']] == [improve['id']]
     # A new weak search of the same intent after the description change re-opens it.
@@ -115,11 +121,12 @@ def test_accepted_improve_ready_to_close_then_reopens_on_new_weak_search(tmp_pat
 
 
 def test_accepted_create_reopens_on_post_settle_weak_search(tmp_path):
+    """An accepted create reopens when a weak search arrives after the settlement."""
     state_file = str(tmp_path / 'decisions.json')
     create = _by_kind(_report(_weak_pair(), light=False), TOOL_USAGE_DECISION_CREATE)[0]
     tool_usage_decisions_decide(create['id'], 'accept', path=state_file,
                                 report=_report(_weak_pair(), light=False))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     quiet = _report(_weak_pair(), state=state)
     assert all(d['id'] != create['id'] for d in quiet['decisions'])
     assert any(d['id'] == create['id'] and d['status'] == 'accepted' for d in quiet['settled'])
@@ -130,6 +137,7 @@ def test_accepted_create_reopens_on_post_settle_weak_search(tmp_path):
 
 
 def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
+    """A shown-not-run improve closes once the tool is actually run after the settlement."""
     state_file = str(tmp_path / 'decisions.json')
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
     shown = _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)
@@ -140,7 +148,7 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
     assert improve['key'] == 'demo_.demo_hello'
     tool_usage_decisions_decide(improve['id'], 'accept', path=state_file,
                                 report=_report(events, inventory))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     assert [d['id'] for d in _report(events, inventory, state=state)['ready_to_close']] == [improve['id']]
     # A post-settle run resolves the absence claim entirely: the row disappears (not active,
     # not ready) — the settlement stays in the state file and `done` still closes it by id.
@@ -156,25 +164,27 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
 
 
 def test_settled_id_is_stable_across_settle_and_reopen(tmp_path):
+    """The decision id stays the same across settle, reopen and done."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
     tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=_report(events))
-    state = tool_usage_decisions_load_state(state_file)
+    state = tool_usage_decisions_state_load(state_file)
     fresh = events + [_run(NOW + DAY, 'pdf_.pdf_rotate', 70)]
     reopened = _report(fresh, state=state, now=NOW + 2 * DAY)
     assert reopened['decisions'][0]['id'] == fix['id']
     tool_usage_decisions_decide(fix['id'], 'done', path=state_file, report=reopened)
-    closed = _report(fresh, state=tool_usage_decisions_load_state(state_file), now=NOW + 2 * DAY)
+    closed = _report(fresh, state=tool_usage_decisions_state_load(state_file), now=NOW + 2 * DAY)
     assert any(d['id'] == fix['id'] and d['status'] == 'done' for d in closed['settled'])
 
 
 def test_ready_to_close_format_and_top_suggest_done(tmp_path):
+    """The format and top reports show ready-to-close rows and suggest done."""
     state_file = str(tmp_path / 'decisions.json')
     events = _crash_pair()
     fix = _by_kind(_report(events), TOOL_USAGE_DECISION_FIX)[0]
     tool_usage_decisions_decide(fix['id'], 'accept', path=state_file, report=_report(events))
-    quiet = _report(events, state=tool_usage_decisions_load_state(state_file))
+    quiet = _report(events, state=tool_usage_decisions_state_load(state_file))
     full = tool_usage_decisions_format(quiet)
     assert 'Ready to close' in full and fix['id'] in full and '--decide' in full and 'done' in full
     assert '1 ready to close' in full
@@ -183,6 +193,7 @@ def test_ready_to_close_format_and_top_suggest_done(tmp_path):
 
 
 def test_decide_done_rejects_unknown_id(tmp_path):
+    """An action on an unknown decision id is refused with an error."""
     result = tool_usage_decisions_decide('ffffffffffff', 'done', path=str(tmp_path / 's.json'),
                                          report=_report([]))
     assert not result['ok']
@@ -191,6 +202,7 @@ def test_decide_done_rejects_unknown_id(tmp_path):
 
 
 def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
+    """A legacy state file migrates on write, keeps its ids, and backs up the original once."""
     state_file = tmp_path / 'decisions.json'
     legacy = {'abc123abc123': {'action': 'accept', 'note': 'user accepted 2026-12-15',
                                'ts': NOW - DAY, 'weight': 75.15, 'name': '', 'done': False},
@@ -199,11 +211,11 @@ def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
     original = json.dumps(legacy, ensure_ascii=False, indent=1)
     state_file.write_text(original, encoding='utf-8')
     # A read never rewrites: the legacy file is returned as it is, no backup appears.
-    loaded = tool_usage_decisions_load_state(str(state_file))
+    loaded = tool_usage_decisions_state_load(str(state_file))
     assert loaded == legacy and not state_file.with_name('decisions.json.bak').exists()
     assert state_file.read_text(encoding='utf-8') == original
     # The next write migrates: backup first, ids and actions kept, accept stays accept.
-    assert tool_usage_decisions_save_state(loaded, str(state_file))
+    assert tool_usage_decisions_state_save(loaded, str(state_file))
     backup = state_file.with_name('decisions.json.bak')
     assert backup.read_text(encoding='utf-8') == original
     migrated = json.loads(state_file.read_text(encoding='utf-8'))
@@ -215,11 +227,12 @@ def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
     assert migrated['def456def456']['action'] == 'reject'
     assert migrated['aaa111aaa111']['action'] == 'later'
     # A second write does not touch the backup: it keeps the pre-migration original.
-    tool_usage_decisions_save_state(migrated, str(state_file))
+    tool_usage_decisions_state_save(migrated, str(state_file))
     assert backup.read_text(encoding='utf-8') == original
 
 
 def test_migration_normalizes_partial_entries_and_marks_done():
+    """Migration fills the full field set, marks done entries, and keeps malformed entries untouched."""
     state = {'x1': {'action': 'done', 'ts': '17'}, 'x2': {'action': 'accept'},
              'x3': 'malformed-kept'}
     migrated = tool_usage_decisions_migrate_state(state)
@@ -238,7 +251,7 @@ def test_legacy_accept_settles_by_ts_without_migration_on_read(tmp_path):
     legacy = {fix['id']: {'action': 'accept', 'note': 'old', 'ts': NOW, 'weight': 9.0,
                           'name': '', 'done': False}}
     (tmp_path / 'decisions.json').write_text(json.dumps(legacy), encoding='utf-8')
-    after = _report(events, state=tool_usage_decisions_load_state(state_file))
+    after = _report(events, state=tool_usage_decisions_state_load(state_file))
     assert [d['id'] for d in after['ready_to_close']] == [fix['id']]
     fresh = events + [_run(NOW + DAY, 'pdf_.pdf_rotate', 70)]
     assert any(d['id'] == fix['id'] for d in _report(fresh, state=legacy, now=NOW + DAY)['decisions'])

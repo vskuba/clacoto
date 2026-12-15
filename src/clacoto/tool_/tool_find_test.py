@@ -612,7 +612,7 @@ def test_cli_multi_step_answers_chain(monkeypatch, capsys):
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')],
                                      'консоль': [_rec('browser_open', 'browser_/browser_open.py', 4.0)]})
 
-    tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
+    tf_module.tool_find_main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль'])
 
     out = capsys.readouterr().out
     assert calls == ['разовый запрос к базе', 'открыть консоль']  # not as a single query
@@ -625,7 +625,7 @@ def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
     # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')]})
 
-    tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль', '--flat'])
+    tf_module.tool_find_main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль', '--flat'])
 
     out = capsys.readouterr().out
     assert calls == ['разовый запрос к базе потом открыть консоль']
@@ -672,13 +672,13 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
     calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                              for n in range(5)]})
 
-    tf_module.main(['нужен', 'кэш'])
+    tf_module.tool_find_main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
     assert '2 more — `--all`' in out and '🔧 k_/k_4.py:k_4' not in out
     assert calls == ['нужен кэш']
 
-    tf_module.main(['нужен', 'кэш', '--all'])
+    tf_module.tool_find_main(['нужен', 'кэш', '--all'])
 
     out = capsys.readouterr().out
     assert 'ещё' not in out and '🔧 k_/k_4.py:k_4' in out
@@ -715,7 +715,7 @@ def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
                         lambda *a, **k: asked.append(1) or [])
 
-    tf_module.main(['нужен', 'кэш'])
+    tf_module.tool_find_main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
     assert asked == [] and 'by meaning — `--sem`' in out
@@ -731,12 +731,12 @@ def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
                         lambda *a, **k: asked.append(1) or [])
 
-    tf_module.main(['нужен', 'кэш', '--sem'])
+    tf_module.tool_find_main(['нужен', 'кэш', '--sem'])
 
     out = capsys.readouterr().out
     assert len(asked) == 1 and 'by meaning' not in out
 
-    tf_module.main(['нужен', 'кэш', '--all'])
+    tf_module.tool_find_main(['нужен', 'кэш', '--all'])
 
     out = capsys.readouterr().out
     assert len(asked) == 2 and 'by meaning' not in out
@@ -751,7 +751,7 @@ def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
                         lambda *a, **k: asked.append(1) or [])
 
-    tf_module.main(['нужен', 'кэш'])
+    tf_module.tool_find_main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
     assert len(asked) == 1 and 'by meaning' not in out
@@ -768,7 +768,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
                         lambda *a, **k: asked.append(1) or [])
 
-    tf_module.main(['нужен', 'кэш'])
+    tf_module.tool_find_main(['нужен', 'кэш'])
 
     out = capsys.readouterr().out
     assert asked == [] and 'by meaning' not in out
@@ -869,7 +869,7 @@ def _write(path, body):
 
 
 def _cli_layer(monkeypatch, by_word):
-    """A substituted CLI layer: output by a query word; `main` and the chain call only it."""
+    """A substituted CLI layer: output by a query word; `tool_find_main` and the chain call only it."""
     calls: list[str] = []
 
     def fake(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):

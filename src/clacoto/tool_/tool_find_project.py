@@ -37,6 +37,8 @@ does not see the live heirs in other repositories. Deferring the base until the 
 means leaving every project at its own half of the glue.
 
 Details and a wiring example — `docs/tool_find.md`, the "Project search" section.
+
+Search: project tool search by words, cct find in a project, search own and layer tools.
 """
 import os
 import sys
@@ -336,8 +338,8 @@ class ToolFindProject(ABC):
         if ns.probe:
             # The verification probe: every journal write of the run is marked synthetic at the
             # source — the query checks a tool, it is not a person's intent (no text guessing).
-            from clacoto.tool_.tool_usage import tool_usage_probe_scope
-            with tool_usage_probe_scope():
+            from clacoto.tool_.tool_usage import tool_usage_scope_probe
+            with tool_usage_scope_probe():
                 self._search_print(ns)
             return
         self._search_print(ns)

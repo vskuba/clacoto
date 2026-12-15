@@ -23,6 +23,7 @@ WORKTREE = '/home/user/proj/.claude/worktrees/dsh-card-1215-100552-8706'
 
 
 def test_dsh_shell_env_marks_synthetic_at_source(tmp_path, monkeypatch):
+    """A DSH shell session marks the journal record synthetic at the source."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
@@ -36,6 +37,7 @@ def test_dsh_shell_env_marks_synthetic_at_source(tmp_path, monkeypatch):
 
 
 def test_dsh_shell_beside_a_claude_console_is_live(tmp_path, monkeypatch):
+    """A DSH shell beside a live Claude console session stays live, not synthetic."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setenv('DSH_SHELL', '1')
@@ -48,6 +50,7 @@ def test_dsh_shell_beside_a_claude_console_is_live(tmp_path, monkeypatch):
 
 
 def test_board_session_marked_without_shell_env(tmp_path, monkeypatch):
+    """A continuous board session id marks the record synthetic even without the shell env."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('DSH_SHELL', raising=False)
@@ -58,6 +61,7 @@ def test_board_session_marked_without_shell_env(tmp_path, monkeypatch):
 
 
 def test_worktree_cwd_marked_at_source(tmp_path, monkeypatch):
+    """A card worktree cwd marks the record synthetic at the source."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('DSH_SHELL', raising=False)
@@ -68,6 +72,7 @@ def test_worktree_cwd_marked_at_source(tmp_path, monkeypatch):
 
 
 def test_probe_env_flag_still_marks(tmp_path, monkeypatch):
+    """The synthetic env flag marks a run record with origin probe."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setenv('TOOL_USAGE_SYNTHETIC', '1')
@@ -78,6 +83,7 @@ def test_probe_env_flag_still_marks(tmp_path, monkeypatch):
 
 def test_old_records_judged_at_read_time():
     # No `synthetic` flag — the record alone decides: worktree cwd or board session id.
+    """Old unmarked records are judged live or synthetic at read time by cwd and session id."""
     assert not tool_usage_event_live({'kind': 'find', 'cwd': WORKTREE, 'session': 'demo-before'})
     assert not tool_usage_event_live({'kind': 'find', 'cwd': '/var/www/app',
                                       'session': 'continuous-afd67bff-682a-4076-a876-b2f58c6eaee3'})
@@ -91,6 +97,7 @@ def test_old_records_judged_at_read_time():
 
 
 def test_decisions_exclude_old_probe_records_and_with_synthetic_shows_them():
+    """Decisions exclude old probe records by default; with_synthetic shows them."""
     probe = _find(NOW - DAY, 'resolve git merge conflict markers take one side',
                   session='demo-before', cwd=WORKTREE)
     real = _find(NOW - DAY, 'send a fax to email', session='s1')
@@ -106,6 +113,7 @@ def test_decisions_exclude_old_probe_records_and_with_synthetic_shows_them():
 
 
 def test_pending_excludes_synthetic_unless_asked():
+    """The pending summary excludes synthetic records unless with_synthetic is asked."""
     crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd=WORKTREE)
     assert tool_usage_decisions_pending([crash], cache=False) == \
         '0 new tool decisions (create 0, improve 0, fix 0)'
@@ -114,6 +122,7 @@ def test_pending_excludes_synthetic_unless_asked():
 
 
 def test_pending_cache_keys_separate_the_synthetic_view():
+    """The pending cache keys the synthetic view separately so one view never serves the other line."""
     crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd=WORKTREE)
     # The same journal mtime under both views: the cache must not serve one view's line to the other.
     assert tool_usage_decisions_pending([crash], journal_mtime=123.0) == \
@@ -125,6 +134,7 @@ def test_pending_cache_keys_separate_the_synthetic_view():
 
 
 def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeypatch, capsys):
+    """The usage CLI excludes synthetic records by default and shows them with --with-synthetic."""
     from clacoto.tool_.tool_usage import _main
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     journal = tmp_path / 'u.jsonl'
@@ -163,12 +173,12 @@ def test_probe_env_marks_synthetic_at_source(tmp_path, monkeypatch):
 
 
 def test_probe_scope_sets_the_marker_and_restores(monkeypatch):
-    """`tool_usage_probe_scope` sets `CLACOTO_USAGE_PROBE=1` inside the scope and restores the
+    """`tool_usage_scope_probe` sets `CLACOTO_USAGE_PROBE=1` inside the scope and restores the
     environment after it — the scope `cct find --probe` wraps the run in."""
-    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, tool_usage_probe_scope
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, tool_usage_scope_probe
     assert TOOL_USAGE_PROBE_ENV == 'CLACOTO_USAGE_PROBE'
     monkeypatch.delenv(TOOL_USAGE_PROBE_ENV, raising=False)
-    with tool_usage_probe_scope():
+    with tool_usage_scope_probe():
         assert os.environ[TOOL_USAGE_PROBE_ENV] == '1'
     assert TOOL_USAGE_PROBE_ENV not in os.environ
 
@@ -176,7 +186,7 @@ def test_probe_scope_sets_the_marker_and_restores(monkeypatch):
 def test_find_probe_flag_marks_the_journal_record(tmp_path, monkeypatch, capsys):
     """`cct find --probe` — a verification probe: every find record of the run is synthetic at
     the source. Offline: the reranker and the semantic encoder are switched off."""
-    from clacoto.tool_.tool_find import main as find_main
+    from clacoto.tool_.tool_find import tool_find_main as find_main
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.setenv('TOOL_FIND_RERANK', '0')

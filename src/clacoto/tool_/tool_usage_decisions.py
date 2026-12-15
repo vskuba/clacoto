@@ -185,7 +185,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         inventory: `[{'module', 'summary'}]` — the project's tools; without it the
             shown-not-run and retire decisions are skipped (no listing to judge).
         signals: contributed signals (`tool_usage_signals`); empty — journal only.
-        state: the settled-decisions state (`tool_usage_decisions_load_state`); empty — all new.
+        state: the settled-decisions state (`tool_usage_decisions_state_load`); empty — all new.
         now: unix time the recency is measured against; empty — the current time.
         jaccard: the weak-cluster grouping threshold; empty — the default.
         remove_days: the never-shown-never-run window for a retire candidate.
@@ -289,12 +289,14 @@ def tool_usage_decisions_state_path() -> Path:
     return Path(os.environ.get('TOOL_USAGE_DECISIONS_STATE') or TOOL_USAGE_DECISIONS_STATE)
 
 
-def tool_usage_decisions_load_state(path: str = '') -> dict:
+def tool_usage_decisions_state_load(path: str = '') -> dict:
     """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent.
 
     A legacy file (schema 1, no `_schema` key) is returned as it is — the fields the lifecycle
     needs (`action`, `ts`) are already there; the migration to schema 2 happens on the next
-    write (`tool_usage_decisions_save_state`), never on a read.
+    write (`tool_usage_decisions_state_save`), never on a read.
+
+    Search: load the decisions state, read settled tool decisions, the decisions state file.
     """
     target = Path(path) if path else tool_usage_decisions_state_path()
     if not target.is_file():
@@ -313,6 +315,8 @@ def tool_usage_decisions_migrate_state(state: dict) -> dict:
     stays `accept`, a `done` carries `done: True`, nothing is dropped. The reserved `_schema`
     key marks the version — it is never a decision id (ids are 12-hex hashes). A malformed
     entry is kept as it is: a migration must not lose a settlement it cannot parse.
+
+    Search: migrate the decisions state, normalize the legacy decision schema, keep decision ids.
     """
     out = {key: value for key, value in (state or {}).items()
            if key != TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY}
@@ -335,12 +339,14 @@ def tool_usage_decisions_migrate_state(state: dict) -> dict:
     return out
 
 
-def tool_usage_decisions_save_state(state: dict, path: str = '') -> bool:
+def tool_usage_decisions_state_save(state: dict, path: str = '') -> bool:
     """Write the state file (0600, outside any repo); never throws. True — written.
 
     The state is migrated to the current schema first. A legacy file on disk is backed up to
     `<name>.bak` before the rewrite (once — the backup keeps the pre-migration original);
     ids, actions and notes survive the migration unchanged.
+
+    Search: save the decisions state, write settled decisions, back up the legacy state file.
     """
     target = Path(path) if path else tool_usage_decisions_state_path()
     state = tool_usage_decisions_migrate_state(state)
@@ -388,6 +394,8 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
     Returns:
         dict: `{ok, id, action, task, state}`; `ok` False on an unknown action or id, `task`
         the English task text on accept (empty otherwise).
+
+    Search: settle a tool decision, accept reject later done a tool, mark a decision done.
     """
     if action not in ('accept', 'reject', 'later', 'done'):
         return {'ok': False, 'id': decision_id, 'action': action,
@@ -397,7 +405,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
             + list(report.get('settled', [])))
     decision = next((d for d in pool if d['id'] == decision_id), None)
     stamp = int(now if now is not None else report.get('generated') or time.time())
-    state = tool_usage_decisions_load_state(path)
+    state = tool_usage_decisions_state_load(path)
     if decision is None:
         prior = state.get(decision_id)
         if action == 'done' and isinstance(prior, dict):
@@ -405,7 +413,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
             state[decision_id] = {'action': 'done', 'note': note, 'ts': stamp,
                                   'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
                                   'done': True}
-            tool_usage_decisions_save_state(state, path)
+            tool_usage_decisions_state_save(state, path)
             return {'ok': True, 'id': decision_id, 'action': action, 'task': '', 'state': state}
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': 'no such decision in the current report'}
@@ -413,13 +421,16 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
     name = (decision.get('suggest') or {}).get('name', '') or prior.get('name', '')
     state[decision_id] = {'action': action, 'note': note, 'ts': stamp,
                           'weight': decision['weight'], 'name': name, 'done': action == 'done'}
-    tool_usage_decisions_save_state(state, path)
+    tool_usage_decisions_state_save(state, path)
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
     return {'ok': True, 'id': decision_id, 'action': action, 'task': task, 'state': state}
 
 
 def tool_usage_decisions_task(decision: dict) -> str:
-    """A ready English task text for a subagent: name, place, nearest tools, evidence, layer rules."""
+    """A ready English task text for a subagent: name, place, nearest tools, evidence, layer rules.
+
+    Search: the ready task text for a tool decision, a subagent task for a new tool, name place nearest tools.
+    """
     suggest = decision.get('suggest') or {}
     name = suggest.get('name') or decision['key']
     place = suggest.get('place') or 'the project tools or the shared layer (see docs/naming_rules.md)'
@@ -444,7 +455,10 @@ def tool_usage_decisions_task(decision: dict) -> str:
 
 
 def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
-    """The full decisions report in words: active decisions, ready-to-close and settled rows."""
+    """The full decisions report in words: active decisions, ready-to-close and settled rows.
+
+    Search: print the decisions report, format tool decisions in words, active and settled rows.
+    """
     decisions = report.get('decisions', [])
     counts = report.get('counts', {})
     head = (f"Tool decisions: {counts.get('active', len(decisions))} active "
@@ -493,7 +507,10 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
 
 
 def tool_usage_decisions_top(report: dict, top: int = TOOL_USAGE_DECISIONS_TOP) -> str:
-    """The short top list for the default `cct usage` output: one line per active decision."""
+    """The short top list for the default `cct usage` output: one line per active decision.
+
+    Search: short tool decisions list, cct usage top lines, one line per active decision.
+    """
     decisions = report.get('decisions', [])
     ready = report.get('counts', {}).get('ready_to_close', 0)
     lines = []
@@ -518,8 +535,10 @@ def tool_usage_decisions_pending(events: list, inventory: list | None = None, si
 
     Light decisions (no nearest-tools lookup, no name suggestion), cached keyed by the
     journal and state mtimes so a repeat call is a file read. Exit code is always 0.
+
+    Search: pending tool decisions count, the hook decisions summary, N new tool decisions.
     """
-    state = state if state is not None else tool_usage_decisions_load_state()
+    state = state if state is not None else tool_usage_decisions_state_load()
     key = _pending_key(journal_mtime, days, scope, jaccard, with_synthetic)
     if cache:
         cached = _pending_cache_read(key)

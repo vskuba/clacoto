@@ -28,6 +28,7 @@ def test_synthetic_marked_find_and_run_are_excluded():
 
 
 def test_synthetic_marker_written_at_source(tmp_path, monkeypatch):
+    """The synthetic env flag marks the record at write time; clearing it leaves the next record live."""
     path = str(tmp_path / 'usage.jsonl')
     monkeypatch.setenv('TOOL_USAGE_OFF', '0')
     monkeypatch.setenv(TOOL_USAGE_SYNTHETIC_ENV, '1')

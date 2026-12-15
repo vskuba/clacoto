@@ -54,6 +54,8 @@ such commands so that nothing is counted twice.
     cct <short-name> [args…]                  # the entry point is the plugin's `cct`
     python3 -m project_.project_tools init [--root .]
     python3 -m project_.project_tools --root <root> <command|module> [args…]
+
+Search: the cct tool dispatcher, run a project tool, the project and layer tools.
 """
 import argparse
 import ast
@@ -511,6 +513,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
         remove_days: the never-shown-never-run window for a retire candidate.
         weights: overrides for the weight-formula knobs.
         with_synthetic: include synthetic records (bench probes, DSH card searches).
+
+    Search: tool usage report for a project, the tool decisions report, shown and never shown tools.
     """
     from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_format, tool_usage_load,
                                   tool_usage_probe, tool_usage_stats, TOOL_USAGE_FILE)
@@ -518,7 +522,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
                                              tool_usage_decisions_format, tool_usage_decisions_pending,
                                              tool_usage_decisions_top, tool_usage_signals,
-                                             tool_usage_decisions_load_state)
+                                             tool_usage_decisions_state_load)
 
     cross = bool(all_projects or roots)
     scope = 'all-projects' if cross else 'project'
@@ -541,7 +545,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                   weights=weights, with_synthetic=with_synthetic)
     if decide or pending or decisions or as_json:
         signals = tool_usage_signals()
-        state = tool_usage_decisions_load_state()
+        state = tool_usage_decisions_state_load()
         search = project_tools_find_class(root).search
         if decide:
             report = tool_usage_decisions(events, inventory, signals, state, search=search,
@@ -568,7 +572,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     text = tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
                              weak_all=weak, all_projects=cross, jaccard=jaccard)
     report = tool_usage_decisions(events, inventory, tool_usage_signals(),
-                                  tool_usage_decisions_load_state(), light=True, **common)
+                                  tool_usage_decisions_state_load(), light=True, **common)
     return text + '\n\n' + tool_usage_decisions_top(report)
 
 

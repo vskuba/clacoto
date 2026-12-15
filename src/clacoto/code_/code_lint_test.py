@@ -1149,6 +1149,22 @@ def test_a_public_helper_in_a_test_file_is_flagged(tmp_path):
     assert [one['name'] for one in found] == ['helper_not_a_test']
 
 
+def test_a_pytest_fixture_keeps_its_public_name(tmp_path):
+    """T2: a fixture is glue — pytest finds it by the decorator and tests request it by
+    name, so a public non-`test_` fixture raises no name finding."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    @pytest.fixture(autouse=True)
+    def sandbox(tmp_path):
+        """The stubbed environment the tests share."""
+        return tmp_path
+    ''')
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_NAME] == []
+
+
 def test_test_docstring_is_stop_for_a_new_test(tmp_path):
     """T4: a new test function without a docstring stops."""
     _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')

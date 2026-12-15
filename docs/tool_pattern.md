@@ -93,12 +93,12 @@ suite dir — its part is `tests_`, and its files carry no `_test` suffix; the t
 | Rule | Shape |
 |------|-------|
 | **T1** the file is `<module>_test.py` **beside the module it tests**, or in a `tests/` suite dir for cross-cutting tests | `note_take.py` + `note_take_test.py`; `tests/layer_root_test.py` |
-| **T2** a public test is named `test_<what>`, in Latin letters and English words | `test_note_take_returns_the_note`; a helper that is not a test becomes private `_` |
+| **T2** a public test is named `test_<what>`, in Latin letters and English words; a `@pytest.fixture` is glue and keeps its public name | `test_note_take_returns_the_note`; a helper that is not a test becomes private `_` |
 | **T3** the module docstring says what is covered (no `Search:` line is asked of a test) | `"""Checks for note_take: the note comes back as written."""` |
 | **T4** every `test_` function has a one-line docstring saying what it catches | `"""The note text is returned unchanged."""` |
 | **T5** a network import pairs with a stub/guard in the file (advisory) | `import requests` + `monkeypatch`/`http_mock_guard` (`testing_rules.md` §5.1) |
 | **T7** one helper body copied across ≥3 test files → a shared fixture (advisory) | `_rows` in three files → the family `conftest.py` |
-| **T8** a test asserts or uses `pytest.raises`; a documented no-raise test carries a `no-assert` note | `assert …`, `with pytest.raises(…):`, or `"""A no-assert test: …"""` |
+| **T8** a test asserts, uses `pytest.raises`, delegates to a local asserting helper, or documents itself `no-assert` | `assert …`, `with pytest.raises(…):`, `_refused(…)`, or `"""A no-assert test: …"""` |
 | **order** public tests above, private helpers/fixtures below — the same rule as code | `--fix` moves a helper below the last test |
 
 ```python
@@ -122,7 +122,8 @@ def _note_fixture() -> str:
   by name. It is a **hint, never a gate**: a function may be covered indirectly, and a name search
   cannot see that. It exits 0 whatever it says.
 * `conftest.py` is glue: it gets the module-docstring and network checks and the order rule, but
-  no shape/name/docstring/assert rule — it holds fixtures, not `test_` functions.
+  no shape/name/docstring/assert rule — it holds fixtures, not `test_` functions. A
+  `@pytest.fixture` inside a test file is glue too: T2 leaves its public name alone.
 
 ## What the validator reports
 

@@ -1,3 +1,5 @@
+"""Checks for tool_usage: the journal key and name key, load and log, the stats, the short map
+and the synthetic/live predicate."""
 import json
 import os
 
@@ -207,6 +209,7 @@ def test_catalog_probe_skips_private_tests_and_empty(tmp_path):
 
 
 def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
+    """Calling the tool_find CLI directly logs a find event with the project, query and hits."""
     import sys
     import clacoto.tool_.tool_find as tf
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
@@ -215,7 +218,7 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
     monkeypatch.setattr(tf, 'tool_find', lambda *a, **k: [{'where': 'z_/z_job.py', 'name': 'z', 'coverage': 1.0,
                                                            'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
     monkeypatch.setattr(tf, 'tool_find_text', lambda found: '')
-    tf.main()
+    tf.tool_find_main()
     events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # the recipe block writes its own events
     event = events[0]
     assert event['project'] == 'tool_find' and event['query'] == 'paint fence' and event['hits'] == ['z_.z_job']
@@ -248,6 +251,7 @@ def test_other_nonzero_codes_are_refusals_not_crashes():
 
 
 def test_synthetic_marker_and_live_predicate(tmp_path, monkeypatch):
+    """The synthetic scope marks a write, and the live predicate tells synthetic from live records."""
     from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_synthetic_scope,
                                           TOOL_USAGE_SYNTHETIC_ENV)
     import json

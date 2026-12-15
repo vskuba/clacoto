@@ -1,6 +1,8 @@
 """
 Find a tool by intent: "I want to log in" → what does the logging-in here.
 
+Search: find a tool by intent, search the layer functions, cct find.
+
 The shared layer holds more than four hundred functions and keeps no central registry; a
 second variant of an existing function is usually written not from laziness but because
 the first one was not found. There is one entry point: say in words what you need and get
@@ -406,7 +408,7 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
             'topics': topics}
 
 
-def main(argv: list[str] | None = None) -> None:
+def tool_find_main(argv: list[str] | None = None) -> None:
     """CLI: `cct find "intent"` in a project (or `python3 -m tool_.tool_find` in a
     layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem] [--probe]`.
 
@@ -428,6 +430,8 @@ def main(argv: list[str] | None = None) -> None:
     (`tool_/tool_find_journal.py`) — the hook `claude_hook_recipe_show` reads new entries
     from there and shows them to the human; the write is silent on failure and under
     `TOOL_USAGE_OFF=1`.
+
+    Search: cct find CLI, search tools by intent from the command line, the find entry point.
     """
     import argparse
 
@@ -463,8 +467,8 @@ def main(argv: list[str] | None = None) -> None:
     if ns.probe:
         # The verification probe: every journal write of the run is marked synthetic at the
         # source — the query checks a tool, it is not a person's intent (no text guessing).
-        from clacoto.tool_.tool_usage import tool_usage_probe_scope
-        with tool_usage_probe_scope():
+        from clacoto.tool_.tool_usage import tool_usage_scope_probe
+        with tool_usage_scope_probe():
             _tool_find_search(ns)
         return
     _tool_find_search(ns)
@@ -640,6 +644,8 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
     and case does not matter — the regex covers the whole Cyrillic block, uppercase included.
     Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
     silently — an unreadable file carries no prose to judge.
+
+    Search: find Cyrillic in code, the Cyrillic guard lines, Cyrillic in docstrings comments identifiers.
     """
     import tokenize
 
@@ -668,8 +674,8 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
 
 
 def _tool_find_search(ns) -> None:
-    """The search body of `main`, the flag namespace already parsed — the probe scope, when
-    the run is one, is set by `main` around this call."""
+    """The search body of `tool_find_main`, the flag namespace already parsed — the probe
+    scope, when the run is one, is set by `tool_find_main` around this call."""
     if ns.map or not ns.query:
         print(tool_find_map_text(tool_find_map(roots=ns.root)))
         return
@@ -1225,4 +1231,4 @@ def _kinship(want: str, token: str, stem_token: str = '') -> float:
 
 
 if __name__ == '__main__':
-    main()
+    tool_find_main()
