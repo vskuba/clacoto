@@ -16,7 +16,10 @@ Four kinds, each a different remedy:
   the search shows but nobody runs: fix the docstring / "Search:" line, not a new tool;
 * `fix` — a tool that crashes (return code outside 0/1/2 — a traceback or a signal):
   counts, distinct days, the last error line when a contributed signal carries it;
-* `remove_merge` — a tool never shown and never run over a long window (default 60 days):
+* `remove_merge` — a tool never shown and never run over a long window (default 60 days);
+  a tool younger than the window (its first git commit date, or the file mtime when
+  untracked) is not a candidate until it is older than `remove_days` — "never" needs a
+  window longer than the tool's own life:
   low priority, only listed.
 
 The weight is a configurable formula over occurrences, distinct sessions, distinct
@@ -49,6 +52,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import time
 from collections import Counter
 from pathlib import Path
@@ -696,6 +700,38 @@ def _crash_decisions(events: list, signals: list, now: float, weights: dict,
     return out
 
 
+def _tool_first_commit_t(file: Path) -> float | None:
+    """The commit time that first added the file (renames followed); None — untracked or no git there."""
+    try:
+        out = subprocess.run(['git', 'log', '--follow', '--format=%ct', '--', str(file)],
+                             capture_output=True, text=True, timeout=10, cwd=str(file.parent))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0 or not out.stdout.strip():
+        return None
+    try:
+        return float(out.stdout.strip().splitlines()[-1])
+    except ValueError:
+        return None
+
+
+def _tool_age_days(path: str, now: float) -> float | None:
+    """How old the tool file is in days: its first git commit date, or the file mtime when
+    untracked or git is not there. None — the age cannot be told (no path, no file)."""
+    if not path:
+        return None
+    file = Path(path)
+    if not file.is_file():
+        return None
+    first = _tool_first_commit_t(file)
+    if first is None:
+        try:
+            first = file.stat().st_mtime
+        except OSError:
+            return None
+    return max((now - first) / 86400.0, 0.0)
+
+
 def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remove_days: int,
                     now: float, weights: dict, short_map: dict | None = None) -> list:
     """IMPROVE for shown-not-run tools, REMOVE for never-shown-never-run over the long window.
@@ -754,6 +790,9 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                                                          'summary': tool.get('summary', '')}]},
                         'nearest': [], 'suggest': {}})
         elif days == 0 or days >= remove_days:
+            age = _tool_age_days(str(tool.get('path') or ''), now)
+            if age is not None and age < remove_days:
+                continue                             # younger than the window — "never" is not proved yet
             out.append({'id': _decision_id(TOOL_USAGE_DECISION_REMOVE, module),
                         'kind': TOOL_USAGE_DECISION_REMOVE, 'key': module,
                         'title': f'{module} never shown, never run', 'query': tool.get('summary', module),
@@ -761,7 +800,8 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                         'first_t': now, 'last_t': now, 'first': _day(now), 'last': _day(now),
                         'minutes': 0.0, 'weight': 0.0,
                         'evidence': {'inventory': [{'module': module, 'summary': tool.get('summary', ''),
-                                                    'window_days': days or remove_days}]},
+                                                    'window_days': days or remove_days,
+                                                    'age_days': round(age) if age is not None else None}]},
                         'nearest': [], 'suggest': {}})
     return out
 

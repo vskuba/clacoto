@@ -285,7 +285,7 @@ class ToolFindProject(ABC):
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem]` — the base parses the words and the flags.
+        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem] [--probe]` — the base parses the words and the flags.
 
         The project entry point: `cct find` needs only
         `tool_find_project_main(ClacotoFind)`.
@@ -327,8 +327,24 @@ class ToolFindProject(ABC):
         ap.add_argument('--sem', action='store_true',
                         help='call the semantic top-up even when the lexicon answered confidently '
                              '(by default it is called only on a weak output)')
+        ap.add_argument('--probe', action='store_true',
+                        help='a verification probe, not a person\'s search: the journal marks it '
+                             'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
+                             'in the environment does the same')
         ns = ap.parse_args(argv)
 
+        if ns.probe:
+            # The verification probe: every journal write of the run is marked synthetic at the
+            # source — the query checks a tool, it is not a person's intent (no text guessing).
+            from clacoto.tool_.tool_usage import tool_usage_probe_scope
+            with tool_usage_probe_scope():
+                self._search_print(ns)
+            return
+        self._search_print(ns)
+
+    def _search_print(self, ns) -> None:
+        """The search body of `main`, the flag namespace already parsed — the probe scope, when
+        the run is one, is set by `main` around this call."""
         if ns.map:
             print(tool_find_map_text(tool_find_map(roots=self._roots_all())))
             return

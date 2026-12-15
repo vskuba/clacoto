@@ -553,7 +553,7 @@ decisions — the retrospective and `cct usage` are one system. Four kinds, each
 | `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion`; a `time_sink`'s lost minutes | write a new tool |
 | `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design) | fix the docstring / "Search:" line |
 | `fix` | a tool that crashes — return code 70 (`tool_run`'s unhandled exception), a signal (negative rc or the shell 128+N convention), or a code the tool declares a crash; every other non-zero code is a working refusal, not a crash | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
-| `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture | retire or merge — low priority, only listed |
+| `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture; a tool younger than the window (its first git commit date, or the file mtime when untracked) is not a candidate until it is older than `remove_days` | retire or merge — low priority, only listed |
 
 Each decision carries:
 
@@ -577,7 +577,9 @@ Each decision carries:
 Contributed signals merge into a `create` decision by token overlap (the same Jaccard threshold as
 the clusters), so "fax to email" folds into the "send a fax to email" cluster; a `time_sink` adds its
 minutes to the weight. The retire kind needs a window long enough to prove "never" (`days == 0` or
-`days >= remove_days`); a shorter window lists no retire candidates.
+`days >= remove_days`); a shorter window lists no retire candidates. The tool's own age is part of
+the proof: a tool younger than `remove_days` — its first git commit date, or the file mtime when
+untracked — is not a retire candidate yet, "never" needs a window longer than the tool's own life.
 
 **Settling decisions** — state lives outside any repo, in `~/.cache/clacoto/usage/decisions.json`
 (`TOOL_USAGE_DECISIONS_STATE` overrides):
@@ -671,6 +673,9 @@ threshold below was measured on the live journal (`~/.cache/tool_usage/usage.jso
    shows them. A session-less event is **not** blanket-dropped: the journal shows real intents
    recorded without a session id (8 of 12 session-less cashier weak clusters are genuine
    intents), so the probe-like ones fall to the junk filter and the topic gate instead.
+   An agent that wants a search out of the evidence opts out explicitly: `CLACOTO_USAGE_PROBE=1`
+   (or `cct find --probe`) marks the search synthetic at the source (`origin: probe`) — intent is
+   never guessed from the query text; a real session without the marker keeps its searches real.
 2. **Junk queries never become `create`/`improve`.** A query that folds to fewer than
    `TOOL_USAGE_DECISIONS_MIN_TOKENS` (2) concept tokens is junk — punctuation only, a single letter,
    or a lone tool/package name. The weak-query token histogram (189 weak searches) puts every junk

@@ -77,14 +77,22 @@ TOOL_USAGE_SIGNAL_RC_MIN = 128
 # A synthetic event (a bench / A-B probe / measurement run / agent-card verification, not a
 # person's live work) is marked at the source: `TOOL_USAGE_SYNTHETIC=1` in the environment makes
 # `tool_usage_log` write `synthetic: true`. The bench (`tool_find_bench`) and the visibility measure
-# (`tool_find_semantic_measure`) set it through `tool_usage_synthetic_scope`. A DSH agent shell
-# (`DSH_SHELL=1` without a Claude Code console session) and a DSH board card session
-# (`continuous-…` session id) are marked the same way, with an `origin` label; so is a call from
-# a `.claude/worktrees/dsh-*` card worktree. The decisions report and the weak-query stats drop
-# synthetic events (`tool_usage_event_live`, also applied to old unmarked records at read time);
-# `--with-synthetic` shows them. A session-less event is not synthetic by itself — the junk filter
-# and the topic gate remove the probe-like ones.
+# (`tool_find_semantic_measure`) set it through `tool_usage_synthetic_scope`. An explicit
+# verification probe — `CLACOTO_USAGE_PROBE=1`, or `cct find --probe` — marks the search synthetic
+# at the source too (`origin: probe`); intent is never guessed from the query text, a real session
+# without the marker keeps its searches real. A DSH agent shell (`DSH_SHELL=1` without a Claude
+# Code console session) and a DSH board card session (`continuous-…` session id) are marked the
+# same way, with an `origin` label; so is a call from a `.claude/worktrees/dsh-*` card worktree.
+# The decisions report and the weak-query stats drop synthetic events (`tool_usage_event_live`,
+# also applied to old unmarked records at read time); `--with-synthetic` shows them. A
+# session-less event is not synthetic by itself — the junk filter and the topic gate remove the
+# probe-like ones.
 TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
+# The explicit opt-out for a verification query: `CLACOTO_USAGE_PROBE=1` (or `cct find --probe`)
+# marks the search synthetic at the source (`origin: probe`) — an agent runs a probe to check
+# that a tool works, the query is not a person's intent, and the record must not feed the
+# decisions. Intent is never guessed from the query text: a real session keeps its searches real.
+TOOL_USAGE_PROBE_ENV = 'CLACOTO_USAGE_PROBE'
 # The DSH agent-shell marker: every shell tool execution of a DSH session carries it. Without a
 # Claude Code console session beside it the shell is a DSH card worker, not the person's console.
 TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
@@ -191,27 +199,36 @@ def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
     return ''
 
 
-def tool_usage_synthetic_scope():
+def tool_usage_synthetic_scope(env: str = TOOL_USAGE_SYNTHETIC_ENV):
     """Context manager marking every journal write inside it synthetic (`synthetic: true`).
 
     The bench and the visibility measure run real searches over real tools, but the queries
     are probes, not a person's intent — their journal events must not feed the decisions
-    report. Wrap the probe run: `with tool_usage_synthetic_scope(): …`.
+    report. Wrap the probe run: `with tool_usage_synthetic_scope(): …`. `env` — the marker
+    the scope sets; the default is the bench marker, `TOOL_USAGE_PROBE_ENV` the probe one.
     """
     import contextlib
 
     @contextlib.contextmanager
     def _scope():
-        was = os.environ.get(TOOL_USAGE_SYNTHETIC_ENV)
-        os.environ[TOOL_USAGE_SYNTHETIC_ENV] = '1'
+        was = os.environ.get(env)
+        os.environ[env] = '1'
         try:
             yield
         finally:
             if was is None:
-                os.environ.pop(TOOL_USAGE_SYNTHETIC_ENV, None)
+                os.environ.pop(env, None)
             else:
-                os.environ[TOOL_USAGE_SYNTHETIC_ENV] = was
+                os.environ[env] = was
     return _scope()
+
+
+def tool_usage_probe_scope():
+    """The scope of a verification probe: `cct find --probe` and a programmatic probe run
+    mark every journal write inside it synthetic at the source (`origin: probe`) — the
+    explicit opt-out for an agent's verification queries. Intent is never guessed from the
+    query text: a real session without the marker keeps its searches real."""
+    return tool_usage_synthetic_scope(TOOL_USAGE_PROBE_ENV)
 
 
 def tool_usage_key(hit: dict) -> str:
@@ -310,7 +327,8 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
             also get a `cwd` field — the working directory the record was written from: by it the stats
             assign the event to a project when the `project` label is unreliable (old records
             without `cwd` stay as they are). A synthetic call — the explicit probe flag
-            (`TOOL_USAGE_SYNTHETIC=1`), a DSH agent shell, a board card session or a card-worktree
+            (`TOOL_USAGE_SYNTHETIC=1`), the verification-probe marker (`CLACOTO_USAGE_PROBE=1`,
+            or `cct find --probe`), a DSH agent shell, a board card session or a card-worktree
             `cwd` — gets `synthetic: true` and an `origin` label; the stats and decisions exclude
             such records (`tool_usage_event_live`).
         project: whose journal (project name — `CLACOTO_NAME` or the root name); by it
@@ -546,12 +564,16 @@ def _tool_usage_unique(keys) -> list:
 def _synthetic_origin_env() -> str:
     """The synthetic origin the command environment declares; '' — no environment marker.
 
-    `TOOL_USAGE_SYNTHETIC=1` — an explicit bench / probe scope. `DSH_SHELL=1` without a Claude
-    Code console session — a DSH agent shell: every shell of a DSH card worker carries it, and
-    its searches are the card's work (often verification probes), not the person's live intent.
-    A Claude Code session id beside it means the shell serves the person's console — live.
+    `TOOL_USAGE_SYNTHETIC=1` — an explicit bench / probe scope. `CLACOTO_USAGE_PROBE=1` — an
+    explicit verification probe (`cct find --probe` sets it): the query checks a tool, not a
+    person's intent. `DSH_SHELL=1` without a Claude Code console session — a DSH agent shell:
+    every shell of a DSH card worker carries it, and its searches are the card's work (often
+    verification probes), not the person's live intent. A Claude Code session id beside it means
+    the shell serves the person's console — live.
     """
     if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
+        return 'probe'
+    if os.environ.get(TOOL_USAGE_PROBE_ENV) == '1':
         return 'probe'
     if (os.environ.get(TOOL_USAGE_DSH_SHELL_ENV) == '1'
             and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):

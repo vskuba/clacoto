@@ -4,8 +4,11 @@ Marked at the source (`tool_usage_log`) and judged at read time for old unmarked
 (`tool_usage_event_live`); the decisions report and the weak-query stats exclude them,
 `--with-synthetic` / `with_synthetic=True` shows them. Every journal lives in `tmp_path`;
 the console markers are set per test (the suite guard clears the launching console's own).
+The explicit verification-probe opt-out (`CLACOTO_USAGE_PROBE=1`, `cct find --probe`) is
+tested here too: a probe is marked synthetic at the source, a real session's search stays real.
 """
 import json
+import os
 
 from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_log,
                                       tool_usage_synthetic_origin)
@@ -144,6 +147,45 @@ def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeyp
     assert _main(['--file', str(journal), '--all-projects', '--with-synthetic']) == 0
     out = capsys.readouterr().out
     assert 'Search: 2 queries' in out
+
+
+def test_probe_env_marks_synthetic_at_source(tmp_path, monkeypatch):
+    """The explicit verification-probe marker `CLACOTO_USAGE_PROBE=1` — the search is marked
+    synthetic at the source (`origin: probe`); the query text is never judged for intent."""
+    path = str(tmp_path / 'u.jsonl')
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    tool_usage_log('find', 'alpha', path, query='verify the deposit tool', hits=[], session='s1',
+                   cwd=str(tmp_path))
+    row = json.loads((tmp_path / 'u.jsonl').read_text(encoding='utf-8'))
+    assert row['synthetic'] is True and row['origin'] == 'probe'
+    assert not tool_usage_event_live(row)
+
+
+def test_probe_scope_sets_the_marker_and_restores(monkeypatch):
+    """`tool_usage_probe_scope` sets `CLACOTO_USAGE_PROBE=1` inside the scope and restores the
+    environment after it — the scope `cct find --probe` wraps the run in."""
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, tool_usage_probe_scope
+    assert TOOL_USAGE_PROBE_ENV == 'CLACOTO_USAGE_PROBE'
+    monkeypatch.delenv(TOOL_USAGE_PROBE_ENV, raising=False)
+    with tool_usage_probe_scope():
+        assert os.environ[TOOL_USAGE_PROBE_ENV] == '1'
+    assert TOOL_USAGE_PROBE_ENV not in os.environ
+
+
+def test_find_probe_flag_marks_the_journal_record(tmp_path, monkeypatch, capsys):
+    """`cct find --probe` — a verification probe: every find record of the run is synthetic at
+    the source. Offline: the reranker and the semantic encoder are switched off."""
+    from clacoto.tool_.tool_find import main as find_main
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
+    monkeypatch.setenv('TOOL_FIND_RERANK', '0')
+    monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
+    find_main(['--probe', 'deposit page'])
+    rows = [json.loads(line) for line in
+            (tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines()]
+    finds = [r for r in rows if r['kind'] == 'find']
+    assert finds and all(r['synthetic'] is True and r['origin'] == 'probe' for r in finds)
 
 
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, cwd='/tmp/alpha'):

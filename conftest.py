@@ -248,7 +248,8 @@ def _clacoto_console_env_guard(monkeypatch):
     the probe flag are cleared for every test; a test that needs a console or a probe scope
     sets it itself (`monkeypatch.setenv`) — the guard is a default, not a cage.
     """
-    for name in ('DSH_SHELL', 'DSH_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'TOOL_USAGE_SYNTHETIC'):
+    for name in ('DSH_SHELL', 'DSH_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'TOOL_USAGE_SYNTHETIC',
+                 'CLACOTO_USAGE_PROBE'):
         monkeypatch.delenv(name, raising=False)
 
 

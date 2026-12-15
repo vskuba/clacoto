@@ -408,7 +408,7 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 def main(argv: list[str] | None = None) -> None:
     """CLI: `cct find "intent"` in a project (or `python3 -m tool_.tool_find` in a
-    layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem]`.
+    layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem] [--probe]`.
 
     A multi-step query ("…, then …", "…; …") is answered as a chain of steps, like
     `tool_find_steps`: each step is searched by its own query, the words of neighbouring
@@ -454,87 +454,20 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument('--sem', action='store_true',
                     help='call the semantic top-up even when the lexis answered '
                          'confidently (by default the top-up is called only on weak output)')
+    ap.add_argument('--probe', action='store_true',
+                    help='a verification probe, not a person\'s search: the journal marks it '
+                         'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
+                         'in the environment does the same')
     ns = ap.parse_args(argv)
 
-    if ns.map or not ns.query:
-        print(tool_find_map_text(tool_find_map(roots=ns.root)))
+    if ns.probe:
+        # The verification probe: every journal write of the run is marked synthetic at the
+        # source — the query checks a tool, it is not a person's intent (no text guessing).
+        from clacoto.tool_.tool_usage import tool_usage_probe_scope
+        with tool_usage_probe_scope():
+            _tool_find_search(ns)
         return
-
-    query = ' '.join(ns.query)
-    print(_roots_line(_roots(ns.root)[0]))  # what is really searched — the blindness is seen at once
-    if TOOL_FIND_CYRILLIC.search(query):
-        # Cyrillic is allowed as input — but the hint teaches to ask in English
-        print(f'translated query: {tool_find_translate_ru(query)}; '
-              'for best results ask in English')
-
-    if not ns.flat:
-        chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem)
-        if chain is not None:
-            print()
-            print(chain)
-            return
-
-    # The recipes — above the ranked list: a ready chain for the task is worth more than a
-    # list of candidates, the human sees the answer first. In the chain branch the block rides
-    # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
-    # find goes into the search journal as a "saved recipe" — a recipe search would cost a
-    # second trip to the reranker if it were called twice.
-    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_show
-    block, saved = tool_recipe_show(query, roots=ns.root)
-    if block:
-        print()
-        print(block)
-
-    found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
-    best = max((f['coverage'] for f in found), default=0.0)
-    _log(query, found)
-
-    if found:
-        print()
-        # A card instead of a list: the top three finds are separated from the rest by the
-        # weight of the orders, the lower ones are noise. `--all` (or `--limit` under three) — the old list.
-        print(tool_find_text(found) if ns.all
-              else tool_find_card(found, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
-
-    # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
-    # block appends the embedding finds that the query words did not show. It is printed even
-    # for an empty list — then the step chain did not work, but the meaning of the query found something.
-    # The top-up finds are also the candidates of the reranker line under the output.
-    #
-    # It is called lazily: the encoder and the index cost the process ~2 s, and with a confident
-    # lexis there is nothing to pay them for — instead of a block, one line pointing at the flag
-    # (`--sem`, like `--all`, calls the top-up always).
-    sem_hits = []
-    if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
-        sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
-                                           roots=ns.root)
-        block = tool_find_semantic_block_text(sem_hits)
-        if block:
-            print()
-            print(block)
-    else:
-        hint = tool_find_semantic_hint()
-        if hint:
-            print(hint)
-
-    # The reranker line — an add-on under the output: it does not touch the lexical order, it
-    # only says which name best fits the query; when the reranker is off or silent there is
-    # no line at all (`tool_find_rerank_text` from the choice of `tool_find_rerank_choice`).
-    # The same choice goes into the search journal: the reranker service is called once per query.
-    choice = tool_find_rerank_choice(query, found, sem_hits)
-    rerank_line = tool_find_rerank_text(choice)
-    if rerank_line:
-        print(rerank_line)
-
-    weak = tool_find_weak(found)
-    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak)
-
-    if weak:
-        print(f'\n⚠ No fitting tool found for "{query}" (match quality {best:.0%}) — the words '
-              'matched by fragments, not whole; the candidates above are a starting point, not an answer.')
-        print('  Take a namespace or topic from the map below and ask again'
-              ' using the words the module is described with.\n')
-        print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
+    _tool_find_search(ns)
 
 
 def tool_find_text(found: list[dict]) -> str:
@@ -732,6 +665,90 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
             hits.append(f'{path}:{token.start[0]}: {text}')
 
     return hits
+
+
+def _tool_find_search(ns) -> None:
+    """The search body of `main`, the flag namespace already parsed — the probe scope, when
+    the run is one, is set by `main` around this call."""
+    if ns.map or not ns.query:
+        print(tool_find_map_text(tool_find_map(roots=ns.root)))
+        return
+
+    query = ' '.join(ns.query)
+    print(_roots_line(_roots(ns.root)[0]))  # what is really searched — the blindness is seen at once
+    if TOOL_FIND_CYRILLIC.search(query):
+        # Cyrillic is allowed as input — but the hint teaches to ask in English
+        print(f'translated query: {tool_find_translate_ru(query)}; '
+              'for best results ask in English')
+
+    if not ns.flat:
+        chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem)
+        if chain is not None:
+            print()
+            print(chain)
+            return
+
+    # The recipes — above the ranked list: a ready chain for the task is worth more than a
+    # list of candidates, the human sees the answer first. In the chain branch the block rides
+    # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
+    # find goes into the search journal as a "saved recipe" — a recipe search would cost a
+    # second trip to the reranker if it were called twice.
+    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_show
+    block, saved = tool_recipe_show(query, roots=ns.root)
+    if block:
+        print()
+        print(block)
+
+    found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
+    best = max((f['coverage'] for f in found), default=0.0)
+    _log(query, found)
+
+    if found:
+        print()
+        # A card instead of a list: the top three finds are separated from the rest by the
+        # weight of the orders, the lower ones are noise. `--all` (or `--limit` under three) — the old list.
+        print(tool_find_text(found) if ns.all
+              else tool_find_card(found, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
+
+    # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
+    # block appends the embedding finds that the query words did not show. It is printed even
+    # for an empty list — then the step chain did not work, but the meaning of the query found something.
+    # The top-up finds are also the candidates of the reranker line under the output.
+    #
+    # It is called lazily: the encoder and the index cost the process ~2 s, and with a confident
+    # lexis there is nothing to pay them for — instead of a block, one line pointing at the flag
+    # (`--sem`, like `--all`, calls the top-up always).
+    sem_hits = []
+    if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
+        sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
+                                           roots=ns.root)
+        block = tool_find_semantic_block_text(sem_hits)
+        if block:
+            print()
+            print(block)
+    else:
+        hint = tool_find_semantic_hint()
+        if hint:
+            print(hint)
+
+    # The reranker line — an add-on under the output: it does not touch the lexical order, it
+    # only says which name best fits the query; when the reranker is off or silent there is
+    # no line at all (`tool_find_rerank_text` from the choice of `tool_find_rerank_choice`).
+    # The same choice goes into the search journal: the reranker service is called once per query.
+    choice = tool_find_rerank_choice(query, found, sem_hits)
+    rerank_line = tool_find_rerank_text(choice)
+    if rerank_line:
+        print(rerank_line)
+
+    weak = tool_find_weak(found)
+    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak)
+
+    if weak:
+        print(f'\n⚠ No fitting tool found for "{query}" (match quality {best:.0%}) — the words '
+              'matched by fragments, not whole; the candidates above are a starting point, not an answer.')
+        print('  Take a namespace or topic from the map below and ask again'
+              ' using the words the module is described with.\n')
+        print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
 def _log(query: str, found: list[dict]) -> None:

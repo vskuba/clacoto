@@ -2,6 +2,10 @@
 
 Generic phrases only; a fixed clock so the recency and the deferral aging are deterministic.
 """
+import os
+import subprocess
+from datetime import datetime, timezone
+
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
@@ -77,6 +81,33 @@ def test_remove_needs_a_long_window():
     assert _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
     assert _by_kind(_report([], inventory, days=60), TOOL_USAGE_DECISION_REMOVE)
     assert not _by_kind(_report([], inventory, days=7), TOOL_USAGE_DECISION_REMOVE)
+
+
+def test_young_tool_is_not_a_remove_candidate(tmp_path):
+    """A tool younger than the remove window is not a remove candidate: "never" needs a window
+    longer than the tool's own life. The age is the first git commit date of the tool file."""
+    young = _git_tool(tmp_path / 'young_repo', 'young_tool', NOW - 10 * DAY)
+    old = _git_tool(tmp_path / 'old_repo', 'old_tool', NOW - 100 * DAY)
+    inventory = [{'module': 'shop_.young_tool', 'summary': 'young', 'path': str(young)},
+                 {'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
+    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
+    assert [d['key'] for d in removes] == ['shop_.old_tool']
+    assert removes[0]['evidence']['inventory'][0]['age_days'] == 100
+
+
+def test_untracked_tool_age_from_mtime(tmp_path):
+    """An untracked tool file: the file mtime is its age (no git history to ask) — a young one
+    is not a remove candidate either."""
+    young = tmp_path / 'young_tool.py'
+    young.write_text('"""young tool"""\n')
+    os.utime(young, (NOW - 5 * DAY, NOW - 5 * DAY))
+    old = tmp_path / 'old_tool.py'
+    old.write_text('"""old tool"""\n')
+    os.utime(old, (NOW - 100 * DAY, NOW - 100 * DAY))
+    inventory = [{'module': 'shop_.young_tool', 'summary': 'young', 'path': str(young)},
+                 {'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
+    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
+    assert [d['key'] for d in removes] == ['shop_.old_tool']
 
 
 def test_idle_decisions_need_a_mature_window():
@@ -372,3 +403,18 @@ def _report(events, inventory=None, signals=None, state=None, **kw):
 
 def _by_kind(report, kind):
     return [d for d in report['decisions'] if d['kind'] == kind]
+def _git_tool(root, stem, born):
+    """A tracked tool file in a fresh git repo, first committed at the fixed time `born`."""
+    root.mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    file = root / f'{stem}.py'
+    file.write_text(f'"""tool {stem}"""\n')
+    when = datetime.fromtimestamp(born, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%S +0000')
+    env = {**os.environ, 'GIT_AUTHOR_DATE': when, 'GIT_COMMITTER_DATE': when,
+           'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
+           'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}
+    subprocess.run(['git', 'add', file.name], cwd=root, check=True)
+    subprocess.run(['git', 'commit', '-qm', 'add'], cwd=root, env=env, check=True)
+    return file
+
+
