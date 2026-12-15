@@ -595,6 +595,26 @@ def project_path_in_install(path) -> bool:
     return any(target == base or base in target.parents for base in roots)
 
 
+def project_root_of_checkout(checkout) -> Path:
+    """The project a standalone Clacoto checkout serves: itself, or the consumer by the cwd.
+
+    Search: project root for a layer clone, editable install env file, which env.local a clone reads
+
+    The checkout runs its own code (the working directory inside it) — the checkout. A
+    working directory outside it — the checkout's code is borrowed by another project
+    (`PYTHONPATH`, or `pip install -e` of the clone into the consumer's venv): the
+    consumer found by the cwd markers wins; nothing found — the checkout. The one rule
+    for `project_root()` and for `config_base_dir` (the `.env.local` lookup): before
+    2026-12-15 the latter answered «the clone» unconditionally, and an editable layer
+    read the clone's `.env.local` instead of the project's.
+    """
+    checkout = Path(checkout)
+    cwd = Path.cwd()
+    if checkout == cwd or checkout in cwd.parents:
+        return checkout                                 # the checkout runs its own code
+    return _cwd_root_by_markers() or checkout
+
+
 # ── implementation details ──
 
 def _site_packages_dirs() -> list:
@@ -703,26 +723,6 @@ def _project_root_by_place() -> Path:
     if checkout is None:
         return Path(__file__).resolve().parents[project_layer_up(__file__)].parent
     return project_root_of_checkout(checkout)
-
-
-def project_root_of_checkout(checkout) -> Path:
-    """The project a standalone Clacoto checkout serves: itself, or the consumer by the cwd.
-
-    Search: project root for a layer clone, editable install env file, which env.local a clone reads
-
-    The checkout runs its own code (the working directory inside it) — the checkout. A
-    working directory outside it — the checkout's code is borrowed by another project
-    (`PYTHONPATH`, or `pip install -e` of the clone into the consumer's venv): the
-    consumer found by the cwd markers wins; nothing found — the checkout. The one rule
-    for `project_root()` and for `config_base_dir` (the `.env.local` lookup): before
-    2026-12-15 the latter answered «the clone» unconditionally, and an editable layer
-    read the clone's `.env.local` instead of the project's.
-    """
-    checkout = Path(checkout)
-    cwd = Path.cwd()
-    if checkout == cwd or checkout in cwd.parents:
-        return checkout                                 # the checkout runs its own code
-    return _cwd_root_by_markers() or checkout
 
 
 def _project_in_consumer() -> bool:
