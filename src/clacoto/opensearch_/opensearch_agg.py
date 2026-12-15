@@ -72,7 +72,11 @@ def opensearch_agg_rows(res: dict, groups=(), hist: str | None = None) -> list:
     top_key = "_hist" if hist else ("_g0" if groups else None)
     if top_key is None:
         return rows
-    _walk(res["aggregations"][top_key]["buckets"], -1 if hist else 0, [], rows)
+    # A zero-hit window answers without an `aggregations` block at all (the background
+    # agg loop hit this on 2026-12-04): a missing block or node is an empty result, not a
+    # KeyError. The reason for the emptiness is named by `opensearch_agg_report`.
+    buckets = res.get("aggregations", {}).get(top_key, {}).get("buckets", [])
+    _walk(buckets, -1 if hist else 0, [], rows)
     return rows
 
 
@@ -146,7 +150,8 @@ def _empty_note(total: int, groups, hist, index: str,
                 time_from: str | None, time_to: str | None) -> str:
     """Why the agg is empty: no documents — or the documents exist but the field is dead."""
     if not total:
-        win = f"{time_from or '…'}…{time_to or '…'}" if (time_from or time_to) else "not set"
+        # an open bound stays empty so the separator is not doubled (`now-3m…`, not `now-3m……`)
+        win = f"{time_from or ''}…{time_to or ''}" if (time_from or time_to) else "not set"
         return (f"0 documents for the query (index {index}, window {win}) — "
                 "the cluster accepted the query, no matches; check the query and the field")
     fields = list(groups) + ([hist] if hist else [])
