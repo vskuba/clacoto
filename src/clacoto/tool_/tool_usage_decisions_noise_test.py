@@ -1,0 +1,299 @@
+"""Tests for the tool-decisions noise filters on synthetic journals.
+
+One group per rule: synthetic-event exclusion, the junk-query filter, the project topic gate,
+the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture removal guard,
+the crash-vs-refusal split, and the naming grammar. Generic phrases and a fixed clock keep the
+recency deterministic; the thresholds mirror the live-journal analysis in docs/project_tools.md.
+"""
+from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_is_crash,
+                                      tool_usage_log, tool_usage_synthetic_scope,
+                                      TOOL_USAGE_SYNTHETIC_ENV)
+from clacoto.tool_.tool_usage_decisions import (
+    TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
+    TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions)
+
+NOW = 1_900_000_000
+DAY = 86400
+
+
+# ── Rule 1: synthetic events are not evidence ──────────────────────────────────────────────
+
+def test_synthetic_marked_find_and_run_are_excluded():
+    events = [_find(NOW - DAY, 'send a fax to email', session='s1', synthetic=True),
+              _find(NOW - DAY, 'fax to email', session='s2', synthetic=True),
+              _run(NOW - DAY, 'pdf_.pdf_rotate', 70, session='s1', synthetic=True)]
+    assert _report(events)['decisions'] == []
+
+
+def test_synthetic_marker_written_at_source(tmp_path, monkeypatch):
+    path = str(tmp_path / 'usage.jsonl')
+    monkeypatch.setenv('TOOL_USAGE_OFF', '0')
+    monkeypatch.setenv(TOOL_USAGE_SYNTHETIC_ENV, '1')
+    tool_usage_log('find', 'alpha', path, query='probe', session='s1')
+    monkeypatch.delenv(TOOL_USAGE_SYNTHETIC_ENV)
+    tool_usage_log('find', 'alpha', path, query='real', session='s1')
+    import json
+    rows = [json.loads(line) for line in tmp_path.joinpath('usage.jsonl').read_text().splitlines()]
+    assert rows[0]['synthetic'] is True and 'synthetic' not in rows[1]
+
+
+def test_synthetic_scope_sets_and_restores_env(monkeypatch):
+    monkeypatch.delenv(TOOL_USAGE_SYNTHETIC_ENV, raising=False)
+    import os
+    with tool_usage_synthetic_scope():
+        assert os.environ[TOOL_USAGE_SYNTHETIC_ENV] == '1'
+    assert TOOL_USAGE_SYNTHETIC_ENV not in os.environ
+
+
+def test_session_less_real_intent_is_kept():
+    # The live journal shows real intents without a session id; a blanket no-session rule
+    # would drop them. With project affinity and content words, a session-less query survives.
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
+    events = [_find(NOW - DAY, 'demo hello world', session=''),
+              _find(NOW - DAY, 'demo hello', session='')]
+    creates = _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_CREATE)
+    assert len(creates) == 1
+
+
+def test_session_less_probe_noise_is_dropped():
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
+    events = [_find(NOW - DAY, '...', session=''),                 # junk
+              _find(NOW - DAY, 'mermaid diagram node', session='')]  # foreign topic
+    report = _report(events, inventory)
+    assert _by_kind(report, TOOL_USAGE_DECISION_CREATE) == []
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_event_live_predicate():
+    assert tool_usage_event_live({'session': 's1'}) is True
+    assert tool_usage_event_live({}) is True                       # session-less is not blanket-dead
+    assert tool_usage_event_live({'synthetic': True, 'session': 's1'}) is False
+
+
+# ── Rule 2: the junk-query filter ──────────────────────────────────────────────────────────
+
+def test_junk_queries_never_become_create():
+    for junk in ('...', 'db', 'a', '"..."'):
+        events = [_find(NOW - DAY, junk, session='s1'), _find(NOW - DAY, junk, session='s2')]
+        assert _by_kind(_report(events), TOOL_USAGE_DECISION_CREATE) == [], junk
+
+
+def test_single_token_query_is_junk():
+    events = [_find(NOW - DAY, 'screenshot', session='s1'),
+              _find(NOW - DAY, 'screenshot', session='s2')]
+    assert _by_kind(_report(events), TOOL_USAGE_DECISION_CREATE) == []
+
+
+def test_two_token_real_query_is_not_junk():
+    events = [_find(NOW - DAY, 'send a fax to email', session='s1'),
+              _find(NOW - DAY, 'fax to email', session='s2')]
+    assert len(_by_kind(_report(events), TOOL_USAGE_DECISION_CREATE)) == 1
+
+
+def test_junk_signal_is_dropped():
+    signals = [{'source': 'r', 'ts': NOW - DAY, 'kind': 'searched_not_found',
+                'query': 'db', 'session': 's1', 'project': 'alpha'}]
+    assert _by_kind(_report([], signals=signals), TOOL_USAGE_DECISION_CREATE) == []
+
+
+# ── Rule 3: the project topic gate ─────────────────────────────────────────────────────────
+
+def test_foreign_topic_cluster_is_dropped():
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
+    events = [_find(NOW - DAY, 'mermaid diagram node color', session='s1'),
+              _find(NOW - DAY, 'mermaid node color', session='s2')]
+    report = _report(events, inventory)
+    assert _by_kind(report, TOOL_USAGE_DECISION_CREATE) == []
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_on_topic_cluster_is_kept():
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
+    events = [_find(NOW - DAY, 'demo hello world', session='s1'),
+              _find(NOW - DAY, 'demo hello', session='s2')]
+    assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_CREATE)) == 1
+
+
+def test_generic_word_alone_is_not_affinity():
+    # 'page' appears in the inventory summary but is a generic word: a query whose only
+    # overlap is 'page' is not about this project's tools.
+    inventory = [{'module': 'demo_.demo_shot', 'summary': 'capture the page'}]
+    events = [_find(NOW - DAY, 'color node page theme', session='s1'),
+              _find(NOW - DAY, 'node page theme', session='s2')]
+    report = _report(events, inventory)
+    assert _by_kind(report, TOOL_USAGE_DECISION_CREATE) == []
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_distinctive_word_gives_affinity():
+    inventory = [{'module': 'demo_.demo_shot', 'summary': 'capture the page'}]
+    events = [_find(NOW - DAY, 'demo capture shot', session='s1'),
+              _find(NOW - DAY, 'demo shot', session='s2')]
+    assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_CREATE)) == 1
+
+
+def test_gate_skipped_without_inventory():
+    events = [_find(NOW - DAY, 'send a fax to email', session='s1'),
+              _find(NOW - DAY, 'fax to email', session='s2')]
+    assert len(_by_kind(_report(events, inventory=None), TOOL_USAGE_DECISION_CREATE)) == 1
+
+
+def test_foreign_signal_create_is_gated():
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
+    signals = [{'source': 'r', 'ts': NOW - DAY, 'kind': 'searched_not_found',
+                'query': 'send a fax to email', 'session': 's1', 'project': 'alpha'}]
+    assert _by_kind(_report([], inventory, signals=signals), TOOL_USAGE_DECISION_CREATE) == []
+
+
+# ── Rule 4: shown-but-never-run needs a sibling ratio or by-design rarity ──────────────────
+
+def test_healthy_family_suppresses_shown_never_run():
+    inventory = [{'module': 'release_.release_branch', 'summary': 'delete the branch'},
+                 {'module': 'release_.release_', 'summary': 'release the package'}]
+    events = [_find(NOW - DAY, 'release branch', hits=['release_.release_branch'], session='s1'),
+              _find(NOW - DAY, 'release branch', hits=['release_.release_branch'], session='s2'),
+              _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s1'),
+              _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s2'),
+              _run(NOW - DAY, 'release_.release_', 0, session='s1'),
+              _run(NOW - 2 * DAY, 'release_.release_', 0, session='s2'),
+              _run(NOW - 3 * DAY, 'release_.release_', 0, session='s3')]
+    # siblings run 3 >= shown 2 over a mature window: the family converts, a rare alternative
+    assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_under_run_family_keeps_shown_never_run():
+    inventory = [{'module': 'release_.release_branch', 'summary': 'delete the branch'},
+                 {'module': 'release_.release_', 'summary': 'release the package'}]
+    events = [_find(NOW - DAY, 'release branch', hits=['release_.release_branch'], session='s1'),
+              _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s1'),
+              _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s2'),
+              _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s3'),
+              _run(NOW - DAY, 'release_.release_', 0, session='s1'),
+              _find(NOW - 2 * DAY, 'release package', hits=['release_.release_'], session='s2'),
+              _find(NOW - 3 * DAY, 'release package', hits=['release_.release_'], session='s3')]
+    # siblings run 1 < shown 5 over a mature window: the family does not convert — a defect stands
+    improves = _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE)
+    assert [d['key'] for d in improves] == ['release_.release_branch']
+
+
+def test_rare_by_design_declaration_suppresses(tmp_path):
+    module = tmp_path / 'release_branch.py'
+    module.write_text('"""Delete the branch after a release.\n\nRare: a one-off cleanup, not a routine step.\n"""\n',
+                      encoding='utf-8')
+    inventory = [{'module': 'release_.release_branch', 'summary': 'delete the branch',
+                  'path': str(module)}]
+    events = [_find(NOW - DAY, 'release branch', hits=['release_.release_branch'], session='s1'),
+              _run(NOW - 2 * DAY, 'other_.other_x', 0, session='s2'),
+              _run(NOW - 3 * DAY, 'other_.other_x', 0, session='s3')]
+    assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+# ── Rule 5: never remove a bench / test / fixture ──────────────────────────────────────────
+
+def test_bench_test_fixture_never_removed():
+    inventory = [{'module': 'demo_.demo_bench', 'summary': 'bench'},
+                 {'module': 'demo_.demo_test', 'summary': 'test'},
+                 {'module': 'demo_.fixture_data', 'summary': 'fixture'},
+                 {'module': 'demo_.demo_idle', 'summary': 'idle'}]
+    removes = _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
+    assert [d['key'] for d in removes] == ['demo_.demo_idle']
+
+
+def test_latest_news_is_not_mistaken_for_a_test():
+    inventory = [{'module': 'demo_.latest_news', 'summary': 'the latest news'}]
+    removes = _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
+    assert [d['key'] for d in removes] == ['demo_.latest_news']
+
+
+def test_bench_shown_never_run_is_not_an_improve():
+    inventory = [{'module': 'demo_.demo_bench', 'summary': 'bench'}]
+    events = [_find(NOW - DAY, 'bench query', hits=['demo_.demo_bench'], session='s1')]
+    assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+# ── Rule 6: crash = rc 70 / a signal / a declared code; other non-zero is a refusal ────────
+
+def test_refusal_codes_are_not_crashes():
+    for rc in (1, 2, 3, 4, 5, 6, 10, 23, 120):
+        events = [_run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s1'),
+                  _run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s2')]
+        assert _by_kind(_report(events), TOOL_USAGE_DECISION_FIX) == [], rc
+
+
+def test_rc70_and_signals_are_crashes():
+    for rc in (70, 137, -9):
+        events = [_run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s1'),
+                  _run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s2')]
+        assert len(_by_kind(_report(events), TOOL_USAGE_DECISION_FIX)) == 1, rc
+
+
+def test_declared_crash_code_makes_a_refusal_a_crash(tmp_path):
+    module = tmp_path / 'pdf_rotate.py'
+    module.write_text('"""Rotate a pdf.\n\nCrash codes: 3\n"""\n', encoding='utf-8')
+    inventory = [{'module': 'pdf_.pdf_rotate', 'summary': 'rotate', 'path': str(module)}]
+    events = [_run(NOW - DAY, 'pdf_.pdf_rotate', 3, session='s1'),
+              _run(NOW - DAY, 'pdf_.pdf_rotate', 3, session='s2')]
+    assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX)) == 1
+
+
+def test_is_crash_predicate():
+    assert tool_usage_is_crash(70) and tool_usage_is_crash(137) and tool_usage_is_crash(-9)
+    assert not tool_usage_is_crash(0) and not tool_usage_is_crash(1) and not tool_usage_is_crash(3)
+    assert tool_usage_is_crash(3, crash_codes={3})
+    assert not tool_usage_is_crash(None)
+
+
+# ── Rule 7: suggested names follow the naming grammar, or are omitted ──────────────────────
+
+def test_suggested_name_is_object_only_and_starts_with_folder_word():
+    events = [_find(NOW - DAY, 'send a fax to email', session='s1'),
+              _find(NOW - DAY, 'fax to email', session='s2')]
+    create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    suggest = create['suggest']
+    assert suggest['name'] == 'email_fax'                       # the action 'send' is dropped
+    assert 'send' not in suggest['name']
+    namespace = suggest['place'].split('/')[-2].rstrip('_')
+    assert suggest['name'].split('_')[0] == namespace           # file starts with the folder word
+
+
+def test_suggested_name_omitted_when_only_actions():
+    events = [_find(NOW - DAY, 'run check', session='s1'),
+              _find(NOW - DAY, 'run check', session='s2')]
+    create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    assert create['suggest'] == {}
+
+
+def test_no_nonsense_doubled_name():
+    events = [_find(NOW - DAY, 'count error issue', session='s1'),
+              _find(NOW - DAY, 'count error issue', session='s2')]
+    create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    name = create['suggest'].get('name', '')
+    assert name == 'error_issue'                                # full object words, action dropped
+    assert name != 'task_task' and 'count' not in name          # no fallback, no truncated stem
+
+
+def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, synthetic=False):
+    row = {'t': t, 'kind': 'find', 'project': project, 'session': session,
+           'cwd': f'/tmp/{project}', 'query': query, 'hits': list(hits), 'n': len(hits),
+           'best': best, 'weak': True}
+    if synthetic:
+        row['synthetic'] = True
+    return row
+
+
+def _run(t, name, rc, project='alpha', session='s1', synthetic=False):
+    row = {'t': t, 'kind': 'run', 'project': project, 'session': session,
+           'cwd': f'/tmp/{project}', 'name': name, 'rc': rc, 'sec': 0.1}
+    if synthetic:
+        row['synthetic'] = True
+    return row
+
+
+def _report(events, inventory=None, signals=None, state=None, **kw):
+    kw.setdefault('now', NOW)
+    kw.setdefault('days', 0)
+    return tool_usage_decisions(events, inventory, signals, state, **kw)
+
+
+def _by_kind(report, kind):
+    return [d for d in report['decisions'] if d['kind'] == kind]

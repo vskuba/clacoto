@@ -142,10 +142,14 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
     stepper = find_steps or (lambda query: tool_find_steps(query, search=finder))
     is_weak = weak or _bench_weak_answer
 
-    rows = [_bench_flat_row(query, want, finder, is_weak, top)
-            for query, want in (BENCH_FLAT if flat is None else flat)]
-    rows += [_bench_chain_row(query, wants, stepper)
-             for query, wants in (BENCH_CHAINS if chains is None else chains)]
+    # The bench queries are probes, not a person's intent: mark their journal events synthetic
+    # so the tool-decisions report does not read them as missing-tool evidence.
+    from clacoto.tool_.tool_usage import tool_usage_synthetic_scope
+    with tool_usage_synthetic_scope():
+        rows = [_bench_flat_row(query, want, finder, is_weak, top)
+                for query, want in (BENCH_FLAT if flat is None else flat)]
+        rows += [_bench_chain_row(query, wants, stepper)
+                 for query, wants in (BENCH_CHAINS if chains is None else chains)]
     return rows
 
 

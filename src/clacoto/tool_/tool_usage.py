@@ -55,10 +55,25 @@ TOOL_USAGE_WINDOW_MIN = 10
 TOOL_USAGE_HITS = 5
 # How many top findings to look at in the probe: the same cap as the search output.
 TOOL_USAGE_PROBE_LIMIT = 8
-# The "working refusal" codes: the tool answered "no" (not found, must not publish) or did not
-# understand the arguments. Everything else non-zero is a crash: 70 (`tool_run`, an unhandled
-# exception), signals.
+# The "working refusal" codes most tools use: the tool answered "no" (not found, must not
+# publish) or did not understand the arguments. Kept for callers that name the common pair;
+# the crash/refusal split itself is `tool_usage_is_crash` — a refusal is ANY non-zero code
+# that is not a crash, not only 1/2 (a tool may document 3/4/5/6 as its refusals).
 TOOL_USAGE_DECLINE_RC = (1, 2)
+# The sure-crash code: `tool_run` exits `TOOL_RUN_CRASH` (EX_SOFTWARE) on an unhandled
+# exception / traceback. A signal-killed process is a crash too (negative rc, or the shell
+# 128+N convention). Every other non-zero code is a working refusal unless the tool's
+# docstring declares it a crash (`Crash codes: …`, see `tool_usage_decisions`).
+TOOL_USAGE_CRASH_RC = 70
+# The shell signal convention: 128+N means the process died on signal N — a crash, not an answer.
+TOOL_USAGE_SIGNAL_RC_MIN = 128
+# A synthetic event (a bench / A-B probe / measurement run, not a person's live work) is marked
+# at the source: `TOOL_USAGE_SYNTHETIC=1` in the environment makes `tool_usage_log` write
+# `synthetic: true`. The bench (`tool_find_bench`) and the visibility measure
+# (`tool_find_semantic_measure`) set it through `tool_usage_synthetic_scope`. The decisions
+# report drops synthetic events (`tool_usage_event_live`); a session-less event is not synthetic
+# by itself — the junk filter and the topic gate remove the probe-like ones.
+TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
 # The session number is put into the command environment by the agent console: Claude Code —
 # `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
 # the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
@@ -86,6 +101,60 @@ def tool_usage_session_id() -> str:
         if value:
             return value[:TOOL_USAGE_SESSION_MAX]
     return ''
+
+
+def tool_usage_is_crash(rc, crash_codes=()) -> bool:
+    """Whether a run's return code is a crash (a defect) rather than a working refusal.
+
+    A crash is the sure traceback code `TOOL_USAGE_CRASH_RC` (70, `tool_run`'s unhandled
+    exception), a signal-killed process (negative rc, or the shell 128+N convention), or a
+    code the tool itself declares a crash (`Crash codes: …` in its docstring). Every other
+    non-zero code is a refusal — the tool answered "no" (not found / bad args / a gate);
+    0 is success. `crash_codes` is the tool's declared extra crash codes.
+    """
+    try:
+        rc = int(rc)
+    except (TypeError, ValueError):
+        return False
+    if rc == 0:
+        return False
+    return rc == TOOL_USAGE_CRASH_RC or rc < 0 or rc >= TOOL_USAGE_SIGNAL_RC_MIN or rc in crash_codes
+
+
+def tool_usage_event_live(event: dict) -> bool:
+    """Whether a journal event is live work (counts toward decisions).
+
+    A synthetic event — a bench / A-B probe / measurement run marked `synthetic: true` at the
+    source — is not live work. Absence of a session alone is NOT taken as synthetic: the live
+    journal shows real project intents recorded without a session id (8 of 12 session-less
+    cashier weak clusters are genuine intents), so a blanket no-session rule would drop real
+    decisions. The probe-like session-less events are removed instead by the topic gate and
+    the junk filter in `tool_usage_decisions` (they carry no project affinity / no content word).
+    """
+    return not event.get('synthetic')
+
+
+def tool_usage_synthetic_scope():
+    """Context manager marking every journal write inside it synthetic (`synthetic: true`).
+
+    The bench and the visibility measure run real searches over real tools, but the queries
+    are probes, not a person's intent — their journal events must not feed the decisions
+    report. Wrap the probe run: `with tool_usage_synthetic_scope(): …`.
+    """
+    import contextlib
+
+    @contextlib.contextmanager
+    def _scope():
+        was = os.environ.get(TOOL_USAGE_SYNTHETIC_ENV)
+        os.environ[TOOL_USAGE_SYNTHETIC_ENV] = '1'
+        try:
+            yield
+        finally:
+            if was is None:
+                os.environ.pop(TOOL_USAGE_SYNTHETIC_ENV, None)
+            else:
+                os.environ[TOOL_USAGE_SYNTHETIC_ENV] = was
+    return _scope()
 
 
 def tool_usage_key(hit: dict) -> str:
@@ -205,6 +274,8 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         # environment.
         session = tool_usage_session_id()
         extra = {'session': session} if session else {}
+        if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
+            extra['synthetic'] = True       # a bench / probe run, not a person's live work
         if kind in ('find', 'run'):
             # where the project lay: the search's own `project` label is sometimes a module name
             # (tool_find_steps), so the statistics' project binding goes by `cwd`; the caller's explicit
@@ -283,8 +354,8 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
 
     Returns:
         `{'finds': {'total','zero','weak','followed'}, 'runs': [(module, count)],
-        'failed': [(module, count)] — crashes (rc outside 0/1/2), 'declined': [(module, count)] — working
-        refusals (rc 1/2), 'shown': {module: count}, 'idle': {diagnosis: [modules]}, 'misses': [query, …],
+        'failed': [(module, count)] — crashes (rc 70 / a signal / a declared crash code),
+        'declined': [(module, count)] — working refusals (any other non-zero rc), 'shown': {module: count}, 'idle': {diagnosis: [modules]}, 'misses': [query, …],
         'weak': [query, …] — for a query there is no tool or it is badly described,
         'weak_events': [event, …] — the weak find events themselves (the material of the
         missing-tool clusters, `tool_usage_weak`), 'runs_at': [(t, name), …] — run times for
@@ -305,10 +376,10 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
             name = tool_usage_name_key(event.get('name', ''), short_map)
             runs[name] += 1
             rc = event.get('rc', 0)
-            if rc in TOOL_USAGE_DECLINE_RC:
-                declined[name] += 1
-            elif rc != 0:
+            if tool_usage_is_crash(rc):
                 failed[name] += 1
+            elif rc:
+                declined[name] += 1
         elif event.get('kind') == 'find':
             hits = list(event.get('hits') or [])
             finds['total'] += 1
@@ -374,7 +445,7 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
     if stats['failed']:
         lines += ['', 'Crash (traceback or signal — a defect):'] + [f'  {n:>5}  {name}' for name, n in stats['failed'][:top]]
     if stats.get('declined'):
-        lines += ['', 'Answer "no" (rc 1/2 — a working refusal, not a failure):'] + [
+        lines += ['', 'Answer "no" (a non-zero refusal code — a working refusal, not a failure):'] + [
             f'  {n:>5}  {name}' for name, n in stats['declined'][:top]]
     notes = {'unfindable': 'not findable even by their own description — fix the listing/docstring',
              'shown_not_run': 'search showed them, nobody ran them — description or unneeded',

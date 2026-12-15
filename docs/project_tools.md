@@ -550,9 +550,9 @@ decisions — the retrospective and `cct usage` are one system. Four kinds, each
 | Kind | Source | Remedy |
 |------|--------|--------|
 | `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion`; a `time_sink`'s lost minutes | write a new tool |
-| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs | fix the docstring / "Search:" line |
-| `fix` | a tool that crashes (return code outside 0/1/2 — a traceback or a signal) | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
-| `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60) | retire or merge — low priority, only listed |
+| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design) | fix the docstring / "Search:" line |
+| `fix` | a tool that crashes — return code 70 (`tool_run`'s unhandled exception), a signal (negative rc or the shell 128+N convention), or a code the tool declares a crash; every other non-zero code is a working refusal, not a crash | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
+| `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture | retire or merge — low priority, only listed |
 
 Each decision carries:
 
@@ -565,9 +565,13 @@ Each decision carries:
 - `nearest` — the nearest existing tools, found by running the layer search on the cluster's
   representative query (a diagnostic lookup: it is guarded with `TOOL_USAGE_OFF=1` so it writes
   nothing to the journal);
-- `suggest` (for `create`) — a name and place per `docs/naming_rules.md`: a project tool
-  (`.clacoto/tools/<ns>_/<ns>_<affair>.py`, the trailing underscore kept) when the intent is seen in
-  one project, a universal layer tool (`src/clacoto/<ns>_/…`) when it spans two or more.
+- `suggest` (for `create`) — a name and place per `docs/code_rules.md` §1 / `docs/naming_rules.md`:
+  a file carries only objects (`object[_object…]`), starts with its folder (namespace) word and
+  never an action verb (actions live in function names). The concept tokens minus the action words
+  form the object chain (up to three words); no object word remains — the suggestion is **omitted**
+  rather than invented. A project tool (`.clacoto/tools/<ns>_/<name>.py`, the trailing underscore
+  kept) when the intent is seen in one project, a universal layer tool (`src/clacoto/<ns>_/…`) when
+  it spans two or more.
 
 Contributed signals merge into a `create` decision by token overlap (the same Jaccard threshold as
 the clusters), so "fax to email" folds into the "send a fax to email" cluster; a `time_sink` adds its
@@ -621,6 +625,62 @@ The `--json` whole-report contract (versioned, `version` currently 1):
 list). ⚠ `title`, `examples` and contributed `note`/`what` are people's words: a report shown to a
 human outside the project must not quote them — counts, ids and weights are safe. The journal stays
 read-only; only `--decide` writes the state file.
+
+#### 13.3.1. Noise filters (derived from the live journal)
+
+A raw journal proposes mostly noise — bench probes, foreign-topic queries, working refusals read as
+crashes, rare-by-design tools read as defects. Seven filters keep only real decisions; every
+threshold below was measured on the live journal (`~/.cache/tool_usage/usage.jsonl`), not invented.
+
+1. **Synthetic events are not evidence.** A bench / A-B probe / measurement run is marked at the
+   source: `TOOL_USAGE_SYNTHETIC=1` makes `tool_usage_log` write `synthetic: true`, and
+   `tool_find_bench` / `tool_find_semantic_measure` wrap their probes in `tool_usage_synthetic_scope`.
+   The report drops marked events (`tool_usage_event_live`). A session-less event is **not**
+   blanket-dropped: the journal shows real intents recorded without a session id (8 of 12
+   session-less cashier weak clusters are genuine intents), so the probe-like ones fall to the junk
+   filter and the topic gate instead.
+2. **Junk queries never become `create`/`improve`.** A query that folds to fewer than
+   `TOOL_USAGE_DECISIONS_MIN_TOKENS` (2) concept tokens is junk — punctuation only, a single letter,
+   or a lone tool/package name. The weak-query token histogram (189 weak searches) puts every junk
+   probe at 0–1 tokens (`...`, `db`, a CJK-only probe, a lone Russian verb, `a`, `b`) and real intents at 3+.
+3. **The topic gate: a query must be about *this* project's tools.** A weak cluster (and a new
+   contributed `create`) is kept only when a concept token lands in the inventory vocabulary —
+   module-name words plus summary content words, stemmed, minus the generic words
+   `TOOL_USAGE_DECISIONS_GENERIC_WORDS` (`page file open log token once local modul`, the words
+   observed to give false affinity in the code-map / bench noise). Without an inventory the gate is
+   skipped. This drops the mermaid / code-map / fax / git-history / `py_modules` queries while keeping
+   every real cashier intent (provider, brand, dlq, dead-letter, sentry, opensearch, deploy …).
+4. **Shown-but-never-run needs a sibling ratio or by-design rarity.** A tool shown but never run is a
+   description defect only when its package siblings do **not** convert shows to runs: it is
+   suppressed when `sibling_runs ≥ sibling_shown × TOOL_USAGE_DECISIONS_SIBLING_RATIO` (1.0). On the
+   journal `release_` siblings run 166 / shown 134 = 1.24 (healthy → `release_branch` suppressed),
+   `deposit_` siblings run 22 / shown 97 = 0.23 (under-run → kept). A tool may also declare itself
+   rare by design (`Rare: …` in its docstring) and is then never flagged.
+5. **Never retire a bench / test / fixture.** A module whose short name carries a
+   `TOOL_USAGE_DECISIONS_NON_TOOL_WORDS` token (`bench test tests fixture fixtures`) is never a
+   `remove_merge` candidate (and never a shown-but-never-run `improve`). Matched on underscore words,
+   so `latest_news` is not mistaken for a `test_` module.
+6. **Crash vs refusal.** A crash is return code 70 (`tool_run`'s unhandled exception), a signal
+   (negative rc, or the shell 128+N convention), or a code the tool declares a crash. Every other
+   non-zero code is a working refusal (not found / bad args / a gate) — `logs_` rc 3/4,
+   `circleci_` rc 4/5/6, `tool_typo` rc 23 are refusals, not crashes. The split is shared with
+   `tool_usage_stats` (`tool_usage_is_crash`).
+7. **Suggested names follow the grammar, or are omitted.** See the `suggest` field above: object
+   words only, file starts with the folder word, no action verb, no `task_task` / `count_error_issu`
+   nonsense; no valid object name — `{}`.
+
+**Docstring declarations** a tool may carry (read from the module file named in the inventory):
+
+```
+Crash codes: 3 4        # these return codes are crashes for this tool (override the default)
+Refusal codes: 3 4 5 6  # documented working refusals (the default for any non-zero non-crash code)
+Rare: <reason>          # rare by design — never flagged shown-but-never-run
+```
+
+On the cashier journal these filters take the active report from 60 to 35 decisions (current state)
+and from 68 to 36 with an empty state: `create` 7→2 (the four junk probes and the mermaid query
+dropped), `improve_description` 44→22 (the code-map / fax / git noise and `release_branch` dropped),
+`fix` 15→11 (the refusal-only tools dropped), `remove_merge` 2→1 (`clacoto_find_bench` guarded).
 
 ### 13.4. Contributed signals: the `usage_signals` extension hook
 

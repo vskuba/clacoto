@@ -528,7 +528,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                   if _project_tools_event_mine(e, labels, root)]
     if roots:
         events = [e for e in events if tool_usage_weak_under_roots(e, roots)]
-    inventory = [{'module': t['module'], 'summary': t['summary']} for t in project_tools_tools(root)]
+    inventory = [{'module': t['module'], 'summary': t['summary'], 'path': t.get('path', '')}
+                 for t in project_tools_tools(root)]
     common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days, weights=weights)
     if decide or pending or decisions or as_json:
         signals = tool_usage_signals()

@@ -40,6 +40,11 @@ def measure(rows, roots, top):
     in the semantic mode the pick-up index is built on it (once per process).
     """
     old = os.environ.get(TOOL_FIND_SEMANTIC_ENV)
+    # The DEV rows are measurement probes, not a person's intent: mark their journal events
+    # synthetic so the tool-decisions report does not read them as missing-tool evidence.
+    from clacoto.tool_.tool_usage import TOOL_USAGE_SYNTHETIC_ENV
+    old_synthetic = os.environ.get(TOOL_USAGE_SYNTHETIC_ENV)
+    os.environ[TOOL_USAGE_SYNTHETIC_ENV] = '1'
     out = {}
     try:
         for mode in _MODES:
@@ -73,6 +78,10 @@ def measure(rows, roots, top):
             os.environ.pop(TOOL_FIND_SEMANTIC_ENV, None)
         else:
             os.environ[TOOL_FIND_SEMANTIC_ENV] = old
+        if old_synthetic is None:
+            os.environ.pop(TOOL_USAGE_SYNTHETIC_ENV, None)
+        else:
+            os.environ[TOOL_USAGE_SYNTHETIC_ENV] = old_synthetic
     return out
 
 

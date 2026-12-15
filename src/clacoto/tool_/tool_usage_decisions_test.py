@@ -305,11 +305,14 @@ def test_pending_one_line_and_cache(monkeypatch, tmp_path):
 def test_pending_excludes_remove_and_settled(tmp_path):
     state_file = str(tmp_path / 'decisions.json')
     inventory = [{'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    report = _report(_weak_pair(), inventory)
+    # The intent must be about this project's tools (the topic gate): 'demo' is in the inventory.
+    events = [_find(NOW - 3 * DAY, 'demo hello world', session='s1'),
+              _find(NOW - 2 * DAY, 'demo hello', session='s2')]
+    report = _report(events, inventory)
     create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
     tool_usage_decisions_decide(create['id'], 'reject', path=state_file, report=report)
     state = tool_usage_decisions_load_state(state_file)
-    line = tool_usage_decisions_pending(_weak_pair(), inventory, state=state, cache=False)
+    line = tool_usage_decisions_pending(events, inventory, state=state, cache=False)
     assert line == '0 new tool decisions (create 0, improve 0, fix 0)'   # remove never counts
 
 

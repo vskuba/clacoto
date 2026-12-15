@@ -35,6 +35,7 @@ versioned whole-report contract, `--pending` a cheap one-line summary for a hook
 
 Search: tool decisions; create improve fix remove; missing tool candidates; usage signals; retrospective tool report.
 """
+import ast
 import hashlib
 import json
 import os
@@ -43,8 +44,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from clacoto.tool_.tool_usage import (TOOL_USAGE_DECLINE_RC, TOOL_USAGE_WINDOW_MIN,
-                                      tool_usage_name_key, tool_usage_short_map)
+from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
+                                      tool_usage_is_crash, tool_usage_name_key, tool_usage_short_map)
 
 # The whole-report JSON contract version: a reader checks it before trusting the fields.
 TOOL_USAGE_DECISIONS_VERSION = 1
@@ -88,6 +89,39 @@ TOOL_USAGE_DECISIONS_JACCARD = 0.6
 # proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The gate
 # guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
 TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
+# ── Noise filters (derived from the live journal, see docs/project_tools.md §13.3.1) ──
+# A create/improve query must fold to at least this many concept tokens to be a real intent.
+# The journal's weak-query token histogram (189 weak searches, 2026-12-02…13) puts every junk
+# probe at 0–1 tokens ('...', 'db', a CJK-only probe, a lone Russian verb, 'a', 'b') and real
+# intents at 3+; the 2-token band is sparse and borderline. Below 2 — junk (too short /
+# punctuation only / a lone tool or package name), not a missing-tool decision.
+TOOL_USAGE_DECISIONS_MIN_TOKENS = 2
+# Generic words that appear in tool names/summaries but carry no project-domain signal: a query
+# whose only overlap with the inventory is one of these is not about this project's tools. The
+# set is the words observed to produce false affinity in the 2026-12-06…07 code-map / bench noise:
+# a mermaid-node-color query matched only via 'page', an open-file query via 'file'/'open', a
+# syntax-highlight query via 'token'/'once', a show-the-code-logic query via 'log', and a
+# module-wrapper query via 'local'/'modul'.
+TOOL_USAGE_DECISIONS_GENERIC_WORDS = frozenset(
+    {'page', 'file', 'open', 'log', 'token', 'once', 'local', 'modul'})
+# A shown-but-never-run tool is a rare alternative, not a description defect, when its package
+# siblings convert shows to runs at this ratio or better (runs ≥ ratio × shows). Derived from the
+# journal: release_ siblings run 166 / shown 134 = 1.24 (healthy → release_branch suppressed),
+# deposit_ siblings run 22 / shown 97 = 0.23 (under-run → kept). A tool may also declare itself
+# rare by design (`Rare: …` in its docstring) and is then never flagged shown-but-never-run.
+TOOL_USAGE_DECISIONS_SIBLING_RATIO = 1.0
+# Modules that are not tools to be searched or run: a bench / test / fixture is never a remove
+# candidate (and never a shown-but-never-run improve). Matched on the underscore words of the
+# module's short name (so `latest_news` is not mistaken for a `test_` module).
+TOOL_USAGE_DECISIONS_NON_TOOL_WORDS = frozenset({'bench', 'test', 'tests', 'fixture', 'fixtures'})
+# Action verbs (docs/code_rules.md §1): a file name carries only objects, so a suggested name
+# drops these and keeps the object chain. Grounded in the code_rules action examples.
+TOOL_USAGE_DECISIONS_ACTION_WORDS = frozenset(
+    {'get', 'set', 'copy', 'save', 'write', 'open', 'run', 'check', 'apply', 'up', 'create',
+     'send', 'rotate', 'sign', 'make', 'build', 'draw', 'render', 'add', 'remove', 'delete',
+     'move', 'read', 'find', 'show', 'compare', 'convert', 'generate', 'update', 'merge',
+     'push', 'pull', 'tag', 'release', 'deploy', 'wait', 'clean', 'purge', 'scan', 'watch',
+     'trace', 'mask', 'record', 'query', 'align', 'fix', 'rollout', 'count', 'capture'})
 
 
 def tool_usage_signals() -> list:
@@ -158,6 +192,11 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     threshold = TOOL_USAGE_DECISIONS_JACCARD if jaccard is None else jaccard
     signals = [s for s in (_signal_normalize(x) for x in (signals or [])) if s is not None]
     state = state or {}
+    # Rule 1 — synthetic events are not evidence: drop bench / A-B probes marked at the source.
+    # A session-less event is not blanket-dropped (real intents sometimes lack a session id);
+    # the probe-like ones fall to the junk filter and the topic gate below.
+    events = [e for e in events if tool_usage_event_live(e)]
+    vocab = _inventory_vocab(inventory) if inventory else None
     # One key per tool in the shown-vs-run join: the journal carries `clacoto.`-prefixed layer
     # names and short stems too; unnormalized they split one tool into several "never run" rows.
     short_map = tool_usage_short_map(inventory)
@@ -169,13 +208,18 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     decisions: list[dict] = []
     by_key: dict[str, dict] = {}
     for cluster in clusters:
+        query = cluster['examples'][0] if cluster['examples'] else cluster['key']
+        if _junk_query(query):                       # too short / punctuation / a lone name
+            continue
+        if vocab is not None and not _topic_affinity(query, vocab):
+            continue                                 # not about this project's tools
         kind = (TOOL_USAGE_DECISION_CREATE if cluster['class'] == 'no_tool'
                 else TOOL_USAGE_DECISION_IMPROVE)
         decision = _cluster_decision(cluster, kind, now, weights)
         decisions.append(decision)
         by_key.setdefault(decision['key'], decision)
-    _merge_signals(decisions, by_key, signals, now, weights, threshold)
-    decisions.extend(_crash_decisions(events, signals, now, weights, short_map))
+    _merge_signals(decisions, by_key, signals, now, weights, threshold, vocab)
+    decisions.extend(_crash_decisions(events, signals, now, weights, inventory, short_map))
     if inventory:
         decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
                                          weights, short_map))
@@ -411,18 +455,22 @@ def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> di
 
 
 def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, weights: dict,
-                   jaccard: float) -> None:
+                   jaccard: float, vocab: set | None = None) -> None:
     """Fold contributed signals into CREATE decisions by intent overlap (create when absent).
 
     A signal joins the CREATE decision whose token set overlaps it most (Jaccard, the same
     threshold the weak clusters use), so "fax to email" folds into the "send a fax to email"
     cluster instead of standing apart; a `time_sink` adds its lost minutes, the other kinds
-    add an occurrence. No close decision — a new CREATE candidate keyed by the signal.
+    add an occurrence. No close decision — a new CREATE candidate keyed by the signal. A junk
+    intent is dropped; a new candidate must be about this project's tools when an inventory
+    is present (the same topic gate the weak clusters pass).
     """
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
 
     for signal in signals:
         what = signal.get('what') or signal.get('note') or ''
+        if _junk_query(what):
+            continue
         tokens = tool_usage_weak_tokens(what)
         raw = ' '.join(str(what or '').split()).casefold()
         decision, best_sim = None, -1.0
@@ -439,6 +487,8 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
             if sim >= jaccard and sim > best_sim:
                 decision, best_sim = candidate, sim
         if decision is None:
+            if vocab is not None and not _topic_affinity(what, vocab):
+                continue                             # not about this project's tools
             key = ' '.join(sorted(tokens)) or f'raw:{raw}'
             decision = {'id': _decision_id(TOOL_USAGE_DECISION_CREATE, key),
                         'kind': TOOL_USAGE_DECISION_CREATE, 'key': key, 'title': what, 'query': what,
@@ -481,19 +531,26 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
 
 
 def _crash_decisions(events: list, signals: list, now: float, weights: dict,
-                     short_map: dict | None = None) -> list:
-    """FIX decisions: a tool that crashes (rc outside 0/1/2), counted with its last error line.
+                     inventory: list | None = None, short_map: dict | None = None) -> list:
+    """FIX decisions: a tool that crashes, counted with its last error line.
 
-    Crashes of the same tool under different journal name forms (`clacoto.x_.x_`, short `x`) are
-    one decision: the key is normalized through the inventory map before counting."""
-    crashes: dict[str, list] = {}
+    A crash is the sure traceback code (70), a signal-killed process, or a code the tool
+    declares a crash in its docstring (`Crash codes: …`). Every other non-zero code is a
+    working refusal (not found / bad args / a gate) and is not a fix decision. Crashes of the
+    same tool under different journal name forms (`clacoto.x_.x_`, short `x`) are one decision:
+    the key is normalized through the inventory map before counting.
+    """
+    by_module: dict[str, list] = {}
     for event in events:
-        if event.get('kind') == 'run' and event.get('rc', 0) not in (0, *TOOL_USAGE_DECLINE_RC):
-            module = tool_usage_name_key(event.get('name', ''), short_map)
-            if module:
-                crashes.setdefault(module, []).append(event)
+        if event.get('kind') == 'run' and event.get('name'):
+            module = tool_usage_name_key(event['name'], short_map)
+            by_module.setdefault(module, []).append(event)
     out = []
-    for module, rows in crashes.items():
+    for module, runs in by_module.items():
+        crash_codes = _declarations(module, inventory)['crash']
+        rows = [e for e in runs if tool_usage_is_crash(e.get('rc', 0), crash_codes)]
+        if not rows:
+            continue
         stamps = [e.get('t', 0) for e in rows]
         sessions = {str(e.get('session')) for e in rows if e.get('session')}
         projects = sorted({_project(e) for e in rows} - {''})
@@ -541,9 +598,17 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
         key = tool_usage_name_key(module, short_map)
         if runs[key]:
             continue
+        if _is_non_tool_module(module):
+            continue                                 # a bench / test / fixture is not a tool to retire
         if shown[key]:
             if key in reword_hits:
                 continue
+            decl = _declarations(module, inventory)
+            sib_runs, sib_shown = _sibling_stats(module, inventory, runs, shown, short_map)
+            if decl['rare']:
+                continue                             # rare by design — being shown is not a defect
+            if sib_shown and sib_runs >= sib_shown * TOOL_USAGE_DECISIONS_SIBLING_RATIO:
+                continue                             # the family converts shows to runs: a rare alternative
             rows = show_events.get(key, [])
             sessions = {str(e.get('session')) for e in rows if e.get('session')}
             projects = sorted({_project(e) for e in rows} - {''})
@@ -558,6 +623,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                         'minutes': 0.0,
                         'weight': _weight(shown[key], len(sessions), len(projects), last_t, 0.0, now, weights),
                         'evidence': {'search_journal': [{'shown': shown[key], 'run': 0,
+                                                         'sibling_runs': sib_runs, 'sibling_shown': sib_shown,
                                                          'summary': tool.get('summary', '')}]},
                         'nearest': [], 'suggest': {}})
         elif days == 0 or days >= remove_days:
@@ -602,20 +668,127 @@ def _nearest_tools(query: str, search) -> list:
 
 
 def _suggest_name_place(query: str, projects: int) -> dict:
-    """A suggested name and place for a new tool (docs/naming_rules.md; project vs universal)."""
+    """A suggested name and place for a new tool, or {} when no valid name can be formed.
+
+    The name follows docs/code_rules.md §1 / docs/naming_rules.md: a file carries only
+    objects (`object[_object…]`), starts with its folder (namespace) word, and never an
+    action verb — actions live in function names. Action words are dropped from the concept
+    tokens; the surviving object chain (up to three words) is the name, its first word the
+    namespace folder. No object word remains — the suggestion is omitted rather than invented
+    (no `task_task` / `count_error_issu` nonsense).
+    """
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
 
-    tokens = sorted(tool_usage_weak_tokens(query))
-    namespace = re.sub(r'[^a-z0-9_]', '', tokens[0]) if tokens else 'task'
-    namespace = namespace or 'task'
-    rest = [re.sub(r'[^a-z0-9_]', '', t) for t in tokens[1:3]]
-    affair = '_'.join(t for t in rest if t) or namespace
-    name = f'{namespace}_{affair}'
+    objects = [t for t in sorted(tool_usage_weak_tokens(query))
+               if re.fullmatch(r'[a-z0-9]+', t) and t not in TOOL_USAGE_DECISIONS_ACTION_WORDS]
+    if not objects:
+        return {}
+    namespace = objects[0]
+    name = '_'.join(objects[:3])
     universal = projects >= 2
     place = (f'src/clacoto/{namespace}_/{name}.py' if universal
              else f'.clacoto/tools/{namespace}_/{name}.py')
     return {'name': name, 'place': place, 'scope': 'universal' if universal else 'project',
             'rule': 'docs/naming_rules.md'}
+
+
+def _inventory_vocab(inventory: list) -> set:
+    """The distinctive domain words of a project's tools, for the topic gate.
+
+    Module-name words plus summary content words, stemmed the way the search stems them,
+    minus the generic words that carry no project-domain signal. A query shares affinity
+    with the project when at least one of its concept tokens lands in this vocabulary.
+    """
+    from clacoto.tool_.tool_find import _stem
+
+    vocab: set = set()
+    for tool in inventory or []:
+        for word in re.split(r'[^a-z0-9]+', str(tool.get('module', '')).lower()):
+            if word:
+                vocab.add(_stem(word))
+        for word in re.split(r'[^a-z0-9]+', str(tool.get('summary', '')).lower()):
+            if len(word) > 2:
+                vocab.add(_stem(word))
+    return vocab - TOOL_USAGE_DECISIONS_GENERIC_WORDS
+
+
+def _topic_affinity(query: str, vocab: set) -> bool:
+    """Whether a query is about this project's tools: a concept token in the inventory vocabulary."""
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    return bool(tool_usage_weak_tokens(query) & vocab)
+
+
+def _junk_query(query: str) -> bool:
+    """Whether a create/improve query is junk: punctuation only, or too few concept tokens.
+
+    A real missing-tool intent folds to several concept words; a probe like `...`, `db`,
+    a CJK-only string or a lone Russian verb folds to none or one (the journal histogram puts
+    junk at 0–1 tokens).
+    """
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    text = str(query or '').strip()
+    if not re.search(r'[a-z\u0430-\u044f0-9]', text, re.IGNORECASE):
+        return True                                  # punctuation / whitespace only
+    return len(tool_usage_weak_tokens(text)) < TOOL_USAGE_DECISIONS_MIN_TOKENS
+
+
+def _is_non_tool_module(module: str) -> bool:
+    """Whether a module is a bench / test / fixture rather than a tool to search or run."""
+    words = set(str(module).split('.')[-1].lower().split('_'))
+    return bool(words & TOOL_USAGE_DECISIONS_NON_TOOL_WORDS)
+
+
+def _sibling_stats(module: str, inventory: list, runs: Counter, shown: Counter,
+                   short_map: dict | None = None) -> tuple:
+    """Run and show counts of a module's package siblings (the family it belongs to).
+
+    The counters are keyed by the normalized journal key, so a sibling is looked up through the
+    same name map — its runs and shows under every journal name form count toward the family."""
+    package = str(module).split('.')[0]
+    sib_runs = sib_shown = 0
+    for tool in inventory or []:
+        other = tool['module']
+        if other != module and str(other).split('.')[0] == package:
+            key = tool_usage_name_key(other, short_map)
+            sib_runs += runs[key]
+            sib_shown += shown[key]
+    return sib_runs, sib_shown
+
+
+_DOC_DECL_CACHE: dict = {}
+
+
+def _declarations(module: str, inventory: list | None) -> dict:
+    """A tool's docstring declarations: `Crash codes: …`, `Refusal codes: …`, `Rare: …`.
+
+    Read from the module file named in the inventory (`path`); a tool with no file or no
+    declaration gets the defaults (only 70 / a signal is a crash, not rare by design).
+    """
+    path = next((t.get('path', '') for t in (inventory or []) if t.get('module') == module), '')
+    if path in _DOC_DECL_CACHE:
+        return _DOC_DECL_CACHE[path]
+    doc = ''
+    if path:
+        try:
+            doc = ast.get_docstring(ast.parse(Path(path).read_text(encoding='utf-8'))) or ''
+        except (OSError, SyntaxError, ValueError):
+            doc = ''
+    crash, refusal, rare = set(), set(), False
+    for line in doc.splitlines():
+        match = re.match(r'\s*(crash codes|refusal codes|rare)\s*:\s*(.*)', line, re.IGNORECASE)
+        if not match:
+            continue
+        kind, rest = match.group(1).lower(), match.group(2)
+        if kind == 'rare':
+            rare = True
+        else:
+            codes = {int(x) for x in re.findall(r'-?\d+', rest)}
+            (crash if kind == 'crash codes' else refusal).update(codes)
+    decl = {'crash': crash, 'refusal': refusal, 'rare': rare}
+    _DOC_DECL_CACHE[path] = decl
+    return decl
 
 
 def _apply_state(decisions: list, state: dict, now: float, inventory: list | None) -> None:
@@ -734,6 +907,11 @@ def _day(stamp) -> str:
         return time.strftime('%Y-%m-%d', time.localtime(float(stamp)))
     except (TypeError, ValueError, OSError):
         return '1970-01-01'
+
+
+def _days_span(events: list) -> int:
+    """Distinct days the events cover — the tracking window an absence claim is judged against."""
+    return len({_day(e.get('t', 0)) for e in events})
 
 
 def _trim(text: str, cap: int) -> str:

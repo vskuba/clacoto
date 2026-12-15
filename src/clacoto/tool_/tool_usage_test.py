@@ -239,6 +239,29 @@ def test_crash_and_signal_are_failures_rc_one_two_are_declines():
     assert 'Crash (traceback' in text and 'Answer "no"' in text
 
 
+def test_other_nonzero_codes_are_refusals_not_crashes():
+    # A tool's documented refusal codes (not found / bad args / a gate) are not defects.
+    ev = [{'t': i, 'kind': 'run', 'name': 'x', 'rc': rc}
+          for i, rc in enumerate((3, 4, 5, 6, 10, 23, 120), start=1)]
+    got = tool_usage_stats(ev)
+    assert got['failed'] == [] and got['declined'] == [('x', 7)]
+
+
+def test_synthetic_marker_and_live_predicate(tmp_path, monkeypatch):
+    from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_synthetic_scope,
+                                          TOOL_USAGE_SYNTHETIC_ENV)
+    import json
+    path = str(tmp_path / 'usage.jsonl')
+    monkeypatch.setenv('TOOL_USAGE_OFF', '0')
+    with tool_usage_synthetic_scope():
+        tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1')
+    tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1')
+    rows = [json.loads(line) for line in tmp_path.joinpath('usage.jsonl').read_text().splitlines()]
+    assert rows[0]['synthetic'] is True and 'synthetic' not in rows[1]
+    assert not tool_usage_event_live(rows[0]) and tool_usage_event_live(rows[1])
+    assert TOOL_USAGE_SYNTHETIC_ENV not in __import__('os').environ
+
+
 def test_weak_finds_counted_and_listed_once():
     ev = [{'t': 1, 'kind': 'find', 'query': 'fax', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
           {'t': 2, 'kind': 'find', 'query': 'fax', 'hits': ['w_.w'], 'best': 0.3, 'weak': True},
