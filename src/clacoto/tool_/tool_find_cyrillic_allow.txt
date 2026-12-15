@@ -80,6 +80,8 @@ src/clacoto/tool_/tool_stats_test.py:*  # search fixtures: RU fallback queries, 
 src/clacoto/tool_/tool_typo.py:*  # Cyrillic-detection regexes and quoted typo examples
 src/clacoto/tool_/tool_typo_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
 src/clacoto/tool_/tool_usage_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
+src/clacoto/tool_/tool_usage_weak.py:*  # the docstring quotes RU→EN token-folding examples (screenshot/browser)
+src/clacoto/tool_/tool_usage_weak_test.py:*  # search fixtures: RU weak queries
 
 # ── src/clacoto ──
 src/clacoto/dictionary_/dictionary_spell_check_ru.py:*  # the Russian spell-check tool: dictionary probes and quoted examples
@@ -133,7 +135,6 @@ src/clacoto/geo_/geo_osm_address_test.py:*  # Ukrainian address fixtures
 src/clacoto/geo_/geo_osm_dump.py:*  # Ukrainian address examples in docstrings
 src/clacoto/geo_/geo_osm_dump_test.py:*  # Ukrainian address fixtures
 src/clacoto/github_/github_pages_test.py:*  # service fixtures: RU/UK inputs and expected output
-src/clacoto/google_drive_/google_drive_walk.py:*  # docstring quoting Russian folder-name examples
 src/clacoto/jira_/jira_api_test.py:*  # service fixtures: RU/UK inputs and expected output
 src/clacoto/mail_/mail_wait.py:*подтверд*  # the confirmation-subject regex (RU/UK stems)
 src/clacoto/osint_/osint_flavor.py:*  # site flavor markers matched literally
@@ -183,3 +184,11 @@ src/clacoto/web_/web_wall_test.py:*  # web fixtures: RU/UK UI labels and expecte
 src/clacoto/web_/web_watch_test.py:*  # web fixtures: RU/UK UI labels and expected output
 src/clacoto/tiktok/tiktok_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
 src/clacoto/code_/code_import_prefix_test.py:*  # codemod fixtures: a Cyrillic literal as data to be preserved
+
+# ── uppercase Cyrillic, missed by the old lowercase-only guard ──
+src/clacoto/font_/font_pick_test.py:*  # Cyrillic-glyph coverage fixtures: the 'Я' probe letter
+src/clacoto/json_/json_out.py:13:*  # docstring quoting the 'A' the output must keep readable
+src/clacoto/mysql_/mysql_rehearse.py:97:*  # docstring quoting the before/after migration markers
+src/clacoto/mysql_/mysql_rehearse.py:192:*  # same markers in the tally docstring
+src/clacoto/mysql_/mysql_rehearse.py:2[01][0-9]:*  # the marker strings the tally greps for — data
+src/clacoto/pdf_/pdf_spans.py:1:*  # docstring sample of spaced-out Cyrillic extraction garbage

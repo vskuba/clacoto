@@ -143,7 +143,7 @@ TOOL_FIND_ENDINGS = tuple(sorted((
     'чь', 'ся', 'ла', 'ло', 'ли', 'ет', 'ут', 'ют', 'ат', 'ят', 'ит', 'а', 'я', 'ы',
     'и', 'о', 'е', 'у', 'ю', 'ь',
 ), key=len, reverse=True))
-TOOL_FIND_CYRILLIC = re.compile(r'[а-яё]')
+TOOL_FIND_CYRILLIC = re.compile(r"[\u0400-\u04FF]")
 
 # Words that describe intent, not the subject: in the inventory they mean nothing.
 # Demonstrative and personal pronouns are the same links: "which table did they hide
@@ -1058,9 +1058,11 @@ def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
 
 
 def tool_find_cyrillic_lines(paths) -> list[str]:
-    """Cyrillic in docstrings, comments and strings of the given `.py` files — for the translation guard.
+    """Cyrillic in docstrings, comments, strings and identifiers of the given `.py` files — for the guard.
 
     Returns one line per hit `path:line: text` (stripped, truncated to 120 characters).
+    An identifier counts too: a Cyrillic name smells no less than a Cyrillic comment,
+    and case does not matter — the regex covers the whole Cyrillic block, uppercase included.
     Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
     silently — an unreadable file carries no prose to judge.
     """
@@ -1079,7 +1081,7 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
 
         seen: set[int] = set()
         for token in tokens:
-            if token.type not in (tokenize.STRING, tokenize.COMMENT):
+            if token.type not in (tokenize.STRING, tokenize.COMMENT, tokenize.NAME):
                 continue
             if token.start[0] in seen or not TOOL_FIND_CYRILLIC.search(token.string):
                 continue
