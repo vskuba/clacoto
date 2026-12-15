@@ -39,36 +39,6 @@ if __name__ == '__main__':
 '''
 
 
-def _hello(root, tools_dir):
-    """The sample module under the chosen tool directory."""
-    pkg = root / tools_dir / 'hello_'
-    pkg.mkdir(parents=True)
-    (pkg / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'hello_world.py').write_text(HELLO.lstrip(), encoding='utf-8')
-    return root
-
-
-def _entry(root, rel):
-    """The template entry by the given path: a root `bin/` is one level shallower."""
-    text = TEMPLATE_ENTRY
-    if rel.count('/') == 1:
-        text = text.replace('/../..', '/..')
-    file = root / rel
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding='utf-8')
-    file.chmod(0o755)
-    return file
-
-
-def _run(file, cwd, argv=(), env_extra=None):
-    env = {**os.environ, 'HOME': str(Path(cwd) / 'home'), 'PATH': '/usr/bin:/bin',
-           'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
-    env.pop('PYTHONPATH', None)
-    env.update(env_extra or {})
-    return subprocess.run([str(file), *argv], cwd=str(cwd), env=env,
-                          capture_output=True, text=True, timeout=120)
-
-
 class TestDotFolderIsVisible:
     """`.clacoto/` is not a dark hole for a reader of code."""
 
@@ -209,8 +179,24 @@ class TestNamesResolve:
 
 
 class TestGitNeverHidesTools:
-    def test_gitignore_lines_free_of_tools_folder(self):
-        assert all('.clacoto' not in one and one != '.*' for one in PROJECT_TOOLS_GITIGNORE)
+    def test_gitignore_lines_free_of_tools_folder(self, tmp_path):
+        """No setup mark hides the tools folder: `.clacoto/` commits whole, save the machine file.
+
+        A bare `.clacoto` or a `.*` mark would bury the layer itself — the guard once
+        meant "no mark mentions the folder at all"; since setup lays the machine file
+        inside it, the rule now bites precisely: only `.clacoto/.env` may be ignored,
+        any code file under the folder must stay committable.
+        """
+        (tmp_path / '.gitignore').write_text('\n'.join(PROJECT_TOOLS_GITIGNORE) + '\n',
+                                            encoding='utf-8')
+        code = tmp_path / CLACOTO_DIR / 'core' / 'clacoto_' / 'tool.py'
+        code.parent.mkdir(parents=True)
+        code.write_text('', encoding='utf-8')
+        (tmp_path / CLACOTO_DIR / '.env').write_text('', encoding='utf-8')
+        git = ['git', '-C', str(tmp_path)]
+        subprocess.run(git + ['init', '-q'], check=True)
+        assert subprocess.run(git + ['check-ignore', '-q', str(code.relative_to(tmp_path))]).returncode != 0
+        assert subprocess.run(git + ['check-ignore', '-q', f'{CLACOTO_DIR}/.env']).returncode == 0
 
     def test_repo_gitignore_does_not_ignore_dot_clacoto(self, tmp_path):
         (tmp_path / 'x').mkdir()
@@ -237,3 +223,33 @@ def test_find_cmd_from_plugin_cache(monkeypatch, tmp_path):
                         tmp_path / '.claude' / 'plugins' / 'cache' / 'clacoto' / 'abc')
     assert project.project_find_cmd() == 'cct find'
     assert project.project_exec('tool_.tool_find_steps', '"x"') == 'cct tool_.tool_find_steps "x"'
+
+
+def _hello(root, tools_dir):
+    """The sample module under the chosen tool directory."""
+    pkg = root / tools_dir / 'hello_'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'hello_world.py').write_text(HELLO.lstrip(), encoding='utf-8')
+    return root
+
+
+def _entry(root, rel):
+    """The template entry by the given path: a root `bin/` is one level shallower."""
+    text = TEMPLATE_ENTRY
+    if rel.count('/') == 1:
+        text = text.replace('/../..', '/..')
+    file = root / rel
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding='utf-8')
+    file.chmod(0o755)
+    return file
+
+
+def _run(file, cwd, argv=(), env_extra=None):
+    env = {**os.environ, 'HOME': str(Path(cwd) / 'home'), 'PATH': '/usr/bin:/bin',
+           'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
+    env.pop('PYTHONPATH', None)
+    env.update(env_extra or {})
+    return subprocess.run([str(file), *argv], cwd=str(cwd), env=env,
+                          capture_output=True, text=True, timeout=120)

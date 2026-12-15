@@ -149,7 +149,19 @@ def _config_layers() -> tuple:
 
 
 # `.env` does not override the process environment (compose `env_file`), `.env.local` — overrides.
+# The project's machine file `.clacoto/.env` (its own loader `config_local`) goes on top of the
+# app layers but under the variables the process was started with: the keys it names are
+# the project's machine settings, so the app's `.env`/`.env.local` stay their fallback.
+_startup = dict(os.environ)
+try:
+    from .config_local import config_local_values       # relative: the same in a flat legacy copy
+    _machine = config_local_values()
+except Exception:  # noqa: BLE001 — without dotenv or a resolvable root the app layers stand alone
+    _machine = {}
 _base, _local = _config_layers()
 for _key, _value in _base.items():
     os.environ.setdefault(_key, _value)
 os.environ.update(_local)
+for _key, _value in _machine.items():
+    if _key not in _startup:
+        os.environ[_key] = _value

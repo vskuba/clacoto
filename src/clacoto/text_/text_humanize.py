@@ -221,7 +221,7 @@ def text_humanize_local(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BI
                                instruction],
                               input=text, capture_output=True, text=True, timeout=timeout + 60)
     except FileNotFoundError:
-        raise RuntimeError(f'no model binary: {bin_path} (AI_LOCAL_BIN?)') from None
+        raise RuntimeError(f'no model binary: {bin_path} (LLM_LOCAL_BIN?)') from None
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'the model stays silent past {timeout} s') from None
     answer = re.sub(r'^```(?:\w+)?\s*\n|\n\s*```\s*$', '', proc.stdout.strip())

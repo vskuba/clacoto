@@ -1065,8 +1065,14 @@ def test_init_creates_and_is_idempotent(tmp_path):
             in (REPO / 'bin' / 'cct').read_text(encoding='utf-8'))   # the env chain is in the plugin's entry point
     assert 'CLACOTO_NAME' in (root / '.env.example').read_text(encoding='utf-8')
     assert '.venv' in (root / '.gitignore').read_text(encoding='utf-8')
+    assert '.clacoto/.env' in (root / '.gitignore').read_text(encoding='utf-8')
+    machine = root / CLACOTO_DIR / '.env'
+    assert first[f'{CLACOTO_DIR}/.env'] == 'created'
+    assert machine.is_file() and not machine.stat().st_mode & 0o077   # 0600 — secrets may live here
+    assert 'CLACOTO_NAME=' in machine.read_text(encoding='utf-8')     # the empty template
 
     second = dict(project_tools_init(root))
+    assert second[f'{CLACOTO_DIR}/.env'] == 'skipped'
     assert set(second.values()) == {'skipped'}
     assert (root / 'CLAUDE.md').read_text(encoding='utf-8').count('## Tools') == 1
     assert (root / '.gitignore').read_text(encoding='utf-8').count('.env.local') == 1

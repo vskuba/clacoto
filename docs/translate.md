@@ -16,7 +16,7 @@ on its own. Hence a pipeline of four modules: three search, one merges.
 cd clacoto; export PYTHONPATH=.
 python3 -m clacoto.text_.text_grammar check site/index.html --json lt.json
 python3 -m clacoto.translate_.translate_falsefriend scan site/index.html --fixes ff.json
-set -a; . ~/.claude/local.env; set +a
+set -a; . .clacoto/.env; set +a
 .venv/bin/python3 -m clacoto.translate_.translate_review site/index.html --out rv.json
 python3 -m clacoto.translate_.translate_fixes merge ff.json rv.json agent*.json --file site/index.html --out ok.json
 python3 -m clacoto.text_.text_grammar apply site/index.html --fixes ok.json

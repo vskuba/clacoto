@@ -128,7 +128,7 @@ def html_translate_local(text: str, system: str, bin_path: str = HTML_TRANSLATE_
                                '--timeout', str(int(timeout)), instruction],
                               input=text, capture_output=True, text=True, timeout=timeout + 60)
     except FileNotFoundError:
-        raise RuntimeError(f'no model binary: {bin_path} (AI_LOCAL_BIN?)') from None
+        raise RuntimeError(f'no model binary: {bin_path} (LLM_LOCAL_BIN?)') from None
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'the model stays silent longer than {timeout} s — raise the timeout') from None
     answer = re.sub(r'^```(?:html)?\s*|\s*```\s*$', '', proc.stdout.strip())

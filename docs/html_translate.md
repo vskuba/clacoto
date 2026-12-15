@@ -41,7 +41,7 @@ a lost `</ul>` in the middle of a report is not found by eye.
   run `python3 -m clacoto.tool_.tool_typo`; the prompt is English-Russian, alphabet mixing here
   is cheaper than it seems.
 - ⚠ The local model is slow: a piece may think for minutes, `--timeout 600` is set
-  for that; the binary is picked by `ai_local_bin()` from `~/.claude/bin`, outward — `AI_LOCAL_BIN`.
+  for that; the binary is picked by `ai_local_bin()` from `~/.claude/bin`, outward — `LLM_LOCAL_BIN`.
 - ⚠ `src` is a hint, not a check: the model sees the piece's text but does not know
   where it was translated from; languages mixed in the source it will translate as is —
   that is fixing the source, not the prompt.

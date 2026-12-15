@@ -248,6 +248,25 @@ last moved by hand. Live: in four projects the pointer lagged by 69–150
 commits, and `python3 -m clacoto.tool_.tool_find` in them answered `ModuleNotFoundError` — the tool
 was recommended, but physically was not there.
 
+## 3.1 The project's machine settings
+
+Each project keeps what belongs to one machine in one gitignored file at its root:
+`<project root>/.clacoto/.env` (the layer checkout is a project itself — its own
+`<clone>/.clacoto/.env`). Rights `600`, secrets allowed; setup lays the file from an
+empty template and adds the `.clacoto/.env` line to the project's `.gitignore`, so the
+file can never reach the public history. The keys: `CLACOTO_NAME`,
+`BROWSER_TAB_CHROME_PROFILE`, `CLAUDE_SESSION_WRAPPER`, `LLM_LOCAL_BIN`, `LLM_MODEL`,
+`LLM_LARGE_API_URL`, `LLM_VISION_API_URL`, `LLM_VISION_API_URL_FALLBACK`,
+`LLM_RERANK_API_URL`, `LLM_API_KEY` (per-role variants keep the role word:
+`LLM_<SIZE>_API_URL`).
+
+Precedence is the same for every reader: the real environment > `.clacoto/.env` >
+the deprecated fallbacks — the project's own `.env`/`.env.local` (for `CLACOTO_NAME`)
+and the legacy `~/.claude/gx10.env` with the old `GX10_*` names. `cct setup` creates
+the file; `cct doctor` reports it missing, open to other readers, or tracked by git —
+key names only, values never. The loader is `config_/config_local.py`, one for the
+whole layer.
+
 ## 4. Naming
 
 The same rule as in all the code (`code_rules.md`, §1): **a public function's name starts

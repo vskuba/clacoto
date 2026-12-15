@@ -310,6 +310,47 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
     return checks
 
 
+def project_doctor_local_env(root: str = '.') -> DoctorCheck:
+    """
+    The project's machine file `.clacoto/.env`: whether it is there, closed and out of git.
+
+    The file carries the machine settings of the project (the loader is
+    `config_.config_local`), so the doctor cares about the file itself, never about its
+    values: the detail names the keys that are set, an unset key is not listed, a value
+    is never printed. Three breakages: the file is absent (setup creates it from the
+    template), group or others can read it (the template lands at 0600), and git tracks
+    it (the machine's names must not reach the public history).
+
+    Args:
+        root: the project root.
+
+    Returns:
+        DoctorCheck: group `files`; the detail is names and a mode, no secrets.
+    """
+    def run():
+        import subprocess
+        from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE,
+                                                  config_local_mode_ok, config_local_values)
+        spot = Path(root) / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE
+        if not spot.is_file():
+            return False, f'{CONFIG_LOCAL_DIR}/{CONFIG_LOCAL_FILE} is absent — ' \
+                          'setup creates it from the template (0600, all keys empty)'
+        rel = spot.relative_to(Path(root)).as_posix()
+        tracked = subprocess.run(['git', '-C', str(root), 'ls-files', '--error-unmatch', rel],
+                                 capture_output=True)
+        if tracked.returncode == 0:
+            return False, f'{rel} is tracked by git — `git rm --cached {rel}`; ' \
+                          'setup appends the .gitignore line'
+        if not config_local_mode_ok(str(spot)):
+            return False, f'{rel} has mode {oct(spot.stat().st_mode & 0o777)} — ' \
+                          'group or others can read it, the template is 0600'
+        names = sorted(key for key, value in config_local_values(str(spot)).items() if value)
+        return True, ('set: ' + ', '.join(names)) if names else 'empty — every key by its default'
+    return DoctorCheck(name='.clacoto/.env: the machine file', group='files', run=run,
+                       hint='run setup: it creates the file from the template, closes it to 0600 '
+                            'and keeps it out of git; fill in only the keys this machine differs in')
+
+
 # ------------------------------------------------------------------- the run
 
 def project_doctor_load(root: str = '.', env: str = '') -> list | None:
@@ -380,7 +421,7 @@ def _main(argv=None) -> int:
             return 2
     # The layout check belongs to every project, declared or not: a hidden tool file is a silent
     # loss whether or not the project declared its keys. The `--only` filter can still drop it.
-    checks = [*checks, project_doctor_shadowing(root)]
+    checks = [*checks, project_doctor_shadowing(root), project_doctor_local_env(root)]
     results = project_doctor_run(checks, only=ns.only)
     print(project_doctor_text(results))
     return project_doctor_rc(results)

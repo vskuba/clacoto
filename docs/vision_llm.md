@@ -28,14 +28,14 @@ times — on the same picture the measurements gave 22 s and 9 s.
 
 ## 2. The addresses and the key
 
-The addresses and the key live in the machine's config (`~/.claude/local.env`, rights `600`), not in the code and
-not in the documentation:
+The addresses and the key live in the project's machine file (`.clacoto/.env`, rights `600`),
+not in the code and not in the documentation:
 
 | Variable | Meaning |
 |------------|-------|
-| `LOCAL_VISION_API_URL` | the main vision address, including the `/v1` suffix |
-| `LOCAL_VISION_API_URL_FALLBACK` | a spare machine in case of the main one being switched off |
-| `LOCAL_API_KEY` | a key, common with the textual model |
+| `LLM_VISION_API_URL` | the main vision address, including the `/v1` suffix |
+| `LLM_VISION_API_URL_FALLBACK` | a spare machine in case of the main one being switched off |
+| `LLM_API_KEY` | a key, common with the textual model |
 
 The reason is exactly the same as why this rule is in `docs_rules.md` §4: the address of an internal
 machine in a common repository is both a leak of topology and a dead line for everyone who is not in
@@ -71,9 +71,9 @@ def vision_ask(image_path: str, prompt: str, max_tokens: int = 1000) -> str:
         ]}],
     }
     request = urllib.request.Request(
-        f"{os.environ['LOCAL_VISION_API_URL']}/chat/completions",
+        f"{os.environ['LLM_VISION_API_URL']}/chat/completions",
         data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {os.environ['LOCAL_API_KEY']}",
+        headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
                  "Content-Type": "application/json"},
     )
     answer = json.load(urllib.request.urlopen(request, timeout=240))
@@ -173,15 +173,15 @@ a paid service — a double price. If it went in a string, the trouble is in the
 ## 7. The check
 
 ```bash
-set -a; . ~/.claude/local.env; set +a
+set -a; . .clacoto/.env; set +a
 
 # the model is in place and can see
-curl -sS -H "Authorization: Bearer $LOCAL_API_KEY" \
-     "${LOCAL_VISION_API_URL%/v1}/props" | grep -o '"modalities":{[^}]*}'
+curl -sS -H "Authorization: Bearer $LLM_API_KEY" \
+     "${LLM_VISION_API_URL%/v1}/props" | grep -o '"modalities":{[^}]*}'
 # we expect: "vision":true
 
 # the key is really checked
-curl -sS -o /dev/null -w '%{http_code}\n' "$LOCAL_VISION_API_URL/models"   # we expect 401
+curl -sS -o /dev/null -w '%{http_code}\n' "$LLM_VISION_API_URL/models"   # we expect 401
 ```
 
 A checklist before you believe an answer:

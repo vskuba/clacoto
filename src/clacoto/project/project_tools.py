@@ -42,7 +42,8 @@ about the move).
 
 The project name goes into the journal (`project=`) and into labels:
 `CLACOTO_NAME` from the environment, read after the `config_/config_.py` layers, so
-writing it into the project's `.env` is enough; by default — the root folder's name.
+writing it into the project's `.clacoto/.env` (or `.env`) is enough; by default — the
+root folder's name.
 
 Every run is written to the `tool_usage` journal (`run` with `rc`, seconds and
 session id) — an entry point need not be a python script for the sake of statistics:
@@ -215,9 +216,9 @@ def project_tools_project(root='.') -> str:
     project's own `.env` files, else the root folder's name.
 
     The order matters: the name is read from the environment **after** the
-    `config_/config_.py` layers, which load the project's `.env` and `.env.local` at
-    import — writing the name into `.env` is enough, there is nowhere to set it in a
-    bin script and no reason to. An editable or pip install resolves the config base to
+    `config_/config_.py` layers, which load the project's `.clacoto/.env`, `.env` and
+    `.env.local` at import — writing the name into `.clacoto/.env` is enough, there is
+    nowhere to set it in a bin script and no reason to. An editable or pip install resolves the config base to
     the layer itself and never reads the project's `.env`, so the plain parse below keeps
     the label the same either way of running — the journal does not split one project
     between two labels. The same label writes `project=` into the journal of runs and
@@ -640,7 +641,7 @@ PROJECT_TOOLS_SCAFFOLD = {
 }
 # What is appended to `.gitignore`: local keys, personal recipes, the project's venv, the pytest
 # cache and the local Claude Code settings (they hold this machine's absolute paths) stay out of git.
-PROJECT_TOOLS_GITIGNORE = ('.env.local', '.recipe/', '.venv', '__pycache__/',
+PROJECT_TOOLS_GITIGNORE = ('.env.local', '.clacoto/.env', '.recipe/', '.venv', '__pycache__/',
                            '.claude/settings.local.json')
 # The marker of the section in `CLAUDE.md` — idempotence of the edit is checked by it, not by file name.
 # ⚠ The heading of an old section, kept in the project's language: it is data matched in the
@@ -697,6 +698,15 @@ def project_tools_init(root='.') -> list[tuple]:
     if (root / '.env.example').is_file():
         rel = f'{CLACOTO_DIR}/.env.example'
         report.append((rel, _project_tools_write_template(root, rel, 'env.example.tmpl')))
+
+    # The project's machine file `.clacoto/.env`: the empty template, mode 0600; the gitignore
+    # mark below keeps it out of commits. An existing file is never touched.
+    try:
+        from clacoto.config_.config_local import config_local_ensure
+        report.append((f'{CLACOTO_DIR}/.env',
+                       'created' if config_local_ensure(root) else 'skipped'))
+    except ImportError:  # noqa: BLE001 — without dotenv the file is the person's; the doctor reminds
+        pass
 
     for rel, marks in (('.gitignore', PROJECT_TOOLS_GITIGNORE),):
         file = root / rel
@@ -2963,13 +2973,14 @@ def _project_tools_spec(module: str):
 def _project_tools_env_names(root) -> list:
     """Names from the project's own `.env` files — a plain parse, no config layer.
 
-    `CLACOTO_NAME` first, the legacy `PROJECT_AI_NAME` after it; `.env.local` wins over `.env`
-    (the dotenv precedence), a value it overrides stays in the list — the journal may carry it
+    `CLACOTO_NAME` first, the legacy `PROJECT_AI_NAME` after it; the machine file
+    `.clacoto/.env` wins over `.env.local`, `.env.local` — over `.env` (the dotenv
+    precedence), a value one overrides stays in the list — the journal may carry it
     from before the override. A missing file, a directory or a binary — an empty list, the name
     falls to the root folder. The result feeds both the label of new records and the label set
     the reader counts (`project_tools_journal_labels`)."""
     found: dict = {}
-    for rel in ('.env.local', '.env'):
+    for rel in (f'{CLACOTO_DIR}/.env', '.env.local', '.env'):
         try:
             text = (Path(root) / rel).read_text(encoding='utf-8', errors='replace')
         except (OSError, UnicodeError):

@@ -127,7 +127,7 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
     base_url, api_key = provider.raw_endpoint(model_clean)
     if not base_url:
         raise ValueError(f"Vision: no address for model '{name}' — check .env "
-                         f"(for the local server — LOCAL_<SIZE>_API_URL).")
+                         f"(for the local server — LLM_<SIZE>_API_URL).")
 
     body = {
         'model': provider.raw_model(model_clean),

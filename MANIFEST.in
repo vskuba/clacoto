@@ -8,3 +8,7 @@ include requirements.txt requirements-tools.txt requirements-doc.txt requirement
 include LICENSE README.md
 global-exclude *_test.py conftest.py *.pyc
 prune src/clacoto/whatsapp/bridge/node_modules
+
+# The machine settings live in each project's `.clacoto/.env` (secrets, gitignored); a stray
+# copy next to the checkout must never ride along into the sdist or the wheel built from it.
+prune .clacoto

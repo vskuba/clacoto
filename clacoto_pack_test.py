@@ -87,6 +87,10 @@ def pack(tmp_path_factory):
     tmp = tmp_path_factory.mktemp('pack')
     repo = tmp / 'repo'
     shutil.copytree(PACK_REPO, repo, ignore=PACK_COPY_IGNORE)
+    # The guard the distribution must survive: a machine file next to the checkout — the
+    # sdist and the wheel built from it must not carry it (see the test below).
+    (repo / '.clacoto').mkdir(exist_ok=True)
+    (repo / '.clacoto' / '.env').write_text('LLM_API_KEY=pack-secret\n', encoding='utf-8')
     buildvenv = tmp / 'buildvenv'
     _run([sys.executable, '-m', 'venv', '--system-site-packages', str(buildvenv)], cwd=tmp)
     buildpy = buildvenv / 'bin' / 'python'
@@ -145,6 +149,18 @@ def test_sdist_excludes_tests_and_carries_the_build_inputs(pack):
     assert not [n for n in names if n.endswith('_test.py')], 'a test leaked into the sdist'
     for need in ('src/clacoto/cct.py', 'pyproject.toml', 'setup.py', 'requirements.txt'):
         assert any(n.endswith(need) for n in names), f'the sdist lost {need}'
+
+
+def test_sdist_and_wheel_carry_no_machine_file(pack):
+    """The project machine file never ships: neither the sdist nor the wheel know `.clacoto`."""
+    with tarfile.open(pack['sdist']) as tf:
+        names = tf.getnames()
+    assert not [n for n in names if '.clacoto' in n], 'the machine file leaked into the sdist'
+    with zipfile.ZipFile(pack['wheel']) as zf:
+        names = zf.namelist()
+        assert not [n for n in names if '.clacoto' in n], 'the machine file leaked into the wheel'
+        assert not any('pack-secret' in zf.read(n).decode('utf-8', 'replace')
+                       for n in names if n.endswith('.py')), 'the machine secret rode into a module'
 
 
 def test_installed_package_imports_from_unrelated_cwd(pack):

@@ -626,6 +626,48 @@ def test_rerank_install_in_a_wheel_uses_the_extra(tmp_path, monkeypatch, capsys)
     assert '-r' not in seen['cmd']
 
 
+LOCAL_ENV_ROW = '.clacoto/.env: the machine file'
+
+
+def test_setup_lays_the_machine_file_once_and_closed(tmp_path):
+    """setup creates `.clacoto/.env` (0600, gitignored) and never touches an edited one."""
+    root = _project(tmp_path)
+    _capture(root)
+    machine = root / '.clacoto' / '.env'
+    assert machine.is_file() and not machine.stat().st_mode & 0o077   # 0600 — secrets may live here
+    assert 'CLACOTO_NAME=' in machine.read_text(encoding='utf-8')     # the empty template
+    assert '.clacoto/.env' in (root / '.gitignore').read_text(encoding='utf-8')
+    machine.write_text('LLM_MODEL=mine\n', encoding='utf-8')
+    _capture(root)
+    assert machine.read_text(encoding='utf-8') == 'LLM_MODEL=mine\n'  # a second setup: hands off
+
+
+def test_doctor_local_env_flags_absent_mode_and_git(tmp_path):
+    """The doctor watches the machine file itself — and its rows carry key names, never values."""
+    root = _project(tmp_path)                                          # setup has not run: no file
+    assert 'absent' in {r['name']: r for r in _rows(root)}[LOCAL_ENV_ROW]['detail']
+    machine = root / '.clacoto' / '.env'
+    machine.write_text('LLM_MODEL=served-hidden\n', encoding='utf-8')
+    os.chmod(machine, 0o644)
+    row = {r['name']: r for r in _rows(root)}[LOCAL_ENV_ROW]
+    assert row['ok'] is False and 'mode' in row['detail']
+    os.chmod(machine, 0o600)
+    row = {r['name']: r for r in _rows(root)}[LOCAL_ENV_ROW]
+    assert row['ok'] and 'LLM_MODEL' in row['detail']
+    assert 'served-hidden' not in row['detail']                        # names, never values
+    subprocess.run(['git', 'add', '.clacoto/.env'], cwd=root, check=True)
+    row = {r['name']: r for r in _rows(root)}[LOCAL_ENV_ROW]
+    assert row['ok'] is False and 'tracked' in row['detail']
+
+
+def test_name_from_the_machine_file_is_reported(tmp_path):
+    """A name in `.clacoto/.env` wins and the checklist says where the name came from."""
+    root = _project(tmp_path)
+    (root / '.clacoto' / '.env').write_text('CLACOTO_NAME=renamed-bot\n', encoding='utf-8')
+    rows = {row['name']: row for row in _rows(root)}
+    assert '"renamed-bot" — from .clacoto/.env' in rows['CLACOTO_NAME']['detail']
+
+
 @pytest.fixture(autouse=True)
 def _off_journal(tmp_path, monkeypatch):
     """The journal is off and the home directory is a stand-in: someone else's `~/.claude` does not green the checklist.

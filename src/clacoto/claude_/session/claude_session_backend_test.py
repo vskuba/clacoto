@@ -133,14 +133,16 @@ def test_pid_may_come_as_a_string(monkeypatch):
     assert backend._claude_session_backend_parent('12345') == 4321
 
 
-# ————— wrapper detection: env / local.env / request folder / bare —————
+# ————— wrapper detection: env / .clacoto/.env / request folder / bare —————
 
 def test_wrapper_from_machine_local_env(tmp_path, monkeypatch):
-    """The machine `local.env` names the wrapper; the mark is derived from that name."""
+    """The project machine file `.clacoto/.env` names the wrapper; the mark follows the name."""
     monkeypatch.delenv(backend.CLAUDE_SESSION_WRAPPER_ENV, raising=False)
-    cfg = tmp_path / '.config' / 'clacoto'
+    monkeypatch.delenv('CLACOTO_LOCAL_ENV', raising=False)
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(tmp_path))
+    cfg = tmp_path / '.clacoto'
     cfg.mkdir(parents=True)
-    (cfg / 'local.env').write_text('CLAUDE_SESSION_WRAPPER=file-wrap\n', encoding='utf-8')
+    (cfg / '.env').write_text('CLAUDE_SESSION_WRAPPER=file-wrap\n', encoding='utf-8')
     assert backend.claude_session_backend_wrapper() == 'file-wrap'
     assert backend.claude_session_backend_mark() == 'FILE_WRAP_BACKEND'
 

@@ -40,7 +40,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.project.project_doctor import (DoctorCheck, project_doctor_rc, project_doctor_run,
+from clacoto.project.project_doctor import (DoctorCheck, project_doctor_local_env,
+                                     project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
@@ -207,6 +208,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
         DoctorCheck(name='.gitignore', group='files',
                     run=lambda: _project_setup_gitignore(root),
                     hint='setup appends the missing lines'),
+        project_doctor_local_env(root),
         DoctorCheck(name='CLAUDE.md: the tools section', group='files',
                     run=lambda: _project_setup_claude_md(root),
                     hint='setup appends the section or replaces it with the template of the layer'),
@@ -229,12 +231,13 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
     checks.append(DoctorCheck(
         name='CLACOTO_NAME', group='options',
         run=lambda: _project_setup_name(root),
-        hint='write CLACOTO_NAME into .env if the directory name and the project name disagree'))
+        hint='write CLACOTO_NAME into .clacoto/.env if the directory name and the project '
+             'name disagree'))
     checks.append(DoctorCheck(
         name='the search reranker', group='options',
         run=lambda: _project_setup_rerank(with_rerank),
         hint=f'{_project_setup_requirements_cmd("requirements-rerank.txt", "rerank")} (in a venv only) '
-             '+ llama-server --reranking, the address is LLM_RERANK_API_URL in .env.local; '
+             '+ llama-server --reranking, the address is LLM_RERANK_API_URL in .clacoto/.env; '
              'or setup --with-rerank'))
     return checks
 
@@ -932,6 +935,13 @@ def _project_setup_name(root: Path):
     an environment value that differs from the directory name.
     """
     value = project_tools_project(root)
+    try:
+        from clacoto.config_.config_local import CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE, config_local_values
+        if str(config_local_values(str(root / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE))
+               .get(PROJECT_TOOLS_NAME_ENV, '')).strip():
+            return True, f'"{value}" — from {CONFIG_LOCAL_DIR}/{CONFIG_LOCAL_FILE}'
+    except ImportError:  # noqa: BLE001 — without dotenv the app layers answer for the name
+        pass
     try:
         from clacoto.project.project_keys import project_keys
         if str(project_keys(str(root)).get(PROJECT_TOOLS_NAME_ENV, '')).strip():
