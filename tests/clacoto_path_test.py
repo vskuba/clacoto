@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parents[1]    # the repo root: this file lives in `tests/`
 
 CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
 # ^ «like in a shell» environment: without PYTHONPATH and machine variables.

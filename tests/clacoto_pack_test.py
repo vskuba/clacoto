@@ -27,8 +27,8 @@ from pathlib import Path
 
 import pytest
 
-# The tree under test: this repository (the test file lies at its root).
-PACK_REPO = Path(__file__).resolve().parent
+# The tree under test: this repository — the test file lives in `tests/`, one floor under it.
+PACK_REPO = Path(__file__).resolve().parents[1]
 # What the source copy never carries: the heavy and the generated, not the shipped.
 PACK_COPY_IGNORE = shutil.ignore_patterns(
     '.git', '.venv', 'venv', '__pycache__', '*.pyc', 'node_modules', 'build', 'dist',

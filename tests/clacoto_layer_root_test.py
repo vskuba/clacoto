@@ -11,7 +11,8 @@ holds the rule statically so the bug class cannot return; the bootstrap guards
 import ast
 from pathlib import Path
 
-LAYER_SRC = Path(__file__).resolve().parent / 'src' / 'clacoto'
+# The repo root is explicit: this file lives in `tests/`, one floor under the root.
+LAYER_SRC = Path(__file__).resolve().parents[1] / 'src' / 'clacoto'
 
 # Legit `parents[n>=2]` outside a bootstrap guard, each with its reason. Empty — the rule is clean.
 ALLOWLIST: dict[str, str] = {}

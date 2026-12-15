@@ -61,6 +61,7 @@ clacoto/
 ├── clacoto_path.py    layout address: where the layer root is and how a module is called from any layer
 ├── sitecustomize.py   mode (a): once the layer root is in PYTHONPATH — layers land on the path by themselves
 ├── conftest.py        our tests start from a clean shell by the same mechanism
+├── tests/             the repo-level guards: pack, import weight, layer root, home guard, path
 ├── hooks/             hooks.json + sh launcher (hook.sh) and hook code with gates (claude_hook/, gate/)
 ├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
 ├── skills/            skills: /clacoto:setup, /code-map, and the rest

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parents[1]    # the repo root: this file lives in `tests/`
 
 # The heavy optional stacks: none of them may arrive with a package import. numpy and
 # Pillow are core requirements (requirements.txt) and are not on the list.

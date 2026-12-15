@@ -38,4 +38,4 @@ clacoto = [
 # built sdist-first (`setup.py sdist` then `pip wheel <sdist>`), and MANIFEST.in's
 # `global-exclude *_test.py` drops them from the sdist the wheel is built from. (Setuptools
 # has no declarative per-module exclude for a direct `pip wheel .`, so the sdist step is the
-# mechanism — see clacoto_pack_test.py.)
+# mechanism — see tests/clacoto_pack_test.py.)
