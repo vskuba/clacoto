@@ -7,18 +7,18 @@ the address from the environment.
 Three peculiarities, and none reduces to the common case.
 
 **The server is strict about the model name.** vLLM knows only the name it raised
-the model under — say, `qwen3.8-flash-next` (`LOCAL_MODEL` in the environment); to
+the model under — say, `qwen3.8-flash-next` (`LLM_MODEL` in the environment); to
 the registry tail `qwen-large` it answers 404, which llama.cpp never showed
 at all — it accepted any. Hence `raw_model`: the request body gets
-`LOCAL_<SIZE>_MODEL`, else `LOCAL_MODEL`, else the registry name as is.
-The address is still per size (`LOCAL_LARGE_API_URL`,
-`LOCAL_VISION_API_URL`); the key too first own per size
-(`LOCAL_<SIZE>_API_KEY`), and without an override — the common `LOCAL_API_KEY`:
+`LLM_<SIZE>_MODEL`, else `LLM_MODEL`, else the registry name as is.
+The address is still per size (`LLM_LARGE_API_URL`,
+`LLM_VISION_API_URL`); the key too first own per size
+(`LLM_<SIZE>_API_KEY`), and without an override — the common `LLM_API_KEY`:
 the model farm moves to vLLM earlier than the rest, and its key differs from the
 llama.cpp servers' key, while both must answer from prod simultaneously.
 
-⚠ The env names follow the **model prefix**, not this file: a config written for an
-older deployment may carry keys of a machine shape — a word of letters with digits,
+⚠ The env names carry the **`LLM_*` prefix**, not this file's name: a config written for
+an older deployment may carry keys of a machine shape — a word of letters with digits,
 `XX9_LARGE_API_URL`-like; `clacoto.ai_.ai_local` recognizes that shape by pattern and
 answers from such variables when the new names are absent. A prefix of the same shape
 in a model name is resolved to this strategy by the registry.
@@ -97,8 +97,8 @@ class AiProviderLocal(AiProvider):
         field it passes silently. With a grammar thinking is extinguished: the reasoning block
         does not fit the grammar, and with thinking the model returns empty
         `content` (measured on the node). The address key — first own per size
-        (`LOCAL_<SIZE>_API_KEY`, as for the farm's model on vLLM), without an override —
-        the common `LOCAL_API_KEY`.
+        (`LLM_<SIZE>_API_KEY`, as for the farm's model on vLLM), without an override —
+        the common `LLM_API_KEY`.
         """
         prefix, size = self._env_prefix(model_name), self._size(model_name)
         provider = OpenAIProvider(
@@ -132,11 +132,11 @@ class AiProviderLocal(AiProvider):
 
     def raw_model(self, model_name: str) -> str:
         """
-        The name the server knows: `LOCAL_<SIZE>_MODEL`, else `LOCAL_MODEL`.
+        The name the server knows: `LLM_<SIZE>_MODEL`, else `LLM_MODEL`.
 
         vLLM accepts only the name it raised the model under, and answers the registry
         one with 404; the per-size override gives the model sitting on
-        its own port its own name, and `LOCAL_MODEL` — the common one per machine. Not a single
+        its own port its own name, and `LLM_MODEL` — the common one per machine. Not a single
         variable present — the registry name remains, as it was under llama.cpp.
         """
         prefix = self._env_prefix(model_name)
@@ -148,8 +148,8 @@ class AiProviderLocal(AiProvider):
         """
         The address is own per model size — the same rule as in assembly.
 
-        The key — also first per size (`LOCAL_<SIZE>_API_KEY`), and only when
-        there is no override — the common `LOCAL_API_KEY`: the machine used to be one and
+        The key — also first per size (`LLM_<SIZE>_API_KEY`), and only when
+        there is no override — the common `LLM_API_KEY`: the machine used to be one and
         the key was one, but the farm moved to vLLM starts its own, and from prod
         both must answer together.
         """
@@ -159,9 +159,12 @@ class AiProviderLocal(AiProvider):
 
     @staticmethod
     def _env_prefix(model_name: str) -> str:
-        """Env prefix — the model's own service word: an old config's `xx9/…` reads its `XX9_*`."""
+        """Env prefix — the model's own service word: an old config's `xx9/…` reads its `XX9_*`.
+
+        The `local` service word maps to the `LLM_*` env prefix; a bare tail reads `LLM_*` too.
+        """
         head = model_name.split('/')[0].upper() if '/' in model_name else ''
-        return head or 'LOCAL'
+        return 'LLM' if head in ('', 'LOCAL') else head
 
     @staticmethod
     def _size(model_name: str) -> str:

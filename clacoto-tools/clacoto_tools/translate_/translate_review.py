@@ -8,7 +8,7 @@ model does it — but under a guard: it does not rewrite text, it offers pinpoin
 replacements, and each passes a check before entering the list.
 
 ```bash
-export LOCAL_LARGE_API_URL=...  LOCAL_API_KEY=...  # address and key of the local model
+export LLM_LARGE_API_URL=...  LLM_API_KEY=...  # address and key of the local model
 .venv/bin/python -m translate_.translate_review site/index.html --out review.json
 python -m translate_.translate_review site/index.html --lines 600-900 --model local/qwen-large
 python -m translate_.translate_fixes merge review.json --file site/index.html --out ok.json
@@ -165,9 +165,9 @@ def _ask(model: str, prompt: str, timeout: float) -> str:
     clean = model.partition('/')[2]
     base, key = provider.raw_endpoint(clean)
     if not base:
-        raise ValueError(f"no address for '{model}' — set LOCAL_<SIZE>_API_URL and LOCAL_API_KEY")
+        raise ValueError(f"no address for '{model}' — set LLM_<SIZE>_API_URL and LLM_API_KEY")
     # The strategy puts the name in the body: vLLM only knows the name it served the
-    # model under (`LOCAL_MODEL` in the environment) and answers 404 to the registry tail.
+    # model under (`LLM_MODEL` in the environment) and answers 404 to the registry tail.
     body = {'model': provider.raw_model(clean), 'temperature': 0.1, 'max_tokens': 4000,
             'messages': [{'role': 'user', 'content': prompt}]}
     body.update(provider.raw_body_no_thinking())

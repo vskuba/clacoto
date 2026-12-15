@@ -56,8 +56,8 @@ BROWSER_TAB_TIMEOUT = 20.0
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
 # without cookies, and the whole point of the module is lost. A machine names its own
-# profile through the `BROWSER_TAB_CHROME_PROFILE` variable (real env or the machine
-# `local.env`); without it the machine's own profile is the home directory named
+# profile through the `BROWSER_TAB_CHROME_PROFILE` variable (real env or the project
+# file `.clacoto/.env`); without it the machine's own profile is the home directory named
 # `.*-chrome` (the most recently used), else `~/.chrome`.
 BROWSER_TAB_CHROME_PROFILE = os.environ.get('BROWSER_TAB_CHROME_PROFILE', '')
 BROWSER_TAB_CHROME_DIR = '~/.chrome'
@@ -246,7 +246,7 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
 
 
 def browser_tab_chrome_profile() -> str:
-    """The chrome profile: the variable (env or `local.env`) → the home `.*-chrome` → `~/.chrome`."""
+    """The chrome profile: the variable (env or `.clacoto/.env`) → the home `.*-chrome` → `~/.chrome`."""
     named = BROWSER_TAB_CHROME_PROFILE or config_local_get('BROWSER_TAB_CHROME_PROFILE')
     if named:
         return os.path.expanduser(named)

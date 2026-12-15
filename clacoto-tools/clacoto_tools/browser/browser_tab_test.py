@@ -131,7 +131,7 @@ def test_dead_port_launches_chrome_detached(monkeypatch):
     assert argv[-1] == 'https://www.upwork.com'
 
 
-# ————— profile resolution: env / local.env / auto-detect / default —————
+# ————— profile resolution: env / .clacoto/.env / auto-detect / default —————
 
 def test_profile_from_real_environment(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
@@ -141,12 +141,15 @@ def test_profile_from_real_environment(tmp_path, monkeypatch):
 
 
 def test_profile_from_machine_local_env(tmp_path, monkeypatch):
+    """The project machine file `.clacoto/.env` names the profile when the env stays silent."""
     monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(tmp_path))
+    monkeypatch.delenv('CLACOTO_LOCAL_ENV', raising=False)
     monkeypatch.delenv('BROWSER_TAB_CHROME_PROFILE', raising=False)
     monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '')
-    cfg = tmp_path / '.config' / 'clacoto'
+    cfg = tmp_path / '.clacoto'
     cfg.mkdir(parents=True)
-    (cfg / 'local.env').write_text('BROWSER_TAB_CHROME_PROFILE=~/file-chrome\n', encoding='utf-8')
+    (cfg / '.env').write_text('BROWSER_TAB_CHROME_PROFILE=~/file-chrome\n', encoding='utf-8')
     assert tab.browser_tab_chrome_profile() == str(tmp_path / 'file-chrome')
 
 

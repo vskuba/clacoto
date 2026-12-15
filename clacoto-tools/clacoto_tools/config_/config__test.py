@@ -56,11 +56,31 @@ def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
     target = tmp_path / '.clacoto/core/tools/system/config_'
     shutil.copytree(Path(cfg.__file__).parent, target)
     (tmp_path / '.env').write_text('CFG_PROBE=root')
-    (tmp_path / '.clacoto/.env').write_text('CFG_PROBE=wrong')
+    (tmp_path / '.clacoto/.env').write_text('CFG_PROBE_OTHER=machine')   # the machine file, other keys
     got = subprocess.run([sys.executable, '-c', 'import config_.config_ as c; print(c.config_get("CFG_PROBE"))'],
                          cwd='/', capture_output=True, text=True,
                          env={'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
     assert got.stdout.strip() == 'root', got.stderr
+
+
+def test_machine_file_wins_over_app_layers_and_loses_to_env(tmp_path, monkeypatch):
+    """Precedence at import: the real environment > `.clacoto/.env` > `.env.local` > `.env`."""
+    target = tmp_path / '.clacoto/core/tools/system/config_'
+    shutil.copytree(Path(cfg.__file__).parent, target)
+    (tmp_path / '.env').write_text('CFG_PROBE=from-env-layer\n', encoding='utf-8')
+    (tmp_path / '.env.local').write_text('CFG_PROBE=from-local\n', encoding='utf-8')
+    (tmp_path / '.clacoto').mkdir(exist_ok=True)
+    (tmp_path / '.clacoto/.env').write_text('CFG_PROBE=from-machine\n'
+                                            'CFG_PROBE2=from-machine\n', encoding='utf-8')
+    script = 'import config_.config_ as c\n' \
+             'print(c.config_get("CFG_PROBE")); print(c.config_get("CFG_PROBE2"))'
+    base = {'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin',
+            'CLACOTO_PROJECT_ROOT': str(tmp_path)}      # the tmp project is the machine file's home
+    got = subprocess.run([sys.executable, '-c', script], cwd='/', capture_output=True, text=True, env=base)
+    assert got.stdout.split() == ['from-machine', 'from-machine'], got.stderr
+    got = subprocess.run([sys.executable, '-c', script], cwd='/', capture_output=True, text=True,
+                         env={**base, 'CFG_PROBE2': 'real-value'})
+    assert got.stdout.split()[1] == 'real-value', got.stderr      # the startup env beats the file
 
 
 # ————— pip install: the layer is in site-packages, the project is by cwd —————
@@ -121,7 +141,7 @@ def test_config_pip_layout_reads_project_env(tmp_path):
     proj = tmp_path / 'proj'
     (proj / '.clacoto').mkdir(parents=True)
     (proj / '.env').write_text('CFG_PIP_PROBE=project\n')
-    (proj / '.clacoto' / '.env').write_text('CFG_PIP_PROBE=wrong\n')
+    (proj / '.clacoto' / '.env').write_text('CFG_PIP_PROBE_OTHER=machine\n')  # the machine file
     deep = proj / 'sub'
     deep.mkdir()
     code = (
