@@ -18,7 +18,7 @@ from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe
                                           _deploy_smoke_probe_cct_pip_entry,
                                           _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_verdict,
                                           deploy_smoke, deploy_smoke_applies,
-                                          deploy_smoke_clean_env, deploy_smoke_probe, main)
+                                          deploy_smoke_env_clean, deploy_smoke_probe, main)
 
 REPO = Path(__file__).resolve().parents[3]     # the checkout: bin/cct lives here
 
@@ -53,9 +53,33 @@ def test_clean_env_drops_the_callers_names_and_keeps_the_rest(monkeypatch):
     monkeypatch.setenv('PYTHONPATH', '/somewhere')
     monkeypatch.setenv('CLACOTO_PLUGIN_PYTHON', '/venv')
     monkeypatch.setenv('HOME', '/home/x')
-    env = deploy_smoke_clean_env({'PYTHONPATH': '/fresh'})
+    env = deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})
     assert env['PYTHONPATH'] == '/fresh' and 'CLACOTO_PLUGIN_PYTHON' not in env
     assert env['HOME'] == '/home/x'
+
+
+def test_clean_env_marks_probe_and_drops_every_session_name(monkeypatch, tmp_path):
+    """The probe env sets `CLACOTO_USAGE_PROBE=1` and drops every session-id name the reader uses, so a
+    child under it reads no session and is a probe — the smoke searches are not attributed to the human."""
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV
+    for name in TOOL_USAGE_SESSION_ENV:
+        monkeypatch.setenv(name, 'the-human-session')
+
+    env = deploy_smoke_env_clean({'PYTHONPATH': str(REPO / 'src')})
+
+    assert env[TOOL_USAGE_PROBE_ENV] == '1'
+    for name in TOOL_USAGE_SESSION_ENV:
+        assert name not in env
+    # the probe mark survives an `extra` that sets unrelated names
+    assert deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})[TOOL_USAGE_PROBE_ENV] == '1'
+
+    # a child under this env: the session reader sees nothing, the probe mark is on
+    code = ('from clacoto.tool_.tool_usage import tool_usage_session_id, tool_usage_is_probe; '
+            'print(repr(tool_usage_session_id()), tool_usage_is_probe())')
+    done = subprocess.run([sys.executable, '-c', code], cwd=str(tmp_path), env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "'' True"
 
 
 def test_verdict_carries_the_command_and_the_stderr_tail():

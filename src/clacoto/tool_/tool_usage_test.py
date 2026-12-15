@@ -3,6 +3,7 @@ and the synthetic/live predicate."""
 import json
 import os
 
+from clacoto.tool_ import tool_usage
 from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_key, tool_usage_load, tool_usage_log,
                               tool_usage_name_key, tool_usage_probe, tool_usage_short_map,
                               tool_usage_stats)
@@ -295,3 +296,19 @@ def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):
     P().search('database query')
     first, second = tool_usage_load(str(tmp_path / 'u.jsonl'))
     assert (first['best'], first['weak']) == (0.3, True) and (second['best'], second['weak']) == (1.0, False)
+
+
+def test_smoke_dir_record_is_synthetic():
+    """A record from the deploy smoke temp directory is the smoke's probe, also when old and unmarked."""
+    assert tool_usage.tool_usage_synthetic_origin('', '/tmp/deploy_smoke_ab12/no_project') == 'smoke'
+    assert not tool_usage.tool_usage_event_live({'cwd': '/tmp/deploy_smoke_x/new_layout', 'query': 'q'})
+    assert tool_usage.tool_usage_synthetic_origin('', '/var/www/site') == ''
+
+
+def test_is_probe_follows_the_probe_flag(monkeypatch):
+    """The probe flag in the environment makes tool_usage_is_probe true; without it — false."""
+    monkeypatch.delenv(tool_usage.TOOL_USAGE_SYNTHETIC_ENV, raising=False)
+    monkeypatch.delenv(tool_usage.TOOL_USAGE_PROBE_ENV, raising=False)
+    assert not tool_usage.tool_usage_is_probe()
+    monkeypatch.setenv(tool_usage.TOOL_USAGE_PROBE_ENV, '1')
+    assert tool_usage.tool_usage_is_probe()

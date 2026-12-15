@@ -30,7 +30,7 @@ import os
 import time
 from pathlib import Path
 
-from clacoto.tool_.tool_usage import tool_usage_session_id
+from clacoto.tool_.tool_usage import tool_usage_is_probe, tool_usage_session_id
 
 # The show-journal directory: records and session cursors live in one place, like the `tool_usage` journal.
 TOOL_FIND_JOURNAL_DIR = Path.home() / '.cache' / 'claude_recipe_show'
@@ -65,18 +65,31 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
 
     Returns:
         bool: True — written; False — turned off (`TOOL_USAGE_OFF=1`, or pytest runs without
-        an explicit path and without a path in the environment) or the writing failed.
+        an explicit path and without a path in the environment), a probe from a non-agent context
+        (`CLACOTO_USAGE_PROBE=1` and no session id) or the writing failed.
+
+    ⚠ A probe (`CLACOTO_USAGE_PROBE=1`) with a session id — the agent's own explicit probe in its
+    session — is still written and shown: the show is per-session and reaches only that agent. A
+    probe with no session (a deploy smoke check) is written for no session and shown to no one.
 
     ⚠ The reranker is not called here: the caller passes the already-made choice, the record
     has no right to cost a trip to the service (`tool_find_rerank_choice`). The name fields
     are `None`, not an empty string: the record has no choice — that is null, not a name without letters.
+
+    Search: append a search show record, journal a find for the session, skip a session-less probe.
     """
     if os.environ.get(TOOL_FIND_JOURNAL_OFF_ENV) == '1':
         return False
     target = _target(path)
     if target is None:
         return False  # under pytest without an explicit path the home journal is not written
-    record = {'t': time.time(), 'session': tool_usage_session_id(),
+    session = tool_usage_session_id()
+    if tool_usage_is_probe() and not session:
+        # A probe from a non-agent context (a deploy smoke check): not a person's search, so it is
+        # written for no session and shown to no one. An agent's own probe in its session keeps a
+        # session id and still shows — the show is per-session, it reaches only that agent.
+        return False
+    record = {'t': time.time(), 'session': session,
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
               'steps': [_step_of(step) for step in (steps or [])],
               'saved_recipe': _saved_of(saved_recipe)}

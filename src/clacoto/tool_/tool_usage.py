@@ -103,6 +103,9 @@ TOOL_USAGE_DSH_SESSION_PREFIX = 'continuous-'
 # is not a person's search. Decidable from the record's `cwd` alone — also at read time.
 TOOL_USAGE_DSH_WORKTREE_PARTS = ('.claude', 'worktrees')
 TOOL_USAGE_DSH_WORKTREE_PREFIX = 'dsh-'
+# The deploy smoke check runs its probes in a `deploy_smoke_*` temp directory; records from there
+# are its probes, not a person's search — decidable from `cwd`, so old unmarked records drop too.
+TOOL_USAGE_SMOKE_DIR_PREFIX = 'deploy_smoke_'
 # The session number is put into the command environment by the agent console: Claude Code —
 # `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
 # the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
@@ -179,7 +182,9 @@ def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
     * a DSH board card session (`continuous-<uuid>` session id — a Claude Code session id is a
       bare uuid) → `dsh-session`;
     * a working directory inside a `.claude/worktrees/dsh-*` card worktree → `dsh-worktree`
-      (the card's own searches and the verification probes run from it are not a person's intent).
+      (the card's own searches and the verification probes run from it are not a person's intent);
+    * a working directory inside a `deploy_smoke_*` temp directory → `smoke` (the deploy smoke
+      check's own probes).
 
     The environment markers (the explicit probe flag, the DSH agent shell) are judged at the
     source only — `tool_usage_log` — an old record carries no environment.
@@ -189,7 +194,7 @@ def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
         cwd: the record's working directory.
 
     Returns:
-        str: the origin label (`dsh-session`, `dsh-worktree`); '' — nothing synthetic decidable.
+        str: the origin label (`dsh-session`, `dsh-worktree`, `smoke`); '' — nothing synthetic decidable.
 
     Search: is a record synthetic, judge an old journal record, board session worktree probe origin.
     """
@@ -200,7 +205,17 @@ def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
     for i in range(len(parts) - 2):
         if parts[i] == left and parts[i + 1] == right and parts[i + 2].startswith(TOOL_USAGE_DSH_WORKTREE_PREFIX):
             return 'dsh-worktree'
+    if any(part.startswith(TOOL_USAGE_SMOKE_DIR_PREFIX) for part in parts):
+        return 'smoke'
     return ''
+
+
+def tool_usage_is_probe() -> bool:
+    """Does the command environment declare a probe or synthetic run (not a person's intent).
+
+    Search: is this run a probe, verification search flag, synthetic environment marker.
+    """
+    return _synthetic_origin_env() == 'probe'
 
 
 def tool_usage_synthetic_scope(env: str = TOOL_USAGE_SYNTHETIC_ENV):

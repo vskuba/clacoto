@@ -19,8 +19,9 @@ subprocess, with a clean environment and a timeout.
 ## What runs, and where
 
 Every probe is a subprocess with a timeout, from a fresh temp dir under a `/tmp`-like `TMPDIR`,
-with a clean environment (`PYTHONPATH` and `CLACOTO_*` dropped — a probe sets what it needs
-itself), inside a total budget of 60 seconds:
+with a clean environment (`PYTHONPATH`, `CLACOTO_*` and the session-id names dropped, the probe
+mark `CLACOTO_USAGE_PROBE=1` set — a probe sets what it needs itself and is not attributed to the
+human's session), inside a total budget of 60 seconds:
 
 | Probe                | What it pins                                                          |
 |----------------------|-----------------------------------------------------------------------|
@@ -135,15 +136,31 @@ def deploy_smoke_probe(name: str, argv, cwd, env=None, timeout=DEPLOY_SMOKE_PROB
             'out': done.stdout, 'err': done.stderr}
 
 
-def deploy_smoke_clean_env(extra=None) -> dict:
-    """The environment for a probe: the caller's, minus `PYTHONPATH` and `CLACOTO_*`, plus `extra`.
+def deploy_smoke_env_clean(extra=None) -> dict:
+    """The environment for a probe: the caller's, minus `PYTHONPATH`, `CLACOTO_*` and the session-id
+    names, plus the probe mark, plus `extra`.
 
     A probe must see what an outside caller sees, not what the gate happens to carry: the env
     names a probe needs (a `PYTHONPATH`, the interpreter env) it sets itself through `extra`.
+
+    Two things keep a probe's searches out of the human's journals, and both live here — the one
+    place every probe builds its env:
+
+    * `CLACOTO_USAGE_PROBE=1` marks the run a probe, so the usage journal records it probe+synthetic
+      (the decisions report drops it) and the show journal writes no record for a session-less probe;
+    * every session-id name `tool_usage_session_id` reads is dropped, so the probe is not attributed
+      to the human's (or the gate's) session. The names come from `TOOL_USAGE_SESSION_ENV` — the same
+      list the reader uses, so a new console name is dropped here too without a second copy.
+
+    Search: clean probe environment, drop session id from smoke env, mark a smoke probe.
     """
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV  # noqa: PLC0415 — the names' one source
+    session_names = set(TOOL_USAGE_SESSION_ENV)
     env = {key: value for key, value in os.environ.items()
            if key != DEPLOY_SMOKE_CLEAN_DROP[0]
-           and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP[1])}
+           and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP[1])
+           and key not in session_names}
+    env[TOOL_USAGE_PROBE_ENV] = '1'
     env.update(extra or {})
     return env
 
@@ -206,7 +223,7 @@ def _deploy_smoke_probe_cct_new_layout(base: Path, tmp: Path, timeout: float) ->
         "    print('Hello, world!')\n")
     (root / '.clacoto' / 'core').symlink_to(base, target_is_directory=True)
 
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     found = []
     for what, args in (('find', ['find', 'hello world']), ('list', ['list'])):
         result = deploy_smoke_probe(f'cct_new_layout_{what}',
@@ -237,7 +254,7 @@ def _deploy_smoke_probe_cct_old_layout(base: Path, tmp: Path, timeout: float) ->
         "if __name__ == '__main__':\n"
         "    print('OLD_LAYOUT_MARKER', *sys.argv[1:])\n")
 
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     result = deploy_smoke_probe('cct_old_layout',
                                 ['bash', base / 'bin' / 'cct', 'list'], root,
                                 env=env, timeout=timeout)
@@ -263,7 +280,7 @@ def _deploy_smoke_probe_cct_no_project(base: Path, tmp: Path, timeout: float) ->
     link = tmp / 'global_bin' / 'cct'                       # the machine-wide link's shape
     link.parent.mkdir()
     link.symlink_to(base / 'bin' / 'cct')
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     found = []
     for name, entry in (('cct_no_project', base / 'bin' / 'cct'), ('cct_no_project_link', link)):
         result = deploy_smoke_probe(name, ['bash', entry, 'find', 'query a database'], root,
@@ -296,7 +313,7 @@ def _deploy_smoke_probe_cct_pip_entry(base: Path, tmp: Path, timeout: float) -> 
     entry.write_text('#!/bin/sh\necho PIP_ENTRY_MARKER "$PWD" "$@"\n', encoding='utf-8')
     entry.chmod(0o755)
 
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     result = deploy_smoke_probe('cct_pip_entry',
                                 ['bash', base / 'bin' / 'cct', 'find', 'hello world'], root,
                                 env=env, timeout=timeout)
@@ -327,7 +344,7 @@ def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) ->
     entry.write_text('#!/bin/sh\necho PIP_NESTED_MARKER\n', encoding='utf-8')
     entry.chmod(0o755)
 
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     result = deploy_smoke_probe('cct_pip_nested',
                                 ['bash', base / 'bin' / 'cct', 'list'], inner,
                                 env=env, timeout=timeout)
@@ -356,7 +373,7 @@ def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> 
         root.mkdir()
         result = deploy_smoke_probe(
             name, ['python3', '-m', module, 'table', '--rows', '5'], root,
-            env=deploy_smoke_clean_env({'PYTHONPATH': pythonpath}), timeout=timeout)
+            env=deploy_smoke_env_clean({'PYTHONPATH': pythonpath}), timeout=timeout)
         if result['rc'] != 0:
             found.append(_deploy_smoke_verdict(
                 result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish'))
@@ -379,7 +396,7 @@ def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
          {'tool_name': 'Write', 'tool_input': {'file_path': str(tmp / 'hooks_note.txt'),
                                                'content': 'smoke'}, 'cwd': str(base)}),
     )
-    env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     found = []
     for name, group, event in events:
         result = deploy_smoke_probe(name, ['bash', base / 'hooks' / 'hook.sh', group], base,
@@ -419,7 +436,7 @@ def _deploy_smoke_probe_imports(base: Path, tmp: Path, timeout: float) -> list:
     """
     pkgs = sorted(one.name for one in (base / 'src' / 'clacoto').iterdir()
                   if one.is_dir() and (one / '__init__.py').is_file())
-    env = deploy_smoke_clean_env({'PYTHONPATH': f'{base / "src"}:{base}'})
+    env = deploy_smoke_env_clean({'PYTHONPATH': f'{base / "src"}:{base}'})
     result = deploy_smoke_probe('imports',
                                 [sys.executable, '-c', _DEPLOY_SMOKE_IMPORTS_CODE,
                                  *(f'clacoto.{one}' for one in pkgs)],

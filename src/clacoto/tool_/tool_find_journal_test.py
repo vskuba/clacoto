@@ -140,6 +140,31 @@ def test_tool_usage_off_writes_nothing(monkeypatch):
     assert not journal.tool_find_journal_flat('query', [{'name': 'db_query'}])
 
 
+def test_probe_without_session_writes_nothing(monkeypatch):
+    """A probe (`CLACOTO_USAGE_PROBE=1`) from a non-agent context — no session id — writes no show record:
+    the deploy smoke searches reach no one's terminal and are attributed to no session."""
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV
+    monkeypatch.setenv(TOOL_USAGE_PROBE_ENV, '1')
+    for name in TOOL_USAGE_SESSION_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+    assert not journal.tool_find_journal_flat('query a database', [{'name': 'db_query'}])
+    assert not journal.tool_find_journal_chain('hello world', {'steps': []})
+    assert journal.tool_find_journal_load() == []
+
+
+def test_probe_with_a_session_still_shows(monkeypatch):
+    """The agent's own probe in its session keeps the session id and still writes/shows: the show is
+    per-session, it reaches only that agent (the fixture session is `s-journal`)."""
+    from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV
+    monkeypatch.setenv(TOOL_USAGE_PROBE_ENV, '1')
+
+    assert journal.tool_find_journal_flat('agent probe', [{'name': 'db_query'}])
+
+    record, = journal.tool_find_journal_load()
+    assert record['session'] == 's-journal' and record['query'] == 'agent probe'
+
+
 def test_records_append_in_order_not_replace(tmp_path):
     """Two searches — two lines in append order: the file is not overwritten."""
     journal.tool_find_journal_flat('first', [])
