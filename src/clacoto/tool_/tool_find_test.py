@@ -608,6 +608,7 @@ def test_pronoun_is_not_a_search_word(layer):
 
 def test_cli_multi_step_answers_chain(monkeypatch, capsys):
     """The common CLI follows the same law as the project entry: a multi-step query is a chain, not a bag of words."""
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')],
                                      'консоль': [_rec('browser_open', 'browser_/browser_open.py', 4.0)]})
 
@@ -621,6 +622,7 @@ def test_cli_multi_step_answers_chain(monkeypatch, capsys):
 
 def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
     """`--flat` is the old behavior on the same query: the chain is not built, the whole query is searched."""
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     calls = _cli_layer(monkeypatch, {'базе': [_rec('db_query', 'db_/db_query.py')]})
 
     tf_module.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'открыть', 'консоль', '--flat'])
@@ -666,6 +668,7 @@ def test_card_keeps_kind_and_mark_marks():
 def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
     """An ordinary call — a card with a counter, `--all` — the former list; the journal — over the whole list."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                              for n in range(5)]})
 
@@ -705,6 +708,7 @@ def test_semantic_needed_treats_local_hits_as_covered():
 def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
     """A strong card: the top-up is not called at all — instead of a block, one hint line."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                       for n in range(5)]})
     asked = []
@@ -720,6 +724,7 @@ def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
 def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
     """`--sem` and `--all` call the top-up even on a strong card; the hint is then out of place."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                       for n in range(5)]})
     asked = []
@@ -740,6 +745,7 @@ def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
 def test_cli_weak_card_calls_semantic_without_flag(monkeypatch, capsys):
     """Two hits — the card is half-empty: the top-up is called by itself, the hint is not printed."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     _cli_layer(monkeypatch, {'кэш': [_rec('k_0', 'k_/k_0.py'), _rec('k_1', 'k_/k_1.py')]})
     asked = []
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
@@ -755,6 +761,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     """Meaning is switched off by env: neither the top-up nor a hint about it — the output as before any meaning."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
+    # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
     _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
                                       for n in range(5)]})
     asked = []
