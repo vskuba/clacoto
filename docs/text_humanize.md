@@ -44,6 +44,16 @@ A measurement on the local model: 4 queries — 3.9 s against 10.0 s in turn (×
 3 min 7 s against 7 min 12 s. ⚠ This works only if the server holds several queries
 at once; otherwise they will stand in a queue — check by a measurement, not by faith.
 
+## 2.3. Language packs
+
+The language is told by the script of the text (`TEXT_HUMANIZE_SCRIPTS`: Cyrillic — Russian, unless
+the letters і, ї, є, ґ give Ukrainian; Latin — English), and every language has a pack of its own
+(`TEXT_HUMANIZE_PACKS`): the filler idioms that may be cut without loss of meaning and the wording
+of the retry request. A filler list is filled from the real texts of that language, never invented:
+the Ukrainian pack has none yet, so every Ukrainian clause is checked for a lost idea. A language
+outside the table gets the default pack — fewer exemptions, nothing breaks. Adding a language is one
+entry in the pack table plus one row in the script list; an explicit `lang='uk'` wins over the guess.
+
 ## 3. Pitfalls
 
 - ⚠ Temperature 0.5, not 0.2: at a low one the model rewrites officialese with the same words.

@@ -1,5 +1,5 @@
 """
-Rewrite AI-written text into lively, plain language — for reports and repors.
+Rewrite AI-written text into lively, plain language — for reports and summaries.
 
 Model text is recognizable by officialese and padding: "is an important
 aspect", "carry out interaction", "it is worth noting that", "in conclusion",
@@ -15,6 +15,11 @@ and come back in place; a placeholder that did not come back, or numbers,
 PASS/FAIL, heading and bullet counts that disagree — one retry, then refusal.
 HTML: the same split by `<h2>` and the same tag check as in translation
 (`html_translate_html`, its own system prompt).
+
+The language is told by the script of the text (`TEXT_HUMANIZE_SCRIPTS`), and every
+language has a pack (`TEXT_HUMANIZE_PACKS`) of its own: the filler idioms that may be
+cut without loss of meaning and the wording of the retry request. A language outside
+the table gets the default pack — fewer exemptions, nothing breaks.
 
 CLI:
 
@@ -32,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
 from clacoto.ai_.ai_local import ai_local_bin
+from clacoto.text_.text_cyrillic import TEXT_CYRILLIC_RE
 
 TEXT_HUMANIZE_BIN = ai_local_bin()
 TEXT_HUMANIZE_TOKENS = 6000
@@ -43,7 +49,58 @@ TEXT_HUMANIZE_TONES = {
     'friendly': 'warm and conversational, but still precise',
     'formal': 'calm and businesslike, without bureaucratic phrases',
 }
-TEXT_HUMANIZE_LANGS = {'ru': 'Russian', 'en': 'English', 'uk': 'Ukrainian'}
+# Language packs: everything about the edit that is not language-neutral.
+# `fillers` — the filler idioms of that language: cutting them out is the point of the
+# edit, so a clause that is only a filler never counts as a lost meaning. A tuple of
+# patterns, empty while no real text of the language has been processed. `retry_note` —
+# the wording of the retry request, naming the language it talks about. A language outside
+# the table gets `TEXT_HUMANIZE_DEFAULT_PACK`: fewer filler exemptions, nothing breaks.
+# Adding a language is one entry here plus one row in `TEXT_HUMANIZE_SCRIPTS`.
+TEXT_HUMANIZE_PACKS = {
+    'en': {
+        'name': 'English',
+        'fillers': (
+            re.compile(
+                r'it\s+is\s+(?:important|worth|noted)|in\s+conclusion|overall|needless\s+to\s+say|'
+                r'plays\s+a\s+key\s+role|is\s+an\s+important\s+aspect', re.I),
+        ),
+        'retry_note': 'Your previous answer was rejected: {notes}. These notes say what was lost or '
+                      'changed in the English snippets. Rewrite those snippets again and keep every '
+                      'dropped clause or idea.',
+    },
+    'ru': {
+        'name': 'Russian',
+        'fillers': (
+            re.compile(
+                r'(?:стоит|следует|важно|необходимо|нужно|можно|надо)\s+(?:отметить|подчеркнуть|сказать|заметить)|'
+                r'в\s+заключение|в\s+целом|таким\s+образом|как\s+известно|в\s+связи\s+с\s+этим', re.I),
+        ),
+        'retry_note': 'Your previous answer was rejected: {notes}. These notes say what was lost or '
+                      'changed in the Russian snippets. Rewrite those snippets again and keep every '
+                      'dropped clause or idea.',
+    },
+    'uk': {
+        'name': 'Ukrainian',
+        # No data yet: fill from real Ukrainian texts the tool has processed — one pattern
+        # per filler idiom, added when the texts show it. Empty means no exemption: every
+        # clause of a Ukrainian text is checked for a lost idea, which is the safe side.
+        'fillers': (),
+        'retry_note': 'Your previous answer was rejected: {notes}. These notes say what was lost or '
+                      'changed in the Ukrainian snippets. Rewrite those snippets again and keep every '
+                      'dropped clause or idea.',
+    },
+}
+TEXT_HUMANIZE_DEFAULT_PACK = 'en'
+TEXT_HUMANIZE_LANGS = {code: pack['name'] for code, pack in TEXT_HUMANIZE_PACKS.items()}
+
+# Script → language, the first matching row wins — a cheap tell by the alphabet, not a
+# language ID. A row is a compiled pattern and a language code; a new language is a new row.
+TEXT_HUMANIZE_SCRIPTS = (
+    (re.compile('[іїєґЇЄҐ]'), 'uk'),   # letters the Russian alphabet does not use
+    (TEXT_CYRILLIC_RE, 'ru'),          # any other Cyrillic — Russian by default
+    (re.compile('[A-Za-z]'), 'en'),    # Latin — English
+)
+TEXT_HUMANIZE_LANG_FALLBACK = 'en'     # no script matched at all (digits, emoji, empty text)
 
 TEXT_HUMANIZE_SYSTEM = """You rewrite text that sounds machine-written into clear human prose. \
 Write in {lang}, the same language as the input. Tone: {tone}. \
@@ -68,13 +125,6 @@ Never add or remove a tag."""
 TEXT_HUMANIZE_MIN_RATIO = 0.6  # a rewrite shorter than 60% of the original — likely an idea was dropped
 TEXT_HUMANIZE_MAX_RATIO = 1.6  # one and a half times longer — the model added its own
 TEXT_HUMANIZE_MIN_CLAUSE = 2   # a clause of this many significant words is checked for loss
-TEXT_HUMANIZE_RETRY_NOTE = " Your previous answer was rejected: {notes}. These notes say what was lost or changed \
-(clauses quoted in Russian). Rewrite those snippets again and keep every dropped clause or idea."
-# Filler intro clauses: cutting them is the point of the edit, not lost meaning.
-TEXT_HUMANIZE_FILLER = re.compile(
-    r'(?:стоит|следует|важно|необходимо|нужно|можно|надо)\s+(?:отметить|подчеркнуть|сказать|заметить)|'
-    r'в\s+заключение|в\s+целом|таким\s+образом|как\s+известно|в\s+связи\s+с\s+этим|'
-    r'it\s+is\s+(?:important|worth)|in\s+conclusion|overall|needless\s+to\s+say', re.I)
 TEXT_HUMANIZE_WORKERS = 4      # model requests at once: on a local GPU four threads gave ×2.6 (measured)
 TEXT_HUMANIZE_MIN_ITEM = 40    # shorter — a label or heading, nothing to rewrite
 TEXT_HUMANIZE_BATCH = 2500     # characters of text per request in html mode
@@ -98,10 +148,11 @@ def text_humanize(text: str, lang: str = '', fmt: str = 'auto', tone: str = 'pla
     Search: report in plain words; rewrite a report in lively plain language;
     humanize an AI report in plain words.
 
-    The language does not change: `lang` only hints to the model, empty — detected via
-    Cyrillic. `fmt`: `text`/`md` (line by line, placeholders for code and links)
-    or `html` (split by `<h2>`, tags verified); `auto` — by the look of the text.
+    The language does not change: `lang` only hints to the model, empty — detected by the
+    script (`TEXT_HUMANIZE_SCRIPTS`). `fmt`: `text`/`md` (line by line, placeholders for code
+    and links) or `html` (split by `<h2>`, tags verified); `auto` — by the look of the text.
     `call(text, system) -> str` replaces the model — tests live without the binary.
+    The language picks the pack (`TEXT_HUMANIZE_PACKS`): its filler idioms and its retry wording.
 
     Args:
         workers: model requests at once (chunks are independent; order and verification are the same).
@@ -120,12 +171,14 @@ def text_humanize(text: str, lang: str = '', fmt: str = 'auto', tone: str = 'pla
     fmt = _pick_fmt(text) if fmt == 'auto' else fmt
     system = _system(lang, tone, keep, glossary)
     if fmt == 'html':
-        return _humanize_html(text, system + TEXT_HUMANIZE_HTML_NOTE, call, workers)
-    return _humanize_plain(text, fmt, system, call, workers)
+        return _humanize_html(text, system + TEXT_HUMANIZE_HTML_NOTE, call, workers, lang)
+    return _humanize_plain(text, fmt, system, call, workers, lang)
 
 
 def text_humanize_file(src_file: str, out_file: str = '', **kwargs) -> dict:
     """Report file → rewritten file (`<name>.human<.ext>` alongside, if `out_file` is empty).
+
+    Search: rewrite a report file in place, humanize a markdown or html file, save a humanized report next to the source.
 
     `src_file == '-'` reads stdin and writes to stdout (then `out` in the result is empty).
     """
@@ -145,6 +198,8 @@ def text_humanize_file(src_file: str, out_file: str = '', **kwargs) -> dict:
 
 def text_humanize_leaves(html_text: str) -> list:
     """Where paragraph, item and cell text lives in HTML: list of (start, end) inner spans.
+
+    Search: find the editable text spans of an html page, list leaf block positions in html.
 
     The source and the rewrite have identical markup, so the k-th element of one is the k-th of the other.
     """
@@ -178,7 +233,12 @@ def text_humanize_local(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BI
 # ── private ──
 
 
-def _humanize_html(html_text: str, system: str, call, workers: int = 1) -> dict:
+def _pack(lang: str = '') -> dict:
+    """The language pack of the edit: the language of `TEXT_HUMANIZE_PACKS`, else the default one."""
+    return TEXT_HUMANIZE_PACKS.get(lang) or TEXT_HUMANIZE_PACKS[TEXT_HUMANIZE_DEFAULT_PACK]
+
+
+def _humanize_html(html_text: str, system: str, call, workers: int = 1, lang: str = '') -> dict:
     """HTML: the model gets only the paragraph/item/cell text, the page markup is untouched.
 
     An element that fails verification stays as it was (`kept` in the count); the page does not fail.
@@ -187,8 +247,8 @@ def _humanize_html(html_text: str, system: str, call, workers: int = 1) -> dict:
              if len(re.sub(r'<[^>]+>', '', html_text[a:b]).strip()) >= TEXT_HUMANIZE_MIN_ITEM]
     items = {i: re.sub(r'\s+', ' ', html_text[a:b]).strip() for i, (a, b) in enumerate(spans)}
     new, retried, kept = {}, [], 0
-    for got_new, got_retried, got_kept in _pmap(lambda batch: _do_batch(batch, system, call),
-                                                list(_batches(items)), workers):
+    for got_new, got_retried, got_kept in _pmap(lambda batch: _do_batch(batch, system, call, lang),
+                                                 list(_batches(items)), workers):
         new.update(got_new)
         retried.extend(got_retried)
         kept += got_kept
@@ -202,18 +262,18 @@ def _humanize_html(html_text: str, system: str, call, workers: int = 1) -> dict:
             'changed': len(new), 'kept': kept}
 
 
-def _do_batch(batch: dict, system: str, call):
+def _do_batch(batch: dict, system: str, call, lang: str = ''):
     """One batch of items: request, verification, retry with notes; return (accepted, retried, kept)."""
     got = _ask_items(batch, system, call)
-    bad = [i for i in batch if i not in got or _item_diff(batch[i], got[i])]
+    bad = [i for i in batch if i not in got or _item_diff(batch[i], got[i], lang)]
     retried = list(bad)
     if bad:
-        notes = '; '.join(f'@@{i}@@ ' + ', '.join(_item_diff(batch[i], got[i]) or ['marker missing'])
+        notes = '; '.join(f'@@{i}@@ ' + ', '.join(_item_diff(batch[i], got[i], lang) or ['marker missing'])
                           if i in got else f'@@{i}@@ missing' for i in bad)
         again = _ask_items({i: batch[i] for i in bad},
-                           system + TEXT_HUMANIZE_RETRY_NOTE.format(notes=notes), call)
-        got.update({i: again[i] for i in bad if i in again and not _item_diff(batch[i], again[i])})
-    new = {i: got[i] for i in batch if i in got and not _item_diff(batch[i], got[i])}
+                           system + ' ' + _pack(lang)['retry_note'].format(notes=notes), call)
+        got.update({i: again[i] for i in bad if i in again and not _item_diff(batch[i], again[i], lang)})
+    new = {i: got[i] for i in batch if i in got and not _item_diff(batch[i], got[i], lang)}
     return new, retried, len(batch) - len(new)
 
 
@@ -245,12 +305,12 @@ def _batches(items: dict):
         yield cur
 
 
-def _item_diff(src: str, out: str) -> list:
+def _item_diff(src: str, out: str, lang: str = '') -> list:
     """The discrepancy of one item: tags, `<code>` contents, numbers, PASS/FAIL."""
     tags = Counter(re.findall(r'</?[a-zA-Z][a-zA-Z0-9]*', src)) != Counter(re.findall(r'</?[a-zA-Z][a-zA-Z0-9]*', out))
     codes = sorted(re.findall(r'<code[^>]*>.*?</code>', src)) != sorted(re.findall(r'<code[^>]*>.*?</code>', out))
     refs = sorted(re.findall(r'(?:href|src)="[^"]*"', src)) != sorted(re.findall(r'(?:href|src)="[^"]*"', out))
-    plain = _diff(re.sub(r'<[^>]+>', '', src), re.sub(r'<[^>]+>', '', out))
+    plain = _diff(re.sub(r'<[^>]+>', '', src), re.sub(r'<[^>]+>', '', out), lang)
     return (['tags'] if tags else []) + (['code'] if codes else []) + (['links'] if refs else []) + plain
 
 
@@ -282,7 +342,7 @@ def _leaf_spans(html_text: str) -> list:
     return found
 
 
-def _humanize_plain(text: str, fmt: str, system: str, call, workers: int = 1) -> dict:
+def _humanize_plain(text: str, fmt: str, system: str, call, workers: int = 1, lang: str = '') -> dict:
     masked, saved = _mask(text)
     chunks = _chunks(masked)
 
@@ -290,7 +350,7 @@ def _humanize_plain(text: str, fmt: str, system: str, call, workers: int = 1) ->
         out = call(chunk, system)
         retried = False
         for attempt in (1, 2):
-            diffs = _diff(chunk, out)
+            diffs = _diff(chunk, out, lang)
             if not diffs:
                 return out.strip(), retried
             if attempt == 1:
@@ -327,10 +387,10 @@ def _chunks(masked: str) -> list:
     return out + [cur] if cur else out
 
 
-def _diff(src: str, out: str) -> list:
+def _diff(src: str, out: str, lang: str = '') -> list:
     """What was lost or changed during rewriting: empty — everything is in place."""
     diffs = []
-    diffs += _lost_meaning(src, out)
+    diffs += _lost_meaning(src, out, lang)
     pairs = (('placeholders', _PLACEHOLDER), ('numbers', _NUMBER), ('PASS/FAIL', _WORDS_KEEP),
              ('headings', _HEADING), ('list items', _LIST_ITEM))
     for name, rx in pairs:
@@ -340,7 +400,7 @@ def _diff(src: str, out: str) -> list:
     return diffs
 
 
-def _lost_meaning(src: str, out: str) -> list:
+def _lost_meaning(src: str, out: str, lang: str = '') -> list:
     """Signs of a dropped idea: an answer too short, or a clause with no word of it left."""
     plain_out = _words_of(out)
     found = []
@@ -352,8 +412,9 @@ def _lost_meaning(src: str, out: str) -> list:
         elif ratio > TEXT_HUMANIZE_MAX_RATIO:
             found.append(f'{ratio:.1f}× longer than the original')
     out_stems = {w[:5] for w in plain_out}
+    fillers = _pack(lang)['fillers']
     for clause in re.split(r'[,;:—–.!?()«»]', src):
-        if TEXT_HUMANIZE_FILLER.search(clause):
+        if any(one.search(clause) for one in fillers):
             continue
         stems = [w[:5] for w in _words_of(clause)]
         if len(stems) >= TEXT_HUMANIZE_MIN_CLAUSE and not any(st in out_stems for st in stems):
@@ -380,8 +441,11 @@ def _system(lang: str, tone: str, keep, glossary) -> str:
 
 
 def _guess_lang(text: str) -> str:
-    from clacoto.text_.text_cyrillic import text_cyrillic_has
-    return 'ru' if text_cyrillic_has(text) else 'en'
+    """The language of the text by its script: the first matching row of `TEXT_HUMANIZE_SCRIPTS`."""
+    for pattern, lang in TEXT_HUMANIZE_SCRIPTS:
+        if pattern.search(text):
+            return lang
+    return TEXT_HUMANIZE_LANG_FALLBACK
 
 
 def _pick_fmt(text: str) -> str:
@@ -393,7 +457,7 @@ def _cli(argv=None):
                                  description='rewrite AI text in plain human language')
     ap.add_argument('src', help='file (.md/.txt/.html) or - for stdin')
     ap.add_argument('--out', default='', help='where to write; default <name>.human.<ext>')
-    ap.add_argument('--lang', default='', help='text language (ru, en, uk); empty — by Cyrillic')
+    ap.add_argument('--lang', default='', help='text language (ru, en, uk); empty — by the script of the text')
     ap.add_argument('--tone', default='plain', help='plain | friendly | formal | your own phrase')
     ap.add_argument('--workers', type=int, default=TEXT_HUMANIZE_WORKERS,
                     help='model requests at once (measure first that the server handles them)')
