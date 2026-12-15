@@ -198,6 +198,33 @@ def project_layer_up(path) -> int:
 CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[project_layer_up(__file__)]
 
 
+def project_layer_checkout(path=None) -> Path | None:
+    """The layer's checkout root by a module file's place; None — a wheel install.
+
+    Search: layer checkout root; requirements path in a wheel; checkout-only files.
+
+    A checkout holds the repository around the layer: `src/clacoto/` under the root
+    (the former layouts — their own markers, the same ones `project_is_layer_dir`
+    knows). A wheel install has no repository: `site-packages/clacoto` is the package
+    itself, and the checkout-only files (requirements*.txt, docs/, hooks/, the repo
+    bin/) do not ship. Callers that need those files must degrade on None — never
+    point into `lib/pythonX`.
+
+    Args:
+        path: a layer module file; empty — this module's own place.
+
+    Returns:
+        Path | None: the checkout root, or None when the layer runs installed.
+    """
+    file = Path(__file__ if path is None else path).resolve()
+    root = file.parents[project_layer_up(file)]
+    if any((root / marker).exists() for marker in
+           ('src/clacoto', 'clacoto_path.py', 'project_/project_.py',
+            'tools/dev/project_/project_.py')):
+        return root
+    return None
+
+
 def project_root() -> Path:
     """
     The root of the project Clacoto is attached to.

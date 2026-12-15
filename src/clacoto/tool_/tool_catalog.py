@@ -50,9 +50,13 @@ from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,
-                               PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir)
+                               PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir,
+                               project_layer_up)
 
-TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[3]
+# The inventory root: the checkout root in a checkout, the installed package directory
+# in a wheel (`site-packages/clacoto`) — never the floors above it (`lib/pythonX` would
+# sweep all site-packages into the inventory).
+TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[project_layer_up(__file__)]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
 
 # A row of the «Contents» table in the docs index: | `name.md` | description |
@@ -167,58 +171,6 @@ TOOL_CATALOG_NESTED_SRC = ('clacoto_', 'project_ai_')  # project declaration pre
 TOOL_CATALOG_PLUGINS = 'plugins'
 # Packages folded onto the floors of the new layout: the name folding goes by them.
 _NAMESPACE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
-
-
-def _plugin_unindexed(path: Path) -> bool:
-    """A `plugins/<name>` directory — a plugin the settings do not enable.
-
-    The rule is the same as for the path layout (`clacoto_path_plugin_enabled`): the repository
-    arrives whole with every install, and another plugin's tools must not land in the output
-    where they were not enabled. A plugin is recognised by the `hooks/`, `scripts/` floors
-    (the old installs — `harness/`) or by the `.claude-plugin/` manifest — a random `plugins/`
-    folder deep in the tree does not fall under the rule. Without the path bootstrap (an old
-    checkout) — we do not prune: the old behaviour is better than an invented one.
-    """
-    if not any((path / floor).is_dir()
-               for floor in ('hooks', 'scripts', 'harness', '.claude-plugin')):
-        return False
-    try:
-        from clacoto_path import clacoto_path_plugin_enabled
-    except ImportError:
-        return False
-    return not clacoto_path_plugin_enabled(path.name)
-
-
-def _prune_branch(path: Path) -> bool:
-    """Prune a branch: a nested project with its own layout,
-    artifacts (`report/`) under the tools directory, a disabled plugin from `plugins/`.
-
-    A predicate for `file_walk(prune=...)` — the `FILE_WALK_SKIP` names do not matter here:
-    a demo and another project differ not by the directory name but by a sign inside it.
-    The walk root is not shown to the predicate (`file_walk` does not pass it): a layout of its own
-    at the walked repository does not cancel the branch.
-    """
-    if path.parent.name == TOOL_CATALOG_PLUGINS and _plugin_unindexed(path):
-        return True             # another plugin's tools do not climb into the output
-    if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
-                                                                    CLACOTO_LEGACY_DIR):
-        return True                                    # a layer output, not a tool
-    if path.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) \
-            and path.parent.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR):
-        return True                          # `.clacoto/tools` is walked by its own root, not twice
-    if project_is_layer_dir(path):
-        return True                                    # the layer submodule: it is indexed by itself
-    try:
-        for entry, tools in TOOL_CATALOG_NESTED:
-            if path.joinpath(*entry.split('/')).exists():
-                return True
-            if (path / tools).is_dir() and any(
-                    next((path / tools).glob(f'{src}*'), None) is not None
-                    for src in TOOL_CATALOG_NESTED_SRC):
-                return True
-        return False
-    except OSError:                                    # the tree is unreachable — prune nothing by it
-        return False
 
 
 def tool_catalog(root=None) -> list[dict]:
@@ -380,6 +332,58 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
                                         '(the legacy "Ищут словами: фразы; через точку с запятой" also works)'})
 
     return out
+
+
+def _plugin_unindexed(path: Path) -> bool:
+    """A `plugins/<name>` directory — a plugin the settings do not enable.
+
+    The rule is the same as for the path layout (`clacoto_path_plugin_enabled`): the repository
+    arrives whole with every install, and another plugin's tools must not land in the output
+    where they were not enabled. A plugin is recognised by the `hooks/`, `scripts/` floors
+    (the old installs — `harness/`) or by the `.claude-plugin/` manifest — a random `plugins/`
+    folder deep in the tree does not fall under the rule. Without the path bootstrap (an old
+    checkout) — we do not prune: the old behaviour is better than an invented one.
+    """
+    if not any((path / floor).is_dir()
+               for floor in ('hooks', 'scripts', 'harness', '.claude-plugin')):
+        return False
+    try:
+        from clacoto_path import clacoto_path_plugin_enabled
+    except ImportError:
+        return False
+    return not clacoto_path_plugin_enabled(path.name)
+
+
+def _prune_branch(path: Path) -> bool:
+    """Prune a branch: a nested project with its own layout,
+    artifacts (`report/`) under the tools directory, a disabled plugin from `plugins/`.
+
+    A predicate for `file_walk(prune=...)` — the `FILE_WALK_SKIP` names do not matter here:
+    a demo and another project differ not by the directory name but by a sign inside it.
+    The walk root is not shown to the predicate (`file_walk` does not pass it): a layout of its own
+    at the walked repository does not cancel the branch.
+    """
+    if path.parent.name == TOOL_CATALOG_PLUGINS and _plugin_unindexed(path):
+        return True             # another plugin's tools do not climb into the output
+    if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
+                                                                    CLACOTO_LEGACY_DIR):
+        return True                                    # a layer output, not a tool
+    if path.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) \
+            and path.parent.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR):
+        return True                          # `.clacoto/tools` is walked by its own root, not twice
+    if project_is_layer_dir(path):
+        return True                                    # the layer submodule: it is indexed by itself
+    try:
+        for entry, tools in TOOL_CATALOG_NESTED:
+            if path.joinpath(*entry.split('/')).exists():
+                return True
+            if (path / tools).is_dir() and any(
+                    next((path / tools).glob(f'{src}*'), None) is not None
+                    for src in TOOL_CATALOG_NESTED_SRC):
+                return True
+        return False
+    except OSError:                                    # the tree is unreachable — prune nothing by it
+        return False
 
 
 def _catalog(base: Path) -> list[dict]:

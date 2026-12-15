@@ -17,19 +17,6 @@ import pytest
 import clacoto.project.project as mod
 
 
-def _venv(path: Path) -> Path:
-    """Fake venv: `path/bin/python` is an executable file."""
-    exe = path / 'bin' / 'python'
-    exe.parent.mkdir(parents=True, exist_ok=True)
-    exe.write_text('#!/bin/sh\n', encoding='utf-8')
-    exe.chmod(0o755)
-    return exe
-
-
-def _git_answer(monkeypatch, answer: str):
-    monkeypatch.setattr(mod, 'project_git', lambda cwd, *args: answer)
-
-
 # ————— root —————
 
 def test_root_is_derived_from_module_place_not_from_cwd(tmp_path, monkeypatch):
@@ -181,34 +168,6 @@ def test_clacoto_dir(tmp_path):
     assert mod.clacoto_dir(tmp_path, 'report') == tmp_path / mod.CLACOTO_DIR / 'report'
 
 
-# ————— the root rule: CLACOTO_PROJECT_ROOT / submodule / pip install / standalone —————
-
-def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
-    """A pip-like layout: the layer inside a fake `site-packages`, a project beside it.
-
-    The interpreter's prefix and site dirs are pointed at the fake venv so the layer
-    counts as installed; `mod.__file__` and `CLACOTO_MODULES_DIR` move into it too, so
-    `project_root()` resolves the layer by the fake place, not the real checkout.
-    """
-    venv = tmp_path / 'venv'
-    sp = venv / 'lib' / 'python3.12' / 'site-packages'
-    layer = sp / 'clacoto'
-    (layer / 'tools' / 'dev' / 'project_').mkdir(parents=True)
-    proj = tmp_path / 'proj'
-    if marker == '.clacoto':
-        (proj / '.clacoto' / 'tools').mkdir(parents=True)
-    elif marker == '.git':
-        (proj / '.git').mkdir(parents=True)
-    else:
-        proj.mkdir(parents=True)
-    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', layer)
-    monkeypatch.setattr(mod, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
-    monkeypatch.setattr(sys, 'prefix', str(venv))
-    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
-    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
-    return venv, sp, layer, proj
-
-
 def test_root_clacoto_project_root_override_wins(tmp_path, monkeypatch):
     """An absolute `CLACOTO_PROJECT_ROOT` beats every other rule, whatever the cwd."""
     forced = tmp_path / 'forced'
@@ -336,3 +295,113 @@ def test_env_pip_omits_the_installed_layer(tmp_path, monkeypatch):
     assert str(proj) in parts
     assert str(layer) not in parts
     assert '/inherited' in parts
+
+
+def test_layer_up_src_layout_is_three_floors(tmp_path):
+    root, file = _checkout_tree(tmp_path)
+    assert mod.project_layer_up(file) == 3
+    assert file.resolve().parents[mod.project_layer_up(file)] == root
+
+
+def test_layer_up_wheel_is_one_floor_to_the_package(tmp_path):
+    """A wheel: one floor up is the package directory itself, never `lib/pythonX`."""
+    pkg, file = _wheel_tree(tmp_path)
+    assert mod.project_layer_up(file) == 1
+    assert file.resolve().parents[mod.project_layer_up(file)] == pkg
+
+
+def test_layer_checkout_src_layout_returns_the_repo_root(tmp_path):
+    root, file = _checkout_tree(tmp_path)
+    assert mod.project_layer_checkout(file) == root
+
+
+def test_layer_checkout_wheel_returns_none(tmp_path):
+    _, file = _wheel_tree(tmp_path)
+    assert mod.project_layer_checkout(file) is None
+
+
+def test_layer_checkout_flat_legacy_marker(tmp_path):
+    """The former flat layout: the root `clacoto_path.py` is the checkout marker."""
+    root = tmp_path / 'layer'
+    file = root / 'tool_' / 'tool_catalog.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('', encoding='utf-8')
+    (root / 'clacoto_path.py').write_text('', encoding='utf-8')
+    assert mod.project_layer_checkout(file) == root
+
+
+def test_layer_checkout_tools_legacy_marker(tmp_path):
+    """The former tools layout: `tools/dev/project_/project_.py` is the checkout marker."""
+    root = tmp_path / 'repo'
+    file = root / 'tools' / 'dev' / 'tool_' / 'tool_catalog.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('', encoding='utf-8')
+    marker = root / 'tools' / 'dev' / 'project_' / 'project_.py'
+    marker.parent.mkdir(parents=True)
+    marker.write_text('', encoding='utf-8')
+    assert mod.project_layer_checkout(file) == root
+
+
+def test_layer_checkout_default_is_this_checkout():
+    assert mod.project_layer_checkout() == mod.CLACOTO_MODULES_DIR
+
+
+def _venv(path: Path) -> Path:
+    """Fake venv: `path/bin/python` is an executable file."""
+    exe = path / 'bin' / 'python'
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    exe.write_text('#!/bin/sh\n', encoding='utf-8')
+    exe.chmod(0o755)
+    return exe
+
+
+def _git_answer(monkeypatch, answer: str):
+    monkeypatch.setattr(mod, 'project_git', lambda cwd, *args: answer)
+
+
+# ————— the root rule: CLACOTO_PROJECT_ROOT / submodule / pip install / standalone —————
+
+def _fake_install(monkeypatch, tmp_path, marker='.clacoto'):
+    """A pip-like layout: the layer inside a fake `site-packages`, a project beside it.
+
+    The interpreter's prefix and site dirs are pointed at the fake venv so the layer
+    counts as installed; `mod.__file__` and `CLACOTO_MODULES_DIR` move into it too, so
+    `project_root()` resolves the layer by the fake place, not the real checkout.
+    """
+    venv = tmp_path / 'venv'
+    sp = venv / 'lib' / 'python3.12' / 'site-packages'
+    layer = sp / 'clacoto'
+    (layer / 'tools' / 'dev' / 'project_').mkdir(parents=True)
+    proj = tmp_path / 'proj'
+    if marker == '.clacoto':
+        (proj / '.clacoto' / 'tools').mkdir(parents=True)
+    elif marker == '.git':
+        (proj / '.git').mkdir(parents=True)
+    else:
+        proj.mkdir(parents=True)
+    monkeypatch.setattr(mod, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(mod, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.setattr(sys, 'prefix', str(venv))
+    monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    return venv, sp, layer, proj
+
+
+# ————— layer checkout root —————
+
+def _checkout_tree(tmp_path):
+    """A fake src-layout checkout: the module file and the `src/clacoto` marker under the root."""
+    root = tmp_path / 'repo'
+    file = root / 'src' / 'clacoto' / 'tool_' / 'tool_catalog.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('', encoding='utf-8')
+    return root, file
+
+
+def _wheel_tree(tmp_path):
+    """A fake wheel install: the package inside site-packages, no repository around it."""
+    pkg = tmp_path / 'venv' / 'lib' / 'python3.12' / 'site-packages' / 'clacoto'
+    file = pkg / 'tool_' / 'tool_catalog.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('', encoding='utf-8')
+    return pkg, file

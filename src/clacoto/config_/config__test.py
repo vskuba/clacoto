@@ -37,7 +37,7 @@ def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
     if (cfg.ENV_MODULES_DIR / '.git').is_dir():
         assert cfg.ENV_BASE_DIR == cfg.ENV_MODULES_DIR
     else:
-        assert cfg.ENV_BASE_DIR == cfg._base_dir(cfg.ENV_MODULES_DIR)
+        assert cfg.ENV_BASE_DIR == cfg.config_base_dir(cfg.ENV_MODULES_DIR)
 
 
 def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
@@ -46,9 +46,9 @@ def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
     for path in (new, old, clone / '.git'):
         path.mkdir(parents=True)
     (new / '.git').write_text('gitdir: ../../.git/modules/core')
-    assert cfg._base_dir(new) == tmp_path / 'p'
-    assert cfg._base_dir(old) == tmp_path / 'q'
-    assert cfg._base_dir(clone) == clone
+    assert cfg.config_base_dir(new) == tmp_path / 'p'
+    assert cfg.config_base_dir(old) == tmp_path / 'q'
+    assert cfg.config_base_dir(clone) == clone
 
 
 def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
@@ -61,11 +61,6 @@ def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
                          cwd='/', capture_output=True, text=True,
                          env={'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
     assert got.stdout.strip() == 'root', got.stderr
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
 
 
 # ————— pip install: the layer is in site-packages, the project is by cwd —————
@@ -86,7 +81,7 @@ def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
     monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     monkeypatch.chdir(proj)
-    assert cfg._base_dir(layer) == proj
+    assert cfg.config_base_dir(layer) == proj
 
 
 def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
@@ -104,7 +99,7 @@ def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
     monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
     monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
     monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(forced))
-    assert cfg._base_dir(layer) == forced
+    assert cfg.config_base_dir(layer) == forced
 
 
 def test_config_pip_layout_reads_project_env(tmp_path):
@@ -145,3 +140,18 @@ def test_config_pip_layout_reads_project_env(tmp_path):
     lines = done.stdout.strip().splitlines()
     assert lines[0] == str(proj), done.stdout
     assert lines[1] == 'project', done.stdout
+
+
+def test_modules_dir_is_the_layer_root_in_both_layouts():
+    """ENV_MODULES_DIR: the checkout root in a checkout, the package directory in a wheel —
+    the `project_layer_up` tail rule, never the floors above `site-packages`."""
+    from clacoto.project.project import project_layer_up
+    assert cfg.ENV_MODULES_DIR == Path(cfg.__file__).resolve().parents[
+        project_layer_up(cfg.__file__)]
+    assert (cfg.ENV_MODULES_DIR / 'src' / 'clacoto').is_dir() \
+        or (cfg.ENV_MODULES_DIR / 'config_').is_dir()
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)

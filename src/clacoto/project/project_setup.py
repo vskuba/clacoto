@@ -44,7 +44,8 @@ from clacoto.project.project_doctor import (DoctorCheck, project_doctor_rc, proj
                                      project_doctor_text)
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
-                              clacoto_submodule_dirs, clacoto_tool_dirs)
+                              clacoto_submodule_dirs, clacoto_tool_dirs,
+                              project_layer_checkout)
 from clacoto.project.project_venv import project_venv_ensure
 from clacoto.project.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENV_FILE,
@@ -58,8 +59,11 @@ from clacoto.project.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TO
                                     project_tools_init_text, project_tools_legacy_notice,
                                     project_tools_load, project_tools_project)
 
-# The Clacoto directory this module runs from: its paths are what hooks merge against.
-PROJECT_SETUP_MODULES_DIR = Path(__file__).resolve().parents[3]
+# The Clacoto checkout this module runs from: its paths are what hooks merge against
+# (hooks/, bin/, requirements*.txt live only in a checkout). A wheel install ships none
+# of them — the constant is None there and every call site degrades instead of pointing
+# into `lib/pythonX`.
+PROJECT_SETUP_MODULES_DIR = project_layer_checkout(__file__)
 # The `cct` entry point is not put into the project: the plugin gives it. Setup creates one link
 # per machine — `~/.local/bin/cct` to the plugin's entry point; `--force-bin` recreates it.
 PROJECT_SETUP_CCT_NAME = 'cct'
@@ -98,13 +102,6 @@ PROJECT_SETUP_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
 # tools themselves is granted nothing: a tool may touch the database — a person decides that on the spot.
 PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
                                  for verb in ('find', 'list'))
-
-
-def _legacy_read_allow(root) -> tuple:
-    """If the entry point still lives at the old path — the read permission covers it too (before migrate)."""
-    return tuple(f'Bash({rel} {verb}:*)'
-                 for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY)
-                 for verb in ('find', 'list') if (Path(root) / rel).is_file())
 
 # The hooks a project needs on top of Clacoto: the template is docs/getting_started.md, §9.
 # required — without them the layer loses its point (search first, the recipe hint, the journal);
@@ -229,8 +226,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
     checks.append(DoctorCheck(
         name='the search reranker', group='options',
         run=lambda: _project_setup_rerank(with_rerank),
-        hint=f'{sys.executable} -m pip install -r '
-             f'{PROJECT_SETUP_MODULES_DIR / "requirements-rerank.txt"} (in a venv only) '
+        hint=f'{_project_setup_requirements_cmd("requirements-rerank.txt", "rerank")} (in a venv only) '
              '+ llama-server --reranking, the address is LLM_RERANK_API_URL in .env.local; '
              'or setup --with-rerank'))
     return checks
@@ -373,13 +369,16 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         ValueError: settings.json does not parse as JSON — setup does not edit someone else's
             broken file, a person fixes it themselves.
     """
-    modules = Path(modules or PROJECT_SETUP_MODULES_DIR)
     root = Path(root).resolve()
     if project_setup_plugin_enabled(root):
         # The plugin already enables these hooks itself, and alongside a settings.json entry its
         # copy is not deduplicated — every gate would be called twice. The file stays untouched.
         return {'file': '', 'added': [], 'skipped': [spec['label'] for spec in PROJECT_SETUP_HOOKS],
                 'updated': 0, 'backup': '', 'env': '', 'permissions': [], 'plugin': True}
+    modules = Path(modules) if modules else PROJECT_SETUP_MODULES_DIR
+    if modules is None:
+        raise ValueError('hook merging needs a clacoto checkout: a wheel install ships no hooks/; '
+                         'pass modules=<the checkout> or enable the clacoto plugin')
     python = str(python or project_setup_python(root))
     file = Path(settings_file) if settings_file else (
         # the project level is settings.local.json: its commands hold this machine's absolute
@@ -607,7 +606,9 @@ def project_setup_main(root, argv=None) -> int:
         os.environ[PROJECT_SETUP_REBOOT_ENV] = '1'
         path = os.environ.get('PYTHONPATH', '')
         extra = ':'.join([str(d) for d in clacoto_tool_dirs(ns.root)]
-                         + [str(PROJECT_SETUP_MODULES_DIR)] + ([path] if path else []))
+                         + ([str(PROJECT_SETUP_MODULES_DIR)]
+                            if PROJECT_SETUP_MODULES_DIR is not None else [])
+                         + ([path] if path else []))
         try:
             os.execve(venv['python'], [venv['python'], '-m', 'clacoto.project.project_setup', *args,
                                        '--root', str(Path(ns.root).resolve())],
@@ -619,6 +620,13 @@ def project_setup_main(root, argv=None) -> int:
                              venv=venv)
 
 
+def _legacy_read_allow(root) -> tuple:
+    """If the entry point still lives at the old path — the read permission covers it too (before migrate)."""
+    return tuple(f'Bash({rel} {verb}:*)'
+                 for rel in (CLACOTO_LEGACY_ENTRY, PROJECT_LEGACY_ENTRY)
+                 for verb in ('find', 'list') if (Path(root) / rel).is_file())
+
+
 # -------------------------------------------------------------- the checklist checks
 
 def _project_setup_plugin_bin() -> Path:
@@ -628,7 +636,9 @@ def _project_setup_plugin_bin() -> Path:
     layer this module runs from, and, last of all, a `cct` found in PATH.
     """
     env = os.environ.get('CLACOTO_PLUGIN_BIN', '').strip()
-    for cand in (Path(env) if env else None, PROJECT_SETUP_MODULES_DIR / 'bin' / 'cct'):
+    checkout_bin = (PROJECT_SETUP_MODULES_DIR / 'bin' / 'cct'
+                    if PROJECT_SETUP_MODULES_DIR is not None else None)
+    for cand in (Path(env) if env else None, checkout_bin):
         if cand and cand.is_file():
             return cand
     found = shutil.which(PROJECT_SETUP_CCT_NAME)
@@ -723,7 +733,7 @@ def _project_setup_interpreter_probe(py: str, root: Path):
     env = dict(os.environ, PYTHONPATH=':'.join(
         [str(d) for d in clacoto_tool_dirs(root)] +
         [str(d) for d in clacoto_submodule_dirs(root)] +
-        [str(PROJECT_SETUP_MODULES_DIR)]))
+        ([str(PROJECT_SETUP_MODULES_DIR)] if PROJECT_SETUP_MODULES_DIR is not None else [])))
     try:
         done = subprocess.run([py, '-c', PROJECT_SETUP_INTERPRETER_PROBE,
                                *PROJECT_SETUP_INTERPRETER_MODULES],
@@ -822,8 +832,7 @@ def _project_setup_keys(root: Path):
         values = project_keys(str(root))
     except ImportError as exc:
         return False, f'{exc.name} does not import — the .env layers cannot be read: ' \
-                      f'{sys.executable} -m pip install -r ' \
-                      f'{PROJECT_SETUP_MODULES_DIR / "requirements-tools.txt"}'
+                      f'{_project_setup_requirements_cmd("requirements-tools.txt", "tools")}'
     missing = [name for name in names if not str(values.get(name, '')).strip()]
     mode_note = _project_setup_env_mode(root)
     if missing:
@@ -951,14 +960,17 @@ def _project_setup_rerank(with_rerank: bool):
 
 def _project_setup_rerank_install() -> None:
     """Installing the reranker into the current interpreter: the command goes before the run, a venv is required."""
-    req = PROJECT_SETUP_MODULES_DIR / 'requirements-rerank.txt'
     if sys.prefix == sys.base_prefix:
         print(f'⚠ --with-rerank refused: the interpreter {sys.executable} is system python, '
               'not a venv. Create the project .venv and repeat from it: '
               'python3 -m venv .venv && .clacoto/core/src/clacoto/project/bin/cct_setup --with-rerank',
               file=sys.stderr)
         return
-    cmd = [sys.executable, '-m', 'pip', 'install', '-r', str(req)]
+    if PROJECT_SETUP_MODULES_DIR is not None:
+        cmd = [sys.executable, '-m', 'pip', 'install', '-r',
+               str(PROJECT_SETUP_MODULES_DIR / 'requirements-rerank.txt')]
+    else:
+        cmd = [sys.executable, '-m', 'pip', 'install', 'clacoto[rerank]']
     print('+', ' '.join(cmd), file=sys.stderr, flush=True)
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
@@ -972,6 +984,17 @@ def _project_setup_rerank_install() -> None:
 
 
 # ------------------------------------------------------------------ internals
+
+def _project_setup_requirements_cmd(name: str, extra: str) -> str:
+    """The pip command for a layer requirements file: by path in a checkout, by extra in a wheel.
+
+    The requirements files live only in a checkout; a wheel declares the same dependencies
+    in its metadata, so the installed layer is fixed by the extra, not by a file path.
+    """
+    if PROJECT_SETUP_MODULES_DIR is not None:
+        return f'{sys.executable} -m pip install -r {PROJECT_SETUP_MODULES_DIR / name}'
+    return f'{sys.executable} -m pip install "clacoto[{extra}]"'
+
 
 def _project_setup_plural(n: int, one: str, few: str, many: str) -> str:
     """A count with the right form of the noun: 1 hit, 2 hits, 5 hits."""
@@ -993,7 +1016,7 @@ def _project_setup_instance(module, name: str) -> bool:
                for value in vars(module).values())
 
 
-def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
+def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) -> str:
     """This checkout's own hook command with the new interpreter; a foreign one — ''.
 
     The layout move goes with it: the submodule updated but the command calls the old address
@@ -1002,8 +1025,10 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path) -> str:
     commands our path is not ours — hands off. Gate names moved with the layout
     (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): the old name becomes the new one in the
     same place — when the old file is already gone and the new one is in place.
+    `modules` None (a wheel install) — no checkout to refresh against, ''.
     """
-    if str(modules) not in cmd or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd):
+    if modules is None or str(modules) not in cmd \
+            or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd):
         return ''
     try:
         tokens = shlex.split(cmd)

@@ -39,8 +39,11 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
 
 from clacoto.file_.file_walk import file_walk
+from clacoto.project.project import project_layer_up
 
-TOOL_TYPO_ROOT = Path(__file__).resolve().parents[3]
+# The scan root: the checkout root in a checkout, the installed package directory in a
+# wheel — the text shipped with the package, never the floors above `site-packages`.
+TOOL_TYPO_ROOT = Path(__file__).resolve().parents[project_layer_up(__file__)]
 
 TOOL_TYPO_CYRILLIC = re.compile(r'[а-яёА-ЯЁ]')
 TOOL_TYPO_LATIN = re.compile(r'[a-zA-Z]')

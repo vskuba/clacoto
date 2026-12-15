@@ -101,10 +101,6 @@ def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
     assert 'command' not in event and 'a.py' not in journal.read_text()   # no arguments in the journal
 
 
-def _keys(runs):
-    return sorted((run['name'], run.get('func', ''), run['via']) for run in runs)
-
-
 def test_worktree_runs_count_for_its_project(tmp_path):
     """A run from `<project>/.claude/worktrees/<copy>` — the owner's project, not the copy's name."""
     from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
@@ -112,3 +108,24 @@ def test_worktree_runs_count_for_its_project(tmp_path):
     assert tool_usage_bash_owner(copy) == 'acme-service-ai'
     assert tool_usage_bash_owner(copy / 'src') == 'acme-service-ai'
     assert tool_usage_bash_owner(tmp_path / 'acme-service-ai') == 'acme-service-ai'
+
+
+def test_shared_root_is_the_layer_root_not_the_floors_above():
+    from clacoto.project.project import project_layer_up
+    root = tool_usage_bash.TOOL_USAGE_BASH_SHARED
+    assert root == Path(tool_usage_bash.__file__).resolve().parents[
+        project_layer_up(tool_usage_bash.__file__)]
+    assert (root / 'src' / 'clacoto').is_dir() or (root / 'tool_').is_dir()
+
+
+def test_wheel_package_root_is_recognized_as_the_shared_layer(tmp_path, monkeypatch):
+    """In a wheel the shared root is the package directory; it is still recognized as `clacoto`."""
+    pkg = tmp_path / 'venv' / 'lib' / 'python3.12' / 'site-packages' / 'clacoto'
+    (pkg / 'tool_').mkdir(parents=True)
+    monkeypatch.setattr(tool_usage_bash, 'TOOL_USAGE_BASH_SHARED', pkg)
+    bases = tool_usage_bash._tool_usage_bash_bases([pkg], [])
+    assert (pkg.resolve(), 'clacoto') in bases
+
+
+def _keys(runs):
+    return sorted((run['name'], run.get('func', ''), run['via']) for run in runs)

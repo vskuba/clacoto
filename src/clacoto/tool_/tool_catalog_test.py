@@ -84,10 +84,6 @@ def layer(tmp_path):
     return base
 
 
-def _by_name(root):
-    return {r['name']: r for r in tool_catalog(root) if r['kind'] == 'func'}
-
-
 def test_cli_mark_only_for_reachable_or_named(layer):
     """`__main__` in a module no longer marks all its functions: only the reachable and the named."""
     got = _by_name(layer)
@@ -340,10 +336,6 @@ def test_catalog_prunes_src_under_tools_dir(tmp_path):
     assert {r['name'] for r in tool_catalog(tools / 'src') if r['kind'] == 'func'} == {'shop_do'}
 
 
-def _write(path, body):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')
-
 def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
     """The layer's root launch bootstrap does not enter the inventory: these are paths, not tools."""
     base = tmp_path / 'pym'
@@ -413,3 +405,33 @@ def test_module_name_falls_back_without_the_layout_file(monkeypatch):
     assert tool_catalog_module_name('src/clacoto/tool_/tool_find.py') == 'clacoto.tool_.tool_find'
     assert tool_catalog_module_name('src/clacoto/web_/__init__.py') == 'clacoto.web_'
     assert tool_catalog_module_name('clacoto/mysql_/mysql_query.py') == 'clacoto.mysql_.mysql_query'
+
+
+def test_catalog_root_is_the_layer_root_not_the_floors_above():
+    """The inventory root: the checkout root in a checkout, the package directory in a wheel —
+    never `lib/pythonX` (that swept all site-packages into the inventory)."""
+    from clacoto.project.project import project_layer_up
+    from clacoto.tool_ import tool_catalog as tc
+    root = tc.TOOL_CATALOG_ROOT
+    assert root == Path(tc.__file__).resolve().parents[project_layer_up(tc.__file__)]
+    assert (root / 'src' / 'clacoto' / 'tool_' / 'tool_catalog.py').is_file() \
+        or (root / 'tool_' / 'tool_catalog.py').is_file()
+
+
+def test_catalog_root_expression_in_a_fake_wheel(tmp_path):
+    """Both layouts by the helper: a wheel file resolves to the package directory itself."""
+    from clacoto.project.project import project_layer_up
+    pkg = tmp_path / 'venv' / 'lib' / 'python3.12' / 'site-packages' / 'clacoto'
+    file = pkg / 'tool_' / 'tool_catalog.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('', encoding='utf-8')
+    assert file.resolve().parents[project_layer_up(file)] == pkg
+
+
+def _by_name(root):
+    return {r['name']: r for r in tool_catalog(root) if r['kind'] == 'func'}
+
+
+def _write(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(body).lstrip(), encoding='utf-8')

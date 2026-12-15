@@ -12,61 +12,6 @@ from pathlib import Path
 from clacoto.tool_ import tool_cost as tc
 
 
-def _ts(sec: int) -> str:
-    """An ISO-timestamp like `2026-12-09T00:01:23.000Z` from epoch seconds."""
-    import datetime
-    return datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) \
-        .strftime('%Y-%m-%dT%H:%M:%S.000Z')
-
-
-def _assistant(ts, call_id, command) -> str:
-    return json.dumps({'type': 'assistant', 'timestamp': ts,
-                       'message': {'content': [{'type': 'tool_use', 'id': call_id,
-                                                'name': 'Bash',
-                                                'input': {'command': command}}]}})
-
-
-def _user_result(ts, call_id) -> str:
-    return json.dumps({'type': 'user', 'timestamp': ts,
-                       'message': {'content': [{'type': 'tool_result', 'tool_use_id': call_id,
-                                                'content': 'ok'}]}})
-
-
-def _write_transcript(path: Path, lines: list):
-    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-
-
-def _mini_repo(tmp_path: Path) -> Path:
-    """A repository with the tool `ns_.mod`: the entry calls functions of its own and foreign modules."""
-    (tmp_path / 'ns_').mkdir()
-    (tmp_path / 'ns_' / 'mod.py').write_text(
-        '"""Инструмент."""\n'
-        'import json\n'
-        'from ns_ import dep\n'
-        'try:\n'
-        '    import heavy_\n'
-        'except ImportError:\n'
-        '    heavy_ = None\n'
-        '\n'
-        'def main():\n'
-        '    if json.dumps({}):\n'
-        '        return helper()\n'
-        '\n'
-        'def helper():\n'
-        '    for i in range(2):\n'
-        '        x = 1 if i else 0\n'
-        '    return dep.dep_work(x)\n',
-        encoding='utf-8')
-    (tmp_path / 'ns_' / 'dep.py').write_text(
-        '"""Зависимость."""\n'
-        'import os\n'
-        '\n'
-        'def dep_work(value):\n'
-        '    return os.sep and value\n',
-        encoding='utf-8')
-    return tmp_path
-
-
 # ------------------------------------------------------------------ command parsing
 
 
@@ -247,3 +192,90 @@ def test_main_cli_fit_and_report(tmp_path, capsys):
     assert tc.main([str(p), '--repo', str(repo), '--no-blame', '--json']) == 0
     report = json.loads(capsys.readouterr().out)
     assert report['calibrated'] is False and report['runs'][0]['tools'][0]['tool'] == 'ns_.mod'
+
+
+# ------------------------------------------------------------------ the default repo
+
+def test_main_without_a_checkout_says_so_and_reports_without_repo(tmp_path, monkeypatch, capsys):
+    """A wheel install has no checkout: the default repo is empty and the warning names --repo,
+    never a path into `lib/pythonX`."""
+    transcript = tmp_path / 'run.jsonl'
+    _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
+    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: None)
+    assert tc.main([str(transcript)]) == 0
+    captured = capsys.readouterr()
+    assert '--repo' in captured.err
+    assert 'repository: —' in captured.out
+
+
+def test_main_with_explicit_repo_needs_no_checkout(tmp_path, monkeypatch, capsys):
+    transcript = tmp_path / 'run.jsonl'
+    _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
+    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: None)
+    assert tc.main([str(transcript), '--repo', str(tmp_path)]) == 0
+    assert '--repo' not in capsys.readouterr().err
+
+
+def test_main_default_repo_is_the_checkout(tmp_path, monkeypatch, capsys):
+    transcript = tmp_path / 'run.jsonl'
+    _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
+    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: tmp_path)
+    assert tc.main([str(transcript)]) == 0
+    captured = capsys.readouterr()
+    assert '--repo' not in captured.err
+    assert f'repository: {tmp_path}' in captured.out
+
+
+def _ts(sec: int) -> str:
+    """An ISO-timestamp like `2026-12-09T00:01:23.000Z` from epoch seconds."""
+    import datetime
+    return datetime.datetime.fromtimestamp(sec, datetime.timezone.utc) \
+        .strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+
+def _assistant(ts, call_id, command) -> str:
+    return json.dumps({'type': 'assistant', 'timestamp': ts,
+                       'message': {'content': [{'type': 'tool_use', 'id': call_id,
+                                                'name': 'Bash',
+                                                'input': {'command': command}}]}})
+
+
+def _user_result(ts, call_id) -> str:
+    return json.dumps({'type': 'user', 'timestamp': ts,
+                       'message': {'content': [{'type': 'tool_result', 'tool_use_id': call_id,
+                                                'content': 'ok'}]}})
+
+
+def _write_transcript(path: Path, lines: list):
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def _mini_repo(tmp_path: Path) -> Path:
+    """A repository with the tool `ns_.mod`: the entry calls functions of its own and foreign modules."""
+    (tmp_path / 'ns_').mkdir()
+    (tmp_path / 'ns_' / 'mod.py').write_text(
+        '"""Инструмент."""\n'
+        'import json\n'
+        'from ns_ import dep\n'
+        'try:\n'
+        '    import heavy_\n'
+        'except ImportError:\n'
+        '    heavy_ = None\n'
+        '\n'
+        'def main():\n'
+        '    if json.dumps({}):\n'
+        '        return helper()\n'
+        '\n'
+        'def helper():\n'
+        '    for i in range(2):\n'
+        '        x = 1 if i else 0\n'
+        '    return dep.dep_work(x)\n',
+        encoding='utf-8')
+    (tmp_path / 'ns_' / 'dep.py').write_text(
+        '"""Зависимость."""\n'
+        'import os\n'
+        '\n'
+        'def dep_work(value):\n'
+        '    return os.sep and value\n',
+        encoding='utf-8')
+    return tmp_path

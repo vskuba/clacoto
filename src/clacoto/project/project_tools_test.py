@@ -1310,6 +1310,31 @@ def test_migrate_testpaths_without_tests_token_is_untouched(tmp_path):
     assert 'max-line-length' in cfg
 
 
+def test_init_namespace_without_a_checkout_raises(tmp_path, monkeypatch):
+    """A wheel install has no layer tree to stitch: the operation says so instead of climbing
+    into `lib/pythonX`."""
+    from clacoto.project import project_tools as pt
+    monkeypatch.setattr(pt, 'project_layer_checkout', lambda path=None: None)
+    with pytest.raises(ImportError, match='checkout'):
+        pt.project_tools_init_namespace(tmp_path, 'db_')
+
+
+def test_setup_cmd_missing_dependency_in_a_wheel_names_the_extra(tmp_path, monkeypatch, capsys):
+    from clacoto.project import project_tools as pt
+    monkeypatch.setitem(sys.modules, 'clacoto.project.project_setup', None)   # the import fails
+    monkeypatch.setattr(pt, 'project_layer_checkout', lambda path=None: None)
+    assert pt._project_tools_setup_cmd(tmp_path, []) == 1
+    err = capsys.readouterr().err
+    assert 'clacoto[tools]' in err and 'requirements-tools.txt' not in err
+
+
+def test_setup_cmd_missing_dependency_in_a_checkout_names_the_file(tmp_path, monkeypatch, capsys):
+    from clacoto.project import project_tools as pt
+    monkeypatch.setitem(sys.modules, 'clacoto.project.project_setup', None)   # the import fails
+    assert pt._project_tools_setup_cmd(tmp_path, []) == 1
+    assert 'requirements-tools.txt' in capsys.readouterr().err
+
+
 @pytest.fixture(autouse=True)
 def _clean_project_name():
     """`project_tools_main` writes `CLACOTO_NAME` into the process environment directly.

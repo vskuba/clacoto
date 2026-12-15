@@ -14,9 +14,9 @@ from dotenv import dotenv_values, find_dotenv, set_key
 #
 # The project root is taken **from ourselves**, not by walking up from the working directory.
 # The layer sits in a project as `<root>/.clacoto/core` (formerly — `<root>/clacoto`),
-# so the project root is above it, wherever the process was started from (`_base_dir`).
+# so the project root is above it, wherever the process was started from (`config_base_dir`).
 # The one exception is a pip install: the layer lies in `site-packages/clacoto`, so its
-# place says nothing about the project — there `_base_dir` delegates to `project_root()`,
+# place says nothing about the project — there `config_base_dir` delegates to `project_root()`,
 # which finds the consumer by `CLACOTO_PROJECT_ROOT` or a marker-bounded walk from the cwd.
 #
 # It was not always so, and the old way (`find_dotenv(usecwd=True)`) was expensive.
@@ -32,16 +32,22 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # a directory, not a submodule file-link) is its own project: above it lies the common clones folder
 # (`~/projects`), not the owner, and its `.env` must not be read. A copy without
 # `.git` (a container image) — still the root above clacoto (2026-12-07).
-# The layer root by this file's place — the same tail rule as `project_layer_up`: three
+# The layer root by this file's place — `project_layer_up` knows both layouts: three
 # floors under the repo root in the src/tools layouts, the package directory itself in a
 # wheel (`site-packages/clacoto/config_/config.py`), the root in the former flat layout.
+# The helper is imported guarded: on the legacy bare-name floors (`.clacoto/core/tools/system/`)
+# only this package is on the path, the `clacoto` package is not importable — there the same
+# tail rule applies by place. Either way the wheel resolves to the package, never `lib/pythonX`.
 _HERE = Path(__file__).resolve()
-ENV_MODULES_DIR = (_HERE.parents[3]
-                   if len(_HERE.parts) >= 4 and _HERE.parts[-4] in ('tools', 'src')
-                   else _HERE.parents[1])
+try:
+    from clacoto.project.project import project_layer_up
+    _LAYER_UP = project_layer_up(_HERE)
+except ImportError:
+    _LAYER_UP = 3 if len(_HERE.parts) >= 4 and _HERE.parts[-4] in ('tools', 'src') else 1
+ENV_MODULES_DIR = _HERE.parents[_LAYER_UP]
 
 
-def _base_dir(modules: Path) -> Path:
+def config_base_dir(modules: Path) -> Path:
     """The project root by the layer root; `.clacoto` — the tools folder, not the root.
 
     A standalone clone (`.git` a directory) is its own project. The submodule
@@ -62,7 +68,7 @@ def _base_dir(modules: Path) -> Path:
     return modules.parent
 
 
-ENV_BASE_DIR = _base_dir(ENV_MODULES_DIR)
+ENV_BASE_DIR = config_base_dir(ENV_MODULES_DIR)
 ENV_PATH = str(ENV_BASE_DIR / '.env')
 ENV_LOCAL_PATH = str(ENV_BASE_DIR / '.env.local')
 

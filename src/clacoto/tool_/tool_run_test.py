@@ -54,3 +54,25 @@ def test_cli_without_module_is_usage():
     done = subprocess.run([sys.executable, '-m', 'clacoto.tool_.tool_run'], cwd=ROOT, env=env,
                           capture_output=True, text=True)
     assert done.returncode == 2 and 'usage' in done.stderr
+
+
+def test_missing_dependency_in_a_wheel_names_the_package(tmp_path, monkeypatch, capsys):
+    """A wheel ships no requirements.txt: the fix command names the package, never a path
+    into `lib/pythonX`."""
+    import clacoto.tool_.tool_run as tr
+    monkeypatch.setattr(tr, 'TOOL_RUN_REQUIREMENTS', None)
+    assert tool_run(module(tmp_path, monkeypatch, 'import zzz_missing_dep\n'), []) == TOOL_RUN_CRASH
+    err = capsys.readouterr().err
+    assert 'pip install clacoto' in err
+    assert ' -r ' not in err and 'lib/python' not in err
+
+
+def test_requirements_constant_is_checkout_only():
+    """The constant: `<checkout>/requirements.txt` in a checkout, None in a wheel."""
+    import clacoto.tool_.tool_run as tr
+    from clacoto.project.project import project_layer_checkout
+    checkout = project_layer_checkout(tr.__file__)
+    if checkout is None:
+        assert tr.TOOL_RUN_REQUIREMENTS is None
+    else:
+        assert tr.TOOL_RUN_REQUIREMENTS == checkout / 'requirements.txt'

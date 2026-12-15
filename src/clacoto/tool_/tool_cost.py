@@ -50,6 +50,16 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
+# The file is also run by path (`python3 clacoto/tool_/tool_cost.py`). Then the file's own
+# directory is first on the path, and a sibling namespace is not found at all.
+if __package__ in (None, ''):
+    _here = str(Path(__file__).resolve().parent)
+    sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
+
+from clacoto.project.project import project_layer_checkout
+
 # ------------------------------------------------------------------ transcript parsing
 
 # Tool steps in a bash command: the project dispatcher, a shared-layer module, a call of its
@@ -404,7 +414,11 @@ def main(argv=None) -> int:
             print(f'  {r.get("tool", "?"):<32} {r["complexity"]:>7} points '
                   f'{r["minutes"]:>7} min  residual {r["residual"]:+}')
         return 0
-    repo = args.repo or str(Path(__file__).resolve().parents[3])
+    checkout = project_layer_checkout(__file__)
+    repo = args.repo or (str(checkout) if checkout is not None else '')
+    if not repo:
+        print('no clacoto checkout beside the installed package — pass --repo PATH '
+              'to measure tool complexity', file=sys.stderr)
     report = tool_cost_run_report(args.paths, repo=repo,
                                   calibration=tool_cost_load_calibration(args.calibration),
                                   coverage_dirs=args.coverage, blame=not args.no_blame)

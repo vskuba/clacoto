@@ -87,7 +87,7 @@ from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value, clacoto_src_leftovers,
                                clacoto_tool_dirs, project_entry_shown,
-                               project_layout_legacy_notice)
+                               project_layer_checkout, project_layout_legacy_notice)
 
 # The project's retired entry point — the path of a migration marker: the `init` walk
 # of non-migrated projects and `migrate` (`git rm`) take it off. Run lines call the
@@ -789,7 +789,10 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
             'this operation needs a clacoto checkout: clacoto_path.py is not part of a wheel install'
         ) from exc
     root = Path(root).resolve()
-    layer = Path(__file__).resolve().parents[3]
+    layer = project_layer_checkout(__file__)
+    if layer is None:
+        raise ImportError(
+            'this operation needs a clacoto checkout: a wheel install has no layer tree to stitch')
     if not any(d.name == ns for d in clacoto_path_layer_dirs(layer)):
         return (f'{CLACOTO_DIR}/{ns}/__init__.py', 'skipped')   # no collision — nothing to edit
     for src in clacoto_tool_dirs(root):
@@ -2671,9 +2674,10 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
     try:
         from clacoto.project.project_setup import project_setup_main
     except ImportError as exc:  # without dotenv the doctor will not start — say so, do not dump a traceback
-        req = Path(__file__).resolve().parents[3] / 'requirements-tools.txt'
-        print(f'setup is missing a dependency ({exc}): '
-              f'{sys.executable} -m pip install -r {req}', file=sys.stderr)
+        checkout = project_layer_checkout(__file__)
+        fix = (f'{sys.executable} -m pip install -r {checkout / "requirements-tools.txt"}'
+               if checkout is not None else f'{sys.executable} -m pip install "clacoto[tools]"')
+        print(f'setup is missing a dependency ({exc}): {fix}', file=sys.stderr)
         return 1
     return project_setup_main(root, rest)
 

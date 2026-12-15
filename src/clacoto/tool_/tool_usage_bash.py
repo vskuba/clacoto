@@ -30,15 +30,16 @@ from pathlib import Path
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
                                CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
-                               PROJECT_LEGACY_TOOLS_DIR)
+                               PROJECT_LEGACY_TOOLS_DIR, project_layer_up)
 from clacoto.tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
 # They write the journal themselves (a bin script — a run with rc, the search — `find`), we do
 # not count them twice. The service modules of search and diagnostics (`TOOL_USAGE_SERVICE_PREFIXES`)
 # do not count as runs here either.
 TOOL_USAGE_BASH_SELF = ('clacoto.tool_.tool_find', 'clacoto.tool_.tool_usage', 'clacoto.tool_.tool_usage_bash')
-# The shared layer's root — the project `clacoto` in the journal.
-TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[3]
+# The shared layer's root — the project `clacoto` in the journal; in a wheel — the
+# installed package directory itself, never the floors above it.
+TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[project_layer_up(__file__)]
 # How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 
@@ -130,6 +131,21 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
     return written
 
 
+def tool_usage_bash_owner(root: Path) -> str:
+    """Project name by directory; a repository copy (`<project>/.claude/worktrees/<name>`) — of its project.
+
+    Otherwise every copy would become its own "project" in the stats: `retro-integration`,
+    `retro-5-doctor-…` instead of one project name (03.12).
+
+    Search: which project a worktree belongs to; attributing a worktree run in stats.
+    """
+    parts = Path(root).parts
+    for index in range(len(parts) - 2, 0, -1):
+        if parts[index] == '.claude' and parts[index + 1] == 'worktrees':
+            return parts[index - 1]
+    return Path(root).name
+
+
 def _tool_usage_bash_code(command: str) -> list:
     """Command lines without heredoc bodies that Python does not execute.
 
@@ -203,21 +219,6 @@ def _tool_usage_bash_bases(roots: list, cds: list) -> list:
             if sub.is_dir():
                 bases.append((sub.resolve(), project))
     return bases
-
-
-def tool_usage_bash_owner(root: Path) -> str:
-    """Project name by directory; a repository copy (`<project>/.claude/worktrees/<name>`) — of its project.
-
-    Otherwise every copy would become its own "project" in the stats: `retro-integration`,
-    `retro-5-doctor-…` instead of one project name (03.12).
-
-    Search: which project a worktree belongs to; attributing a worktree run in stats.
-    """
-    parts = Path(root).parts
-    for index in range(len(parts) - 2, 0, -1):
-        if parts[index] == '.claude' and parts[index + 1] == 'worktrees':
-            return parts[index - 1]
-    return Path(root).name
 
 
 def _tool_usage_bash_project(module: str, bases: list) -> str:

@@ -25,78 +25,6 @@ from clacoto.project.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_
 REPO = Path(__file__).resolve().parents[3]
 
 
-@pytest.fixture(autouse=True)
-def _off_journal(tmp_path, monkeypatch):
-    """The journal is off and the home directory is a stand-in: someone else's `~/.claude` does not green the checklist.
-
-    The ambient `CLACOTO_NAME`/`CLACOTO_PYTHON` are wiped: the checklist and the interpreter
-    choice must give one result on any machine, not on the machine that runs the test.
-    """
-    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.delenv('CLACOTO_NAME', raising=False)
-    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
-
-
-@pytest.fixture(autouse=True)
-def _venv_stub(monkeypatch):
-    """The venv is a stand-in: installing the environment lives in `project_venv_test`, everything else is here.
-
-    Without the stand, setup would build a real `.venv` in every temporary root and install
-    requirements-tools (minutes per test), and on a successfully created venv it would restart
-    itself through `os.execve` — a pytest process does not survive that. The restart guard is set
-    in advance, `project_venv_ensure` is a stub: state 'ok', no refusal.
-    """
-    monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
-    monkeypatch.setattr(project_setup, 'project_venv_ensure',
-                        lambda root='.', no_venv=False, say=None:
-                        {'state': 'ok', 'python': sys.executable, 'lines': [],
-                         'error': '', 'reboot': False})
-
-
-def _project(tmp_path, name='acme'):
-    """A bare project root: an empty git repository with a symlink `clacoto` to the repository."""
-    root = tmp_path / name
-    (root / '.clacoto').mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    (root / 'clacoto').symlink_to(REPO)
-    return root
-
-
-def _run(root, argv=()):
-    """Setup from the test process: the exit code and the checklist it printed."""
-    old = list(sys.path)
-    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
-    try:
-        return project_setup_main(root, list(argv))
-    finally:
-        sys.path[:] = old
-
-
-def _capture(root, argv=()):
-    """`_run` with stdout captured: the checklist text together with the exit code."""
-    from contextlib import redirect_stdout
-    import io
-    out = io.StringIO()
-    with redirect_stdout(out):
-        code = _run(root, argv)
-    return code, out.getvalue()
-
-
-def _rows(root, argv=()):
-    """The checklist of checks on this root — the list of `project_doctor_run` lines."""
-    old = list(sys.path)
-    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
-    try:
-        return project_doctor_run(project_setup_checks(root))
-    finally:
-        sys.path[:] = old
-
-
-def _rows_by_group(rows, group):
-    return [row for row in rows if row['group'] == group]
-
-
 def test_setup_on_bare_project_builds_and_reports(tmp_path):
     root = _project(tmp_path)
     code, text = _capture(root)
@@ -418,17 +346,6 @@ def test_entry_from_bare_nested_submodule(tmp_path):
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
-# ------------------------------------------------------------- the interpreter and --root
-
-
-def _fake_interpreter(tmp_path, body):
-    """A fake interpreter for the probes: a shell script that reacts to arguments the way the test needs."""
-    script = tmp_path / 'fake_python'
-    script.write_text(f'#!/bin/sh\n{body}\n', encoding='utf-8')
-    script.chmod(0o755)
-    return script
-
-
 def test_interpreter_probe_passes_dependency_names(tmp_path):
     """The probe passes the interpreter a list of dependencies: a failing script reports its arguments."""
     fake = _fake_interpreter(tmp_path, 'echo "$*"\nexit 1')
@@ -519,43 +436,6 @@ def test_setup_root_flag_after_command(tmp_path, monkeypatch):
     assert seen[-1] == str(tmp_path / 'somewhere')
 
 
-def _write(file, text):
-    from textwrap import dedent
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(dedent(text).lstrip('\n'), encoding='utf-8')
-
-
-def _glob_commands(data, needle):
-    """Every settings hook command containing a substring (for the merge checks)."""
-    out = []
-    for groups in (data.get('hooks') or {}).values():
-        for group in groups:
-            for entry in group.get('hooks', []):
-                if needle in entry.get('command', ''):
-                    out.append(entry['command'])
-    return out
-
-
-# -------------------------------------------------- the interpreter in hooks: refresh
-
-
-def _stale_settings(root, python='/usr/bin/python3'):
-    """Our own registration gone stale: a grouped hook calling a foreign interpreter."""
-    import shlex
-    settings = root / '.claude' / 'settings.local.json'
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
-        {'type': 'command', 'command': (
-            f'{shlex.quote(python)} {shlex.quote(str(REPO / "harness" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
-        encoding='utf-8')
-    return settings
-
-
-def _dispatch_pre_write_cmds(data):
-    return [entry['command'] for group in data['hooks'].get('PreToolUse', [])
-            for entry in group['hooks'] if entry['command'].endswith(' pre-write')]
-
-
 def test_stale_hook_entry_is_rewritten_not_duplicated(tmp_path):
     """Rerunning setup changes the interpreter in its own entry without creating a second one."""
     root = _project(tmp_path)
@@ -639,14 +519,6 @@ def test_setup_reboots_into_fresh_venv_only_once(tmp_path, monkeypatch):
     assert code == 1                                          # it reached the checklist on its own
 
 
-def _enable_plugin():
-    """The clacoto plugin is enabled in the user settings (a stand-in home)."""
-    user = Path(os.environ['HOME']) / '.claude'
-    user.mkdir(parents=True, exist_ok=True)
-    (user / 'settings.json').write_text(
-        json.dumps({'enabledPlugins': {'clacoto@clacoto': True}}), encoding='utf-8')
-
-
 def test_claude_hooks_skip_when_plugin_enabled(tmp_path):
     """An enabled plugin brings the hooks with it — setup leaves settings.json completely alone.
 
@@ -669,3 +541,214 @@ def test_hook_state_marks_plugin_registration(tmp_path):
     _enable_plugin()
     checks = project_setup._project_setup_hook_checks(root)
     assert all(c.run()[0] is True and 'clacoto plugin' in c.run()[1] for c in checks)
+
+
+# ————— a wheel install: no checkout around the package —————
+
+def test_modules_dir_is_the_checkout_or_none():
+    """The constant: the checkout root (hooks/, bin/, requirements* live there) or None in a wheel."""
+    root = project_setup.PROJECT_SETUP_MODULES_DIR
+    if root is not None:
+        assert (root / 'src' / 'clacoto').is_dir() or (root / 'hooks').is_dir()
+
+
+def test_claude_hooks_without_a_checkout_raise(tmp_path, monkeypatch):
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    with pytest.raises(ValueError, match='checkout'):
+        project_setup_claude_hooks(tmp_path)
+
+
+def test_claude_hooks_plugin_enabled_need_no_checkout(tmp_path, monkeypatch):
+    """The plugin brings the hooks itself: an enabled plugin needs no checkout to merge against."""
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    monkeypatch.setattr(project_setup, 'project_setup_plugin_enabled', lambda root: True)
+    got = project_setup_claude_hooks(tmp_path)
+    assert got['plugin'] is True
+
+
+def test_requirements_cmd_by_path_in_a_checkout_and_by_extra_in_a_wheel(monkeypatch):
+    checkout = project_setup.PROJECT_SETUP_MODULES_DIR
+    cmd = project_setup._project_setup_requirements_cmd('requirements-tools.txt', 'tools')
+    if checkout is not None:
+        assert str(checkout / 'requirements-tools.txt') in cmd
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    assert 'clacoto[tools]' in project_setup._project_setup_requirements_cmd(
+        'requirements-tools.txt', 'tools')
+
+
+def test_plugin_bin_without_a_checkout_falls_to_path(monkeypatch):
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    monkeypatch.delenv('CLACOTO_PLUGIN_BIN', raising=False)
+    monkeypatch.setattr(project_setup.shutil, 'which', lambda name: None)
+    assert project_setup._project_setup_plugin_bin() is None
+
+
+def test_command_refresh_without_a_checkout_is_empty():
+    assert project_setup._project_setup_command_refresh(
+        'python /x/claude_/hook/g.py', 'python', None) == ''
+
+
+def test_interpreter_probe_without_a_checkout_omits_it(tmp_path, monkeypatch):
+    """The probe PYTHONPATH carries no `None` floor when there is no checkout."""
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    seen = {}
+
+    class _Done:
+        returncode = 0
+        stdout = ''
+        stderr = ''
+
+    def fake_run(cmd, **kw):
+        seen['env'] = kw.get('env')
+        return _Done()
+
+    monkeypatch.setattr(project_setup.subprocess, 'run', fake_run)
+    ok, _ = _project_setup_interpreter_probe(sys.executable, tmp_path)
+    assert ok and 'None' not in seen['env']['PYTHONPATH'].split(':')
+
+
+def test_rerank_install_in_a_wheel_uses_the_extra(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)
+    monkeypatch.setattr(sys, 'prefix', str(tmp_path / 'venv'))   # not the system python
+    seen = {}
+
+    class _Done:
+        returncode = 0
+        stderr = ''
+
+    def fake_run(cmd, **kw):
+        seen['cmd'] = cmd
+        return _Done()
+
+    monkeypatch.setattr(project_setup.subprocess, 'run', fake_run)
+    project_setup._project_setup_rerank_install()
+    assert seen['cmd'][-1] == 'clacoto[rerank]'
+    assert '-r' not in seen['cmd']
+
+
+@pytest.fixture(autouse=True)
+def _off_journal(tmp_path, monkeypatch):
+    """The journal is off and the home directory is a stand-in: someone else's `~/.claude` does not green the checklist.
+
+    The ambient `CLACOTO_NAME`/`CLACOTO_PYTHON` are wiped: the checklist and the interpreter
+    choice must give one result on any machine, not on the machine that runs the test.
+    """
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('CLACOTO_NAME', raising=False)
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _venv_stub(monkeypatch):
+    """The venv is a stand-in: installing the environment lives in `project_venv_test`, everything else is here.
+
+    Without the stand, setup would build a real `.venv` in every temporary root and install
+    requirements-tools (minutes per test), and on a successfully created venv it would restart
+    itself through `os.execve` — a pytest process does not survive that. The restart guard is set
+    in advance, `project_venv_ensure` is a stub: state 'ok', no refusal.
+    """
+    monkeypatch.setenv(project_setup.PROJECT_SETUP_REBOOT_ENV, '1')
+    monkeypatch.setattr(project_setup, 'project_venv_ensure',
+                        lambda root='.', no_venv=False, say=None:
+                        {'state': 'ok', 'python': sys.executable, 'lines': [],
+                         'error': '', 'reboot': False})
+
+
+def _project(tmp_path, name='acme'):
+    """A bare project root: an empty git repository with a symlink `clacoto` to the repository."""
+    root = tmp_path / name
+    (root / '.clacoto').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    (root / 'clacoto').symlink_to(REPO)
+    return root
+
+
+def _run(root, argv=()):
+    """Setup from the test process: the exit code and the checklist it printed."""
+    old = list(sys.path)
+    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
+    try:
+        return project_setup_main(root, list(argv))
+    finally:
+        sys.path[:] = old
+
+
+def _capture(root, argv=()):
+    """`_run` with stdout captured: the checklist text together with the exit code."""
+    from contextlib import redirect_stdout
+    import io
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = _run(root, argv)
+    return code, out.getvalue()
+
+
+def _rows(root, argv=()):
+    """The checklist of checks on this root — the list of `project_doctor_run` lines."""
+    old = list(sys.path)
+    sys.path[:] = [str(root / '.clacoto'), str(root / 'clacoto'), *old]
+    try:
+        return project_doctor_run(project_setup_checks(root))
+    finally:
+        sys.path[:] = old
+
+
+def _rows_by_group(rows, group):
+    return [row for row in rows if row['group'] == group]
+
+
+# ------------------------------------------------------------- the interpreter and --root
+
+
+def _fake_interpreter(tmp_path, body):
+    """A fake interpreter for the probes: a shell script that reacts to arguments the way the test needs."""
+    script = tmp_path / 'fake_python'
+    script.write_text(f'#!/bin/sh\n{body}\n', encoding='utf-8')
+    script.chmod(0o755)
+    return script
+
+
+def _write(file, text):
+    from textwrap import dedent
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(dedent(text).lstrip('\n'), encoding='utf-8')
+
+
+def _glob_commands(data, needle):
+    """Every settings hook command containing a substring (for the merge checks)."""
+    out = []
+    for groups in (data.get('hooks') or {}).values():
+        for group in groups:
+            for entry in group.get('hooks', []):
+                if needle in entry.get('command', ''):
+                    out.append(entry['command'])
+    return out
+
+
+# -------------------------------------------------- the interpreter in hooks: refresh
+
+
+def _stale_settings(root, python='/usr/bin/python3'):
+    """Our own registration gone stale: a grouped hook calling a foreign interpreter."""
+    import shlex
+    settings = root / '.claude' / 'settings.local.json'
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
+        {'type': 'command', 'command': (
+            f'{shlex.quote(python)} {shlex.quote(str(REPO / "harness" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
+        encoding='utf-8')
+    return settings
+
+
+def _dispatch_pre_write_cmds(data):
+    return [entry['command'] for group in data['hooks'].get('PreToolUse', [])
+            for entry in group['hooks'] if entry['command'].endswith(' pre-write')]
+
+
+def _enable_plugin():
+    """The clacoto plugin is enabled in the user settings (a stand-in home)."""
+    user = Path(os.environ['HOME']) / '.claude'
+    user.mkdir(parents=True, exist_ok=True)
+    (user / 'settings.json').write_text(
+        json.dumps({'enabledPlugins': {'clacoto@clacoto': True}}), encoding='utf-8')

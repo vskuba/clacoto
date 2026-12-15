@@ -15,12 +15,17 @@ the code is the same `TOOL_RUN_CRASH`. Ctrl-C — 130, like the shell.
 import runpy
 import sys
 import traceback
-from pathlib import Path
+
+from clacoto.project.project import project_layer_checkout
 
 TOOL_RUN_CRASH = 70        # EX_SOFTWARE: an internal program error
 TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, as in the shell
 # The layer's requirements: the fix command for a missing dependency points at them.
-TOOL_RUN_REQUIREMENTS = Path(__file__).resolve().parents[3] / 'requirements.txt'
+# They live only in a checkout — a wheel ships none, so the constant is None there and
+# the fix command names the package instead of a path into `lib/pythonX`.
+TOOL_RUN_REQUIREMENTS = project_layer_checkout(__file__)
+if TOOL_RUN_REQUIREMENTS is not None:
+    TOOL_RUN_REQUIREMENTS = TOOL_RUN_REQUIREMENTS / 'requirements.txt'
 
 
 def tool_run(module: str, argv: list) -> int:
@@ -45,8 +50,12 @@ def tool_run(module: str, argv: list) -> int:
     except KeyboardInterrupt:
         return TOOL_RUN_INTERRUPT
     except ModuleNotFoundError as miss:  # an environment without the dependency: one line instead of a traceback
-        print(f'{module}: module "{miss.name}" not found — install the dependencies: '
-              f'{sys.executable} -m pip install -r {TOOL_RUN_REQUIREMENTS}', file=sys.stderr)
+        if TOOL_RUN_REQUIREMENTS is not None:
+            fix = f'{sys.executable} -m pip install -r {TOOL_RUN_REQUIREMENTS}'
+        else:
+            fix = f'{sys.executable} -m pip install clacoto  (a wheel install ships no requirements.txt)'
+        print(f'{module}: module "{miss.name}" not found — install the dependencies: {fix}',
+              file=sys.stderr)
         return TOOL_RUN_CRASH
     except Exception:  # noqa: BLE001 — the module's purpose: any unhandled exception = a crash
         traceback.print_exc()
