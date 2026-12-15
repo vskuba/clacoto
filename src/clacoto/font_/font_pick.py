@@ -9,8 +9,10 @@ human.
 ```python
 from font_.font_pick import font_pick, font_pick_covers
 
-font = font_pick(28, 'Шаг 7')
-draw.text((x, y), 'Шаг 7' if font_pick_covers(font, 'Шаг 7') else 'Step 7', font=font)
+font = font_pick(28, 'Step 7')
+draw.text((x, y), 'Step 7', font=font)
+# for a non-Latin caption ask first: font_pick_covers(font, caption) —
+# False means empty boxes, draw a Latin fallback instead
 ```
 
 ## ⚠⚠ Coverage is checked BY RASTER, not by the cmap table

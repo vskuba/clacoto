@@ -68,7 +68,6 @@ src/clacoto/docx_/docx_page.py:*  # Ukrainian heading examples (ВСТУП/РО�
 src/clacoto/docx_/docx_paragraph.py:*  # Ukrainian heading examples (ВСТУП/РОЗДІЛ)
 src/clacoto/docx_/docx_toc.py:*  # Ukrainian heading markers and examples (ВСТУП/РОЗДІЛ/ЗМІСТ)
 src/clacoto/docx_/docx_toc_test.py:*  # Ukrainian heading fixtures
-src/clacoto/font_/font_pick.py:*  # the 'Шаг 7' probe-text example in the docstring
 src/clacoto/i18n_/i18n_.py:*  # the transliteration table and Ukrainian examples
 src/clacoto/i18n_/i18n__test.py:*  # transliteration fixtures: Ukrainian inputs and expected ASCII
 src/clacoto/image_/body_/body_.py:*  # legacy ru-to-en read map: the old Russian values are its keys (BODY_LEGACY_VALUES)
@@ -79,7 +78,7 @@ src/clacoto/image_/image_film.py:*Ц*  # comment quoting Cyrillic glyph examples
 src/clacoto/image_/image_sbi.py:*  # Russian/Ukrainian search-site UI markers matched literally
 src/clacoto/image_/image_sbi_test.py:*  # RU/UK image-search and body-passport fixtures
 src/clacoto/image_/image_scan.py:*  # quoted Cyrillic glyph example in a docstring
-src/clacoto/pdf_/pdf_toc.py:*  # Ukrainian TOC markup examples; the pypdf letter-spacing example
+src/clacoto/pdf_/pdf_toc.py:*  # the pypdf letter-spacing example is Cyrillic by nature («С К У Б А»)
 src/clacoto/text_/text_charset.py:*  # non-Latin glyph examples in docstrings
 src/clacoto/text_/text_charset_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
 src/clacoto/text_/text_cyrillic.py:*  # Cyrillic range tables and examples
@@ -112,7 +111,6 @@ src/clacoto/person/person_ua_postcode.py:*  # Ukrainian postcode settlement data
 src/clacoto/person/person_ua_postcode_test.py:*  # Ukrainian name/postcode fixtures
 src/clacoto/person/person_ua_test.py:*  # Ukrainian name/postcode fixtures
 src/clacoto/telegram_/telegram_public.py:*создан*  # the 'создан' date regex
-src/clacoto/whatsapp/whatsapp_inbox.py:*'мы'*  # the 'мы' stop-word
 src/clacoto/whatsapp/whatsapp_inbox_test.py:*  # RU/UK WhatsApp fixtures
 
 # ── src/clacoto ──

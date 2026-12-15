@@ -8,9 +8,11 @@
 ```python
 from font_.font_pick import font_pick, font_pick_covers
 
-font = font_pick(28, 'Шаг 7')
-text = 'Шаг 7' if font_pick_covers(font, 'Шаг 7') else 'Step 7'
-draw.text((x, y), text, font=font, fill='white', anchor='mm')
+caption = 'Step 7'
+font = font_pick(28, caption)
+draw.text((x, y), caption, font=font, fill='white', anchor='mm')
+# for a non-Latin caption ask first: font_pick_covers(font, caption) —
+# False means empty boxes, draw a Latin fallback instead
 ```
 
 Two questions — two functions: `font_pick` answers "what to draw with", `font_pick_covers` —
