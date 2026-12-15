@@ -360,18 +360,25 @@ of the console (one of the connected ones) and the printed list of the step: the
 catching step formulations. Every real search also appends a record to the shows journal (§6.6) —
 by it the hook shows a recipe to the human.
 
-- **Steps** are cut by "then", "→", "->", ";" — always; "and then" — always; "заодно"/"попутно" —
-  a second task: they cut anywhere, without looking at the weight of the halves. "," and "and"
-  (also «и») are soft: they cut a step only when each part searches confidently alone — coverage
-  ≥ `TOOL_FIND_STEPS_STRONG` (0.75) and not below the whole's coverage; otherwise "check the build
-  process and model loading on the home GPU box by ssh" gets cut at "and" and the first half loses the gpu/ssh
-  context (06.12.2026, holdout W34). A verb part is an exception: it starts with an infinitive —
-  it is an action, not a dependent word of another phrase, and it is enough with `TOOL_FIND_WEAK`
-  coverage (also not below the whole): "log in to the stage dashboard, find a transaction by uuid,
-  take a screenshot for the report" — three steps. An imperative counts as the same action as an
-  infinitive ("run the build and check the logs" — two steps): second-person endings are recognized
-  by a closed rule with a stop list, so "old", "password", "loading" are not counted as actions
-  (07.12.2026). After the turn ", and then" at the edge of a step neither "and" nor the comma after
+- **Steps** are cut by "then" ("and then", "after that/which"), "otherwise", "or else", "if not",
+  a lone "else", "while you're at it", ";", "->", "→" — always; "next", "finally", "afterwards" only
+  at a clause start, so "scroll to the next item" and "the whole queue finally drains" stay one
+  step (15.12.2026). In the Cyrillic fallback the same roles carry «потом», «затем», «далее»,
+  «после (этого|чего)», «иначе», and «заодно»/"попутно" — a second task: they cut anywhere, without
+  looking at the weight of the halves. "," and "and" (also «и») are soft: they cut a step only when
+  each part searches confidently alone — coverage ≥ `TOOL_FIND_STEPS_STRONG` (0.75) and not below
+  the whole's coverage; otherwise "check the build process and model loading on the home GPU box by ssh" gets
+  cut at "and" and the first half loses the gpu/ssh context (06.12.2026, holdout W34). A verb part
+  is an exception: it starts with an action — it is not a dependent word of another phrase, and it
+  is enough with `TOOL_FIND_WEAK` coverage (also not below the whole): "log in to the stage
+  dashboard, find a transaction by uuid, take a screenshot for the report" — three steps. The action
+  test is English-first: a part starting with a verb of the compact lexicon — the lexicon derived
+  from data on 15.12.2026 (docstring lead words of the layer, the English query starts of the
+  `tool_usage` journal, test cases), not from general grammar; `-ing` and `re-` fold by rule, `-s`
+  never — "edits of settings" is a noun, not an order. A Cyrillic part reuses the ru→en dictionary
+  (§6), no second Russian morphology; the hand-written infinitive rules and their stop list of
+  general words are gone (15.12.2026). Words that may prepose the action ("just", «быстро») are
+  stepped over. After the turn ", and then" at the edge of a step neither "and" nor the comma after
   it hangs (07.12.2026).
 
 - **Step formulations** (`|`) are searched each; candidates — by voting: first in how many

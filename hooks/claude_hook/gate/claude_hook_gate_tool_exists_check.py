@@ -158,7 +158,7 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
         '"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second',
         'attempt passes. Nothing fitting — ask in words:',
         f'    {project_find_cmd()} "<what you are doing>"',
-        f'    {project_exec("clacoto.tool_.tool_find_steps")} "<step>, then <step> | <otherwise>"',
+        f'    {project_exec("clacoto.tool_.tool_find_steps")} "<step>, then <step>; otherwise <step>"',
     ))
 
 

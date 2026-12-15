@@ -210,3 +210,41 @@
 створити -> create make
 знайти -> find search
 показати -> show view look
+
+
+# --- verbs observed as the first word of a query in the tool journal, 15.12.2026 ---
+# The step action test looks the Cyrillic lead word up here; each line is justified
+# by the query count in the comment.
+сделать -> make do   # 305 queries
+поздороваться -> wake say   # 221 queries
+собрать -> collect assemble   # 31 queries
+показать -> show display   # 23 queries
+посмотри -> look check   # 19 queries
+проверь -> check verify   # 15 queries
+сформировать -> build generate   # 15 queries
+глянь -> look check   # 14 queries
+загляни -> look peek   # 12 queries
+собери -> collect assemble   # 12 queries
+выгрузить -> download save   # 10 queries
+отпечатай -> print   # 10 queries
+сказать -> say tell   # 10 queries
+нарисовать -> draw   # 9 queries
+разобрать -> take apart   # 9 queries
+переведи -> translate   # 9 queries
+найди -> find search   # 9 queries
+разберись -> sort resolve   # 9 queries
+выполни -> run execute   # 9 queries
+вынь -> take extract   # 9 queries
+напиши -> write   # 9 queries
+запустить -> run start launch   # 9 queries
+отобрать -> pick select   # 8 queries
+пересобрать -> rebuild   # 8 queries
+сгенерировать -> generate   # 8 queries
+напечатать -> print   # 8 queries
+подтянуть -> pull fetch   # 7 queries
+дождаться -> wait for   # 6 queries
+переписать -> rewrite   # 6 queries
+опубликовать -> publish   # 6 queries
+сверь -> compare check   # 6 queries
+покажи -> show display   # 5 queries
+перенести -> move   # 5 queries

@@ -4,8 +4,22 @@ Tool chain for a multi-step query: each step is searched separately, steps are c
 `tool_find` answers a question with a ranked list; a person asks several at once: "make the report
 in plain language, then in PDF, then send it to the client in WhatsApp". A word-bag smears the
 ranking — words of neighbouring steps drown the right ones (a step's own tool may not surface at
-all). Here the query is cut into steps ("then", "→", "->", ";", "and also" — always; "after",
-"next", "following" — only at a part boundary), and each gets its own search.
+all). Here the query is cut into steps, and each gets its own search.
+
+English-first (tool-search policy since 12.12.2026): steps are cut by English connectors and
+punctuation — "then", "and then", "after that", "next", "finally" (the last two at a part
+boundary), "→", "->", ";" always; the fallback-branch words "otherwise", "else", "or else",
+"if not" and the `|` before an "otherwise" wording mark an alternative path. A soft comma or
+"and" cuts only when each half is searched confidently on its own. Whether a part is an action
+is decided by a compact English verb lexicon at its start plus two form rules (`-ing`, `re-`) —
+no morphology tables.
+
+Cyrillic input is the journal fallback, not a parallel engine: it cuts on the same punctuation
+and on a short list of Russian connector WORDS ("потом", "затем", "иначе", "если нет", …) —
+data, not endings — and its action test reads the existing ru→en dictionary (`tool_find_ru_en`)
+through the same English verb lexicon. The 30-day journal (15.12.2026) kept ~100% Cyrillic
+chain traffic, so the connectors stay; the Russian ending regexes and the stop list they needed
+are gone.
 
 Two refinements, both measured on three chains of 13 steps with a known answer:
 
@@ -26,6 +40,7 @@ Recipe staleness is kept by the liveness check at show time: a dead step is mark
 
     python3 -m tool_.tool_find_steps "report in plain language, then in PDF, then send in WhatsApp"
     python3 -m tool_.tool_find_steps "wake the screen | turn on the phone screen; take a screenshot | screen shot of the device"
+    python3 -m tool_.tool_find_steps "probe the port | otherwise restart the worker"
 
 ⚠ Affinity does not tell apart tools of **one** area (`ssh_put` against `ssh_x`) — they share
 neighbours. Against that — the wordings and two findings per step: in the first two the right one
@@ -46,7 +61,10 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
 
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
-from clacoto.tool_.tool_find import TOOL_FIND_WEAK, tool_find, tool_find_semantic_needed, tool_find_weak
+# `_ru_en_map` and `_stem` are tool_find internals on purpose: the Cyrillic action test reuses the
+# dictionary and its stemming instead of growing a second Russian morphology here.
+from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, TOOL_FIND_WEAK, _ru_en_map, _stem,
+                                     tool_find, tool_find_semantic_needed, tool_find_weak)
 from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
@@ -72,82 +90,91 @@ TOOL_FIND_STEPS_MIN_WORDS = 2       # significant words in a part: fewer — not
 TOOL_FIND_STEPS_MIN_WORD = 3        # word length; shorter does not count as significant
 TOOL_FIND_STEPS_STRONG = 0.75       # part coverage at which its search is deemed confident:
                                     # midway between TOOL_FIND_WEAK and full coverage
-TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\'
+TOOL_FIND_STEPS_PUNCT = ' \t.,;:!?-–—()[]{}«»"\'…/\\|'   # the trailing `|` of "do A | otherwise B" is swept too
 
 TOOL_FIND_STEPS_WORD = re.compile(r'[a-zа-яё]+')
 
-# Infinitive ending: a part starting with an action is a task of its own, whatever it is
-# glued to. The genitive case («сборки», «загрузки») does not fall here — it is a dependent
-# word, not a second task.
-TOOL_FIND_STEPS_VERB = re.compile(r'(?:ть|ти|чь)(?:ся|сь)?$')
-# The imperative mood — the same tasks are written in the second person: «запусти сборку и
-# проверь логи», «открой страницу, а потом подожди надпись», «сверь кадры, потом склей».
-# The 2nd-person endings (-и/-й/-ь/-ите/-йте, reflexive -ись/-йся/-ься) overlap with nouns
-# and adjectives («загрузки», «старой», «модель»), so the rule is closed and narrow:
-# -ся/-сь and -ите/-йте/-ьте (no words of other parts of speech end like that), -ай/-яй/-ей/-уй/-юй,
-# -ой only in the root -крой/-рой («открой», «закрой» — but not «старой», «быстрой», «сводкой»),
-# -и after a consonant, but not -ли (past tense «нашли») and not -ами/-ями/-ыми after a vowel
-# («ногами», «живыми»); the imperative does not end in -ль («пароль», «метель») or in
-# the 2nd-person -ешь/-ишь/-ышь («носишь»). The doubtful cases are covered by the stop list:
-# a word from it is not an action under any ending.
-TOOL_FIND_STEPS_IMP = re.compile(
-    r'(?:ся|сь)$'                       # reflexive: вернись, зарегистрируйся, смойся
-    r'|[ийь]те$'                        # 2nd person plural: запустите, читайте, сядьте
-    r'|[аеёуяю]й$'                      # -ай/-яй/-ей/-уй/-юй: дай, склей, смелей
-    r'|(?<=кр)ой$'                      # -ой in -крой/-рой: открой, закрой (not «старой»)
-    r'|[бвгджзкнпрстфхцчшщ]и$'          # -и after a consonant: запусти, найди, напиши
-    r'|(?<![аеёоуы])ми$'                # -ми, but not the instrumental («ногами», «живыми»); «сними» is allowed
-    r'|(?<![еёиыо]ш)(?<![аеёиоуыэяю])(?<!л)ь$'  # -ь after a consonant: проверь, глянь
-                                               # (not «носишь», not «пароль», not the particle «хоть»)
-)
-# Stop list for both rules: frequent words whose ending resembles a verb — genitive and
-# plural nouns, adjectives, numerals, adverbs. «новый пароль и старый логин» must stay one
-# step: without the list «старый» would read like «открой».
-TOOL_FIND_STEPS_NOT_VERB = frozenset({
-    'шесть', 'семь', 'восемь', 'опять', 'прочь', 'сквозь', 'насквозь', 'настежь', 'дрожь',
-    'дрожи', 'лебесть', 'прелесть', 'месть', 'весть', 'хоть', 'пусть', 'суть', 'нить',
-    'пути', 'путь', 'ветви', 'гусь', 'рысь', 'честь', 'весь', 'печь',
-    'людей', 'зверей', 'ночей', 'вещей', 'записей', 'частей', 'статей', 'огней', 'теней',
-    'речей', 'дней', 'ключей', 'ножей', 'граблей', 'парней', 'лошадей', 'коней', 'дверей',
-    'людьми', 'моей', 'твоей', 'своей',
-    'модель', 'запись', 'часть', 'жизнь', 'ночь', 'вещь', 'мысль', 'власть', 'кость',
-    'кровь', 'крови', 'любви', 'брови', 'любовь', 'дверь', 'двери', 'дочь', 'площадь',
-    'молодежь', 'лошадь', 'тишь', 'ложь', 'покрой',
-    'загрузки', 'сборки', 'проверки', 'правки', 'настройки', 'выгрузки', 'заливки', 'грузки',
-    'чистки', 'памяти', 'работы', 'силы', 'воды', 'сети', 'власти', 'стали', 'соли',
-    'записи', 'модели', 'книги', 'ночи', 'части', 'дороги', 'ноги', 'песни', 'речи',
-    'свечи', 'ключи', 'картинки', 'страницы', 'ошибки', 'логи', 'ссылки', 'папки',
-    'маски', 'метки', 'ветки', 'ставки', 'дачи', 'сумки', 'полки', 'шаги', 'дни', 'тени',
-    'огни', 'плечи', 'ножи', 'кожи', 'вещи', 'груди', 'уровни', 'тысячи', 'сотни',
-    'внутри', 'сзади', 'впереди', 'позади',
+# Imperative verbs, derived from data on 15.12.2026 (the owner's rule: a lexicon entry must
+# have an observed case, not a guess from general grammar). Sources, in order:
+#   - the first word of a layer docstring followed by "the/a/an" or a particle + "the" — the
+#     house imperative style; an `-s`/`-es`/`-ies` form folds to its base when that base is
+#     itself observed at a docstring start, otherwise the observed form stands as is;
+#   - first words of English queries in the tool journal (286 of them, 15.12.2026) that are
+#     verbs in the corpus style above;
+#   - targets of `tool_find_ru_en.txt` entries whose Cyrillic lead word was observed in the
+#     journal (look, say, update);
+#   - verbs the step tests open a part with: capture, log, probe.
+# A part starting with one of these is a task of its own, whatever it is glued to. Forms are
+# folded by rule in `_verb_english` (`-ing`, `re-`), not enumerated; 3rd person `-s` is
+# deliberately NOT folded — "edits of settings" is a noun, "Edits the file" does not start a
+# task. Noun-ambiguous words ("record", "report" as a noun) are risky only in the WEAK band
+# below STRONG, where the coverage floor and the not-worse-than-the-whole check guard the cut too.
+TOOL_FIND_STEPS_VERBS = frozenset({
+    'add', 'append', 'apply', 'approve', 'arms', 'ask', 'assemble', 'attach', 'audit', 'await',
+    'bake', 'bindings', 'blur', 'break', 'broadcast', 'build', 'call', 'cancel', 'caption',
+    'capture', 'carry', 'center', 'check', 'clear', 'click', 'close', 'collapse', 'collect',
+    'compare', 'compute', 'configs', 'connect', 'create', 'crop', 'cut', 'decode', 'decrypt',
+    'delete', 'deploy', 'describe', 'dismiss', 'download', 'drag', 'draw', 'drop', 'edit',
+    'empties', 'encrypt', 'end', 'equip', 'execute', 'extend', 'extract', 'fetch', 'fill',
+    'find', 'fix', 'flattens', 'fold', 'follow', 'forbid', 'forget', 'generate', 'get', 'give',
+    'globals', 'glue', 'go', 'guess', 'initializes', 'insert', 'install', 'issue', 'join',
+    'keep', 'kill', 'launch', 'lay', 'lift', 'list', 'log', 'look', 'make', 'mark', 'mask',
+    'match', 'measure', 'merge', 'move', 'name', 'navigates', 'normalize', 'open', 'pack',
+    'page', 'pair', 'parse', 'perform', 'pick', 'pin', 'poll', 'post', 'prepare', 'press',
+    'print', 'probe', 'proofread', 'prune', 'publish', 'pull', 'push', 'put', 'queue', 'raise',
+    'raster', 'read', 'rearrange', 'record', 'reduce', 'release', 'remember', 'remove',
+    'render', 'reorder', 'replace', 'reset', 'resolve', 'restart', 'return', 'rewrite', 'run',
+    'safeguard', 'save', 'say', 'scroll', 'search', 'see', 'select', 'send', 'serve', 'set',
+    'shot', 'show', 'sign', 'skip', 'snapshot', 'spawns', 'split', 'stage', 'start', 'stitch',
+    'stop', 'stores', 'streams', 'subscribe', 'substitute', 'summarize', 'sweep', 'switch',
+    'take', 'tap', 'toggles', 'train', 'transfer', 'translate', 'turn', 'unfold', 'unpack',
+    'update', 'updates', 'upload', 'validate', 'verify', 'wait', 'wake', 'walk', 'whois',
+    'wire', 'write',
 })
-# Concessive particles: a part starting with them — "any way you like, even this way" — is a
-# refinement of the previous task, not a second task; on a soft cut such tails are not torn off
+
+# Words that may stand in front of the action without being one themselves ("and then just
+# send it"); skipped when looking for the first verb of a part. Observed cases only: `just`
+# in the tests, «быстро» in front of a Russian verb in 9 journal queries (15.12.2026); the
+# rest of the old list had no observed case anywhere.
+TOOL_FIND_STEPS_FILLER = frozenset({'just', 'быстро'})
+
+# Cyrillic concessive tails (fallback DATA, two words): «хоть/пусть» = "any way you like" —
+# such a part refines the previous task, it is not a second task; its tail is not torn off
 # even with strong coverage.
 TOOL_FIND_STEPS_TAIL = frozenset({'хоть', 'пусть'})
 
-# A lone conjunction at a part edge after the cut: «…, а потом …» yields «…, а» — a letter is
-# not a word, but it spoils the step label; swept only from the edges, conjunctions inside a part
-# are not touched.
-_TIDY_CONJUNCTION = re.compile(r'^(?:а|и|но)\s+|\s+(?:а|и|но)$', re.IGNORECASE)
+# A lone conjunction at a part edge after the cut: "…, and then …" yields "…, and" — a dangling
+# word is not a task, but it spoils the step label; swept only from the edges, conjunctions
+# inside a part are not touched. «а/и/но/то» — the same for the Cyrillic fallback.
+_TIDY_CONJUNCTION = re.compile(
+    r'^(?:and|or|but|а|и|но|то)\s+|\s+(?:and|or|but|а|и|но|то)$', re.IGNORECASE)
 
-# Hard separators always cut: they name a sequence of actions, they cannot be confused with
-# the subject of the query. «после», «затем» and «далее» — not always: inside a part «логи после
-# выкладки» is a word modifier, not an order of steps, and a cut on it yields a junk step
-# («выкладки»; a live miss 05.12.2026). They cut only at a part boundary — at the start, after a
-# comma or semicolon — or in the turns «после этого», «после чего», «а после».
+# Hard separators always cut: they name a sequence of actions or a fallback branch, they cannot
+# be confused with the subject of the query. "after that/this/which" cuts anywhere; a bare
+# "after" does not cut at all — mid-part it is a word modifier ("check the logs after the
+# rollout"), and a cut on it yields a junk step (the live miss of 05.12.2026, inherited by
+# English). "next", "finally", "lastly", "afterwards" — only at a part boundary, mid-part they
+# are ordinary words ("the next page", "next to the config"). "next to" is never a boundary.
+# The Cyrillic block at the end is the journal fallback: connector words as data, no endings.
 TOOL_FIND_STEPS_HARD = re.compile(
     r'and\s+then'
-    r'|\bа\s+после\b(?:\s+(?:этого|чего))?'
-    r'|после\s+(?:этого|чего)\b'
-    r'|(?:^|(?<=[,;]))\s*(?:после(?:\s+(?:этого|чего))?|затем|далее)\b'
-    r'|->|→|;|\b(?:потом|then)\b'
-    # «заодно», «попутно» — a second request glued to the first: «сделай А, а заодно Б»
-    # is two tasks, whatever the first one is busy with.
-    r'|\b(?:заодно|попутно)\b', re.IGNORECASE)
+    r'|\bafter\s+(?:that|this|which)\b'
+    r'|\b(?:then|otherwise|or\s+else|if\s+not)\b'
+    r"|\bwhile\s+you\s*(?:['’]re|are)\s+at\s+it\b"
+    # "else" alone, but not the pronoun tail of "anything/someone/where else" — there it is
+    # part of the phrase, not a branch.
+    r'|(?<!thing )(?<!where )(?<!body )(?<!who )(?<!what )(?<!one )(?<!one\s)(?<!ever )\belse\b'
+    r'|(?:^|(?<=[,;])\s*)(?:next(?!\s+to\b)|finally|lastly|afterwards)\b'
+    r'|->|→|;'
+    # ——— Cyrillic fallback: the connector words of the journal corpus (data, not morphology) ———
+    r'|\b(?:потом|иначе|заодно|попутно)\b'
+    r'|\bа\s+после\b'
+    r'|\bпосле\s+(?:этого|чего)\b'
+    r'|\bесли\s+нет\b'
+    r'|(?:^|(?<=[,;]))\s*(?:после|затем|далее)\b', re.IGNORECASE)
 
 # Soft ones — the comma and the conjunction: cut only when each part is confidently searched on its own.
-TOOL_FIND_STEPS_SOFT = re.compile(r',|\bи\b|\band\b', re.IGNORECASE)
+TOOL_FIND_STEPS_SOFT = re.compile(r',|\band\b|\bи\b', re.IGNORECASE)
 
 TOOL_FIND_STEPS_VARIANT = '|'       # separator of one step's wordings
 
@@ -155,18 +182,21 @@ TOOL_FIND_STEPS_VARIANT = '|'       # separator of one step's wordings
 def tool_find_steps_split(query: str, search=None) -> list[str]:
     """Split the query into steps: "do A, then B" — two separate questions for the search.
 
-    Hard separators ("потом", "then", "and then", "→", "->", ";", "заодно", "попутно";
-    case does not matter, whole words only) always cut. "Затем", "далее" and "после" — only at a
-    part boundary: at the start of the query, after a comma or semicolon, or in the turns "after
-    this", "after which", "and after". Soft ones (comma, the conjunction "и" / "and") cut only
-    when each resulting part is searched confidently: no fewer than two significant words and the
-    best `coverage` no lower than `TOOL_FIND_STEPS_STRONG`, no worse than the best of the whole
-    piece — otherwise the parts stay glued. Exception: a part starting with a verb (infinitive) is
-    a task of its own, not a dependent word of someone else's phrase; it is enough with the
-    coverage of `TOOL_FIND_WEAK`, also no worse than the whole. "Enter the stage dashboard, find
-    the transaction by uuid, take a screenshot for the report" — three actions and three steps;
-    "the build and model loading process" — the second part "loading…" is not a verb, the cut is
-    glued (W34).
+    Hard separators always cut: "then", "and then", "after that", "otherwise", "else", "or
+    else", "if not", "→", "->", ";", the Cyrillic "потом"/"иначе"/"заодно"/"попутно" (case does
+    not matter, whole words only). "next", "finally", "lastly", "afterwards" and the Cyrillic
+    "затем", "далее", "после" cut only at a part boundary — at the start of the query or after a
+    comma or semicolon — or in the phrases "after that", "после этого", "после чего". Soft ones
+    (comma, the conjunction "and" / "и") cut only when each resulting part is searched
+    confidently: no fewer than two significant words and the best `coverage` no lower than
+    `TOOL_FIND_STEPS_STRONG`, no worse than the best of the whole piece — otherwise the parts
+    stay glued. Exception: a part starting with an action (the English verb lexicon, or, for a
+    Cyrillic part, a word the ru→en dictionary maps onto such a verb) is a task of its own, not
+    a dependent word of someone else's phrase; its coverage of `TOOL_FIND_WEAK` is enough, also
+    no worse than the whole. "log in to the stage dashboard, find the transaction by uuid, take
+    a screenshot for the report" — three actions and three steps; "check the build and model
+    loading process on the server by ssh" — the second part starts with a noun and searches worse than
+    the whole, the cut is glued (the W34 lesson).
 
     Args:
         query: what to do, possibly several actions in one line.
@@ -182,10 +212,15 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
 
     ⚠ "check the logs after the rollout" stays one step: inside the part "after" is a word
     modifier ("logs — after what?"), not an order of actions; a cut on it produced a junk step
-    "rollout".
+    "rollout" (05.12.2026).
+
+    ⚠ "read the page, keep anything else for later" stays uncut at "else": after
+    "anything/someone/where" the word belongs to the phrase, not to a fallback branch.
 
     ⚠ A step with wordings (`|`) is not cut by soft separators: a comma inside a wording — its
-    own words, steps in such a query are separated by `;` or "потом".
+    own words, steps in such a query are separated by `;` or "then". A wording that begins with
+    "otherwise" (`do A | otherwise B`) is the second step of a fallback branch, not a synonym:
+    the hard "otherwise" cut reaches it before the `|` is read.
     """
     probe = search or tool_find
 
@@ -197,12 +232,12 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
         if TOOL_FIND_STEPS_VARIANT not in piece and len(soft) > 1:
             # A soft cut is worth it only when each part is searched confidently on its own
             # and no worse than the whole piece. Otherwise the cut loses the second part's
-            # context from the first step — a live miss: «проверить процесс сборки и загрузки
-            # модели на сервере по ssh» with parts 0.62/0.50 against the whole 0.43 cuts the first
-            # step away from the server and ssh. A part starting with an infinitive is an action, not
-            # a dependent word: a live miss 06.12.2026 — «войти в дашборд stage, найти
-            # транзакцию по uuid, снять скриншот для отчёта» was glued by the 0.75 rule itself,
-            # though the parts are three different tasks.
+            # context from the first step — the live miss W34: "check the build and model
+            # loading process on the server by ssh" cuts the first step away from the server
+            # and ssh. A part starting with an action is a task, not a dependent word
+            # (06.12.2026, a consumer dashboard): "log in to the stage dashboard, find the
+            # transaction by uuid, take a screenshot for the report" was glued by the 0.75
+            # rule itself, though the parts are three different tasks.
             bests = {part: _piece_best(part, probe) for part in soft}
             whole = _piece_best(piece, probe)
             if all(_piece_searchable(part, best, whole) for part, best in bests.items()):
@@ -400,7 +435,7 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
 
 def _tidy(text: str) -> str:
     """Separator tails at the part edges: spaces, punctuation and a dangling lone
-    conjunction — ", а потом" is cut at "потом", and "а" is left dangling as one letter
+    conjunction — ", and then" is cut at "and then", and "and" is left hanging as one word
     at the edge; removing the conjunction, we also remove the comma it hid behind."""
     text = text.strip().strip(TOOL_FIND_STEPS_PUNCT).strip()
     text = _TIDY_CONJUNCTION.sub('', text).strip()
@@ -427,17 +462,34 @@ def _piece_searchable(piece: str, best: float, whole: float) -> bool:
         return False
     if best >= TOOL_FIND_STEPS_STRONG:
         return True
-    return best >= TOOL_FIND_WEAK and _starts_with_verb(piece)
+    return best >= TOOL_FIND_WEAK and _starts_with_action(piece)
 
 
-def _starts_with_verb(text: str) -> bool:
-    """The first word of the part is an action: an infinitive ("снять …") or imperative
-    ("проверь …"), but not a stop-list word that resembles them by its ending ("загрузки …", "модель …")."""
-    words = TOOL_FIND_STEPS_WORD.findall(text.lower().replace('ё', 'е'))
-    if not words or words[0] in TOOL_FIND_STEPS_NOT_VERB:
-        return False
-    return (TOOL_FIND_STEPS_VERB.search(words[0]) is not None
-            or TOOL_FIND_STEPS_IMP.search(words[0]) is not None)
+def _starts_with_action(text: str) -> bool:
+    """The first significant word of the part is an action. English: a verb of
+    `TOOL_FIND_STEPS_VERBS` (adverbs of `TOOL_FIND_STEPS_FILLER` before it are stepped over),
+    with the two form rules of `_verb_english`. Cyrillic: the word is looked up in the ru→en
+    dictionary of `tool_find` and the mapped words go through the SAME English lexicon — one
+    dictionary read, no Russian morphology. Nouns, articles and unknown words never pass."""
+    for word in TOOL_FIND_STEPS_WORD.findall(text.lower().replace('ё', 'е')):
+        if word in TOOL_FIND_STEPS_FILLER:
+            continue
+        if TOOL_FIND_CYRILLIC.search(word):
+            pairs = _ru_en_map()
+            mapped = pairs.get(word) or pairs.get(_stem(word)) or ''
+            return any(_verb_english(token) for token in mapped.split())
+        return _verb_english(word)
+    return False
+
+
+def _verb_english(word: str) -> bool:
+    """A lexicon verb, its `-ing` gerund ("making"→"make", "checking"→"check") or its
+    `re-` twin ("reopen"→"open"). 3rd-person `-s` is not folded on purpose: at a part start
+    it is usually the plural noun ("edits of settings", "checks pass"), not an order."""
+    return (word in TOOL_FIND_STEPS_VERBS
+            or word.endswith('ing') and (word[:-3] in TOOL_FIND_STEPS_VERBS
+                                         or word[:-3] + 'e' in TOOL_FIND_STEPS_VERBS)
+            or word.startswith('re') and word[2:] in TOOL_FIND_STEPS_VERBS)
 
 
 def _words_count(text: str) -> int:
@@ -452,7 +504,7 @@ def _vote(variants: list, probe) -> tuple:
     The order key — first in how many wordings the candidate surfaced, then the sum of
     `1/(rank+1)`: that is how on the measurement the right one stood in the first two in all 13 steps.
     Documentation topics go after functions: a chain step is a tool, and a topic with common words
-    ("отчёт", "экран") would otherwise take its place and steer the choice.
+    ("report", "screen") would otherwise take its place and steer the choice.
     """
     votes, seen, records = defaultdict(float), defaultdict(int), {}
     best = 0.0
@@ -492,7 +544,7 @@ def _choose(steps: list, affinity: dict) -> None:
 
     # ⚠ One record — one step: the affinity inside one area is maximal (10), and without
     # this filter a neighbouring step's record from the same area beat the step's strong own
-    # finding and stood for two steps at once («отчёт простым языком» and «в PDF» — both
+    # finding and stood for two steps at once (the "plain words" and "as PDF" steps — both
     # on pdf_report_build, though the first has its own #1 — text_humanize).
     def distinct(combo):
         keys = [(e['record'].get('where'), e['record'].get('name')) for e in combo if e]
@@ -507,8 +559,8 @@ def _choose(steps: list, affinity: dict) -> None:
         if entry and step['pool'] and entry is not step['pool'][0]:
             # remove+insert(0): the moved one stands at the peak, the original top one drops
             # exactly to the first "more:" — the step's own findings shift by one position but
-            # are not thrown out of the printed list (a live example: G07.2 «прогнать скрипт
-            # на всех узлах» — the peak deploy_precheck, while web_drive_page and ssh_fleet_run
+            # are not thrown out of the printed list (a live example: G07.2 «run the script on
+            # all nodes» — the peak deploy_precheck, while web_drive_page and ssh_fleet_run
             # stay in "more:").
             step['pool'].remove(entry)
             step['pool'].insert(0, entry)
@@ -564,7 +616,7 @@ def _main() -> None:
 
     ap = argparse.ArgumentParser(
         description='A multi-step query — a tool chain: the query is cut into steps '
-                    '("then", ";"), a step may have several wordings via "|".')
+                    '("then", ";", "otherwise"), a step may have several wordings via "|".')
     ap.add_argument('query', nargs='*', help='what to do, possibly several actions')
     ap.add_argument('--per-step', type=int, default=TOOL_FIND_STEPS_PER_STEP, metavar='N',
                     help='how many findings to show per step')

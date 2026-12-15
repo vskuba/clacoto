@@ -205,7 +205,7 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
         '',
         'Ask in words what you do, — and repeat the call:',
         f'    {project_find_cmd()} "…"                     # the project and the common layer at once',
-        f'    {project_exec("clacoto.tool_.tool_find_steps", "\"step, then step | otherwise\"")}'
+        f'    {project_exec("clacoto.tool_.tool_find_steps", "\"step, then step; otherwise step\"")}'
         '   # a task of several actions',
         '',
         'Found — take the ready one (the docstring whole); not found — write your own, the gate will pass.',
