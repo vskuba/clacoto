@@ -20,14 +20,25 @@ the project entry point (`cct`). Every record is marked with a session number: t
 Weak searches are not just listed: `tool_usage_weak` counts and clusters them into missing-tool
 candidates (repeated and recent first, each with a class — "no tool" vs "described with other
 words"), and the summary prints them as a "Missing tools — candidates" table. `--weak` shows all
-clusters, `--json` — the versioned machine contract, `--all-projects` — the whole machine journal.
+clusters, `--all-projects` — the whole machine journal.
+
+`tool_usage_decisions` folds every signal — the weak clusters, the run journal's crashes, the
+inventory's untouched tools and the `usage_signals` contributed by other plugins — into one ranked
+"Tool decisions" report (create / improve description / fix / remove-merge), each with a stable id,
+a weight, evidence by source, nearest tools and a suggested name. A short top list rides along with
+the default summary; `--decisions` prints the full report, `--json` the versioned whole-report
+contract, `--pending` a cheap one-line summary for a hook, `--decide <id> accept|reject|later`
+settles one on the machine (`~/.cache/clacoto/usage/decisions.json`).
 
     python3 -m tool_.tool_usage --days 30 --project <project-name>   # summary from the journal
     python3 -m tool_.tool_usage --project tool_find                  # finds by direct `tool_find`
-    python3 -m tool_.tool_usage --weak [--json] [--all-projects]     # missing-tool candidates
+    python3 -m tool_.tool_usage --weak [--all-projects]              # missing-tool candidates
+    python3 -m tool_.tool_usage --decisions [--json] [--all-projects]  # the unified tool decisions
+    python3 -m tool_.tool_usage --decide <id> accept|reject|later [--note …]
+    python3 -m tool_.tool_usage --pending                            # one-line hook summary
     python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
 
-Search: tool usage statistics; missing tools candidates; weak searches; run frequencies; search outcomes.
+Search: tool usage statistics; tool decisions; missing tools candidates; weak searches; run frequencies; search outcomes.
 """
 import argparse
 import json
@@ -349,13 +360,23 @@ def _main(argv=None) -> int:
     ap.add_argument('--weak', action='store_true',
                     help='show all missing-tool clusters, not only the top ones')
     ap.add_argument('--json', action='store_true',
-                    help='machine output: the versioned missing-tools contract')
+                    help='machine output: the versioned whole tool-decisions report')
     ap.add_argument('--all-projects', action='store_true',
                     help='aggregate the whole machine journal, not one project')
     ap.add_argument('--roots', nargs='+', default=[], metavar='DIR',
                     help='only events whose cwd lies under these directories (implies --all-projects)')
     ap.add_argument('--jaccard', type=float, default=None,
                     help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
+    ap.add_argument('--decisions', action='store_true',
+                    help='the full unified tool-decisions report (create/improve/fix/remove)')
+    ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
+                    help='settle a decision: accept | reject | later')
+    ap.add_argument('--note', default='', help='a note kept with --decide')
+    ap.add_argument('--pending', action='store_true',
+                    help='a cheap one-line summary of new decisions (for a hook)')
+    ap.add_argument('--remove-days', type=int, default=60,
+                    help='never-shown-never-run window for a retire candidate (default 60)')
+    ap.add_argument('--weights', default='', help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ap.add_argument('--probe-catalog', action='store_true',
                     help='findability probe of all shared-layer functions (minutes)')
     a = ap.parse_args(argv)
@@ -367,19 +388,51 @@ def _main(argv=None) -> int:
               f'{len(ranks) - len(lost)}; not findable by their own description: {len(lost)}')
         print('\n'.join(f'  {name}' for name in lost))
         return 1 if lost else 0
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
+                                             tool_usage_decisions_format, tool_usage_decisions_pending,
+                                             tool_usage_decisions_top, tool_usage_signals,
+                                             tool_usage_decisions_load_state)
     cross = bool(a.all_projects or a.roots)
+    scope = 'all-projects' if cross else 'project'
     events = tool_usage_load(a.file, a.days, '' if cross else a.project)
     if a.roots:
         from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
         events = [e for e in events if tool_usage_weak_under_roots(e, a.roots)]
-    if a.json:
-        from clacoto.tool_.tool_usage_weak import tool_usage_weak_contract
-        contract = tool_usage_weak_contract(events, a.days, 'all-projects' if cross else 'project',
-                                            jaccard=a.jaccard)
-        print(json.dumps(contract, ensure_ascii=False, indent=1))
+    weights = json.loads(a.weights) if a.weights else None
+    signals = tool_usage_signals()
+    state = tool_usage_decisions_load_state()
+    common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days, weights=weights)
+    if a.decide:
+        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)
+        if not result['ok']:
+            print(result.get('error', 'cannot decide'), file=sys.stderr)
+            return 2
+        print(f"{result['action']} {result['id']}")
+        if result['task']:
+            print('\n' + result['task'])
         return 0
-    print(tool_usage_format(tool_usage_stats(events), a.top, weak_all=a.weak,
-                            all_projects=cross, jaccard=a.jaccard) if events else 'journal is empty')
+    if a.pending:
+        target = Path(a.file or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+        mtime = target.stat().st_mtime if target.is_file() else 0
+        print(tool_usage_decisions_pending(events, [], signals, state, a.days, scope, a.jaccard,
+                                           journal_mtime=mtime))
+        return 0
+    if a.json:
+        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        print(json.dumps(report, ensure_ascii=False, indent=1))
+        return 0
+    if a.decisions:
+        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        print(tool_usage_decisions_format(report))
+        return 0
+    if not events:
+        print('journal is empty')
+        return 0
+    text = tool_usage_format(tool_usage_stats(events), a.top, weak_all=a.weak,
+                             all_projects=cross, jaccard=a.jaccard)
+    report = tool_usage_decisions(events, [], signals, state, light=True, **common)
+    print(text + '\n\n' + tool_usage_decisions_top(report))
     return 0
 if __name__ == '__main__':
     sys.exit(_main())

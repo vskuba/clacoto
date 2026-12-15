@@ -480,10 +480,13 @@ def test_usage_json_is_the_versioned_contract(tmp_path):
                                           all_projects=True))
     assert data['version'] == 1 and data['scope'] == 'all-projects'
     assert data['finds']['weak'] == 3
-    assert data['clusters'][0]['count'] == 3
-    assert data['clusters'][0]['projects'] == ['acme', 'other']
+    create = [d for d in data['decisions'] if d['kind'] == 'create']
+    assert create and create[0]['occurrences'] == 3 and create[0]['projects'] == 2
+    assert {'id', 'kind', 'key', 'weight', 'occurrences', 'sessions', 'projects',
+            'evidence', 'nearest', 'suggest'} <= set(create[0])
+    assert data['counts']['create'] >= 1
     empty = json.loads(project_tools_usage('nobody', root, path=str(journal), as_json=True))
-    assert empty['clusters'] == []                          # an empty journal still answers JSON
+    assert empty['finds']['weak'] == 0 and empty['counts']['create'] == 0   # no searches → no create
 
 
 def test_usage_weak_lifts_the_top_cap(tmp_path):

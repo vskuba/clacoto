@@ -22,8 +22,10 @@ about the move).
   shared layer;
 * `usage` — a summary of the `tool_usage` journal for this project (what is run,
   what is not found) with a "Missing tools — candidates" table: weak searches counted,
-  clustered and ranked (`--weak` — all clusters, `--json` — the versioned contract,
-  `--all-projects` / `--roots` — across projects);
+  clustered and ranked (`--weak` — all clusters), plus a short "Tool decisions" top list
+  (`tool_usage_decisions`): `--decisions` — the full unified report (create/improve/fix/remove),
+  `--json` — its versioned contract, `--decide ID ACTION` — settle one, `--pending` — a one-line
+  hook summary, `--all-projects` / `--roots` — across projects;
 * running a tool — by a short name (`<file>` → `.clacoto/tools/*/<file>.py`, then
   `<file>_.py`, a hyphen equals an underscore) or by the full `ns_.module` (the full
   form works for Clacoto too); for an unknown name the `clacoto_resolve` hook from
@@ -56,6 +58,7 @@ import argparse
 import ast
 import difflib
 import importlib.util
+import json
 import os
 import re
 import shlex
@@ -444,8 +447,10 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
 def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         top: int = 10, path: str = '', weak: bool = False,
                         as_json: bool = False, all_projects: bool = False,
-                        roots=(), jaccard: float | None = None) -> str:
-    """The journal summary for a project: what is run, what is not found, and why.
+                        roots=(), jaccard: float | None = None, decisions: bool = False,
+                        decide=None, note: str = '', pending: bool = False,
+                        remove_days: int = 60, weights: dict | None = None) -> str:
+    """The journal summary for a project, and the unified tool-decisions report over it.
 
     Without `--probe` untouched tools split into "was shown" and "was never shown";
     with `--probe` each one is also asked a question of its own description — one not
@@ -453,48 +458,81 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     search once per tool, which is seconds each.
 
     The weak searches are shown as the "Missing tools — candidates" table
-    (`tool_usage_weak`): counted, clustered, ranked, classified. `weak` lifts the top
-    cap (all clusters); `as_json` returns the versioned machine contract instead of the
-    text summary; `all_projects` aggregates the whole machine journal (it is one file
-    with a `project` label per record — the layer keeps no project registry); `roots`
-    narrows the cross-project view to events whose `cwd` lies under the given directories
-    and implies `all_projects`; `jaccard` sets the near-duplicate grouping threshold.
+    (`tool_usage_weak`), and a short "Tool decisions" top list (`tool_usage_decisions`)
+    rides along by default. `decisions` returns the full unified report (create / improve /
+    fix / remove, each with weight, evidence, nearest tools and a suggested name);
+    `as_json` returns that whole report as the versioned machine contract; `pending` a
+    cheap one-line summary for a hook; `decide=(id, action)` settles one decision
+    (accept prints a ready task text). `weak` lifts the candidates-table cap;
+    `all_projects` aggregates the whole machine journal (one file, a `project` label per
+    record — no project registry); `roots` narrows the cross-project view by event `cwd`;
+    `jaccard` sets the grouping threshold; `remove_days` the retire window; `weights` the
+    weight-formula knobs.
 
     Args:
         project: the project name (`project_tools_project`) — the journal filter's key.
-        root: the project root — the source of the tool inventory for the probe and for "untouched".
+        root: the project root — the source of the tool inventory for the probe and the decisions.
         days: the window in days; 0 — all time.
         probe: check whether each tool is findable by its own description.
         top: how many of the most frequent to show (runs and candidate clusters alike).
         path: a custom journal file; empty — the shared one (`TOOL_USAGE_FILE` or `~/.cache`).
         weak: show all missing-tool clusters, not only the top ones.
-        as_json: return the versioned missing-tools contract as JSON text.
+        as_json: return the versioned whole tool-decisions report as JSON text.
         all_projects: aggregate every project's records of the machine journal.
         roots: directories to narrow the cross-project view by event `cwd`.
         jaccard: token-overlap threshold for grouping near-duplicate weak queries.
+        decisions: return the full unified tool-decisions report in words.
+        decide: a `(id, action)` pair — settle a decision (accept | reject | later).
+        note: a note kept with the settlement.
+        pending: return the cheap one-line "N new tool decisions" summary.
+        remove_days: the never-shown-never-run window for a retire candidate.
+        weights: overrides for the weight-formula knobs.
     """
-    import json
-
     from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_load, tool_usage_probe,
-                                  tool_usage_stats)
-    from clacoto.tool_.tool_usage_weak import (tool_usage_weak_contract,
-                                       tool_usage_weak_under_roots)
+                                  tool_usage_stats, TOOL_USAGE_FILE)
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
+                                             tool_usage_decisions_format, tool_usage_decisions_pending,
+                                             tool_usage_decisions_top, tool_usage_signals,
+                                             tool_usage_decisions_load_state)
 
     cross = bool(all_projects or roots)
     scope = 'all-projects' if cross else 'project'
     events = tool_usage_load(path, days, '' if cross else project)
     if roots:
         events = [e for e in events if tool_usage_weak_under_roots(e, roots)]
-    if as_json:
-        return json.dumps(tool_usage_weak_contract(events, days, scope, jaccard=jaccard),
-                          ensure_ascii=False, indent=1)
     inventory = [{'module': t['module'], 'summary': t['summary']} for t in project_tools_tools(root)]
+    common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days, weights=weights)
+    if decide or pending or decisions or as_json:
+        signals = tool_usage_signals()
+        state = tool_usage_decisions_load_state()
+        search = project_tools_find_class(root).search
+        if decide:
+            report = tool_usage_decisions(events, inventory, signals, state, search=search,
+                                          light=False, **common)
+            result = tool_usage_decisions_decide(decide[0], decide[1], note, report=report)
+            if not result['ok']:
+                return result.get('error', 'cannot decide')
+            return f"{result['action']} {result['id']}" + (('\n\n' + result['task']) if result['task'] else '')
+        if pending:
+            target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+            mtime = target.stat().st_mtime if target.is_file() else 0
+            return tool_usage_decisions_pending(events, inventory, signals, state, days, scope,
+                                                jaccard, journal_mtime=mtime)
+        report = tool_usage_decisions(events, inventory, signals, state, search=search,
+                                      light=False, **common)
+        if as_json:
+            return json.dumps(report, ensure_ascii=False, indent=1)
+        return tool_usage_decisions_format(report)
     ranks = tool_usage_probe(inventory, project_tools_find_class(root).search) if probe else None
     if not events and not probe:
         return (f'the journal is empty: no runs or searches yet (it is written from a '
                 f'{project_entry_shown()} call; search — {project_entry_shown()} find "<what you need>")')
-    return tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
+    text = tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
                              weak_all=weak, all_projects=cross, jaccard=jaccard)
+    report = tool_usage_decisions(events, inventory, tool_usage_signals(),
+                                  tool_usage_decisions_load_state(), light=True, **common)
+    return text + '\n\n' + tool_usage_decisions_top(report)
 
 
 def project_tools_load(file, name: str):
@@ -2641,7 +2679,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X]` — flags over `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--note …] [--pending] [--remove-days N] [--weights JSON]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
@@ -2651,17 +2689,31 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
     ap.add_argument('--weak', action='store_true',
                     help='show all missing-tool clusters, not only the top ones')
     ap.add_argument('--json', action='store_true',
-                    help='machine output: the versioned missing-tools contract')
+                    help='machine output: the versioned whole tool-decisions report')
     ap.add_argument('--all-projects', action='store_true',
                     help='aggregate the whole machine journal, not only this project')
     ap.add_argument('--roots', nargs='+', default=[], metavar='DIR',
                     help='only events whose cwd lies under these directories (implies --all-projects)')
     ap.add_argument('--jaccard', type=float, default=None,
                     help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
+    ap.add_argument('--decisions', action='store_true',
+                    help='the full unified tool-decisions report (create/improve/fix/remove)')
+    ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
+                    help='settle a decision: accept | reject | later')
+    ap.add_argument('--note', default='', help='a note kept with --decide')
+    ap.add_argument('--pending', action='store_true',
+                    help='a cheap one-line summary of new decisions (for a hook)')
+    ap.add_argument('--remove-days', type=int, default=60,
+                    help='never-shown-never-run window for a retire candidate (default 60)')
+    ap.add_argument('--weights', default='',
+                    help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ns = ap.parse_args(rest)
+    weights = json.loads(ns.weights) if ns.weights else None
     print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file,
                               weak=ns.weak, as_json=ns.json, all_projects=ns.all_projects,
-                              roots=ns.roots, jaccard=ns.jaccard))
+                              roots=ns.roots, jaccard=ns.jaccard, decisions=ns.decisions,
+                              decide=ns.decide, note=ns.note, pending=ns.pending,
+                              remove_days=ns.remove_days, weights=weights))
     return 0
 
 

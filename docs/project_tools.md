@@ -461,13 +461,21 @@ and clusters them, and `cct usage` prints a **"Missing tools — candidates"** t
   was run within the outcome window after all — such a cluster is not a gap.
 
 ```bash
-cct usage                          # summary + the top candidate clusters
+cct usage                          # summary + the top candidate clusters + a short "Tool decisions" top list
 cct usage --weak                   # all clusters, no top cap
-cct usage --json                   # the machine contract below
+cct usage --decisions              # the full unified tool-decisions report (§13.3)
+cct usage --json                   # the machine contract: the whole decisions report (§13.3)
+cct usage --pending                # one cheap line "N new tool decisions (…)" for a hook
+cct usage --decide <id> accept|reject|later [--note …]   # settle one decision (§13.3)
 cct usage --all-projects           # the whole machine journal, projects column added
 cct usage --all-projects --roots /path/one /path/two   # only events whose cwd lies under the roots
 cct usage --jaccard 0.8            # a stricter grouping threshold
 ```
+
+The candidate clusters are one input to the unified **tool decisions** report (§13.3): the
+retrospective and `cct usage` are one system, and every signal — weak clusters, crashes, untouched
+tools, contributed signals — is weighed together there. A short top list of those decisions rides
+along with the default `cct usage` output.
 
 There is no project registry on the machine: the journal itself is the source of the projects
 (the `project` labels, the `cwd` for old records without a label). `--roots` is the way to name
@@ -475,10 +483,13 @@ the projects explicitly when the label is not enough; an old record without `cwd
 placed and does not pass the `--roots` filter. The same flags exist on the layer CLI
 (`python3 -m tool_.tool_usage`).
 
-### 13.2. The JSON contract (`--json`)
+### 13.2. The weak-cluster contract (`tool_usage_weak_contract`)
 
-The machine output is the contract the retrospective plugin reads. It is versioned: a reader
-must check `version` before trusting the fields; a breaking change of the shape raises the number.
+This is the versioned shape of the candidate clusters — the building block the decisions report
+(§13.3) folds in, returned by `tool_usage_weak_contract`. Since the unified report landed,
+`cct usage --json` emits the **whole decisions report** (§13.3), not this cluster list alone.
+It is versioned: a reader must check `version` before trusting the fields; a breaking change of
+the shape raises the number.
 
 ```json
 {
@@ -530,6 +541,112 @@ must check `version` before trusting the fields; a breaking change of the shape 
 ⚠ The phrases in `examples` are people's queries: a report shown to a human outside the project
 must not quote them (counts and cluster sizes are safe). The journal stays read-only for this
 whole path — nothing is written by `usage`.
+
+### 13.3. The unified tool decisions (`--decisions`, `--json`)
+
+`src/clacoto/tool_/tool_usage_decisions.py` folds **every** signal into one ranked list of
+decisions — the retrospective and `cct usage` are one system. Four kinds, each a different remedy:
+
+| Kind | Source | Remedy |
+|------|--------|--------|
+| `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion`; a `time_sink`'s lost minutes | write a new tool |
+| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs | fix the docstring / "Search:" line |
+| `fix` | a tool that crashes (return code outside 0/1/2 — a traceback or a signal) | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
+| `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60) | retire or merge — low priority, only listed |
+
+Each decision carries:
+
+- `id` — a stable 12-hex hash of `kind + normalized key`: the same intent keeps its id across runs;
+- `weight` — a configurable formula:
+  `occurrences × max(sessions, 1) × (1 + project_bonus × max(projects − 1, 0)) × 2^(−age_days / half_life) + minutes_weight × minutes_lost`
+  (defaults `half_life 14`, `project_bonus 0.5`, `minutes_weight 0.1`; override with `--weights '{"half_life":…}'`);
+- `evidence` grouped by source — `search_journal`, `run_journal`, `inventory`, `contributed`
+  (each contributed item names its source, card/session id and date);
+- `nearest` — the nearest existing tools, found by running the layer search on the cluster's
+  representative query (a diagnostic lookup: it is guarded with `TOOL_USAGE_OFF=1` so it writes
+  nothing to the journal);
+- `suggest` (for `create`) — a name and place per `docs/naming_rules.md`: a project tool
+  (`.clacoto/tools/<ns>_/<ns>_<affair>.py`, the trailing underscore kept) when the intent is seen in
+  one project, a universal layer tool (`src/clacoto/<ns>_/…`) when it spans two or more.
+
+Contributed signals merge into a `create` decision by token overlap (the same Jaccard threshold as
+the clusters), so "fax to email" folds into the "send a fax to email" cluster; a `time_sink` adds its
+minutes to the weight. The retire kind needs a window long enough to prove "never" (`days == 0` or
+`days >= remove_days`); a shorter window lists no retire candidates.
+
+**Settling decisions** — state lives outside any repo, in `~/.cache/clacoto/usage/decisions.json`
+(`TOOL_USAGE_DECISIONS_STATE` overrides):
+
+```bash
+cct usage --decide <id> accept [--note …]   # prints a ready English subagent task text
+cct usage --decide <id> reject [--note …]   # never shown again
+cct usage --decide <id> later  [--note …]   # hidden; resurfaces after 7 days OR when weight grows ≥ 50%
+```
+
+An accepted decision is marked `done` when a tool of the suggested name appears in the inventory.
+The accept task text names the tool, its place, the nearest tools to reuse, the evidence, and the
+layer rules (a test next to the code, a "Search:" line, public-before-private, verify `cct find`
+finds it). `--pending` prints one cheap line — `N new tool decisions (create X, improve Y, fix Z)` —
+for a hook; it counts only new `create`/`improve`/`fix` (never `remove`), exits 0, and is cached
+keyed by the journal and state mtimes (`~/.cache/clacoto/usage/pending.json`).
+
+The `--json` whole-report contract (versioned, `version` currently 1):
+
+```json
+{
+  "version": 1, "generated": 1760000000, "days": 30, "scope": "project",
+  "jaccard": 0.6, "remove_days": 60,
+  "weights": {"half_life": 14.0, "project_bonus": 0.5, "minutes_weight": 0.1},
+  "finds": {"total": 100, "weak": 12, "zero": 3},
+  "counts": {"create": 2, "improve_description": 1, "fix": 1, "remove_merge": 1,
+             "active": 5, "new": 4, "new_create": 2, "new_improve_description": 1,
+             "new_fix": 1, "accepted": 0, "done": 0},
+  "decisions": [
+    {"id": "d302401892ec", "kind": "create", "key": "email fax send",
+     "title": "send a fax to email", "status": "new", "weight": 5.71,
+     "occurrences": 3, "sessions": 2, "projects": 1, "days": 2,
+     "first_t": 1759000000, "last_t": 1759900000, "first": "2026-10-02", "last": "2026-10-12",
+     "minutes": 12.0,
+     "evidence": {"search_journal": [{"count": 2, "examples": ["…"], "best": {"score": 0.0, "hit": null}}],
+                  "contributed": [{"source": "retro", "kind": "time_sink", "date": "2026-10-12",
+                                   "card": "card:1", "minutes": 12.0, "note": "…"}]},
+     "nearest": [{"key": "email_make", "summary": "…", "weight": 3.45}],
+     "suggest": {"name": "email_fax", "place": ".clacoto/tools/email_/email_fax.py",
+                 "scope": "project", "rule": "docs/naming_rules.md"}}
+  ]
+}
+```
+
+`status` is `new`, `accepted`, `done` (rejected and hidden `later` decisions are dropped from the
+list). ⚠ `title`, `examples` and contributed `note`/`what` are people's words: a report shown to a
+human outside the project must not quote them — counts, ids and weights are safe. The journal stays
+read-only; only `--decide` writes the state file.
+
+### 13.4. Contributed signals: the `usage_signals` extension hook
+
+Other plugins contribute signals through the harness extension mechanism
+(`docs/claude_plugin_ext.md`): a module named `claude_hook_ext_*` on `sys.path` defines
+`usage_signals() -> list`. `tool_usage_signals` collects every module's list (a module that throws
+is skipped, a malformed record dropped); no extension — nothing contributed. The layer works
+without the harness plugin package at all (the import degrades to an empty list).
+
+Each record is normalized to this versioned schema (`version` 1):
+
+| Field | Meaning |
+|-------|---------|
+| `source` | the contributing plugin's name (free text) |
+| `ts` | unix time of the signal |
+| `session` | the session id (optional) |
+| `project` | the project label (optional) |
+| `kind` | `searched_not_found` \| `hand_written` \| `gate_block` \| `time_sink` \| `suggestion` |
+| `query` / `what` | the intent text (a search query, or what was hand-written / lost time on) |
+| `minutes` | minutes lost — meaningful for `time_sink` (float, default 0) |
+| `card` | a card / task id linking the signal back to its source (optional) |
+| `note` | a free note; for a crashing tool this may carry the last error line |
+
+`searched_not_found`, `hand_written`, `gate_block` and `suggestion` become `create` candidates
+(merged by intent overlap); `time_sink` adds its `minutes` to the matching decision's weight. A
+record with an unknown `kind`, or no intent text (except `time_sink`), is dropped.
 
 ## 14. Claude Code hooks
 
