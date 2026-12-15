@@ -50,13 +50,18 @@ ENV_MODULES_DIR = _HERE.parents[_LAYER_UP]
 def config_base_dir(modules: Path) -> Path:
     """The project root by the layer root; `.clacoto` — the tools folder, not the root.
 
-    A standalone clone (`.git` a directory) is its own project. The submodule
+    A standalone clone (`.git` a directory) is its own project when run from inside it;
+    run from another project (editable install, `PYTHONPATH`) — that project. The submodule
     (`.clacoto/core`, `.git` a file) and the legacy `clacoto/` resolve by place. A pip
     install — the layer inside `site-packages` — resolves through `project_root()`
     (the consumer project by `CLACOTO_PROJECT_ROOT` / cwd), never the distribution folder.
     """
     if (modules / '.git').is_dir():
-        return modules
+        try:
+            from clacoto.project.project import project_root_of_checkout
+        except ImportError:                             # layer floors not laid — the clone itself
+            return modules
+        return project_root_of_checkout(modules)        # the clone, or the project borrowing it
     if modules.name == 'core' and modules.parent.name == '.clacoto':
         return modules.parent.parent
     try:
