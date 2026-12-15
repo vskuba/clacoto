@@ -27,6 +27,8 @@ present and its generic default filled in, mode 0600. A re-run never overwrites 
 value: it appends only the missing keys, each with its comment, and reports which were
 added. Without the file every reader falls back to the same generic defaults directly —
 so an old deployment works untouched.
+
+Search: the project machine settings, read a local config key, the gitignored .env file, Chrome profile and session wrapper.
 """
 import os
 import re
@@ -146,6 +148,8 @@ def config_local_root() -> Path:
     (`config_.config_base_dir` — "from ourselves, not by walking up from the working
     directory"), and a process must not inherit a real project's machine settings from the
     directory it happened to be launched in.
+
+    Search: which project's machine file, find the project root for local settings, CLACOTO_PROJECT_ROOT.
     """
     override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
     if override and Path(override).is_absolute():
