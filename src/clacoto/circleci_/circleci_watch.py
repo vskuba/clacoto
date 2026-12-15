@@ -50,6 +50,9 @@ CIRCLECI_WATCH_FINAL = ('success', 'failed', 'errored', 'canceled', 'not_run')
 def circleci_watch_probe(slug: str = '', branches=('dev', 'staging')) -> str:
     """A snapshot of the branches' last pipelines — one line per branch.
 
+    Search: check the deploy in CircleCI; watch a deploy in CircleCI;
+    check how the branch build and deploy pipeline is going in CircleCI.
+
     The line format is exactly the one where a watchman catches the change
     comfortably, with a `build-n-deploy=(success|failed)` regex:
 
@@ -84,6 +87,9 @@ def circleci_watch_branch(slug: str = '', branch: str = 'dev',
                           limit: int = CIRCLECI_WATCH_LIMIT,
                           expect_sha: str = '') -> dict:
     """Wait for the terminal state of the branch's last pipeline.
+
+    Search: watch the deploy in CircleCI until it finishes; wait for the
+    branch pipeline build to settle in CircleCI.
 
     Args:
         slug: `gh/org/repo`; empty — from git-remote.
