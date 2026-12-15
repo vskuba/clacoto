@@ -203,13 +203,17 @@ def test_log_response_body_logs_status_body_and_duration(caplog, fixed_trace_id)
     """Response 200: checkmark, status, body and duration from the request's Datetime header."""
     caplog.set_level(logging.INFO)
     request = httpx.Request('GET', 'https://example.com/x')
-    request.headers['Datetime'] = str(int(time.time()) - 2)
+    started = time.time()
+    request.headers['Datetime'] = str(int(started) - 2)
     response = httpx.Response(200, request=request, content=b'ok')
     asyncio.run(lg.log_response_body(response))
     [record] = caplog.records
     assert '✅ HTTP Response: 200' in record.getMessage()
     assert 'request time' in record.getMessage()
-    assert 1.5 < record.duration < 3
+    # The stamp is truncated to a whole second: duration = 2 + the stamp's fractional
+    # part + the time spent since it was set. The upper bound moves with that spent
+    # time — a fixed `< 3` fails whenever the fraction plus the gap reaches a second.
+    assert 1.5 < record.duration < 3 + (time.time() - started)
     assert record.body == 'ok'
 
 

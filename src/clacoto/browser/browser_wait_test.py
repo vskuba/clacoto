@@ -44,37 +44,6 @@ def test_dom_stable_hung_page_is_not_an_error():
     assert result['calm'] is False and result['mutations'] == 0
 
 
-class _NetPage:
-    """A page with hands: the test itself pokes the listeners, as if they were Chromium's network."""
-
-    def __init__(self):
-        self.handlers = {}
-        self.removed = []
-
-    def on(self, event, handler):
-        self.handlers[event] = handler
-
-    def remove_listener(self, event, handler):
-        self.removed.append(event)
-
-    def emit(self, event, request):
-        self.handlers[event](request)
-
-
-def _idle(quiet_ms, timeout_ms, driver=None):
-    page = _NetPage()
-
-    async def drive():
-        # the listeners stand up synchronously, before the first await — no race with the driver
-        task = asyncio.create_task(driver(page)) if driver else None
-        result = await wait.browser_wait_network_idle(page, quiet_ms, timeout_ms)
-        if task:
-            await task
-        return page, result
-
-    return asyncio.run(drive())
-
-
 def test_network_idle_quiet_page_becomes_idle():
     page, result = _idle(30, 500)
     assert result['idle'] is True and result['requests'] == 0
@@ -87,7 +56,9 @@ def test_network_idle_in_flight_request_never_becomes_idle():
         await asyncio.sleep(0.01)
         page.emit('request', 'r1')
 
-    page, result = _idle(30, 150, driver)
+    # The cap is generous: on a loaded worker the driver's 10 ms timer must get a turn
+    # before the wait gives up, or the request is never seen (a 150 ms cap lost that race).
+    page, result = _idle(30, 1000, driver)
     assert result['idle'] is False
     assert result['requests'] == 1
     assert result['waited_ms'] >= 100
@@ -165,3 +136,34 @@ def test_wait_text_empty_exception_message_shows_class():
 
     with pytest.raises(TimeoutError, match='RuntimeError'):
         asyncio.run(wait.browser_wait_text(_Page(), 'Done', timeout_ms=100))
+
+
+class _NetPage:
+    """A page with hands: the test itself pokes the listeners, as if they were Chromium's network."""
+
+    def __init__(self):
+        self.handlers = {}
+        self.removed = []
+
+    def on(self, event, handler):
+        self.handlers[event] = handler
+
+    def remove_listener(self, event, handler):
+        self.removed.append(event)
+
+    def emit(self, event, request):
+        self.handlers[event](request)
+
+
+def _idle(quiet_ms, timeout_ms, driver=None):
+    page = _NetPage()
+
+    async def drive():
+        # the listeners stand up synchronously, before the first await — no race with the driver
+        task = asyncio.create_task(driver(page)) if driver else None
+        result = await wait.browser_wait_network_idle(page, quiet_ms, timeout_ms)
+        if task:
+            await task
+        return page, result
+
+    return asyncio.run(drive())
