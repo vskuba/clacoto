@@ -360,14 +360,19 @@ a hook calls project modules, that project's venv is more reliable:
           {"type": "command",
            "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_name.py"},
           {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal.py"}]
+           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal.py"},
+          {"type": "command",
+           "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
-        "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal_stop.py"}]
+        "hooks": [
+          {"type": "command",
+           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal_stop.py"},
+          {"type": "command",
+           "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
       }
     ]
   }
@@ -377,8 +382,8 @@ a hook calls project modules, that project's venv is more reliable:
 One command per event — the dispatcher: it reads one call's stdin once and runs
 the group's checks in order (the first find — a cancel, one check's stumble does not
 mute the rest). The groups: `pre-write` — search-first and "is there a ready one",
-`pre-bash` — search-first and the deploy gate, `post-bash` — the recipe hint and
-the journal. The separate check commands still work, just each call
+`pre-bash` — search-first, the deploy gate and the stray-file gate, `post-bash` — the recipe
+hint and the journal. The separate check commands still work, just each call
 raises one more interpreter and parses stdin afresh; `setup --claude-hooks`
 writes the dispatcher, replacing its own former separate records along the way.
 
@@ -395,6 +400,12 @@ writes the dispatcher, replacing its own former separate records along the way.
   The valve: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
 - `claude_hook_gate_deploy.py` (`pre-bash`) — the deploy: recognizes the deploy command by its text and
   does not let through with "stop" finds. The valve: `CLAUDE_GATE_DEPLOY_PASS=1`.
+- `claude_hook_gate_stray_file.py` (`pre-bash`, `UserPromptSubmit`, `Stop`) — temp output belongs
+  in /tmp: a redirect/`tee`/tool output into the work tree (untracked, not ignored, not an artifact
+  dir) is canceled once with a `/tmp/<name>` suggestion; `import` as the first word of a bash command
+  is explained as ImageMagick's screen grabber. At the first prompt it takes a baseline of untracked
+  files; at turn end new ones get a one-time reminder (delete, move to /tmp, or .gitignore).
+  The valve: `CLAUDE_GATE_STRAY_FILE_PASS=1`.
 - `claude_hook_gate_code_review.py` — a batch of 3+ code files: check what was touched against
   `code_rules.md` (does not cancel the edit). The valve: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
 - `claude_hook_recipe_show.py` (`post-bash`) — shows the person recipes found by

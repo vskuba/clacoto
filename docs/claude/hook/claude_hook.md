@@ -38,7 +38,11 @@ the text is printed meanwhile: a silent broken gate is worse than a visible one.
 ## 3. The `Stop` point: there is no tool, and the contract is the same
 
 A gate at the turn's closing comes without `tool_name` and `tool_input`: there is nothing
-to cancel, the turn's end itself is in question. For it there is `claude_hook_stop_run(look)`.
+to cancel, the turn's end itself is in question. For it there is `claude_hook_stop_run(look)`;
+the same shape fits any event without a tool name (`UserPromptSubmit`). Both runners accept
+an optional `data=` — the already parsed input: a hook standing on several events reads the
+pipe once itself, learns the event from `hook_event_name`, and hands the parsed dict over
+(`claude_hook_gate_stray_file` does exactly this).
 
 ⚠ `Stop` is called at **every** end of turn, and a returned turn goes with the same gate
 anew — it calls itself. The input carries `stop_hook_active: true` on returned

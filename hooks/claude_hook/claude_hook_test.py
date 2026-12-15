@@ -16,28 +16,6 @@ from claude_hook import claude_hook as hook
 UUID = 'e1b5b2cc-09f8-40e2-9295-fd8893da7643'
 
 
-def _stdin(monkeypatch, text):
-    """The hook's stdin with ready text (or text that cannot be read)."""
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(text))
-
-
-def _boom(kind):
-    """Stdin that falls when read — what a broken pipe looks like."""
-
-    class _Broken:
-        def read(self):
-            raise kind
-
-    return _Broken()
-
-
-def _rows_file(tmp_path, rows, name='session.jsonl'):
-    """A `.jsonl` in a temporary directory: lines as they are, broken ones included."""
-    path = tmp_path / name
-    path.write_text(''.join(f'{row}\n' for row in rows), encoding='utf-8')
-    return str(path)
-
-
 # ————— input parsing —————
 
 class TestInput:
@@ -126,6 +104,13 @@ class TestRun:
             == hook.CLAUDE_HOOK_BLOCK
         assert '/p /a.py' in capsys.readouterr().err
 
+    def test_parsed_data_skips_stdin(self, monkeypatch, capsys):
+        """A hook on several events reads the pipe once itself and hands the parsed input over."""
+        monkeypatch.setattr(sys, 'stdin', _boom(OSError('stdin must not be read twice')))
+        assert hook.claude_hook_run(['Edit'], lambda d: d['cwd'],
+                                    data={'tool_name': 'Edit', 'cwd': '/p'}) == hook.CLAUDE_HOOK_BLOCK
+        assert '/p' in capsys.readouterr().err
+
 
 class TestStopRun:
     def test_stop_blocks_the_turn_end_with_note(self, monkeypatch, capsys):
@@ -146,6 +131,13 @@ class TestStopRun:
         _stdin(monkeypatch, json.dumps({'session_id': 's'}))
         assert hook.claude_hook_stop_run(look) == hook.CLAUDE_HOOK_PASS
         assert 'gate failed, turn released' in capsys.readouterr().err
+
+    def test_parsed_data_skips_stdin(self, monkeypatch, capsys):
+        """The same one-read contract for an event without a tool name."""
+        monkeypatch.setattr(sys, 'stdin', _boom(OSError('stdin must not be read twice')))
+        assert hook.claude_hook_stop_run(lambda d: d['session_id'],
+                                         data={'session_id': 's'}) == hook.CLAUDE_HOOK_BLOCK
+        assert 's' in capsys.readouterr().err
 
 
 # ————— session journal: transcript and harness extensions —————
@@ -338,3 +330,25 @@ class TestClaudePid:
     def test_empty_chain_is_zero(self, proc):
         proc['chain'] = []
         assert hook.claude_hook_claude_pid() == 0
+
+
+def _stdin(monkeypatch, text):
+    """The hook's stdin with ready text (or text that cannot be read)."""
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(text))
+
+
+def _boom(kind):
+    """Stdin that falls when read — what a broken pipe looks like."""
+
+    class _Broken:
+        def read(self):
+            raise kind
+
+    return _Broken()
+
+
+def _rows_file(tmp_path, rows, name='session.jsonl'):
+    """A `.jsonl` in a temporary directory: lines as they are, broken ones included."""
+    path = tmp_path / name
+    path.write_text(''.join(f'{row}\n' for row in rows), encoding='utf-8')
+    return str(path)

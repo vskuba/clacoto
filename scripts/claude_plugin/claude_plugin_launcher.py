@@ -54,7 +54,8 @@ CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
                   'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                   'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py'),
     'pre-bash': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
-                 'hooks/claude_hook/gate/claude_hook_gate_deploy.py'),
+                 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
+                 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py'),
     'post-bash': ('hooks/claude_hook/claude_hook_recipe_show.py',
                   'hooks/claude_hook/claude_hook_tool_usage.py'),
 }

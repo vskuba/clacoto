@@ -189,13 +189,15 @@ def claude_hook_journal_path(data) -> str:
                                        str((data or {}).get('session_id') or ''), default='')
 
 
-def claude_hook_run(tools, look) -> int:
+def claude_hook_run(tools, look, data=None) -> int:
     """Run the gate and return the exit code for Claude Code.
 
     Args:
         tools: the tool name or a list of names the gate stands on.
         look: the check — receives the parsed input, returns the remark text;
             an empty string means "pass".
+        data: the already parsed input; empty — read stdin. For a hook that stands on
+            several events and must read the pipe once to learn which event arrived.
 
     Returns:
         int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK`.
@@ -204,7 +206,7 @@ def claude_hook_run(tools, look) -> int:
     text is printed anyway: a silently broken gate is worse than a visible one.
     """
     names = (tools,) if isinstance(tools, str) else tuple(tools)
-    data = claude_hook_input()
+    data = claude_hook_input() if data is None else data
 
     if not claude_hook_wanted(data, names):
         return CLAUDE_HOOK_PASS
@@ -224,12 +226,14 @@ def claude_hook_run(tools, look) -> int:
     return CLAUDE_HOOK_BLOCK
 
 
-def claude_hook_stop_run(look) -> int:
-    """Run the gate at turn end and return the exit code for Claude Code.
+def claude_hook_stop_run(look, data=None) -> int:
+    """Run the gate at an event without a tool name and return the exit code for Claude Code.
 
     Args:
         look: the check — receives the parsed input, returns the remark text;
             an empty string means "the turn is released".
+        data: the already parsed input; empty — read stdin. For a hook that stands on
+            several events and must read the pipe once to learn which event arrived.
 
     Returns:
         int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK` — with the second Claude Code does not
@@ -237,9 +241,10 @@ def claude_hook_stop_run(look) -> int:
 
     It differs from `claude_hook_run` in exactly one thing: `Stop` has no tool name, and there is
     nothing to cancel — the end of the turn itself is under question. There is no name to check, so
-    all the rest of the plumbing (parsing, codes, "pass on own breakage") is shared.
+    all the rest of the plumbing (parsing, codes, "pass on own breakage") is shared. The same
+    shape fits any event without a tool name (`UserPromptSubmit` — a baseline taken silently).
     """
-    data = claude_hook_input()
+    data = claude_hook_input() if data is None else data
 
     if not data:
         return CLAUDE_HOOK_PASS

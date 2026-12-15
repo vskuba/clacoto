@@ -123,6 +123,8 @@ PROJECT_SETUP_HOOKS = (
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
     {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py', 'label': 'the deploy gate',
      'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file gate',
+     'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
     {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'the recipe hint',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'the tool_usage journal',
@@ -140,6 +142,11 @@ PROJECT_SETUP_HOOKS = (
     {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'the tool statistics command',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
     {'file': 'hooks/claude_hook/claude_hook_session_goal_stop.py', 'label': 'the session goal',
+     'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
+    # the same file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file baseline',
+     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
+    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file reminder',
      'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
 

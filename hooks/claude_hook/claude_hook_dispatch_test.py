@@ -16,6 +16,7 @@ import claude_hook.claude_hook_recipe_show as recipe_show
 import claude_hook.claude_hook_tool_usage as tool_usage
 import claude_hook.gate.claude_hook_gate_deploy as deploy
 import claude_hook.gate.claude_hook_gate_find_first as find_first
+import claude_hook.gate.claude_hook_gate_stray_file as stray_file
 import claude_hook.gate.claude_hook_gate_tool_exists_check as tool_exists
 import claude_hook.gate.claude_hook_gate_tool_shadow as tool_shadow
 
@@ -44,6 +45,8 @@ def test_check_tools_match_their_own_gate():
         == tool_shadow.CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS
     assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['deploy']['tools'] \
         == deploy.CLAUDE_HOOK_GATE_DEPLOY_TOOLS
+    assert dispatch.CLAUDE_HOOK_DISPATCH_CHECKS['stray_file']['tools'] \
+        == stray_file.CLAUDE_HOOK_GATE_STRAY_FILE_TOOLS
 
 
 def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
@@ -82,7 +85,7 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
     def _never(data):
         raise AssertionError('should not have been called')
 
-    for gate in (find_first, tool_exists, tool_shadow, deploy):
+    for gate in (find_first, tool_exists, tool_shadow, deploy, stray_file):
         monkeypatch.setattr(gate, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0

@@ -1,7 +1,7 @@
 # Gates — what stands in the agent's path
 
 > A gate does not ask to remember a rule, it stands in the path: a write, an edit, a deploy, the end
-> of a turn — and is silent while there is nothing to nitpick. Here are the contract, the policy and three gates
+> of a turn — and is silent while there is nothing to nitpick. Here are the contract, the policy and the gates
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
 > `frontend_check_rules`) are described at their own modules.
 
@@ -11,6 +11,7 @@
 | `claude_hook_gate.md` | the interruption policy: the valve, the nitpick budget, a day's memory |
 | `claude_hook_gate_tool_exists_check.md` | the code-writing gate: show what already does this, and undo one attempt |
 | `claude_hook_gate_deploy.md` | the deploy gate: learn the deploy command from the text and do not let through with "stop" finds |
+| `claude_hook_gate_stray_file.md` | the stray-file gate: temp output belongs in /tmp — cancel a stray write into the work tree once, and remind once at turn end about new untracked files |
 | `claude_hook_gate_code_review.md` | the gate after an edit: the code is cut across three files — compare the touched parts with `code_rules.md`, without undoing the edit |
 
 Separately from the core live optional gates — one for accepting markup by frame and one for scouting
