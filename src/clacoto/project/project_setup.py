@@ -343,6 +343,59 @@ def project_setup_python(root='.') -> str:
     return sys.executable
 
 
+def project_setup_settings_write(path, owned, backup=True) -> dict:
+    """
+    Write `owned` into a settings file without losing what is already there — one rule for every writer.
+
+    Every writer of a settings file (`settings.local.json`, `settings.json`, the user's
+    `~/.claude/settings.json`) goes through here, so no writer ever puts a fresh dict over an
+    existing file: the file is read whole and `owned` is deep-merged over it — a foreign key
+    (`statusLine`, `model`, another plugin, `env`) survives a merge of someone else's keys. Before
+    an existing file changes a copy goes next to it (`settings.json.bak-clacoto-<timestamp>`), and
+    the new content is written to a temporary file in the same directory and moved in place — a
+    reader never sees half a file. A file that does not parse is left as it is: a `ValueError`
+    instead of an overwrite, because a broken file is a person's work, not setup's to erase.
+
+    Args:
+        path: the settings file to write.
+        owned: the keys this writer owns — merged over what is already there.
+        backup: False — no copy before the edit (a file that did not exist is never backed up).
+
+    Returns:
+        dict: {'file': the path written, 'backup': the copy or ''} — the backup is empty when there
+        was nothing to back up.
+
+    Raises:
+        ValueError: the file exists and is not a JSON object — it is reported, not overwritten.
+    """
+    path = Path(path)
+    data = dict(owned)
+    backup_path = ''
+    if path.is_file():
+        try:
+            old = json.loads(path.read_text(encoding='utf-8') or '{}')
+        except ValueError as exc:
+            raise ValueError(f'{path} is not JSON ({exc}) — the file is left as it is, fix it by hand') \
+                from exc
+        if not isinstance(old, dict):
+            raise ValueError(f'{path} holds {type(old).__name__}, not a settings object — '
+                             'the file is left as it is')
+        data = _project_setup_settings_merge(owned, old)
+        if backup:
+            stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+            backup_path = str(path.with_name(f'{path.name}.bak-clacoto-{stamp}'))
+            count = 1
+            while Path(backup_path).exists():        # two writes in one second — both copies stay
+                backup_path = str(path.with_name(f'{path.name}.bak-clacoto-{stamp}-{count}'))
+                count += 1
+            shutil.copy2(path, backup_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f'{path.name}.tmp-{os.getpid()}')
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    os.replace(tmp, path)
+    return {'file': str(path), 'backup': backup_path}
+
+
 def project_setup_claude_hooks(root='.', target='project', settings_file=None,
                                python=None, modules=None) -> dict:
     """
@@ -508,15 +561,13 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         else:
             perms_added = []
 
-    backup = ''
+    written = {}
     if added or env_added or replaced or refreshed or perms_added:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        if had:
-            backup = str(file.with_name(f'{file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}'))
-            shutil.copy2(file, backup)
-        file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        # One write path for every settings file: a merge over what is already there, a copy
+        # before the edit, an atomic move in place (project_setup_settings_write).
+        written = project_setup_settings_write(file, data)
     return {'file': str(file), 'added': added, 'skipped': skipped, 'updated': refreshed,
-            'backup': backup, 'env': env_added, 'permissions': perms_added}
+            'backup': written.get('backup', ''), 'env': env_added, 'permissions': perms_added}
 
 
 def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=False,
@@ -1096,6 +1147,16 @@ def _project_setup_settings_commands(data) -> list:
     for groups in (hooks or {}).values() if isinstance(hooks, dict) else []:
         commands.extend(_project_setup_event_commands(groups))
     return commands
+
+
+def _project_setup_settings_merge(owned, base) -> dict:
+    """`owned` over `base`: dictionaries merge key by key, anything else replaces the value."""
+    merged = dict(base)
+    for key, value in owned.items():
+        mine = merged.get(key)
+        merged[key] = (_project_setup_settings_merge(value, mine)
+                       if isinstance(mine, dict) and isinstance(value, dict) else value)
+    return merged
 
 
 if __name__ == '__main__':

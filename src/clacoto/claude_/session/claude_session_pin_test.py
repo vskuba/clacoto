@@ -19,6 +19,10 @@ _REAL_WAIT = pin._pid_wait  # the real one: the sandbox replaces it with its own
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     """The files live in a temporary directory; the environment (the living ones, stopping, tmux, IDE) is stubbed out."""
+    # The raising goes through a wrapper of the test's own: the machine keeps its wrapper in
+    # `~/.cache/<name>-backend`, and a home of the test has no such folder — without a name the
+    # command would be a bare `claude` and the `--` shape would go unchecked.
+    monkeypatch.setenv('CLAUDE_SESSION_WRAPPER', 'wrap-shell')
     projects = tmp_path / 'projects'
     projects.mkdir()
     old, new = tmp_path / 'old', tmp_path / 'new'
@@ -36,35 +40,6 @@ def sandbox(tmp_path, monkeypatch):
                         lambda cwd, session, strict_only=False: calls['tab'].append(cwd) or '')
     _find(monkeypatch, _row(old, new))
     return calls
-
-
-def _find(monkeypatch, row):
-    """A living session the search finds — a row of the `claude_session_live_list` table."""
-    monkeypatch.setattr(pin, 'claude_session_live_find', lambda session_id: dict(row or {}))
-
-
-def _row(old, new, **fields):
-    row = {'sessionId': 'sess-a', 'pid': 4242, 'pane': 'cc:0.1', 'cwd': str(old), 'status': 'idle'}
-    row.update(fields)
-    return row
-
-
-def _transcript(calls, cwd, session_id='sess-a', sibling=False):
-    """The transcript file (and, if wanted, the neighbouring subagent folder) in the project folder `cwd`."""
-    folder = Path(pin._projects_dir(str(cwd)))
-    folder.mkdir(parents=True, exist_ok=True)
-    file = folder / f'{session_id}.jsonl'
-    file.write_text('{}\n', encoding='utf-8')
-    if sibling:
-        (folder / session_id).mkdir()
-        (folder / session_id / 'agent.jsonl').write_text('{}\n', encoding='utf-8')
-    return folder, file
-
-
-def _pin_twice(sandbox, new):
-    """Two clicks in a row — the usual path: the arming and the move."""
-    assert pin.claude_session_pin_click('sess-a', str(new)) == 'armed'
-    return pin.claude_session_pin_click('sess-a', str(new))
 
 
 # ————— two clicks —————
@@ -207,3 +182,32 @@ def test_pid_wait_gives_up_when_process_survives(monkeypatch):
 def test_pid_wait_sees_the_death(monkeypatch):
     monkeypatch.setattr(pin.os.path, 'exists', lambda path: False)
     assert _REAL_WAIT(1) is True
+
+
+def _find(monkeypatch, row):
+    """A living session the search finds — a row of the `claude_session_live_list` table."""
+    monkeypatch.setattr(pin, 'claude_session_live_find', lambda session_id: dict(row or {}))
+
+
+def _row(old, new, **fields):
+    row = {'sessionId': 'sess-a', 'pid': 4242, 'pane': 'cc:0.1', 'cwd': str(old), 'status': 'idle'}
+    row.update(fields)
+    return row
+
+
+def _transcript(calls, cwd, session_id='sess-a', sibling=False):
+    """The transcript file (and, if wanted, the neighbouring subagent folder) in the project folder `cwd`."""
+    folder = Path(pin._projects_dir(str(cwd)))
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / f'{session_id}.jsonl'
+    file.write_text('{}\n', encoding='utf-8')
+    if sibling:
+        (folder / session_id).mkdir()
+        (folder / session_id / 'agent.jsonl').write_text('{}\n', encoding='utf-8')
+    return folder, file
+
+
+def _pin_twice(sandbox, new):
+    """Two clicks in a row — the usual path: the arming and the move."""
+    assert pin.claude_session_pin_click('sess-a', str(new)) == 'armed'
+    return pin.claude_session_pin_click('sess-a', str(new))

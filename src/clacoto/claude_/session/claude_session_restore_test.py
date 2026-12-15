@@ -21,6 +21,9 @@ NOW = time.time()
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     """The files live in a temporary directory, the environment (tmux, IDE, goals, names) is stubbed out."""
+    # The wrapper is named outright: the machine's `~/.cache/<name>-backend` is not a fixture, and
+    # every raising command of this file goes through the same known wrapper.
+    monkeypatch.setenv('CLAUDE_SESSION_WRAPPER', 'wrap-shell')
     monkeypatch.setattr(restore, 'CLAUDE_SESSION_RESTORE_FILE', str(tmp_path / 'snapshot.json'))
     monkeypatch.setattr(restore, 'CLAUDE_SESSION_RESTORE_STAMP', str(tmp_path / 'restore.stamp'))
     monkeypatch.setattr(restore, 'time', _Clock())
@@ -156,7 +159,6 @@ def test_run_restores_each_pending_session_in_its_own_tmux(tmp_path, monkeypatch
 
 
 def test_run_resume_command_quotes_id_and_goes_after_double_dash(monkeypatch):
-    monkeypatch.setenv('CLAUDE_SESSION_WRAPPER', 'wrap-shell')
     """The flags of claude itself go after `--`: the wrapper parses its own and does not know `--resume`."""
     calls = _tmux(monkeypatch)
     _write_snapshot({'sess/odd id': {'cwd': str(_mkproj('a')), 'title': 'a', 'project': 'a',

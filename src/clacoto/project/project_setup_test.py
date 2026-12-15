@@ -19,7 +19,7 @@ from clacoto.project import project_setup
 from clacoto.project.project_doctor import project_doctor_run
 from clacoto.project.project_setup import (_project_setup_interpreter, _project_setup_interpreter_probe,
                                     project_setup_checks, project_setup_claude_hooks,
-                                    project_setup_main)
+                                    project_setup_main, project_setup_settings_write)
 from clacoto.project.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_FIND_FILE
 
 REPO = Path(__file__).resolve().parents[3]
@@ -275,6 +275,66 @@ def test_hooks_user_target_registers_home_file(tmp_path, monkeypatch):
     code, text = _capture(root, ['--claude-hooks=user'])
     assert (tmp_path / 'home' / '.claude' / 'settings.json').is_file()
     assert 'in the user settings.json' in text
+
+
+def test_settings_write_keeps_foreign_keys_and_backs_up(tmp_path):
+    """The rule of every settings writer: a foreign key survives, a copy goes before the edit."""
+    settings = tmp_path / '.claude' / 'settings.json'
+    old = {'statusLine': {'type': 'command', 'command': 'my-status.sh'},
+           'model': 'opus',
+           'env': {'MINE': '1'},
+           'enabledPlugins': {'other@market': True}}
+    _write(settings, json.dumps(old, indent=2))
+
+    written = project_setup_settings_write(settings, {'enabledPlugins': {'clacoto@clacoto': True}})
+
+    data = json.loads(settings.read_text(encoding='utf-8'))
+    assert data['statusLine'] == old['statusLine'] and data['model'] == 'opus'
+    assert data['env'] == {'MINE': '1'}
+    assert data['enabledPlugins'] == {'other@market': True, 'clacoto@clacoto': True}
+    backup = Path(written['backup'])
+    assert backup.parent == settings.parent and backup.name.startswith('settings.json.bak-clacoto-')
+    assert json.loads(backup.read_text(encoding='utf-8')) == old       # the file as it was before
+    assert not list(settings.parent.glob('*.tmp-*'))                   # the atomic move left nothing
+
+
+def test_settings_write_on_a_new_file_needs_no_backup(tmp_path):
+    """A file that is not there yet is created with its parents — and there is nothing to back up."""
+    settings = tmp_path / 'deep' / 'settings.local.json'
+    written = project_setup_settings_write(settings, {'permissions': {'allow': ['Bash(cct find:*)']}})
+    assert json.loads(settings.read_text(encoding='utf-8'))['permissions']['allow'] == \
+        ['Bash(cct find:*)']
+    assert written['backup'] == '' and not list(settings.parent.glob('*.bak-clacoto-*'))
+
+
+def test_settings_write_refuses_a_broken_file(tmp_path):
+    """A file that does not parse is reported, not overwritten: it is a person's work."""
+    settings = tmp_path / '.claude' / 'settings.json'
+    _write(settings, '{oops')
+    with pytest.raises(ValueError, match='not JSON'):
+        project_setup_settings_write(settings, {'enabledPlugins': {'clacoto@clacoto': True}})
+    assert settings.read_text(encoding='utf-8').strip() == '{oops'
+    assert not list(settings.parent.glob('*.bak-clacoto-*'))           # nothing changed, nothing backed up
+
+
+def test_claude_hooks_user_target_keeps_the_persons_settings(tmp_path, monkeypatch):
+    """The incident: a user settings.json overwritten with a minimal dict — the person's keys stay."""
+    home = tmp_path / 'home'
+    monkeypatch.setenv('HOME', str(home))
+    root = _project(tmp_path)
+    _write(home / '.claude' / 'settings.json', json.dumps({
+        'statusLine': {'type': 'command', 'command': 'my-status.sh'},
+        'model': 'opus',
+        'env': {'MINE': '1'},
+        'permissions': {'allow': ['Bash(git status:*)']}}, indent=2))
+
+    report = project_setup_claude_hooks(root, 'user')
+
+    data = json.loads((home / '.claude' / 'settings.json').read_text(encoding='utf-8'))
+    assert report['added'] and data['statusLine']['command'] == 'my-status.sh'
+    assert data['model'] == 'opus' and data['env']['MINE'] == '1'
+    assert 'Bash(git status:*)' in data['permissions']['allow']
+    assert Path(report['backup']).is_file()
 
 
 def test_search_probe_finds_the_example(tmp_path):
@@ -793,9 +853,8 @@ def _dispatch_pre_write_cmds(data):
             for entry in group['hooks'] if entry['command'].endswith(' pre-write')]
 
 
-def _enable_plugin():
-    """The clacoto plugin is enabled in the user settings (a stand-in home)."""
-    user = Path(os.environ['HOME']) / '.claude'
-    user.mkdir(parents=True, exist_ok=True)
-    (user / 'settings.json').write_text(
-        json.dumps({'enabledPlugins': {'clacoto@clacoto': True}}), encoding='utf-8')
+def _enable_plugin(home=None):
+    """The clacoto plugin is enabled in the user settings (a stand-in home) — merged, not replaced."""
+    home = Path(home) if home else Path(os.environ['HOME'])
+    project_setup_settings_write(home / '.claude' / 'settings.json',
+                                 {'enabledPlugins': {'clacoto@clacoto': True}})

@@ -18,9 +18,13 @@ Memory discipline for the suite (the full run must fit a small container):
 * with xdist, whole files go to one worker (`--dist loadfile`) so a heavy import is paid
   by the worker that owns the file, not by all of them;
 * every worker reports its peak RSS at the end (`pytest_terminal_summary`) — a memory
-  regression is visible in the run output, not only under a cap.
+  regression is visible in the run output, not only under a cap;
+* the machine's real home is nobody's playground: every test runs under a temporary `HOME`, and
+  a write into the real `~/.claude` settings fails the run — a file that moves on its own (the
+  running tool's state) is reported as a note at the end of the session (the fixtures below).
 """
 import ctypes
+import hashlib
 import os
 import resource
 import sys
@@ -88,6 +92,7 @@ def pytest_configure(config):
     if getattr(config.option, 'numprocesses', None) and config.getoption('dist', 'load') == 'load':
         config.option.dist = 'loadfile'
     config._clacoto_mem_peaks = {}
+    config._clacoto_home_notes = []
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -95,28 +100,168 @@ def pytest_sessionfinish(session, exitstatus):
     config = session.config
     if hasattr(config, 'workeroutput'):          # an xdist worker: the controller collects
         config.workeroutput['clacoto_mem_peak_kb'] = peak_kb
+        config.workeroutput['clacoto_home_notes'] = list(_CLACOTO_HOME_NOTES)
     else:
         config._clacoto_mem_peaks['main'] = peak_kb
+        config._clacoto_home_notes = list(_CLACOTO_HOME_NOTES)
 
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node, error):
     # optionalhook: the hook spec exists only while xdist is loaded (`-p no:xdist` runs too)
-    peak_kb = getattr(node, 'workeroutput', {}).get('clacoto_mem_peak_kb')
+    output = getattr(node, 'workeroutput', {})
+    peak_kb = output.get('clacoto_mem_peak_kb')
     if peak_kb:
         node.config._clacoto_mem_peaks[node.gateway.id] = peak_kb
+    node.config._clacoto_home_notes.extend(output.get('clacoto_home_notes') or ())
 
 
 def pytest_terminal_summary(terminalreporter):
     peaks = getattr(terminalreporter.config, '_clacoto_mem_peaks', {})
-    if not peaks:
-        return
-    total_mb = sum(peaks.values()) / 1024
-    lines = [f'peak RSS: {name} {kb / 1024:.0f} MB' for name, kb in sorted(peaks.items())]
-    lines.append(f'peak RSS total: {total_mb:.0f} MB')
-    terminalreporter.write_sep('-', 'memory')
-    for line in lines:
-        terminalreporter.write_line(line)
+    if peaks:
+        total_mb = sum(peaks.values()) / 1024
+        lines = [f'peak RSS: {name} {kb / 1024:.0f} MB' for name, kb in sorted(peaks.items())]
+        lines.append(f'peak RSS total: {total_mb:.0f} MB')
+        terminalreporter.write_sep('-', 'memory')
+        for line in lines:
+            terminalreporter.write_line(line)
+    notes = getattr(terminalreporter.config, '_clacoto_home_notes', [])
+    if notes:
+        terminalreporter.write_sep('-', 'the real home')
+        for note in notes:
+            terminalreporter.write_line(note)
+
+
+# ————— the real home is not a test playground —————
+#
+# A test that writes into the machine's real `~/.claude` leaves a mark nobody looks for: the
+# suite stays green, and the person's settings are gone by the time they notice (one incident:
+# `~/.claude/settings.json` was overwritten with a 45-byte minimal dict). Two guards, both
+# cheap — every test runs under a temporary `HOME` (a redirect, not a hope), and the real files
+# are watched: per test by size and mtime, at the end of the session by content.
+
+# The files of the real home a test must not change; one that is not there is watched as missing.
+CLACOTO_HOME_GUARD_FILES = ('.claude/settings.json', '.claude/settings.local.json',
+                            '.claude/CLAUDE.md', '.claude.json')
+
+# The files a test's write fails the run on — the person's own settings and notes.
+CLACOTO_HOME_STRICT_FILES = ('.claude/settings.json', '.claude/settings.local.json', '.claude/CLAUDE.md')
+
+# The files that move on their own: `.claude.json` is the running tool's state (the project list,
+# the session counters), rewritten while the suite runs. A change there is reported as a note at
+# the end of the session, not failed on — otherwise every run with a live session open would be
+# red for something no test did.
+CLACOTO_HOME_NOTE_FILES = ('.claude.json',)
+
+# Taken at import time — before a single fixture had the chance to patch the environment.
+_REAL_HOME = Path(os.environ.get('HOME') or Path.home()).expanduser()
+
+# What the end of the session reports without failing the run.
+_CLACOTO_HOME_NOTES = []
+
+
+def clacoto_home_state(home, deep=False):
+    """The state of the watched files of one home: size and mtime — with `deep`, the content too.
+
+    A file that is not there is `None`: a test that creates one in the real home changes it too.
+    """
+    state = {}
+    for rel in CLACOTO_HOME_GUARD_FILES:
+        path = Path(home) / rel
+        try:
+            stat = path.stat()
+        except OSError:
+            state[rel] = None
+            continue
+        entry = [stat.st_size, stat.st_mtime_ns]
+        if deep:
+            try:
+                entry.append(hashlib.sha256(path.read_bytes()).hexdigest())
+            except OSError:
+                entry.append('')
+        state[rel] = tuple(entry)
+    return state
+
+
+def clacoto_home_diff(before, after, files=CLACOTO_HOME_GUARD_FILES):
+    """What moved between two states — one line per file, empty when the home stood still."""
+    return [f'{rel}: {before.get(rel)} -> {after.get(rel)}'
+            for rel in files if before.get(rel) != after.get(rel)]
+
+
+def clacoto_home_check(home, before, files=CLACOTO_HOME_STRICT_FILES, deep=False):
+    """The tripwire's promise in one call: the watched files are as they were, or the run fails.
+
+    `deep` must match the state that was taken — a shallow state and a deep one never agree.
+    Returns the lines of the change — empty when the home stood still.
+    """
+    lines = clacoto_home_diff(before, clacoto_home_state(home, deep=deep), files)
+    assert not lines, _clacoto_home_complaint(home, lines)
+    return lines
+
+
+def _clacoto_home_complaint(home, lines):
+    return (f'the test run changed the real home {home} — point the writes at a temporary home; '
+            f'changed: {"; ".join(lines)}')
+
+
+def _clacoto_home_note(home, lines):
+    """A change no test caused is reported at the end of the session, not failed on."""
+    if lines:
+        _CLACOTO_HOME_NOTES.append(f'the real home {home} moved during the run (a live session, '
+                                   f'not a test): {"; ".join(lines)}')
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_tmp_home(tmp_path_factory, monkeypatch):
+    """Every test gets its own home: `HOME`, `Path.home()` and `expanduser('~')` point at it.
+
+    The directory holds an empty `.claude/`, so a test that writes a settings file needs no
+    `mkdir` and still writes somewhere of its own. A test that needs another home sets it itself
+    (`monkeypatch.setenv('HOME', ...)`) — the redirect is a default, not a cage; a subprocess
+    started from the test inherits it through the environment.
+
+    The home also carries a git identity in `~/.gitconfig`: a test that commits in a scratch
+    repository does not depend on the machine's config, and one that sets an identity of its own
+    in the repository still wins — a repository config sits above the global one.
+    """
+    home = tmp_path_factory.mktemp('clacoto-home')
+    (home / '.claude').mkdir(exist_ok=True)
+    (home / '.gitconfig').write_text('[user]\n\tname = Clacoto Test\n\temail = test@clacoto.local\n',
+                                     encoding='utf-8')
+    monkeypatch.setenv('HOME', str(home))
+    # `Path.home()` follows the environment, so a test that sets a home of its own is answered
+    # the same way by all three; the fixture's home is the fallback when HOME is cleared.
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path(os.environ.get('HOME') or home)))
+    return home
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_real_home_tripwire():
+    """A test that touches the real `~/.claude` settings fails here — three stats before, three after.
+
+    The redirect above keeps a test from landing there by accident; this one catches the test
+    that hardcoded the machine's home anyway. No reading and no hashing: the suite's memory and
+    time do not grow.
+    """
+    before = clacoto_home_state(_REAL_HOME)
+    yield _REAL_HOME
+    clacoto_home_check(_REAL_HOME, before, CLACOTO_HOME_STRICT_FILES)
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _clacoto_real_home_untouched():
+    """The end of the session: the real `~/.claude` files are as they were, byte for byte.
+
+    The per-test tripwire sees size and mtime; this one reads the content as well — a rewrite
+    that kept both (a same-second write, a copy back) is still a change. A file of the note set
+    is reported instead of failed on: it moves on its own while the suite runs.
+    """
+    before = clacoto_home_state(_REAL_HOME, deep=True)
+    yield _REAL_HOME
+    clacoto_home_check(_REAL_HOME, before, CLACOTO_HOME_STRICT_FILES, deep=True)
+    _clacoto_home_note(_REAL_HOME, clacoto_home_diff(
+        before, clacoto_home_state(_REAL_HOME, deep=True), CLACOTO_HOME_NOTE_FILES))
 
 
 # ————— private machinery —————
