@@ -1,6 +1,8 @@
 """
 What to check before a deploy: fast static checks in one command.
 
+Search: pre-deploy checks, static checks before deploy, deploy pre-flight.
+
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # whole project
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
 
@@ -22,7 +24,7 @@ every deploy, and it is needed exactly every time.
 | Check         | With                | Why it breaks a deploy                     |
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
-| `order`       | `code_def_order`    | public above private: a file is read from the top |
+| `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -51,7 +53,7 @@ hold the deploy — otherwise people would quickly learn to skip the whole set.
 `data/**/public/js`, `data/**/template` — the convention of these projects, not
 a setting. No directory — the check is skipped with a `missing` note, and that is
 not an error: a library without `migrations/` has nothing to look at there.
-`cyrillic` and `order` look at every code directory on disk: gate scripts are
+`cyrillic` and `lint` look at every code directory on disk: gate scripts are
 code too, the rule is the same.
 
 ⚠ `js` requires `node` on the system. Without it the check honestly says it was
@@ -74,7 +76,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
 from clacoto.file_.file_walk import file_walk
-from clacoto.code_.code_def_order import code_def_order
+from clacoto.code_.code_lint import code_lint
 from clacoto.js_.js_check import js_check
 from clacoto.mysql_.migration.mysql_migration_check import mysql_migration_check_check
 from clacoto.mysql_.mysql_collate import mysql_collate_risks
@@ -95,10 +97,10 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private')
 
-# Code directories by the projects' convention. ⚠ `cyrillic` and `order` look at
+# Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
 DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
                                            # code directories: the new one and, until migrate, the old ones
@@ -153,7 +155,7 @@ _WORD = re.compile(r'\w+')
 
 
 def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
-    """Fast pre-deploy code checks: Cyrillic, order, js, migrations.
+    """Fast pre-deploy code checks: Cyrillic, tool pattern, js, migrations.
 
     Search: lint the branch; run the linter before deploy; static code checks before release.
 
@@ -318,19 +320,24 @@ def _check_cyrillic_skip(spot: Path) -> tuple:
             if spot.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) else CODE_CYRILLIC_SKIP)
 
 
-def _check_order(base: Path, going) -> list[dict]:
-    """Public functions above private ones: a file is read from top to bottom."""
+def _check_lint(base: Path, going) -> list[dict]:
+    """The tool pattern of the departing files: order, names, docstrings, Search lines.
+
+    ⚠ `cyrillic=False`: the `cyrillic` check above already reports that lane, and the
+    same finding under two headings is two findings for one problem. The `base` ref is
+    passed so "changed" means here what it means in `_changed`: committed-but-not-pushed
+    code deploys too, and it owes the pattern rules.
+    """
     spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
              if (base / one).exists()]
     if not spots:
-        return [_note('order', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
+        return [_note('lint', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
-    return [{'check': 'order', 'level': DEPLOY_PRECHECK_STOP,
+    return [{'check': 'lint', 'level': one['level'],
              'where': f"{_short(base, one['file'])}:{one['line']}",
-             'what': f"{one['name']} after {one['after']} "
-                     f"(line {one['after_line']})"}
+             'what': f"{one['kind']} [{one['name']}]: {one['what']}"}
             for spot in spots
-            for one in code_def_order(str(spot))
+            for one in code_lint(str(spot), cyrillic=False, base=DEPLOY_PRECHECK_BASE)
             if _going(base, one['file'], going)]
 
 
@@ -738,7 +745,7 @@ def _check_smoke(base: Path, going) -> list[dict]:
 
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
-_CHECKS = {'cyrillic': _check_cyrillic, 'order': _check_order, 'js': _check_js,
+_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private}

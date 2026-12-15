@@ -104,6 +104,26 @@ def test_batch_with_cyrillic_name_shows_finding(tmp_path):
     assert str(dirty) in text and 'лицо' in text  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
 
 
+def test_batch_with_broken_order_shows_lint_finding(tmp_path):
+    """The `code_lint` half reaches the remark too: a private above a public in a
+    batch file is shown with its kind, not left for the agent to rediscover."""
+    seen = tmp_path / 'seen.json'
+    dirty = tmp_path / 'note_book.py'
+    dirty.write_text('def _note_book_hide() -> None:\n    return None\n\n\n'
+                     'def note_book_show() -> None:\n    return None\n', encoding='utf-8')
+    files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
+    transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
+
+    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+
+    assert verdict['block'] is True
+    hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
+    assert any(one['kind'] == 'public_after_private' and one['level'] == 'stop'
+               for one in hits)
+    text = claude_hook_gate_code_review_format(verdict)
+    assert 'public after private' in text and 'Order and tool pattern' in text
+
+
 def test_budget_three_batches_then_silence(tmp_path):
     """Three questions per day — then silence: on the fourth batch the checkpoint is silent, though the threshold is taken."""
     seen = tmp_path / 'seen.json'

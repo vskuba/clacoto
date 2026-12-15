@@ -7,6 +7,10 @@ no wrapping that outlived its reason (overengineering, §4.5), documentation is 
 it is seen by the eyes together with the edit; at three files the change stops reading as a whole — and exactly at
 that size "I'll look later" never arrives.
 
+Search: code review checkpoint, three files batch, rules after an edit.
+
+Usage: run by Claude Code as a `PostToolUse` hook; the call's JSON arrives on stdin.
+
 ## ⚠⚠ This is a `PostToolUse`: it does not cancel the edit, and cannot
 
 The point stands **after** the write has happened (`PreToolUse` on these same tools
@@ -39,8 +43,9 @@ question.
 
 ## What the checkpoint counts itself and what the agent decides
 
-Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_def_order` (§3),
-and `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark: the price is one `ast`
+Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_lint` (§3,
+`docs/tool_pattern.md`), and `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
+the price is one `ast`
 per file, and without them the agent spends a round on what is already counted.
 
 ## ⚠⚠ Overengineering is judged by the whole file, not by the edit
@@ -89,7 +94,7 @@ from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          
                                           claude_hook_gate_forget, claude_hook_gate_note,
                                           claude_hook_gate_noted, claude_hook_gate_off,
                                           claude_hook_gate_spot)
-from clacoto.code_.code_def_order import code_def_order, code_def_order_format                   # noqa: E402
+from clacoto.code_.code_lint import code_lint, code_lint_format                                          # noqa: E402
 from clacoto.code_.code_overengineering import code_overengineering                              # noqa: E402
 from clacoto.tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
 from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
@@ -110,14 +115,6 @@ CLAUDE_HOOK_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
 CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_HOME}/docs',
                                       f'{CLACOTO_SUBMODULE_DIR}/docs',
                                       f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
-
-
-def _rules_rel() -> str:
-    """The path to the rules from the current directory — whichever layer is around, that one is named."""
-    for folder in CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS:
-        if (Path(folder) / 'code_rules.md').exists():
-            return f'{folder}/code_rules.md'
-    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # no layer around
 # The edit tools — they are also the matcher in `settings.json` and the cut-off in the hook's wrapping.
 CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # What counts as code, and not as prose and not as markup. ⚠ `.md`, `.json`, `.html` are absent here
@@ -235,12 +232,14 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
 def claude_hook_gate_code_review_lint(paths) -> dict:
     """The mechanical half of the checks — per batch file, without judging the meaning.
 
+    Search: lint batch files, cyrillic findings, overengineering findings.
+
     Args:
         paths: the batch file paths; non-`.py` and unreadable are skipped.
 
     Returns:
-        dict: {'cyrillic': the `tool_typo_cyrillic` findings, 'order': the findings
-            of `code_def_order`, 'over': the findings of `code_overengineering` — per `.py` and
+        dict: {'cyrillic': the `tool_typo_cyrillic` findings, 'lint': the findings
+            of `code_lint`, 'over': the findings of `code_overengineering` — per `.py` and
             `.php`}. All fields empty — the mechanics are clean. The findings have
             `file` substituted — the path of the file they are from. The judge items
             (whether the functionality is smeared, whether the code is alive, whether the docs are up to date) are **not**
@@ -249,13 +248,14 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
     ⚠ Cyrillic is judged by `tool_typo_cyrillic`, not by `code_cyrillic`: the former sees
     **the name itself** of a function or a dictionary key, while the latter looks at names inside the body — that
     is, a file with `def ai_face()` and a latin body would pass by. Only `.py` are parsed — `ast`; for `.js`, `.php`,
-    and others the grep templates of §1.2 remain.
+    and others the grep templates of §1.2 remain. `code_lint` is called with `cyrillic=False`:
+    its Cyrillic lane would report the very same findings twice.
 
     ⚠ A break on one file does not cancel the findings from the others: that file is silently
     skipped. The checkpoint is obliged to release the call on its own breakage
     anyway (`claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
     """
-    cyr, order, over = [], [], []
+    cyr, lint_findings, over = [], [], []
 
     for spot in paths or []:
         if str(spot).lower().endswith('.php'):
@@ -277,16 +277,19 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
             # The `where` field of the findings is a path relative to the root, and the root here is the file
             # itself: in the remark only a bare name without a directory would remain.
             cyr.extend(dict(one, file=str(spot)) for one in tool_typo_cyrillic(Path(spot)))
-            order.extend(code_def_order(str(spot)))
+            lint_findings.extend(code_lint(str(spot), cyrillic=False))
             over.extend(code_overengineering([spot], root=_repo_root(spot)))
         except Exception:      # noqa: BLE001 — the file is silently skipped, see ⚠ above
             continue
 
-    return {'cyrillic': cyr, 'order': order, 'over': over}
+    return {'cyrillic': cyr, 'lint': lint_findings, 'over': over}
 
 
 def claude_hook_gate_code_review_format(verdict) -> str:
-    """Gather the remark the agent will read instead of continuing the work."""
+    """Gather the remark the agent will read instead of continuing the work.
+
+    Search: code review remark text, gate note format.
+    """
     if not verdict.get('block'):
         return ''
 
@@ -319,7 +322,7 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         '   chain (`http/log/http_log_json.py`, §1.1); a file stands in its domain',
         '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
         *_cyrillic_lines(lint),
-        *_order_lines(lint),
+        *_lint_lines(lint),
         f'5. The dead left by this edit is removed: `{project_exec("clacoto.code_.code_import", "<file>")}`',
         f'   — imports not read by it, `{project_exec("clacoto.code_.code_dead", "<directory>", "--private")}`',
         '   — names nobody calls.',
@@ -346,6 +349,14 @@ def main() -> int:
     of edits gathered for a review, and what in it is already visible to the mechanics.
     """
     return claude_hook_run(CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS, _look)
+
+
+def _rules_rel() -> str:
+    """The path to the rules from the current directory — whichever layer is around, that one is named."""
+    for folder in CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS:
+        if (Path(folder) / 'code_rules.md').exists():
+            return f'{folder}/code_rules.md'
+    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # no layer around
 
 
 def _look(data) -> str:
@@ -429,17 +440,24 @@ def _cyrillic_lines(lint) -> list:
     return lines
 
 
-def _order_lines(lint) -> list:
-    """Item 4 of the remark: the order of definitions in the batch files, the `code_def_order` report."""
-    found = lint.get('order') or []
+def _lint_lines(lint) -> list:
+    """Item 4 of the remark: the tool pattern in the batch files, the `code_lint` report.
+
+    ⚠ Only `stop` findings are named: the pattern rules block new and changed code, and
+    in a touched file the old, untouched lines carry `look` debt — listing it would
+    drown the line the edit actually owes.
+    """
+    found = [one for one in (lint.get('lint') or []) if one.get('level', 'stop') == 'stop']
 
     if not found:
-        return ['4. Order of definitions in the file (§3): checked per the batch files —',
-                '   privates below publics, `__main__` last.']
+        return ['4. Order and tool pattern in the file (§3, docs/tool_pattern.md):',
+                '   checked per the batch files — privates below publics, `__main__` last,',
+                '   names, docstrings and Search lines of the touched code in order.']
 
-    return ['4. Order of definitions in the file (§3) — the checkpoint found itself:',
+    return ['4. Order and tool pattern in the file (§3, docs/tool_pattern.md) —',
+            '   the checkpoint found itself:',
             # Empty report lines are cut: here they would turn into a line of spaces.
-            *[f'   {one.strip()}' for one in code_def_order_format(found).splitlines() if one.strip()]]
+            *[f'   {one.strip()}' for one in code_lint_format(found).splitlines() if one.strip()]]
 
 
 if __name__ == '__main__':

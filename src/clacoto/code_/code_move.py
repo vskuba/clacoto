@@ -1,5 +1,7 @@
 """Moving a top-level definition whole: header, decorators, body, seams.
 
+Search: move a function, move a definition, reorder privates, definition move.
+
 The rule — `docs/code_rules.md` §3: privates at the bottom, publics on top; while editing
 a file, the order is fixed at the same time. Before the tool the block moved by hand: a
 heredoc with `assert old in text`, a cut by line index, a seam of four empty lines at the
@@ -18,7 +20,7 @@ condition went out together with the docstring, the seams were fixed on the seco
 ## ⚠ What it does not decide
 
 It does not decide whether to move — a move changes the reading order and sometimes the
-behaviour, that is a human decision, like with `code_def_order`. It does not merge twins
+behaviour, that is a human decision, like with `code_lint --fix`. It does not merge twins
 into a pattern — that is `code_twin`.
 """
 import argparse

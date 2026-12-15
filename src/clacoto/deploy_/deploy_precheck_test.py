@@ -238,6 +238,33 @@ def test_private_check_is_registered_and_ordered():
     assert pc._CHECKS['private'] is pc._check_private
 
 
+def test_lint_check_is_registered_and_ordered():
+    """`lint` is a check of the set — it replaced `order`, and it is in the registry."""
+    assert 'lint' in pc.DEPLOY_PRECHECK_ORDER
+    assert pc._CHECKS['lint'] is pc._check_lint
+
+
+def test_lint_check_reports_the_changed_file(tmp_path, monkeypatch):
+    """A changed file with a stop finding lands in the report as the `lint` line;
+    the untouched half of the tree stays out."""
+    src = tmp_path / 'src'
+    (src / 'pkg').mkdir(parents=True)
+    (src / 'pkg' / 'a.py').write_text('def go():\n    return 1\n', encoding='utf-8')
+
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
+    monkeypatch.setattr(pc, 'code_lint',
+                        lambda spot, **kw: [{'file': str(src / 'pkg' / 'a.py'), 'line': 1,
+                                             'name': 'go', 'kind': 'search_line',
+                                             'level': 'stop', 'what': 'no Search line'}])
+
+    found = pc._check_lint(tmp_path, ['src/pkg/a.py'])
+
+    assert len(found) == 1 and found[0]['check'] == 'lint' and found[0]['level'] == 'stop'
+    assert 'search_line' in found[0]['what']
+
+    assert pc._check_lint(tmp_path, ['src/other.py']) == []
+
+
 def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
     """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
     spot = tmp_path / 'listed.txt'
