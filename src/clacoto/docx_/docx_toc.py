@@ -1,6 +1,8 @@
 """
 Table-of-contents lines in a .docx against truly printed pages: edit → PDF → numbers → edit.
 
+Search: table of contents real page numbers, docx TOC via PDF render, heading pages after LibreOffice print.
+
 A page number in a `.docx` is written nowhere: whoever prints computes it. Hence "put
 real pages into the table of contents" is a loop: print the document with LibreOffice,
 find every heading in the PDF text layer, write what was found into the TOC lines,
@@ -32,7 +34,7 @@ if __package__ in (None, ''):
 from clacoto.docx_.docx_ import (docx_attr_num, docx_body_blocks, docx_child, docx_element, docx_load,
                          docx_pack, docx_save, docx_text, docx_unpack)
 from clacoto.docx_.docx_paragraph import docx_paragraph_insert_after
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 DOCX_TOC_ROUNDS = 2          # passes of "print → check"; a third is insurance
 DOCX_TOC_SIZE_PT = 14        # the size of TOC lines — like the paper's main text

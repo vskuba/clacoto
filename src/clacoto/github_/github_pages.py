@@ -1,5 +1,7 @@
 """Publish a local HTML page as a public GitHub Pages page.
 
+Search: publish HTML as GitHub Pages, public page link dry run, secret scan before publishing.
+
 The page lives with the author (a folder with html and images), and a guest
 opens the link `https://OWNER.github.io/NAME/` — no account, no login, from a
 phone. Public publishing is irreversible in the sense that the link has
@@ -49,7 +51,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from clacoto.logging_.logging_secret import logging_secret_clean
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # The marker in the repository root: the next run recognizes "its own" Pages repo
 # by it and commits on top, and rejects a foreign one to avoid overwriting.

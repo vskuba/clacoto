@@ -1,5 +1,7 @@
 """A fingerprint of the site's fill: is the shop live or frozen — by the goods, not by the HTML.
 
+Search: site fill fingerprint, is the shop live or frozen, marketplace content in motion, items and prices changes.
+
 The question the module answers: "is the marketplace breathing?" — not once, but in
 motion. A shop lives when its content moves: items appear, sold-out ones leave, prices
 creep. Dropping in once a week to look is not an answer: memory between visits is needed,
@@ -84,7 +86,7 @@ from datetime import datetime
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # Days of silence after which the warehouse is declared abandoned. Two weeks is the
 # compromise: storefronts are refreshed in weekly batches, and a month without a single

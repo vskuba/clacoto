@@ -1,6 +1,8 @@
 """
 A batch passport at birth: every created frame appends where it came from.
 
+Search: image batch manifest, where a file came from seed workflow, find image by hash name time.
+
 "Restore yesterday's formula" once cost an hour of digging git log and /tmp:
 file names stay silent, seed/workflow/box lived only in the writer's head. The
 module plugs the hole from both sides: when a file is created a line with time,
@@ -15,24 +17,10 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 MANIFEST = 'manifest.json'
 IMAGE_MANIFEST_SHA = 8   # of the hash is enough: name+hash tell a batch's frames apart
-
-
-def _sha(path, n=IMAGE_MANIFEST_SHA):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:n]
-
-
-def _read(target):
-    """The manifest as a list of lines: the dict form ("1".."16") collapses to lines."""
-    p = Path(target)
-    man = p if p.name == MANIFEST else p / MANIFEST
-    if not man.exists():
-        return [], man
-    raw = json.loads(man.read_text())
-    return (list(raw.values()) if isinstance(raw, dict) else raw), man
 
 
 def image_manifest_save(files, dest, **origin):
@@ -76,6 +64,20 @@ def image_manifest_find(target, name='', sha='', since='', until='', **fields):
             continue
         out.append(r)
     return out
+
+
+def _sha(path, n=IMAGE_MANIFEST_SHA):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:n]
+
+
+def _read(target):
+    """The manifest as a list of lines: the dict form ("1".."16") collapses to lines."""
+    p = Path(target)
+    man = p if p.name == MANIFEST else p / MANIFEST
+    if not man.exists():
+        return [], man
+    raw = json.loads(man.read_text())
+    return (list(raw.values()) if isinstance(raw, dict) else raw), man
 
 
 if __name__ == '__main__':

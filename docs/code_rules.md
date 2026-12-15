@@ -694,9 +694,9 @@ It is read in place of the code and gets into the functions' catalog, so it carr
 One sentence, without "This function" and "Returns an object of type". For `main` the first line
 describes the CLI: `"""CLI: python3 -m clacoto.image_.image_tone rows|band …"""`.
 
-A CLI with subcommands is built on `ToolArgumentParser` (`from tool_.tool_cli import
+A CLI with subcommands is built on `ToolArgumentParser` (`from clacoto.cli_.cli_argparse import
 ToolArgumentParser`) — instead of argparse's dry refusals it says `did you mean:
-<closest>` and itself accepts a name variant with `_` instead of `-`; details — `tool_cli.md`.
+<closest>` and itself accepts a name variant with `_` instead of `-`; details — `cli_argparse.md`.
 
 ### 7.2 Volume — by complexity, not by a single template
 

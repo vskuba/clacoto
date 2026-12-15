@@ -1,5 +1,7 @@
 """Service restart with confirmation and a journal by pattern: without sleep and without grep by hand.
 
+Search: docker compose restart with wait, service journal by pattern, restart confirmation, logs since the edit.
+
 «After the code edit — restart the panel» — is a duty, and a blind restart — is half of a
 check. `docker compose restart` returns before the service comes up:
 without waiting, the next command (a page probe, a suite) will bump into a dead port and
@@ -19,7 +21,7 @@ import re
 import subprocess
 import sys
 import time
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 
 def docker_compose_restart_wait(service: str, ready: str = '', timeout: float = 90.0,

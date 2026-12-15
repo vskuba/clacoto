@@ -1,6 +1,8 @@
 """
 Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.
 
+Search: WhatsApp message as the number owner, draft approve send, Baileys QR pairing, send a report or file to a client.
+
 Pairing with the personal number by QR (like WhatsApp Web); the Node bridge on
 Baileys lives in `whatsapp_/bridge/`. There is deliberately **no direct** "text
 → recipient" send: a message to a client cannot be recalled, so the only path
@@ -38,7 +40,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 WHATSAPP_BRIDGE = Path(__file__).parent / 'bridge' / 'bridge.mjs'
 WHATSAPP_DATA = Path(os.environ.get('WHATSAPP_DATA_DIR',

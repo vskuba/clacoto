@@ -2,6 +2,8 @@
 Fonts: a passport, symbol coverage, master-vs-subset compare, type
 size fitting by ink.
 
+Search: font passport symbol coverage, compare fonts is it the same font, subset vs master font diff, fit font size by ink.
+
 The module is sharpened for the main question of font forensics — "is it the
 same font?". A direct table comparison lies: print engines re-encode CFF into
 glyf and change unitsPerEm, so outlines are compared normalized by upem
@@ -11,7 +13,7 @@ box of a line (`font_text_ink`) and the largest fitting size
 (`font_fit_size`). Details and rakes — `font_tooling.md`.
 """
 import re
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
 

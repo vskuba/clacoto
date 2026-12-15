@@ -1,4 +1,4 @@
-# Tool CLI — a "did you mean" hint instead of argparse's dry refusals
+# CLI argparse — a "did you mean" hint instead of argparse's dry refusals
 
 > `invalid choice: 'issue_text' (choose from issue, issue-text, …)` and
 > `unrecognized arguments: --slgu` — a dead end for the caller: a list of choices is not
@@ -6,18 +6,21 @@
 > of `argparse.ArgumentParser` that on such refusals appends `did you mean:
 > <nearest>` by difflib, and takes unambiguously a name variant where `_` stands instead of `-`
 > (and the reverse) itself: `issue_text` runs as `issue-text`.
-> The tool is `.clacoto/core/src/clacoto/tool_/tool_cli.py`.
+> The tool is `.clacoto/core/src/clacoto/cli_/cli_argparse.py`.
 
 ## 1. How it connects
 
 One replacement of the root parser's class:
 
 ```python
-from tool_.tool_cli import ToolArgumentParser     # clacoto on PYTHONPATH
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 parser = ToolArgumentParser(description='…')       # instead of argparse.ArgumentParser
 sub = parser.add_subparsers(dest='cmd')            # children inherit the hint themselves
 ```
+
+The old address `tool_.tool_cli` is a deprecated re-export alias of the new module:
+it still imports, but new code names `clacoto.cli_.cli_argparse` right away.
 
 Nothing more needs changing: the same arguments are parsed by the same argparse,
 only the refusal's texts and the silent fixing of a `_`/`-` variant change. For foreign

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Drive the browser by hand: open a page and pull whatever you need from it with one command.
 
+Search: drive browser by hand, open page one command, read page text and selectors, browser screenshot scenario debug.
+
 The container (`browser_router`) exists for **long-lived** work: sessions live
 for weeks, pages are watched by observers, and logins are reused. But almost any
 debugging is a one-off question: what does this page say, which selectors the form
@@ -49,7 +51,7 @@ from clacoto.browser.browser_read import browser_read_page  # noqa: E402
 from clacoto.browser.scenario.browser_scenario import BrowserScenario  # noqa: E402
 from clacoto.browser.scenario.browser_scenario_run import browser_scenario_run  # noqa: E402
 from clacoto.browser.browser_snapshot import browser_snapshot_take  # noqa: E402
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # How long we wait for a page to load. More than the container's: the command is run
 # by hand, and "didn't open in half a minute" is fairer here than failing on a slow network.

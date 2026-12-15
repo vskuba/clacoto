@@ -1,6 +1,8 @@
 """
 How the branch's last pipeline ended: the failed job, the reason from the live log.
 
+Search: why CI pipeline failed, failed job reason from the log, behat phpunit failure diagnosis, CircleCI branch blame.
+
 Since 2026-11 the job log is available through the API (`circleci_api_job_log`),
 so the diagnosis is built from output markers, not from guesses:
 
@@ -22,7 +24,7 @@ from datetime import datetime
 from clacoto.circleci_.circleci_api import (circleci_api_job, circleci_api_job_log,
                                     circleci_api_latest_jobs, circleci_api_slug)
 from clacoto.circleci_.circleci_watch import circleci_watch_probe
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # The "job started nothing" threshold: below it — it stopped before the first step.
 CIRCLECI_BLAME_BIRTH = 60

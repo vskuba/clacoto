@@ -1,5 +1,7 @@
 """Switching between Claude Code sessions by a click: a table of links and a loopback server.
 
+Search: switch Claude Code sessions by a click, session links table loopback server, tmux pane JetBrains terminal tab.
+
 The JetBrains terminal hands only `http://` links outward (it silently swallows its own scheme such
 as `claude-session://` — checked), so a click goes like this: a link in the status line → the browser
 (or the IDE plugin, without a browser) → `GET /switch/<sessionId>` of this server → the tmux pane of
@@ -36,7 +38,7 @@ from clacoto.claude_.session.claude_session_live import claude_session_live_find
 from clacoto.gnome.gnome_window import gnome_window_activate
 from clacoto.jetbrains.jetbrains_tab import jetbrains_tab_attach, jetbrains_tab_new, jetbrains_tab_select
 from clacoto.tmux.tmux import tmux_focus, tmux_pane_title, tmux_window_new
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 
 # The harness extension module lives on the plugin's `scripts/` floor, which a wheel

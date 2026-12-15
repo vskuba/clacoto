@@ -1,6 +1,8 @@
 """
 .docx is edited with the standard library: zip + minidom, no lxml, no python-docx.
 
+Search: edit docx without Word, unpack pack the Word package, read write document.xml parts, docx passport sections margins.
+
 A Word document is a zip of XML parts, so "fix a finished paper" means unpacking the
 package, touching up `word/document.xml`, and packing it back. Word does the same by
 hand, only by hand it is slower and unrepeatable.
@@ -33,7 +35,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 DOCX_MAIN = 'word/document.xml'
 DOCX_RELS = 'word/_rels/document.xml.rels'

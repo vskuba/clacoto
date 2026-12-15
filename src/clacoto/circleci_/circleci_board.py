@@ -1,6 +1,8 @@
 """
 A CircleCI status board: one table of the last pipelines over repo×branch targets.
 
+Search: CircleCI status board, watch several branches at once, pipeline table over repos and branches, wait until CI final.
+
 `circleci_watch` guards one branch at a time, while a deployment check needs to
 watch several branches of several services at once. Running `--probe` per branch
 by hand means assembling the answer by eye; here it is one command: the board
@@ -58,7 +60,7 @@ import time
 
 from clacoto.circleci_.circleci_api import CircleCiNotFound, circleci_api_latest_jobs
 from clacoto.commit_.commit_status import commit_status_checks
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # The slug prefix for `--repos`: repos are called by short name. The organization is
 # one's own per install — `CIRCLECI_BOARD_PREFIX` in the environment (`gh/<org>/`).
@@ -205,15 +207,6 @@ def circleci_board_gh_jobs(slug: str, revision: str) -> dict:
             if ctx.startswith(CIRCLECI_BOARD_GH_CONTEXT)}
 
 
-def _lag_view(slug: str, branch: str, revision: str, lag: set | None) -> tuple:
-    """Statuses and verdict of a target with unreadable workflows: first the GitHub
-    statuses of the revision, without them — the lag verdict. The target is remembered in `lag` either way."""
-    if lag is not None:
-        lag.add((slug, branch))
-    gh = circleci_board_gh_jobs(slug, revision)
-    return gh, (circleci_board_state(gh) if gh else CIRCLECI_BOARD_LAG)
-
-
 def circleci_board_snapshot(targets: list, lag: set | None = None) -> list:
     """One snapshot of all targets, without waiting: one row per target.
 
@@ -331,6 +324,15 @@ def circleci_board_exit(rows: list) -> int:
     if any(s not in ('success', 'failed', 'hold') for s in states):
         return 3
     return 5 if 'hold' in states else 0
+
+
+def _lag_view(slug: str, branch: str, revision: str, lag: set | None) -> tuple:
+    """Statuses and verdict of a target with unreadable workflows: first the GitHub
+    statuses of the revision, without them — the lag verdict. The target is remembered in `lag` either way."""
+    if lag is not None:
+        lag.add((slug, branch))
+    gh = circleci_board_gh_jobs(slug, revision)
+    return gh, (circleci_board_state(gh) if gh else CIRCLECI_BOARD_LAG)
 
 
 def _shown(status: str) -> str:

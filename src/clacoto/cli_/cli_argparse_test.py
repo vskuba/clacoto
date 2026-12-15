@@ -2,29 +2,18 @@
 hint on a typo, and that user values are never rewritten."""
 import pytest
 
-from clacoto.tool_.tool_cli import ToolArgumentParser, tool_cli_closest
-
-
-def _jira_like() -> ToolArgumentParser:
-    """A copy of the jira_api CLI: an option before the subcommand, subcommands with a dash."""
-    p = ToolArgumentParser(prog='jira_api.py')
-    p.add_argument('--root', default='.')
-    sub = p.add_subparsers(dest='cmd', required=True)
-    pi = sub.add_parser('issue')
-    pi.add_argument('key')
-    pi.add_argument('--json', action='store_true')
-    pt = sub.add_parser('issue-text')
-    pt.add_argument('key')
-    return p
+from clacoto.cli_.cli_argparse import ToolArgumentParser, cli_argparse_closest
 
 
 def test_closest_treats_underscore_and_dash_as_equal():
-    assert tool_cli_closest('payment_gateway', ['payment-gateway', 'x402']) == ['payment-gateway']
+    """`_` and `-` compare equal: the dashed candidate is found for the underscored typo."""
+    assert cli_argparse_closest('payment_gateway', ['payment-gateway', 'x402']) == ['payment-gateway']
 
 
 def test_closest_empty_for_garbage_and_skips_exact():
-    assert tool_cli_closest('x', ['issue-text', 'search']) == []
-    assert tool_cli_closest('search', ['search', 'searxh']) == ['searxh']
+    """Garbage gets no candidates; the exact name itself is skipped, a near one is offered."""
+    assert cli_argparse_closest('x', ['issue-text', 'search']) == []
+    assert cli_argparse_closest('search', ['search', 'searxh']) == ['searxh']
 
 
 def test_underscore_variant_of_subcommand_is_accepted(capsys):
@@ -37,6 +26,7 @@ def test_underscore_variant_of_subcommand_is_accepted(capsys):
 
 
 def test_variant_after_option_before_command_is_accepted():
+    """An option standing before the subcommand does not hide the `_`/`-` variant fix."""
     ns = _jira_like().parse_args(['--root', '.', 'issue_text', 'ABC-1'])
 
     assert ns.cmd == 'issue-text'
@@ -110,3 +100,16 @@ def test_plain_parser_behaviour_unchanged():
     ns = _jira_like().parse_args(['issue', 'ABC-1', '--json'])
 
     assert (ns.cmd, ns.key, ns.json) == ('issue', 'ABC-1', True)
+
+
+def _jira_like() -> ToolArgumentParser:
+    """A copy of the jira_api CLI: an option before the subcommand, subcommands with a dash."""
+    p = ToolArgumentParser(prog='jira_api.py')
+    p.add_argument('--root', default='.')
+    sub = p.add_subparsers(dest='cmd', required=True)
+    pi = sub.add_parser('issue')
+    pi.add_argument('key')
+    pi.add_argument('--json', action='store_true')
+    pt = sub.add_parser('issue-text')
+    pt.add_argument('key')
+    return p

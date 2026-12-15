@@ -1,6 +1,8 @@
 """
 Sentry HTTP API (v0): org region, issues, tags, events — no poking at endpoints by hand.
 
+Search: Sentry API issues events tags, organization region endpoint, watch the error stream of a project.
+
 The module was born where one must watch, from outside, the error stream of a
 foreign project: the API traps are written so you would not spot them right
 away, and they look like a broken endpoint. The trap map is in the docstring —
@@ -72,7 +74,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 BASE = 'https://sentry.io/api/0'
 

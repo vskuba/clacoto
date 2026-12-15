@@ -1,6 +1,8 @@
 """
 Confluence Cloud (REST v2): page as text, space tree, export, CQL search.
 
+Search: Confluence API page as text, space tree export, CQL search, read Confluence storage format.
+
 It was born to traverse the whole ABC (Acme) space and reconcile local
 documentation against it: 200 pages cannot be read in a browser, and the API
 serves the body in storage format (XHTML with `ac:` macros), which the eye cannot
@@ -62,7 +64,7 @@ import urllib.parse
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 from clacoto.jira_.jira_api import jira_api_env, jira_api_multipart, jira_api_request
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 
 def confluence_api_page_id(text: str) -> str:
