@@ -37,9 +37,9 @@ def test_component_null_line_gives_nothing():
 
 def test_current_reads_focus_line(monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_run', lambda *a, **k: (
-        '  mCurrentFocus=Window{abc u0 ua.gov.diia.app/ua.gov.diia.app.MainActivity}\n'
+        '  mCurrentFocus=Window{abc u0 com.example.gov/com.example.gov.MainActivity}\n'
         '  mFocusedApp=AppWindowToken{def token=Token{1 other/.X}}\n'))
-    assert adb_app_current()['package'] == 'ua.gov.diia.app'
+    assert adb_app_current()['package'] == 'com.example.gov'
 
 
 def test_current_falls_to_focused_app_when_focus_null(monkeypatch):

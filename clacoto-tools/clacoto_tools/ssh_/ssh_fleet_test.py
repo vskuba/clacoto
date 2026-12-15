@@ -60,18 +60,18 @@ def test_duplicate_targets_collapse_to_one_answer(monkeypatch):
 def test_dead_host_is_record_not_exception(monkeypatch):
     """A sleeping machine — a `code=-1` record alongside the live ones; the poll of the rest is not broken."""
     def fake_ssh_x(target, script, **kw):
-        if target == 'gx10-4':
+        if target == 'gpu-4':
             raise TimeoutError('ferma sleeps')
         return {'code': 0, 'output': 'up', 'error': ''}
 
     monkeypatch.setattr(mod, 'ssh_x', fake_ssh_x)
 
-    got = mod.ssh_fleet_run(['example.net', 'gx10-4'], 'uptime')
+    got = mod.ssh_fleet_run(['example.net', 'gpu-4'], 'uptime')
 
     assert got['example.net'] == {'code': 0, 'output': 'up', 'error': ''}
-    assert got['gx10-4']['code'] == -1
-    assert got['gx10-4']['output'] == ''
-    assert 'TimeoutError' in got['gx10-4']['error'] and 'ferma sleeps' in got['gx10-4']['error']
+    assert got['gpu-4']['code'] == -1
+    assert got['gpu-4']['output'] == ''
+    assert 'TimeoutError' in got['gpu-4']['error'] and 'ferma sleeps' in got['gpu-4']['error']
 
 
 def test_all_hosts_dead_still_returns_records(monkeypatch):

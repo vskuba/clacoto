@@ -9,7 +9,7 @@ from clacoto.net_.net_ptr import net_ptr_get, net_ptr_sweep
 
 def test_arpa_v4_reverses_octets():
     """v4: octets backward + in-addr.arpa — as RFC 1035 requires."""
-    assert net_ptr._net_ptr_arpa('1.23.45.6') == '6.45.23.1.in-addr.arpa'
+    assert net_ptr._net_ptr_arpa('203.0.113.23') == '23.113.0.203.in-addr.arpa'
     assert net_ptr._net_ptr_arpa('8.8.8.8') == '8.8.8.8.in-addr.arpa'
 
 
@@ -25,9 +25,9 @@ def test_arpa_v6_reverses_nibbles():
 
 def test_expand_dedups_plain_addresses_keeps_order():
     """Bare addresses: the order of targets, repeats and empty lines — off the list."""
-    assert net_ptr._net_ptr_expand(['1.1.1.1', '', '2.2.2.2', '1.1.1.1'], 4096) == \
-        ['1.1.1.1', '2.2.2.2']
-    assert net_ptr._net_ptr_expand('9.9.9.9', 4096) == ['9.9.9.9']      # a string is accepted too
+    assert net_ptr._net_ptr_expand(['203.0.113.1', '', '203.0.113.2', '203.0.113.1'], 4096) == \
+        ['203.0.113.1', '203.0.113.2']
+    assert net_ptr._net_ptr_expand('203.0.113.9', 4096) == ['203.0.113.9']      # a string is accepted too
 
 
 def test_expand_cidr_yields_hosts_and_normalizes_host_bits():
@@ -62,9 +62,9 @@ def test_get_asks_ptr_by_arpa_and_strips_trailing_dot(monkeypatch):
         return _Resp({'Answer': [{'data': 'vm12.hoster.example.com.'}]})
 
     monkeypatch.setattr(net_ptr.httpx, 'get', fake_get)
-    assert net_ptr_get('1.23.45.6') == 'vm12.hoster.example.com'
+    assert net_ptr_get('203.0.113.23') == 'vm12.hoster.example.com'
     assert seen['url'] == net_ptr.DOH
-    assert seen['params'] == {'name': '6.45.23.1.in-addr.arpa', 'type': 'PTR'}
+    assert seen['params'] == {'name': '23.113.0.203.in-addr.arpa', 'type': 'PTR'}
 
 
 def test_get_empty_answer_means_no_reverse(monkeypatch):

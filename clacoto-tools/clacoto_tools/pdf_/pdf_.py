@@ -386,7 +386,7 @@ def pdf_seed_page(html_name: str, storage: dict) -> str:
     Returns an ASCII string: everything non-ASCII goes into `\\uXXXX` — a page
     served as a stream without a file can easily get a wrong charset, and Chrome
     by heuristic will pick windows-1252, putting mojibake into storage (checked
-    on Cyrillic eVOD data). Values are serialized with `json.dumps`: dict/list
+    on Cyrillic document data). Values are serialized with `json.dumps`: dict/list
     arrive as JSON, `str` is stored as is (a string is a legitimate localStorage
     value). The `<`/`>` brackets in literals are escaped: the `</script>`
     sequence would close the block inside the page itself.

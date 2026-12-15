@@ -1,6 +1,6 @@
 """A JetBrains IDE terminal tab by title — bring it to the screen from any process.
 
-Works through the Claude Tab Switch plugin (`claude-gui/jetbrains/claude-tab`): it hangs
+Works through the Claude Tab Switch plugin (ships with the shell wrapper, `jetbrains/claude-tab`): it hangs
 `GET /api/claude-tab?title=…` on the IDE's built-in server. Every running IDE has its own
 port — 63342, 63343, … in start order, so all of them are polled one after another.
 

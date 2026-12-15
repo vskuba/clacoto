@@ -61,7 +61,7 @@ def _probe_table(host='a.example', home=b'<p>clean</p>', robots=(200, b'User-age
     }
 
 
-def _run_probe(monkeypatch, table, dns=('1.2.3.4',), deep=False, target=None):
+def _run_probe(monkeypatch, table, dns=('198.51.100.4',), deep=False, target=None):
     async def fake_dns(domain, types=('A',)):
         if dns == 'fail':
             raise RuntimeError('doh down')
@@ -81,7 +81,7 @@ def test_probe_layers_and_net_slice(monkeypatch):
     res = _run_probe(monkeypatch, _probe_table(
         home=b'<footer>Created by Studio X</footer>'))
     assert res['target'] == 'a.example' and res['error'] == ''
-    assert res['ip'] == '1.2.3.4' and res['net'] == '1.2.3.0/24'
+    assert res['ip'] == '198.51.100.4' and res['net'] == '198.51.100.0/24'
     assert res['robots'] == _sha(b'User-agent: *')
     assert res['favicon'] == _sha(b'ICON')
     assert res['notfound'] == _sha(b'404 page')     # a 404 is no reason to stay silent

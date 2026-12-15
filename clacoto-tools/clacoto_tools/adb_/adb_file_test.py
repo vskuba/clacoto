@@ -18,10 +18,10 @@ REPO = Path(__file__).resolve().parents[3]
 # The real toybox `ls -l` output: permissions, links, owner, group, size,
 # date [time], name — old files have no time.
 LISTING = """total 1024
--rw-rw---- 1 u0_a152 media_rw 15234 2026-12-05 11:22 eVOD_20261205.pdf
+-rw-rw---- 1 u0_a152 media_rw 15234 2026-12-05 11:22 report_20261205.pdf
 drwxrwx--x 2 u0_a152 media_rw 4096 2026-11-01 Download
 -rw-rw---- 1 shell ext_data_rw 12 2024-05-05 old name with spaces.txt
-lrwxrwxrwx 1 root root 12 2026-12-01 09:00 latest -> /sdcard/Download/eVOD_20261205.pdf
+lrwxrwxrwx 1 root root 12 2026-12-01 09:00 latest -> /sdcard/Download/report_20261205.pdf
 """.strip()
 
 
@@ -31,10 +31,10 @@ def test_adb_file_ls_parses_toybox_listing(monkeypatch):
     """An `ls -l` line becomes a dict; `total` and the rest of the noise are not a file."""
     _fake_ls(monkeypatch, LISTING)
     assert adb_file_ls('/sdcard/Download') == [
-        {'name': 'eVOD_20261205.pdf', 'size': 15234, 'mtime': '2026-12-05 11:22', 'dir': False},
+        {'name': 'report_20261205.pdf', 'size': 15234, 'mtime': '2026-12-05 11:22', 'dir': False},
         {'name': 'Download', 'size': 4096, 'mtime': '2026-11-01', 'dir': True},
         {'name': 'old name with spaces.txt', 'size': 12, 'mtime': '2024-05-05', 'dir': False},
-        {'name': 'latest -> /sdcard/Download/eVOD_20261205.pdf', 'size': 12,
+        {'name': 'latest -> /sdcard/Download/report_20261205.pdf', 'size': 12,
          'mtime': '2026-12-01 09:00', 'dir': False},
     ]
 
@@ -43,7 +43,7 @@ def test_adb_file_ls_pattern_filters_by_name(monkeypatch):
     """The filter is a shell mask by name, and it does not affect the parse of the other lines."""
     _fake_ls(monkeypatch, LISTING)
     assert [r['name'] for r in adb_file_ls('/sdcard/Download', '*.pdf')] == \
-        ['eVOD_20261205.pdf', 'latest -> /sdcard/Download/eVOD_20261205.pdf']
+        ['report_20261205.pdf', 'latest -> /sdcard/Download/report_20261205.pdf']
 
 
 def test_adb_file_ls_names_missing_dir(monkeypatch):
@@ -64,7 +64,7 @@ def test_adb_file_ls_unparsable_listing_is_empty(monkeypatch):
 def test_adb_file_latest_ignores_directories(monkeypatch):
     """A directory fresher than all the files is not a file: a download into it does not count."""
     _fake_ls(monkeypatch, LISTING)
-    assert adb_file_latest('/sdcard/Download')['name'] == 'eVOD_20261205.pdf'
+    assert adb_file_latest('/sdcard/Download')['name'] == 'report_20261205.pdf'
 
 
 def test_adb_file_latest_sorts_by_time_not_by_listing_order(monkeypatch):
@@ -118,14 +118,14 @@ def test_adb_file_push_without_local_file_says_so(monkeypatch, tmp_path):
 
 def test_adb_file_pull_creates_missing_dir_and_returns_landed_file(monkeypatch, tmp_path):
     """Pull creates the directory on the host and names the file that arrived, not the directory into it."""
-    target = tmp_path / 'out' / 'nested' / 'eVOD_1.pdf'
+    target = tmp_path / 'out' / 'nested' / 'report_1.pdf'
 
     def pull(*args, **kwargs):
         remote_path, local_dir = args[1], args[2]
         (Path(local_dir) / Path(remote_path).name).write_bytes(b'%PDF-1.4')
 
     monkeypatch.setattr(file_mod, 'adb_run', pull)
-    assert adb_file_pull('/sdcard/Download/eVOD_1.pdf', str(target.parent)) == str(target)
+    assert adb_file_pull('/sdcard/Download/report_1.pdf', str(target.parent)) == str(target)
     assert target.is_file()
 
 

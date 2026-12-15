@@ -19,13 +19,13 @@ def test_dry_run_touches_nothing(tmp_path, monkeypatch, capsys):
     result = gp.github_pages_publish(_site(tmp_path), 'demo')
 
     assert result['dry_run'] is True
-    assert result['url'] == 'https://user.github.io/demo/'
-    assert result['repo'] == 'user/demo'
+    assert result['url'] == 'https://octocat.github.io/demo/'
+    assert result['repo'] == 'octocat/demo'
     assert calls == [['gh', 'api', 'user']]  # the only read, not a single write
 
     out = capsys.readouterr().out
     assert 'DRY RUN' in out
-    assert 'https://user.github.io/demo/' in out
+    assert 'https://octocat.github.io/demo/' in out
     assert 'public' in out            # it says this will become public
     assert 'style.css' in out          # the file list with sizes
     assert 'not scanned' in out     # it says images are not checked for secrets
@@ -157,7 +157,7 @@ def test_noreply_email_used(tmp_path, monkeypatch):
 
     emails = [cmd[-1] for cmd in calls
               if len(cmd) > 3 and cmd[1] == '-C' and 'config' in cmd and 'user.email' in cmd]
-    assert emails == ['42+user@users.noreply.github.com']
+    assert emails == ['42+octocat@users.noreply.github.com']
 
 
 def test_own_repo_updated_on_top(tmp_path, monkeypatch):
@@ -222,7 +222,7 @@ def test_cli_status_and_publish(tmp_path, monkeypatch, capsys):
 
     assert gp.main(['status', '--repo', 'demo']) == 0
     out = capsys.readouterr().out
-    assert 'user/demo' in out
+    assert 'octocat/demo' in out
 
 
 def test_cli_without_command_returns_2(capsys):
@@ -288,10 +288,10 @@ def test_own_title_is_kept():
 def test_gh_failure_is_not_missing_repo(monkeypatch):
     """A network failure is an error, not "the repository does not exist"."""
     def broken(cmd):
-        raise gp.GithubPagesError('repos/user/demo404: timeout')
+        raise gp.GithubPagesError('repos/octocat/demo404: timeout')
     monkeypatch.setattr(gp, '_pages_run', broken)
     with pytest.raises(gp.GithubPagesError):
-        gp._pages_repo_get('user/demo404')
+        gp._pages_repo_get('octocat/demo404')
 
 
 def _site(tmp_path):
@@ -317,16 +317,16 @@ def _fake(monkeypatch, repo_exists=False, private=False, marker=False, push_fail
     def run(cmd):
         calls.append(list(cmd))
         if cmd[:3] == ['gh', 'api', 'user']:
-            return json.dumps({'id': 42, 'login': 'user'})
+            return json.dumps({'id': 42, 'login': 'octocat'})
         if cmd[:2] == ['gh', 'repo']:
             return ''
         if cmd[:2] == ['gh', 'api']:
             spot = cmd[2]
-            if spot == 'repos/user/demo/contents/' + gp.GITHUB_PAGES_MARKER:
+            if spot == 'repos/octocat/demo/contents/' + gp.GITHUB_PAGES_MARKER:
                 if marker:
                     return json.dumps({'name': gp.GITHUB_PAGES_MARKER})
                 raise gp.GithubPagesError('gh: Not Found (HTTP 404)')
-            if spot == 'repos/user/demo':
+            if spot == 'repos/octocat/demo':
                 if repo_exists:
                     return json.dumps({'private': private})
                 raise gp.GithubPagesError('gh: Not Found (HTTP 404)')

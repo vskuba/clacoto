@@ -178,8 +178,8 @@ def test_model_and_concurrency_reach_the_workers(monkeypatch):
     seen = _insta(monkeypatch, [[_row('a.jpg', 'p1')]])
     calls = _passport(monkeypatch, {'a.jpg': SRC})
 
-    asyncio.run(body_find(['src.jpg'], ['u'], model_name='gx10/m', concurrency=3))
+    asyncio.run(body_find(['src.jpg'], ['u'], model_name='local/m', concurrency=3))
 
     assert seen['concurrency'] == [3]
-    assert [m for _, m in calls['source']] == ['gx10/m']
-    assert [m for _, m in calls['frame']] == ['gx10/m']
+    assert [m for _, m in calls['source']] == ['local/m']
+    assert [m for _, m in calls['frame']] == ['local/m']

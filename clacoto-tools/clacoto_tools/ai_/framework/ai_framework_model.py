@@ -51,7 +51,7 @@ class AiFrameworkModel:
     # GBNF answer grammar of this call ('' — no restriction). The request is put by
     # the caller — for example, a workflow step with answer chips — assembling it via
     # `ai_gbnf_enum_grammar`. Applied only by the provider that understands
-    # grammar (gx10); the rest ignore the field — the answer is free, as before.
+    # grammar (`local`); the rest ignore the field — the answer is free, as before.
     gbnf_grammar: str = ''
 
     # params for operation using
@@ -64,7 +64,7 @@ class AiFrameworkModel:
 
         The ban is set where thinking breaks the answer: a local model with it
         spends the whole budget on the inner monologue and returns empty `content` (the
-        same reason `enable_thinking: false` is sewn into `~/.claude/bin/gx10`).
+        same reason `enable_thinking: false` is sewn into the wrapper script of the local server).
 
         This is **not the same** as the step's `thinking_enable`. The step says whether
         thinking is needed for the work itself, and by default does not ask for it at all; the model says

@@ -8,7 +8,7 @@ is made for.
 
 A service that grows its own peculiarity moves from here to its own file —
 so it already happened with OpenRouter (`ai_provider_openrouter.py`) and the local model
-(`ai_provider_gx10.py`).
+(`ai_provider_local.py`).
 """
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -41,7 +41,7 @@ class AiProviderClaude(AiProviderOpenai):
 class AiProviderOllama(AiProviderOpenai):
     name = 'ollama'
 
-    # Ollama is raised on own hardware — the same restriction as gx10.
+    # Ollama is raised on own hardware — the same restriction as the local servers.
     local = True
 
 

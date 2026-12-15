@@ -14,7 +14,7 @@ from clacoto.google_drive_.google_drive_walk import (google_drive_find, google_d
                                             google_drive_id_of, google_drive_walk,
                                             google_drive_walk_groups)
 
-ID = '1TfgC8S7abcDEF-ghIJ'          # 21 characters: matches the id formula
+ID = '1ExampleDriveId000000'          # 21 characters: matches the id formula
 FOLDER = GOOGLE_DRIVE_FOLDER_MIME
 
 
@@ -74,7 +74,7 @@ def test_id_of_plain_id_passes_through():
 
 def test_id_of_name_is_not_id():
     """A folder name is not an id: with a space, a dot, or short."""
-    for ref in ('Photo Archive', 'korosteleva.yekaterina', 'short-1', ''):
+    for ref in ('Photo Archive', 'petrova.oksana', 'short-1', ''):
         assert google_drive_id_of(ref) == '', ref
 
 
@@ -196,9 +196,9 @@ def test_folder_apostrophe_skips_exact_query(monkeypatch):
 
 
 def test_folder_forgives_padded_name(monkeypatch):
-    """A live miss: folder ` korosteleva_yekaterina` with a leading space — asked without it, found."""
-    _fake_drive(monkeypatch, [_rec('a', ' korosteleva_yekaterina', 'r', folder=True)])
-    out = asyncio.run(google_drive_folder('korosteleva_yekaterina'))
+    """A live miss: folder ` petrova_oksana` with a leading space — asked without it, found."""
+    _fake_drive(monkeypatch, [_rec('a', ' petrova_oksana', 'r', folder=True)])
+    out = asyncio.run(google_drive_folder('petrova_oksana'))
     assert [r['id'] for r in out] == ['a']
 
 

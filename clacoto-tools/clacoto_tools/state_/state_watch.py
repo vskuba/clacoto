@@ -23,7 +23,7 @@ def state_watch(table, where: dict, column) -> dict:
 
     Args:
         table: table name (`photo_model`).
-        where: {'column': 'value'} — row conditions (`{'persona': 'diana'}`).
+        where: {'column': 'value'} — row conditions (`{'persona': 'vera'}`).
         column: column to watch (`status`).
 
     Returns:

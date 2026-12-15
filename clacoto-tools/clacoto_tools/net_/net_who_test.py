@@ -122,7 +122,7 @@ def test_aa_compares_authors_with_recursive_and_spots_drift(monkeypatch):
     assert res['recursive'] == {'A': ['93.184.216.34'], 'AAAA': []}
 
     _patch_aa(monkeypatch, ns=['ns1.example.com'], rec_a=['93.184.216.34'],
-              dig_a=['5.5.5.5'])
+              dig_a=['203.0.113.5'])
     assert asyncio.run(who.net_who_aa('example.com'))['diff'] is True
 
 
@@ -239,7 +239,7 @@ def test_json_retries_unparseable_and_raises_with_code(monkeypatch):
 
     async def go():
         async with who.httpx.AsyncClient() as c:
-            return await who._net_who_json(c, 'https://rdap.org/ip/1.2.3.4')
+            return await who._net_who_json(c, 'https://rdap.org/ip/198.51.100.4')
 
     with pytest.raises(RuntimeError, match='HTTP 429'):
         asyncio.run(go())
@@ -375,7 +375,7 @@ def test_sweep_layers_dns_and_registry_per_domain(monkeypatch):
     async def dns(domain, types=()):
         if domain == 'a.test':
             return {'ok': True, 'domain': domain,
-                    'records': {'A': ['1.2.3.4'], 'NS': ['ns1'], 'MX': ['10 mail'],
+                    'records': {'A': ['198.51.100.4'], 'NS': ['ns1'], 'MX': ['10 mail'],
                                 'TXT': ['v=spf1 -all', 'other']}}
         return {'ok': False, 'domain': domain,
                 'records': {'A': [], 'NS': [], 'MX': [], 'TXT': []}}

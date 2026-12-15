@@ -28,8 +28,8 @@ def test_adb_emu_serial_takes_avd_name_from_first_line(monkeypatch):
     _fake_devices(monkeypatch, [['emulator-5554', 'emulator-5556']])
     calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'):
                                     _by_serial({'emulator-5554': 'other_avd\r\nOK',
-                                                'emulator-5556': 'reserve_avd\r\nOK'})})
-    assert emu_mod._emu_serial('reserve_avd') == 'emulator-5556'
+                                                'emulator-5556': 'shop_avd\r\nOK'})})
+    assert emu_mod._emu_serial('shop_avd') == 'emulator-5556'
     assert [args for args, _ in calls] == [('emu', 'avd', 'name')] * 2
 
 
@@ -37,13 +37,13 @@ def test_adb_emu_serial_of_other_name_is_empty(monkeypatch):
     """Another AVD is running, but not this one: no serial — and another emulator will be started."""
     _fake_devices(monkeypatch, [['emulator-5554']])
     _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'pixel_api\r\nOK'})
-    assert emu_mod._emu_serial('reserve_avd') == ''
+    assert emu_mod._emu_serial('shop_avd') == ''
 
 
 def test_adb_emu_serial_without_name_asks_nothing(monkeypatch):
     """No name — not one `adb emu avd name`: polling all devices decides nothing."""
     _fake_devices(monkeypatch, [['emulator-5554']])
-    calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'reserve_avd\r\nOK'})
+    calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'shop_avd\r\nOK'})
     assert emu_mod._emu_serial('') == '' and calls == []
 
 
@@ -54,11 +54,11 @@ def test_adb_emu_up_reuses_running_avd(monkeypatch, tmp_path):
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
-    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'reserve_avd\r\nOK',
+    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'shop_avd\r\nOK',
                              ('shell', 'getprop', 'sys.boot_completed'): '1'})
     sub = _fake_subprocess(monkeypatch, which='')
-    log = os.path.join(str(tmp_path), 'adb_emu_reserve_avd.log')
-    assert adb_emu_up('reserve_avd') == {'serial': 'emulator-5554', 'started': False, 'log': log}
+    log = os.path.join(str(tmp_path), 'adb_emu_shop_avd.log')
+    assert adb_emu_up('shop_avd') == {'serial': 'emulator-5554', 'started': False, 'log': log}
     assert sub.popen_calls == []
 
 
@@ -67,9 +67,9 @@ def test_adb_emu_up_waits_for_boot_not_for_transport(monkeypatch, tmp_path):
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
-    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'reserve_avd\r\nOK',
+    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'shop_avd\r\nOK',
                             ('shell', 'getprop', 'sys.boot_completed'): _next(['0', '0', '1'])})
-    assert adb_emu_up('reserve_avd', timeout=60)['serial'] == 'emulator-5554'
+    assert adb_emu_up('shop_avd', timeout=60)['serial'] == 'emulator-5554'
 
 
 def test_adb_emu_up_boot_timeout_names_serial_and_limit(monkeypatch, tmp_path):
@@ -77,10 +77,10 @@ def test_adb_emu_up_boot_timeout_names_serial_and_limit(monkeypatch, tmp_path):
     _clock(monkeypatch)
     _tempdir(monkeypatch, tmp_path)
     _fake_devices(monkeypatch, [['emulator-5554']])
-    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'reserve_avd\r\nOK',
+    _fake_run(monkeypatch, {('emu', 'avd', 'name'): 'shop_avd\r\nOK',
                             ('shell', 'getprop', 'sys.boot_completed'): '0'})
     with pytest.raises(TimeoutError, match='emulator-5554'):
-        adb_emu_up('reserve_avd', timeout=5)
+        adb_emu_up('shop_avd', timeout=5)
 
 
 def test_adb_emu_up_cold_start_launches_headless_and_waits_for_device(monkeypatch, tmp_path):
@@ -91,9 +91,9 @@ def test_adb_emu_up_cold_start_launches_headless_and_waits_for_device(monkeypatc
     _fake_run(monkeypatch, {('shell', 'getprop', 'sys.boot_completed'): '1'})
     sub = _fake_subprocess(monkeypatch, which='/opt/emulator')
     monkeypatch.setattr(emu_mod, '_emu_binary', lambda: '/opt/emulator')
-    result = adb_emu_up('reserve_avd', timeout=30)
+    result = adb_emu_up('shop_avd', timeout=30)
     (args, kwargs), = sub.popen_calls
-    assert args == ['/opt/emulator', '-avd', 'reserve_avd', *ADB_EMU_HEADLESS_ARGS]
+    assert args == ['/opt/emulator', '-avd', 'shop_avd', *ADB_EMU_HEADLESS_ARGS]
     assert kwargs['start_new_session'] is True, 'the emulator must outlive the calling process'
     assert result['serial'] == 'emulator-5554' and result['started'] is True
     assert os.path.isfile(result['log']), 'the launch log is written, otherwise there is nothing to explain the crash with'
@@ -107,8 +107,8 @@ def test_adb_emu_up_window_keeps_audio_flag_only(monkeypatch, tmp_path):
     _fake_run(monkeypatch, {('shell', 'getprop', 'sys.boot_completed'): '1'})
     monkeypatch.setattr(emu_mod, '_emu_binary', lambda: '/opt/emulator')
     sub = _fake_subprocess(monkeypatch, which='')
-    adb_emu_up('reserve_avd', headless=False, timeout=30)
-    assert sub.popen_calls[0][0] == ['/opt/emulator', '-avd', 'reserve_avd', '-no-audio']
+    adb_emu_up('shop_avd', headless=False, timeout=30)
+    assert sub.popen_calls[0][0] == ['/opt/emulator', '-avd', 'shop_avd', '-no-audio']
 
 
 def test_adb_emu_up_timeout_points_to_the_log(monkeypatch, tmp_path):
@@ -120,8 +120,8 @@ def test_adb_emu_up_timeout_points_to_the_log(monkeypatch, tmp_path):
     monkeypatch.setattr(emu_mod, '_emu_binary', lambda: '/opt/emulator')
     _fake_subprocess(monkeypatch, which='')
     with pytest.raises(TimeoutError) as err:
-        adb_emu_up('reserve_avd', timeout=5)
-    assert '5 s' in str(err.value) and str(tmp_path / 'adb_emu_reserve_avd.log') in str(err.value)
+        adb_emu_up('shop_avd', timeout=5)
+    assert '5 s' in str(err.value) and str(tmp_path / 'adb_emu_shop_avd.log') in str(err.value)
 
 
 # ————— the shutdown —————
@@ -131,8 +131,8 @@ def test_adb_emu_kill_of_stopped_emulator_says_so(monkeypatch):
     _clock(monkeypatch)
     _fake_devices(monkeypatch, [[]])
     calls = _fake_run(monkeypatch, {})
-    with pytest.raises(RuntimeError, match='reserve_avd'):
-        adb_emu_kill(name='reserve_avd')
+    with pytest.raises(RuntimeError, match='shop_avd'):
+        adb_emu_kill(name='shop_avd')
     assert calls == [], 'if there is no emulator, there is nowhere for `adb emu kill` to go'
 
 
@@ -160,8 +160,8 @@ def test_adb_emu_kill_finds_serial_by_avd_name(monkeypatch):
     _fake_devices(monkeypatch, [['emulator-5554', 'emulator-5556'], ['emulator-5554']])
     calls = _fake_run(monkeypatch, {('emu', 'avd', 'name'):
                                     _by_serial({'emulator-5554': 'other\r\nOK',
-                                                'emulator-5556': 'reserve_avd\r\nOK'})})
-    adb_emu_kill(name='reserve_avd')
+                                                'emulator-5556': 'shop_avd\r\nOK'})})
+    adb_emu_kill(name='shop_avd')
     assert (('emu', 'kill'), 'emulator-5556') in calls
 
 

@@ -12,7 +12,7 @@ import pytest
 import clacoto.browser.browser_probe as probe
 
 URL = 'https://shop.test/cart'
-PROXY = '1.2.3.4:8080'
+PROXY = '198.51.100.4:8080'
 
 
 class _Container:

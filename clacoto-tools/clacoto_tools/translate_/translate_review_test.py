@@ -146,7 +146,7 @@ def test_ask_builds_chat_request_from_provider_strategy(monkeypatch):
     """The request: address from the strategy, model name from `raw_model` (not the registry tail), key in Bearer, timeout as asked."""
     sent = _provider(monkeypatch, ('https://gx.internal/v1/', 'sekret'), 'QwenLocal',
                      {'chat_template_kwargs': {'enable_thinking': False}}, answer='[]')
-    assert review._ask('gx10/qwen-large', 'PROMPT', 30) == '[]'
+    assert review._ask('local/qwen-large', 'PROMPT', 30) == '[]'
     assert sent['url'] == 'https://gx.internal/v1/chat/completions'
     assert sent['headers'] == {'Authorization': 'Bearer sekret'} and sent['timeout'] == 30
     assert sent['json']['model'] == 'QwenLocal'
@@ -165,21 +165,21 @@ def test_ask_says_so_when_provider_has_no_address(monkeypatch):
     """The registry exists, the address does not — the refusal names the reason and the environment variable."""
     _provider(monkeypatch, ('', ''), 'QwenLocal', {})
     with pytest.raises(ValueError, match='no address'):
-        review._ask('gx10/qwen-large', 'PROMPT', 1)
+        review._ask('local/qwen-large', 'PROMPT', 1)
 
 
 def test_ask_returns_empty_answer_when_payload_has_no_choices(monkeypatch):
     """An answer without `choices` (the gateway returned an error body) — an empty string, `_parse` turns it into an empty list."""
     _provider(monkeypatch, ('https://gx.internal/v1/', 'k'), 'QwenLocal', {}, payload={'detail': 'bad'})
-    assert review._ask('gx10/qwen-large', 'PROMPT', 1) == ''
-    assert _parse(review._ask('gx10/qwen-large', 'PROMPT', 1)) == []
+    assert review._ask('local/qwen-large', 'PROMPT', 1) == ''
+    assert _parse(review._ask('local/qwen-large', 'PROMPT', 1)) == []
 
 
 def test_ask_propagates_http_error(monkeypatch):
     """HTTP 5xx — the exception goes out: the chunk guard sees the fallen chunk, not a silent zero."""
     _provider(monkeypatch, ('https://gx.internal/v1/', 'k'), 'QwenLocal', {}, status=503)
     with pytest.raises(RuntimeError, match='503'):
-        review._ask('gx10/qwen-large', 'PROMPT', 1)
+        review._ask('local/qwen-large', 'PROMPT', 1)
 
 
 # ————— CLI —————
@@ -189,7 +189,7 @@ def test_main_writes_candidates_and_prints_them(tmp_path, monkeypatch, capsys):
     page = _page(tmp_path, '<html>\n<body>\n<div>Студія названа ім’ям господині</div>\n</body>\n</html>\n')
     out = tmp_path / 'review.json'
     _answer(monkeypatch, [{'from': 'Студія названа', 'to': 'Студію названо', 'why': 'рід'}])
-    rc = main([str(page), '--out', str(out), '--model', 'gx10/other'])
+    rc = main([str(page), '--out', str(out), '--model', 'local/other'])
     printed = capsys.readouterr().out
     assert rc == 0
     assert json.loads(out.read_text(encoding='utf-8')) == [

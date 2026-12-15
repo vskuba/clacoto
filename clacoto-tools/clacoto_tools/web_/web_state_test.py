@@ -133,9 +133,9 @@ def test_json_body_and_params_reach_the_request(monkeypatch):
     """The writing handle: the body — JSON as bytes with Content-Type, params — a query argument."""
     client = _net(monkeypatch, _Resp(payload={'result': 'ok'}))
     web_state('http://p.test/api/save', login=False, method='POST',
-              json_body={'имя': 'значение'}, params={'persona': 'diana'})
+              json_body={'имя': 'значение'}, params={'persona': 'vera'})
     verb, url, params, content, headers = client.calls[0]
-    assert verb == 'POST' and params == {'persona': 'diana'}
+    assert verb == 'POST' and params == {'persona': 'vera'}
     # the Cyrillic body stays: proof that the bytes are live text, not a \u-escape
     assert json.loads(content) == {'имя': 'значение'}
     assert headers == {'Content-Type': 'application/json'}

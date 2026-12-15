@@ -194,7 +194,7 @@ def test_fill_by_label_substring(monkeypatch):
 def test_ambiguous_label_lists_candidates(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'name': 'Alice'})[0]
+    result = form.browser_tab_fill('up', {'name': 'Viktor'})[0]
     assert not result['ok'] and 'ambiguous' in result['error']
     assert set(result['candidates']) == {'Full name', 'Company name'}
     assert page.log == [], 'an ambiguous field is not touched on the page'
@@ -203,7 +203,7 @@ def test_ambiguous_label_lists_candidates(monkeypatch):
 def test_missing_field_lists_what_the_page_has(monkeypatch):
     page = _Page()
     _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'telegram': '@user'})[0]
+    result = form.browser_tab_fill('up', {'telegram': '@viktor'})[0]
     assert not result['ok'] and 'no field found' in result['error']
     assert 'Work email' in result['candidates']
 

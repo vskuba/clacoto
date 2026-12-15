@@ -1,8 +1,8 @@
-"""Bring a window forward by title in GNOME on Wayland — via the claude-window@local extension.
+"""Bring a window forward by title in GNOME on Wayland — via the ClaudeWindow GNOME extension.
 
 On Wayland a program can raise neither its own window nor someone else's (focus-stealing protection),
 `xdotool` sees only X11 windows. The shell has the right: the extension
-`claude-gui/gnome/claude-window@local` gives over D-Bus `Activate(title, class)` and `List()`.
+of the shell wrapper (`gnome/claude-window@local`) gives over D-Bus `Activate(title, class)` and `List()`.
 
 ```bash
 PYTHONPATH=. python -m clacoto.gnome.gnome_window list
@@ -10,7 +10,7 @@ PYTHONPATH=. python -m clacoto.gnome.gnome_window activate «part of the title»
 ```
 
 ⚠ An extension installed on Wayland the shell sees only after logging out of the session and
-logging in again (`claude-gui/gnome/install.sh`). No extension — the calls answer «did not work»,
+logging in again (`gnome/install.sh` of the wrapper repository). No extension — the calls answer «did not work»,
 not fall.
 """
 import json

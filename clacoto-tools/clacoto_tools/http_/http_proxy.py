@@ -71,7 +71,7 @@ from clacoto.logging_.logging_ import logger_info
 # nearly vanished, and an extra scheme in the list is an extra branch in the check.
 HTTP_PROXY_SCHEMES = ('http', 'https', 'socks5', 'socks5h')
 
-# Where we go for our own address. It answers `{"ip": "1.2.3.4", "country": "UA", …}`.
+# Where we go for our own address. It answers `{"ip": "198.51.100.4", "country": "UA", …}`.
 #
 # ⚠ **We take the country from the same place as the address, not with a second
 # request.** It is the very same knowledge ("where we are seen from"), and digging it

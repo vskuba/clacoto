@@ -145,7 +145,7 @@ def test_passport_merges_frames_and_passes_model(tmp_path, monkeypatch):
     calls = _vision(monkeypatch, lambda data, n: answer)
 
     res = asyncio.run(body_passport([str(tmp_path / 'a.jpg'), str(tmp_path / 'b.jpg')],
-                                    model_name='gx10/test'))
+                                    model_name='local/test'))
 
     assert res['success'] is True
     assert res['passport']['silhouette'] == 'груша'
@@ -153,7 +153,7 @@ def test_passport_merges_frames_and_passes_model(tmp_path, monkeypatch):
     assert [f['path'] for f in res['frames']] == [str(tmp_path / 'a.jpg'),
                                                   str(tmp_path / 'b.jpg')]
     assert [c['image'] for c in calls] == [b'AAA', b'BBB']
-    assert all(c['model'] == 'gx10/test' for c in calls)
+    assert all(c['model'] == 'local/test' for c in calls)
     assert calls[0]['prompt'] == _body_prompt()
 
 

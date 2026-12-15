@@ -6,17 +6,22 @@ between them lies in their files; here only the "name prefix — class" correspo
 
 The registry is listed explicitly, not assembled by a module walk. The service list is part
 of the contract: it shows what is supported at all, and an unfamiliar service name
-must give a clear refusal, not a silent pass.
+must give a clear refusal, not a silent pass. One exception is stated, not hidden:
+a prefix of the machine shape — letters with digits — whose variables live in the
+environment is a local server under its old deployment name, and goes to `local`.
 """
+import os
+
 import httpx
 
 from pydantic_ai.models import Model
 
+from clacoto.ai_.ai_local import AI_LOCAL_SHAPE
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
 from clacoto.ai_.provider.ai_provider_fake import AiProviderFake
 from clacoto.ai_.provider.ai_provider_gemini import AiProviderGemini
-from clacoto.ai_.provider.ai_provider_gx10 import AiProviderGx10
+from clacoto.ai_.provider.ai_provider_local import AiProviderLocal
 from clacoto.ai_.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
                                             AiProviderGroq, AiProviderHuggingface,
                                             AiProviderMistral, AiProviderOllama,
@@ -27,7 +32,7 @@ from clacoto.ai_.provider.ai_provider_openrouter import AiProviderOpenrouter
 AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {
     provider.name: provider for provider in (
         AiProviderOpenrouter,
-        AiProviderGx10,
+        AiProviderLocal,
         AiProviderGemini,
         AiProviderOpenai,
         AiProviderClaude,
@@ -62,7 +67,7 @@ def ai_provider_registry_get(model_name: str,
     `http_client` is optional: a raw call does not need it, it has its own.
     """
     provider_name, _, model_name_clean = str(model_name or '').partition('/')
-    provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
+    provider_class = _ai_provider_registry_class(provider_name)
 
     if not provider_class or not model_name_clean:
         return None
@@ -88,7 +93,7 @@ def ai_provider_registry_model_get(model_name: str, framework_model: AiFramework
     a service prefix as `openrouter/…`, and is parsed by the same rule.
     """
     provider_name, _, model_name_clean = str(model_name or '').partition('/')
-    provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
+    provider_class = _ai_provider_registry_class(provider_name)
 
     if not provider_class or not model_name_clean:
         raise ValueError(
@@ -96,3 +101,19 @@ def ai_provider_registry_model_get(model_name: str, framework_model: AiFramework
             f"Known: {', '.join(sorted(AI_PROVIDER_REGISTRY))}. Check the configuration.")
 
     return provider_class(http_client).model_get(model_name_clean, framework_model)
+
+
+def _ai_provider_registry_class(provider_name: str) -> type[AiProvider] | None:
+    """
+    Strategy by the service word of the model name, machine-shaped old names included.
+
+    A prefix outside the list is a refusal, with one exception: names of the machine shape
+    (letters, then digits) with their variables in the environment are local servers
+    of older deployments — same OpenAI-compatible stack, so the `local` strategy,
+    which reads env by the same shape. No such variables — the name stays unfamiliar.
+    """
+    provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
+    if (provider_class is None and AI_LOCAL_SHAPE.match(provider_name)
+            and any(key.upper().startswith(provider_name.upper() + '_') for key in os.environ)):
+        return AiProviderLocal
+    return provider_class

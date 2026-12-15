@@ -3,7 +3,7 @@ LLM provider: how to assemble an object for talking to a service from a model na
 
 Why strategies. The assembly used to be one function with an `if` chain by service name, and
 every peculiarity settled there: a local model has its own thinking key,
-Gemini a different model class, OpenRouter its own pydantic-ai provider, gx10 an address
+Gemini a different model class, OpenRouter its own pydantic-ai provider, the local server an address
 depending on model size. Branches of foreign services stood next to each other and read
 as common logic — that is how the defect appeared where the thinking ban did not
 reach models behind OpenRouter: they were assembled by the common provider, which slips in
@@ -97,7 +97,7 @@ class AiProvider(ABC):
         the service is one, "do you answer", and the whole answer is an HTTP code.
 
         The default is a naming convention: `<SERVICE>_API_URL` and `<SERVICE>_API_KEY`.
-        A service whose address is arranged differently overrides the method (so gx10:
+        A service whose address is arranged differently overrides the method (so `local`:
         it has its own address per model size).
 
         An empty string in the address — the variable is absent from `.env`. This is **not** a verdict on the model:
@@ -115,12 +115,12 @@ class AiProvider(ABC):
         (`openrouter/deepseek/deepseek-v4-flash-0731` -> `deepseek/…`), — and
         the default returns `model_name` unchanged. A strict service
         overrides the method: vLLM, for example, knows only the name it
-        raised the model under, and answers the registry one with 404 — that is how it became on gx10 after
+        raised the model under, and answers the registry one with 404 — that is how it became on the local server after
         the move from llama.cpp, which accepted any.
 
         It is called where the request body is assembled by hand, bypassing pydantic-ai
         (`ai_vision`, `translate_review`); a strategy assembling the model via
-        `model_get` calls it there too (gx10) — so the name in the request does not depend
+        `model_get` calls it there too (`local`) — so the name in the request does not depend
         on the assembly path.
         """
         return model_name
@@ -139,7 +139,7 @@ class AiProvider(ABC):
         The default is an empty dict: **do not know how this service does it — write
         nothing**. An invented field is worse than an absent one: the service answers 400, and a live
         model lands among the dead by the check's own fault. Know it — override
-        (`gx10`, `openrouter`).
+        (`local`, `openrouter`).
         """
         return {}
 

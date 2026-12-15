@@ -62,10 +62,10 @@ def _rows(channels, users=None, errors=(), limit=0, client=None):
 def test_visible_phone_is_normalized_with_operator():
     """Local `067…` — into international `+380…` with operator; last name intact, no patronymic."""
     result, _ = _rows(['@alpha'], {'@alpha': [
-        _User(1, '0671234567', 'Oksana', 'Tkachenko')]})
+        _User(1, '0671234567', 'Maria', 'Shevchenko')]})
 
-    assert result['rows'] == [{'phone': '+380671234567', 'first_name': 'Oksana',
-                               'last_name': 'Tkachenko', 'middle_name': '',
+    assert result['rows'] == [{'phone': '+380671234567', 'first_name': 'Maria',
+                               'last_name': 'Shevchenko', 'middle_name': '',
                                'operator_code': '067', 'username': '', 'channel': 'alpha'}]
     assert result['failed'] == []
 

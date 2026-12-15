@@ -1,18 +1,27 @@
 """
-GX10 — a local model on vLLM (the server used to be llama.cpp).
+`local` — a local OpenAI-compatible server: vLLM (the server used to be llama.cpp).
+
+The name says where the model lives, not on which machine: one card for all roles,
+the address from the environment.
 
 Three peculiarities, and none reduces to the common case.
 
 **The server is strict about the model name.** vLLM knows only the name it raised
-the model under — `qwen3.8-flash-next` (`GX10_MODEL` in `~/.claude/gx10.env`); to
+the model under — say, `qwen3.8-flash-next` (`LOCAL_MODEL` in the environment); to
 the registry tail `qwen-large` it answers 404, which llama.cpp never showed
 at all — it accepted any. Hence `raw_model`: the request body gets
-`GX10_<SIZE>_MODEL`, else `GX10_MODEL`, else the registry name as is.
-The address is still per size (`GX10_LARGE_API_URL`,
-`GX10_VISION_API_URL`); the key too first own per size
-(`GX10_<SIZE>_API_KEY`), and without an override — the common `GX10_API_KEY`:
-the farm moves to vLLM earlier than the rest, and its key differs from the
+`LOCAL_<SIZE>_MODEL`, else `LOCAL_MODEL`, else the registry name as is.
+The address is still per size (`LOCAL_LARGE_API_URL`,
+`LOCAL_VISION_API_URL`); the key too first own per size
+(`LOCAL_<SIZE>_API_KEY`), and without an override — the common `LOCAL_API_KEY`:
+the model farm moves to vLLM earlier than the rest, and its key differs from the
 llama.cpp servers' key, while both must answer from prod simultaneously.
+
+⚠ The env names follow the **model prefix**, not this file: a config written for an
+older deployment may carry keys of a machine shape — a word of letters with digits,
+`XX9_LARGE_API_URL`-like; `clacoto.ai_.ai_local` recognizes that shape by pattern and
+answers from such variables when the new names are absent. A prefix of the same shape
+in a model name is resolved to this strategy by the registry.
 
 **Thinking is switched not by a request field but by a chat template argument** —
 `chat_template_kwargs.enable_thinking`. The Qwen template under vLLM understands it:
@@ -38,7 +47,7 @@ thinking is additionally extinguished: the reasoning block does not fit the gram
 thinking the model returns empty `content` (measured on the node).
 
 Next to the switch every request carries a thinking ceiling —
-`thinking_token_budget` (constant `AI_PROVIDER_GX10_THINKING_BUDGET`). Under
+`thinking_token_budget` (constant `AI_PROVIDER_LOCAL_THINKING_BUDGET`). Under
 llama.cpp the same ceiling was held by the server flag `--reasoning-budget 256`,
 under vLLM it is a request field, own per request. The key goes always, to both
 stacks: vLLM limits the inner monologue with it, llama.cpp passes the unfamiliar field
@@ -46,36 +55,36 @@ silently.
 
 Practical reason: with thinking enabled this model spends the whole answer budget
 on the inner monologue and returns empty `content`. For the same reason
-`enable_thinking: false` is sewn into `~/.claude/bin/gx10`.
+`enable_thinking: false` is sewn into the wrapper script of the local server.
 """
 from pydantic_ai import ModelSettings
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
+from clacoto.ai_.ai_local import ai_local_env
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
-from clacoto.config_.config_ import config_get
 
 # Thinking ceiling per request: under vLLM — the `thinking_token_budget` field,
 # under llama.cpp the same value lived as the server flag `--reasoning-budget 256`.
 # llama.cpp will not notice an unfamiliar field, so the key goes always, not only
 # under vLLM: the mixed park survives the move without a behaviour difference.
-AI_PROVIDER_GX10_THINKING_BUDGET = 256
+AI_PROVIDER_LOCAL_THINKING_BUDGET = 256
 
 
-class AiProviderGx10(AiProvider):
+class AiProviderLocal(AiProvider):
     """
-    Strategy of the local model on GX10: vLLM, formerly — llama.cpp.
+    Strategy of the local model: vLLM, formerly — llama.cpp.
 
     Differences from the common case — in the file header: strictness to the model name,
-    thinking by a chat template argument with the ceiling `AI_PROVIDER_GX10_THINKING_BUDGET`
+    thinking by a chat template argument with the ceiling `AI_PROVIDER_LOCAL_THINKING_BUDGET`
     per request, and a grammar going to both stacks at once.
     """
 
-    name = 'gx10'
+    name = 'local'
 
-    # The model spins on our machine (vLLM on GX10) — one card for all roles.
+    # The model spins on our machine — one card for all roles.
     local = True
 
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
@@ -88,19 +97,19 @@ class AiProviderGx10(AiProvider):
         field it passes silently. With a grammar thinking is extinguished: the reasoning block
         does not fit the grammar, and with thinking the model returns empty
         `content` (measured on the node). The address key — first own per size
-        (`GX10_<SIZE>_API_KEY`, as for `gx10/qwen4` on vLLM), without an override —
-        the common `GX10_API_KEY`.
+        (`LOCAL_<SIZE>_API_KEY`, as for the farm's model on vLLM), without an override —
+        the common `LOCAL_API_KEY`.
         """
+        prefix, size = self._env_prefix(model_name), self._size(model_name)
         provider = OpenAIProvider(
-            base_url=config_get(f'{self.name.upper()}_{self._size(model_name)}_API_URL'),
-            api_key=config_get(f'{self.name.upper()}_{self._size(model_name)}_API_KEY')
-                    or config_get(self.name.upper() + '_API_KEY'),
+            base_url=ai_local_env(f'{size}_API_URL', prefix),
+            api_key=ai_local_env(f'{size}_API_KEY', prefix) or ai_local_env('API_KEY', prefix),
             http_client=self.http_client,
         )
 
         extra_body: dict = {
             'chat_template_kwargs': {'enable_thinking': framework_model.thinking},
-            'thinking_token_budget': AI_PROVIDER_GX10_THINKING_BUDGET,
+            'thinking_token_budget': AI_PROVIDER_LOCAL_THINKING_BUDGET,
         }
 
         if framework_model.gbnf_grammar:
@@ -123,41 +132,36 @@ class AiProviderGx10(AiProvider):
 
     def raw_model(self, model_name: str) -> str:
         """
-        The name the server knows: `GX10_<SIZE>_MODEL`, else `GX10_MODEL`.
+        The name the server knows: `LOCAL_<SIZE>_MODEL`, else `LOCAL_MODEL`.
 
         vLLM accepts only the name it raised the model under, and answers the registry
         one with 404; the per-size override gives the model sitting on
-        its own port its own name, and `GX10_MODEL` — the common one per machine. Not a single
+        its own port its own name, and `LOCAL_MODEL` — the common one per machine. Not a single
         variable present — the registry name remains, as it was under llama.cpp.
         """
-        return str(config_get(f'{self.name.upper()}_{self._size(model_name)}_MODEL')
-                   or config_get(self.name.upper() + '_MODEL')
-                   or model_name)
+        prefix = self._env_prefix(model_name)
+        return (ai_local_env(f'{self._size(model_name)}_MODEL', prefix)
+                or ai_local_env('MODEL', prefix)
+                or model_name)
 
     def raw_endpoint(self, model_name: str) -> tuple[str, str]:
         """
         The address is own per model size — the same rule as in assembly.
 
-        The key — also first per size (`GX10_<SIZE>_API_KEY`), and only when
-        there is no override — the common `GX10_API_KEY`: the machine used to be one and
+        The key — also first per size (`LOCAL_<SIZE>_API_KEY`), and only when
+        there is no override — the common `LOCAL_API_KEY`: the machine used to be one and
         the key was one, but the farm moved to vLLM starts its own, and from prod
         both must answer together.
         """
-        return (str(config_get(f'{self.name.upper()}_{self._size(model_name)}_API_URL') or ''),
-                str(config_get(f'{self.name.upper()}_{self._size(model_name)}_API_KEY')
-                    or config_get(self.name.upper() + '_API_KEY') or ''))
+        prefix, size = self._env_prefix(model_name), self._size(model_name)
+        return (ai_local_env(f'{size}_API_URL', prefix),
+                ai_local_env(f'{size}_API_KEY', prefix) or ai_local_env('API_KEY', prefix))
 
-    def raw_body_no_thinking(self) -> dict:
-        """
-        Thinking is extinguished by a chat template argument, not a request field (so it was
-        under llama.cpp too, and under vLLM the Qwen template understands it).
-
-        The value is passed explicitly: the template has its own default, and "not passed" here
-        means not "off" but "as the model decides". Checked live on vLLM —
-        with `false` the answer is non-empty, with `true` on a small budget — empty `content`
-        with non-empty `reasoning`.
-        """
-        return {'chat_template_kwargs': {'enable_thinking': False}}
+    @staticmethod
+    def _env_prefix(model_name: str) -> str:
+        """Env prefix — the model's own service word: an old config's `xx9/…` reads its `XX9_*`."""
+        head = model_name.split('/')[0].upper() if '/' in model_name else ''
+        return head or 'LOCAL'
 
     @staticmethod
     def _size(model_name: str) -> str:

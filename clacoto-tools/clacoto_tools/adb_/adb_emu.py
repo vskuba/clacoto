@@ -188,7 +188,7 @@ def _wait_boot(serial: str, timeout: float) -> None:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='The emulator lifecycle: launch, screen sleep, shutdown.',
-        epilog="up reserve_avd | ready | sleep | kill reserve_avd")
+        epilog="up shop_avd | ready | sleep | kill shop_avd")
     parser.add_argument('command', choices=['up', 'ready', 'sleep', 'kill'])
     parser.add_argument('avd', nargs='?', default='', help='the AVD name')
     parser.add_argument('--serial', default='', help='the emulator serial')

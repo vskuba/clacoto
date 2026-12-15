@@ -73,7 +73,7 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
         out: where to put the mp4.
         during: one shell string on the device, performed in the middle of the recording
             (after the `ADB_REC_START_DELAY` exposure), for example `input tap 540 2200`
-            or `am start -n ua.gov.diia.app/.MainActivity`.
+            or `am start -n com.example.gov/.MainActivity`.
         seconds: the recording duration, from 1 to `ADB_REC_LIMIT`.
         serial: the device; empty — the only connected one.
 

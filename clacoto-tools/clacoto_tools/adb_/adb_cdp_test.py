@@ -107,11 +107,11 @@ def test_eval_returns_value_and_ends_the_socket(monkeypatch):
     assert _eval_value({}) is None
 
     monkeypatch.setattr(cdp, 'adb_cdp_pages', lambda port=9222: _pages(
-        'https://localhost/evod_pdf.html', 'https://localhost/reserve.html'))
+        'https://localhost/report.html', 'https://localhost/bank.html'))
     opened = []
     monkeypatch.setattr(cdp, 'adb_ws_open', lambda url, timeout=5.0: opened.append(url) or _sock(url))
     monkeypatch.setattr(cdp, '_cdp_call', lambda *a, **k: {'result': {'value': 'ok'}})
-    assert cdp.adb_cdp_eval('1', url_part='reserve') == 'ok'
+    assert cdp.adb_cdp_eval('1', url_part='bank') == 'ok'
     assert opened == ['ws://target/1']
 
 
@@ -123,20 +123,20 @@ def test_targets_are_filtered_and_picked_unambiguously(monkeypatch):
     real_http = cdp._http_json   # will come in handy when we already check its body
     monkeypatch.setattr(cdp, '_http_json', lambda port, path: (
         seen.append(path),
-        [{'type': 'page', 'title': 'BookingApp', 'url': 'https://localhost/reserve.html',
+        [{'type': 'page', 'title': 'Banking', 'url': 'https://localhost/bank.html',
           'webSocketDebuggerUrl': 'ws://x/1'},
          {'type': 'other', 'url': 'ws://service'}])[-1])
-    assert cdp.adb_cdp_pages() == [{'title': 'BookingApp', 'url': 'https://localhost/reserve.html',
+    assert cdp.adb_cdp_pages() == [{'title': 'Banking', 'url': 'https://localhost/bank.html',
                                     'ws': 'ws://x/1'}]
     assert seen == ['/json']
 
-    pages = [{'url': 'https://localhost/reserve.html', 'ws': 'ws://1'},
-             {'url': 'https://localhost/reserve_pdf.html', 'ws': 'ws://2'},
+    pages = [{'url': 'https://localhost/bank.html', 'ws': 'ws://1'},
+             {'url': 'https://localhost/bank_pdf.html', 'ws': 'ws://2'},
              {'url': 'https://localhost/menu.html', 'ws': ''}]
-    assert _pick_target(pages, 'reserve_pdf')['ws'] == 'ws://2'
+    assert _pick_target(pages, 'bank_pdf')['ws'] == 'ws://2'
     with pytest.raises(RuntimeError, match='ambiguous'):
-        _pick_target(pages, 'reserve')
-    with pytest.raises(RuntimeError, match=r'reserve\.html'):   # the available are listed
+        _pick_target(pages, 'bank')
+    with pytest.raises(RuntimeError, match=r'bank\.html'):   # the available are listed
         _pick_target(pages, 'absent')
     with pytest.raises(RuntimeError):   # a target without ws cannot be
         _pick_target(pages, 'menu')
@@ -289,9 +289,9 @@ def test_navigate_waits_for_final_url(monkeypatch):
     _patch_transport(monkeypatch)
     _patch_answers(monkeypatch, {'Runtime.evaluate':
                                  [{'result': {'value': 'https://localhost/menu.html'}},
-                                  {'result': {'value': 'https://localhost/reserve.html'}}]})
-    assert cdp.adb_cdp_navigate('https://localhost/auth.html', url_part='reserve') == \
-        'https://localhost/reserve.html'
+                                  {'result': {'value': 'https://localhost/bank.html'}}]})
+    assert cdp.adb_cdp_navigate('https://localhost/auth.html', url_part='bank') == \
+        'https://localhost/bank.html'
 
 
 def test_navigate_short_circuits_timeout_and_condition(monkeypatch):
@@ -307,8 +307,8 @@ def test_navigate_short_circuits_timeout_and_condition(monkeypatch):
     _patch_transport(monkeypatch)
     _patch_answers(monkeypatch, {'Runtime.evaluate':
                                  {'result': {'value': 'https://localhost/login.html'}}})
-    with pytest.raises(TimeoutError, match='reserve'):
-        cdp.adb_cdp_navigate('https://localhost/reserve.html', timeout=1)
+    with pytest.raises(TimeoutError, match='bank'):
+        cdp.adb_cdp_navigate('https://localhost/bank.html', timeout=1)
 
     _clock(monkeypatch)
     _patch_transport(monkeypatch)
