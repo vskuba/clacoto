@@ -22,6 +22,11 @@ taken as the terminal signal, the jobs are read as they are.
 ⚠ Do not confuse with `deploy_.deploy_wait`: that one is about "did the code reach
 the server", this one about "what did CI decide". Green CI does not yet mean
 "prod is alive" — after green look at deploy_wait/deploy_proof.
+
+Exit codes: 0 — success (every workflow success); 3 — still running / waiting
+(`--probe`: a running, on_hold or queued job); 4 — failed (`--probe`: a failed or
+errored job; the wait: any non-success outcome, a timeout included). These are
+verdicts about CI, not crashes: a non-zero code here is an answer, not a defect.
 """
 import argparse
 import sys
