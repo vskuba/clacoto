@@ -44,7 +44,8 @@ question.
 ## What the checkpoint counts itself and what the agent decides
 
 Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_lint` (§3,
-`docs/tool_pattern.md`), and `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
+`docs/tool_pattern.md`), `code_deps_layers` (the core/tools boundary, `docs/clacoto.md`), and
+`code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
 the price is one `ast`
 per file, and without them the agent spends a round on what is already counted.
 
@@ -96,6 +97,7 @@ from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          
                                           claude_hook_gate_spot)
 from clacoto.code_.code_lint import code_lint, code_lint_format                                          # noqa: E402
 from clacoto.code_.code_overengineering import code_overengineering                              # noqa: E402
+from clacoto.clacoto.code_.code_deps import code_deps_layers                                    # noqa: E402
 from clacoto.tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
 from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
@@ -239,7 +241,8 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
 
     Returns:
         dict: {'cyrillic': the `tool_typo_cyrillic` findings, 'lint': the findings
-            of `code_lint`, 'over': the findings of `code_overengineering` — per `.py` and
+            of `code_lint`, 'over': the findings of `code_overengineering`, 'layers':
+            the boundary findings of `code_deps_layers` — per `.py` and
             `.php`}. All fields empty — the mechanics are clean. The findings have
             `file` substituted — the path of the file they are from. The judge items
             (whether the functionality is smeared, whether the code is alive, whether the docs are up to date) are **not**
@@ -255,7 +258,7 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
     skipped. The checkpoint is obliged to release the call on its own breakage
     anyway (`claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
     """
-    cyr, lint_findings, over = [], [], []
+    cyr, lint_findings, over, layers = [], [], [], []
 
     for spot in paths or []:
         if str(spot).lower().endswith('.php'):
@@ -279,10 +282,11 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
             cyr.extend(dict(one, file=str(spot)) for one in tool_typo_cyrillic(Path(spot)))
             lint_findings.extend(code_lint(str(spot), cyrillic=False))
             over.extend(code_overengineering([spot], root=_repo_root(spot)))
+            layers.extend(code_deps_layers(spot))
         except Exception:      # noqa: BLE001 — the file is silently skipped, see ⚠ above
             continue
 
-    return {'cyrillic': cyr, 'lint': lint_findings, 'over': over}
+    return {'cyrillic': cyr, 'lint': lint_findings, 'over': over, 'layers': layers}
 
 
 def claude_hook_gate_code_review_format(verdict) -> str:
@@ -323,13 +327,14 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
         *_cyrillic_lines(lint),
         *_lint_lines(lint),
-        f'5. The dead left by this edit is removed: `{project_exec("clacoto.code_.code_import", "<file>")}`',
+        *_layers_lines(lint),
+        f'6. The dead left by this edit is removed: `{project_exec("clacoto.code_.code_import", "<file>")}`',
         f'   — imports not read by it, `{project_exec("clacoto.code_.code_dead", "<directory>", "--private")}`',
         '   — names nobody calls.',
-        '6. The documentation is up to date: the new functionality is described in detail, the removed',
+        '7. The documentation is up to date: the new functionality is described in detail, the removed',
         '   is no longer mentioned — a line per touched module in `docs/` or in',
         f'   the project\'s `.claude/docs/` (`{project_exec("clacoto.commit_.commit_scope")}` will show the holes).',
-        f'7. No typos in the written prose: `{project_exec("clacoto.dictionary_.dictionary_spell_check_ru")}` —',
+        f'8. No typos in the written prose: `{project_exec("clacoto.dictionary_.dictionary_spell_check_ru")}` —',
         '   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.',
         '   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —',
         '   into `.spell-allow`.',
@@ -341,7 +346,7 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     ))
 
 
-def main() -> int:
+def _main() -> int:
     """The `PostToolUse` hook on the edit tools: code 2 hands the remark to the agent, 0 stays silent.
 
     ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
@@ -400,9 +405,9 @@ def _repo_root(spot) -> Path:
 
 
 def _over_lines(lint) -> list:
-    """Item 8 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part."""
+    """Item 9 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part."""
     found = lint.get('over') or []
-    head = ['8. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
+    head = ['9. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
             '   an abstraction with one implementation, an option nobody passes, a wrapper-',
             '   rename, a fallback for a removed mode, a flag that is never changed anywhere.',
             '   Left deliberately (a foreign format, a known second case) — put the reason in the docstring.']
@@ -460,5 +465,25 @@ def _lint_lines(lint) -> list:
             *[f'   {one.strip()}' for one in code_lint_format(found).splitlines() if one.strip()]]
 
 
+def _layers_lines(lint) -> list:
+    """Item 5 of the remark: the core/tools boundary in the batch files, the `code_deps` report.
+
+    ⚠ Both levels are named, unlike item 4: here `look` is not noise but the debt of
+    the touched file itself — a tool reaching into the core line by line — and the
+    split says which of those lines this edit rewrote (`stop`).
+    """
+    found = lint.get('layers') or []
+
+    if not found:
+        return ['5. The layer boundary (docs/clacoto.md): checked per the batch files —',
+                '   no new reference from a tool into the core.']
+
+    return ['5. The layer boundary (docs/clacoto.md) — the checkpoint found itself:',
+            *[f"   {one['file']}:{one['line']} {one['level']} → core `{one['to']}` — {one['what']}"
+              for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]],
+            *(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'
+              if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND else [])]
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(_main())

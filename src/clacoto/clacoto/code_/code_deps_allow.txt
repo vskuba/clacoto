@@ -1,0 +1,12 @@
+# Core-boundary seams: references into the core that the split allows.
+# Format: path:line: reason (both parts globbed, `*` covers a whole file).
+#
+# ⚠ Only designed extension seams belong here — the `usage_signals` contract of
+# `tool_usage_decisions` and its twins in extension repositories. Accumulated tool
+# to core debt is a `look` finding in the report, not a line in this file: a debt
+# entered here stops being debt and starts being invisible.
+
+# The `usage_signals` extension seam in the companion repository reads the version
+# constant of the contract (`dsh_retro_store.py`, guarded by `except ImportError`).
+# It lives outside this checkout, so the entry matches by file name:
+# dsh_retro_store.py:*: the usage_signals extension seam

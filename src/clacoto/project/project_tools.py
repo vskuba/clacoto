@@ -2939,7 +2939,8 @@ def _project_tools_short(flat: str, root) -> str:
 
     The layer is searched last: the project's own name always outweighs a namesake in `clacoto`;
     inside the project `clacoto_tool_dirs` sets the order of the roots. A layer hit answers
-    with the canonical `clacoto.pkg.mod` address — the wheel has no short-name alias finder.
+    with the canonical `clacoto.pkg.mod` address — the wheel has no short-name alias finder;
+    a package of the nested core answers as `clacoto.clacoto.pkg.mod`.
     """
     layer = _project_tools_layer(root)
     pkg_dir = _project_tools_layer_pkg_dir(layer)
@@ -2951,8 +2952,14 @@ def _project_tools_short(flat: str, root) -> str:
                         continue
                     if base.name == CLACOTO_DIR and pkg.name in CLACOTO_ARTIFACT_DIRS:
                         continue                               # a layer exit, not a tool
-                    prefix = 'clacoto.' if pkg_dir and pkg.parent == pkg_dir else ''
-                    return f'{prefix}{file.parent.name}.{file.stem}'
+                    if pkg_dir:
+                        try:
+                            rel = pkg.relative_to(pkg_dir)     # a layer package, nested ones too
+                        except ValueError:
+                            rel = None
+                        if rel is not None:
+                            return '.'.join(('clacoto', *rel.parts, file.stem))
+                    return f'{file.parent.name}.{file.stem}'
     return ''
 
 
@@ -2979,9 +2986,16 @@ def _project_tools_pkg_dirs(base) -> list:
         return clacoto_path_layer_dirs(base)
     except ImportError:
         try:
-            return sorted((p for p in Path(base).iterdir()
+            dirs = sorted((p for p in Path(base).iterdir()
                            if p.is_dir() and not p.name.startswith(('__', '.'))),
                           key=lambda p: p.name)
+            nested = Path(base) / 'clacoto'
+            if Path(base).name == 'clacoto' and nested.is_dir():
+                dirs = [d for d in dirs if d != nested]        # a wheel: the nested core flattens
+                dirs.extend(sorted((p for p in nested.iterdir()
+                                   if p.is_dir() and not p.name.startswith(('__', '.'))),
+                                  key=lambda p: p.name))
+            return dirs
         except OSError:
             return []
 
@@ -3012,7 +3026,9 @@ def _project_tools_layer_full(name: str, root) -> str:
     A layer package name with no project namesake resolves to `clacoto.<name>` — the
     canonical address works in a checkout and in a wheel alike; the short name stays
     for the project's own modules and for a layer namesake the project shadows. An old
-    short name of a renamed package folds to the new one first.
+    short name of a renamed package folds to the new one first. A name that lives only
+    in the nested core resolves to `clacoto.clacoto.<name>` — the alias finder never
+    reaches a nested module under a short address.
     """
     name = _project_tools_fold_renamed(name)
     parts = name.split('.')
@@ -3021,6 +3037,9 @@ def _project_tools_layer_full(name: str, root) -> str:
             (one / parts[0]).is_dir() for one in clacoto_tool_dirs(root))
         if not own:
             full = f'clacoto.{name}'
+            if _project_tools_spec(full) is not None:
+                return full
+            full = f'clacoto.clacoto.{name}'            # nested core: nothing flat shares the name
             if _project_tools_spec(full) is not None:
                 return full
     return name if _project_tools_spec(name) is not None else ''

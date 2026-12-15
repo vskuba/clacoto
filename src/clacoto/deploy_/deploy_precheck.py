@@ -25,6 +25,7 @@ every deploy, and it is needed exactly every time.
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
+| `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -77,6 +78,7 @@ if __package__ in (None, ''):
 
 from clacoto.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
+from clacoto.clacoto.code_.code_deps import code_deps_layers
 from clacoto.js_.js_check import js_check
 from clacoto.mysql_.migration.mysql_migration_check import mysql_migration_check_check
 from clacoto.mysql_.mysql_collate import mysql_collate_risks
@@ -89,7 +91,7 @@ from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_words)
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
-                               PROJECT_LEGACY_TOOLS_DIR)
+                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
 # Strictness levels. ⚠ Only `stop` may hold a deploy: a set that fires on guesses
 # gets switched off entirely — and real findings go away with the guesses.
@@ -97,7 +99,7 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'js', 'migrations', 'collate',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'layers', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
@@ -338,6 +340,25 @@ def _check_lint(base: Path, going) -> list[dict]:
              'what': f"{one['kind']} [{one['name']}]: {one['what']}"}
             for spot in spots
             for one in code_lint(str(spot), cyrillic=False, base=DEPLOY_PRECHECK_BASE)
+            if _going(base, one['file'], going)]
+
+
+def _check_layers(base: Path, going) -> list[dict]:
+    """The core/tools boundary: references from tools into the core, the `code_lint` stop/look split.
+
+    ⚠ The graph is walked over the whole tree, but the rows are the departing files'
+    — as in `lint`: the deploy answers for what leaves. The levels split by the diff:
+    a boundary line the change rewrote is `stop`, an old debt line in the same file
+    is `look`. Tests carry no exemption.
+    """
+    if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
+            or (base / CLACOTO_TOOLS_DIR).is_dir()):
+        return [_note('layers', 'no code directory to walk — skipped')]
+
+    return [{'check': 'layers', 'level': one['level'],
+             'where': f"{_short(base, one['file'])}:{one['line']}",
+             'what': f"{one['from']} -> core `{one['to']}`: {one['what']}"}
+            for one in code_deps_layers(base, base=DEPLOY_PRECHECK_BASE)
             if _going(base, one['file'], going)]
 
 
@@ -745,7 +766,8 @@ def _check_smoke(base: Path, going) -> list[dict]:
 
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
-_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'js': _check_js,
+_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'layers': _check_layers,
+           'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private}

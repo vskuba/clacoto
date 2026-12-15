@@ -2,6 +2,8 @@
 Layer layout: how the `clacoto` package and the hook/plugin floors are found, and how the
 old short names keep importing the very same modules during the transition.
 
+Search: layer layout, where the clacoto package lives, short module names transition.
+
 The package lives in `src/clacoto/` (the standard Python src layout); `hooks/` and
 `scripts/` stay beside it with the `claude_hook` and `claude_plugin` packages. The project
 puts only the layer root on the path (via the `PYTHONPATH` variable, a `sys.path.insert`
@@ -682,7 +684,10 @@ def clacoto_path_layer_dirs(core=None) -> list:
 
     The new layout exposes `src/clacoto/*` plus the `hooks/` and `scripts/` packages and
     what always lay in the root (`docs`, `bin`); the old — the `tools/<topic>/*` packages
-    and the root's children as before.
+    and the root's children as before. The nested core, `src/clacoto/clacoto/*`, stands
+    for itself by its packages, not by the `clacoto` directory.
+
+    Search: layer package directories, list of packages of the layer.
     """
     from pathlib import Path    # lazily: the package list is needed by listings, not startup
 
@@ -695,6 +700,10 @@ def clacoto_path_layer_dirs(core=None) -> list:
         dirs = [d for d in dirs if d.name not in floors]
         for base in _package_bases(str(core)):
             dirs.extend(_child_dirs(Path(base)))
+    nested = core / CLACOTO_PATH_SRC / CLACOTO_PATH_PACKAGE / CLACOTO_PATH_PACKAGE
+    if nested.is_dir():                       # the nested core: its packages answer for it
+        dirs = [d for d in dirs if d != nested]
+        dirs.extend(_child_dirs(nested))
     return sorted(set(dirs), key=lambda p: p.name)
 
 

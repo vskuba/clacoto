@@ -118,17 +118,20 @@ TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustom
 # `plugin/` remain — lines of the old years. The walk order and the path words for the search
 # are computed without them — the inventory of one tree does not depend on whether the
 # packages lie flat or on floors (the same order — the same matches at equal weights).
-TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
+TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto(?:/clacoto)*|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 
 def tool_catalog_namespace(where: str) -> str:
     """The namespace of a record: the package, not the layout floor.
 
-    `src/clacoto/pkg/…`, the former `tools/<topic>/pkg/…`, `hooks/claude_hook/…`,
-    `scripts/claude_plugin/…` and the plugin floor fold into `pkg` — the map, the filters
-    and the area affinity stay the same across moves.
+    `src/clacoto/pkg/…`, the nested core `src/clacoto/clacoto/pkg/…`, the former
+    `tools/<topic>/pkg/…`, `hooks/claude_hook/…`, `scripts/claude_plugin/…` and the
+    plugin floor fold into `pkg` — the map, the filters and the area affinity stay
+    the same across moves. The core's own `__init__.py` belongs to `clacoto`.
     The floor words `hooks`/`scripts` fold only behind their own package: the project's
     `scripts/deploy.py` is not a floor.
+
+    Search: namespace of a path, which package this file lives in.
     """
     parts = str(where).split('/')
     if parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:
@@ -136,6 +139,11 @@ def tool_catalog_namespace(where: str) -> str:
     if parts and parts[0] == 'plugins' and len(parts) > 4 and parts[2] in ('hooks', 'scripts'):
         parts = parts[3:]                 # plugins/<plugin>/<floor>/… → package and file
     if parts[:2] == ['src', 'clacoto'] and len(parts) > 2:
+        if parts[2] == 'clacoto':
+            # the nested core: `src/clacoto/clacoto/pkg/…` → pkg; the glue module → `clacoto`
+            if len(parts) < 4 or parts[3] == '__init__.py':
+                return 'clacoto'
+            return parts[3][:-3] if parts[3].endswith('.py') else parts[3]
         return parts[2]
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
