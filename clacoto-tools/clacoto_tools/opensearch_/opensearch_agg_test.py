@@ -7,16 +7,6 @@ from clacoto.opensearch_.opensearch_ import main
 from clacoto.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_rows
 
 
-def _search(total, buckets=None, agg_key='_g0'):
-    """The cluster stand-in: total hits, buckets `buckets`; agg_key=None — without an agg node at all."""
-    def fake(body, env=None, timeout=90):
-        res = {'hits': {'total': {'value': total, 'relation': 'eq'}, 'hits': []}}
-        if agg_key:
-            res['aggregations'] = {agg_key: {'buckets': buckets if buckets is not None else []}}
-        return res
-    return fake
-
-
 def test_report_zero_hits_names_index_and_window(monkeypatch):
     """Zero hits — an explicit row, not silence: "no documents" ≠ "broken query"."""
     monkeypatch.setattr(agg_mod, 'opensearch_search', _search(0))
@@ -113,3 +103,13 @@ def test_report_zero_hits_single_bound_window_not_doubled(monkeypatch):
     monkeypatch.setattr(agg_mod, 'opensearch_search', _search(0, agg_key=None))
     [line] = opensearch_agg_report('idx', groups=['severity'], time_from='now-3m')
     assert 'now-3m…' in line and 'now-3m……' not in line
+
+
+def _search(total, buckets=None, agg_key='_g0'):
+    """The cluster stand-in: total hits, buckets `buckets`; agg_key=None — without an agg node at all."""
+    def fake(body, env=None, timeout=90):
+        res = {'hits': {'total': {'value': total, 'relation': 'eq'}, 'hits': []}}
+        if agg_key:
+            res['aggregations'] = {agg_key: {'buckets': buckets if buckets is not None else []}}
+        return res
+    return fake
