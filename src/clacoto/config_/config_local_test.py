@@ -2,9 +2,12 @@
 
 Every test pins `CLACOTO_PROJECT_ROOT` at `tmp_path` (or names the file outright), so a
 stray `.clacoto/.env` of the host is never read — the suite stays hermetic on any machine.
+The two borrowed-cwd tests drop the pin on purpose: they prove the place rule itself.
 """
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,8 +17,8 @@ from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_ENV,
                                           CONFIG_LOCAL_KEYS, CONFIG_LOCAL_LOOPBACK,
                                           config_local_default, config_local_ensure,
                                           config_local_get, config_local_mode_ok,
-                                          config_local_path, config_local_template,
-                                          config_local_values)
+                                          config_local_path, config_local_root,
+                                          config_local_template, config_local_values)
 
 _NAMES = tuple(key.name for key in CONFIG_LOCAL_KEYS)
 
@@ -29,6 +32,40 @@ def test_path_override_wins(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(tmp_path))
     monkeypatch.setenv(CONFIG_LOCAL_ENV, str(tmp_path / 'elsewhere.env'))
     assert config_local_path() == str(tmp_path / 'elsewhere.env')
+
+
+def test_root_never_follows_a_borrowed_cwd(tmp_path, monkeypatch):
+    """Launched inside someone else's project, the loader keeps its own checkout: a real
+    project's machine settings must not reach a process that only borrowed the layer."""
+    import clacoto.config_.config_local as local
+    from clacoto.project.project import project_layer_checkout
+    consumer = tmp_path / 'consumer'
+    (consumer / '.clacoto').mkdir(parents=True)
+    (consumer / '.git').mkdir()
+    (consumer / '.clacoto' / '.env').write_text('CLACOTO_NAME=intruder\n', encoding='utf-8')
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)   # no explicit claim: by place
+    monkeypatch.chdir(consumer)
+    assert config_local_root() == project_layer_checkout(local.__file__)
+    assert config_local_values().get('CLACOTO_NAME') != 'intruder'
+
+
+def test_import_merge_never_inherits_a_foreign_project(tmp_path):
+    """The `config_` merge runs at import, before any fixture pins a root: standing in a
+    foreign project with its own machine file, the process takes neither its name nor its key."""
+    consumer = tmp_path / 'consumer'
+    (consumer / '.clacoto').mkdir(parents=True)
+    (consumer / '.clacoto' / '.env').write_text('CLACOTO_NAME=intruder\nLLM_API_KEY=foreign-k\n',
+                                                encoding='utf-8')
+    src = Path(__file__).resolve().parents[2]                   # the layer's src floor
+    script = ('import os\n'
+              'import clacoto.config_.config_\n'
+              'print(os.environ.get("CLACOTO_NAME", "")); print(os.environ.get("LLM_API_KEY", ""))')
+    got = subprocess.run([sys.executable, '-c', script], cwd=consumer, capture_output=True,
+                         text=True, timeout=120,
+                         env={'PYTHONPATH': f'{src}:{src.parent}', 'PATH': '/usr/bin:/bin',
+                              'HOME': str(tmp_path / 'home')})
+    assert got.returncode == 0, got.stderr
+    assert 'intruder' not in got.stdout and 'foreign-k' not in got.stdout
 
 
 def test_absent_file_is_empty(tmp_path, monkeypatch):

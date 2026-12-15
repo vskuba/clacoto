@@ -8,6 +8,7 @@ The last tests are the generalization: foreign rows and a foreign search run by 
 """
 import pytest
 
+from clacoto.tool_.tool_find import TOOL_FIND_ROOTS_ENV
 from clacoto.tool_.tool_find_bench import (BENCH_CHAINS, BENCH_FLAT, _bench_row_checks, _bench_row_good,
                                    main, tool_find_bench)
 
@@ -15,9 +16,20 @@ ALL_ROWS = [(query, want) for query, want in BENCH_FLAT] + list(BENCH_CHAINS)
 
 
 @pytest.fixture(scope='module')
-def bench():
-    """The bench once per module: every check below looks at an already-built row."""
-    return tool_find_bench()
+def bench(tmp_path_factory):
+    """The bench once per module: every check below looks at an already-built row.
+
+    The bench measures the shared layer: the launch directory's own project (the git
+    toplevel above cwd) and any ambient extra roots must not mix their local tools into
+    the answers — the search runs from a neutral empty directory, roots env cleared.
+    """
+    patch = pytest.MonkeyPatch()
+    patch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
+    patch.chdir(tmp_path_factory.mktemp('bench_neutral'))
+    try:
+        yield tool_find_bench()
+    finally:
+        patch.undo()
 
 
 @pytest.mark.parametrize('query,expected', ALL_ROWS, ids=[query for query, _ in ALL_ROWS])
@@ -53,15 +65,10 @@ def test_bench_lazy_gate_covers_both_branches():
 # ————— generalization: foreign rows and a foreign search —————
 
 
-def _hit(name, coverage=0.9):
-    """A hit of the search-record shape: a name and coverage — the verdict needs nothing else."""
-    return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage}
-
-
 def test_bench_runs_project_rows_through_project_search():
     """The project bench: its own rows and its own search — the same verdict on foreign answers,
     and its own weakness predicate: the local-index hits of its own have no `coverage`."""
-    answers = {'дашборд': [_hit('dashboard_login')], 'тишина': []}
+    answers = {'дашборд': [_hit('dashboard_login')], 'тишина': []}  # cyrillic-key: RU search query phrases — test data
     rows = tool_find_bench(
         flat=[('дашборд', 'dashboard_login'), ('тишина', 'weak')],
         chains=[('войти, найти транзакцию', ('dashboard_login', 'dashboard_tx_find'))],
@@ -105,7 +112,7 @@ def test_bench_chain_without_find_steps_searches_pieces_by_finder():
 
     def find(query, limit=None, **_):
         seen.append(query)
-        name = {'снять дашик': 'dashboard_shot', 'слить логи': 'logs_rollout'}.get(query)
+        name = {'снять дашик': 'dashboard_shot', 'слить логи': 'logs_rollout'}.get(query)  # cyrillic-key: RU search query phrases — test data
         return [_hit(name)] if name else []
 
     rows = tool_find_bench(flat=[], find=find,
@@ -143,3 +150,8 @@ def test_bench_cli_help_prints_usage(capsys):
         main(['--help'])
     assert info.value.code == 0
     assert 'usage' in capsys.readouterr().out
+
+
+def _hit(name, coverage=0.9):
+    """A hit of the search-record shape: a name and coverage — the verdict needs nothing else."""
+    return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage}

@@ -9,6 +9,7 @@ language-agnostic logic is a finding, not "test data".
 """
 import fnmatch
 import io
+import os
 import tokenize
 from functools import lru_cache
 from pathlib import Path
@@ -70,12 +71,18 @@ def test_helper_catches_cyrillic_identifier(tmp_path):
 
 
 def repo_cyrillic_hits():
-    """Every Cyrillic hit under the guarded roots — the scan both gate tests share."""
+    """Every Cyrillic hit under the guarded roots — the scan both gate tests share.
+
+    The files are opened by absolute path and the hits come back relative to the repo:
+    the scan answers the same whichever directory the suite was launched from.
+    """
     roots = [REPO / r for r in ('src/clacoto', 'hooks', 'scripts', 'skills', 'docs')
              if (REPO / r).is_dir()]
-    paths = [p.relative_to(REPO) for r in roots for p in sorted(r.rglob('*.py')) if p.is_file()]
-    paths += sorted(p.name for p in REPO.glob('*.py'))
-    return tool_find_cyrillic_lines(paths)
+    paths = [p for r in roots for p in sorted(r.rglob('*.py')) if p.is_file()]
+    paths += sorted(REPO.glob('*.py'))
+    prefix = str(REPO) + os.sep
+    return [h[len(prefix):] if h.startswith(prefix) else h
+            for h in tool_find_cyrillic_lines(paths)]
 
 
 def test_repo_has_no_cyrillic_outside_allowlist():

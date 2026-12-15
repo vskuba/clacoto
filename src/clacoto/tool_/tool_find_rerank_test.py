@@ -209,6 +209,8 @@ def test_project_flat_prints_rerank_line(rerank, monkeypatch, tmp_path, capsys):
 def test_imports_without_httpx_and_stays_off():
     """The hooks' system python3 without httpx: the module imports, the reranker is off."""
     import subprocess, sys, textwrap
+    from pathlib import Path
+    floor = Path(__file__).resolve().parents[1]      # src/clacoto — the bare floor, by place not cwd
     code = textwrap.dedent('''
         import builtins, sys
         real = builtins.__import__
@@ -220,8 +222,8 @@ def test_imports_without_httpx_and_stays_off():
         import tool_.tool_find_rerank as m
         print(m.tool_find_rerank_enabled(), m.tool_find_rerank_line('q', [{'name': 'a'}]) == '')
     ''')
-    got = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd='.',
-                         env={'PYTHONPATH': '.', 'PATH': '/usr/bin:/bin', 'HOME': '/tmp'})
+    got = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd=floor,
+                         env={'PYTHONPATH': str(floor), 'PATH': '/usr/bin:/bin', 'HOME': '/tmp'})
     assert got.returncode == 0, got.stderr[-600:]
     assert got.stdout.split() == ['False', 'True']
 

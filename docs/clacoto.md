@@ -271,7 +271,11 @@ the deprecated fallbacks — the project's own `.env`/`.env.local` (for `CLACOTO
 and the legacy `~/.claude/gx10.env` with the old `GX10_*` names. `cct setup` creates
 the file; `cct doctor` reports it missing, open to other readers, or tracked by git —
 key names only, values never. The loader is `config_/config_local.py`, one for the
-whole layer.
+whole layer. It finds the project by an explicit `CLACOTO_PROJECT_ROOT` or by the
+layer's own place (a checkout is its own project, a submodule points above itself, a
+pip install finds the consumer by cwd) — never by a working directory that merely
+borrowed the layer, so a test or tool launched from inside another project does not
+inherit that project's machine settings.
 
 ## 4. Naming
 
