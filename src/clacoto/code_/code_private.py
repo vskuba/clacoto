@@ -1,0 +1,269 @@
+"""Private traces in text: a denylist from the machine plus detectors that always run.
+
+Search: secret leak check; what must not leave the machine; private names gate.
+
+The repo is public; the machine that works on it is not. Two kinds of traces live
+here: **names the owner knows** — brands, machines, handles — which no tool could
+invent, and **shapes anyone can recognize** — a routable IPv4, an address with a
+real domain. The first kind comes from a file that is NOT in the repo (it would
+defeat its purpose); the second runs always, with or without that file.
+
+## 1. The denylist file
+
+`~/.config/clacoto/private-words.txt`, overridable by `CLACOTO_PRIVATE_WORDS_FILE`.
+One entry per line: a bare word is matched as a substring, `/wrappers/` — as a
+regular expression, `#` starts a comment. No file — the words part is skipped with
+a note; the shape detectors do not wait for it.
+
+## 2. Shape detectors
+
+**IPv4.** An address in the RFC 5737 documentation ranges (192.0.2/24,
+198.51.100/24, 203.0.113/24) is exactly the style docs should use — quiet. An
+address a browser could route to is a finding that stops: real infrastructure does
+not belong in a public repo. Loopback is silence — `127.0.0.1` is how a dev server
+is addressed, not a trace of infrastructure. Private/internal ranges only get a
+`look` — a LAN example is a smell, not a leak. `CODE_PRIVATE_EXAMPLE_IPS` carries
+the canonical public examples (a DNS resolver, `example.com`), which are teaching
+matter, not infrastructure. A line spelling a PTR name (`…in-addr.arpa`) states
+octet salads, not hosts — quiet.
+
+**E-mail.** Anything at a real domain stops; `example.com/.net/.org`, the reserved
+RFC 6761 TLDs (`.test`, `.invalid`, …), GitHub's `noreply` and the WhatsApp JID
+notation are the sanctioned shapes; `a@2x.jpg` is a filename, `app@home.service`
+a systemd unit, `git@github.com` ssh notation — none is a mailbox.
+
+## 3. False positives the shapes must not produce
+
+- `1.7.75.75` inside an SVG path (`-1.7.75.75`) — numbers, not an address: a
+  dot-led or digit-led neighbor vetoes the match.
+- `Chrome/141.0.0.0` — user-agent versions are shaped like addresses: a slash
+  before and a tail of zeros after (`x.0.0.0`) means a version.
+- octets over 255 (`2026.12.05`, a date) — not an address at all.
+"""
+import os
+import re
+
+from pathlib import Path
+
+CODE_PRIVATE_STOP = 'stop'
+CODE_PRIVATE_LOOK = 'look'
+
+# Where the owner's word list lives. ⚠ The file is deliberately outside the repo:
+# listing the secrets inside the place they hide from would end the game at once.
+CODE_PRIVATE_FILE_ENV = 'CLACOTO_PRIVATE_WORDS_FILE'
+CODE_PRIVATE_FILE_DEFAULT = '~/.config/clacoto/private-words.txt'
+
+# Public addresses that are teaching examples, not infrastructure. `1.7.75.75`
+# is the SVG-number example the shape vetoes are documented with.
+CODE_PRIVATE_EXAMPLE_IPS = frozenset({'8.8.8.8', '1.1.1.1', '93.184.216.34',
+                                      '93.184.216.99', '172.15.0.1', '1.7.75.75'})
+
+# Shapes the layer's own tests use to teach the app — public-looking
+# addresses and mail at invented domains. Exact matches only: a real leak of a
+# real address is not in this set. The detector's own teaching addresses stay
+# out of here on purpose — tests must see the real verdict; they go to the
+# allowlist file instead.
+CODE_PRIVATE_FIXTURES = frozenset({
+    'a@b.co', 'email@site.com',
+    'dup@x.com', 'fresh@x.com', 'same@x.com',
+    'ivan.petrov7@gmail.com',            # the John Doe of the e-mail docs
+    'bot@proj.iam.gserviceaccount.com',  # the service-account shape with a placeholder project
+})
+
+# What in the repo's own files is a fixture, not a leak: `path:line: reason`
+# lines, both parts globbed — the same form the Cyrillic allowlist uses.
+CODE_PRIVATE_ALLOW_DEFAULT = 'code_private_allow.txt'
+
+# RFC 5737 documentation ranges — the sanctioned style for examples.
+_CODE_PRIVATE_DOC_RANGES = ('192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/24')
+
+# An IPv4-looking row of digits; a digit, a dot or a hyphen before is a number
+# in someone else's expression, not an address standing on its own.
+_CODE_PRIVATE_IP = re.compile(r'(?<![\w.\-])((?:\d{1,3}\.){3}\d{1,3})(?!\d)')
+
+# An address with a real domain shape on the right of the @.
+_CODE_PRIVATE_MAIL = re.compile(r'\b[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+\.)+[A-Za-z]{2,}\b')
+
+# Domains sanctioned as examples: documentation shapes, the reserved test TLDs,
+# and `whatsapp.net` — the JID shape (`<phone>@s.whatsapp.net`) is protocol
+# notation, a fixture form, not an address someone receives mail at.
+_CODE_PRIVATE_MAIL_DOMAINS = ('example.com', 'example.net', 'example.org',
+                              'example.edu', 'noreply.github.com',
+                              'users.noreply.github.com', 'whatsapp.net')
+
+# A dot after an @ that means a file, a systemd unit or a service shape, not a
+# domain: `a@2x.jpg` is a file, `app@home.service` is a unit instance.
+_CODE_PRIVATE_FILE_SUFFIXES = frozenset({'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg',
+                                         'bmp', 'ico', 'avif', 'css', 'js', 'py',
+                                         'md', 'txt', 'html', 'json', 'zip', 'tar',
+                                         'gz', 'pdf', 'mp4', 'webm',
+                                         'service', 'socket', 'timer', 'target',
+                                         'mount', 'scope', 'slice'})
+
+# Reserved TLDs of RFC 6761 — a name that cannot receive mail cannot leak an address.
+_CODE_PRIVATE_TEST_TLDS = frozenset({'test', 'invalid', 'localhost', 'example', 'local'})
+
+
+def code_private_words(path=None) -> dict:
+    """The owner's denylist: {'path', 'present', 'words': [(entry, kind|compiled)], 'bad': [line]}.
+
+    Search: load the private words file; is the denylist there.
+
+    Args:
+        path: explicit file; empty — the env override, then the default path.
+
+    A bare line is a word (substring), `/.../` — a regular expression, `#` — a
+    comment. A line that will not compile lands in `bad`, not an exception: one
+    broken line must not cancel the whole gate.
+    """
+    spot = path or os.environ.get(CODE_PRIVATE_FILE_ENV) or CODE_PRIVATE_FILE_DEFAULT
+    spot = Path(spot).expanduser()
+    out = {'path': str(spot), 'present': spot.is_file(), 'words': [], 'bad': []}
+    if not out['present']:
+        return out
+
+    for raw in spot.read_text(encoding='utf-8', errors='replace').splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith('/') and line.endswith('/') and len(line) > 2:
+            try:
+                out['words'].append((line, re.compile(line[1:-1])))
+            except re.error:
+                out['bad'].append(line)
+        else:
+            out['words'].append((line, None))
+    return out
+
+
+def code_private_text(text: str, words=None) -> list[dict]:
+    """Findings in one text: {'line', 'level', 'what'}; `words` — what `code_private_words` gave.
+
+    Search: scan a text for private traces; denylist match on a string.
+    """
+    out = _private_words_findings(text, words)
+    out += _private_shape_findings(text)
+    return out
+
+
+def code_private_file(path, words=None) -> list[dict]:
+    """Findings in one file; a binary (a NUL in the head) has no text to scan — empty."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return []
+    if b'\0' in raw[:4096]:
+        return []
+    return code_private_text(raw.decode('utf-8', errors='replace'), words=words)
+
+
+def code_private_allow(path=None) -> list:
+    """The repo's own fixture allowlist: [(path glob, line glob, reason)]; a missing file is empty.
+
+    Search: which private findings of the repo are its own fixtures.
+
+    Args:
+        path: explicit file; empty — `code_private_allow.txt` next to this module.
+
+    Lines are `path:line: reason`; `#` starts a comment. A line glob of `*` covers
+    the whole file — right for a file whose every line is fixture data.
+    """
+    spot = Path(path) if path else Path(__file__).with_name(CODE_PRIVATE_ALLOW_DEFAULT)
+    out = []
+    if not spot.is_file():
+        return out
+    for raw in spot.read_text(encoding='utf-8', errors='replace').splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split(':', 2)
+        if len(parts) >= 2:
+            out.append((parts[0], parts[1], parts[2].strip() if len(parts) > 2 else ''))
+    return out
+
+
+def code_private_allowed(rel: str, number, allow) -> bool:
+    """Whether a finding (`rel`, line number) is covered by an allowlist entry."""
+    from fnmatch import fnmatch
+
+    return any(fnmatch(rel, pat_path) and fnmatch(str(number), pat_line)
+               for pat_path, pat_line, _ in allow)
+
+
+def _private_words_findings(text, words) -> list[dict]:
+    """Denylist hits: a word by substring, a regex by search — one hit per line per entry."""
+    if not words:
+        return []
+
+    out, entries = [], words['words'] if isinstance(words, dict) else words
+    for number, line in enumerate(text.splitlines(), 1):
+        for entry, rx in entries:
+            if rx is None:
+                if entry in line:
+                    out.append({'line': number, 'level': CODE_PRIVATE_STOP,
+                                'what': f'private word `{entry}`'})
+            elif rx.search(line):
+                out.append({'line': number, 'level': CODE_PRIVATE_STOP,
+                            'what': f'private pattern `{entry}`'})
+    return out
+
+
+def _private_shape_findings(text) -> list[dict]:
+    """Detectors that need no config: routable IPv4 and real-domain e-mail."""
+    import ipaddress
+
+    docs = [ipaddress.ip_network(one) for one in _CODE_PRIVATE_DOC_RANGES]
+    out = []
+
+    for number, line in enumerate(text.splitlines(), 1):
+        for hit in _CODE_PRIVATE_IP.finditer(line):
+            if _private_ptr_shape(line):    # a PTR line states names, not hosts
+                continue
+            ip = _private_ipv4(hit)
+            if ip is None or ip.is_loopback:
+                continue
+            if str(ip) in CODE_PRIVATE_EXAMPLE_IPS or hit.group(1) in CODE_PRIVATE_FIXTURES:
+                continue
+            if any(ip in net for net in docs) or _private_version(line, hit):
+                continue
+            level = CODE_PRIVATE_STOP if ip.is_global else CODE_PRIVATE_LOOK
+            note = 'public IPv4 address' if ip.is_global else 'internal IPv4 address'
+            out.append({'line': number, 'level': level, 'what': f'{note} `{hit.group(1)}`'})
+
+        for hit in _CODE_PRIVATE_MAIL.finditer(line):
+            if hit.group(0) in CODE_PRIVATE_FIXTURES:
+                continue
+            local, domain = hit.group(0).split('@', 1)
+            if local.lower() == 'git':    # `git@github.com` is ssh notation, not a mailbox
+                continue
+            domain = domain.lower().rstrip('.')
+            tld = domain.rsplit('.', 1)[-1]
+            if tld in _CODE_PRIVATE_TEST_TLDS or tld in _CODE_PRIVATE_FILE_SUFFIXES:
+                continue
+            if not any(domain == good or domain.endswith('.' + good)
+                       for good in _CODE_PRIVATE_MAIL_DOMAINS):
+                out.append({'line': number, 'level': CODE_PRIVATE_STOP,
+                            'what': f'e-mail at a real domain `{hit.group(0)}`'})
+
+    return out
+
+
+def _private_ipv4(hit):
+    """The match as an address, or None: four octets over 255 are digits, not an address."""
+    import ipaddress
+
+    try:
+        return ipaddress.ip_address(hit.group(1))
+    except ValueError:
+        return None
+
+
+def _private_ptr_shape(line: str) -> bool:
+    """The line spells a PTR name (`…in-addr.arpa`): quads on it are octet salads."""
+    return '.in-addr.arpa' in line.lower()
+
+
+def _private_version(line: str, hit) -> bool:
+    """`Chrome/141.0.0.0`: a slash before and a tail of zeros after — a version, not a host."""
+    before = line[:hit.start()]
+    return before.endswith('/') and hit.group(1).split('.')[-3:] == ['0', '0', '0']

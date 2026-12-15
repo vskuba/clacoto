@@ -230,6 +230,31 @@ def test_cli_exit_code_follows_stop_findings(tmp_path, monkeypatch, capsys):
     assert 'Pre-deploy checks passed' in capsys.readouterr().out
 
 
+# ————— the private-trace check as a gate line —————
+
+def test_private_check_is_registered_and_ordered():
+    """`private` is a check of the set: in the order and in the registry, not a stray name."""
+    assert 'private' in pc.DEPLOY_PRECHECK_ORDER
+    assert pc._CHECKS['private'] is pc._check_private
+
+
+def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
+    """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
+    spot = tmp_path / 'listed.txt'
+    spot.write_text('AcmeCorp\n', encoding='utf-8')
+    (tmp_path / 'a.md').write_text('vendor at AcmeCorp on 80.90.110.23\n', encoding='utf-8')
+
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
+    found = pc._check_private(tmp_path, ['a.md'])
+    assert len(found) == 2 and all(one['level'] == DEPLOY_PRECHECK_STOP for one in found)
+
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(tmp_path / 'gone.txt'))
+    found = pc._check_private(tmp_path, ['a.md'])
+    assert any(one['what'] == 'skipped: no private words file' and not one['level']
+               for one in found)
+    assert any('public IPv4' in one['what'] for one in found)
+
+
 # ————— fakes —————
 
 def _git(cwd, *args):

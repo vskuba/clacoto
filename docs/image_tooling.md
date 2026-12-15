@@ -279,7 +279,7 @@ python3 -m clacoto.image_.image_ literals www/document.html
 python3 -m clacoto.image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
 python3 -m clacoto.image_.image_ stroke framed.png --rect 908,144,99,115 --pad 30
 python3 -m clacoto.image_.image_ expose before.png after.png --pair 0,0,0.2,0.2 --pair 0.4,0.4,0.6,0.6 --color 114,113,105
-python3 -m clacoto.image_.image_ contract www/reserve.html
+python3 -m clacoto.image_.image_ contract www/app.html
 python3 -m clacoto.image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2277
 python3 -m clacoto.image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
 ```

@@ -1,0 +1,9 @@
+# The layer's own fixtures for the private check — teaching shapes, not leaks.
+# Format: path:line: reason (both parts globbed). Keep this list honest: an entry
+# that covers nothing is a dead pattern, delete it.
+
+# The detector's teaching address (a synthetic public IPv4) and its mail shapes.
+src/clacoto/code_/code_private_test.py:*: the detector tests must show the real verdict
+
+# The same address inside the deploy-gate test's fake repo.
+src/clacoto/deploy_/deploy_precheck_test.py:*: the private-check test fixture

@@ -31,6 +31,7 @@ every deploy, and it is needed exactly every time.
 | `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -83,6 +84,8 @@ from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
 from clacoto.deploy_.deploy_smoke import deploy_smoke
+from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
+                                        code_private_file, code_private_words)
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                PROJECT_LEGACY_TOOLS_DIR)
 
@@ -93,7 +96,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'order', 'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `order` look at
 # everything on disk: gate scripts are code too.
@@ -630,6 +633,47 @@ def _check_keys(base: Path, going) -> list[dict]:
     return out
 
 
+def _check_private(base: Path, going) -> list[dict]:
+    """Traces of the private machine in a public repo: denylist words and shapes that always run.
+
+    ## ⚠⚠ The word list is NOT in the repo — that is the whole point
+
+    A file naming the owner's brands and machines cannot live where the secret is
+    hidden from the world: it sits in `~/.config/clacoto/private-words.txt`
+    (`CLACOTO_PRIVATE_WORDS_FILE`). No file — the words part is skipped with a
+    note, and the **shape** detectors run anyway: a routable IPv4 and an e-mail at
+    a real domain need no config to recognize.
+
+    ⚠ Unlike the name checks, this one reads whole files, not only the departing
+    lines: a secret usually arrived earlier and sits in an untouched file — the
+    `--whole` mode with a denylist is the honest full sweep.
+    """
+    words = code_private_words()
+    # ⚠ The full sweep skips the build junk: an `.egg-info/` row is a generated
+    # filename list, a word hit there is a name, not a leak.
+    files = ([p for p in file_walk(base, prune=lambda d: str(d).endswith('.egg-info'))]
+             if going is None else [base / one for one in going if (base / one).is_file()])
+    out = [] if words['present'] else [_note('private', 'skipped: no private words file')]
+    allow = code_private_allow()
+
+    for one in files:
+        rel = _short(base, one)
+        for hit in code_private_file(one, words=words):
+            # ⚠ The layer's own tests teach the detectors with fixture addresses;
+            # the allowlist file next to the module records exactly those lines.
+            if code_private_allowed(rel, hit['line'], allow):
+                continue
+            out.append({'check': 'private', 'level': hit['level'],
+                        'where': f"{rel}:{hit['line']}",
+                        'what': hit['what']})
+
+    for bad in words['bad']:
+        out.append({'check': 'private', 'level': DEPLOY_PRECHECK_LOOK,
+                    'where': words['path'], 'what': f'`{bad}` — line is not a valid regex'})
+
+    return out
+
+
 def _dicts(text: str) -> dict:
     """Top-level dict registries of a file: {name: (line, string keys)}.
 
@@ -697,7 +741,7 @@ def _check_smoke(base: Path, going) -> list[dict]:
 _CHECKS = {'cyrillic': _check_cyrillic, 'order': _check_order, 'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
-           'keys': _check_keys, 'smoke': _check_smoke}
+           'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private}
 
 
 if __name__ == '__main__':

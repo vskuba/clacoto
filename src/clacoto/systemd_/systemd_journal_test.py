@@ -46,8 +46,8 @@ def test_unit_flag_and_default_tail_in_argv(monkeypatch):
     """Own host: argv = journalctl -q -u UNIT -n 50 --no-pager -a — no following."""
     seen = []
     monkeypatch.setattr(subprocess, 'run', _fake_run(seen, output='x\n'))
-    out = systemd_journal_tail('ds-shell.service')
-    assert seen[0] == ['journalctl', '-q', '-u', 'ds-shell.service',
+    out = systemd_journal_tail('app.service')
+    assert seen[0] == ['journalctl', '-q', '-u', 'app.service',
                        '-n', '50', '--no-pager', '-a']
     assert out['code'] == 0 and out['lines'] == ['x']
 
