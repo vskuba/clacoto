@@ -40,14 +40,30 @@ def test_base_dir_is_modules_root_for_a_clone_with_git_dir():
         assert cfg.ENV_BASE_DIR == cfg.config_base_dir(cfg.ENV_MODULES_DIR)
 
 
-def test_base_dir_is_the_project_root_in_every_layout(tmp_path):
-    """`.env` is looked for in the project root, not in `.clacoto/`; a separate clone — its own root."""
+def test_base_dir_is_the_project_root_in_every_layout(tmp_path, monkeypatch):
+    """`.env` is looked for in the project root, not in `.clacoto/`; a separate clone run from inside — its own root."""
     new, old, clone = tmp_path / 'p/.clacoto/core', tmp_path / 'q/clacoto', tmp_path / 'clones/clacoto'
     for path in (new, old, clone / '.git'):
         path.mkdir(parents=True)
     (new / '.git').write_text('gitdir: ../../.git/modules/core')
     assert cfg.config_base_dir(new) == tmp_path / 'p'
     assert cfg.config_base_dir(old) == tmp_path / 'q'
+    monkeypatch.chdir(clone)
+    assert cfg.config_base_dir(clone) == clone
+
+
+def test_base_dir_clone_borrowed_by_a_project_is_that_project(tmp_path, monkeypatch):
+    """A clone installed editable into a consumer's venv (or on its PYTHONPATH), run from the
+    consumer: `.env.local` is the consumer's, not the clone's (defect 2026-12-15: an editable
+    layer answered «OPENSEARCH_URL is empty» — it read the clone's `.env.local`)."""
+    clone, proj = tmp_path / 'clones/clacoto', tmp_path / 'proj'
+    (clone / '.git').mkdir(parents=True)
+    (proj / '.clacoto/tools').mkdir(parents=True)
+    monkeypatch.chdir(proj / '.clacoto/tools')
+    assert cfg.config_base_dir(clone) == proj
+    bare = tmp_path / 'nowhere'                         # no project marks above the cwd — the clone
+    bare.mkdir()
+    monkeypatch.chdir(bare)
     assert cfg.config_base_dir(clone) == clone
 
 
