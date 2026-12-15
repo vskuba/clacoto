@@ -30,6 +30,7 @@ from PIL import Image
 import httpx
 
 from clacoto.ai_.ai_local import AI_LOCAL_SHAPE
+from clacoto.config_.config_local import config_local_default
 import clacoto.ai_.ai_local as ai_local
 
 
@@ -202,7 +203,24 @@ def test_unrelated_env_file_next_to_legacy_is_not_read(tmp_path, monkeypatch):
     box = tmp_path / '.claude'
     box.mkdir()
     (box / 'dash.env').write_text('DASH_LARGE_API_URL=http://dash.test/v1\n', encoding='utf-8')
-    assert ai_local.ai_local_env('LARGE_API_URL') == ''
+    assert ai_local.ai_local_env('LARGE_API_URL') == config_local_default('LLM_LARGE_API_URL')
+
+
+def test_generic_default_in_the_machine_file_does_not_mask_legacy(tmp_path, monkeypatch):
+    """A file written by setup only states the defaults; stating a default is not choosing
+    it: the old machine's config keeps answering, while a real edit in the same file wins."""
+    _clean_env(monkeypatch)
+    from clacoto.config_.config_local import config_local_ensure
+    config_local_ensure(tmp_path)                     # a fresh project: every key at its default
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / 'xx9.env').write_text(
+        'XX9_LARGE_API_URL=http://legacy.test/v1\n', encoding='utf-8')
+    assert ai_local.ai_local_env('LARGE_API_URL') == 'http://legacy.test/v1'
+    machine = tmp_path / '.clacoto' / '.env'
+    machine.write_text(machine.read_text(encoding='utf-8')
+                       .replace('LLM_LARGE_API_URL=http://127.0.0.1:8000/v1',
+                                'LLM_LARGE_API_URL=http://mine.test/v1'), encoding='utf-8')
+    assert ai_local.ai_local_env('LARGE_API_URL') == 'http://mine.test/v1'
 
 
 def test_machine_file_overrides_legacy_file_and_real_env_overrides_it(tmp_path, monkeypatch):
