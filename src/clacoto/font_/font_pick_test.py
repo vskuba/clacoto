@@ -14,31 +14,6 @@ import clacoto.font_.font_pick as pick_mod
 from clacoto.font_.font_pick import _font_load, _font_scan, _pillow_font, font_pick, font_pick_covers
 
 
-def _font_file(tmp_path, name: str, chars: dict) -> str:
-    """A TTF on disk in tmp_path: named glyphs — a rectangle, .notdef empty."""
-    fb = FontBuilder(1000, isTTF=True)
-    order = ['.notdef'] + sorted(set(chars.values()))
-    fb.setupGlyphOrder(order)
-    empty = TTGlyphPen(None).glyph()
-    glyphs = {'.notdef': empty}
-    for glyph in order[1:]:
-        pen = TTGlyphPen(None)
-        pen.moveTo((50, 0)); pen.lineTo((550, 0)); pen.lineTo((550, 700))
-        pen.lineTo((50, 700)); pen.closePath()
-        glyphs[glyph] = pen.glyph()
-    fb.setupGlyf(glyphs)
-    fb.setupCharacterMap(chars)
-    fb.setupHorizontalMetrics({g: (600, 0) for g in order})
-    fb.setupHorizontalHeader(ascent=800, descent=-200)
-    fb.setupNameTable({'familyName': name, 'styleName': 'Regular', 'psName': name})
-    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
-    fb.setupPost()
-    path = tmp_path / name
-    with open(path, 'wb') as fh:
-        fb.save(fh)
-    return str(path)
-
-
 @pytest.fixture
 def latin_font(tmp_path):
     """A font that can only Latin 'a' (no accented glyph in cmap)."""
@@ -160,3 +135,28 @@ def test_pillow_missing_raises_runtime_error(monkeypatch):
     monkeypatch.setitem(sys.modules, 'PIL', None)
     with pytest.raises(RuntimeError, match='Pillow'):
         _pillow_font()
+
+
+def _font_file(tmp_path, name: str, chars: dict) -> str:
+    """A TTF on disk in tmp_path: named glyphs — a rectangle, .notdef empty."""
+    fb = FontBuilder(1000, isTTF=True)
+    order = ['.notdef'] + sorted(set(chars.values()))
+    fb.setupGlyphOrder(order)
+    empty = TTGlyphPen(None).glyph()
+    glyphs = {'.notdef': empty}
+    for glyph in order[1:]:
+        pen = TTGlyphPen(None)
+        pen.moveTo((50, 0)); pen.lineTo((550, 0)); pen.lineTo((550, 700))
+        pen.lineTo((50, 700)); pen.closePath()
+        glyphs[glyph] = pen.glyph()
+    fb.setupGlyf(glyphs)
+    fb.setupCharacterMap(chars)
+    fb.setupHorizontalMetrics({g: (600, 0) for g in order})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({'familyName': name, 'styleName': 'Regular', 'psName': name})
+    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    fb.setupPost()
+    path = tmp_path / name
+    with open(path, 'wb') as fh:
+        fb.save(fh)
+    return str(path)

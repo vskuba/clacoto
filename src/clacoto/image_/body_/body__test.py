@@ -11,29 +11,6 @@ from clacoto.image_.body_.body_ import (BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BOD
                                 body_passport, body_passport_wait)
 
 
-async def _no_sleep(_delay):
-    """Instant sleep: a frame's second attempt must not cost the test two seconds."""
-
-
-def _vision(monkeypatch, answer):
-    """A stand-in for the lazy `ai_vision_describe`: answer(bytes, n) -> str, may throw.
-
-    Returns a call journal [{image, prompt, model}] — it shows which frame was
-    read with what and whether the model name reaches vision.
-    """
-    calls = []
-
-    async def describe(image_bytes, prompt, model_name=''):
-        calls.append({'image': image_bytes, 'prompt': prompt, 'model': model_name})
-        return answer(image_bytes, len(calls))
-
-    # `ai_vision` itself drags the provider registry and httpx — the stand-in holds only what is needed
-    monkeypatch.setitem(sys.modules, 'clacoto.ai_.vision.ai_vision',
-                        SimpleNamespace(ai_vision_describe=describe))
-    monkeypatch.setattr(asyncio, 'sleep', _no_sleep)
-    return calls
-
-
 # ————— the model task —————
 
 def test_prompt_offers_every_field_with_closed_dictionary():
@@ -198,3 +175,26 @@ def test_passport_wait_sync_wrapper(tmp_path, monkeypatch):
     _vision(monkeypatch, lambda data, n: json.dumps({'waist': 'выражен'}))
     res = body_passport_wait([str(tmp_path / 'a.jpg')])
     assert res['success'] is True and res['passport'] == {'waist': 'выражен'}
+
+
+async def _no_sleep(_delay):
+    """Instant sleep: a frame's second attempt must not cost the test two seconds."""
+
+
+def _vision(monkeypatch, answer):
+    """A stand-in for the lazy `ai_vision_describe`: answer(bytes, n) -> str, may throw.
+
+    Returns a call journal [{image, prompt, model}] — it shows which frame was
+    read with what and whether the model name reaches vision.
+    """
+    calls = []
+
+    async def describe(image_bytes, prompt, model_name=''):
+        calls.append({'image': image_bytes, 'prompt': prompt, 'model': model_name})
+        return answer(image_bytes, len(calls))
+
+    # `ai_vision` itself drags the provider registry and httpx — the stand-in holds only what is needed
+    monkeypatch.setitem(sys.modules, 'clacoto.ai_.vision.ai_vision',
+                        SimpleNamespace(ai_vision_describe=describe))
+    monkeypatch.setattr(asyncio, 'sleep', _no_sleep)
+    return calls

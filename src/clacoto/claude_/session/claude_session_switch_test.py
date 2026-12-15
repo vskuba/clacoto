@@ -13,25 +13,6 @@ def no_extensions(monkeypatch):
     monkeypatch.setattr(switch.claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix='': [])
 
 
-def _row(**over):
-    """A session line with fixed values for checking the geometry of the columns."""
-    row = {'pid': 42, 'sessionId': 's1', 'title': 'Sessions dashboard', 'cwd': '/home/user/clacoto',
-           'pane': '', 'host': 'PyCharm', 'job': '', 'visible': True, 'status': 'idle', 'ready': False,
-           'agents': [{'motor': 2}], 'question': '', 'goal': {}, 'wakeup': {}, 'shells': [], 'kind': 'idle',
-           'tokens_in': 1200, 'tokens_out': 345, 'window_in': 8000, 'window_out': 900, 'window_pct': 42,
-           'tools': {'runs': 1522, 'finds': 319}, 'account': ''}
-    row.update(over)
-    return row
-
-
-def _orphan(**over):
-    """An orphan without an owner on screen: the same cells as a session has, but empty."""
-    row = {'owner': 's2', 'pid': 43, 'project': 'acme-app', 'title': 'Background motor',
-           'state': 'hidden', 'copies': 1, 'agents': []}
-    row.update(over)
-    return row
-
-
 def strip_ansi(text: str) -> str:
     """The text of a line without colors (SGR) and links (OSC 8) — for checking the geometry of the grid."""
     return re.sub(r'\x1b\[[0-9;]*m|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)', '', text)
@@ -121,3 +102,22 @@ def test_pin_cell_two_wide_takes_the_gap_between_cross_and_radio():
     # The color says whether the move is allowed: blue — yes, red — the session is working.
     assert switch.CLAUDE_SESSION_SWITCH_PIN_OK + '⚑' in switch._claude_session_switch_pin(False)
     assert switch.CLAUDE_SESSION_SWITCH_PIN_NO + '⚑' in switch._claude_session_switch_pin(False, busy=True)
+
+
+def _row(**over):
+    """A session line with fixed values for checking the geometry of the columns."""
+    row = {'pid': 42, 'sessionId': 's1', 'title': 'Sessions dashboard', 'cwd': '/home/user/clacoto',
+           'pane': '', 'host': 'PyCharm', 'job': '', 'visible': True, 'status': 'idle', 'ready': False,
+           'agents': [{'motor': 2}], 'question': '', 'goal': {}, 'wakeup': {}, 'shells': [], 'kind': 'idle',
+           'tokens_in': 1200, 'tokens_out': 345, 'window_in': 8000, 'window_out': 900, 'window_pct': 42,
+           'tools': {'runs': 1522, 'finds': 319}, 'account': ''}
+    row.update(over)
+    return row
+
+
+def _orphan(**over):
+    """An orphan without an owner on screen: the same cells as a session has, but empty."""
+    row = {'owner': 's2', 'pid': 43, 'project': 'acme-app', 'title': 'Background motor',
+           'state': 'hidden', 'copies': 1, 'agents': []}
+    row.update(over)
+    return row

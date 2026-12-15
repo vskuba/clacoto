@@ -214,120 +214,6 @@ class ToolFindProject(ABC):
 
         return mine + shared
 
-    def _chain(self, query: str) -> dict | None:
-        """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.
-
-        The same law as the shared layer: `tool_find_steps_split` gives more than one step — the query
-        is multi-step, and the answer must be a chain, not a bag of words where the words of one step
-        drown another (`tool_find_steps`). One step — None: the output stays a plain ranked list,
-        byte for byte as it was.
-
-        The step-by-step search is not `search()` but `_halves` wrapped with `_chain_hit`: the chain
-        calls the search several times per step (wordings, part checks on a soft cut), and `search()`
-        writes a journal entry per call — the chain would record one query ten times. The chain
-        journal — one event per step, as `tool_find_steps` does; it is kept by `main()`.
-
-        ⚠ A shared layer that did not answer on any step tells the reason once in `stderr`: a chain
-        where all steps are closed by the local index only would look like a successful answer
-        without this line.
-
-        ⚠ The order of the step candidates — the same as the flat output: the project records raised
-        by the local index go first (on the same words they are picked by `search()`), the others by
-        weight: a local module picked by one common word must not overtake, by its first voice, a
-        layer function that has all the query words in its docstring.
-        """
-        failed: list[Exception] = []
-
-        def probe(text: str, limit: int) -> list[dict]:
-            mine, shared, error = self._halves(text, limit)
-            if error is not None:
-                failed.append(error)
-            return self._chain_merged(mine, shared)
-
-        if len(tool_find_steps_split(query, search=probe)) < 2:
-            return None
-
-        result = tool_find_steps(query, roots=self._roots_all(), search=probe)
-        if failed:
-            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
-                  file=sys.stderr)
-        return self._wrapped(result, probe)
-
-    def _wrapped(self, result: dict, probe) -> dict:
-        """The step pick — the project wrapper: the tool the project actually uses.
-
-        If the step pick is a shared-layer function the project module imports (the import scan —
-        `tool_find_wraps`, the same walk as the affinity), and that module is near in the findings,
-        it rules the step, and the wrapped function goes into the `wraps:` mark. If there is no
-        wrapper in the findings — the step is asked deeper: the link "the project calls this layer
-        call through its own function" is stronger than the word match, and if a wrapper exists, it
-        rules the step, not a foreign address. In the deeper ask there is no wrapper either — we do
-        not touch the pick: showing blind an address that the listing says nothing about is more
-        honest than a confident hint about the wrong thing.
-
-        The step weakness is computed before the swap and is not fixed here: the swap is a choice of
-        the run wording, not of the query coverage.
-        """
-        wraps = tool_find_wraps(self._roots_all())
-        for step in result['steps']:
-            found = step['found']
-            if not wraps or not found:
-                continue
-            deep: list | None = None  # the step wording's extra probe — one per step
-            for hit in found:
-                if hit['kind'] != 'func' or 'run' in hit:  # a topic, own or already project one
-                    continue
-                where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # the import knows no floors
-                way = wraps.get((where, hit.get('name', ''))) or wraps.get((where, '*'))
-                if not way:
-                    continue
-                alt = next((a for a in found if a['where'] == way and a is not hit), None)
-                if alt is None:
-                    if deep is None:
-                        deep = probe(step['text'], TOOL_FIND_PROJECT_WRAP_PROBE)
-                    # the wrapper is both the module's own finding (its `kind` is not `func`) and
-                    # the layer record of the same module; among the module's functions first the
-                    # one repeating a word of the wrapped name (`rabbit_scan` ← `rabbitmq_fleet_scan`) —
-                    # that is how the wrapper names itself; another module neighbour is taken as a last resort
-                    cands = [c for c in deep if c.get('where') == way]
-                    alt = next((c for c in cands if _name_words(c, hit)), None) or \
-                        (cands[0] if cands else None)
-                if alt:
-                    alt['wraps'] = f"{hit['where']}:{hit['name']}"
-                    if alt is not found[0]:
-                        step['found'] = [alt] + [x for x in found if x is not alt]
-                    break
-        return result
-
-    def _chain_text(self, result: dict, query: str = '', sem: bool = False) -> str:
-        """The chain output: the same `tool_find_steps_text`, plus the roots line and the `--flat` mention.
-
-        The step format is one, shared with the layer (`tool_find_steps_text`; it also appends under
-        the step the "by meaning:" block — lazily, `sem` — an explicit call — and the recipe block
-        on top). Here only the roots header as in `show()` and the hint under the chain: without it
-        a person who needs the plain list would not know it still exists.
-        """
-        return '\n\n'.join([
-            _roots_line(_roots(self._roots_all())[0]),
-            tool_find_steps_text(result, roots=self._roots_all(), query=query, sem=sem),
-            f'As one ranked list — `{self.entry()} --flat`; there the words of neighbouring '
-            'steps mix the ranking.'])
-
-    def _chain_merged(self, mine: list[dict], shared: list[dict]) -> list[dict]:
-        """The step candidates in the same order as the flat output: the raised ones first.
-
-        The flat output puts the project records raised by the local index above the shared list
-        (`_halves`); the chain must keep the same order — on the same words the step must pick what
-        a query outside the chain picks, not see the project tool only in "more". The not-raised ones
-        go in common rank by weight: for local findings the weight serves the local count, not the
-        layer one, and by one common word they must not crowd out a function that has the whole
-        query in its docstring.
-        """
-        lifted = [self._chain_hit(hit) for hit in mine if 'kind' in hit]
-        rest = ([self._chain_hit(hit) for hit in mine if 'kind' not in hit]
-                + [self._chain_hit(hit) for hit in shared])
-        return lifted + sorted(rest, key=lambda hit: -float(hit.get('weight') or 0.0))
-
     def chain_probe(self):
         """The step-by-step chain search without the journal: the same `_halves`, the same order law.
 
@@ -340,56 +226,6 @@ class ToolFindProject(ABC):
             return self._chain_merged(mine, shared)
 
         return probe
-
-    def _chain_hit(self, hit: dict) -> dict:
-        """A local finding — as a chain record; a shared-layer record (`kind` present) is returned as is.
-
-        The step line and the weakness mark the chain builds from the `kind`/`where`/`coverage` fields
-        local index records lack: without `kind` the step format falls, and a step closed by a strong
-        local module would count as weak (`local()` lets to the surface only findings with `score >= strong`).
-        The coverage — its own if the source computed it (`coverage` in the record), otherwise full: an
-        invented unit glued the chain on soft separators — a whole query would look closed entirely,
-        and the parts would not be "no worse than the whole".
-        A copy, not an in-place edit: `show()` tells local from shared by the absence of `kind`, it
-        must not be substituted in the output.
-        """
-        if 'kind' in hit:
-            return hit
-
-        record = {**hit, 'kind': 'module', 'where': _hit_path(hit, self._roots_all()),
-                  'coverage': float(hit.get('coverage', 1.0)),
-                  'weight': _score(hit, self.strong)}
-        raw = hit.get('path') or hit.get('where') or ''
-        if raw and record['where'].endswith('.py'):
-            # the same run line the flat list prints: a step that picked the wrapper must show how
-            # to call it (`_run` decides itself, `bin/…` or `python3 -m …`).
-            for base in self._roots_all():
-                if str(base) and Path(base).resolve() in Path(raw).resolve().parents:
-                    record['run'] = _run(Path(base), record['where'], self._runner())
-                    break
-        return record
-
-    def _runner(self) -> str:
-        """What to call the found module with: the first word of `entry()` — the entry name or path."""
-        words = (self.entry() or '').split()
-        return words[0] if words else ''
-
-    def _log(self, query: str, hits: list[dict]) -> None:
-        """A search record in the statistics journal (`tool_usage`): the query and the top findings-modules.
-
-        The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
-        without it — the entry name: for an old `bin/<name>` the label stayed `<name>`.
-        """
-        from clacoto.tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
-                                      tool_usage_key, tool_usage_log)
-        keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
-        # Quality by the shared layer: local findings have no `coverage`; a strong local one is no longer weak.
-        best = max((hit.get('coverage', 0.0) for hit in hits if 'kind' in hit), default=0.0)
-        own = any('kind' not in hit for hit in hits)
-        tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
-                       or os.path.basename(self.entry().split()[0]), query=query,
-                       hits=keys, n=len(hits), best=round(best, 2),
-                       weak=best < TOOL_FIND_WEAK and not own)
 
     def show(self, hits: list[dict], full: bool = True) -> str:
         """The found output as text — in the same format the `tool_find` CLI prints.
@@ -543,6 +379,170 @@ class ToolFindProject(ABC):
             print(rerank_line)
 
         tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe)
+
+    def _chain(self, query: str) -> dict | None:
+        """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.
+
+        The same law as the shared layer: `tool_find_steps_split` gives more than one step — the query
+        is multi-step, and the answer must be a chain, not a bag of words where the words of one step
+        drown another (`tool_find_steps`). One step — None: the output stays a plain ranked list,
+        byte for byte as it was.
+
+        The step-by-step search is not `search()` but `_halves` wrapped with `_chain_hit`: the chain
+        calls the search several times per step (wordings, part checks on a soft cut), and `search()`
+        writes a journal entry per call — the chain would record one query ten times. The chain
+        journal — one event per step, as `tool_find_steps` does; it is kept by `main()`.
+
+        ⚠ A shared layer that did not answer on any step tells the reason once in `stderr`: a chain
+        where all steps are closed by the local index only would look like a successful answer
+        without this line.
+
+        ⚠ The order of the step candidates — the same as the flat output: the project records raised
+        by the local index go first (on the same words they are picked by `search()`), the others by
+        weight: a local module picked by one common word must not overtake, by its first voice, a
+        layer function that has all the query words in its docstring.
+        """
+        failed: list[Exception] = []
+
+        def probe(text: str, limit: int) -> list[dict]:
+            mine, shared, error = self._halves(text, limit)
+            if error is not None:
+                failed.append(error)
+            return self._chain_merged(mine, shared)
+
+        if len(tool_find_steps_split(query, search=probe)) < 2:
+            return None
+
+        result = tool_find_steps(query, roots=self._roots_all(), search=probe)
+        if failed:
+            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
+                  file=sys.stderr)
+        return self._wrapped(result, probe)
+
+    def _wrapped(self, result: dict, probe) -> dict:
+        """The step pick — the project wrapper: the tool the project actually uses.
+
+        If the step pick is a shared-layer function the project module imports (the import scan —
+        `tool_find_wraps`, the same walk as the affinity), and that module is near in the findings,
+        it rules the step, and the wrapped function goes into the `wraps:` mark. If there is no
+        wrapper in the findings — the step is asked deeper: the link "the project calls this layer
+        call through its own function" is stronger than the word match, and if a wrapper exists, it
+        rules the step, not a foreign address. In the deeper ask there is no wrapper either — we do
+        not touch the pick: showing blind an address that the listing says nothing about is more
+        honest than a confident hint about the wrong thing.
+
+        The step weakness is computed before the swap and is not fixed here: the swap is a choice of
+        the run wording, not of the query coverage.
+        """
+        wraps = tool_find_wraps(self._roots_all())
+        for step in result['steps']:
+            found = step['found']
+            if not wraps or not found:
+                continue
+            deep: list | None = None  # the step wording's extra probe — one per step
+            for hit in found:
+                if hit['kind'] != 'func' or 'run' in hit:  # a topic, own or already project one
+                    continue
+                where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # the import knows no floors
+                way = wraps.get((where, hit.get('name', ''))) or wraps.get((where, '*'))
+                if not way:
+                    continue
+                alt = next((a for a in found if a['where'] == way and a is not hit), None)
+                if alt is None:
+                    if deep is None:
+                        deep = probe(step['text'], TOOL_FIND_PROJECT_WRAP_PROBE)
+                    # the wrapper is both the module's own finding (its `kind` is not `func`) and
+                    # the layer record of the same module; among the module's functions first the
+                    # one repeating a word of the wrapped name (`rabbit_scan` ← `rabbitmq_fleet_scan`) —
+                    # that is how the wrapper names itself; another module neighbour is taken as a last resort
+                    cands = [c for c in deep if c.get('where') == way]
+                    alt = next((c for c in cands if _name_words(c, hit)), None) or \
+                        (cands[0] if cands else None)
+                if alt:
+                    alt['wraps'] = f"{hit['where']}:{hit['name']}"
+                    if alt is not found[0]:
+                        step['found'] = [alt] + [x for x in found if x is not alt]
+                    break
+        return result
+
+    def _chain_text(self, result: dict, query: str = '', sem: bool = False) -> str:
+        """The chain output: the same `tool_find_steps_text`, plus the roots line and the `--flat` mention.
+
+        The step format is one, shared with the layer (`tool_find_steps_text`; it also appends under
+        the step the "by meaning:" block — lazily, `sem` — an explicit call — and the recipe block
+        on top). Here only the roots header as in `show()` and the hint under the chain: without it
+        a person who needs the plain list would not know it still exists.
+        """
+        return '\n\n'.join([
+            _roots_line(_roots(self._roots_all())[0]),
+            tool_find_steps_text(result, roots=self._roots_all(), query=query, sem=sem),
+            f'As one ranked list — `{self.entry()} --flat`; there the words of neighbouring '
+            'steps mix the ranking.'])
+
+    def _chain_merged(self, mine: list[dict], shared: list[dict]) -> list[dict]:
+        """The step candidates in the same order as the flat output: the raised ones first.
+
+        The flat output puts the project records raised by the local index above the shared list
+        (`_halves`); the chain must keep the same order — on the same words the step must pick what
+        a query outside the chain picks, not see the project tool only in "more". The not-raised ones
+        go in common rank by weight: for local findings the weight serves the local count, not the
+        layer one, and by one common word they must not crowd out a function that has the whole
+        query in its docstring.
+        """
+        lifted = [self._chain_hit(hit) for hit in mine if 'kind' in hit]
+        rest = ([self._chain_hit(hit) for hit in mine if 'kind' not in hit]
+                + [self._chain_hit(hit) for hit in shared])
+        return lifted + sorted(rest, key=lambda hit: -float(hit.get('weight') or 0.0))
+
+    def _chain_hit(self, hit: dict) -> dict:
+        """A local finding — as a chain record; a shared-layer record (`kind` present) is returned as is.
+
+        The step line and the weakness mark the chain builds from the `kind`/`where`/`coverage` fields
+        local index records lack: without `kind` the step format falls, and a step closed by a strong
+        local module would count as weak (`local()` lets to the surface only findings with `score >= strong`).
+        The coverage — its own if the source computed it (`coverage` in the record), otherwise full: an
+        invented unit glued the chain on soft separators — a whole query would look closed entirely,
+        and the parts would not be "no worse than the whole".
+        A copy, not an in-place edit: `show()` tells local from shared by the absence of `kind`, it
+        must not be substituted in the output.
+        """
+        if 'kind' in hit:
+            return hit
+
+        record = {**hit, 'kind': 'module', 'where': _hit_path(hit, self._roots_all()),
+                  'coverage': float(hit.get('coverage', 1.0)),
+                  'weight': _score(hit, self.strong)}
+        raw = hit.get('path') or hit.get('where') or ''
+        if raw and record['where'].endswith('.py'):
+            # the same run line the flat list prints: a step that picked the wrapper must show how
+            # to call it (`_run` decides itself, `bin/…` or `python3 -m …`).
+            for base in self._roots_all():
+                if str(base) and Path(base).resolve() in Path(raw).resolve().parents:
+                    record['run'] = _run(Path(base), record['where'], self._runner())
+                    break
+        return record
+
+    def _runner(self) -> str:
+        """What to call the found module with: the first word of `entry()` — the entry name or path."""
+        words = (self.entry() or '').split()
+        return words[0] if words else ''
+
+    def _log(self, query: str, hits: list[dict]) -> None:
+        """A search record in the statistics journal (`tool_usage`): the query and the top findings-modules.
+
+        The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
+        without it — the entry name: for an old `bin/<name>` the label stayed `<name>`.
+        """
+        from clacoto.tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
+                                      tool_usage_key, tool_usage_log)
+        keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
+        # Quality by the shared layer: local findings have no `coverage`; a strong local one is no longer weak.
+        best = max((hit.get('coverage', 0.0) for hit in hits if 'kind' in hit), default=0.0)
+        own = any('kind' not in hit for hit in hits)
+        tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
+                       or os.path.basename(self.entry().split()[0]), query=query,
+                       hits=keys, n=len(hits), best=round(best, 2),
+                       weak=best < TOOL_FIND_WEAK and not own)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """The two halves of the output: local findings (local in the sense "not visible to the shared layer") and shared ones.

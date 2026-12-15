@@ -17,40 +17,6 @@ from claude_hook.gate.claude_hook_gate_find_first import (claude_hook_gate_find_
 NOW = 1_800_000_000.0
 
 
-def _stamp(ago_sec: float) -> str:
-    return datetime.fromtimestamp(NOW - ago_sec, tz=timezone.utc).isoformat().replace('+00:00', 'Z')
-
-
-def _transcript(tmp_path, calls: list) -> str:
-    """A transcript from calls `(name, input, ago_sec)`."""
-    path = tmp_path / 'session.jsonl'
-    rows = [{'type': 'user', 'message': {'content': 'hello'}, 'timestamp': _stamp(9999)}]
-    for name, given, ago in calls:
-        rows.append({'type': 'assistant', 'timestamp': _stamp(ago),
-                     'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}]}})
-    path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) + '\n')
-
-    return str(path)
-
-
-def _bulky(nbytes: int) -> list:
-    """Giant lines: a screen frame in the transcript is a megabyte of base64 in one line."""
-    chunk = 512 * 1024
-
-    return [('Write', {'file_path': '/tmp/kadr.png', 'content': 'A' * chunk}, 900)
-            for _ in range(max(1, nbytes // chunk))]
-
-
-def _call(tool: str, given: dict, transcript: str) -> dict:
-    return {'tool_name': tool, 'tool_input': given, 'transcript_path': transcript,
-            'session_id': 's'}
-
-
-@pytest.fixture(autouse=True)
-def _no_valve(monkeypatch):
-    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
-
-
 EARLIER = [('Bash', {'command': 'ls'}, 30)]
 SEARCHED = [('Bash', {'command': 'PYTHONPATH=clacoto python -m clacoto.tool_.tool_find "query a database"'}, 120)]
 
@@ -229,3 +195,37 @@ class TestItNamesTheReadyTool:
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True and got['instead'] == ''
+
+
+def _stamp(ago_sec: float) -> str:
+    return datetime.fromtimestamp(NOW - ago_sec, tz=timezone.utc).isoformat().replace('+00:00', 'Z')
+
+
+def _transcript(tmp_path, calls: list) -> str:
+    """A transcript from calls `(name, input, ago_sec)`."""
+    path = tmp_path / 'session.jsonl'
+    rows = [{'type': 'user', 'message': {'content': 'hello'}, 'timestamp': _stamp(9999)}]
+    for name, given, ago in calls:
+        rows.append({'type': 'assistant', 'timestamp': _stamp(ago),
+                     'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}]}})
+    path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) + '\n')
+
+    return str(path)
+
+
+def _bulky(nbytes: int) -> list:
+    """Giant lines: a screen frame in the transcript is a megabyte of base64 in one line."""
+    chunk = 512 * 1024
+
+    return [('Write', {'file_path': '/tmp/kadr.png', 'content': 'A' * chunk}, 900)
+            for _ in range(max(1, nbytes // chunk))]
+
+
+def _call(tool: str, given: dict, transcript: str) -> dict:
+    return {'tool_name': tool, 'tool_input': given, 'transcript_path': transcript,
+            'session_id': 's'}
+
+
+@pytest.fixture(autouse=True)
+def _no_valve(monkeypatch):
+    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)

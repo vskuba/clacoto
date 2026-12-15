@@ -50,23 +50,6 @@ def layer(tmp_path):
     return base
 
 
-@pytest.fixture(autouse=True)
-def _no_env_roots(monkeypatch):
-    """A foreign machine's environment variable must not mix its roots into the tests."""
-    monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
-
-
-@pytest.fixture(autouse=True)
-def _no_cwd_project(tmp_path, monkeypatch):
-    """The auto-root looks into cwd: the tests do not pick up the git toplevel they were launched from."""
-    monkeypatch.chdir(tmp_path)
-
-
-def _write(path, body):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(textwrap.dedent(body), encoding='utf-8')
-
-
 def test_project_hit_found_with_tag_and_run(project, layer):
     """An own-root hit is marked with the root; the entry is abolished, `bin/app` is not a migration
     sign: the module is called as an ordinary package."""
@@ -647,37 +630,6 @@ def test_cli_flat_flag_skips_chain(monkeypatch, capsys):
     assert 'Chain' not in out and '🔧 db_/db_query.py:db_query' in out
 
 
-def _cli_layer(monkeypatch, by_word):
-    """A substituted CLI layer: output by a query word; `main` and the chain call only it."""
-    calls: list[str] = []
-
-    def fake(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
-        calls.append(query)
-        for word, hits in by_word.items():
-            if word in query:
-                return [dict(hit) for hit in hits]
-        return []
-
-    monkeypatch.setattr(tf_module, 'tool_find', fake)
-    monkeypatch.setattr(tf_module, '_roots', lambda extra=None, root=None:
-                        ([{'base': 'pym', 'tag': 'pym', 'default': True, 'records': []}], []))
-    # Area affinity is `tool_find_steps`'s tests; here the entry is checked, not the pick.
-    monkeypatch.setattr(steps_module, 'tool_find_affinity',
-                        lambda roots=None, journal=None: {'pairs': {}})
-    # The semantic top-up is stubbed: these tests need the entry and output, not the model;
-    # the checks of both top-up branches substitute it themselves and count the calls.
-    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits', lambda *a, **k: [])
-    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: [])
-    return calls
-
-
-def _rec(name, where, weight=5.0):
-    """A shared-layer hit record — the form `tool_find()` returns."""
-    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
-            'text': '', 'search': '', 'cli': False, 'line': 1,
-            'score': weight, 'coverage': 1.0, 'weight': weight}
-
-
 def test_card_shows_top_three_and_counts_the_rest():
     """The card — the top three, one line each, the rest an honest counter with a reference to `--all`."""
     found = [_rec(f'cap_{n}', f'cap_/cap_{n}.py', weight=10.0 - n) for n in range(7)]
@@ -814,6 +766,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert asked == [] and 'by meaning' not in out
 
+
 def test_map_namespaces_collapse_floors(tmp_path):
     """The map collapses floors: `tools/<topic>/pkg/`, `hooks/<pkg>/`, `scripts/<pkg>/`
     (and the former `harness/pkg/`) are shown as `<pkg>`."""
@@ -889,3 +842,51 @@ def test_synonym_table_reads_shipped_plus_learned_cache(tmp_path, monkeypatch):
     assert any('zephyr' in g and 'mirage' in g for g in groups)
     assert any('quartz' in g and 'feldspar' in g for g in groups)
     tf._synonym_groups.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_env_roots(monkeypatch):
+    """A foreign machine's environment variable must not mix its roots into the tests."""
+    monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_cwd_project(tmp_path, monkeypatch):
+    """The auto-root looks into cwd: the tests do not pick up the git toplevel they were launched from."""
+    monkeypatch.chdir(tmp_path)
+
+
+def _write(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(body), encoding='utf-8')
+
+
+def _cli_layer(monkeypatch, by_word):
+    """A substituted CLI layer: output by a query word; `main` and the chain call only it."""
+    calls: list[str] = []
+
+    def fake(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
+        calls.append(query)
+        for word, hits in by_word.items():
+            if word in query:
+                return [dict(hit) for hit in hits]
+        return []
+
+    monkeypatch.setattr(tf_module, 'tool_find', fake)
+    monkeypatch.setattr(tf_module, '_roots', lambda extra=None, root=None:
+                        ([{'base': 'pym', 'tag': 'pym', 'default': True, 'records': []}], []))
+    # Area affinity is `tool_find_steps`'s tests; here the entry is checked, not the pick.
+    monkeypatch.setattr(steps_module, 'tool_find_affinity',
+                        lambda roots=None, journal=None: {'pairs': {}})
+    # The semantic top-up is stubbed: these tests need the entry and output, not the model;
+    # the checks of both top-up branches substitute it themselves and count the calls.
+    monkeypatch.setattr(tf_module, 'tool_find_semantic_hits', lambda *a, **k: [])
+    monkeypatch.setattr(steps_module, 'tool_find_semantic_hits', lambda *a, **k: [])
+    return calls
+
+
+def _rec(name, where, weight=5.0):
+    """A shared-layer hit record — the form `tool_find()` returns."""
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
+            'text': '', 'search': '', 'cli': False, 'line': 1,
+            'score': weight, 'coverage': 1.0, 'weight': weight}

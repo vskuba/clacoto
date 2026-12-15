@@ -237,6 +237,38 @@ def tool_find_grow_text(proposals: list) -> str:
     return '\n'.join(out)
 
 
+def tool_find_grow_apply(lines, cache=None) -> Path:
+    """
+    Accept proposal lines into the writable copy of the table.
+
+    Args:
+        lines: rows of the form `orphan; word; word` — what `tool_find_grow_propose` measured.
+        cache: the file; empty — `TOOL_FIND_SYNONYMS_CACHE`.
+
+    Returns:
+        Path: where the run wrote; a line already present in the table is not repeated.
+
+    ⚠ The shipped `tool_find_synonyms.txt` is not touched — an installed layer is read-only,
+    the cache is the place for accepted rows; the read merges them (see `tool_find_synonym_lines`).
+    """
+    spot = Path(cache or tool_find_mod.TOOL_FIND_SYNONYMS_CACHE).expanduser()
+    have = {one.strip().casefold() for one in tool_find_mod.tool_find_synonym_lines()}
+    fresh = []
+    for one in lines:
+        line = str(one).strip()
+        key = line.casefold()
+        if not line or line.startswith('#') or key in have or key in {f.casefold() for f in fresh}:
+            continue
+        fresh.append(line)
+    if fresh:
+        spot.parent.mkdir(parents=True, exist_ok=True)
+        with spot.open('a', encoding='utf-8') as fh:
+            fh.write('\n'.join(fresh) + '\n')
+    tool_find_mod._synonym_groups.cache_clear()
+
+    return spot
+
+
 def _candidates(hits: list, vocab) -> list:
     """The words of the model hint: catalog words from the names and summaries of the top finds, no more than 300."""
     out = []
@@ -333,38 +365,6 @@ def _synonym_plus(lines: list):
             tool_find_mod.TOOL_FIND_SYNONYMS_FILE = original
             tool_find_mod.TOOL_FIND_SYNONYMS_CACHE = original_cache
             tool_find_mod._synonym_groups.cache_clear()
-
-
-def tool_find_grow_apply(lines, cache=None) -> Path:
-    """
-    Accept proposal lines into the writable copy of the table.
-
-    Args:
-        lines: rows of the form `orphan; word; word` — what `tool_find_grow_propose` measured.
-        cache: the file; empty — `TOOL_FIND_SYNONYMS_CACHE`.
-
-    Returns:
-        Path: where the run wrote; a line already present in the table is not repeated.
-
-    ⚠ The shipped `tool_find_synonyms.txt` is not touched — an installed layer is read-only,
-    the cache is the place for accepted rows; the read merges them (see `tool_find_synonym_lines`).
-    """
-    spot = Path(cache or tool_find_mod.TOOL_FIND_SYNONYMS_CACHE).expanduser()
-    have = {one.strip().casefold() for one in tool_find_mod.tool_find_synonym_lines()}
-    fresh = []
-    for one in lines:
-        line = str(one).strip()
-        key = line.casefold()
-        if not line or line.startswith('#') or key in have or key in {f.casefold() for f in fresh}:
-            continue
-        fresh.append(line)
-    if fresh:
-        spot.parent.mkdir(parents=True, exist_ok=True)
-        with spot.open('a', encoding='utf-8') as fh:
-            fh.write('\n'.join(fresh) + '\n')
-    tool_find_mod._synonym_groups.cache_clear()
-
-    return spot
 
 
 def _local_ask(system: str, prompt: str) -> str:

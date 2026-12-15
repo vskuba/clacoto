@@ -8,17 +8,6 @@ LONG = 'Стоит отметить, что система осуществля�
 HTML = f'<html><head><title>Отчёт</title></head><body><h2>Итоги</h2><p>{LONG}.</p></body></html>'  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)
 
 
-@pytest.fixture(autouse=True)
-def _fake(tmp_path, monkeypatch):
-    monkeypatch.setattr(wa, 'WHATSAPP_DATA', tmp_path / 'drafts')
-    import clacoto.pdf_.pdf_ as pdf
-    monkeypatch.setattr(pdf, 'pdf_print_html', lambda html, out, **k: open(out, 'wb').write(b'%PDF-1.4 x'))
-
-
-def _model(text, system):
-    return text.replace('Стоит отметить, что ', '')  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)
-
-
 def test_pipeline_makes_unsent_draft_with_ascii_pdf(tmp_path):
     src = tmp_path / 'Ниши для ИИ.html'  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)
     src.write_text(HTML, encoding='utf-8')
@@ -45,3 +34,14 @@ def test_missing_report_and_model_failure_stop_everything(tmp_path):
     with pytest.raises(RuntimeError):
         m.whatsapp_report_prepare(str(src), '380501234567', call=lambda t, s: (_ for _ in ()).throw(RuntimeError('the model is silent')))
     assert not (tmp_path / 'drafts').exists()   # no draft: an under-rewritten report never goes
+
+
+@pytest.fixture(autouse=True)
+def _fake(tmp_path, monkeypatch):
+    monkeypatch.setattr(wa, 'WHATSAPP_DATA', tmp_path / 'drafts')
+    import clacoto.pdf_.pdf_ as pdf
+    monkeypatch.setattr(pdf, 'pdf_print_html', lambda html, out, **k: open(out, 'wb').write(b'%PDF-1.4 x'))
+
+
+def _model(text, system):
+    return text.replace('Стоит отметить, что ', '')  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)

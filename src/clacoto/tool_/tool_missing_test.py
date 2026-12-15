@@ -21,54 +21,6 @@ import clacoto.tool_.tool_find_journal as journal
 import clacoto.tool_.tool_missing as missing
 
 
-def _iso(stamp: float) -> str:
-    """The ISO time of a transcript line from unix time — as Claude Code writes it."""
-    return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
-
-
-@pytest.fixture(autouse=True)
-def _cache_to_tmp(tmp_path, monkeypatch):
-    """The registry, journal and cwd under tmp_path; the switch is off, the session is fixed."""
-    monkeypatch.setenv(missing.TOOL_MISSING_FILE_ENV, str(tmp_path / 'missing.jsonl'))
-    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / 'recipes.jsonl'))
-    monkeypatch.delenv(missing.TOOL_MISSING_OFF_ENV, raising=False)
-    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-1')
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
-
-
-def _registry(path: Path) -> list:
-    """The registry lines as dictionaries — what was appended to the disk."""
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
-
-
-def _transcript(tmp_path, rows) -> Path:
-    """A fabricated transcript: lines like in `~/.claude/projects/.../<session>.jsonl`."""
-    path = tmp_path / 'session.jsonl'
-    path.write_text('\n'.join(json.dumps(row, ensure_ascii=False) for row in rows), encoding='utf-8')
-    return path
-
-
-def _transcript_at(tmp_path, monkeypatch, rows):
-    """The transcript is swapped: instead of searching `~/.claude` — a fabricated file."""
-    path = _transcript(tmp_path, rows)
-    monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': str(path))
-    return path
-
-
-def _record(steps, stamp=None, query='first step, send the callback again'):
-    """An impressions journal record with steps — exactly what `tool_find_journal_add` passes."""
-    return {'t': stamp if stamp is not None else time.time(), 'session': 's-1',
-            'cwd': os.getcwd(), 'kind': 'chain', 'query': query, 'steps': steps}
-
-
-def _miss(text, lexical='notify_send', score=0.04):
-    return {'text': text, 'lexical': lexical, 'lexical_score': 3.2, 'reranker': None,
-            'reranker_score': score, 'reranker_none': True, 'affinity_moved': False}
-
-
 def test_add_writes_one_row_per_miss_step(tmp_path):
     """Every step with `reranker_none` is a registry line; steps where the reranker believed pass by."""
     record = _record([{'text': 'find the payment', 'lexical': 'db_query', 'reranker': 'db_query',
@@ -269,3 +221,51 @@ def test_project_of_falls_back_to_cwd(tmp_path, monkeypatch):
 
     monkeypatch.setattr(missing.subprocess, 'run', _broken)
     assert missing._project_of(str(tmp_path)) == tmp_path.name
+
+
+def _iso(stamp: float) -> str:
+    """The ISO time of a transcript line from unix time — as Claude Code writes it."""
+    return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
+
+
+@pytest.fixture(autouse=True)
+def _cache_to_tmp(tmp_path, monkeypatch):
+    """The registry, journal and cwd under tmp_path; the switch is off, the session is fixed."""
+    monkeypatch.setenv(missing.TOOL_MISSING_FILE_ENV, str(tmp_path / 'missing.jsonl'))
+    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / 'recipes.jsonl'))
+    monkeypatch.delenv(missing.TOOL_MISSING_OFF_ENV, raising=False)
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-1')
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _registry(path: Path) -> list:
+    """The registry lines as dictionaries — what was appended to the disk."""
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+
+
+def _transcript(tmp_path, rows) -> Path:
+    """A fabricated transcript: lines like in `~/.claude/projects/.../<session>.jsonl`."""
+    path = tmp_path / 'session.jsonl'
+    path.write_text('\n'.join(json.dumps(row, ensure_ascii=False) for row in rows), encoding='utf-8')
+    return path
+
+
+def _transcript_at(tmp_path, monkeypatch, rows):
+    """The transcript is swapped: instead of searching `~/.claude` — a fabricated file."""
+    path = _transcript(tmp_path, rows)
+    monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': str(path))
+    return path
+
+
+def _record(steps, stamp=None, query='first step, send the callback again'):
+    """An impressions journal record with steps — exactly what `tool_find_journal_add` passes."""
+    return {'t': stamp if stamp is not None else time.time(), 'session': 's-1',
+            'cwd': os.getcwd(), 'kind': 'chain', 'query': query, 'steps': steps}
+
+
+def _miss(text, lexical='notify_send', score=0.04):
+    return {'text': text, 'lexical': lexical, 'lexical_score': 3.2, 'reranker': None,
+            'reranker_score': score, 'reranker_none': True, 'affinity_moved': False}

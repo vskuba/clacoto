@@ -13,50 +13,6 @@ class ChatAdminRequiredError(Exception):
     """Same name signature as Telethon's: the class name lands in `failed`."""
 
 
-class _User:
-    def __init__(self, id, phone=None, first_name='Ivan', last_name='', username=None,
-                 is_self=False):
-        self.id, self.phone = id, phone
-        self.first_name, self.last_name, self.username = first_name, last_name, username
-        if is_self:
-            setattr(self, 'self', True)      # in Telethon the attribute is named `self`
-
-
-class _Chat:
-    """Entity from `get_dialogs`: the channel name is taken from it itself."""
-
-    def __init__(self, title):
-        self.title = title
-
-
-class _Client:
-    """Fake client: users per channel, channels from `errors` fail."""
-
-    def __init__(self, users=None, errors=()):
-        self.users = users or {}
-        self.errors = set(errors)
-        self.limits = []
-        self.queries = []
-
-    async def get_entity(self, channel):
-        self.queries.append(channel)
-        if channel in self.errors:
-            raise ChatAdminRequiredError('You are not a member of this chat')
-        return ('entity', channel)
-
-    def iter_participants(self, entity, limit):
-        self.limits.append(limit)
-        async def gen():
-            for user in self.users.get(entity[1], []):
-                yield user
-        return gen()
-
-
-def _rows(channels, users=None, errors=(), limit=0, client=None):
-    client = client or _Client(users, errors)
-    return asyncio.run(m.telegram_members_phones(client, channels, limit)), client
-
-
 # ————— what lands in the rows —————
 
 def test_visible_phone_is_normalized_with_operator():
@@ -156,3 +112,47 @@ def test_row_order_follows_channels_then_users():
 
     assert [r['phone'] for r in result['rows']] == \
         ['+380670000001', '+380670000002', '+380670000003']
+
+
+class _User:
+    def __init__(self, id, phone=None, first_name='Ivan', last_name='', username=None,
+                 is_self=False):
+        self.id, self.phone = id, phone
+        self.first_name, self.last_name, self.username = first_name, last_name, username
+        if is_self:
+            setattr(self, 'self', True)      # in Telethon the attribute is named `self`
+
+
+class _Chat:
+    """Entity from `get_dialogs`: the channel name is taken from it itself."""
+
+    def __init__(self, title):
+        self.title = title
+
+
+class _Client:
+    """Fake client: users per channel, channels from `errors` fail."""
+
+    def __init__(self, users=None, errors=()):
+        self.users = users or {}
+        self.errors = set(errors)
+        self.limits = []
+        self.queries = []
+
+    async def get_entity(self, channel):
+        self.queries.append(channel)
+        if channel in self.errors:
+            raise ChatAdminRequiredError('You are not a member of this chat')
+        return ('entity', channel)
+
+    def iter_participants(self, entity, limit):
+        self.limits.append(limit)
+        async def gen():
+            for user in self.users.get(entity[1], []):
+                yield user
+        return gen()
+
+
+def _rows(channels, users=None, errors=(), limit=0, client=None):
+    client = client or _Client(users, errors)
+    return asyncio.run(m.telegram_members_phones(client, channels, limit)), client

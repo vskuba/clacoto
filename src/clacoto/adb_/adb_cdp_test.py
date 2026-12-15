@@ -20,46 +20,6 @@ import clacoto.adb_.adb_cdp as cdp
 from clacoto.adb_.adb_cdp import (_eval_value, _pick_target, _shot_path, _storage_js, _cli_out)
 
 
-# ————— stand-ins —————
-
-def _sock(url='ws://fake'):
-    """Socket stand-in: remembers the sent frames and the closing."""
-    s = SimpleNamespace(url=url, sent=[], closed=False, settimeout=lambda sec=None: None)
-    s.close = lambda: setattr(s, 'closed', True)
-    return s
-
-
-def _clock(monkeypatch, now=None):
-    """Clock: sleep moves monotonic — the waits pass without real seconds."""
-    now = now if now is not None else [0.0]
-    monkeypatch.setattr(time, 'monotonic', lambda: now[0])
-    monkeypatch.setattr(time, 'sleep', lambda s: now.__setitem__(0, now[0] + s))
-    return now
-
-
-def _patch_answers(monkeypatch, replies):
-    """Transport answers by method: a single value or a queue (the last one repeats)."""
-    calls = []
-    monkeypatch.setattr(cdp, '_cdp_call', lambda s, i, m, p, t: (
-        calls.append((m, i, p)),
-        (v := replies.get(m, {})),
-        (v := v.pop(0) if isinstance(v, list) and v[1:] else (v[0] if isinstance(v, list) else v)),
-        (v if not isinstance(v, BaseException) else (_ for _ in ()).throw(v)))[-1])
-    return calls
-
-
-def _pages(*urls):
-    return [{'title': '', 'url': u, 'ws': f'ws://target/{i}'} for i, u in enumerate(urls)]
-
-
-def _patch_transport(monkeypatch):
-    """Socket stand-in + list of targets: extra HTTP is not needed."""
-    sock = _sock()
-    monkeypatch.setattr(cdp, 'adb_ws_open', lambda url, timeout=5.0: sock)
-    monkeypatch.setattr(cdp, 'adb_cdp_pages', lambda port=9222: _pages('https://localhost/menu.html'))
-    return sock
-
-
 # ————— one call through the transport —————
 
 def test_call_skips_events_and_maps_errors(monkeypatch):
@@ -463,3 +423,43 @@ def test_shot_path_names_file_and_output_form(tmp_path):
     assert _cli_out(None, as_json=True) == 'null'
     assert _cli_out('hello', as_json=True) == '"hello"'
     assert _cli_out(True, as_json=False) == 'True'
+
+
+# ————— stand-ins —————
+
+def _sock(url='ws://fake'):
+    """Socket stand-in: remembers the sent frames and the closing."""
+    s = SimpleNamespace(url=url, sent=[], closed=False, settimeout=lambda sec=None: None)
+    s.close = lambda: setattr(s, 'closed', True)
+    return s
+
+
+def _clock(monkeypatch, now=None):
+    """Clock: sleep moves monotonic — the waits pass without real seconds."""
+    now = now if now is not None else [0.0]
+    monkeypatch.setattr(time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(time, 'sleep', lambda s: now.__setitem__(0, now[0] + s))
+    return now
+
+
+def _patch_answers(monkeypatch, replies):
+    """Transport answers by method: a single value or a queue (the last one repeats)."""
+    calls = []
+    monkeypatch.setattr(cdp, '_cdp_call', lambda s, i, m, p, t: (
+        calls.append((m, i, p)),
+        (v := replies.get(m, {})),
+        (v := v.pop(0) if isinstance(v, list) and v[1:] else (v[0] if isinstance(v, list) else v)),
+        (v if not isinstance(v, BaseException) else (_ for _ in ()).throw(v)))[-1])
+    return calls
+
+
+def _pages(*urls):
+    return [{'title': '', 'url': u, 'ws': f'ws://target/{i}'} for i, u in enumerate(urls)]
+
+
+def _patch_transport(monkeypatch):
+    """Socket stand-in + list of targets: extra HTTP is not needed."""
+    sock = _sock()
+    monkeypatch.setattr(cdp, 'adb_ws_open', lambda url, timeout=5.0: sock)
+    monkeypatch.setattr(cdp, 'adb_cdp_pages', lambda port=9222: _pages('https://localhost/menu.html'))
+    return sock

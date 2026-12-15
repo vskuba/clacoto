@@ -39,18 +39,6 @@ def tree(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _fake_encoder(texts):
-    """Vectors by keywords: screenshot/telegram — one side, mysql — the other."""
-    vectors = []
-    for text in texts:
-        low = text.lower()
-        if 'screenshot' in low or 'telegram' in low or 'snapshot' in low:
-            vectors.append([1.0, 0.1, 0.0])
-        else:
-            vectors.append([0.0, 1.0, 0.0])
-    return vectors
-
-
 def test_kill_switch(monkeypatch, tree):
     """`TOOL_RECIPE=0` — the search is off: no hits, the block is an empty line."""
     monkeypatch.setenv(search.TOOL_RECIPE_ENV, '0')
@@ -129,6 +117,18 @@ def test_rerank_text_shape():
     text = search._rerank_text({'task': 'task', 'steps': [
         {'text': 'step one', 'fn': 'a_/a.py:fn_one'}, {'text': 'step two', 'fn': 'b_/b.py:fn_two'}]})
     assert text == 'Task: task. Steps: step one (a_/a.py:fn_one); step two (b_/b.py:fn_two).'
+
+
+def _fake_encoder(texts):
+    """Vectors by keywords: screenshot/telegram — one side, mysql — the other."""
+    vectors = []
+    for text in texts:
+        low = text.lower()
+        if 'screenshot' in low or 'telegram' in low or 'snapshot' in low:
+            vectors.append([1.0, 0.1, 0.0])
+        else:
+            vectors.append([0.0, 1.0, 0.0])
+    return vectors
 
 
 # ── implementation details ──

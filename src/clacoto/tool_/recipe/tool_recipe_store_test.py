@@ -34,13 +34,6 @@ def isolated_store(tmp_path, monkeypatch):
     monkeypatch.setenv(TOOL_RECIPE_DIR_ENV, str(tmp_path / '.recipe'))
 
 
-def _recipe(recipe_id: str, fn: str = 'web_/web_shot.py:web_shot_capture') -> dict:
-    """A fit recipe with one step — the common constructor of the write tests."""
-    return {'id': recipe_id, 'task': 'task', 'phrases': [],
-            'steps': [{'text': 'step', 'fn': fn}],
-            'why': 'hidden_step', 'why_text': 'hidden step', 'added': '2026-12-07'}
-
-
 def test_split_fn_parses_where_and_name():
     """A step reference parses into a path and a name; a broken reference — None."""
     assert tool_recipe_split_fn('web_/web_shot.py:web_shot_capture') == \
@@ -140,6 +133,7 @@ def test_save_rejects_unfit_recipe():
     """An unfit recipe does not reach the disk: a `ValueError` with the list of violations."""
     with pytest.raises(ValueError):
         tool_recipe_save({'id': 'bad id!', 'task': '', 'steps': []})# ── reading ──
+
 
 def test_load_tags_and_skips_bad_lines(tmp_path, capsys):
     """A broken line and an unfit recipe — skipped with `⚠` in stderr; the fit ones get `_root` and `_area`."""
@@ -276,6 +270,13 @@ def test_dir_without_env_is_folder_under_root(tmp_path, monkeypatch):
     monkeypatch.delenv(TOOL_RECIPE_DIR_ENV, raising=False)
     monkeypatch.chdir(repo)
     assert tool_recipe_dir() == repo / TOOL_RECIPE_FOLDER
+
+
+def _recipe(recipe_id: str, fn: str = 'web_/web_shot.py:web_shot_capture') -> dict:
+    """A fit recipe with one step — the common constructor of the write tests."""
+    return {'id': recipe_id, 'task': 'task', 'phrases': [],
+            'steps': [{'text': 'step', 'fn': fn}],
+            'why': 'hidden_step', 'why_text': 'hidden step', 'added': '2026-12-07'}
 
 
 # ── implementation details ──

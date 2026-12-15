@@ -9,20 +9,6 @@ import sys
 from claude_hook import claude_hook_session_name as gate
 
 
-def _main(monkeypatch, capsys, stdin, fail=None):
-    """`main` on stand-in neighbours; returns the code, stdout, stderr, and the call journal."""
-    calls = []
-    monkeypatch.setattr(gate, 'claude_hook_claude_pid', lambda: 777)
-    monkeypatch.setattr(gate, 'claude_session_ready_seen', lambda session, pid: calls.append(('seen', session, pid)))
-    monkeypatch.setattr(gate, 'claude_session_name_set', lambda name, session, pid: calls.append(('set', name, session, pid)))
-    if fail:
-        monkeypatch.setattr(gate, 'claude_session_ready_seen', lambda session, pid: (_ for _ in ()).throw(fail))
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin))
-    code = gate.main()
-    out, err = capsys.readouterr()
-    return code, out, err, calls
-
-
 def test_prefix_names_the_session():
     assert gate.claude_hook_session_name_match('t Links in the status line') == 'Links in the status line'
     assert gate.claude_hook_session_name_match('  t   Trimmed   ') == 'Trimmed'
@@ -85,3 +71,17 @@ def test_hook_breaks_and_the_prompt_still_passes(monkeypatch, capsys):
     assert code == 0 and out == ''
     assert 'claude_hook_session_name' in err
     assert calls == []
+
+
+def _main(monkeypatch, capsys, stdin, fail=None):
+    """`main` on stand-in neighbours; returns the code, stdout, stderr, and the call journal."""
+    calls = []
+    monkeypatch.setattr(gate, 'claude_hook_claude_pid', lambda: 777)
+    monkeypatch.setattr(gate, 'claude_session_ready_seen', lambda session, pid: calls.append(('seen', session, pid)))
+    monkeypatch.setattr(gate, 'claude_session_name_set', lambda name, session, pid: calls.append(('set', name, session, pid)))
+    if fail:
+        monkeypatch.setattr(gate, 'claude_session_ready_seen', lambda session, pid: (_ for _ in ()).throw(fail))
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin))
+    code = gate.main()
+    out, err = capsys.readouterr()
+    return code, out, err, calls

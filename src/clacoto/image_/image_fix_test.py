@@ -4,16 +4,6 @@ from PIL import Image
 from clacoto.image_.image_fix import image_fix_blur
 
 
-def _canvas(tmp_path, mode='RGB'):
-    src = tmp_path / 'shot.png'
-    img = Image.new(mode, (200, 100), (255, 255, 255, 255) if mode == 'RGBA' else 'white')
-    for x in range(50, 70):        # the black square — the "email value"
-        for y in range(40, 60):
-            img.putpixel((x, y), (0, 0, 0, 255) if mode == 'RGBA' else (0, 0, 0))
-    img.save(src)
-    return str(src)
-
-
 def test_image_fix_blur_softens_edge_and_keeps_clean_area(tmp_path):
     src = _canvas(tmp_path)
     out = str(tmp_path / 'blurred.png')
@@ -40,3 +30,13 @@ def test_image_fix_blur_window_outside_frame_is_ignored(tmp_path):
     got = image_fix_blur(src, str(tmp_path / 'b.png'),
                          [(500, 0, 700, 10), (0, 0, 5, 5)], radius=4)
     assert got['boxes'] == 1     # the first window lies fully off-frame — it does not exist
+
+
+def _canvas(tmp_path, mode='RGB'):
+    src = tmp_path / 'shot.png'
+    img = Image.new(mode, (200, 100), (255, 255, 255, 255) if mode == 'RGBA' else 'white')
+    for x in range(50, 70):        # the black square — the "email value"
+        for y in range(40, 60):
+            img.putpixel((x, y), (0, 0, 0, 255) if mode == 'RGBA' else (0, 0, 0))
+    img.save(src)
+    return str(src)

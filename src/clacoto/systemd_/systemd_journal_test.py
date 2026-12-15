@@ -12,22 +12,6 @@ import clacoto.systemd_.systemd_journal as journal_mod
 from clacoto.systemd_.systemd_journal import SYSTEMD_JOURNAL_SCAN, systemd_journal_tail
 
 
-def _fake_run(seen, output='', code=0, error=''):
-    """journalctl fake: returns the given stdout/stderr, records argv."""
-    def fake(argv, **kwargs):
-        seen.append(argv)
-        return subprocess.CompletedProcess(argv, code, output, error)
-    return fake
-
-
-def _fake_ssh(seen, output='', code=0, error=''):
-    """Trip to the farm: the script is recorded, the answer is the given dict."""
-    def fake(host, script, **kwargs):
-        seen.append((host, script, kwargs))
-        return {'code': code, 'output': output, 'error': error}
-    return fake
-
-
 # ————— what narrows the selection —————
 
 def test_neither_unit_nor_pid_answered_without_call(monkeypatch):
@@ -215,3 +199,19 @@ def test_remote_null_output_becomes_no_lines(monkeypatch):
     monkeypatch.setattr(ssh_mod, 'ssh_x', _fake_ssh(seen, output=None))
     out = systemd_journal_tail('svc.service', host='example.net')
     assert out['lines'] == [] and out['code'] == 0
+
+
+def _fake_run(seen, output='', code=0, error=''):
+    """journalctl fake: returns the given stdout/stderr, records argv."""
+    def fake(argv, **kwargs):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, code, output, error)
+    return fake
+
+
+def _fake_ssh(seen, output='', code=0, error=''):
+    """Trip to the farm: the script is recorded, the answer is the given dict."""
+    def fake(host, script, **kwargs):
+        seen.append((host, script, kwargs))
+        return {'code': code, 'output': output, 'error': error}
+    return fake

@@ -18,26 +18,6 @@ CONFIG = {
 COOKIES = {'sid': '1'}
 
 
-class _Resp:
-    def __init__(self, status=200, payload=None, text=''):
-        self.status_code = status
-        self._payload = payload if payload is not None else {}
-        self.text = text
-
-    def json(self):
-        return self._payload
-
-
-def _step_responder(monkeypatch, by_path, seen=None):
-    """A substituted step: an answer by the step's `path`; a missing path — 200 empty."""
-    async def fake(client, config, step, cookies, values=None):
-        if seen is not None:
-            seen.append(step.get('path'))
-        return by_path.get(step.get('path'), _Resp())
-
-    monkeypatch.setattr(hb, 'http_heartbeat_step_call', fake)
-
-
 # ————— the setting —————
 
 def test_ready_needs_base_and_a_step():
@@ -192,3 +172,23 @@ def test_client_carries_browser_ua_and_no_shared_cookies():
     assert client.headers['user-agent'] == hb.HTTP_HEARTBEAT_UA
     assert dict(client.cookies) == {}                # cookies per request, the client is shared
     asyncio.run(client.aclose())
+
+
+class _Resp:
+    def __init__(self, status=200, payload=None, text=''):
+        self.status_code = status
+        self._payload = payload if payload is not None else {}
+        self.text = text
+
+    def json(self):
+        return self._payload
+
+
+def _step_responder(monkeypatch, by_path, seen=None):
+    """A substituted step: an answer by the step's `path`; a missing path — 200 empty."""
+    async def fake(client, config, step, cookies, values=None):
+        if seen is not None:
+            seen.append(step.get('path'))
+        return by_path.get(step.get('path'), _Resp())
+
+    monkeypatch.setattr(hb, 'http_heartbeat_step_call', fake)

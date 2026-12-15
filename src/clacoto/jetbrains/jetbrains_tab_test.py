@@ -123,12 +123,6 @@ def test_ports_are_consecutive_range():
     assert ports == list(range(JETBRAINS_TAB_PORT, JETBRAINS_TAB_PORT + JETBRAINS_TAB_PORTS))
 
 
-# ————— tab selection —————
-
-def _tabs(monkeypatch, tabs):
-    monkeypatch.setattr(tab_mod, 'jetbrains_tab_list', lambda: list(tabs))
-
-
 def test_select_sends_raw_title_of_found_tab(monkeypatch):
     """Matching on the normalized one, the plugin gets the tab's exact name (with the icon), URL-escaped."""
     _tabs(monkeypatch, [{'port': 63345, 'project': 'p', 'title': '✳ Claude Code'}])
@@ -191,22 +185,6 @@ def test_select_no_match_asks_nothing_but_list(monkeypatch):
     assert calls == []
 
 
-# ————— opening a tab: new / attach —————
-
-def _recorder(monkeypatch, answer):
-    calls = []
-
-    def fake_get(port, path):
-        calls.append((port, path))
-        return answer(port, path)
-    monkeypatch.setattr(tab_mod, '_jetbrains_tab_get', fake_get)
-    return calls
-
-
-def _strict_of(path):
-    return urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)['strict'][0]
-
-
 def test_new_strict_hit_skips_non_strict_round(monkeypatch):
     """An IDE recognized the folder (strict) — the second round is not needed; the answer "opened <project>" is the result."""
     calls = _recorder(monkeypatch, lambda port, path: 'opened P' if port == JETBRAINS_TAB_PORT + 1 else '')
@@ -226,6 +204,7 @@ def test_new_falls_back_to_any_alive_ide(monkeypatch):
     assert strict_flags[:JETBRAINS_TAB_PORTS] == ['1'] * JETBRAINS_TAB_PORTS  # the strict round first
     assert strict_flags[JETBRAINS_TAB_PORTS] == '0'
     assert calls[-1][0] == JETBRAINS_TAB_PORT + 2  # after that the non-strict were not gone to
+
 
 def test_attach_sends_cwd_and_session_strict_first(monkeypatch):
     """The attach request carries the folder, the tmux session, and strict=1 escaped."""
@@ -251,24 +230,6 @@ def test_open_returns_empty_when_all_answers_negative(monkeypatch):
     assert jetbrains_tab_new('/tmp/proj') == ''
 
 
-# ————— the http layer —————
-
-class _Response:
-    """The IDE built-in server's answer: a context manager with a byte body."""
-
-    def __init__(self, body: bytes):
-        self._body = body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-    def read(self):
-        return self._body
-
-
 @pytest.mark.parametrize('boom', [urllib.error.URLError('refused'), OSError('down'), ValueError('bad')])
 def test_get_swallows_any_transport_failure(monkeypatch, boom):
     """A dead port, refused, a broken address — an empty answer instead of an exception (an IDE has no tab)."""
@@ -287,31 +248,6 @@ def test_get_returns_body_and_replaces_undecodable(monkeypatch):
                         lambda url, timeout=None: _Response(b'caf\xe9'))
     out = _jetbrains_tab_get(63342, '/x')
     assert out.startswith('caf') and len(out) == 4
-
-
-# ————— CLI —————
-
-def _run_cli(monkeypatch, capsys, fake_urlopen, *args):
-    """The same run as `python -m jetbrains_.jetbrains_tab`, but with a replaced urlopen."""
-    monkeypatch.setattr(urllib.request, 'urlopen', fake_urlopen)
-    monkeypatch.setattr(sys, 'argv', ['jetbrains_tab', *args])
-    with pytest.raises(SystemExit) as caught:
-        runpy.run_path(str(Path(__file__).with_name('jetbrains_tab.py')), run_name='__main__')
-    return caught.value.code, capsys.readouterr().out
-
-
-def _ide(list_by_port, select_answer=''):
-    """An IDE stand-in: /list per port, select — a common answer; the other ports are dead."""
-    def fake(url, timeout=None):
-        parts = urllib.parse.urlsplit(url)
-        assert parts.hostname == '127.0.0.1'
-        if parts.path == '/api/claude-tab/list':
-            if parts.port in list_by_port:
-                return _Response(list_by_port[parts.port])
-        elif parts.path == '/api/claude-tab' and select_answer:
-            return _Response(select_answer)
-        raise urllib.error.URLError('connection refused')
-    return fake
 
 
 def test_cli_list_prints_rows_and_exits_zero(monkeypatch, capsys):
@@ -345,3 +281,68 @@ def test_cli_without_args_prints_help_and_exits_two(monkeypatch, capsys):
     code, out = _run_cli(monkeypatch, capsys, _ide({}))
     assert code == 2
     assert 'usage' in out.lower() or 'PYTHONPATH' in out
+
+
+# ————— tab selection —————
+
+def _tabs(monkeypatch, tabs):
+    monkeypatch.setattr(tab_mod, 'jetbrains_tab_list', lambda: list(tabs))
+
+
+# ————— opening a tab: new / attach —————
+
+def _recorder(monkeypatch, answer):
+    calls = []
+
+    def fake_get(port, path):
+        calls.append((port, path))
+        return answer(port, path)
+    monkeypatch.setattr(tab_mod, '_jetbrains_tab_get', fake_get)
+    return calls
+
+
+def _strict_of(path):
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)['strict'][0]
+
+
+# ————— the http layer —————
+
+class _Response:
+    """The IDE built-in server's answer: a context manager with a byte body."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def read(self):
+        return self._body
+
+
+# ————— CLI —————
+
+def _run_cli(monkeypatch, capsys, fake_urlopen, *args):
+    """The same run as `python -m jetbrains_.jetbrains_tab`, but with a replaced urlopen."""
+    monkeypatch.setattr(urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setattr(sys, 'argv', ['jetbrains_tab', *args])
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_path(str(Path(__file__).with_name('jetbrains_tab.py')), run_name='__main__')
+    return caught.value.code, capsys.readouterr().out
+
+
+def _ide(list_by_port, select_answer=''):
+    """An IDE stand-in: /list per port, select — a common answer; the other ports are dead."""
+    def fake(url, timeout=None):
+        parts = urllib.parse.urlsplit(url)
+        assert parts.hostname == '127.0.0.1'
+        if parts.path == '/api/claude-tab/list':
+            if parts.port in list_by_port:
+                return _Response(list_by_port[parts.port])
+        elif parts.path == '/api/claude-tab' and select_answer:
+            return _Response(select_answer)
+        raise urllib.error.URLError('connection refused')
+    return fake

@@ -17,16 +17,6 @@ import clacoto.docker_.compose_x as cx
 NOISE = '[Warning] Using a password on the command line interface can be insecure.'
 
 
-def _fake_run(*, returncode=0, stdout='', stderr=''):
-    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
-    calls = []
-
-    def fake(command, **kw):
-        calls.append((command, kw))
-        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-    return fake, calls
-
-
 # ————— the argv build —————
 
 
@@ -115,19 +105,6 @@ def test_compose_x_docker_missing_reports_path(monkeypatch):
     assert got['code'] == -1 and 'docker not found' in got['error']
 
 
-# ————— the CLI —————
-
-
-def _cli(monkeypatch, capsys, argv, fake):
-    """A run of the module as `__main__` (runpy), docker substituted globally."""
-    sys.modules.pop('clacoto.docker_.compose_x', None)
-    monkeypatch.setattr(subprocess, 'run', fake)
-    monkeypatch.setattr(sys, 'argv', argv)
-    with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.compose_x', run_name='__main__')
-    return ex.value.code, capsys.readouterr().out
-
-
 def test_cli_flags_and_no_quiet_reach_argv(monkeypatch, capsys):
     """`--arg=flag=value` is parsed into the flag and the value; `--no-quiet` does not hush the noise."""
     monkeypatch.setenv('APP_TEST_PWD_X', 's3cret')
@@ -149,3 +126,26 @@ def test_cli_quiet_by_default_and_fail_exits_one(monkeypatch, capsys):
                      ['compose_x', 'svc', 'mysql'], fake)
     assert code == 1
     assert json.loads(out)['output'] == 'value=1'
+
+
+def _fake_run(*, returncode=0, stdout='', stderr=''):
+    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
+    calls = []
+
+    def fake(command, **kw):
+        calls.append((command, kw))
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+    return fake, calls
+
+
+# ————— the CLI —————
+
+
+def _cli(monkeypatch, capsys, argv, fake):
+    """A run of the module as `__main__` (runpy), docker substituted globally."""
+    sys.modules.pop('clacoto.docker_.compose_x', None)
+    monkeypatch.setattr(subprocess, 'run', fake)
+    monkeypatch.setattr(sys, 'argv', argv)
+    with pytest.raises(SystemExit) as ex:
+        runpy.run_module('clacoto.docker_.compose_x', run_name='__main__')
+    return ex.value.code, capsys.readouterr().out

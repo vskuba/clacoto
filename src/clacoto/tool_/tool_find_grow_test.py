@@ -15,23 +15,6 @@ REPO = Path(__file__).resolve().parents[3]
 QUERY = 'rewrite bureaucratic language more plainly'
 
 
-@pytest.fixture(autouse=True)
-def _hermetic(monkeypatch, tmp_path):
-    """No external roots, no foreign journal, no learned cache and no working directory behind the window."""
-    monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)
-    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    monkeypatch.setattr(tool_find_mod, 'TOOL_FIND_SYNONYMS_CACHE', tmp_path / 'no-cache.txt')
-    monkeypatch.chdir(tmp_path)
-    tool_find_mod._synonym_groups.cache_clear()
-
-
-def _journal(tmp_path, events):
-    journal = tmp_path / 'usage.jsonl'
-    journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in events) + '\n',
-                       encoding='utf-8')
-    return journal
-
-
 def test_weak_unique_newest_first(tmp_path):
     """Weak find queries: the newest in front, case repeats removed."""
     journal = _journal(tmp_path, [
@@ -179,3 +162,20 @@ def test_cli_apply_writes_the_cache(tmp_path, monkeypatch, capsys):
     assert grow._main(['--query', 'новая', '--apply']) == 0
     assert cache.read_text(encoding='utf-8') == 'новая; готовая\n'
     assert str(cache) in capsys.readouterr().out
+
+
+@pytest.fixture(autouse=True)
+def _hermetic(monkeypatch, tmp_path):
+    """No external roots, no foreign journal, no learned cache and no working directory behind the window."""
+    monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    monkeypatch.setattr(tool_find_mod, 'TOOL_FIND_SYNONYMS_CACHE', tmp_path / 'no-cache.txt')
+    monkeypatch.chdir(tmp_path)
+    tool_find_mod._synonym_groups.cache_clear()
+
+
+def _journal(tmp_path, events):
+    journal = tmp_path / 'usage.jsonl'
+    journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in events) + '\n',
+                       encoding='utf-8')
+    return journal

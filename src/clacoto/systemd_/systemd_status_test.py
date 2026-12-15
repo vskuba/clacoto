@@ -11,22 +11,6 @@ import clacoto.systemd_.systemd_status as mod
 from clacoto.systemd_.systemd_status import SYSTEMD_MEMORY_UNSET, SYSTEMD_STATUS_PROPS
 
 
-def _fake_run(seen, output='', code=0, error=''):
-    """systemctl fake: returns the given stdout, records argv."""
-    def fake(argv, **kwargs):
-        seen.append(argv)
-        return subprocess.CompletedProcess(argv, code, output, error)
-    return fake
-
-
-def _fake_ssh(seen, output='', code=0, error=''):
-    """Trip to the farm: the script is recorded, the answer is the given dict."""
-    def fake(host, script, **kwargs):
-        seen.append((host, script, kwargs))
-        return {'code': code, 'output': output, 'error': error}
-    return fake
-
-
 # ————— parsing the machine format —————
 
 def test_parse_keeps_equals_inside_value():
@@ -178,3 +162,19 @@ def test_remote_error_passes_through(monkeypatch):
     out = mod.systemd_status_get('svc.service', host='example.net')
     assert out['code'] == 255 and out['error'] == 'ssh: connect failed'
     assert out['state'] == 'unknown'
+
+
+def _fake_run(seen, output='', code=0, error=''):
+    """systemctl fake: returns the given stdout, records argv."""
+    def fake(argv, **kwargs):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, code, output, error)
+    return fake
+
+
+def _fake_ssh(seen, output='', code=0, error=''):
+    """Trip to the farm: the script is recorded, the answer is the given dict."""
+    def fake(host, script, **kwargs):
+        seen.append((host, script, kwargs))
+        return {'code': code, 'output': output, 'error': error}
+    return fake

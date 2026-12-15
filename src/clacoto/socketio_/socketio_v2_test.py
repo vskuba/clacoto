@@ -18,15 +18,6 @@ from clacoto.socketio_.socketio_v2 import (SOCKETIO_V2_FRAME_MAX, SOCKETIO_V2_OP
                                    _address, _closed, _event, _handshake)
 
 
-# ————— handshake address —————
-
-def _query_of(address):
-    """The address query string as a dict — pair order does not matter."""
-    from urllib.parse import parse_qsl, urlsplit
-
-    return dict(parse_qsl(urlsplit(address).query))
-
-
 def test_address_appends_eio3_and_websocket():
     """A bare address gets `EIO=3&transport=websocket` — second generation, websocket."""
     addr = _address('wss://chat.example.com/socket.io/', None)
@@ -124,18 +115,6 @@ def test_emit_frame_shape_and_unicode():
     asyncio.run(check())
 
 
-# ————— reading the next event —————
-
-def _sock(frames=(), hello=None, ping_at='far'):
-    """A connection with a fake socket; `ping_at` — far (ping stays out of the way) / now."""
-    sock = SocketIoV2(_FakeWs(frames), hello or {})
-    if ping_at == 'far':
-        sock._ping_at = float('inf')
-    else:
-        sock._ping_at = asyncio.get_running_loop().time() - 0.1
-    return sock
-
-
 def test_next_returns_event_skipping_service_frames():
     """A pong for the server ping, the service `40` swallowed, the event returned."""
     async def check():
@@ -226,21 +205,6 @@ def test_handshake_timeout_raises(monkeypatch):
         asyncio.run(_handshake(_FakeWs([])))
 
 
-# ————— opening the connection —————
-
-def _stub_connect(ws=None, error=None):
-    """Replace `websockets.connect`: the address and arguments land in `seen`, the socket too."""
-    seen = {}
-
-    async def connect(address, **kwargs):
-        seen['address'], seen['kwargs'] = address, kwargs
-        if error:
-            raise error
-        return ws
-
-    return connect, seen
-
-
 def test_open_success_yields_socket_and_closes_on_exit(monkeypatch):
     """The whole scenario: handshake, `sid`, frame cap, guaranteed close."""
     ws = _FakeWs(['0{"sid":"s1","pingInterval":25000}', '40'])
@@ -319,6 +283,42 @@ def test_open_closes_socket_even_when_body_raises(monkeypatch):
     with pytest.raises(RuntimeError, match='chat'):
         asyncio.run(check())
     assert ws.closed
+
+
+# ————— handshake address —————
+
+def _query_of(address):
+    """The address query string as a dict — pair order does not matter."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    return dict(parse_qsl(urlsplit(address).query))
+
+
+# ————— reading the next event —————
+
+def _sock(frames=(), hello=None, ping_at='far'):
+    """A connection with a fake socket; `ping_at` — far (ping stays out of the way) / now."""
+    sock = SocketIoV2(_FakeWs(frames), hello or {})
+    if ping_at == 'far':
+        sock._ping_at = float('inf')
+    else:
+        sock._ping_at = asyncio.get_running_loop().time() - 0.1
+    return sock
+
+
+# ————— opening the connection —————
+
+def _stub_connect(ws=None, error=None):
+    """Replace `websockets.connect`: the address and arguments land in `seen`, the socket too."""
+    seen = {}
+
+    async def connect(address, **kwargs):
+        seen['address'], seen['kwargs'] = address, kwargs
+        if error:
+            raise error
+        return ws
+
+    return connect, seen
 
 
 # ————— fake socket —————

@@ -22,20 +22,6 @@ import clacoto.tool_.tool_find_project as project_module
 RECIPES = 'recipes.jsonl'  # the journal name in tests: the fixture below sets its path
 
 
-@pytest.fixture(autouse=True)
-def _journal_to_tmp(tmp_path, monkeypatch):
-    """The journal goes under tmp_path, into an empty directory and without a reranker: the home cache and the network bypass."""
-    path = tmp_path / RECIPES
-    monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
-    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(path))
-    monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
-    monkeypatch.setenv('TOOL_FIND_RERANK', '0')            # the entries write without a trip to the service
-    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-journal')
-    monkeypatch.delenv(tf_module.TOOL_FIND_ROOTS_ENV, raising=False)
-    monkeypatch.chdir(tmp_path)
-    return path
-
-
 def test_chain_record_holds_kind_query_steps_and_recipe():
     """The chain record: the kind, the query, the choice steps (the top find, the reranker, the shift) and the top of the recipe."""
     result = {
@@ -244,6 +230,20 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
 
     assert kinds == [journal.TOOL_FIND_JOURNAL_KIND_CHAIN, journal.TOOL_FIND_JOURNAL_KIND_FLAT]
     assert all(record['steps'] for record in journal.tool_find_journal_load())
+
+
+@pytest.fixture(autouse=True)
+def _journal_to_tmp(tmp_path, monkeypatch):
+    """The journal goes under tmp_path, into an empty directory and without a reranker: the home cache and the network bypass."""
+    path = tmp_path / RECIPES
+    monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
+    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(path))
+    monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
+    monkeypatch.setenv('TOOL_FIND_RERANK', '0')            # the entries write without a trip to the service
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-journal')
+    monkeypatch.delenv(tf_module.TOOL_FIND_ROOTS_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    return path
 
 
 # ── implementation details: below the public ones (code_rules.md, §3) ──

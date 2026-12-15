@@ -18,52 +18,6 @@ ID = '1ExampleDriveId000000'          # 21 characters: matches the id formula
 FOLDER = GOOGLE_DRIVE_FOLDER_MIME
 
 
-# ————— the stand-in Drive —————
-
-
-def _rec(rid, name, parent=(), folder=False):
-    """A Drive-shaped entry: id, name, parents; `folder=True` — the folder type."""
-    return {'id': rid, 'name': name, 'mimeType': FOLDER if folder else 'image/png',
-            'parents': [parent] if isinstance(parent, str) else list(parent)}
-
-
-def _fake_drive(monkeypatch, records, files=None, calls=None):
-    """The door replacement: `list` filters `records` by the `q` condition, `file` takes from `files`."""
-    calls = calls if calls is not None else []
-
-    async def fake_list(query, fields='', key_path='', order_by='name_natural', pages_max=50):
-        calls.append({'kind': 'list', 'q': query, 'order_by': order_by})
-        want_name = re.search(r"name = '([^']*)'", query)
-        want_parent = re.search(r"'([^']*)' in parents", query)
-        folders_only = f"mimeType = '{FOLDER}'" in query
-        out = []
-        for row in records:
-            if want_name and row['name'] != want_name.group(1):
-                continue
-            if folders_only and row['mimeType'] != FOLDER:
-                continue
-            if want_parent and want_parent.group(1) not in row['parents']:
-                continue
-            out.append(dict(row))
-        return out
-
-    async def fake_file(file_id, fields='', key_path=''):
-        calls.append({'kind': 'file', 'q': file_id})
-        return dict((files or {}).get(file_id, {}))      # 404 is legitimate: {}
-
-    monkeypatch.setattr(gw, 'google_drive_list', fake_list)
-    monkeypatch.setattr(gw, 'google_drive_file', fake_file)
-    return calls
-
-
-def _lists(calls):
-    return [c for c in calls if c['kind'] == 'list']
-
-
-def _files_asked(calls):
-    return [c['q'] for c in calls if c['kind'] == 'file']
-
-
 # ————— the id from what a human brought —————
 
 
@@ -268,3 +222,49 @@ def test_find_and_walk_use_same_list_entry(monkeypatch):
     out = asyncio.run(google_drive_find('Photos'))
     assert [r['id'] for r in out] == ['a']             # exact match, a prefix passes by
     assert calls[0]['q'] == "name = 'Photos' and trashed = false"
+
+
+# ————— the stand-in Drive —————
+
+
+def _rec(rid, name, parent=(), folder=False):
+    """A Drive-shaped entry: id, name, parents; `folder=True` — the folder type."""
+    return {'id': rid, 'name': name, 'mimeType': FOLDER if folder else 'image/png',
+            'parents': [parent] if isinstance(parent, str) else list(parent)}
+
+
+def _fake_drive(monkeypatch, records, files=None, calls=None):
+    """The door replacement: `list` filters `records` by the `q` condition, `file` takes from `files`."""
+    calls = calls if calls is not None else []
+
+    async def fake_list(query, fields='', key_path='', order_by='name_natural', pages_max=50):
+        calls.append({'kind': 'list', 'q': query, 'order_by': order_by})
+        want_name = re.search(r"name = '([^']*)'", query)
+        want_parent = re.search(r"'([^']*)' in parents", query)
+        folders_only = f"mimeType = '{FOLDER}'" in query
+        out = []
+        for row in records:
+            if want_name and row['name'] != want_name.group(1):
+                continue
+            if folders_only and row['mimeType'] != FOLDER:
+                continue
+            if want_parent and want_parent.group(1) not in row['parents']:
+                continue
+            out.append(dict(row))
+        return out
+
+    async def fake_file(file_id, fields='', key_path=''):
+        calls.append({'kind': 'file', 'q': file_id})
+        return dict((files or {}).get(file_id, {}))      # 404 is legitimate: {}
+
+    monkeypatch.setattr(gw, 'google_drive_list', fake_list)
+    monkeypatch.setattr(gw, 'google_drive_file', fake_file)
+    return calls
+
+
+def _lists(calls):
+    return [c for c in calls if c['kind'] == 'list']
+
+
+def _files_asked(calls):
+    return [c['q'] for c in calls if c['kind'] == 'file']

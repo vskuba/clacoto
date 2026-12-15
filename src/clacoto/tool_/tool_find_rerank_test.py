@@ -34,13 +34,6 @@ def rerank(monkeypatch):
     return calls
 
 
-def _rec(name, where='', kind='func', coverage=0.9, weight=7.0, summary='', search=''):
-    """A record in the `tool_find` record shape: the needed fields, without the rest of the catalog."""
-    return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
-            'summary': summary or f'About function {name}', 'text': '', 'search': search,
-            'cli': False, 'coverage': coverage, 'weight': weight}
-
-
 # ————— document format and candidates —————
 
 
@@ -158,23 +151,6 @@ def test_failure_hides_line_with_one_stderr(rerank, monkeypatch, capsys):
     assert 'reranker' in capsys.readouterr().err
 
 
-# ————— the line under the chain steps —————
-
-
-def _steps_result():
-    """Two chain steps: both have finds, the second one — a "more" case."""
-    return {'steps': [
-        {'text': 'check pods | check pods after rollout', 'seen': 2,
-         'variants': ['check pods', 'check pods after rollout'],
-         'found': [_rec('pods_check'), _rec('pods_check', where='docs/pods_check.md',
-                                            kind='topic')],
-         'weak': False, 'moved': False},
-        {'text': 'count errors again', 'seen': 1,
-         'variants': ['count errors again'],
-         'found': [_rec('errors_count')], 'weak': True, 'moved': False},
-    ]}
-
-
 def test_steps_text_prints_rerank_line_per_step(rerank, monkeypatch):
     """Under each chain step — its own reranker line; the service gets the step text, not the task."""
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
@@ -209,22 +185,6 @@ def test_lines_parallel_keeps_order_and_length(rerank):
            ['step 0', 'step 1', 'step 2']
 
 
-# ————— the line under the flat project output —————
-
-
-class _Finder(ToolFindProject):
-    """A stand-in project: the roots are set, the entry — a string, its own finds are none."""
-
-    def __init__(self, roots):
-        self._roots = list(roots)
-
-    def roots(self):
-        return self._roots
-
-    def entry(self):
-        return 'bin/proj find'
-
-
 def test_project_flat_prints_rerank_line(rerank, monkeypatch, tmp_path, capsys):
     """The flat project output — with the reranker line under the semantic block; the order untouched."""
     monkeypatch.delenv(TOOL_FIND_ROOTS_ENV, raising=False)
@@ -246,12 +206,6 @@ def test_project_flat_prints_rerank_line(rerank, monkeypatch, tmp_path, capsys):
     assert rerank[0]['query'] == 'which query'
 
 
-def _shared_hit(name, where, weight=3.0):
-    """A shared-layer find — the full record `tool_find()` hands out (`kind` is required)."""
-    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'About function {name}',
-            'text': '', 'search': '', 'cli': False, 'line': 1,
-            'score': weight, 'coverage': 1.0, 'weight': weight}
-
 def test_imports_without_httpx_and_stays_off():
     """The hooks' system python3 without httpx: the module imports, the reranker is off."""
     import subprocess, sys, textwrap
@@ -270,3 +224,50 @@ def test_imports_without_httpx_and_stays_off():
                          env={'PYTHONPATH': '.', 'PATH': '/usr/bin:/bin', 'HOME': '/tmp'})
     assert got.returncode == 0, got.stderr[-600:]
     assert got.stdout.split() == ['False', 'True']
+
+
+def _rec(name, where='', kind='func', coverage=0.9, weight=7.0, summary='', search=''):
+    """A record in the `tool_find` record shape: the needed fields, without the rest of the catalog."""
+    return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
+            'summary': summary or f'About function {name}', 'text': '', 'search': search,
+            'cli': False, 'coverage': coverage, 'weight': weight}
+
+
+# ————— the line under the chain steps —————
+
+
+def _steps_result():
+    """Two chain steps: both have finds, the second one — a "more" case."""
+    return {'steps': [
+        {'text': 'check pods | check pods after rollout', 'seen': 2,
+         'variants': ['check pods', 'check pods after rollout'],
+         'found': [_rec('pods_check'), _rec('pods_check', where='docs/pods_check.md',
+                                            kind='topic')],
+         'weak': False, 'moved': False},
+        {'text': 'count errors again', 'seen': 1,
+         'variants': ['count errors again'],
+         'found': [_rec('errors_count')], 'weak': True, 'moved': False},
+    ]}
+
+
+# ————— the line under the flat project output —————
+
+
+class _Finder(ToolFindProject):
+    """A stand-in project: the roots are set, the entry — a string, its own finds are none."""
+
+    def __init__(self, roots):
+        self._roots = list(roots)
+
+    def roots(self):
+        return self._roots
+
+    def entry(self):
+        return 'bin/proj find'
+
+
+def _shared_hit(name, where, weight=3.0):
+    """A shared-layer find — the full record `tool_find()` hands out (`kind` is required)."""
+    return {'kind': 'func', 'where': where, 'name': name, 'summary': f'About function {name}',
+            'text': '', 'search': '', 'cli': False, 'line': 1,
+            'score': weight, 'coverage': 1.0, 'weight': weight}

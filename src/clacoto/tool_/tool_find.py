@@ -531,47 +531,6 @@ def main(argv: list[str] | None = None) -> None:
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
-def _log(query: str, found: list[dict]) -> None:
-    """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
-    from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
-    keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
-    best = max((f.get('coverage', 0.0) for f in found), default=0.0)
-    tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
-                   best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
-
-
-def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
-    """A chain output for a multi-step query; None if the step is one — then the flat list.
-
-    The same law as the project entry (`tool_find_project`) — so that an agent calling
-    just `tool_find` does not get a bag of words where one step drowns another. The
-    journal — one event per step: the chain was not searched as one query, and one entry
-    would look like an unsuccessful search. The chain is also written to the shows journal
-    (`tool_find_journal_chain`) as one query: the hook shows the human the whole chain at
-    once, nobody read it step by step. `sem` — an explicit call of the semantic top-up on
-    every step (`--sem`, like `--all`).
-
-    ⚠ Import inside the function: `tool_find_steps` imports `tool_find` at the top level,
-    a counter import at the top level would be a cycle.
-    """
-    from clacoto.tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
-
-    def search(text: str, limit: int) -> list[dict]:
-        return tool_find(text, limit=limit, roots=roots, tests=tests)
-
-    if len(tool_find_steps_split(query, search=search)) < 2:
-        return None
-
-    result = tool_find_steps(query, roots=roots, search=search)
-    for step in result['steps']:
-        _log(step['text'], step['found'])
-    answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
-        'One ranked list — `--flat`; there the words of neighbouring steps '
-        'mix the ranking.')
-    tool_find_journal_chain(query, result)  # the printing enriched `result` with the reranker choice and the recipe
-    return answer
-
-
 def tool_find_text(found: list[dict]) -> str:
     """The output as one ranked list — the same text the CLI prints it with.
 
@@ -633,21 +592,6 @@ def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
     return '\n'.join(lines)
 
 
-def _head(item: dict) -> str:
-    """The finding header in one word: kind, path, `[CLI]`, root and ⚠ dependencies."""
-    if item['kind'] == 'func':
-        head = f"🔧 {item['where']}:{item['name']}"
-        head += tool_catalog_cli_mark(item)
-        if item.get('missing'):
-            # the module calls a library this environment lacks: the code is there,
-            # it works after `pip install` — honest to say it at once, not in a traceback
-            head += f"  ⚠ missing {', '.join(item['missing'])}"
-    else:
-        head = f"📄 {item['where']}"
-
-    return head + f"  [{item['root']}]" if 'root' in item else head
-
-
 def tool_find_map_text(chart: dict) -> str:
     """The map as the same text the CLI prints: namespace per root and the topics."""
     parts = chart.get('roots') or [{'tag': '', 'namespaces': chart.get('namespaces', [])}]
@@ -671,6 +615,173 @@ def tool_find_map_text(chart: dict) -> str:
         lines.append(f'  {name:<22} {about[:96]}')
 
     return '\n'.join(lines)
+
+
+def tool_find_synonym_lines() -> list:
+    """The synonym table as it is read: the shipped file plus the learned cache, in that order.
+
+    Missing files are simply not there — an empty machine reads as an empty refinement.
+    """
+    lines = []
+    for where in (TOOL_FIND_SYNONYMS_FILE, TOOL_FIND_SYNONYMS_CACHE):
+        try:
+            lines += Path(where).read_text(encoding='utf-8').splitlines()
+        except OSError:
+            continue
+
+    return lines
+
+
+def tool_find_translate_ru(query: str) -> str:
+    """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
+
+    Latin words pass through as they are; each Cyrillic word is looked up in the map in the
+    order: the word as it is → its stem (`_stem`) → the longest prefix key of length ≥ 4
+    (so an inflected "снимком" is found by the "снимок" entry). Words without a map entry
+    stay as they are — the search still runs on them. A query without Cyrillic or an empty
+    one is returned unchanged.
+    """
+    if not TOOL_FIND_CYRILLIC.search(query):
+        return query
+
+    pairs = _ru_en_map()
+    if not pairs:
+        return query
+
+    out: list[str] = []
+    for raw in query.replace('.,;:!?()[]{}«»"\'…', ' ').split():
+        word = raw.strip('-–—').lower().replace('ё', 'е')
+        if not word:
+            continue
+        if not TOOL_FIND_CYRILLIC.search(word):
+            out.append(word)                             # Latin passes through
+            continue
+        hit = pairs.get(word) or pairs.get(_stem(word))
+        if hit is None:
+            for length in range(len(word), 3, -1):       # longest prefix key, len ≥ 4
+                hit = pairs.get(word[:length])
+                if hit is not None:
+                    break
+        out.extend(hit.split() if hit else [word])
+
+    return ' '.join(dict.fromkeys(out)) if out else query
+
+
+def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
+    """Query words as match groups: a Cyrillic word groups with its English translations.
+
+    Each group is the original word plus the words its `tool_find_ru_en.txt` translation
+    gives (just the word when there is no Cyrillic, no map, or no entry). A record covering
+    any form of the group earns the best kinship of the group — coverage counts concepts,
+    not word forms, so a translation does not dilute it: a Russian docstring and an English
+    one each answer their own form of the same word.
+    """
+    pairs = _ru_en_map() if TOOL_FIND_CYRILLIC.search(query) else {}
+    groups: list[tuple[str, ...]] = []
+    for word in _tokens(query):
+        hit = None
+        if pairs:
+            hit = pairs.get(word) or pairs.get(_stem(word))
+            if hit is None:
+                for length in range(len(word), 3, -1):      # longest prefix key, len >= 4
+                    hit = pairs.get(word[:length])
+                    if hit is not None:
+                        break
+        group = tuple(dict.fromkeys((word, *_tokens(hit)) if hit else (word,)))
+        if group not in groups:
+            groups.append(group)
+    return groups
+
+
+def tool_find_cyrillic_lines(paths) -> list[str]:
+    """Cyrillic in docstrings, comments, strings and identifiers of the given `.py` files — for the guard.
+
+    Returns one line per hit `path:line: text` (stripped, truncated to 120 characters).
+    An identifier counts too: a Cyrillic name smells no less than a Cyrillic comment,
+    and case does not matter — the regex covers the whole Cyrillic block, uppercase included.
+    Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
+    silently — an unreadable file carries no prose to judge.
+    """
+    import tokenize
+
+    hits: list[str] = []
+    for path in paths:
+        path = Path(path)
+        if path.suffix != '.py':
+            continue
+        try:
+            with open(path, 'rb') as handle:
+                tokens = list(tokenize.tokenize(handle.readline))
+        except (OSError, tokenize.TokenError, SyntaxError, ValueError):
+            continue
+
+        seen: set[int] = set()
+        for token in tokens:
+            if token.type not in (tokenize.STRING, tokenize.COMMENT, tokenize.NAME):
+                continue
+            if token.start[0] in seen or not TOOL_FIND_CYRILLIC.search(token.string):
+                continue
+            seen.add(token.start[0])
+            text = token.string.strip().replace('\n', ' ')[:120]
+            hits.append(f'{path}:{token.start[0]}: {text}')
+
+    return hits
+
+
+def _log(query: str, found: list[dict]) -> None:
+    """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
+    from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
+    keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
+    best = max((f.get('coverage', 0.0) for f in found), default=0.0)
+    tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
+                   best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
+
+
+def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
+    """A chain output for a multi-step query; None if the step is one — then the flat list.
+
+    The same law as the project entry (`tool_find_project`) — so that an agent calling
+    just `tool_find` does not get a bag of words where one step drowns another. The
+    journal — one event per step: the chain was not searched as one query, and one entry
+    would look like an unsuccessful search. The chain is also written to the shows journal
+    (`tool_find_journal_chain`) as one query: the hook shows the human the whole chain at
+    once, nobody read it step by step. `sem` — an explicit call of the semantic top-up on
+    every step (`--sem`, like `--all`).
+
+    ⚠ Import inside the function: `tool_find_steps` imports `tool_find` at the top level,
+    a counter import at the top level would be a cycle.
+    """
+    from clacoto.tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+
+    def search(text: str, limit: int) -> list[dict]:
+        return tool_find(text, limit=limit, roots=roots, tests=tests)
+
+    if len(tool_find_steps_split(query, search=search)) < 2:
+        return None
+
+    result = tool_find_steps(query, roots=roots, search=search)
+    for step in result['steps']:
+        _log(step['text'], step['found'])
+    answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
+        'One ranked list — `--flat`; there the words of neighbouring steps '
+        'mix the ranking.')
+    tool_find_journal_chain(query, result)  # the printing enriched `result` with the reranker choice and the recipe
+    return answer
+
+
+def _head(item: dict) -> str:
+    """The finding header in one word: kind, path, `[CLI]`, root and ⚠ dependencies."""
+    if item['kind'] == 'func':
+        head = f"🔧 {item['where']}:{item['name']}"
+        head += tool_catalog_cli_mark(item)
+        if item.get('missing'):
+            # the module calls a library this environment lacks: the code is there,
+            # it works after `pip install` — honest to say it at once, not in a traceback
+            head += f"  ⚠ missing {', '.join(item['missing'])}"
+    else:
+        head = f"📄 {item['where']}"
+
+    return head + f"  [{item['root']}]" if 'root' in item else head
 
 
 def _declaration_only_root(base: Path) -> bool:
@@ -941,21 +1052,6 @@ def _stem(word: str) -> str:
     return word
 
 
-def tool_find_synonym_lines() -> list:
-    """The synonym table as it is read: the shipped file plus the learned cache, in that order.
-
-    Missing files are simply not there — an empty machine reads as an empty refinement.
-    """
-    lines = []
-    for where in (TOOL_FIND_SYNONYMS_FILE, TOOL_FIND_SYNONYMS_CACHE):
-        try:
-            lines += Path(where).read_text(encoding='utf-8').splitlines()
-        except OSError:
-            continue
-
-    return lines
-
-
 @lru_cache(maxsize=None)
 def _synonym_groups() -> tuple[tuple[str, ...], ...]:
     """Synonym groups of `tool_find_synonym_lines()`; no files — an empty refinement.
@@ -1006,102 +1102,6 @@ def _ru_en_map() -> dict[str, str]:
                 pairs[key] = ' '.join(words)
 
     return pairs
-
-
-def tool_find_translate_ru(query: str) -> str:
-    """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
-
-    Latin words pass through as they are; each Cyrillic word is looked up in the map in the
-    order: the word as it is → its stem (`_stem`) → the longest prefix key of length ≥ 4
-    (so an inflected "снимком" is found by the "снимок" entry). Words without a map entry
-    stay as they are — the search still runs on them. A query without Cyrillic or an empty
-    one is returned unchanged.
-    """
-    if not TOOL_FIND_CYRILLIC.search(query):
-        return query
-
-    pairs = _ru_en_map()
-    if not pairs:
-        return query
-
-    out: list[str] = []
-    for raw in query.replace('.,;:!?()[]{}«»"\'…', ' ').split():
-        word = raw.strip('-–—').lower().replace('ё', 'е')
-        if not word:
-            continue
-        if not TOOL_FIND_CYRILLIC.search(word):
-            out.append(word)                             # Latin passes through
-            continue
-        hit = pairs.get(word) or pairs.get(_stem(word))
-        if hit is None:
-            for length in range(len(word), 3, -1):       # longest prefix key, len ≥ 4
-                hit = pairs.get(word[:length])
-                if hit is not None:
-                    break
-        out.extend(hit.split() if hit else [word])
-
-    return ' '.join(dict.fromkeys(out)) if out else query
-
-
-def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
-    """Query words as match groups: a Cyrillic word groups with its English translations.
-
-    Each group is the original word plus the words its `tool_find_ru_en.txt` translation
-    gives (just the word when there is no Cyrillic, no map, or no entry). A record covering
-    any form of the group earns the best kinship of the group — coverage counts concepts,
-    not word forms, so a translation does not dilute it: a Russian docstring and an English
-    one each answer their own form of the same word.
-    """
-    pairs = _ru_en_map() if TOOL_FIND_CYRILLIC.search(query) else {}
-    groups: list[tuple[str, ...]] = []
-    for word in _tokens(query):
-        hit = None
-        if pairs:
-            hit = pairs.get(word) or pairs.get(_stem(word))
-            if hit is None:
-                for length in range(len(word), 3, -1):      # longest prefix key, len >= 4
-                    hit = pairs.get(word[:length])
-                    if hit is not None:
-                        break
-        group = tuple(dict.fromkeys((word, *_tokens(hit)) if hit else (word,)))
-        if group not in groups:
-            groups.append(group)
-    return groups
-
-
-def tool_find_cyrillic_lines(paths) -> list[str]:
-    """Cyrillic in docstrings, comments, strings and identifiers of the given `.py` files — for the guard.
-
-    Returns one line per hit `path:line: text` (stripped, truncated to 120 characters).
-    An identifier counts too: a Cyrillic name smells no less than a Cyrillic comment,
-    and case does not matter — the regex covers the whole Cyrillic block, uppercase included.
-    Non-`.py` files are skipped; a file that cannot be read or tokenized is skipped
-    silently — an unreadable file carries no prose to judge.
-    """
-    import tokenize
-
-    hits: list[str] = []
-    for path in paths:
-        path = Path(path)
-        if path.suffix != '.py':
-            continue
-        try:
-            with open(path, 'rb') as handle:
-                tokens = list(tokenize.tokenize(handle.readline))
-        except (OSError, tokenize.TokenError, SyntaxError, ValueError):
-            continue
-
-        seen: set[int] = set()
-        for token in tokens:
-            if token.type not in (tokenize.STRING, tokenize.COMMENT, tokenize.NAME):
-                continue
-            if token.start[0] in seen or not TOOL_FIND_CYRILLIC.search(token.string):
-                continue
-            seen.add(token.start[0])
-            text = token.string.strip().replace('\n', ' ')[:120]
-            hits.append(f'{path}:{token.start[0]}: {text}')
-
-    return hits
 
 
 def _expand(word: str) -> list[str]:

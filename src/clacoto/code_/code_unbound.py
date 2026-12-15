@@ -99,6 +99,25 @@ def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
     return out
 
 
+def main() -> int:
+    """CLI: `python -m code_.code_unbound <path>`; exit code 1 — there are findings."""
+    parser = argparse.ArgumentParser(
+        description='Local names read before their first assignment.')
+    parser.add_argument('root', nargs='?', default='.', help='file or tree')
+    args = parser.parse_args()
+
+    found = code_unbound(args.root)
+    for row in found:
+        if row.get('why'):
+            print(f"  ⚠ {row['file']}:{row['read']} — {row['why']}", file=sys.stderr)
+            continue
+        print(f"  ⚠ {row['file']}:{row['read']} {row['func']}(): \"{row['name']}\" "
+              f"is read before it is bound (line {row['bound']}) — "
+              f'UnboundLocalError when execution reaches it')
+    print(f'names before assignment: {len(found)}')
+    return 1 if found else 0
+
+
 def _scope(file: str, fn) -> list:
     """One function: names whose first read sits above their first binding."""
     declared = set()                  # global/nonlocal — locality removed
@@ -410,25 +429,6 @@ def _comprehension(node, outer=()) -> list:
             out.append(item)
         stack += list(ast.iter_child_nodes(item))
     return out
-
-
-def main() -> int:
-    """CLI: `python -m code_.code_unbound <path>`; exit code 1 — there are findings."""
-    parser = argparse.ArgumentParser(
-        description='Local names read before their first assignment.')
-    parser.add_argument('root', nargs='?', default='.', help='file or tree')
-    args = parser.parse_args()
-
-    found = code_unbound(args.root)
-    for row in found:
-        if row.get('why'):
-            print(f"  ⚠ {row['file']}:{row['read']} — {row['why']}", file=sys.stderr)
-            continue
-        print(f"  ⚠ {row['file']}:{row['read']} {row['func']}(): \"{row['name']}\" "
-              f"is read before it is bound (line {row['bound']}) — "
-              f'UnboundLocalError when execution reaches it')
-    print(f'names before assignment: {len(found)}')
-    return 1 if found else 0
 
 
 if __name__ == '__main__':

@@ -10,19 +10,6 @@ from clacoto.code_.map.code_map_describe import (code_map_describe, code_map_des
                                          code_map_describe_group, code_map_describe_source)
 
 
-def _answer(*, lines=(2, 3), do='takes data', kind='read', summary='does the job'):
-    return json.dumps({'summary': summary, 'input': 'data', 'output': 'response',
-                       'steps': [{'do': do, 'kind': kind, 'if': 'input present', 'lines': list(lines)}]},
-                      ensure_ascii=False)
-
-
-def _func(tmp_path, *, name='pay', line=1, end=5, exists=True):
-    file = tmp_path / 'p.py' if exists else tmp_path / f'gone-{name}.py'
-    if exists:
-        file.write_text('a\nb\nc\nd\ne\n', encoding='utf-8')
-    return {'id': name, 'name': name, 'cls': '', 'file': str(file), 'line': line, 'end': end}
-
-
 # ————— source —————
 
 def test_source_numbers_lines_and_clamps_end(tmp_path):
@@ -144,3 +131,16 @@ def test_group_model_failure_gives_empty_text(tmp_path):
     def fake(material, system):
         raise RuntimeError('the model is silent')
     assert code_map_describe_group({'a': 'does'}, 'folder Y', call=fake, cache_path=tmp_path / 'c.json') == ''
+
+
+def _answer(*, lines=(2, 3), do='takes data', kind='read', summary='does the job'):
+    return json.dumps({'summary': summary, 'input': 'data', 'output': 'response',
+                       'steps': [{'do': do, 'kind': kind, 'if': 'input present', 'lines': list(lines)}]},
+                      ensure_ascii=False)
+
+
+def _func(tmp_path, *, name='pay', line=1, end=5, exists=True):
+    file = tmp_path / 'p.py' if exists else tmp_path / f'gone-{name}.py'
+    if exists:
+        file.write_text('a\nb\nc\nd\ne\n', encoding='utf-8')
+    return {'id': name, 'name': name, 'cls': '', 'file': str(file), 'line': line, 'end': end}

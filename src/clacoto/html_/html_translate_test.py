@@ -7,14 +7,12 @@ from clacoto.html_ import html_translate as m
 from clacoto.html_.html_translate import HTML_TRANSLATE_SPLIT, html_translate, html_translate_html
 
 
-def _doc(body=''):
-    return ('<!doctype html><html lang="en"><head><style>img{max-height:132mm}</style>'
-            '<title>Report</title></head><body>' + body + '</body></html>')
-
-
-SAMPLE = _doc('<p>Deposit flow</p><h2>Overview</h2>'
-              '<p>Acme <code>payCurrency</code> line <img src="shot.png">'
-              '<ul><li>PASS</li></ul><h2>Results</h2><p>Summary line</p>')
+SAMPLE = ('<!doctype html><html lang="en"><head><style>img{max-height:132mm}</style>'
+          '<title>Report</title></head><body>'
+          '<p>Deposit flow</p><h2>Overview</h2>'
+          '<p>Acme <code>payCurrency</code> line <img src="shot.png">'
+          '<ul><li>PASS</li></ul><h2>Results</h2><p>Summary line</p>'
+          '</body></html>')
 
 
 def test_head_style_untouched_sections_translated():

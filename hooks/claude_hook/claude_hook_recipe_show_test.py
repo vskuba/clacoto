@@ -29,16 +29,6 @@ RECIPES = 'recipes.jsonl'   # the journal name in the tests: the path is set by 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(gate.__file__)), 'claude_hook_recipe_show.py')
 
 
-@pytest.fixture(autouse=True)
-def _journal_to_tmp(tmp_path, monkeypatch):
-    """The journal and cursor directory — under tmp_path, the color is off: the home cache and ANSI pass by."""
-    monkeypatch.setattr(gate, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
-    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / RECIPES))
-    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
-    monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
-    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
-
-
 def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     """Empty journal: not a line outward, not a cursor — the hook stands on every Bash and is silent."""
     assert gate.claude_hook_recipe_show_text({}) == ''
@@ -268,6 +258,16 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
                                  '1. "check the rollout" → db_query ✓',
                                  '📒 saved recipe found: check the rollout (similarity 0.51)']
     assert _cursor(home, SESSION) == 2.0                 # the cursor — by the home path, for the time of the show
+
+
+@pytest.fixture(autouse=True)
+def _journal_to_tmp(tmp_path, monkeypatch):
+    """The journal and cursor directory — under tmp_path, the color is off: the home cache and ANSI pass by."""
+    monkeypatch.setattr(gate, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
+    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / RECIPES))
+    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
+    monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
 
 
 # ── the implementation details: below the public ones (code_rules.md, §3) ──

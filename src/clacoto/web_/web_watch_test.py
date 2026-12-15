@@ -29,12 +29,6 @@ def captured(monkeypatch):
     return box
 
 
-def _sel_json(script):
-    """The selectors actually inserted into `const sel = ...;`, parsed back out of the JS."""
-    line = [l for l in script.splitlines() if l.startswith('const sel = ')][0]
-    return json.loads(line[len('const sel = '):].rstrip(';'))
-
-
 # ————— assembling the JS body —————
 
 def test_watch_selectors_are_valid_json_inside_script(captured):
@@ -125,14 +119,6 @@ def cli(monkeypatch, capsys):
     return box
 
 
-def _run_cli(monkeypatch, capsys, *argv):
-    # drop the already imported module, otherwise runpy warns about a double import
-    monkeypatch.delitem(sys.modules, 'clacoto.web_.web_watch', raising=False)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.web_.web_watch', *argv])
-    runpy.run_module('clacoto.web_.web_watch', run_name='__main__')
-    return capsys.readouterr().out
-
-
 def test_cli_repeats_become_watches_and_steps(monkeypatch, capsys, cli):
     """`--watch`/`--step` follow the repeats; a step from the CLI — the caption equals the code; output is JSON in live text."""
     out = _run_cli(monkeypatch, capsys, 'https://p/x',
@@ -174,3 +160,17 @@ def test_cli_init_single_token_rejects_cleanly(monkeypatch, capsys, cli):
         _run_cli(monkeypatch, capsys, 'https://p', '--watch', '#a', '--init', 'page.mjs')
     assert stop.value.code == 2
     assert 'file|name' in capsys.readouterr().err
+
+
+def _sel_json(script):
+    """The selectors actually inserted into `const sel = ...;`, parsed back out of the JS."""
+    line = [l for l in script.splitlines() if l.startswith('const sel = ')][0]
+    return json.loads(line[len('const sel = '):].rstrip(';'))
+
+
+def _run_cli(monkeypatch, capsys, *argv):
+    # drop the already imported module, otherwise runpy warns about a double import
+    monkeypatch.delitem(sys.modules, 'clacoto.web_.web_watch', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['clacoto.web_.web_watch', *argv])
+    runpy.run_module('clacoto.web_.web_watch', run_name='__main__')
+    return capsys.readouterr().out

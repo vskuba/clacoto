@@ -17,58 +17,6 @@ BASE = 'http://container.test:8000'
 AGENT = {'user_agent': 'Safari/18.6', 'viewport': {'width': 390, 'height': 844}}
 
 
-class _Container:
-    """The stand-in container: remembers the trips and the addresses they went to."""
-
-    def __init__(self, answers: dict, base: str = ''):
-        self.answers = answers
-        self.base = base
-        self.calls = []
-
-    async def __call__(self, method: str, path: str, payload=None,
-                       timeout=None, base: str = ''):
-        self.calls.append((method, path, payload, base))
-        # The answer is found by the longest matching prefix: '/browser/session/s1/goto'
-        # would otherwise fall into '/browser/session' and a path refusal would not show at all.
-        matched = [(name, answer) for name, answer in self.answers.items()
-                   if path.startswith(name)]
-        if not matched:
-            return {}
-
-        answer = max(matched, key=lambda item: len(item[0]))[1]
-        if isinstance(answer, Exception):
-            raise answer
-
-        return answer
-
-    def paths(self) -> list:
-        return [call[1] for call in self.calls]
-
-    def payload(self, method: str, path_start: str) -> dict:
-        for mode, path, payload, _ in self.calls:
-            if mode == method and path.startswith(path_start):
-                return payload or {}
-
-        raise AssertionError(f'{method} {path_start} never happened: {self.paths()}')
-
-
-def _ok(session_id: str = 's1'):
-    return {'/browser/session': {'session': {'session_id': session_id}},
-            '/browser/session/s1/goto': {'status': 'ok'},
-            '/browser/session/s1': {'status': 'ok'}}
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def _wire(monkeypatch, answers: dict, base: str = '') -> _Container:
-    container = _Container(answers, base)
-    monkeypatch.setattr(proxy, 'browser_upstream_request', container)
-
-    return container
-
-
 # ————— one check —————
 
 def test_proxy_reach_sends_an_empty_proxy_as_a_string(monkeypatch):
@@ -239,46 +187,6 @@ def test_proxy_why_caps_the_reason_at_two_hundred():
     assert len(proxy._why(RuntimeError('x' * 500))) == 200
 
 
-# ————— picking from a list —————
-
-class _Checker:
-    """Stand-in checks: a dict value is the refusal reason, empty — the exit is fit."""
-
-    def __init__(self, verdicts: dict, delay: float = 0.0):
-        self.verdicts = verdicts
-        self.delay = delay
-        self.checked = []
-        self.live = 0
-        self.max_live = 0
-
-    async def __call__(self, one, target, timeout_ms=proxy.BROWSER_PROXY_TIMEOUT_MS,
-                       keep=False, agent=None, base=''):
-        self.checked.append(one)
-        self.live += 1
-        self.max_live = max(self.max_live, self.live)
-        try:
-            await asyncio.sleep(self.delay)
-            reason = self.verdicts.get(one, '')
-            if reason:
-                return {'ok': False, 'ms': 5, 'error': reason, 'session_id': ''}
-
-            return {'ok': True, 'ms': 5, 'error': '',
-                    'session_id': f'sess-{one}' if keep else ''}
-        finally:
-            self.live -= 1
-
-
-def _pick_wire(monkeypatch, checker: _Checker) -> _Checker:
-    async def close(session_id: str, base: str = ''):
-        checker.closed.append(session_id)
-
-    checker.closed = []
-    monkeypatch.setattr(proxy, 'browser_proxy_reach', checker)
-    monkeypatch.setattr(proxy, '_close', close)
-
-    return checker
-
-
 def test_proxy_pick_without_anything_to_try(monkeypatch):
     _pick_wire(monkeypatch, _Checker({}))
 
@@ -385,3 +293,95 @@ def test_proxy_pick_says_nothing_worked_when_nothing_worked(monkeypatch):
 
     assert got['proxy'] == '' and got['tried'] == 2 and got['session_id'] == ''
     assert got['errors'] == {'a': 'silent', 'b': 'timeout'}
+
+
+class _Container:
+    """The stand-in container: remembers the trips and the addresses they went to."""
+
+    def __init__(self, answers: dict, base: str = ''):
+        self.answers = answers
+        self.base = base
+        self.calls = []
+
+    async def __call__(self, method: str, path: str, payload=None,
+                       timeout=None, base: str = ''):
+        self.calls.append((method, path, payload, base))
+        # The answer is found by the longest matching prefix: '/browser/session/s1/goto'
+        # would otherwise fall into '/browser/session' and a path refusal would not show at all.
+        matched = [(name, answer) for name, answer in self.answers.items()
+                   if path.startswith(name)]
+        if not matched:
+            return {}
+
+        answer = max(matched, key=lambda item: len(item[0]))[1]
+        if isinstance(answer, Exception):
+            raise answer
+
+        return answer
+
+    def paths(self) -> list:
+        return [call[1] for call in self.calls]
+
+    def payload(self, method: str, path_start: str) -> dict:
+        for mode, path, payload, _ in self.calls:
+            if mode == method and path.startswith(path_start):
+                return payload or {}
+
+        raise AssertionError(f'{method} {path_start} never happened: {self.paths()}')
+
+
+def _ok(session_id: str = 's1'):
+    return {'/browser/session': {'session': {'session_id': session_id}},
+            '/browser/session/s1/goto': {'status': 'ok'},
+            '/browser/session/s1': {'status': 'ok'}}
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def _wire(monkeypatch, answers: dict, base: str = '') -> _Container:
+    container = _Container(answers, base)
+    monkeypatch.setattr(proxy, 'browser_upstream_request', container)
+
+    return container
+
+
+# ————— picking from a list —————
+
+class _Checker:
+    """Stand-in checks: a dict value is the refusal reason, empty — the exit is fit."""
+
+    def __init__(self, verdicts: dict, delay: float = 0.0):
+        self.verdicts = verdicts
+        self.delay = delay
+        self.checked = []
+        self.live = 0
+        self.max_live = 0
+
+    async def __call__(self, one, target, timeout_ms=proxy.BROWSER_PROXY_TIMEOUT_MS,
+                       keep=False, agent=None, base=''):
+        self.checked.append(one)
+        self.live += 1
+        self.max_live = max(self.max_live, self.live)
+        try:
+            await asyncio.sleep(self.delay)
+            reason = self.verdicts.get(one, '')
+            if reason:
+                return {'ok': False, 'ms': 5, 'error': reason, 'session_id': ''}
+
+            return {'ok': True, 'ms': 5, 'error': '',
+                    'session_id': f'sess-{one}' if keep else ''}
+        finally:
+            self.live -= 1
+
+
+def _pick_wire(monkeypatch, checker: _Checker) -> _Checker:
+    async def close(session_id: str, base: str = ''):
+        checker.closed.append(session_id)
+
+    checker.closed = []
+    monkeypatch.setattr(proxy, 'browser_proxy_reach', checker)
+    monkeypatch.setattr(proxy, '_close', close)
+
+    return checker

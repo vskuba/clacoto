@@ -116,51 +116,6 @@ def test_fail_shape_matches_success():
     assert set(mod._fail('oops', 0.0)) == {'ok', 'ip', 'country', 'ms', 'error'}
 
 
-# ————— the fake httpx client —————
-
-class _Client:
-    _replies, calls = [], []
-
-    def __init__(self, **kwargs):
-        _Client.calls.append(('init', kwargs))
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def get(self, url, **kw):
-        _Client.calls.append(('get', url))
-        return self._next()
-
-    async def post(self, url, json=None):
-        _Client.calls.append(('post', url, json))
-        return self._next()
-
-    def _next(self):
-        reply = _Client._replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-
-class _Resp:
-    def __init__(self, payload=None, body=b'', status=200):
-        self._payload, self.content, self.status_code = payload, body, status
-        self.text = body.decode('utf-8', 'replace')
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise httpx.HTTPStatusError('boom', request=httpx.Request('GET', 'https://x.test'),
-                                        response=httpx.Response(self.status_code))
-
-    def json(self):
-        if self._payload is None:
-            raise ValueError('not JSON')
-        return self._payload
-
-
 @pytest.fixture
 def fake_http(monkeypatch):
     def start(*replies):
@@ -207,20 +162,6 @@ def test_check_socks_without_socksio(fake_http, monkeypatch):
     """ImportError from httpx — a hint about `httpx[socks]`, not a "riddle"."""
     fake_http(ImportError('using socks:// proxies requires'))
     assert 'httpx[socks]' in asyncio.run(http_proxy_check('socks5://h:1080'))['error']
-
-
-# ————— the direct address: a cache for 10 minutes —————
-
-def _cache_off(monkeypatch, reply):
-    monkeypatch.setattr(mod, '_direct', {'ip': '', 'country': '', 'at': 0.0})
-    calls = []
-
-    async def fake_check(url='', **kw):
-        calls.append(url)
-        return reply
-
-    monkeypatch.setattr(mod, 'http_proxy_check', fake_check)
-    return calls
 
 
 def test_direct_ip_caches_success(monkeypatch):
@@ -338,3 +279,62 @@ def test_country_empty_input_makes_no_traffic(fake_http):
 def test_country_silent_service_is_empty_dict(fake_http):
     fake_http(httpx.ConnectError('service down'))
     assert asyncio.run(http_proxy_country(['203.0.113.1'])) == {}
+
+
+# ————— the fake httpx client —————
+
+class _Client:
+    _replies, calls = [], []
+
+    def __init__(self, **kwargs):
+        _Client.calls.append(('init', kwargs))
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, **kw):
+        _Client.calls.append(('get', url))
+        return self._next()
+
+    async def post(self, url, json=None):
+        _Client.calls.append(('post', url, json))
+        return self._next()
+
+    def _next(self):
+        reply = _Client._replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class _Resp:
+    def __init__(self, payload=None, body=b'', status=200):
+        self._payload, self.content, self.status_code = payload, body, status
+        self.text = body.decode('utf-8', 'replace')
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError('boom', request=httpx.Request('GET', 'https://x.test'),
+                                        response=httpx.Response(self.status_code))
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError('not JSON')
+        return self._payload
+
+
+# ————— the direct address: a cache for 10 minutes —————
+
+def _cache_off(monkeypatch, reply):
+    monkeypatch.setattr(mod, '_direct', {'ip': '', 'country': '', 'at': 0.0})
+    calls = []
+
+    async def fake_check(url='', **kw):
+        calls.append(url)
+        return reply
+
+    monkeypatch.setattr(mod, 'http_proxy_check', fake_check)
+    return calls

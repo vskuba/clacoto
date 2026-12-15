@@ -16,52 +16,6 @@ NEAR = dict(SRC, volume='среднее')      # a neighbor on the fullness scal
 FAR = dict(SRC, silhouette='яблоко')    # a silhouette dispute: score 0.7  # cyrillic-key: Russian body-dictionary values under test (body_)
 
 
-def _insta(monkeypatch, batches):
-    """A stand-in for `web_.web_insta`: a feed per URL, download batches per call order; no network."""
-    seen = {'urls': [], 'concurrency': []}
-    queue = list(batches)
-
-    async def posts(url):
-        seen['urls'].append(url)
-        return [{'pk': 'post'}]
-
-    async def download(_posts, out, concurrency=6):
-        seen['concurrency'].append(concurrency)
-        return queue.pop(0)
-
-    monkeypatch.setitem(sys.modules, 'clacoto.web_.web_insta',
-                        SimpleNamespace(web_insta_posts=posts,
-                                        web_insta_download=download))
-    return seen
-
-
-def _passport(monkeypatch, candidates, src_ok=True):
-    """A stand-in for `body_passport`: sources -> SRC, a frame file -> a passport from candidates.
-
-    A candidates value: dict — the frame "read into" this passport,
-    str — the frame was not read, here is the error text.
-    """
-    calls = {'source': [], 'frame': []}
-
-    async def fake(paths, model_name=''):
-        name = Path(paths[0]).name if paths else ''
-        if name in candidates:
-            calls['frame'].append((paths[0], model_name))
-            p = candidates[name]
-            return ({'success': True, 'passport': p, 'conflicts': {}}
-                    if isinstance(p, dict) else {'success': False, 'error': p})
-        calls['source'].append((list(paths), model_name))
-        return ({'success': True, 'passport': SRC, 'conflicts': {}} if src_ok
-                else {'success': False, 'error': 'not a single frame was read'})
-
-    monkeypatch.setattr(bf, 'body_passport', fake)
-    return calls
-
-
-def _row(name, pk):
-    return {'file': name, 'pk': pk, 'taken_at': 1000 + ord(name[0])}
-
-
 # ————— the rank over sources —————
 
 def test_rank_sorted_by_score_and_truncated(monkeypatch):
@@ -183,3 +137,49 @@ def test_model_and_concurrency_reach_the_workers(monkeypatch):
     assert seen['concurrency'] == [3]
     assert [m for _, m in calls['source']] == ['local/m']
     assert [m for _, m in calls['frame']] == ['local/m']
+
+
+def _insta(monkeypatch, batches):
+    """A stand-in for `web_.web_insta`: a feed per URL, download batches per call order; no network."""
+    seen = {'urls': [], 'concurrency': []}
+    queue = list(batches)
+
+    async def posts(url):
+        seen['urls'].append(url)
+        return [{'pk': 'post'}]
+
+    async def download(_posts, out, concurrency=6):
+        seen['concurrency'].append(concurrency)
+        return queue.pop(0)
+
+    monkeypatch.setitem(sys.modules, 'clacoto.web_.web_insta',
+                        SimpleNamespace(web_insta_posts=posts,
+                                        web_insta_download=download))
+    return seen
+
+
+def _passport(monkeypatch, candidates, src_ok=True):
+    """A stand-in for `body_passport`: sources -> SRC, a frame file -> a passport from candidates.
+
+    A candidates value: dict — the frame "read into" this passport,
+    str — the frame was not read, here is the error text.
+    """
+    calls = {'source': [], 'frame': []}
+
+    async def fake(paths, model_name=''):
+        name = Path(paths[0]).name if paths else ''
+        if name in candidates:
+            calls['frame'].append((paths[0], model_name))
+            p = candidates[name]
+            return ({'success': True, 'passport': p, 'conflicts': {}}
+                    if isinstance(p, dict) else {'success': False, 'error': p})
+        calls['source'].append((list(paths), model_name))
+        return ({'success': True, 'passport': SRC, 'conflicts': {}} if src_ok
+                else {'success': False, 'error': 'not a single frame was read'})
+
+    monkeypatch.setattr(bf, 'body_passport', fake)
+    return calls
+
+
+def _row(name, pk):
+    return {'file': name, 'pk': pk, 'taken_at': 1000 + ord(name[0])}

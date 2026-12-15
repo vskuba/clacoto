@@ -10,16 +10,6 @@ from pathlib import Path
 from clacoto.project import project_layout
 
 
-def _read(monkeypatch, tmp_path, content) -> dict:
-    """A scene: the config `content` (text) in place of the file, the cache reset — what the reader returns."""
-    file = tmp_path / 'layout.json'
-    if content is not None:
-        file.write_text(content, encoding='utf-8')
-    monkeypatch.setattr(project_layout, 'PROJECT_LAYOUT_FILE', str(file))
-    monkeypatch.setattr(project_layout, '_LAYOUT', None)
-    return project_layout.project_layout()
-
-
 def test_missing_file_gives_defaults(monkeypatch, tmp_path):
     assert _read(monkeypatch, tmp_path, None) == project_layout.PROJECT_LAYOUT_DEFAULTS
 
@@ -77,3 +67,13 @@ def test_name_guard_rejects_tricks():
         assert not project_layout._ok_name(bad), bad
     for good in ('.clacoto', 'src', 'bin', 'my-dir_1', '.hidden'):
         assert project_layout._ok_name(good), good
+
+
+def _read(monkeypatch, tmp_path, content) -> dict:
+    """A scene: the config `content` (text) in place of the file, the cache reset — what the reader returns."""
+    file = tmp_path / 'layout.json'
+    if content is not None:
+        file.write_text(content, encoding='utf-8')
+    monkeypatch.setattr(project_layout, 'PROJECT_LAYOUT_FILE', str(file))
+    monkeypatch.setattr(project_layout, '_LAYOUT', None)
+    return project_layout.project_layout()

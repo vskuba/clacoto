@@ -15,13 +15,6 @@ import clacoto.telegram_.telegram_stars as m
 from clacoto.http_.http_mock import http_mock_guard
 
 
-@pytest.fixture(autouse=True)
-def _no_outside_http():
-    """Outside guard for the whole test: a forgotten client replacement — red test."""
-    with http_mock_guard():
-        yield
-
-
 # ————— updates: what the user decided and what the money decided —————
 
 def test_checkout_parses_query_with_coercions():
@@ -323,6 +316,13 @@ def test_cli_balance_prints_result_and_transactions_paging_reaches_api(monkeypat
 
     assert calls[-1]['method'] == 'getStarTransactions'
     assert calls[-1]['params'] == {'offset': 7, 'limit': 100}
+
+
+@pytest.fixture(autouse=True)
+def _no_outside_http():
+    """Outside guard for the whole test: a forgotten client replacement — red test."""
+    with http_mock_guard():
+        yield
 
 
 # ————— fakes —————

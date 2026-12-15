@@ -26,12 +26,6 @@ def tree(tmp_path):
     return tmp_path
 
 
-def _recipe(*refs: str) -> dict:
-    """A recipe with steps from the list of `path.py:fn` references."""
-    return {'id': 'recipe', 'task': 'task', 'phrases': [],
-            'steps': [{'text': 'step', 'fn': ref} for ref in refs]}
-
-
 def test_alive_step_is_not_dead(tree):
     """The existing step function — `dead: False`; the original recipe is not mutated."""
     recipe = {'id': 'recipe', 'task': 'task', 'phrases': [], 'steps': [
@@ -101,6 +95,12 @@ def test_roots_default_to_search_roots(monkeypatch, tmp_path):
     steps = _recipe('web_/web_shot.py:web_shot_capture', 'no_/gone.py:fn')
     annotated = live.tool_recipe_live(steps)
     assert [step['dead'] for step in annotated['steps']] == [False, True]
+
+
+def _recipe(*refs: str) -> dict:
+    """A recipe with steps from the list of `path.py:fn` references."""
+    return {'id': 'recipe', 'task': 'task', 'phrases': [],
+            'steps': [{'text': 'step', 'fn': ref} for ref in refs]}
 
 
 # ── implementation details ──

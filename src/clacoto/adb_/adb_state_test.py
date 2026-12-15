@@ -114,17 +114,6 @@ def test_adb_state_settle_without_a_single_dump_says_so(monkeypatch):
         adb_state_settle()
 
 
-# ————— the comparison of two measurements —————
-
-def _state(map_text: str, app: dict = APP) -> dict:
-    """A measurement as `adb_state_read` would return it: the fingerprint is counted for real."""
-    state = {'time': 0.0, 'package': app['package'], 'activity': app['activity'],
-             'map': map_text, 'labels': [state_mod._line_label(line)
-                                         for line in map_text.splitlines()[1:]], 'settled': True}
-    state['fingerprint'] = state_mod._fingerprint(state)
-    return state
-
-
 def test_adb_state_diff_calls_unchanged_screen_a_miss(monkeypatch):
     """The fingerprints are equal — the screen did not stir: this is what a miss near the button looks like."""
     before = _state(_map('Profile', 'Settings'))
@@ -227,6 +216,17 @@ def test_adb_state_cli_last_without_measurements_says_so(tmp_path):
                           env={'PYTHONPATH': str(REPO), 'TMPDIR': str(tmp_path)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0 and 'there were no measurements yet' in proc.stdout
+
+
+# ————— the comparison of two measurements —————
+
+def _state(map_text: str, app: dict = APP) -> dict:
+    """A measurement as `adb_state_read` would return it: the fingerprint is counted for real."""
+    state = {'time': 0.0, 'package': app['package'], 'activity': app['activity'],
+             'map': map_text, 'labels': [state_mod._line_label(line)
+                                         for line in map_text.splitlines()[1:]], 'settled': True}
+    state['fingerprint'] = state_mod._fingerprint(state)
+    return state
 
 
 # ————— stand-ins —————

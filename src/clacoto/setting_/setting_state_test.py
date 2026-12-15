@@ -22,30 +22,6 @@ import pytest
 import clacoto.setting_.setting_state as mod
 
 
-def _row(monkeypatch, raw):
-    """Fake setting row: `setting_get` returns `raw` as is."""
-    async def fake_get(key, default=None, **kw):
-        return raw
-    monkeypatch.setattr(mod, 'setting_get', fake_get)
-
-
-def _recorder(monkeypatch, raw=None):
-    """We read `raw`, writes are collected into the list `writes` as tuples (key, value, kwargs)."""
-    _row(monkeypatch, raw)
-    writes = []
-
-    async def fake_set(key, value, **kw):
-        writes.append((key, value, kw))
-        return True
-
-    async def fake_delete(key, **kw):
-        writes.append((key, None, kw))
-
-    monkeypatch.setattr(mod, 'setting_set', fake_set)
-    monkeypatch.setattr(mod, 'setting_delete', fake_delete)
-    return writes
-
-
 # ————— setting_state: reading —————
 
 
@@ -191,3 +167,27 @@ def test_clear_removes_the_row(monkeypatch):
     assert asyncio.run(mod.setting_state_clear('circle.search')) is None
     [(key, value, kw)] = writes
     assert key == 'circle.search' and value is None and kw == {}
+
+
+def _row(monkeypatch, raw):
+    """Fake setting row: `setting_get` returns `raw` as is."""
+    async def fake_get(key, default=None, **kw):
+        return raw
+    monkeypatch.setattr(mod, 'setting_get', fake_get)
+
+
+def _recorder(monkeypatch, raw=None):
+    """We read `raw`, writes are collected into the list `writes` as tuples (key, value, kwargs)."""
+    _row(monkeypatch, raw)
+    writes = []
+
+    async def fake_set(key, value, **kw):
+        writes.append((key, value, kw))
+        return True
+
+    async def fake_delete(key, **kw):
+        writes.append((key, None, kw))
+
+    monkeypatch.setattr(mod, 'setting_set', fake_set)
+    monkeypatch.setattr(mod, 'setting_delete', fake_delete)
+    return writes

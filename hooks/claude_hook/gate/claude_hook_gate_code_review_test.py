@@ -21,13 +21,6 @@ PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
 SESSION = 'sess-code-1'
 
 
-@pytest.fixture(autouse=True)
-def _hermetic(monkeypatch):
-    """No valve, no place replacement from the owner's environment."""
-    monkeypatch.delenv(PASS, raising=False)
-    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
-
-
 def test_edits_keeps_code_files_once_each_in_order(tmp_path):
     """The threshold is by files, not by edits: a repeat to the same file — one entry, prose and junk — out."""
     rows = [
@@ -174,6 +167,20 @@ def test_look_passes_on_prose_edit(tmp_path):
                        'tool_input': {'file_path': str(tmp_path / 'note.md')}}) == ''
 
 
+def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):
+    """In a folder without the layer the path to the rules is the full one, inside the layer itself: the checkpoint does not fall silently."""
+    import claude_hook.gate.claude_hook_gate_code_review as gate
+    monkeypatch.chdir(tmp_path)
+    assert Path(gate._rules_rel()).is_file()
+
+
+@pytest.fixture(autouse=True)
+def _hermetic(monkeypatch):
+    """No valve, no place replacement from the owner's environment."""
+    monkeypatch.delenv(PASS, raising=False)
+    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
+
+
 # --- Private: below all publics (code_rules.md, §3) --------------------------
 
 def _call(name, path=None, command=None, notebook_path=None):
@@ -207,10 +214,3 @@ def _touch(tmp_path, name):
 
 if __name__ == '__main__':
     raise SystemExit(pytest.main([__file__, '-q']))
-
-
-def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):
-    """In a folder without the layer the path to the rules is the full one, inside the layer itself: the checkpoint does not fall silently."""
-    import claude_hook.gate.claude_hook_gate_code_review as gate
-    monkeypatch.chdir(tmp_path)
-    assert Path(gate._rules_rel()).is_file()

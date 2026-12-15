@@ -32,11 +32,6 @@ def tree(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _encoder(texts):
-    """A one-dimensional encoder: all vectors are identical — the ordering is decided by the lexicon."""
-    return [[1.0, 0.0] for _ in texts]
-
-
 def test_block_headers_exact(monkeypatch, tree):
     """The block headers — the exact lines of the spec: the reranker and the RRF fallback."""
     rerank_block = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder,
@@ -122,6 +117,11 @@ def test_failure_swallowed_with_one_warning(monkeypatch, tree, capsys):
     captured = capsys.readouterr()
     assert captured.err.count('\n') == 1 and captured.err.strip()  # one line, not silence
     assert 'recipe' in captured.err.lower() or 'recipe' in captured.err.lower()
+
+
+def _encoder(texts):
+    """A one-dimensional encoder: all vectors are identical — the ordering is decided by the lexicon."""
+    return [[1.0, 0.0] for _ in texts]
 
 
 # ── implementation details ──

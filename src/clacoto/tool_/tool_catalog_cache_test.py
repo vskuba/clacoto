@@ -46,10 +46,6 @@ def layer(tmp_path):
     return base
 
 
-def _cache_files(cache_dir):
-    return sorted(Path(cache_dir).glob('*.pickle')) if cache_dir.is_dir() else []
-
-
 def test_edit_seen_next_search(cache_dir, layer):
     """A docstring edit is visible to the next search: the cache does not go stale silently.
 
@@ -268,3 +264,7 @@ def test_under_pytest_home_untouched(layer, monkeypatch):
     monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_ENV, raising=False)
     assert tool_catalog(layer)               # the inventory meanwhile is ordinary
     assert tc._cache_path(layer) is None     # there was nowhere to write — and it did not write
+
+
+def _cache_files(cache_dir):
+    return sorted(Path(cache_dir).glob('*.pickle')) if cache_dir.is_dir() else []
