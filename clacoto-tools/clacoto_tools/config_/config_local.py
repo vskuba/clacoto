@@ -31,6 +31,7 @@ so an old deployment works untouched.
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 from typing import Callable, NamedTuple, Union
 
@@ -136,12 +137,15 @@ def config_local_root() -> Path:
 
     Order: `CLACOTO_PROJECT_ROOT` (the caller's project — the entry point, the plugin, a
     test's tmp root) > the submodule by place (`<root>/.clacoto/core` → `<root>`) > a pip
-    install's consumer by cwd (the layer's place says nothing there) > the layer's own
-    checkout, a worktree included. A working directory standing in someone else's project
-    while the layer runs from a checkout never redirects the machine file: the app's
-    `.env` layers resolve the same way (`config_.config_base_dir` — "from ourselves, not
-    by walking up from the working directory"), and a process must not inherit a real
-    project's machine settings from the directory it happened to be launched in.
+    install's consumer by cwd (the layer's place says nothing there) > a venv standing in
+    a consumer project (an editable install: the interpreter's prefix points at the
+    consumer's `<proj>/.venv`, so the consumer owns the machine file even though the layer
+    runs from its own checkout) > the layer's own checkout, a worktree included. A working
+    directory standing in someone else's project while the layer runs from a checkout
+    never redirects the machine file: the app's `.env` layers resolve the same way
+    (`config_.config_base_dir` — "from ourselves, not by walking up from the working
+    directory"), and a process must not inherit a real project's machine settings from the
+    directory it happened to be launched in.
     """
     override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
     if override and Path(override).is_absolute():
@@ -155,6 +159,9 @@ def config_local_root() -> Path:
         modules = here.parents[up]                       # the layer repository root
         if modules.name == 'core' and modules.parent.name == CONFIG_LOCAL_DIR:
             return modules.parent.parent                 # the submodule: the project is above it
+        venv_parent = Path(sys.prefix).parent
+        if (venv_parent / CONFIG_LOCAL_DIR).is_dir():
+            return venv_parent                           # an editable install: the venv stands in the consumer
         if (modules / '.git').exists():
             return modules                               # a checkout (or worktree) is its own project
         return modules.parent
@@ -163,6 +170,9 @@ def config_local_root() -> Path:
         return modules.parent.parent                     # the submodule: the project is above it
     if project_path_in_install(modules):
         return project_root()                            # pip: the consumer by cwd, the override above
+    venv_parent = Path(sys.prefix).parent
+    if (venv_parent / CONFIG_LOCAL_DIR).is_dir():
+        return venv_parent                               # an editable install: the venv stands in the consumer
     checkout = project_layer_checkout(here)
     if checkout is not None:
         return checkout                                  # a checkout (or worktree) is its own project
