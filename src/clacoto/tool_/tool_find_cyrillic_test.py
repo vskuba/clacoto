@@ -69,17 +69,29 @@ def test_helper_catches_cyrillic_identifier(tmp_path):
     assert all('names.py' in h for h in hits)
 
 
-def test_repo_has_no_cyrillic_outside_allowlist():
-    """Whole-repo scan: every Cyrillic line is translated or covered by an allowlist pattern."""
+def repo_cyrillic_hits():
+    """Every Cyrillic hit under the guarded roots — the scan both gate tests share."""
     roots = [REPO / r for r in ('src/clacoto', 'hooks', 'scripts', 'skills', 'docs')
              if (REPO / r).is_dir()]
     paths = [p.relative_to(REPO) for r in roots for p in sorted(r.rglob('*.py')) if p.is_file()]
     paths += sorted(p.name for p in REPO.glob('*.py'))
-    hits = tool_find_cyrillic_lines(paths)
+    return tool_find_cyrillic_lines(paths)
+
+
+def test_repo_has_no_cyrillic_outside_allowlist():
+    """Whole-repo scan: every Cyrillic line is translated or covered by an allowlist pattern."""
+    hits = repo_cyrillic_hits()
     patterns = allow_patterns(ALLOW)
     stray = [h for h in hits
              if not any(fnmatch.fnmatch(str(h), pat) for pat in patterns) and not _hit_marked(h)]
     assert not stray, f'{len(stray)} Cyrillic lines outside the allowlist, e.g. {stray[:5]}'
+
+
+def test_allowlist_has_no_dead_patterns():
+    """Every allowlist pattern owns at least one real hit — a dead entry is a stale allowance."""
+    hits = repo_cyrillic_hits()
+    for pat in allow_patterns(ALLOW):
+        assert any(fnmatch.fnmatch(str(h), pat) for h in hits), f'dead allowlist pattern: {pat}'
 
 
 def test_cyrillic_key_mark_with_reason_owns_the_line(tmp_path, monkeypatch):

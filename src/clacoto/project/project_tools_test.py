@@ -190,9 +190,9 @@ def test_main_resolve_hook_renames_before_suggesting(tmp_path, capsys):
                 return 'hello_world'
             return None
     ''')
-    assert _run_root(root, ['greet', 'Вася']) == 0
+    assert _run_root(root, ['greet', 'Ann']) == 0
     out = capsys.readouterr()
-    assert 'Привет, Вася!' in out.out and 'renamed' in out.err
+    assert 'Hello, Ann!' in out.out and 'renamed' in out.err
 
 
 def test_main_resolve_hook_failure_falls_to_suggest(tmp_path, capsys):
@@ -210,9 +210,9 @@ def test_main_runs_short_name_and_logs(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('TOOL_USAGE_FILE', str(journal))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     root = _project(tmp_path)
-    rc = _run_root(root, ['hello-world', 'Вася'])
+    rc = _run_root(root, ['hello-world', 'Ann'])
 
-    assert rc == 0 and 'Привет, Вася!' in capsys.readouterr().out
+    assert rc == 0 and 'Hello, Ann!' in capsys.readouterr().out
     events = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
     run = [e for e in events if e['kind'] == 'run']
     assert run and run[-1]['project'] == 'acme' and run[-1]['name'] == 'hello_.hello_world'
@@ -236,7 +236,7 @@ def test_main_run_captures_output(tmp_path, capsys):
     root = _project(tmp_path)
     # a hyphen in a short name is the same as an underscore
     assert _run_root(root, ['hello-world']) == 0
-    assert 'Привет, мир!' in capsys.readouterr().out
+    assert 'Hello, world!' in capsys.readouterr().out
 
 
 def test_main_init_rejects_old_name_flag(tmp_path):
@@ -609,7 +609,7 @@ def test_migrate_apply_moves_tools_entry_and_edits_text(tmp_path):
     text, rc = project_tools_migrate(root, submodule=False, layout=True, from_src=True,
                                      apply=True)                  # nothing left to repeat
     assert rc == 0 and 'nothing to move' in text
-    assert _run_root(root, ['hello_world', 'Вася']) is not None
+    assert _run_root(root, ['hello_world', 'Ann']) is not None
 
 
 def test_migrate_coexisting_roots_is_a_check_line(tmp_path):
@@ -1160,8 +1160,8 @@ def test_init_bin_end_to_end(tmp_path):
     listing = run('list')
     assert listing.returncode == 0 and 'hello_world' in listing.stdout
     assert 'run: cct hello_world' in listing.stdout
-    greet = run('hello_world', 'Вася')
-    assert greet.returncode == 0 and 'Привет, Вася!' in greet.stdout
+    greet = run('hello_world', 'Ann')
+    assert greet.returncode == 0 and 'Hello, Ann!' in greet.stdout
     wrong = run('hello_word')
     assert wrong.returncode == 2 and 'did you mean' in wrong.stderr
     # the layer's full name works through the same entry point
@@ -1175,10 +1175,10 @@ def test_init_bin_end_to_end(tmp_path):
 def test_legacy_entry_end_to_end(tmp_path):
     """The old `bin/project_ai` works before the move: the previous depth and PYTHONPATH — and everything is alive."""
     root = _legacy(tmp_path)
-    done = subprocess.run([str(root / PROJECT_LEGACY_ENTRY), 'hello_world', 'Вася'],
+    done = subprocess.run([str(root / PROJECT_LEGACY_ENTRY), 'hello_world', 'Ann'],
                           capture_output=True, text=True,
                           env=_subprocess_env(root, tmp_path), timeout=120)
-    assert done.returncode == 0 and 'Привет, Вася!' in done.stdout, done.stderr
+    assert done.returncode == 0 and 'Hello, Ann!' in done.stdout, done.stderr
 
 
 # ------------------------------------------------------------- CLAUDE.md: the layer's section
@@ -1442,12 +1442,12 @@ def _skeleton(root, tools_dir):
 
 
         def hello_world_greet(name):
-            """Russian for a Cyrillic name, English for everything else."""
-            return f'Привет, {name}!'
+            """Greets a person by name — the words do not matter."""
+            return f'Hello, {name}!'
 
 
         if __name__ == '__main__':
-            print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'мир'))
+            print(hello_world_greet(sys.argv[1] if len(sys.argv) > 1 else 'world'))
     ''')
     return root
 
