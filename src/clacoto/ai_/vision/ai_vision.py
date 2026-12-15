@@ -12,8 +12,8 @@ RGB-JPEG — `ai_vision_normalize`, and only so it goes to the model.
 
 **The model is addressed by name, as everywhere in `ai/`.** Address and key are taken from
 the service strategy (`raw_endpoint`), vision works with any registry
-provider, not only gx10. The model name is ordinary, with the service prefix:
-`gx10/qwen-large`; its tail goes into the request body via the strategy's `raw_model` —
+provider, not only local. The model name is ordinary, with the service prefix:
+`local/qwen-large`; its tail goes into the request body via the strategy's `raw_model` —
 strict servers (vLLM) know only the name they raised the model under, and answer
 the registry one with 404. Thinking is silenced by the strategy field
 (`raw_body_no_thinking`): a thinking model feeds the answer budget
@@ -36,7 +36,7 @@ from clacoto.config_.config_ import config_get
 # Default model if not named by the call or in `.env`: the size of our
 # machine the projector (mmproj) is attached to. Override —
 # `AI_VISION_MODEL_NAME`, the name as always, with the service prefix.
-AI_VISION_DEFAULT_MODEL = 'gx10/qwen-large'
+AI_VISION_DEFAULT_MODEL = 'local/qwen-large'
 
 # Long-side limit. Local vision models take image tokens
 # by frame area: a 1080x2400 shot inflates the prefill to thousands of tokens. 1600 px —
@@ -93,12 +93,12 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
     Args:
         image: image bytes (any Pillow-readable format).
         prompt: question about the image; empty — detailed description with transcription.
-        model_name: model with the service prefix — `gx10/qwen-large`; empty —
-            `AI_VISION_MODEL_NAME` from the environment, then `gx10/qwen-large`.
+        model_name: model with the service prefix — `local/qwen-large`; empty —
+            `AI_VISION_MODEL_NAME` from the environment, then `local/qwen-large`.
         max_tokens: answer ceiling. 1200 did not survive detailed reading of a whole
             phone screen — the model describes every folder with a paragraph; the ceiling
             is generous, it does not slow a short answer, and the server context
-            (gx10 — 131072) accepts it with room.
+            (local — 131072) accepts it with room.
         timeout: seconds for the whole request; a local model on a big image
             thinks slowly, the generous default timeout is not accidental.
         out: `url` (where the request went) and `status` (answer code) are put here —
@@ -127,7 +127,7 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
     base_url, api_key = provider.raw_endpoint(model_clean)
     if not base_url:
         raise ValueError(f"Vision: no address for model '{name}' — check .env "
-                         f"(for gx10 — GX10_<SIZE>_API_URL).")
+                         f"(for the local server — LOCAL_<SIZE>_API_URL).")
 
     body = {
         'model': provider.raw_model(model_clean),
@@ -183,7 +183,7 @@ if __name__ == '__main__':
     parser.add_argument('command', choices=['describe', 'normalize'])
     parser.add_argument('path', help='image file; `-` — bytes from stdin')
     parser.add_argument('--out', default='', help='where to save the JPEG (normalize)')
-    parser.add_argument('--model', default='', help='model with the service prefix, e.g. gx10/qwen-large')
+    parser.add_argument('--model', default='', help='model with the service prefix, e.g. local/qwen-large')
     parser.add_argument('--tokens', type=int, default=2500, help='answer ceiling')
     parser.add_argument('--timeout', type=float, default=180.0, help='seconds for the whole request')
     parser.add_argument('prompt', nargs='*', help='question about the image (describe)')

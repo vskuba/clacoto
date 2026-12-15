@@ -4,7 +4,7 @@ Rewrite AI-written text into lively, plain language — for reports and repors.
 Model text is recognizable by officialese and padding: "is an important
 aspect", "carry out interaction", "it is worth noting that", "in conclusion",
 ladders of three identical bullets, an em-dash every other word. This module
-rewrites such text with a local model (`~/.claude/bin/gx10`) — in the same
+rewrites such text with a local model (`ai_local_bin()`) — in the same
 language, in short sentences, without padding, **without changing facts**. It
 is a style edit, not a translation: for translation there is
 `html_.html_translate`.
@@ -31,7 +31,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
-TEXT_HUMANIZE_BIN = os.environ.get('GX10_BIN', os.path.expanduser('~/.claude/bin/gx10'))
+from clacoto.ai_.ai_local import ai_local_bin
+
+TEXT_HUMANIZE_BIN = ai_local_bin()
 TEXT_HUMANIZE_TOKENS = 6000
 TEXT_HUMANIZE_TIMEOUT = 600
 TEXT_HUMANIZE_CHUNK = 3000   # characters per request: more and the model starts "summarizing"
@@ -73,7 +75,7 @@ TEXT_HUMANIZE_FILLER = re.compile(
     r'(?:стоит|следует|важно|необходимо|нужно|можно|надо)\s+(?:отметить|подчеркнуть|сказать|заметить)|'
     r'в\s+заключение|в\s+целом|таким\s+образом|как\s+известно|в\s+связи\s+с\s+этим|'
     r'it\s+is\s+(?:important|worth)|in\s+conclusion|overall|needless\s+to\s+say', re.I)
-TEXT_HUMANIZE_WORKERS = 4      # model requests at once: on GX10 four threads gave ×2.6 (measured)
+TEXT_HUMANIZE_WORKERS = 4      # model requests at once: on a local GPU four threads gave ×2.6 (measured)
 TEXT_HUMANIZE_MIN_ITEM = 40    # shorter — a label or heading, nothing to rewrite
 TEXT_HUMANIZE_BATCH = 2500     # characters of text per request in html mode
 _BLOCKS = frozenset('p li td th summary figcaption dd dt h1 h2 h3 h4 h5 h6 blockquote'.split())
@@ -113,7 +115,7 @@ def text_humanize(text: str, lang: str = '', fmt: str = 'auto', tone: str = 'pla
     RuntimeError: a silently "improved" report with different figures is worse than a crash.
     ⚠ Edits style, not substance: if the source has an error, it stays.
     """
-    call = call or text_humanize_gx10
+    call = call or text_humanize_local
     lang = lang or _guess_lang(text)
     fmt = _pick_fmt(text) if fmt == 'auto' else fmt
     system = _system(lang, tone, keep, glossary)
@@ -149,11 +151,11 @@ def text_humanize_leaves(html_text: str) -> list:
     return _leaf_spans(html_text)
 
 
-def text_humanize_gx10(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BIN,
+def text_humanize_local(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BIN,
                        timeout: float = TEXT_HUMANIZE_TIMEOUT,
                        instruction: str = 'Rewrite this text following the rules. Output only the rewritten text.',
                        tokens: int = 0) -> str:
-    """One chunk through gx10: material on stdin, rules as the system prompt.
+    """One chunk through the local model: material on stdin, rules as the system prompt.
 
     `instruction` and `tokens` — for other jobs on the same model (`code_map_describe`'s
     code description: its own task and its own reply limit); by default — text rewriting.
@@ -164,7 +166,7 @@ def text_humanize_gx10(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BIN
                                instruction],
                               input=text, capture_output=True, text=True, timeout=timeout + 60)
     except FileNotFoundError:
-        raise RuntimeError(f'no model binary: {bin_path} (GX10_BIN?)') from None
+        raise RuntimeError(f'no model binary: {bin_path} (AI_LOCAL_BIN?)') from None
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'the model stays silent past {timeout} s') from None
     answer = re.sub(r'^```(?:\w+)?\s*\n|\n\s*```\s*$', '', proc.stdout.strip())

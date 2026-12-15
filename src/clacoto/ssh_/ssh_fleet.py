@@ -1,7 +1,7 @@
 """One command to several hosts at once: the fleet answers as a dict keyed by aliases.
 
 A farm is not one host but two or more, and polling them is always pairwise:
-"what's up on example.net and gx10-4". Without this module every poll was written
+"what's up on example.net and gpu-4". Without this module every poll was written
 as a shell loop, the loop swallowed errors of a machine that stalled out of
 nowhere, and the answers of two hosts merged into one sheet where you cannot
 tell whose is whose.

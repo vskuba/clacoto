@@ -92,16 +92,16 @@ def test_proxy_reach_spreads_the_agent_into_the_session_opening(monkeypatch):
     """The fingerprint is a context property: by a later trip it can never be set."""
     container = _wire(monkeypatch, _ok())
 
-    _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, agent=AGENT))
+    _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, agent=AGENT))
 
-    assert container.payload('POST', '/browser/session') == {'proxy': '1.1.1.1:80', **AGENT}
+    assert container.payload('POST', '/browser/session') == {'proxy': '203.0.113.1:80', **AGENT}
 
 
 def test_proxy_reach_waits_for_the_page_and_not_for_the_pager(monkeypatch):
     """`domcontentloaded` is the shared deal of all checks; had we waited for full load, we would drown on counters."""
     container = _wire(monkeypatch, _ok())
 
-    _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, timeout_ms=1500))
+    _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, timeout_ms=1500))
 
     assert container.payload('POST', '/browser/session/s1/goto') == {
         'url': TARGET, 'wait_until': proxy.BROWSER_PROXY_WAIT, 'timeout_ms': 1500}
@@ -111,7 +111,7 @@ def test_proxy_reach_turns_a_string_timeout_into_a_number(monkeypatch):
     """Addresses and timeouts come from the config as strings; Playwright expects a number of milliseconds."""
     container = _wire(monkeypatch, _ok())
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, timeout_ms='2500'))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, timeout_ms='2500'))
 
     assert container.payload('POST', '/browser/session/s1/goto')['timeout_ms'] == 2500
     assert got['ok']
@@ -121,7 +121,7 @@ def test_proxy_reach_counts_a_bad_timeout_as_a_failure(monkeypatch):
     """A fractional string is not a number of milliseconds: the answer must be words, not an exception."""
     _wire(monkeypatch, _ok())
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, timeout_ms='2500.9'))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, timeout_ms='2500.9'))
 
     assert not got['ok'] and '2500.9' in got['error'] and got['session_id'] == ''
 
@@ -130,7 +130,7 @@ def test_proxy_reach_closes_the_session_after_a_successful_probe(monkeypatch):
     """A dropped session holds a Chromium tab until the shared container restarts."""
     container = _wire(monkeypatch, _ok())
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert ('DELETE', '/browser/session/s1', None) == tuple(
         container.calls[-1][:3])
@@ -141,7 +141,7 @@ def test_proxy_reach_keeps_the_session_when_somebody_asked(monkeypatch):
     """The winner's session is taken into work: closing it here would cut the trip off."""
     container = _wire(monkeypatch, _ok('s9'))
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, keep=True))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, keep=True))
 
     assert got['session_id'] == 's9'
     assert 'DELETE' not in [call[0] for call in container.calls]
@@ -152,7 +152,7 @@ def test_proxy_reach_closes_a_session_that_failed_to_open(monkeypatch):
     container = _wire(monkeypatch, {'/browser/session': {'session': {'session_id': 's1'}},
                                     '/browser/session/s1/goto': TimeoutError('')})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert not got['ok'] and ('DELETE', '/browser/session/s1') in [(c[0], c[1]) for c in container.calls]
 
@@ -161,7 +161,7 @@ def test_proxy_reach_reports_a_container_without_a_session(monkeypatch):
     """With no session id there is nowhere to go — and no trip needed, the answer must say so plainly."""
     container = _wire(monkeypatch, {'/browser/session': {'session': {}}})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert got == {'ok': False, 'ms': got['ms'], 'error': 'the container started no session',
                    'session_id': ''}
@@ -174,7 +174,7 @@ def test_proxy_reach_keeps_only_the_first_line_of_the_reason(monkeypatch):
                         '/browser/session/s1/goto': RuntimeError(
                             'Timeout 20000ms exceeded.\nCall log:\n  - navigating to ' + TARGET)})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert got['error'] == 'Timeout 20000ms exceeded.'
 
@@ -184,7 +184,7 @@ def test_proxy_reach_names_the_exception_when_it_said_nothing(monkeypatch):
     _wire(monkeypatch, {'/browser/session': {'session': {'session_id': 's1'}},
                         '/browser/session/s1/goto': TimeoutError('')})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert got['error'] == 'TimeoutError'
 
@@ -193,7 +193,7 @@ def test_proxy_reach_never_raises(monkeypatch):
     """Checks run over a list: one dead row must not drop the rest."""
     _wire(monkeypatch, {'/browser/session': ConnectionError('container down')})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert got['ok'] is False and got['error'] == 'container down' and got['session_id'] == ''
 
@@ -204,7 +204,7 @@ def test_proxy_reach_swallows_a_refusal_to_close(monkeypatch):
                         '/browser/session/s1/goto': {'status': 'ok'},
                         '/browser/session/s1': ConnectionError('already closed')})
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert got['ok'] is True and got['error'] == ''
 
@@ -212,7 +212,7 @@ def test_proxy_reach_swallows_a_refusal_to_close(monkeypatch):
 def test_proxy_reach_sends_every_hop_to_the_same_container(monkeypatch):
     container = _wire(monkeypatch, _ok(), BASE)
 
-    _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET, base=BASE))
+    _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET, base=BASE))
 
     assert [call[3] for call in container.calls] == [BASE] * 3
 
@@ -220,7 +220,7 @@ def test_proxy_reach_sends_every_hop_to_the_same_container(monkeypatch):
 def test_proxy_reach_measures_its_own_visit(monkeypatch):
     _wire(monkeypatch, _ok())
 
-    got = _run(proxy.browser_proxy_reach('1.1.1.1:80', TARGET))
+    got = _run(proxy.browser_proxy_reach('203.0.113.1:80', TARGET))
 
     assert isinstance(got['ms'], int) and got['ms'] >= 0
 

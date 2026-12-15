@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.fixture
 def project(tmp_path):
-    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/cai` beside it."""
+    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/app` beside it."""
     base = tmp_path / 'proj'
     _write(base / 'src/ci_/acme_ci_which.py', '''
         def acme_ci_which(repo):
@@ -33,7 +33,7 @@ def project(tmp_path):
         def db_query(sql):
             """Разовый запрос к базе."""
     ''')
-    _write(base / 'bin/cai', '#!/bin/sh\n')
+    _write(base / 'bin/app', '#!/bin/sh\n')
     (base / '.git').mkdir()
     return base / 'src'
 
@@ -446,7 +446,7 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
         'посчитать ошибки в логах': [_shared('opensearch_count', 'opensearch_/opensearch_.py',
                                              weight=5.0),
                                      {**_shared('logs_count', 'logs_/logs_.py', weight=2.0),
-                                      'run': 'bin/cai logs_.logs_count'}],
+                                      'run': 'bin/app logs_.logs_count'}],
         'найти файлы билда': [_shared('circleci_api_pipelines', 'circleci_/circleci_api.py')]})
     _offline_affinity(monkeypatch)
 
@@ -456,7 +456,7 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert '→ logs_count' in out                                   # the step is closed by the wrapper
     assert 'wraps: opensearch_/opensearch_.py:opensearch_count' in out
-    assert 'run: bin/cai logs_.logs_count' in out              # what to call it with, not only the name
+    assert 'run: bin/app logs_.logs_count' in out              # what to call it with, not only the name
     assert '→ circleci_api_pipelines' in out                      # without a wrapper — as it was
     assert out.count('wraps:') == 1
 
@@ -518,7 +518,7 @@ def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
     deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
         [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
         [{**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
-          'run': 'bin/cai dash_.dash_rollout'}]
+          'run': 'bin/app dash_.dash_rollout'}]
 
     def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
         return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
@@ -531,7 +531,7 @@ def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert '→ dash_rollout' in out                                  # the wrapper was found in the depth
     assert 'wraps: logs_/logs_rollout.py:logs_rollout' in out
-    assert 'run: bin/cai dash_.dash_rollout' in out
+    assert 'run: bin/app dash_.dash_rollout' in out
 
 
 def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsys):
@@ -549,9 +549,9 @@ def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsy
     deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
         [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
         [{**_shared('dash_status', 'dash_/dash_.py', weight=0.4),
-          'run': 'bin/cai dash_.dash_status'},
+          'run': 'bin/app dash_.dash_status'},
          {**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
-          'run': 'bin/cai dash_.dash_rollout'}]
+          'run': 'bin/app dash_.dash_rollout'}]
 
     def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
         return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]
@@ -574,7 +574,7 @@ def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, ca
             return [project]
 
         def entry(self):
-            return 'bin/cai find'
+            return 'bin/app find'
 
         def local(self, query, limit):
             return [_mine('acme_ci_which', project / 'ci_/acme_ci_which.py')][:limit]

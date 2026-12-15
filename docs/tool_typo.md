@@ -68,7 +68,7 @@ sending to a model:
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head -400 \
-  | gx10 -s 'corrector: only spelling and agreement, do not touch terms and code' \
+  | local -s 'corrector: only spelling and agreement, do not touch terms and code' \
          'find errors, answer format: file:line|word|how correct'
 ```
 

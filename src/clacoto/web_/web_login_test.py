@@ -137,8 +137,8 @@ def test_proxy_travels_as_own_transport(monkeypatch):
     monkeypatch.setattr(httpx, 'AsyncClient', C)
 
     asyncio.run(web_login.web_login_try('https://s.example/l', 'u', 'p',
-                                        proxy='http://1.2.3.4:8080'))
-    assert seen['proxy'] == 'http://1.2.3.4:8080'
+                                        proxy='http://198.51.100.4:8080'))
+    assert seen['proxy'] == 'http://198.51.100.4:8080'
 
     seen.clear()
     asyncio.run(web_login.web_login_try('https://s.example/l', 'u', 'p'))

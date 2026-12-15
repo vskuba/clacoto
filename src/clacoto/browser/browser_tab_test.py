@@ -165,12 +165,13 @@ def test_dead_port_launches_chrome_detached(monkeypatch):
 
     monkeypatch.setattr(tab.subprocess, 'Popen', popen)
     monkeypatch.setattr(tab, 'time', _Clock())
+    monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '/prof/.chrome')
     out = tab.browser_tab_chrome(url='https://www.upwork.com')
     assert out['started'] is True and out['pid'] == 4242
     assert launched['kwargs']['start_new_session'] is True, 'otherwise it dies with the agent session'
     assert launched['kwargs']['stderr'] is tab.subprocess.DEVNULL
     argv = launched['argv']
     assert argv[0] == tab.BROWSER_TAB_CHROME_BIN
-    assert f"--user-data-dir={os.path.expanduser(tab.BROWSER_TAB_CHROME_PROFILE)}" in argv
+    assert '--user-data-dir=/prof/.chrome' in argv
     assert '--remote-debugging-port=9223' in argv and '--no-first-run' in argv
     assert argv[-1] == 'https://www.upwork.com'

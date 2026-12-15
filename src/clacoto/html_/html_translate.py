@@ -1,10 +1,10 @@
 """
-Translating an HTML report between languages with a local model (GX10), section by section.
+Translating an HTML report between languages with a local model, section by section.
 
 A report built by `html_report`/`pdf_report` cannot be machine-translated whole:
 `<code>`, JSON fragments, URLs, uuids, field and product names live in its
 body — a translator that reaches them breaks both the text and the markup. Here
-a local model translates (`~/.claude/bin/gx10`: material via stdin, instruction
+a local model translates (`ai_local_bin()` talks to it: material via stdin, instruction
 as an argument), but in pieces and under guard: `<head>` with styles is never
 touched, `<body>` is cut before every `<h2>` (section = piece = request), and
 after each piece the tag multiset and the `<img>` count are reconciled against
@@ -30,7 +30,9 @@ import subprocess
 import sys
 from collections import Counter
 
-HTML_TRANSLATE_BIN = os.environ.get('GX10_BIN', os.path.expanduser('~/.claude/bin/gx10'))
+from clacoto.ai_.ai_local import ai_local_bin
+
+HTML_TRANSLATE_BIN = ai_local_bin()
 HTML_TRANSLATE_LANGS = {'ru': 'Russian', 'en': 'English', 'uk': 'Ukrainian',
                         'de': 'German', 'fr': 'French', 'es': 'Spanish', 'pl': 'Polish'}
 HTML_TRANSLATE_TOKENS = 6000   # a report section with a table does not fit the default 4000
@@ -55,7 +57,7 @@ def html_translate_html(html_text: str, lang: str = 'ru', call=None, glossary=()
 
     A piece is a part of `<body>` from one `<h2>` to the next (the head with
     styles and the tail after `</body>` never participate). `call(text, system)`
-    is the translator: `html_translate_gx10` by default; swapped out in tests.
+    is the translator: `html_translate_local` by default; swapped out in tests.
     After each piece — a reconciliation of the tag multiset and the `<img>`
     count; no match — the piece is requested again, no match even then — a
     RuntimeError listing the differences (a report with silently lost markup is
@@ -72,7 +74,7 @@ def html_translate_html(html_text: str, lang: str = 'ru', call=None, glossary=()
             the same cutting and the same markup reconciliation serve a
             different edit of the piece (`text_humanize`).
     """
-    call = call or html_translate_gx10
+    call = call or html_translate_local
     system = system or _system(lang, glossary, keep, src)
     head, _, rest = html_text.partition('<body')
     if not rest:
@@ -117,16 +119,16 @@ def html_translate(src_file: str, out_file: str = '', lang: str = 'ru', glossary
     return {**got, 'out': out_file}
 
 
-def html_translate_gx10(text: str, system: str, bin_path: str = HTML_TRANSLATE_BIN,
+def html_translate_local(text: str, system: str, bin_path: str = HTML_TRANSLATE_BIN,
                         timeout: float = HTML_TRANSLATE_TIMEOUT) -> str:
-    """One piece through gx10: the material in stdin, the instruction as an argument; answer without a code fence."""
+    """One piece through the local model: the material in stdin, the instruction as an argument; answer without a code fence."""
     instruction = 'Translate this HTML fragment following the rules. Keep every tag and attribute.'
     try:
         proc = subprocess.run([bin_path, '-s', system, '-t', str(HTML_TRANSLATE_TOKENS),
                                '--timeout', str(int(timeout)), instruction],
                               input=text, capture_output=True, text=True, timeout=timeout + 60)
     except FileNotFoundError:
-        raise RuntimeError(f'no model binary: {bin_path} (GX10_BIN?)') from None
+        raise RuntimeError(f'no model binary: {bin_path} (AI_LOCAL_BIN?)') from None
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'the model stays silent longer than {timeout} s — raise the timeout') from None
     answer = re.sub(r'^```(?:html)?\s*|\s*```\s*$', '', proc.stdout.strip())

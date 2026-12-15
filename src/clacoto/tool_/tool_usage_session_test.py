@@ -8,15 +8,15 @@ def test_counts_by_session_from_environment(tmp_path, monkeypatch):
     for name in TOOL_USAGE_SESSION_ENV:
         monkeypatch.delenv(name, raising=False)  # "without a session — nobody's" needs a clean console environment
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's1')
-    tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=0, sec=1)
-    tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=2, sec=1)
-    tool_usage_log('find', 'cai', str(path), query='q', hits=[])
+    tool_usage_log('run', 'app', str(path), name='a_.a_x', rc=0, sec=1)
+    tool_usage_log('run', 'app', str(path), name='a_.a_x', rc=2, sec=1)
+    tool_usage_log('find', 'app', str(path), query='q', hits=[])
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
-    tool_usage_log('run', 'cai', str(path), name='b_.b_y', rc=0, sec=1)  # without a session — nobody's
+    tool_usage_log('run', 'app', str(path), name='b_.b_y', rc=0, sec=1)  # without a session — nobody's
     path.open('a').write('garbage\n')
     assert tool_usage_session_counts(str(path)) == {
         's1': {'runs': 2, 'finds': 1, 'failed': 1, 'recipes': 0, 'tools': {'a_.a_x': 2},
-               'projects': {'cai': {'a_.a_x': 2}}}}
+               'projects': {'app': {'a_.a_x': 2}}}}
 
 
 def test_missing_journal_is_empty(tmp_path):
@@ -43,10 +43,10 @@ def test_projects_split_shared_layer_last(tmp_path, monkeypatch):
     from clacoto.tool_.tool_usage_session import tool_usage_session_counts
     journal = tmp_path / 'usage.jsonl'
     rows = [{'t': 1, 'kind': 'run', 'project': 'clacoto', 'name': 'clacoto.web_.web_shot', 'session': 's'}] * 3 + \
-           [{'t': 1, 'kind': 'run', 'project': 'cai', 'name': 'db_.db_query', 'session': 's'}]
+           [{'t': 1, 'kind': 'run', 'project': 'app', 'name': 'db_.db_query', 'session': 's'}]
     journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
     item = tool_usage_session_counts(str(journal))['s']
-    assert list(item['projects']) == ['cai', 'clacoto']
+    assert list(item['projects']) == ['app', 'clacoto']
     assert item['projects']['clacoto'] == {'clacoto.web_.web_shot': 3} and item['runs'] == 4
 
 
@@ -59,14 +59,14 @@ def test_recipe_records_count_into_recipes_not_tools(tmp_path, monkeypatch):
     journal = tmp_path / 'usage.jsonl'
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's1')
-    tool_usage_log('run', 'cai', str(journal), name='a_.a_x', rc=0, sec=1)
-    tool_usage_log('find', 'cai', str(journal), query='q', hits=[])
-    tool_usage_log('recipe', 'cai', str(journal), recipe='tool_.chain:chain', root='/clacoto')
-    tool_usage_log('recipe', 'cai', str(journal), recipe='db_.chain:dump', root='/clacoto')
+    tool_usage_log('run', 'app', str(journal), name='a_.a_x', rc=0, sec=1)
+    tool_usage_log('find', 'app', str(journal), query='q', hits=[])
+    tool_usage_log('recipe', 'app', str(journal), recipe='tool_.chain:chain', root='/clacoto')
+    tool_usage_log('recipe', 'app', str(journal), recipe='db_.chain:dump', root='/clacoto')
     item = tool_usage_session_counts(str(journal))['s1']
     assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
     assert item['recipes'] == 2
-    assert item['tools'] == {'a_.a_x': 1} and item['projects'] == {'cai': {'a_.a_x': 1}}
+    assert item['tools'] == {'a_.a_x': 1} and item['projects'] == {'app': {'a_.a_x': 1}}
 
 
 def test_recipe_records_without_session_are_nobody(tmp_path):
@@ -74,7 +74,7 @@ def test_recipe_records_without_session_are_nobody(tmp_path):
     import json as _json
     from clacoto.tool_.tool_usage_session import tool_usage_session_counts
     journal = tmp_path / 'usage.jsonl'
-    journal.write_text(_json.dumps({'t': 1, 'kind': 'recipe', 'project': 'cai',
+    journal.write_text(_json.dumps({'t': 1, 'kind': 'recipe', 'project': 'app',
                                     'recipe': 'x', 'root': '/'}) + '\n')
     assert tool_usage_session_counts(str(journal)) == {}
 

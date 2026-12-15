@@ -60,7 +60,7 @@ the background lightens both wider and taller.
   lines would poison them; the median of the whole band survives them;
 - **grain σ** — an area cleared by interpolation is smoother than the screenshot's background
   (the latter carries lossy-coding noise), and a smoothed rectangle is read by the
-  eye; Gaussian noise σ=2.8 (measured on glass cards of ua.gov.diia.app)
+  eye; Gaussian noise σ=2.8 (measured on glass cards of a government service app)
   makes the patch indistinguishable. The noise lands on RGB, the alpha — untouched;
 - **the seed is hardcoded (0)** — the same input gives byte-identically the same output, a rebuild
   of the webp is reproducible;

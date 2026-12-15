@@ -85,20 +85,20 @@ def test_comma_cuts_when_pieces_strong():
 
 def test_soft_split_parts_must_beat_whole_and_be_strong():
     """The soft cut: each part is searched confidently on its own (not below TOOL_FIND_STEPS_STRONG)
-    and no worse than the whole piece. A live miss: «проверить процесс сборки и загрузки модели на gx10
-    по ssh» — parts 0.62/0.50 against a whole 0.43 tear the first step from gx10 and ssh; but «подключиться
+    and no worse than the whole piece. A live miss: «проверить процесс сборки и загрузки модели на сервере
+    по ssh» — parts 0.62/0.50 against a whole 0.43 tear the first step from the server and ssh; but «подключиться
     к Chrome по CDP и прочитать страницу» — parts 1.0/0.95 against a whole 0.78 are cut."""
     hits = _search_by({
-        'проверить процесс сборки и загрузки модели на gx10 по ssh': [_rec('a_whole', coverage=0.43)],
+        'проверить процесс сборки и загрузки модели на сервере по ssh': [_rec('a_whole', coverage=0.43)],
         'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
-        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.5)],
+        'загрузки модели на сервере по ssh': [_rec('c_load', coverage=0.5)],
         'подключиться к chrome по cdp и прочитать страницу': [_rec('d_whole', coverage=0.78)],
         'подключиться к chrome по cdp': [_rec('e_cdp', coverage=1.0)],
         'прочитать страницу': [_rec('f_read', coverage=0.95)],
     })
-    assert tool_find_steps_split('проверить процесс сборки и загрузки модели на gx10 по ssh',
+    assert tool_find_steps_split('проверить процесс сборки и загрузки модели на сервере по ssh',
                                  search=hits) == \
-        ['проверить процесс сборки и загрузки модели на gx10 по ssh']
+        ['проверить процесс сборки и загрузки модели на сервере по ssh']
     assert tool_find_steps_split('подключиться к chrome по cdp и прочитать страницу',
                                  search=hits) == \
         ['подключиться к chrome по cdp', 'прочитать страницу']
@@ -132,21 +132,21 @@ def test_verb_parts_split_below_strong():
 
 
 def test_verb_rule_keeps_noun_phrase_whole():
-    """W34 under the new rule: «проверить процесс сборки и загрузки модели на gx10 по ssh» is
+    """W34 under the new rule: «проверить процесс сборки и загрузки модели на сервере по ssh» is
     one step: the second part «загрузки…» starts not with an action (genitive case), and the cut
-    would tear the first step from gx10 and ssh. Even with strong parts the verb loophole is closed
+    would tear the first step from the server and ssh. Even with strong parts the verb loophole is closed
     by the non-verb start of the second part."""
-    query = 'проверить процесс сборки и загрузки модели на gx10 по ssh'
+    query = 'проверить процесс сборки и загрузки модели на сервере по ssh'
     strong = _search_by({
         query: [_rec('a_whole', coverage=0.43)],
         'проверить процесс сборки': [_rec('b_build', coverage=0.7)],
-        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.65)],
+        'загрузки модели на сервере по ssh': [_rec('c_load', coverage=0.65)],
     })
     assert tool_find_steps_split(query, search=strong) == [query]
     live = _search_by({
         query: [_rec('a_whole', coverage=0.43)],
         'проверить процесс сборки': [_rec('b_build', coverage=0.62)],
-        'загрузки модели на gx10 по ssh': [_rec('c_load', coverage=0.5)],
+        'загрузки модели на сервере по ssh': [_rec('c_load', coverage=0.5)],
     })
     assert tool_find_steps_split(query, search=live) == [query]
 

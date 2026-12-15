@@ -188,7 +188,7 @@ def test_send_many_empty_is_empty():
 # ————— the shared client —————
 
 def test_client_carries_browser_ua_and_no_shared_cookies():
-    client = http_heartbeat_client(proxy='http://1.2.3.4:8080')
+    client = http_heartbeat_client(proxy='http://198.51.100.4:8080')
     assert client.headers['user-agent'] == hb.HTTP_HEARTBEAT_UA
     assert dict(client.cookies) == {}                # cookies per request, the client is shared
     asyncio.run(client.aclose())

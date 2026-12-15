@@ -86,11 +86,11 @@ CLAUDE_HOOK_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_mo
 
 # What they search with: the CLI of the common layer, the project search (`cct find` — the plugin puts it on PATH,
 # a full path to `cct` works anywhere; for the not migrated — the old entry with the subcommand
-# `find` — `bin/project_ai` or `.clacoto/bin/cct`, along with the old `bin/<name>` and
-# `cai find` from the old transcripts) and the skill. The layout prefix — optional:
+# `find` — `bin/project_ai` or `.clacoto/bin/cct`, along with any old `bin/<name>`) and the skill.
+# The layout prefix — optional:
 # the old string is the end of the new one, and the view from the front does not let one call be counted twice.
 CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH = re.compile(
-    rf'tool_\.tool_find|\btool_find\b|\bcai\s+find\b|(?<![\w.-])cct\s+find\b|'
+    rf'tool_\.tool_find|\btool_find\b|(?<![\w.-])cct\s+find\b|'
     rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 CLAUDE_HOOK_GATE_FIND_FIRST_SKILLS = ('clacoto-first', 'py-modules-first')   # the second — the former skill name
 

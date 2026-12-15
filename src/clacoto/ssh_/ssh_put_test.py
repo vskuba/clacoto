@@ -153,7 +153,7 @@ def test_two_hosts_in_target_rejected(monkeypatch):
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(calls))
 
     with pytest.raises(ValueError):
-        mod.ssh_put('/tmp/a', 'example.net gx10-4', '/srv/a.sh')
+        mod.ssh_put('/tmp/a', 'example.net gpu-4', '/srv/a.sh')
     assert calls == []
 
 

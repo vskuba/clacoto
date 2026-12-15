@@ -140,7 +140,7 @@ CLI: `python3 -m clacoto.adb_.adb_burst --n 10 --interval 2 --outdir /tmp/burst`
 | `adb_file_ls(remote_dir, pattern='', serial='') -> list` | directory listing: `{'name','size','mtime','dir'}` |
 | `adb_file_latest(remote_dir, pattern='*', serial='') -> dict` | the freshest by mtime — "did it download and what is it called" |
 
-CLI: `python3 -m clacoto.adb_.adb_file latest /sdcard/Download --pattern 'eVOD*.pdf'`.
+CLI: `python3 -m clacoto.adb_.adb_file latest /sdcard/Download --pattern 'report*.pdf'`.
 
 A separate module, not bare `adb push/pull`: after `pull` it is checked that the
 file really appeared on the host (bare adb is not always honest about that), and

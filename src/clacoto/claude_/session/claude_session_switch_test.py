@@ -26,7 +26,7 @@ def _row(**over):
 
 def _orphan(**over):
     """An orphan without an owner on screen: the same cells as a session has, but empty."""
-    row = {'owner': 's2', 'pid': 43, 'project': 'claude-shell', 'title': 'Background motor',
+    row = {'owner': 's2', 'pid': 43, 'project': 'acme-app', 'title': 'Background motor',
            'state': 'hidden', 'copies': 1, 'agents': []}
     row.update(over)
     return row
@@ -39,9 +39,9 @@ def strip_ansi(text: str) -> str:
 
 def test_tools_tip_lists_project_first_then_shared_layer():
     tools = {'runs': 4, 'finds': 1, 'failed': 0, 'tools': {'clacoto.web_.web_shot': 3, 'db_.db_query': 1},
-             'projects': {'cai': {'db_.db_query': 1}, 'clacoto': {'clacoto.web_.web_shot': 3}}}
+             'projects': {'app': {'db_.db_query': 1}, 'clacoto': {'clacoto.web_.web_shot': 3}}}
     text = switch._claude_session_switch_tools_block('This session', tools)
-    assert text.index('Project cai') < text.index('db_.db_query') < text.index('Universal — Clacoto') \
+    assert text.index('Project app') < text.index('db_.db_query') < text.index('Universal — Clacoto') \
         < text.index('clacoto.web_.web_shot')
 
 

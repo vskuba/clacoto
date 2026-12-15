@@ -107,7 +107,7 @@ def adb_screen_describe(prompt: str = '', serial: str = '', model_name: str = ''
         prompt: the question about the screen; empty — a detailed description with transcription.
         serial: the device; empty — the only connected one.
         model_name: the vision model with the service prefix; empty — the default
-            from `AI_VISION_MODEL_NAME` / gx10.
+            from `AI_VISION_MODEL_NAME` / the local model.
 
     Returns:
         The text of the screen description.
@@ -265,11 +265,11 @@ def _adb_cmd(serial: str) -> list[str]:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='Android device shots and their description.',
-        epilog='the question goes last, the flags — before it: describe --model gx10/qwen-large what is on the screen')
+        epilog='the question goes last, the flags — before it: describe --model local/qwen-large what is on the screen')
     parser.add_argument('command', choices=['devices', 'info', 'size', 'capture', 'describe'])
     parser.add_argument('--serial', default='', help='the device; by default the only one')
     parser.add_argument('--out', default='/tmp/adb_screen.jpg', help='where to save the shot (capture)')
-    parser.add_argument('--model', default='', help='the vision model, e.g. gx10/qwen-large')
+    parser.add_argument('--model', default='', help='the vision model, e.g. local/qwen-large')
     parser.add_argument('--json', action='store_true',
                         help='machine output (info): the passport numbers are read by scripts')
     parser.add_argument('prompt', nargs='*', help='the question about the screen (describe)')

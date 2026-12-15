@@ -18,7 +18,7 @@ a `/* */` block whole, a `//` line — when the quotes to the left are balanced 
 address sign.
 
 Real proofreading is a human or language-model job: `--prose` gives the whole repository prose
-as one stream, ready to send (for example, `| gx10 "find the typos"`).
+as one stream, ready to send (for example, `| the local model "find the typos"`).
 
 The separate `--cyrillic` mode is no longer prose but code: the `*.py` tree, where function
 names and dict keys in Cyrillic are what the rule (`code_rules.md` §1.2) does not tolerate.

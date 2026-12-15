@@ -1,14 +1,14 @@
 # text_humanize — a report's AI text in living language, with a local model
 
 > Humanize ai text / rewrite a neural network's text clearly: reports written
-> by AI are full of officialese and padding; here a local GX10 rewrites them in the same
+> by AI are full of officialese and padding; here a local model rewrites them in the same
 > language, while numbers, code, links, and markup are reconciled against the original.
 
 ## 1. What this is and what it is not
 
 There is no separate database or downloadable model "for humanizing": commercial
-humanizers are a language model with a prompt. Ours already stands (Qwen3.8-27B on
-GX10, `~/.claude/bin/gx10`); the quality is determined by the **system prompt and the reconciliation after
+humanizers are a language model with a prompt. Ours already stands (a local
+Qwen3.8-27B, the binary picked by `ai_local_bin()` in `~/.claude/bin`); the quality is determined by the **system prompt and the reconciliation after
 the edit**. This is a style fix **in the same language**; translation is `html_translate`.
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
@@ -40,7 +40,7 @@ it called a real loss OK.
 ## 2.2. Parallelism
 
 `workers=4` by default (`--workers N`): the batches are independent, the order and reconciliation are the same.
-A measurement on GX10: 4 queries — 3.9 s against 10.0 s in turn (×2.6); a report of 193 blocks —
+A measurement on the local model: 4 queries — 3.9 s against 10.0 s in turn (×2.6); a report of 193 blocks —
 3 min 7 s against 7 min 12 s. ⚠ This works only if the server holds several queries
 at once; otherwise they will stand in a queue — check by a measurement, not by faith.
 

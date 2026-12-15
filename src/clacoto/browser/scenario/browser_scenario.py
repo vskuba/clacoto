@@ -182,7 +182,7 @@ BROWSER_SCENARIO_ATTR_MARK = '@'
 # The name `value` — a special one: at a form field we read not the attribute, but the current value.
 # `get_attribute('value')` returns what stood in the markup on load, and at fields
 # filled by a script it returns empty. In the wild this is how any card drawn
-# by JavaScript behaves: in the accessibility tree the value is visible (`textbox: Diana`),
+# by JavaScript behaves: in the accessibility tree the value is visible (`textbox: Vera`),
 # and the attribute is not there at all — the collect would silently return empty strings. `<input>` has no text either,
 # so without this branch a form field's values are unreachable by anything.
 BROWSER_SCENARIO_ATTR_VALUE = 'value'

@@ -70,7 +70,7 @@ def ai_face_centroid(paths, name=AI_FACE_MODEL, det_size=AI_FACE_DET):
     but also the pose, light and quality of the anchor itself. The batch centroid is free
     of pose, and next to it there is a ceiling — `coherence`, the median cosine of the
     patches themselves to it: no result jumps above it, because REAL photographs
-    of this person give as much (measurement diana: 0.78 over 79
+    of this person give as much (measurement on one persona: 0.78 over 79
     patches, while a foreign frame face gives −0.14 — that is the whole scale).
 
     Computing anew each time is expensive (a face is detected in every file), so

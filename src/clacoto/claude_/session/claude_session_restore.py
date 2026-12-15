@@ -7,11 +7,11 @@ disappear, and each had to be brought out by a click. Now:
 * **Snapshot** — the assembly of the session table (once per ~2 s, `claude_session_switch_table`) marks
   the sessions opened **in tabs** (`visible`): the conversation id, the folder, the name, when it was
   seen last (`claude_session_restore_snapshot`). Hidden copies are not marked — they are not brought back into tabs.
-* **Raising** — claude-shell at start asks: are there no other live sessions? Then this is the first
+* **Raising** — the wrapper at start asks: are there no other live sessions? Then this is the first
   launch after a break — all the sessions of the snapshot are raised (`claude_session_restore_run`):
-  each one as its own tmux session with `claude-shell --resume <id>` in its own folder; if an IDE holds
+  each one as its own tmux session with `<wrapper> --resume <id>` in its own folder; if an IDE holds
   the project of this folder it comes out as its tab, otherwise it shows in the table as "hidden", a click brings it out.
-* **Tabs** — every start of claude-shell: the sessions that were in tabs at the moment of the break or
+* **Tabs** — every start of the wrapper: the sessions that were in tabs at the moment of the break or
   of closing the IDE, are alive but without a tab — they open as tabs where their project is open
   (`claude_session_restore_attach`). Closed and opened the IDE — the tabs came back; two IDEs — each
   takes its own when a terminal is opened in it.
@@ -31,10 +31,10 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_restore attach # give the
 import fcntl
 import json
 import os
-import shlex
 import sys
 import time
 
+from clacoto.claude_.session.claude_session_backend import claude_session_backend_resume
 from clacoto.claude_.session.claude_session_goal import claude_session_goal_get
 from clacoto.claude_.session.claude_session_live import claude_session_live_list
 from clacoto.claude_.session.claude_session_name import claude_session_name_get
@@ -86,7 +86,7 @@ def claude_session_restore_pending(rows: list = None) -> list:
 def claude_session_restore_run(force: bool = False) -> list:
     """The first launch after a break — raise the sessions of the snapshot. Not the first — nothing.
 
-    The first one — when there are no live sessions of a human except the calling one (claude-shell calls
+    The first one — when there are no live sessions of a human except the calling one (the wrapper calls
     before its own `claude` starts, so usually there are none). Raising happens once per break (`…restore.stamp`).
 
     Args:
@@ -108,14 +108,14 @@ def claude_session_restore_run(force: bool = False) -> list:
     restored = []
     for number, item in enumerate(pending, 1):
         session = f"cc-restore-{number}"
-        # The PATH of a human comes through an interactive bash: a service and a bare claude-shell background have none.
-        # ⚠ The flags of claude itself go after `--`: claude-shell parses its own and does not know `--resume`.
+        # The PATH of a human comes through an interactive bash: a service and a bare wrapper background have none.
+        # ⚠ The flags of claude itself go after `--` (see `claude_session_backend_resume`).
         # The goal of a session (`g …`) survives a reboot in a file, its rounds (`/loop`) do not: `g +` goes as
         # the first message of the raised session — the goal hook raises the rounds anew.
         # A goal on a human pause (`g =`) is not woken: it is raised by hand only.
         stored = claude_session_goal_get(item['sessionId'])
         resume = " 'g +'" if stored and not stored.get('held_at') else ''
-        command = ['bash', '-ic', f"exec claude-shell -- --resume {shlex.quote(item['sessionId'])}{resume}"]
+        command = claude_session_backend_resume(item['sessionId'], resume)
         if not tmux_session_new(session, item['cwd'], command):
             continue
         # A tab appears only in the IDE that has the project of this folder open: in a foreign IDE it is redundant.
@@ -129,7 +129,7 @@ def claude_session_restore_run(force: bool = False) -> list:
 def claude_session_restore_attach() -> list:
     """Give tabs back to the sessions that were in tabs at the moment of the break or of closing the IDE.
 
-    Called at every start of claude-shell (except the first one after a reboot — that one raises): a
+    Called at every start of the wrapper (except the first one after a reboot — that one raises): a
     living session of the snapshot set that no terminal shows opens as a tab in the IDE holding its
     project (`strict_only`). A tab covers a whole tmux session: one tmux session may hold several
     window-sessions, the tab shows them all.

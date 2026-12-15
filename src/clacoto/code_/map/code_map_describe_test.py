@@ -1,4 +1,4 @@
-"""Tests for `code_map_describe`: model answer assembly, cache and source — without live gx10.
+"""Tests for `code_map_describe`: model answer assembly, cache and source — without live model.
 
 The model is always a stub (`call=`): it is checked that only line-bound content survives from the answer,
 that the cache saves calls, and a network failure does not poison the cache. No network, no file in the

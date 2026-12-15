@@ -181,7 +181,7 @@ def test_check_success_strips_ip_and_country(fake_http):
 
 
 def test_check_direct_has_no_proxy(fake_http):
-    fake_http(_Resp(payload={'ip': '1.2.3.4'}))
+    fake_http(_Resp(payload={'ip': '198.51.100.4'}))
     asyncio.run(http_proxy_check(''))
     assert _Client.calls[0][1]['proxy'] is None
 
@@ -311,14 +311,14 @@ def test_anonymity_asks_direct_ip_when_not_passed(fake_http, monkeypatch):
 
 def test_country_maps_query_dedupes_skips_failures(fake_http):
     fake_http(_Resp(payload=[
-        {'query': '1.1.1.1', 'countryCode': 'de', 'status': 'success', 'isp': 'X'},
-        {'query': '1.1.1.1', 'countryCode': 'DE', 'status': 'success', 'isp': 'X'},   # a duplicate
-        {'query': '2.2.2.2', 'countryCode': 'fr', 'status': 'fail'},                  # a failed row
+        {'query': '203.0.113.1', 'countryCode': 'de', 'status': 'success', 'isp': 'X'},
+        {'query': '203.0.113.1', 'countryCode': 'DE', 'status': 'success', 'isp': 'X'},   # a duplicate
+        {'query': '203.0.113.2', 'countryCode': 'fr', 'status': 'fail'},                  # a failed row
     ]))
-    got = asyncio.run(http_proxy_country(['1.1.1.1:3128', '1.1.1.1', '2.2.2.2']))
-    assert got == {'1.1.1.1': {'country': 'DE', 'isp': 'X'}}
+    got = asyncio.run(http_proxy_country(['203.0.113.1:3128', '203.0.113.1', '203.0.113.2']))
+    assert got == {'203.0.113.1': {'country': 'DE', 'isp': 'X'}}
     posts = [c for c in _Client.calls if c[0] == 'post']
-    assert posts[0][2] == [{'query': '1.1.1.1'}, {'query': '2.2.2.2'}]   # the port is cut off, dedup
+    assert posts[0][2] == [{'query': '203.0.113.1'}, {'query': '203.0.113.2'}]   # the port is cut off, dedup
 
 
 def test_country_batches_and_naps_between(fake_http, monkeypatch):
@@ -337,4 +337,4 @@ def test_country_empty_input_makes_no_traffic(fake_http):
 
 def test_country_silent_service_is_empty_dict(fake_http):
     fake_http(httpx.ConnectError('service down'))
-    assert asyncio.run(http_proxy_country(['1.1.1.1'])) == {}
+    assert asyncio.run(http_proxy_country(['203.0.113.1'])) == {}

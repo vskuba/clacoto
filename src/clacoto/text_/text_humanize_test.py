@@ -1,4 +1,4 @@
-"""Tests for `text_humanize` — offline: the model is substituted, the gx10 binary is never called."""
+"""Tests for `text_humanize` — offline: the model is substituted, the local model binaryary is never called."""
 import pytest
 
 from clacoto.text_.text_humanize import text_humanize

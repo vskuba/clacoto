@@ -154,7 +154,7 @@ async def google_drive_file(file_id: str, fields: str = '', key_path: str = '') 
     folder, so the "this very folder" setting is stored by id, not by name.
 
     Args:
-        file_id: the file or folder id (`1TfgC8S7…`).
+        file_id: the file or folder id (`1Example…`).
         fields: response fields; empty — `GOOGLE_DRIVE_FIELDS_BY_ID`, i.e. with
             `parents`.
         key_path: the key path; empty — from settings.

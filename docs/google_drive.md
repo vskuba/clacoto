@@ -10,8 +10,8 @@
 PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_ token        # is there access at all?
 PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_ shared       # what the account can see
 PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_walk App --groups
-PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_walk 1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe
-PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_bytes App diana --width 400 --out t.jpg
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_walk 1ExampleDriveIdAAAAAAAAAAAAAAAAAA
+PYTHONPATH=. python3 -m clacoto.google_drive_.google_drive_bytes App anna --width 400 --out t.jpg
 ```
 
 Everywhere the folder is named the same way — by name, number, or a link to it (§4).
@@ -72,9 +72,9 @@ The "this is the shared folder" setting comes from a person in the form they
 copied it in, and there are exactly three kinds — number, address-line link, name:
 
 ```
-1TfgC8S7mBKUAiz8AxTq4Z3xHjXjTIyZe                          number
-https://drive.google.com/drive/folders/1TfgC8S7…?usp=sharing   link
-1. Модели_фото_данные _все_сайты                           name
+1ExampleDriveIdAAAAAAAAAAAAAAAAAA                          number
+https://drive.google.com/drive/folders/1ExampleDriveIdAAAAAAAAAAAAAAAAAA?usp=sharing   link
+1. Photos_models_data _all_sites                           name
 ```
 
 All three are parsed by `google_drive_folder(ref)` — it is the entry point for any
@@ -88,8 +88,8 @@ while the folder is yours; for someone else's the right answer is the number.
 
 ⚠⚠ **An exact name misses more often than it seems: names with junk spaces are
 the norm.** Taken from a live Drive, 27.10.2026: of 12 folders three have an extra space —
-`' korosteleva_yekaterina'` with a leading one, `'Мальцева Рая-Амурли  (я)'` with a doubled
-one inside, `'1. Модели_фото_данные _все_сайты '` with a trailing one. A person who picked
+`' petrova_oksana'` with a leading one, `'Sokolova Raya  (me)'` with a doubled
+one inside, `'1. Photos_models_data _all_sites '` with a trailing one. A person who picked
 a name from a list shown to them sees "no such folder" and goes looking for a typo
 they never made. Therefore name search is two-pass: an exact query, and if it did not
 find — a walk over the folder list comparing without edge spaces.
@@ -117,7 +117,7 @@ App/
 └── user1@example.net/
     └── photo/
         ├── intim/
-        └── public/     diana.png
+        └── public/     anna.png
 ```
 
 Code that asks only for direct children will see zero pictures here and honestly

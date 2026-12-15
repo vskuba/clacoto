@@ -89,7 +89,7 @@ def test_synonyms_state_restored(tmp_path, monkeypatch):
     monkeypatch.setattr(tool_find_mod, 'TOOL_FIND_SYNONYMS_FILE', sentinel)
 
     def boom(system, prompt):
-        raise ConnectionError('gx10 down')
+        raise ConnectionError('local model down')
 
     with pytest.raises(ConnectionError):
         tool_find_grow_propose(QUERY, call=boom, root=REPO)

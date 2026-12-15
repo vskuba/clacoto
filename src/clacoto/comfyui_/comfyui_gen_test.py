@@ -402,8 +402,8 @@ def _batch_env(monkeypatch, tmp_path, graph=None, alive=True):
 def test_batch_fills_prompt_with_persona_prefix(tmp_path, monkeypatch):
     """The frame's prompt — \"persona, scene\"; markers in substrings are substituted too."""
     wf, bodies, seeds, _ = _batch_env(monkeypatch, tmp_path)
-    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, persona='diana', seed=7)
-    assert bodies[0]['2']['inputs']['text'] == 'diana, sunset'
+    comfyui_gen_batch(wf, SCENE, str(tmp_path), base=BASE, persona='vera', seed=7)
+    assert bodies[0]['2']['inputs']['text'] == 'vera, sunset'
     assert bodies[0]['2']['inputs']['style'] == 'female, 0.22'
     assert bodies[0]['3']['inputs'] == {'seed': '7', 'denoise': '1.0'}
 
@@ -504,16 +504,16 @@ def _train_graph():
                   'inputs': {'folder': 'old'}},
             '2': {'_cls': 'TrainLoraNode', 'inputs': {'steps': 900, 'rank': 16,
                                                       'lr': '1e-4'}},
-            '3': {'_cls': 'SaveLoRA', 'inputs': {'prefix': 'loras/diana'}},
+            '3': {'_cls': 'SaveLoRA', 'inputs': {'prefix': 'loras/vera'}},
             '4': {'_cls': 'Foo', 'inputs': {'seed': '__SEED__'}}}
 
 
 def test_train_points_dataset_folder_at_caption(tmp_path, monkeypatch):
     """The dataset folder on the farm = the persona's caption; the __SEED__ marker along the way."""
     wf, ups, runs, _ = _train_env(monkeypatch, tmp_path, _train_graph())
-    comfyui_gen_train(wf, [_png(tmp_path, 'a.png')], base=BASE, caption='diana',
+    comfyui_gen_train(wf, [_png(tmp_path, 'a.png')], base=BASE, caption='vera',
                       seed=9)
-    assert runs[0]['1']['inputs']['folder'] == 'diana'
+    assert runs[0]['1']['inputs']['folder'] == 'vera'
     assert runs[0]['4']['inputs']['seed'] == '9'
 
 
@@ -521,8 +521,8 @@ def test_train_uploads_frames_under_caption_subfolder(tmp_path, monkeypatch):
     """A frame that fits the budget is loaded as is, into the caption subfolder."""
     wf, ups, _, _ = _train_env(monkeypatch, tmp_path, _train_graph())
     f = _png(tmp_path, 'a.png', 64, 80)
-    comfyui_gen_train(wf, [f], base=BASE, caption='diana')
-    assert ups == [(str(f), 'diana')]
+    comfyui_gen_train(wf, [f], base=BASE, caption='vera')
+    assert ups == [(str(f), 'vera')]
 
 
 def test_train_downscales_to_budget_by_area(tmp_path, monkeypatch):
@@ -550,7 +550,7 @@ def test_train_pulls_lora_and_clears_farm(tmp_path, monkeypatch):
     """With farm_ssh the finished lora is pulled into out and erased on the farm; the passport — nearby."""
     wf, ups, runs, saved = _train_env(monkeypatch, tmp_path, _train_graph())
     monkeypatch.setattr(gen, '_farm_sh',
-                        lambda h, c, sh: 'diana-000096.safetensors notes.txt'
+                        lambda h, c, sh: 'vera-000096.safetensors notes.txt'
                         if sh.startswith('ls ') else '')
     pulled = []
 
@@ -561,7 +561,7 @@ def test_train_pulls_lora_and_clears_farm(tmp_path, monkeypatch):
     monkeypatch.setattr(gen, '_farm_pull', fake_pull)
     got = comfyui_gen_train(wf, [_png(tmp_path, 'a.png')], base=BASE, caption='d',
                             out=str(tmp_path / 'o'), farm_ssh='u@f', farm_container='c')
-    assert pulled == [('loras/diana-000096.safetensors', 'diana.safetensors')]
+    assert pulled == [('loras/vera-000096.safetensors', 'vera.safetensors')]
     [(files, params)] = saved
     assert params['steps'] == 900 and params['params']['rank'] == 16
     assert params['dataset'] == 1 and params['caption'] == 'd'
@@ -597,9 +597,9 @@ def test_upload_posts_file_with_subfolder(tmp_path, monkeypatch):
                         lambda url, **k: seen.append(k) or _Resp({'name': 'in.png'}))
     f = tmp_path / 'anchor.png'
     f.write_bytes(b'ABCD')
-    assert comfyui_gen_upload(f, BASE, subfolder='diana') == 'in.png'
+    assert comfyui_gen_upload(f, BASE, subfolder='vera') == 'in.png'
     assert seen[0]['files']['image'] == ('anchor.png', b'ABCD')
-    assert seen[0]['data'] == {'subfolder': 'diana', 'overwrite': 'true'}
+    assert seen[0]['data'] == {'subfolder': 'vera', 'overwrite': 'true'}
 
 
 def test_model_splits_ssh_options_and_restarts(monkeypatch):

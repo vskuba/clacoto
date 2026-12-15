@@ -111,14 +111,16 @@ def test_agents_fetch_returns_none_when_host_unreachable(monkeypatch):
 
 def test_agents_fall_back_to_cache_when_host_down(tmp_path, monkeypatch):
     """The host did not answer — the column takes the past successful answer while it is fresh."""
-    _agents_cache(tmp_path, {'at': NOW - 60, 'agents': {'sess-a': [{'motor': 1}]}})
+    # the age counts from the write moment, not from the module import: a slow suite before this
+    # file leaves a gap bigger than the freshness window.
+    _agents_cache(tmp_path, {'at': time.time() - 60, 'agents': {'sess-a': [{'motor': 1}]}})
     monkeypatch.setattr(live, '_claude_session_live_agents_fetch', lambda: None)
     assert live._claude_session_live_agents() == {'sess-a': [{'motor': 1}]}
 
 
 def test_agents_cache_older_than_stale_is_dropped(tmp_path, monkeypatch):
     """A past answer older than CLAUDE_SESSION_LIVE_AGENTS_STALE is no longer the truth: the column empties."""
-    _agents_cache(tmp_path, {'at': NOW - live.CLAUDE_SESSION_LIVE_AGENTS_STALE - 10,
+    _agents_cache(tmp_path, {'at': time.time() - live.CLAUDE_SESSION_LIVE_AGENTS_STALE - 10,
                              'agents': {'sess-a': [{'motor': 1}]}})
     monkeypatch.setattr(live, '_claude_session_live_agents_fetch', lambda: None)
     assert live._claude_session_live_agents() == {}

@@ -15,7 +15,7 @@ def fresh(monkeypatch):
 
 def test_same_loop_same_proxy_reuses_transport(fresh):
     async def probe():
-        return http_pool_transport('http://1.2.3.4:8080'), http_pool_transport('http://1.2.3.4:8080')
+        return http_pool_transport('http://198.51.100.4:8080'), http_pool_transport('http://198.51.100.4:8080')
 
     t1, t2 = asyncio.run(probe())
     assert t1 is t2                                   # the handshake once, not per client

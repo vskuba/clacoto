@@ -32,7 +32,7 @@ PACK_REPO = Path(__file__).resolve().parent
 # What the source copy never carries: the heavy and the generated, not the shipped.
 PACK_COPY_IGNORE = shutil.ignore_patterns(
     '.git', '.venv', 'venv', '__pycache__', '*.pyc', 'node_modules', 'build', 'dist',
-    '*.egg-info', '.pytest_cache', '.idea', '.vscode', '.claude-shell')
+    '*.egg-info', '.pytest_cache', '.idea', '.vscode', '.*-shell')
 # The data files the shipped code reads at runtime, as wheel paths under `clacoto/`.
 # A wheel without them breaks; the repo-level floors (hooks/, scripts/, docs/, config/)
 # and the path bootstrap are NOT part of the pip package and must not appear.

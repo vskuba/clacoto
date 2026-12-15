@@ -2,7 +2,7 @@
 
 > Translate html report to russian / html translation with local llm: a report
 > lives with `<code>`, JSON, URLs, uuids and product names — ordinary machine
-> translation breaks them together with the markup; here a local GX10 translates
+> translation breaks them together with the markup; here a local model translates
 > piece by piece, and after each piece the tag multiset and the `<img>` count are
 > matched against the original.
 
@@ -12,7 +12,7 @@
 next to it, `<name>.<lang>.html`). Inside — `html_translate_html`: the head with styles
 and everything after `</body>` do not participate at all, `<body>` is cut by `re.split` before each
 `<h2>` (a section = a piece = a request), each piece goes to the model
-(`html_translate_gx10`: material via stdin, instruction as an argument,
+(`html_translate_local`: material via stdin, instruction as an argument,
 `-s system -t 6000 --timeout 600`), and after the answer it is checked by markup.
 The `lang` attribute of `<html>` is set to the target language. The translator is replaced
 by the `call(text, system)` argument — the tests live without the binary.
@@ -40,8 +40,8 @@ a lost `</ul>` in the middle of a report is not found by eye.
 - ⚠ An edit silently breaks Cyrillic with letters from Latin — before committing
   run `python3 -m clacoto.tool_.tool_typo`; the prompt is English-Russian, alphabet mixing here
   is cheaper than it seems.
-- ⚠ GX10 is slow: a piece may think for minutes, `--timeout 600` is set
-  for that; the binary is looked for in `~/.claude/bin/gx10`, outward — `GX10_BIN`.
+- ⚠ The local model is slow: a piece may think for minutes, `--timeout 600` is set
+  for that; the binary is picked by `ai_local_bin()` from `~/.claude/bin`, outward — `AI_LOCAL_BIN`.
 - ⚠ `src` is a hint, not a check: the model sees the piece's text but does not know
   where it was translated from; languages mixed in the source it will translate as is —
   that is fixing the source, not the prompt.

@@ -21,10 +21,10 @@ irreversible action, everything before it is reversible.
 import json
 import os
 import re
-import shlex
 import shutil
 import time
 
+from clacoto.claude_.session.claude_session_backend import claude_session_backend_resume
 from clacoto.claude_.session.claude_session_close import claude_session_close_stop
 from clacoto.claude_.session.claude_session_goal import claude_session_goal_get
 from clacoto.claude_.session.claude_session_live import claude_session_live_find
@@ -133,16 +133,16 @@ def _transcript_move(session_id: str, old_cwd: str, new_cwd: str) -> str:
 def _session_reopen(session_id: str, cwd: str, pid: int) -> str:
     """Raise the session in the new folder with `--resume` — by the order of raising after a reboot.
 
-    The `--` flag before the flags of `claude` is mandatory (otherwise claude-shell answers "unrecognized
-    arguments" and the tmux session closes in silence); the tmux session name carries the pid of the old
-    one — so that a repeated move does not collide with a session still living.
+    The flags of `claude` go after `--` for the wrapper (see `claude_session_backend_resume`); the tmux
+    session name carries the pid of the old one — so that a repeated move does not collide with a
+    session still living.
     """
     # the goal survives the move in its own file, the rounds (`/loop`) do not: the first line of the raised
     # session is `g +` (a goal on pause is not woken), as in claude_session_restore_run.
     stored = claude_session_goal_get(session_id)
     resume = " 'g +'" if stored and not stored.get('held_at') else ''
     name = f'cc-pin-{pid}'
-    command = ['bash', '-ic', f"exec claude-shell -- --resume {shlex.quote(session_id)}{resume}"]
+    command = claude_session_backend_resume(session_id, resume)
     if not tmux_session_new(name, cwd, command):
         return (f'tmux did not open the session "{name}" — raise it yourself: '
                 f'claude --resume {session_id} in the new project')

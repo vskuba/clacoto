@@ -24,7 +24,8 @@ import sys
 import time
 import urllib.parse
 
-from clacoto.claude_.session.claude_session_backend import claude_session_backend_request
+from clacoto.claude_.session.claude_session_backend import claude_session_backend_request, \
+    claude_session_backend_wrapper
 from clacoto.claude_.session.claude_session_close import claude_session_close_armed, claude_session_close_click
 from clacoto.claude_.session.claude_session_pin import claude_session_pin_armed, claude_session_pin_click
 from clacoto.claude_.session.claude_session_ready import claude_session_ready_seen
@@ -53,8 +54,7 @@ CLAUDE_SESSION_SWITCH_PORT = 8797
 # How long to wait until the header of the tab with tmux changes to the title of the new pane.
 CLAUDE_SESSION_SWITCH_TITLE_DELAY = 0.4
 
-# What starts a new session: the claude-shell wrapper (answers through Telegram).
-CLAUDE_SESSION_SWITCH_COMMAND = 'claude-shell'
+# What starts a new session: the wrapper (answers through Telegram) or, without one, a bare `claude`.
 
 # The journal of clicks: what came in and how it ended — a "click did nothing" is sorted out through it.
 CLAUDE_SESSION_SWITCH_LOG = '~/.cache/claude-session-switch.log'
@@ -213,8 +213,8 @@ def claude_session_switch_new(cwd: str, tmux_session: str = '') -> str:
         # Through an interactive shell: a window takes the PATH of whoever creates it (a service without
         # nvm), and a bare `claude` was not found in it — the window closed in silence.
         shell = os.environ.get('SHELL') or '/bin/bash'
-        # claude-shell, not bare claude: it carries the answers to questions through Telegram.
-        if tmux_window_new(tmux_session, cwd, [shell, '-ic', CLAUDE_SESSION_SWITCH_COMMAND],
+        # the wrapper, not bare claude, where one exists: it carries the answers to questions through Telegram.
+        if tmux_window_new(tmux_session, cwd, [shell, '-ic', claude_session_backend_wrapper()],
                            os.path.basename(cwd.rstrip('/'))):
             return ''
         return f'tmux did not open a window in the session \"{tmux_session}\"'

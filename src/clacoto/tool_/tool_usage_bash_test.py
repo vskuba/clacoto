@@ -26,8 +26,8 @@ def test_stdlib_pytest_and_unknown_modules_are_not_tools():
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
 
-def test_bin_cai_and_find_are_skipped_they_log_themselves():
-    command = 'bin/cai db_query prod x "SELECT 1"; python -m tool_.tool_find "something"'
+def test_bin_app_and_find_are_skipped_they_log_themselves():
+    command = 'bin/app db_query prod x "SELECT 1"; python -m tool_.tool_find "something"'
     assert tool_usage_bash_runs(command, [ROOT]) == []
 
 

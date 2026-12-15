@@ -378,7 +378,7 @@ class ToolFindProject(ABC):
         """A search record in the statistics journal (`tool_usage`): the query and the top findings-modules.
 
         The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
-        without it — the entry name: for the old `bin/cai` the label stayed `cai`.
+        without it — the entry name: for an old `bin/<name>` the label stayed `<name>`.
         """
         from clacoto.tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
                                       tool_usage_key, tool_usage_log)

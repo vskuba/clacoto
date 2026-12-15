@@ -16,7 +16,7 @@ on its own. Hence a pipeline of four modules: three search, one merges.
 cd clacoto; export PYTHONPATH=.
 python3 -m clacoto.text_.text_grammar check site/index.html --json lt.json
 python3 -m clacoto.translate_.translate_falsefriend scan site/index.html --fixes ff.json
-set -a; . ~/.claude/gx10.env; set +a
+set -a; . ~/.claude/local.env; set +a
 .venv/bin/python3 -m clacoto.translate_.translate_review site/index.html --out rv.json
 python3 -m clacoto.translate_.translate_fixes merge ff.json rv.json agent*.json --file site/index.html --out ok.json
 python3 -m clacoto.text_.text_grammar apply site/index.html --fixes ok.json
@@ -33,7 +33,7 @@ python3 -m clacoto.text_.text_grammar apply site/index.html --fixes ok.json
   ворог" (it proposed "enemy" for "question"). The hint is chosen by the reader.
 - **After three rounds LanguageTool, on text clean by its measure, was full of false friends**
   («Правило листа», «аналітика з одного маєтку», «сварка, садова техніка»,
-  «студія названа ім'ям господині» — about Mykhailo; they all mean something else than they look). They were seen only by a human at
+  «студія названа ім'ям господині» — about a real person; they all mean something else than they look). They were seen only by a human at
   the proofread — hence the `translate_falsefriend`. A type of error found by an eye
   is entered as a rule into `translate_falsefriend_ru_uk.json`, so that next
   time the mechanics catch it.

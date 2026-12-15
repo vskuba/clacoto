@@ -36,6 +36,7 @@ of such pages is personal data: do not send it to memory or external services.
 """
 import argparse
 import base64
+import glob
 import json
 import os
 import socket
@@ -54,8 +55,10 @@ BROWSER_TAB_TIMEOUT = 20.0
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
 # without cookies, and the whole point of the module is lost. A machine names its own
-# profile through the `BROWSER_TAB_CHROME_PROFILE` environment variable.
-BROWSER_TAB_CHROME_PROFILE = os.environ.get('BROWSER_TAB_CHROME_PROFILE', '~/.app-chrome')
+# profile through the `BROWSER_TAB_CHROME_PROFILE` environment variable; without it the
+# machine's own profile is the home directory named `.*-chrome`, else `~/.chrome`.
+BROWSER_TAB_CHROME_PROFILE = os.environ.get('BROWSER_TAB_CHROME_PROFILE', '')
+BROWSER_TAB_CHROME_DIR = '~/.chrome'
 BROWSER_TAB_CHROME_BIN = 'google-chrome'
 BROWSER_TAB_CHROME_WAIT = 20.0    # seconds we wait for Chrome to bring up DevTools
 BROWSER_TAB_OPEN_TIMEOUT = 30.0   # seconds for document.readyState == 'complete'
@@ -240,7 +243,15 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
     return [browser_tab_open(url, cdp, read, close, wait, selector) for url in urls]
 
 
-def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = BROWSER_TAB_CHROME_PROFILE,
+def browser_tab_chrome_profile() -> str:
+    """The chrome profile: the variable → the home directory `.*-chrome` → `~/.chrome`."""
+    if BROWSER_TAB_CHROME_PROFILE:
+        return os.path.expanduser(BROWSER_TAB_CHROME_PROFILE)
+    hits = [p for p in glob.glob(f'{os.path.expanduser("~")}/.*-chrome') if os.path.isdir(p)]
+    return max(hits, key=os.path.getmtime) if hits else os.path.expanduser(BROWSER_TAB_CHROME_DIR)
+
+
+def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = "",
                        url: str = '') -> dict:
     """
     Live Chrome with a debug port: if not up — raise it detached, so it survives
@@ -257,7 +268,7 @@ def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = BROWSER_TAB_CH
 
     Args:
         cdp: the debug port's address; the port from it goes into Chrome's arguments.
-        profile: the user-data-dir, `~` is expanded.
+        profile: the user-data-dir, `~` is expanded; empty — `browser_tab_chrome_profile()`.
         url: the first tab's address; empty — an ordinary new tab.
 
     Returns:
@@ -266,9 +277,10 @@ def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = BROWSER_TAB_CH
     version = _chrome_version(cdp)
     if version:
         return {'started': False, **version}
+    profile = os.path.expanduser(profile) if profile else browser_tab_chrome_profile()
 
     port = urlsplit(cdp).port or 9223
-    argv = [BROWSER_TAB_CHROME_BIN, f'--user-data-dir={os.path.expanduser(profile)}',
+    argv = [BROWSER_TAB_CHROME_BIN, f'--user-data-dir={profile}',
             f'--remote-debugging-port={port}', '--no-first-run'] + ([url] if url else [])
     proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)

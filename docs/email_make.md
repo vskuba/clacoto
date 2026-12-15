@@ -10,11 +10,11 @@ The module iterates the forms by which people actually create mail: one name, th
 a surname joined by a dot, joined, with an initial, surname first — and adds digits **not
 always**. The shares are tuned so the finished list does not give itself away.
 
-⚠⚠ **A bare name must have a distinguisher.** `sergey@gmail.com` and `anton@ukr.net`
+⚠⚠ **A bare name must have a distinguisher.** `sergey@example.com` and `anton@example.net`
 were taken apart two decades ago: nobody registers such a mailbox today, you inherit it. The
 one-name form has an empty tail dropped for this reason (`EMAIL_TAILS_FORCED`) — on
 live domains a distinguisher is always there. Forms with a surname may still have no
-digits: `o.kovalenko@ukr.net` may still be free.
+digits: `o.petrova@example.net` may still be free.
 
 ⚠⚠ **The trailing underscore in the package name is mandatory.** `email` is a standard
 library module, and a package without the underscore would shadow it for the whole
@@ -24,7 +24,7 @@ it breaks for whoever sends mail. The rule — `code_rules.md`, §1.
 ## 2. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.email_.email_ Василь Лапко \
+PYTHONPATH=.clacoto/core python3 -m clacoto.email_.email_ Іван Петренко \
     --domains "gmail.com:100,ukr.net:45,i.ua:25" -n 10 --seed 7
 ```
 

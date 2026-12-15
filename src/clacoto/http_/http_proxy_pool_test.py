@@ -74,38 +74,38 @@ def fake_sources(monkeypatch):
 
 def test_fetch_reads_geonode_json(fake_sources):
     fake_sources(**{'api.geonode.test': _Resp(payload={
-        'data': [{'ip': '1.1.1.1', 'port': '8080'}, {'ip': '2.2.2.2', 'port': 3128}]})})
+        'data': [{'ip': '203.0.113.1', 'port': '8080'}, {'ip': '203.0.113.2', 'port': 3128}]})})
     got = asyncio.run(http_proxy_pool_fetch(('https://api.geonode.test/list',), limit=0))
-    assert got['ok'] and got['count'] == 2 and got['proxies'] == ['1.1.1.1:8080', '2.2.2.2:3128']
+    assert got['ok'] and got['count'] == 2 and got['proxies'] == ['203.0.113.1:8080', '203.0.113.2:3128']
     assert got['errors'] == []
 
 
 def test_fetch_reads_openproxylist_hydra(fake_sources):
     fake_sources(**{'api.openproxylist.test': _Resp(payload={
-        'hydra:member': [{'ip': '3.3.3.3', 'port': '80'}]})})
+        'hydra:member': [{'ip': '203.0.113.3', 'port': '80'}]})})
     got = asyncio.run(http_proxy_pool_fetch(('https://api.openproxylist.test/v2',), limit=0))
-    assert got['proxies'] == ['3.3.3.3:80']
+    assert got['proxies'] == ['203.0.113.3:80']
 
 
 def test_fetch_reads_plain_text_list_including_comment_lines(fake_sources):
     """Text lists: `ip:port`, `ip:port:country` and header comments — the regex catches all."""
-    fake_sources(**{'raw.githubusercontent.test': _Resp(text='# update 2026\n1.2.3.4:8080\n'
-                                                         '5.6.7.8:3128:DE\n')})
+    fake_sources(**{'raw.githubusercontent.test': _Resp(text='# update 2026\n198.51.100.4:8080\n'
+                                                         '203.0.113.5:3128:DE\n')})
     got = asyncio.run(http_proxy_pool_fetch(('https://raw.githubusercontent.test/l/http.txt',),
                                             limit=0))
-    assert got['proxies'] == ['1.2.3.4:8080', '5.6.7.8:3128']
+    assert got['proxies'] == ['198.51.100.4:8080', '203.0.113.5:3128']
 
 
 def test_fetch_dedupes_across_sources(fake_sources):
-    fake_sources(**{'a.test': _Resp(text='1.1.1.1:8080\n'),
-                    'b.test': _Resp(text='1.1.1.1:8080\n2.2.2.2:80\n')})
+    fake_sources(**{'a.test': _Resp(text='203.0.113.1:8080\n'),
+                    'b.test': _Resp(text='203.0.113.1:8080\n203.0.113.2:80\n')})
     got = asyncio.run(http_proxy_pool_fetch(('https://a.test/l', 'https://b.test/l'), limit=0))
-    assert got['proxies'] == ['1.1.1.1:8080', '2.2.2.2:80'] and got['count'] == 2
+    assert got['proxies'] == ['203.0.113.1:8080', '203.0.113.2:80'] and got['count'] == 2
 
 
 def test_fetch_dead_source_lands_in_errors_by_host(fake_sources):
     fake_sources(**{'dead.test': httpx.ConnectError('no route'),
-                    'live.test': _Resp(text='1.1.1.1:8080')})
+                    'live.test': _Resp(text='203.0.113.1:8080')})
     got = asyncio.run(http_proxy_pool_fetch(('https://dead.test/list', 'https://live.test/l'),
                                             limit=0))
     assert got['ok'] and got['errors'] == ['dead.test']          # who stays silent is visible by host
@@ -118,9 +118,9 @@ def test_fetch_empty_json_list_counts_as_error(fake_sources):
 
 
 def test_fetch_limit_slices_after_count(fake_sources):
-    fake_sources(**{'a.test': _Resp(text='1.1.1.1:80\n2.2.2.2:80\n')})
+    fake_sources(**{'a.test': _Resp(text='203.0.113.1:80\n203.0.113.2:80\n')})
     got = asyncio.run(http_proxy_pool_fetch(('https://a.test/l',), limit=1))
-    assert got['count'] == 2 and got['proxies'] == ['1.1.1.1:80']   # "how many there were" ≠ "how many given out"
+    assert got['count'] == 2 and got['proxies'] == ['203.0.113.1:80']   # "how many there were" ≠ "how many given out"
 
 
 # ————— warming up to a concrete target —————
@@ -155,22 +155,22 @@ def fake_probes(monkeypatch):
 
 
 def test_alive_keeps_only_200_with_real_page(fake_probes):
-    fake_probes(**{'http://1.1.1.1:80': _Resp(text='x' * 1001),        # a live page
-                   'http://2.2.2.2:80': _Resp(text='x' * 50)})         # 200, but a stub
-    got = asyncio.run(http_proxy_pool_alive(['1.1.1.1:80', '2.2.2.2:80'], 'https://site.test'))
-    assert got['alive'] == ['1.1.1.1:80']
+    fake_probes(**{'http://203.0.113.1:80': _Resp(text='x' * 1001),        # a live page
+                   'http://203.0.113.2:80': _Resp(text='x' * 50)})         # 200, but a stub
+    got = asyncio.run(http_proxy_pool_alive(['203.0.113.1:80', '203.0.113.2:80'], 'https://site.test'))
+    assert got['alive'] == ['203.0.113.1:80']
     assert got['checked'] == 2
 
 
 def test_alive_reports_code_and_length_for_empty_answer(fake_probes):
-    fake_probes(**{'http://2.2.2.2:80': _Resp(text='x' * 50)})
-    got = asyncio.run(http_proxy_pool_alive(['2.2.2.2:80'], 'https://site.test'))
+    fake_probes(**{'http://203.0.113.2:80': _Resp(text='x' * 50)})
+    got = asyncio.run(http_proxy_pool_alive(['203.0.113.2:80'], 'https://site.test'))
     assert got['dead'][0]['error'] == 'http=200 len=50'
 
 
 def test_alive_reports_exception_type(fake_probes):
-    fake_probes(**{'http://9.9.9.9:8080': httpx.ConnectError('refused')})
-    got = asyncio.run(http_proxy_pool_alive(['9.9.9.9:8080'], 'https://site.test'))
+    fake_probes(**{'http://203.0.113.9:8080': httpx.ConnectError('refused')})
+    got = asyncio.run(http_proxy_pool_alive(['203.0.113.9:8080'], 'https://site.test'))
     assert got['dead'][0]['error'] == 'ConnectError'
 
 
@@ -182,16 +182,16 @@ def test_alive_empty_list_is_clean_run(fake_probes):
 def test_alive_dead_entry_names_its_proxy(fake_probes):
     """The dead dictionary promises an address (`{'proxy':…, 'error':…`), otherwise the warmed
     list cannot be cleaned up — it is unclear which address to throw out."""
-    fake_probes(**{'http://9.9.9.9:8080': httpx.ConnectError('refused')})
-    got = asyncio.run(http_proxy_pool_alive(['9.9.9.9:8080'], 'https://site.test'))
-    assert got['dead'][0]['proxy'] == '9.9.9.9:8080'
+    fake_probes(**{'http://203.0.113.9:8080': httpx.ConnectError('refused')})
+    got = asyncio.run(http_proxy_pool_alive(['203.0.113.9:8080'], 'https://site.test'))
+    assert got['dead'][0]['proxy'] == '203.0.113.9:8080'
 
 
 # ————— attempt rotation —————
 
 def test_rotate_normalizes_plain_addresses():
-    r = http_proxy_pool_rotate(['1.2.3.4:8080'])
-    assert r['next']() == 'http://1.2.3.4:8080'          # the caller expects a full url for http_pool
+    r = http_proxy_pool_rotate(['198.51.100.4:8080'])
+    assert r['next']() == 'http://198.51.100.4:8080'          # the caller expects a full url for http_pool
 
 
 def test_rotate_keeps_full_urls_as_is():
@@ -199,26 +199,26 @@ def test_rotate_keeps_full_urls_as_is():
 
 
 def test_rotate_gives_per_ip_deals_each_then_wraps():
-    r = http_proxy_pool_rotate(['1.1.1.1:80', '2.2.2.2:80'], per_ip=2)
+    r = http_proxy_pool_rotate(['203.0.113.1:80', '203.0.113.2:80'], per_ip=2)
     got = [r['next']() for _ in range(4)]
-    assert got == ['http://1.1.1.1:80', 'http://1.1.1.1:80',
-                   'http://2.2.2.2:80', 'http://2.2.2.2:80']   # round-robin, two handouts each
+    assert got == ['http://203.0.113.1:80', 'http://203.0.113.1:80',
+                   'http://203.0.113.2:80', 'http://203.0.113.2:80']   # round-robin, two handouts each
     assert r['next']() == ''                                   # the supply ran out — an empty string
 
 
 def test_rotate_burn_removes_proxy_from_rotation():
-    r = http_proxy_pool_rotate(['1.1.1.1:80', '2.2.2.2:80'])
+    r = http_proxy_pool_rotate(['203.0.113.1:80', '203.0.113.2:80'])
     first = r['next']()
     r['burn'](first)
-    assert r['next']() == 'http://2.2.2.2:80'            # a burnt one is not given out anymore
+    assert r['next']() == 'http://203.0.113.2:80'            # a burnt one is not given out anymore
 
 
 def test_rotate_left_counts_remaining_deals():
-    r = http_proxy_pool_rotate(['1.1.1.1:80', '2.2.2.2:80'], per_ip=2)
+    r = http_proxy_pool_rotate(['203.0.113.1:80', '203.0.113.2:80'], per_ip=2)
     assert r['left']() == 4
     r['next']()
     assert r['left']() == 3
-    r['burn']('http://2.2.2.2:80')
+    r['burn']('http://203.0.113.2:80')
     assert r['left']() == 1
 
 

@@ -25,9 +25,9 @@ from http_.http_proxy import (http_proxy_anonymity, http_proxy_direct_ip,
                               http_proxy_parse, http_proxy_url)
 
 mine = (await http_proxy_direct_ip())['ip']        # 198.51.100.20
-url = http_proxy_url('http', '1.2.3.4', 8080)
+url = http_proxy_url('http', '198.51.100.4', 8080)
 got = await http_proxy_anonymity(url, mine)
-# {'ok': True, 'ip': '1.2.3.4', 'anonymity': 'elite', 'leak': '', 'marks': []}
+# {'ok': True, 'ip': '198.51.100.4', 'anonymity': 'elite', 'leak': '', 'marks': []}
 ```
 
 ⚠ `direct_ip` is passed **ready-made**: on a registry walk it is one per batch, and
@@ -78,7 +78,7 @@ Hence `http_proxy_reach(url, target)`: whether **this** address opens through
 ```python
 from http_.http_proxy import http_proxy_reach
 
-got = await http_proxy_reach('http://1.2.3.4:8080', 'https://shop.example')
+got = await http_proxy_reach('http://198.51.100.4:8080', 'https://shop.example')
 # {'ok': True, 'status': 200, 'ms': 14820, 'bytes': 187651, 'error': ''}
 ```
 
@@ -119,14 +119,14 @@ was no code error in it — nobody simply asked.
 ```python
 from http_.http_proxy import http_proxy_country
 
-where = await http_proxy_country(['195.226.213.254', '38.95.88.3'])
-# {'195.226.213.254': {'country': 'UA', 'isp': 'Apex Group LLC'},
-#  '38.95.88.3':      {'country': 'DO', 'isp': 'TELECABLE DOMINICANO'}}
+where = await http_proxy_country(['203.0.113.20', '203.0.113.21'])
+# {'203.0.113.20': {'country': 'DE', 'isp': 'Example Hosting GmbH'},
+#  '203.0.113.21':      {'country': 'US', 'isp': 'Example Cable Co'}}
 ```
 
 ⚠⚠ One must ask about the **visible** address (`seen_ip` from the check), not about
 the connection string. Caught live: the proxy `198.51.100.21` is Ukrainian by
-address but goes out through `217.175.9.100` — a Russian one. The store sees the second.
+address but goes out through `203.0.113.22` — a Russian one. The store sees the second.
 
 ⚠ In a batch, a hundred at a time: one by one that is a hundred trips, and the free service
 answers with refusals before the list ends. Between batches a pause — the limit is 15 requests

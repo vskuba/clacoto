@@ -2,7 +2,7 @@
 Plain-language essence of functions — for schemas read by a human, not a programmer.
 
 Parsing (`code_map_parse`) knows the code structure but not the meaning: it sees `$requestData['checksum'] = …`,
-while a human needs "collects data for the provider request". Meaning comes from a local model (gx10,
+while a human needs "collects data for the provider request". Meaning comes from a local model (the `local` model,
 free): per function — one essence phrase, what it receives, what it returns and up to 7 steps in words.
 
 The model is kept on a leash so the picture does not lie:
@@ -21,7 +21,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from clacoto.text_.text_humanize import text_humanize_gx10
+from clacoto.text_.text_humanize import text_humanize_local
 
 CODE_MAP_DESCRIBE_CACHE = Path(os.environ.get('CODE_MAP_DESCRIBE_CACHE')
                                or Path.home() / '.cache' / 'code_map' / 'describe.json')
@@ -67,14 +67,14 @@ def code_map_describe(funcs: list, call=None, cache_path=None, workers: int = CO
     Args:
         funcs: functions from the facts (`code_map_parse`): `id`, `file`, `line`, `end` are needed.
         contexts: {function id: context text} — goes before the function code.
-        call: (text, system prompt) -> model answer; gx10 by default.
+        call: (text, system prompt) -> model answer; the local model by default.
         cache_path: cache file; `CODE_MAP_DESCRIBE_CACHE` by default.
 
     Returns:
         {function id: {'summary', 'input', 'output', 'steps': [{'do', 'kind', 'if', 'lines'}]}} — only
         functions with a valid answer.
     """
-    call = call or _code_map_describe_gx10
+    call = call or _code_map_describe_local
     path = Path(cache_path or CODE_MAP_DESCRIBE_CACHE)
     cache = _code_map_describe_load(path)
     jobs, out = [], {}
@@ -127,7 +127,7 @@ def code_map_describe_group(parts: dict, what: str, call=None, cache_path=None, 
     parts = {name: text for name, text in parts.items() if text}
     if not parts:
         return ''
-    call = call or _code_map_describe_gx10_group
+    call = call or _code_map_describe_local_group
     path = Path(cache_path or CODE_MAP_DESCRIBE_CACHE)
     material = f'{what}. What it consists of (part — what it does):\n' + '\n'.join(f'- {name}: {text}' for name, text in parts.items())
     material += f'\n{extra}' if extra else ''
@@ -186,12 +186,12 @@ def code_map_describe_check(answer: str, start: int, end: int) -> dict:
             'steps': steps[:CODE_MAP_DESCRIBE_STEPS]}
 
 
-def _code_map_describe_gx10_group(material: str, system: str) -> str:
-    return text_humanize_gx10(material, system, instruction='State the essence:', tokens=300)
+def _code_map_describe_local_group(material: str, system: str) -> str:
+    return text_humanize_local(material, system, instruction='State the essence:', tokens=300)
 
 
-def _code_map_describe_gx10(source: str, system: str) -> str:
-    return text_humanize_gx10(source, system, instruction='Explain the function:', tokens=CODE_MAP_DESCRIBE_TOKENS)
+def _code_map_describe_local(source: str, system: str) -> str:
+    return text_humanize_local(source, system, instruction='Explain the function:', tokens=CODE_MAP_DESCRIBE_TOKENS)
 
 
 def _code_map_describe_text(value, limit: int = 90) -> str:

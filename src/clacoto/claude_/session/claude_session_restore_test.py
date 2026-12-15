@@ -48,10 +48,10 @@ def test_only_visible_human_sessions_are_snapshotted():
 
 
 def test_snapshot_remembers_where_the_session_lived():
-    restore.claude_session_restore_snapshot([_row(sessionId='sess-a', cwd='/w/cai/', host='PyCharm',
+    restore.claude_session_restore_snapshot([_row(sessionId='sess-a', cwd='/w/app/', host='PyCharm',
                                                   pane='main:0.1', title='Reading the report')])
     item = _snapshot()['sess-a']
-    assert item['cwd'] == '/w/cai/' and item['project'] == 'cai'
+    assert item['cwd'] == '/w/app/' and item['project'] == 'app'
     assert item['title'] == 'Reading the report' and item['host'] == 'PyCharm' and item['seen'] == NOW
 
 
@@ -156,7 +156,8 @@ def test_run_restores_each_pending_session_in_its_own_tmux(tmp_path, monkeypatch
 
 
 def test_run_resume_command_quotes_id_and_goes_after_double_dash(monkeypatch):
-    """The flags of claude itself go after `--`: claude-shell parses its own and does not know `--resume`."""
+    monkeypatch.setenv('CLAUDE_SESSION_WRAPPER', 'wrap-shell')
+    """The flags of claude itself go after `--`: the wrapper parses its own and does not know `--resume`."""
     calls = _tmux(monkeypatch)
     _write_snapshot({'sess/odd id': {'cwd': str(_mkproj('a')), 'title': 'a', 'project': 'a',
                                      'host': '', 'seen': NOW}})
@@ -165,7 +166,7 @@ def test_run_resume_command_quotes_id_and_goes_after_double_dash(monkeypatch):
 
     assert calls[0][2][:2] == ['bash', '-ic']
     shell = calls[0][2][2]
-    assert shell.startswith('exec claude-shell -- --resume ') and "'sess/odd id'" in shell
+    assert shell.startswith('exec wrap-shell -- --resume ') and "'sess/odd id'" in shell
 
 
 def test_run_numbering_follows_the_sorted_order(monkeypatch):
@@ -281,7 +282,7 @@ def test_attach_opens_one_tab_per_tmux_session(monkeypatch):
                         lambda cwd, session, strict_only=False: calls.append(session) or 'PyCharm')
     _write_snapshot(_entries(['sess-a', 'sess-b']))
 
-    assert restore.claude_session_restore_attach() == [{'tmux': 'cc-restore-1', 'project': 'cai', 'tab': 'PyCharm'}]
+    assert restore.claude_session_restore_attach() == [{'tmux': 'cc-restore-1', 'project': 'app', 'tab': 'PyCharm'}]
     assert calls == ['cc-restore-1']
 
 
@@ -348,7 +349,7 @@ class _Clock:
 
 
 def _row(**over) -> dict:
-    row = {'sessionId': 'sess-a', 'cwd': '/w/cai', 'title': '', 'pane': '', 'host': '',
+    row = {'sessionId': 'sess-a', 'cwd': '/w/app', 'title': '', 'pane': '', 'host': '',
            'kind': '', 'visible': True, 'hidden': False}
     row.update(over)
     return row

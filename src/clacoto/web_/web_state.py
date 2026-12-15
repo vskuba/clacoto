@@ -18,7 +18,7 @@ def web_state(url, *, params=None, method='GET', json_body=None,
 
     Args:
         url: the full address of the handle (usually `http://localhost:<port>/api/...`).
-        params: query parameters (`{'persona': 'diana'}`).
+        params: query parameters (`{'persona': 'vera'}`).
         method: 'GET' | 'POST' | 'PUT' | 'DELETE'.
         json_body: the JSON body for writing handles.
         login: {'username','password'} or None — then `ADMIN_USERNAME`/

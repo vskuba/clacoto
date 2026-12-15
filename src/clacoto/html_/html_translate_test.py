@@ -1,4 +1,4 @@
-"""`html_translate` tests — offline: the model is replaced, the gx10 binary is not called (except the call shape)."""
+"""`html_translate` tests — offline: the model is replaced, the local model binary is not called (except the call shape)."""
 import os
 
 import pytest
@@ -79,9 +79,9 @@ def test_no_body_raises():
         html_translate_html('<html><head></head></html>', call=lambda t, s: t)
 
 
-def test_gx10_call_shape_and_fence_stripped(monkeypatch):
+def test_local_call_shape_and_fence_stripped(monkeypatch):
     def fake_run(cmd, input=None, capture_output=True, text=True, timeout=None):
-        assert cmd[0].endswith('gx10') and '-s' in cmd and 'Translate' in cmd[-1]
+        assert cmd[0].endswith('wrap') and '-s' in cmd and 'Translate' in cmd[-1]
         assert input.startswith('<p>')
 
         class Proc:
@@ -90,14 +90,14 @@ def test_gx10_call_shape_and_fence_stripped(monkeypatch):
         return Proc()
 
     monkeypatch.setattr(m.subprocess, 'run', fake_run)
-    assert m.html_translate_gx10('<p>text</p>', 'SYS') == '<p>translated</p>'
+    assert m.html_translate_local('<p>text</p>', 'SYS', bin_path='/usr/local/bin/wrap') == '<p>translated</p>'
 
     class Empty:
         stdout, stderr = '', 'boom'
 
     monkeypatch.setattr(m.subprocess, 'run', lambda *a, **k: Empty())
     with pytest.raises(RuntimeError, match='empty'):
-        m.html_translate_gx10('<p>text</p>', 'SYS')
+        m.html_translate_local('<p>text</p>', 'SYS', bin_path='/usr/local/bin/wrap')
 
 
 def test_glossary_file_both_flavours(tmp_path):

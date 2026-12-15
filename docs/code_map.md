@@ -23,7 +23,7 @@ ln -sfn "$PWD/.clacoto/core/skills/code-map/code-map" ~/.local/bin/code-map
 ln -sfn "$PWD/.clacoto/core/skills/code-map" ~/.claude/skills/code-map
 ```
 
-⚠ The time — almost all of it on the descriptions: a new folder — minutes (gx10, ~15 s per function, two
+⚠ The time — almost all of it on the descriptions: a new folder — minutes (the local model, ~15 s per function, two
 at a time), the build itself — under a second (Payco, 30 files: 0.8 s). Descriptions are cached by the function's
 text: after edits the model is called only for the changed ones. The default directory —
 `CODE_MAP_HOME` (`~/code-maps`).
@@ -69,7 +69,7 @@ travels into the page as JSON in `#code-map-data` — the same model as in `mode
 ## The essence in plain words (`code_map_describe`)
 
 The device of the code the parse knows, the meaning — no: it sees `$requestData['checksum'] = …`, while a human needs
-"gathers data for a request to the provider". The meaning is written by a local model (gx10): per function — the essence
+"gathers data for a request to the provider". The meaning is written by a local model: per function — the essence
 in one phrase, what it takes, what it gives, and up to 7 steps in words; from the functions' essences — the file's essence, from
 files — the folder's essence and the whole code's. The model also receives the **function's place in the system** (file, class, who calls
 it, whom it calls, scenarios): without a goal the essence cannot be understood.

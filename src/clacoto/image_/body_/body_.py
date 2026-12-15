@@ -52,7 +52,7 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
 
     Args:
         paths: photo source files
-        model_name: a model with the service prefix (`gx10/qwen-large`); empty —
+        model_name: a model with the service prefix (`local/qwen-large`); empty —
             the default model from `ai_vision`
 
     Returns:
@@ -151,7 +151,7 @@ if __name__ == '__main__':
         description='A body passport from photos: frames → a merged JSON passport.')
     p.add_argument('path', nargs='+', help='photo source files')
     p.add_argument('--model', default='', help='a model with the service prefix, '
-                                               'e.g. gx10/qwen-large')
+                                               'e.g. local/qwen-large')
     ns = p.parse_args()
     print(json.dumps(body_passport_wait(ns.path, ns.model),
                      ensure_ascii=False, indent=1))

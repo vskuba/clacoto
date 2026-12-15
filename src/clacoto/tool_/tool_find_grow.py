@@ -4,7 +4,7 @@ Growing the synonym table from weak queries: proposals by default, an accepted r
 `tool_find` searches lexically and goes deaf to words that are not in the catalog: the
 `tool_usage` journal accumulates such queries with a `weak` mark (coverage below the confidence
 threshold). This module reads the journal, finds orphan words in the queries — the ones that do
-not appear in tool names and summaries — asks the local model `gx10` to pick synonyms for them
+not appear in tool names and summaries — asks the local model to pick synonyms for them
 from the words of the catalog itself, and measures against the live output whether a table row
 would shift the result. Good rows are printed for the human; the shipped `tool_find_synonyms.txt`
 is never edited here — an installed layer is read-only anyway. `--apply` appends the lines to the
@@ -32,10 +32,11 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ onto the path itself
 
 import clacoto.tool_.tool_find as tool_find_mod
+from clacoto.ai_.ai_local import ai_local_bin
 from clacoto.tool_.tool_catalog import tool_catalog
 from clacoto.tool_.tool_usage import tool_usage_load
 
-TOOL_FIND_GROW_LLM = os.environ.get('GX10_BIN', os.path.expanduser('~/.claude/bin/gx10'))
+TOOL_FIND_GROW_LLM = ai_local_bin()
 TOOL_FIND_GROW_SYSTEM = ('You pick synonyms for a lexical search over a catalog of python tools; '
                          'you answer with a single JSON without explanations.')
 TOOL_FIND_GROW_TOP = 15          # the top finds feed the model with a word list
@@ -174,7 +175,7 @@ def tool_find_grow_propose(query: str, vocab=None, call=None, root=None):
     Args:
         query: the weak query.
         vocab: the catalog vocabulary; empty — build it yourself.
-        call: `call(system, prompt) -> str` instead of `gx10`.
+        call: `call(system, prompt) -> str` instead of the local model.
         root: the catalog root; empty — the usual `tool_find` roots.
 
     Returns:
@@ -193,7 +194,7 @@ def tool_find_grow_propose(query: str, vocab=None, call=None, root=None):
     if not orphans or not words:
         return None
 
-    answers = _ask(call or _gx10, query, orphans, words)
+    answers = _ask(call or _local_ask, query, orphans, words)
     before = _rank(hits)
     lines = []
     for orphan in orphans:
@@ -366,8 +367,8 @@ def tool_find_grow_apply(lines, cache=None) -> Path:
     return spot
 
 
-def _gx10(system: str, prompt: str) -> str:
-    """One question to the local model `gx10`; the same command a human types in the terminal."""
+def _local_ask(system: str, prompt: str) -> str:
+    """One question to the local model; the same command a human types in the terminal."""
     done = subprocess.run(
         [TOOL_FIND_GROW_LLM, '-s', system, '-t', '800', '--temp', '0.2', prompt],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TOOL_FIND_GROW_TIMEOUT)

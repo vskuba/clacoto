@@ -198,8 +198,8 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
             # A soft cut is worth it only when each part is searched confidently on its own
             # and no worse than the whole piece. Otherwise the cut loses the second part's
             # context from the first step — a live miss: «проверить процесс сборки и загрузки
-            # модели на gx10 по ssh» with parts 0.62/0.50 against the whole 0.43 cuts the first
-            # step away from gx10 and ssh. A part starting with an infinitive is an action, not
+            # модели на сервере по ssh» with parts 0.62/0.50 against the whole 0.43 cuts the first
+            # step away from the server and ssh. A part starting with an infinitive is an action, not
             # a dependent word: a live miss 06.12.2026 — «войти в дашборд stage, найти
             # транзакцию по uuid, снять скриншот для отчёта» was glued by the 0.75 rule itself,
             # though the parts are three different tasks.

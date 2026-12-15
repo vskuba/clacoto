@@ -84,11 +84,11 @@ async def google_drive_folder(ref: str, parent: str = '', key_path: str = '') ->
     labeled with — and all three end up here as one: a folder id fit for walking.
 
     Args:
-        ref: an id (`1TfgC8S7…`), a Drive link, or the exact folder name.
+        ref: an id (`1Example…`), a Drive link, or the exact folder name.
         parent: search only inside this folder (its `id`); empty — everywhere the
             account can see. ⚠ It narrows **the id too**: a folder with the right id but
             sitting elsewhere is not a match — otherwise the setting "the
-            girlfriend's folder inside the shared one" would silently take anything
+            partner's folder inside the shared one" would silently take anything
             off the Drive.
         key_path: the key path; empty — from settings.
 
@@ -98,8 +98,8 @@ async def google_drive_folder(ref: str, parent: str = '', key_path: str = '') ->
         such a folder.
 
     ⚠ **The name is searched exactly first, then forgiving spaces.** People name the
-    folders, and a live Drive confirms it: ` korosteleva_yekaterina` with a leading
-    space, `Мальцева Рая-Амурли  (я)` with a double one inside. Exact search misses
+    folders, and a live Drive confirms it: ` petrova_oksana` with a leading
+    space, `Sokolova Raya  (me)` with a double one inside. Exact search misses
     the first of those, and a human who picked the name from a list they were
     shown sees "no such folder" and goes hunting a typo they never made.
 
@@ -161,7 +161,7 @@ async def google_drive_walk(folder_id: str, key_path: str = '',
 
     Returns:
         The list of Drive entries, each with an added `path` field — the path from
-        the entry point without its own name (`photo/public/diana.png`). Folders
+        the entry point without its own name (`photo/public/anna.png`). Folders
         do not get into the list: they are not files but the road to them.
 
     ⚠ **An empty folder and an inaccessible one look the same** — an empty list.

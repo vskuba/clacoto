@@ -242,7 +242,7 @@ APK), otherwise the `webview_devtools_remote_<pid>` socket does not come up.
 | `adb_cdp_tap(selector, url_part='', serial='') -> tuple` | tap the center of the element, returns screen pixels; delivery through CDP Input, see below |
 | `adb_cdp_storage(items, url_part='', reload=False) -> dict` | pour `{key: value}` into the page's localStorage and read it back: `{seeded, values}`; values are laid as `JSON.stringify` (the bus contract — they are read with `JSON.parse`), `reload` reloads the page after writing; a string value that looks like ready JSON is rejected with `ValueError` before the page — otherwise it would be encoded twice |
 
-CLI: `python3 -m clacoto.adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target reserve | eval 'location.href' |
+CLI: `python3 -m clacoto.adb_.adb_cdp connect com.example.app | restart com.example.app | pages | target bank | eval 'location.href' |
 waitfor 'window.ready' | navigate https://localhost/menu.html --waitfor 'document.title' |
 capture com.example.app shots/ <url...> | element 540 300 | element-rect .tab |
 element-shot .tab shots/ | viewport | tap <selector> | storage diaData='{"name":"ACME"}' --reload`.
@@ -272,7 +272,7 @@ against the old page and take it for the new one.
 **Navigation completion is judged by the FINAL address, and the address is not
 yet readiness.** The `url_part` needle is checked against the final href after
 redirects: a needle from the source page (`auth` when redirecting to
-`reserve.html`) will never fire, and the `TimeoutError` message will say so. An
+`bank.html`) will never fire, and the `TimeoutError` message will say so. An
 exact `href == url` match counts regardless of the needle: returning to the
 current page is a success (otherwise "navigation is broken" would turn out to be
 a false 15 s pause). When the address alone is not enough — the page lays out
@@ -306,7 +306,7 @@ re-reads the bus at startup — the next step (a screenshot, a diff) must give
 the page time to draw.
 
 **The target is chosen by address, not by order.** After the printing loop a
-second, offscreen WebView lives in the app (for one banking app — `evod_pdf.html`), and
+second, offscreen WebView lives in the app (for one banking app — `bank_pdf.html`), and
 it is visible to `pages()` too; "the first page with a ws" turns out to be it,
 navigating into it bumps into `chrome-error://chromewebdata/` and does not heal
 with retries — only `adb_app_stop`. Hence the rule: in multi-target apps always

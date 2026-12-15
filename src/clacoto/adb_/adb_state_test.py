@@ -19,7 +19,7 @@ from clacoto.adb_.adb_state import (ADB_STATE_SETTLE_STEP, ADB_STATE_SETTLE_TIME
                             adb_state_settle)
 
 REPO = Path(__file__).resolve().parents[3]
-APP = {'package': 'ua.gov.diia.app', 'activity': '.MainActivity'}
+APP = {'package': 'com.example.gov', 'activity': '.MainActivity'}
 
 
 # ————— the screen measurement —————
@@ -29,7 +29,7 @@ def test_adb_state_read_labels_are_without_coordinates(monkeypatch):
     _fake_screen(monkeypatch, [_map('Profile', 'Settings')])
     state = adb_state_read(serial='S1')
     assert state['labels'] == ['Profile tap', 'Settings tap']
-    assert state['package'] == 'ua.gov.diia.app' and state['activity'] == '.MainActivity'
+    assert state['package'] == 'com.example.gov' and state['activity'] == '.MainActivity'
     assert state['settled'] is True
 
 
@@ -154,9 +154,9 @@ def test_adb_state_diff_sees_the_app_change(monkeypatch):
     diff = adb_state_diff(_state(_map('Profile')), _state(_map('Profile'), {'package': 'com.bank',
                                                                             'activity': '.Home'}))
     assert diff['app_changed'] is True
-    assert diff['from'] == 'ua.gov.diia.app/.MainActivity'
+    assert diff['from'] == 'com.example.gov/.MainActivity'
     assert adb_state_diff_text(diff).startswith(
-        'application: ua.gov.diia.app/.MainActivity → com.bank/.Home')
+        'application: com.example.gov/.MainActivity → com.bank/.Home')
 
 
 def test_adb_state_diff_counts_repeated_labels_as_items(monkeypatch):
@@ -261,7 +261,7 @@ def _tempdir(monkeypatch, tmp_path):
     monkeypatch.setattr(state_mod, 'tempfile', SimpleNamespace(gettempdir=lambda: str(tmp_path)))
 
 
-def _map(*labels, coords=(), app='ua.gov.diia.app/.MainActivity') -> str:
+def _map(*labels, coords=(), app='com.example.gov/.MainActivity') -> str:
     """The screen map in the `adb_ui_text` format: the first line is the application, then the targets."""
     lines = [app]
     for i, label in enumerate(labels):

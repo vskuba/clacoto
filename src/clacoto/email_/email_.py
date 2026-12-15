@@ -140,7 +140,7 @@ def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
         return ''
 
     # ⚠⚠ A bare name without a distinguisher is never taken — it is SOMEONE
-    # ELSE'S. `sergey@gmail.com` and `anton@ukr.net` were claimed two decades ago,
+    # ELSE'S. `sergey@example.com` and `anton@example.net` were claimed two decades ago,
     # and a person creating a box today cannot get either on any big domain. So a
     # single-name shape must have a tail: its empty `EMAIL_TAILS` variant is dropped.
     #

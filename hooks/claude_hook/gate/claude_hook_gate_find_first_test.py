@@ -104,7 +104,7 @@ class TestItHoldsUntilSearched:
         ('Bash', {'command': 'cd /p && bin/project_ai find "log in to prod"'}, 60),
         ('Bash', {'command': 'cd /p && cct find "log in to prod"'}, 60),
         ('Bash', {'command': 'cct tool_.tool_find "log in to prod"'}, 60),
-        ('Bash', {'command': 'cd /var/www/app && bin/cai find "log in to prod"'}, 60),
+        ('Bash', {'command': 'cd /var/www/app && bin/app find "log in to prod"'}, 60),
         ('Bash', {'command': 'cct find "log in to prod"'}, 60),
         ('Bash', {'command': '/srv/app/cct find "log in to prod"'}, 60),
         ('Bash', {'command': 'cd /p/proj && bin/proj find "log in to prod"'}, 60),

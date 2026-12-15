@@ -15,8 +15,8 @@ from clacoto.adb_.adb_doc import adb_doc_save
 
 def test_adb_doc_stat_snapshot_reads_name_size_and_mtime(monkeypatch):
     """The file stamp is `(size, mtime)` from `stat`; the name is taken from the path, the path is dropped."""
-    _fake_run(monkeypatch, '/sdcard/Download/eVOD_1.pdf|1700000000|1234')
-    assert doc_mod._stat_snapshot('/sdcard/Download', '') == {'eVOD_1.pdf': (1234, 1700000000)}
+    _fake_run(monkeypatch, '/sdcard/Download/report_1.pdf|1700000000|1234')
+    assert doc_mod._stat_snapshot('/sdcard/Download', '') == {'report_1.pdf': (1234, 1700000000)}
 
 
 def test_adb_doc_stat_snapshot_skips_glob_noise(monkeypatch):
@@ -66,11 +66,11 @@ def test_adb_doc_pick_button_skips_non_clickable_and_other_text():
 def test_adb_doc_save_dir_normalized_once(save_dir, expected, monkeypatch):
     """The directory is normalized once: `stat` and the output path name the same place."""
     _clock(monkeypatch)
-    seen = _fake_catalog(monkeypatch, [{}, {'eVOD_1.pdf': (100, 5)}])
+    seen = _fake_catalog(monkeypatch, [{}, {'report_1.pdf': (100, 5)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
     _fake_nodes(monkeypatch, [_node('Зберегти', tap=(880, 2100))])
     taps = _fake_tap(monkeypatch)
-    assert adb_doc_save(save_dir=save_dir, timeout=4) == f'{expected}/eVOD_1.pdf'
+    assert adb_doc_save(save_dir=save_dir, timeout=4) == f'{expected}/report_1.pdf'
     assert set(seen) == {expected}
 
 
@@ -85,27 +85,27 @@ def test_adb_doc_save_waits_for_the_file_to_finish_writing(monkeypatch):
     _clock(monkeypatch)
     old = {'report.pdf': (10, 100)}
     _fake_catalog(monkeypatch, [old, old,
-                                {**old, 'eVOD_1.pdf': (0, 200)},
-                                {**old, 'eVOD_1.pdf': (0, 200)},
-                                {**old, 'eVOD_1.pdf': (5000, 200)},
-                                {**old, 'eVOD_1.pdf': (5000, 200)}])
+                                {**old, 'report_1.pdf': (0, 200)},
+                                {**old, 'report_1.pdf': (0, 200)},
+                                {**old, 'report_1.pdf': (5000, 200)},
+                                {**old, 'report_1.pdf': (5000, 200)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
     _fake_nodes(monkeypatch, [_node('Зберегти', tap=(880, 2100))])
     taps = _fake_tap(monkeypatch)
-    assert adb_doc_save(timeout=30) == '/sdcard/Download/eVOD_1.pdf'
+    assert adb_doc_save(timeout=30) == '/sdcard/Download/report_1.pdf'
     assert taps == [(880, 2100)]
 
 
 def test_adb_doc_save_confirms_overwrite_dialog(monkeypatch):
     """A name collision: «Замінити» is confirmed in the same loop, the file arrives after."""
     _clock(monkeypatch)
-    _fake_catalog(monkeypatch, [{}, {}, {'eVOD_1.pdf': (0, 5)}, {'eVOD_1.pdf': (70, 5)},
-                                {'eVOD_1.pdf': (70, 5)}])
+    _fake_catalog(monkeypatch, [{}, {}, {'report_1.pdf': (0, 5)}, {'report_1.pdf': (70, 5)},
+                                {'report_1.pdf': (70, 5)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
     _fake_nodes(monkeypatch, [_node('Зберегти', tap=(880, 2100)),
                               _node('Замінити', tap=(540, 1200))])
     taps = _fake_tap(monkeypatch)
-    assert adb_doc_save(timeout=30) == '/sdcard/Download/eVOD_1.pdf'
+    assert adb_doc_save(timeout=30) == '/sdcard/Download/report_1.pdf'
     assert taps == [(880, 2100), (540, 1200)]
 
 
@@ -113,12 +113,12 @@ def test_adb_doc_save_names_package_that_kept_the_focus(monkeypatch):
     """The dialog did not open — the package holding the screen is named, not a silent timeout."""
     _clock(monkeypatch)
     _fake_catalog(monkeypatch, [{}])
-    _fake_focus(monkeypatch, 'ua.gov.diia.app')
+    _fake_focus(monkeypatch, 'com.example.gov')
     _fake_nodes(monkeypatch, [])
     _fake_tap(monkeypatch)
     with pytest.raises(RuntimeError) as err:
         adb_doc_save(timeout=2)
-    assert 'did not take the focus' in str(err.value) and 'ua.gov.diia.app' in str(err.value)
+    assert 'did not take the focus' in str(err.value) and 'com.example.gov' in str(err.value)
 
 
 def test_adb_doc_save_without_button_lists_clickable_labels(monkeypatch):
@@ -148,11 +148,11 @@ def test_adb_doc_save_reports_file_that_never_came(monkeypatch):
 def test_adb_doc_save_returns_early_file_of_stable_size(monkeypatch):
     """A file already finished by the first poll does not wait for extra pauses: the stamp matched — the answer is there."""
     _clock(monkeypatch)
-    _fake_catalog(monkeypatch, [{}, {'eVOD_9.pdf': (400, 5)}])
+    _fake_catalog(monkeypatch, [{}, {'report_9.pdf': (400, 5)}])
     _fake_focus(monkeypatch, 'com.google.android.documentsui')
     _fake_nodes(monkeypatch, [_node('Save', tap=(10, 20))])
     _fake_tap(monkeypatch)
-    assert adb_doc_save(timeout=30) == '/sdcard/Download/eVOD_9.pdf'
+    assert adb_doc_save(timeout=30) == '/sdcard/Download/report_9.pdf'
 
 
 # ————— stand-ins —————

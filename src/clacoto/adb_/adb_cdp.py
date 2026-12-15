@@ -295,7 +295,7 @@ def adb_cdp_navigate(url: str, port: int = ADB_CDP_PORT, url_part: str = '',
 
     The finish is recognized by the needle — the substring of the FINAL address (after
     the redirects), not the requested one: the login page may settle on
-    `reserve.html`, and the needle `auth` here would never fire. At the same time an exact
+    `bank.html`, and the needle `auth` here would never fire. At the same time an exact
     match of the href with the requested address counts always, whatever
     needle is asked for: a return to the current page is a success, not a failure
     (false 15-second pauses at this place — the measured price of the old
@@ -393,12 +393,12 @@ def adb_cdp_target_pick(url_part: str, port: int = ADB_CDP_PORT) -> dict:
     Pick the DevTools target by the address part — the one and exactly the named one.
 
     `adb_cdp_pages` with several open pages gives a list, and
-    «the first page» with a live offscreen WebView (its own `evod_pdf.html` plus
-    the visible `reserve.html`) is a lottery: the eval goes to the wrong place and is silent
+    «the first page» with a live offscreen WebView (its own `report.html` plus
+    the visible `bank.html`) is a lottery: the eval goes to the wrong place and is silent
     with the right answer to the wrong question.
 
     Args:
-        url_part: the address substring of the target (`reserve`, `evod_pdf`).
+        url_part: the address substring of the target (`bank`, `report`).
         port: the local port connected by `adb_cdp_connect`.
 
     Returns:
@@ -837,7 +837,7 @@ if __name__ == '__main__':
                "navigate https://localhost/menu.html --waitfor 'document.title' | "
                "capture com.example.app shots/ https://localhost/a.html https://localhost/b.html | "
                "element 540 300 | element-rect .card-cover | element-shot .card-cover shots/cover.png | "
-               "target reserve | viewport | tap '#download' | "
+               "target bank | viewport | tap '#download' | "
                "storage diaData='{\"name\":\"SCUBA\"}' --reload")
     parser.add_argument('command', choices=['connect', 'restart', 'pages', 'target', 'eval',
                                             'navigate',

@@ -229,13 +229,13 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
     _project(Path.cwd())
 
     class AcmeFind(project_module.ToolFindProject):
-        """The test project entry: the roots — a temporary project, the launch — like `bin/cai find`."""
+        """The test project entry: the roots — a temporary project, the launch — like `bin/app find`."""
 
         def roots(self) -> list:
             return [str(Path.cwd() / 'proj' / 'src')]
 
         def entry(self) -> str:
-            return 'bin/cai find'
+            return 'bin/app find'
 
     AcmeFind().main(['one-off', 'database', 'query', 'then', 'open', 'the', 'console'])
     AcmeFind().main(['one-off', 'database', 'query', '--flat'])
@@ -259,7 +259,7 @@ def _project(base: Path) -> Path:
             ('src/browser_/browser_open.py',
              'def browser_open(url):\n    """Open a page in the browser.\n\n'
              '    Search: open a page; open the console in the browser."""\n'),
-            ('bin/cai', '#!/bin/sh\n')):
+            ('bin/app', '#!/bin/sh\n')):
         path = base / 'proj' / where
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')

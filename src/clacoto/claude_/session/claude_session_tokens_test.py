@@ -468,7 +468,7 @@ def _transcript(*lines, mode='w'):
 
 
 def _summary(**row_over) -> dict:
-    row = {'sessionId': SID, 'cwd': '/w/cai'}
+    row = {'sessionId': SID, 'cwd': '/w/app'}
     row.update(row_over)
     return tokens.claude_session_tokens([row])[row['sessionId']]
 

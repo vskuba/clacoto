@@ -6,7 +6,7 @@ The cross sits right next to the radio button: one miss past it must not be enou
 
 Closing means ending the process, not erasing anything: the transcript stays, the session comes back with
 `claude --resume`. A session in tmux — its pane closes (`tmux_pane_kill`); in an IDE tab — `claude` gets a
-SIGTERM, claude-shell exits right after it, the tab stays with the shell.
+SIGTERM, the wrapper exits right after it, the tab stays with the shell.
 """
 import json
 import os
@@ -64,7 +64,7 @@ def claude_session_close_stop(row: dict) -> str:
     """End the process of a living session: a tmux pane or a SIGTERM to the `claude` process.
 
     Empty means the process ended (for a pane — killed), otherwise the reason in words. The IDE tab does not
-    close: claude-shell exits after `claude`, the shell stays in the tab. The common order of stopping — both
+    close: the wrapper exits after `claude`, the shell stays in the tab. The common order of stopping — both
     the ✖ button and the move of a session (`claude_session_pin`) look here.
     """
     if row.get('pane'):

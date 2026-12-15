@@ -62,7 +62,7 @@ IMAGE_FIX_FILL_FEATHER = 2.0
 # The patch grain, σ in the 0-255 channels: screenshot glass is not flat —
 # lossy compression and sensor noise leave live grain in even zones; a flat
 # patch over it looks like frosted glass. σ 2.8 was measured from the residual
-# spread of even zones of ua.gov.diia.app cards; 0 — no noise.
+# spread of even zones of a government service app's cards; 0 — no noise.
 IMAGE_FIX_INPAINT_SIGMA = 2.8
 
 # The gaussian sigma for PII blur, px: 9 chews 11-px email text into

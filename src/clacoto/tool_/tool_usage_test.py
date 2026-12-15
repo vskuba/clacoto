@@ -17,14 +17,14 @@ def test_key_from_hit_variants():
 def test_log_appends_private_file_and_never_raises(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)  # the test is about writing: an external switch-off must not interfere
     path = tmp_path / 'sub' / 'u.jsonl'
-    assert tool_usage_log('run', 'cai', str(path), name='a_.a_x', rc=0, sec=1)
-    assert tool_usage_log('find', 'cai', str(path), query='q', hits=['a_.a_x'])
+    assert tool_usage_log('run', 'app', str(path), name='a_.a_x', rc=0, sec=1)
+    assert tool_usage_log('find', 'app', str(path), query='q', hits=['a_.a_x'])
     assert oct(os.stat(path).st_mode & 0o777) == '0o600'
     assert [e['kind'] for e in tool_usage_load(str(path))] == ['run', 'find']
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    assert tool_usage_log('run', 'cai', str(path), name='x') is False
+    assert tool_usage_log('run', 'app', str(path), name='x') is False
     monkeypatch.delenv('TOOL_USAGE_OFF')
-    assert tool_usage_log('run', 'cai', str(tmp_path)) is False  # a directory instead of a file: does not throw
+    assert tool_usage_log('run', 'app', str(tmp_path)) is False  # a directory instead of a file: does not throw
 
 
 def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
@@ -52,12 +52,12 @@ def test_session_id_carried_from_either_console_env(tmp_path, monkeypatch):
 def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     path = tmp_path / 'u.jsonl'
-    old = json.dumps({'t': 1, 'kind': 'run', 'project': 'cai', 'name': 'old'})
+    old = json.dumps({'t': 1, 'kind': 'run', 'project': 'app', 'name': 'old'})
     path.write_text(old + '\nnot json\n[1]\n')
-    tool_usage_log('run', 'cai', str(path), name='new')
+    tool_usage_log('run', 'app', str(path), name='new')
     tool_usage_log('run', 'other', str(path), name='foreign')
-    assert [e['name'] for e in tool_usage_load(str(path), project='cai')] == ['old', 'new']
-    assert [e['name'] for e in tool_usage_load(str(path), days=1, project='cai')] == ['new']
+    assert [e['name'] for e in tool_usage_load(str(path), project='app')] == ['old', 'new']
+    assert [e['name'] for e in tool_usage_load(str(path), days=1, project='app')] == ['new']
 
 
 def test_stats_counts_runs_find_outcome_and_failures():
@@ -119,13 +119,13 @@ def test_find_project_search_writes_find_event(tmp_path, monkeypatch):
 
 def test_log_is_silent_under_pytest_without_explicit_path(monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_FILE', raising=False)
-    assert tool_usage_log('run', 'cai', name='x') is False
+    assert tool_usage_log('run', 'app', name='x') is False
 
 
 def test_probe_leaves_no_journal_and_restores_switch(tmp_path, monkeypatch):
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
-    tool_usage_probe(INV[:1], lambda q, n: [tool_usage_log('find', 'cai', query=q)] and [])
+    tool_usage_probe(INV[:1], lambda q, n: [tool_usage_log('find', 'app', query=q)] and [])
     assert not (tmp_path / 'u.jsonl').exists() and 'TOOL_USAGE_OFF' not in os.environ
 
 

@@ -126,7 +126,7 @@ installs them by path (`-r .clacoto/core/requirements.txt`).
 | Module | What it gives |
 |--------|----------|
 | `src/clacoto/ai_/framework` | engine abstractions: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
-| `src/clacoto/ai_/provider` | provider clients: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Gx10 — and the registry `ai_provider_registry_get` |
+| `src/clacoto/ai_/provider` | provider clients: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Local (a server of the machine) — and the registry `ai_provider_registry_get` |
 | `src/clacoto/ai_/ai_thread` | `ai_thread_framework_run` — running a pass |
 | `src/clacoto/ai_/ai_llm_rerank` | reranking of results by a separate LLM service: `ai_llm_rerank` (sync) and `ai_llm_rerank_async` — `(index, score)` pairs by descending relevance; `None` when the service is off or unavailable, throws no exceptions; details below |
 | `src/clacoto/ai_/vision/ai_vision` | vision: `ai_vision_describe` (async) and `ai_vision_describe_wait` — "what is in the picture" by any model from the registry; `ai_vision_normalize` — JPEG without alpha, without it local mtmd servers reject RGBA/WebP shots with `400 Failed to load image or audio file`; CLI: `python3 -m clacoto.ai_.vision.ai_vision describe <file>` |

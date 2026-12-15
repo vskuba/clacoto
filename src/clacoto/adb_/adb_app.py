@@ -335,7 +335,7 @@ if __name__ == '__main__':
         description='Device applications: current, list, start, stop, '
                     'version, install, pull APK.',
         epilog='list --query telegram | start com.example | install app-debug.apk [-d] | '
-               'pull-apk ua.gov.diia.app --out /tmp/apk | clear com.example --confirm')
+               'pull-apk com.example.gov --out /tmp/apk | clear com.example --confirm')
     parser.add_argument('command', choices=['current', 'list', 'start', 'stop', 'wait',
                                             'version', 'install', 'pull-apk', 'clear'])
     parser.add_argument('package', nargs='?', default='', help='the package name (the APK path for install)')

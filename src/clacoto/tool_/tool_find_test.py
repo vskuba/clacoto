@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.fixture
 def project(tmp_path):
-    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/cai` beside it."""
+    """A project root `proj/src` with the namespaces `ci_` and `db_` and `bin/app` beside it."""
     base = tmp_path / 'proj'
     _write(base / 'src/ci_/acme_ci_which.py', '''
         def acme_ci_which(repo):
@@ -34,7 +34,7 @@ def project(tmp_path):
         def db_query(sql):
             """Разовый запрос к базе."""
     ''')
-    _write(base / 'bin/cai', '#!/bin/sh\n')
+    _write(base / 'bin/app', '#!/bin/sh\n')
     (base / '.git').mkdir()  # git toplevel: the auto-search finds `src` by it itself
     return base / 'src'
 
@@ -68,7 +68,7 @@ def _write(path, body):
 
 
 def test_project_hit_found_with_tag_and_run(project, layer):
-    """An own-root hit is marked with the root; the entry is abolished, `bin/cai` is not a migration
+    """An own-root hit is marked with the root; the entry is abolished, `bin/app` is not a migration
     sign: the module is called as an ordinary package."""
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
@@ -76,9 +76,9 @@ def test_project_hit_found_with_tag_and_run(project, layer):
     assert hit['run'] == 'python3 -m ci_.acme_ci_which'
 
 
-def test_run_line_is_python3_m_without_bin_cai(project, layer):
-    """Without `bin/cai` beside the root the module is called as an ordinary package."""
-    (project.parent / 'bin/cai').unlink()
+def test_run_line_is_python3_m_without_bin_app(project, layer):
+    """Without `bin/app` beside the root the module is called as an ordinary package."""
+    (project.parent / 'bin/app').unlink()
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
     assert hit['run'] == 'python3 -m ci_.acme_ci_which'
@@ -86,7 +86,7 @@ def test_run_line_is_python3_m_without_bin_cai(project, layer):
 
 def test_run_line_names_any_single_bin_script(project, layer):
     """A lone script in `bin` is not considered an entry point: the line is `python3 -m`."""
-    (project.parent / 'bin/cai').unlink()
+    (project.parent / 'bin/app').unlink()
     _write(project.parent / 'bin/proj', '#!/bin/sh\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
@@ -95,7 +95,7 @@ def test_run_line_names_any_single_bin_script(project, layer):
 
 def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
     """A half-migrated project: `.clacoto/bin/cct` is a migration sign, we call `cct`."""
-    _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
+    _write(project.parent / 'bin/app', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / '.clacoto/bin/cct',
            '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
@@ -105,7 +105,7 @@ def test_run_line_prefers_namespace_dispatcher_among_scripts(project, layer):
 
 def test_run_line_is_python3_m_when_bin_ambiguous(project, layer):
     """Scripts in `bin` without recognizable entry names change nothing: `python3 -m`."""
-    _write(project.parent / 'bin/cai', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
+    _write(project.parent / 'bin/app', '#!/bin/sh\nexec python -m tool_.tool_find "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     hit = next(h for h in hits if h['name'] == 'acme_ci_which')
@@ -121,7 +121,7 @@ def test_run_line_of_layer_submodule_uses_project_entry(tmp_path):
 
 def test_run_line_prefers_the_common_entry_name(project, layer):
     """`bin/project_ai` is a migration sign: the run line is already common, `cct`."""
-    (project.parent / 'bin/cai').unlink()
+    (project.parent / 'bin/app').unlink()
     _write(project.parent / 'bin/project_ai',
            '#!/bin/sh\nexec python3 -m project_.project_tools --root . "$@"\n')
     _write(project.parent / 'bin/zzz', '#!/bin/sh\nexec python -m tool_.tool_recipe_show\n')
@@ -247,7 +247,7 @@ def test_roots_single_string_is_not_split(project, layer):
 def test_namespace_named_like_a_py_modules_one_is_not_swallowed(tmp_path):
     """A namespace with a name that also exists in the shared layer (`deploy_`) does not sink in the duplicate.
 
-    This is how the project root was indexed in the check from the `bin/cai` side: `ci_` disappeared
+    This is how the project root was indexed in the check from the `bin/app` side: `ci_` disappeared
     when the root was lost before the walk (the `roots` string was iterated character by character).
     The check holds this too: the `where` path is the same in both roots — but both copies are in the output.
     """

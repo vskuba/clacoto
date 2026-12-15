@@ -18,7 +18,8 @@ REAL_OPEN = builtins.open
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     """The requests go to tmp, the signals into a journal; there is no live `~/.cache` and no live processes."""
-    monkeypatch.setattr(backend, 'CLAUDE_SESSION_BACKEND_DIR', str(tmp_path / 'backends'))
+    monkeypatch.setattr(backend, 'claude_session_backend_dir', lambda: str(tmp_path / 'backends'))
+    monkeypatch.setenv(backend.CLAUDE_SESSION_WRAPPER_ENV, 'wrap-shell')
     sent = []
     monkeypatch.setattr(backend.os, 'kill', lambda pid, sig: sent.append((pid, sig)))
     return sent
@@ -47,7 +48,7 @@ def test_request_refuses_bare_claude_without_wrapper(monkeypatch, sandbox):
     """A bare `claude` (not under a wrapper) has nothing to switch it — a refusal, no signal went to anybody."""
     monkeypatch.setattr(backend, '_claude_session_backend_parent', lambda pid: 0)
     reason = backend.claude_session_backend_request(999_999, 'claude')
-    assert 'not under claude-shell' in reason and 'nobody is there to restart it' in reason
+    assert 'not under a wrapper' in reason and 'nobody is there to restart it' in reason
     assert sandbox == []
 
 
@@ -94,11 +95,11 @@ def _fake_proc(monkeypatch, files):
 
 
 def test_parent_finds_wrapper_by_comm_and_mark(monkeypatch):
-    """The parent is a `claude-shell` with a mark in the environment of `claude`: its pid is the answer."""
+    """The parent is the wrapper with a mark in the environment of `claude`: its pid is the answer."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
-        '/proc/4321/comm': 'claude-shell\n',
-        '/proc/12345/environ': b'PATH=/usr/bin\0CLAUDE_SHELL_BACKEND=claude\0HOME=/home/u\0',
+        '/proc/4321/comm': 'wrap-shell\n',
+        '/proc/12345/environ': b'PATH=/usr/bin\0WRAP_SHELL_BACKEND=claude\0HOME=/home/u\0',
     })
     assert backend._claude_session_backend_parent(12345) == 4321
 
@@ -108,7 +109,7 @@ def test_parent_of_plain_shell_is_zero(monkeypatch):
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 700 700 700 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
         '/proc/700/comm': 'bash\n',
-        '/proc/12345/environ': b'CLAUDE_SHELL_BACKEND=claude\0',
+        '/proc/12345/environ': b'WRAP_SHELL_BACKEND=claude\0',
     })
     assert backend._claude_session_backend_parent(12345) == 0
 
@@ -117,7 +118,7 @@ def test_parent_of_wrapper_without_mark_is_zero(monkeypatch):
     """The wrapper predates the SIGUSR1 handler (there is no mark in the environment): the signal would kill the session."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
-        '/proc/4321/comm': 'claude-shell\n',
+        '/proc/4321/comm': 'wrap-shell\n',
         '/proc/12345/environ': b'PATH=/usr/bin\0HOME=/home/u\0',
     })
     assert backend._claude_session_backend_parent(12345) == 0
@@ -135,7 +136,7 @@ def test_pid_may_come_as_a_string(monkeypatch):
     """The pid arrives from the status line as a string — the parsing of `/proc` does not break from that."""
     _fake_proc(monkeypatch, {
         '/proc/12345/stat': '12345 (claude) S 4321 12345 12345 0 -1 4194304 1 1 0 0 0 0 0 0 20 0 1 0 999',
-        '/proc/4321/comm': 'claude-shell\n',
-        '/proc/12345/environ': b'CLAUDE_SHELL_BACKEND=claude\0',
+        '/proc/4321/comm': 'wrap-shell\n',
+        '/proc/12345/environ': b'WRAP_SHELL_BACKEND=claude\0',
     })
     assert backend._claude_session_backend_parent('12345') == 4321

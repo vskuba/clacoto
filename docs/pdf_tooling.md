@@ -77,7 +77,7 @@ The stream is walked by operators, not by regex over `Do`: the state is kept by 
 stack and `cm` is pre-multiplied (see the pitfalls), `Resources` is read with page
 inheritance. Marked content (`/Figure <</MCID 51 >>BDC … EMC`, that is how Word prints)
 is thinned at the `<<`/`>>` delimiter level — without this a glued `>>BDC` loses the
-operator and the picture under the mark disappears from the scanner (on the eVOD original
+operator and the picture under the mark disappears from the scanner (on the original original
 exactly so the only QR block vanished). Nested Form XObjects are not unfolded — only the
 page-level pictures.
 
@@ -263,7 +263,7 @@ save_all=True, append_images=[...])` — this is enough for MediaBox, pages, and
 10. **`>>BDC` without a space** — Word prints marked content with a glue; a tokenizer where
     `\S+` is stronger than the delimiters swallows `>>BDC` whole, the operator is lost and
     the picture under the mark is not found at all (that is how it was with the QR block of
-    the eVOD original, until `<<`/`>>` became separate tokens).
+    the original original, until `<<`/`>>` became separate tokens).
 11. **`localStorage` lives by origin, not by file** — a page opened with `file://` does not
     see the data written with `http://`, and printed "head-on" it comes out empty without
     any error. Printing such pages — only through `pdf_print_seeded`: the seed is in the

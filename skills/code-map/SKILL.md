@@ -14,7 +14,7 @@ The argument is a path to a folder (or files) with code; you may add `--no-descr
    code-map <folder>                 # → ~/code-maps/<folder name>/index.html and artifact.html
    ```
 
-   ⚠ A new folder — minutes (the local model gx10 writes the function descriptions, ~15 s per function,
+   ⚠ A new folder — minutes (the local model writes the function descriptions, ~15 s per function,
    cache `~/.cache/code_map/describe.json`); a repeat — seconds. A folder that is not in
    `~/code-maps/` — launch it in the background (`run_in_background`) and tell the human in one line that
    the first run is going and roughly how long to wait; wait for the notification, do not poll.

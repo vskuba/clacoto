@@ -33,7 +33,7 @@ ADB_DOC_STEP = 0.5
 # The save button, lowercase: in the UA locale «Зберегти», in EN — «Save».
 _ADB_DOC_SAVE_TEXTS = ('зберегти', 'save')
 
-# The overwrite confirmation: «Замінити» / «Replace». The eVOD name carries a
+# The overwrite confirmation: «Замінити» / «Replace». The exported file name carries a
 # timestamp, so normally there is no dialog; we handle it so that a rerun in
 # the same second does not hang.
 _ADB_DOC_REPLACE_TEXTS = ('замінити', 'заменить', 'replace')
@@ -57,7 +57,7 @@ def adb_doc_save(save_dir: str = 'Download', serial: str = '',
         timeout: seconds for the whole cycle (dialog + button + file).
 
     Returns:
-        The path of the saved file on the device (`/sdcard/Download/eVOD_….pdf`).
+        The path of the saved file on the device (`/sdcard/Download/report_….pdf`).
 
     Raises:
         RuntimeError: the dialog did not appear or the «Зберегти» button is not

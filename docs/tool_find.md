@@ -364,7 +364,7 @@ by it the hook shows a recipe to the human.
   a second task: they cut anywhere, without looking at the weight of the halves. "," and "and"
   (also «и») are soft: they cut a step only when each part searches confidently alone — coverage
   ≥ `TOOL_FIND_STEPS_STRONG` (0.75) and not below the whole's coverage; otherwise "check the build
-  process and model loading on gx10 by ssh" gets cut at "and" and the first half loses the gx10/ssh
+  process and model loading on the home GPU box by ssh" gets cut at "and" and the first half loses the gpu/ssh
   context (06.12.2026, holdout W34). A verb part is an exception: it starts with an infinitive —
   it is an action, not a dependent word of another phrase, and it is enough with `TOOL_FIND_WEAK`
   coverage (also not below the whole): "log in to the stage dashboard, find a transaction by uuid,
@@ -464,7 +464,7 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_find_grow --limit 10                 
 PYTHONPATH=. python3 -m clacoto.tool_.tool_find_grow --query "rewrite bureaucratic language more plainly"
 ```
 
-The move: words of the query that are not in the inventory (orphans) → GX10 picks words for them
+The move: words of the query that are not in the inventory (orphans) → the local model picks words for them
 **from the inventory list** (invented ones are discarded) → the line is measured on the live output
 through a temporary copy of the table → it goes into the proposal if the coverage grew by 0.1 or
 the first changed.
