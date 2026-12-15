@@ -1,6 +1,8 @@
 """
 TikTok without login: whether a handle exists, the profile card, people search.
 
+Search: TikTok without login, does a handle exist oembed, profile card followers, people search on TikTok.
+
 TikTok gives an anonymous exactly three things, and this module does all three:
 
 * **does the handle exist** — the oembed endpoint: `200` with `author_name` — the
@@ -33,7 +35,7 @@ import urllib.request
 
 from clacoto.browser.browser_http import (browser_http_close, browser_http_goto,
                                    browser_http_open, browser_http_wait)
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 TIKTOK_URL = 'https://www.tiktok.com'
 TIKTOK_UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -122,26 +124,6 @@ def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
         browser_http_close(sid)
 
 
-def _search_hit(sid: str, handle: str) -> bool:
-    """The same address but from search: the captcha admits those from `search/user`."""
-    browser_http_goto(sid, f'{TIKTOK_URL}/search/user?q=' + urllib.parse.quote(handle),
-                      'load', 60000)
-    browser_http_wait(sid, TIKTOK_WAIT, tries=8)
-    browser_http_goto(sid, f'{TIKTOK_URL}/@{handle}', 'domcontentloaded', 60000)
-
-    return 'Followers' in (browser_http_wait(sid, 'Followers', tries=8).get('text') or '')
-
-
-def _profile_fields(text: str) -> dict:
-    """Fields from the profile page: names in `##` headings, counters fused with numbers."""
-    heads = [l[3:].strip() for l in text.splitlines() if l.startswith('## ')]
-
-    return {'name': heads[0] if heads else '', 'bio': heads[1] if len(heads) > 1 else '',
-            'followers': _num(text, r'([\d.,KM]+)\s*Followers'),
-            'following': _num(text, r'([\d.,KM]+)\s*Following'),
-            'videos': 0 if 'not published' in text.lower() else _num(text, r'([\d.,KM]+)\s*videos')}
-
-
 def tiktok_main(argv: list[str] | None = None) -> int:
     parser = ToolArgumentParser(description='tiktok without login')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -173,6 +155,24 @@ def tiktok_main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _search_hit(sid: str, handle: str) -> bool:
+    """The same address but from search: the captcha admits those from `search/user`."""
+    browser_http_goto(sid, f'{TIKTOK_URL}/search/user?q=' + urllib.parse.quote(handle),
+                      'load', 60000)
+    browser_http_wait(sid, TIKTOK_WAIT, tries=8)
+    browser_http_goto(sid, f'{TIKTOK_URL}/@{handle}', 'domcontentloaded', 60000)
+
+    return 'Followers' in (browser_http_wait(sid, 'Followers', tries=8).get('text') or '')
+
+
+def _profile_fields(text: str) -> dict:
+    """Fields from the profile page: names in `##` headings, counters fused with numbers."""
+    heads = [l[3:].strip() for l in text.splitlines() if l.startswith('## ')]
+
+    return {'name': heads[0] if heads else '', 'bio': heads[1] if len(heads) > 1 else '',
+            'followers': _num(text, r'([\d.,KM]+)\s*Followers'),
+            'following': _num(text, r'([\d.,KM]+)\s*Following'),
+            'videos': 0 if 'not published' in text.lower() else _num(text, r'([\d.,KM]+)\s*videos')}
 
 
 def _num(text: str, pattern: str = '') -> int:

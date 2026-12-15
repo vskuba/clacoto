@@ -1,5 +1,7 @@
 """Grammar and spelling checks via LanguageTool — with edits that never touch markup.
 
+Search: grammar spelling check LanguageTool, rusisms in Ukrainian translation, fix text without touching markup.
+
 Why: a Russian-to-Ukrainian translation leaves behind rusisms («вопрос»,
 «без всякій», «кликни по») that the eye misses on a long page, and a model told
 "fix the language" rewrites the meaning and the HTML along with it. Here the
@@ -72,7 +74,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 LT_URL_DEFAULT = os.environ.get("LANGUAGETOOL_URL", "http://localhost:8010")
 LT_IMAGE = "erikvl87/languagetool"
@@ -103,16 +105,6 @@ TOKEN = re.compile(
 ATTR = re.compile(r"""([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')""")
 
 
-# --- server ---------------------------------------------------------------
-
-def _lt_alive(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(url.rstrip("/") + "/v2/languages", timeout=3) as r:
-            return r.status == 200
-    except Exception:
-        return False
-
-
 def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
     """Start LanguageTool if it is not answering: docker container `languagetool` on :8010; return the address."""
     url = url or LT_URL_DEFAULT
@@ -141,31 +133,6 @@ def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
     raise RuntimeError(f"LanguageTool did not come up within {wait_s} s: docker logs {LT_CONTAINER}")
 
 
-# --- checking -------------------------------------------------------------
-
-def _lt_request(text: str, lang: str, url: str, disabled: tuple[str, ...]) -> list[dict]:
-    data = {"text": text, "language": lang}
-    if disabled:
-        data["disabledRules"] = ",".join(disabled)
-    body = urllib.parse.urlencode(data).encode()
-    for attempt in range(4):
-        try:
-            req = urllib.request.Request(url.rstrip("/") + "/v2/check", data=body)
-            with urllib.request.urlopen(req, timeout=120) as r:
-                return json.load(r)["matches"]
-        except urllib.error.HTTPError as e:
-            if e.code == 429 and attempt < 3:
-                time.sleep(15 * (attempt + 1))
-                continue
-            raise
-        except urllib.error.URLError:
-            if attempt < 3:
-                time.sleep(3)
-                continue
-            raise
-    return []
-
-
 def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
                        disabled: tuple[str, ...] = ()) -> list[dict]:
     """Check text with LanguageTool; return findings: offset, length, word, message, rule, category, replacements."""
@@ -192,34 +159,6 @@ def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
             })
         pos = end
     return out
-
-
-# --- places holding text in HTML ------------------------------------------
-
-def _js_literals(src: str, base: int) -> list[tuple[int, int, str]]:
-    """Offsets (start, end, quote) of JS string-literal bodies; comments are skipped."""
-    spans, i, n = [], 0, len(src)
-    while i < n:
-        c = src[i]
-        if c == "/" and i + 1 < n and src[i + 1] == "/":
-            j = src.find("\n", i)
-            i = n if j < 0 else j
-        elif c == "/" and i + 1 < n and src[i + 1] == "*":
-            j = src.find("*/", i + 2)
-            i = n if j < 0 else j + 2
-        elif c in "'\"`":
-            j = i + 1
-            while j < n and src[j] != c:
-                if src[j] == "\\":
-                    j += 1
-                elif c != "`" and src[j] == "\n":
-                    break
-                j += 1
-            spans.append((base + i + 1, base + j, c))
-            i = j + 1
-        else:
-            i += 1
-    return spans
 
 
 def text_grammar_regions(raw: str) -> list[dict]:
@@ -261,14 +200,6 @@ def text_grammar_regions(raw: str) -> list[dict]:
     if pos < len(raw) and not skip:
         regions.append({"kind": "text", "start": pos, "end": len(raw), "block": block})
     return regions
-
-
-def _visible(raw_piece: str, kind: str) -> str:
-    if kind == "js":
-        raw_piece = re.sub(r"<[^>]+>", "", raw_piece)
-        raw_piece = re.sub(r"\$\{[^}]*\}", " ", raw_piece)
-        raw_piece = raw_piece.replace("\\n", " ").replace("\\'", "'").replace('\\"', '"')
-    return html_mod.unescape(raw_piece)
 
 
 def text_grammar_blocks(raw: str) -> list[dict]:
@@ -313,19 +244,6 @@ def text_grammar_file(path: str, lang: str = "uk", url: str | None = None,
         f.update(file=path, line=b["line"], kind=b["kind"],
                  context=t[max(0, off - 50):off] + "⟦" + f["word"] + "⟧" + t[off + f["length"]:off + f["length"] + 50])
     return found
-
-
-# --- fixing ---------------------------------------------------------------
-
-def _escape_for(region: dict, to: str) -> str:
-    """The replacement must stay the same kind of text: a JS-literal or attribute quote must not close it."""
-    kind, q = region.get("kind"), region.get("quote")
-    if kind == "js":
-        to = to.replace("\\", "\\\\").replace(q, "\\" + q)
-        return to.replace("${", "\\${") if q == "`" else to
-    if kind == "attr":
-        return to.replace("&", "&amp;").replace("<", "&lt;").replace(q, "&quot;" if q == '"' else "&#39;")
-    return html_mod.escape(to, quote=False) if path_is_html(region) else to
 
 
 def path_is_html(region: dict) -> bool:
@@ -414,6 +332,90 @@ def main(argv: list[str] | None = None) -> int:
         with open(a.json, "w", encoding="utf-8") as fh:
             json.dump(found, fh, ensure_ascii=False, indent=1)
     return 0
+
+
+# --- server ---------------------------------------------------------------
+
+def _lt_alive(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/v2/languages", timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+# --- checking -------------------------------------------------------------
+
+def _lt_request(text: str, lang: str, url: str, disabled: tuple[str, ...]) -> list[dict]:
+    data = {"text": text, "language": lang}
+    if disabled:
+        data["disabledRules"] = ",".join(disabled)
+    body = urllib.parse.urlencode(data).encode()
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url.rstrip("/") + "/v2/check", data=body)
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)["matches"]
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < 3:
+                time.sleep(15 * (attempt + 1))
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt < 3:
+                time.sleep(3)
+                continue
+            raise
+    return []
+
+
+# --- places holding text in HTML ------------------------------------------
+
+def _js_literals(src: str, base: int) -> list[tuple[int, int, str]]:
+    """Offsets (start, end, quote) of JS string-literal bodies; comments are skipped."""
+    spans, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "/" and i + 1 < n and src[i + 1] == "*":
+            j = src.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif c in "'\"`":
+            j = i + 1
+            while j < n and src[j] != c:
+                if src[j] == "\\":
+                    j += 1
+                elif c != "`" and src[j] == "\n":
+                    break
+                j += 1
+            spans.append((base + i + 1, base + j, c))
+            i = j + 1
+        else:
+            i += 1
+    return spans
+
+
+def _visible(raw_piece: str, kind: str) -> str:
+    if kind == "js":
+        raw_piece = re.sub(r"<[^>]+>", "", raw_piece)
+        raw_piece = re.sub(r"\$\{[^}]*\}", " ", raw_piece)
+        raw_piece = raw_piece.replace("\\n", " ").replace("\\'", "'").replace('\\"', '"')
+    return html_mod.unescape(raw_piece)
+
+
+# --- fixing ---------------------------------------------------------------
+
+def _escape_for(region: dict, to: str) -> str:
+    """The replacement must stay the same kind of text: a JS-literal or attribute quote must not close it."""
+    kind, q = region.get("kind"), region.get("quote")
+    if kind == "js":
+        to = to.replace("\\", "\\\\").replace(q, "\\" + q)
+        return to.replace("${", "\\${") if q == "`" else to
+    if kind == "attr":
+        return to.replace("&", "&amp;").replace("<", "&lt;").replace(q, "&quot;" if q == '"' else "&#39;")
+    return html_mod.escape(to, quote=False) if path_is_html(region) else to
 
 
 if __name__ == "__main__":

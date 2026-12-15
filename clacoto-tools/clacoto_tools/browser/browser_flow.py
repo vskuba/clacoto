@@ -34,7 +34,7 @@ from urllib.parse import urljoin
 
 from clacoto.logging_.logging_secret import LOGGING_SECRET_MARK, logging_secret_clean
 from clacoto.http_.http_shot import HTTP_SHOT_MASK, http_shot_mask
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # A request body longer than this never reaches the journal: a form with a base64 picture
 # makes the film unreadable, and for redirect analysis the first kilobytes matter.

@@ -1,5 +1,7 @@
 """Bot payments with Telegram Stars (currency `XTR`): invoice, confirmation, crediting, refund.
 
+Search: Telegram Stars payments XTR, invoice refund for a bot, digital goods payment without a provider.
+
 Stars are a digital currency inside Telegram: the user buys them in the app,
 the bot receives them for digital goods and services without a payment
 provider, KYC or card acquiring. The whole exchange is four Bot API calls and
@@ -43,7 +45,7 @@ import httpx
 
 from clacoto.config_.config_ import config_get
 from clacoto.json_.json_out import json_out
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # Stars currency in the Bot API. ⚠ Another code (`USD`, `RUB`) requires a
 # payment provider and `provider_token` — that is no longer Stars.

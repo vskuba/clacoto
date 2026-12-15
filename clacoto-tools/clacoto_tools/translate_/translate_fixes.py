@@ -1,5 +1,7 @@
 """Merge translation fix lists into one — without conflicts, misses, or damage to digits and latin.
 
+Search: merge translation fix lists, fix conflicts and order longest first, combine grammar dictionary model fixes.
+
 Fixes come from several hands: `text_grammar` (LanguageTool),
 `translate_falsefriend` (dictionary), `translate_review` (the model),
 subagents per page chunk. Before `text_grammar apply` they must be merged, and
@@ -34,7 +36,7 @@ import sys
 import tempfile
 
 from clacoto.text_.text_grammar import text_grammar_apply
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 _APOS = re.compile(r"(?<=[Ѐ-ӿ])'(?=[Ѐ-ӿ])")
 _FACT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")

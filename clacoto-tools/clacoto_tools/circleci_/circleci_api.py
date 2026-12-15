@@ -1,6 +1,8 @@
 """
 CircleCI API v2: pipelines, workflows, jobs — no poking at endpoints by hand.
 
+Search: CircleCI API pipelines workflows jobs, job log output, why pipeline failed, CircleCI endpoint traps.
+
 The module was born in an outage where getting "why it failed" by hand cost hours
 of poking: the API traps are not written to be found right away, and they look
 like a broken endpoint. The trap map is in the docstring — that is half of the
@@ -72,7 +74,7 @@ import re
 import subprocess
 import urllib.parse
 import urllib.request
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 BASE = 'https://circleci.com/api/v2'
 BASE_V1 = 'https://circleci.com/api/v1.1/project'
@@ -279,12 +281,6 @@ def circleci_api_job_log(slug: str, job_number: int, step: str = '',
     return '\n'.join(parts)
 
 
-def _clean(text: str) -> str:
-    """The console stream to readable text: ANSI, `\\r` as in `docker compose`."""
-    text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text)
-    return text.replace('\r\n', '\n').replace('\r', '')
-
-
 def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
     """The jobs of the branch's last pipeline at once — the whole chain in one call.
 
@@ -316,6 +312,12 @@ def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
         err.pipeline = p
         raise
     return out
+
+
+def _clean(text: str) -> str:
+    """The console stream to readable text: ANSI, `\\r` as in `docker compose`."""
+    text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text)
+    return text.replace('\r\n', '\n').replace('\r', '')
 
 
 def _pipeline_scan(slug: str, filt: str, pages: int, keep) -> dict:

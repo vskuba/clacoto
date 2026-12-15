@@ -1,6 +1,8 @@
 """
 Wait out the branch's CI outcome and see in one glance how it ended.
 
+Search: wait out CircleCI pipeline outcome, branch CI status snapshot, watch build tests deploy finish.
+
 `deploy_.deploy_wait` guards GitHub Actions and asks the server itself; here is the
 same task for CircleCI, where the server cannot always be asked (k8s, foreign
 stands) and the source of truth is the pipeline: push into a branch, and in
@@ -33,7 +35,7 @@ import sys
 import time
 
 from clacoto.circleci_.circleci_api import circleci_api_latest_jobs, circleci_api_slug
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # Rarer — you learn of a failure a step late; more often — you knock in vain:
 # pipelines run for minutes.

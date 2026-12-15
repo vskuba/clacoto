@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # The button: Apple's web component and the class payment pages themselves draw it with.
 BROWSER_APPLE_PAY_BUTTON = 'apple-pay-button, .apple-pay-btn, .apple-pay-button'

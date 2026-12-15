@@ -1,6 +1,8 @@
 """
 Video as material: frames on a schedule and faces out of them.
 
+Search: video frames on a schedule, faces out of video, ffmpeg frame strip timecodes, who is on screen.
+
 Video is not watched whole: what is needed is the minute where a person turned
 around, or the answer to "is there a face here at all". `video_frames` cuts a
 strip of frames with timecodes via ffmpeg (frame N is second `(N-1)·every`),
@@ -29,7 +31,7 @@ import shutil
 import subprocess
 import urllib.request
 from pathlib import Path
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 VIDEO_FRAMES_DIR = ''  # where frames go by default; '' — next to the video
 VIDEO_FACES_SIZE = 256  # the crop side; upscaling a small face more is self-deceit

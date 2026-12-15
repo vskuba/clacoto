@@ -1,6 +1,8 @@
 """
 A .docx page: size with margins and a page number in the header — without Word.
 
+Search: docx page size and margins, page number in the header footer, docx numbering from a section.
+
 Margins and page size live in every section's `w:sectPr`, the page number is a separate
 package part (`word/footer1.xml`) the section links to through a relationship. Hence
 the two edit sites: the body DOM (sections) and the package (the part, `.rels`,
@@ -34,7 +36,7 @@ if __package__ in (None, ''):
 from clacoto.docx_.docx_ import (DOCX_NS, DOCX_RELS, DOCX_TWIPS_PER_MM, DOCX_TYPES, docx_attr_num,
                          docx_child, docx_children, docx_children_sort, docx_element, docx_load,
                          docx_pack, docx_part, docx_part_put, docx_rels_map, docx_save, docx_unpack)
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 DOCX_PAGE_SIZES = {'A3': (16838, 23811), 'A4': (11906, 16838), 'A5': (8391, 11906),
                    'Letter': (12240, 15840)}

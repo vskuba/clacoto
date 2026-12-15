@@ -1,5 +1,7 @@
 """Database reconnaissance before the query: where the wanted column lies and which tables exist.
 
+Search: database schema reconnaissance, which table has a column, list tables and columns by mask, information_schema query.
+
 `Unknown column 'film' in cyber_order` and "the table cyber_customer does not exist" —
 each such miss costs a query and a minute of guessing how the data is named here.
 The database schema already lies in `information_schema`, but the query to it is written
@@ -17,7 +19,7 @@ import json
 import sys
 
 from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 
 async def mysql_schema_tables(mask: str = '*') -> list:

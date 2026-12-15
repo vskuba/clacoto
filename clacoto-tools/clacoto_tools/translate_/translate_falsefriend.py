@@ -1,5 +1,7 @@
 """False friends and ru→uk translation calques: a dictionary scan for what LanguageTool does not see.
 
+Search: false friends ru to uk translation, calques dictionary scan, meaning errors LanguageTool does not see.
+
 LanguageTool (`text_/text_grammar.py`) catches words missing from its
 dictionary and agreement errors. But translation from Russian breaks
 differently: the word exists in Ukrainian, it just means something else.
@@ -46,7 +48,7 @@ import re
 import sys
 
 from clacoto.text_.text_grammar import text_grammar_blocks
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 TRANSLATE_FALSEFRIEND_RULES = os.path.join(os.path.dirname(__file__), 'translate_falsefriend_ru_uk.json')
 

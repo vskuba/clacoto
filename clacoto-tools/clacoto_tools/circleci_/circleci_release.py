@@ -1,6 +1,8 @@
 """
 A tag release up to hold: the next tag, an annotated tag on master, waiting for the pipeline.
 
+Search: tag release on CircleCI, next tag annotated on master, wait for the tag pipeline, hold-prod approval.
+
 Production is deployed by pushing a tag (`v3.1.72`): CircleCI brings up a tag
 pipeline, runs to `hold-prod` and **waits for manual approval**. The manual part
 repeated itself identically through the whole last release: compose the next tag
@@ -77,7 +79,7 @@ from clacoto.circleci_.circleci_api import (CircleCiNotFound, circleci_api_job, 
                                     circleci_api_latest_jobs, circleci_api_pipeline,
                                     circleci_api_slug, circleci_api_workflows)
 from clacoto.circleci_.circleci_board import CIRCLECI_BOARD_LAG_NOTE
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # semver tags like v1.2.3 (the project has no release tag suffixes)
 _TAG_RX = re.compile(r'^refs/tags/(v?)(\d+)\.(\d+)\.(\d+)\^?$')

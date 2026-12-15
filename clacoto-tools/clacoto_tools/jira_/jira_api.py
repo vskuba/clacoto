@@ -1,6 +1,8 @@
 """
 Jira Cloud REST v3: issue by key, JQL search, comment — from the terminal.
 
+Search: Jira API issue by key, JQL search from terminal, comment on an issue, Jira workflow transitions attachments.
+
 Born so an agent could read issues whose numbers it is given in words, and answer
 in them with a comment without opening a browser.
 
@@ -99,7 +101,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 from clacoto.config_.config_ import config_env
 
@@ -391,6 +393,388 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
             return False  # statically reachable only through backward statuses
         return _jira_walk(issue_key, info['status'], path, trans, fields, update, env)
     return _jira_greedy(issue_key, info, status, trans, fields, update, env, max_hops)
+
+
+def jira_api_search(jql: str, fields: list | None = None, limit: int = 50,
+                    env: dict | None = None) -> list:
+    """Issues by JQL (up to `limit`), pages `nextPageToken` by itself.
+
+    Search: JQL search issues, find issues by query, Jira search pages nextPageToken.
+    """
+    issues, token = [], None
+    while len(issues) < limit:
+        body = {'jql': jql, 'maxResults': min(100, limit - len(issues)),
+                'fields': fields or ['summary', 'status', 'assignee', 'updated']}
+        if token:
+            body['nextPageToken'] = token
+        page = jira_api_request('POST', 'rest/api/3/search/jql', body=body, env=env)
+        issues += page.get('issues', [])
+        token = page.get('nextPageToken')
+        if not token or page.get('isLast'):
+            break
+    return issues
+
+
+def jira_api_comment(key: str, text: str, env: dict | None = None,
+                     media: dict | None = None) -> dict:
+    """Add a comment to an issue; returns the created comment (`id`, `self`).
+
+    Search: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
+
+    `media` — {file name: media-uuid} for `!name!` lines in the text (see `jira_api_text_adf`);
+    assembled by `jira_api_attach` + `jira_api_media_id`, the CLI does it itself (`--attach`).
+
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
+    """
+    env = env or jira_api_env()
+    return jira_api_request('POST', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment",
+                            body={'body': jira_api_text_adf(text, media)}, env=env)
+
+
+def jira_api_comment_update(key: str, comment_id: str, text: str, env: dict | None = None,
+                            media: dict | None = None) -> dict:
+    """Replace the comment text entirely (`PUT …/comment/{id}`); the `!name!` rule is the same.
+
+    ⚠ Editing a published one is also a publication. Images of the previous version are not
+    pulled in by themselves: their names must be in `media` (`jira_api_attachments_media`).
+
+    Search: edit a Jira comment, replace comment text, update published comment.
+    """
+    env = env or jira_api_env()
+    return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment/{comment_id}",
+                            body={'body': jira_api_text_adf(text, media)}, env=env)
+
+
+def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | None = None,
+                            env: dict | None = None) -> dict:
+    """Append paragraphs to the end of a comment, leaving its body as it was; returns the changed comment.
+
+    `jira_api_comment_update` rewrites the comment entirely and loses the previous
+    formatting (images, lists); here — GET `rest/api/3/issue/{key}/comment/{id}`,
+    paragraphs from `text` (`jira_api_text_adf`) are appended to `body.content` and the body
+    is returned by PUT. `paths` are first attached to the issue (`jira_api_attach`):
+    `!name!` in `text` — an image from those uploads, `[^name]` — a link to the download URL
+    of the attachment (the `content` of the attach answer — the same way Acme report tools do with PDF).
+    If a name from `text` is not among `paths` — a `RuntimeError` before any publication.
+
+    Search: append a report link to the end of a comment with images; appending a
+    report link to the end of an existing Jira comment.
+
+    ⚠ Editing a published comment and attaching files are also a publication.
+    """
+    env = env or jira_api_env()
+    issue_key = jira_api_key(key, env['aliases'])
+    want_media = set(re.findall(r'^\s*!([^!\n]+)!\s*$', text, re.M))
+    want_links = set(re.findall(r'\[\^([^\]]+)\]', text))
+    given = {os.path.basename(p) for p in paths or []}
+    missing = sorted((want_media | want_links) - given)
+    if missing:
+        raise RuntimeError(f'{issue_key}: attachments {", ".join(missing)} are not among the attached — '
+                           f'attach them in this same call (in CLI — --append ID --attach file)')
+    attached = jira_api_attach(issue_key, paths, env) if paths else []
+    by_name = {a['filename']: a for a in attached}
+    media = {n: jira_api_media_id(by_name[n]['id'], env) for n in want_media}
+    links = {n: by_name[n]['content'] for n in want_links}
+    tail = f"rest/api/3/issue/{issue_key}/comment/{comment_id}"
+    got = jira_api_request('GET', tail, env=env) or {}
+    body = got.get('body') or {'type': 'doc', 'version': 1}
+    merged = {**body, 'content': list(body.get('content') or [])
+                             + list(jira_api_text_adf(text, media, links)['content'])}
+    return jira_api_request('PUT', tail, body={'body': merged}, env=env)
+
+
+def jira_api_prod_pushed(key: str, mention: dict | str | None = None, env: dict | None = None,
+                         dry: bool = False) -> dict:
+    """Publish «@QA I pushed to Prod» in the issue — this is how the team marks a Prod deployment.
+
+    The comment body is exactly the QA mention and the text ` I pushed to Prod`, without a period and without
+    other words (so in APP-2159, APP-2193, APP-2197, CORE2-1606). `mention` —
+    `{accountId, displayName}` or just an accountId (the name is refined via `rest/api/3/user`);
+    without it QA is found by itself — `jira_api_issue_qa`. `dry` — assemble and return without publishing.
+    Returns `{'key', 'qa', 'text', 'comment'}`, on `dry` the comment is None.
+
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
+
+    Raises:
+        RuntimeError: QA not found and `mention` not given — it does not publish without a mention.
+
+    Search: mark prod deployment in Jira, QA I pushed to Prod comment, prod push mention.
+    """
+    env = env or jira_api_env()
+    issue_key = jira_api_key(key, env['aliases'])
+    if isinstance(mention, str):
+        mention = _user_get_by(mention, env)
+    qa = mention or jira_api_issue_qa(issue_key, env)
+    if not qa:
+        raise RuntimeError(f'{issue_key}: QA not found — pass mention=<accountId> '
+                           f'(in CLI: --mention <accountId>)')
+    text = f"[~accountid:{qa['accountId']}|{qa.get('displayName') or qa['accountId']}]{PROD_PUSHED_TEXT}"
+    return {'key': issue_key, 'qa': qa, 'text': text,
+            'comment': None if dry else jira_api_comment(issue_key, text, env)}
+
+
+def jira_api_issue_create(project: str, summary: str, description: str = '',
+                          issue_type: str = 'Task', assign_me: bool = True,
+                          fields: dict | None = None, env: dict | None = None,
+                          attach: list | None = None) -> dict:
+    """Create an issue; returns `{'id', 'key', 'self'}` of the created one.
+
+    `description` — plain text (paragraphs via an empty line, markup `jira_api_text_adf`).
+    `attach` — image paths: attached to the issue, and `!file name!` lines of the description become
+    images **in the description itself** (`jira_api_issue_describe`) — just attached files are
+    not visible in the description (APP-2214, 03.12). `assign_me` — assignee = the token owner;
+    `fields` — additional fields as is (`priority`, `labels`, …).
+
+    Search: create an issue in jira with screenshots; a bug with images in the description.
+
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
+    """
+    env = env or jira_api_env()
+    body = {'project': {'key': project}, 'summary': summary, 'issuetype': {'name': issue_type}}
+    if description:
+        body['description'] = jira_api_text_adf(description)
+    if assign_me:
+        body['assignee'] = {'accountId': jira_api_request('GET', 'rest/api/3/myself', env=env)['accountId']}
+    body.update(fields or {})
+    created = jira_api_request('POST', 'rest/api/3/issue', body={'fields': body}, env=env)
+    if attach:
+        jira_api_attach(created['key'], attach, env=env)
+        if description:
+            jira_api_issue_describe(created['key'], description, env=env)
+    return created
+
+
+def jira_api_issue_describe(key: str, text: str, env: dict | None = None) -> dict:
+    """Replace the issue description; `!file name!` lines — images from the issue attachments.
+
+    The description is stored in ADF: an image there is a `media` node with the attachment media-uuid, not a file
+    name, so first attach (`jira_api_attach`), then describe. A name not among the
+    attachments — an error, not a silent `!name!` string in the text.
+
+    Search: insert images into a jira issue description; screenshots in description;
+    fix an issue description.
+
+    ⚠ Publication on behalf of the token owner — call only on a direct request.
+    """
+    env = env or jira_api_env()
+    names = set(re.findall(r'^\s*!([^!\n]+)!\s*$', text, re.M))
+    media = jira_api_attachments_media(key, env) if names else {}
+    missing = sorted(names - set(media))
+    if missing:
+        raise RuntimeError(f'{key}: no attachments {", ".join(missing)} — jira_api_attach first')
+    return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
+                            body={'fields': {'description': jira_api_text_adf(text, media)}}, env=env)
+
+
+def jira_api_attachments_media(key: str, env: dict | None = None) -> dict:
+    """{file name: media-uuid} for all issue attachments — to insert them into text again."""
+    env = env or jira_api_env()
+    issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
+                             params={'fields': 'attachment'}, env=env)
+    return {a['filename']: jira_api_media_id(a['id'], env) for a in issue['fields']['attachment']}
+
+
+def jira_api_media_id(attachment_id: str, env: dict | None = None) -> str:
+    """The Media Services file UUID by attachment id — the ADF `media` node expects it.
+
+    The attachment metadata (`rest/api/3/attachment/{id}`) does not have this UUID. It is
+    only in the `Location` of the 303 answer to `rest/api/3/attachment/content/{id}`
+    (`…api.media.atlassian.com/file/<uuid>/binary…`), so we do not follow the redirect.
+    With `?redirect=false` Jira gives the file itself — the UUID cannot be learned.
+
+    Search: media file UUID by attachment id, ADF media node image, Jira attachment media services.
+    """
+    env = env or jira_api_env()
+    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
+    base = _GATEWAY_CACHE[(env['url'], 'jira')]
+    auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    req = urllib.request.Request(f'{base}/rest/api/3/attachment/content/{attachment_id}',
+                                 headers={'Authorization': f'Basic {auth}'})
+    try:
+        urllib.request.build_opener(_NoRedirect).open(req, timeout=20)
+    except urllib.error.HTTPError as err:
+        match = re.search(r'/file/([0-9a-f-]{36})/', err.headers.get('Location') or '')
+        if err.code in (301, 302, 303, 307) and match:
+            return match.group(1)
+        raise RuntimeError(f'{err.code} attachment/content/{attachment_id}: no media-uuid in Location')
+    raise RuntimeError(f'attachment/content/{attachment_id}: expected 303, got the file')
+
+
+def jira_api_download(key: str, out_dir: str, names: list | None = None,
+                      env: dict | None = None) -> list:
+    """Download issue attachments into `out_dir`; returns the saved file paths.
+
+    `names` — file names (a substring, case-insensitive); empty — all attachments.
+    The file is taken via `rest/api/3/attachment/content/{id}?redirect=false`: this way Jira gives
+    the content itself, not a 303 to Media Services (that one needs another authorization).
+    ⚠ Issue attachments often carry creds (staging info) — the directory is local only,
+    rights 600, do not put into git and reports.
+
+    Search: download Jira attachments, save issue files, attachment content by name.
+    """
+    env = env or jira_api_env()
+    issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
+                             params={'fields': 'attachment'}, env=env)
+    wanted = [n.lower() for n in names or []]
+    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
+    base = _GATEWAY_CACHE[(env['url'], 'jira')]
+    auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
+    os.makedirs(out_dir, mode=0o700, exist_ok=True)
+    saved = []
+    for att in issue['fields']['attachment']:
+        name = att['filename']
+        if wanted and not any(w in name.lower() for w in wanted):
+            continue
+        req = urllib.request.Request(
+            f"{base}/rest/api/3/attachment/content/{att['id']}?redirect=false",
+            headers={'Authorization': f'Basic {auth}'})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = resp.read()
+        path = os.path.join(out_dir, os.path.basename(name))
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb') as fh:
+            fh.write(data)
+        saved.append(path)
+    return saved
+
+
+def jira_api_attach(key: str, paths: list, env: dict | None = None) -> list:
+    """Attach files to an issue; returns the attachment list (`id`, `filename`, `content`).
+
+    ⚠ Publication: an attachment is visible to everyone who sees the issue — call only on request.
+    Multipart to `rest/api/3/issue/{key}/attachments` with `X-Atlassian-Token: no-check`
+    (without it Jira answers 403 XSRF check failed).
+
+    ⚠ Every file by its own request: seven frames (~800 KB) in one body hung for 5+ minutes
+    without an answer (the urllib timeout is on socket read, not the whole request), while one by one the same
+    files went in 1–2 s each (APP-2214, 03.12).
+
+    Search: attach files to a Jira issue, upload attachment multipart, X-Atlassian-Token no-check.
+    """
+    env = env or jira_api_env()
+    path = f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/attachments"
+    attached = []
+    for file in paths:
+        raw, headers = jira_api_multipart([file])
+        attached += jira_api_request('POST', path, env=env, timeout=60, raw=raw, headers=headers) or []
+    return attached
+
+
+def jira_api_multipart(paths: list) -> tuple:
+    """The multipart body (a `file` field per path) and headers for an Atlassian attachment upload.
+
+    Shared by Jira (`issue/{key}/attachments`) and Confluence (`content/{id}/child/attachment`):
+    both need `X-Atlassian-Token: no-check`, else 403 XSRF check failed.
+
+    Returns:
+        `(raw, headers)` — ready arguments of `jira_api_request(..., raw=, headers=)`.
+
+    Search: multipart body for attachment upload, Atlassian upload headers, file field per path.
+    """
+    boundary = 'jira-api-' + base64.b16encode(os.urandom(8)).decode().lower()
+    parts = []
+    for path in paths:
+        name = os.path.basename(path)
+        with open(path, 'rb') as fh:
+            payload = fh.read()
+        mime = {'.png': 'image/png', '.pdf': 'application/pdf'}.get(
+            os.path.splitext(name.lower())[1], 'application/octet-stream')
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+                     f'filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + payload + b'\r\n')
+    raw = b''.join(parts) + f'--{boundary}--\r\n'.encode()
+    return raw, {'Content-Type': f'multipart/form-data; boundary={boundary}',
+                 'X-Atlassian-Token': 'no-check'}
+
+
+def jira_api_adf_text(node) -> str:
+    """ADF (description, comment) → plain text; None → ''.
+
+    Search: ADF to plain text, read Jira description comment, convert ADF document.
+    """
+    if not node:
+        return ''
+    if isinstance(node, str):
+        return node
+    return _jira_adf_walk(node).strip()
+
+
+def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None = None) -> dict:
+    """Text → an ADF document: paragraphs by an empty line, `- ` — a list, ``` — code,
+    a markdown table (`| a | b |` + a `|---|---|` line) — a table, the first line — the header.
+
+    A `!name!` line (a name from `media`) — an image (`mediaSingle`); inside a line
+    `[~accountid:ID|Name]` — a mention (Jira will notify the person, as with «@Name» in
+    the browser), `[text](url)` and a bare `https://…` — a link, `` `…` `` — code.
+    `[^name]` (a name from `links`, name → attachment download URL) — a file link;
+    a name not in `links` — the placeholder stays text, not a link to nowhere.
+
+    Search: text to ADF document, markdown to Jira format, paragraphs lists tables mentions images.
+    """
+    media = media or {}
+    content, para, items = [], [], []
+    lines = text.splitlines()
+    i = 0
+
+    def flush():
+        if para:
+            inline = []
+            for n, line in enumerate(para):
+                if n:
+                    inline.append({'type': 'hardBreak'})
+                inline.extend(_jira_inline(line, links))
+            content.append({'type': 'paragraph', 'content': inline})
+            para.clear()
+        if items:
+            content.append({'type': 'bulletList', 'content': [
+                {'type': 'listItem', 'content': [
+                    {'type': 'paragraph', 'content': _jira_inline(it, links)}]}
+                for it in items]})
+            items.clear()
+
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('```'):
+            flush()
+            lang, code = line[3:].strip(), []
+            i += 1
+            while i < len(lines) and not lines[i].startswith('```'):
+                code.append(lines[i])
+                i += 1
+            block = {'type': 'codeBlock', 'content': [{'type': 'text', 'text': '\n'.join(code) or ' '}]}
+            if lang:
+                block['attrs'] = {'language': lang}
+            content.append(block)
+        elif re.fullmatch(r'!(.+)!', line.strip()) and line.strip()[1:-1] in media:
+            flush()
+            content.append({'type': 'mediaSingle', 'attrs': {'layout': 'align-start'}, 'content': [
+                {'type': 'media', 'attrs': {'type': 'file', 'id': media[line.strip()[1:-1]],
+                                            'collection': '', 'alt': line.strip()[1:-1]}}]})
+        elif _jira_table_row(line) and i + 1 < len(lines) and _jira_table_rule(lines[i + 1]):
+            flush()
+            rows = [_jira_table_row(line)]
+            i += 2
+            while i < len(lines) and _jira_table_row(lines[i]):
+                rows.append(_jira_table_row(lines[i]))
+                i += 1
+            content.append(_jira_table(rows, links))
+            continue
+        elif re.match(r'^\s*[-*] ', line):
+            if para:
+                flush()
+            items.append(re.sub(r'^\s*[-*] ', '', line))
+        elif not line.strip():
+            flush()
+        else:
+            if items:
+                flush()
+            para.append(line)
+        i += 1
+    flush()
+    return {'type': 'doc', 'version': 1, 'content': content}
 
 
 def _jira_transitions(issue_key: str, env: dict, status: str = '') -> list:
@@ -732,368 +1116,6 @@ def _jira_is_time(fid: str, meta: dict) -> bool:
 def _jira_has_worklog(update: dict | None) -> bool:
     return any((e.get('add') or {}).get('timeSpent') or (e.get('add') or {}).get('timeSpentSeconds')
                for e in (update or {}).get('worklog', []) if isinstance(e, dict))
-
-
-def jira_api_search(jql: str, fields: list | None = None, limit: int = 50,
-                    env: dict | None = None) -> list:
-    """Issues by JQL (up to `limit`), pages `nextPageToken` by itself."""
-    issues, token = [], None
-    while len(issues) < limit:
-        body = {'jql': jql, 'maxResults': min(100, limit - len(issues)),
-                'fields': fields or ['summary', 'status', 'assignee', 'updated']}
-        if token:
-            body['nextPageToken'] = token
-        page = jira_api_request('POST', 'rest/api/3/search/jql', body=body, env=env)
-        issues += page.get('issues', [])
-        token = page.get('nextPageToken')
-        if not token or page.get('isLast'):
-            break
-    return issues
-
-
-def jira_api_comment(key: str, text: str, env: dict | None = None,
-                     media: dict | None = None) -> dict:
-    """Add a comment to an issue; returns the created comment (`id`, `self`).
-
-    Search: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
-
-    `media` — {file name: media-uuid} for `!name!` lines in the text (see `jira_api_text_adf`);
-    assembled by `jira_api_attach` + `jira_api_media_id`, the CLI does it itself (`--attach`).
-
-    ⚠ Publication on behalf of the token owner — call only on a direct request.
-    """
-    env = env or jira_api_env()
-    return jira_api_request('POST', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment",
-                            body={'body': jira_api_text_adf(text, media)}, env=env)
-
-
-def jira_api_comment_update(key: str, comment_id: str, text: str, env: dict | None = None,
-                            media: dict | None = None) -> dict:
-    """Replace the comment text entirely (`PUT …/comment/{id}`); the `!name!` rule is the same.
-
-    ⚠ Editing a published one is also a publication. Images of the previous version are not
-    pulled in by themselves: their names must be in `media` (`jira_api_attachments_media`).
-    """
-    env = env or jira_api_env()
-    return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/comment/{comment_id}",
-                            body={'body': jira_api_text_adf(text, media)}, env=env)
-
-
-def jira_api_comment_append(key: str, comment_id: str, text: str, paths: list | None = None,
-                            env: dict | None = None) -> dict:
-    """Append paragraphs to the end of a comment, leaving its body as it was; returns the changed comment.
-
-    `jira_api_comment_update` rewrites the comment entirely and loses the previous
-    formatting (images, lists); here — GET `rest/api/3/issue/{key}/comment/{id}`,
-    paragraphs from `text` (`jira_api_text_adf`) are appended to `body.content` and the body
-    is returned by PUT. `paths` are first attached to the issue (`jira_api_attach`):
-    `!name!` in `text` — an image from those uploads, `[^name]` — a link to the download URL
-    of the attachment (the `content` of the attach answer — the same way Acme report tools do with PDF).
-    If a name from `text` is not among `paths` — a `RuntimeError` before any publication.
-
-    Search: append a report link to the end of a comment with images; appending a
-    report link to the end of an existing Jira comment.
-
-    ⚠ Editing a published comment and attaching files are also a publication.
-    """
-    env = env or jira_api_env()
-    issue_key = jira_api_key(key, env['aliases'])
-    want_media = set(re.findall(r'^\s*!([^!\n]+)!\s*$', text, re.M))
-    want_links = set(re.findall(r'\[\^([^\]]+)\]', text))
-    given = {os.path.basename(p) for p in paths or []}
-    missing = sorted((want_media | want_links) - given)
-    if missing:
-        raise RuntimeError(f'{issue_key}: attachments {", ".join(missing)} are not among the attached — '
-                           f'attach them in this same call (in CLI — --append ID --attach file)')
-    attached = jira_api_attach(issue_key, paths, env) if paths else []
-    by_name = {a['filename']: a for a in attached}
-    media = {n: jira_api_media_id(by_name[n]['id'], env) for n in want_media}
-    links = {n: by_name[n]['content'] for n in want_links}
-    tail = f"rest/api/3/issue/{issue_key}/comment/{comment_id}"
-    got = jira_api_request('GET', tail, env=env) or {}
-    body = got.get('body') or {'type': 'doc', 'version': 1}
-    merged = {**body, 'content': list(body.get('content') or [])
-                             + list(jira_api_text_adf(text, media, links)['content'])}
-    return jira_api_request('PUT', tail, body={'body': merged}, env=env)
-
-
-def jira_api_prod_pushed(key: str, mention: dict | str | None = None, env: dict | None = None,
-                         dry: bool = False) -> dict:
-    """Publish «@QA I pushed to Prod» in the issue — this is how the team marks a Prod deployment.
-
-    The comment body is exactly the QA mention and the text ` I pushed to Prod`, without a period and without
-    other words (so in APP-2159, APP-2193, APP-2197, CORE2-1606). `mention` —
-    `{accountId, displayName}` or just an accountId (the name is refined via `rest/api/3/user`);
-    without it QA is found by itself — `jira_api_issue_qa`. `dry` — assemble and return without publishing.
-    Returns `{'key', 'qa', 'text', 'comment'}`, on `dry` the comment is None.
-
-    ⚠ Publication on behalf of the token owner — call only on a direct request.
-
-    Raises:
-        RuntimeError: QA not found and `mention` not given — it does not publish without a mention.
-    """
-    env = env or jira_api_env()
-    issue_key = jira_api_key(key, env['aliases'])
-    if isinstance(mention, str):
-        mention = _user_get_by(mention, env)
-    qa = mention or jira_api_issue_qa(issue_key, env)
-    if not qa:
-        raise RuntimeError(f'{issue_key}: QA not found — pass mention=<accountId> '
-                           f'(in CLI: --mention <accountId>)')
-    text = f"[~accountid:{qa['accountId']}|{qa.get('displayName') or qa['accountId']}]{PROD_PUSHED_TEXT}"
-    return {'key': issue_key, 'qa': qa, 'text': text,
-            'comment': None if dry else jira_api_comment(issue_key, text, env)}
-
-
-def jira_api_issue_create(project: str, summary: str, description: str = '',
-                          issue_type: str = 'Task', assign_me: bool = True,
-                          fields: dict | None = None, env: dict | None = None,
-                          attach: list | None = None) -> dict:
-    """Create an issue; returns `{'id', 'key', 'self'}` of the created one.
-
-    `description` — plain text (paragraphs via an empty line, markup `jira_api_text_adf`).
-    `attach` — image paths: attached to the issue, and `!file name!` lines of the description become
-    images **in the description itself** (`jira_api_issue_describe`) — just attached files are
-    not visible in the description (APP-2214, 03.12). `assign_me` — assignee = the token owner;
-    `fields` — additional fields as is (`priority`, `labels`, …).
-
-    Search: create an issue in jira with screenshots; a bug with images in the description.
-
-    ⚠ Publication on behalf of the token owner — call only on a direct request.
-    """
-    env = env or jira_api_env()
-    body = {'project': {'key': project}, 'summary': summary, 'issuetype': {'name': issue_type}}
-    if description:
-        body['description'] = jira_api_text_adf(description)
-    if assign_me:
-        body['assignee'] = {'accountId': jira_api_request('GET', 'rest/api/3/myself', env=env)['accountId']}
-    body.update(fields or {})
-    created = jira_api_request('POST', 'rest/api/3/issue', body={'fields': body}, env=env)
-    if attach:
-        jira_api_attach(created['key'], attach, env=env)
-        if description:
-            jira_api_issue_describe(created['key'], description, env=env)
-    return created
-
-
-def jira_api_issue_describe(key: str, text: str, env: dict | None = None) -> dict:
-    """Replace the issue description; `!file name!` lines — images from the issue attachments.
-
-    The description is stored in ADF: an image there is a `media` node with the attachment media-uuid, not a file
-    name, so first attach (`jira_api_attach`), then describe. A name not among the
-    attachments — an error, not a silent `!name!` string in the text.
-
-    Search: insert images into a jira issue description; screenshots in description;
-    fix an issue description.
-
-    ⚠ Publication on behalf of the token owner — call only on a direct request.
-    """
-    env = env or jira_api_env()
-    names = set(re.findall(r'^\s*!([^!\n]+)!\s*$', text, re.M))
-    media = jira_api_attachments_media(key, env) if names else {}
-    missing = sorted(names - set(media))
-    if missing:
-        raise RuntimeError(f'{key}: no attachments {", ".join(missing)} — jira_api_attach first')
-    return jira_api_request('PUT', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
-                            body={'fields': {'description': jira_api_text_adf(text, media)}}, env=env)
-
-
-def jira_api_attachments_media(key: str, env: dict | None = None) -> dict:
-    """{file name: media-uuid} for all issue attachments — to insert them into text again."""
-    env = env or jira_api_env()
-    issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
-                             params={'fields': 'attachment'}, env=env)
-    return {a['filename']: jira_api_media_id(a['id'], env) for a in issue['fields']['attachment']}
-
-
-def jira_api_media_id(attachment_id: str, env: dict | None = None) -> str:
-    """The Media Services file UUID by attachment id — the ADF `media` node expects it.
-
-    The attachment metadata (`rest/api/3/attachment/{id}`) does not have this UUID. It is
-    only in the `Location` of the 303 answer to `rest/api/3/attachment/content/{id}`
-    (`…api.media.atlassian.com/file/<uuid>/binary…`), so we do not follow the redirect.
-    With `?redirect=false` Jira gives the file itself — the UUID cannot be learned.
-    """
-    env = env or jira_api_env()
-    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
-    base = _GATEWAY_CACHE[(env['url'], 'jira')]
-    auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
-
-    class _NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-
-    req = urllib.request.Request(f'{base}/rest/api/3/attachment/content/{attachment_id}',
-                                 headers={'Authorization': f'Basic {auth}'})
-    try:
-        urllib.request.build_opener(_NoRedirect).open(req, timeout=20)
-    except urllib.error.HTTPError as err:
-        match = re.search(r'/file/([0-9a-f-]{36})/', err.headers.get('Location') or '')
-        if err.code in (301, 302, 303, 307) and match:
-            return match.group(1)
-        raise RuntimeError(f'{err.code} attachment/content/{attachment_id}: no media-uuid in Location')
-    raise RuntimeError(f'attachment/content/{attachment_id}: expected 303, got the file')
-
-
-def jira_api_download(key: str, out_dir: str, names: list | None = None,
-                      env: dict | None = None) -> list:
-    """Download issue attachments into `out_dir`; returns the saved file paths.
-
-    `names` — file names (a substring, case-insensitive); empty — all attachments.
-    The file is taken via `rest/api/3/attachment/content/{id}?redirect=false`: this way Jira gives
-    the content itself, not a 303 to Media Services (that one needs another authorization).
-    ⚠ Issue attachments often carry creds (staging info) — the directory is local only,
-    rights 600, do not put into git and reports.
-    """
-    env = env or jira_api_env()
-    issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
-                             params={'fields': 'attachment'}, env=env)
-    wanted = [n.lower() for n in names or []]
-    jira_api_request('GET', 'rest/api/3/myself', env=env)  # pick the direct address or the gateway
-    base = _GATEWAY_CACHE[(env['url'], 'jira')]
-    auth = base64.b64encode(f"{env['email']}:{env['token']}".encode()).decode()
-    os.makedirs(out_dir, mode=0o700, exist_ok=True)
-    saved = []
-    for att in issue['fields']['attachment']:
-        name = att['filename']
-        if wanted and not any(w in name.lower() for w in wanted):
-            continue
-        req = urllib.request.Request(
-            f"{base}/rest/api/3/attachment/content/{att['id']}?redirect=false",
-            headers={'Authorization': f'Basic {auth}'})
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = resp.read()
-        path = os.path.join(out_dir, os.path.basename(name))
-        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb') as fh:
-            fh.write(data)
-        saved.append(path)
-    return saved
-
-
-def jira_api_attach(key: str, paths: list, env: dict | None = None) -> list:
-    """Attach files to an issue; returns the attachment list (`id`, `filename`, `content`).
-
-    ⚠ Publication: an attachment is visible to everyone who sees the issue — call only on request.
-    Multipart to `rest/api/3/issue/{key}/attachments` with `X-Atlassian-Token: no-check`
-    (without it Jira answers 403 XSRF check failed).
-
-    ⚠ Every file by its own request: seven frames (~800 KB) in one body hung for 5+ minutes
-    without an answer (the urllib timeout is on socket read, not the whole request), while one by one the same
-    files went in 1–2 s each (APP-2214, 03.12).
-    """
-    env = env or jira_api_env()
-    path = f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}/attachments"
-    attached = []
-    for file in paths:
-        raw, headers = jira_api_multipart([file])
-        attached += jira_api_request('POST', path, env=env, timeout=60, raw=raw, headers=headers) or []
-    return attached
-
-
-def jira_api_multipart(paths: list) -> tuple:
-    """The multipart body (a `file` field per path) and headers for an Atlassian attachment upload.
-
-    Shared by Jira (`issue/{key}/attachments`) and Confluence (`content/{id}/child/attachment`):
-    both need `X-Atlassian-Token: no-check`, else 403 XSRF check failed.
-
-    Returns:
-        `(raw, headers)` — ready arguments of `jira_api_request(..., raw=, headers=)`.
-    """
-    boundary = 'jira-api-' + base64.b16encode(os.urandom(8)).decode().lower()
-    parts = []
-    for path in paths:
-        name = os.path.basename(path)
-        with open(path, 'rb') as fh:
-            payload = fh.read()
-        mime = {'.png': 'image/png', '.pdf': 'application/pdf'}.get(
-            os.path.splitext(name.lower())[1], 'application/octet-stream')
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
-                     f'filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + payload + b'\r\n')
-    raw = b''.join(parts) + f'--{boundary}--\r\n'.encode()
-    return raw, {'Content-Type': f'multipart/form-data; boundary={boundary}',
-                 'X-Atlassian-Token': 'no-check'}
-
-
-def jira_api_adf_text(node) -> str:
-    """ADF (description, comment) → plain text; None → ''."""
-    if not node:
-        return ''
-    if isinstance(node, str):
-        return node
-    return _jira_adf_walk(node).strip()
-
-
-def jira_api_text_adf(text: str, media: dict | None = None, links: dict | None = None) -> dict:
-    """Text → an ADF document: paragraphs by an empty line, `- ` — a list, ``` — code,
-    a markdown table (`| a | b |` + a `|---|---|` line) — a table, the first line — the header.
-
-    A `!name!` line (a name from `media`) — an image (`mediaSingle`); inside a line
-    `[~accountid:ID|Name]` — a mention (Jira will notify the person, as with «@Name» in
-    the browser), `[text](url)` and a bare `https://…` — a link, `` `…` `` — code.
-    `[^name]` (a name from `links`, name → attachment download URL) — a file link;
-    a name not in `links` — the placeholder stays text, not a link to nowhere.
-    """
-    media = media or {}
-    content, para, items = [], [], []
-    lines = text.splitlines()
-    i = 0
-
-    def flush():
-        if para:
-            inline = []
-            for n, line in enumerate(para):
-                if n:
-                    inline.append({'type': 'hardBreak'})
-                inline.extend(_jira_inline(line, links))
-            content.append({'type': 'paragraph', 'content': inline})
-            para.clear()
-        if items:
-            content.append({'type': 'bulletList', 'content': [
-                {'type': 'listItem', 'content': [
-                    {'type': 'paragraph', 'content': _jira_inline(it, links)}]}
-                for it in items]})
-            items.clear()
-
-    while i < len(lines):
-        line = lines[i]
-        if line.startswith('```'):
-            flush()
-            lang, code = line[3:].strip(), []
-            i += 1
-            while i < len(lines) and not lines[i].startswith('```'):
-                code.append(lines[i])
-                i += 1
-            block = {'type': 'codeBlock', 'content': [{'type': 'text', 'text': '\n'.join(code) or ' '}]}
-            if lang:
-                block['attrs'] = {'language': lang}
-            content.append(block)
-        elif re.fullmatch(r'!(.+)!', line.strip()) and line.strip()[1:-1] in media:
-            flush()
-            content.append({'type': 'mediaSingle', 'attrs': {'layout': 'align-start'}, 'content': [
-                {'type': 'media', 'attrs': {'type': 'file', 'id': media[line.strip()[1:-1]],
-                                            'collection': '', 'alt': line.strip()[1:-1]}}]})
-        elif _jira_table_row(line) and i + 1 < len(lines) and _jira_table_rule(lines[i + 1]):
-            flush()
-            rows = [_jira_table_row(line)]
-            i += 2
-            while i < len(lines) and _jira_table_row(lines[i]):
-                rows.append(_jira_table_row(lines[i]))
-                i += 1
-            content.append(_jira_table(rows, links))
-            continue
-        elif re.match(r'^\s*[-*] ', line):
-            if para:
-                flush()
-            items.append(re.sub(r'^\s*[-*] ', '', line))
-        elif not line.strip():
-            flush()
-        else:
-            if items:
-                flush()
-            para.append(line)
-        i += 1
-    flush()
-    return {'type': 'doc', 'version': 1, 'content': content}
 
 
 def _jira_table_row(line: str) -> list | None:

@@ -1,6 +1,8 @@
 """
 OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials.
 
+Search: OpenSearch through Google SSO SAML, Dashboards queries without REST credentials, OpenSearch search filters count.
+
 The module was born on a deployment (2026-11) where the cluster REST turned out to be closed from
 outside, and the entrance — only SAML through Google. The map of pitfalls is in the docstring, it
 is half of the module's value.
@@ -99,7 +101,7 @@ import urllib.error
 import urllib.request
 
 from clacoto.config_.config_ import ENV_LOCAL_PATH
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # '' — the project's `.env.local`: config computes the root from itself (the parent of the
 # Clacoto checkout), no file — only os.environ. The project passes its own path to the env
@@ -152,25 +154,6 @@ def opensearch_env(env_file: str = DEFAULT_ENV_FILE) -> dict:
     return env
 
 
-def _persist_cookies(env: dict, fresh: dict) -> None:
-    """Write the expired cookies back into the env file (the file is 0600, secrets do not go to stdout)."""
-    p = pathlib.Path(env["file"])
-    if not p.is_file():
-        return
-    key_by_name = {"security_authentication": "OPENSEARCH_COOKIE",
-                   "security_authentication_saml1": "OPENSEARCH_COOKIE_SAML"}
-    text = p.read_text()
-    changed = False
-    for name, var in key_by_name.items():
-        new = fresh.get(name)
-        if new and new != env["cookies"].get(name):
-            env["cookies"][name] = new
-            text, n = re.subn(rf"^{var}=.*$", f"{var}={new}", text, count=1, flags=re.M)
-            changed = changed or n > 0
-    if changed:
-        p.write_text(text)
-
-
 def opensearch_search(body: dict, env: dict | None = None, timeout: int = 90) -> dict:
     """POST a query into the search strategy; gives back the cluster's rawResponse.
 
@@ -208,22 +191,6 @@ def opensearch_search(body: dict, env: dict | None = None, timeout: int = 90) ->
     return doc["rawResponse"]
 
 
-def _iso(ms):
-    """epoch-milliseconds from sort into ISO; a non-number (no sorting) — as is."""
-    if isinstance(ms, bool) or not isinstance(ms, (int, float)):
-        return ms
-    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).isoformat()
-
-
-def _parse_set_cookie(headers: list) -> dict:
-    fresh = {}
-    for line in headers:
-        m = re.match(r"^(security_authentication(?:_saml1)?)=([^;]*)", line)
-        if m and m.group(2):
-            fresh[m.group(1)] = m.group(2)
-    return fresh
-
-
 def opensearch_filters(query: str = "all", filters=(), time_from: str | None = None,
                        time_to: str | None = None, time_field: str = "timestamp") -> list:
     """bool.filter filters: a query fragment + match_phrase FIELD=VALUE + a time range.
@@ -247,31 +214,6 @@ def opensearch_filters(query: str = "all", filters=(), time_from: str | None = N
     return parts
 
 
-def _query_clause(query: str) -> dict:
-    """all/* -> match_all; `{…}` -> JSON clause; the rest -> query_string (Lucene)."""
-    text = query.strip()
-    if text in ("all", "*", ""):
-        return {"match_all": {}}
-    if text.startswith("{"):
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise SystemExit(f"query looks like JSON but does not parse: {exc}") from exc
-    return {"query_string": {"query": text}}
-
-
-def _build_body(index: str, query: str, args) -> dict:
-    fs = opensearch_filters(query, args.filter, args.time_from, args.time_to, args.time_field)
-    body: dict = {"query": {"bool": {"filter": fs}} if len(fs) > 1 else fs[0],
-                  "size": args.size, "version": True}
-    if args.sort:
-        order = "desc" if args.sort.startswith("-") else "asc"
-        body["sort"] = [{args.sort.lstrip("-"): {"order": order, "unmapped_type": "boolean"}}]
-    if args.fields:
-        body["_source"] = {"includes": args.fields.split(",")}
-    return {"params": {"index": index, "body": body}}
-
-
 def opensearch_count(index: str, query: str = "all", env: dict | None = None, **kw) -> int:
     """The number of documents matching the query."""
     ns = argparse.Namespace(filter=kw.get("filter"), sort=None, size=0,
@@ -293,19 +235,6 @@ def opensearch_hits(index: str, query: str = "all", env: dict | None = None, **k
              "ts": h["_source"].get("timestamp") or h["_source"].get("@timestamp")
                    or _iso((h.get("sort") or [None])[0]),
              "_source": h["_source"]} for h in r["hits"]["hits"]]
-
-
-def _join_sort(argv: list) -> list:
-    """argparse takes `-timestamp` for a flag — glue `--sort -x` into `--sort=-x`."""
-    out, i = [], 0
-    while i < len(argv):
-        if argv[i] == "--sort" and i + 1 < len(argv):
-            out.append(f"--sort={argv[i + 1]}")
-            i += 2
-            continue
-        out.append(argv[i])
-        i += 1
-    return out
 
 
 def main() -> None:
@@ -380,6 +309,79 @@ def main() -> None:
                              time_field=args.time_field, time_from=args.time_from,
                              time_to=args.time_to):
         print(json.dumps(h, ensure_ascii=False, default=str))
+
+
+def _persist_cookies(env: dict, fresh: dict) -> None:
+    """Write the expired cookies back into the env file (the file is 0600, secrets do not go to stdout)."""
+    p = pathlib.Path(env["file"])
+    if not p.is_file():
+        return
+    key_by_name = {"security_authentication": "OPENSEARCH_COOKIE",
+                   "security_authentication_saml1": "OPENSEARCH_COOKIE_SAML"}
+    text = p.read_text()
+    changed = False
+    for name, var in key_by_name.items():
+        new = fresh.get(name)
+        if new and new != env["cookies"].get(name):
+            env["cookies"][name] = new
+            text, n = re.subn(rf"^{var}=.*$", f"{var}={new}", text, count=1, flags=re.M)
+            changed = changed or n > 0
+    if changed:
+        p.write_text(text)
+
+
+def _iso(ms):
+    """epoch-milliseconds from sort into ISO; a non-number (no sorting) — as is."""
+    if isinstance(ms, bool) or not isinstance(ms, (int, float)):
+        return ms
+    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).isoformat()
+
+
+def _parse_set_cookie(headers: list) -> dict:
+    fresh = {}
+    for line in headers:
+        m = re.match(r"^(security_authentication(?:_saml1)?)=([^;]*)", line)
+        if m and m.group(2):
+            fresh[m.group(1)] = m.group(2)
+    return fresh
+
+
+def _query_clause(query: str) -> dict:
+    """all/* -> match_all; `{…}` -> JSON clause; the rest -> query_string (Lucene)."""
+    text = query.strip()
+    if text in ("all", "*", ""):
+        return {"match_all": {}}
+    if text.startswith("{"):
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"query looks like JSON but does not parse: {exc}") from exc
+    return {"query_string": {"query": text}}
+
+
+def _build_body(index: str, query: str, args) -> dict:
+    fs = opensearch_filters(query, args.filter, args.time_from, args.time_to, args.time_field)
+    body: dict = {"query": {"bool": {"filter": fs}} if len(fs) > 1 else fs[0],
+                  "size": args.size, "version": True}
+    if args.sort:
+        order = "desc" if args.sort.startswith("-") else "asc"
+        body["sort"] = [{args.sort.lstrip("-"): {"order": order, "unmapped_type": "boolean"}}]
+    if args.fields:
+        body["_source"] = {"includes": args.fields.split(",")}
+    return {"params": {"index": index, "body": body}}
+
+
+def _join_sort(argv: list) -> list:
+    """argparse takes `-timestamp` for a flag — glue `--sort -x` into `--sort=-x`."""
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--sort" and i + 1 < len(argv):
+            out.append(f"--sort={argv[i + 1]}")
+            i += 2
+            continue
+        out.append(argv[i])
+        i += 1
+    return out
 
 
 if __name__ == "__main__":

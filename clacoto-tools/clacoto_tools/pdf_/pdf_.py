@@ -1,6 +1,8 @@
 """
 PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.
 
+Search: PDF inspection render compare, page size and embedded fonts, whiteout of windows, print HTML to PDF.
+
 The module is built around the operations that make up the forensics of a generated
 PDF: what page size is actually recorded (not always A4!), which fonts are embedded,
 what reads as text and what baked into raster, and how the rendered copy differs from
@@ -14,7 +16,7 @@ happens inside the functions.
 import json
 import os
 import re
-from clacoto.tool_.tool_cli import ToolArgumentParser
+from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
 # Extensions by the embedded stream format — as font_.font_ understands them.
