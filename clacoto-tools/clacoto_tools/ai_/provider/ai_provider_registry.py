@@ -8,15 +8,13 @@ The registry is listed explicitly, not assembled by a module walk. The service l
 of the contract: it shows what is supported at all, and an unfamiliar service name
 must give a clear refusal, not a silent pass. One exception is stated, not hidden:
 a prefix of the machine shape — letters with digits — whose variables live in the
-environment is a local server under its old deployment name, and goes to `local`.
+machine config is a local server under its old deployment name, and goes to `local`.
 """
-import os
-
 import httpx
 
 from pydantic_ai.models import Model
 
-from clacoto.ai_.ai_local import AI_LOCAL_SHAPE
+from clacoto.ai_.ai_local import AI_LOCAL_SHAPE, ai_local_config
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
 from clacoto.ai_.provider.ai_provider_fake import AiProviderFake
@@ -108,12 +106,12 @@ def _ai_provider_registry_class(provider_name: str) -> type[AiProvider] | None:
     Strategy by the service word of the model name, machine-shaped old names included.
 
     A prefix outside the list is a refusal, with one exception: names of the machine shape
-    (letters, then digits) with their variables in the environment are local servers
+    (letters, then digits) with their variables in the machine config are local servers
     of older deployments — same OpenAI-compatible stack, so the `local` strategy,
     which reads env by the same shape. No such variables — the name stays unfamiliar.
     """
     provider_class = AI_PROVIDER_REGISTRY.get(provider_name.lower())
     if (provider_class is None and AI_LOCAL_SHAPE.match(provider_name)
-            and any(key.upper().startswith(provider_name.upper() + '_') for key in os.environ)):
+            and any(key.startswith(provider_name.upper() + '_') for key in ai_local_config())):
         return AiProviderLocal
     return provider_class

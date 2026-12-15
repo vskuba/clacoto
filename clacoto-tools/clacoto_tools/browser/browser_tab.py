@@ -49,14 +49,16 @@ from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
 from clacoto.browser.browser_read import (BROWSER_READ_JS, BROWSER_READ_LINK_LIMIT,
                                    BROWSER_READ_LINK_TEXT_LIMIT, BROWSER_READ_TEXT_LIMIT,
                                    browser_read_squeeze)
+from clacoto.config_.config_local import config_local_get
 
 BROWSER_TAB_CDP = 'http://127.0.0.1:9223'
 BROWSER_TAB_TIMEOUT = 20.0
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
 # without cookies, and the whole point of the module is lost. A machine names its own
-# profile through the `BROWSER_TAB_CHROME_PROFILE` environment variable; without it the
-# machine's own profile is the home directory named `.*-chrome`, else `~/.chrome`.
+# profile through the `BROWSER_TAB_CHROME_PROFILE` variable (real env or the machine
+# `local.env`); without it the machine's own profile is the home directory named
+# `.*-chrome` (the most recently used), else `~/.chrome`.
 BROWSER_TAB_CHROME_PROFILE = os.environ.get('BROWSER_TAB_CHROME_PROFILE', '')
 BROWSER_TAB_CHROME_DIR = '~/.chrome'
 BROWSER_TAB_CHROME_BIN = 'google-chrome'
@@ -244,9 +246,10 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
 
 
 def browser_tab_chrome_profile() -> str:
-    """The chrome profile: the variable → the home directory `.*-chrome` → `~/.chrome`."""
-    if BROWSER_TAB_CHROME_PROFILE:
-        return os.path.expanduser(BROWSER_TAB_CHROME_PROFILE)
+    """The chrome profile: the variable (env or `local.env`) → the home `.*-chrome` → `~/.chrome`."""
+    named = BROWSER_TAB_CHROME_PROFILE or config_local_get('BROWSER_TAB_CHROME_PROFILE')
+    if named:
+        return os.path.expanduser(named)
     hits = [p for p in glob.glob(f'{os.path.expanduser("~")}/.*-chrome') if os.path.isdir(p)]
     return max(hits, key=os.path.getmtime) if hits else os.path.expanduser(BROWSER_TAB_CHROME_DIR)
 

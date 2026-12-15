@@ -11,12 +11,6 @@ import pytest
 import clacoto.browser.browser_tab as tab
 
 
-def _tabs(cdp=None):
-    return [{'id': 'A', 'url': 'https://mail.example/inbox', 'title': 'Inbox', 'ws': 'ws://x/A'},
-            {'id': 'B', 'url': 'https://myaccount.payoneer.com/ma/', 'title': 'Payoneer: Home',
-             'ws': 'ws://x/B'}]
-
-
 def test_tab_is_found_by_a_piece_of_address(monkeypatch):
     monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
     assert tab.browser_tab_find('PAYONEER')['id'] == 'B'
@@ -31,11 +25,6 @@ def test_missing_tab_lists_what_is_open(monkeypatch):
     monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
     with pytest.raises(LookupError, match='mail.example'):
         tab.browser_tab_find('bank')
-
-
-class _Sock:
-    def close(self):
-        pass
 
 
 def test_reading_text_and_frame(monkeypatch, tmp_path):
@@ -65,41 +54,6 @@ def test_call_skips_foreign_messages(monkeypatch):
     monkeypatch.setattr(tab, 'adb_ws_send', lambda sock, payload: None)
     monkeypatch.setattr(tab, 'adb_ws_recv', lambda sock: next(answers))
     assert tab._call(None, 7, 'X', {}) == {'ok': 1}
-
-
-class _Clock:
-    """A clock without waiting: monotonic time steps from call to call, sleep does not wait."""
-
-    def __init__(self):
-        self.t = 0.0
-
-    def monotonic(self):
-        self.t += 0.2
-        return self.t
-
-    def sleep(self, seconds):
-        pass
-
-
-def _http(answers, seen):
-    """DevTools HTTP: every trip to the port is logged, the answer is from a queue."""
-
-    def fake(req, timeout=None):
-        url = getattr(req, 'full_url', req)
-        seen.append((getattr(req, 'method', 'GET'), url))
-        answer = next(answers)
-        if isinstance(answer, Exception):
-            raise answer
-        return io.BytesIO(json.dumps(answer).encode())
-
-    return fake
-
-
-def _progress():
-    yield {'ready': 'loading', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 10}
-    yield {'ready': 'complete', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 90}
-    while True:  # further on the text stands still — the page finished drawing
-        yield {'ready': 'complete', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 200}
 
 
 def test_opening_reads_and_closes_its_own_tab(monkeypatch):
@@ -175,3 +129,87 @@ def test_dead_port_launches_chrome_detached(monkeypatch):
     assert '--user-data-dir=/prof/.chrome' in argv
     assert '--remote-debugging-port=9223' in argv and '--no-first-run' in argv
     assert argv[-1] == 'https://www.upwork.com'
+
+
+# ————— profile resolution: env / local.env / auto-detect / default —————
+
+def test_profile_from_real_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '')
+    monkeypatch.setenv('BROWSER_TAB_CHROME_PROFILE', '~/env-chrome')
+    assert tab.browser_tab_chrome_profile() == str(tmp_path / 'env-chrome')
+
+
+def test_profile_from_machine_local_env(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('BROWSER_TAB_CHROME_PROFILE', raising=False)
+    monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '')
+    cfg = tmp_path / '.config' / 'clacoto'
+    cfg.mkdir(parents=True)
+    (cfg / 'local.env').write_text('BROWSER_TAB_CHROME_PROFILE=~/file-chrome\n', encoding='utf-8')
+    assert tab.browser_tab_chrome_profile() == str(tmp_path / 'file-chrome')
+
+
+def test_profile_autodetects_newest_home_chrome_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('BROWSER_TAB_CHROME_PROFILE', raising=False)
+    monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '')
+    old, new = tmp_path / '.old-chrome', tmp_path / '.new-chrome'
+    old.mkdir()
+    new.mkdir()
+    os.utime(old, (1000, 1000))
+    os.utime(new, (2000, 2000))
+    assert tab.browser_tab_chrome_profile() == str(new)
+
+
+def test_profile_default_when_nothing_found(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('BROWSER_TAB_CHROME_PROFILE', raising=False)
+    monkeypatch.setattr(tab, 'BROWSER_TAB_CHROME_PROFILE', '')
+    assert tab.browser_tab_chrome_profile() == str(tmp_path / '.chrome')
+
+
+def _tabs(cdp=None):
+    return [{'id': 'A', 'url': 'https://mail.example/inbox', 'title': 'Inbox', 'ws': 'ws://x/A'},
+            {'id': 'B', 'url': 'https://myaccount.payoneer.com/ma/', 'title': 'Payoneer: Home',
+             'ws': 'ws://x/B'}]
+
+
+def _http(answers, seen):
+    """DevTools HTTP: every trip to the port is logged, the answer is from a queue."""
+
+    def fake(req, timeout=None):
+        url = getattr(req, 'full_url', req)
+        seen.append((getattr(req, 'method', 'GET'), url))
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
+
+    return fake
+
+
+def _progress():
+    yield {'ready': 'loading', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 10}
+    yield {'ready': 'complete', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 90}
+    while True:  # further on the text stands still — the page finished drawing
+        yield {'ready': 'complete', 'href': 'https://x.test/a', 'title': 'A page', 'chars': 200}
+
+
+class _Sock:
+    def close(self):
+        pass
+
+
+class _Clock:
+    """A clock without waiting: monotonic time steps from call to call, sleep does not wait."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        self.t += 0.2
+        return self.t
+
+    def sleep(self, seconds):
+        pass
