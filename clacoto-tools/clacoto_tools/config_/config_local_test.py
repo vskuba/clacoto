@@ -85,6 +85,52 @@ def test_values_parsed_keys_uppercased(tmp_path):
     assert values['EMPTY'] == ''
 
 
+def test_ensured_file_reads_without_dotenv(tmp_path, monkeypatch):
+    """python-dotenv is not a core dependency: a consumer venv without it must still
+    import the loader and read the file `config_local_ensure` writes (the task-board crash)."""
+    import importlib
+    import clacoto.config_.config_local as local
+    created, _ = config_local_ensure(tmp_path)
+    assert created
+    spot = tmp_path / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE
+    monkeypatch.setitem(sys.modules, 'dotenv', None)      # `import dotenv` now raises
+    with pytest.raises(ImportError):
+        import dotenv                                     # noqa: F401 — the block is real
+    reloaded = importlib.reload(local)                    # the import must not need dotenv
+    try:
+        values = reloaded.config_local_values(str(spot))
+        assert set(values) == set(_NAMES)
+        assert values['CLACOTO_NAME'] == tmp_path.name
+        assert values['LLM_LARGE_API_URL'] == 'http://127.0.0.1:8000/v1'
+        assert values['LLM_API_KEY'] == ''
+        assert reloaded.config_local_ensure(tmp_path) == (False, ())   # ensure reads too
+    finally:
+        importlib.reload(local)                           # restore for the rest of the suite
+
+
+def test_parser_matches_dotenv_when_present(tmp_path):
+    """The stdlib reader answers exactly what `dotenv_values` answers — checked against
+    the dependency where it is installed; in a venv without it the test skips."""
+    dotenv = pytest.importorskip('dotenv')
+    from clacoto.config_.config_local import _env_file_values
+    spot = tmp_path / 'env'
+    samples = (
+        config_local_template(str(tmp_path)),
+        '# comment\n\nKEY=value\n',
+        'export KEY="quoted value"\n',
+        "KEY='single'\n",
+        'KEY=plain # inline comment\n',
+        'KEY=#notcomment\n',
+        'KEY= # comment\n',
+        'EMPTY=\nBARE\n',
+        'KEY="unclosed\nNEXT=ok\n',
+        'KEY="multi\nline"\nNEXT=ok\n',
+    )
+    for text in samples:
+        spot.write_text(text, encoding='utf-8')
+        assert _env_file_values(spot) == dict(dotenv.dotenv_values(str(spot))), text
+
+
 def test_real_environment_overrides_the_file(tmp_path, monkeypatch):
     _write(tmp_path, 'LLM_API_KEY=file-k\n')
     assert config_local_get('LLM_API_KEY') == 'file-k'
