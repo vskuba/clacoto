@@ -56,16 +56,27 @@ Keys are only appended to the line, old ones do not move: `deployed_at=` (the st
 of a successful `deploy*`) and `hold_approved_at=` (the stop of a successful
 `hold*`, i.e. the moment of the pressed button) arrive to `RESULT=... tag=...
 pipeline=...` — parsing by `RESULT=` and `pipeline=` works as before.
+
+Exit codes: 0 — success, 5 — hold (waiting for approval), 4 — failed, 3 — timeout;
+2 — a refusal (the `--repo` dir is not a git clone, origin has no semver tag, a
+foreign-endpoint 404), 1 — a missing `--tag`/`--pipeline`. These are verdicts and
+refusals, not crashes. A wrong repo name (a short name from the wrong cwd, so
+`git ls-remote` / the slug lookup fails) is a code-2 refusal with the message on
+stderr, not a traceback. A 404 "Pipeline run not found" on a just-pushed tag is the
+startup race / API lag `circleci_board` rides out: `circleci_release_wait` keeps the
+target pending and polls until `timeout` (code 3), reusing the board's lag remark.
 """
 import argparse
 import re
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 
-from clacoto.circleci_.circleci_api import (circleci_api_job, circleci_api_jobs,
+from clacoto.circleci_.circleci_api import (CircleCiNotFound, circleci_api_job, circleci_api_jobs,
                                     circleci_api_latest_jobs, circleci_api_pipeline,
                                     circleci_api_slug, circleci_api_workflows)
+from clacoto.circleci_.circleci_board import CIRCLECI_BOARD_LAG_NOTE
 from clacoto.tool_.tool_cli import ToolArgumentParser
 
 # semver tags like v1.2.3 (the project has no release tag suffixes)
@@ -164,11 +175,27 @@ def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
         {'state': 'hold'|'success'|'failed'|'timeout', 'number', 'workflows'}
         plus `timeline` — the job trace (`circleci_release_timeline`) and, when the
         event happened, `deployed_at` with `hold_approved_at`.
+
+    A 404 "Pipeline run not found" on a just-pushed tag is the startup race / API lag
+    `circleci_board` rides out: while the pipeline card is on the exception the target
+    stays pending and the loop polls it until `timeout` (state `timeout`), never a
+    traceback. A 404 without a card (a foreign endpoint) is a refusal and propagates.
     """
     deadline = time.monotonic() + timeout
     last = {}
+    noted = False
     while time.monotonic() < deadline:
-        last = circleci_api_latest_jobs(slug, branch=tag)
+        try:
+            last = circleci_api_latest_jobs(slug, branch=tag)
+        except CircleCiNotFound as err:
+            if err.pipeline is None:
+                raise  # not the pipeline's workflows: a real 404, not lag (as circleci_board)
+            # the pipeline exists, its workflows are not readable yet — pending until the
+            # deadline; the API-lag remark is printed once, not every tick
+            if not noted:
+                print(f'{slug} {tag}: {CIRCLECI_BOARD_LAG_NOTE}', file=sys.stderr)
+                noted = True
+            last = {}
         if last:
             statuses = [w['status'] for w in last['workflows'].values()]
             # `last` first, `state` after: latest_jobs carries its own pipeline 'state'
@@ -364,7 +391,13 @@ def _run(argv: list) -> str:
 
 
 def _cli(argv=None):
-    """CLI: `python -m circleci_.circleci_release next|ship|wait|timeline --repo PATH …`."""
+    """CLI: `python -m circleci_.circleci_release next|ship|wait|timeline --repo PATH …`.
+
+    Exit codes: 0 — success, 5 — hold (approval), 4 — failed, 3 — timeout; 2 — a refusal
+    (the repo dir is not a git clone, origin has no semver tag, a foreign-endpoint 404),
+    1 — a missing --tag/--pipeline. A refusal is not a crash: a wrong repo name or a
+    fresh-pipeline 404 exits with a message or is waited out as API lag, never a traceback.
+    """
     ap = ToolArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('cmd', choices=('next', 'ship', 'wait', 'timeline'))
     ap.add_argument('--repo', default='.', help='the repository directory')
@@ -373,6 +406,17 @@ def _cli(argv=None):
     ap.add_argument('--until', choices=('hold', 'done'), default='hold')
     ap.add_argument('--timeout', type=int, default=1800)
     a = ap.parse_args(argv)
+    try:
+        _release_cmd(a)
+    except RuntimeError as exc:
+        # a wrong repo dir / a short name from the wrong cwd / no semver tag / a foreign
+        # 404 is a usage refusal, not a crash: the message to stderr, code 2 (not a traceback 70)
+        print(f'error: {exc}', file=sys.stderr)
+        raise SystemExit(2)
+
+
+def _release_cmd(a):
+    """The dispatch of one release subcommand; a RuntimeError is a refusal `_cli` turns into code 2."""
     if a.cmd == 'next':
         print(circleci_release_next_tag(a.repo))
         return

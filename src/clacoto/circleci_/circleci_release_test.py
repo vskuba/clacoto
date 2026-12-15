@@ -8,8 +8,12 @@ out of the job card (the job list often lacks them), and that a job without
 `started_at` — queued or an approvals-stuck `hold-prod` — does not crash the
 breakdown. Plus the outcome format: keys only get appended to `RESULT=`.
 """
+import itertools
+import time
+
 import pytest
 
+import clacoto.circleci_.circleci_api as api
 import clacoto.circleci_.circleci_release as release
 
 _SHA = 'a' * 40
@@ -358,3 +362,144 @@ def test_cli_timeline_without_visible_pipeline_stops(monkeypatch):
 
     with pytest.raises(SystemExit, match='not visible'):
         release._cli(['timeline', '--repo', '/repo', '--tag', 'v3.1.72'])
+
+
+# ── a wrong repo name is a refusal (code 2), not a traceback ──
+
+def test_cli_next_wrong_cwd_is_refusal(monkeypatch, capsys):
+    """`next --repo <short name>` from the wrong cwd: git ls-remote fails — a code-2 refusal
+    with the message on stderr, not an uncaught RuntimeError (the 12-04 crash)."""
+    def boom(argv):
+        raise RuntimeError("git -C short-name ls-remote --refs origin -> "
+                           "fatal: cannot change to 'short-name': No such file or directory")
+    monkeypatch.setattr(release, '_run', boom)
+
+    with pytest.raises(SystemExit) as stop:
+        release._cli(['next', '--repo', 'short-name'])
+
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert 'error:' in err and 'short-name' in err
+
+
+def test_cli_next_no_semver_tag_is_refusal(monkeypatch, capsys):
+    """Origin carries no semver tag — `next` refuses with code 2, not a traceback."""
+    monkeypatch.setattr(release, '_run', _fake_run([], {'refs/heads/master': _SHA}))
+
+    with pytest.raises(SystemExit) as stop:
+        release._cli(['next', '--repo', '/repo'])
+
+    assert stop.value.code == 2
+    assert 'no semver tag' in capsys.readouterr().err
+
+
+def test_cli_timeline_short_repo_is_refusal(monkeypatch, capsys):
+    """`timeline --repo <short name>`: the slug lookup says `not a git clone` — code 2,
+    not the rc-70 traceback of 12-08."""
+    def slug(repo='.'):
+        raise RuntimeError(f'not a git clone: {repo}')
+    monkeypatch.setattr(release, 'circleci_api_slug', slug)
+
+    with pytest.raises(SystemExit) as stop:
+        release._cli(['timeline', '--repo', 'short-name', '--tag', 'v3.1.72'])
+
+    assert stop.value.code == 2
+    assert 'not a git clone' in capsys.readouterr().err
+
+
+# ── a fresh-pipeline 404 is waited out as API lag (the circleci_board approach) ──
+
+def _wf404() -> Exception:
+    """404 "Pipeline run not found" with the pipeline card on the exception — lag, not a refusal."""
+    err = api.CircleCiNotFound(404, 'https://circleci.com/api/v2/pipeline/p-1/workflow',
+                               '{"message":"Pipeline run not found"}')
+    err.pipeline = {'id': 'p-1', 'number': _PIPE, 'state': 'running',
+                    'vcs': {'branch': 'v3.1.72', 'revision': _SHA}}
+    return err
+
+
+def _seq(items: list):
+    """A `circleci_api_latest_jobs` stand-in by an answer queue; an exception is raised."""
+    def fake(slug, branch):
+        item = items.pop(0) if len(items) > 1 else items[0]
+        if isinstance(item, BaseException):
+            raise item
+        return item
+    return fake
+
+
+def test_wait_fresh_pipeline_404_is_pending_then_recovers(monkeypatch, capsys):
+    """A just-pushed tag 404s on its workflows: pending, the next ticks retry, then success —
+    not a traceback; the API-lag remark is printed once."""
+    monkeypatch.setattr(release, 'circleci_api_latest_jobs',
+                        _seq([_wf404(), _wf404(), _last(**{'build-n-deploy': 'success'})]))
+    monkeypatch.setattr(time, 'sleep', lambda s: None)
+    _api(monkeypatch, {'wf': [_job('deploy-prod', start='2026-11-18T09:41:15Z',
+                                   stop='2026-11-18T09:45:02Z')]})
+
+    got = release.circleci_release_wait(_SLUG, 'v3.1.72', timeout=100, interval=0)
+
+    assert got['state'] == 'success' and got['number'] == _PIPE
+    assert capsys.readouterr().err.count('CircleCI API lags') == 1
+
+
+def test_wait_lag_persists_until_timeout(monkeypatch, capsys):
+    """An incident-day lag: pending until the deadline (state timeout), polling on — not one
+    tick with a traceback; the remark is one, not every tick."""
+    calls = []
+
+    def fake(slug, branch):
+        calls.append(1)
+        raise _wf404()
+    monkeypatch.setattr(release, 'circleci_api_latest_jobs', fake)
+    monkeypatch.setattr(time, 'sleep', lambda s: None)
+    clock = itertools.count(0, 3)
+    monkeypatch.setattr(time, 'monotonic', lambda: next(clock))
+
+    got = release.circleci_release_wait(_SLUG, 'v3.1.72', timeout=10, interval=0)
+
+    assert got['state'] == 'timeout' and len(calls) >= 2
+    assert capsys.readouterr().err.count('CircleCI API lags') == 1
+
+
+def test_wait_foreign_404_without_card_propagates(monkeypatch):
+    """A 404 without a pipeline card (a foreign endpoint) is a refusal on the merits, not lag."""
+    err = api.CircleCiNotFound(404, 'https://circleci.com/api/v2/project/gh/AcmeCorp/app/pipeline',
+                               '{"message":"Found no pipelines for this user"}')
+    monkeypatch.setattr(release, 'circleci_api_latest_jobs', _seq([err]))
+    monkeypatch.setattr(time, 'sleep', lambda s: None)
+
+    with pytest.raises(api.CircleCiNotFound):
+        release.circleci_release_wait(_SLUG, 'v3.1.72', timeout=100, interval=0)
+
+
+def test_cli_wait_fresh_pipeline_lag_times_out_not_crash(monkeypatch, capsys):
+    """The CLI over a persistent fresh-tag lag: RESULT=TIMEOUT, code 3 — not a rc-70 traceback."""
+    _cli_ready(monkeypatch)
+    monkeypatch.setattr(release, 'circleci_api_latest_jobs', _seq([_wf404()]))
+    monkeypatch.setattr(time, 'sleep', lambda s: None)
+    clock = itertools.count(0, 3)
+    monkeypatch.setattr(time, 'monotonic', lambda: next(clock))
+
+    with pytest.raises(SystemExit) as stop:
+        release._cli(['wait', '--repo', '/repo', '--tag', 'v3.1.72', '--timeout', '10'])
+
+    assert stop.value.code == 3
+    captured = capsys.readouterr()
+    assert 'RESULT=TIMEOUT' in captured.out
+    assert captured.err.count('CircleCI API lags') == 1
+
+
+def test_cli_wait_foreign_404_is_refusal(monkeypatch, capsys):
+    """The CLI over a foreign-endpoint 404: a code-2 refusal, not a traceback."""
+    _cli_ready(monkeypatch)
+    err = api.CircleCiNotFound(404, 'https://circleci.com/api/v2/project/gh/AcmeCorp/app/pipeline',
+                               '{"message":"Found no pipelines for this user"}')
+    monkeypatch.setattr(release, 'circleci_api_latest_jobs', _seq([err]))
+    monkeypatch.setattr(time, 'sleep', lambda s: None)
+
+    with pytest.raises(SystemExit) as stop:
+        release._cli(['wait', '--repo', '/repo', '--tag', 'v3.1.72'])
+
+    assert stop.value.code == 2
+    assert 'error:' in capsys.readouterr().err
