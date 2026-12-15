@@ -24,20 +24,25 @@ from clacoto.project.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_
 
 REPO = Path(__file__).resolve().parents[3]
 
-
-def test_setup_on_bare_project_builds_and_reports(tmp_path):
+def test_setup_on_bare_project_builds_and_reports(tmp_path, monkeypatch):
+    """What a first `setup` on a bare project catches: the scaffold it deploys, the hooks it did
+    not register, and the machine-wide `cct` link it lays down in HOME.
+    """
     root = _project(tmp_path)
+    entry = _home_link_layer(tmp_path, monkeypatch)         # the link points here, not at the suite's checkout
     code, text = _capture(root)
     assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # the scaffold is deployed and shown
-    assert '✅ cct' in text and '✅ search by words' in text
+    assert '✅ search by words' in text
     # the required hooks are not registered yet — there is something to fix, rc is non-zero:
     assert code == 1 and '❌ hook: the "search first" gate' in text
-    # the entry point goes into HOME as a symlink, `.clacoto/bin/` itself is gone:
-    assert (Path(os.environ['HOME']) / '.local' / 'bin' / 'cct').is_symlink()
+    # the entry point is not put into the project — it is a link in HOME, and `.clacoto/bin/` is gone:
+    link = Path(os.environ['HOME']) / '.local' / 'bin' / 'cct'
+    assert link.is_symlink() and link.resolve() == entry.resolve() and '✅ cct' in text
     assert not (root / '.clacoto' / 'bin').exists()
 
 
 def test_setup_is_idempotent(tmp_path):
+    """What a second `setup` catches: nothing re-deployed, the files reported once, the hooks still pending."""
     root = _project(tmp_path)
     _capture(root)
     code, text = _capture(root)
@@ -46,24 +51,59 @@ def test_setup_is_idempotent(tmp_path):
     assert code == 1                                                    # the hooks are still pending
 
 
-def test_cct_link_drift_fails_and_force_bin_fixes_it(tmp_path):
+def test_cct_link_drift_fails_and_force_bin_fixes_it(tmp_path, monkeypatch):
+    """What a drifted machine-wide `cct` catches: the check fails a link that points elsewhere,
+    `--force-bin` lays it back on the plugin's entry point, and the project itself is not touched.
+    """
     root = _project(tmp_path)
+    entry = _home_link_layer(tmp_path, monkeypatch)
     _capture(root)
     link = Path(os.environ['HOME']) / '.local' / 'bin' / 'cct'
+    assert link.is_symlink() and link.resolve() == entry.resolve()   # setup laid the link down
     other = tmp_path / 'elsewhere/bin/cct'
     other.parent.mkdir(parents=True)
     other.write_text('#!/bin/sh\n', encoding='utf-8')
     link.unlink()
-    link.symlink_to(other)
+    link.symlink_to(other)                            # the drift: another checkout, or none of ours
     rows = {row['name']: row for row in _rows(root)}
     assert rows['cct']['ok'] is False and 'different' in rows['cct']['detail']
     code, text = _capture(root, ['--force-bin'])
-    assert link.resolve() == (REPO / 'bin' / 'cct').resolve() and '✅ cct' in text
+    assert link.resolve() == entry.resolve() and '✅ cct' in text      # the repair found its own target
     # the fix touched only the symlink: the project's example was not overwritten
     assert (root / '.env.example').is_file()
 
 
+def test_home_link_guard_names_the_risky_checkouts(monkeypatch):
+    """A session worktree and a temp checkout are refused by name; the checkout that stays is silent."""
+    monkeypatch.delenv(project_setup.PROJECT_SETUP_HOME_LINK_ALLOW, raising=False)
+    say = project_setup._project_setup_home_link_risk
+    assert say('/home/person/projects/clacoto/bin/cct') == ''
+    assert 'session worktree' in say('/home/person/projects/app/.claude/worktrees/s-7/bin/cct')
+    assert 'session worktree' in say('/home/person/.claude/worktrees/s-7/bin/cct')
+    assert 'temporary directory' in say('/tmp/one_off/bin/cct')
+    assert say('') == ''
+    monkeypatch.setenv(project_setup.PROJECT_SETUP_HOME_LINK_ALLOW, '1')   # the caller built it itself
+    assert say('/tmp/one_off/bin/cct') == ''
+
+
+def test_home_link_guard_refuses_a_worktree_entry_point(tmp_path, monkeypatch):
+    """Warn and skip: a candidate that dies with the session never becomes the machine-wide link."""
+    home = tmp_path / 'home'
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.delenv(project_setup.PROJECT_SETUP_HOME_LINK_ALLOW, raising=False)
+    worktree = tmp_path / 'app' / '.claude' / 'worktrees' / 'session-7'
+    (worktree / 'bin').mkdir(parents=True)
+    (worktree / 'bin' / 'cct').write_text('#!/bin/sh\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PLUGIN_BIN', str(worktree / 'bin' / 'cct'))
+
+    line = project_setup._project_setup_cct_ensure(force=True)
+
+    assert 'session worktree' in line and 'left as it is' in line
+    assert not (home / '.local' / 'bin' / 'cct').exists()
+
+
 def test_missing_keys_report_names_only(tmp_path, monkeypatch):
+    """What the keys check catches: the database keys the project has not set, by name and never by value."""
     root = _project(tmp_path)
     _capture(root)
     _write(root / PROJECT_TOOLS_ENV_FILE, '''
@@ -338,6 +378,7 @@ def test_claude_hooks_user_target_keeps_the_persons_settings(tmp_path, monkeypat
 
 
 def test_search_probe_finds_the_example(tmp_path):
+    """What the `search by words` check catches: a search that answers the scaffold's own example."""
     root = _project(tmp_path)
     _capture(root)
     rows = {row['name']: row for row in _rows(root)}
@@ -769,6 +810,24 @@ def _project(tmp_path, name='acme'):
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
     (root / 'clacoto').symlink_to(REPO)
     return root
+
+
+def _home_link_layer(tmp_path, monkeypatch):
+    """The layer the machine-wide link is pointed at, named by the test instead of by the machine.
+
+    Without this the target is whatever checkout the suite happens to run from — inside a session
+    worktree that is a checkout the guard refuses on purpose, and the link tests would then mean
+    different things on different machines. The layer here is a disposable one the test built with
+    its own hands, so it says so with `CLACOTO_HOME_LINK_ALLOW` — the guard's one override, which
+    nothing on a machine sets.
+    """
+    entry = tmp_path / 'layer' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text('#!/bin/sh\n', encoding='utf-8')
+    entry.chmod(0o755)
+    monkeypatch.setenv('CLACOTO_PLUGIN_BIN', str(entry))
+    monkeypatch.setenv(project_setup.PROJECT_SETUP_HOME_LINK_ALLOW, '1')
+    return entry
 
 
 def _run(root, argv=()):

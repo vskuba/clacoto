@@ -39,6 +39,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -70,6 +71,14 @@ PROJECT_SETUP_MODULES_DIR = project_layer_checkout(__file__)
 # The `cct` entry point is not put into the project: the plugin gives it. Setup creates one link
 # per machine — `~/.local/bin/cct` to the plugin's entry point; `--force-bin` recreates it.
 PROJECT_SETUP_CCT_NAME = 'cct'
+# The parts of a path that mean "this checkout does not outlive the session": a git worktree
+# Claude Code made under `.claude/worktrees/`, or anything under a temporary directory. The
+# machine-wide entry point must not point into either.
+PROJECT_SETUP_WORKTREE_MARK = ('.claude', 'worktrees')
+# The override of that rule, for the caller that built the checkout itself and knows it is
+# disposable: a test's layer in a temporary directory. Declared by the caller, never by a
+# machine — a person's environment does not carry it, so the refusal stands where it matters.
+PROJECT_SETUP_HOME_LINK_ALLOW = 'CLACOTO_HOME_LINK_ALLOW'
 # The environment variable the session-goal hooks read: a machine setting, not a secret.
 PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
 # The plugin's name in `enabledPlugins` and the label of its hooks in the checklist: an enabled
@@ -328,6 +337,9 @@ def project_setup_plugin_enabled(root='.') -> bool:
 
 def project_setup_python(root='.') -> str:
     """The project's interpreter for entry points and hooks: userConfig `python`, CLACOTO_PYTHON, .venv, this process.
+
+    Search: which python a hook runs with; the project interpreter of an entry point;
+    CLACOTO_PYTHON and `.venv` precedence.
 
     The same order as `cct` uses: a hook setup wrote must run with the project's python, not with
     whatever was at hand when setup started (bare system python3 imports neither dotenv nor the
@@ -712,12 +724,44 @@ def _project_setup_plugin_bin() -> Path:
     return Path(found) if found else None
 
 
+def _project_setup_home_link_risk(target) -> str:
+    """Why this entry point must not become the machine-wide link, or '' when it may.
+
+    `~/.local/bin/cct` is the command a person types from anywhere, so it has to point at the
+    checkout that lives on the machine. A checkout under `.claude/worktrees/` is a session's
+    worktree: it is deleted when the session ends and the command dies with it (one incident: a
+    test running inside a worktree repointed the real link there). A path under a temporary
+    directory is the same trap with a shorter fuse.
+
+    `CLACOTO_HOME_LINK_ALLOW` is the way out for a caller that built the disposable checkout with
+    its own hands — a test's layer in a temporary directory — and is set by nothing on a machine.
+    """
+    if not target or os.environ.get(PROJECT_SETUP_HOME_LINK_ALLOW, '').strip():
+        return ''                                     # declared by the caller: the risk is its own
+    try:
+        resolved = Path(target).resolve()             # a link is judged by where it lands
+    except OSError:                                   # a path that cannot be resolved is nobody's promise
+        return ''
+    parts = resolved.parts
+    mark = PROJECT_SETUP_WORKTREE_MARK
+    for i in range(len(parts) - len(mark) + 1):       # the pair, anywhere in the path
+        if parts[i:i + len(mark)] == mark:
+            return f'{resolved} is a session worktree ({"/".join(mark)}/)'
+    for root in {Path(tempfile.gettempdir()), Path('/tmp'), Path('/var/tmp')}:
+        root = root.resolve()
+        if len(root.parts) > 1 and resolved.parts[:len(root.parts)] == root.parts:
+            return f'{resolved} is under a temporary directory ({root})'
+    return ''
+
+
 def _project_setup_cct_link(root: Path):
     """The `~/.local/bin/cct` link to the plugin entry point: one per machine, no entry point in the project.
 
     A former project entry point (`bin/project_ai`, `.clacoto/bin/cct`) is not a breakdown yet but
     a migration marker: the check is soft, migrate sweeps it. A `.clacoto/bin/` of its own is an
-    error: the layout creates no entry point there, the folder is from the past.
+    error: the layout creates no entry point there, the folder is from the past. A link that lands
+    on a session worktree or a temp checkout is an error too — the checkout does not outlive the
+    session, and the machine is left without `cct`.
     """
     if (root / CLACOTO_DIR / 'bin').exists():
         return False, f'{CLACOTO_DIR}/bin/ — the entry point is retired, migrate sweeps it (`git rm -r`)'
@@ -729,6 +773,10 @@ def _project_setup_cct_link(root: Path):
     if want is None:
         return False, 'the plugin entry point was not found — the clacoto plugin or CLACOTO_PLUGIN_BIN'
     if link.is_symlink() and link.resolve() == want.resolve():
+        risk = _project_setup_home_link_risk(want)
+        if risk:
+            return False, (f'{link} -> {want} — {risk}; the machine-wide link has to point at '
+                           f'the checkout that stays (setup --force-bin from it)')
         return True, f'{link} -> {want}'
     if link.is_symlink():
         return False, f'{link} — a link to a different entry point ({os.readlink(link)}); setup --force-bin'
@@ -742,11 +790,19 @@ def _project_setup_cct_ensure(force=False) -> str:
 
     Idempotent: our own link to the same entry point stays as it is; a foreign file or a link to
     another entry point is left completely alone without `force` — the check tells a person.
+
+    A risky entry point — a session worktree or a temp checkout, see `_project_setup_home_link_risk`
+    — is never linked, with or without `force`: the line warns and the machine keeps the link that
+    works. A test run inside a worktree is exactly how a machine loses its `cct`.
     """
     link = Path.home() / '.local' / 'bin' / PROJECT_SETUP_CCT_NAME
     want = _project_setup_plugin_bin()
     if want is None:
         return ''
+    risk = _project_setup_home_link_risk(want)
+    if risk:
+        return (f'⚠ {link} left as it is — {risk}; the machine-wide link has to point at the '
+                f'checkout that stays, run setup from it')
     if link.is_symlink() and link.resolve() == want.resolve():
         return ''
     if link.exists() and not link.is_symlink():

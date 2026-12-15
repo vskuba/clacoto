@@ -10,7 +10,9 @@ without touching the machine's home:
     (c) the redirect is a default, not a cage: a test that sets a home of its own is answered the
         same way by all three;
     (d) the tripwire sees a change of the watched files — proven on a stand-in home, so the check
-        is exercised without a mark on the real one.
+        is exercised without a mark on the real one;
+    (e) the watched files are not only settings: the machine's own entry point `~/.local/bin/cct`
+        is watched as a link, because a repointed link leaves no other trace.
 """
 import json
 import os
@@ -89,11 +91,38 @@ def test_the_tripwire_check_fails_a_real_home_write(tmp_path):
 
 
 def test_the_guard_watches_the_claude_settings_files():
-    """The watched set is the person's settings, and a file that is not there is watched as missing."""
+    """The watched set is the person's settings and entry point; a file that is not there is watched as missing."""
     assert conftest.CLACOTO_HOME_GUARD_FILES == ('.claude/settings.json', '.claude/settings.local.json',
-                                                 '.claude/CLAUDE.md', '.claude.json')
+                                                 '.claude/CLAUDE.md', '.claude.json', '.local/bin/cct')
+    assert conftest.CLACOTO_HOME_STRICT_FILES == ('.claude/settings.json', '.claude/settings.local.json',
+                                                  '.claude/CLAUDE.md', '.local/bin/cct')
     assert conftest.clacoto_home_state(Path('/no/such/home')) == {rel: None
                                                                  for rel in conftest.CLACOTO_HOME_GUARD_FILES}
+
+
+def test_the_tripwire_sees_a_repointed_entry_point(tmp_path):
+    """The incident shape: `~/.local/bin/cct` moved into a session worktree — a moved link is a change."""
+    home = tmp_path / 'real-home'
+    stay = tmp_path / 'checkout'
+    (home / '.local' / 'bin').mkdir(parents=True)
+    (stay / 'bin').mkdir(parents=True)
+    (stay / 'bin' / 'cct').write_text('#!/bin/sh\n', encoding='utf-8')
+    link = home / '.local' / 'bin' / 'cct'
+    link.symlink_to(stay / 'bin' / 'cct')
+
+    before = conftest.clacoto_home_state(home)
+    assert conftest.clacoto_home_check(home, before) == []          # the link stands still
+
+    worktree = tmp_path / 'worktree' / '.claude' / 'worktrees' / 'session-1'
+    (worktree / 'bin').mkdir(parents=True)
+    (worktree / 'bin' / 'cct').write_text('#!/bin/sh\n', encoding='utf-8')
+    link.unlink()
+    link.symlink_to(worktree / 'bin' / 'cct')
+
+    lines = conftest.clacoto_home_diff(before, conftest.clacoto_home_state(home))
+    assert len(lines) == 1 and lines[0].startswith('.local/bin/cct:')
+    with pytest.raises(AssertionError, match='changed the real home'):
+        conftest.clacoto_home_check(home, before)
 
 
 def test_a_move_no_test_caused_is_reported_not_failed():

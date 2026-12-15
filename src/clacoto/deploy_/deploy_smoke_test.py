@@ -1,18 +1,21 @@
 """Tests for `deploy_smoke`: the probe runner, the applies/skips detection, the CLI — and one real smoke.
 
 The unit part feeds the probe runner fake commands (a success, a failure with stderr, a hang)
-and checks the shapes; no layer call is involved. The pip-layout probes are tested against the
-real `bin/cct`: the synthetic projects are built here, the dispatch is the live one. The
-end-to-end part runs the whole smoke over the current checkout and expects zero `stop` findings
-— the slow one (a dozen seconds), so it is named `e2e` and can be deselected with `-k "not e2e"`.
+and checks the shapes; no layer call is involved. The `bin/cct` probes are tested against the
+live entry point: the synthetic projects and the synthetic layer are built here, the dispatch is
+the real one. The end-to-end part runs the whole smoke over the current checkout and expects zero
+`stop` findings — the slow one (a dozen seconds), so it is named `e2e` and can be deselected with
+`-k "not e2e"`.
 """
+import shutil
 import subprocess
 import sys
 import time
 
 from pathlib import Path
 
-from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_pip_entry,
+from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_no_project,
+                                          _deploy_smoke_probe_cct_pip_entry,
                                           _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_verdict,
                                           deploy_smoke, deploy_smoke_applies,
                                           deploy_smoke_clean_env, deploy_smoke_probe, main)
@@ -150,6 +153,49 @@ def test_pip_console_script_pointing_back_at_the_entry_is_skipped(tmp_path):
     assert 'has no .venv/bin/cct' in done.stderr          # the generic hint, no install line
 
 
+def test_layer_console_script_answers_outside_a_project(tmp_path):
+    """No project around and the layer installed next to the entry: `bin/cct` execs its own `.venv/bin/cct`."""
+    layer = tmp_path / 'layer'
+    (layer / 'bin').mkdir(parents=True)
+    shutil.copy(REPO / 'bin' / 'cct', layer / 'bin' / 'cct')
+    entry = layer / '.venv' / 'bin' / 'cct'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho LAYER_VENV "$PWD" "$@"\n', encoding='utf-8')
+    entry.chmod(0o755)
+    (tmp_path / 'nowhere').mkdir()
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], tmp_path / 'nowhere', tmp_path / 'home',
+                python=None)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['LAYER_VENV', str(tmp_path / 'nowhere'), 'find', 'hello']
+
+
+def test_layer_console_script_answers_through_the_machine_link(tmp_path):
+    """The same call as a person types it — `~/.local/bin/cct`, a symlink, and a cwd with no project: the answer is a result."""
+    link = tmp_path / 'home' / '.local' / 'bin' / 'cct'
+    link.parent.mkdir(parents=True)
+    link.symlink_to(REPO / 'bin' / 'cct')
+    (tmp_path / 'nowhere').mkdir()
+
+    done = _cct(link, ['find', 'query a database'], tmp_path / 'nowhere', tmp_path / 'home')
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() and 'No module named' not in done.stderr
+
+
+def test_entry_without_project_and_without_layer_hints_and_exits_two(tmp_path):
+    """No project, no installed console script, no layer beside the entry: one install hint, exit 2 — never the system python."""
+    bare = tmp_path / 'bare'
+    (bare / 'bin').mkdir(parents=True)
+    shutil.copy(REPO / 'bin' / 'cct', bare / 'bin' / 'cct')
+    (tmp_path / 'nowhere').mkdir()
+
+    done = _cct(bare / 'bin' / 'cct', ['find', 'hello'], tmp_path / 'nowhere', tmp_path / 'home',
+                python=None)
+    assert done.returncode == 2
+    assert 'python3 -m venv .venv && .venv/bin/pip install -e .' in done.stderr
+    assert 'No module named' not in done.stderr
+
+
 def test_probe_cct_pip_entry_is_green_on_the_live_entry_point(tmp_path):
     """The smoke probe itself, run against this checkout's `bin/cct`: no findings."""
     assert _deploy_smoke_probe_cct_pip_entry(REPO, tmp_path, 20) == []
@@ -158,6 +204,11 @@ def test_probe_cct_pip_entry_is_green_on_the_live_entry_point(tmp_path):
 def test_probe_cct_pip_nested_is_green_on_the_live_entry_point(tmp_path):
     """The nested probe itself, run against this checkout's `bin/cct`: no findings."""
     assert _deploy_smoke_probe_cct_pip_nested(REPO, tmp_path, 20) == []
+
+
+def test_probe_cct_no_project_is_green_on_the_live_entry_point(tmp_path):
+    """The no-project probe itself: straight from the checkout and through a link — no findings."""
+    assert _deploy_smoke_probe_cct_no_project(REPO, tmp_path, 30) == []
 
 
 def test_e2e_smoke_on_the_current_checkout():
@@ -172,7 +223,17 @@ def test_e2e_smoke_on_the_current_checkout():
 
 def _bin_cct(args, cwd, home):
     """`bin/cct` of this checkout as an outside caller runs it: clean env, our interpreter pinned."""
-    return subprocess.run(['bash', str(REPO / 'bin' / 'cct'), *args], cwd=str(cwd),
-                          env={'HOME': str(home), 'PATH': '/usr/bin:/bin',
-                               'CLACOTO_PYTHON': sys.executable},
+    return _cct(REPO / 'bin' / 'cct', args, cwd, home)
+
+
+def _cct(entry, args, cwd, home, python=sys.executable):
+    """Any entry point, run the way the machine runs it: an empty environment, an interpreter by hand.
+
+    `python=None` pins nothing — that is how a person on a bare machine calls `cct`, and the only
+    way to see which interpreter the entry chose.
+    """
+    env = {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
+    if python:
+        env['CLACOTO_PYTHON'] = str(python)
+    return subprocess.run(['bash', str(entry), *args], cwd=str(cwd), env=env,
                           capture_output=True, text=True, timeout=120)

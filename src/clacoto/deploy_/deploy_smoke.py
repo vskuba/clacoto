@@ -26,7 +26,7 @@ itself), inside a total budget of 60 seconds:
 |----------------------|-----------------------------------------------------------------------|
 | `cct_new_layout_*`   | `bin/cct find`/`list` in a synthetic project with `.clacoto/core` → the checkout |
 | `cct_old_layout`     | `bin/cct list` reaches the old `tools/dev/project_` stub (the marker prints) |
-| `cct_no_project`     | `bin/cct find` with no project around — the layer's own tools answer  |
+| `cct_no_project`     | `bin/cct find` from a dir with no markers — straight, and via a `~/.local/bin/cct` symlink |
 | `cct_pip_entry`      | `bin/cct` in a pip project execs its `.venv/bin/cct`, args and cwd through |
 | `cct_pip_nested`     | a pip project under a submodule checkout — no climb to the outer one |
 | `session_table_*`    | the status line's call, both module names, from a temp cwd            |
@@ -250,17 +250,30 @@ def _deploy_smoke_probe_cct_old_layout(base: Path, tmp: Path, timeout: float) ->
 
 
 def _deploy_smoke_probe_cct_no_project(base: Path, tmp: Path, timeout: float) -> list:
-    """`bin/cct find` with no project around: the layer's own tools answer, no project needed."""
+    """`bin/cct find` with no project around: the layer's own tools answer, no project needed.
+
+    Two shapes of the same call, both from a directory without a single project marker. Launched
+    from the checkout, the entry knows the layer by the folder it lives in. Launched the way a
+    person does — `~/.local/bin/cct`, a symlink into the layer — the layer must be found by the
+    resolved path of the entry: an entry that guesses from the folder it was launched from points
+    the system python at a bare module name and answers `No module named project_`.
+    """
     root = tmp / 'no_project'
     root.mkdir()
+    link = tmp / 'global_bin' / 'cct'                       # the machine-wide link's shape
+    link.parent.mkdir()
+    link.symlink_to(base / 'bin' / 'cct')
     env = deploy_smoke_clean_env({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
-    result = deploy_smoke_probe('cct_no_project',
-                                ['bash', base / 'bin' / 'cct', 'find', 'query a database'],
-                                root, env=env, timeout=timeout)
-    if result['rc'] != 0:
-        return [_deploy_smoke_verdict(
-            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
-    return []
+    found = []
+    for name, entry in (('cct_no_project', base / 'bin' / 'cct'), ('cct_no_project_link', link)):
+        result = deploy_smoke_probe(name, ['bash', entry, 'find', 'query a database'], root,
+                                    env=env, timeout=timeout)
+        if result['rc'] != 0:
+            found.append(_deploy_smoke_verdict(
+                result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish'))
+        elif not result['out'].strip():
+            found.append(_deploy_smoke_verdict(result, 'no find result on stdout'))
+    return found
 
 
 def _deploy_smoke_probe_cct_pip_entry(base: Path, tmp: Path, timeout: float) -> list:

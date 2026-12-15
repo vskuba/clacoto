@@ -142,13 +142,18 @@ def pytest_terminal_summary(terminalreporter):
 # `~/.claude/settings.json` was overwritten with a 45-byte minimal dict). Two guards, both
 # cheap — every test runs under a temporary `HOME` (a redirect, not a hope), and the real files
 # are watched: per test by size and mtime, at the end of the session by content.
+# The watched set is not only settings: `~/.local/bin/cct` is the machine's entry point, and one
+# test run inside a worktree was enough to repoint it at a checkout that no longer exists.
 
 # The files of the real home a test must not change; one that is not there is watched as missing.
+# `~/.local/bin/cct` is watched as a link: the incident this guard remembers is not a rewrite of a
+# settings file but the machine's `cct` quietly repointed into a session worktree.
 CLACOTO_HOME_GUARD_FILES = ('.claude/settings.json', '.claude/settings.local.json',
-                            '.claude/CLAUDE.md', '.claude.json')
+                            '.claude/CLAUDE.md', '.claude.json', '.local/bin/cct')
 
-# The files a test's write fails the run on — the person's own settings and notes.
-CLACOTO_HOME_STRICT_FILES = ('.claude/settings.json', '.claude/settings.local.json', '.claude/CLAUDE.md')
+# The files a test's write fails the run on — the person's own settings, notes and entry point.
+CLACOTO_HOME_STRICT_FILES = ('.claude/settings.json', '.claude/settings.local.json', '.claude/CLAUDE.md',
+                             '.local/bin/cct')
 
 # The files that move on their own: `.claude.json` is the running tool's state (the project list,
 # the session counters), rewritten while the suite runs. A change there is reported as a note at
@@ -172,6 +177,11 @@ def clacoto_home_state(home, deep=False):
     for rel in CLACOTO_HOME_GUARD_FILES:
         path = Path(home) / rel
         try:
+            if path.is_symlink():
+                # A link is watched by where it points: a repoint is exactly the change that
+                # hurts, and it leaves no trace in the target's size or mtime.
+                state[rel] = ('link', os.readlink(path))
+                continue
             stat = path.stat()
         except OSError:
             state[rel] = None
