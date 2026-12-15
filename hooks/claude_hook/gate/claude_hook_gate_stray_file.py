@@ -38,9 +38,13 @@ inside a quoted string is text, not an operator. Heredoc bodies are skipped whol
 
 Exempt (never cancelled): `/dev/*`, `/tmp/**`, `$TMPDIR/**`, process substitution,
 fd duplicates (`2>&1`), dynamic targets (`$VAR` that does not resolve, backticks),
-anything outside a git work tree, tracked files (`git ls-files`), ignored files
-(`git check-ignore`), and the layer's own artifact dirs (`CLACOTO_ARTIFACT_DIRS` —
-`.clacoto/report/` and the legacy twin).
+doc placeholders (`<file>`, `{file}` — templates, not paths), anything outside a git
+work tree, tracked files (`git ls-files`), ignored files (`git check-ignore`), and the
+layer's own artifact dirs (`CLACOTO_ARTIFACT_DIRS` — `.clacoto/report/` and the legacy
+twin). A `cd` the gate cannot resolve (`cd $(…)`, an unset `$VAR`) makes the effective
+directory unknowable: relative targets after it are exempt too — the gate must not
+cancel on a directory it cannot know. `~` and environment variables are expanded both
+in redirect targets and in `cd` arguments, with the hook's own environment.
 
 ## The `import` rule
 
@@ -112,6 +116,22 @@ _CLACOTO_STRAY_REDIRECTS = frozenset({'>', '>>', '&>', '&>>', '>|', '>&'})
 
 # An environment assignment leading a command: `FOO=bar cmd` — the command is the next word.
 _CLACOTO_STRAY_ASSIGN = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
+
+# A doc placeholder in angle brackets: `<ref>`, `<uuid|external_id>`, `<file>.json`. Tokenized
+# as written, its `<`/`>` become input/output redirect operators which eat the neighbouring
+# words — the next flag (`--title`) or residue (`.json`, `<`) then looks like an output file.
+# Neutralized before tokenization. ⚠ A real adjacent `<word>rest` redirect pair looks the same
+# and is missed: doc templates are the common case, that bash idiom is not. The lookbehinds
+# keep a heredoc line (`cat <<EOF > f`) and a `${VAR}` expansion alone; the closing `>` must
+# glue to the name.
+_CLACOTO_STRAY_PLACEHOLDER = re.compile(r"(?<!<)<[A-Za-z_](?:[^<>]*[^\s<>])?>(?![<>])|(?<!\$)\{[A-Za-z_][^{}]*\}")
+
+# What a placeholder is replaced with: one plain word, recognizable again in `_resolved`.
+_CLACOTO_STRAY_PLACEHOLDER_TOKEN = '{placeholder}'
+
+# The effective directory after a `cd` the gate could not resolve (`cd $(…)`, an unset `$VAR`):
+# relative targets are then unjudgeable — the gate must not guess a directory it cannot know.
+_CLACOTO_STRAY_UNKNOWN_CWD = object()
 
 # The output flags of the small evidence-based tool list: short, long, and the `=` form.
 _CLACOTO_STRAY_OUTPUT_FLAGS = {
@@ -190,15 +210,16 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
     here = Path(os.path.abspath(os.path.expanduser(str(cwd or '.'))))
     items = {}
 
-    for segment in _segments(str(command or '')):
+    for segment in _segments(_neutralize_placeholders(str(command or ''))):
         targets, step, is_import = _segment_targets(segment, here)
 
         if step is not None:
             here = step
 
         if is_import:
-            items.setdefault(f'import:{here}', {'kind': 'import', 'key': f'import:{here}',
-                                                'cwd': str(here)})
+            place = '' if here is _CLACOTO_STRAY_UNKNOWN_CWD else str(here)
+            items.setdefault(f'import:{place}', {'kind': 'import', 'key': f'import:{place}',
+                                                 'cwd': place})
 
         for word in targets:
             path = _resolved(word, here)
@@ -487,11 +508,12 @@ def _segments(command: str) -> list:
     return segments
 
 
-def _segment_targets(tokens: list, here: Path) -> tuple:
+def _segment_targets(tokens: list, here) -> tuple:
     """One simple command: `(target words, new cwd or None, is an import call)`.
 
     ⚠ The first word is taken after env assignments; a path to the tool (`/usr/bin/curl`)
-    is the tool by its basename. `cd`/`pushd` move the effective directory for what follows.
+    is the tool by its basename. `cd`/`pushd` move the effective directory for what follows;
+    `here` may be `_CLACOTO_STRAY_UNKNOWN_CWD` when an earlier `cd` could not be resolved.
     """
     i = 0
 
@@ -505,11 +527,17 @@ def _segment_targets(tokens: list, here: Path) -> tuple:
     args = tokens[i + 1:]
 
     if cmd in ('cd', 'pushd'):
-        for word in args:
-            if not word.startswith('-'):
-                return [], _place(here, word), False
+        words = [word for word in args if not word.startswith('-')]
 
-        return [], None, False
+        if words:
+            place = _place(here, words[0])
+
+            return [], (_CLACOTO_STRAY_UNKNOWN_CWD if place is None else place), False
+
+        if cmd == 'cd' and not args:
+            return [], Path(os.path.expanduser('~')), False   # `cd` alone: bash goes home
+
+        return [], _CLACOTO_STRAY_UNKNOWN_CWD, False           # `cd -`, `pushd`: OLDPWD is unknowable
 
     if cmd == 'import':
         return [], None, True
@@ -610,23 +638,41 @@ def _script_file(args: list) -> list:
     return []
 
 
-def _place(here: Path, word: str) -> Path:
-    """The directory from a `cd` argument: `~` expanded, a relative one against `here`."""
-    place = Path(os.path.expanduser(word))
+def _place(here, word: str):
+    """The directory from a `cd` argument, or None when it cannot be known.
 
-    return place if place.is_absolute() else here / place
+    `~` and environment variables are expanded (with the hook's own environment), a relative
+    directory is taken against `here`. None when the word stays dynamic — `$(…)`, backticks,
+    an unset `$VAR` — or `here` itself is already unknown: the gate must not resolve targets
+    against a directory a shell variable was about to name.
+    """
+    expanded = os.path.expanduser(os.path.expandvars(word))
+
+    if not expanded:
+        return Path(os.path.expanduser('~'))           # `cd ""`: bash takes it as no argument
+
+    if '$' in expanded or '`' in expanded:
+        return None
+
+    place = Path(expanded)
+
+    if place.is_absolute():
+        return place
+
+    return here / place if isinstance(here, Path) else None    # relative: needs a known `here`
 
 
-def _resolved(word: str, here: Path):
+def _resolved(word: str, here):
     """The absolute target path, or None when it is not a file the gate can judge.
 
     None for: fd duplicates (`2>&1` — a bare number), `&`-prefixed and process-substitution
-    words, dynamic targets (`$VAR`/backticks that do not resolve). `~` and environment
+    words, placeholders (`<file>`, `{file}`), dynamic targets (`$VAR`/backticks that do not
+    resolve), and relative words after a `cd` that could not be resolved. `~` and environment
     variables are expanded; a relative path is against the effective directory.
     """
     word = word.strip()
 
-    if not word or word.isdigit() or word.startswith(('&', '(', '$(', '`')):
+    if not word or word.isdigit() or word.startswith(('&', '(', '$(', '`', '<', '{')):
         return None
 
     expanded = os.path.expanduser(os.path.expandvars(word))
@@ -637,9 +683,22 @@ def _resolved(word: str, here: Path):
     path = Path(expanded)
 
     if not path.is_absolute():
+        if not isinstance(here, Path):                 # dynamic cd: the directory cannot be known
+            return None
+
         path = here / path
 
     return Path(os.path.normpath(str(path)))
+
+
+def _neutralize_placeholders(command: str) -> str:
+    """Doc placeholders in the text, before tokenization: `<file>` is a slot, not a redirect.
+
+    ⚠ The trade-off is stated at the pattern: an adjacent `<in>out` redirect pair — the same
+    bytes as a placeholder — is neutralized too, so such a write is missed. Doc templates are
+    everywhere (a wrong cancel on each of them is a real nuisance); that bash idiom is not.
+    """
+    return _CLACOTO_STRAY_PLACEHOLDER.sub(_CLACOTO_STRAY_PLACEHOLDER_TOKEN, command)
 
 
 def _stray(item: dict) -> bool:

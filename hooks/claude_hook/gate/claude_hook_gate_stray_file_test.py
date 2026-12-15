@@ -450,6 +450,160 @@ class TestHookView:
         return gate.main()
 
 
+class TestDynamicCwd:
+    """A `cd` whose target the gate can name moves the directory; one it cannot — nothing is judgeable.
+
+    A fixture from the real-command check: a `cd $WT` into a scratch work tree was resolved
+    against a literal `…/$WT` inside the repo and cancelled a committed migration write.
+    """
+
+    @pytest.fixture
+    def far_home(self, monkeypatch):
+        """A HOME outside /tmp: a target landing there proves the directory was followed."""
+        base = Path(tempfile.mkdtemp(prefix='stray_gate_home_', dir='/var/tmp'))
+
+        monkeypatch.setenv('HOME', str(base))
+        monkeypatch.setenv('USERPROFILE', str(base))
+
+        yield base
+
+        shutil.rmtree(base, ignore_errors=True)
+
+    def test_cd_expands_an_environment_variable(self, monkeypatch):
+        monkeypatch.setenv('STRAY_WT_DIR', '/srv/elsewhere')
+
+        assert _targets('cd $STRAY_WT_DIR && cmd > out') == [('output', '/srv/elsewhere/out')]
+        assert _targets('cd ${STRAY_WT_DIR} && cmd > out') == [('output', '/srv/elsewhere/out')]
+
+    def test_cd_expands_the_tilde(self, far_home):
+        assert _targets('cd ~/work && cmd > out') == [('output', str(far_home / 'work' / 'out'))]
+
+    @pytest.mark.parametrize('command', ['cd && cmd > out', 'cd "" && cmd > out'])
+    def test_cd_alone_goes_home(self, far_home, command):
+        assert _targets(command) == [('output', str(far_home / 'out'))]
+
+    @pytest.mark.parametrize('command', [
+        'cd $STRAY_UNSET_VAR_ZZ9 && cmd > out',
+        'cd $(mktemp -d) && cmd > out',
+        'cd `mktemp -d` && cmd > out',
+        'WT=/srv/scratch/wt && cd $WT && cmd > out',        # set inside the command: invisible to the hook
+    ])
+    def test_unresolvable_cd_exempts_relative_targets(self, command):
+        assert _targets(command) == []
+
+    def test_unresolvable_cd_still_judges_absolute_targets(self):
+        assert _targets('cd $STRAY_UNSET_VAR_ZZ9 && cmd > /abs/place/x.txt') == \
+               [('output', '/abs/place/x.txt')]
+
+    def test_a_later_resolvable_cd_restores_judgement(self, monkeypatch):
+        monkeypatch.setenv('STRAY_WT_DIR', '/repo/sub')          # absolute: known even after a lost cwd
+
+        assert _targets('cd $STRAY_UNSET_VAR_ZZ9 && cd $STRAY_WT_DIR && cmd > out') == \
+               [('output', '/repo/sub/out')]
+        assert _targets('cd sub && cd $STRAY_UNSET_VAR_ZZ9 && cmd > out') == []
+
+    def test_cd_into_the_repo_by_variable_cancels_in_the_right_directory(self, repo, tmp_path,
+                                                                         monkeypatch, no_import):
+        monkeypatch.setenv('STRAY_WT_DIR', str(repo / 'sub'))
+        got = _check('cd $STRAY_WT_DIR && echo x > f.txt', repo, tmp_path)
+
+        assert got['block'] is True
+        assert got['found'][0]['target'] == str(repo / 'sub' / 'f.txt')
+
+    def test_worktree_scratch_via_an_in_command_variable_passes(self, repo, tmp_path, no_import):
+        """The check's fixture (neutral names): the migration landed in a /tmp work tree, not the repo."""
+        wt = '/tmp/claude-sess/scratchpad/accounts-branch'
+        command = (f'cd {repo} && WT={wt} && git worktree add -q -b feature/ticket-2209-flag $WT '
+                   f'origin/master && cd $WT && '
+                   f"sed -e 's/Version1/Version2/' src/Migrations/Version1.php > "
+                   f'src/Migrations/Version2.php && git diff')
+
+        assert _check(command, repo, tmp_path)['block'] is False
+
+    def test_the_hook_home_is_never_touched(self, repo, tmp_path, no_import, monkeypatch):
+        fake_home = Path(tempfile.mkdtemp(prefix='stray_gate_home_', dir='/var/tmp'))
+        monkeypatch.setenv('HOME', str(fake_home))
+        monkeypatch.setenv('USERPROFILE', str(fake_home))
+
+        assert _check('echo x > err.txt', repo, tmp_path)['block'] is True
+        assert not (fake_home / '.claude').exists()
+        assert not (fake_home / '.cache').exists()
+        assert (tmp_path / 'seen.json').exists()
+
+        shutil.rmtree(fake_home, ignore_errors=True)
+
+    def test_import_after_an_unresolvable_cd_keeps_a_stable_key(self):
+        assert _targets('cd $STRAY_UNSET_VAR_ZZ9 && import shot.png') == [('import', '')]
+
+
+class TestPlaceholderTemplates:
+    """Doc templates are not paths: `cct tool <ref> --flag x` must not look like a redirect.
+
+    Tokenized as written, `<ref>` splits into a `<` input and a `>` output operator, and the
+    next word (`--title`, `.json`, a stray `<`) becomes a phantom stray file in the project.
+    """
+
+    @pytest.mark.parametrize('command', [
+        "cct provider_exchange <ref> --title 'check status' --last 3",
+        'cct provider_exchange <ref> --shot /tmp/exchange.png',
+        'cct logs rollout stage <serviceName> --json',
+        'cct sentry_ rollout deposit --after <deployed_at> --window 1h',
+        'cct dashboard_shot --env stage --brand ACME --page deposits --open-tx <uuid> '
+        '--tab request-log --out /tmp/tx.png',
+        'cct dashboard_tx <uuid> --env stage',
+        'cct logs tx <uuid|external_id> --env stage --from now-7d',
+        'cct brand-api refund --account ACME --env stage --deposit-tx <deposit uuid> '
+        '--amount 100 --provider-uuid <clearer uuid>',
+        'cct dashboard_snapshot diff ~/.cache/app/snapshots/<file>.json',
+        'cct dashboard_snapshot restore ~/.cache/app/snapshots/<file>.json --apply',
+        'cct dash-gql apm settings --account ACME --uuid <apm> --processor acme-payments '
+        '--settings API_TOKEN=...',
+        'cct dash-gql refund-provider create --account ACME --payment-provider-info '
+        '<uuid of the form> --deposit-provider <clearer>',
+        'cct crypto-callback --env stage --apm <apm uuid> --order <order uuid> --status '
+        'confirming --currency usdt20 --amount 9699.4 --cid 3610011',
+        'cct rabbit_dlq purge stage <vhost> <q_dl> --expect N --yes   # drain N, without --yes a preview',
+        'cct rabbit_dlq resend stage apm <q_dl> --limit 5 --yes',
+        'cct report_spec TICKET-1700 "Author Name" <tx> <tx> --provider "[ACME] Pay" '
+        '--out /tmp/rep/spec.json',
+        'cct <module> [arguments]',
+    ])
+    def test_doc_template_gives_no_targets(self, command):
+        assert _targets(command) == []
+
+    @pytest.mark.parametrize('command', [
+        'cmd > <out.json>',
+        'cmd >> {file}',
+        'cmd 2> <err.log>',
+    ])
+    def test_a_placeholder_as_the_target_itself_is_no_target(self, command):
+        assert _targets(command) == []
+
+    def test_the_true_positive_survives_the_placeholder_neutralization(self):
+        """`cct logs tx <uuid> … --json > trace.json` — the redirect is real and still litter."""
+        assert _targets('cct logs tx <uuid> --env prod --json > trace.json') == \
+               [('output', '/repo/trace.json')]
+
+    def test_the_doc_true_positive_cancels_once_then_passes(self, repo, tmp_path, no_import):
+        command = 'cct logs tx 42eff45a-0000-0000-0000-000000000000 --env prod --json > trace.json'
+
+        assert _check(command, repo, tmp_path)['block'] is True
+        assert _check(command, repo, tmp_path)['block'] is False
+        assert _check(command.replace('> trace.json', '> /tmp/trace.json'), repo, tmp_path)['block'] is False
+
+    def test_spaced_redirects_around_a_placeholder_still_count(self):
+        assert _targets('cmd < input.txt > out.txt') == [('output', '/repo/out.txt')]
+        assert _targets('cct tool <ref> --out x > out.txt') == [('output', '/repo/out.txt')]
+
+    def test_a_heredoc_line_with_a_redirect_is_not_a_placeholder(self):
+        assert _targets('cat <<EOF > real.txt\n<placeholder> in the body\nEOF') == \
+               [('output', '/repo/real.txt')]
+
+    def test_the_adjacent_redirect_pair_is_the_known_miss(self):
+        """`sort <old>new` is byte-identical to a placeholder pair — the documented trade-off."""
+        assert _targets('sort <old>new') == []
+
+
 # ————— private fixtures and helpers: below all public ones (code_rules.md, §3) —————
 
 

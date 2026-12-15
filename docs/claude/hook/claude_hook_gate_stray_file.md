@@ -28,7 +28,10 @@ stray write of the same name is cancelled again.
 
 The command is tokenized (`shlex` with punctuation characters — quotes honoured), cut into
 simple commands by the shell separators, and `cd`/`pushd` segments move the effective
-directory: `cd sub && cmd > f` writes `sub/f`. Output targets:
+directory: `cd sub && cmd > f` writes `sub/f`. A `cd` argument expands `~` and environment
+variables (with the hook's own environment); when the target stays dynamic — `cd $(…)`,
+an unset `$VAR`, a variable set inside the same command — the effective directory cannot
+be known, and relative targets after it are not judged. Output targets:
 
 - redirects `>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file`;
 - `tee [-a] FILE`;
@@ -40,9 +43,10 @@ Heredoc bodies are skipped whole; a here-string word is data; an input redirect 
 an argument. An unclosed quote — the gate stays silent (a silent gate is better than broken work).
 
 Exempt: `/dev/*`, `/tmp/**`, `$TMPDIR/**`, process substitution, fd duplicates (`2>&1`),
-dynamic targets, anything outside a git work tree, tracked files (`git ls-files`), ignored
-files (`git check-ignore`), and the layer's artifact dirs (`CLACOTO_ARTIFACT_DIRS` —
-`.clacoto/report/` and the legacy twin).
+dynamic targets, doc placeholders (`<file>`, `{file}` — before tokenization, so their angle
+brackets never split into redirect operators), anything outside a git work tree, tracked
+files (`git ls-files`), ignored files (`git check-ignore`), and the layer's artifact dirs
+(`CLACOTO_ARTIFACT_DIRS` — `.clacoto/report/` and the legacy twin).
 
 ## 4. The `import` rule
 
