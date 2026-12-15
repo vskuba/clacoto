@@ -246,6 +246,8 @@ def _claude_session_live_pct(session_id: str, digest: dict):
     # hosts sessions of different accounts, and the price of a percent differs. The calibration cache is 5 minutes.
     # ⚠ Only the spend in the **current** 5-hour window (from `resets_at` − 5 h, by the summary baskets):
     # over its whole life a long session gathered hundreds of percent — the price of many windows and accounts.
+    if claude_plugin_ext is None:
+        return None
     per_pct = (claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'calibrate',
                                            session_id, default={}) or {}).get('five_hour') or {}
     per_pct = per_pct.get('per_pct')
@@ -315,6 +317,8 @@ def _claude_session_live_agents_fetch():
     # The background subagents belong to the harness extension (`agents_working`, see docs/claude_plugin_ext.md).
     # If the extension host is down the answer is None (not "there are no subagents"): the cache is taken
     # then, the table does not break because of it. No extensions — the column is empty, which is normal.
+    if claude_plugin_ext is None:
+        return {}
     results = claude_plugin_ext.claude_plugin_ext_call(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agents_working')
     if not results:
         return {}

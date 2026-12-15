@@ -5,6 +5,7 @@ is a stub: the module's own logic is checked (the backend name, the search for t
 atomic laying of the request, the parsing of `stat`/`comm`/`environ`), not live processes.
 """
 import builtins
+import os
 import signal
 from io import BytesIO, StringIO
 
@@ -18,6 +19,7 @@ REAL_OPEN = builtins.open
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     """The requests go to tmp, the signals into a journal; there is no live `~/.cache` and no live processes."""
+    monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setattr(backend, 'claude_session_backend_dir', lambda: str(tmp_path / 'backends'))
     monkeypatch.setenv(backend.CLAUDE_SESSION_WRAPPER_ENV, 'wrap-shell')
     sent = []
@@ -83,17 +85,6 @@ def test_take_without_request_is_empty():
 
 # ————— the parent wrapper by /proc —————
 
-def _fake_proc(monkeypatch, files):
-    """A make-believe `/proc`: the paths are read from `files` (bytes — like a real `environ`)."""
-    def fake_open(path, mode='r', **kwargs):
-        if path not in files:
-            raise FileNotFoundError(2, 'No such file or directory', path)
-        data = files[path]
-        return BytesIO(data) if 'b' in mode else StringIO(data)
-
-    monkeypatch.setattr(builtins, 'open', fake_open)
-
-
 def test_parent_finds_wrapper_by_comm_and_mark(monkeypatch):
     """The parent is the wrapper with a mark in the environment of `claude`: its pid is the answer."""
     _fake_proc(monkeypatch, {
@@ -140,3 +131,44 @@ def test_pid_may_come_as_a_string(monkeypatch):
         '/proc/12345/environ': b'WRAP_SHELL_BACKEND=claude\0',
     })
     assert backend._claude_session_backend_parent('12345') == 4321
+
+
+# ————— wrapper detection: env / local.env / request folder / bare —————
+
+def test_wrapper_from_machine_local_env(tmp_path, monkeypatch):
+    """The machine `local.env` names the wrapper; the mark is derived from that name."""
+    monkeypatch.delenv(backend.CLAUDE_SESSION_WRAPPER_ENV, raising=False)
+    cfg = tmp_path / '.config' / 'clacoto'
+    cfg.mkdir(parents=True)
+    (cfg / 'local.env').write_text('CLAUDE_SESSION_WRAPPER=file-wrap\n', encoding='utf-8')
+    assert backend.claude_session_backend_wrapper() == 'file-wrap'
+    assert backend.claude_session_backend_mark() == 'FILE_WRAP_BACKEND'
+
+
+def test_wrapper_from_newest_request_folder(tmp_path, monkeypatch):
+    """No variable — the wrapper that left a request folder most recently is the one in use."""
+    monkeypatch.delenv(backend.CLAUDE_SESSION_WRAPPER_ENV, raising=False)
+    cache = tmp_path / '.cache'
+    cache.mkdir()
+    (cache / 'old-wrap-backend').mkdir()
+    (cache / 'new-wrap-backend').mkdir()
+    os.utime(cache / 'old-wrap-backend', (1000, 1000))
+    os.utime(cache / 'new-wrap-backend', (2000, 2000))
+    assert backend.claude_session_backend_wrapper() == 'new-wrap'
+
+
+def test_wrapper_plain_when_nothing_found(tmp_path, monkeypatch):
+    """Neither a variable nor a request folder — sessions start as a bare `claude`."""
+    monkeypatch.delenv(backend.CLAUDE_SESSION_WRAPPER_ENV, raising=False)
+    assert backend.claude_session_backend_wrapper() == backend.CLAUDE_SESSION_BACKEND_PLAIN
+
+
+def _fake_proc(monkeypatch, files):
+    """A make-believe `/proc`: the paths are read from `files` (bytes — like a real `environ`)."""
+    def fake_open(path, mode='r', **kwargs):
+        if path not in files:
+            raise FileNotFoundError(2, 'No such file or directory', path)
+        data = files[path]
+        return BytesIO(data) if 'b' in mode else StringIO(data)
+
+    monkeypatch.setattr(builtins, 'open', fake_open)

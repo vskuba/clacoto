@@ -7,8 +7,8 @@ the wrapper a request: a file with the backend name plus a `SIGUSR1` signal. Onl
 means (the address, the key, the models) — the backend catalogue lives with it.
 
 The wrapper is not named here: `claude_session_backend_wrapper()` finds it — by the `CLAUDE_SESSION_WRAPPER`
-variable, else by the request folder `~/.cache/<wrapper>-backend`, else there is no wrapper at all and
-sessions start as a bare `claude`.
+variable (real env or the machine `local.env`), else by the request folder `~/.cache/<wrapper>-backend`,
+else there is no wrapper at all and sessions start as a bare `claude`.
 
 ⚠ A bare `claude` (not under a wrapper) has nothing to switch it: nobody is there to restart it.
 """
@@ -16,6 +16,8 @@ import glob
 import os
 import shlex
 import signal
+
+from clacoto.config_.config_local import config_local_get
 
 # Where a wrapper keeps the backend requests; the folder is named after the wrapper: `<wrapper>-backend`.
 CLAUDE_SESSION_BACKEND_CACHE = '~/.cache'
@@ -29,8 +31,8 @@ CLAUDE_SESSION_BACKEND_PLAIN = 'claude'
 
 
 def claude_session_backend_wrapper() -> str:
-    """The name of the shell wrapper over `claude`: the variable → the request folder → a bare `claude`."""
-    name = os.environ.get(CLAUDE_SESSION_WRAPPER_ENV, '').strip()
+    """The shell wrapper over `claude`: the variable (env or `local.env`) → the request folder → bare `claude`."""
+    name = config_local_get(CLAUDE_SESSION_WRAPPER_ENV).strip()
     if name:
         return name
     # The wrapper that left a request folder most recently is the one in use.

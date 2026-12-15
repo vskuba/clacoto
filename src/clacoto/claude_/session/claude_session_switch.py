@@ -563,7 +563,8 @@ def _claude_session_switch_agent_tip(agent: dict) -> str:
     # The hint on the background-work glyph: the harness extension draws it (`agent_tip` — the subagent
     # plugin has a task card at the place of execution); without the extension — a neutral caption: a
     # number or the first letter.
-    text = claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_tip', agent, default='')
+    text = (claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_tip', agent, default='')
+            if claude_plugin_ext is not None else '')
     if text:
         return text
     caption = str(agent.get('motor')) if agent.get('motor') is not None else _claude_session_switch_label()
@@ -720,7 +721,8 @@ def _claude_session_switch_agent_badge(agent: dict) -> str:
     # The background-work glyph belongs to the harness extension (`agent_badge`, docs/claude_plugin_ext.md):
     # for example a colored plate of the place of execution. Without the extension — a gray plate: the
     # worker number or the first letter of the name; a human question — an orange "?" as an extra plate.
-    badge = claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_badge', agent, default='')
+    badge = (claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'agent_badge', agent, default='')
+             if claude_plugin_ext is not None else '')
     if badge:
         return badge
     mark = (str(agent.get('motor'))[:1] if agent.get('motor') is not None
@@ -733,6 +735,8 @@ def _claude_session_switch_agent_badge(agent: dict) -> str:
 
 def _claude_session_switch_label() -> str:
     # The name of the harness whose subagents the extension shows (`harness_label`); without it — just "bg".
+    if claude_plugin_ext is None:
+        return 'bg'
     return claude_plugin_ext.claude_plugin_ext_first(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'harness_label', default='bg')
 
 

@@ -134,6 +134,8 @@ def _claude_session_tokens_bucket(stamp) -> int:
 def _claude_session_tokens_weights() -> dict:
     # The harness extension's weights are added to the price base (`savings_weights`,
     # docs/claude_plugin_ext.md): a broken or missing extension leaves the base.
+    if claude_plugin_ext is None:
+        return CLAUDE_SESSION_TOKENS_WEIGHTS
     return claude_plugin_ext.claude_plugin_ext_merge(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION, 'savings_weights',
                                        default=CLAUDE_SESSION_TOKENS_WEIGHTS)
 

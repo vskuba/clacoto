@@ -11,10 +11,20 @@ keeps working untouched, and a new one never learns what the old machine was cal
 The same rule covers the wrapper binary in the terminal: the environment first, then a
 name of the same machine shape in the bin directory of the agent config — whichever is
 newer wins. A public repo thus finds a private helper without ever spelling its name.
+
+Three layers feed the answer, the real environment winning over all: the machine file
+`~/.config/clacoto/local.env` (`config_.config_local`), and the legacy config files an
+older deployment keeps — `~/.claude/<machine>.env` whose stem is of the same machine
+shape. So a host whose variables live only in such a file (not exported into the
+process) still answers, with no private name spelled here.
 """
 import os
 import re
 from pathlib import Path
+
+from dotenv import dotenv_values
+
+from clacoto.config_.config_local import config_local_get, config_local_values
 
 # Environment name of the wrapper binary; an absolute path.
 AI_LOCAL_BIN = 'AI_LOCAL_BIN'
@@ -22,21 +32,51 @@ AI_LOCAL_BIN = 'AI_LOCAL_BIN'
 # The old machine shape in env names and file names: letters, then digits (`XX9_LARGE_API_URL`).
 AI_LOCAL_SHAPE = re.compile(r'\A[A-Za-z]+\d+(_|\Z)')
 
+# Where an older deployment keeps its machine config: `~/.claude/<machine>.env`.
+AI_LOCAL_LEGACY_DIR = '~/.claude'
+AI_LOCAL_LEGACY_SUFFIX = '.env'
+
+
+def ai_local_legacy_values() -> dict:
+    """Keys of the legacy machine-shaped config files (`~/.claude/xx9.env`), merged.
+
+    Only stems of the machine shape are read — a letters-and-digits word — so an
+    unrelated `.env` next to them (a dashboard, say) is never pulled in. No concrete
+    machine name appears here; the shape is the whole rule.
+    """
+    box = Path(os.path.expanduser(AI_LOCAL_LEGACY_DIR))
+    out: dict = {}
+    if not box.is_dir():
+        return out
+    for spot in sorted(box.glob(f'*{AI_LOCAL_LEGACY_SUFFIX}')):
+        if AI_LOCAL_SHAPE.match(spot.stem):
+            out.update({key.upper(): value for key, value in dotenv_values(str(spot)).items()
+                        if value is not None})
+    return out
+
+
+def ai_local_config() -> dict:
+    """The merged settings: legacy file < machine `local.env` < real environment (real wins)."""
+    return {**ai_local_legacy_values(), **config_local_values(),
+            **{key.upper(): value for key, value in os.environ.items()}}
+
 
 def ai_local_env(suffix: str, prefix: str = 'LOCAL') -> str:
     """
     Config of the local server by suffix: `ai_local_env('LARGE_API_URL')` -> `LOCAL_LARGE_API_URL`.
 
-    Fallback — an env of the old machine shape with the same suffix (`XX9_LARGE_API_URL`):
-    while the variable under the new name is unset, a working deployment keeps
-    answering from its own config. Sorted key order — the answer is deterministic.
+    Fallback — a setting of the old machine shape with the same suffix (`XX9_LARGE_API_URL`),
+    from the environment, the machine file or a legacy config file: while the new name is
+    unset, a working deployment keeps answering from its own config. Sorted key order —
+    the answer is deterministic.
     """
-    value = os.environ.get(f'{prefix.upper()}_{suffix}', '')
+    values = ai_local_config()
+    value = values.get(f'{prefix.upper()}_{suffix}', '')
     if value:
         return value
-    for key in sorted(os.environ):
-        if key.upper().endswith(f'_{suffix}') and AI_LOCAL_SHAPE.match(key):
-            return os.environ[key]
+    for key in sorted(values):
+        if key.endswith(f'_{suffix}') and AI_LOCAL_SHAPE.match(key):
+            return values[key]
     return ''
 
 
@@ -48,7 +88,7 @@ def ai_local_bin() -> str:
     than inventing a path. Newest mtime wins: after a rename the live wrapper is the
     one touched last.
     """
-    env = os.environ.get(AI_LOCAL_BIN) or ai_local_env('BIN')
+    env = os.environ.get(AI_LOCAL_BIN) or config_local_get(AI_LOCAL_BIN) or ai_local_env('BIN')
     if env:
         return os.path.expanduser(env)
     box = Path.home() / '.claude' / 'bin'

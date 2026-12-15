@@ -30,6 +30,7 @@ from PIL import Image
 import httpx
 
 from clacoto.ai_.ai_local import AI_LOCAL_SHAPE
+import clacoto.ai_.ai_local as ai_local
 
 
 def test_raw_model_other_provider_passthrough():
@@ -87,18 +88,6 @@ def test_unfamiliar_wordless_prefix_refused(monkeypatch):
     assert ai_provider_registry_get('mystery/qwen-large') is None
 
 
-class _Resp:
-    status_code = 200
-
-    @staticmethod
-    def json():
-        return {'choices': [{'message': {'content': 'ok'}}]}
-
-    @staticmethod
-    def raise_for_status():
-        pass
-
-
 def test_ask_uses_raw_model_and_no_retry(monkeypatch):
     """`_ask`: the strategy name in the body, one request is enough — `/models` not called."""
     _clean_env(monkeypatch)
@@ -120,23 +109,6 @@ def test_ask_uses_raw_model_and_no_retry(monkeypatch):
     assert tr._ask('local/qwen-large', 'question', 5) == 'ok'
     assert len(posts) == 1
     assert posts[0][1]['model'] == 'served-x'
-
-
-class _FakeAsyncClient:
-    """`httpx.AsyncClient` stub for `ai_vision`: the same contract, without network."""
-
-    def __init__(self, **_kw):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_exc):
-        return False
-
-    async def post(self, url, json=None, **_kw):
-        _FakeAsyncClient.sent.append(json)
-        return _Resp()
 
 
 def test_vision_body_uses_raw_model(monkeypatch):
@@ -205,6 +177,46 @@ def test_model_get_local_common_key_fallback(monkeypatch):
     """Not a single `LOCAL_<SIZE>_API_KEY` — the common key goes into the provider."""
     kwargs = _local_provider_kwargs(monkeypatch, per_size_key='')
     assert kwargs['api_key'] == 'common-k'
+
+
+# ————— the machine file and the legacy config file —————
+
+def test_legacy_machine_config_file_answers_without_env(tmp_path, monkeypatch):
+    """An old deployment keeps its variables in `~/.claude/<machine>.env`, not exported — still answers."""
+    _clean_env(monkeypatch)
+    box = tmp_path / '.claude'
+    box.mkdir()
+    (box / 'xx9.env').write_text(
+        'XX9_LARGE_API_URL=http://legacy.test/v1\nXX9_API_KEY=legacy-k\nXX9_MODEL=served-large\n',
+        encoding='utf-8')
+    assert ai_local.ai_local_env('LARGE_API_URL') == 'http://legacy.test/v1'
+    assert ai_local.ai_local_env('API_KEY') == 'legacy-k'
+    provider = ai_provider_registry_get('xx9/qwen-large')
+    assert isinstance(provider, local.AiProviderLocal)
+    assert provider.raw_model('qwen-large') == 'served-large'
+
+
+def test_unrelated_env_file_next_to_legacy_is_not_read(tmp_path, monkeypatch):
+    """Only machine-shaped stems are read: a dashboard `.env` beside them stays out."""
+    _clean_env(monkeypatch)
+    box = tmp_path / '.claude'
+    box.mkdir()
+    (box / 'dash.env').write_text('DASH_LARGE_API_URL=http://dash.test/v1\n', encoding='utf-8')
+    assert ai_local.ai_local_env('LARGE_API_URL') == ''
+
+
+def test_local_env_overrides_legacy_file_and_real_env_overrides_local_env(tmp_path, monkeypatch):
+    """The layer order: legacy file < machine `local.env` < the real environment."""
+    _clean_env(monkeypatch)
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / 'xx9.env').write_text(
+        'XX9_LARGE_API_URL=http://legacy.test/v1\n', encoding='utf-8')
+    cfg = tmp_path / '.config' / 'clacoto'
+    cfg.mkdir(parents=True)
+    (cfg / 'local.env').write_text('LOCAL_LARGE_API_URL=http://machine.test/v1\n', encoding='utf-8')
+    assert ai_local.ai_local_env('LARGE_API_URL') == 'http://machine.test/v1'
+    monkeypatch.setenv('LOCAL_LARGE_API_URL', 'http://real.test/v1')
+    assert ai_local.ai_local_env('LARGE_API_URL') == 'http://real.test/v1'
 
 
 def _clean_env(monkeypatch):
@@ -276,3 +288,38 @@ def _local_modules():
     from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
     import clacoto.translate_.translate_review as tr
     yield
+
+
+@pytest.fixture(autouse=True)
+def _machine_home(tmp_path, monkeypatch):
+    """HOME points at an empty tmp dir: the host's legacy config and `local.env` must not leak in."""
+    monkeypatch.setenv('HOME', str(tmp_path))
+
+
+class _Resp:
+    status_code = 200
+
+    @staticmethod
+    def json():
+        return {'choices': [{'message': {'content': 'ok'}}]}
+
+    @staticmethod
+    def raise_for_status():
+        pass
+
+
+class _FakeAsyncClient:
+    """`httpx.AsyncClient` stub for `ai_vision`: the same contract, without network."""
+
+    def __init__(self, **_kw):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def post(self, url, json=None, **_kw):
+        _FakeAsyncClient.sent.append(json)
+        return _Resp()
