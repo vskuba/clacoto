@@ -45,11 +45,18 @@ tool. Payload VALUES therefore cannot leak into the reports at all.
 Progress is polled through `GET /api/shovels/{vhost}` until the shovel terminates or
 disappears (a dynamic shovel with `src-delete-after` deletes itself when done); the
 parameter is deleted in `finally` regardless — on an error or a timeout too. `moved` is
-the depth before minus the depth after.
+the depth before minus the depth after. A silent success is not trusted: `terminated`
+with a non-empty `reason`/`error` (a died shovel says the same word as a done one) is a
+refusal naming the reason, and `moved` smaller than asked while the source still holds
+messages is a refusal too. Either way NOTHING is lost — on-confirm the unconfirmed stayed
+in the DLQ — and the CLI exits 1 with the reason in the line.
 
 The access config and the scheme are as in `rabbitmq_fleet`/`rabbitmq_purge`
 (`~/.config/rabbitmq_mgmt.json`, https); the shovel connects to the same host over
-amqps:5671 — the URI with credentials is never printed.
+amqps:5671 — the URI with credentials is never printed. A broker whose certificate the
+shovel's Erlang (≥26) client does not trust dies with a peer-verification reason: point
+it at the CA file with `--cacertfile` (goes to `src-tls`/`dest-tls`, `verify`
+'verify_peer'); empty — the broker's defaults.
 
 CLI:
 
@@ -121,7 +128,7 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
                          limit: int = 0, to_queue: str = '',
                          allow_envs: tuple = ('dev', 'stage'), allow_prod: bool = False,
                          allow_any_queue: bool = False,
-                         plan_peek: int = PLAN_PEEK) -> dict:
+                         plan_peek: int = PLAN_PEEK, cacertfile: str = '') -> dict:
     """Move messages from a DLQ back into the work queue with a temporary shovel; the gates — before the first request.
 
     Search: re-send messages from a dead letter queue back to the work queue, move dead
@@ -144,6 +151,8 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
         allow_prod: prod-looking HOST/VHOST (a name holding `prod`) opens only by this flag.
         allow_any_queue: True — disable the source-name check.
         plan_peek: how many head messages the destination plan is judged on.
+        cacertfile: a CA file for the shovel's amqps TLS (`src-tls`/`dest-tls`, verify
+            'verify_peer'); empty — the broker's defaults.
 
     Returns:
         {'env', 'vhost', 'source', 'depth_before', 'depth_after', 'dry_run': False,
@@ -152,6 +161,9 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
 
     ⚠ Different destinations among the peeked head — refusal: one shovel is one
     destination; `to_queue` (--to) moves everything into one queue instead.
+    ⚠ A shovel that `terminated` with a `reason` (TLS, auth, a lost queue — the word is
+    the same for a died one and a done one), or moved less than asked while the source is
+    still non-empty — refusal naming the reason; nothing is lost, the CLI exits 1.
     """
     conf = conf or rabbitmq_fleet_conf()
     one = _conn(env, conf)
@@ -200,13 +212,20 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
     _shovel_require(one, vhost)
     _require_destination(one, vhost, dest)
     name = f'{SHOVEL_PREFIX}-{uuid.uuid4().hex[:8]}'
-    _shovel_add(one, vhost, name, source, dest, int(limit) if int(limit) > 0 else 0)
+    _shovel_add(one, vhost, name, source, dest, int(limit) if int(limit) > 0 else 0,
+                cacertfile)
     try:
-        _shovel_wait(one, vhost, name)
+        _shovel_wait(one, vhost, name, source)
     finally:
         _shovel_delete(one, vhost, name)
     after = _depth(one, vhost, source)
     moved = max(0, int(depth['messages']) - int(after['messages']))
+    expected = min(int(limit) or int(depth['messages']), int(depth['messages']))
+    if moved < expected and int(after['messages']) > 0:
+        raise RuntimeError(f'the shovel finished but moved {moved} of {expected}: '
+                           f'{after["messages"]} still sit in {source!r} — nothing is lost '
+                           f'(on-confirm left them in the source); look into the broker log '
+                           f'for {name!r} and repeat the move')
     return {'env': env, 'vhost': vhost, 'source': source, 'depth_before': depth,
             'depth_after': after, 'dry_run': False, 'moved': moved, 'shovel': name,
             'plan': plan}
@@ -293,12 +312,15 @@ def _require_destination(one: dict, vhost: str, dest: dict) -> None:
 
 
 def _shovel_add(one: dict, vhost: str, name: str, source: str, dest: dict,
-                count: int) -> None:
+                count: int, cacertfile: str = '') -> None:
     """PUT the temporary dynamic shovel: on-confirm acks, self-delete after N or the queue length."""
     uri = _uri(one, vhost)
     value = {'src-protocol': 'amqp', 'src-uri': uri, 'src-queue': source,
              'dest-protocol': 'amqp', 'dest-uri': uri, 'ack-mode': 'on-confirm',
              'src-delete-after': int(count) if int(count) > 0 else 'queue-length'}
+    if cacertfile:
+        tls = {'cacertfile': str(cacertfile), 'verify': 'verify_peer'}
+        value['src-tls'], value['dest-tls'] = dict(tls), tls
     if dest['exchange']:
         value['dest-exchange'] = dest['exchange']
         value['dest-exchange-key'] = dest['routing_key']
@@ -311,7 +333,7 @@ def _shovel_add(one: dict, vhost: str, name: str, source: str, dest: dict,
         raise RuntimeError(f'the broker did not accept the temporary shovel: {err}')
 
 
-def _shovel_wait(one: dict, vhost: str, name: str) -> None:
+def _shovel_wait(one: dict, vhost: str, name: str, source: str) -> None:
     """Poll the status until the shovel terminates or disappears (a done dynamic shovel deletes itself)."""
     deadline = time.monotonic() + SHOVEL_TIMEOUT
     while True:
@@ -321,7 +343,15 @@ def _shovel_wait(one: dict, vhost: str, name: str) -> None:
                                f'deleted anyway): {err}')
         row = next((r for r in rows or [] if isinstance(r, dict) and r.get('name') == name),
                    None)
-        if row is None or row.get('state') == 'terminated':
+        if row is None:
+            return
+        if row.get('state') == 'terminated':
+            reason = str(row.get('reason') or row.get('error') or '').strip()
+            if reason:                                   # a died one says 'terminated' too
+                raise RuntimeError(f'shovel {name!r} terminated with an error: {reason} — '
+                                   f'what is not confirmed is still in {source!r}, nothing '
+                                   f'is lost; fix the cause (amqps TLS — --cacertfile) '
+                                   f'and repeat the move')
             return
         if time.monotonic() >= deadline:
             raise RuntimeError(f'shovel {name!r} did not finish within {SHOVEL_TIMEOUT:g}s — '
@@ -394,6 +424,8 @@ def _main() -> None:
     ap.add_argument('--allow-prod', action='store_true',
                     help="add 'prod' to allow_envs and open prod-looking hosts/vhosts")
     ap.add_argument('--any-queue', action='store_true', help='allow a source not named like a DLQ')
+    ap.add_argument('--cacertfile', default='',
+                    help='a CA file for the shovel TLS (amqps); empty — the broker defaults')
     ap.add_argument('--conf', default='', help='json file of the environments config; default ~/.config/rabbitmq_mgmt.json')
     args = ap.parse_args()
     try:
@@ -415,7 +447,7 @@ def _main() -> None:
                   f"{args.limit or depth['ready']} — --yes")
             raise SystemExit(0)
         out = rabbitmq_resend_move(args.env, args.vhost, args.source, conf, limit=args.limit,
-                                   to_queue=args.to,
+                                   to_queue=args.to, cacertfile=args.cacertfile,
                                    allow_envs=tuple(['dev', 'stage']
                                                     + (['prod'] if args.allow_prod else [])),
                                    allow_prod=args.allow_prod, allow_any_queue=args.any_queue)

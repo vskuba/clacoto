@@ -212,6 +212,7 @@ def test_move_creates_one_shovel_and_moves_everything(monkeypatch):
     assert broker.shovel['src-delete-after'] == 'queue-length'
     assert broker.shovel['src-uri'] == 'amqps://u:p@rb.dev.example.com/vh'
     assert broker.shovel['src-protocol'] == 'amqp'
+    assert 'src-tls' not in broker.shovel                         # TLS opts — only by request
     assert broker.shovel_name.startswith('clacoto-resend-')
     assert out['shovel'] == broker.shovel_name
     assert broker.deletes == 1                                    # the parameter is gone
@@ -268,6 +269,15 @@ def test_move_encodes_the_root_vhost_in_uris(monkeypatch):
 
     assert broker.shovel['src-uri'] == 'amqps://u:p@rb.dev.example.com/%2F'
     assert broker.shovel['dest-uri'] == broker.shovel['src-uri']
+
+
+def test_move_cacertfile_goes_to_both_tls_sections(monkeypatch):
+    broker = _broker(monkeypatch, [M1])
+
+    resend.rabbitmq_resend_move('dev', 'vh', SOURCE, CONF, cacertfile='/etc/ca.pem')
+
+    assert broker.shovel['src-tls'] == {'cacertfile': '/etc/ca.pem', 'verify': 'verify_peer'}
+    assert broker.shovel['dest-tls'] == broker.shovel['src-tls']
 
 
 # ————— move refusals: nothing has left the source yet —————
@@ -335,15 +345,37 @@ def test_move_broker_error_mid_move_keeps_rest_and_deletes_shovel(monkeypatch):
     assert broker.deletes == 1                                    # the finally deleted it
 
 
-def test_move_publish_failure_mid_batch_moves_only_confirmed(monkeypatch):
-    # the shovel confirmed ONE message and died: the rest NEVER left the source.
+def test_move_publish_failure_mid_batch_refuses_naming_the_gap(monkeypatch):
+    # the shovel confirmed ONE message and died quietly: 'terminated' without a reason
+    # is NOT trusted — the count says the truth, the rest never left the source.
     broker = _broker(monkeypatch, [M1, M3, M1], statuses=('terminated',), transferred=1)
+
+    with pytest.raises(RuntimeError, match=r'moved 1 of 3.*still sit'):
+        resend.rabbitmq_resend_move('dev', 'vh', SOURCE, CONF)
+
+    assert len(broker.queue) == 2
+    assert broker.deletes == 1                                    # the finally deleted it
+
+
+def test_move_terminated_with_reason_refuses_naming_the_reason(monkeypatch):
+    # a died shovel says 'terminated' as a done one — the reason field tells them apart.
+    broker = _broker(monkeypatch, [M1, M3], statuses=('terminated',), transferred=0,
+                     reason='failed to establish TLS connection: peer verify failed')
+
+    with pytest.raises(RuntimeError, match='peer verify failed'):
+        resend.rabbitmq_resend_move('dev', 'vh', SOURCE, CONF)
+
+    assert len(broker.queue) == 2                                 # nothing confirmed, nothing lost
+    assert broker.deletes == 1
+
+
+def test_move_terminated_clean_with_all_moved_succeeds(monkeypatch):
+    broker = _broker(monkeypatch, [M1, M3], statuses=('terminated',), reason='')
 
     out = resend.rabbitmq_resend_move('dev', 'vh', SOURCE, CONF)
 
-    assert out['moved'] == 1
-    assert len(broker.queue) == 2
-    assert out['depth_after']['messages'] == 2
+    assert out['moved'] == 2                             # done one: no reason, full move
+    assert broker.queue == []
     assert broker.deletes == 1
 
 
@@ -390,6 +422,17 @@ def test_cli_yes_mixed_destinations_exit_with_refusal(monkeypatch, tmp_path):
     assert len(broker.queue) == 2                                 # nothing moved, nothing lost
 
 
+def test_cli_yes_terminated_with_reason_exits_with_it(monkeypatch, tmp_path):
+    broker = _cli(monkeypatch, ['dev', 'vh', SOURCE, '--yes', '--cacertfile', '/etc/ca.pem'],
+                  _broker(monkeypatch, [M1], statuses=('terminated',), transferred=0,
+                          reason='unable to authenticate'), tmp_path,
+                  raises='unable to authenticate')
+
+    assert broker.deletes == 1                                    # removed even on refusal
+    assert broker.shovel['src-tls']['cacertfile'] == '/etc/ca.pem'
+    assert len(broker.queue) == 1                                 # exit 1, the message stayed
+
+
 def test_cli_yes_to_queue_and_limit(monkeypatch, tmp_path, capsys):
     broker = _cli(monkeypatch, ['dev', 'vh', SOURCE, '--to', 'retry', '--limit', '1', '--yes'],
                   _broker(monkeypatch, [M1, M2, ORPHAN], known=('retry',)), tmp_path)
@@ -416,11 +459,12 @@ class _Broker:
 
     def __init__(self, messages=(), consumers=0, source=SOURCE, known=('orders',),
                  exchanges=('events',), plugin=True, statuses=('gone',), transferred=None,
-                 ready=None):
+                 ready=None, reason=''):
         self.queue = [dict(m) for m in messages]
         self.source = source
         self.consumers = consumers
         self.ready = ready
+        self.reason = reason
         self.known = set(known)
         self.exchanges = set(exchanges)
         self.plugin = plugin
@@ -465,8 +509,12 @@ class _Broker:
                 if not self.done:                                  # the transfer completes NOW
                     self._drain()
                     self.done = True
-                return ([] if step == 'gone'
-                        else [{'name': self.shovel_name, 'state': 'terminated'}]), None
+                if step == 'gone':
+                    return [], None
+                row = {'name': self.shovel_name, 'state': 'terminated'}
+                if self.reason:                          # a died shovel says 'terminated' too
+                    row['reason'] = self.reason
+                return [row], None
             return [{'name': self.shovel_name, 'state': 'running'}], None
         if kind == 'parameters' and method == 'PUT':
             self.shovel_name = parts[-1]
