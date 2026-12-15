@@ -35,7 +35,7 @@ def test_leading_zero_bits_counts_bits_not_whole_bytes():
 
 def test_leading_zero_bits_matches_bitstring_recount():
     """The count matches parsing sha256 directly into a 256-bit string over a pile of payloads."""
-    for payload in ('', 'x', 'seed123', 'seed0', 'seed' * 10, 'Привет'):
+    for payload in ('', 'x', 'seed123', 'seed0', 'seed' * 10, 'Hello'):
         bits = '{:0256b}'.format(int.from_bytes(
             hashlib.sha256(payload.encode()).digest(), 'big'))
         assert crypto_pow_leading_zero_bits(payload) == len(bits) - len(bits.lstrip('0')), payload

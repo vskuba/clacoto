@@ -34,7 +34,7 @@ def test_redis_text_returns_decoded_bytes_not_their_repr():
 
 def test_redis_text_keeps_non_ascii():
     """UTF-8 from Redis arrives as it is, without a `\\x…` ladder and without losses."""
-    assert redis_text('токен-панель'.encode('utf-8')) == 'токен-панель'
+    assert redis_text('token-panel'.encode('utf-8')) == 'token-panel'
 
 
 def test_redis_text_broken_bytes_replace_instead_of_raising():

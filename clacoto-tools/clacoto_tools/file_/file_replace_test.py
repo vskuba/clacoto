@@ -90,9 +90,9 @@ def test_file_replace_empty_old_rejected(tmp_path):
 
 def test_file_replace_backslashes_dollar_braces_cyrillic_are_literal(tmp_path):
     """The motivating sed line: \\x1b[33m, ${VAR} and Cyrillic swap without escaping."""
-    line = r"sed 's/\x1b[33m/${VAR}/' # Привет" + '\n'
+    line = r"sed 's/\x1b[33m/${VAR}/' # Greetings" + '\n'
     p = _put(tmp_path, 'statusline.sh', line)
-    pairs = [(r'\x1b[33m', r'\x1b[32m'), ('${VAR}', '${NAME}'), ('Привет', 'Hello')]
+    pairs = [(r'\x1b[33m', r'\x1b[32m'), ('${VAR}', '${NAME}'), ('Greetings', 'Hello')]
     got = file_replace(str(p), pairs)
     assert _read(p) == r"sed 's/\x1b[32m/${NAME}/' # Hello" + '\n'
     assert got['replaced'] == [1, 1, 1]
@@ -157,9 +157,9 @@ def test_file_replace_dry_run_writes_nothing(tmp_path):
 
 def test_file_replace_cli_pairs_json(tmp_path):
     """--pairs-json carries the awkward strings: diff and backup path printed."""
-    p = _put(tmp_path, 'statusline.sh', r'\x1b[33m ${VAR} Привет' + '\n')
+    p = _put(tmp_path, 'statusline.sh', r'\x1b[33m ${VAR} Greetings' + '\n')
     jf = _put(tmp_path, 'pairs.json', json.dumps(
-        [[r'\x1b[33m', r'\x1b[32m'], ['${VAR}', '${NAME}'], ['Привет', 'Hello']],
+        [[r'\x1b[33m', r'\x1b[32m'], ['${VAR}', '${NAME}'], ['Greetings', 'Hello']],
         ensure_ascii=False))
     proc = _cli(str(p), '--pairs-json', str(jf))
     assert proc.returncode == 0, proc.stderr

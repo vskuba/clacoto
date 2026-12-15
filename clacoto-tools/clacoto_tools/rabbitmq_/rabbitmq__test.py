@@ -70,7 +70,7 @@ def test_accept_wildcard_saves_delete_from_406(monkeypatch):
 def test_body_json_utf8_and_content_type(monkeypatch):
     """The body is JSON in utf-8 without \\uXXXX (Cyrillic in the message stays alive), with Content-Type."""
     seen = _urlopen(monkeypatch)
-    body = {'text': 'тест', 'n': 1}
+    body = {'text': 'café', 'n': 1}
 
     mod.rabbitmq_mgmt_request('POST', 'rb', 'api-noop', body=body)
 
@@ -188,10 +188,10 @@ def test_publish_dict_body_serialized_str_body_as_is(monkeypatch):
     """A dict — as a JSON body (ensure_ascii=False), a string — as it is; the encoding is always string."""
     calls = _capture(monkeypatch)
 
-    mod.rabbitmq_queue_publish('rb', 'pg', 'q', body={'text': 'тест'})
+    mod.rabbitmq_queue_publish('rb', 'pg', 'q', body={'text': 'café'})
     mod.rabbitmq_queue_publish('rb', 'pg', 'q', body='raw')
 
-    assert calls[0]['body']['payload'] == json.dumps({'text': 'тест'}, ensure_ascii=False)
+    assert calls[0]['body']['payload'] == json.dumps({'text': 'café'}, ensure_ascii=False)
     assert calls[1]['body']['payload'] == 'raw'
     assert all(c['body']['payload_encoding'] == 'string' for c in calls)
 

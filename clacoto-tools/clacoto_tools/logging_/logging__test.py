@@ -136,17 +136,17 @@ def test_logging_init_writes_json_with_severity_trace_and_extra(tmp_log_dir, roo
                                                                 fixed_trace_id):
     """The file duplicate is JSON lines: severity instead of levelname, the label and extra fields inside."""
     lg.logging_init()
-    lg.logger_info('привет', field='значение')
+    lg.logger_info('hello', field='café')
     for handler in logging.getLogger().handlers:
         handler.flush()
     lines = (tmp_log_dir / 'data' / 'log' / 'app.log').read_text(encoding='utf-8').splitlines()
     record = json.loads(lines[-1])
-    assert record['message'] == 'привет'
+    assert record['message'] == 'hello'
     assert record['severity'] == 'INFO'
-    assert record['field'] == 'значение'
+    assert record['field'] == 'café'
     assert record['trace_id'] == 'trace-fixed'
     assert 'timestamp' in record
-    assert 'значение' in lines[-1]  # json_ensure_ascii=False: Cyrillic goes into the file as is
+    assert 'café' in lines[-1]  # json_ensure_ascii=False: non-ASCII goes into the file as is
 
 
 def test_logging_init_keeps_flat_copy_in_stdout_without_extra(tmp_log_dir, root_logger_restored,
@@ -235,45 +235,45 @@ def test_log_response_body_pydantic_ai_logs_dialog_and_tokens(caplog, fixed_trac
     """A pydantic-ai request: the correspondence by roles and the total_tokens counter are laid into the log."""
     caplog.set_level(logging.INFO)
     request = _pydantic_request([
-        {'role': 'user', 'content': 'привет'},
+        {'role': 'user', 'content': 'hello'},
         {'role': 'tool', 'content': '42'},
         {'role': 'assistant', 'content': '', 'tool_calls': [
             {'function': {'name': 'get_x', 'arguments': '{"q": 1}'}}]},
     ])
     response = httpx.Response(200, request=request, content=json.dumps({
-        'choices': [{'message': {'role': 'assistant', 'content': 'готово'}}],
+        'choices': [{'message': {'role': 'assistant', 'content': 'done'}}],
         'usage': {'total_tokens': 17}}).encode())
     asyncio.run(lg.log_response_body(response))
     # Records: first the line about the response, then the record with the dialog.
     assert len(caplog.records) == 2
     text = caplog.records[1].getMessage()
     assert 'total_tokens: 17' in text
-    assert '👤: привет' in text
+    assert '👤: hello' in text
     assert '🔧: 42' in text
     assert '🔧 get_x -> ({"q": 1})' in text
-    assert '🧠: готово' in text
+    assert '🧠: done' in text
 
 
 def test_pydantic_dialog_message_opens_with_history_title(caplog, fixed_trace_id):
     """The dialog must begin with the title; right now it drowns between the lines (see reason)."""
     caplog.set_level(logging.INFO)
-    request = _pydantic_request([{'role': 'user', 'content': 'раз'},
-                                 {'role': 'assistant', 'content': 'два'}])
+    request = _pydantic_request([{'role': 'user', 'content': 'one'},
+                                 {'role': 'assistant', 'content': 'two'}])
     response = httpx.Response(200, request=request, content=b'{}')
     asyncio.run(lg.log_response_body(response))
     text = caplog.records[-1].getMessage()
     assert text.startswith('👤-🧠')
-    assert '👤: раз' in text and '🧠: два' in text
+    assert '👤: one' in text and '🧠: two' in text
 
 
 def test_log_response_body_pydantic_ai_non_json_response_keeps_dialog(caplog, fixed_trace_id):
     """Response not JSON (gateway/network): without a crash, the dialog stays the lines from the request."""
     caplog.set_level(logging.INFO)
-    request = _pydantic_request([{'role': 'user', 'content': 'раз'}])
+    request = _pydantic_request([{'role': 'user', 'content': 'one'}])
     response = httpx.Response(502, request=request, content=b'<html>bad gateway</html>')
     asyncio.run(lg.log_response_body(response))
     assert len(caplog.records) == 2
-    assert '👤: раз' in caplog.records[1].getMessage()
+    assert '👤: one' in caplog.records[1].getMessage()
 
 
 def test_log_response_body_plain_user_agent_no_dialog(caplog, fixed_trace_id):

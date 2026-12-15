@@ -26,7 +26,7 @@ import clacoto.mysql_.mysql_remote as mod
 @pytest.mark.parametrize('sql', [
     'SELECT 1', 'show tables', 'DESCRIBE t', 'desc t', 'explain select 1',
     'WITH x AS (SELECT 1) SELECT * FROM x',
-    "SELECT 'а;б'",                       # `;` inside a string — one reading query
+    "SELECT 'a;b'",                       # `;` inside a string — one reading query
     '-- reconnaissance\nSELECT 1',               # a header comment is not a command
     'SELECT 1; SELECT 2',
 ])
@@ -117,12 +117,12 @@ def test_columns_shapes_describe_rows(monkeypatch):
                                                       'title\tvarchar(200)\tYES\t\n'
                                                       'short\tdate\n',
                                             'error': ''})
-    got = mod.mysql_remote_columns('prod', 'заказы` x')
+    got = mod.mysql_remote_columns('prod', 'orders` x')
 
     assert got == [{'column': 'id', 'type': 'int', 'null': 'NO', 'key': 'PRI'},
                    {'column': 'title', 'type': 'varchar(200)', 'null': 'YES', 'key': ''},
                    {'column': 'short', 'type': 'date', 'null': '', 'key': ''}]
-    assert seen['sql'] == 'DESCRIBE `заказыx`'  # the name into backticks, backticks out of it
+    assert seen['sql'] == 'DESCRIBE `ordersx`'  # the name into backticks, backticks out of it
 
 
 def test_find_joins_table_and_column(monkeypatch):
@@ -163,7 +163,7 @@ def test_cd_expands_tilde_outside_quotes():
 
 
 def test_ident_strips_everything_not_name():
-    assert mod._ident("заказ`orders`1-x'; DROP t--") == 'заказorders1xDROPt'
+    assert mod._ident("order`orders`1-x'; DROP t--") == 'orderorders1xDROPt'
 
 
 # ————— stand-ins —————

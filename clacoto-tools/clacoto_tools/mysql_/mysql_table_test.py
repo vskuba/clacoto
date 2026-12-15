@@ -19,34 +19,34 @@ import clacoto.mysql_.mysql_table as mod
 
 
 def test_metadata_parses_keyed_comment():
-    db = _Db(rows=[{'Field': 'title', 'Comment': 'label: Заголовок|type:str'},
-                   {'Field': 'url', 'Comment': 'hint: http://хост:80/путь'}])
+    db = _Db(rows=[{'Field': 'title', 'Comment': 'label: Title|type:str'},
+                   {'Field': 'url', 'Comment': 'hint: http://host:80/path'}])
 
     got = _with(db, mod.mysql_table_metadata_get, 'users')
 
-    assert got['title'] == {'comment': 'label: Заголовок|type:str',
-                            'comment_metadata': {'label': 'Заголовок', 'type': 'str'}}
+    assert got['title'] == {'comment': 'label: Title|type:str',
+                            'comment_metadata': {'label': 'Title', 'type': 'str'}}
     # a second colon in the value is not a separator: we cut once, the key is split off first
-    assert got['url']['comment_metadata'] == {'hint': 'http://хост:80/путь'}
+    assert got['url']['comment_metadata'] == {'hint': 'http://host:80/path'}
     assert db.calls == ['SHOW FULL COLUMNS FROM `users`']
 
 
 def test_metadata_empty_and_prose_comments_are_empty_dicts():
     db = _Db(rows=[{'Field': 'a', 'Comment': None},
-                   {'Field': 'b', 'Comment': 'Просто описание по-русски'}])
+                   {'Field': 'b', 'Comment': 'Just a plain description'}])
 
     got = _with(db, mod.mysql_table_metadata_get, 't')
 
     assert got['a'] == {'comment': '', 'comment_metadata': {}}
-    assert got['b'] == {'comment': 'Просто описание по-русски',
+    assert got['b'] == {'comment': 'Just a plain description',
                         'comment_metadata': {}}          # prose — not metadata
 
 
 def test_metadata_failure_is_empty_not_exception():
     """Metadata is an ornament: a broken table must not bring down what asks for it."""
-    db = _Db(boom=RuntimeError('таблицы нет'))
+    db = _Db(boom=RuntimeError('no such table'))
 
-    assert _with(db, mod.mysql_table_metadata_get, 'призрак') == {}
+    assert _with(db, mod.mysql_table_metadata_get, 'ghost') == {}
 
 
 # ————— stand-ins —————

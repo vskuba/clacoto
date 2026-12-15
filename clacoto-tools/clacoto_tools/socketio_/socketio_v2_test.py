@@ -70,7 +70,7 @@ def test_event_ack_number_between_head_and_body_skipped():
 def test_event_without_args_and_unicode_in_args_kept():
     """An event without args — empty list; Cyrillic in args is not escaped."""
     assert _event('42["ping"]') == ('ping', [])
-    assert _event('42["m","привет"]') == ('m', ['привет'])
+    assert _event('42["m","café"]') == ('m', ['café'])
 
 
 def test_event_first_element_always_stringified():
@@ -115,12 +115,12 @@ def test_emit_frame_shape_and_unicode():
     async def check():
         ws = _FakeWs()
         sock = SocketIoV2(ws, {})
-        await sock.emit('message', {'text': 'привет'}, 'хвост')
+        await sock.emit('message', {'text': 'café'}, 'tail')
         assert len(ws.sent) == 1
         frame = ws.sent[0]
         assert frame.startswith('42') and json.loads(frame[2:]) == \
-            ['message', {'text': 'привет'}, 'хвост']
-        assert 'привет' in frame and '\\u' not in frame
+            ['message', {'text': 'café'}, 'tail']
+        assert 'café' in frame and '\\u' not in frame
     asyncio.run(check())
 
 

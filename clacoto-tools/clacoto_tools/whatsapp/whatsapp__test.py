@@ -74,11 +74,11 @@ def test_login_runs_bridge_and_returns_its_code(monkeypatch):
 
 def test_draft_id_is_content_addressed_and_recreation_resets_approval(_data):
     """Same number+text+files — same id; a recreated draft is unapproved again."""
-    first = m.whatsapp_draft('380501234567', text='Отчёт', caption='Итоги')
+    first = m.whatsapp_draft('380501234567', text='Report', caption='Summary')
     m.whatsapp_approve(first['id'])
-    same = m.whatsapp_draft('+380 50 123-45-67', text='Отчёт', caption='Итоги')
+    same = m.whatsapp_draft('+380 50 123-45-67', text='Report', caption='Summary')
     assert same['id'] == first['id'] and m.whatsapp_show(same['id'])['approved'] is False
-    other = m.whatsapp_draft('380501234567', text='Отчёт 2', caption='Итоги')
+    other = m.whatsapp_draft('380501234567', text='Report 2', caption='Summary')
     assert other['id'] != first['id']
 
 
@@ -91,7 +91,7 @@ def test_file_heavier_than_limit_refused(_data, monkeypatch):
 
 
 def test_draft_file_saved_mode_0600(_data):
-    draft = m.whatsapp_draft('380501234567', text='Секрет для клиента')
+    draft = m.whatsapp_draft('380501234567', text='A secret for the client')
     mode = stat.S_IMODE((m.WHATSAPP_DATA / f"{draft['id']}.json").stat().st_mode)
     assert mode == 0o600   # the draft is client correspondence, not for outsiders
 
@@ -104,7 +104,7 @@ def test_missing_draft_named_by_id(_data):
 # ————— CLI: exit codes and output —————
 
 def test_cli_draft_prints_json_and_exits_zero(_data, capsys):
-    rc = m._cli(['draft', '380501234567', '--text', 'Добрый день'])
+    rc = m._cli(['draft', '380501234567', '--text', 'Good day'])
     assert rc == 0
     got = json.loads(capsys.readouterr().out)
     assert got['to'] == '380501234567' and got['approved'] is False
@@ -138,12 +138,12 @@ def test_cli_listen_routes_and_maps_ok_to_exit_code(_data, monkeypatch, capsys):
 def test_cli_inbox_prints_rows_with_media_mark(_data, monkeypatch, capsys):
     from clacoto.whatsapp import whatsapp_inbox as inbox
     monkeypatch.setattr(inbox, 'whatsapp_inbox_read', lambda chat, limit: [
-        {'when': '2026-12-05 10:00', 'dir': 'они', 'chat': '380501234567', 'name': 'Иван',
-         'text': 'Готово?', 'media': {'type': 'image'}},
+        {'when': '2026-12-05 10:00', 'dir': 'them', 'chat': '380501234567', 'name': 'Ivan',
+         'text': 'Done?', 'media': {'type': 'image'}},
     ])
     assert m._cli(['inbox', '380501234567', '--limit', '5']) == 0
     line = capsys.readouterr().out.strip()
-    assert line == '2026-12-05 10:00 они 380501234567 Иван: Готово? [image]'
+    assert line == '2026-12-05 10:00 them 380501234567 Ivan: Done? [image]'
 
 
 def test_cli_without_command_exits_two(_data):

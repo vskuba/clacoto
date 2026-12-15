@@ -148,11 +148,11 @@ def test_confluence_api_markdown_storage_splits_cdata_terminator():
 
 def test_confluence_api_markdown_title_takes_first_h1_line():
     """`# Title` as the first non-empty line — the title and the text without it; otherwise empty."""
-    title, body = confluence_api.confluence_api_markdown_title("\n\n# Заголовок\n\nПривет\n")
-    assert title == 'Заголовок' and body == 'Привет\n'
-    assert confluence_api.confluence_api_markdown_title("## Только H2\n\nтекст") == \
-        ('', "## Только H2\n\nтекст")
-    assert confluence_api.confluence_api_markdown_title("текст\n\n# Позже")[0] == ''
+    title, body = confluence_api.confluence_api_markdown_title("\n\n# Header\n\nHello\n")
+    assert title == 'Header' and body == 'Hello\n'
+    assert confluence_api.confluence_api_markdown_title("## Only H2\n\ntext") == \
+        ('', "## Only H2\n\ntext")
+    assert confluence_api.confluence_api_markdown_title("text\n\n# Later")[0] == ''
 
 
 # ── page width ───────────────────────────────────────────────────────────
@@ -211,7 +211,7 @@ def test_confluence_api_page_appearance_skips_equal_values(monkeypatch):
 def test_confluence_api_markdown_publish_creates_page_under_parent(monkeypatch, tmp_path):
     """Creation: H1 is the title (removed from the body), the page POST with parentId, width full-width."""
     md_file = tmp_path / 'doc.md'
-    md_file.write_text("# Титул\n\nТекст\n", encoding='utf-8')
+    md_file.write_text("# Title\n\nText\n", encoding='utf-8')
     calls = []
 
     def fake(method, path, body=None, **kw):
@@ -229,11 +229,11 @@ def test_confluence_api_markdown_publish_creates_page_under_parent(monkeypatch, 
 
     method, path, body = calls[0]
     assert (method, path) == ('POST', 'wiki/api/v2/pages')
-    assert body['title'] == 'Титул' and body['parentId'] == '234422617'
-    assert '<p>Текст</p>' in body['body']['value'] and '<h1>' not in body['body']['value']
+    assert body['title'] == 'Title' and body['parentId'] == '234422617'
+    assert '<p>Text</p>' in body['body']['value'] and '<h1>' not in body['body']['value']
     props = {b['key']: b['value'] for m, p, b in calls if m == 'POST' and p.endswith('/properties')}
     assert props == {'content-appearance-draft': 'full-width', 'content-appearance-published': 'full-width'}
-    assert result == {'id': '777', 'title': 'Титул', 'action': 'created',
+    assert result == {'id': '777', 'title': 'Title', 'action': 'created',
                       'url': 'https://site.test/wiki/pages/viewpage.action?pageId=777'}
 
 
@@ -252,12 +252,12 @@ def test_confluence_api_markdown_publish_updates_page_with_next_version(monkeypa
     monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
 
     result = confluence_api.confluence_api_markdown_publish(
-        'новый текст', page_id='https://site.test/wiki/spaces/ABC/pages/777/Title',
-        appearance='', message='обновил', env={'url': 'https://site.test'})
+        'new text', page_id='https://site.test/wiki/spaces/ABC/pages/777/Title',
+        appearance='', message='updated', env={'url': 'https://site.test'})
 
     method, path, body = calls[-1]
     assert (method, path) == ('PUT', 'wiki/api/v2/pages/777')
-    assert body['title'] == 'Old' and body['version'] == {'number': 4, 'message': 'обновил'}
+    assert body['title'] == 'Old' and body['version'] == {'number': 4, 'message': 'updated'}
     assert result['action'] == 'updated' and result['title'] == 'Old'
     assert result['url'] == 'https://site.test/wiki/pages/viewpage.action?pageId=777'
 
@@ -275,7 +275,7 @@ def test_confluence_api_markdown_publish_requires_exactly_one_target(monkeypatch
 def test_confluence_cli_publish_dry_makes_no_api_calls(monkeypatch, tmp_path, capsys):
     """`--dry` prints the title and storage XHTML, touching neither env nor the API."""
     md_file = tmp_path / 'doc.md'
-    md_file.write_text("# Заголовок\n\nТело\n", encoding='utf-8')
+    md_file.write_text("# Header\n\nBody\n", encoding='utf-8')
 
     def boom(*a, **k):
         raise AssertionError('dry must not call the API')
@@ -287,4 +287,4 @@ def test_confluence_cli_publish_dry_makes_no_api_calls(monkeypatch, tmp_path, ca
     confluence_api._confluence_main()
 
     out = capsys.readouterr().out
-    assert 'title: Заголовок' in out and '<p>Тело</p>' in out
+    assert 'title: Header' in out and '<p>Body</p>' in out

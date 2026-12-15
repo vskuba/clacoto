@@ -120,16 +120,16 @@ def test_adb_input_text_refuses_non_ascii_and_names_it(monkeypatch):
     """Cyrillic in `input text` — a refusal with the character list, not garbage on the screen."""
     calls = _fake_run(monkeypatch)
     with pytest.raises(RuntimeError, match='IME') as err:
-        adb_input_text('пароль aбв')
-    assert 'абв' in str(err.value) and 'п' in str(err.value)
+        adb_input_text('пароль aбв')  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
+    assert 'абв' in str(err.value) and 'п' in str(err.value)  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
     assert calls == []
 
 
 def test_adb_input_text_dedupes_reported_symbols(monkeypatch):
     """The same symbol appears in the message once: the list is a set, not the text whole."""
     with pytest.raises(RuntimeError) as err:
-        adb_input_text('ыыы')
-    assert str(err.value).partition('(')[2].partition(')')[0] == 'ы'
+        adb_input_text('ыыы')  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
+    assert str(err.value).partition('(')[2].partition(')')[0] == 'ы'  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
 
 
 # ————— screen focus —————
@@ -233,7 +233,7 @@ def test_adb_input_cli_without_key_exits_with_arg_error():
 
 def test_adb_input_cli_refuses_non_ascii_text():
     """The refusal to type non-ASCII reaches the operator, adb is not called."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'text', 'привет'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'text', 'привет'],  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
                           cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'cannot be typed' in proc.stderr

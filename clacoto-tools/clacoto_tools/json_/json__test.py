@@ -33,7 +33,7 @@ def logged(monkeypatch):
 
 def test_dict_passes_through_untouched():
     """A dict on input — the same dict on output, without a string scan."""
-    source = {'plan': ['шаг'], 'вложен': {'a': 1}}
+    source = {'plan': ['step'], 'nested': {'a': 1}}
     assert json_from_string(source) is source
 
 
@@ -56,12 +56,12 @@ def test_non_string_raises_when_asked():
 
 def test_plain_object_parses():
     """A clean object — parsed without loss, nesting intact."""
-    assert json_from_string('{"a": 1, "б": {"в": [1, 2]}}') == {'a': 1, 'б': {'в': [1, 2]}}
+    assert json_from_string('{"a": 1, "b": {"c": [1, 2]}}') == {'a': 1, 'b': {'c': [1, 2]}}
 
 
 def test_chatter_before_object_is_cut():
     """"Done, blah-blah. {…}" — the prefix is cut before the first `{`."""
-    assert json_from_string('Готово, бла-бла. {"план": "сделал"}') == {'план': 'сделал'}
+    assert json_from_string('Done, blah-blah. {"plan": "done"}') == {'plan': 'done'}
 
 
 def test_markdown_fence_is_cut():
@@ -71,14 +71,14 @@ def test_markdown_fence_is_cut():
 
 def test_text_after_object_is_cut_by_brace_balance():
     """A tail after the closing brace — the Extra data branch, the object is taken by brace balance."""
-    assert json_from_string('{"a": 1}\n\nПроверь: всё в порядке') == {'a': 1}
+    assert json_from_string('{"a": 1}\n\nCheck: all is well') == {'a': 1}
 
 
 def test_braces_inside_string_values_do_not_fool_balance():
     """`}` and `{` inside strings, including escaped ones, are not object boundaries."""
-    assert json_from_string('{"a": "тут } и { внутри", "b": {"c": 1}} хвост { мусор') == \
-        {'a': 'тут } и { внутри', 'b': {'c': 1}}
-    assert json_from_string('{"q": "a\\"}b"} хвост') == {'q': 'a"}b'}
+    assert json_from_string('{"a": "here } and { inside", "b": {"c": 1}} tail { junk') == \
+        {'a': 'here } and { inside', 'b': {'c': 1}}
+    assert json_from_string('{"q": "a\\"}b"} tail') == {'q': 'a"}b'}
 
 
 def test_two_objects_takes_the_first():
@@ -88,12 +88,12 @@ def test_two_objects_takes_the_first():
 
 def test_recovered_object_does_not_raise_although_asked():
     """The tail was cut successfully — the object is returned, `raise_on_error` stays silent."""
-    assert json_from_string('{"a": 1} хвост', raise_on_error=True) == {'a': 1}
+    assert json_from_string('{"a": 1} tail', raise_on_error=True) == {'a': 1}
 
 
 def test_control_chars_in_strings_allowed_by_nonstrict():
     """`strict=False`: line breaks inside values are not a parse error."""
-    assert json_from_string('{"a": "строка\nв две\nчерты"}') == {'a': 'строка\nв две\nчерты'}
+    assert json_from_string('{"a": "line\nin two\nrows"}') == {'a': 'line\nin two\nrows'}
 
 
 # ————— failures —————
@@ -110,12 +110,12 @@ def test_non_dict_types_up_top_raise_when_asked():
     with pytest.raises(TypeError):
         json_from_string('[1, 2]', raise_on_error=True)
     with pytest.raises(TypeError):
-        json_from_string('"строкой"', raise_on_error=True)
+        json_from_string('"as a string"', raise_on_error=True)
 
 
 def test_junk_without_braces_gives_empty_dict():
     """Text without a single `{` — a silent `{}` unless the flag is raised."""
-    assert json_from_string('совсем не json') == {}
+    assert json_from_string('not json at all') == {}
 
 
 def test_unterminated_object_raises_only_when_asked():
@@ -127,7 +127,7 @@ def test_unterminated_object_raises_only_when_asked():
 
 def test_first_brace_inside_chatter_is_known_limitation():
     """The cut before the FIRST `{` — a known method boundary: `{` in chatter breaks the parse."""
-    assert json_from_string('текст {вот так {"a": 1}') == {}
+    assert json_from_string('text {like this {"a": 1}') == {}
 
 
 def test_empty_strings_give_empty_dict_even_when_asked():
@@ -138,5 +138,5 @@ def test_empty_strings_give_empty_dict_even_when_asked():
 
 def test_parse_failure_is_logged_once(logged):
     """One parse failure — one line in the log, not two copies of the stack."""
-    assert json_from_string('мусор без скобок') == {}
+    assert json_from_string('junk without braces') == {}
     assert len(logged) == 1

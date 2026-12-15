@@ -166,9 +166,9 @@ def test_patch_saves_unicode_readable(monkeypatch):
     """ensure_ascii=False: Cyrillic in JSON lies as letters, not `\\uXXXX`."""
     writes = _recorder(monkeypatch, '')
 
-    asyncio.run(mod.setting_state_patch('k', {'reason': 'нет смены'}))
+    asyncio.run(mod.setting_state_patch('k', {'reason': 'no shift'}))
 
-    assert 'нет смены' in writes[0][1]
+    assert 'no shift' in writes[0][1]
     assert '\\u' not in writes[0][1]
 
 

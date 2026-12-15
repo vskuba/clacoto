@@ -51,7 +51,7 @@ def test_no_pid_file_means_not_running(_home):
 
 def test_stale_or_garbage_pid_file_is_not_alive(_home, monkeypatch):
     """Garbage in the pid file and a dead process mean "not running", not a crash."""
-    _write_pid(_home, 'не число')
+    _write_pid(_home, 'not a number')
     assert m._pid() is None
 
     def kill_boom(pid, sig):

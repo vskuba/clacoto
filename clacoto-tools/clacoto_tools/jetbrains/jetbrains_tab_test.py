@@ -33,7 +33,7 @@ from clacoto.jetbrains.jetbrains_tab import (
 def test_norm_strips_spinner_and_icons():
     """The Claude Code icons at the start (✳, Braille spinner) and the spaces are removed."""
     assert _jetbrains_tab_norm('✳ Claude Code') == 'Claude Code'
-    assert _jetbrains_tab_norm('⠂ Проект') == 'Проект'
+    assert _jetbrains_tab_norm('⠂ Project') == 'Project'
     assert _jetbrains_tab_norm('✳⠂⠐ x') == 'x'
     assert _jetbrains_tab_norm('*** goal') == 'goal'
 
@@ -69,14 +69,14 @@ def test_match_prefix_without_ellipsis_is_not_enough():
 
 def test_match_ellipsis_covers_middle_cut():
     """The header cuts in the middle: "start…end" catches the full title."""
-    assert _jetbrains_tab_match('Площадки для…ажа IT-проектов',
-                                'Площадки для продвижения и багажа IT-проектов') is True
+    assert _jetbrains_tab_match('Platforms for…age of IT projects',
+                                'Platforms for promotion and baggage of IT projects') is True
 
 
 def test_match_ellipsis_needs_both_ends():
     """One side of the ellipsis is not enough — not that tab."""
-    assert _jetbrains_tab_match('Площадки для…хвосты', 'Площадки для других дел') is False
-    assert _jetbrains_tab_match('плохой…ачало IT-проектов', 'другое начало IT-проектов') is False
+    assert _jetbrains_tab_match('Platforms for…tails', 'Platforms for other affairs') is False
+    assert _jetbrains_tab_match('bad…ginning of IT projects', 'other beginning of IT projects') is False
 
 
 def test_match_ellipsis_short_anchors_rejected():
@@ -146,9 +146,9 @@ def test_select_sends_raw_title_of_found_tab(monkeypatch):
 
 def test_select_matches_ellipsis_title(monkeypatch):
     """The full title from the CLI finds the tab with the truncated header."""
-    _tabs(monkeypatch, [{'port': 63343, 'project': 'spot', 'title': 'Площадки для…ажа IT-проектов'}])
+    _tabs(monkeypatch, [{'port': 63343, 'project': 'spot', 'title': 'Platforms for…age of IT projects'}])
     monkeypatch.setattr(tab_mod, '_jetbrains_tab_get', lambda port, path: 'selected spot')
-    assert jetbrains_tab_select('Площадки для продвижения и багажа IT-проектов') == 'spot'
+    assert jetbrains_tab_select('Platforms for promotion and baggage of IT projects') == 'spot'
 
 
 def test_select_prefers_project_of_session(monkeypatch):
