@@ -1,5 +1,9 @@
 """The Claude Code sessions running on this machine: name, working or waiting, tokens, tmux pane.
 
+Search: live claude sessions, running sessions table, session status tokens, claude session pane, which sessions wait.
+
+Usage: `python -m clacoto.claude_.session.claude_session_live` takes no argv — it prints the table.
+
 The source is the files `~/.claude/sessions/<pid>.json` that each session keeps itself: `name`,
 `status` (`busy` — the model is answering, `waiting` — it stands and waits for a human input: a
 question or a permission, the reason is in `waitingFor`; `shell` — the turn is over but a background
@@ -12,6 +16,12 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_live    # the table to th
 
 ⚠ The session file outlives its process (a killed session does not erase the file): aliveness is
 judged by `/proc/<pid>`, not by the presence of the file.
+
+The `tools` column (runs and finds of the project tools per session) comes from a counts
+provider: the core registers its `tool_usage_session_counts` through
+`claude_session_live_counts_provider` or passes it per call; without a provider the table
+falls back to a guarded import of the core counter, and with no core package the column
+stays empty.
 """
 import glob
 import json
@@ -28,7 +38,6 @@ from clacoto.claude_.session.claude_session_rate import CLAUDE_SESSION_RATE_DIR,
 from clacoto.claude_.session.claude_session_ready import claude_session_ready_mark
 from clacoto.proc_.proc_ps import proc_ps_ancestors
 from clacoto.tmux.tmux import tmux_clients, tmux_pane_label, tmux_pane_of_pid, tmux_panes
-from clacoto.tool_.tool_usage_session import tool_usage_session_counts
 
 
 # The harness extension module lives on the plugin's `scripts/` floor, which a wheel
@@ -62,9 +71,21 @@ CLAUDE_SESSION_LIVE_AGENTS_CACHE = '~/.cache/claude-session-agents.json'
 # A past answer older than this is no longer the truth: the column empties.
 CLAUDE_SESSION_LIVE_AGENTS_STALE = 120
 
+# The session tool-counts provider (the `tools` column): registered by the core or passed
+# per call; None — the guarded fallback in `claude_session_live_list` decides.
+_CLAUDE_SESSION_LIVE_COUNTS_PROVIDER = None
 
-def claude_session_live_list() -> list:
+
+def claude_session_live_list(counts_provider=None) -> list:
     """The live Claude Code sessions: working ones, then those with a background command, then waiting; fresh on top.
+
+    Search: list live sessions, session table rows, working waiting sessions, live session list.
+
+    Args:
+        counts_provider: a callable returning `{sessionId: {runs, finds, …}}` for the
+            `tools` column (the core's `tool_usage_session_counts` fits); empty — the
+            registered provider (`claude_session_live_counts_provider`), then a guarded
+            import of the core counter, then an empty column.
 
     Returns:
         `[{sessionId, pid, name, title, status, kind, cwd, updated, tokens_in, tokens_out, window_in, window_out, window_pct, agents, shells, goal, question, job, pane, visible}]`;
@@ -119,7 +140,16 @@ def claude_session_live_list() -> list:
     attached = {pane['target'] for pane in panes if pane['attached']}
     pids = {row['pid'] for row in rows}
     agents = _claude_session_live_agents()
-    tools = tool_usage_session_counts()
+    counts = counts_provider or _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER
+    if counts is None:
+        # The one guarded seam to the core counter: a layer without the core package
+        # keeps the table, the `tools` column stays empty.
+        try:
+            from clacoto.tool_.tool_usage_session import tool_usage_session_counts
+            counts = tool_usage_session_counts
+        except ImportError:
+            counts = None
+    tools = counts() if counts else {}
     clients = tmux_clients() if panes else []
     for row in rows:
         row['tokens_in'] = digest.get(row['sessionId'], {}).get('tokens_in', 0)
@@ -239,6 +269,29 @@ def claude_session_live_find(session_id: str) -> dict:
     rows = [row for row in claude_session_live_list() if session_id and row['sessionId'].startswith(session_id)]
     rows.sort(key=lambda row: not row['visible'])
     return rows[0] if rows else {}
+
+
+def claude_session_live_counts_provider(provider=None):
+    """Register (or read) the session tool-counts provider for the live table.
+
+    Search: session counts provider registration, tool usage counts for live sessions.
+
+    The `tools` column counts come from a provider — a callable returning
+    `{sessionId: {runs, finds, …}}`. The core registers its `tool_usage_session_counts`
+    here (or passes it as the `counts_provider` argument of `claude_session_live_list`);
+    without either, the table falls back to a guarded import of the core counter, and
+    with no core package at all the column stays empty.
+
+    Args:
+        provider: the callable to register; None — only read the current one.
+
+    Returns:
+        The registered provider, or None.
+    """
+    global _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER
+    if provider is not None:
+        _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER = provider
+    return _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER
 
 
 def _claude_session_live_pct(session_id: str, digest: dict):

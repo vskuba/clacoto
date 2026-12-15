@@ -19,8 +19,9 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # The layer sits in a project as `<root>/.clacoto/core` (formerly — `<root>/clacoto`),
 # so the project root is above it, wherever the process was started from (`config_base_dir`).
 # The one exception is a pip install: the layer lies in `site-packages/clacoto`, so its
-# place says nothing about the project — there `config_base_dir` delegates to `project_root()`,
-# which finds the consumer by `CLACOTO_PROJECT_ROOT` or a marker-bounded walk from the cwd.
+# place says nothing about the project — there `config_base_dir` delegates to
+# `config_root_project_root()`, which finds the consumer by `CLACOTO_PROJECT_ROOT` or a
+# marker-bounded walk from the cwd.
 #
 # It was not always so, and the old way (`find_dotenv(usecwd=True)`) was expensive.
 # The walk goes up to the first `.env` met and knows nothing of the repository boundary. In a project
@@ -35,19 +36,20 @@ from dotenv import dotenv_values, find_dotenv, set_key
 # a directory, not a submodule file-link) is its own project: above it lies the common clones folder
 # (`~/projects`), not the owner, and its `.env` must not be read. A copy without
 # `.git` (a container image) — still the root above clacoto (2026-12-07).
-# The layer root by this file's place — `project_layer_up` knows both layouts: three
+# The layer root by this file's place — `config_root_layer_up` knows both layouts: three
 # floors under the repo root in the src/tools layouts, the package directory itself in a
-# wheel (`site-packages/clacoto/config_/config.py`), the root in the former flat layout.
-# The helper is imported guarded: on the legacy bare-name floors (`.clacoto/core/tools/system/`)
-# only this package is on the path, the `clacoto` package is not importable — there the same
-# tail rule applies by place. Either way the wheel resolves to the package, never `lib/pythonX`.
+# wheel (`site-packages/clacoto/config_/config_.py`), the root in the former flat layout.
+# The resolver is a package neighbour (`config_.config_root`, the tool side of the layout
+# contract): the relative import works on the legacy bare-name floors too
+# (`.clacoto/core/tools/system/`), where only this package is on the path and the
+# `clacoto` wrapper is not importable. Either way the wheel resolves to the package,
+# never `lib/pythonX`.
+from .config_root import (CLACOTO_CORE_NAME, CLACOTO_DIR, config_root_in_install,
+                          config_root_layer_up, config_root_of_checkout,
+                          config_root_project_root)
+
 _HERE = Path(__file__).resolve()
-try:
-    from clacoto.project.project import project_layer_up
-    _LAYER_UP = project_layer_up(_HERE)
-except ImportError:
-    _LAYER_UP = 3 if len(_HERE.parts) >= 4 and _HERE.parts[-4] in ('tools', 'src') else 1
-ENV_MODULES_DIR = _HERE.parents[_LAYER_UP]
+ENV_MODULES_DIR = _HERE.parents[config_root_layer_up(_HERE)]
 
 
 def config_base_dir(modules: Path) -> Path:
@@ -56,25 +58,17 @@ def config_base_dir(modules: Path) -> Path:
     A standalone clone (`.git` a directory) is its own project when run from inside it;
     run from another project (editable install, `PYTHONPATH`) — that project. The submodule
     (`.clacoto/core`, `.git` a file) and the legacy `clacoto/` resolve by place. A pip
-    install — the layer inside `site-packages` — resolves through `project_root()`
+    install — the layer inside `site-packages` — resolves through `config_root_project_root()`
     (the consumer project by `CLACOTO_PROJECT_ROOT` / cwd), never the distribution folder.
 
     Search: find the project root, resolve the base dir from the layer, where is the project root.
     """
     if (modules / '.git').is_dir():
-        try:
-            from clacoto.project.project import project_root_of_checkout
-        except ImportError:                             # layer floors not laid — the clone itself
-            return modules
-        return project_root_of_checkout(modules)        # the clone, or the project borrowing it
-    if modules.name == 'core' and modules.parent.name == '.clacoto':
+        return config_root_of_checkout(modules)         # the clone, or the project borrowing it
+    if modules.name == CLACOTO_CORE_NAME and modules.parent.name == CLACOTO_DIR:
         return modules.parent.parent
-    try:
-        from clacoto.project.project import project_path_in_install, project_root
-    except ImportError:                                 # layer floors not laid — the positional rule
-        return modules.parent
-    if project_path_in_install(modules):
-        return project_root()
+    if config_root_in_install(modules):
+        return config_root_project_root()
     return modules.parent
 
 

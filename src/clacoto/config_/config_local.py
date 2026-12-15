@@ -42,6 +42,12 @@ import sys
 from pathlib import Path
 from typing import Callable, NamedTuple, Union
 
+# The layout/root resolver is a package neighbour (the tool side of the layout contract):
+# the relative import works on the legacy bare-name floors too, where only this package
+# is on the path and the `clacoto` wrapper is not importable.
+from .config_root import (config_root_in_install, config_root_layer_checkout,
+                          config_root_layer_up, config_root_project_root)
+
 # Explicit path override; without it the file lies at `<project root>/.clacoto/.env`.
 CONFIG_LOCAL_ENV = 'CLACOTO_LOCAL_ENV'
 # Where the file sits inside the project: beside the layer folder `.clacoto/core/`.
@@ -158,36 +164,25 @@ def config_local_root() -> Path:
     if override and Path(override).is_absolute():
         return Path(override)
     here = Path(__file__).resolve()
-    try:
-        from clacoto.project.project import (project_layer_checkout, project_layer_up,
-                                             project_path_in_install, project_root)
-    except ImportError:      # a legacy bare floor: the project resolves by place
-        up = 3 if len(here.parts) >= 4 and here.parts[-4] in ('tools', 'src') else 1
-        modules = here.parents[up]                       # the layer repository root
-        if modules.name == 'core' and modules.parent.name == CONFIG_LOCAL_DIR:
-            return modules.parent.parent                 # the submodule: the project is above it
-        venv_parent = Path(sys.prefix).parent
-        if (venv_parent / CONFIG_LOCAL_DIR).is_dir():
-            return venv_parent                           # an editable install: the venv stands in the consumer
-        if (modules / '.git').exists():
-            return modules                               # a checkout (or worktree) is its own project
-        return modules.parent
-    modules = here.parents[project_layer_up(here)]
+    modules = here.parents[config_root_layer_up(here)]
     if modules.name == 'core' and modules.parent.name == CONFIG_LOCAL_DIR:
         return modules.parent.parent                     # the submodule: the project is above it
-    if project_path_in_install(modules):
-        return project_root()                            # pip: the consumer by cwd, the override above
+    if config_root_in_install(modules):
+        return config_root_project_root()                # pip: the consumer by cwd, the override above
     venv_parent = Path(sys.prefix).parent
     if (venv_parent / CONFIG_LOCAL_DIR).is_dir():
         return venv_parent                               # an editable install: the venv stands in the consumer
-    checkout = project_layer_checkout(here)
+    checkout = config_root_layer_checkout(here)
     if checkout is not None:
         return checkout                                  # a checkout (or worktree) is its own project
     return modules.parent                                # the former flat layout
 
 
 def config_local_path() -> str:
-    """Where the machine file lies: the override variable, else `<project root>/.clacoto/.env`."""
+    """Where the machine file lies: the override variable, else `<project root>/.clacoto/.env`.
+
+    Search: machine file path, where is .clacoto/.env, env file location, override env path.
+    """
     return os.environ.get(CONFIG_LOCAL_ENV) or str(config_local_root() / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE)
 
 
@@ -211,7 +206,10 @@ def config_local_values(spot: str = '') -> dict:
 
 
 def config_local_get(key: str, default: str = '') -> str:
-    """One setting: the real environment, then the machine file, then `default`, then the registry."""
+    """One setting: the real environment, then the machine file, then `default`, then the registry.
+
+    Search: read one setting, env value lookup, machine file setting, get config value.
+    """
     key = key.upper()
     return (os.environ.get(key) or config_local_values().get(key)
             or default or config_local_default(key))

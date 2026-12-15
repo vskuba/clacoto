@@ -16,22 +16,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import clacoto.project.project as project_mod
+import clacoto.config_.config_root as root_mod
 import clacoto.uvicorn_.uvicorn_panel as panel_mod
 from clacoto.uvicorn_.uvicorn_panel import UvicornPanelClient, uvicorn_panel_base, uvicorn_panel_login
-
-
-def _compose_rows(*rows):
-    return '\n'.join(json.dumps(r) for r in rows)
-
-
-def _fake_compose(monkeypatch, stdout, cwd_seen=None):
-    def fake_run(cmd, **kw):
-        if cwd_seen is not None:
-            cwd_seen.append(kw.get('cwd'))
-        return subprocess.CompletedProcess(cmd, 0, stdout, '')
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-    monkeypatch.setattr(project_mod, 'project_main_root', lambda root='': Path('/main'))
 
 
 # ————— the panel's address —————
@@ -107,26 +94,6 @@ def test_uvicorn_panel_base_with_root_ignores_own_base_url(monkeypatch):
     _fake_compose(monkeypatch, rows)
     got = asyncio.run(uvicorn_panel_base(root='/other/checkout'))
     assert got == 'http://127.0.0.1:8013' and seen == []
-
-
-# ————— login —————
-
-def _login_client(monkeypatch, status_code=200, text=''):
-    sent = []
-    cookies = httpx.Cookies()
-    cookies.set('session', 'abc')
-
-    class _C:
-        async def post(self, url, **kw):
-            sent.append((url, kw))
-            return SimpleNamespace(status_code=status_code, text=text, cookies=cookies)
-
-    @asynccontextmanager
-    async def fake_client(timeout=10, **kw):
-        yield _C()
-
-    monkeypatch.setattr(panel_mod, 'http_pool_client', fake_client)
-    return sent
 
 
 def test_uvicorn_panel_login_posts_json_not_form(monkeypatch):
@@ -225,3 +192,36 @@ def test_uvicorn_panel_client_without_credentials_returns_401(monkeypatch):
             await client.aclose()
     r = asyncio.run(go())
     assert r.status_code == 401 and calls == []
+
+
+def _compose_rows(*rows):
+    return '\n'.join(json.dumps(r) for r in rows)
+
+
+def _fake_compose(monkeypatch, stdout, cwd_seen=None):
+    def fake_run(cmd, **kw):
+        if cwd_seen is not None:
+            cwd_seen.append(kw.get('cwd'))
+        return subprocess.CompletedProcess(cmd, 0, stdout, '')
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(root_mod, 'config_root_main_root', lambda root='': Path('/main'))
+
+
+# ————— login —————
+
+def _login_client(monkeypatch, status_code=200, text=''):
+    sent = []
+    cookies = httpx.Cookies()
+    cookies.set('session', 'abc')
+
+    class _C:
+        async def post(self, url, **kw):
+            sent.append((url, kw))
+            return SimpleNamespace(status_code=status_code, text=text, cookies=cookies)
+
+    @asynccontextmanager
+    async def fake_client(timeout=10, **kw):
+        yield _C()
+
+    monkeypatch.setattr(panel_mod, 'http_pool_client', fake_client)
+    return sent

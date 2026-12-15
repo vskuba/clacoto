@@ -1,6 +1,8 @@
 """
 Typos in repository text that are visible without a dictionary: glued words, swapped letters, repeats.
 
+Search: find typos, glued words, mixed alphabet letters, repeated word, mechanical text traces, typo check.
+
 There is no Russian dictionary on the system, and **spelling cannot be checked without one** —
 a frequency-only attempt failed visibly: in a flexive language legal forms resemble each other
 more than a typo resembles the right word («сериалу»/«сериал» — 0.92, «пояснем»/«пояснение» —
@@ -17,6 +19,9 @@ Russian in `.mjs` too. The stdlib has no JS syntax tree, so comments are cut heu
 a `/* */` block whole, a `//` line — when the quotes to the left are balanced and there is no
 address sign.
 
+The prose splitter itself lives on the tool side — `text_.text_prose` (the addressed
+rows and the proofreading stream); this module keeps the typo rules over its rows.
+
 Real proofreading is a human or language-model job: `--prose` gives the whole repository prose
 as one stream, ready to send (for example, `| the local model "find the typos"`).
 
@@ -24,7 +29,6 @@ The separate `--cyrillic` mode is no longer prose but code: the `*.py` tree, whe
 names and dict keys in Cyrillic are what the rule (`code_rules.md` §1.2) does not tolerate.
 """
 import ast
-import html
 import re
 import sys
 
@@ -38,12 +42,13 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
 
+from clacoto.config_.config_root import config_root_layer_up
 from clacoto.file_.file_walk import file_walk
-from clacoto.project.project import project_layer_up
+from clacoto.text_.text_prose import text_prose_lines, text_prose_rows
 
 # The scan root: the checkout root in a checkout, the installed package directory in a
 # wheel — the text shipped with the package, never the floors above `site-packages`.
-TOOL_TYPO_ROOT = Path(__file__).resolve().parents[project_layer_up(__file__)]
+TOOL_TYPO_ROOT = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 
 TOOL_TYPO_CYRILLIC = re.compile(r'[а-яёА-ЯЁ]')
 TOOL_TYPO_LATIN = re.compile(r'[a-zA-Z]')
@@ -74,25 +79,6 @@ TOOL_TYPO_CJK = re.compile('[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf'
 # and the paragraph's first word under one word is a document norm
 # («…когда есть сюита» / «Сюита проверяет»), not a glued edit.
 TOOL_TYPO_DOUBLED = re.compile(r'\b([а-яё]{3,})[ \t]*(?:\n[ \t]*)?\1\b', re.IGNORECASE)
-TOOL_TYPO_FENCE = re.compile(r'```.*?```', re.DOTALL)
-TOOL_TYPO_INLINE = re.compile(r'`[^`\n]*`')
-TOOL_TYPO_URL = re.compile(r'https?://\S+')
-
-# The JS family: the plugins carry no less of the same prose than the docstrings.
-TOOL_TYPO_JS = ('.js', '.mjs', '.cjs')
-
-# HTML: the page's visible text is prose (maps, reports); scripts and styles are code,
-# cut out before the parsing, newlines in their place keep the line numbering.
-TOOL_TYPO_HTML = ('.html', '.htm')
-TOOL_TYPO_HTML_HIDE = re.compile(r'<(script|style)\b.*?</\1\s*>', re.I | re.S)
-TOOL_TYPO_HTML_TAG = re.compile(r'<[^>]*>')
-
-# The `/* ... */` block whole, lazily: a greedy one would read to the end of the file.
-TOOL_TYPO_JS_BLOCK = re.compile(r'/\*.*?\*/', re.DOTALL)
-
-# A line comment: `//` not right after a colon — otherwise it is the address's
-# slash, and the address is already thrown out before us by `_clean`.
-TOOL_TYPO_JS_LINE = re.compile(r'(?<!:)//')
 
 # An English word with a Russian ending is a device of this repository, not an error:
 # «JOINы», «switchать». An error looks different — glued words or a swapped letter.
@@ -102,6 +88,8 @@ TOOL_TYPO_JARGON = re.compile(
 
 def tool_typo(root=None) -> list[dict]:
     """Check text for typos: glued words, swapped letters, doubled words, CJK glyphs.
+
+    Search: check typos, glued words, mixed letters, doubled word, cjk glyphs, mechanical typo check.
 
     Looks at docstrings and comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`,
     text of `*.md`, and the visible text of `*.html`; code in backticks, fenced
@@ -122,12 +110,18 @@ def tool_typo(root=None) -> list[dict]:
     this repository; it is filtered out of the output.
     """
     base = Path(root) if root else TOOL_TYPO_ROOT
-    prose = _prose(base)
+    prose = text_prose_rows(base)
     return _mixed(prose) + _doubled(prose) + _cjk(prose)
 
 
 def tool_typo_prose(root=None) -> str:
     """All repository prose as one stream — for a human or model to proofread.
+
+    Search: prose stream, proofread text, all prose lines, repo prose for reading.
+
+    A door under the old name: the stream itself is gathered by `text_.text_prose`
+    (`text_prose_lines`), the tool-side splitter; this wrapper only aims it at the
+    typo tool's root.
 
     Every line carries its address `file:line`, so a finding has something to be
     fixed against.
@@ -142,12 +136,7 @@ def tool_typo_prose(root=None) -> str:
     into parts (`split`, `head`) or narrow the root.
     """
     base = Path(root) if root else TOOL_TYPO_ROOT
-    lines = []
-    for where, line, text in _prose(base):
-        for piece in text.splitlines():
-            if piece.strip():
-                lines.append(f'{where}:{line}\t{piece.strip()}')
-    return '\n'.join(lines)
+    return text_prose_lines(base)
 
 
 def tool_typo_cyrillic(root=None) -> list[dict]:
@@ -334,113 +323,6 @@ def _key_allowed(lines: list, line: int, owns: int):
                 return said
 
     return None
-
-
-def _prose(base: Path) -> list[tuple]:
-    """Repository prose: (file, line, text) from docstrings, comments of py and the
-    js family, text of `*.md` and visible text of `*.html`."""
-    out = []
-
-    for path in file_walk(base, ('.py',)):
-        try:
-            source = path.read_text(encoding='utf-8')
-            tree = ast.parse(source)
-        except (SyntaxError, UnicodeDecodeError, OSError):
-            continue
-
-        where = path.relative_to(base).as_posix()
-
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.Module, ast.FunctionDef,
-                                     ast.AsyncFunctionDef, ast.ClassDef)):
-                continue
-            doc = ast.get_docstring(node)
-            if doc:
-                out.append((where, getattr(node, 'lineno', 1), _clean(doc)))
-
-        for number, line in enumerate(source.splitlines(), 1):
-            mark = line.find('#')
-            # A hash inside a string literal is not a comment; a rough but sufficient
-            # check: an even number of quotes to the left means the literal has
-            # already closed by this place.
-            if mark >= 0 and line[:mark].count('"') % 2 == 0:
-                out.append((where, number, _clean(line[mark + 1:])))
-
-    for path in file_walk(base, ('.md',)):
-        try:
-            text = path.read_text(encoding='utf-8')
-        except (UnicodeDecodeError, OSError):
-            continue
-        where = path.relative_to(base).as_posix()
-        for number, line in enumerate(_clean(text).splitlines(), 1):
-            if line.strip():
-                out.append((where, number, line))
-
-    for path in file_walk(base, TOOL_TYPO_HTML):
-        try:
-            text = path.read_text(encoding='utf-8')
-        except (UnicodeDecodeError, OSError):
-            continue
-        where = path.relative_to(base).as_posix()
-        # in place of the cut scripts — blank lines: the line numbers stay real,
-        # and the js text does not pretend to be prose (its rules live in js_check).
-        text = TOOL_TYPO_HTML_HIDE.sub(lambda m: '\n' * m.group().count('\n'), text)
-        for number, line in enumerate(text.splitlines(), 1):
-            line = html.unescape(TOOL_TYPO_HTML_TAG.sub(' ', line))
-            if line.strip():
-                out.append((where, number, _clean(line)))
-
-    for path in file_walk(base, TOOL_TYPO_JS):
-        try:
-            text = path.read_text(encoding='utf-8')
-        except (UnicodeDecodeError, OSError):
-            continue
-        out.extend(_js_prose(path.relative_to(base).as_posix(), text))
-
-    return out
-
-
-def _js_prose(where: str, source: str) -> list[tuple]:
-    """Comments of the js family: a `/* */` block whole, a `//` line — with a quote guard.
-
-    There is no tree in the stdlib, so the guard is heuristic and rough: to the left
-    of `//` there must be an even number of each quote kind (`"`, `'`, `` ` ``) —
-    that means the literal has closed by this place; `//` right after `:` is an
-    address slash.
-
-    ⚠ A regular expression with an escaped slash inside is not a comment, and the
-    heuristic will not tell it apart: such lines are rare, and a missed comment is
-    cheaper than a false one.
-    """
-    out = []
-    for match in TOOL_TYPO_JS_BLOCK.finditer(source):
-        start = source.count('\n', 0, match.start()) + 1
-        # JSDoc lines live with a "star" gutter — we strip it line by line,
-        # and set the real number, not the start of the whole block.
-        for offset, row in enumerate(match.group()[2:-2].splitlines()):
-            row = row.strip().lstrip('*').strip()
-            if row:
-                out.append((where, start + offset, _clean(row)))
-    text = TOOL_TYPO_JS_BLOCK.sub(lambda m: '\n' * m.group().count('\n'), source)
-    for number, line in enumerate(text.splitlines(), 1):
-        match = TOOL_TYPO_JS_LINE.search(line)
-        if not match:
-            continue
-        left = line[:match.start()]
-        if (left.count('"') % 2 or left.count("'") % 2
-                or left.count('`') % 2):
-            continue
-        body = line[match.end():].strip(' *\n')
-        if body:
-            out.append((where, number, _clean(body)))
-    return out
-
-
-def _clean(text: str) -> str:
-    """Cut code out of the text: fences, inline backticks and URLs — they keep their own spelling."""
-    text = TOOL_TYPO_FENCE.sub(' ', text)
-    text = TOOL_TYPO_INLINE.sub(' ', text)
-    return TOOL_TYPO_URL.sub(' ', text)
 
 
 def _mixed(prose: list[tuple]) -> list[dict]:

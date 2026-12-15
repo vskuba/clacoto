@@ -1,6 +1,8 @@
 """
 Staging own paths in a tree where several work: own files, foreign lines.
 
+Search: stage own changes, commit scope by subsystem, separate foreign lines, what to commit, staged modules without doc line.
+
 A parallel shift edits the working tree — foreign changes sit next to
 own ones in one `git status`. Taking everything with a star — drag foreign into own commit;
 taking from memory — drag a half. Plus the project rule: a module change goes
@@ -14,8 +16,8 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
-                               CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
+from clacoto.config_.config_root import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
+                                         CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
 
 def commit_scope_changes(root='.') -> list[dict]:

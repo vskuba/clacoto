@@ -16,71 +16,6 @@ from pathlib import Path
 import clacoto.project.project_submodule as psm
 
 
-def _git(cwd, *args):
-    return subprocess.run(
-        ['git', '-C', str(cwd), '-c', 'user.name=t', '-c', 'user.email=t@t',
-         '-c', 'commit.gpgsign=false', *args],
-        check=True, capture_output=True, text=True).stdout
-
-
-def _sha(repo):
-    return _git(repo, 'rev-parse', 'HEAD').strip()
-
-
-def _head_ref(repo):
-    """The HEAD ref of a checkout: on a detached HEAD `symbolic-ref` does not fail — it answers an empty string."""
-    done = subprocess.run(['git', '-C', str(repo), 'symbolic-ref', 'HEAD'],
-                          capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else ''
-
-
-def _write(way, text):
-    way.parent.mkdir(parents=True, exist_ok=True)
-    way.write_text(text, encoding='utf-8')
-
-
-def _scene(tmp_path, submodule_on_branch=False, standalone_detached=False):
-    """origin/master = c2; the project pointer = c1; standalone — on c2 and on the branch master.
-
-    The submodule checkout is detached on c1 by default — the state `git submodule update` puts
-    it in. With `submodule_on_branch=True` the checkout stays on the branch master — as if someone
-    had entered the submodule by hand. With `standalone_detached=True` the standalone checkout is
-    detached on c2 — as after `git checkout <sha>`. Returns (origin, standalone, project, c1, c2).
-    """
-    origin = tmp_path / 'origin.git'
-    _git(tmp_path, 'init', '-q', '--bare', str(origin))
-    seed = tmp_path / 'seed'
-    _write(seed / 'a.txt', 'c1\n')
-    _git(seed, 'init', '-q', '-b', 'master')
-    _git(seed, 'add', '-A')
-    _git(seed, 'commit', '-q', '-m', 'c1')
-    c1 = _sha(seed)
-    _git(seed, 'push', '-q', str(origin), 'master')
-    _write(seed / 'a.txt', 'c1\nc2\n')
-    _git(seed, 'add', '-A')
-    _git(seed, 'commit', '-q', '-m', 'c2')
-    c2 = _sha(seed)
-    _git(seed, 'push', '-q', str(origin), 'master')
-
-    standalone = tmp_path / 'standalone'
-    _git(tmp_path, 'clone', '-q', str(origin), str(standalone))
-    if standalone_detached:
-        _git(standalone, 'checkout', '-q', '--detach', c2)
-
-    project = tmp_path / 'project'
-    _write(project / 'main.py', '# project\n')
-    _git(project, 'init', '-q', '-b', 'master')
-    sub = project / 'clacoto'
-    _git(project, 'clone', '-q', str(origin), str(sub))       # a clone inside is a gitlink
-    if not submodule_on_branch:
-        _git(sub, 'checkout', '-q', '--detach', c1)
-    _write(project / '.gitmodules',
-           f'[submodule "clacoto"]\n\tpath = Clacoto\n\turl = {origin}\n')
-    _git(project, 'add', '-A')
-    _git(project, 'commit', '-q', '-m', 'pointer')
-    return origin, standalone, project, c1, c2
-
-
 def test_state_targets_project_from_cwd_not_module_checkout(tmp_path, monkeypatch):
     """PYTHONPATH at the standalone checkout, cwd the project: state answers about the project."""
     _, standalone, project, c1, c2 = _scene(tmp_path)
@@ -182,6 +117,9 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     # path bootstrap, so `PYTHONPATH=<standalone>` lays the floors out exactly as in life.
     shutil.copytree(repo / 'src' / 'clacoto' / 'project',
                     standalone / 'src' / 'clacoto' / 'project')
+    # project.py re-exports the resolver from config_ — the scene needs that package too
+    shutil.copytree(repo / 'src' / 'clacoto' / 'config_',
+                    standalone / 'src' / 'clacoto' / 'config_')
     shutil.copy(repo / 'src' / 'clacoto' / '__init__.py',
                 standalone / 'src' / 'clacoto' / '__init__.py')
     for name in ('clacoto_path.py', 'sitecustomize.py'):
@@ -208,3 +146,68 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     done = subprocess.run(base, cwd=str(outside), env=env, capture_output=True,
                           text=True)               # a standalone checkout, no project in sight — a refusal
     assert done.returncode != 0 and '--project' in done.stderr
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ['git', '-C', str(cwd), '-c', 'user.name=t', '-c', 'user.email=t@t',
+         '-c', 'commit.gpgsign=false', *args],
+        check=True, capture_output=True, text=True).stdout
+
+
+def _sha(repo):
+    return _git(repo, 'rev-parse', 'HEAD').strip()
+
+
+def _head_ref(repo):
+    """The HEAD ref of a checkout: on a detached HEAD `symbolic-ref` does not fail — it answers an empty string."""
+    done = subprocess.run(['git', '-C', str(repo), 'symbolic-ref', 'HEAD'],
+                          capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else ''
+
+
+def _write(way, text):
+    way.parent.mkdir(parents=True, exist_ok=True)
+    way.write_text(text, encoding='utf-8')
+
+
+def _scene(tmp_path, submodule_on_branch=False, standalone_detached=False):
+    """origin/master = c2; the project pointer = c1; standalone — on c2 and on the branch master.
+
+    The submodule checkout is detached on c1 by default — the state `git submodule update` puts
+    it in. With `submodule_on_branch=True` the checkout stays on the branch master — as if someone
+    had entered the submodule by hand. With `standalone_detached=True` the standalone checkout is
+    detached on c2 — as after `git checkout <sha>`. Returns (origin, standalone, project, c1, c2).
+    """
+    origin = tmp_path / 'origin.git'
+    _git(tmp_path, 'init', '-q', '--bare', str(origin))
+    seed = tmp_path / 'seed'
+    _write(seed / 'a.txt', 'c1\n')
+    _git(seed, 'init', '-q', '-b', 'master')
+    _git(seed, 'add', '-A')
+    _git(seed, 'commit', '-q', '-m', 'c1')
+    c1 = _sha(seed)
+    _git(seed, 'push', '-q', str(origin), 'master')
+    _write(seed / 'a.txt', 'c1\nc2\n')
+    _git(seed, 'add', '-A')
+    _git(seed, 'commit', '-q', '-m', 'c2')
+    c2 = _sha(seed)
+    _git(seed, 'push', '-q', str(origin), 'master')
+
+    standalone = tmp_path / 'standalone'
+    _git(tmp_path, 'clone', '-q', str(origin), str(standalone))
+    if standalone_detached:
+        _git(standalone, 'checkout', '-q', '--detach', c2)
+
+    project = tmp_path / 'project'
+    _write(project / 'main.py', '# project\n')
+    _git(project, 'init', '-q', '-b', 'master')
+    sub = project / 'clacoto'
+    _git(project, 'clone', '-q', str(origin), str(sub))       # a clone inside is a gitlink
+    if not submodule_on_branch:
+        _git(sub, 'checkout', '-q', '--detach', c1)
+    _write(project / '.gitmodules',
+           f'[submodule "clacoto"]\n\tpath = Clacoto\n\turl = {origin}\n')
+    _git(project, 'add', '-A')
+    _git(project, 'commit', '-q', '-m', 'pointer')
+    return origin, standalone, project, c1, c2

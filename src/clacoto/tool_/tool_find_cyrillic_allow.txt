@@ -136,7 +136,7 @@ src/clacoto/web_/web_wall_test.py:*  # web fixtures: RU/UK UI labels and expecte
 
 # ── uppercase Cyrillic, missed by the old lowercase-only guard ──
 src/clacoto/json_/json_out.py:13:*  # docstring quoting the 'A' the output must keep readable
-src/clacoto/mysql_/mysql_rehearse.py:97:*  # docstring quoting the before/after migration markers
-src/clacoto/mysql_/mysql_rehearse.py:192:*  # same markers in the tally docstring
+src/clacoto/mysql_/mysql_rehearse.py:99:*  # docstring quoting the before/after migration markers
+src/clacoto/mysql_/mysql_rehearse.py:194:*  # same markers in the tally docstring
 src/clacoto/mysql_/mysql_rehearse.py:2[01][0-9]:*  # the marker strings the tally greps for — data
 src/clacoto/pdf_/pdf_spans.py:1:*  # docstring sample of spaced-out Cyrillic extraction garbage

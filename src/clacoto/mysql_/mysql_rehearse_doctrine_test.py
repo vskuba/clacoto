@@ -54,6 +54,129 @@ final class Version20240101000001 extends AbstractMigration
 """
 
 
+def test_tables_parsed_from_add_sql(tmp_path):
+    """Tables come from addSql statements; timestamp defaults and ON DUPLICATE columns are not tables."""
+    root = _repo(tmp_path)
+    tables = doc.mysql_rehearse_doctrine_tables([root / 'src' / 'Migrations' / 'Version20240202000002.php'])
+    assert tables == ['bar', 'ghost', 'payment_provider_info']   # without CURRENT_TIMESTAMP and without columns from ON DUPLICATE
+
+
+def test_tables_parse_edge_statements(tmp_path):
+    """RENAME/DROP INDEX/REPLACE parse; a commented-out ALTER is not a real statement."""
+    way = tmp_path / 'V.php'
+    way.write_text("""$this->addSql('-- comment: ALTER TABLE fake_in_comment');
+        $this->addSql('RENAME TABLE a TO b');
+        $this->addSql('DROP INDEX i ON keep_me');
+        $this->addSql('REPLACE INTO replaced (a) VALUES (1)');""", encoding='utf-8')
+    assert doc.mysql_rehearse_doctrine_tables([way]) == ['a', 'b', 'keep_me', 'replaced']
+
+
+def test_full_cycle_counts_and_cleanup(tmp_path, monkeypatch):
+    """up->prev->up counts rows, judges idempotence, and removes its own container and network; the password stays out of argv and journal."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5}}
+    docker_calls, php_calls = _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check="SELECT COUNT(*) FROM payment_provider_info WHERE payment_method LIKE 'ACMEPAY_%'",
+                                             run_in_worktree=state['php_run'])
+
+    assert [one['label'] for one in result['phases']] == ['up', 'prev', 'up again']
+    assert result['ok'] and result['idempotent']
+    up, down, up_again = result['phases']
+    assert up['counts'] == {'payment_provider_info': 2, 'bar': 6, 'ghost': 0}
+    assert down['counts']['payment_provider_info'] == 0 and down['counts']['ghost'] is None
+    assert down['delta']['payment_provider_info'] == -2 and up_again['delta']['payment_provider_info'] == 2
+    assert [one['check'] for one in result['phases']] == ['2', '0', '2']
+    assert 'idempotent up->down->up: yes' in result['digest']
+
+    # the database is one's own, the private network is one's own; the php run sees only it
+    net = next(one[3] for one in docker_calls if one[:2] == ['docker', 'network'] and one[2] == 'create')
+    assert all(one['networks'] == [net] for one in php_calls)
+    url = php_calls[0]['env']['DATABASE_URL']
+    assert url.startswith('mysql://root:') and url.endswith(':3306/rehearse')
+    ctr = url.split('@')[1].split(':')[0]
+    assert any(one[:4] == ['docker', 'rm', '-f', '-v'] and one[4] == ctr for one in docker_calls)
+    assert any(one[:3] == ['docker', 'network', 'rm'] and one[3] == net for one in docker_calls)
+    # the password is only in the mounted file: neither in argv nor in the journal
+    password = url.split('root:')[1].split('@')[0]
+    assert password not in ' '.join(' '.join(one) for one in docker_calls)
+    assert password not in open(result['log'], encoding='utf-8').read()
+
+
+def test_prev_twice_rolls_two_migrations(tmp_path, monkeypatch):
+    """prev=2 rolls back two migrations: four php runs (up, prev, prev, up again)."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5, 'old_table': 3}}
+    _, php_calls = _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), prev=2, run_in_worktree=state['php_run'])
+    assert len(result['migrations']) == 2
+    assert 'old_table' in result['tables']
+    assert len(php_calls) == 4                                    # up, prev, prev, up again
+    assert result['phases'][1]['codes'] == [0, 0]
+    assert ' prev' in ' '.join(php_calls[2]['argv'])
+
+
+def test_skew_breaks_idempotence(tmp_path, monkeypatch):
+    """A second up giving different numbers breaks idempotence — the verdict says no."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'skew': True}
+    _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), run_in_worktree=state['php_run'])
+    assert result['ok'] and not result['idempotent']
+    assert '⚠ no' in result['digest']
+
+
+def test_failed_phase_still_cleans(tmp_path, monkeypatch):
+    """A failing phase still removes the container and network — no leftover rehearsal."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'fail': True}
+    docker_calls, _ = _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), run_in_worktree=state['php_run'])
+    assert not result['ok'] and not result['idempotent']
+    assert any(one[:2] == ['docker', 'rm'] for one in docker_calls)
+    assert any(one[:3] == ['docker', 'network', 'rm'] for one in docker_calls)
+
+
+def test_ready_wait_polls_until_database_exists(tmp_path, monkeypatch):
+    """The ready wait polls until the database exists, not just until the temporary server answers."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'ready_after': 3}
+    docker_calls, _ = _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), run_in_worktree=state['php_run'])
+    assert result['ok'] and state['polls'] >= 4                  # did not trust the temporary server without the database
+    assert any(one[:2] == ['docker', 'rm'] for one in docker_calls)
+
+
+def test_sql_check_error_is_reported_not_raised(tmp_path, monkeypatch):
+    """A broken sql-check is reported per phase as an error, not raised; equal failures still count as equal."""
+    root = _repo(tmp_path)
+    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'check_fail': True}
+    _fakes(monkeypatch, state, tmp_path)
+    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check='BROKEN SQL', run_in_worktree=state['php_run'])
+    assert all(str(one['check']).startswith('error') for one in result['phases'])
+    assert result['idempotent']                                  # equal failures are equality too
+
+
+def test_missing_migrations_dir_raises(tmp_path, monkeypatch):
+    """No migrations directory — a RuntimeError before the rehearsal runs."""
+    state = {'tables': {}}
+    _fakes(monkeypatch, state, tmp_path)
+    with pytest.raises(RuntimeError):
+        doc.mysql_rehearse_doctrine_run(str(tmp_path / 'nowhere'), run_in_worktree=state['php_run'])
+
+
+def test_run_without_a_runner_refuses(tmp_path):
+    """No runner passed — a clear refusal before any docker work, not a silent skip."""
+    root = _repo(tmp_path)
+    with pytest.raises(RuntimeError, match='run_in_worktree'):
+        doc.mysql_rehearse_doctrine_run(str(root))
+
+
+def test_runner_door_gives_the_core_runner():
+    """The CLI's one guarded seam: in a full checkout it hands over the core worktree runner."""
+    from clacoto.project.project_worktree_php import project_worktree_php_run
+    assert doc.mysql_rehearse_doctrine_runner() is project_worktree_php_run
+
+
 def _repo(tmp_path):
     """A Symfony-like layout: migrations in `src/Migrations` by the path from doctrine_migrations.yaml."""
     root = tmp_path / 'app'
@@ -132,105 +255,6 @@ def _fakes(monkeypatch, state, tmp_path):
         return subprocess.CompletedProcess(cmd, 0, f"{state['tables'].get('payment_provider_info', 0)}\n", '')
 
     monkeypatch.setattr(subprocess, 'run', run)
-    monkeypatch.setattr(doc, 'project_worktree_php_run', php_run)
+    state['php_run'] = php_run                     # the rehearsal takes the runner as a parameter
     monkeypatch.setattr(doc.time, 'sleep', lambda one: None)
     return docker_calls, php_calls
-
-
-def test_tables_parsed_from_add_sql(tmp_path):
-    root = _repo(tmp_path)
-    tables = doc.mysql_rehearse_doctrine_tables([root / 'src' / 'Migrations' / 'Version20240202000002.php'])
-    assert tables == ['bar', 'ghost', 'payment_provider_info']   # without CURRENT_TIMESTAMP and without columns from ON DUPLICATE
-
-
-def test_tables_parse_edge_statements(tmp_path):
-    way = tmp_path / 'V.php'
-    way.write_text("""$this->addSql('-- comment: ALTER TABLE fake_in_comment');
-        $this->addSql('RENAME TABLE a TO b');
-        $this->addSql('DROP INDEX i ON keep_me');
-        $this->addSql('REPLACE INTO replaced (a) VALUES (1)');""", encoding='utf-8')
-    assert doc.mysql_rehearse_doctrine_tables([way]) == ['a', 'b', 'keep_me', 'replaced']
-
-
-def test_full_cycle_counts_and_cleanup(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5}}
-    docker_calls, php_calls = _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check="SELECT COUNT(*) FROM payment_provider_info WHERE payment_method LIKE 'ACMEPAY_%'")
-
-    assert [one['label'] for one in result['phases']] == ['up', 'prev', 'up again']
-    assert result['ok'] and result['idempotent']
-    up, down, up_again = result['phases']
-    assert up['counts'] == {'payment_provider_info': 2, 'bar': 6, 'ghost': 0}
-    assert down['counts']['payment_provider_info'] == 0 and down['counts']['ghost'] is None
-    assert down['delta']['payment_provider_info'] == -2 and up_again['delta']['payment_provider_info'] == 2
-    assert [one['check'] for one in result['phases']] == ['2', '0', '2']
-    assert 'idempotent up->down->up: yes' in result['digest']
-
-    # the database is one's own, the private network is one's own; the php run sees only it
-    net = next(one[3] for one in docker_calls if one[:2] == ['docker', 'network'] and one[2] == 'create')
-    assert all(one['networks'] == [net] for one in php_calls)
-    url = php_calls[0]['env']['DATABASE_URL']
-    assert url.startswith('mysql://root:') and url.endswith(':3306/rehearse')
-    ctr = url.split('@')[1].split(':')[0]
-    assert any(one[:4] == ['docker', 'rm', '-f', '-v'] and one[4] == ctr for one in docker_calls)
-    assert any(one[:3] == ['docker', 'network', 'rm'] and one[3] == net for one in docker_calls)
-    # the password is only in the mounted file: neither in argv nor in the journal
-    password = url.split('root:')[1].split('@')[0]
-    assert password not in ' '.join(' '.join(one) for one in docker_calls)
-    assert password not in open(result['log'], encoding='utf-8').read()
-
-
-def test_prev_twice_rolls_two_migrations(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5, 'old_table': 3}}
-    _, php_calls = _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root), prev=2)
-    assert len(result['migrations']) == 2
-    assert 'old_table' in result['tables']
-    assert len(php_calls) == 4                                    # up, prev, prev, up again
-    assert result['phases'][1]['codes'] == [0, 0]
-    assert ' prev' in ' '.join(php_calls[2]['argv'])
-
-
-def test_skew_breaks_idempotence(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'skew': True}
-    _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root))
-    assert result['ok'] and not result['idempotent']
-    assert '⚠ no' in result['digest']
-
-
-def test_failed_phase_still_cleans(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'fail': True}
-    docker_calls, _ = _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root))
-    assert not result['ok'] and not result['idempotent']
-    assert any(one[:2] == ['docker', 'rm'] for one in docker_calls)
-    assert any(one[:3] == ['docker', 'network', 'rm'] for one in docker_calls)
-
-
-def test_ready_wait_polls_until_database_exists(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'ready_after': 3}
-    docker_calls, _ = _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root))
-    assert result['ok'] and state['polls'] >= 4                  # did not trust the temporary server without the database
-    assert any(one[:2] == ['docker', 'rm'] for one in docker_calls)
-
-
-def test_sql_check_error_is_reported_not_raised(tmp_path, monkeypatch):
-    root = _repo(tmp_path)
-    state = {'tables': {'payment_provider_info': 0, 'bar': 5}, 'check_fail': True}
-    _fakes(monkeypatch, state, tmp_path)
-    result = doc.mysql_rehearse_doctrine_run(str(root), sql_check='BROKEN SQL')
-    assert all(str(one['check']).startswith('error') for one in result['phases'])
-    assert result['idempotent']                                  # equal failures are equality too
-
-
-def test_missing_migrations_dir_raises(tmp_path, monkeypatch):
-    _fakes(monkeypatch, {'tables': {}}, tmp_path)
-    with pytest.raises(RuntimeError):
-        doc.mysql_rehearse_doctrine_run(str(tmp_path / 'nowhere'))

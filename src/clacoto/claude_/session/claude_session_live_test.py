@@ -29,8 +29,28 @@ def sandbox(tmp_path, monkeypatch):
     """
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setattr(live, '_CLAUDE_SESSION_LIVE_AGENTS', {})
+    monkeypatch.setattr(live, '_CLAUDE_SESSION_LIVE_COUNTS_PROVIDER', None)
     monkeypatch.setattr(live.claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix='': [])
     return tmp_path
+
+
+# ————— the counts provider door —————
+
+def test_counts_provider_registry_sets_and_reads(monkeypatch):
+    """The core registers its counter once; a read without an argument returns the registered one."""
+    assert live.claude_session_live_counts_provider() is None
+    def probe():
+        return {'s': {'runs': 1}}
+    assert live.claude_session_live_counts_provider(probe) is probe
+    assert live.claude_session_live_counts_provider() is probe
+
+
+def test_tools_column_takes_the_registered_provider(tmp_path, monkeypatch):
+    """The `tools` column comes from the provider, not from a module-level core import."""
+    _session(tmp_path, 101, 's1', status='busy')
+    _patch_table(monkeypatch, alive=(101,), tools={'s1': {'runs': 2, 'finds': 3}})
+    rows = live.claude_session_live_list()
+    assert rows[0]['tools'] == {'runs': 2, 'finds': 3}
 
 
 # ————— the pane title —————
@@ -524,7 +544,7 @@ def _patch_table(monkeypatch, *, alive=(), panes=(), clients=(), pane_of=None, d
     monkeypatch.setattr(live, 'tmux_pane_label', lambda target, label: calls['labels'].append((target, label)))
     monkeypatch.setattr(live, 'claude_session_tokens', lambda sessions: dict(digest or {}))
     monkeypatch.setattr(live, '_claude_session_live_agents', lambda: dict(agents or {}))
-    monkeypatch.setattr(live, 'tool_usage_session_counts', lambda: dict(tools or {}))
+    monkeypatch.setattr(live, '_CLAUDE_SESSION_LIVE_COUNTS_PROVIDER', lambda: dict(tools or {}))
     monkeypatch.setattr(live, 'claude_session_goal_get', _first_of(goals or {}, 'goal'))
     monkeypatch.setattr(live, 'claude_session_name_get', _first_of(names or {}, 'name'))
     monkeypatch.setattr(live, 'claude_session_host', lambda pid, tmux_session='', c=None: host)

@@ -1,3 +1,7 @@
+"""Apply the project's yoyo migrations at start, creating the database if it is absent.
+
+Search: apply migrations, yoyo migrations up, create database if missing, run migrations at start, migrate schema.
+"""
 import os
 import pymysql
 
@@ -6,11 +10,13 @@ from yoyo import read_migrations, get_backend
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_get_url
-from clacoto.project.project import project_root
+from clacoto.config_.config_root import config_root_project_root
 
 
 def mysql_migration_up():
     """Apply the yoyo migrations, and if the database does not exist yet — create it first.
+
+    Search: apply yoyo migrations, create database, migrations at start, migrate up.
 
     Called at application start. Migrations are taken from `migrations/` in the project
     root and applied under the backend's lock: a parallel process will wait rather than
@@ -20,7 +26,7 @@ def mysql_migration_up():
     an error of this step is survived silently — only a line in the log. Further on yoyo
     will go to connect anyway and fail with its own exception.
 
-    ⚠ The path to migrations is `<project root>/migrations`, the root from `project_root()`
+    ⚠ The path to migrations is `<project root>/migrations`, the root from `config_root_project_root()`
     (computed from the layer's location, not from cwd). Until 2026-12-14 it was counted as three
     folders up from this file — after the move to `tools/<topic>/` that pointed into the layer's
     `tools/`, and every start logged "No migrations found" without applying anything.
@@ -49,7 +55,7 @@ def mysql_migration_up():
     # 2. Now we start the standard yoyo process
     logger_info('Yoyo: mysql migrations start')
 
-    migrations_path = str(project_root() / 'migrations')
+    migrations_path = str(config_root_project_root() / 'migrations')
 
     backend = get_backend(mysql_url)
     migrations = read_migrations(migrations_path)

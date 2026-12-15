@@ -1,6 +1,8 @@
 """
 Where to connect to the database: inside the docker network and outside, the address differs.
 
+Search: database address from host, docker published port, mysql host reachable, connect to mysql from machine, db host and port.
+
 `.env` describes the database as the application sees it: `MYSQL_HOST` is the compose
 service name, `MYSQL_PORT` the port inside the network. From a developer machine that name
 does not resolve, and outward the same port is published under a different number. Hence the
@@ -15,7 +17,7 @@ it asks docker which port outward the same container has published.
 The container is found **by the project directory**, not by name: compose keeps it in the
 label `com.docker.compose.project.working_dir`. Projects have their own names, and there are several databases on the
 machine — guessing by name leads into someone else's. The directory is taken from the
-main deploy (`project_main_root`): compose was raised there and the label stores
+main deploy (`config_root_main_root`): compose was raised there and the label stores
 its path, so from a `worktree` the search still finds the container, while `docker compose`
 in the same directory no longer does ("service is not running").
 
@@ -29,7 +31,7 @@ import subprocess
 
 from clacoto.config_.config_ import config_setting
 from clacoto.net_.net_port import net_port_free
-from clacoto.project.project import project_main_root
+from clacoto.config_.config_root import config_root_main_root
 
 # The compose label with the directory the project was raised from. That is how the container is found.
 MYSQL_HOST_LABEL_DIR = 'com.docker.compose.project.working_dir'
@@ -39,6 +41,8 @@ MYSQL_HOST_LABEL_SERVICE = 'com.docker.compose.service'
 def mysql_host_address(timeout: float = 2.0, root: str = '') -> tuple:
     """
     The working database address for the process running right now.
+
+    Search: working db address, mysql host and port now, reachable database address, db address for this process.
 
     Args:
         timeout: seconds for the connectivity check at the address from `.env`.
@@ -62,7 +66,7 @@ def mysql_host_address(timeout: float = 2.0, root: str = '') -> tuple:
     if published:
         return '127.0.0.1', published
 
-    where = f"deploy '{root}'" if root else f'the project ({project_main_root()})'
+    where = f"deploy '{root}'" if root else f'the project ({config_root_main_root()})'
     raise RuntimeError(
         f"Database unavailable: '{host}:{port}' from .env does not answer, and container {where} "
         f"was not found. Is compose up?")
@@ -115,7 +119,7 @@ def _container_find(service: str, container_port: int, root: str = '') -> tuple:
 
 def _docker_ps(root: str = '') -> list:
     """The project containers: a list of `(name, service, ports)`; docker unavailable — empty."""
-    where = str(project_main_root(root))
+    where = str(config_root_main_root(root))
     command = ['docker', 'ps',
                '--filter', f'label={MYSQL_HOST_LABEL_DIR}={where}',
                '--format', '{{.Names}}\t{{.Label "' + MYSQL_HOST_LABEL_SERVICE + '"}}\t{{.Ports}}']

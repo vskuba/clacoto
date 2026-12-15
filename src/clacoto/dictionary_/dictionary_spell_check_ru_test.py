@@ -62,29 +62,29 @@ def test_same_stem_inner_break_is_typo():
 
 def test_like_picks_near_hint_present_in_corpus():
     """One letter to a frequent corpus word — that is the replacement, and it is named."""
-    assert spell._like('кавышки', ['кавычки'], Counter({'кавычки': 74}), 1) == 'кавычки'
+    assert spell._like('кавышки', ['кавычки'], Counter({'кавычки': 74}), 1) == 'кавычки'  # cyrillic-key: Russian spell-check test data
 
 
 def test_like_drops_absent_far_hyphenated_and_split_hints():
     """The replacement must live in the corpus, sit close, and be a word, not a split."""
     assert spell._like('докстринг', ['декстрин'], Counter(), 1) == ''       # absent from the corpus
-    assert spell._like('непустоте', ['не пустоте'], Counter({'не пустоте': 5}), 1) == ''
-    assert spell._like('похорошему', ['по-хорошему'], Counter({'по-хорошему': 5}), 1) == ''
-    assert spell._like('файлик', ['файл'], Counter({'файл': 4}), 1) == ''   # two letters — too far
+    assert spell._like('непустоте', ['не пустоте'], Counter({'не пустоте': 5}), 1) == ''  # cyrillic-key: Russian spell-check test data
+    assert spell._like('похорошему', ['по-хорошему'], Counter({'по-хорошему': 5}), 1) == ''  # cyrillic-key: Russian spell-check test data
+    assert spell._like('файлик', ['файл'], Counter({'файл': 4}), 1) == ''   # two letters — too far  # cyrillic-key: Russian spell-check test data
 
 
 def test_like_drops_wordform_of_same_term():
     """The suggestion is the same term in another case: no find, the dictionary hints a form."""
-    assert spell._like('габарити', ['габарит'], Counter({'габарит': 9}), 1) == ''
+    assert spell._like('габарити', ['габарит'], Counter({'габарит': 9}), 1) == ''  # cyrillic-key: Russian spell-check test data
 
 
 def test_like_prefers_nearer_then_frequent():
     """Closeness first; only at equal closeness — corpus frequency."""
     assert spell._like('лотерея', ['лотаре', 'лотарея'],
-                       Counter({'лотаре': 50, 'лотарея': 3}), 2) == 'лотарея'
+                       Counter({'лотаре': 50, 'лотарея': 3}), 2) == 'лотарея'  # cyrillic-key: Russian spell-check test data
     # equal closeness — take the one that lives in the corpus more often:
     assert spell._like('лотерея', ['лотарея', 'лотврея'],
-                       Counter({'лотарея': 5, 'лотврея': 50}), 1) == 'лотврея'
+                       Counter({'лотарея': 5, 'лотврея': 50}), 1) == 'лотврея'  # cyrillic-key: Russian spell-check test data
 
 
 # ————— talking to the engine —————
@@ -174,7 +174,7 @@ def test_unknown_parses_pipe_lines(monkeypatch):
 
     monkeypatch.setattr(spell, '_ask', fake_ask)
     assert spell._unknown({'кавышки', 'дурень', 'сервисам'}) == \
-        {'кавышки': ['кавычки', 'кавычек'], 'сервисам': ['сервиса', 'сервису']}
+        {'кавышки': ['кавычки', 'кавычек'], 'сервисам': ['сервиса', 'сервису']}  # cyrillic-key: Russian spell-check test data
 
 
 def test_unknown_without_working_engine_is_empty(monkeypatch):
@@ -190,8 +190,8 @@ def test_unknown_without_working_engine_is_empty(monkeypatch):
 
 
 def test_lines_parses_prose_rows(monkeypatch):
-    """`tool_typo_prose` rows parse back; junk without an address and a number is skipped."""
-    monkeypatch.setattr(spell, 'tool_typo_prose', lambda root: (
+    """`text_prose_lines` rows parse back; junk without an address and a number is skipped."""
+    monkeypatch.setattr(spell, 'text_prose_lines', lambda root: (
         'a.py:3\tтекст\nb.md:10\tдругое\nмусор без таба\na.py:икс\tне номер'))
     assert spell._lines(Path('/x')) == [('a.py', 3, 'текст'), ('b.md', 10, 'другое')]
 
@@ -224,7 +224,7 @@ def test_typo_detected_and_others_filtered(tmp_path, monkeypatch):
     """A find — four conditions at once: a rare word of six letters and a one-letter suggestion."""
     root = _repo(tmp_path, allow='# own terms\nкронджоб\n')
     asked = []
-    unknown = {'кавышки': ['кавычки'], 'габарити': ['габарит'],
+    unknown = {'кавышки': ['кавычки'], 'габарити': ['габарит'],  # cyrillic-key: Russian spell-check test data
                'докстринг': ['декстрин'], 'файлик': ['файл'], 'кронджоб': ['кронджейб']}
     monkeypatch.setattr(spell, '_ask', _engine(unknown, asked))
 
@@ -244,7 +244,7 @@ def test_typo_detected_and_others_filtered(tmp_path, monkeypatch):
 def test_root_defaults_to_current_dir(tmp_path, monkeypatch):
     """Without `root` the current directory is asked, not the shared layer's root."""
     root = _repo(tmp_path)
-    monkeypatch.setattr(spell, '_ask', _engine({'кавышки': ['кавычки']}))
+    monkeypatch.setattr(spell, '_ask', _engine({'кавышки': ['кавычки']}))  # cyrillic-key: Russian spell-check test data
     monkeypatch.chdir(root)
 
     assert [row['word'] for row in dictionary_spell_check_ru()] == ['кавышки']
@@ -260,7 +260,7 @@ def test_wider_near_admits_farther_replacement(tmp_path, monkeypatch):
     """`near=2` pulls in farther suggestions; by default they are out, order — by replacement frequency."""
     root = _repo(tmp_path)
     monkeypatch.setattr(spell, '_ask',
-                        _engine({'кавышки': ['кавычки'], 'файлик': ['файл']}))
+                        _engine({'кавышки': ['кавычки'], 'файлик': ['файл']}))  # cyrillic-key: Russian spell-check test data
 
     assert [row['word'] for row in dictionary_spell_check_ru(root)] == ['кавышки']
     assert [row['word'] for row in dictionary_spell_check_ru(root, near=2)] == \
@@ -271,7 +271,7 @@ def test_rare_zero_clamped_to_one(tmp_path, monkeypatch):
     """`rare=0` does not switch the check off: the threshold clamps to one, a twice-occurring word is not asked."""
     root = _repo(tmp_path)
     asked = []
-    unknown = {'кавышки': ['кавычки'], 'докстринг': ['декстрин', 'докстрин']}
+    unknown = {'кавышки': ['кавычки'], 'докстринг': ['декстрин', 'докстрин']}  # cyrillic-key: Russian spell-check test data
     monkeypatch.setattr(spell, '_ask', _engine(unknown, asked))
 
     rows = dictionary_spell_check_ru(root, rare=0)
@@ -285,7 +285,7 @@ def test_places_capped_at_three(tmp_path, monkeypatch):
     lines = ('лотерея и лотерея\nлотерея снова тут\nтут снова лотерея и снова\n'
              'лотарея дважды и лотарея')
     root = _repo(tmp_path, lines)
-    monkeypatch.setattr(spell, '_ask', _engine({'лотерея': ['лотарея'], 'лотарея': []}))
+    monkeypatch.setattr(spell, '_ask', _engine({'лотерея': ['лотарея'], 'лотарея': []}))  # cyrillic-key: Russian spell-check test data
 
     [row] = dictionary_spell_check_ru(root, rare=4)
 

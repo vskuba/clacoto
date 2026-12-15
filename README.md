@@ -72,7 +72,7 @@ clacoto/
 │   ├── image_/ pdf_/ video_/ translator_ …        image, sound, video
 │   ├── telegram_/ github_/ whatsapp_ …            service glue
 │   ├── config/ state/ tmux_/ docker_/ adb_ …      environment
-│   ├── tool_/ project_/ ai/ commit_/ …            development (project_/layout.json — the .clacoto folder names)
+│   ├── tool_/ project_/ ai/ commit_/ …            development (config_/layout.json — the .clacoto folder names)
 │   ├── claude_/       Claude Code sessions and statistics
 │   └── cct.py         the pip console entry (clacoto.cct:cct_main)
 ├── docs/              documentation: one topic — one file, table of contents — docs/readme.md

@@ -1,6 +1,8 @@
 """
 Spelling of the repository's Russian prose — what `tool_typo` does not catch and cannot.
 
+Search: russian spell check, spelling of prose, aspell dictionary, unknown words, spell check repo docs.
+
 `tool_/tool_typo.py` looks for **mechanical traces of editing**: letters from two
 alphabets in one word, words glued together on paste, a word repeated in a row.
 It has no spelling on purpose — an attempt to get by with corpus frequency
@@ -70,7 +72,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.tool_.tool_typo import tool_typo_prose
+from clacoto.text_.text_prose import text_prose_lines
 
 # A word is **Cyrillic only**. Latin is never shown to a Russian dictionary at
 # all: it knows none of `workflow`, `INSERT`, `uid`, and the output would drown
@@ -319,12 +321,12 @@ def _same_stem(word: str, like: str) -> bool:
 def _lines(base: Path) -> list[tuple]:
     """The repository's prose as triples (file, line, text).
 
-    ⚠ Taken from `tool_typo_prose` and parsed back, not gathered with our own
-    walk: cutting backticked code, fences and addresses is its job, and a
-    second copy of those rules would silently drift from the first.
+    ⚠ Taken from `text_.text_prose` (`text_prose_lines`) and parsed back, not
+    gathered with our own walk: cutting backticked code, fences and addresses is
+    its job, and a second copy of those rules would silently drift from the first.
     """
     out = []
-    for row in tool_typo_prose(str(base)).split('\n'):
+    for row in text_prose_lines(str(base)).split('\n'):
         where, _, text = row.partition('\t')
         path, _, line = where.rpartition(':')
         if path and line.isdigit():

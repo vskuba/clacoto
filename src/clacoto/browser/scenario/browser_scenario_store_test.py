@@ -13,52 +13,6 @@ import pytest
 import clacoto.browser.scenario.browser_scenario_store as store
 
 
-class _Db:
-    """A fictitious async database: it writes queries, answers with rows in order.
-
-    `answers` — a list of answers per each `execute`; `fetchone` takes the first row
-    of the last answer, `fetchall` — all. One object can be opened several times.
-    """
-
-    def __init__(self, answers=(), lastrowid=7):
-        self.queries = []
-        self._answers = list(answers)
-        self._pending = []
-        self.lastrowid = lastrowid
-
-    async def execute(self, query, params=()):
-        self.queries.append((query, tuple(params) if not isinstance(params, tuple) else params))
-        self._pending = self._answers.pop(0) if self._answers else []
-
-    async def fetchone(self):
-        return self._pending[0] if self._pending else None
-
-    async def fetchall(self):
-        return list(self._pending)
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-
-def _wire(monkeypatch, db):
-    monkeypatch.setattr(store, 'mysql_get_db_async', lambda: db)
-    return db
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    store.browser_scenario_forget()
-    yield
-    store.browser_scenario_forget()
-
-
-def _call(coro):
-    return asyncio.run(coro)
-
-
 # ————— pace: the pauses' bounds —————
 
 def test_pace_defaults_when_both_sides_unset():
@@ -130,16 +84,9 @@ def test_loaded_row_with_broken_steps_is_not_a_crash():
 
 
 def test_loaded_absent_row_is_not_found():
+    """An absent row is a KeyError, not a parsed empty scenario."""
     with pytest.raises(KeyError):
         store._scenario_loaded(None)
-
-
-# ————— search by name and the cache —————
-
-def _scenario_row(name='search', site_id=5):
-    return {'id': '12', 'name': name, 'site_id': site_id, 'goal': '',
-            'steps': '[{"action": "goto", "url": "https://x"}]', 'variables': '{}',
-            'status': 'active'}
 
 
 def test_found_scenario_is_cached_and_second_ask_skips_the_base(monkeypatch):
@@ -182,6 +129,7 @@ def test_missing_name_raises_and_negative_result_is_cached(monkeypatch):
 
 
 def test_forget_drops_one_name_or_the_whole_cache(monkeypatch):
+    """Forgetting one name rereads only that name; the rest of the cache stays."""
     db = _wire(monkeypatch, _Db([[{'id': 1, 'name': 'a', 'site_id': 5, 'steps': '[]'}],
                                  [{'id': 2, 'name': 'b', 'site_id': 5, 'steps': '[]'}],
                                  [{'id': 1, 'name': 'a', 'site_id': 5, 'steps': '[]'}]]))
@@ -197,6 +145,7 @@ def test_forget_drops_one_name_or_the_whole_cache(monkeypatch):
 # ————— saving —————
 
 def test_save_new_scenario_checks_the_name_and_inserts(monkeypatch):
+    """A new scenario: the name is free, the steps are inserted as JSON, the new id returned."""
     db = _wire(monkeypatch, _Db([[], []], lastrowid=7))
     got = _call(store.browser_scenario_save('new', [{'action': 'goto', 'url': 'https://x'}]))
 
@@ -206,6 +155,7 @@ def test_save_new_scenario_checks_the_name_and_inserts(monkeypatch):
 
 
 def test_save_refuses_to_steal_an_existing_name(monkeypatch):
+    """A taken name refuses the save before any write."""
     db = _wire(monkeypatch, _Db([[{'1': 1}]]))
     with pytest.raises(ValueError, match='already exists'):
         _call(store.browser_scenario_save('taken', [{'action': 'goto', 'url': 'x'}]))
@@ -213,6 +163,7 @@ def test_save_refuses_to_steal_an_existing_name(monkeypatch):
 
 
 def test_save_update_requires_the_row_and_forgets_the_name(monkeypatch):
+    """An update needs the existing row and drops the cached name afterwards."""
     db = _wire(monkeypatch, _Db([[{'id': 5}]]))
     store._CACHE['edited'] = ({'x': 1}, 0.0)
     got = _call(store.browser_scenario_save('edited', [{'action': 'goto', 'url': 'x'}],
@@ -223,6 +174,7 @@ def test_save_update_requires_the_row_and_forgets_the_name(monkeypatch):
 
 
 def test_save_update_of_absent_scenario_is_not_found(monkeypatch):
+    """Updating a scenario id that does not exist is a KeyError."""
     _wire(monkeypatch, _Db([[]]))
     with pytest.raises(KeyError):
         _call(store.browser_scenario_save('none', [{'action': 'goto', 'url': 'x'}],
@@ -230,6 +182,7 @@ def test_save_update_of_absent_scenario_is_not_found(monkeypatch):
 
 
 def test_list_returns_parsed_columns(monkeypatch):
+    """The list filters by site and parses steps/variables, tolerating broken or null columns."""
     db = _wire(monkeypatch, _Db([[{'id': 2, 'name': 'b', 'steps': '[{"action":"goto","url":"x"}]',
                                    'variables': 'broken'},
                                   {'id': 1, 'name': 'a', 'steps': None, 'variables': None}]]))
@@ -253,6 +206,7 @@ def test_runs_filters_are_built_into_the_query(monkeypatch):
 
 
 def test_runs_without_filters_has_no_where_at_all(monkeypatch):
+    """No filters — no WHERE clause, just the default limit/offset parameters."""
     db = _wire(monkeypatch, _Db([[]]))
     _call(store.browser_scenario_runs())
 
@@ -270,27 +224,27 @@ def test_film_label_names_the_step_it_answers_for():
 
 def test_film_path_accepts_only_our_own_name_shape(monkeypatch, tmp_path):
     """By a string from the database they hand out a file: a name of not our shape — an empty path, a foreign file whole."""
-    monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
+    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
     films = tmp_path / store.BROWSER_SCENARIO_FILM_DIR
     films.mkdir(parents=True)
     (films / '42.gif').write_bytes(b'gif')
 
     db = _wire(monkeypatch, _Db([[{'film': '42.gif'}]]))
-    assert _call(store.browser_scenario_film_path(1)) == str(films / '42.gif')
+    assert _call(store.browser_scenario_store_film_path(1)) == str(films / '42.gif')
 
     _wire(monkeypatch, _Db([[{'film': '../../etc/passwd'}]]))
-    assert _call(store.browser_scenario_film_path(2)) == ''
+    assert _call(store.browser_scenario_store_film_path(2)) == ''
 
     _wire(monkeypatch, _Db([[{'film': '43.gif'}]]))
-    assert _call(store.browser_scenario_film_path(3)) == '', 'no file — no film'
+    assert _call(store.browser_scenario_store_film_path(3)) == '', 'no file — no film'
 
     _wire(monkeypatch, _Db([[]]))
-    assert _call(store.browser_scenario_film_path(4)) == ''
+    assert _call(store.browser_scenario_store_film_path(4)) == ''
 
 
 def test_film_save_glues_valid_frames_and_marks_the_run(monkeypatch, tmp_path):
     """The frames are glued, the file name — the run's number, the signature — the step's number, the journal marked."""
-    monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
+    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
     monkeypatch.setattr(store, 'image_uri_bytes',
                         lambda one: b'\x00shot' if one == 'good' else b'')
     seen = {}
@@ -369,7 +323,7 @@ def test_total_only_ever_grows_and_asks_the_base_once(monkeypatch):
 
 def test_history_clear_removes_files_before_the_rows(monkeypatch, tmp_path):
     """The history is the runs with a film: the files leave before the records, the name's shape — the same."""
-    monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
+    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
     films = tmp_path / store.BROWSER_SCENARIO_FILM_DIR
     films.mkdir(parents=True)
     (films / '7.gif').write_bytes(b'gif')
@@ -387,10 +341,114 @@ def test_history_clear_removes_files_before_the_rows(monkeypatch, tmp_path):
 
 
 def test_history_clear_without_films_touches_nothing(monkeypatch, tmp_path):
-    monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
+    """No runs with films — nothing deleted and no DELETE over an empty list."""
+    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
     db = _wire(monkeypatch, _Db([[]]))
     assert _call(store.browser_scenario_history_clear()) == {'runs': 0, 'films': 0}
     assert len(db.queries) == 1, 'a DELETE over an empty list — an extra query'
+
+
+def test_execute_merges_variables_from_three_layers(monkeypatch):
+    """The layers — from general to specific: the site, the scenario's values, the passed; empty does not erase."""
+    sent, got, db = _execute(monkeypatch, variables={'a': 'start', 'c': '', 'd': None})
+
+    assert sent['method'] == 'POST' and sent['path'] == '/browser/scenario/run'
+    assert sent['body']['variables'] == {'a': 'start', 'b': 'site', 'c': 'sc'}
+    assert sent['body']['secrets'] == {'p': 'secret'}
+    assert sent['body']['scenario']['name'] == 'order'
+    assert got['run_id'] == 9 and db.queries[0][1][1] == 'S' * 32
+
+
+def test_execute_marks_a_failing_scenario_broken_and_forgets_it(monkeypatch):
+    """A step stood — the scenario is marked broken right away: the label is seen without reading the journal."""
+    store._CACHE['order'] = ({'x': 1}, 0.0)
+    sent, got, db = _execute(
+        monkeypatch, db=_Db([[], [{'id': 9}], []]),
+        result={'status': 'error', 'step_no': 3, 'error': 'no x',
+                'steps': [], 'extract': {}, 'session_id': '', 'duration_ms': 5})
+
+    assert got['status'] == 'error' and got['run_id'] == 9
+    assert db.queries[2][0].startswith('UPDATE browser_scenario SET status')
+    assert db.queries[2][1] == ('broken', 5)
+    assert 'order' not in store._CACHE
+
+
+def test_execute_glues_film_only_for_whole_runs(monkeypatch, tmp_path):
+    """The film is laid after the run's record and only when the frames came whole."""
+    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
+    monkeypatch.setattr(store, 'image_uri_bytes', lambda one: b'\x00')
+    monkeypatch.setattr(store, 'image_film_gif', lambda *a, **kw: {'frames': 2})
+
+    async def upstream(method, path, body, timeout=0, base=''):
+        return {'status': 'ok', 'steps': [], 'extract': {}, 'session_id': '',
+                'duration_ms': 1, 'frames': ['f', 'f'], 'frame_steps': [1, 2]}
+
+    async def site_values(site_id):
+        return {}, {}
+
+    monkeypatch.setattr(store, 'browser_upstream_request', upstream)
+    monkeypatch.setattr(store, 'browser_site_variable_values', site_values)
+    db = _wire(monkeypatch, _Db([[], [{'id': 9}], []]))
+
+    _call(store.browser_scenario_execute(_saved_row(), film=True))
+
+    film_update = [q for q in db.queries if 'SET `film`' in q[0]]
+    assert film_update and film_update[0][1] == ('9.gif', 2, 9), \
+        'the run frames whole must land in the film'
+
+
+class _Db:
+    """A fictitious async database: it writes queries, answers with rows in order.
+
+    `answers` — a list of answers per each `execute`; `fetchone` takes the first row
+    of the last answer, `fetchall` — all. One object can be opened several times.
+    """
+
+    def __init__(self, answers=(), lastrowid=7):
+        self.queries = []
+        self._answers = list(answers)
+        self._pending = []
+        self.lastrowid = lastrowid
+
+    async def execute(self, query, params=()):
+        self.queries.append((query, tuple(params) if not isinstance(params, tuple) else params))
+        self._pending = self._answers.pop(0) if self._answers else []
+
+    async def fetchone(self):
+        return self._pending[0] if self._pending else None
+
+    async def fetchall(self):
+        return list(self._pending)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _wire(monkeypatch, db):
+    monkeypatch.setattr(store, 'mysql_get_db_async', lambda: db)
+    return db
+
+
+@pytest.fixture(autouse=True)
+def _clean_cache():
+    store.browser_scenario_forget()
+    yield
+    store.browser_scenario_forget()
+
+
+def _call(coro):
+    return asyncio.run(coro)
+
+
+# ————— search by name and the cache —————
+
+def _scenario_row(name='search', site_id=5):
+    return {'id': '12', 'name': name, 'site_id': site_id, 'goal': '',
+            'steps': '[{"action": "goto", "url": "https://x"}]', 'variables': '{}',
+            'status': 'active'}
 
 
 # ————— a run with saving —————
@@ -422,52 +480,3 @@ def _execute(monkeypatch, db=None, result=None, site=({'a': 'site', 'b': 'site'}
     db = _wire(monkeypatch, db or _Db([[], [{'id': 9}]]))
 
     return sent, _call(store.browser_scenario_execute(_saved_row(), **kw)), db
-
-
-def test_execute_merges_variables_from_three_layers(monkeypatch):
-    """The layers — from general to specific: the site, the scenario's values, the passed; empty does not erase."""
-    sent, got, db = _execute(monkeypatch, variables={'a': 'start', 'c': '', 'd': None})
-
-    assert sent['method'] == 'POST' and sent['path'] == '/browser/scenario/run'
-    assert sent['body']['variables'] == {'a': 'start', 'b': 'site', 'c': 'sc'}
-    assert sent['body']['secrets'] == {'p': 'secret'}
-    assert sent['body']['scenario']['name'] == 'order'
-    assert got['run_id'] == 9 and db.queries[0][1][1] == 'S' * 32
-
-
-def test_execute_marks_a_failing_scenario_broken_and_forgets_it(monkeypatch):
-    """A step stood — the scenario is marked broken right away: the label is seen without reading the journal."""
-    store._CACHE['order'] = ({'x': 1}, 0.0)
-    sent, got, db = _execute(
-        monkeypatch, db=_Db([[], [{'id': 9}], []]),
-        result={'status': 'error', 'step_no': 3, 'error': 'no x',
-                'steps': [], 'extract': {}, 'session_id': '', 'duration_ms': 5})
-
-    assert got['status'] == 'error' and got['run_id'] == 9
-    assert db.queries[2][0].startswith('UPDATE browser_scenario SET status')
-    assert db.queries[2][1] == ('broken', 5)
-    assert 'order' not in store._CACHE
-
-
-def test_execute_glues_film_only_for_whole_runs(monkeypatch, tmp_path):
-    """The film is laid after the run's record and only when the frames came whole."""
-    monkeypatch.setattr(store, 'project_root', lambda: str(tmp_path))
-    monkeypatch.setattr(store, 'image_uri_bytes', lambda one: b'\x00')
-    monkeypatch.setattr(store, 'image_film_gif', lambda *a, **kw: {'frames': 2})
-
-    async def upstream(method, path, body, timeout=0, base=''):
-        return {'status': 'ok', 'steps': [], 'extract': {}, 'session_id': '',
-                'duration_ms': 1, 'frames': ['f', 'f'], 'frame_steps': [1, 2]}
-
-    async def site_values(site_id):
-        return {}, {}
-
-    monkeypatch.setattr(store, 'browser_upstream_request', upstream)
-    monkeypatch.setattr(store, 'browser_site_variable_values', site_values)
-    db = _wire(monkeypatch, _Db([[], [{'id': 9}], []]))
-
-    _call(store.browser_scenario_execute(_saved_row(), film=True))
-
-    film_update = [q for q in db.queries if 'SET `film`' in q[0]]
-    assert film_update and film_update[0][1] == ('9.gif', 2, 9), \
-        'the run frames whole must land in the film'

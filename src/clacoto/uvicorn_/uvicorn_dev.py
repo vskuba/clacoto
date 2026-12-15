@@ -1,6 +1,8 @@
 """
 The panel's dev cycle: restart, wait for health, do not guess blind.
 
+Search: restart dev panel, wait for health, dev cycle up, compose restart service, panel health check.
+
 An edit to a template or to Python lives in the container, not in the agent's head: the
 panel is restarted (`docker compose restart <service>` from the root of the **main
 checkout** — compose remembers the project by the directory it was raised from) and one
@@ -65,6 +67,8 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
                          timeout: float = 30) -> str:
     """Raise the shift's service (restart, or up if it stands) and wait for health.
 
+    Search: raise dev service, restart uvicorn compose, up and wait health, dev panel up.
+
     Args:
         service: a substring of the compose service's name (by default — the uvicorn service).
         restart: False — only up (not raised yet), True — restart a living one.
@@ -75,9 +79,9 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
     Raises:
         RuntimeError: compose did not find the service; TimeoutError — did not wait it out.
     """
-    from clacoto.project.project import project_main_root
+    from clacoto.config_.config_root import config_root_main_root
     from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_base
-    root = project_main_root()
+    root = config_root_main_root()
     done = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],
                           cwd=str(root), capture_output=True, text=True,
                           timeout=20)

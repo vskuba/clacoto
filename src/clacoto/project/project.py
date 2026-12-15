@@ -1,19 +1,11 @@
 """
-Where the project root is, which Python runs in it, and with what environment.
+Which Python runs in the project, with what environment, and which entry point to name.
 
-The module answers three questions every one-off script works out again from
-scratch — and gets wrong in the same way.
-
-**Where the root is.** The root comes from the module's own location whenever that
-location is inside the project: the submodule `<root>/.clacoto/core/src/clacoto/project/`
-and a standalone checkout both resolve by place,
-however the process was started. Walking up from the working directory is reserved for
-the one case where the place says nothing about the project — a pip install, where the
-layer lies in `site-packages/clacoto` and the project is wherever the process runs. That
-walk is bounded by project markers (`.clacoto/`, then `.git`) and never returns a
-directory inside `site-packages`, so it cannot drift into someone else's repository or
-a foreign `.env` in the home directory (the trouble that led `config` to count on its
-own — see its header). An explicit `CLACOTO_PROJECT_ROOT` overrides every case.
+The layout/root half of this module moved to the tool side — `clacoto.config_.config_root`
+is now THE single layer/project-root resolver (the core/tools split): where the root is,
+the main checkout of a worktree, the `.clacoto/` layout names. The old names stay here as
+deprecated aliases re-exported from it, so a consumer importing them from this module
+keeps working; new code imports `config_.config_root` directly.
 
 **What to run it with.** The system `python3` does not see the project's
 dependencies — they live in `.venv`. Hence `ModuleNotFoundError` on the very
@@ -29,110 +21,55 @@ copies (`clacoto.md`, §2).
 separate working directory of the same repository. For Python it is a standalone
 root: its own `clacoto`, symlinks to `.env` and `.venv`. But everything addressed
 by *repository* rather than by directory must look at the main checkout —
-`project_main_root`.
+`project_main_root` (an alias of `config_root_main_root`).
 
-Search: where is the project root, which Python runs in the project, the project environment.
+Search: which Python runs in the project, the project environment, the entry point to name.
 """
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
 
-# Layout folder names come from the layer config `project_/layout.json` (a single
-# file for the whole layer, shipped next to its reader). The reader is a package neighbour
-# (`project_/project_layout.py`); without it (flat checkout, layer root not on the
-# path) the same defaults written below apply: the layout does not change, only the
-# place where you tune it.
+# The layout/root resolver lives on the tool side (the core/tools split). The bare-name
+# fallback serves the former flat checkout, where the packages import without the
+# `clacoto` wrapper; the same names, the same module body.
 try:
-    from clacoto.project.project_layout import project_layout
+    from clacoto.config_.config_root import (
+        CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
+        CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
+        CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
+        CLACOTO_SUBMODULE_DIRS, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
+        CLACOTO_TOOLS_NAME, PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
+        PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
+        PROJECT_LEGACY_TOOLS_DIR,
+        config_root_git, config_root_in_pip, config_root_layer_checkout,
+        config_root_layer_up, config_root_layout, config_root_main_root,
+        config_root_of_checkout, config_root_in_install, config_root_project_root,
+    )
 except ImportError:
-    project_layout = None
+    from config_.config_root import (
+        CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
+        CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
+        CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
+        CLACOTO_SUBMODULE_DIRS, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
+        CLACOTO_TOOLS_NAME, PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
+        PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
+        PROJECT_LEGACY_TOOLS_DIR,
+        config_root_git, config_root_in_pip, config_root_layer_checkout,
+        config_root_layer_up, config_root_layout, config_root_main_root,
+        config_root_of_checkout, config_root_in_install, config_root_project_root,
+    )
 
-_LAYOUT = (project_layout() if project_layout else
-           {'dir': '.clacoto', 'core': 'core', 'tools': 'tools', 'report': 'report'})
-
-# Ceiling for a single git question. Seconds: `rev-parse` answers instantly, but
-# git in a directory on a network share or with a broken index hangs — and hangs
-# the entry point that only asked where the root is.
-PROJECT_GIT_TIMEOUT = 10.0
-
-# The project's root folder for everything the shared layer (Clacoto) owns: the
-# layer's submodule (`<dir>/core/`), the project's own tools
-# (`<dir>/tools/<ns>_/`), and the layer's artifacts — reports, scripts and data
-# the layer produces for the project. The entry point does not live in the
-# project: `cct` puts the plugin on PATH and finds the project via `core/` itself.
-# The name comes from the config (`dir`); in non-migrated projects tools still sit
-# directly in `.clacoto/` (enumerated by `clacoto_tool_dirs`), and before that — in
-# `src/` and `project_ai/` (see `PROJECT_LEGACY_TOOLS_DIR`). Not tables or other
-# project code.
-CLACOTO_DIR = _LAYOUT['dir']
-
-# The project's tools subfolder inside `.clacoto/`: `<dir>/tools/<topic>_/`. In a
-# project that has not migrated the layout, topics sit directly in `.clacoto/` —
-# `clacoto_tool_dirs` sees them right after the fresh root, and
-# `project_.project_tools migrate` moves them.
-CLACOTO_TOOLS_NAME = _LAYOUT['tools']
-CLACOTO_TOOLS_DIR = f'{CLACOTO_DIR}/{CLACOTO_TOOLS_NAME}'
-
-# The intermediate layout's legacy tools folder (`src` inside `.clacoto/`): walks
-# read it where a project has not moved again yet, and `migrate` relocates it.
-CLACOTO_SRC_LEGACY_NAME = 'src'
-CLACOTO_SRC_LEGACY_DIR = f'{CLACOTO_DIR}/{CLACOTO_SRC_LEGACY_NAME}'
-
-# The tools folder's previous home — where `.clacoto/` lived before the rename.
-# Live wherever the project has not migrated yet: the layer reads it second
-# everywhere, and `project_.project_tools migrate --layout` moves it.
-CLACOTO_LEGACY_DIR = 'project_ai'
-
-# Subfolders of `.clacoto/` that the layer creates for its artifacts: they are not
-# tool namespaces and must not reach the inventory, search or gates — the config
-# enumerates them (`report`).
-CLACOTO_ARTIFACT_DIRS = (_LAYOUT['report'],)
-
-# The legacy project tools root — what `.clacoto/` was before the move. Live
-# wherever the project has not migrated yet: search roots and the entry point
-# include it last, and `cct_setup` reminds about the move in one line.
-PROJECT_LEGACY_TOOLS_DIR = 'src'
-
-# The layer's directory inside the project: the submodule is `clacoto/` now, and
-# used to be `py_modules/` — the name comes from this module's location, not from a
-# constant: it is correct both in Clacoto's own checkout and in a submodule under
-# either name. Computed after `project_layer_up` below (the src layout keeps three
-# floors: `<root>/src/clacoto/project/`; a wheel has no repo root — the package
-# directory itself is the layer then).
-
-# The layer folder's name on the consumer side: the fresh layout hides the layer in
-# a container — `.clacoto/core/`, next to the project's tools; `clacoto/` at the
-# root was canonical, `py_modules/` before it. Search looks for all three and
-# `migrate --submodule` relocates them; the walk order is this one — fresh first.
-# The layer folder's name under the fresh layout (`core` inside `.clacoto/`, from
-# the config): by it (plus a checkout marker inside) walks of project tools cut the
-# layer off.
-CLACOTO_CORE_NAME = _LAYOUT['core']
-CLACOTO_SUBMODULE_HOME = f'{CLACOTO_DIR}/{CLACOTO_CORE_NAME}'
-CLACOTO_SUBMODULE_DIR = 'clacoto'
-PROJECT_LEGACY_SUBMODULE_DIR = 'py_modules'
-CLACOTO_SUBMODULE_DIRS = (CLACOTO_SUBMODULE_HOME, CLACOTO_SUBMODULE_DIR,
-                          PROJECT_LEGACY_SUBMODULE_DIR)
-
-# The retired project entry point: `cct` lives in the plugin's `bin/` and finds the
-# project itself, so `.clacoto/bin/` remains only as a migration marker — `migrate`
-# and the gates clear it. The path is needed for exactly that — it must not appear
-# in command texts.
-CLACOTO_ENTRY = f'{CLACOTO_DIR}/bin/cct'
-
-# Previous entry-point locations: in the legacy folder and, earlier still, in the
-# `bin/` root of a non-migrated project; they are migration markers too, and
-# `migrate` includes them next.
-CLACOTO_LEGACY_ENTRY = f'{CLACOTO_LEGACY_DIR}/bin/project_ai'
-PROJECT_LEGACY_ENTRY = 'bin/project_ai'
-
-# Names from the former branding — kept so project code imports as before; the
-# values are current ones, because the layer's paths moved with the rename.
-PROJECT_AI_DIR = CLACOTO_DIR
-PROJECT_AI_ENTRY = CLACOTO_ENTRY
-PROJECT_AI_ARTIFACT_DIRS = CLACOTO_ARTIFACT_DIRS
+# Deprecated aliases of the moved resolver (the core/tools split): the old names keep
+# working for consumers that import them from here; new code imports config_.config_root.
+project_root = config_root_project_root
+project_main_root = config_root_main_root
+project_layer_up = config_root_layer_up
+project_layer_checkout = config_root_layer_checkout
+project_root_of_checkout = config_root_of_checkout
+project_path_in_install = config_root_in_install
+project_git = config_root_git
+project_layout = config_root_layout
 
 
 def project_find_cmd() -> str:
@@ -176,90 +113,6 @@ def clacoto_env_value(name: str) -> str:
     if name.startswith('CLACOTO_'):
         return os.environ.get('PROJECT_AI_' + name[len('CLACOTO_'):], '')
     return ''
-
-
-def project_layer_up(path) -> int:
-    """How many floors up from a layer module file to the layer root — by path tail, drive-free.
-
-    In the previous flat layout the module sits at `<layer>/<package>/file.py` (one
-    floor); in the tools layout at `<layer>/tools/<topic>/<package>/file.py` and in
-    the src layout at `<layer>/src/clacoto/<package>/file.py` (three both). Checking
-    the floor word in place is enough: only the layer's own files are passed here,
-    foreign files don't reach it. A wheel install (`site-packages/clacoto/<pkg>/`)
-    has no repo root — one floor up is the package directory itself. The arithmetic
-    leaves the drive alone — it works for test paths that don't exist either.
-    """
-    parts = Path(str(path)).resolve().parts
-    if len(parts) >= 4 and parts[-4] in ('tools', 'src'):
-        return 3
-    return 1
-
-
-# The layer root by this module's place: the checkout root (src or tools layout),
-# the package directory itself in a wheel, the root in the former flat layout.
-CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[project_layer_up(__file__)]
-
-
-def project_layer_checkout(path=None) -> Path | None:
-    """The layer's checkout root by a module file's place; None — a wheel install.
-
-    Search: layer checkout root; requirements path in a wheel; checkout-only files.
-
-    A checkout holds the repository around the layer: `src/clacoto/` under the root
-    (the former layouts — their own markers, the same ones `project_is_layer_dir`
-    knows). A wheel install has no repository: `site-packages/clacoto` is the package
-    itself, and the checkout-only files (requirements*.txt, docs/, hooks/, the repo
-    bin/) do not ship. Callers that need those files must degrade on None — never
-    point into `lib/pythonX`.
-
-    Args:
-        path: a layer module file; empty — this module's own place.
-
-    Returns:
-        Path | None: the checkout root, or None when the layer runs installed.
-    """
-    file = Path(__file__ if path is None else path).resolve()
-    root = file.parents[project_layer_up(file)]
-    if any((root / marker).exists() for marker in
-           ('src/clacoto', 'clacoto_path.py', 'project_/project_.py',
-            'tools/dev/project_/project_.py')):
-        return root
-    return None
-
-
-def project_root() -> Path:
-    """
-    The root of the project Clacoto is attached to.
-
-    The rule, in order:
-
-    1. `CLACOTO_PROJECT_ROOT` — an explicit absolute path wins over everything (the entry
-       point and the plugin pass the project they found; a one-off run can pin it).
-    2. The submodule, by place: the layer at `<root>/.clacoto/core/` → `<root>`.
-       Exact, and independent of the working directory.
-    3. A pip install: the layer lies inside the running Python install
-       (`site-packages/clacoto`), so its place says nothing about the project. The
-       root is the first ancestor of the working directory holding `.clacoto/`, or
-       failing that `.git`; never a directory inside `site-packages`; nothing found
-       — the working directory itself.
-    4. Otherwise (a standalone Clacoto checkout, a plugin clone) — by place: the
-       checkout around the layer; the former flat layout — the folder above it.
-       A working directory standing outside that checkout (the checkout's code
-       borrowed from elsewhere by `PYTHONPATH`) is a stronger claim: the consumer
-       found by cwd wins, as under pip.
-
-    Returns:
-        Absolute path to the root. For a worktree — the worktree's own root.
-    """
-    override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
-    if override and Path(override).is_absolute():
-        return Path(override)
-    layer = Path(__file__).resolve().parents[project_layer_up(__file__)]
-    if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
-        return layer.parent.parent                      # `<root>/.clacoto/core/`
-    if _project_in_pip():
-        return _project_root_from_cwd()                 # installed layer — the project is by cwd
-    return _project_root_by_place()                     # a checkout or the flat layer — by place, by cwd if borrowed
 
 
 def clacoto_submodule_dirs(root=None) -> list:
@@ -450,40 +303,11 @@ def project_layout_legacy_notice(root=None) -> str:
     return ''
 
 
-def project_main_root(root=None) -> Path:
-    """
-    The main checkout's root — the same for the project and all of its worktrees.
-
-    Needed by everything that remembers a project by directory rather than by
-    working copy. A live example: docker compose records the project name from the
-    directory it was started in, so from a worktree `docker compose port <service>
-    <port>` answers "service is not running" although the container is running.
-
-    Args:
-        root: someone else's checkout for which the main checkout is sought (tools
-            aimed at a neighbouring project). Empty — Clacoto's own checkout.
-
-    Returns:
-        The main checkout's root; outside git — the same `root` (without an
-        argument — `project_root()`).
-    """
-    base = Path(root) if root else project_root()
-    # In an ordinary copy `--git-common-dir` returns a relative `.git`; in a
-    # worktree — an absolute path to the main `.git`. Both reduce to "the
-    # parent of `.git`".
-    common = project_git(base, 'rev-parse', '--git-common-dir')
-    if not common:
-        return base
-
-    path = Path(common)
-    if not path.is_absolute():
-        path = (base / path).resolve()
-    return path.parent if path.name == '.git' else base
-
-
 def project_python() -> Path:
     """
     The project's interpreter: from the virtual environment, when it exists.
+
+    Search: project interpreter, venv python, which python for project, virtual environment python.
 
     The search order — the active environment (`VIRTUAL_ENV`), `.venv` and `venv`
     at the root, the main checkout's `.venv`, and only then the current
@@ -493,7 +317,7 @@ def project_python() -> Path:
     Returns:
         Path to the interpreter executable.
     """
-    if _project_in_pip():
+    if config_root_in_pip():
         # The layer is installed into the project's own environment: the running
         # interpreter IS that environment's python — no probe under a foreign root.
         return Path(sys.executable)
@@ -515,6 +339,8 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
     The child process environment: `PYTHONPATH` with the project root and with `clacoto`.
 
+    Search: child process env, pythonpath for subprocess, project environment, env with clacoto path.
+
     The inherited `PYTHONPATH` is not wiped but appended at the tail — our own
     paths must win.
 
@@ -531,7 +357,7 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
     root = project_root()
     layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — where we lie ourselves
-    if _project_in_pip():
+    if config_root_in_pip():
         # The layer is a plain installed package (`site-packages/clacoto`); putting that
         # directory on PYTHONPATH would only re-add its `config/` shadow over the project's.
         parts = [str(root)]
@@ -554,179 +380,6 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     return env
 
 
-def project_git(cwd, *args: str) -> str:
-    """Ask git one line in this directory; no answer — empty string.
-
-    Args:
-        cwd: the directory to ask from (a repository root or a submodule checkout
-            — git figures it out itself).
-        *args: arguments after `git` (`'rev-parse', 'HEAD'`).
-
-    Returns:
-        stdout without trailing whitespace; empty — git is not installed, the
-        directory is not a repository, or the command returned a non-zero code.
-
-    ⚠ A refusal is indistinguishable from an empty answer — by design: the caller
-    here needs a fact ("here is the sha" / "there is no sha"), not an analysis of
-    the cause. Need the cause — call `subprocess` yourself.
-
-    ⚠ A 10 s ceiling: `git` hangs in a directory on a network share or with a
-    broken index, and the project root is asked from every entry point.
-    """
-    try:
-        done = subprocess.run(['git', *args], cwd=str(cwd), capture_output=True,
-                              text=True, timeout=PROJECT_GIT_TIMEOUT)
-    except (OSError, subprocess.SubprocessError):
-        return ''
-    return done.stdout.strip() if done.returncode == 0 else ''
-
-
-def project_path_in_install(path) -> bool:
-    """Whether `path` lies inside the running Python install (`sys.prefix` or a `site-packages`).
-
-    The pip-install test for the layer: an installed layer lives at
-    `site-packages/clacoto`, so its place is inside the interpreter's own prefix —
-    unlike a submodule (`.clacoto/core`) or a standalone checkout, which are not.
-    """
-    try:
-        target = Path(path).resolve()
-        roots = [Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()]
-    except (OSError, RuntimeError):
-        return False
-    roots.extend(_site_packages_dirs())
-    return any(target == base or base in target.parents for base in roots)
-
-
-def project_root_of_checkout(checkout) -> Path:
-    """The project a standalone Clacoto checkout serves: itself, or the consumer by the cwd.
-
-    Search: project root for a layer clone, editable install env file, which env.local a clone reads
-
-    The checkout runs its own code (the working directory inside it) — the checkout. A
-    working directory outside it — the checkout's code is borrowed by another project
-    (`PYTHONPATH`, or `pip install -e` of the clone into the consumer's venv): the
-    consumer found by the cwd markers wins; nothing found — the checkout. The one rule
-    for `project_root()` and for `config_base_dir` (the `.env.local` lookup): before
-    2026-12-15 the latter answered «the clone» unconditionally, and an editable layer
-    read the clone's `.env.local` instead of the project's.
-    """
-    checkout = Path(checkout)
-    cwd = Path.cwd()
-    if checkout == cwd or checkout in cwd.parents:
-        return checkout                                 # the checkout runs its own code
-    return _cwd_root_by_markers() or checkout
-
-
-# ── implementation details ──
-
-def _site_packages_dirs() -> list:
-    """Resolved `site-packages` directories of the running interpreter (system, venv and user)."""
-    import site
-    names = []
-    try:
-        names.extend(site.getsitepackages())
-    except AttributeError:                              # a virtualenv without the global helper
-        pass
-    try:
-        names.append(site.getusersitepackages())
-    except AttributeError:
-        pass
-    out = []
-    for name in names:
-        try:
-            out.append(Path(name).resolve())
-        except (OSError, RuntimeError):
-            continue
-    return out
-
-
-def _project_in_pip() -> bool:
-    """The layer runs from a pip install: a wheel inside the running Python install, or an
-    editable install (PEP 660) of THIS checkout — the code lives outside site-packages, but
-    the distribution's `direct_url.json` names the very directory the module runs from, so
-    the project is still found by cwd. A foreign checkout (the tests' fake ones) is not an
-    install of itself: the URL must match the running module's own root."""
-    if project_path_in_install(CLACOTO_MODULES_DIR):
-        return True
-    import json
-    from importlib.metadata import PackageNotFoundError, distribution
-    from urllib.parse import unquote, urlparse
-    try:
-        dist = distribution('clacoto')
-    except PackageNotFoundError:
-        return False
-    raw = dist.read_text('direct_url.json')
-    if not raw:
-        return False
-    try:
-        url = json.loads(raw).get('url', '')
-    except ValueError:
-        return False
-    if not url.startswith('file://'):
-        return False
-    source = Path(unquote(urlparse(url).path)).resolve()
-    return source == Path(CLACOTO_MODULES_DIR).resolve()
-
-
-def _cwd_root_by_markers() -> Path | None:
-    """The first ancestor of the working directory holding the project's mark.
-
-    `.clacoto/` first (the project's own tools folder, the mark the plugin launcher
-    uses), failing that `.git`. Ancestors inside `site-packages` are skipped: the
-    distribution is never the project. No marker anywhere — None.
-    """
-    try:
-        from clacoto_path import _ancestors             # the layer's own ancestor walk, reused
-    except ImportError:
-        # a wheel ships no root clacoto_path.py — the same six-line walk, locally
-        def _ancestors(here):
-            out = [here]
-            while os.path.dirname(here) != here:
-                here = os.path.dirname(here)
-                out.append(here)
-            return out
-    cwd = Path.cwd()
-    chain = [Path(one) for one in _ancestors(str(cwd))]
-    installed = _site_packages_dirs()
-
-    def outside_install(base: Path) -> bool:
-        return not any(base == sp or sp in base.parents for sp in installed)
-
-    for base in chain:
-        if outside_install(base) and (base / CLACOTO_DIR).is_dir():
-            return base
-    for base in chain:
-        if outside_install(base) and (base / '.git').exists():
-            return base
-    return None
-
-
-def _project_root_from_cwd() -> Path:
-    """The project root by the working directory — for an installed layer.
-
-    The marks are the ones `_cwd_root_by_markers` knows. No marker anywhere —
-    the working directory itself: with the layer installed, an arbitrary folder
-    is the best candidate for the project.
-    """
-    return _cwd_root_by_markers() or Path.cwd()
-
-
-def _project_root_by_place() -> Path:
-    """The project root by the layer's place — a checkout or the former flat layer.
-
-    The checkout is the repository around the layer (`project_layer_checkout`); when no
-    repository surrounds it — a wheel, a flat layer — the folder above the layer, as
-    ever. A working directory standing outside the checkout — a foreign interpreter
-    borrowed this code by `PYTHONPATH` and runs it over someone else's project —
-    is a stronger claim: the consumer found by the cwd markers wins, exactly as under
-    pip. Nothing found — the checkout itself, never the borrowed-from directory.
-    """
-    checkout = project_layer_checkout(__file__)
-    if checkout is None:
-        return Path(__file__).resolve().parents[project_layer_up(__file__)].parent
-    return project_root_of_checkout(checkout)
-
-
 def _project_in_consumer() -> bool:
     """The layer runs from a consumer project: a submodule (`.clacoto/core`) or a pip install.
 
@@ -734,7 +387,7 @@ def _project_in_consumer() -> bool:
     the project root is the consumer's — not the layer's own folder.
     """
     return (f'/{CLACOTO_SUBMODULE_HOME}/' in CLACOTO_MODULES_DIR.as_posix() + '/'
-            or _project_in_pip())
+            or config_root_in_pip())
 
 
 def _project_in_plugin() -> bool:

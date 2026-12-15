@@ -1,5 +1,7 @@
 """The scenarios' storage and their run from the project's side: find, save, execute.
 
+Search: store browser scenario, save scenario, find scenario, run scenario, scenario journal, scenario film path.
+
 The container (`browser_scenario_run`) does not store scenarios and does not write the journal — it
 answers with a trace to whoever asked. Storing, the journal, and the status
 label are this module's work: a second consumer of the database would have given the container coupling where
@@ -26,7 +28,7 @@ from clacoto.image_.image_film import image_film_gif
 from clacoto.image_.image_uri import image_uri_bytes
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.project.project import project_root
+from clacoto.config_.config_root import config_root_project_root
 
 # How long a found scenario lives in the process's memory: the executor calls it for
 # every card, and a scenario edit is a rarity. After a save the cache is thrown
@@ -261,8 +263,10 @@ BROWSER_SCENARIO_FILM_OK = re.compile(r'^\d+\.gif$')
 BROWSER_SCENARIO_FILM_LABEL = 'Step {no}'
 
 
-async def browser_scenario_film_path(run_id: int) -> str:
+async def browser_scenario_store_film_path(run_id: int) -> str:
     """The run's film file; no film — an empty string.
+
+    Search: run film path, scenario film file, gif path for run, film file location.
 
     ⚠ The path is assembled HERE, not stored whole in the database: the database keeps the name
     (`<number>.gif`), and moving the catalog does not require rewriting the journal.
@@ -276,7 +280,7 @@ async def browser_scenario_film_path(run_id: int) -> str:
     if not BROWSER_SCENARIO_FILM_OK.match(name):
         return ''
 
-    whole = pathlib.Path(project_root()) / BROWSER_SCENARIO_FILM_DIR / name
+    whole = pathlib.Path(config_root_project_root()) / BROWSER_SCENARIO_FILM_DIR / name
 
     return str(whole) if whole.is_file() else ''
 
@@ -479,7 +483,7 @@ def _history_films_drop(rows: list) -> int:
     ⚠ One file's refusal does not stop the rest: the rights could have slid on
     one of a hundred, and to drop because of it means to clean nothing.
     """
-    root = pathlib.Path(project_root()) / BROWSER_SCENARIO_FILM_DIR
+    root = pathlib.Path(config_root_project_root()) / BROWSER_SCENARIO_FILM_DIR
     gone = 0
     for row in rows:
         name = str(row.get('film') or '')
@@ -612,7 +616,7 @@ async def _film_save(run_id: int, frames: list, steps: list | None = None) -> di
 
     shots = [one for one, _ in pairs]
     name = f'{int(run_id)}.gif'
-    whole = pathlib.Path(project_root()) / BROWSER_SCENARIO_FILM_DIR / name
+    whole = pathlib.Path(config_root_project_root()) / BROWSER_SCENARIO_FILM_DIR / name
     try:
         got = image_film_gif(shots, str(whole),
                              labels=[label for _, label in pairs])

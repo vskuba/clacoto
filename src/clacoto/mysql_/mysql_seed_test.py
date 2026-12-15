@@ -54,7 +54,8 @@ def test_latest_without_files_is_empty(tmp_path):
 
 
 def test_dir_falls_back_to_project_root(tmp_path, monkeypatch):
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    """An empty dir falls back to `<project root>/data/seeds`; an explicit dir resolves from cwd."""
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
 
     assert mod._dir('') == str(tmp_path / 'data' / 'seeds')
     assert mod._dir('seeds') == str(Path('seeds').resolve())

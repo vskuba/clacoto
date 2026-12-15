@@ -13,34 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.project.project as project_mod
+import clacoto.config_.config_root as root_mod
 import clacoto.uvicorn_.uvicorn_dev as dev
 import clacoto.uvicorn_.uvicorn_panel as panel_mod
-
-
-class _Resp:
-    def __init__(self, status_code):
-        self.status_code = status_code
-        self.is_success = 200 <= status_code < 300
-
-
-def _pool(monkeypatch, statuses):
-    """A stand-in for http_pool_client: GET answers with the codes from `statuses` in turn."""
-    asked = []
-
-    class _Client:
-        async def get(self, url):
-            asked.append(url)
-            return _Resp(statuses[min(len(asked) - 1, len(statuses) - 1)])
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def fake_client(timeout=10, **kw):
-        yield _Client()
-
-    monkeypatch.setattr(dev, 'http_pool_client', fake_client)
-    return asked
 
 
 def test_uvicorn_dev_health_returns_base_on_first_success(monkeypatch):
@@ -94,29 +69,6 @@ def test_uvicorn_dev_health_timeout_names_exception(monkeypatch):
     assert 'connection refused' in str(e.value)
 
 
-# ————— restarting the service —————
-
-def _compose(monkeypatch, rows, root=Path('/proj/main'), restart_rc=0):
-    """A stand-in for subprocess: `compose ps` returns JSONL of lines, a restart is written into calls."""
-    calls = []
-
-    def fake_run(cmd, **kw):
-        calls.append((cmd, kw))
-        if 'ps' in cmd:
-            out = '\n'.join(json.dumps(r) if isinstance(r, dict) else str(r) for r in rows)
-            return subprocess.CompletedProcess(cmd, 0, out, '')
-        return subprocess.CompletedProcess(cmd, restart_rc, '', '')
-
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-    monkeypatch.setattr(project_mod, 'project_main_root', lambda _ignored=None: root)
-    health = []
-    async def fake_health(base='', timeout=30):
-        health.append(timeout)
-        return 'http://127.0.0.1:8011'
-    monkeypatch.setattr(dev, 'uvicorn_dev_health', fake_health)
-    return calls, health
-
-
 def test_uvicorn_dev_up_restarts_found_service(monkeypatch):
     """The service is found by substring — it will be restarted and the healthy panel's address returned."""
     calls, health = _compose(monkeypatch, [{'Service': 'app-uvicorn-1'}])
@@ -154,3 +106,51 @@ def test_uvicorn_dev_up_asks_compose_from_main_root(monkeypatch):
     calls, _ = _compose(monkeypatch, [{'Service': 'app-uvicorn-1'}], root=Path('/main/root'))
     asyncio.run(dev.uvicorn_dev_up('uvicorn'))
     assert calls[0][1]['cwd'] == '/main/root'
+
+
+class _Resp:
+    def __init__(self, status_code):
+        self.status_code = status_code
+        self.is_success = 200 <= status_code < 300
+
+
+def _pool(monkeypatch, statuses):
+    """A stand-in for http_pool_client: GET answers with the codes from `statuses` in turn."""
+    asked = []
+
+    class _Client:
+        async def get(self, url):
+            asked.append(url)
+            return _Resp(statuses[min(len(asked) - 1, len(statuses) - 1)])
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def fake_client(timeout=10, **kw):
+        yield _Client()
+
+    monkeypatch.setattr(dev, 'http_pool_client', fake_client)
+    return asked
+
+
+# ————— restarting the service —————
+
+def _compose(monkeypatch, rows, root=Path('/proj/main'), restart_rc=0):
+    """A stand-in for subprocess: `compose ps` returns JSONL of lines, a restart is written into calls."""
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw))
+        if 'ps' in cmd:
+            out = '\n'.join(json.dumps(r) if isinstance(r, dict) else str(r) for r in rows)
+            return subprocess.CompletedProcess(cmd, 0, out, '')
+        return subprocess.CompletedProcess(cmd, restart_rc, '', '')
+
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(root_mod, 'config_root_main_root', lambda _ignored=None: root)
+    health = []
+    async def fake_health(base='', timeout=30):
+        health.append(timeout)
+        return 'http://127.0.0.1:8011'
+    monkeypatch.setattr(dev, 'uvicorn_dev_health', fake_health)
+    return calls, health
