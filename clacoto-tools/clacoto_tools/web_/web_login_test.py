@@ -19,36 +19,6 @@ FORM_HTML = ('<html><body><form action="/login" method="post">'
              '</form></body></html>')
 
 
-class _Resp:
-    def __init__(self, text, status=200):
-        self.text, self.status_code = text, status
-
-
-def _client(monkeypatch, resp=None, raises=None):
-    """An AsyncClient puppet for one get/post: hands out resp or raises raises."""
-    class C:
-        def __init__(self, **kw):
-            self.kw = kw
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def get(self, url, headers=None):
-            if raises:
-                raise raises
-            return resp
-
-        async def post(self, url, data=None, headers=None):
-            if raises:
-                raise raises
-            return resp
-    monkeypatch.setattr(httpx, 'AsyncClient', C)
-    return C
-
-
 # ————— the form parsing —————
 
 def test_form_reads_action_method_and_fail_marker(monkeypatch):
@@ -82,14 +52,6 @@ def test_form_reports_password_field_type(monkeypatch):
     _client(monkeypatch, _Resp(FORM_HTML))
     res = asyncio.run(web_login.web_login_form('https://s.example/login'))
     assert res['fields']['password'] == 'password'
-
-
-# ————— the login verdicts —————
-
-def _try(monkeypatch, text, status=200, raises=None, **kw):
-    _client(monkeypatch, _Resp(text, status), raises)
-    return asyncio.run(web_login.web_login_try('https://s.example/login',
-                                              'u', 'p', **kw))
 
 
 def test_lock_marker_outranks_fail_marker(monkeypatch):
@@ -145,24 +107,6 @@ def test_proxy_travels_as_own_transport(monkeypatch):
     assert 'proxy' not in seen                      # without a proxy — the current exit
 
 
-# ————— the pair sweep with rotation —————
-
-def _sweep(monkeypatch, pairs, script, pool=None, workers=1):
-    """A sweep run with scripted verdicts per login (a list — per attempts)."""
-    used = []
-
-    async def fake(url, user, pwd, uf, pf, fail_marker='', form_marker='',
-                   lock_marker=web_login.LOGIN_LOCK, proxy='', timeout=15):
-        used.append((user, proxy))
-        v = script[user]
-        return {'verdict': v.pop(0) if isinstance(v, list) else v,
-                'status': 200, 'sign': ''}
-    monkeypatch.setattr(web_login, 'web_login_try', fake)
-    res = asyncio.run(web_login.web_login_sweep(pairs, 'https://s/l', pool or {},
-                                                workers=workers))
-    return res, used
-
-
 def test_sweep_stops_at_first_hit(monkeypatch):
     """The first hit ends the sweep: further pairs are not tugged."""
     res, used = _sweep(monkeypatch, [('a', '1'), ('b', '2'), ('c', '3')],
@@ -201,3 +145,59 @@ def test_sweep_exhausted_pool_stops_with_exhausted(monkeypatch):
     pool = {'next': lambda: next(ports, ''), 'burn': lambda p: None}
     res, used = _sweep(monkeypatch, [('a', '1'), ('b', '2')], {'a': 'error'}, pool=pool)
     assert res['verdict'] == 'exhausted' and res['tested'] == 0 and res['skipped'] == 1
+
+
+class _Resp:
+    def __init__(self, text, status=200):
+        self.text, self.status_code = text, status
+
+
+def _client(monkeypatch, resp=None, raises=None):
+    """An AsyncClient puppet for one get/post: hands out resp or raises raises."""
+    class C:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            if raises:
+                raise raises
+            return resp
+
+        async def post(self, url, data=None, headers=None):
+            if raises:
+                raise raises
+            return resp
+    monkeypatch.setattr(httpx, 'AsyncClient', C)
+    return C
+
+
+# ————— the login verdicts —————
+
+def _try(monkeypatch, text, status=200, raises=None, **kw):
+    _client(monkeypatch, _Resp(text, status), raises)
+    return asyncio.run(web_login.web_login_try('https://s.example/login',
+                                              'u', 'p', **kw))
+
+
+# ————— the pair sweep with rotation —————
+
+def _sweep(monkeypatch, pairs, script, pool=None, workers=1):
+    """A sweep run with scripted verdicts per login (a list — per attempts)."""
+    used = []
+
+    async def fake(url, user, pwd, uf, pf, fail_marker='', form_marker='',
+                   lock_marker=web_login.LOGIN_LOCK, proxy='', timeout=15):
+        used.append((user, proxy))
+        v = script[user]
+        return {'verdict': v.pop(0) if isinstance(v, list) else v,
+                'status': 200, 'sign': ''}
+    monkeypatch.setattr(web_login, 'web_login_try', fake)
+    res = asyncio.run(web_login.web_login_sweep(pairs, 'https://s/l', pool or {},
+                                                workers=workers))
+    return res, used

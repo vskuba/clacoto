@@ -7,10 +7,6 @@ SRC = ('# Итоги\n\nСтоит отметить, что 12 из 14 сцен�
        'Код `payCurrency` цел.\n\n- пункт один\n- пункт два\n')
 
 
-def _ok(text, system):
-    return text.replace('Стоит отметить, что ', '')
-
-
 def test_placeholders_restored_and_url_period_kept():
     got = text_humanize(SRC, call=_ok)
     assert 'https://a.io/x. ' in got['text'] and '`payCurrency`' in got['text']
@@ -36,10 +32,6 @@ def test_lost_list_item_retried_once_then_ok():
 LONG = 'Стоит отметить, что система осуществляет мониторинг платежей и 12 сценариев проверки'
 HTML = ('<html><body><nav><a href="#a">Оглавление</a></nav><h2>Заголовок</h2>'
         f'<p>{LONG} <b>важно</b> <code>payCurrency</code>.</p><ul><li>{LONG} (PASS)</li></ul></body></html>')
-
-
-def _strip(text, system):
-    return text.replace('Стоит отметить, что ', '')
 
 
 def test_html_only_text_of_leaf_blocks_changes():
@@ -115,3 +107,11 @@ def test_workers_same_result_as_sequential_and_order_kept():
     finally:
         m.TEXT_HUMANIZE_BATCH = old
     assert one['text'] == many['text'] and many['changed'] == 20 and len(seen) > 1
+
+
+def _ok(text, system):
+    return text.replace('Стоит отметить, что ', '')
+
+
+def _strip(text, system):
+    return text.replace('Стоит отметить, что ', '')

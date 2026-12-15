@@ -15,16 +15,6 @@ import pytest
 import clacoto.docker_.docker_compose as dc
 
 
-def _fake_run(*, returncode=0, stdout='', stderr=''):
-    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
-    calls = []
-
-    def fake(command, **kw):
-        calls.append((command, kw))
-        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-    return fake, calls
-
-
 # ————— the source wrapper —————
 
 
@@ -110,22 +100,6 @@ def test_python_docker_missing_reports_path(monkeypatch):
     assert got['code'] == -1 and 'docker not found' in got['error']
 
 
-# ————— the CLI —————
-
-
-def _cli(monkeypatch, capsys, argv, fake, stdin_text=''):
-    """A run of the module as `__main__` (runpy), docker substituted globally."""
-    sys.modules.pop('clacoto.docker_.docker_compose', None)
-    monkeypatch.setattr(subprocess, 'run', fake)
-    monkeypatch.setattr(sys, 'argv', argv)
-    if stdin_text:
-        monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin_text))
-    with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.docker_compose', run_name='__main__')
-    cap = capsys.readouterr()
-    return ex.value.code, cap.out, cap.err
-
-
 def test_cli_reads_code_from_stdin_on_dash(monkeypatch, capsys):
     """The code «-» — read from stdin; the wrapped source of the piece goes into the container."""
     fake, calls = _fake_run()
@@ -148,3 +122,29 @@ def test_cli_negative_code_exits_one(monkeypatch, capsys):
         raise subprocess.TimeoutExpired(command, 120)
     code, _, err = _cli(monkeypatch, capsys, ['dc', 'svc', 'print(1)'], boom)
     assert code == 1 and 'did not answer' in err
+
+
+def _fake_run(*, returncode=0, stdout='', stderr=''):
+    """The `subprocess.run` substitute: remembers the calls, answers with a blank."""
+    calls = []
+
+    def fake(command, **kw):
+        calls.append((command, kw))
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+    return fake, calls
+
+
+# ————— the CLI —————
+
+
+def _cli(monkeypatch, capsys, argv, fake, stdin_text=''):
+    """A run of the module as `__main__` (runpy), docker substituted globally."""
+    sys.modules.pop('clacoto.docker_.docker_compose', None)
+    monkeypatch.setattr(subprocess, 'run', fake)
+    monkeypatch.setattr(sys, 'argv', argv)
+    if stdin_text:
+        monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin_text))
+    with pytest.raises(SystemExit) as ex:
+        runpy.run_module('clacoto.docker_.docker_compose', run_name='__main__')
+    cap = capsys.readouterr()
+    return ex.value.code, cap.out, cap.err

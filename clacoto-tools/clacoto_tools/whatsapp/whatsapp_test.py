@@ -4,14 +4,6 @@ import pytest
 from clacoto.whatsapp import whatsapp as m
 
 
-@pytest.fixture(autouse=True)
-def _data(tmp_path, monkeypatch):
-    monkeypatch.setattr(m, 'WHATSAPP_DATA', tmp_path / 'drafts')
-    calls = []
-    monkeypatch.setattr(m, '_bridge', lambda argv: calls.append(argv) or {'ok': True, 'to': 'x', 'ids': ['A1']})
-    return calls
-
-
 def test_send_refused_until_approved(_data):
     draft = m.whatsapp_draft('+380 50 123-45-67', text='Good day')
     assert draft['to'] == '380501234567' and draft['approved'] is False
@@ -58,3 +50,11 @@ def test_files_and_caption_reach_bridge(tmp_path, _data):
 def test_bad_draft_id_refused():
     with pytest.raises(ValueError):
         m.whatsapp_show('../../etc/passwd')
+
+
+@pytest.fixture(autouse=True)
+def _data(tmp_path, monkeypatch):
+    monkeypatch.setattr(m, 'WHATSAPP_DATA', tmp_path / 'drafts')
+    calls = []
+    monkeypatch.setattr(m, '_bridge', lambda argv: calls.append(argv) or {'ok': True, 'to': 'x', 'ids': ['A1']})
+    return calls

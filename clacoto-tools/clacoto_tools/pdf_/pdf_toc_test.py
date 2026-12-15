@@ -14,31 +14,6 @@ _RES = DictionaryObject({NameObject('/Font'): DictionaryObject(
         NameObject('/BaseFont'): NameObject('/Helvetica')})})})
 
 
-def _html(entries, filled=()):
-    lis = ''.join(
-        f'<li class="lvl2"><a href="#{k}"><span class="t">{t}</span></a>'
-        f'<span class="dots"></span>'
-        f'<span class="pg" data-for="{k}">'
-        f'{filled[i] if i < len(filled) else ""}</span></li>'
-        for i, (k, t) in enumerate(entries))
-    return f'<html><body><ul class="toc">{lis}</ul></body></html>'
-
-
-def _printer(plan):
-    """print_fn: pages strictly per the plan, whatever in the HTML; the plan is a list of texts."""
-    def print_fn(html_path, out_pdf):
-        w = PdfWriter()
-        for t in plan:
-            p = w.add_blank_page(width=612, height=792)
-            s = DecodedStreamObject()
-            s.set_data(b'BT /F1 12 Tf 40 700 Td (' + t.encode() + b') Tj ET')
-            p[NameObject('/Contents')] = s
-            p[NameObject('/Resources')] = _RES
-        with open(out_pdf, 'wb') as fh:
-            w.write(fh)
-    return print_fn
-
-
 def test_pdf_toc_entries_takes_text_from_the_neighbour_t_span(tmp_path):
     got = pdf_toc_entries(_html([('s-a', 'Alpha'), ('s-b', 'Beta Two')]))
     assert got == [{'id': 's-a', 'find': 'Alpha'}, {'id': 's-b', 'find': 'BetaTwo'}]
@@ -133,3 +108,28 @@ def test_atomic_edit_leaves_no_debris(tmp_path):
     _atomic_write(str(src), 'two')
     assert src.read_text(encoding='utf-8') == 'two'
     assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']
+
+
+def _html(entries, filled=()):
+    lis = ''.join(
+        f'<li class="lvl2"><a href="#{k}"><span class="t">{t}</span></a>'
+        f'<span class="dots"></span>'
+        f'<span class="pg" data-for="{k}">'
+        f'{filled[i] if i < len(filled) else ""}</span></li>'
+        for i, (k, t) in enumerate(entries))
+    return f'<html><body><ul class="toc">{lis}</ul></body></html>'
+
+
+def _printer(plan):
+    """print_fn: pages strictly per the plan, whatever in the HTML; the plan is a list of texts."""
+    def print_fn(html_path, out_pdf):
+        w = PdfWriter()
+        for t in plan:
+            p = w.add_blank_page(width=612, height=792)
+            s = DecodedStreamObject()
+            s.set_data(b'BT /F1 12 Tf 40 700 Td (' + t.encode() + b') Tj ET')
+            p[NameObject('/Contents')] = s
+            p[NameObject('/Resources')] = _RES
+        with open(out_pdf, 'wb') as fh:
+            w.write(fh)
+    return print_fn

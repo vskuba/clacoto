@@ -48,30 +48,6 @@ def test_scripts_same_host_only_dedup_and_limit():
     assert len(_scripts(many, 'https://h.example', limit=6)) == 6
 
 
-# ————— probing one site —————
-
-def _probe_table(host='a.example', home=b'<p>clean</p>', robots=(200, b'User-agent: *'),
-                 favicon=(200, b'ICON'), nf=(404, b'404 page'), **extra):
-    return {
-        f'https://{host}/': (200, home),
-        f'https://{host}/robots.txt': robots,
-        f'https://{host}/favicon.ico': favicon,
-        f'https://{host}' + OSINT_TWIN_404: nf,
-        **extra,
-    }
-
-
-def _run_probe(monkeypatch, table, dns=('198.51.100.4',), deep=False, target=None):
-    async def fake_dns(domain, types=('A',)):
-        if dns == 'fail':
-            raise RuntimeError('doh down')
-        return {'ok': True, 'domain': domain, 'records': {'A': list(dns)}}
-
-    monkeypatch.setattr(twin, 'net_who_dns', fake_dns)
-    monkeypatch.setattr(twin.httpx, 'Client', lambda **_: _Client(table, []))
-    return osint_twin_probe(target or f'https://{table_key_host(table)}/x', deep=deep)
-
-
 def table_key_host(table):
     return next(iter(table)).removeprefix('https://').split('/')[0]
 
@@ -119,17 +95,6 @@ def test_probe_deep_pulls_footer_from_host_script(monkeypatch):
     assert _run_probe(monkeypatch, table, deep=False)['marks'] == []
 
 
-# ————— clustering —————
-
-def _fake_table(**layers):
-    """Fake probes: target -> layers; the rest defaults to empty/ok."""
-    def fake(target, *, timeout, deep):
-        return {'ok': True, 'target': target, 'ip': '', 'net': '', 'robots': '',
-                'favicon': '', 'notfound': '', 'footer': '', 'marks': [], 'error': '',
-                **layers[target]}
-    return fake
-
-
 def test_group_unions_chains_and_lists_shares(monkeypatch):
     """A matches B on robots, B matches C on favicon -> one cluster of three; solo hashes dropped from shares."""
     table = _fake_table(
@@ -175,6 +140,41 @@ def test_group_failed_probe_stays_out_of_clusters(monkeypatch):
     res = osint_twin_group(['alive', 'dead'])
     assert res['shares']['robots'] == {}     # a hash of one is not shared
     assert res['clusters'] == []
+
+
+# ————— probing one site —————
+
+def _probe_table(host='a.example', home=b'<p>clean</p>', robots=(200, b'User-agent: *'),
+                 favicon=(200, b'ICON'), nf=(404, b'404 page'), **extra):
+    return {
+        f'https://{host}/': (200, home),
+        f'https://{host}/robots.txt': robots,
+        f'https://{host}/favicon.ico': favicon,
+        f'https://{host}' + OSINT_TWIN_404: nf,
+        **extra,
+    }
+
+
+def _run_probe(monkeypatch, table, dns=('198.51.100.4',), deep=False, target=None):
+    async def fake_dns(domain, types=('A',)):
+        if dns == 'fail':
+            raise RuntimeError('doh down')
+        return {'ok': True, 'domain': domain, 'records': {'A': list(dns)}}
+
+    monkeypatch.setattr(twin, 'net_who_dns', fake_dns)
+    monkeypatch.setattr(twin.httpx, 'Client', lambda **_: _Client(table, []))
+    return osint_twin_probe(target or f'https://{table_key_host(table)}/x', deep=deep)
+
+
+# ————— clustering —————
+
+def _fake_table(**layers):
+    """Fake probes: target -> layers; the rest defaults to empty/ok."""
+    def fake(target, *, timeout, deep):
+        return {'ok': True, 'target': target, 'ip': '', 'net': '', 'robots': '',
+                'favicon': '', 'notfound': '', 'footer': '', 'marks': [], 'error': '',
+                **layers[target]}
+    return fake
 
 
 # ————— stand-ins —————

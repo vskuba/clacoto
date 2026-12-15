@@ -14,15 +14,6 @@ TRANSITIONS = {'transitions': [
 ]}
 
 
-def _recorder(got):
-    """A stand-in for `jira_api_request`: logs calls, on GET transitions gives `got`."""
-    calls = []
-    def request(method, path, body=None, env=None, **kw):
-        calls.append((method, path, body))
-        return got if method == 'GET' else None
-    return request, calls
-
-
 def test_issue_move_posts_transition_id_of_target_name(monkeypatch):
     """Target name → transition id: POST to the same transitions endpoint with `{'transition': {'id': …}}`."""
     request, calls = _recorder(TRANSITIONS)
@@ -86,31 +77,6 @@ def test_issue_transitions_detailed_returns_transition_objects(monkeypatch):
 ME = {'accountId': 'me-1', 'displayName': 'Token owner'}
 QA_REC = {'items': [{'field': 'status', 'fromString': 'In Progress', 'toString': 'QA Verified',
                      'author': {'accountId': 'qa-1', 'displayName': 'QA Person'}}]}
-
-
-def _prod_api(pages, reporter=None, me=ME, user=None):
-    """A stand-in for `jira_api_request`: history — `pages` {startAt: page}, issue — `reporter`,
-    `myself` — `me`, `user` — `user`; any POST (comment) — id 777."""
-    calls = []
-
-    def request(method, path, body=None, params=None, env=None, **kw):
-        calls.append((method, path, body))
-        if path.endswith('/changelog'):
-            return pages.get((params or {}).get('startAt', 0), {'values': [], 'isLast': True})
-        if path == 'rest/api/3/myself':
-            return me
-        if path == 'rest/api/3/user':
-            return user
-        if method == 'POST':
-            return {'id': '777'}
-        return {'fields': {'reporter': reporter}}
-
-    return request, calls
-
-
-def _posted(calls):
-    """The ADF body of the last POST (comment) — as the first paragraph."""
-    return calls[-1][2]['body']['content'][0]
 
 
 def test_prod_pushed_mentions_author_of_qa_verified(monkeypatch):
@@ -280,61 +246,10 @@ SUMMARY = {'summary': {  # the form of a live Jira Cloud answer (2026-12-02)
     'branch': {'byInstanceType': {APP_TYPE: {'name': 'GitHub', 'type': 'branch'}}}}}
 
 
-def _pr(repo, source, target, status, url=''):
-    return {'repositoryName': repo, 'url': url, 'source': {'branch': source},
-            'destination': {'branch': target}, 'status': status}
-
-
-def _dev_api(prs=(), branches=(), summary=SUMMARY):
-    """A stand-in for `jira_api_request`: issue id, summary — `summary`, detail by dataType:
-    PRs — as given, branches — `(repo, name)` pairs (with their own `repository.name`, as in the API)."""
-    calls = []
-
-    def request(method, path, body=None, params=None, env=None, **kw):
-        params = dict(params or {})
-        calls.append((method, path, params))
-        if path.startswith('rest/api/3/issue/'):
-            return {'id': '10101'}
-        if path.endswith('/issue/summary'):
-            return summary
-        if params.get('dataType') == 'pullrequest':
-            return {'detail': [{'pullRequests': list(prs)}] if prs else []}
-        return {'detail': [{'branches': [{'name': n, 'repository': {'name': repo}}
-                                        for repo, n in branches]}]}
-
-    return request, calls
-
-
-def _cas_2097_api():
-    """APP-2097: in every acme repo the branches `APP-2097` and `tempStagingS-2097` (this one — into staging)."""
-    repos = ['AcmeCorp/acme-checkout', 'AcmeCorp/acme-payment']
-    prs = [p for repo in repos for p in (
-        _pr(repo, 'APP-2097', 'dev', 'MERGED'), _pr(repo, 'APP-2097', 'master', 'MERGED'),
-        _pr(repo, 'tempStagingS-2097', 'staging', 'MERGED'))]
-    branches = [b for repo in repos for b in ((repo, 'APP-2097'), (repo, 'tempStagingS-2097'))]
-    return _dev_api(prs=prs, branches=branches)
-
-
-# CORE2-1632, verified live 2026-12-02.
-CORE_1632_PRS = [
-    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'dev', 'MERGED'),
-    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'staging', 'MERGED'),
-    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
-    # acme-service-apm: into dev/staging via service branches (direct PRs — DECLINED),
-    # into master — straight from the issue branch
-    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
-    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-dev', 'dev', 'DECLINED'),
-    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-staging', 'staging',
-        'DECLINED'),
-    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'dev', 'MERGED'),
-    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'master', 'MERGED'),  # another team's repo
-]
-
-
 def test_issue_branches_folds_service_branches_into_task_branch(monkeypatch):
     """CORE2-1632: a row per (repo, branch) pair; `feature/X-dev`/`-staging` — the same feature/X;
     another team's repo is visible; the key went through the aliases."""
-    request, calls = _dev_api(prs=CORE_1632_PRS)
+    request, calls = _dev_api(prs=_CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     rows = jira_api.jira_api_issue_branches('CORE-1632', env=ENV)
@@ -351,7 +266,7 @@ def test_issue_branches_folds_service_branches_into_task_branch(monkeypatch):
 def test_issue_branches_asks_detail_with_application_type_from_summary(monkeypatch):
     """applicationType is taken from the summary, not by name: «GitHub» here is
     `oAuth-com.github.integration.production`; detail is asked for both PRs and branches."""
-    request, calls = _dev_api(prs=CORE_1632_PRS)
+    request, calls = _dev_api(prs=_CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
@@ -416,7 +331,7 @@ def test_issue_branches_keeps_best_status_and_lists_live_prs(monkeypatch):
 
 def test_issue_branches_adds_branch_rows_without_prs(monkeypatch):
     """`branch` data adds rows without PRs — with empty `targets`, the branch is visible."""
-    request, _ = _dev_api(prs=CORE_1632_PRS[:3],
+    request, _ = _dev_api(prs=_CORE_1632_PRS[:3],
                           branches=[('AcmeCorp/acme-service-apm', 'APP-2097')])
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -465,7 +380,7 @@ def test_release_gaps_keeps_only_unreleased_rows():
 
 
 def test_branches_table_marks_foreign_repos_keeping_them_visible(monkeypatch):
-    request, _ = _dev_api(prs=CORE_1632_PRS)
+    request, _ = _dev_api(prs=_CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     rows = jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
@@ -482,7 +397,7 @@ def test_branches_table_marks_foreign_repos_keeping_them_visible(monkeypatch):
 
 
 def test_branches_table_owner_match_marks_nothing(monkeypatch):
-    request, _ = _dev_api(prs=CORE_1632_PRS)
+    request, _ = _dev_api(prs=_CORE_1632_PRS)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     rows = jira_api.jira_api_issue_branches('CORE2-1632', env=ENV)
 
@@ -677,77 +592,11 @@ PROJECT_STATUSES = {'ABC': {'10001': {'name': 'Workflow ABC (Task)',
                                       'statuses': [{'name': s} for s in STATUSES]}}}
 
 
-def _t(tid, name, to, category='indeterminate', screen=None):
-    t = {'id': tid, 'name': name, 'to': {'name': to, 'statusCategory': {'key': category}}}
-    if screen:
-        t['fields'] = screen
-    return t
-
-
-# the Task workflow has no direct In Progress → Ready for QA — only through Code
-# Review and Developer Verification; back transitions exist but do not lead to the target
-CHAIN = {
-    'In Progress': [_t('2', 'To Backlog', 'Backlog', 'new'),
-                    _t('11', 'Ready for Dev', 'Ready for Dev', 'new'),
-                    _t('31', 'Pause', 'Dev Paused'),
-                    _t('51', 'Submit for Review', 'Code Review')],
-    'Code Review': [_t('2', 'To Backlog', 'Backlog', 'new'),
-                    _t('11', 'Ready for Dev', 'Ready for Dev', 'new'),
-                    _t('62', 'Request Changes', 'In Progress'),
-                    _t('61', 'Approve Code', 'Developer Verification')],
-    'Developer Verification': [_t('71', 'Send to QA', 'Ready for QA', screen=QA_SCREEN),
-                               _t('72', 'Reject', 'Code Review')],
-    'Ready for QA': [_t('81', 'QA Fail', 'In Progress')],
-}
-
-
-def _chain_api(start: str, chain: dict, workflow=None, project='ABC', itype='10001'):
-    """A stand-in for `jira_api_request` for move: transitions depend on the current status (or on
-    the `status` parameter — the walk is planned on it before the first POSTs), POST moves the issue
-    model; workflow=None — `workflow/search` 403 (no scope)."""
-    tid_to_to = {t['id']: t['to']['name'] for ts in chain.values() for t in ts}
-    state, calls = {'cur': start}, []
-
-    def request(method, path, body=None, params=None, env=None, **kw):
-        calls.append((method, path, body))
-        if path.endswith('/transitions'):
-            if method == 'POST':
-                state['cur'] = tid_to_to[body['transition']['id']]
-                return None
-            st = (params or {}).get('status') or state['cur']
-            return {'transitions': [dict(t) for t in chain.get(st, [])]}
-        if path.startswith('rest/api/3/issue/'):
-            return {'fields': {'status': {'name': state['cur'],
-                                          'statusCategory': {'key': 'indeterminate'}},
-                               'project': {'key': project}, 'issuetype': {'id': itype}}}
-        if path == 'rest/api/3/field':
-            return FIELDS_META
-        if path == 'rest/api/3/resolution':
-            return RESOLUTIONS
-        if path == 'rest/api/3/statuses':
-            return PROJECT_STATUSES
-        if path == 'rest/api/3/workflow/search':
-            if workflow is None:
-                raise RuntimeError('403 GET rest/api/3/workflow/search: no scope')
-            return workflow
-        raise AssertionError(f'unexpected request {method} {path}')
-
-    return request, calls, state
-
-
-def _workflow(from_to: list) -> dict:
-    return {'workflows': [{
-        'name': 'Workflow ABC (Task)', 'projectStatuses': [{'projectKey': 'ABC'}],
-        'statuses': [{'id': str(i + 1), 'name': n} for i, n in enumerate(STATUSES)],
-        'transitions': [{'type': 'transition', 'name': 't', 'from': [f], 'to': [t]}
-                        for f, t in from_to]}]}
-
-
 def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch, capsys):
     """The workflow is unreadable — a greedy forward move: In Progress → Code Review →
     Developer Verification → Ready for QA; every step is printed, ADF fields wrapped,
     worklog once — on the step with a time field (the final)."""
-    request, calls, state = _chain_api('In Progress', CHAIN)
+    request, calls, state = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
@@ -770,7 +619,7 @@ def test_issue_move_walks_forward_when_workflow_hidden(monkeypatch, capsys):
 def test_issue_move_missing_required_fields_names_them(monkeypatch):
     """The final transition fields are missing — a RuntimeError with a list of «Name» (id) and where it stopped;
     intermediate steps made, there was no POST of the failed transition."""
-    request, calls, state = _chain_api('In Progress', CHAIN)
+    request, calls, state = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     with pytest.raises(RuntimeError) as err:
@@ -785,7 +634,7 @@ def test_issue_move_missing_required_fields_names_them(monkeypatch):
 
 def test_issue_move_checks_required_before_first_post(monkeypatch):
     """A direct transition requires fields — checked before any POST, the issue untouched."""
-    request, calls, state = _chain_api('Developer Verification', CHAIN)
+    request, calls, state = _chain_api('Developer Verification', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     with pytest.raises(RuntimeError) as err:
@@ -797,7 +646,7 @@ def test_issue_move_checks_required_before_first_post(monkeypatch):
 
 def test_issue_move_time_spent_counts_as_time_field(monkeypatch):
     """Time Spent is covered by a worklog record in update — screen fields are not required."""
-    request, calls, state = _chain_api('Developer Verification', CHAIN)
+    request, calls, state = _chain_api('Developer Verification', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
@@ -812,7 +661,7 @@ def test_issue_move_time_spent_counts_as_time_field(monkeypatch):
 
 
 def test_issue_move_true_when_already_in_target(monkeypatch):
-    request, calls, _ = _chain_api('Ready for QA', CHAIN)
+    request, calls, _ = _chain_api('Ready for QA', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     assert jira_api.jira_api_issue_move('APP-1761', 'ready for qa', env=ENV) is True
@@ -825,7 +674,7 @@ def test_issue_move_bfs_avoids_backward_shortcut(monkeypatch):
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA'),
                           ('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA')])
-    request, calls, state = _chain_api('In Progress', CHAIN, workflow=workflow)
+    request, calls, state = _chain_api('In Progress', _CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     ok = jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV,
@@ -840,7 +689,7 @@ def test_issue_move_bfs_avoids_backward_shortcut(monkeypatch):
 def test_issue_move_false_when_only_backward_path(monkeypatch):
     """To the target only through Backlog — False, the issue untouched."""
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA')])
-    request, calls, state = _chain_api('In Progress', CHAIN, workflow=workflow)
+    request, calls, state = _chain_api('In Progress', _CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     assert jira_api.jira_api_issue_move('APP-1761', 'Ready for QA', env=ENV) is False
@@ -865,7 +714,7 @@ def test_issue_move_greedy_dead_end_says_where_it_stopped(monkeypatch):
 
 def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
     """The status is not in the workflow of this type — False, the issue untouched."""
-    request, calls, state = _chain_api('In Progress', CHAIN)
+    request, calls, state = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
     assert jira_api.jira_api_issue_move('APP-1761', "Won't Fix", env=ENV) is False
@@ -876,17 +725,6 @@ def test_issue_move_false_when_status_not_in_workflow(monkeypatch):
 # required field: Request Code Review requires Resolution, Send to QA — Deployment plan,
 # Migrations and Time Spent (the real CAS-2215 path)
 CAS_CODE_SCREEN = {'resolution': {'required': True, 'name': 'Resolution'}}
-CAS_CHAIN = {
-    'In Progress': [_t('21', 'To Backlog', 'Backlog', 'new'),
-                    _t('22', 'Ready for Dev', 'Ready for Dev', 'new'),
-                    _t('31', 'Request Code Review', 'Code Review', screen=CAS_CODE_SCREEN)],
-    'Code Review': [_t('21', 'To Backlog', 'Backlog', 'new'),
-                    _t('41', 'Request Changes', 'In Progress'),
-                    _t('42', 'Approve Code', 'Developer Verification')],
-    'Developer Verification': [_t('51', 'Send to QA', 'Ready for QA', screen=QA_SCREEN),
-                               _t('52', 'Reject', 'Code Review')],
-    'Ready for QA': [_t('61', 'QA Fail', 'In Progress'), _t('62', 'Verify', 'QA Verified', 'done')],
-}
 
 
 def test_cas_move_walks_three_steps_with_per_step_fields(monkeypatch, capsys):
@@ -896,7 +734,7 @@ def test_cas_move_walks_three_steps_with_per_step_fields(monkeypatch, capsys):
     workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA'), ('In Progress', 'Backlog'),
                           ('Backlog', 'Ready for QA')])
-    request, calls, state = _chain_api('In Progress', CAS_CHAIN, workflow=workflow,
+    request, calls, state = _chain_api('In Progress', _CAS_CHAIN, workflow=workflow,
                                        project='CAS', itype='10002')
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -928,7 +766,7 @@ def test_cas_move_stops_before_any_post_when_later_step_missing_fields(monkeypat
     by steps, the issue untouched (not a single transition half-made)."""
     workflow = _workflow([('In Progress', 'Code Review'), ('Code Review', 'Developer Verification'),
                           ('Developer Verification', 'Ready for QA')])
-    request, calls, state = _chain_api('In Progress', CAS_CHAIN, workflow=workflow,
+    request, calls, state = _chain_api('In Progress', _CAS_CHAIN, workflow=workflow,
                                        project='CAS', itype='10002')
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
 
@@ -944,7 +782,7 @@ def test_cas_move_stops_before_any_post_when_later_step_missing_fields(monkeypat
 
 def test_cli_move_sends_fields_and_time_spent(monkeypatch, capsys):
     """CLI move: field names → ids, ADF wrapper, worklog from --time-spent."""
-    request, calls, state = _chain_api('In Progress', CHAIN)
+    request, calls, state = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA',
@@ -961,7 +799,7 @@ def test_cli_move_sends_fields_and_time_spent(monkeypatch, capsys):
 
 
 def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
-    request, calls, _ = _chain_api('In Progress', CHAIN)
+    request, calls, _ = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', "Won't Fix"])
@@ -976,7 +814,7 @@ def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
 def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
     """CLI `transitions KEY`: a header with the current status, then every transition `name → target`;
     the command only reads — the issue does not move."""
-    request, calls, _ = _chain_api('In Progress', CHAIN)
+    request, calls, _ = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'transitions', 'APP-1761'])
@@ -994,7 +832,7 @@ def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
 def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
     """The path to the target only through Backlog — move refuses with a list of currently available statuses."""
     workflow = _workflow([('In Progress', 'Backlog'), ('Backlog', 'Ready for QA')])
-    request, calls, _ = _chain_api('In Progress', CHAIN, workflow=workflow)
+    request, calls, _ = _chain_api('In Progress', _CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
     monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA'])
@@ -1017,29 +855,6 @@ COMMENT_BODY = {'type': 'doc', 'version': 1, 'content': [
         {'type': 'media', 'attrs': {'type': 'file', 'id': 'uuid-old',
                                     'collection': '', 'alt': 'shot.png'}}]}]}
 PDF_URL = 'https://site.test/secure/filedata/1012/1/report.pdf?oauth_consumer_key=k'
-
-
-def _comment_api(comment=COMMENT_BODY, attached=(), updated=None):
-    """A stand-in for `jira_api_request`: GET comment — `comment`, PUT — `updated`; attachments —
-    `attached` gives the replaced `jira_api_attach` (without multipart and files)."""
-    calls = []
-
-    def request(method, path, body=None, env=None, **kw):
-        calls.append((method, path, body))
-        if method == 'GET':
-            return {'id': '256359', 'body': comment}
-        return updated if updated is not None else {'id': '256359'}
-
-    def attach(key, paths, env=None):
-        calls.append(('ATTACH', key, tuple(paths)))
-        return list(attached)
-
-    return request, attach, calls
-
-
-def _put_doc(calls):
-    """The ADF document of the last PUT."""
-    return [c for c in calls if c[0] == 'PUT'][-1][2]['body']
 
 
 def test_comment_append_puts_old_body_plus_pdf_link(monkeypatch):
@@ -1176,3 +991,190 @@ def test_text_adf_pipe_line_without_rule_stays_text():
     """A line with `|` without a header separator — a plain paragraph, not a table."""
     doc = jira_api.jira_api_text_adf('| not | a table |')
     assert doc['content'][0]['type'] == 'paragraph'
+
+
+def _recorder(got):
+    """A stand-in for `jira_api_request`: logs calls, on GET transitions gives `got`."""
+    calls = []
+    def request(method, path, body=None, env=None, **kw):
+        calls.append((method, path, body))
+        return got if method == 'GET' else None
+    return request, calls
+
+
+def _prod_api(pages, reporter=None, me=ME, user=None):
+    """A stand-in for `jira_api_request`: history — `pages` {startAt: page}, issue — `reporter`,
+    `myself` — `me`, `user` — `user`; any POST (comment) — id 777."""
+    calls = []
+
+    def request(method, path, body=None, params=None, env=None, **kw):
+        calls.append((method, path, body))
+        if path.endswith('/changelog'):
+            return pages.get((params or {}).get('startAt', 0), {'values': [], 'isLast': True})
+        if path == 'rest/api/3/myself':
+            return me
+        if path == 'rest/api/3/user':
+            return user
+        if method == 'POST':
+            return {'id': '777'}
+        return {'fields': {'reporter': reporter}}
+
+    return request, calls
+
+
+def _posted(calls):
+    """The ADF body of the last POST (comment) — as the first paragraph."""
+    return calls[-1][2]['body']['content'][0]
+
+
+def _pr(repo, source, target, status, url=''):
+    return {'repositoryName': repo, 'url': url, 'source': {'branch': source},
+            'destination': {'branch': target}, 'status': status}
+
+
+def _dev_api(prs=(), branches=(), summary=SUMMARY):
+    """A stand-in for `jira_api_request`: issue id, summary — `summary`, detail by dataType:
+    PRs — as given, branches — `(repo, name)` pairs (with their own `repository.name`, as in the API)."""
+    calls = []
+
+    def request(method, path, body=None, params=None, env=None, **kw):
+        params = dict(params or {})
+        calls.append((method, path, params))
+        if path.startswith('rest/api/3/issue/'):
+            return {'id': '10101'}
+        if path.endswith('/issue/summary'):
+            return summary
+        if params.get('dataType') == 'pullrequest':
+            return {'detail': [{'pullRequests': list(prs)}] if prs else []}
+        return {'detail': [{'branches': [{'name': n, 'repository': {'name': repo}}
+                                        for repo, n in branches]}]}
+
+    return request, calls
+
+
+def _cas_2097_api():
+    """APP-2097: in every acme repo the branches `APP-2097` and `tempStagingS-2097` (this one — into staging)."""
+    repos = ['AcmeCorp/acme-checkout', 'AcmeCorp/acme-payment']
+    prs = [p for repo in repos for p in (
+        _pr(repo, 'APP-2097', 'dev', 'MERGED'), _pr(repo, 'APP-2097', 'master', 'MERGED'),
+        _pr(repo, 'tempStagingS-2097', 'staging', 'MERGED'))]
+    branches = [b for repo in repos for b in ((repo, 'APP-2097'), (repo, 'tempStagingS-2097'))]
+    return _dev_api(prs=prs, branches=branches)
+
+
+def _t(tid, name, to, category='indeterminate', screen=None):
+    t = {'id': tid, 'name': name, 'to': {'name': to, 'statusCategory': {'key': category}}}
+    if screen:
+        t['fields'] = screen
+    return t
+
+
+def _chain_api(start: str, chain: dict, workflow=None, project='ABC', itype='10001'):
+    """A stand-in for `jira_api_request` for move: transitions depend on the current status (or on
+    the `status` parameter — the walk is planned on it before the first POSTs), POST moves the issue
+    model; workflow=None — `workflow/search` 403 (no scope)."""
+    tid_to_to = {t['id']: t['to']['name'] for ts in chain.values() for t in ts}
+    state, calls = {'cur': start}, []
+
+    def request(method, path, body=None, params=None, env=None, **kw):
+        calls.append((method, path, body))
+        if path.endswith('/transitions'):
+            if method == 'POST':
+                state['cur'] = tid_to_to[body['transition']['id']]
+                return None
+            st = (params or {}).get('status') or state['cur']
+            return {'transitions': [dict(t) for t in chain.get(st, [])]}
+        if path.startswith('rest/api/3/issue/'):
+            return {'fields': {'status': {'name': state['cur'],
+                                          'statusCategory': {'key': 'indeterminate'}},
+                               'project': {'key': project}, 'issuetype': {'id': itype}}}
+        if path == 'rest/api/3/field':
+            return FIELDS_META
+        if path == 'rest/api/3/resolution':
+            return RESOLUTIONS
+        if path == 'rest/api/3/statuses':
+            return PROJECT_STATUSES
+        if path == 'rest/api/3/workflow/search':
+            if workflow is None:
+                raise RuntimeError('403 GET rest/api/3/workflow/search: no scope')
+            return workflow
+        raise AssertionError(f'unexpected request {method} {path}')
+
+    return request, calls, state
+
+
+def _workflow(from_to: list) -> dict:
+    return {'workflows': [{
+        'name': 'Workflow ABC (Task)', 'projectStatuses': [{'projectKey': 'ABC'}],
+        'statuses': [{'id': str(i + 1), 'name': n} for i, n in enumerate(STATUSES)],
+        'transitions': [{'type': 'transition', 'name': 't', 'from': [f], 'to': [t]}
+                        for f, t in from_to]}]}
+
+
+def _comment_api(comment=COMMENT_BODY, attached=(), updated=None):
+    """A stand-in for `jira_api_request`: GET comment — `comment`, PUT — `updated`; attachments —
+    `attached` gives the replaced `jira_api_attach` (without multipart and files)."""
+    calls = []
+
+    def request(method, path, body=None, env=None, **kw):
+        calls.append((method, path, body))
+        if method == 'GET':
+            return {'id': '256359', 'body': comment}
+        return updated if updated is not None else {'id': '256359'}
+
+    def attach(key, paths, env=None):
+        calls.append(('ATTACH', key, tuple(paths)))
+        return list(attached)
+
+    return request, attach, calls
+
+
+def _put_doc(calls):
+    """The ADF document of the last PUT."""
+    return [c for c in calls if c[0] == 'PUT'][-1][2]['body']
+
+
+# CORE2-1632, verified live 2026-12-02.
+_CORE_1632_PRS = [
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'dev', 'MERGED'),
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'staging', 'MERGED'),
+    _pr('AcmeCorp/payment-gateway', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
+    # acme-service-apm: into dev/staging via service branches (direct PRs — DECLINED),
+    # into master — straight from the issue branch
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets', 'master', 'MERGED'),
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-dev', 'dev', 'DECLINED'),
+    _pr('AcmeCorp/acme-service-apm', 'feature/CORE-1632-acmepay-wallets-staging', 'staging',
+        'DECLINED'),
+    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'dev', 'MERGED'),
+    _pr('AcmeCorp/ng-service-wallet', 'OTHER-22538', 'master', 'MERGED'),  # another team's repo
+]
+
+
+# the Task workflow has no direct In Progress → Ready for QA — only through Code
+# Review and Developer Verification; back transitions exist but do not lead to the target
+_CHAIN = {
+    'In Progress': [_t('2', 'To Backlog', 'Backlog', 'new'),
+                    _t('11', 'Ready for Dev', 'Ready for Dev', 'new'),
+                    _t('31', 'Pause', 'Dev Paused'),
+                    _t('51', 'Submit for Review', 'Code Review')],
+    'Code Review': [_t('2', 'To Backlog', 'Backlog', 'new'),
+                    _t('11', 'Ready for Dev', 'Ready for Dev', 'new'),
+                    _t('62', 'Request Changes', 'In Progress'),
+                    _t('61', 'Approve Code', 'Developer Verification')],
+    'Developer Verification': [_t('71', 'Send to QA', 'Ready for QA', screen=QA_SCREEN),
+                               _t('72', 'Reject', 'Code Review')],
+    'Ready for QA': [_t('81', 'QA Fail', 'In Progress')],
+}
+
+
+_CAS_CHAIN = {
+    'In Progress': [_t('21', 'To Backlog', 'Backlog', 'new'),
+                    _t('22', 'Ready for Dev', 'Ready for Dev', 'new'),
+                    _t('31', 'Request Code Review', 'Code Review', screen=CAS_CODE_SCREEN)],
+    'Code Review': [_t('21', 'To Backlog', 'Backlog', 'new'),
+                    _t('41', 'Request Changes', 'In Progress'),
+                    _t('42', 'Approve Code', 'Developer Verification')],
+    'Developer Verification': [_t('51', 'Send to QA', 'Ready for QA', screen=QA_SCREEN),
+                               _t('52', 'Reject', 'Code Review')],
+    'Ready for QA': [_t('61', 'QA Fail', 'In Progress'), _t('62', 'Verify', 'QA Verified', 'done')],
+}

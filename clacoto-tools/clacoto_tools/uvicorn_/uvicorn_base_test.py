@@ -9,17 +9,6 @@ import importlib
 import clacoto.uvicorn_.uvicorn_base as base_mod
 
 
-def _path_with(monkeypatch, value) -> str:
-    """Recompute `UVICORN_BASE_PATH` under a given BASE_PATH; return the state back."""
-    monkeypatch.setenv('BASE_PATH', value)
-    try:
-        importlib.reload(base_mod)
-        return base_mod.uvicorn_base_path()
-    finally:
-        monkeypatch.undo()
-        importlib.reload(base_mod)
-
-
 def test_uvicorn_base_empty_means_root(monkeypatch):
     """An empty BASE_PATH — the panel at the domain root: an empty string, not '/'."""
     assert _path_with(monkeypatch, '') == ''
@@ -62,6 +51,17 @@ def test_uvicorn_base_accessors_agree(monkeypatch):
     importlib.reload(base_mod)
     try:
         assert base_mod.UVICORN_BASE_PATH == base_mod.uvicorn_base_path() == '/app'
+    finally:
+        monkeypatch.undo()
+        importlib.reload(base_mod)
+
+
+def _path_with(monkeypatch, value) -> str:
+    """Recompute `UVICORN_BASE_PATH` under a given BASE_PATH; return the state back."""
+    monkeypatch.setenv('BASE_PATH', value)
+    try:
+        importlib.reload(base_mod)
+        return base_mod.uvicorn_base_path()
     finally:
         monkeypatch.undo()
         importlib.reload(base_mod)

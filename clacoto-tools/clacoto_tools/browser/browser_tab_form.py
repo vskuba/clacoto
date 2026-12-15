@@ -377,10 +377,6 @@ BROWSER_TAB_FORM_COMBOWAIT = 3.0    # seconds for an autocomplete option to surf
 BROWSER_TAB_FORM_POLL = 0.2
 
 
-class _Lost(Exception):
-    """A field vanished from the page between the parse and the action — a re-parse is needed."""
-
-
 def browser_tab_form(match: str, cdp: str = BROWSER_TAB_CDP, root: str = 'body') -> dict:
     """
     Read the form of an open tab: fields with labels, values, radio groups, buttons.
@@ -472,6 +468,10 @@ def browser_tab_fill(match: str, values: dict, cdp: str = BROWSER_TAB_CDP) -> li
         return results
     finally:
         sock.close()
+
+
+class _Lost(Exception):
+    """A field vanished from the page between the parse and the action — a re-parse is needed."""
 
 
 def _js(sock, call_id: int, js: str, args: list) -> dict:

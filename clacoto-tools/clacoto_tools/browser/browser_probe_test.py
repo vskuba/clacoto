@@ -15,57 +15,6 @@ URL = 'https://shop.test/cart'
 PROXY = '198.51.100.4:8080'
 
 
-class _Container:
-    """The stand-in container: remembers every trip, answers canned."""
-
-    def __init__(self, answers: dict):
-        self.answers = answers
-        self.calls = []
-
-    async def __call__(self, method: str, path: str, payload=None,
-                       timeout=None, base: str = ''):
-        self.calls.append({'method': method, 'path': path, 'payload': payload,
-                           'timeout': timeout, 'base': base})
-        answer = self.answers[path]
-        if isinstance(answer, Exception):
-            raise answer
-
-        return answer
-
-    def paths(self) -> list:
-        return [call['path'] for call in self.calls]
-
-    def payload(self, path: str) -> dict:
-        for call in self.calls:
-            if call['path'] == path:
-                return call['payload']
-
-        raise AssertionError(f'never went to {path}: {self.paths()}')
-
-
-def _close_spy(kept: list):
-    async def close(session_id: str, base: str = ''):
-        kept.append(session_id)
-
-    return close
-
-
-def _wire(monkeypatch, answers: dict, kept: list | None = None) -> _Container:
-    container = _Container(answers)
-    monkeypatch.setattr(probe, 'browser_upstream_request', container)
-    monkeypatch.setattr(probe, 'browser_session_close', _close_spy(kept if kept is not None else []))
-
-    return container
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def _elements(*rows: dict) -> dict:
-    return {'url': URL, 'title': 'Cart', 'elements': list(rows)}
-
-
 SHOT = {'url': URL, 'title': 'Cart', 'elements': [
     {'role': 'textbox', 'name': 'E-mail', 'selector': '#email'},
     {'role': 'button', 'name': 'Checkout', 'selector': 'button.checkout'},
@@ -237,3 +186,54 @@ def test_probe_page_carries_the_proxy_without_steps(monkeypatch):
     _run(probe.browser_probe_page(URL, proxy=PROXY))
 
     assert any(call['payload'].get('proxy') == PROXY for call in container.calls)
+
+
+class _Container:
+    """The stand-in container: remembers every trip, answers canned."""
+
+    def __init__(self, answers: dict):
+        self.answers = answers
+        self.calls = []
+
+    async def __call__(self, method: str, path: str, payload=None,
+                       timeout=None, base: str = ''):
+        self.calls.append({'method': method, 'path': path, 'payload': payload,
+                           'timeout': timeout, 'base': base})
+        answer = self.answers[path]
+        if isinstance(answer, Exception):
+            raise answer
+
+        return answer
+
+    def paths(self) -> list:
+        return [call['path'] for call in self.calls]
+
+    def payload(self, path: str) -> dict:
+        for call in self.calls:
+            if call['path'] == path:
+                return call['payload']
+
+        raise AssertionError(f'never went to {path}: {self.paths()}')
+
+
+def _close_spy(kept: list):
+    async def close(session_id: str, base: str = ''):
+        kept.append(session_id)
+
+    return close
+
+
+def _wire(monkeypatch, answers: dict, kept: list | None = None) -> _Container:
+    container = _Container(answers)
+    monkeypatch.setattr(probe, 'browser_upstream_request', container)
+    monkeypatch.setattr(probe, 'browser_session_close', _close_spy(kept if kept is not None else []))
+
+    return container
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def _elements(*rows: dict) -> dict:
+    return {'url': URL, 'title': 'Cart', 'elements': list(rows)}

@@ -8,11 +8,6 @@ from clacoto.confluence_ import confluence_api
 from clacoto.jira_ import jira_api
 
 
-def _assert_well_formed(storage: str):
-    """storage XHTML is valid XML (Confluence would not accept broken one)."""
-    ET.fromstring(f'<root xmlns:ac="a" xmlns:ri="r">{storage}</root>')
-
-
 def test_confluence_search_cli_counts_results_and_zero(monkeypatch, capsys):
     """Minor c: search prints a summary; at zero — "total: 0 pages", not emptiness."""
     monkeypatch.setattr(confluence_api, 'jira_api_env', lambda root: {'url': 'https://x'})
@@ -155,20 +150,6 @@ def test_confluence_api_markdown_title_takes_first_h1_line():
     assert confluence_api.confluence_api_markdown_title("text\n\n# Later")[0] == ''
 
 
-# ── page width ───────────────────────────────────────────────────────────
-
-
-def _appearance_calls(monkeypatch, props: list) -> list:
-    calls = []
-
-    def fake(method, path, body=None, **kw):
-        calls.append((method, path, body))
-        return {'results': props} if method == 'GET' else {}
-
-    monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
-    return calls
-
-
 def test_confluence_api_page_appearance_creates_missing_properties(monkeypatch):
     """No width properties — two POSTs with key and value; the map after the changes comes back."""
     calls = _appearance_calls(monkeypatch, [])
@@ -288,3 +269,22 @@ def test_confluence_cli_publish_dry_makes_no_api_calls(monkeypatch, tmp_path, ca
 
     out = capsys.readouterr().out
     assert 'title: Header' in out and '<p>Body</p>' in out
+
+
+def _assert_well_formed(storage: str):
+    """storage XHTML is valid XML (Confluence would not accept broken one)."""
+    ET.fromstring(f'<root xmlns:ac="a" xmlns:ri="r">{storage}</root>')
+
+
+# ── page width ───────────────────────────────────────────────────────────
+
+
+def _appearance_calls(monkeypatch, props: list) -> list:
+    calls = []
+
+    def fake(method, path, body=None, **kw):
+        calls.append((method, path, body))
+        return {'results': props} if method == 'GET' else {}
+
+    monkeypatch.setattr(confluence_api, 'jira_api_request', fake)
+    return calls

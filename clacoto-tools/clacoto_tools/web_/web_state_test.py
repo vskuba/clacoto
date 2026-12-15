@@ -11,43 +11,6 @@ import clacoto.web_.web_state as state
 from clacoto.web_.web_state import _cut, _origin, web_state
 
 
-class _Resp:
-    def __init__(self, status=200, payload=None, text=''):
-        self.status_code, self._payload, self.text = status, payload, text
-
-    def json(self):
-        if self._payload is None:
-            raise ValueError('empty answer')
-        return self._payload
-
-
-class _Client:
-    """A stand-in for `httpx.Client`: a queue of answers and a log of requests by one client."""
-
-    def __init__(self, queue):
-        self.queue, self.calls = queue, []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def post(self, url, headers=None, content=None):
-        self.calls.append(('POST', url, headers, content))
-        return self.queue.pop(0)
-
-    def request(self, method, url, params=None, content=None, headers=None):
-        self.calls.append((method, url, params, content, headers))
-        return self.queue.pop(0)
-
-
-def _net(monkeypatch, *responses):
-    client = _Client(list(responses))
-    monkeypatch.setattr(state.httpx, 'Client', lambda **kw: client)
-    return client
-
-
 # ————— cutting the field (the pure path logic) —————
 
 def test_cut_walks_keys_and_indices():
@@ -139,3 +102,40 @@ def test_json_body_and_params_reach_the_request(monkeypatch):
     # the Cyrillic body stays: proof that the bytes are live text, not a \u-escape
     assert json.loads(content) == {'name': 'value'}
     assert headers == {'Content-Type': 'application/json'}
+
+
+class _Resp:
+    def __init__(self, status=200, payload=None, text=''):
+        self.status_code, self._payload, self.text = status, payload, text
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError('empty answer')
+        return self._payload
+
+
+class _Client:
+    """A stand-in for `httpx.Client`: a queue of answers and a log of requests by one client."""
+
+    def __init__(self, queue):
+        self.queue, self.calls = queue, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def post(self, url, headers=None, content=None):
+        self.calls.append(('POST', url, headers, content))
+        return self.queue.pop(0)
+
+    def request(self, method, url, params=None, content=None, headers=None):
+        self.calls.append((method, url, params, content, headers))
+        return self.queue.pop(0)
+
+
+def _net(monkeypatch, *responses):
+    client = _Client(list(responses))
+    monkeypatch.setattr(state.httpx, 'Client', lambda **kw: client)
+    return client

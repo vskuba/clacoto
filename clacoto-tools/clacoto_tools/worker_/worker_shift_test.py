@@ -14,72 +14,6 @@ import pytest
 import clacoto.worker_.worker_shift as mod
 
 
-# ————— fakes —————
-
-
-class _Redis:
-    """Redis fake: SET/DELETE/EXISTS for the lock — a dict in the process.
-
-    `fail_set=True` — every SET attempt raises, like an unreachable server.
-    """
-
-    def __init__(self, fail_set=False):
-        self.store = {}      # key → (value, ex)
-        self.sets = []       # history of (key, nx, ex)
-        self.deletes = []
-        self.fail_set = fail_set
-
-    def set(self, key, value, nx=False, ex=None):
-        self.sets.append((key, nx, ex))
-        if self.fail_set:
-            raise ConnectionError('redis unreachable')
-        if nx and key in self.store:
-            return None      # a live redis returns None on a refused SET NX
-        self.store[key] = (value, ex)
-        return True
-
-    def delete(self, key):
-        self.deletes.append(key)
-        self.store.pop(key, None)
-
-    def exists(self, key):
-        return 1 if key in self.store else 0
-
-
-class _Queue:
-    """`rq` queue fake: enqueue remembers the arguments and can raise, like a live broker."""
-
-    def __init__(self, error=None, job_id='d48a1f0e-77c2'):
-        self.error, self.job_id, self.calls = error, job_id, []
-
-    def enqueue(self, job, **kw):
-        self.calls.append((job, kw))
-        if self.error is not None:
-            raise self.error
-        return SimpleNamespace(id=self.job_id)
-
-
-def _wire(monkeypatch, *, fail_set=False):
-    """Replace everything external around the module; return an environment with journals and events."""
-    redis = _Redis(fail_set=fail_set)
-    env = SimpleNamespace(redis=redis, logs=[], events=[], closes=[])
-
-    async def close_pool():
-        env.closes.append(True)
-        env.events.append('close')
-        await asyncio.sleep(0)  # yield to the loop: during this the cancellation reaches the beater
-
-    monkeypatch.setattr(mod, 'redis_conn_get', lambda: redis)
-    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: env.logs.append(msg))
-    monkeypatch.setattr(mod, 'logging_init', lambda: env.events.append('logging'))
-    monkeypatch.setattr(mod, 'mysql_pool_close', close_pool)
-    return env
-
-
-def _job():  # the shift's entry point — it is only placed here, never called
-    pass
-
-
 # ————— the lock: who won —————
 
 
@@ -445,3 +379,69 @@ def test_constants_hold_documented_relations():
     assert mod.WORKER_SHIFT_KEEP_STEP < mod.WORKER_SHIFT_LOCK_TTL
     assert mod.WORKER_SHIFT_JOB_EXTRA_SEC > 0
     assert mod.WORKER_SHIFT_HOLD_SEC > mod.WORKER_SHIFT_LOCK_TTL
+
+
+# ————— fakes —————
+
+
+class _Redis:
+    """Redis fake: SET/DELETE/EXISTS for the lock — a dict in the process.
+
+    `fail_set=True` — every SET attempt raises, like an unreachable server.
+    """
+
+    def __init__(self, fail_set=False):
+        self.store = {}      # key → (value, ex)
+        self.sets = []       # history of (key, nx, ex)
+        self.deletes = []
+        self.fail_set = fail_set
+
+    def set(self, key, value, nx=False, ex=None):
+        self.sets.append((key, nx, ex))
+        if self.fail_set:
+            raise ConnectionError('redis unreachable')
+        if nx and key in self.store:
+            return None      # a live redis returns None on a refused SET NX
+        self.store[key] = (value, ex)
+        return True
+
+    def delete(self, key):
+        self.deletes.append(key)
+        self.store.pop(key, None)
+
+    def exists(self, key):
+        return 1 if key in self.store else 0
+
+
+class _Queue:
+    """`rq` queue fake: enqueue remembers the arguments and can raise, like a live broker."""
+
+    def __init__(self, error=None, job_id='d48a1f0e-77c2'):
+        self.error, self.job_id, self.calls = error, job_id, []
+
+    def enqueue(self, job, **kw):
+        self.calls.append((job, kw))
+        if self.error is not None:
+            raise self.error
+        return SimpleNamespace(id=self.job_id)
+
+
+def _wire(monkeypatch, *, fail_set=False):
+    """Replace everything external around the module; return an environment with journals and events."""
+    redis = _Redis(fail_set=fail_set)
+    env = SimpleNamespace(redis=redis, logs=[], events=[], closes=[])
+
+    async def close_pool():
+        env.closes.append(True)
+        env.events.append('close')
+        await asyncio.sleep(0)  # yield to the loop: during this the cancellation reaches the beater
+
+    monkeypatch.setattr(mod, 'redis_conn_get', lambda: redis)
+    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: env.logs.append(msg))
+    monkeypatch.setattr(mod, 'logging_init', lambda: env.events.append('logging'))
+    monkeypatch.setattr(mod, 'mysql_pool_close', close_pool)
+    return env
+
+
+def _job():  # the shift's entry point — it is only placed here, never called
+    pass

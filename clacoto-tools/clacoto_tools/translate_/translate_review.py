@@ -116,6 +116,33 @@ def translate_review_file(path: str, model: str = TRANSLATE_REVIEW_MODEL, lines:
     return ok, bad
 
 
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog='python -m translate_.translate_review', description=__doc__.split('\n')[0])
+    ap.add_argument('file')
+    ap.add_argument('--out', required=True, help='fix candidates JSON')
+    ap.add_argument('--model', default=TRANSLATE_REVIEW_MODEL)
+    ap.add_argument('--lines', help='line range of the file: 600-900')
+    ap.add_argument('--workers', type=int, default=2)
+    ap.add_argument('--src', default='Russian')
+    ap.add_argument('--dst', default='Ukrainian')
+    a = ap.parse_args(argv)
+    rng = tuple(map(int, a.lines.split('-'))) if a.lines else None
+    ok, bad = translate_review_file(a.file, a.model, rng, a.workers, a.src, a.dst,
+                                    progress=lambda i, n, k: print(f"  chunk {i}/{n}, candidates {k}",
+                                                                   file=sys.stderr, flush=True))
+    json.dump(ok, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for c in ok:
+        print(f"{a.file}:{c['line']}: {c['from']} → {c['to']}   ({c['why']})")
+    print(f"\ncandidates {len(ok)}, dropped by guard {len(bad)} → {a.out}")
+    for b in bad[:20]:
+        print(f"  ✗ {b['reason']}: {b.get('from')} → {b.get('to')}")
+    failed = sum(1 for b in bad if b['reason'].startswith('chunk '))
+    if failed:
+        # A failed chunk is not "no errors": a silent zero candidates looks like clean text.
+        print(f"⚠ chunks unread: {failed} — the list is incomplete", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def _chunks(blocks: list[dict], size: int) -> list[dict]:
     out, cur, first = [], [], None
     for b in blocks:
@@ -159,33 +186,6 @@ def _parse(answer: str) -> list[dict]:
     except json.JSONDecodeError:
         return []
     return [d for d in data if isinstance(d, dict) and 'from' in d and 'to' in d]
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog='python -m translate_.translate_review', description=__doc__.split('\n')[0])
-    ap.add_argument('file')
-    ap.add_argument('--out', required=True, help='fix candidates JSON')
-    ap.add_argument('--model', default=TRANSLATE_REVIEW_MODEL)
-    ap.add_argument('--lines', help='line range of the file: 600-900')
-    ap.add_argument('--workers', type=int, default=2)
-    ap.add_argument('--src', default='Russian')
-    ap.add_argument('--dst', default='Ukrainian')
-    a = ap.parse_args(argv)
-    rng = tuple(map(int, a.lines.split('-'))) if a.lines else None
-    ok, bad = translate_review_file(a.file, a.model, rng, a.workers, a.src, a.dst,
-                                    progress=lambda i, n, k: print(f"  chunk {i}/{n}, candidates {k}",
-                                                                   file=sys.stderr, flush=True))
-    json.dump(ok, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    for c in ok:
-        print(f"{a.file}:{c['line']}: {c['from']} → {c['to']}   ({c['why']})")
-    print(f"\ncandidates {len(ok)}, dropped by guard {len(bad)} → {a.out}")
-    for b in bad[:20]:
-        print(f"  ✗ {b['reason']}: {b.get('from')} → {b.get('to')}")
-    failed = sum(1 for b in bad if b['reason'].startswith('chunk '))
-    if failed:
-        # A failed chunk is not "no errors": a silent zero candidates looks like clean text.
-        print(f"⚠ chunks unread: {failed} — the list is incomplete", file=sys.stderr)
-    return 1 if failed else 0
 
 
 if __name__ == '__main__':

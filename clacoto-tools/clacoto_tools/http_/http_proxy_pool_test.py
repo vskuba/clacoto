@@ -25,39 +25,6 @@ def test_country_sources_empty_country_leaves_nothing_but_placeholders_gone():
     assert not any('{' in u for u in urls)           # an empty code — an empty substitution, not `{upper}`
 
 
-# ————— faked list-api answers —————
-
-class _Resp:
-    def __init__(self, payload=None, text='', status_code=200):
-        self._payload, self.text, self.status_code = payload, text, status_code
-
-    def json(self):
-        if self._payload is None:
-            raise ValueError('not JSON')
-        return self._payload
-
-
-class _Client:
-    """One client per fetch; the answer is picked by URL — like on a real stand."""
-
-    _by_url = {}
-
-    def __init__(self, **kwargs):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def get(self, url, **kw):
-        reply = _Client._by_url[urlsplit(url)]
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-
 def urlsplit(url):
     return urllib.parse.urlsplit(url).netloc
 
@@ -121,29 +88,6 @@ def test_fetch_limit_slices_after_count(fake_sources):
     fake_sources(**{'a.test': _Resp(text='203.0.113.1:80\n203.0.113.2:80\n')})
     got = asyncio.run(http_proxy_pool_fetch(('https://a.test/l',), limit=1))
     assert got['count'] == 2 and got['proxies'] == ['203.0.113.1:80']   # "how many there were" ≠ "how many given out"
-
-
-# ————— warming up to a concrete target —————
-
-class _ProbeClient:
-    """The warmup client: to `proxy=` answers a pre-set fate of the address."""
-
-    _by_proxy = {}
-
-    def __init__(self, proxy=None, **kwargs):
-        self._proxy = proxy
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def get(self, url, **kw):
-        reply = _ProbeClient._by_proxy[self._proxy]
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
 
 
 @pytest.fixture
@@ -224,3 +168,59 @@ def test_rotate_left_counts_remaining_deals():
 
 def test_rotate_empty_pool_always_answers_empty():
     assert http_proxy_pool_rotate([])['next']() == ''
+
+
+# ————— faked list-api answers —————
+
+class _Resp:
+    def __init__(self, payload=None, text='', status_code=200):
+        self._payload, self.text, self.status_code = payload, text, status_code
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError('not JSON')
+        return self._payload
+
+
+class _Client:
+    """One client per fetch; the answer is picked by URL — like on a real stand."""
+
+    _by_url = {}
+
+    def __init__(self, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, **kw):
+        reply = _Client._by_url[urlsplit(url)]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+# ————— warming up to a concrete target —————
+
+class _ProbeClient:
+    """The warmup client: to `proxy=` answers a pre-set fate of the address."""
+
+    _by_proxy = {}
+
+    def __init__(self, proxy=None, **kwargs):
+        self._proxy = proxy
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, **kw):
+        reply = _ProbeClient._by_proxy[self._proxy]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply

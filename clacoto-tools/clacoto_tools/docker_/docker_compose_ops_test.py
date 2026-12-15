@@ -16,35 +16,6 @@ import pytest
 import clacoto.docker_.docker_compose_ops as ops
 
 
-def _ns(returncode=0, stdout='', stderr=''):
-    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-
-
-def _docker(restart=None, cid='cid\n', logs=None, inspect='running'):
-    """A router of docker commands: each answer — a blank, the calls are remembered."""
-    calls = []
-
-    def fake(command, **kw):
-        calls.append((command, kw))
-        if command[:3] == ['docker', 'compose', 'restart']:
-            return restart or _ns()
-        if command[:3] == ['docker', 'compose', 'ps']:
-            return _ns(stdout=cid)
-        if command[:2] == ['docker', 'logs']:
-            return logs or _ns(stdout='boot\n')
-        if command[1] == 'inspect':
-            return _ns(stdout=inspect)
-        raise AssertionError(f'unexpected command: {command}')
-    return fake, calls
-
-
-def _clock(monkeypatch, first_values=(0.0, 1.0)):
-    """monotonic: the first values from the list, then — right past any deadline; sleep — empty."""
-    seq = itertools.chain(iter(first_values), itertools.repeat(10 ** 9))
-    monkeypatch.setattr(ops.time, 'monotonic', lambda: next(seq))
-    monkeypatch.setattr(ops.time, 'sleep', lambda s: None)
-
-
 # ————— the container and the journal —————
 
 
@@ -243,3 +214,32 @@ def test_cli_logs_missing_container_exits_one(monkeypatch, capsys):
         runpy.run_module('clacoto.docker_.docker_compose_ops', run_name='__main__')
     assert ex.value.code == 1
     assert 'ghost' in capsys.readouterr().err
+
+
+def _ns(returncode=0, stdout='', stderr=''):
+    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def _docker(restart=None, cid='cid\n', logs=None, inspect='running'):
+    """A router of docker commands: each answer — a blank, the calls are remembered."""
+    calls = []
+
+    def fake(command, **kw):
+        calls.append((command, kw))
+        if command[:3] == ['docker', 'compose', 'restart']:
+            return restart or _ns()
+        if command[:3] == ['docker', 'compose', 'ps']:
+            return _ns(stdout=cid)
+        if command[:2] == ['docker', 'logs']:
+            return logs or _ns(stdout='boot\n')
+        if command[1] == 'inspect':
+            return _ns(stdout=inspect)
+        raise AssertionError(f'unexpected command: {command}')
+    return fake, calls
+
+
+def _clock(monkeypatch, first_values=(0.0, 1.0)):
+    """monotonic: the first values from the list, then — right past any deadline; sleep — empty."""
+    seq = itertools.chain(iter(first_values), itertools.repeat(10 ** 9))
+    monkeypatch.setattr(ops.time, 'monotonic', lambda: next(seq))
+    monkeypatch.setattr(ops.time, 'sleep', lambda s: None)

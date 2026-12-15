@@ -14,17 +14,6 @@ import clacoto.docker_.compose_x as cx
 import clacoto.docker_.docker_echo as de
 
 
-def _fake_x(responses):
-    """The `compose_x` substitute: the answer by mark from cmd; remembers the calls (service, cmd)."""
-    calls = []
-
-    def fake(service, cmd, **kw):
-        calls.append((service, cmd))
-        marker = cmd[3]
-        return responses.get(marker, {'code': 0, 'output': '0\n', 'error': ''})
-    return fake, calls
-
-
 def test_echo_maps_project_path_into_container(monkeypatch):
     """The project path is placed under app_dir without double slashes; grep is called with -c -e."""
     fake, calls = _fake_x({'ge=1': {'code': 0, 'output': '2\n', 'error': ''}})
@@ -82,23 +71,6 @@ def test_echo_counts_every_marker_independently(monkeypatch):
     assert list(got['matches']) == ['a', 'b']
 
 
-# ————— the CLI —————
-
-
-def _cli(monkeypatch, capsys, argv, responses):
-    """A runpy run of the module: patching `compose_x` at the import source, docker is not needed."""
-    fake, _ = _fake_x(responses)
-    sys.modules.pop('clacoto.docker_.docker_echo', None)
-    # the runpy copy does `from docker_.compose_x import compose_x` — let it import
-    # exactly the patched instance, even if someone cleaned the sys.modules cache before us
-    monkeypatch.setitem(sys.modules, 'clacoto.docker_.compose_x', cx)
-    monkeypatch.setattr(cx, 'compose_x', fake)
-    monkeypatch.setattr(sys, 'argv', ['docker_echo'] + argv)
-    with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.docker_echo', run_name='__main__')
-    return ex.value.code, capsys.readouterr().out
-
-
 def test_cli_exit_counts_unseen_markers(monkeypatch, capsys):
     """The exit code — how many marks the container did not see (0 and null both count as invisible)."""
     code, out = _cli(monkeypatch, capsys,
@@ -119,3 +91,31 @@ def test_cli_all_markers_seen_exits_zero(monkeypatch, capsys):
     assert code == 0
     assert json.loads(out) == {'file': 'app/model.py', 'service': 'svc',
                                'matches': {'ge=1': 1}}
+
+
+def _fake_x(responses):
+    """The `compose_x` substitute: the answer by mark from cmd; remembers the calls (service, cmd)."""
+    calls = []
+
+    def fake(service, cmd, **kw):
+        calls.append((service, cmd))
+        marker = cmd[3]
+        return responses.get(marker, {'code': 0, 'output': '0\n', 'error': ''})
+    return fake, calls
+
+
+# ————— the CLI —————
+
+
+def _cli(monkeypatch, capsys, argv, responses):
+    """A runpy run of the module: patching `compose_x` at the import source, docker is not needed."""
+    fake, _ = _fake_x(responses)
+    sys.modules.pop('clacoto.docker_.docker_echo', None)
+    # the runpy copy does `from docker_.compose_x import compose_x` — let it import
+    # exactly the patched instance, even if someone cleaned the sys.modules cache before us
+    monkeypatch.setitem(sys.modules, 'clacoto.docker_.compose_x', cx)
+    monkeypatch.setattr(cx, 'compose_x', fake)
+    monkeypatch.setattr(sys, 'argv', ['docker_echo'] + argv)
+    with pytest.raises(SystemExit) as ex:
+        runpy.run_module('clacoto.docker_.docker_echo', run_name='__main__')
+    return ex.value.code, capsys.readouterr().out

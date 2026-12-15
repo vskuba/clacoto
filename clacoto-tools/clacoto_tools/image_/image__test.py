@@ -48,38 +48,6 @@ DARK = (20, 20, 20)
 WIDE, TALL = 120, 90
 
 
-def _png(tmp_path, name, wide=WIDE, tall=TALL, color=GREY):
-    """A solid-color PNG in `tmp_path`; returns the path to it."""
-    path = tmp_path / name
-    Image.new('RGB', (wide, tall), color).save(path)
-    return str(path)
-
-
-def _split(tmp_path, name, left=LIGHT, right=DARK, at=None, wide=WIDE, tall=TALL):
-    """A two-half frame: the vertical border exactly at `at`."""
-    shot = Image.new('RGB', (wide, tall), left)
-    ImageDraw.Draw(shot).rectangle((at or wide // 2, 0, wide - 1, tall - 1), fill=right)
-    path = tmp_path / name
-    shot.save(path)
-    return str(path)
-
-
-def _card(tmp_path, name, wide=120, tall=90, fill=(250, 250, 250), line=None,
-          rect=(20, 15, 80, 60), thick=2, round_to=0):
-    """A card with a `thick`-pixel border: the polygon for `image_stroke`."""
-    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
-    draw = ImageDraw.Draw(shot)
-    x, y, w, h = rect
-    if round_to:
-        draw.rounded_rectangle((x, y, x + w, y + h), radius=round_to, fill=fill,
-                               outline=line, width=thick)
-    else:
-        draw.rectangle((x, y, x + w, y + h), fill=fill, outline=line, width=thick)
-    path = tmp_path / name
-    shot.save(path)
-    return str(path)
-
-
 # ── luma arithmetic ───────────────────────────────────────────────────────
 
 def test_luma_is_rec601_weighting():
@@ -645,3 +613,35 @@ def test_stroke_rejects_empty_rect(tmp_path):
     """A zero-width rectangle — nothing to measure, a refusal in words."""
     with pytest.raises(ValueError, match='nothing to measure'):
         image_stroke(_png(tmp_path, 'flat.png'), rect=(40, 30, 0, 80))
+
+
+def _png(tmp_path, name, wide=WIDE, tall=TALL, color=GREY):
+    """A solid-color PNG in `tmp_path`; returns the path to it."""
+    path = tmp_path / name
+    Image.new('RGB', (wide, tall), color).save(path)
+    return str(path)
+
+
+def _split(tmp_path, name, left=LIGHT, right=DARK, at=None, wide=WIDE, tall=TALL):
+    """A two-half frame: the vertical border exactly at `at`."""
+    shot = Image.new('RGB', (wide, tall), left)
+    ImageDraw.Draw(shot).rectangle((at or wide // 2, 0, wide - 1, tall - 1), fill=right)
+    path = tmp_path / name
+    shot.save(path)
+    return str(path)
+
+
+def _card(tmp_path, name, wide=120, tall=90, fill=(250, 250, 250), line=None,
+          rect=(20, 15, 80, 60), thick=2, round_to=0):
+    """A card with a `thick`-pixel border: the polygon for `image_stroke`."""
+    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
+    draw = ImageDraw.Draw(shot)
+    x, y, w, h = rect
+    if round_to:
+        draw.rounded_rectangle((x, y, x + w, y + h), radius=round_to, fill=fill,
+                               outline=line, width=thick)
+    else:
+        draw.rectangle((x, y, x + w, y + h), fill=fill, outline=line, width=thick)
+    path = tmp_path / name
+    shot.save(path)
+    return str(path)

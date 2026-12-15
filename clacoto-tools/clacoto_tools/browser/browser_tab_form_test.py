@@ -10,6 +10,118 @@ import json
 import clacoto.browser.browser_tab_form as form
 
 
+def test_form_hands_fields_radio_group_buttons_and_money(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    report = form.browser_tab_form('up')
+    assert report['url'] == 'https://up.test/jobs'
+    types = [f['type'] for f in report['fields']]
+    assert types.count('radio-group') == 1, 'radios of one group — one line'
+    group = report['fields'][2]
+    assert [c['label'] for c in group['choices']] == ['Monthly', 'Yearly']
+    assert report['money_fields'] == [{'label': 'Hourly rate', 'value': '$25'}]
+    assert [b['text'] for b in report['buttons']] == ['Save', 'Later']
+    assert any(form.BROWSER_TAB_FORM_JS in p.get('expression', '')
+               for m, p in page.calls if m == 'Runtime.evaluate')
+
+
+def test_fill_by_label_substring(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'email': 'a@b.co'})[0]
+    assert result['ok'] and result['method'] == 'insertText' and result['got'] == 'a@b.co'
+    assert page.values[1] == 'a@b.co'
+
+
+def test_ambiguous_label_lists_candidates(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'name': 'Viktor'})[0]
+    assert not result['ok'] and 'ambiguous' in result['error']
+    assert set(result['candidates']) == {'Full name', 'Company name'}
+    assert page.log == [], 'an ambiguous field is not touched on the page'
+
+
+def test_missing_field_lists_what_the_page_has(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'telegram': '@viktor'})[0]
+    assert not result['ok'] and 'no field found' in result['error']
+    assert 'Work email' in result['candidates']
+
+
+def test_input_mask_is_typed_character_by_character(monkeypatch):
+    page = _Page(masked=(6,))
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'hourly rate': '35'})[0]
+    assert result['ok'] and result['method'] == 'typeKeys' and result['got'] == '35'
+    assert page.values[6] == '35'
+    typed = [p for p in page.log if p[0] == 'key' and p[1] == 'char']
+    assert [p[2] for p in typed] == ['3', '5']
+    assert ('key', 'keyDown', 'Tab') in page.log, 'after typing — blur via Tab'
+
+
+def test_radio_is_picked_by_click_on_option_and_checked(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
+    assert result['ok'] and result['method'] == 'mouse' and result['got'] == 'Yearly'
+    assert page.checked[(2, 1)] and not page.checked[(2, 0)]
+    assert ('mouse', 'mousePressed') in page.log
+
+
+def test_when_the_click_is_intercepted_the_js_fallback_click_works(monkeypatch):
+    page = _Page(intercepted=True)
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
+    assert result['ok'] and result['method'] == 'js-click'
+    assert not any(p[0] == 'mouse' for p in page.log), 'the mouse was not used'
+    assert page.checked[(2, 1)]
+
+
+def test_combobox_types_and_picks_the_option(monkeypatch):
+    page = _Page(option_hits=1)     # the suggestion list is drawn in from the second poll
+    _attach(page, monkeypatch)
+    monkeypatch.setattr(form.time, 'sleep', lambda seconds: None)
+    result = form.browser_tab_fill('up', {'client': {'type': 'Acme', 'pick': 'Acme Inc'}})[0]
+    assert result['ok'] and result['method'] == 'combo:mouse' and result['got'] == 'Acme Inc'
+    assert ('insert', 'Acme') in page.log
+    assert page.values[4] == 'Acme Inc'
+
+
+def test_checkbox_is_left_alone_when_state_already_fits(monkeypatch):
+    page = _Page(checks={3: True})
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'terms': True})[0]
+    assert result['ok'] and result['method'] == 'already'
+    assert page.log == []
+
+
+def test_select_is_set_by_option_text(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    result = form.browser_tab_fill('up', {'category': 'Design'})[0]
+    assert result['ok'] and result['method'] == 'select'
+    assert page.values[5] == 'Design'
+
+
+def test_js_constants_go_into_the_expression(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    form.browser_tab_fill('up', {'email': 'a@b.co', 'billing': 'Yearly'})
+    expressions = [p['expression'] for m, p in page.calls if m == 'Runtime.evaluate']
+    assert any(form.BROWSER_TAB_FORM_JS in e for e in expressions)
+    assert any(form.BROWSER_TAB_FIELD_JS in e for e in expressions)
+
+
+def test_fill_never_presses_submit(monkeypatch):
+    page = _Page()
+    _attach(page, monkeypatch)
+    form.browser_tab_fill('up', {'email': 'a@b.co'})
+    assert not any(m in ('Page.navigate', 'Input.dispatchKeyEvent') and 'submit' in str(p).lower()
+                   for m, p in page.calls), 'fill touches no buttons'
+
+
 def _fields():
     return [
         {'index': 0, 'tag': 'input', 'type': 'text', 'name': 'fullname', 'id': '', 'label': 'Full name',
@@ -166,115 +278,3 @@ def _attach(page: _Page, monkeypatch):
         'id': 'T', 'url': 'https://up.test/jobs', 'title': 'Jobs', 'ws': 'ws://x/T'})
     monkeypatch.setattr(form, 'adb_ws_open', lambda url, timeout: _Sock())
     monkeypatch.setattr(form, '_call', page.call)
-
-
-def test_form_hands_fields_radio_group_buttons_and_money(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    report = form.browser_tab_form('up')
-    assert report['url'] == 'https://up.test/jobs'
-    types = [f['type'] for f in report['fields']]
-    assert types.count('radio-group') == 1, 'radios of one group — one line'
-    group = report['fields'][2]
-    assert [c['label'] for c in group['choices']] == ['Monthly', 'Yearly']
-    assert report['money_fields'] == [{'label': 'Hourly rate', 'value': '$25'}]
-    assert [b['text'] for b in report['buttons']] == ['Save', 'Later']
-    assert any(form.BROWSER_TAB_FORM_JS in p.get('expression', '')
-               for m, p in page.calls if m == 'Runtime.evaluate')
-
-
-def test_fill_by_label_substring(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'email': 'a@b.co'})[0]
-    assert result['ok'] and result['method'] == 'insertText' and result['got'] == 'a@b.co'
-    assert page.values[1] == 'a@b.co'
-
-
-def test_ambiguous_label_lists_candidates(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'name': 'Viktor'})[0]
-    assert not result['ok'] and 'ambiguous' in result['error']
-    assert set(result['candidates']) == {'Full name', 'Company name'}
-    assert page.log == [], 'an ambiguous field is not touched on the page'
-
-
-def test_missing_field_lists_what_the_page_has(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'telegram': '@viktor'})[0]
-    assert not result['ok'] and 'no field found' in result['error']
-    assert 'Work email' in result['candidates']
-
-
-def test_input_mask_is_typed_character_by_character(monkeypatch):
-    page = _Page(masked=(6,))
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'hourly rate': '35'})[0]
-    assert result['ok'] and result['method'] == 'typeKeys' and result['got'] == '35'
-    assert page.values[6] == '35'
-    typed = [p for p in page.log if p[0] == 'key' and p[1] == 'char']
-    assert [p[2] for p in typed] == ['3', '5']
-    assert ('key', 'keyDown', 'Tab') in page.log, 'after typing — blur via Tab'
-
-
-def test_radio_is_picked_by_click_on_option_and_checked(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
-    assert result['ok'] and result['method'] == 'mouse' and result['got'] == 'Yearly'
-    assert page.checked[(2, 1)] and not page.checked[(2, 0)]
-    assert ('mouse', 'mousePressed') in page.log
-
-
-def test_when_the_click_is_intercepted_the_js_fallback_click_works(monkeypatch):
-    page = _Page(intercepted=True)
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'billing': 'Yearly'})[0]
-    assert result['ok'] and result['method'] == 'js-click'
-    assert not any(p[0] == 'mouse' for p in page.log), 'the mouse was not used'
-    assert page.checked[(2, 1)]
-
-
-def test_combobox_types_and_picks_the_option(monkeypatch):
-    page = _Page(option_hits=1)     # the suggestion list is drawn in from the second poll
-    _attach(page, monkeypatch)
-    monkeypatch.setattr(form.time, 'sleep', lambda seconds: None)
-    result = form.browser_tab_fill('up', {'client': {'type': 'Acme', 'pick': 'Acme Inc'}})[0]
-    assert result['ok'] and result['method'] == 'combo:mouse' and result['got'] == 'Acme Inc'
-    assert ('insert', 'Acme') in page.log
-    assert page.values[4] == 'Acme Inc'
-
-
-def test_checkbox_is_left_alone_when_state_already_fits(monkeypatch):
-    page = _Page(checks={3: True})
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'terms': True})[0]
-    assert result['ok'] and result['method'] == 'already'
-    assert page.log == []
-
-
-def test_select_is_set_by_option_text(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    result = form.browser_tab_fill('up', {'category': 'Design'})[0]
-    assert result['ok'] and result['method'] == 'select'
-    assert page.values[5] == 'Design'
-
-
-def test_js_constants_go_into_the_expression(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    form.browser_tab_fill('up', {'email': 'a@b.co', 'billing': 'Yearly'})
-    expressions = [p['expression'] for m, p in page.calls if m == 'Runtime.evaluate']
-    assert any(form.BROWSER_TAB_FORM_JS in e for e in expressions)
-    assert any(form.BROWSER_TAB_FIELD_JS in e for e in expressions)
-
-
-def test_fill_never_presses_submit(monkeypatch):
-    page = _Page()
-    _attach(page, monkeypatch)
-    form.browser_tab_fill('up', {'email': 'a@b.co'})
-    assert not any(m in ('Page.navigate', 'Input.dispatchKeyEvent') and 'submit' in str(p).lower()
-                   for m, p in page.calls), 'fill touches no buttons'

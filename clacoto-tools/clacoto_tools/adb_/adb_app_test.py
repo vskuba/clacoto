@@ -152,25 +152,6 @@ def test_clear_returns_output_on_success(monkeypatch):
     assert adb_app_clear('com.example.app', confirm=True) == 'Success\n'
 
 
-# ————— waiting for the foreground —————
-
-class _Clock:
-    """The clock and the pause at once: sleep moves monotonic, the tests go without real seconds."""
-
-    def __init__(self):
-        self.now = 0.0
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.now += seconds
-
-    def patch(self, monkeypatch):
-        monkeypatch.setattr(time, 'monotonic', self.monotonic)
-        monkeypatch.setattr(time, 'sleep', self.sleep)
-
-
 def test_wait_returns_when_app_reaches_foreground(monkeypatch):
     clock = _Clock()
     clock.patch(monkeypatch)
@@ -304,3 +285,22 @@ def test_pull_apk_quotes_package_in_shell(monkeypatch):
     monkeypatch.setattr(app_mod, 'adb_file_pull', lambda *a, **k: '/tmp/base.apk')
     adb_app_pull_apk("com.x; rm -rf /")
     assert 'pm path ' + shlex.quote("com.x; rm -rf /") in seen[0][1]
+
+
+# ————— waiting for the foreground —————
+
+class _Clock:
+    """The clock and the pause at once: sleep moves monotonic, the tests go without real seconds."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def patch(self, monkeypatch):
+        monkeypatch.setattr(time, 'monotonic', self.monotonic)
+        monkeypatch.setattr(time, 'sleep', self.sleep)

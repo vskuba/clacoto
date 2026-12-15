@@ -225,12 +225,6 @@ def test_log_response_body_without_datetime_hook_has_no_duration(caplog, fixed_t
     assert record.duration is None
 
 
-def _pydantic_request(messages):
-    return httpx.Request('POST', 'https://api.example/v1',
-                         headers={'user-agent': 'pydantic-ai/0.4'},
-                         content=json.dumps({'messages': messages}).encode())
-
-
 def test_log_response_body_pydantic_ai_logs_dialog_and_tokens(caplog, fixed_trace_id):
     """A pydantic-ai request: the correspondence by roles and the total_tokens counter are laid into the log."""
     caplog.set_level(logging.INFO)
@@ -284,3 +278,9 @@ def test_log_response_body_plain_user_agent_no_dialog(caplog, fixed_trace_id):
     asyncio.run(lg.log_response_body(response))
     assert len(caplog.records) == 1
     assert 'HTTP Response: 200' in caplog.records[0].getMessage()
+
+
+def _pydantic_request(messages):
+    return httpx.Request('POST', 'https://api.example/v1',
+                         headers={'user-agent': 'pydantic-ai/0.4'},
+                         content=json.dumps({'messages': messages}).encode())

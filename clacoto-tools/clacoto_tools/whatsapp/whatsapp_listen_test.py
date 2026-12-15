@@ -10,38 +10,6 @@ import pytest
 from clacoto.whatsapp import whatsapp_listen as m
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    """The listener home is a temp folder; the wait is 1 s, but the needed branches resolve on iteration one."""
-    home = tmp_path / 'listen_home'
-    monkeypatch.setattr(m, 'WHATSAPP_LISTEN_HOME', home)
-    monkeypatch.setattr(m, 'WHATSAPP_LISTEN_WAIT', 1)
-    return home
-
-
-def _write_pid(home, pid_text):
-    home.mkdir(parents=True, exist_ok=True)
-    (home / 'whatsapp_listener.pid').write_text(pid_text)
-
-
-class _FakeProc:
-    """A Popen stub: the exit code comes from the argument, the socket is created on the test's demand."""
-
-    def __init__(self, poll_result=None, make_sock=None):
-        self.pid = 4321
-        self._poll = poll_result
-        self.returncode = poll_result
-        self._make_sock = make_sock
-
-    def __call__(self, *argv, **kw):
-        if self._make_sock:
-            (m.WHATSAPP_LISTEN_HOME / 'whatsapp.sock').touch()
-        return self
-
-    def poll(self):
-        return self._poll
-
-
 # ————— _pid / alive —————
 
 def test_no_pid_file_means_not_running(_home):
@@ -125,3 +93,35 @@ def test_start_reports_socket_timeout(_home, monkeypatch):
     monkeypatch.setattr(m.subprocess, 'Popen', _FakeProc(poll_result=None))
     got = m.whatsapp_listen_start()
     assert got['ok'] is False and 'did not open the socket' in got['error']
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    """The listener home is a temp folder; the wait is 1 s, but the needed branches resolve on iteration one."""
+    home = tmp_path / 'listen_home'
+    monkeypatch.setattr(m, 'WHATSAPP_LISTEN_HOME', home)
+    monkeypatch.setattr(m, 'WHATSAPP_LISTEN_WAIT', 1)
+    return home
+
+
+def _write_pid(home, pid_text):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / 'whatsapp_listener.pid').write_text(pid_text)
+
+
+class _FakeProc:
+    """A Popen stub: the exit code comes from the argument, the socket is created on the test's demand."""
+
+    def __init__(self, poll_result=None, make_sock=None):
+        self.pid = 4321
+        self._poll = poll_result
+        self.returncode = poll_result
+        self._make_sock = make_sock
+
+    def __call__(self, *argv, **kw):
+        if self._make_sock:
+            (m.WHATSAPP_LISTEN_HOME / 'whatsapp.sock').touch()
+        return self
+
+    def poll(self):
+        return self._poll

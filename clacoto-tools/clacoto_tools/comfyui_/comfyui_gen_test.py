@@ -24,50 +24,6 @@ from clacoto.comfyui_.comfyui_gen import (COMFYUI_GEN_MEM_MARGIN, _gen_await, _s
 BASE = 'http://farm:8188'
 
 
-class _Resp:
-    """The httpx substitute's answer: json/text/status from the arguments."""
-
-    def __init__(self, payload=None, status=200, text='', content=b''):
-        self._payload = payload if payload is not None else {}
-        self.status_code = status
-        self.text = text
-        self.content = content
-        self.is_success = 200 <= status < 300
-
-    def json(self):
-        return self._payload
-
-    def raise_for_status(self):
-        if not self.is_success:
-            raise RuntimeError(f'http {self.status_code}')
-
-
-def _gib(n):
-    return int(n * 2 ** 30)
-
-
-def _png(tmp_path, name, w=64, h=80):
-    p = tmp_path / name
-    Image.new('RGB', (w, h), 'gray').save(p)
-    return p
-
-
-def _wf(tmp_path, graph, name='wf.json'):
-    p = tmp_path / name
-    p.write_text(json.dumps(graph), encoding='utf-8')
-    return p
-
-
-def _graph():
-    """A graph with markers in the project form (`_cls`), plus `_mem` as a top key."""
-    return {'_mem': 18,
-            '1': {'_cls': 'CheckpointLoader', 'inputs': {'ckpt_name': 'flux.safetensors'}},
-            '2': {'_cls': 'CLIPTextEncode',
-                  'inputs': {'text': '__PROMPT__', 'style': 'female, __DETAIL__'}},
-            '3': {'_cls': 'KSampler',
-                  'inputs': {'seed': '__SEED__', 'denoise': '__DENOISE__'}}}
-
-
 SCENE = {'id': 's1', 'prompt': 'sunset', 'nsfw': False, 'face_on': True}
 
 
@@ -175,30 +131,6 @@ def test_free_margin_is_included_in_gate(monkeypatch):
     assert comfyui_gen_free(BASE, need=10.0, reuse=True) == 10.0 + COMFYUI_GEN_MEM_MARGIN
 
 
-# ————— _gen_await: sending and waiting through restarts —————
-
-class _Script:
-    """The httpx substitute's answer script: a list of (verb, payload/exception) in order."""
-
-    def __init__(self, script):
-        self.script = list(script)
-        self.calls = []
-
-    def __call__(self, verb, url, **kw):
-        self.calls.append((verb, url))
-        item = self.script[min(len(self.calls) - 1, len(self.script) - 1)]
-        if isinstance(item, Exception):
-            raise item
-        return item
-
-
-def _http(monkeypatch, script):
-    s = _Script(script)
-    monkeypatch.setattr(gen.httpx, 'post', lambda url, **k: s('post', url, **k))
-    monkeypatch.setattr(gen.httpx, 'get', lambda url, **k: s('get', url, **k))
-    return s
-
-
 def test_gen_await_returns_history_entry(monkeypatch):
     """An ordinary success: /prompt accepted, /history returned success — the history entry."""
     entry = {'status': {'status_str': 'success'}, 'outputs': {}}
@@ -266,18 +198,6 @@ def test_gen_await_transport_gap_then_success(monkeypatch):
     assert sleeps == [5]
 
 
-# ————— _run_one: the memory gate, form conversion, frame to disk —————
-
-def _farm_stats(monkeypatch, free_gib):
-    """system_stats in the substitute: how many GiB are free; /view returns bytes."""
-    def fake_get(url, params=None, timeout=None):
-        if url.endswith('/system_stats'):
-            return _Resp({'system': {'ram_total': _gib(120),
-                                     'ram_free': _gib(free_gib)}})
-        return _Resp(content=b'PNGBYTES')
-    monkeypatch.setattr(gen.httpx, 'get', fake_get)
-
-
 def test_run_one_refuses_when_memory_short(monkeypatch):
     """After cleaning it does not fit (need+margin) — refusal, /prompt untouched."""
     _farm_stats(monkeypatch, 10.0)
@@ -334,15 +254,6 @@ def test_run_one_saves_frames_and_clears_farm(monkeypatch):
     assert wiped == ['rm -f /opt/ComfyUI/output/a-001.png']
 
 
-# ————— _save: hash name, EXIF, manifest —————
-
-def _no_exiftool(monkeypatch):
-    calls = []
-    monkeypatch.setattr(gen.subprocess, 'run',
-                        lambda cmd, **k: calls.append(cmd) and types.SimpleNamespace())
-    return calls
-
-
 def test_save_names_by_content_hash(tmp_path, monkeypatch):
     """The file name — sha256[:32] of the content + the farm's extension; EXIF erased by a call."""
     calls = _no_exiftool(monkeypatch)
@@ -369,34 +280,6 @@ def test_save_same_bytes_same_name(tmp_path, monkeypatch):
     a = _save(b'SAME', '.png', str(tmp_path), SCENE, 1)
     b = _save(b'SAME', '.png', str(tmp_path), SCENE, 2)
     assert a['file'] == b['file']
-
-
-# ————— comfyui_gen_batch: a batch over a scene —————
-
-def _batch_env(monkeypatch, tmp_path, graph=None, alive=True):
-    """The batch rig: wf on disk, uploads/free/run_qa/qa substituted; catches the run bodies."""
-    wf = _wf(tmp_path, graph or _graph())
-    bodies, seeds = [], []
-    monkeypatch.setattr(gen, 'comfyui_gen_free',
-                        lambda base, h, c, need, **k: None)
-    monkeypatch.setattr(gen, 'comfyui_gen_upload',
-                        lambda path, base, **k: 'up.png')
-
-    def fake_run(body, scene, out, base, seed, need, **k):
-        bodies.append(body)
-        seeds.append(seed)
-        return [{'file': f'f{seed}.png', 'seed': seed, 'pass': None}]
-
-    monkeypatch.setattr(gen, '_run_one', fake_run)
-    qa_seen = []
-
-    def fake_qa(rows, out, anchor, det, qa_pass):
-        qa_seen.append([r['seed'] for r in rows])
-        for r in rows:
-            r['pass'] = r['seed'] >= 1001
-
-    monkeypatch.setattr(gen, '_comfy_gen_qa', fake_qa)
-    return wf, bodies, seeds, qa_seen
 
 
 def test_batch_fills_prompt_with_persona_prefix(tmp_path, monkeypatch):
@@ -474,38 +357,6 @@ def test_batch_faceless_scene_skips_qa(tmp_path, monkeypatch):
     comfyui_gen_batch(wf, dict(SCENE, face_on=False), str(tmp_path), base=BASE,
                       seed=1, qa_anchor='a.png')
     assert seeds == [1] and qa_seen == []
-
-
-# ————— comfyui_gen_train —————
-
-def _train_env(monkeypatch, tmp_path, graph):
-    """The train rig: uploads/run/ssh substituted; the manifest is a stub."""
-    wf = _wf(tmp_path, graph, 'train.json')
-    ups, runs = [], []
-    monkeypatch.setattr(gen, 'comfyui_gen_free', lambda *a, **k: None)
-    monkeypatch.setattr(gen, 'comfyui_gen_upload',
-                        lambda path, base, **k: ups.append((str(path), k.get('subfolder'))))
-
-    def fake_run(body, scene, out, base, seed, need, **kw):
-        runs.append(body)
-        return []
-
-    monkeypatch.setattr(gen, '_run_one', fake_run)
-    man = types.ModuleType('image_manifest')
-    saved = []
-    man.image_manifest_save = lambda got, out, **k: saved.append((got, k))
-    monkeypatch.setitem(sys.modules, 'clacoto.image_.image_manifest', man)
-    return wf, ups, runs, saved
-
-
-def _train_graph():
-    return {'_mem': 42,
-            '1': {'_cls': 'LoadImageTextDataSetFromFolder',
-                  'inputs': {'folder': 'old'}},
-            '2': {'_cls': 'TrainLoraNode', 'inputs': {'steps': 900, 'rank': 16,
-                                                      'lr': '1e-4'}},
-            '3': {'_cls': 'SaveLoRA', 'inputs': {'prefix': 'loras/vera'}},
-            '4': {'_cls': 'Foo', 'inputs': {'seed': '__SEED__'}}}
 
 
 def test_train_points_dataset_folder_at_caption(tmp_path, monkeypatch):
@@ -645,3 +496,152 @@ def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
     assert rows[1]['score'] == 0.0 and rows[1]['pass'] is False
     man = json.loads((out / 'manifest.json').read_text())
     assert [r['pass'] for r in man] == [True, False]
+
+
+class _Resp:
+    """The httpx substitute's answer: json/text/status from the arguments."""
+
+    def __init__(self, payload=None, status=200, text='', content=b''):
+        self._payload = payload if payload is not None else {}
+        self.status_code = status
+        self.text = text
+        self.content = content
+        self.is_success = 200 <= status < 300
+
+    def json(self):
+        return self._payload
+
+    def raise_for_status(self):
+        if not self.is_success:
+            raise RuntimeError(f'http {self.status_code}')
+
+
+def _gib(n):
+    return int(n * 2 ** 30)
+
+
+def _png(tmp_path, name, w=64, h=80):
+    p = tmp_path / name
+    Image.new('RGB', (w, h), 'gray').save(p)
+    return p
+
+
+def _wf(tmp_path, graph, name='wf.json'):
+    p = tmp_path / name
+    p.write_text(json.dumps(graph), encoding='utf-8')
+    return p
+
+
+def _graph():
+    """A graph with markers in the project form (`_cls`), plus `_mem` as a top key."""
+    return {'_mem': 18,
+            '1': {'_cls': 'CheckpointLoader', 'inputs': {'ckpt_name': 'flux.safetensors'}},
+            '2': {'_cls': 'CLIPTextEncode',
+                  'inputs': {'text': '__PROMPT__', 'style': 'female, __DETAIL__'}},
+            '3': {'_cls': 'KSampler',
+                  'inputs': {'seed': '__SEED__', 'denoise': '__DENOISE__'}}}
+
+
+# ————— _gen_await: sending and waiting through restarts —————
+
+class _Script:
+    """The httpx substitute's answer script: a list of (verb, payload/exception) in order."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def __call__(self, verb, url, **kw):
+        self.calls.append((verb, url))
+        item = self.script[min(len(self.calls) - 1, len(self.script) - 1)]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _http(monkeypatch, script):
+    s = _Script(script)
+    monkeypatch.setattr(gen.httpx, 'post', lambda url, **k: s('post', url, **k))
+    monkeypatch.setattr(gen.httpx, 'get', lambda url, **k: s('get', url, **k))
+    return s
+
+
+# ————— _run_one: the memory gate, form conversion, frame to disk —————
+
+def _farm_stats(monkeypatch, free_gib):
+    """system_stats in the substitute: how many GiB are free; /view returns bytes."""
+    def fake_get(url, params=None, timeout=None):
+        if url.endswith('/system_stats'):
+            return _Resp({'system': {'ram_total': _gib(120),
+                                     'ram_free': _gib(free_gib)}})
+        return _Resp(content=b'PNGBYTES')
+    monkeypatch.setattr(gen.httpx, 'get', fake_get)
+
+
+# ————— _save: hash name, EXIF, manifest —————
+
+def _no_exiftool(monkeypatch):
+    calls = []
+    monkeypatch.setattr(gen.subprocess, 'run',
+                        lambda cmd, **k: calls.append(cmd) and types.SimpleNamespace())
+    return calls
+
+
+# ————— comfyui_gen_batch: a batch over a scene —————
+
+def _batch_env(monkeypatch, tmp_path, graph=None, alive=True):
+    """The batch rig: wf on disk, uploads/free/run_qa/qa substituted; catches the run bodies."""
+    wf = _wf(tmp_path, graph or _graph())
+    bodies, seeds = [], []
+    monkeypatch.setattr(gen, 'comfyui_gen_free',
+                        lambda base, h, c, need, **k: None)
+    monkeypatch.setattr(gen, 'comfyui_gen_upload',
+                        lambda path, base, **k: 'up.png')
+
+    def fake_run(body, scene, out, base, seed, need, **k):
+        bodies.append(body)
+        seeds.append(seed)
+        return [{'file': f'f{seed}.png', 'seed': seed, 'pass': None}]
+
+    monkeypatch.setattr(gen, '_run_one', fake_run)
+    qa_seen = []
+
+    def fake_qa(rows, out, anchor, det, qa_pass):
+        qa_seen.append([r['seed'] for r in rows])
+        for r in rows:
+            r['pass'] = r['seed'] >= 1001
+
+    monkeypatch.setattr(gen, '_comfy_gen_qa', fake_qa)
+    return wf, bodies, seeds, qa_seen
+
+
+# ————— comfyui_gen_train —————
+
+def _train_env(monkeypatch, tmp_path, graph):
+    """The train rig: uploads/run/ssh substituted; the manifest is a stub."""
+    wf = _wf(tmp_path, graph, 'train.json')
+    ups, runs = [], []
+    monkeypatch.setattr(gen, 'comfyui_gen_free', lambda *a, **k: None)
+    monkeypatch.setattr(gen, 'comfyui_gen_upload',
+                        lambda path, base, **k: ups.append((str(path), k.get('subfolder'))))
+
+    def fake_run(body, scene, out, base, seed, need, **kw):
+        runs.append(body)
+        return []
+
+    monkeypatch.setattr(gen, '_run_one', fake_run)
+    man = types.ModuleType('image_manifest')
+    saved = []
+    man.image_manifest_save = lambda got, out, **k: saved.append((got, k))
+    monkeypatch.setitem(sys.modules, 'clacoto.image_.image_manifest', man)
+    return wf, ups, runs, saved
+
+
+def _train_graph():
+    return {'_mem': 42,
+            '1': {'_cls': 'LoadImageTextDataSetFromFolder',
+                  'inputs': {'folder': 'old'}},
+            '2': {'_cls': 'TrainLoraNode', 'inputs': {'steps': 900, 'rank': 16,
+                                                      'lr': '1e-4'}},
+            '3': {'_cls': 'SaveLoRA', 'inputs': {'prefix': 'loras/vera'}},
+            '4': {'_cls': 'Foo', 'inputs': {'seed': '__SEED__'}}}

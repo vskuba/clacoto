@@ -41,11 +41,6 @@ def test_https_scheme_disables_tls_check(monkeypatch):
     assert context is not None
 
 
-def _header(req, name):
-    """A Request header without case dependence: urllib edits it its own way."""
-    return {k.lower(): v for k, v in req.headers.items()}.get(name.lower())
-
-
 def test_basic_auth_header_is_base64_pair(monkeypatch):
     """Basic-auth from the passed credentials — not from .env and not as guest, when credentials are named."""
     seen = _urlopen(monkeypatch)
@@ -345,6 +340,11 @@ def test_vhost_create_stops_when_vhost_put_fails(monkeypatch):
 
     assert mod.rabbitmq_vhost_create('rb', 'v') == (False, 'boom')
     assert len(calls) == 1  # permissions for a failed vhost is not sent
+
+
+def _header(req, name):
+    """A Request header without case dependence: urllib edits it its own way."""
+    return {k.lower(): v for k, v in req.headers.items()}.get(name.lower())
 
 
 # ————— stand-ins —————

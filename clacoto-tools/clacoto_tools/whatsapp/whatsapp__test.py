@@ -13,25 +13,6 @@ import pytest
 from clacoto.whatsapp import whatsapp as m
 
 
-@pytest.fixture(autouse=True)
-def _data(tmp_path, monkeypatch):
-    monkeypatch.setattr(m, 'WHATSAPP_DATA', tmp_path / 'drafts')
-    return tmp_path
-
-
-def _stub_run(monkeypatch, *, stdout='', stderr='', raises=None, rc=0):
-    """A subprocess.run substitute in the module: logs the call + canned output or exception."""
-    calls = []
-
-    def fake_run(argv, **kw):
-        calls.append((argv, kw))
-        if raises:
-            raise raises
-        return subprocess.CompletedProcess(argv, rc, stdout=stdout, stderr=stderr)
-    monkeypatch.setattr(m.subprocess, 'run', fake_run)
-    return calls
-
-
 # ————— _bridge: parsing the bridge answer —————
 
 def test_bridge_takes_last_json_line_ignoring_logs(monkeypatch):
@@ -150,3 +131,22 @@ def test_cli_without_command_exits_two(_data):
     with pytest.raises(SystemExit) as e:
         m._cli([])
     assert e.value.code == 2
+
+
+@pytest.fixture(autouse=True)
+def _data(tmp_path, monkeypatch):
+    monkeypatch.setattr(m, 'WHATSAPP_DATA', tmp_path / 'drafts')
+    return tmp_path
+
+
+def _stub_run(monkeypatch, *, stdout='', stderr='', raises=None, rc=0):
+    """A subprocess.run substitute in the module: logs the call + canned output or exception."""
+    calls = []
+
+    def fake_run(argv, **kw):
+        calls.append((argv, kw))
+        if raises:
+            raise raises
+        return subprocess.CompletedProcess(argv, rc, stdout=stdout, stderr=stderr)
+    monkeypatch.setattr(m.subprocess, 'run', fake_run)
+    return calls

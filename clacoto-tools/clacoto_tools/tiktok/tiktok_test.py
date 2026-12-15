@@ -45,44 +45,6 @@ def test_num_pattern_miss_returns_zero():
     assert tiktok._num('no digits here', r'([\d.,KM]+)\s*Followers') == 0
 
 
-# ————— tiktok_exists: oembed without a browser —————
-
-class _Resp:
-    """A fake urlopen answer: one read and the context-manager protocol."""
-
-    def __init__(self, body: bytes):
-        self._body = body
-
-    def read(self):
-        return self._body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-
-def _urlopen(by_handle):
-    """The urlopen fake: per handle, a response body or a raised exception."""
-    seen = []
-
-    def fake(req, timeout=None):
-        seen.append(req)
-        h = urllib.parse.unquote(req.full_url).split('/@')[-1]
-        got = by_handle[h]
-        if isinstance(got, Exception):
-            raise got
-        return _Resp(got)
-
-    fake.seen = seen
-    return fake
-
-
-def _http_error(code):
-    return urllib.error.HTTPError('https://www.tiktok.com', code, 'err', {}, None)
-
-
 def test_exists_alive_dead_and_nameless(monkeypatch):
     """200 with author_name is alive, 400 is not, 200 without a name is not either."""
     monkeypatch.setattr(urllib.request, 'urlopen', _urlopen({
@@ -112,48 +74,6 @@ def test_exists_asks_oembed_with_encoded_url_and_ua(monkeypatch):
     assert req.full_url == 'https://www.tiktok.com/oembed?url=' \
         'https%3A%2F%2Fwww.tiktok.com%2F%40a.b_c'
     assert req.get_header('User-agent') == tiktok.TIKTOK_UA
-
-
-# ————— the browser fake —————
-
-class _Browser:
-    """The browser fake: a text queue per url; goto steps, wait reads the next one."""
-
-    def __init__(self, pages, raise_on=None):
-        self.pages = {u: list(t) for u, t in pages.items()}
-        self.raise_on = raise_on
-        self.cur = ''
-        self.visited = []
-        self.closed = False
-
-    def open(self, *args, **kwargs):
-        return 'sid'
-
-    def close(self, sid):
-        self.closed = True
-
-    def goto(self, sid, url, *rest):
-        self.visited.append(url)
-        if self.raise_on == url:
-            raise RuntimeError('navigation fell')
-        self.cur = url
-
-    def wait(self, sid, contains, **kwargs):
-        queue = self.pages.get(self.cur, [])
-        return {'text': queue.pop(0) if len(queue) > 1 else (queue[0] if queue else '')}
-
-
-def _fake_browser(monkeypatch, browser):
-    monkeypatch.setattr(tiktok, 'browser_http_open', browser.open)
-    monkeypatch.setattr(tiktok, 'browser_http_goto', browser.goto)
-    monkeypatch.setattr(tiktok, 'browser_http_wait', browser.wait)
-    monkeypatch.setattr(tiktok, 'browser_http_close', browser.close)
-
-
-def _row(alt, name, handle, followers, likes=None):
-    """A search card row exactly in the text the page serves."""
-    tail = f'\n·\n{likes}\nLikes' if likes else '\nFollowing 10'
-    return f'![Avatar for {alt}]\n{name}\n{handle}\n{followers}\nFollowers{tail}\n'
 
 
 # ————— tiktok_search: parsing the feed —————
@@ -264,3 +184,83 @@ def test_main_without_command_exits(monkeypatch):
     """Without a subcommand argparse ends the process instead of silently printing zero."""
     with pytest.raises(SystemExit):
         tiktok.tiktok_main([])
+
+
+# ————— tiktok_exists: oembed without a browser —————
+
+class _Resp:
+    """A fake urlopen answer: one read and the context-manager protocol."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def _urlopen(by_handle):
+    """The urlopen fake: per handle, a response body or a raised exception."""
+    seen = []
+
+    def fake(req, timeout=None):
+        seen.append(req)
+        h = urllib.parse.unquote(req.full_url).split('/@')[-1]
+        got = by_handle[h]
+        if isinstance(got, Exception):
+            raise got
+        return _Resp(got)
+
+    fake.seen = seen
+    return fake
+
+
+def _http_error(code):
+    return urllib.error.HTTPError('https://www.tiktok.com', code, 'err', {}, None)
+
+
+# ————— the browser fake —————
+
+class _Browser:
+    """The browser fake: a text queue per url; goto steps, wait reads the next one."""
+
+    def __init__(self, pages, raise_on=None):
+        self.pages = {u: list(t) for u, t in pages.items()}
+        self.raise_on = raise_on
+        self.cur = ''
+        self.visited = []
+        self.closed = False
+
+    def open(self, *args, **kwargs):
+        return 'sid'
+
+    def close(self, sid):
+        self.closed = True
+
+    def goto(self, sid, url, *rest):
+        self.visited.append(url)
+        if self.raise_on == url:
+            raise RuntimeError('navigation fell')
+        self.cur = url
+
+    def wait(self, sid, contains, **kwargs):
+        queue = self.pages.get(self.cur, [])
+        return {'text': queue.pop(0) if len(queue) > 1 else (queue[0] if queue else '')}
+
+
+def _fake_browser(monkeypatch, browser):
+    monkeypatch.setattr(tiktok, 'browser_http_open', browser.open)
+    monkeypatch.setattr(tiktok, 'browser_http_goto', browser.goto)
+    monkeypatch.setattr(tiktok, 'browser_http_wait', browser.wait)
+    monkeypatch.setattr(tiktok, 'browser_http_close', browser.close)
+
+
+def _row(alt, name, handle, followers, likes=None):
+    """A search card row exactly in the text the page serves."""
+    tail = f'\n·\n{likes}\nLikes' if likes else '\nFollowing 10'
+    return f'![Avatar for {alt}]\n{name}\n{handle}\n{followers}\nFollowers{tail}\n'

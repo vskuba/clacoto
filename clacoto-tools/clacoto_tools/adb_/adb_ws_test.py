@@ -36,44 +36,6 @@ class FakeSock:
         self.sent += data
 
 
-def _srv(opcode, payload=b'', fin=True, masked=False):
-    """A server frame as on the wire: FIN|opcode, the length (short/126/127), optionally the mask flag."""
-    head = bytearray([(0x80 if fin else 0) | opcode])
-    if len(payload) < 126:
-        head.append(len(payload) | (0x80 if masked else 0))
-    elif len(payload) < 65536:
-        head.append(126 | (0x80 if masked else 0))
-        head += struct.pack('!H', len(payload))
-    else:
-        head.append(127 | (0x80 if masked else 0))
-        head += struct.pack('!Q', len(payload))
-    return bytes(head) + payload + (b'\x00' * 4 if masked else b'')
-
-
-def _client_decode(frame):
-    """A client frame from the wire: (opcode, payload) + a check that nothing extra is there and the mask is set."""
-    assert frame[0] & 0x80, 'the frame must have FIN'
-    assert frame[1] & 0x80, 'the client frame must be masked'
-    n = frame[1] & 0x7F
-    off = 2
-    if n == 126:
-        n = struct.unpack('!H', frame[2:4])[0]
-        off = 4
-    elif n == 127:
-        n = struct.unpack('!Q', frame[2:10])[0]
-        off = 10
-    mask = frame[off:off + 4]
-    body = frame[off + 4:off + 4 + n]
-    assert len(frame) == off + 4 + n, 'nothing extra is left in the frame'
-    return frame[0] & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(body))
-
-
-def _serve(monkeypatch, sock):
-    """`create_connection` — onto the stand-in socket; returns the socket itself for the byte check."""
-    monkeypatch.setattr(ws.socket, 'create_connection', lambda addr, timeout=None: sock)
-    return sock
-
-
 # ————— the handshake —————
 
 def test_open_sends_rfc_handshake_and_returns_socket(monkeypatch):
@@ -212,3 +174,41 @@ def test_open_empty_path_defaults_to_root(monkeypatch):
     sock = _serve(monkeypatch, FakeSock(H101))
     adb_ws_open('ws://h')
     assert bytes(sock.sent).startswith(b'GET / HTTP/1.1\r\n')
+
+
+def _srv(opcode, payload=b'', fin=True, masked=False):
+    """A server frame as on the wire: FIN|opcode, the length (short/126/127), optionally the mask flag."""
+    head = bytearray([(0x80 if fin else 0) | opcode])
+    if len(payload) < 126:
+        head.append(len(payload) | (0x80 if masked else 0))
+    elif len(payload) < 65536:
+        head.append(126 | (0x80 if masked else 0))
+        head += struct.pack('!H', len(payload))
+    else:
+        head.append(127 | (0x80 if masked else 0))
+        head += struct.pack('!Q', len(payload))
+    return bytes(head) + payload + (b'\x00' * 4 if masked else b'')
+
+
+def _client_decode(frame):
+    """A client frame from the wire: (opcode, payload) + a check that nothing extra is there and the mask is set."""
+    assert frame[0] & 0x80, 'the frame must have FIN'
+    assert frame[1] & 0x80, 'the client frame must be masked'
+    n = frame[1] & 0x7F
+    off = 2
+    if n == 126:
+        n = struct.unpack('!H', frame[2:4])[0]
+        off = 4
+    elif n == 127:
+        n = struct.unpack('!Q', frame[2:10])[0]
+        off = 10
+    mask = frame[off:off + 4]
+    body = frame[off + 4:off + 4 + n]
+    assert len(frame) == off + 4 + n, 'nothing extra is left in the frame'
+    return frame[0] & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(body))
+
+
+def _serve(monkeypatch, sock):
+    """`create_connection` — onto the stand-in socket; returns the socket itself for the byte check."""
+    monkeypatch.setattr(ws.socket, 'create_connection', lambda addr, timeout=None: sock)
+    return sock
