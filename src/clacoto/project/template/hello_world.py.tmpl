@@ -1,9 +1,13 @@
 """
 Greet a person and pick the language by their name — a sample project tool.
 
+Search: greet a person, hello by name, sample project tool
+
 The first docstring line is what `cct find "<in words>"` searches by: the words to put here are
-the ones someone would ask the task with. The rules are the shared layer's:
-`.clacoto/core/docs/project_tools.md` and `.clacoto/core/docs/code_rules.md`. The project's main
+the ones someone would ask the task with; the `Search:` line repeats the trick with synonyms and
+is required in every public function too. The shape of a tool — the shared
+`.clacoto/core/docs/tool_pattern.md`, checked by `cct code_.code_lint`; the naming rules are
+`.clacoto/core/docs/code_rules.md`. The project's main
 order is shown too: your own code is a thin wrapper over something ready from clacoto
 (`text_cyrillic_has`), not new code over `re`.
 
@@ -18,7 +22,10 @@ from text_.text_cyrillic import text_cyrillic_has
 
 
 def hello_world_greet(name: str) -> str:
-    """Greet a person by name: Russian for a Cyrillic name, English for everything else."""
+    """Greet a person by name: Russian for a Cyrillic name, English for everything else.
+
+    Search: greet a person by name, hello or privet
+    """
     return f'Привет, {name}!' if text_cyrillic_has(name) else f'Hello, {name}!'
 
 

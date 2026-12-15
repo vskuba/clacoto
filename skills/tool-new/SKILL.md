@@ -20,16 +20,23 @@ description: Create a new tool in the shared layer — "create a tool", "add a f
    consent (the repository is public: addresses, keys, and names of this project do not get into
    the layer).
 
-3. **File and name.** `<topic>__<deed>.py` in the `<topic>_/` folder (a new folder needs an
-   `__init__.py`), public function `<topic>_<deed>()` — the file name = the function prefix, in
-   Latin letters, rules — the layer's `docs/code_rules.md`. The first line of the docstring —
-   what it does; below it a "Search: …" line with the phrases the tool will be called by
-   (3–8 English phrases, comma-separated).
+3. **File and name.** `<topic>_<matter>.py` in the `<topic>_/` folder (a new folder needs an
+   `__init__.py`) — the file's name carries objects only, never the deed; when the topic alone is
+   the subject, the file is `<topic>_.py`. The public function = the file's stem (its trailing `_`
+   not part of it) plus the deed: `note_book/note_book_page.py` → `note_book_page_take()`. Latin
+   letters; the grammar and the order — the layer's `docs/code_rules.md`, the whole assembled
+   shape — `docs/tool_pattern.md`. The first line of the module docstring — what it does; below
+   it a "Search: …" line with the phrases the tool will be called by (3–8 English phrases,
+   comma-separated); the same line in every public function's docstring.
 
-4. **A test beside it:** `<topic>_<deed>_test.py` (in the layer — `pytest -q -n 4 <folder>`, in
+4. **A test beside it:** `<file>_test.py` next door — `note_book_page_test.py` beside
+   `note_book_page.py` (in the layer — `pytest -q -n 4 <folder>`, in
    the project — `.venv/bin/python -m pytest .clacoto clacoto`). The test must not require a
    network, keys, or a live database.
 
 5. **Check that it is found:** `cct find "<phrase from the docstring>"` (in the project —
    `cct find`) — the new tool on the first line. Query in English; translate the user's words
    first. Not found — fix the inventory in the docstring, not the search.
+
+6. **Check the shape:** `cct code_.code_lint <file>` must exit 0 (`--fix` moves what drifted).
+   The file is new, so every rule is a stop for it — no debt is granted to fresh code.

@@ -151,26 +151,42 @@ A project tool is an ordinary module-function in a namespace folder with CLI par
 
 ```python
 # .clacoto/tools/<yours>_/hello_.py
-"""Say hello to a person; CLI: python3 -m <yours>_.hello_ Vasya."""
+"""Say hello to a person; CLI: cct hello_ Vasya.
+
+Search: say hello, greet a person, greeting by name
+"""
+import argparse
 import sys
 
 
 def hello_greet(name: str) -> str:
-    """Say hello to a person by name."""
+    """Say hello to a person by name.
+
+    Search: greet a person by name, hello greeting
+    """
     return f'Hello, {name}!'
 
 
+def _main(argv) -> int:
+    ap = argparse.ArgumentParser(prog='hello_', description='Say hello to a person')
+    ap.add_argument('name', nargs='?', default='world')
+    print(hello_greet(ap.parse_args(argv).name))
+    return 0
+
+
 if __name__ == '__main__':
-    print(hello_greet(sys.argv[1] if len(sys.argv) > 1 else 'world'))
+    raise SystemExit(_main(sys.argv[1:]))
 ```
 
-The naming and layout rules — `docs/code_rules.md`; a public function's docstring is the only
-thing search reads, therefore "Say hello to a person by name" matters more than
+The naming and layout rules — `docs/tool_pattern.md`, the one shape; `cct code_.code_lint`
+checks it. A public function's docstring is the only thing search reads at the function level,
+therefore "Say hello to a person by name" matters more than
 `hello_greet(hello: str) -> str`. Search will find it from its own
 root by itself, without registration; the output will carry the root's label and the launch line.
 
-It is useful to tag a module for search with synonyms — a `Search: …` line in
-the module's docstring (`docs/tool_find.md`, §"Search").
+A `Search: …` line is **required**, at both levels — the module docstring and every public
+function (`docs/english_style.md` §3, `docs/tool_find.md` §"Search") — and a runnable tool keeps
+its test next door: `hello__test.py` beside `hello_.py`.
 
 ## 4. Recipes: saved chains of steps
 

@@ -232,7 +232,9 @@ second appears — the prefix is mandatory for both, the first included.
 ⚠ The layer still has files with an action in their name (`mysql_migration_up.py`,
 `browser_scenario_run.py`, `deploy_wait.py`, …) — they get renamed when they are being edited
 anyway (§1.1, "What it costs"), not in a separate pass: renaming a module
-breaks imports in every project.
+breaks imports in every project. The validator keeps that promise literally: the name rules stop
+only a file the change makes new, and list the old names as debt with `--full`
+(`code_lint`, `docs/tool_pattern.md`).
 
 Separately about tools (`<root>/tool/**`): there a function's name is also a key in the tools
 registry, and workflow steps call them by it. Renaming such a function changes
@@ -412,6 +414,8 @@ def _row_json_safe(row: dict) -> dict:
 A prefix on a private function is not a mistake, but not a requirement either.
 
 **The place is strictly fixed: all privates — below all publics, at the end of the file.**
+The `__main__` guard, when the module is runnable, is the very last line — and the whole
+layout is what `code_lint --fix` moves for you (`docs/tool_pattern.md`).
 
 ```python
 # ── public API of the module ──
@@ -669,6 +673,9 @@ The second variant of an existing function is written not out of laziness, but b
 was not found by its description.
 
 **A public function must have a docstring**; a private gets by with a comment when non-obvious.
+And the docstring carries a `Search:` line — in every public function **and** in the module
+docstring, both trees alike; the form is `english_style.md` §3, the rule and its check —
+`docs/tool_pattern.md`.
 
 ### 7.1 The first line — why to call it, not what is inside
 
@@ -730,6 +737,9 @@ async def mysql_pool_get() -> Pool:
 A module as a whole is described not by a docstring but by a page in `docs/` — `docs_rules.md`, §7.
 
 ## Automatic checks
+
+One machine check covers everything in this section — `code_lint`, `cct code_.code_lint <dir>`
+(`docs/tool_pattern.md`); the shell recipes below stay for a tree without the layer at hand.
 
 Functions violating the prefix rule, in a specific directory:
 

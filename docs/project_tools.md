@@ -151,7 +151,9 @@ things are needed.
 **The module docstring: the first line is the search text.** `find` catches it, `list` shows
 it. It should carry the words with which one would ask for the task: "One-off SQL query to the project's
 database with table output", not "A module for working with a database". Further — `Args`/`Returns` on
-the public functions, as `docs/code_rules.md` requires.
+the public functions, as `docs/code_rules.md` requires. Below the first line stands the `Search:` line
+of synonyms — required here **and** in every public function (`docs/english_style.md` §3); the whole
+contract, assembled into one shape and checked by `cct code_.code_lint`, is `docs/tool_pattern.md`.
 
 **CLI: `argparse` and the `__main__` guard.** The dispatcher executes the module through
 `runpy.run_module`, so the module declares itself runnable itself:
