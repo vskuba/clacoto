@@ -21,61 +21,6 @@ _SLUG = 'gh/AcmeCorp/app'
 _PIPE = 687
 
 
-def _job(name: str, status: str = 'success', start: str = '', stop: str = '',
-         number: int = 0, **over) -> dict:
-    """The job card from `circleci_api_jobs`; no time — no key, as in the API."""
-    job = {'name': name, 'status': status, 'job_number': number, 'id': name}
-    if start:
-        job['started_at'] = start
-    if stop:
-        job['stopped_at'] = stop
-    return {**job, **over}
-
-
-def _api(monkeypatch, jobs: dict, cards: dict | None = None,
-         fetched: list | None = None) -> list:
-    """The trace API is replaced: `jobs` — {workflow: [jobs]}, `cards` — job cards by uuid.
-
-    To a job whose card is not in `cards` the endpoint answers 404 — the same way
-    an unavailable card does in life. Returns the list of calls for the cards.
-    """
-    calls = fetched if fetched is not None else []
-    cards = cards or {}
-
-    def pipeline(slug, branch='', number=0):
-        return {'id': 'pipe-1', 'number': int(number or _PIPE)}
-
-    def card(job_id: str) -> dict:
-        calls.append(job_id)
-        if job_id not in cards:
-            raise RuntimeError(f'404 jobs/{job_id}: Invalid ID.')
-        return cards[job_id]
-
-    monkeypatch.setattr(release, 'circleci_api_pipeline', pipeline)
-    monkeypatch.setattr(release, 'circleci_api_workflows',
-                        lambda pid: [{'id': name, 'name': name, 'status': 'success'}
-                                     for name in jobs])
-    monkeypatch.setattr(release, 'circleci_api_jobs', lambda wid: jobs[wid])
-    monkeypatch.setattr(release, 'circleci_api_job', card)
-    return calls
-
-
-def _lines(rows: list) -> list:
-    return [release.circleci_release_timeline_line(r) for r in rows]
-
-
-# ── the tag: the order of git commands ──
-
-def _fake_run(calls, refs):
-    """`_run` as an origin from one answer: ls-remote gives `refs`, everything else — empty."""
-    def run(argv):
-        calls.append(argv)
-        if 'ls-remote' in argv:
-            return ''.join(f'{sha}\t{ref}\n' for ref, sha in refs.items())
-        return ''
-    return run
-
-
 def test_release_tag_fetches_before_resolving_sha(monkeypatch):
     """The first command is `git fetch origin --tags`; the tag goes onto the sha from the fresh ls-remote."""
     calls = []
@@ -238,14 +183,6 @@ def test_deploy_times_empty_while_hold_waits(monkeypatch):
     assert release.circleci_release_deploy_times(rows) == {}
 
 
-# ── waiting: the outcome plus the trace ──
-
-def _last(**statuses) -> dict:
-    """A pipeline snapshot as `circleci_api_latest_jobs` serves it."""
-    return {'number': _PIPE, 'state': 'executed', 'revision': 'a' * 40,
-            'workflows': {n: {'status': s, 'jobs': {}} for n, s in statuses.items()}}
-
-
 def test_wait_until_done_adds_timeline_and_deployed_at(monkeypatch):
     """Reached success — the result has the trace and `deployed_at` with `hold_approved_at`."""
     monkeypatch.setattr(release, 'circleci_api_latest_jobs',
@@ -289,12 +226,6 @@ def test_wait_keeps_state_when_timeline_api_fails(monkeypatch):
 
     assert got['state'] == 'failed' and 'timeline' not in got
     assert '404' in got['timeline_error']
-
-
-# ── CLI: the outcome format ──
-
-def _cli_ready(monkeypatch):
-    monkeypatch.setattr(release, 'circleci_api_slug', lambda repo='.': _SLUG)
 
 
 def test_cli_wait_appends_keys_after_pipeline(monkeypatch, capsys):
@@ -407,27 +338,6 @@ def test_cli_timeline_short_repo_is_refusal(monkeypatch, capsys):
     assert 'not a git clone' in capsys.readouterr().err
 
 
-# ── a fresh-pipeline 404 is waited out as API lag (the circleci_board approach) ──
-
-def _wf404() -> Exception:
-    """404 "Pipeline run not found" with the pipeline card on the exception — lag, not a refusal."""
-    err = api.CircleCiNotFound(404, 'https://circleci.com/api/v2/pipeline/p-1/workflow',
-                               '{"message":"Pipeline run not found"}')
-    err.pipeline = {'id': 'p-1', 'number': _PIPE, 'state': 'running',
-                    'vcs': {'branch': 'v3.1.72', 'revision': _SHA}}
-    return err
-
-
-def _seq(items: list):
-    """A `circleci_api_latest_jobs` stand-in by an answer queue; an exception is raised."""
-    def fake(slug, branch):
-        item = items.pop(0) if len(items) > 1 else items[0]
-        if isinstance(item, BaseException):
-            raise item
-        return item
-    return fake
-
-
 def test_wait_fresh_pipeline_404_is_pending_then_recovers(monkeypatch, capsys):
     """A just-pushed tag 404s on its workflows: pending, the next ticks retry, then success —
     not a traceback; the API-lag remark is printed once."""
@@ -503,3 +413,93 @@ def test_cli_wait_foreign_404_is_refusal(monkeypatch, capsys):
 
     assert stop.value.code == 2
     assert 'error:' in capsys.readouterr().err
+
+
+def _job(name: str, status: str = 'success', start: str = '', stop: str = '',
+         number: int = 0, **over) -> dict:
+    """The job card from `circleci_api_jobs`; no time — no key, as in the API."""
+    job = {'name': name, 'status': status, 'job_number': number, 'id': name}
+    if start:
+        job['started_at'] = start
+    if stop:
+        job['stopped_at'] = stop
+    return {**job, **over}
+
+
+def _api(monkeypatch, jobs: dict, cards: dict | None = None,
+         fetched: list | None = None) -> list:
+    """The trace API is replaced: `jobs` — {workflow: [jobs]}, `cards` — job cards by uuid.
+
+    To a job whose card is not in `cards` the endpoint answers 404 — the same way
+    an unavailable card does in life. Returns the list of calls for the cards.
+    """
+    calls = fetched if fetched is not None else []
+    cards = cards or {}
+
+    def pipeline(slug, branch='', number=0):
+        return {'id': 'pipe-1', 'number': int(number or _PIPE)}
+
+    def card(job_id: str) -> dict:
+        calls.append(job_id)
+        if job_id not in cards:
+            raise RuntimeError(f'404 jobs/{job_id}: Invalid ID.')
+        return cards[job_id]
+
+    monkeypatch.setattr(release, 'circleci_api_pipeline', pipeline)
+    monkeypatch.setattr(release, 'circleci_api_workflows',
+                        lambda pid: [{'id': name, 'name': name, 'status': 'success'}
+                                     for name in jobs])
+    monkeypatch.setattr(release, 'circleci_api_jobs', lambda wid: jobs[wid])
+    monkeypatch.setattr(release, 'circleci_api_job', card)
+    return calls
+
+
+def _lines(rows: list) -> list:
+    return [release.circleci_release_timeline_line(r) for r in rows]
+
+
+# ── the tag: the order of git commands ──
+
+def _fake_run(calls, refs):
+    """`_run` as an origin from one answer: ls-remote gives `refs`, everything else — empty."""
+    def run(argv):
+        calls.append(argv)
+        if 'ls-remote' in argv:
+            return ''.join(f'{sha}\t{ref}\n' for ref, sha in refs.items())
+        return ''
+    return run
+
+
+# ── waiting: the outcome plus the trace ──
+
+def _last(**statuses) -> dict:
+    """A pipeline snapshot as `circleci_api_latest_jobs` serves it."""
+    return {'number': _PIPE, 'state': 'executed', 'revision': 'a' * 40,
+            'workflows': {n: {'status': s, 'jobs': {}} for n, s in statuses.items()}}
+
+
+# ── CLI: the outcome format ──
+
+def _cli_ready(monkeypatch):
+    monkeypatch.setattr(release, 'circleci_api_slug', lambda repo='.': _SLUG)
+
+
+# ── a fresh-pipeline 404 is waited out as API lag (the circleci_board approach) ──
+
+def _wf404() -> Exception:
+    """404 "Pipeline run not found" with the pipeline card on the exception — lag, not a refusal."""
+    err = api.CircleCiNotFound(404, 'https://circleci.com/api/v2/pipeline/p-1/workflow',
+                               '{"message":"Pipeline run not found"}')
+    err.pipeline = {'id': 'p-1', 'number': _PIPE, 'state': 'running',
+                    'vcs': {'branch': 'v3.1.72', 'revision': _SHA}}
+    return err
+
+
+def _seq(items: list):
+    """A `circleci_api_latest_jobs` stand-in by an answer queue; an exception is raised."""
+    def fake(slug, branch):
+        item = items.pop(0) if len(items) > 1 else items[0]
+        if isinstance(item, BaseException):
+            raise item
+        return item
+    return fake
