@@ -132,19 +132,41 @@ def config_local_template(root: str = '') -> str:
 
 
 def config_local_root() -> Path:
-    """The project whose machine file we read: `project_root()` of the layer."""
+    """The project whose machine file we read — by an explicit claim or by the layer's place.
+
+    Order: `CLACOTO_PROJECT_ROOT` (the caller's project — the entry point, the plugin, a
+    test's tmp root) > the submodule by place (`<root>/.clacoto/core` → `<root>`) > a pip
+    install's consumer by cwd (the layer's place says nothing there) > the layer's own
+    checkout, a worktree included. A working directory standing in someone else's project
+    while the layer runs from a checkout never redirects the machine file: the app's
+    `.env` layers resolve the same way (`config_.config_base_dir` — "from ourselves, not
+    by walking up from the working directory"), and a process must not inherit a real
+    project's machine settings from the directory it happened to be launched in.
+    """
+    override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
+    if override and Path(override).is_absolute():
+        return Path(override)
+    here = Path(__file__).resolve()
     try:
-        from clacoto.project.project import project_root
+        from clacoto.project.project import (project_layer_checkout, project_layer_up,
+                                             project_path_in_install, project_root)
     except ImportError:      # a legacy bare floor: the project resolves by place
-        here = Path(__file__).resolve()
         up = 3 if len(here.parts) >= 4 and here.parts[-4] in ('tools', 'src') else 1
         modules = here.parents[up]                       # the layer repository root
         if modules.name == 'core' and modules.parent.name == CONFIG_LOCAL_DIR:
             return modules.parent.parent                 # the submodule: the project is above it
-        if (modules / '.git').is_dir():
-            return modules                               # a standalone checkout is its own project
+        if (modules / '.git').exists():
+            return modules                               # a checkout (or worktree) is its own project
         return modules.parent
-    return project_root()
+    modules = here.parents[project_layer_up(here)]
+    if modules.name == 'core' and modules.parent.name == CONFIG_LOCAL_DIR:
+        return modules.parent.parent                     # the submodule: the project is above it
+    if project_path_in_install(modules):
+        return project_root()                            # pip: the consumer by cwd, the override above
+    checkout = project_layer_checkout(here)
+    if checkout is not None:
+        return checkout                                  # a checkout (or worktree) is its own project
+    return modules.parent                                # the former flat layout
 
 
 def config_local_path() -> str:
