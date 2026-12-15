@@ -23,6 +23,9 @@ WHATSAPP_INBOX_FILE = Path(os.environ.get('WHATSAPP_HOME', os.path.expanduser('~
 def whatsapp_inbox_read(chat: str = '', limit: int = 20, since: float = 0, own: bool = True) -> list:
     """The journal's last messages, oldest first; return a list of {'ts','when','dir','chat','name','text','media'}.
 
+    `dir` — 'us'/'them', computed from the journal's `fromMe` flag on read: the
+    journal stores the flag, not the label, so journals written before the
+    English labels read exactly the same.
     `chat` — the number in digits (`380671234567`, plus and spaces allowed): only its correspondence, otherwise all.
     `since` — unix time before which nothing is taken. `own=False` — without our outbound ones.
     The number is taken from both `chat` and `alt`: for new contacts WhatsApp sends a hidden
@@ -42,7 +45,7 @@ def whatsapp_inbox_read(chat: str = '', limit: int = 20, since: float = 0, own: 
         if digits and digits not in re.sub(r'\D', '', row['chat'] + row.get('alt', '')):
             continue
         rows.append({'ts': row['ts'], 'when': time.strftime('%Y-%m-%d %H:%M', time.localtime(row['ts'])),
-                     'dir': 'мы' if row['fromMe'] else 'они', 'chat': _number(row), 'name': row.get('name', ''),
+                     'dir': 'us' if row['fromMe'] else 'them', 'chat': _number(row), 'name': row.get('name', ''),
                      'text': row['text'], 'media': row.get('media')})
     return rows[-limit:]
 

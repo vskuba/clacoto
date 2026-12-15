@@ -10,7 +10,7 @@ neighboring `<span class="t">` of the same TOC line, no dictionary at all.
 
 The markup contract (the same one `html_.html_report` draws):
 
-    <li class="lvl2"><a href="#s-num"><span class="t">1. Покрытие в цифрах</span></a>
+    <li class="lvl2"><a href="#s-num"><span class="t">1. Coverage in numbers</span></a>
         <span class="dots"></span><span class="pg" data-for="s-num"></span></li>
 
 Rounds: print → by the text layer (pypdf, `pdf_text`) find for each line the first
