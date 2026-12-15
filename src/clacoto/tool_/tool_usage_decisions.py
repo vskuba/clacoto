@@ -43,7 +43,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from clacoto.tool_.tool_usage import TOOL_USAGE_DECLINE_RC, TOOL_USAGE_WINDOW_MIN
+from clacoto.tool_.tool_usage import (TOOL_USAGE_DECLINE_RC, TOOL_USAGE_WINDOW_MIN,
+                                      tool_usage_name_key, tool_usage_short_map)
 
 # The whole-report JSON contract version: a reader checks it before trusting the fields.
 TOOL_USAGE_DECISIONS_VERSION = 1
@@ -82,6 +83,11 @@ TOOL_USAGE_DECISIONS_NEAREST = 3
 TOOL_USAGE_DECISIONS_TOP = 5
 # The weak-cluster grouping threshold used when the caller gives none (matches tool_usage_weak).
 TOOL_USAGE_DECISIONS_JACCARD = 0.6
+# "Never run" is a claim about the tracking window: with fewer distinct days the journal covers
+# than this it is too young to prove absence — a migration split the history and one busy day
+# proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The gate
+# guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
+TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
 
 
 def tool_usage_signals() -> list:
@@ -152,7 +158,11 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     threshold = TOOL_USAGE_DECISIONS_JACCARD if jaccard is None else jaccard
     signals = [s for s in (_signal_normalize(x) for x in (signals or [])) if s is not None]
     state = state or {}
-    runs_at = [(e.get('t', 0), e.get('name', '')) for e in events if e.get('kind') == 'run']
+    # One key per tool in the shown-vs-run join: the journal carries `clacoto.`-prefixed layer
+    # names and short stems too; unnormalized they split one tool into several "never run" rows.
+    short_map = tool_usage_short_map(inventory)
+    runs_at = [(e.get('t', 0), tool_usage_name_key(e.get('name', ''), short_map))
+               for e in events if e.get('kind') == 'run']
     weak = [e for e in events if e.get('kind') == 'find' and e.get('weak')]
     clusters = tool_usage_weak_clusters(weak, runs_at, jaccard=threshold, now=now)
 
@@ -165,9 +175,10 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         decisions.append(decision)
         by_key.setdefault(decision['key'], decision)
     _merge_signals(decisions, by_key, signals, now, weights, threshold)
-    decisions.extend(_crash_decisions(events, signals, now, weights))
+    decisions.extend(_crash_decisions(events, signals, now, weights, short_map))
     if inventory:
-        decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now, weights))
+        decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
+                                         weights, short_map))
     if not light:
         for decision in decisions:
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
@@ -180,7 +191,10 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     decisions.sort(key=lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key']))
     counts = _counts(decisions)
     finds = [e for e in events if e.get('kind') == 'find']
-    return {'version': TOOL_USAGE_DECISIONS_VERSION, 'generated': int(now), 'days': days,
+    # `days` in the contract is the window the events were loaded for; with no window asked (0 —
+    # all time) it reports the span the journal actually covers, not a bare zero.
+    return {'version': TOOL_USAGE_DECISIONS_VERSION, 'generated': int(now),
+            'days': days or _days_span(events),
             'scope': scope, 'jaccard': threshold,
             'remove_days': remove_days, 'weights': weights,
             'finds': {'total': len(finds), 'weak': sum(1 for e in finds if e.get('weak')),
@@ -466,16 +480,20 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
                                          decision['minutes'], now, weights)
 
 
-def _crash_decisions(events: list, signals: list, now: float, weights: dict) -> list:
-    """FIX decisions: a tool that crashes (rc outside 0/1/2), counted with its last error line."""
+def _crash_decisions(events: list, signals: list, now: float, weights: dict,
+                     short_map: dict | None = None) -> list:
+    """FIX decisions: a tool that crashes (rc outside 0/1/2), counted with its last error line.
+
+    Crashes of the same tool under different journal name forms (`clacoto.x_.x_`, short `x`) are
+    one decision: the key is normalized through the inventory map before counting."""
     crashes: dict[str, list] = {}
     for event in events:
         if event.get('kind') == 'run' and event.get('rc', 0) not in (0, *TOOL_USAGE_DECLINE_RC):
-            crashes.setdefault(event.get('name', ''), []).append(event)
+            module = tool_usage_name_key(event.get('name', ''), short_map)
+            if module:
+                crashes.setdefault(module, []).append(event)
     out = []
     for module, rows in crashes.items():
-        if not module:
-            continue
         stamps = [e.get('t', 0) for e in rows]
         sessions = {str(e.get('session')) for e in rows if e.get('session')}
         projects = sorted({_project(e) for e in rows} - {''})
@@ -495,41 +513,51 @@ def _crash_decisions(events: list, signals: list, now: float, weights: dict) -> 
 
 
 def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remove_days: int,
-                    now: float, weights: dict) -> list:
-    """IMPROVE for shown-not-run tools, REMOVE for never-shown-never-run over the long window."""
+                    now: float, weights: dict, short_map: dict | None = None) -> list:
+    """IMPROVE for shown-not-run tools, REMOVE for never-shown-never-run over the long window.
+
+    Both are absence claims: they need a tracking window of at least
+    `TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS` distinct days the journal covers — a journal that covers
+    only a day or two cannot prove a tool was never run (a migration split the history; the counts
+    below are normalized so one tool's runs and shows join as one tool). An empty journal has no
+    window to judge and the inventory alone decides (a remove candidate over `remove_days`)."""
+    if events and _days_span(events) < TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS:
+        return []
     runs, shown = Counter(), Counter()
     show_events: dict[str, list] = {}
     for event in events:
         if event.get('kind') == 'run':
-            runs[event.get('name', '')] += 1
+            runs[tool_usage_name_key(event.get('name', ''), short_map)] += 1
         elif event.get('kind') == 'find':
             for hit in event.get('hits') or []:
-                shown[hit] += 1
-                show_events.setdefault(hit, []).append(event)
+                key = tool_usage_name_key(hit, short_map)
+                shown[key] += 1
+                show_events.setdefault(key, []).append(event)
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
     out = []
     for tool in inventory:
         module = tool['module']
-        if runs[module]:
+        key = tool_usage_name_key(module, short_map)
+        if runs[key]:
             continue
-        if shown[module]:
-            if module in reword_hits:
+        if shown[key]:
+            if key in reword_hits:
                 continue
-            rows = show_events.get(module, [])
+            rows = show_events.get(key, [])
             sessions = {str(e.get('session')) for e in rows if e.get('session')}
             projects = sorted({_project(e) for e in rows} - {''})
             last_t = max((e.get('t', 0) for e in rows), default=now)
             out.append({'id': _decision_id(TOOL_USAGE_DECISION_IMPROVE, module),
                         'kind': TOOL_USAGE_DECISION_IMPROVE, 'key': module,
                         'title': f'{module} shown but never run', 'query': tool.get('summary', module),
-                        'status': 'new', 'occurrences': shown[module], 'sessions': len(sessions),
+                        'status': 'new', 'occurrences': shown[key], 'sessions': len(sessions),
                         'projects': len(projects), 'days': len({_day(e.get('t', 0)) for e in rows}),
                         'first_t': min((e.get('t', 0) for e in rows), default=now), 'last_t': last_t,
                         'first': _day(min((e.get('t', 0) for e in rows), default=now)), 'last': _day(last_t),
                         'minutes': 0.0,
-                        'weight': _weight(shown[module], len(sessions), len(projects), last_t, 0.0, now, weights),
-                        'evidence': {'search_journal': [{'shown': shown[module], 'run': 0,
+                        'weight': _weight(shown[key], len(sessions), len(projects), last_t, 0.0, now, weights),
+                        'evidence': {'search_journal': [{'shown': shown[key], 'run': 0,
                                                          'summary': tool.get('summary', '')}]},
                         'nearest': [], 'suggest': {}})
         elif days == 0 or days >= remove_days:
@@ -711,6 +739,11 @@ def _day(stamp) -> str:
 def _trim(text: str, cap: int) -> str:
     text = ' '.join(str(text or '').split())
     return text if len(text) <= cap else text[:cap].rstrip() + '…'
+
+
+def _days_span(events: list) -> int:
+    """Distinct days the events cover — the honest `days` when no window was asked (0, all time)."""
+    return len({_day(e.get('t', 0)) for e in events})
 
 
 def _pending_key(journal_mtime, days: int, scope: str, jaccard) -> dict:

@@ -24,7 +24,8 @@ from clacoto.project.project_tools import (PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS
                                     project_tools_declaration, project_tools_find_class,
                                     project_tools_find_local, project_tools_index,
                                     project_tools_init, project_tools_init_namespace,
-                                    project_tools_list_text, project_tools_main,
+                                    project_tools_journal_labels, project_tools_list_text,
+                                    project_tools_main,
                                     project_tools_migrate, project_tools_migrate_plan,
                                     project_tools_project, project_tools_resolve,
                                     project_tools_run, project_tools_usage)
@@ -54,6 +55,19 @@ def test_project_name_legacy_env_still_wins(tmp_path, monkeypatch):
     root = _project(tmp_path)
     monkeypatch.setenv('PROJECT_AI_NAME', 'sferum')
     assert project_tools_project(root) == 'sferum'
+
+
+def test_project_name_env_file_fallback(tmp_path):
+    """An editable or pip install resolves the config base to the layer itself and never reads the
+    project's `.env` — the plain parse keeps the label the same: `.env.local` wins over `.env`,
+    the folder name is last."""
+    root = _project(tmp_path)
+    (root / '.env').write_text('# the name\nCLACOTO_NAME=cai\nOTHER=1\n', encoding='utf-8')
+    assert project_tools_project(root) == 'cai'
+    assert project_tools_journal_labels('cai', root) == {'cai', 'acme'}
+    (root / '.env.local').write_text('export CLACOTO_NAME=cai-live\n', encoding='utf-8')
+    assert project_tools_project(root) == 'cai-live'
+    assert project_tools_journal_labels('cai-live', root) == {'cai-live', 'cai', 'acme'}
 
 
 def test_resolve_short_full_and_dash(tmp_path):
@@ -449,10 +463,29 @@ def test_usage_filters_own_project(tmp_path):
     lines = [{'t': 1, 'kind': 'run', 'project': 'acme', 'name': 'hello_.hello_world', 'rc': 0},
              {'t': 2, 'kind': 'run', 'project': 'other', 'name': 'db_.db_query', 'rc': 0}]
     journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in lines), encoding='utf-8')
-    root = _project(tmp_path)
+    root = _project(tmp_path, name='store')      # the folder name is a label too — kept apart here
     text = project_tools_usage('acme', root, path=str(journal))
     assert 'hello_.hello_world' in text and 'db_.db_query' not in text
     assert 'the journal is empty' in project_tools_usage('empty', root, path=str(journal))
+
+
+def test_usage_counts_a_label_split_history(tmp_path):
+    """The pip migration split one project's journal between the `.env` name and the folder name;
+    the reader counts both, plus events whose `cwd` lies under the root — a foreign label without
+    a cwd stays out."""
+    journal = tmp_path / 'usage.jsonl'
+    lines = [{'t': 100, 'kind': 'run', 'project': 'cai', 'name': 'a_.a_x', 'rc': 0},           # the old label
+             {'t': 200, 'kind': 'run', 'project': 'store', 'name': 'clacoto.b_.b_y', 'rc': 0}, # the folder name, pip form
+             {'t': 300, 'kind': 'run', 'project': 'worktree-x', 'name': 'c_.c_z', 'rc': 0,
+              'cwd': str(tmp_path / 'store' / '.claude' / 'worktrees' / 'wt')},                # a cwd under the root
+             {'t': 400, 'kind': 'run', 'project': 'foreign', 'name': 'd_.d_w', 'rc': 0}]       # no label, no cwd — out
+    journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in lines), encoding='utf-8')
+    root = _project(tmp_path, name='store')
+    (root / '.env').write_text('CLACOTO_NAME=cai\n', encoding='utf-8')
+    text = project_tools_usage('cai', root, path=str(journal))
+    for name in ('a_.a_x', 'b_.b_y', 'c_.c_z'):
+        assert name in text
+    assert 'd_.d_w' not in text
 
 
 def test_usage_all_projects_aggregates_the_machine_journal(tmp_path):
@@ -475,7 +508,7 @@ def test_usage_roots_narrow_by_cwd(tmp_path):
 
 def test_usage_json_is_the_versioned_contract(tmp_path):
     journal = _weak_journal(tmp_path)
-    root = _project(tmp_path)
+    root = _project(tmp_path, name='shop')     # the folder name is a label too — apart from the journal's
     data = json.loads(project_tools_usage('acme', root, path=str(journal), as_json=True,
                                           all_projects=True))
     assert data['version'] == 1 and data['scope'] == 'all-projects'

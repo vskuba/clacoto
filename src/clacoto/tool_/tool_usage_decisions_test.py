@@ -62,7 +62,9 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     hello['weak'] = False                                   # a strong find that showed the tool
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'},
                  {'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    report = _report([hello], inventory)
+    events = [hello, _run(NOW - 2 * DAY, 'demo_.demo_other', 0),
+              _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]   # a mature window: three distinct days
+    report = _report(events, inventory)
     improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
     remove = _by_kind(report, TOOL_USAGE_DECISION_REMOVE)
     assert [d['key'] for d in improve] == ['demo_.demo_hello']
@@ -75,6 +77,52 @@ def test_remove_needs_a_long_window():
     assert _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
     assert _by_kind(_report([], inventory, days=60), TOOL_USAGE_DECISION_REMOVE)
     assert not _by_kind(_report([], inventory, days=7), TOOL_USAGE_DECISION_REMOVE)
+
+
+def test_idle_decisions_need_a_mature_window():
+    """A journal of a single day proves nothing about absence: no shown-not-run, no remove rows.
+    Over a mature window the same inventory gives both absence claims."""
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'},
+                 {'module': 'demo_.demo_idle', 'summary': 'idle'}]
+    shown = _find(NOW, 'hello', hits=['demo_.demo_hello'], best=1.0)
+    shown['weak'] = False
+    thin = _report([shown], inventory)                                    # one day — no idle rows
+    assert _by_kind(thin, TOOL_USAGE_DECISION_IMPROVE) == []
+    assert _by_kind(thin, TOOL_USAGE_DECISION_REMOVE) == []
+    mature = _report([shown, _run(NOW - DAY, 'demo_.demo_other', 0),
+                      _run(NOW - 2 * DAY, 'demo_.demo_other', 0)], inventory)
+    assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_IMPROVE)] == ['demo_.demo_hello']
+    assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_REMOVE)] == ['demo_.demo_idle']
+
+
+def test_shown_and_run_join_by_normalized_name():
+    """The shown-vs-run join sees one tool under every name form: a tool run in the pip form and
+    the short stem is not "shown but never run" under the full form."""
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
+    shown = _find(NOW, 'hello', hits=['clacoto.demo_.demo_hello'], best=1.0)   # shown, pip form
+    shown['weak'] = False
+    events = [shown, _run(NOW - DAY, 'demo_hello', 0),                          # run, short stem
+              _run(NOW - 2 * DAY, 'demo_.demo_hello', 0)]                       # run, full form
+    assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_crash_decisions_group_name_forms():
+    """Crashes of one tool under different journal name forms are one fix decision."""
+    events = [_run(NOW - DAY, 'clacoto.demo_.demo_broken', 70),
+              _run(NOW - 2 * DAY, 'demo_broken', 70),
+              _run(NOW - 3 * DAY, 'demo_.demo_broken', 0)]                      # a clean run, no crash
+    inventory = [{'module': 'demo_.demo_broken', 'summary': 'broken'}]
+    fixes = _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX)
+    assert len(fixes) == 1 and fixes[0]['key'] == 'demo_.demo_broken'
+    assert fixes[0]['occurrences'] == 2
+
+
+def test_all_time_report_reports_the_observed_span():
+    """Without an asked window the report covers the journal: `days` is the span observed, not 0."""
+    events = [_find(NOW, 'fax to email'), _run(NOW - DAY, 'pdf_.pdf_rotate', 70),
+              _find(NOW - 2 * DAY, 'fax to email')]
+    assert _report(events)['days'] == 3                      # days=0 — the span the journal covers
+    assert _report(events, days=14)['days'] == 14            # an asked window stays as asked
 
 
 def test_signal_merges_into_cluster_by_overlap_and_time_sink_adds_minutes():

@@ -211,13 +211,17 @@ def project_tools_index(root) -> list[dict]:
 
 
 def project_tools_project(root='.') -> str:
-    """The project name for the journal and labels: `CLACOTO_NAME`, else the root folder's name.
+    """The project name for the journal and labels: `CLACOTO_NAME`, else the name in the
+    project's own `.env` files, else the root folder's name.
 
     The order matters: the name is read from the environment **after** the
     `config_/config_.py` layers, which load the project's `.env` and `.env.local` at
     import — writing the name into `.env` is enough, there is nowhere to set it in a
-    bin script and no reason to. The same label writes `project=` into the journal of
-    runs and searches, and `usage` filters its own by it.
+    bin script and no reason to. An editable or pip install resolves the config base to
+    the layer itself and never reads the project's `.env`, so the plain parse below keeps
+    the label the same either way of running — the journal does not split one project
+    between two labels. The same label writes `project=` into the journal of runs and
+    searches, and `usage` filters its own by it.
     """
     name = ''
     try:
@@ -226,7 +230,22 @@ def project_tools_project(root='.') -> str:
                     or '')                          # the former `.env` label — a name too
     except Exception:  # noqa: BLE001 — no config layer (or dotenv) — bare environment
         name = clacoto_env_value(PROJECT_TOOLS_NAME_ENV)
-    return name.strip() or Path(root).resolve().name
+    if name.strip():
+        return name.strip()
+    names = _project_tools_env_names(root)
+    return names[0] if names else Path(root).resolve().name
+
+
+def project_tools_journal_labels(project: str, root) -> set:
+    """Every journal label this project may carry: the current name, the names in the project's
+    own `.env` files and the root folder's name.
+
+    The pip migration split one project's history between two labels — the `.env` name the
+    reader wrote and the folder name the Bash hook's owner logic wrote — and a project without
+    a `.env` carries only the folder name. The reader counts all of them; a label that never
+    appears simply matches nothing."""
+    labels = {str(project or '').strip(), *_project_tools_env_names(root), Path(root).resolve().name}
+    return {label for label in labels if label}
 
 
 def project_tools_tools(root) -> list[dict]:
@@ -498,7 +517,15 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
 
     cross = bool(all_projects or roots)
     scope = 'all-projects' if cross else 'project'
-    events = tool_usage_load(path, days, '' if cross else project)
+    if cross:
+        events = tool_usage_load(path, days)
+    else:
+        # One project's history may carry more than one label (the `.env` name and the folder
+        # name, before and after the pip migration) — count them all, plus events whose `cwd`
+        # lies under the root; a single-label filter would drop the older half of the history.
+        labels = project_tools_journal_labels(project, root)
+        events = [e for e in tool_usage_load(path, days)
+                  if _project_tools_event_mine(e, labels, root)]
     if roots:
         events = [e for e in events if tool_usage_weak_under_roots(e, roots)]
     inventory = [{'module': t['module'], 'summary': t['summary']} for t in project_tools_tools(root)]
@@ -2930,5 +2957,54 @@ def _project_tools_spec(module: str):
         return importlib.util.find_spec(module)
     except (ImportError, ValueError, ModuleNotFoundError):
         return None
+
+
+def _project_tools_env_names(root) -> list:
+    """Names from the project's own `.env` files — a plain parse, no config layer.
+
+    `CLACOTO_NAME` first, the legacy `PROJECT_AI_NAME` after it; `.env.local` wins over `.env`
+    (the dotenv precedence), a value it overrides stays in the list — the journal may carry it
+    from before the override. A missing file, a directory or a binary — an empty list, the name
+    falls to the root folder. The result feeds both the label of new records and the label set
+    the reader counts (`project_tools_journal_labels`)."""
+    found: dict = {}
+    for rel in ('.env.local', '.env'):
+        try:
+            text = (Path(root) / rel).read_text(encoding='utf-8', errors='replace')
+        except (OSError, UnicodeError):
+            continue
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, _, value = line.partition('=')
+            key = key.strip().removeprefix('export ').strip()
+            value = value.split('#', 1)[0].strip().strip('"').strip("'")
+            if key in (PROJECT_TOOLS_NAME_ENV, 'PROJECT_AI_NAME') and value:
+                found.setdefault(key, []).append(value)
+    names: list = []
+    for key in (PROJECT_TOOLS_NAME_ENV, 'PROJECT_AI_NAME'):
+        for value in found.get(key, []):
+            if value not in names:
+                names.append(value)
+    return names
+
+
+def _project_tools_event_mine(event: dict, labels: set, root) -> bool:
+    """A journal event belongs to this project when its label is one of the project's names, or
+    its `cwd` lies under the project root — the binding the statistics use even when the label
+    is a folder name. No label match and no cwd (a foreign project's event): not mine."""
+    if event.get('project') in labels:
+        return True
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        return False
+    try:
+        Path(cwd).resolve().relative_to(Path(root).resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
 if __name__ == '__main__':
     sys.exit(project_tools_main())

@@ -31,7 +31,7 @@ from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_report import tool_report_chain_html, tool_report_chain_plain, tool_report_html
-from clacoto.tool_.tool_usage import tool_usage_load, tool_usage_stats
+from clacoto.tool_.tool_usage import tool_usage_load, tool_usage_name_key, tool_usage_stats
 
 # Default number of days and rows in the report tables.
 TOOL_STATS_DEFAULT_DAYS = 7
@@ -79,8 +79,9 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
     run_names = set(runs)
     miss_rows = [r for r in tool_missing_load(days=int(days), path=missing_path)
                  if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
-    used = sum(1 for f in funcs if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
-                                       for n in run_names))
+    func_keys = [tool_usage_name_key(f) for f in funcs]  # catalog keys carry the layer prefix; runs do not
+    used = sum(1 for f in func_keys if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
+                                           for n in run_names))
     return {
         'days': int(days), 'project': short, 'root': root,
         'since': now - days * 86400 if days else 0.0, 'generated': now,
@@ -384,7 +385,7 @@ def _tool_stats_last_runs(events: list) -> dict:
     for event in events:
         if event.get('kind') != 'run':
             continue
-        name = str(event.get('name') or '')
+        name = tool_usage_name_key(str(event.get('name') or ''))
         if name:
             out[name] = max(out.get(name, 0.0), float(event.get('t') or 0))
     return out

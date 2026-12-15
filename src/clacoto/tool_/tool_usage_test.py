@@ -2,10 +2,11 @@ import json
 import os
 
 from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_key, tool_usage_load, tool_usage_log,
-                              tool_usage_probe, tool_usage_stats)
+                              tool_usage_name_key, tool_usage_probe, tool_usage_short_map,
+                              tool_usage_stats)
 
-INV = [{'module': 'a_.a_x', 'summary': 'do x'}, {'module': 'b_.b_y', 'summary': 'do y'},
-       {'module': 'c_.c_z', 'summary': 'do z'}, {'module': 'd_.d_w', 'summary': ''}]
+INV = [{'module': 'a_.a_x', 'summary': 'make x'}, {'module': 'b_.b_y', 'summary': 'make y'},
+       {'module': 'c_.c_z', 'summary': 'make z'}, {'module': 'd_.d_w', 'summary': ''}]
 
 
 def test_key_from_hit_variants():
@@ -72,6 +73,32 @@ def test_stats_counts_runs_find_outcome_and_failures():
     assert got['misses'] == ['empty', 'no run'] and got['shown']['b_.b_y'] == 2
 
 
+def test_name_key_normalizes_the_journal_forms():
+    """The journal carries three forms of one tool name — the pip prefix, the short stem and the
+    full module — and the counters must see them as one tool."""
+    short_map = tool_usage_short_map(INV)
+    assert short_map == {'a_x': 'a_.a_x', 'b_y': 'b_.b_y', 'c_z': 'c_.c_z', 'd_w': 'd_.d_w'}
+    assert tool_usage_name_key('clacoto.a_.a_x') == 'a_.a_x'      # the pip-install form
+    assert tool_usage_name_key('a_.a_x', short_map) == 'a_.a_x'   # the full form, unchanged
+    assert tool_usage_name_key('a_x', short_map) == 'a_.a_x'      # the short stem expands
+    assert tool_usage_name_key('a_x') == 'a_x'                    # no inventory — the name is the key
+    assert tool_usage_name_key('') == '' and tool_usage_name_key(None) == ''
+
+
+def test_stats_counts_one_tool_across_name_forms():
+    """Runs and shows under different name forms are one tool: one run count, one shown count,
+    and a run within the window of a find counts as followed whatever form the hit carries."""
+    ev = [{'t': 100, 'kind': 'find', 'query': 'x', 'hits': ['a_x']},          # the short stem in hits
+          {'t': 160, 'kind': 'run', 'name': 'clacoto.a_.a_x', 'rc': 0},       # the pip form in runs
+          {'t': 9000, 'kind': 'run', 'name': 'a_.a_x', 'rc': 70}]             # the full form, crashed
+    got = tool_usage_stats(ev, INV)
+    assert got['runs'] == [('a_.a_x', 2)] and got['failed'] == [('a_.a_x', 1)]
+    assert got['finds'] == {'total': 1, 'zero': 0, 'weak': 0, 'followed': 1}  # the run followed the find
+    assert got['shown']['a_.a_x'] == 1 and got['shown'].get('a_x') is None    # one key, not two
+    idle = tool_usage_stats(ev, INV)['idle']
+    assert 'a_.a_x' not in sum(idle.values(), [])        # its runs keep the tool out of the idle rows
+
+
 def test_idle_diagnosis_splits_three_causes():
     ev = [{'t': 1, 'kind': 'find', 'query': 'q', 'hits': ['b_.b_y']},
           {'t': 2, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0}]
@@ -88,8 +115,8 @@ def test_run_tool_is_never_idle_even_if_unfindable():
 
 
 def test_probe_ranks_by_own_summary_and_empty_summary_is_unfindable():
-    table = {'do x': [{'module': 'b_.b_y'}, {'module': 'a_.a_x'}],
-             'do y': [], 'do z': [{'where': 'c_/c_z.py'}]}
+    table = {'make x': [{'module': 'b_.b_y'}, {'module': 'a_.a_x'}],
+             'make y': [], 'make z': [{'where': 'c_/c_z.py'}]}
     got = tool_usage_probe(INV, lambda q, n: table[q], limit=2)
     assert got == {'a_.a_x': 2, 'b_.b_y': 0, 'c_.c_z': 1, 'd_.d_w': 0}
 

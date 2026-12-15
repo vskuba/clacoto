@@ -109,6 +109,41 @@ def tool_usage_func_key(hit: dict) -> str:
     return f'{module}:{hit.get("name")}' if module and hit.get('name') else ''
 
 
+# The layer prefix the Bash hook writes for layer modules (`clacoto.mysql_.mysql_remote`); the
+# dispatcher writes the bare module (`mysql_.mysql_remote`). One journal key per tool: both forms
+# count as the same tool.
+TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
+
+
+def tool_usage_short_map(inventory) -> dict:
+    """`stem -> full module name` from an inventory of `{'module': 'pkg.stem'}` records.
+
+    The journal carries short keys too (`db_query` for `db_.db_query`); the map resolves a short
+    key to the same tool the full forms count. First record wins when two packages share a stem
+    (the inventory is ordered: `.clacoto/` overrides the inherited layer)."""
+    short: dict = {}
+    for tool in inventory or []:
+        module = str((tool or {}).get('module') or '')
+        stem = module.rsplit('.', 1)[-1] if '.' in module else module
+        if stem:
+            short.setdefault(stem, module)
+    return short
+
+
+def tool_usage_name_key(name, short_map: dict | None = None) -> str:
+    """One journal key per tool: strip the `clacoto.` layer prefix and expand a short key.
+
+    `clacoto.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
+    the inventory map. A name without a dot and without a map entry stays as it is — there is
+    nothing better to resolve it to."""
+    name = str(name or '').strip()
+    if name.startswith(TOOL_USAGE_LAYER_PREFIX):
+        name = name[len(TOOL_USAGE_LAYER_PREFIX):]
+    if short_map and '.' not in name:
+        return short_map.get(name, name)
+    return name
+
+
 def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> dict:
     """
     Findability probe of shared-layer functions: each public function is searched by the first line of its docstring.
@@ -260,19 +295,24 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
     runs, failed, declined, shown = Counter(), Counter(), Counter(), Counter()
     finds = {'total': 0, 'zero': 0, 'weak': 0, 'followed': 0}
     misses, weak, weak_events = [], [], []
-    runs_at = [(e['t'], e.get('name', '')) for e in events if e.get('kind') == 'run']
+    # One key per tool: the journal carries `clacoto.`-prefixed and short names too — they must
+    # not split the counts of the same tool (the shown-vs-run join below compares these keys).
+    short_map = tool_usage_short_map(inventory)
+    runs_at = [(e['t'], tool_usage_name_key(e.get('name', ''), short_map))
+               for e in events if e.get('kind') == 'run']
     for event in events:
         if event.get('kind') == 'run':
-            runs[event.get('name', '')] += 1
+            name = tool_usage_name_key(event.get('name', ''), short_map)
+            runs[name] += 1
             rc = event.get('rc', 0)
             if rc in TOOL_USAGE_DECLINE_RC:
-                declined[event.get('name', '')] += 1
+                declined[name] += 1
             elif rc != 0:
-                failed[event.get('name', '')] += 1
+                failed[name] += 1
         elif event.get('kind') == 'find':
             hits = list(event.get('hits') or [])
             finds['total'] += 1
-            shown.update(hits)
+            shown.update(tool_usage_name_key(hit, short_map) for hit in hits)
             if event.get('weak'):
                 finds['weak'] += 1
                 weak.append(event.get('query', ''))
@@ -280,19 +320,22 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
             if not hits:
                 finds['zero'] += 1
                 misses.append(event.get('query', ''))
-            elif any(t >= event['t'] and t - event['t'] <= window_min * 60 and name in hits
-                     for t, name in runs_at):
-                finds['followed'] += 1
             else:
-                misses.append(event.get('query', ''))
+                hit_keys = {tool_usage_name_key(hit, short_map) for hit in hits}
+                if any(t >= event['t'] and t - event['t'] <= window_min * 60 and name in hit_keys
+                       for t, name in runs_at):
+                    finds['followed'] += 1
+                else:
+                    misses.append(event.get('query', ''))
     idle = {'unfindable': [], 'shown_not_run': [], 'never_surfaced': []}
     for tool in inventory or []:
         module = tool['module']
-        if runs[module]:
+        key = tool_usage_name_key(module, short_map)   # the counters' key — the same normalization
+        if runs[key]:
             continue
         if probe is not None and probe.get(module, 1) == 0:
             idle['unfindable'].append(module)
-        elif shown[module]:
+        elif shown[key]:
             idle['shown_not_run'].append(module)
         else:
             idle['never_surfaced'].append(module)

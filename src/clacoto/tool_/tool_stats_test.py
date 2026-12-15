@@ -8,62 +8,12 @@ from clacoto.tool_.tool_stats import (_main, tool_stats_collect, tool_stats_html
 # The tests' "now": fixed, so report dates do not depend on the minute of the run.
 NOW = time.time()
 
-
-def _write(tmp_path, name, rows):
-    path = str(tmp_path / name)
-    with open(path, 'w', encoding='utf-8') as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + '\n')
-    return path
-
-
-def _journals(tmp_path):
-    """Three journals of one small project: two events in scope and two foreign ones."""
-    usage = _write(tmp_path, 'usage.jsonl', [
-        {'t': NOW - 3600, 'kind': 'find', 'project': 'tool_find_steps', 'session': 's1',
-         'cwd': '', 'query': 'tool statistics',
-         'hits': ['clacoto.tool_.tool_stats', 'clacoto.tool_.tool_usage'], 'n': 2, 'weak': False},
-        {'t': NOW - 3500, 'kind': 'run', 'project': 'proj', 'session': 's1',
-         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.2},
-        {'t': NOW - 7200, 'kind': 'find', 'project': 'tool_find', 'session': 's2',
-         'cwd': str(tmp_path / 'proj'), 'query': 'no such module xyz',
-         'hits': [], 'n': 0, 'weak': True},
-        {'t': NOW - 86400 * 3, 'kind': 'run', 'project': 'other', 'session': 's9',
-         'cwd': '/home/x/other', 'name': 'other_.thing', 'rc': 0},
-    ])
-    recipes = _write(tmp_path, 'recipes.jsonl', [
-        {'t': NOW - 3600, 'session': 's1', 'cwd': str(tmp_path / 'proj'), 'kind': 'chain',
-         'query': 'tool statistics',
-         'steps': [{'text': 'tool statistics', 'lexical': 'clacoto.tool_.tool_stats'}],
-         'saved_recipe': {'title': 'Tool report', 'similarity': 0.9}},
-    ])
-    missing = _write(tmp_path, 'missing.jsonl', [
-        {'t': NOW - 7200, 'session': 's2', 'project': 'proj', 'cwd': str(tmp_path / 'proj'),
-         'query': 'no such module xyz', 'step': 'No such module XYZ',
-         'lexical': 'clacoto.tool_.tool_find', 'reranker': None, 'reranker_score': None,
-         'context': 'what is here?'},
-    ])
-    return usage, recipes, missing
-
-
 CATALOG = [
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'collect'},
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_usage.py', 'name': 'tool_usage_load', 'summary': 'read'},
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats_test.py', 'name': 'test_x', 'summary': 'test'},
     {'kind': 'topic', 'where': 't.md', 'name': 'x', 'summary': ''},
 ]
-
-
-def _collect(tmp_path, **kwargs):
-    usage, recipes, missing = _journals(tmp_path)
-    kwargs.setdefault('days', 7)
-    kwargs.setdefault('root', str(tmp_path / 'proj'))
-    kwargs.setdefault('now', NOW)
-    kwargs.setdefault('usage_path', usage)
-    kwargs.setdefault('recipes_path', recipes)
-    kwargs.setdefault('missing_path', missing)
-    kwargs.setdefault('catalog', CATALOG)
-    return tool_stats_collect(**kwargs)
 
 
 def test_collect_totals(tmp_path):
@@ -81,15 +31,15 @@ def test_collect_scoping_by_session(tmp_path):
     data = _collect(tmp_path)
     assert data['project'] == 'proj'
     names = {r['name'] for r in data['tools']}
-    assert 'clacoto.tool_.tool_stats' in names and 'other_.thing' not in names
+    assert 'tool_.tool_stats' in names and 'other_.thing' not in names
 
 
 def test_collect_tools_shown_not_run(tmp_path):
     data = _collect(tmp_path)
     rows = {r['name']: r for r in data['tools']}
-    assert rows['clacoto.tool_.tool_stats']['shown_not_run'] is False
-    assert rows['clacoto.tool_.tool_usage']['shown_not_run'] is True  # shown in search, but not launched
-    assert rows['clacoto.tool_.tool_stats']['last']  # last-run date is set
+    assert rows['tool_.tool_stats']['shown_not_run'] is False
+    assert rows['tool_.tool_usage']['shown_not_run'] is True  # shown in search, but not launched
+    assert rows['tool_.tool_stats']['last']  # last-run date is set
 
 
 def test_collect_weak_and_recipes_and_misses(tmp_path):
@@ -206,3 +156,52 @@ def test_recipes_chain_marks(tmp_path):
     assert 'class="chain"' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
     report = tool_stats_report(data)
     assert 'Tool chain' in report and 'aaa ✓ → bbb ✓' in report
+
+
+def _write(tmp_path, name, rows):
+    path = str(tmp_path / name)
+    with open(path, 'w', encoding='utf-8') as out:
+        for row in rows:
+            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+    return path
+
+
+def _journals(tmp_path):
+    """Three journals of one small project: two events in scope and two foreign ones."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'find', 'project': 'tool_find_steps', 'session': 's1',
+         'cwd': '', 'query': 'статистика инструментов',
+         'hits': ['clacoto.tool_.tool_stats', 'clacoto.tool_.tool_usage'], 'n': 2, 'weak': False},
+        {'t': NOW - 3500, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.2},
+        {'t': NOW - 7200, 'kind': 'find', 'project': 'tool_find', 'session': 's2',
+         'cwd': str(tmp_path / 'proj'), 'query': 'нет такого модуля xyz',
+         'hits': [], 'n': 0, 'weak': True},
+        {'t': NOW - 86400 * 3, 'kind': 'run', 'project': 'другой', 'session': 's9',
+         'cwd': '/home/x/other', 'name': 'other_.thing', 'rc': 0},
+    ])
+    recipes = _write(tmp_path, 'recipes.jsonl', [
+        {'t': NOW - 3600, 'session': 's1', 'cwd': str(tmp_path / 'proj'), 'kind': 'chain',
+         'query': 'статистика инструментов',
+         'steps': [{'text': 'статистика инструментов', 'lexical': 'clacoto.tool_.tool_stats'}],
+         'saved_recipe': {'title': 'Отчёт по инструментам', 'similarity': 0.9}},
+    ])
+    missing = _write(tmp_path, 'missing.jsonl', [
+        {'t': NOW - 7200, 'session': 's2', 'project': 'proj', 'cwd': str(tmp_path / 'proj'),
+         'query': 'нет такого модуля xyz', 'step': 'Нет такого модуля XYZ',
+         'lexical': 'clacoto.tool_.tool_find', 'reranker': None, 'reranker_score': None,
+         'context': 'а что тут есть?'},
+    ])
+    return usage, recipes, missing
+
+
+def _collect(tmp_path, **kwargs):
+    usage, recipes, missing = _journals(tmp_path)
+    kwargs.setdefault('days', 7)
+    kwargs.setdefault('root', str(tmp_path / 'proj'))
+    kwargs.setdefault('now', NOW)
+    kwargs.setdefault('usage_path', usage)
+    kwargs.setdefault('recipes_path', recipes)
+    kwargs.setdefault('missing_path', missing)
+    kwargs.setdefault('catalog', CATALOG)
+    return tool_stats_collect(**kwargs)
