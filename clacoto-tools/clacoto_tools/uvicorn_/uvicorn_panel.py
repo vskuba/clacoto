@@ -1,6 +1,8 @@
 """
 A client of the running panel for live checks: logged in and working, without heredocs.
 
+Search: panel http client, login to panel, panel base url, relogin on 401, check running panel.
+
 An agent checks the panel with an HTTP request ten times a session, and each time writes
 the same thing by hand: log in (`/auth/login` with a **JSON** body — to a form-encode it
 answers 422), catch the cookies, do not mix up `localhost` and `127.0.0.1` (a cookie from
@@ -52,6 +54,8 @@ class UvicornPanelClient(httpx.AsyncClient):
 async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') -> str:
     """The panel's address from outside: `BASE_URL`, and otherwise — compose's published port.
 
+    Search: panel address, base url, published port, panel from outside.
+
     Args:
         service: the compose service's name; empty — the first raised one with a port.
         port: pick the external port by it; empty — the first published one.
@@ -65,7 +69,7 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
     checkout — the cookie lives on the host you ask with, and an extra address here only
     muddles things.
     """
-    from clacoto.project.project import project_main_root
+    from clacoto.config_.config_root import config_root_main_root
     import subprocess
 
     if not root:
@@ -74,7 +78,7 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
             return explicit.rstrip('/')
 
     done = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],
-                          cwd=str(project_main_root(root)), capture_output=True,
+                          cwd=str(config_root_main_root(root)), capture_output=True,
                           text=True, timeout=20)
     rows = []
     for line in (done.stdout or '').splitlines():          # JSONL: a line — a service

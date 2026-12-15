@@ -22,82 +22,7 @@ import pytest
 import clacoto.mysql_.migration.mysql_migration_up as mod
 
 
-class _Conn:
-    def __init__(self, log, fail_sql=False):
-        self.log, self.fail_sql = log, fail_sql
-
-    def cursor(self):
-        return _Cursor(self.log, self.fail_sql)
-
-    def close(self):
-        self.log.append(('close',))
-
-
-class _Cursor:
-    def __init__(self, log, fail_sql=False):
-        self.log, self.fail_sql = log, fail_sql
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def execute(self, query):
-        self.log.append(('sql', query))
-        if self.fail_sql:
-            raise RuntimeError('access denied')
-
-
-class _Backend:
-    def __init__(self, log, to_apply):
-        self.log, self._to_apply = log, to_apply
-        self.events = []
-
-    def to_apply(self, migrations):
-        self.log.append(('to_apply', migrations))
-        return self._to_apply
-
-    def lock(self):
-        return _Lock()
-
-    def apply_migrations(self, migrations):
-        # record whether the lock was taken at the moment of the apply
-        self.log.append(('apply', migrations, bool(LOCKED)))
-
-
-class _Lock:
-    def __enter__(self):
-        LOCKED.append(True)
-        return self
-
-    def __exit__(self, *exc):
-        LOCKED.pop()
-        return False
-
-
 LOCKED = []
-
-
-def _run(monkeypatch, log, url='mysql://u:p@h:3307/appdb',
-         migrations='some', to_apply='same', create_fails=False):
-    """A module call with mysql/yoyo stood in: a log of calls and of journal lines."""
-    LOCKED.clear()
-    migs = [SimpleNamespace(path='/proj/migrations/20240101_x.sql')] \
-        if migrations == 'some' else []
-    backend = _Backend(log, migs if to_apply == 'same' else [])
-    monkeypatch.setattr(mod, 'mysql_get_url', lambda: url)
-    monkeypatch.setattr(mod, 'pymysql', type('P', (), {
-        'connect': staticmethod(lambda **kw: (log.append(('connect', kw)),
-                                             _Conn(log, create_fails))[1])}))
-    monkeypatch.setattr(mod, 'get_backend',
-                        lambda u: (log.append(('backend', u)), backend)[1])
-    monkeypatch.setattr(mod, 'read_migrations',
-                        lambda p: (log.append(('read_migrations', p)), migs)[1])
-    logs = []
-    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: logs.append(msg))
-    mod.mysql_migration_up()
-    return logs
 
 
 def test_database_created_before_yoyo_from_url(monkeypatch):
@@ -165,8 +90,83 @@ def test_migrations_path_is_project_root_not_cwd(monkeypatch, tmp_path):
     """Migrations are read from `<project root>/migrations`; changing cwd does not move them."""
     log = []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path / 'proj')
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path / 'proj')
     _run(monkeypatch, log)
     got = next(t[1] for t in log if t[0] == 'read_migrations')
     assert got == str(tmp_path / 'proj' / 'migrations')
+
+
+class _Conn:
+    def __init__(self, log, fail_sql=False):
+        self.log, self.fail_sql = log, fail_sql
+
+    def cursor(self):
+        return _Cursor(self.log, self.fail_sql)
+
+    def close(self):
+        self.log.append(('close',))
+
+
+class _Cursor:
+    def __init__(self, log, fail_sql=False):
+        self.log, self.fail_sql = log, fail_sql
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, query):
+        self.log.append(('sql', query))
+        if self.fail_sql:
+            raise RuntimeError('access denied')
+
+
+class _Backend:
+    def __init__(self, log, to_apply):
+        self.log, self._to_apply = log, to_apply
+        self.events = []
+
+    def to_apply(self, migrations):
+        self.log.append(('to_apply', migrations))
+        return self._to_apply
+
+    def lock(self):
+        return _Lock()
+
+    def apply_migrations(self, migrations):
+        # record whether the lock was taken at the moment of the apply
+        self.log.append(('apply', migrations, bool(LOCKED)))
+
+
+class _Lock:
+    def __enter__(self):
+        LOCKED.append(True)
+        return self
+
+    def __exit__(self, *exc):
+        LOCKED.pop()
+        return False
+
+
+def _run(monkeypatch, log, url='mysql://u:p@h:3307/appdb',
+         migrations='some', to_apply='same', create_fails=False):
+    """A module call with mysql/yoyo stood in: a log of calls and of journal lines."""
+    LOCKED.clear()
+    migs = [SimpleNamespace(path='/proj/migrations/20240101_x.sql')] \
+        if migrations == 'some' else []
+    backend = _Backend(log, migs if to_apply == 'same' else [])
+    monkeypatch.setattr(mod, 'mysql_get_url', lambda: url)
+    monkeypatch.setattr(mod, 'pymysql', type('P', (), {
+        'connect': staticmethod(lambda **kw: (log.append(('connect', kw)),
+                                             _Conn(log, create_fails))[1])}))
+    monkeypatch.setattr(mod, 'get_backend',
+                        lambda u: (log.append(('backend', u)), backend)[1])
+    monkeypatch.setattr(mod, 'read_migrations',
+                        lambda p: (log.append(('read_migrations', p)), migs)[1])
+    logs = []
+    monkeypatch.setattr(mod, 'logger_info', lambda msg, **kw: logs.append(msg))
+    mod.mysql_migration_up()
+    return logs
 

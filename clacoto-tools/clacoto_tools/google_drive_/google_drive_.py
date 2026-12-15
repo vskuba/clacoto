@@ -1,5 +1,7 @@
 """Reading Google Drive with a service account: token, request, file list.
 
+Search: google drive service account, drive api token, list drive files, read google drive, drive request.
+
 The outward door to Drive API v3 and to it only. Here nothing is known about
 which files are read and why — there is only "ask Drive and bring the answer".
 
@@ -287,9 +289,9 @@ def _key_path(key_path: str = '') -> str:
     if Path(path).is_absolute():
         return path
 
-    from clacoto.project.project import project_root
+    from clacoto.config_.config_root import config_root_project_root
 
-    return str(project_root() / path)
+    return str(config_root_project_root() / path)
 
 
 def _error_words(status: int, text: str) -> str:

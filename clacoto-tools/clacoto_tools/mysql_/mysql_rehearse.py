@@ -1,6 +1,8 @@
 """
 A migration on a copy of the live database: run it twice and show what came out.
 
+Search: rehearse migration on live copy, test migration twice, idempotence check, migration rehearsal, dry run migration on dump.
+
 A migration cannot be checked on one's own database: it differs from production in data, and
 a migration breaks exactly on that data. The manual round looks like this — `mysqldump` over
 ssh, `DROP DATABASE`, load, apply, apply **a second time**, compare. Twenty
@@ -241,9 +243,11 @@ if __name__ == '__main__':
     try:
         if args.flavor == 'doctrine':
             from clacoto.mysql_.mysql_rehearse_doctrine import (mysql_rehearse_doctrine_format,
-                                                        mysql_rehearse_doctrine_run)
+                                                        mysql_rehearse_doctrine_run,
+                                                        mysql_rehearse_doctrine_runner)
             outcome = mysql_rehearse_doctrine_run(args.target, args.worktree, args.image,
-                                                  args.prev, args.sql_check)
+                                                  args.prev, args.sql_check,
+                                                  run_in_worktree=mysql_rehearse_doctrine_runner())
             print(mysql_rehearse_doctrine_format(outcome))
             raise SystemExit(0 if outcome['ok'] and outcome['idempotent'] else 1)
 

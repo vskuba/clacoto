@@ -1,6 +1,8 @@
 """
 Rehearsal of Doctrine migrations: a disposable MySQL, up -> prev -> up, row counters and an idempotency verdict.
 
+Search: doctrine migration rehearsal, migrate prev rollback, disposable mysql, idempotency verdict, php migration rehearsal.
+
 The yoyo flavor of `mysql_rehearse` compares outputs of the second apply — for PHP services on Doctrine
 migrations there is no "second apply": there is a **rollback** (`migrate prev`), and a crooked `down()`
 (did not finish deleting a row, did not restore an index) is visible only on it. The manual round — a fresh
@@ -46,7 +48,6 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
 
 from clacoto.mysql_.mysql_source import mysql_source_ask
-from clacoto.project.project_worktree_php import project_worktree_php_run
 
 MYSQL_REHEARSE_DOCTRINE_IMAGE = 'mysql:8.0'      # the disposable database image; --image overrides
 MYSQL_REHEARSE_DOCTRINE_DB = 'rehearse'           # the database name inside the container
@@ -69,8 +70,11 @@ _JUNK = {'IF', 'EXISTS', 'NOT', 'SELECT', 'SET', 'WHERE', 'TABLE', 'IGNORE'}
 
 
 def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQL_REHEARSE_DOCTRINE_IMAGE,
-                                prev: int = 1, sql_check: str = '', timeout: float = MYSQL_REHEARSE_DOCTRINE_PHASE_TIMEOUT) -> dict:
+                                prev: int = 1, sql_check: str = '', timeout: float = MYSQL_REHEARSE_DOCTRINE_PHASE_TIMEOUT,
+                                run_in_worktree=None) -> dict:
     """Apply migrations on a disposable MySQL, roll back prev of them, apply again; count rows and give the verdict.
+
+    Search: rehearse doctrine migration, migrate prev rollback idempotence, disposable mysql rehearsal, doctrine migration verdict.
 
     Args:
         repo: the main layout of the PHP project (the image and `vendor/` come from it).
@@ -79,6 +83,11 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
         prev: how many times to run `migrate prev` (default 1 — the last migration).
         sql_check: a query whose answer is compared between phases (for example `SELECT COUNT(*) …`).
         timeout: seconds per console-run phase.
+        run_in_worktree: the console runner — a callable
+            `(repo, worktree, argv, env=…, networks=…, timeout=…) -> {'code', 'out'}`
+            (the core's `project_worktree_php_run` fits; the CLI takes it from
+            `mysql_rehearse_doctrine_runner()`). Required: without a runner there is
+            nothing to run the console phases with.
 
     Returns:
         `{'ok', 'idempotent', 'digest', 'log', 'tables', 'migrations', 'phases'}` —
@@ -86,7 +95,8 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
         and the phase marks `{label, codes, ok, counts, check, delta, tail}`.
 
     Raises:
-        RuntimeError: preparing the database failed; the container and network are torn down nonetheless.
+        RuntimeError: no console runner was passed, or preparing the database failed;
+            the container and network are torn down nonetheless.
 
     ⚠⚠ The rehearsal does not see live databases at all: the php container gets `DATABASE_URL`
     only for the rehearsal mysql in a private network. The network is its own, names with a random
@@ -94,6 +104,9 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
     migrations**: the docker network is one per host, and container names are
     a shared namespace quota.
     """
+    if run_in_worktree is None:
+        raise RuntimeError('mysql_rehearse_doctrine_run needs a console runner: pass '
+                           'run_in_worktree=… (the CLI takes mysql_rehearse_doctrine_runner())')
     wt = Path(worktree or repo).resolve()
     files = _newest_migrations(wt, int(prev))
     tables = mysql_rehearse_doctrine_tables(files)
@@ -124,10 +137,12 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
         _log(log, f'$ docker run -d --name {ctr} --network {net} … {image}')
         _wait_ready(source, log)
         up = ['bin/console', 'doctrine:migrations:migrate', '--no-interaction']
-        phases.append(_phase(log, wt, repo, 'up', up, source, tables, sql_check, url, net, 1, timeout))
+        phases.append(_phase(log, wt, repo, 'up', up, source, tables, sql_check, url, net, 1, timeout,
+                             run_in_worktree))
         phases.append(_phase(log, wt, repo, 'prev', up[:2] + ['prev'] + up[2:], source,
-                             tables, sql_check, url, net, max(int(prev), 1), timeout))
-        phases.append(_phase(log, wt, repo, 'up again', up, source, tables, sql_check, url, net, 1, timeout))
+                             tables, sql_check, url, net, max(int(prev), 1), timeout, run_in_worktree))
+        phases.append(_phase(log, wt, repo, 'up again', up, source, tables, sql_check, url, net, 1, timeout,
+                             run_in_worktree))
     finally:
         # Cleanup must run to the end in any outcome: a dangling network and container
         # hinder the next rehearsal and show up live in `docker ps`.
@@ -157,15 +172,35 @@ def mysql_rehearse_doctrine_format(result: dict) -> str:
     return '\n'.join(lines)
 
 
+def mysql_rehearse_doctrine_runner():
+    """The console runner for the rehearsal's CLI: the core's worktree PHP runner.
+
+    Search: doctrine rehearsal console runner, worktree php run for migrations rehearsal.
+
+    The one guarded seam to the core (`project.project_worktree_php`): the rehearsal
+    itself takes the runner as a parameter (`run_in_worktree`), and only this door —
+    used by the command-line entries — reaches for the core implementation. A layer
+    without the core package raises here, at the CLI, not at import.
+    """
+    try:
+        from clacoto.project.project_worktree_php import project_worktree_php_run
+    except ImportError as err:
+        raise RuntimeError('the doctrine rehearsal CLI needs the core worktree runner '
+                           '(clacoto.project.project_worktree_php); pass run_in_worktree=… '
+                           'to mysql_rehearse_doctrine_run instead') from err
+    return project_worktree_php_run
+
+
 # ── implementation details ──
 
 def _phase(log: Path, wt: Path, repo: str, label: str, argv: list, source: str,
-           tables: list, sql_check: str, url: str, net: str, runs: int, timeout: float) -> dict:
+           tables: list, sql_check: str, url: str, net: str, runs: int, timeout: float,
+           run_in_worktree) -> dict:
     """One phase: console runs over the copy, then the measurement; a run fell — we go no further, but we measure."""
     codes, tail = [], ''
     for step in range(max(runs, 1)):
-        php = project_worktree_php_run(repo, str(wt), argv, env={'DATABASE_URL': url},
-                                       networks=[net], timeout=timeout)
+        php = run_in_worktree(repo, str(wt), argv, env={'DATABASE_URL': url},
+                              networks=[net], timeout=timeout)
         codes.append(php['code'])
         tail = php['out']
         _log(log, f'── phase {label}, run {step + 1}: {argv} -> exit code {php["code"]}')
@@ -316,7 +351,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         outcome = mysql_rehearse_doctrine_run(args.repo, args.worktree, args.image,
-                                              args.prev, args.sql_check, args.timeout)
+                                              args.prev, args.sql_check, args.timeout,
+                                              run_in_worktree=mysql_rehearse_doctrine_runner())
     except RuntimeError as err:
         raise SystemExit(f'error: {err}')
     print(mysql_rehearse_doctrine_format(outcome))

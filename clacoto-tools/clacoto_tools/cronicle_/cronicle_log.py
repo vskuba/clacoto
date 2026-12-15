@@ -1,5 +1,7 @@
 """Cronicle log cleanup: keep only the last days, remove the rest.
 
+Search: cronicle log cleanup, delete old cronicle archives, trim cronicle logs, cronicle disk space, log archives retention.
+
 Cronicle cleans up after itself halfway. It rotates its own daily log itself —
 filing it into `logs/archives/[yyyy]/[mm]/[dd]/[filename]-…log.gz` (the
 `log_archive_path` setting in its `conf/config.json`) — but then never deletes
@@ -24,7 +26,7 @@ import os
 import time
 
 from clacoto.logging_.logging_ import logger_info
-from clacoto.project.project import project_root
+from clacoto.config_.config_root import config_root_project_root
 
 # Default Cronicle directory, from the project root. Inside it are both the
 # logs (`logs/`) and the run history (`data/jobs`).
@@ -119,14 +121,14 @@ def _base(base_dir: str) -> str:
     """Cronicle directory: the passed one or `data/cronicle` from the project root.
 
     The same trick as `_dir` in `mysql_/mysql_seed.py` — and the copy there is
-    deliberate: both are four-liners, both already call `project_root`, and a
+    deliberate: both are four-liners, both already call `config_root_project_root`, and a
     shared helper for them would tie the Cronicle journal to database seeding
     (`code_rules.md`, §4.2).
     """
     if base_dir:
         return os.path.abspath(base_dir)
 
-    return os.path.join(str(project_root()), CRONICLE_LOG_BASE)
+    return os.path.join(str(config_root_project_root()), CRONICLE_LOG_BASE)
 
 
 def _inside(path: str, base: str) -> bool:

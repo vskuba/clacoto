@@ -102,9 +102,9 @@ def test_machine_file_wins_over_app_layers_and_loses_to_env(tmp_path, monkeypatc
 # ————— pip install: the layer is in site-packages, the project is by cwd —————
 
 def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
-    """An installed layer resolves through `project_root()` — the consumer, not site-packages."""
+    """An installed layer resolves through `config_root_project_root()` — the consumer, not site-packages."""
     import site
-    import clacoto.project.project as pj
+    import clacoto.config_.config_root as cr
     venv = tmp_path / 'venv'
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
     layer = sp / 'clacoto'
@@ -113,8 +113,8 @@ def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
     (proj / '.clacoto').mkdir(parents=True)
     monkeypatch.setattr(sys, 'prefix', str(venv))
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
-    monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
-    monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.setattr(cr, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(cr, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     monkeypatch.chdir(proj)
     assert cfg.config_base_dir(layer) == proj
@@ -123,7 +123,7 @@ def test_base_dir_pip_delegates_to_project_root(tmp_path, monkeypatch):
 def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
     """`CLACOTO_PROJECT_ROOT` wins for the installed layer's `.env` lookup too."""
     import site
-    import clacoto.project.project as pj
+    import clacoto.config_.config_root as cr
     venv = tmp_path / 'venv'
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
     layer = sp / 'clacoto'
@@ -132,8 +132,8 @@ def test_base_dir_pip_honors_clacoto_project_root(tmp_path, monkeypatch):
     forced.mkdir()
     monkeypatch.setattr(sys, 'prefix', str(venv))
     monkeypatch.setattr(site, 'getsitepackages', lambda: [str(sp)])
-    monkeypatch.setattr(pj, 'CLACOTO_MODULES_DIR', layer)
-    monkeypatch.setattr(pj, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
+    monkeypatch.setattr(cr, 'CLACOTO_MODULES_DIR', layer)
+    monkeypatch.setattr(cr, '__file__', str(layer / 'tools' / 'dev' / 'project_' / 'project_.py'))
     monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(forced))
     assert cfg.config_base_dir(layer) == forced
 
@@ -150,9 +150,9 @@ def test_config_pip_layout_reads_project_env(tmp_path):
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
     layer = sp / 'clacoto'
     ignore = shutil.ignore_patterns('__pycache__')
-    # the wheel layout: the packages flat under `site-packages/clacoto`, no path bootstrap
+    # the wheel layout: the packages flat under `site-packages/clacoto`, no path bootstrap;
+    # config_ is self-contained — its resolver (config_root) ships inside the same package
     shutil.copytree(layer_src / 'src' / 'clacoto' / 'config_', layer / 'config_', ignore=ignore)
-    shutil.copytree(layer_src / 'src' / 'clacoto' / 'project', layer / 'project', ignore=ignore)
     shutil.copy2(layer_src / 'src' / 'clacoto' / '__init__.py', layer / '__init__.py')
     proj = tmp_path / 'proj'
     (proj / '.clacoto').mkdir(parents=True)
@@ -180,10 +180,10 @@ def test_config_pip_layout_reads_project_env(tmp_path):
 
 def test_modules_dir_is_the_layer_root_in_both_layouts():
     """ENV_MODULES_DIR: the checkout root in a checkout, the package directory in a wheel —
-    the `project_layer_up` tail rule, never the floors above `site-packages`."""
-    from clacoto.project.project import project_layer_up
+    the `config_root_layer_up` tail rule, never the floors above `site-packages`."""
+    from clacoto.config_.config_root import config_root_layer_up
     assert cfg.ENV_MODULES_DIR == Path(cfg.__file__).resolve().parents[
-        project_layer_up(cfg.__file__)]
+        config_root_layer_up(cfg.__file__)]
     assert (cfg.ENV_MODULES_DIR / 'src' / 'clacoto').is_dir() \
         or (cfg.ENV_MODULES_DIR / 'config_').is_dir()
 

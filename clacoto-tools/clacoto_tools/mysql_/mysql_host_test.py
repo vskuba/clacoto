@@ -38,7 +38,8 @@ def test_port_parse_not_published_is_zero():
 
 
 def test_docker_ps_parses_three_fields(monkeypatch):
-    monkeypatch.setattr(mod, 'project_main_root', lambda root='': '/proj')
+    """docker ps rows parse into (name, service, ports); a line without three fields is dropped."""
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root='': '/proj')
     seen = {}
 
     def fake_run(command, **kw):
@@ -54,8 +55,9 @@ def test_docker_ps_parses_three_fields(monkeypatch):
 
 
 def test_docker_ps_silent_on_trouble(monkeypatch):
+    """Docker absent or failing is "no containers", not an exception."""
     # Docker may be absent entirely — that is not a failure, it is "no containers".
-    monkeypatch.setattr(mod, 'project_main_root', lambda root='': '/proj')
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root='': '/proj')
 
     def boom(*a, **kw):
         raise OSError('no docker')
@@ -107,10 +109,11 @@ def test_address_falls_to_published_port(monkeypatch):
 
 
 def test_address_raises_when_nothing_found(monkeypatch):
+    """Neither the env address reachable nor a published port — a RuntimeError, not a silent guess."""
     _env(monkeypatch)
     monkeypatch.setattr(mod, 'mysql_host_reachable', lambda *a, **kw: False)
     monkeypatch.setattr(mod, '_published_port', lambda *a, **kw: 0)
-    monkeypatch.setattr(mod, 'project_main_root', lambda root='': '/proj')
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root='': '/proj')
     with pytest.raises(RuntimeError, match='Database unavailable.*Is compose up'):
         mod.mysql_host_address()
 

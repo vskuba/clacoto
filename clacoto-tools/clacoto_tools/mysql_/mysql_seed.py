@@ -1,5 +1,7 @@
 """Filling an empty database: apply the latest seed file if there is no data yet.
 
+Search: seed empty database, initial data sql, fresh install seed, apply seed once, database starting data.
+
 The third and final way to deliver SQL to a database, and all three answer
 different questions. `mysql_migration_up` moves the **schema** and remembers what is already applied.
 `backup_engine` captures and restores the **entire** state. A seed is
@@ -29,7 +31,7 @@ import pymysql
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_conn_get
-from clacoto.project.project import project_root
+from clacoto.config_.config_root import config_root_project_root
 from clacoto.sql_.sql_split import sql_split_statements
 
 # Where seed files live by default — from the project root.
@@ -118,7 +120,7 @@ def _dir(seeds_dir: str) -> str:
     if seeds_dir:
         return os.path.abspath(seeds_dir)
 
-    return os.path.join(str(project_root()), MYSQL_SEED_DIR)
+    return os.path.join(str(config_root_project_root()), MYSQL_SEED_DIR)
 
 
 def _latest(seeds_dir: str) -> str:

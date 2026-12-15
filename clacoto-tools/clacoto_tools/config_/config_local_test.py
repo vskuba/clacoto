@@ -40,14 +40,14 @@ def test_root_never_follows_a_borrowed_cwd(tmp_path, monkeypatch):
     """Launched inside someone else's project, the loader keeps its own checkout: a real
     project's machine settings must not reach a process that only borrowed the layer."""
     import clacoto.config_.config_local as local
-    from clacoto.project.project import project_layer_checkout
+    from clacoto.config_.config_root import config_root_layer_checkout
     consumer = tmp_path / 'consumer'
     (consumer / '.clacoto').mkdir(parents=True)
     (consumer / '.git').mkdir()
     (consumer / '.clacoto' / '.env').write_text('CLACOTO_NAME=intruder\n', encoding='utf-8')
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)   # no explicit claim: by place
     monkeypatch.chdir(consumer)
-    assert config_local_root() == project_layer_checkout(local.__file__)
+    assert config_local_root() == config_root_layer_checkout(local.__file__)
     assert config_local_values().get('CLACOTO_NAME') != 'intruder'
 
 
@@ -261,7 +261,6 @@ def test_layer_own_venv_reads_its_own_file(tmp_path):
     src = Path(__file__).resolve().parents[2]
     ignore = shutil.ignore_patterns('__pycache__')
     shutil.copytree(src / 'clacoto' / 'config_', layer / 'src' / 'clacoto' / 'config_', ignore=ignore)
-    shutil.copytree(src / 'clacoto' / 'project', layer / 'src' / 'clacoto' / 'project', ignore=ignore)
     shutil.copy2(src / 'clacoto' / '__init__.py', layer / 'src' / 'clacoto' / '__init__.py')
     script = ('import sys\n'
               f'sys.prefix = {str(layer / ".venv")!r}\n'     # the interpreter runs inside the layer's own venv
@@ -287,7 +286,6 @@ def test_pinned_wheel_consumer_reads_the_consumer_file(tmp_path):
     ignore = shutil.ignore_patterns('__pycache__')
     src = Path(__file__).resolve().parents[2]
     shutil.copytree(src / 'clacoto' / 'config_', layer / 'config_', ignore=ignore)
-    shutil.copytree(src / 'clacoto' / 'project', layer / 'project', ignore=ignore)
     shutil.copy2(src / 'clacoto' / '__init__.py', layer / '__init__.py')
     proj = tmp_path / 'proj'
     (proj / '.clacoto').mkdir(parents=True)
