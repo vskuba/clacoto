@@ -18,68 +18,6 @@ from clacoto.google_drive_.google_drive_ import (GOOGLE_DRIVE_API, GOOGLE_DRIVE_
                                          GOOGLE_DRIVE_FIELDS_BY_ID, GOOGLE_DRIVE_SCOPE,
                                          GOOGLE_DRIVE_TOKEN_URL)
 
-# ————— stand-ins —————
-
-
-class _Resp:
-    """An httpx client answer: status, JSON, text, bytes — whatever was asked for."""
-
-    def __init__(self, status=200, json_data=None, text='', content=b'', headers=None):
-        self.status_code = status
-        self._json = json_data
-        self.text = text
-        self.content = content
-        self.headers = headers or {}
-
-    def json(self):
-        return self._json if self._json is not None else json.loads(self.text)
-
-
-def _http(monkeypatch, module, get=None, post=None, calls=None):
-    """Replaces the module's `http_pool_client`: requests land in `calls`, answers come from `get`/`post`."""
-    calls = calls if calls is not None else []
-
-    class _Client:
-        async def get(self, url, params=None, headers=None, **kw):
-            calls.append({'kind': 'get', 'url': url, 'params': params,
-                          'headers': headers, 'kw': kw})
-            return get(url) if callable(get) else get
-
-        async def post(self, url, data=None, **kw):
-            calls.append({'kind': 'post', 'url': url, 'data': data, 'kw': kw})
-            return post(url, data) if callable(post) else post
-
-    @asynccontextmanager
-    async def fake_client(**kw):
-        calls.append({'kind': 'client', 'kw': kw})
-        yield _Client()
-
-    monkeypatch.setattr(module, 'http_pool_client', fake_client)
-    return calls
-
-
-def _rsa_key_json(tmp_path, name='sa.json'):
-    """A service account JSON key with a live RSA key — there is something to sign with, no network."""
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-
-    private = rsa.generate_private_key(public_exponent=65537, key_size=1024)
-    pem = private.private_bytes(serialization.Encoding.PEM,
-                                serialization.PrivateFormat.PKCS8,
-                                serialization.NoEncryption()).decode()
-    path = tmp_path / name
-    path.write_text(json.dumps({'type': 'service_account',
-                                'client_email': 'bot@proj.iam.gserviceaccount.com',
-                                'private_key': pem}), encoding='utf-8')
-    return path, private
-
-
-def _untouched_token(monkeypatch):
-    """A token without the crypto and network parts: so `google_drive_get` tests need not sign JWTs."""
-    async def fake_token(key_path='', scope=''):
-        return 'TOK'
-    monkeypatch.setattr(gd, 'google_drive_token', fake_token)
-
 
 # ————— the key path —————
 
@@ -159,9 +97,12 @@ def test_token_short_expiry_keeps_small_reserve(monkeypatch):
         return 'TOK', 60      # below GOOGLE_DRIVE_TOKEN_SPARE — the 30 s floor kicks in
 
     monkeypatch.setattr(gd, '_token_fetch', fake_fetch)
+    before = time.time()
     asyncio.run(gd.google_drive_token())
     _, until = gd._tokens['/k.json']
-    assert 25 < until - time.time() <= 30
+    # Anchored before the call: the 30 s floor counts from the fetch inside it, so a stall
+    # between the fetch and the assertion cannot eat the margin (a wall-clock lower bound did).
+    assert 30 <= until - before <= 30 + (time.time() - before)
 
 
 def test_token_default_scope_reaches_fetch(monkeypatch):
@@ -406,3 +347,66 @@ def test_list_pages_max_zero_still_asks_once(monkeypatch):
     monkeypatch.setattr(gd, 'google_drive_get', fake_get)
     assert asyncio.run(gd.google_drive_list('q', pages_max=0)) == []
     assert fake_get.calls == 1
+
+
+# ————— stand-ins —————
+
+
+class _Resp:
+    """An httpx client answer: status, JSON, text, bytes — whatever was asked for."""
+
+    def __init__(self, status=200, json_data=None, text='', content=b'', headers=None):
+        self.status_code = status
+        self._json = json_data
+        self.text = text
+        self.content = content
+        self.headers = headers or {}
+
+    def json(self):
+        return self._json if self._json is not None else json.loads(self.text)
+
+
+def _http(monkeypatch, module, get=None, post=None, calls=None):
+    """Replaces the module's `http_pool_client`: requests land in `calls`, answers come from `get`/`post`."""
+    calls = calls if calls is not None else []
+
+    class _Client:
+        async def get(self, url, params=None, headers=None, **kw):
+            calls.append({'kind': 'get', 'url': url, 'params': params,
+                          'headers': headers, 'kw': kw})
+            return get(url) if callable(get) else get
+
+        async def post(self, url, data=None, **kw):
+            calls.append({'kind': 'post', 'url': url, 'data': data, 'kw': kw})
+            return post(url, data) if callable(post) else post
+
+    @asynccontextmanager
+    async def fake_client(**kw):
+        calls.append({'kind': 'client', 'kw': kw})
+        yield _Client()
+
+    monkeypatch.setattr(module, 'http_pool_client', fake_client)
+    return calls
+
+
+def _rsa_key_json(tmp_path, name='sa.json'):
+    """A service account JSON key with a live RSA key — there is something to sign with, no network."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    pem = private.private_bytes(serialization.Encoding.PEM,
+                                serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption()).decode()
+    path = tmp_path / name
+    path.write_text(json.dumps({'type': 'service_account',
+                                'client_email': 'bot@proj.iam.gserviceaccount.com',
+                                'private_key': pem}), encoding='utf-8')
+    return path, private
+
+
+def _untouched_token(monkeypatch):
+    """A token without the crypto and network parts: so `google_drive_get` tests need not sign JWTs."""
+    async def fake_token(key_path='', scope=''):
+        return 'TOK'
+    monkeypatch.setattr(gd, 'google_drive_token', fake_token)

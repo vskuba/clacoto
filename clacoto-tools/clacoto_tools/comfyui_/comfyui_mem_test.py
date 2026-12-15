@@ -13,39 +13,14 @@ import clacoto.comfyui_.comfyui_mem as mem_mod
 from clacoto.comfyui_.comfyui_mem import comfyui_mem_fits, comfyui_mem_probe
 
 
-def _script(monkeypatch, values):
-    """The `_mem_stats` substitute: a ladder of answers in GiB, after the end — the last repeats.
-
-    The call counter is available to the caller: `run()` uses it to know how much was polled.
-    """
-    state = {'n': 0}
-
-    def fake(base=''):
-        i = state['n']
-        state['n'] = i + 1
-        v = values[min(i, len(values) - 1)]
-        if isinstance(v, Exception):
-            raise v
-        return v
-
-    monkeypatch.setattr(mem_mod, '_mem_stats', fake)
-    return state
-
-
-def _wait_for(state, n, timeout=2.0):
-    """Wait for exactly n calls to the stats — without live pauses for the whole measurement."""
-    deadline = time.monotonic() + timeout
-    while state['n'] < n and time.monotonic() < deadline:
-        time.sleep(0.002)
-    assert state['n'] >= n, 'the background polling did not start'
-
-
 def test_probe_peak_is_worst_moment(monkeypatch):
     """100 → 92.5 → 95: peak 7.5 GiB, free_min 92.5, the run result passed through."""
     state = _script(monkeypatch, [(120.0, 100.0), (120.0, 92.5), (120.0, 95.0)])
 
     def run():
-        _wait_for(state, 3)
+        # The counter counts call starts, not recorded values: the 4th start means the
+        # 3rd value is already in `seen` — the probe's short join cannot lose it under load.
+        _wait_for(state, 4)
         return 'ok'
 
     got = comfyui_mem_probe(run, 'http://farm:8188', poll=0.01)
@@ -119,3 +94,30 @@ def test_fits_custom_stop_moves_the_ceiling():
     assert comfyui_mem_fits(80.0, 100.0, stop=0.7) == {'fits': False,
                                                       'headroom': -10.0,
                                                       'limit': 70.0}
+
+
+def _script(monkeypatch, values):
+    """The `_mem_stats` substitute: a ladder of answers in GiB, after the end — the last repeats.
+
+    The call counter is available to the caller: `run()` uses it to know how much was polled.
+    """
+    state = {'n': 0}
+
+    def fake(base=''):
+        i = state['n']
+        state['n'] = i + 1
+        v = values[min(i, len(values) - 1)]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    monkeypatch.setattr(mem_mod, '_mem_stats', fake)
+    return state
+
+
+def _wait_for(state, n, timeout=2.0):
+    """Wait for exactly n calls to the stats — without live pauses for the whole measurement."""
+    deadline = time.monotonic() + timeout
+    while state['n'] < n and time.monotonic() < deadline:
+        time.sleep(0.002)
+    assert state['n'] >= n, 'the background polling did not start'
