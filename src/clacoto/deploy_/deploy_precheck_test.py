@@ -265,6 +265,23 @@ def test_lint_check_reports_the_changed_file(tmp_path, monkeypatch):
     assert pc._check_lint(tmp_path, ['src/other.py']) == []
 
 
+def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
+    """The `lint` line carries the test profile with no caller change: a changed
+    `*_test.py` whose test has no docstring stops the deploy."""
+    src = tmp_path / 'src'
+    (src / 'pkg').mkdir(parents=True)
+    (src / 'pkg' / 'a.py').write_text('"""A module."""\n', encoding='utf-8')
+    (src / 'pkg' / 'a_test.py').write_text(
+        '"""Checks for a."""\n\n\ndef test_a_works():\n    assert 1\n', encoding='utf-8')
+
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
+
+    found = pc._check_lint(tmp_path, ['src/pkg/a_test.py'])
+
+    assert any(one['check'] == 'lint' and one['level'] == 'stop'
+               and 'test_docstring' in one['what'] for one in found)
+
+
 def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
     """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
     spot = tmp_path / 'listed.txt'

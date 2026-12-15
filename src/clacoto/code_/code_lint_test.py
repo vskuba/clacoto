@@ -22,8 +22,12 @@ from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
                                      CODE_LINT_MAIN_LATE, CODE_LINT_PACKAGE_DIR,
                                      CODE_LINT_PREFIX, CODE_LINT_PUBLIC_LATE,
                                      CODE_LINT_SEARCH, CODE_LINT_TEST,
+                                     CODE_LINT_TEST_ASSERT, CODE_LINT_TEST_DOCSTRING,
+                                     CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_KINDS,
+                                     CODE_LINT_TEST_NAME, CODE_LINT_TEST_NETWORK,
+                                     CODE_LINT_TEST_SHAPE,
                                      CODE_LINT_ORDER_KINDS, code_lint,
-                                     code_lint_fix, code_lint_format)
+                                     code_lint_coverage, code_lint_fix, code_lint_format)
 
 # A module that breaks no rule: docstring with Search, a public named by the file's
 # prefix and carrying its own Search, the private below it. The fixtures that check one
@@ -79,6 +83,18 @@ TOOL = '''
         raise SystemExit(_main(sys.argv[1:]))
 '''
 
+# A test file that breaks no test-profile rule: a module docstring saying what is covered,
+# one `test_` function with a docstring and an assert. The test-profile fixtures start from
+# this shape so only the rule under check rings. It needs `note_take.py` beside it for T1.
+TEST_GOOD = '''
+    """Checks for note_take: the note comes back as written."""
+
+
+    def test_note_take_returns_the_note():
+        """The note text is returned unchanged."""
+        assert note_take_note('x') == 'x'
+'''
+
 
 # ————— the order rules, inherited from `code_def_order` —————
 
@@ -90,6 +106,7 @@ def test_clean_module_is_quiet(tmp_path):
 
 
 def test_public_after_private_def_is_flagged(tmp_path):
+    """A public def below a private one is the order finding — both line numbers, scope module, level stop."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -108,6 +125,7 @@ def test_public_after_private_def_is_flagged(tmp_path):
 
 
 def test_header_constant_does_not_open_private_section(tmp_path):
+    """A leading private constant does not open the private section, so a public def after it is clean."""
     _file(tmp_path, 'mod.py', '''
         _LIMIT = 5
 
@@ -120,6 +138,7 @@ def test_header_constant_does_not_open_private_section(tmp_path):
 
 
 def test_public_constant_after_private_def_is_flagged(tmp_path):
+    """A public constant placed below a private def is flagged, named by the constant."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -134,6 +153,7 @@ def test_public_constant_after_private_def_is_flagged(tmp_path):
 
 
 def test_class_body_is_checked_own_scope(tmp_path):
+    """A class body is judged in its own scope: a dunder does not open the section, the late public method is flagged."""
     _file(tmp_path, 'mod.py', '''
         class Box:
             def __init__(self):
@@ -156,6 +176,7 @@ def test_class_body_is_checked_own_scope(tmp_path):
 
 
 def test_nested_functions_are_left_alone(tmp_path):
+    """Only top-level defs are ordered — a nested function raises no finding of its own."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -173,6 +194,7 @@ def test_nested_functions_are_left_alone(tmp_path):
 
 
 def test_main_guard_must_be_last(tmp_path):
+    """The __main__ guard is clean at the end and flagged when a def trails it."""
     _file(tmp_path, 'clean.py', '''
         def go():
             return 1
@@ -203,6 +225,7 @@ def test_main_guard_must_be_last(tmp_path):
 
 
 def test_broken_file_silent_missing_path_raises(tmp_path):
+    """A syntax-broken file is skipped silently; a missing path raises RuntimeError."""
     (tmp_path / 'broken.py').write_text('def (:\n', encoding='utf-8')
 
     assert code_lint(tmp_path) == []
@@ -516,6 +539,7 @@ def test_without_git_everything_is_fresh(tmp_path):
 # ————— the fix engine, inherited untouched —————
 
 def test_fix_moves_private_below_last_public(tmp_path):
+    """The fix moves the private group below the last public, keeping its relative order."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -539,6 +563,7 @@ def test_fix_moves_private_below_last_public(tmp_path):
 
 
 def test_fix_keeps_decorators_and_leading_comments(tmp_path):
+    """A moved private keeps its decorator and the comment lines that introduce it."""
     _file(tmp_path, 'mod.py', '''
         import functools
 
@@ -563,6 +588,7 @@ def test_fix_keeps_decorators_and_leading_comments(tmp_path):
 
 
 def test_fix_section_headers_stay_with_what_they_introduce(tmp_path):
+    """A section header comment travels with the block it introduces, not stranded above."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -591,6 +617,7 @@ def test_fix_section_headers_stay_with_what_they_introduce(tmp_path):
 
 
 def test_fix_main_guard_moves_to_the_very_end(tmp_path):
+    """The fix moves the private below the public and the __main__ guard to the very end."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -619,6 +646,7 @@ def test_fix_main_guard_moves_to_the_very_end(tmp_path):
 
 
 def test_fix_main_guard_alone_moves(tmp_path):
+    """With no private to move, the fix still relocates a trailing __main__ guard to the end."""
     _file(tmp_path, 'mod.py', '''
         def public_one():
             return 1
@@ -639,6 +667,7 @@ def test_fix_main_guard_alone_moves(tmp_path):
 
 
 def test_fix_refuses_decorator_dependency(tmp_path):
+    """The fix refuses when a public decorator needs the private at definition time."""
     _file(tmp_path, 'mod.py', '''
         def _wrap(func):
             return func
@@ -653,6 +682,7 @@ def test_fix_refuses_decorator_dependency(tmp_path):
 
 
 def test_fix_refuses_default_argument_dependency(tmp_path):
+    """The fix refuses when a public default argument calls the private at definition time."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -666,6 +696,7 @@ def test_fix_refuses_default_argument_dependency(tmp_path):
 
 
 def test_fix_refuses_base_class_dependency(tmp_path):
+    """The fix refuses when a public class inherits the private base at definition time."""
     _file(tmp_path, 'mod.py', '''
         class _Base:
             pass
@@ -679,6 +710,7 @@ def test_fix_refuses_base_class_dependency(tmp_path):
 
 
 def test_fix_refuses_class_attribute_dependency(tmp_path):
+    """The fix refuses when a public class attribute calls the private at definition time."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -692,6 +724,7 @@ def test_fix_refuses_class_attribute_dependency(tmp_path):
 
 
 def test_fix_refuses_module_level_statement_dependency(tmp_path):
+    """The fix refuses when a module-level statement needs the private at definition time."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -708,6 +741,7 @@ def test_fix_refuses_module_level_statement_dependency(tmp_path):
 
 
 def test_fix_refuses_type_alias_dependency(tmp_path):
+    """The fix refuses when a module-level type alias needs the private at definition time."""
     _file(tmp_path, 'mod.py', '''
         class _Base:
             pass
@@ -724,6 +758,7 @@ def test_fix_refuses_type_alias_dependency(tmp_path):
 
 
 def test_fix_refuses_annotation_without_future_import(tmp_path):
+    """The fix refuses a return annotation naming the private when annotations are evaluated eagerly."""
     _file(tmp_path, 'mod.py', '''
         class _Base:
             pass
@@ -737,6 +772,7 @@ def test_fix_refuses_annotation_without_future_import(tmp_path):
 
 
 def test_fix_allows_annotation_with_future_import(tmp_path):
+    """With `from __future__ import annotations` the annotation is lazy, so the move is safe."""
     _file(tmp_path, 'mod.py', '''
         from __future__ import annotations
 
@@ -756,6 +792,7 @@ def test_fix_allows_annotation_with_future_import(tmp_path):
 
 
 def test_fix_allows_dependency_inside_the_moved_group(tmp_path):
+    """A dependency between two moved privates is safe — they travel together, order kept."""
     _file(tmp_path, 'mod.py', '''
         def _wrap(func):
             return func
@@ -779,6 +816,7 @@ def test_fix_allows_dependency_inside_the_moved_group(tmp_path):
 
 
 def test_fix_leaves_private_constants_in_the_header(tmp_path):
+    """Private constants stay in the header; the fix moves defs, not the constant preamble."""
     _file(tmp_path, 'mod.py', '''
         _LIMIT = 5
 
@@ -799,6 +837,7 @@ def test_fix_leaves_private_constants_in_the_header(tmp_path):
 
 
 def test_fix_moves_private_below_public_constant(tmp_path):
+    """A private def above a public constant is moved below that constant."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -814,6 +853,7 @@ def test_fix_moves_private_below_public_constant(tmp_path):
 
 
 def test_fix_is_idempotent(tmp_path):
+    """Running the fix a second time changes nothing and reports nothing to move."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -836,6 +876,7 @@ def test_fix_is_idempotent(tmp_path):
 
 
 def test_fix_preserves_syntax_comments_and_blank_lines(tmp_path):
+    """The rewrite keeps the docstring, imports, inner comments and two-blank-line spacing."""
     _file(tmp_path, 'mod.py', '''
         """Module docstring."""
         import os
@@ -860,6 +901,7 @@ def test_fix_preserves_syntax_comments_and_blank_lines(tmp_path):
 
 
 def test_fix_preserves_coding_cookie_and_final_newline(tmp_path):
+    """A coding cookie and a single trailing newline survive the rewrite byte-for-byte."""
     body = ('# -*- coding: latin-1 -*-\n'
             'def _helper():\n    return 1\n\n\n'
             'def public_one():\n    return _helper()\n')
@@ -874,6 +916,7 @@ def test_fix_preserves_coding_cookie_and_final_newline(tmp_path):
 
 
 def test_fix_preserves_missing_final_newline(tmp_path):
+    """A file without a final newline stays without one after the fix."""
     (tmp_path / 'mod.py').write_text(
         'def public_one():\n    return 1\n\n\n'
         "if __name__ == '__main__':\n    public_one()\n\n\n"
@@ -888,6 +931,7 @@ def test_fix_preserves_missing_final_newline(tmp_path):
 
 
 def test_fix_dry_shows_diff_and_writes_nothing(tmp_path):
+    """Dry mode prints a unified diff and the move report but leaves the file bytes unchanged."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -908,6 +952,7 @@ def test_fix_dry_shows_diff_and_writes_nothing(tmp_path):
 
 
 def test_fix_class_scope_findings_are_manual(tmp_path):
+    """A class-body order finding is reported as manual — the fix does not rewrite class bodies."""
     _file(tmp_path, 'mod.py', '''
         class Box:
             def _priv(self):
@@ -922,6 +967,7 @@ def test_fix_class_scope_findings_are_manual(tmp_path):
 
 
 def test_fix_broken_file_is_left_alone(tmp_path):
+    """A syntax-broken file is left byte-for-byte unchanged and reports nothing."""
     (tmp_path / 'broken.py').write_text('def (:\n', encoding='utf-8')
 
     assert code_lint_fix(tmp_path / 'broken.py') == []
@@ -931,6 +977,7 @@ def test_fix_broken_file_is_left_alone(tmp_path):
 # ————— the report —————
 
 def test_format_shows_first_hit_then_every_one():
+    """The short report shows the first order hit per file; --full lists every one with its scope."""
     found = [{'file': '/x/two.py', 'line': 5, 'name': 'PUBLIC', 'kind': CODE_LINT_PUBLIC_LATE,
               'after': '_p', 'after_line': 1, 'scope': 'module'},
              {'file': '/x/two.py', 'line': 8, 'name': 'other', 'kind': CODE_LINT_PUBLIC_LATE,
@@ -948,6 +995,7 @@ def test_format_shows_first_hit_then_every_one():
 
 
 def test_format_names_new_kinds_with_their_hint():
+    """A non-order kind is printed as `kind (line N) name: hint`."""
     found = [{'file': '/x/mod.py', 'line': 4, 'name': 'go_help',
               'kind': CODE_LINT_GRAMMAR, 'level': 'stop', 'what': 'the action must end the name'}]
 
@@ -959,6 +1007,7 @@ def test_format_names_new_kinds_with_their_hint():
 # ————— the CLI —————
 
 def test_cli_check_default_fix_and_dry(tmp_path):
+    """The CLI: --dry writes nothing, --check equals plain, --fix repairs and is idempotent."""
     _file(tmp_path, 'mod.py', '''
         def _helper():
             return 1
@@ -990,6 +1039,7 @@ def test_cli_check_default_fix_and_dry(tmp_path):
 
 
 def test_cli_fix_refusal_exits_one(tmp_path):
+    """A refused fix exits 1 with a `manual:` note and leaves the file unchanged."""
     _file(tmp_path, 'mod.py', '''
         def _wrap(func):
             return func
@@ -1008,6 +1058,7 @@ def test_cli_fix_refusal_exits_one(tmp_path):
 
 
 def test_cli_json_carries_the_findings(tmp_path):
+    """--json prints the finding rows, each with its kind and level."""
     _file(tmp_path, 'mod.py', '"""No search line."""\n')
 
     got = _cli('--json', str(tmp_path / 'mod.py'))
@@ -1044,9 +1095,335 @@ def test_cli_full_lists_the_debt(tmp_path):
 
 
 def test_cli_dry_without_fix_is_a_usage_error(tmp_path):
+    """--dry without --fix is a usage error: exit 2 and a note on stderr."""
     got = _cli('--dry', str(tmp_path))
 
     assert got.returncode == 2 and '--fix' in got.stderr
+
+
+# ————— the test profile (T1–T9) —————
+
+def test_a_clean_test_file_is_quiet(tmp_path):
+    """The reference test fixture: a module docstring, one named test with a docstring and
+    an assert, the module beside it — no test-profile finding."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD)
+
+    found = [one for one in code_lint(tmp_path)
+             if one['file'].endswith('note_take_test.py')
+             and one['kind'] in CODE_LINT_TEST_KINDS + (CODE_LINT_DOCSTRING,)]
+
+    assert found == []
+
+
+def test_test_shape_needs_the_module_beside_it(tmp_path):
+    """T1: a new `*_test.py` with no `<module>.py` next to it is a stop."""
+    _file(tmp_path, 'orphan_test.py', TEST_GOOD)
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_SHAPE]
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+
+
+def test_test_shape_blesses_a_suite_dir(tmp_path):
+    """T1: a test under a `tests/` suite dir needs no sibling module."""
+    (tmp_path / 'tests').mkdir()
+    _file(tmp_path / 'tests', 'suite_test.py', TEST_GOOD)
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_SHAPE] == []
+
+
+def test_a_public_helper_in_a_test_file_is_flagged(tmp_path):
+    """T2: a public function of a test file must be a `test_` — a helper becomes private."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    def helper_not_a_test():
+        """A public helper that belongs below, private."""
+        return 1
+    ''')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_NAME]
+
+    assert [one['name'] for one in found] == ['helper_not_a_test']
+
+
+def test_test_docstring_is_stop_for_a_new_test(tmp_path):
+    """T4: a new test function without a docstring stops."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        '        """The note text is returned unchanged."""\n', ''))
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_DOCSTRING]
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+
+
+def test_test_docstring_debt_is_look(tmp_path):
+    """T4: an old test without a docstring is advisory until someone touches it."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        '        """The note text is returned unchanged."""\n', ''))
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_DOCSTRING]
+
+    assert len(found) == 1 and found[0]['level'] == 'look'
+
+
+def test_a_test_must_assert_or_raise(tmp_path):
+    """T8: a test with neither an assert nor pytest.raises is flagged."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        "        assert note_take_note('x') == 'x'", "        note_take_note('x')"))
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_ASSERT]
+
+    assert len(found) == 1 and found[0]['name'] == 'test_note_take_returns_the_note'
+
+
+def test_pytest_raises_counts_as_a_check(tmp_path):
+    """T8: a test that only checks a raise is a real test."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        "        assert note_take_note('x') == 'x'",
+        '        with pytest.raises(ValueError):\n            note_take_note(None)'))
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_ASSERT] == []
+
+
+def test_a_documented_no_raise_test_opts_out(tmp_path):
+    """T8: a `no-assert` note in the docstring silences the rule for a no-raise test."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        '        """The note text is returned unchanged."""',
+        '        """A no-assert test: calling it must not raise."""').replace(
+        "        assert note_take_note('x') == 'x'", "        note_take_note('x')"))
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_ASSERT] == []
+
+
+def test_a_test_that_asserts_through_a_helper_is_quiet(tmp_path):
+    """T8: a test that delegates its check to a local asserting helper is a real test."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        "        assert note_take_note('x') == 'x'", "        _check_note()") + '''
+
+    def _check_note():
+        """The shared check the test delegates to."""
+        assert note_take_note('x') == 'x'
+    ''')
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_ASSERT] == []
+
+
+def test_network_import_without_a_stub_is_advisory(tmp_path):
+    """T5: a network import with no stub/guard in the file is a look, never a stop."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        '    """Checks for note_take: the note comes back as written."""',
+        '    """Checks for note_take: the note comes back as written."""\n    import requests'))
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_NETWORK]
+
+    assert len(found) == 1 and found[0]['level'] == 'look'
+
+
+def test_network_import_with_a_stub_is_quiet(tmp_path):
+    """T5: a file that names monkeypatch (or a fixture/mock) is taken to stub its calls."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.replace(
+        '    """Checks for note_take: the note comes back as written."""',
+        '    """Checks for note_take: the note comes back as written."""\n    import requests')
+        .replace('    def test_note_take_returns_the_note():',
+                 '    def test_note_take_returns_the_note(monkeypatch):'))
+
+    assert [one for one in code_lint(tmp_path)
+            if one['kind'] == CODE_LINT_TEST_NETWORK] == []
+
+
+def test_a_test_file_needs_a_module_docstring(tmp_path):
+    """T3: a test file without a module docstring is flagged; no Search line is asked of it."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD.split('"""', 2)[2].lstrip('\n'))
+
+    found = [one for one in code_lint(tmp_path)
+             if one['kind'] == CODE_LINT_DOCSTRING and one['file'].endswith('_test.py')]
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+
+
+def test_test_order_debt_is_look_and_touch_makes_it_stop(tmp_path):
+    """The order rule reads the same in a test, but its debt is look until the file changes."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'mod_test.py', '''
+        """Checks for mod."""
+
+
+        def _helper():
+            return 1
+
+
+        def test_mod_uses_helper():
+            """Catches the helper value."""
+            assert _helper() == 1
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    old = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_PUBLIC_LATE]
+
+    assert len(old) == 1 and old[0]['level'] == 'look'
+
+    spot = tmp_path / 'mod_test.py'
+    spot.write_text(spot.read_text(encoding='utf-8') + '''
+
+def test_mod_another_case():
+    """Catches another case."""
+    assert _helper() == 1
+''', encoding='utf-8')
+
+    touched = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_PUBLIC_LATE]
+
+    assert touched and all(one['level'] == 'stop' for one in touched)
+
+
+def test_fix_moves_a_test_helper_below_the_tests(tmp_path):
+    """`--fix` repairs the test order too: the helper lands below the last test."""
+    _file(tmp_path, 'mod_test.py', '''
+        """Checks for mod."""
+
+
+        def _helper():
+            return 1
+
+
+        def test_mod_uses_helper():
+            """Catches the helper value."""
+            assert _helper() == 1
+    ''')
+
+    report = code_lint_fix(tmp_path / 'mod_test.py')
+
+    assert report and ': manual:' not in report[0]
+    text = (tmp_path / 'mod_test.py').read_text(encoding='utf-8')
+    assert text.index('def test_mod_uses_helper') < text.index('def _helper')
+
+
+def test_conftest_gets_the_docstring_rule_not_test_rules(tmp_path):
+    """conftest.py is glue: a missing module docstring is flagged, a public fixture is not
+    called a bad test name."""
+    _file(tmp_path, 'conftest.py', '''
+        import pytest
+
+
+        @pytest.fixture
+        def thing():
+            return 1
+    ''')
+
+    kinds = {one['kind'] for one in code_lint(tmp_path)
+             if one['file'].endswith('conftest.py')}
+
+    assert CODE_LINT_DOCSTRING in kinds
+    assert CODE_LINT_TEST_NAME not in kinds and CODE_LINT_TEST_SHAPE not in kinds
+
+
+def test_duplicate_helper_across_three_files_is_advisory(tmp_path):
+    """T7: one helper body copied into three test files is a look suggesting a fixture."""
+    for name in ('a', 'b', 'c'):
+        _file(tmp_path, f'{name}_test.py', '''
+            """Checks."""
+
+
+            def _rows():
+                return [1, 2, 3]
+
+
+            def test_%s_rows():
+                """Catches rows."""
+                assert _rows() == [1, 2, 3]
+        ''' % name)
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_DUPLICATE]
+
+    assert len(found) == 3 and all(one['level'] == 'look' for one in found)
+
+
+def test_coverage_reports_public_functions_no_test_names(tmp_path):
+    """T9: a public function no test file mentions is reported; a mentioned one is not."""
+    _file(tmp_path, 'note_take.py', '''
+        """Takes a note.
+
+        Search: take a note.
+        """
+
+
+        def note_take_note(text: str) -> str:
+            """Take one note.
+
+            Search: take note.
+            """
+            return text
+
+
+        def note_take_unused() -> None:
+            """Nobody calls this.
+
+            Search: unused note.
+            """
+            return None
+    ''')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD)
+
+    rows = code_lint_coverage(tmp_path)
+
+    assert len(rows) == 1 and rows[0]['names'] == ['note_take_unused']
+
+
+def test_cli_coverage_is_a_hint_and_exits_zero(tmp_path):
+    """`--coverage` never gates: it prints the hint and exits 0 even with unmentioned names."""
+    _file(tmp_path, 'note_take.py', '''
+        """Takes a note.
+
+        Search: take a note.
+        """
+
+
+        def note_take_unused() -> None:
+            """Nobody calls this.
+
+            Search: unused note.
+            """
+            return None
+    ''')
+
+    got = _cli('--coverage', str(tmp_path))
+
+    assert got.returncode == 0 and 'note_take_unused' in got.stdout
+
+
+def test_e2e_harness_files_are_not_test_profile(tmp_path):
+    """`tests_/e2e/` harness code (no `_test` suffix, `tests_` not `tests`) stays a tool file."""
+    (tmp_path / 'tests_' / 'e2e').mkdir(parents=True)
+    _file(tmp_path / 'tests_' / 'e2e', 'tests_e2e_probe.py', '''
+        """The e2e probe harness."""
+
+
+        def probe_run():
+            """Runs the probe."""
+            return 1
+    ''')
+
+    found = code_lint(tmp_path / 'tests_' / 'e2e' / 'tests_e2e_probe.py')
+
+    assert CODE_LINT_TEST_NAME not in {one['kind'] for one in found}
 
 
 # ── implementation details ──

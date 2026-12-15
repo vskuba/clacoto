@@ -124,6 +124,26 @@ def test_batch_with_broken_order_shows_lint_finding(tmp_path):
     assert 'public after private' in text and 'Order and tool pattern' in text
 
 
+def test_batch_with_a_broken_test_file_shows_test_profile_finding(tmp_path):
+    """The test profile reaches the remark with no caller change: a new test function
+    without a docstring in a batch `*_test.py` is shown by its kind."""
+    seen = tmp_path / 'seen.json'
+    (tmp_path / 'note_book.py').write_text('"""A notebook."""\n', encoding='utf-8')
+    dirty = tmp_path / 'note_book_test.py'
+    dirty.write_text('"""Checks for note_book."""\n\n\n'
+                     'def test_note_book_saves():\n    assert 1\n', encoding='utf-8')
+    files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
+    transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
+
+    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+
+    assert verdict['block'] is True
+    hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
+    assert any(one['kind'] == 'test_docstring' and one['level'] == 'stop' for one in hits)
+    text = claude_hook_gate_code_review_format(verdict)
+    assert 'test_docstring' in text and 'Order and tool pattern' in text
+
+
 def test_budget_three_batches_then_silence(tmp_path):
     """Three questions per day — then silence: on the fourth batch the checkpoint is silent, though the threshold is taken."""
     seen = tmp_path / 'seen.json'

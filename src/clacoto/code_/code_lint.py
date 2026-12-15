@@ -24,13 +24,32 @@ recipes or prose only.
 * `test_file` — a runnable tool has `<module>_test.py` next to it;
 * `cli_help` — a runnable tool has argparse/`--help` or a documented argv contract.
 
+## The test profile
+
+A test file (`*_test.py`, `test_*.py`, `conftest.py`, or a file under a `tests/` suite dir)
+is not a tool: the naming/Search/CLI rules above stand down, and the test rules apply
+(`docs/tool_pattern.md`, "The test file"):
+
+* `test_shape` (T1) — `<module>_test.py` beside the module it tests, or in a `tests/` dir;
+* `test_name` (T2) — a public test is named `test_<what>`, in Latin letters;
+* `module_docstring` (T3) — the file says what it covers (no Search line is asked of a test);
+* `test_docstring` (T4) — every `test_` function says what it catches;
+* `test_network` (T5) — a network import pairs with a stub/guard (advisory);
+* `test_duplicate` (T7) — one helper body copied across ≥3 test files (advisory);
+* `test_assert` (T8) — a test asserts or raises, or documents itself `no-assert`;
+* the order rules read the same in a test (public tests above, private helpers below),
+  but their debt is **look** there — `--fix` moves it when the file is touched.
+
+T9 (`--coverage`) reports public functions no test references by name — a hint, never a gate.
+
 ## Levels: stop and look
 
 New and changed code must satisfy every rule; the accumulated debt is advisory. A
 finding is `stop` when its definition was added or its body changed against git HEAD
 (and the base branch, when the caller passes one), or when the file is new; otherwise
-it is `look`. The order rules and the Cyrillic lane stay `stop` everywhere — they were
-enforced before this file existed. `--full` lists the whole debt.
+it is `look`. The order rules and the Cyrillic lane stay `stop` everywhere in **tool**
+files — they were enforced before this file existed; in a **test** file the order debt is
+`look`. `--full` lists the whole debt.
 
 ## ⚠⚠ Why a tool and not `grep`
 
@@ -59,7 +78,7 @@ does not apply to it.
 Search: lint the tool pattern, check function order automatically, check Search lines
 and naming rules, validate a module against the tool pattern, move private definitions
 below public ones, reorder defs in a file, put the __main__ hook last, autofix the
-deploy order gate.
+deploy order gate, lint test files, check the test pattern, coverage by name.
 
 `--fix` (or `code_lint_fix(path)`) moves the offending top-level private definitions
 below the last public one and the `__main__` hook to the very end. Each block travels
@@ -81,6 +100,7 @@ otherwise it is reverted and reported.
 Usage:
 
     cct code_.code_lint <file|dir> [--json] [--full] [--fix [--dry]] [--profile layer|project]
+    cct code_.code_lint <dir> --coverage      # T9: public functions no test names (a hint)
 """
 import argparse
 import ast
@@ -121,15 +141,42 @@ CODE_LINT_PACKAGE_DIR = 'package_dir'
 CODE_LINT_TEST = 'test_file'
 CODE_LINT_CLI = 'cli_help'
 
+# The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
+# A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
+# do (`docs/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
+# their debt is advisory there (see `_lint_file`).
+CODE_LINT_TEST_SHAPE = 'test_shape'          # T1: <module>_test.py beside the module, or tests/
+CODE_LINT_TEST_NAME = 'test_name'            # T2: a public test is named test_<what>, in Latin
+CODE_LINT_TEST_DOCSTRING = 'test_docstring'  # T4: every test_ function says what it catches
+CODE_LINT_TEST_NETWORK = 'test_network'      # T5: a network import pairs with a stub/guard
+CODE_LINT_TEST_DUPLICATE = 'test_duplicate'  # T7: one helper body copied across >=3 test files
+CODE_LINT_TEST_ASSERT = 'test_assert'        # T8: a test asserts, or raises, or is marked no-assert
+
+# The test-profile kinds (T3 reuses CODE_LINT_DOCSTRING; order reuses the two order kinds).
+CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TEST_DOCSTRING,
+                        CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT)
+
+# T5: libraries that reach outward. Importing one is fine when the file also stubs it;
+# the finding is advisory — a lib imported only for its exception classes is legitimate.
+CODE_LINT_NETWORK_LIBS = frozenset({
+    'requests', 'httpx', 'urllib', 'urllib3', 'socket', 'paramiko', 'pymysql',
+    'aiohttp', 'websockets',
+})
+# A file that names any of these is taken to stub its outward calls (heuristic, LOOK only).
+CODE_LINT_STUB_WORDS = ('monkeypatch', 'http_mock_guard', 'fixture', 'mock', 'stub',
+                        'fake', 'patch')
+
 # The rules whose findings keep the old, always-blocking behaviour. Everything else the
 # validator added is `stop` only for new and changed code, `look` for the debt.
 CODE_LINT_ORDER_KINDS = (CODE_LINT_PUBLIC_LATE, CODE_LINT_MAIN_LATE, CODE_LINT_CYRILLIC)
 CODE_LINT_STOP = 'stop'
 CODE_LINT_LOOK = 'look'
 
-# Directories we never look into: foreign code and build traces.
+# Directories we never look into: foreign code and build traces. `tests/` is NOT skipped:
+# the test profile lint its suite files (T1 blesses that placement); `_is_tool` keeps the
+# tool rules off them, and `_package_checks` does not judge a suite dir as a package.
 CODE_LINT_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
-                  'migrations', 'tests')
+                  'migrations')
 
 # Names that are not tools however they are spelled: pytest's glue. The naming rules do
 # not apply to them (the order rules do).
@@ -169,6 +216,17 @@ CODE_LINT_HINTS = {
     CODE_LINT_TEST: 'no `<module>_test.py` next to the tool',
     CODE_LINT_CLI: 'a runnable module needs argparse (so `--help` works) or a '
                    'documented argv contract',
+    CODE_LINT_TEST_SHAPE: 'a test file is `<module>_test.py` beside the module it tests, '
+                          'or lives in a `tests/` suite dir',
+    CODE_LINT_TEST_NAME: 'a public test is named `test_<what>` in Latin letters; a helper '
+                         'that is not a test becomes private `_`',
+    CODE_LINT_TEST_DOCSTRING: 'a test function needs a one-line docstring saying what it catches',
+    CODE_LINT_TEST_NETWORK: 'a network library is imported with no stub/guard in the file — '
+                            'stub the outward call (docs/testing_rules.md §5.1)',
+    CODE_LINT_TEST_DUPLICATE: 'this helper body is copied across several test files — a shared '
+                              'fixture in the family conftest.py would hold it once',
+    CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
+                           'no-raise test carries a `no-assert` note in its docstring',
 }
 
 # A `git diff` hunk header: `@@ -old,len +new,len @@` — we need the `+` side.
@@ -187,7 +245,10 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
         root: a path to a `.py` or to a directory — then the tree is walked.
         profile: `layer` or `project`; empty — picked from the path. The profiles differ
             in the directory-naming rule only (`docs/naming_rules.md`); every other
-            rule is the same in both trees.
+            rule is the same in both trees. A test file (`*_test.py`, `test_*.py`,
+            `conftest.py`, or under a `tests/` dir) is routed to the **test profile**
+            regardless of this choice — the tool naming/Search/CLI rules do not apply
+            to it (`docs/tool_pattern.md`, "The test file").
         cyrillic: run the `tool_typo_cyrillic` lane; wiring points that already run it
             as their own check pass False, so a finding is not reported twice.
         base: git ref the changedness is measured against, in addition to HEAD
@@ -227,6 +288,9 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
 
     out.extend(_package_checks(spot, prof, changes))
 
+    if spot.is_dir():
+        out.extend(_test_duplicate_checks(spot))
+
     return out
 
 
@@ -254,6 +318,16 @@ def code_lint_format(found: list, full: bool = False) -> str:
     debt = [one for one in found if one.get('level', CODE_LINT_STOP) == CODE_LINT_LOOK]
     blocked = [one for one in found if one.get('level', CODE_LINT_STOP) == CODE_LINT_STOP]
     real = blocked + (debt if full else [])
+
+    # ⚠ Keep every finding of a file under that file's one header: `blocked + debt` puts
+    # a file's look rows after all the stop rows, and without regrouping a look row would
+    # print under whichever file's header was opened last (docs/tool_pattern.md report).
+    by_file = {}
+
+    for item in real:
+        by_file.setdefault(item['file'], []).append(item)
+
+    real = [item for group in by_file.values() for item in group]
 
     for item in real:
         name = item['file']
@@ -335,6 +409,64 @@ def code_lint_fix(path: str, dry: bool = False) -> list:
     return out
 
 
+def code_lint_coverage(root: str) -> list:
+    """
+    T9: public functions of non-test modules that no test file references by name.
+
+    Search: coverage by name, which public functions no test mentions, untested tool
+    functions, a coverage hint without running the suite.
+
+    Args:
+        root: a path to a `.py` or to a directory — then the tree is walked.
+
+    Returns:
+        Rows `{'file', 'names'}` for each non-test module with at least one public
+        function whose name appears in no test file's text.
+
+    ⚠ Report only, **never a gate**: a function may be covered indirectly (called through
+    another name), and a name search cannot see that. This is a hint for where to look,
+    not a verdict — `--coverage` prints it and exits 0 whatever it says.
+
+    Raises:
+        RuntimeError: the path does not exist.
+    """
+    spot = Path(root)
+    files = _files_of(spot)
+
+    words = set()
+
+    for one in files:
+        if not _is_test(one):
+            continue
+
+        try:
+            words.update(re.findall(r'[A-Za-z_][A-Za-z0-9_]*',
+                                    one.read_text(encoding='utf-8')))
+        except (OSError, UnicodeDecodeError):
+            continue
+
+    out = []
+
+    for one in files:
+        if not _is_tool(one):
+            continue
+
+        try:
+            tree = ast.parse(one.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+
+        names = [node.name for node in tree.body
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                 and not node.name.startswith('_')]
+        missing = [name for name in names if name not in words]
+
+        if missing:
+            out.append({'file': str(one), 'names': missing})
+
+    return out
+
+
 def _files_of(path: Path) -> list:
     """The `.py` files of a file-or-tree path; the skip directories are never walked."""
     if not path.exists():
@@ -366,6 +498,25 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
                     'scope': 'module', 'what': one['hint']}
                    for one in tool_typo_cyrillic(str(path)))
 
+    change = _change_of(path, changes)
+
+    if _is_test(path):
+        # ⚠ In a test file the order rule reads the same (public tests above, private
+        # helpers below), but its accumulated debt is advisory: 321 files grew helpers-first
+        # and `--fix` moves them when someone touches the file. Only new/changed code stops.
+        for one in out:
+            if one['kind'] in (CODE_LINT_PUBLIC_LATE, CODE_LINT_MAIN_LATE):
+                one['level'] = (CODE_LINT_STOP if _changed_uses(change)
+                                else CODE_LINT_LOOK)
+
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return out
+
+        out.extend(_test_checks(tree, path, root, change, text))
+        return out
+
     if not _is_tool(path):
         return out
 
@@ -374,13 +525,28 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     except SyntaxError:
         return out
 
-    change = _change_of(path, changes)
     out.extend(_docstring_checks(tree, path, change, typo_lines))
     out.extend(_function_checks(tree, path, change, typo_lines))
     out.extend(_name_checks(path, root, change))
     out.extend(_runnable_checks(tree, path, text, change))
 
     return out
+
+
+def _is_test(path: Path) -> bool:
+    """Is this file a test the test profile speaks about — a `*_test.py` / `test_*.py`
+    module, pytest's `conftest.py` glue, or a file inside a `tests/` suite dir.
+
+    ⚠ `tests_/e2e/` is harness code, not a suite dir: its part is `tests_`, not `tests`,
+    and its files carry no `_test` suffix — they stay outside the test profile.
+    """
+    if path.name == 'conftest.py':
+        return True
+
+    if path.stem.endswith('_test') or path.name.startswith('test_'):
+        return True
+
+    return any(part == 'tests' for part in path.parts)
 
 
 def _is_tool(path: Path) -> bool:
@@ -392,6 +558,197 @@ def _is_tool(path: Path) -> bool:
         return False
 
     return 'tests' not in path.parts
+
+
+def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
+    """The test profile on one file: shape, names, docstrings, network, asserts.
+
+    `conftest.py` is glue: it gets the module-docstring and network checks (and the order
+    rule, applied by the caller), but no shape/name/docstring/assert rule — it holds
+    fixtures, not `test_` functions.
+    """
+    out = []
+    glue = path.name == 'conftest.py'
+    level_file = CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
+
+    # T3 — the module docstring says what is covered. No Search line: a test is not a tool
+    # the catalog indexes, so only the summary is asked of it.
+    lit = _docstring_literal(tree)
+
+    if lit is None or not lit.value.strip():
+        out.append(_at(str(path), 1, path.name, CODE_LINT_DOCSTRING, None,
+                       CODE_LINT_HINTS[CODE_LINT_DOCSTRING], level_file))
+
+    # T5 — a network import with no stub/guard in the file (advisory).
+    out.extend(_test_network_check(tree, path, text))
+
+    if glue:
+        return out
+
+    # T1 — the file sits beside the module it tests, or in a `tests/` suite dir.
+    out.extend(_test_shape_check(path, change))
+
+    # Private helpers of this file that assert: a test may delegate its check to one.
+    asserting = frozenset(
+        node.name for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith('_') and _test_asserts(node))
+
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+
+        name = node.name
+
+        if name.startswith('_'):
+            continue                      # a private helper: the order rule owns its place
+
+        level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
+
+        # T2 — a public function of a test file is a test named `test_<what>`, in Latin.
+        if not re.fullmatch(r'test_[A-Za-z0-9_]+', name):
+            out.append(_at(str(path), node.lineno, name, CODE_LINT_TEST_NAME, None,
+                           CODE_LINT_HINTS[CODE_LINT_TEST_NAME], level))
+            continue
+
+        # T4 — the test says what it catches.
+        lit = _docstring_literal(node)
+
+        if lit is None or not lit.value.strip():
+            out.append(_at(str(path), node.lineno, name, CODE_LINT_TEST_DOCSTRING, None,
+                           CODE_LINT_HINTS[CODE_LINT_TEST_DOCSTRING], level))
+
+        # T8 — the test asserts or raises, unless it documents itself as a no-raise test.
+        doc = ast.get_docstring(node) or ''
+
+        if 'no-assert' not in doc.lower() and not _test_asserts(node, asserting):
+            out.append(_at(str(path), node.lineno, name, CODE_LINT_TEST_ASSERT, None,
+                           CODE_LINT_HINTS[CODE_LINT_TEST_ASSERT], level))
+
+    return out
+
+
+def _test_shape_check(path: Path, change: dict) -> list:
+    """T1: `<module>_test.py` beside the module, or a file in a `tests/` suite dir.
+
+    A name finding stops only when the file itself is new — an old misplaced test is
+    debt, renamed when someone makes it a new file on purpose (as the tool name rule).
+    """
+    if any(part == 'tests' for part in path.parts):
+        return []                          # a suite dir is a blessed placement
+
+    level = CODE_LINT_STOP if change and change.get('new') else CODE_LINT_LOOK
+    stem = path.stem
+
+    if not stem.endswith('_test'):
+        return [_at(str(path), 1, stem, CODE_LINT_TEST_SHAPE, None,
+                    CODE_LINT_HINTS[CODE_LINT_TEST_SHAPE], level)]
+
+    module = stem[:-len('_test')]
+
+    if (path.parent / f'{module}.py').exists():
+        return []
+
+    return [_at(str(path), 1, stem, CODE_LINT_TEST_SHAPE, None,
+                CODE_LINT_HINTS[CODE_LINT_TEST_SHAPE] + f' — no `{module}.py` beside it',
+                level)]
+
+
+def _test_network_check(tree, path: Path, text: str) -> list:
+    """T5: a top-level network-library import with no stub/guard named in the file.
+
+    Advisory always: importing a lib only for its exception classes is legitimate, and a
+    heuristic must not fail a build over it — it reports, the human decides.
+    """
+    lowered = text.lower()
+
+    if any(word in lowered for word in CODE_LINT_STUB_WORDS):
+        return []
+
+    out = []
+
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            mods = [alias.name.split('.')[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            mods = [node.module.split('.')[0]]
+        else:
+            continue
+
+        for mod in mods:
+            if mod in CODE_LINT_NETWORK_LIBS:
+                out.append(_at(str(path), node.lineno, mod, CODE_LINT_TEST_NETWORK, None,
+                               CODE_LINT_HINTS[CODE_LINT_TEST_NETWORK], CODE_LINT_LOOK))
+
+    return out
+
+
+def _test_asserts(node, helpers: frozenset = frozenset()) -> bool:
+    """Does the test body assert, call `raises`, or call a local helper that itself asserts.
+
+    `helpers` names the private functions of the same file whose body asserts — a test that
+    delegates its check to such a wrapper (`_refused(...)`) is a real test, not a silent one.
+    """
+    for one in ast.walk(node):
+        if isinstance(one, ast.Assert):
+            return True
+
+        if isinstance(one, ast.Call):
+            func = one.func
+
+            if isinstance(func, ast.Attribute) and func.attr == 'raises':
+                return True
+
+            if isinstance(func, ast.Name):
+                if func.id == 'raises' or func.id in helpers:
+                    return True
+
+    return False
+
+
+def _test_duplicate_checks(spot: Path) -> list:
+    """T7: one private helper body copied across >=3 test files — a shared fixture in the
+    family's `conftest.py` would hold it once. Advisory; a helper whose docstring explains
+    the deliberate duplicate (`code_rules.md` §4) is left alone.
+    """
+    groups = {}
+
+    for one in _files_of(spot):
+        if not _is_test(one) or one.name == 'conftest.py':
+            continue
+
+        try:
+            tree = ast.parse(one.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+
+            if not node.name.startswith('_') or node.name.startswith('__'):
+                continue
+
+            if 'duplicate' in (ast.get_docstring(node) or '').lower():
+                continue
+
+            key = (node.name, ast.dump(ast.Module(body=node.body, type_ignores=[])))
+            groups.setdefault(key, []).append((str(one), node.lineno))
+
+    out = []
+
+    for (name, _), places in groups.items():
+        files = {file for file, _ in places}
+
+        if len(files) < 3:
+            continue
+
+        for file, line in places:
+            out.append(_at(file, line, name, CODE_LINT_TEST_DUPLICATE, None,
+                           CODE_LINT_HINTS[CODE_LINT_TEST_DUPLICATE]
+                           + f' — `{name}` in {len(files)} test files', CODE_LINT_LOOK))
+
+    return out
 
 
 def _docstring_checks(tree, path: Path, change: dict, typo_lines: set) -> list:
@@ -527,6 +884,9 @@ def _package_checks(root: Path, profile: str, changes) -> list:
     for one in sorted(root.rglob('*.py')):
         if any(part in CODE_LINT_SKIP for part in one.parts):
             continue
+
+        if 'tests' in one.parts:
+            continue                      # a suite dir is not a package the rule judges
 
         folder = one.parent
 
@@ -1107,7 +1467,8 @@ def _main(argv: list) -> int:
     """The CLI behind both names — the deprecated alias calls it, so parsing lives once."""
     parser = argparse.ArgumentParser(
         description='Check a file or a tree against the tool pattern: order, names, '
-                    'docstrings, Search lines, tests, CLI (docs/tool_pattern.md).')
+                    'docstrings, Search lines, tests, CLI — and the test profile over '
+                    '*_test.py (docs/tool_pattern.md).')
     parser.add_argument('root', help='file or tree')
     parser.add_argument('--full', action='store_true',
                         help='list the whole debt, not only what must be fixed now')
@@ -1120,6 +1481,9 @@ def _main(argv: list) -> int:
                         help='move private definitions below publics, __main__ to the end')
     parser.add_argument('--dry', action='store_true',
                         help='with --fix: show a unified diff, write nothing')
+    parser.add_argument('--coverage', action='store_true',
+                        help='report public functions no test references by name (T9); '
+                             'a hint, never a gate — exits 0')
     args = parser.parse_args(argv)
 
     if args.dry and not args.fix:
@@ -1127,6 +1491,23 @@ def _main(argv: list) -> int:
         return 2
 
     try:
+        if args.coverage:
+            rows = code_lint_coverage(args.root)
+
+            if args.json:
+                import json
+
+                print(json.dumps(rows, ensure_ascii=False, indent=2))
+            elif not rows:
+                print('coverage by name: every public function is mentioned by a test')
+            else:
+                for row in rows:
+                    print(f"{row['file']}: {', '.join(row['names'])}")
+
+                print(f'\nmodules with unmentioned public functions: {len(rows)}')
+
+            return 0                       # a hint, never a gate
+
         if args.fix:
             got = code_lint_fix(args.root, dry=args.dry)
             print('\n'.join(got) if got else 'order is correct: nothing to move')
