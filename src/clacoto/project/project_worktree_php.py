@@ -29,6 +29,7 @@ python3 -m project_.project_worktree test <repo> --worktree <copy> --suite behat
 ```
 """
 import argparse
+import csv
 import json
 import os
 import re
@@ -413,14 +414,15 @@ def _php_digest(suite: str, output: str, code: int, filt: str = '') -> dict:
                   else 'behat: the result is not parsed — see the journal')
     elif suite == 'phpcs':
         before, marker, after = output.partition('=== base run ===')
-        rows_now, errors_now = _phpcs_count(before)
+        rows_now, errors_now, warnings_now, parsed, rec_now = _phpcs_count(before)
         failed = errors_now
         has_base = marker and bool(after.strip())
-        rows_base, _ = _phpcs_count(after) if has_base else (0, 0)
-        failures = [f'{one}: {msg}' for one, _, _, msg in
-                    re.findall(r'"([^"]+)","(\d+)","[^"]*","(ERROR|WARNING)","([^"]*)"', before)[:20]]
-        delta = f', delta against the base {rows_now - rows_base:+d} (was {rows_base})' if has_base else ''
-        digest = f'phpcs: {rows_now} findings ({errors_now} errors){delta}'
+        base = _phpcs_count(after) if has_base else (0, 0, 0, True, [])
+        failures = [f'{one}: {msg}' for one, _, _, msg in rec_now[:20]]
+        delta = (f', delta against the base {rows_now - base[0]:+d} (was {base[0]})'
+                 if has_base and base[3] else '')
+        digest = ('phpcs: unparsed — see the journal' if not parsed else
+                  f'phpcs: {rows_now} findings ({errors_now} errors, {warnings_now} warnings){delta}')
     else:
         bad = re.search(r'([\d,]+) errors? found', output)
         failures = re.findall(r'^(\S+\.php:\d+):\d+ (error \w+)', output, re.M)[:20]
@@ -429,15 +431,37 @@ def _php_digest(suite: str, output: str, code: int, filt: str = '') -> dict:
         passed = 1 if not bad and re.search(r'No errors (detected|found)', output) else 0
         digest = (f'psalm: {failed} errors' if bad else
                   'psalm: clean' if passed else 'psalm: the run broke — see the journal')
-    broken = 'not parsed' in digest or 'the run broke' in digest
+    broken = 'not parsed' in digest or 'the run broke' in digest or 'unparsed' in digest
     return {'ok': code == 0 and failed == 0 and not broken, 'code': code, 'passed': passed,
             'failed': failed, 'failures': failures, 'digest': digest}
 
 
+# The phpcs csv line, as `--report=csv` really writes it:
+# `"processors/X.php",24,13,error,"Expected 0 spaces after opening bracket; newline found",PSR2.…,5,1`
+# — the header is `File,Line,Column,Type,Message,Source,Severity,Fixable`, Line/Column are bare
+# numbers, Type is lowercase, Message is quoted and can hold commas. Older phpcs quotes every
+# field and capitalizes Type, so both shapes are recognized.
+PHPCS_CSV_HEADER = re.compile(r'^"?File"?\s*,\s*"?Line"?', re.I)
+PHPCS_KINDS = ('error', 'warning')
+
+
 def _phpcs_count(chunk: str) -> tuple:
-    """(the number of records, the number of errors) from the phpcs csv report; empty output — zero findings."""
-    rows = re.findall(r'"[^"]*","(\d+)","[^"]*","(ERROR|WARNING)"', chunk)
-    return len(rows), sum(1 for _, kind in rows if kind == 'ERROR')
+    """(records, errors, warnings, parsed, records as (file, line, type, message)) from the phpcs csv report; empty output — zero findings.
+
+    The csv module does the job: the Message is quoted with commas inside, so a regex either
+    cuts the line at the first message comma or, expecting quoted numbers and an uppercase
+    Type, misses every line and reports a red run as 0 findings. A non-empty chunk without the
+    header and without a recognizable line is **not** a clean run: `parsed` comes back false and
+    the digest says 'unparsed', not 0.
+    """
+    lines = chunk.splitlines()
+    head = next((i for i, one in enumerate(lines) if PHPCS_CSV_HEADER.match(one)), None)
+    records = [(one[0], one[1], one[3].strip().lower(), one[4]) for one in
+               csv.reader(lines[head + 1:] if head is not None else lines)
+               if len(one) >= 5 and one[1].strip().isdigit() and one[3].strip().lower() in PHPCS_KINDS]
+    errors = sum(1 for _, _, kind, _ in records if kind == 'error')
+    parsed = head is not None or bool(records) or not chunk.strip()
+    return len(records), errors, len(records) - errors, parsed, records
 
 
 def _docker_run(name: str, image: str, networks: list, spec: dict, mounts: list, code: str,

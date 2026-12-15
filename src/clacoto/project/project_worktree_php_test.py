@@ -157,6 +157,41 @@ def test_phpcs_delta_against_base(tmp_path, monkeypatch):
     assert '2 findings' in result['digest'] and 'delta against the base +1 (was 1)' in result['digest']
 
 
+def test_phpcs_parses_real_csv_rows_and_delta():
+    """The shapes the journal really holds: bare numbers, lowercase Type, a quoted Message with a comma."""
+    header = 'File,Line,Column,Type,Message,Source,Severity,Fixable\n'
+    now = ('WARNING: The  standard uses 1 deprecated sniff\n' + header +
+           '"processors/Nuvei/Api/Response/ApiResponseManager.php",24,13,error,'
+           '"Expected 0 spaces after opening bracket; newline found",'
+           'PSR2.ControlStructures.ControlStructureSpacing.SpacingAfterOpenBrace,5,1\n'
+           '"processors/Nuvei/Api/Response/ApiResponseManager.php",42,17,error,'
+           '"Expected 1 space after cast statement; 0 found",Generic.Formatting.SpaceAfterCast.NoSpace,5,1\n'
+           '"processors/Nuvei/PaymentNotificationProcessor.php",42,17,warning,'
+           '"Expected 1 space after operator; 2 found, nope",Generic.Formatting.SpaceAfterOperator,5,0\n'
+           'Xdebug: [Step Debug] Could not connect to debugging client.\n')
+    base = header + '"php-base/processors/Nuvei/Api/Response/ApiResponseManager.php",22,13,error,' \
+                    '"Expected 0 spaces after opening bracket; newline found",' \
+                    'PSR2.ControlStructures.ControlStructureSpacing.SpacingAfterOpenBrace,5,1\n'
+    result = php._php_digest('phpcs', now + '=== base run ===\n' + base, 1)
+    assert result['failed'] == 2                                     # errors; warnings are counted apart
+    assert 'phpcs: 3 findings (2 errors, 1 warnings)' in result['digest']
+    assert 'delta against the base +2 (was 1)' in result['digest']
+    assert result['failures'][2] == ('processors/Nuvei/PaymentNotificationProcessor.php: '
+                                     'Expected 1 space after operator; 2 found, nope')
+
+
+def test_phpcs_unparsable_report_says_unparsed_not_zero():
+    out = 'PHP Fatal error:  Uncaught Exception: memory exhausted in ' \
+          'vendor/squizlabs/php_codesniffer/CodeSniffer/Runner.php\n'
+    result = php._php_digest('phpcs', out, 255)
+    assert 'unparsed' in result['digest'] and not result['ok'] and result['failed'] == 0
+
+
+def test_phpcs_clean_run_reads_zero_not_unparsed():
+    result = php._php_digest('phpcs', 'File,Line,Column,Type,Message,Source,Severity,Fixable\n', 0)
+    assert result['ok'] and 'phpcs: 0 findings (0 errors, 0 warnings)' in result['digest']
+
+
 def test_phpcs_skips_when_nothing_changed(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     tree = _worktree(repo, tmp_path)
