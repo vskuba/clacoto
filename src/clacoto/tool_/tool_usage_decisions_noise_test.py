@@ -5,6 +5,8 @@ the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture
 the crash-vs-refusal split, and the naming grammar. Generic phrases and a fixed clock keep the
 recency deterministic; the thresholds mirror the live-journal analysis in docs/project_tools.md.
 """
+from pathlib import Path
+
 from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_is_crash,
                                       tool_usage_log, tool_usage_synthetic_scope,
                                       TOOL_USAGE_SYNTHETIC_ENV)
@@ -241,6 +243,38 @@ def test_is_crash_predicate():
     assert not tool_usage_is_crash(0) and not tool_usage_is_crash(1) and not tool_usage_is_crash(3)
     assert tool_usage_is_crash(3, crash_codes={3})
     assert not tool_usage_is_crash(None)
+
+
+def test_audited_verdict_codes_are_not_crashes():
+    """The crash audit flagged these as overcounted: the fleet tool's success-with-findings
+    code 10 and the CircleCI verdict codes 3/4/5 (plus the release refusal 2). The split must
+    read them as answers, not defects — their real docstrings document them as exit codes, not
+    crash codes — while a genuine traceback (70) on the same tool is still a fix decision."""
+    layer = Path(__file__).resolve().parent.parent          # src/clacoto
+    inventory = [
+        {'module': 'rabbitmq_.rabbitmq_fleet', 'summary': 'queue overview',
+         'path': str(layer / 'rabbitmq_/rabbitmq_fleet.py')},
+        {'module': 'circleci_.circleci_watch', 'summary': 'watch ci',
+         'path': str(layer / 'circleci_/circleci_watch.py')},
+        {'module': 'circleci_.circleci_board', 'summary': 'ci board',
+         'path': str(layer / 'circleci_/circleci_board.py')},
+        {'module': 'circleci_.circleci_release', 'summary': 'tag release',
+         'path': str(layer / 'circleci_/circleci_release.py')},
+    ]
+    verdicts = [('rabbitmq_.rabbitmq_fleet', 10),
+                ('circleci_.circleci_watch', 3), ('circleci_.circleci_watch', 4),
+                ('circleci_.circleci_board', 3), ('circleci_.circleci_board', 4),
+                ('circleci_.circleci_board', 5),
+                ('circleci_.circleci_release', 2), ('circleci_.circleci_release', 3),
+                ('circleci_.circleci_release', 4), ('circleci_.circleci_release', 5)]
+    for module, rc in verdicts:
+        events = [_run(NOW - DAY, module, rc, session='s1'),
+                  _run(NOW - DAY, module, rc, session='s2')]
+        assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX) == [], (module, rc)
+    # a real traceback on one of the same tools is still a crash, not swept away by the filter
+    events = [_run(NOW - DAY, 'circleci_.circleci_watch', 70, session='s1'),
+              _run(NOW - DAY, 'circleci_.circleci_watch', 70, session='s2')]
+    assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX)) == 1
 
 
 # ── Rule 7: suggested names follow the naming grammar, or are omitted ──────────────────────
