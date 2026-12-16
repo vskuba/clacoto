@@ -47,7 +47,10 @@ YUNET_PATH_OLD = Path.home() / '.dsh' / 'models' / 'yunet2023.onnx'
 
 
 def video_duration(video) -> float:
-    """Video seconds via ffprobe; 0.0 — ffmpeg does not see the file at all."""
+    """Video seconds via ffprobe; 0.0 — ffmpeg does not see the file at all.
+
+    Search: video length in seconds via ffprobe, how long is this video, zero when ffmpeg cannot read the file
+    """
     r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
                         '-of', 'default=nw=1:nk=1', str(video)],
                        capture_output=True, text=True)
@@ -59,6 +62,8 @@ def video_duration(video) -> float:
 
 def video_frames(video, every_sec: float = 2.0, out: str = '', width: int = 0) -> list:
     """Frames every `every_sec` seconds: `[{path, sec}]`, sorted by time.
+
+    Search: frames every few seconds of video, stills from a video with timestamps, sample the video into pictures
 
     `out` — a directory; empty — `<video>.frames/` next to the file. `width` —
     bring the width to it (height proportionally): not needed for looking, for
@@ -88,6 +93,8 @@ def video_frames(video, every_sec: float = 2.0, out: str = '', width: int = 0) -
 def video_faces(video, out: str = '', every_sec: float = 2.0, top: int = 12,
                 min_side: int = 40) -> list:
     """The best faces of the video: `[{path, sec, score, side, sheet}]` by falling quality.
+
+    Search: best faces from a video, face per second with score and sheet, extract faces out of a recording
 
     Crops are `<out>/crop_NNN.jpg` (numbered by quality), the sheet is
     `<out>/faces_sheet.jpg`; `sheet` on the first entry. `min_side` cuts off
@@ -132,6 +139,10 @@ def video_faces(video, out: str = '', every_sec: float = 2.0, top: int = 12,
 
 
 def video_main(argv: list[str] | None = None) -> int:
+    """CLI: python -m video.video duration|frames|faces — the video through ffmpeg.
+
+    Search: video tool from the command line, extract frames and faces as cli, video length check from the shell
+    """
     parser = ToolArgumentParser(description='video → frames and faces')
     sub = parser.add_subparsers(dest='command', required=True)
 
