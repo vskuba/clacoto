@@ -7,6 +7,9 @@ def translate_text(text, target='ru'):
     """
         Translates text, minding Google limits (up to 5000 characters)
         and possible network errors.
+
+        Search: translate text with google translate, translate a chunk under 5000 chars, machine translation with network error handling
+
         """
     if not text or text.isspace():
         return text
