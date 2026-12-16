@@ -171,10 +171,10 @@ def test_run_without_a_runner_refuses(tmp_path):
         doc.mysql_rehearse_doctrine_run(str(root))
 
 
-def test_runner_door_gives_the_core_runner():
-    """The CLI's one guarded seam: in a full checkout it hands over the core worktree runner."""
-    from clacoto.project.project_worktree_php import project_worktree_php_run
-    assert doc.mysql_rehearse_doctrine_runner() is project_worktree_php_run
+def test_runner_door_gives_the_tool_runner():
+    """The CLI's runner door: it hands over the worktree PHP tool's run, a plain import — no seam."""
+    from clacoto.php_.php_worktree import php_worktree_run
+    assert doc.mysql_rehearse_doctrine_runner() is php_worktree_run
 
 
 def _repo(tmp_path):
