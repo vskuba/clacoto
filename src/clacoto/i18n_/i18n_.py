@@ -1,6 +1,8 @@
 """
 Transliteration and multilingual text values.
 
+Search: transliteration of cyrillic to latin, multilingual text value by language, kmu 55 translit table
+
 `i18n_translit` — the table of Cabinet of Ministers resolution No. 55 of
 27.01.2010 «Про впорядкування транслітерації українського алфавіту латиницею»
 (zakon.rada.gov.ua/laws/show/55-2010-п): mandatory for proper names in
@@ -21,6 +23,9 @@ def i18n_text_resolve(value, language: str):
     Resolve a multilingual value: if value is a string holding a JSON dictionary of
     translations {"ru": "...", "en": "..."}, return the translation for `language`
     (fallback: the dictionary's first language). Any other value comes back as is.
+
+    Search: pick a translation from a json dict of languages, resolve a multilingual value by language, translate the stored ru and en translations in one value
+
     """
     if not isinstance(value, str):
         return value
@@ -47,7 +52,10 @@ def i18n_text_resolve(value, language: str):
 
 
 def i18n_languages_parse(languages: str) -> list[str]:
-    """Parse a language list from a comma-separated string: `'ru, en'` → `['ru', 'en']`, empty → `['ru']`."""
+    """Parse a language list from a comma-separated string: `'ru, en'` → `['ru', 'en']`, empty → `['ru']`.
+
+    Search: parse a comma separated language list, 'ru, en' to a list of codes, default language when the list is empty
+    """
     result = [x.strip().lower() for x in str(languages or '').split(',') if x.strip()]
     return result or ['ru']
 
@@ -77,6 +85,8 @@ I18N_DROPPED = 'ь\'’ʼ'
 def i18n_translit(text: str) -> str:
     """
     Transliterate Ukrainian text into Latin per the KMU No. 55 (2010) table.
+
+    Search: transliterate ukrainian to latin by kmu 55, official passport transliteration table, ukrainian name to latin letters
 
     Letters map one to one; Є/Ї/Й/Ю/Я have two forms: initial (Ye, Yi, Y,
     Yu, Ya) and joined (ie, i, i, iu, ia). A word is a run of letters: any
@@ -119,6 +129,8 @@ def i18n_translit(text: str) -> str:
 def i18n_translit_cyr(text: str) -> str:
     """
     Transliterate Cyrillic into Latin by a simple table: letter for letter.
+
+    Search: transliterate cyrillic letter for letter, simple latin translit of any cyrillic text, russian or ukrainian words in ascii
 
     ⚠ **This is not `i18n_translit`, and they must not substitute for each other.**
     The difference is not in quality but in purpose, and it shows on ordinary words:
