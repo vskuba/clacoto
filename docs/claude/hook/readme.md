@@ -7,6 +7,7 @@
 
 | File | About |
 |------|-------|
+| `../../hook_pattern.md` | the shape of the hook **module** — one function `<stem>(event) -> dict` plus the `HOOK` card, the same in both trees, checked by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before moving a hook to that shape |
 | `claude_hook.md` | the hook contract: stdin JSON, the decision by return code, input parsing and the transcript tail — one module for all gates |
 | `claude_hook_gate.md` | the interruption policy: the valve, the nitpick budget, a day's memory |
 | `claude_hook_gate_tool_exists_check.md` | the code-writing gate: show what already does this, and undo one attempt |

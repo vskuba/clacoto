@@ -25,6 +25,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `instead` | `tool_instead` | watch | your own on top of a ready one |
 | `keys` | dict-registry parsing | watch | a key vanished from a registry — a set value reverts to the default |
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — watch) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
 | `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a hooks.json entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
@@ -77,7 +78,7 @@ tree): **7** finds, all in files touched by this edit.
 shows even if the line is old. This is a deliberate trade — checking against line
 ranges would cost more than it saves.
 
-## 5. The one live check: `smoke`
+## 5. The two live checks: `smoke` and `hooks`
 
 The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
 run them — in a subprocess, with a clean environment, from a temp dir, inside a 60-second budget.
@@ -100,6 +101,18 @@ Bash and Write event, and one subprocess importing every `src/clacoto/<pkg>`. Ea
 is one `stop` finding with the command and the last lines of its stderr.
 
 Run it standalone: `python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
+
+`hooks` runs the same way — one subprocess per hook, a made-up event on stdin, a temp `HOME` and
+a temp `cwd`, the same 60-second promise — but it runs the **whole registry**, not the launcher.
+`plugin` already reads a plugin's `hooks.json` and asks whether the paths it names exist; `hooks`
+asks the rest, which only running can answer: that every registered hook is a file, that the file's
+own `HOOK` card names the event the wiring calls it at (a hook moved to another event keeps running
+where its answer means nothing), that it neither raises nor exits `1` nor prints prose where Claude
+Code parses JSON, and that it answers inside its `budget_ms`. A hook file nothing registers is a
+`watch`, and so is a registered file with no card — nothing times those, they are debt. A gate that
+stops the made-up event exited `2` and is not a finding: it worked. Run it standalone:
+`python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
+written for is `hook_pattern.md`.
 
 ## 6. `private` — traces of the private machine in a public repo
 

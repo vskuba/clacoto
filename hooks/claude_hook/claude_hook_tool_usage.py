@@ -5,25 +5,42 @@ Without it the `tool_usage` journal saw only `cct` and search: a shared-layer mo
 Command parsing and recording — `tool_/tool_usage_bash.py`; the hook never holds the turn: a recording
 failure stays silent, statistics are a hint, not a gate.
 
-    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
-        | python3 hooks/claude_hook/claude_hook_tool_usage.py
+The card's `budget_ms` is the slowest shape of command the hook reads — a plain shell command costs
+the parse and the journal write, and ~0.4 s is what that takes from a cold `HOME`. A `python -m`
+command, which the example below holds, answers in a third of it.
+
+    echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \
+        | PYTHONPATH=. python3 hooks/claude_hook/claude_hook_tool_usage.py
+
+Search: journal a bash tool run, record a tool from a command line, tool_usage from the agent shell
 """
-import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
-
-from claude_hook.claude_hook import claude_hook_run  # noqa: E402
-from clacoto.tool_.tool_usage_bash import tool_usage_bash_log  # noqa: E402
+HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 400}
 
 
-def claude_hook_tool_usage_check(data: dict) -> str:
-    """Record the launches from the command; no remarks ever — an empty string lets the call through."""
-    tool_usage_bash_log(data)
-    return ''
+def claude_hook_tool_usage(event: dict) -> dict:
+    """Record the launches the command text holds; the answer is always silent.
+
+    Statistics are a hint, not a gate: whatever the recording runs into, the call goes through
+    with an empty answer — a hook of `kind: show` has nothing to refuse with.
+
+    Search: write tool runs to the stats journal, answer of a show hook, tool_usage hook event
+    """
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log    # the layer: at call time, not at import
+
+    tool_usage_bash_log(event)
+
+    return {}
 
 
 if __name__ == '__main__':
-    sys.exit(claude_hook_run(('Bash', 'bash'), claude_hook_tool_usage_check))
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_tool_usage, HOOK))

@@ -1,0 +1,262 @@
+"""Tests for `deploy_hooks`: the registry read, the two directions of the wiring, the live verdict.
+
+The repository under test is a `tmp_path` with a `hooks/hooks.json` and stub hook files: a stub is
+a script that reads the event and does exactly what the test tells it — answers nothing, prints
+text, blocks, dies. Every stub is a real process (`sys.executable`), because the point of the check
+is what a process does; a stub is a Python start, so the whole file stays in a second or two.
+Nothing here reads the layer's own `hooks/` tree — the layer's registry is exercised by the check
+itself in `deploy_precheck`.
+"""
+import json
+import sys
+
+from pathlib import Path
+
+from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, deploy_hooks)
+
+# The card a stub carries when the test is not about the card: the event the registry names, a
+# budget no stub in this file can reach.
+CARD_MS = 5000
+
+# The dispatcher of a stub repository: one group, one file of it missing.
+DISPATCH = '''"""The stub dispatcher, read for its tables."""
+
+CLAUDE_HOOK_DISPATCH_CHECKS = {
+    'stub_gate': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stub.py',
+                  'module': 'claude_hook.gate.claude_hook_gate_stub',
+                  'func': 'claude_hook_gate_stub', 'tools': ('Bash',)},
+    'stub_gone': {'file': 'hooks/claude_hook/gate/claude_hook_gate_gone.py',
+                  'module': 'claude_hook.gate.claude_hook_gate_gone',
+                  'look': 'claude_hook_gate_gone', 'tools': ('Bash',)},
+}
+
+CLAUDE_HOOK_DISPATCH_GROUPS = {'pre-bash': ('stub_gate', 'stub_gone')}
+'''
+
+
+def test_a_hook_that_answers_is_not_a_finding(tmp_path):
+    """The green case: a registered hook that exits 0 silently leaves the check with nothing to say."""
+    found = deploy_hooks(_repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
+                               {'hooks/claude_hook/claude_hook_stub_ok.py':
+                                _stub(_card('PostToolUse'), 'raise SystemExit(0)')}))
+    assert found == []
+
+
+def test_a_registered_path_that_is_not_there_is_a_stop(tmp_path):
+    """The wiring points at a file that is not in the tree — the check it names guards no call."""
+    found = deploy_hooks(_repo(tmp_path, [('PostToolUse', 'Bash',
+                                          'hooks/claude_hook/claude_hook_stub_gone.py')], {}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'the file is not there' in found[0]['what']
+    assert 'PostToolUse (Bash)' in found[0]['what']
+
+
+def test_a_group_argument_runs_the_files_the_dispatcher_lists(tmp_path):
+    """A group argument is expanded through the dispatch tables, and a file of it can be missing."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PreToolUse', 'Bash', 'pre-bash')],
+        {'hooks/claude_hook/claude_hook_dispatch.py': DISPATCH,
+         'hooks/claude_hook/gate/claude_hook_gate_stub.py':
+             _stub(_card('PreToolUse', kind='gate'), 'raise SystemExit(0)')}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'claude_hook_gate_gone.py' in found[0]['where']
+
+
+def test_an_argument_that_is_neither_group_nor_file_is_a_look(tmp_path):
+    """An argument the launcher would route somewhere else is asked about by name, not guessed."""
+    found = deploy_hooks(_repo(tmp_path, [('Stop', '', 'what_runs_here')], {}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'what_runs_here' in found[0]['where']
+
+
+def test_the_session_argument_runs_no_hook(tmp_path):
+    """`session` is plumbing the launcher calls itself — the check does not run it as a hook."""
+    found = deploy_hooks(_repo(tmp_path, [('SessionStart', '', 'session')], {}))
+    assert found == []
+
+
+def test_a_hook_file_nothing_registers_is_a_look(tmp_path):
+    """A hook on disk no registry calls does nothing; it is debt, and it is named."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
+        {'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse')),
+         'hooks/claude_hook/claude_hook_stub_orphan.py': _stub(_card('Stop'))}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'claude_hook_stub_orphan.py' in found[0]['where']
+    assert 'a hook file no registry calls' in found[0]['what']
+
+
+def test_a_card_of_another_event_than_the_registry_is_a_stop(tmp_path):
+    """The card and the wiring disagree about where the hook stands — the answer lands unread."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
+        {'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('Stop'))}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'its card says `Stop`' in found[0]['what']
+
+
+def test_the_files_without_a_card_are_counted_once(tmp_path):
+    """A card is the hook's own registration; a pile of files without one is a single debt."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_one.py'),
+                   ('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_two.py')],
+        {'hooks/claude_hook/claude_hook_stub_one.py': _stub(),
+         'hooks/claude_hook/claude_hook_stub_two.py': _stub()}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert '2 registered hook files carry no HOOK card' in found[0]['what']
+
+
+def test_a_hook_that_raises_is_one_finding_and_the_check_goes_on(tmp_path):
+    """A broken hook is a row, not a crashed check: the run continues to the next file."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_boom.py'),
+                   ('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
+        {'hooks/claude_hook/claude_hook_stub_boom.py': _stub(_card('PostToolUse'),
+                                                             'raise RuntimeError("no field")'),
+         'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse'))}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'claude_hook_stub_boom.py' in found[0]['where']
+    assert 'RuntimeError' in found[0]['what']
+
+
+def test_exit_code_one_is_a_stop(tmp_path):
+    """Exit 1 is the code the protocol has no meaning for — a hook that dies on its own."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_one.py')],
+        {'hooks/claude_hook/claude_hook_stub_one.py':
+         _stub(_card('PostToolUse'), 'raise SystemExit(1)')}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'the protocol allows 0 and 2' in found[0]['what']
+
+
+def test_a_gate_that_blocks_the_sample_event_is_not_a_finding(tmp_path):
+    """A gate that stops the made-up call works: it read the event and answered."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PreToolUse', 'Write|Edit', 'hooks/claude_hook/gate/claude_hook_gate_stub.py')],
+        {'hooks/claude_hook/gate/claude_hook_gate_stub.py':
+         _stub(_card('PreToolUse', kind='gate'), _block('deny'))}))
+    assert found == []
+
+
+def test_a_show_that_exits_two_is_a_stop(tmp_path):
+    """A `show` has nothing to stop; exiting 2 means it tried to be a gate."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_show.py')],
+        {'hooks/claude_hook/claude_hook_stub_show.py':
+         _stub(_card('PostToolUse'), _block('deny'))}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'a show has nothing to stop' in found[0]['what']
+
+
+def test_an_answer_that_is_not_json_is_a_stop(tmp_path):
+    """Claude Code parses stdout as JSON; a hook that prints prose is a hook that breaks the call."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_text.py')],
+        {'hooks/claude_hook/claude_hook_stub_text.py':
+         _stub(_card('PostToolUse'), 'print("do this differently")\n    raise SystemExit(0)')}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'what is not JSON' in found[0]['what']
+
+
+def test_a_hook_over_its_budget_is_a_finding(tmp_path):
+    """The card says how long the hook may take; past twice that the check stops the deploy."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_slow.py')],
+        {'hooks/claude_hook/claude_hook_stub_slow.py':
+         _stub(_card('PostToolUse', ms=20), 'import time\n    time.sleep(0.1)\n    raise SystemExit(0)')}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'of its budget' in found[0]['what']
+
+
+def test_the_event_arrives_as_the_matcher_names_it(tmp_path):
+    """The sample event is built from the wiring: a hook on `Write|Edit` is handed a `Write`."""
+    # The stub exits 3 only if the event is the one the matcher promised, so the finding proves it.
+    body = ('if event.get("tool_name") == "Write":\n'
+            '        raise SystemExit(3)\n'
+            '    raise SystemExit(0)')
+    found = deploy_hooks(_repo(
+        tmp_path, [('PreToolUse', 'Write|Edit', 'hooks/claude_hook/claude_hook_stub_read.py')],
+        {'hooks/claude_hook/claude_hook_stub_read.py': _stub(_card('PreToolUse', 'Write|Edit'), body)}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'exited 3' in found[0]['what']
+
+
+def test_the_hooks_run_under_a_home_of_their_own(tmp_path):
+    """The run writes into a temporary `HOME` — the check must not leave notes in the real one."""
+    marker = Path.home() / 'deploy-hooks-probe-marker'
+    marker.unlink(missing_ok=True)
+    body = '(Path.home() / "deploy-hooks-probe-marker").write_text("x", encoding="utf-8")\n' \
+           '    raise SystemExit(0)'
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_home.py')],
+        {'hooks/claude_hook/claude_hook_stub_home.py': _stub(_card('PostToolUse'), body)}))
+    assert found == []
+    assert not marker.exists()
+
+
+def test_without_a_registry_the_check_says_what_it_skipped(tmp_path):
+    """A repository with no `hooks/hooks.json` is not a hook tree: a note, no findings."""
+    (tmp_path / 'hooks').mkdir()
+    found = deploy_hooks(tmp_path)
+    assert [one['level'] for one in found] == ['']
+    assert 'skipped' in found[0]['what']
+
+
+def test_a_registry_that_does_not_read_is_a_note(tmp_path):
+    """A broken `hooks.json` says so once; the check does not fall over on it."""
+    spot = _repo(tmp_path, [], {'hooks/hooks.json': '{"hooks": {'})
+    assert [one['level'] for one in deploy_hooks(spot)] == ['']
+
+
+def _repo(root: Path, rows: list, sources: dict) -> Path:
+    """A repository that looks like a hook tree: `hooks/hooks.json` and the files it names."""
+    wiring = {}
+
+    for event, matcher, arg in rows:
+        wiring.setdefault(event, []).append(
+            {'matcher': matcher,
+             'hooks': [{'type': 'command',
+                        'command': '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', 'args': [arg]}]})
+
+    spot = root / 'hooks'
+    spot.mkdir(parents=True, exist_ok=True)
+    (spot / 'hooks.json').write_text(json.dumps({'hooks': wiring}), encoding='utf-8')
+
+    for rel, source in sources.items():
+        one = root / rel
+        one.parent.mkdir(parents=True, exist_ok=True)
+        one.write_text(source, encoding='utf-8')
+
+    return root
+
+
+def _card(event: str, matcher: str = 'Bash', kind: str = 'show', ms: int = CARD_MS) -> str:
+    """The `HOOK` card line a stub carries."""
+    return f"HOOK = {{'event': {event!r}, 'matcher': {matcher!r}, 'kind': {kind!r}, " \
+           f"'budget_ms': {ms}}}"
+
+
+def _block(word: str) -> str:
+    """The body of a hook that stops the call the protocol's own way."""
+    return ('import json\n    print(json.dumps({"permissionDecision": '
+            f'{word!r}, "permissionDecisionReason": "the stub said so"}}))\n'
+            '    raise SystemExit(2)')
+
+
+def _stub(card: str = '', body: str = 'raise SystemExit(0)') -> str:
+    """A hook file that is nothing but what the test tells it: reads the event, does the body."""
+    return ('"""The stub of a hook, for the live check."""\n'
+            'import json\nimport os\nimport sys\n\n'
+            'from pathlib import Path\n\n'
+            f'{card}\n\n'
+            'def claude_hook_stub(event: dict) -> dict:\n'
+            '    """Nothing: the stub answers through its exit code."""\n'
+            '    return {}\n\n'
+            'if __name__ == "__main__":\n'
+            '    event = json.load(sys.stdin)\n'
+            f'    {body}\n')
+
+
+def _levels(found: list) -> list:
+    """The levels of the findings, sorted — the assertion is about what the check reports."""
+    return sorted(one['level'] for one in found if one['level'])

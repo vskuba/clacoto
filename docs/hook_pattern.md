@@ -1,0 +1,158 @@
+# Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`)
+
+The canonical description of the shape every hook carries in **both** trees — the layer's
+`hooks/claude_hook/**` and a plugin's `hooks/claude_dsh/**` (the `clacoto-dsh` plugin is one of
+them). The protocol itself — stdin JSON, the exit codes, what `Stop` and `PostToolUse` mean —
+stays on its own page (`claude/hook/claude_hook.md`); this page describes the **module** a hook
+is written as, and it is what the validator encodes. The validator is
+`src/clacoto/code_/code_lint.py` with the `hook` profile, picked up automatically for a file
+under a `hooks/` tree:
+
+    cct code_.code_lint hooks [--json] [--full] [--profile layer|project|hook]
+
+The registration is checked live, not statically — the `hooks` line of `deploy_precheck`
+(`deploy_hooks`): `hooks.json` against the files both ways, the `HOOK` event against the
+registered event, and every registered hook **run** on a sample event under a temporary `HOME`.
+
+## Why one shape
+
+A turn of an agent with the hooks switched on costs about **30 interpreter starts** and ~2.4 s
+(measured, `docs/claude/hook/readme.md`). Every registered command is a fresh `python` that
+imports the layer, parses its own copy of one JSON object, and dies. The next step is already
+designed: **one dispatcher process per event** that imports every hook of that event and calls
+it (`hooks/claude_hook/claude_hook_dispatch.py` is the first half of it, for three groups).
+A function is the only shape that survives that step — a module that reads stdin cannot be
+imported twice into one process. So the shape is fixed now, and the dispatcher that uses it
+comes later.
+
+## The module
+
+```python
+"""Bash commands of the session — into the `tool_usage` journal.
+
+Search: journal a bash command, tool_usage run line, statistics of tool launches
+
+A `PostToolUse` hook on `Bash`. Command parsing and recording — `tool_/tool_usage_bash.py`;
+the hook never holds the turn: a recording failure stays silent, statistics are a hint, not a gate.
+
+    echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' \
+        | PYTHONPATH=. python3 hooks/claude_hook/claude_hook_tool_usage.py
+"""
+HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 400}
+
+
+def claude_hook_tool_usage(event: dict) -> dict:
+    """Record the launches the command line holds; the answer is always silent.
+
+    Search: journal a bash command, record a tool run, tool_usage from a shell command
+    """
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log   # heavy: at call time, not at import
+    tool_usage_bash_log(event)
+    return {}
+
+
+if __name__ == '__main__':
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_tool_usage, HOOK))
+```
+
+* **The function is named as the file's stem** and takes the parsed event: `<stem>(event: dict) -> dict`.
+  The dispatcher calls it by name, so the name is derived, not invented — the same rule as a tool's
+  public function (`code_rules.md` §1.1), with the file's stem as the whole prefix.
+* **The answer is the hook output object**: `{}` — silent pass; `{'systemMessage': '…'}` — say it,
+  let it through; `{'permissionDecision': 'deny', 'permissionDecisionReason': '…'}` or
+  `{'decision': 'block', 'reason': '…'}` — stop it. Nothing is printed inside the function, and
+  no exit code is touched there: the `__main__` shim (and later the dispatcher) turns the object
+  into stdout + a code.
+* **`__main__` is the shim, and the shim is not a contract**: the floors (`clacoto_path`, because
+  a hook file is still run by path), one call, the answer. `claude_hook_cli(run, HOOK)` reads the
+  pipe, hands over a dict (never a scalar), calls, prints the answer as JSON, chooses the code —
+  `0`, or `2` when the answer says stop — and turns the hook's own breakage into a pass with a
+  line in `stderr`. It is also the one place the card's `valve` is honored. A hook file repeats
+  none of that, and holds no `argparse`: a hook has no flags.
+* `HOOK` — the module's registration card; the validator and the live check read it without
+  importing the module.
+
+## The `HOOK` card
+
+| Key | Required | Value |
+|-----|----------|-------|
+| `event` | yes | `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`, `SubagentStop`, `PreCompact`, `Notification` |
+| `matcher` | yes | a tool-name pattern as in `hooks.json` — `'Bash'`, `'Write\|Edit'`; `''` — an event with no tool |
+| `kind` | yes | `gate` — may stop the call; `show` — speaks, never stops |
+| `valve` | for a gate | the name of the env variable that mutes this one gate: `'CLAUDE_GATE_<WHAT>_PASS'` |
+| `budget_ms` | yes | what the hook may take, milliseconds — the ruler of the live check (`deploy_hooks`); measured cold, from a temp `HOME`, not from a warm shell |
+
+The card must agree with `hooks.json`: the same event, the same matcher. Where the two disagree,
+the hook runs at an event its author did not write — the `hooks` line of `deploy_precheck` says
+so, and the `hook_registry` rule says so statically.
+
+## The rules
+
+| Rule | Shape |
+|------|-------|
+| never raises | own breakage — a line in `stderr` and a silent pass; it is the shim's and the dispatcher's `try`, so the function holds none |
+| no path finding of its own | no `Path(__file__).parents[...]`, no `sys.path` line in the module body; the layer root — `clacoto.config_.config_root`; the floors — the launcher's `PYTHONPATH`. Inside the `__main__` shim the bootstrap stays: a hook file is still run by path |
+| no writes to the real `HOME` | only its own directory under `~/.cache`, and the check runs it under a temporary `HOME` to prove it |
+| probe and session flags | read through the core's helpers (`tool_usage_is_probe`, `tool_usage_session_id`), never re-derived from the event |
+| heavy imports inside the function | at module top — `json` and the standard library only; the layer's modules and anything slow — at call time |
+| a test next door | `<stem>_test.py`: a minimal event, and a broken/empty one — both answers with no exception |
+| the name says the kind | a gate is `claude_hook_gate_*` / `claude_dsh_gate_*`, a show is `claude_hook_*` / `claude_dsh_hook_*`; `kind` in the card must match the prefix |
+
+## The migration checklist
+
+Old hooks are debt, not a wall — 22 files still stand outside the shape (11 in this tree, 11 in the clacoto-dsh plugin), and every finding over them is `look`. A hook is moved when someone opens it:
+
+1. Rename the entry function to the file's stem, make it take `event: dict` and answer a dict
+   (`''` becomes `{}`, a remark becomes `{'systemMessage': …}`, a refusal — the block object).
+2. Add the `HOOK` card; make `event`/`matcher` say what `hooks.json` says.
+3. Move the layer imports from the module top into the function.
+4. Move the `sys.path` / `clacoto_path` bootstrap out of the module top into the `__main__` shim —
+   a hook file is still run by path, the floors must be laid before the plumbing is imported — and
+   replace the `claude_hook_run` wrapper with `claude_hook_cli(<stem>, HOOK)`.
+5. A gate: a `valve` in the card (the old `CLAUDE_GATE_…_PASS` name it already reads).
+6. The test: call the function with a minimal event and with `{}` / a broken one — no exception,
+   a silent answer; patch the core's function (`monkeypatch.setattr(tool_usage_bash, …)`), not a
+   name in the hook module — the hook holds no core name any more.
+7. `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .` — the live check is green.
+
+A migrated hook keeps its registration untouched: the launcher runs the same file, the shim keeps
+the same stdin/stdout contract. `hooks.json` is not rewritten by a migration.
+
+## What the validator reports
+
+| kind | means |
+|------|-------|
+| `hook_registry` | no `HOOK` card, or a card with an unknown/missing key, a bad event, a bad `budget_ms` |
+| `hook_valve` | a gate with no `valve` — nothing to mute it by |
+| `hook_name` | the name prefix does not match `kind` (or the file is not named by the grammar at all) |
+| `hook_func` | no `<stem>(event)` function of one parameter — the dispatcher has nothing to call |
+| `hook_io` | `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim |
+| `hook_import` | a heavy import at module top — the dispatcher pays it in every process |
+| `hook_root` | the hook finds the layer or the project itself (`__file__` walking, `sys.path`) |
+
+The general tool rules keep their force over a hook file too — a docstring with `Search:`, the
+`claude_hook_` function prefix, privates below publics. `cli_help` stands down: a hook has no
+flags, its contract is the card. A `*_test.py` under `hooks/` is judged by the test profile, as
+everywhere (`docs/tool_pattern.md`, "The test file").
+
+**Stop and look** — the same as everywhere: a rule over a definition your change touched **stops**,
+the same rule over the 22 files you did not touch is **look** debt, listed with `--full`.
+
+## Where the pieces live
+
+| page | piece |
+|------|-------|
+| `claude/hook/claude_hook.md` | the protocol: stdin JSON, the exit codes, the transcript tail |
+| `claude/hook/claude_hook_gate.md` | the interruption policy a gate's `valve` belongs to |
+| `claude/hook/readme.md` | the gates: what stands in the agent's path |
+| `tool_pattern.md` | the sibling page: the shape of a module **tool**, which a hook is not |
+| `deploy_precheck.md` | the `hooks` line that runs the registration live |

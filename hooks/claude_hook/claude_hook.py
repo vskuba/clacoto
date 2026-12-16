@@ -85,6 +85,8 @@ parsing already drifted (see the module header).
 A `Stop` gate has nothing to look at but the transcript: neither tool name nor arguments are
 sent to it. Transcripts on live machines have grown to **154 MB**, so the
 helper reads only the tail — see ⚠⚠ in its docstring.
+
+Search: claude hook stdin exit code, hook answer object, hook gate block, hook shim print answer
 """
 import json
 import os
@@ -112,6 +114,59 @@ CLAUDE_HOOK_BRIDGE_CALL = 'tool/call'
 
 # Seconds for decompressing the journal. A gate is not obliged to wait forever: no luck — we stay silent.
 CLAUDE_HOOK_ZSTD_TIMEOUT = 20
+
+
+def claude_hook_cli(run, hook=None, event=None) -> int:
+    """The whole CLI of one hook during the migration: the pipe in, the answer out, the code.
+
+    Args:
+        run: the hook function itself — `<stem>(event) -> dict`, the same the dispatcher calls.
+        hook: the module's `HOOK` card; empty — the answer is taken as it comes.
+        event: the already parsed event; empty — read stdin.
+
+    Returns:
+        int: `CLAUDE_HOOK_PASS`, or `CLAUDE_HOOK_BLOCK` when a gate said "no".
+
+    Written here, and not in each of the hooks, for the reason `claude_hook_run` is here: what
+    to read, what to print, which code means "stop" and which one means "the hook itself
+    broke" is one fact about the whole layer (`docs/hook_pattern.md`). A hook file keeps its
+    `__main__` shim — the floors, the plumbing, the call — and no other part of the contract.
+
+    ⚠ The answers are Claude Code's own: a stop goes to `stderr` with code `2`, everything
+    else is printed to `stdout` as JSON with code `0`. What a hook wants said without stopping
+    the call goes into `systemMessage`, not into `print`.
+
+    ⚠⚠ Own breakage passes: `run` raising, the event of an unusable shape, an answer Claude
+    Code does not know — the call goes through, the reason is shown on `stderr`. A hook that
+    stands in the way of the work because its own file broke is worse than no hook at all.
+
+    Search: hook command line stdin, hook print answer json, hook exit code block, hook valve mute gate
+    """
+    raw = claude_hook_input() if event is None else event
+    data = raw if isinstance(raw, dict) else {}    # a scalar on the pipe is an empty event, not a crash
+    card = hook or {}
+
+    if card.get('kind') == 'gate' and os.environ.get(str(card.get('valve') or '')):
+        return CLAUDE_HOOK_PASS            # muted by its own valve, see `docs/claude/hook/claude_hook_gate.md`
+
+    try:
+        answer = run(data) or {}
+    except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
+        print(f'hook failed, call allowed: {bad}', file=sys.stderr)
+
+        return CLAUDE_HOOK_PASS
+
+    said = claude_hook_said(answer)
+
+    if said:
+        print(said, file=sys.stderr)
+
+        return CLAUDE_HOOK_BLOCK
+
+    if answer:
+        print(json.dumps(answer, ensure_ascii=False))
+
+    return CLAUDE_HOOK_PASS
 
 
 def claude_hook_input() -> dict:
@@ -224,6 +279,35 @@ def claude_hook_run(tools, look, data=None) -> int:
     print(said, file=sys.stderr)
 
     return CLAUDE_HOOK_BLOCK
+
+
+def claude_hook_said(answer: dict) -> str:
+    """What the answer of a hook says as a stop; empty — the call goes through.
+
+    Args:
+        answer: what the hook function returned — the hook output object of Claude Code.
+
+    Returns:
+        str: the text for `stderr`; empty — the answer stops nothing, an empty dict among others.
+
+    The keys are Claude Code's own, and both spellings are read because the events name the
+    decision differently: `PreToolUse` answers with `permissionDecision` and its reason,
+    `PostToolUse` and the events without a tool name — with `decision` and `reason`. An answer
+    that only carries `systemMessage` stops nothing: the message goes to `stdout` with code
+    `0`, and the call goes through.
+
+    ⚠ `continue` is not read here: while every hook is its own process, nobody may end the
+    session from a hook — that field belongs to the dispatcher, the one process per event.
+
+    Search: hook answer decision deny, hook permission decision reason, hook stop text stderr
+    """
+    for key, word in (('permissionDecision', 'permissionDecisionReason'), ('decision', 'reason')):
+
+        if str((answer or {}).get(key) or '').lower() in {'deny', 'block'}:
+
+            return str((answer or {}).get(word) or f'the hook stopped this call ({key})')
+
+    return ''
 
 
 def claude_hook_stop_run(look, data=None) -> int:

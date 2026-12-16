@@ -1,91 +1,102 @@
 """Tests for the `PostToolUse` hook on Bash: tool runs from the command — into the journal, the turn is not held.
 
 The command parsing is real, the journal itself stands in: no stats files are written, `PATH`
-and the live layer for checking the project name are not needed — the project is a temporary directory.
-"""
-import io
-import json
-import sys
+and the live layer for checking the project name are not needed — the project is a temporary
+directory. The hook itself is a function of the event, so the tests hand over an event; the pipe,
+the printed answer and the exit code are the plumbing's business — `claude_hook_test.py`.
 
-from claude_hook import claude_hook_tool_usage as gate
+Search: tool_usage hook journal a bash command, hook event test without an exception
+"""
+from claude_hook import claude_hook_tool_usage as hook
+from claude_hook.claude_hook import claude_hook_cli
 from clacoto.tool_ import tool_usage_bash
 
 
-def _journal(monkeypatch):
-    """The journal — a list in the test: visible exactly what and in what order was recorded."""
-    events = []
-
-    def log(kind, project, path='', **fields):
-        events.append((kind, project, fields))
-        return True
-
-    monkeypatch.setattr(tool_usage_bash, 'tool_usage_log', log)
-    return events
-
-
 def test_module_cli_from_the_command_reaches_the_journal(monkeypatch, tmp_path):
+    """A module run through `python -m` from the agent's command lands in the journal, one row."""
     project = tmp_path / 'proj'
     (project / 'ns_').mkdir(parents=True)
     (project / 'ns_' / 'ns_mod.py').write_text('')
     events = _journal(monkeypatch)
-    data = {'session_id': 's-9', 'cwd': str(project), 'tool_name': 'Bash',
-            'tool_input': {'command': 'PYTHONPATH=. python3 -m ns_.ns_mod --flag'}}
+    event = {'session_id': 's-9', 'cwd': str(project), 'tool_name': 'Bash',
+             'tool_input': {'command': 'PYTHONPATH=. python3 -m ns_.ns_mod --flag'}}
 
-    assert gate.claude_hook_tool_usage_check(data) == ''          # the hook never holds the turn
+    assert hook.claude_hook_tool_usage(event) == {}              # a show hook has nothing to say back
     assert events == [('run', 'proj', {'name': 'ns_.ns_mod', 'via': 'cli', 'src': 'bash', 'session': 's-9'})]
 
 
 def test_plain_shell_and_stdlib_write_nothing(monkeypatch):
+    """`ls`, a stdlib module and a Write event hold no tool run — the journal stays empty."""
     events = _journal(monkeypatch)
     command = 'ls -la | wc -l && python3 -m json.tool x.json && python -m pytest -q'
 
-    assert gate.claude_hook_tool_usage_check({'tool_input': {'command': command}}) == ''
-    assert gate.claude_hook_tool_usage_check({'tool_input': {}}) == ''    # no command — nothing to write
+    assert hook.claude_hook_tool_usage({'tool_input': {'command': command}}) == {}
+    assert hook.claude_hook_tool_usage({'tool_input': {}}) == {}    # no command — nothing to write
+    assert hook.claude_hook_tool_usage({'tool_name': 'Write', 'tool_input': {'file_path': 'a.py'}}) == {}
     assert events == []
 
 
 def test_self_logging_modules_are_not_double_counted(monkeypatch):
     """`tool_find` writes the journal itself; a hook that counted it a second time spoils the stats."""
     events = _journal(monkeypatch)
-    gate.claude_hook_tool_usage_check({'tool_input': {'command': 'python -m tool_.tool_find "capture the screen"'}})
+    hook.claude_hook_tool_usage({'tool_input': {'command': 'python -m tool_.tool_find "capture the screen"'}})
     assert events == []
 
 
-def test_check_passes_the_data_through_and_returns_no_notes(monkeypatch):
+def test_the_event_is_handed_to_the_recorder_as_is(monkeypatch):
+    """The hook holds no parsing of its own: the event goes to the core untouched."""
     seen = []
-    monkeypatch.setattr(gate, 'tool_usage_bash_log', lambda data: seen.append(data))
-    data = {'session_id': 's', 'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}
+    monkeypatch.setattr(tool_usage_bash, 'tool_usage_bash_log', lambda event: seen.append(event))
+    event = {'session_id': 's', 'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}
 
-    assert gate.claude_hook_tool_usage_check(data) == ''
-    assert seen == [data]
+    assert hook.claude_hook_tool_usage(event) == {}
+    assert seen == [event]
 
 
-def test_broken_journal_never_holds_the_call(monkeypatch, capsys):
-    """Own breakage by contract — a pass with text in stderr, not a cancelled call."""
-    def boom(data):
+def test_broken_event_answers_without_an_exception(monkeypatch):
+    """The shape's contract: an empty or a half-empty event is an answer, never a traceback.
+
+    ⚠ An event that is not a mapping at all never reaches the function — the shim hands over an
+    empty dict in its place (`claude_hook_test.py`), so here the breakage is missing keys.
+    """
+    _journal(monkeypatch)
+
+    for event in ({}, {'tool_input': None}, {'tool_input': {'command': None}}, {'tool_input': {'command': 42}}):
+        assert hook.claude_hook_tool_usage(event) == {}
+
+
+def test_a_broken_journal_does_not_hold_the_call(monkeypatch, capsys):
+    """Own breakage by contract — the shim makes it a pass with a line in stderr, not a cancelled call."""
+    def boom(event, path=''):
         raise OSError('out of disk space')
 
-    monkeypatch.setattr(gate, 'tool_usage_bash_log', boom)
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}})))
+    monkeypatch.setattr(tool_usage_bash, 'tool_usage_bash_log', boom)
+    event = {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}
 
-    assert gate.claude_hook_run(('Bash', 'bash'), gate.claude_hook_tool_usage_check) == 0
-    assert 'gate failed, call allowed' in capsys.readouterr().err
-
-
-def test_hook_fires_on_both_harness_spellings_of_the_tool(monkeypatch):
-    """Another harness calls the tool in lower case: `bash` — also our call."""
-    seen = []
-    monkeypatch.setattr(gate, 'tool_usage_bash_log', lambda data: seen.append(data['tool_input']['command']))
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'bash', 'tool_input': {'command': 'ls'}})))
-
-    assert gate.claude_hook_run(('Bash', 'bash'), gate.claude_hook_tool_usage_check) == 0
-    assert seen == ['ls']
+    assert claude_hook_cli(hook.claude_hook_tool_usage, hook.HOOK, event) == 0
+    assert 'hook failed, call allowed' in capsys.readouterr().err
 
 
-def test_other_tools_are_skipped_without_touching_the_journal(monkeypatch):
-    seen = []
-    monkeypatch.setattr(gate, 'tool_usage_bash_log', lambda data: seen.append(data))
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({'tool_name': 'Write', 'tool_input': {'command': 'ls'}})))
+def test_the_card_says_what_the_wiring_says():
+    """`HOOK` is the hook's own claim about where it hangs; `hooks.json` is the wiring's."""
+    assert hook.HOOK['event'] == 'PostToolUse'
+    assert hook.HOOK['kind'] == 'show'
+    assert hook.HOOK['matcher'] == 'Bash'
 
-    assert gate.claude_hook_run(('Bash', 'bash'), gate.claude_hook_tool_usage_check) == 0
-    assert seen == []
+
+def _journal(monkeypatch):
+    """The journal — a list in the test: visible exactly what and in what order was recorded.
+
+    Patched in the core, not in the hook: the hook holds no core name of its own, that is the
+    point of the shape (`docs/hook_pattern.md`).
+    """
+    events = []
+
+    def log(kind, project, path='', **fields):
+        events.append((kind, project, fields))
+
+        return True
+
+    monkeypatch.setattr(tool_usage_bash, 'tool_usage_log', log)
+
+    return events

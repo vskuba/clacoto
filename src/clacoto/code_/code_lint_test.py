@@ -20,6 +20,10 @@ from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
                                      CODE_LINT_DOCSTRING, CODE_LINT_ENV,
                                      CODE_LINT_FILE_ACTION,
                                      CODE_LINT_FOLDER_WORD, CODE_LINT_GRAMMAR,
+                                     CODE_LINT_HOOK_FUNC, CODE_LINT_HOOK_IMPORT,
+                                     CODE_LINT_HOOK_IO, CODE_LINT_HOOK_KINDS,
+                                     CODE_LINT_HOOK_NAME, CODE_LINT_HOOK_ROOT,
+                                     CODE_LINT_HOOK_SHAPE, CODE_LINT_HOOK_VALVE,
                                      CODE_LINT_MAIN_LATE, CODE_LINT_PACKAGE_DIR,
                                      CODE_LINT_PREFIX, CODE_LINT_PUBLIC_LATE,
                                      CODE_LINT_SEARCH, CODE_LINT_TEST,
@@ -1526,7 +1530,318 @@ def test_env_debt_is_look_and_touch_makes_it_stop(tmp_path):
     assert len(new) == 1 and new[0]['level'] == 'stop'
 
 
+# ── the hook profile ──
+
+# The next step is one dispatcher per event importing every hook of that event, so these rules
+# are not style: a hook the dispatcher cannot import and call is a hook that does not run.
+
+def test_hook_of_the_new_shape_is_quiet(tmp_path):
+    """The shape of `docs/hook_pattern.md`: the card, the function named as the file, the
+    heavy import inside, three lines of shim. Nothing to say — and no `cli_help`, no trailing
+    underscore: the CLI and the project-package rules stand down in a hook tree."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        from clacoto.tool_.tool_usage_bash import tool_usage_bash_log\n'
+        '        tool_usage_bash_log(event)\n\n        return {}\n'))
+
+    assert _hook(spot) == []
+
+
+def test_hook_without_card_is_reported(tmp_path):
+    """A hook the dispatcher cannot place: no `HOOK`, so no event, no matcher, no budget."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src('', '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
+
+    assert len(found) == 1 and 'no `HOOK`' in found[0]['what']
+
+
+def test_hook_card_missing_a_key_is_reported(tmp_path):
+    """`budget_ms` is what the live check measures the hook against — a card without it lies."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show'}",
+        '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
+
+    assert len(found) == 1 and '`budget_ms` is missing' in found[0]['what']
+
+
+def test_hook_card_invented_key_is_reported(tmp_path):
+    """`timeout` is a key of `hooks.json`, not of the card: two places would say one thing."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150,\n"
+        "       'timeout': 10}", '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
+
+    assert len(found) == 1 and '`timeout`' in found[0]['what']
+
+
+def test_hook_card_event_of_another_event_is_reported(tmp_path):
+    """An event Claude Code never calls: the hook sits registered and silent forever."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostTool', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
+
+    assert len(found) == 1 and 'PostTool' in found[0]['what']
+
+
+def test_hook_gate_without_valve_is_reported(tmp_path):
+    """A gate with nothing to mute it is a gate nobody can get past."""
+    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200}",
+        '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_VALVE]
+
+    assert len(found) == 1 and 'no `valve`' in found[0]['what']
+
+
+def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
+    """One grammar for the mutes — `deploy_doctor` lists them by that shape."""
+    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200,\n"
+        "       'valve': 'DEPLOY_GATE_OK'}", '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_VALVE]
+
+    assert len(found) == 1 and 'DEPLOY_GATE_OK' in found[0]['what']
+
+
+def test_hook_name_says_another_kind_than_the_card(tmp_path):
+    """The `gate_` prefix is the reader's first word about what stops a call; a card saying
+    `show` there means either the name or the card lies."""
+    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 200,\n"
+        "       'valve': 'CLAUDE_GATE_DEPLOY_PASS'}", '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_NAME]
+
+    assert len(found) == 1 and 'the file reads as a gate' in found[0]['what']
+
+
+def test_hook_without_entry_function_is_reported(tmp_path):
+    """The dispatcher imports the module and calls the function named as the file; under
+    another name the hook cannot be called at all."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n', entry='claude_hook_usage_say'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_FUNC]
+
+    assert len(found) == 1 and 'no `claude_hook_tool_usage()`' in found[0]['what']
+
+
+def test_hook_entry_function_of_other_parameters_is_reported(tmp_path):
+    """One parameter — the event. Where there are more, the dispatcher has to know where
+    each of them comes from, and that knowledge belongs to no hook."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n', args='event: dict, cwd: str'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_FUNC]
+
+    assert len(found) == 1 and 'event, cwd' in found[0]['what']
+
+
+def test_hook_printing_outside_the_shim_is_reported(tmp_path):
+    """What a hook has to say goes into the object it returns: `print` here writes into
+    whichever process imported it."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        "        print('cost')\n\n        return {}\n"))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_IO]
+
+    assert len(found) == 1 and found[0]['name'] == 'print'
+
+
+def test_hook_shim_may_read_the_pipe_and_answer_with_a_code(tmp_path):
+    """The three lines under `if __name__` are the CLI of the migration period — stdin, the
+    printed answer, the exit code. Quiet, while the function itself stays clean."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n',
+        shim='        import sys\n\n        print(sys.stdin.read())\n'
+             '\n        raise SystemExit(0)'))
+
+    assert _hook(spot) == []
+
+
+def test_hook_heavy_import_at_module_top_is_reported(tmp_path):
+    """The dispatcher pays a module top in every process it starts; the layer goes inside."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n',
+        top='from clacoto.tool_.tool_usage_bash import tool_usage_bash_log'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_IMPORT]
+
+    assert len(found) == 1 and found[0]['name'] == 'clacoto'
+
+
+def test_hook_standard_library_at_module_top_is_quiet(tmp_path):
+    """`json` and `sys` cost nothing: the rule is about the layer, not about imports."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n', top='import json\nimport sys'))
+
+    assert _hook(spot) == []
+
+
+def test_hook_finding_the_root_itself_is_reported(tmp_path):
+    """A line of `sys.path` against `__file__` is one finding, not three: the launcher lays
+    the floors, and a hook that lays them again runs from wherever it was copied to."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n',
+        top='import sys\nfrom pathlib import Path\n\n'
+            'sys.path.insert(0, str(Path(__file__).resolve().parents[1]))'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_ROOT]
+
+    assert len(found) == 1
+
+
+def test_hook_tree_folders_follow_the_hook_grammar(tmp_path):
+    """`claude_hook/`, `claude_dsh/`, `gate/`, `hook/` — and the trailing underscore of a
+    project package would break the path the launcher lays for exactly these files."""
+    spot = tmp_path / 'hooks'
+
+    _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n'))
+    (spot / 'claude_hook' / 'gate').mkdir(parents=True)
+    (spot / 'claude_hook' / 'tools_').mkdir()
+    _file(spot / 'claude_hook' / 'gate', 'claude_hook_gate_tool_shadow.py', GOOD)
+    _file(spot / 'claude_hook' / 'tools_', 'tools_read.py', GOOD)
+
+    found = [one for one in code_lint(spot) if one['kind'] == CODE_LINT_PACKAGE_DIR]
+
+    assert [one['name'] for one in found] == ['tools_']
+
+
+def test_hook_plumbing_is_judged_as_a_tool_not_as_a_hook(tmp_path):
+    """`claude_hook.py` reads the pipe and chooses the exit code — that is its work; the card
+    rules belong to the hooks it calls."""
+    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot.mkdir(parents=True)
+    _file(spot, 'claude_hook.py', GOOD)
+
+    assert [one for one in code_lint(spot) if one['kind'] in CODE_LINT_HOOK_KINDS] == []
+
+
+def test_hook_profile_is_picked_from_the_path(tmp_path):
+    """The `hooks/` in the path is the whole switch, and `--profile hook` forces it over a tree."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src('', '        return {}\n'))
+
+    assert any(one['kind'] == CODE_LINT_HOOK_SHAPE for one in code_lint(spot))
+
+    got = _cli('--profile', 'hook', str(spot))
+
+    assert got.returncode == 1 and 'invalid choice' not in got.stderr
+
+
+def test_hook_new_file_blocks_and_old_debt_advises(tmp_path):
+    """The migration rule: the shape is a wall for a hook written or touched now, and only an
+    announcement for the hooks that grew before it."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src('', '        return {}\n'))
+    _git_init(tmp_path)
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'hooks before the shape')
+    _file(spot, 'claude_hook_gate_new.py', _hook_src('', '        return {}\n'))
+
+    old = [one for one in _hook(spot) if 'tool_usage' in one['file']]
+    new = [one for one in _hook(spot) if 'gate_new' in one['file']]
+
+    assert {one['level'] for one in old} == {'look'}
+    assert {one['level'] for one in new} == {'stop'}
+
+
 # ── implementation details ──
+
+def _hook_src(card: str, body: str, entry: str = '', args: str = 'event: dict',
+              top: str = '', shim: str = '') -> str:
+    """A hook module of the new shape, with the card, the body and the shim given.
+
+    Everything comes out indented by one level, as `_file` dedents the fixtures of this file;
+    the docstrings are the file's own — a hook is a module of the layer and owes the same
+    Search lines as any other file. The fixtures vary the shape, not the manners.
+
+    Args:
+        card: the `HOOK` assignment; empty for a hook that has no card yet.
+        body: lines of the entry function, already indented as its body.
+        entry: the function name — by default the stem of the file, as the shape asks.
+        args: the parameter list of the entry function.
+        top: lines between the docstring and the card, indented as the module top.
+        shim: the lines under `if __name__`; the three of the shape by default.
+    """
+    name = entry or 'claude_hook_tool_usage'
+    shim = (textwrap.indent(textwrap.dedent(shim).strip('\n'), '    ') if shim else
+            f'    from claude_hook.claude_hook import claude_hook_cli\n'
+            f'\n'
+            f'    claude_hook_cli({name}, HOOK)')
+    lines = ['"""Answers one Claude Code event and says what it saw.',
+             '',
+             'Search: hook event answer, claude hook shape.',
+             '"""']
+
+    if top:
+        lines.extend(['', textwrap.dedent(top).strip('\n')])
+
+    if card:
+        lines.extend(['', '', textwrap.dedent(card).strip('\n')])
+
+    lines.extend(['', '',
+                  f'def {name}({args}) -> dict:',
+                  '    """What the event asks of the hook; the answer object, empty — quiet.',
+                  '',
+                  '    Search: hook event answer object.',
+                  '    """',
+                  textwrap.indent(textwrap.dedent(body).strip('\n'), '    '),
+                  '',
+                  "if __name__ == '__main__':",
+                  shim])
+
+    return '\n'.join(lines)
+
+
+def _hook_tree(tmp_path, name: str, code: str) -> Path:
+    """The module plus the test next door, under a `hooks/claude_hook/` tree.
+
+    The test is the card's own rule: a hook without a test next to it is a hook nobody ran.
+
+    Search: hook module fixture with its test next door
+    """
+    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot.mkdir(parents=True, exist_ok=True)
+    (spot / name).write_text(code, encoding='utf-8')
+    _file(spot, f"{name.removesuffix('.py')}_test.py", '''
+        """Checks for the hook: the event in, the answer out.
+
+        Search: hook test, claude hook shape test.
+        """
+        import json
+
+
+        def test_hook_answers_an_empty_event():
+            """An event with nothing in it still answers with an object."""
+            assert json.loads('{}') == {}
+    ''')
+
+    return spot
+
+
+def _hook(root) -> list:
+    """The findings the hook profile is about, and the two rules it takes over: the test next
+    door, and the folder names."""
+    kinds = set(CODE_LINT_HOOK_KINDS) | {CODE_LINT_TEST, CODE_LINT_PACKAGE_DIR, CODE_LINT_CLI}
+
+    return [one for one in code_lint(root) if one['kind'] in kinds]
+
 
 def _order(root) -> list:
     """The order findings only: the fixtures live outside git, so the pattern rules

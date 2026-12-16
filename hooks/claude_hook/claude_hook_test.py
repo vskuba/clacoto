@@ -332,6 +332,79 @@ class TestClaudePid:
         assert hook.claude_hook_claude_pid() == 0
 
 
+# ————— the shape of a hook: what the `__main__` shim leans on —————
+
+class TestCli:
+    """`claude_hook_cli` — the pipe in, the answer out, the code; a hook function has none of it.
+
+    Search: hook shim answer to the pipe, hook exit code of a show and a gate, gate valve mutes
+    """
+
+    SHOW = {'event': 'PostToolUse', 'kind': 'show', 'budget_ms': 50}
+    GATE = {'event': 'PreToolUse', 'kind': 'gate', 'valve': 'CLAUDE_GATE_TEST_PASS', 'budget_ms': 50}
+
+    def test_silent_answer_is_nothing_on_the_pipe_and_zero(self, monkeypatch, capsys):
+        """The ordinary path of a show hook: an empty answer — no byte, no remark, code 0."""
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        assert hook.claude_hook_cli(lambda event: {}, self.SHOW) == hook.CLAUDE_HOOK_PASS
+        said = capsys.readouterr()
+        assert said.out == '' and said.err == ''
+
+    def test_an_answer_reaches_stdout_as_json(self, monkeypatch, capsys):
+        """What a hook has to say travels as the answer object on `stdout`, not as text on stderr."""
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        code = hook.claude_hook_cli(lambda event: {'systemMessage': 'a recipe fits'}, self.SHOW)
+        assert code == hook.CLAUDE_HOOK_PASS
+        assert json.loads(capsys.readouterr().out) == {'systemMessage': 'a recipe fits'}
+
+    def test_a_block_in_the_answer_is_stderr_and_code_two(self, monkeypatch, capsys):
+        """A denied call — the reason on stderr and code 2; code 1 is not used by a hook at all."""
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        answer = {'permissionDecision': 'deny', 'permissionDecisionReason': 'no such path'}
+        assert hook.claude_hook_cli(lambda event: answer, self.GATE) == hook.CLAUDE_HOOK_BLOCK
+        said = capsys.readouterr()
+        assert 'no such path' in said.err and said.out == ''
+
+    def test_the_valve_mutes_its_own_gate_only(self, monkeypatch, capsys):
+        """With its env set a gate is not even called; a show ignores the valve — it stops nothing."""
+        called = []
+        monkeypatch.setenv('CLAUDE_GATE_TEST_PASS', '1')
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        assert hook.claude_hook_cli(
+            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.GATE) \
+            == hook.CLAUDE_HOOK_PASS
+        assert called == []
+
+    def test_a_broken_hook_passes_the_call_and_says_so(self, monkeypatch, capsys):
+        """Own breakage is never a cancelled call: a line in stderr and code 0 (`docs/hook_pattern.md`)."""
+        def broken(event):
+            raise RuntimeError('no journal to write')
+
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        assert hook.claude_hook_cli(broken, self.SHOW) == hook.CLAUDE_HOOK_PASS
+        assert 'hook failed, call allowed' in capsys.readouterr().err
+
+    def test_a_pipe_that_is_not_an_object_is_an_empty_event(self, monkeypatch):
+        """A scalar on the pipe, a list, no byte — the hook is handed an empty dict, never a crash."""
+        seen = []
+
+        for text in ('', 'null', '"a string"', '[1, 2]', 'not json at all'):
+            _stdin(monkeypatch, text)
+            assert hook.claude_hook_cli(lambda event: seen.append(event) or {}, self.SHOW) \
+                == hook.CLAUDE_HOOK_PASS
+
+        assert seen == [{}, {}, {}, {}, {}]
+
+    def test_said_reads_the_keys_the_event_names_its_decision_with(self):
+        """`PreToolUse` answers with `permissionDecision`, the rest — with `decision`; `continue` is not a stop."""
+        assert hook.claude_hook_said({'permissionDecision': 'deny', 'permissionDecisionReason': 'a'}) == 'a'
+        assert hook.claude_hook_said({'decision': 'BLOCK', 'reason': 'b'}) == 'b'
+        assert hook.claude_hook_said({'permissionDecision': 'allow', 'permissionDecisionReason': 'c'}) == ''
+        assert hook.claude_hook_said({'decision': 'block'}) != ''   # a stop without a reason still says why
+        assert hook.claude_hook_said({'continue': False, 'systemMessage': 'note'}) == ''
+        assert hook.claude_hook_said({}) == ''
+
+
 def _stdin(monkeypatch, text):
     """The hook's stdin with ready text (or text that cannot be read)."""
     monkeypatch.setattr(sys, 'stdin', io.StringIO(text))

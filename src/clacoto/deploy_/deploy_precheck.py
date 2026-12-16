@@ -35,6 +35,7 @@ every deploy, and it is needed exactly every time.
 | `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed |
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
@@ -94,6 +95,7 @@ from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE, CODE_CYRILLIC_SKIP, code_cyrillic
 from clacoto.deploy_.deploy_smoke import deploy_smoke
+from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
@@ -109,7 +111,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'layers', 'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin', 'hooks')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -933,6 +935,16 @@ def _check_plugin(base: Path, going) -> list[dict]:
     return deploy_plugin_manifest_check(base)
 
 
+def _check_hooks(base: Path, going) -> list[dict]:
+    """The hook wiring, run: every registered hook called once on a made-up event, the registry against the files.
+
+    ⚠ Like `smoke`, applicability depends on the **repository**, not the change: any checkout with
+    `hooks/hooks.json` — the layer, a Claude Code plugin of a project — is checked, elsewhere the
+    line says so in one note.
+    """
+    return deploy_hooks(base)
+
+
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
@@ -941,8 +953,8 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private,
-           'commits': _check_commits,
-           'plugin': _check_plugin}
+           'commits': _check_commits, 'plugin': _check_plugin,
+           'hooks': _check_hooks}
 
 
 if __name__ == '__main__':

@@ -120,9 +120,33 @@ def test_broken_module_still_passes_group(monkeypatch, capsys):
 def test_post_bash_checks_never_block(monkeypatch):
     """The post group has nothing to cancel: neither show nor journal give finds and do not block."""
     monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
-    monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage_check', lambda data: '')
+    # The journal hook is of the new shape already — it answers with an object, not with a find.
+    monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage', lambda data: {})
 
     assert dispatch.claude_hook_dispatch_run('post-bash', BASH) == 0
+
+
+def test_a_hook_of_the_new_shape_blocks_by_its_answer(monkeypatch, capsys):
+    """`func` in the table — the group reads the answer object: a block lives in its keys.
+
+    Search: dispatch of both hook shapes, block keys of the answer object
+    """
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
+    monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage',
+                        lambda data: {'decision': 'block', 'reason': 'the journal says no'})
+
+    assert dispatch.claude_hook_dispatch_run('post-bash', BASH) == 2
+    assert 'the journal says no' in capsys.readouterr().err
+
+
+def test_a_hook_of_the_new_shape_says_without_blocking(monkeypatch, capsys):
+    """`systemMessage` of a show hook reaches stderr, and the call still goes through."""
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
+    monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage',
+                        lambda data: {'systemMessage': 'a recipe would fit here'})
+
+    assert dispatch.claude_hook_dispatch_run('post-bash', BASH) == 0
+    assert 'a recipe would fit here' in capsys.readouterr().err
 
 
 def test_main_reads_stdin_once(monkeypatch, capsys):

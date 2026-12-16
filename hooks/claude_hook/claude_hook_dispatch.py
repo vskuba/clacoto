@@ -39,6 +39,12 @@ before the deploy gate.
 of the same group's gates; foreign commands in settings.json are not touched. A check into a group —
 a string in `CLAUDE_HOOK_DISPATCH_GROUPS` and a record in `CLAUDE_HOOK_DISPATCH_CHECKS`;
 the table sets both the order and the files the registration replaces.
+
+Two shapes live in this table during the migration (`docs/hook_pattern.md`): a check of the old
+one answers with a string of the reason, a hook of the new one — with the answer object. The
+table says which is which by its key: `look` for the old shape, `func` for the new one.
+
+Search: hook dispatch one process per event, group of checks order, answer of both hook shapes
 """
 import importlib
 import sys
@@ -50,11 +56,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 from claude_hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # noqa: E402
-                                      claude_hook_input, claude_hook_wanted)
+                                      claude_hook_input, claude_hook_said, claude_hook_wanted)
 
 # Checks: the group name calls by the `file` string — by the same string the registration finds
-# and replaces the old separate commands. `look` — the package visibility: the same `_look`
-# is used by `main()` of its own module.
+# and replaces the old separate commands. `look` — the check of the old shape, the string answer,
+# the same `_look` that `main()` of its own module uses; `func` — the hook of the new shape,
+# named as its file's stem and answering with a dict (`docs/hook_pattern.md`).
 CLAUDE_HOOK_DISPATCH_CHECKS = {
     'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                    'module': 'claude_hook.gate.claude_hook_gate_find_first',
@@ -76,7 +83,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
                     'look': 'claude_hook_recipe_show_say', 'tools': ('Bash', 'bash')},
     'tool_usage': {'file': 'hooks/claude_hook/claude_hook_tool_usage.py',
                    'module': 'claude_hook.claude_hook_tool_usage',
-                   'look': 'claude_hook_tool_usage_check', 'tools': ('Bash', 'bash')},
+                   'func': 'claude_hook_tool_usage', 'tools': ('Bash', 'bash')},
 }
 
 # Order of checks for one event. The group names are written to settings.json by project_setup.
@@ -99,6 +106,8 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
 
     An unknown group — pass with a line in stderr: a wrongly written command must
     neither cancel calls nor stay silent.
+
+    Search: run a group of hook checks, block of the first find, answer of both hook shapes
     """
     if group not in CLAUDE_HOOK_DISPATCH_GROUPS:
         print(f'hook group "{group}" is unknown, call allowed', file=sys.stderr)
@@ -111,10 +120,19 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
             continue
 
         try:                                        # the check in action — as in `claude_hook_run`
-            said = getattr(importlib.import_module(entry['module']), entry['look'])(data)
+            answer = getattr(importlib.import_module(entry['module']),
+                             entry.get('func') or entry['look'])(data)
+            # Two shapes answer here during the migration: the old check — with the reason itself,
+            # the new hook — with the answer object, whose keys `claude_hook_said` reads.
+            new_shape = 'func' in entry
+            said = claude_hook_said(answer) if new_shape else answer
+            hint = str((answer or {}).get('systemMessage') or '') if new_shape else ''
         except Exception as bad:                    # noqa: BLE001 — one stumble does not silence the group
             print(f'gate "{name}" failed, call allowed: {bad}', file=sys.stderr)
             continue
+
+        if hint:
+            print(hint, file=sys.stderr)            # a show hook's remark: said, but nothing stopped
 
         if said:
             print(said, file=sys.stderr)

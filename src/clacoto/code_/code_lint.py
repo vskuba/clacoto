@@ -46,6 +46,26 @@ is not a tool: the naming/Search/CLI rules above stand down, and the test rules 
 
 T9 (`--coverage`) reports public functions no test references by name — a hint, never a gate.
 
+## The hook profile
+
+A module of a `hooks/` tree is neither a tool nor a test: it answers an **event**, and the naming/
+CLI rules above change into the hook rules of `docs/hook_pattern.md` (the file routing decides, and
+`--profile hook` forces it over a tree):
+
+* `hook_registry` — the module carries the `HOOK` card (`event`, `matcher`, `kind`, `budget_ms`);
+* `hook_valve` — a gate names the env that mutes it, `CLAUDE_GATE_<WHAT>_PASS`;
+* `hook_name` — the name prefix says the kind the card says;
+* `hook_func` — the module exposes `<file stem>(event: dict) -> dict`, which is what a dispatcher
+  of one process per event can import and call;
+* `hook_io` — `print`, the pipes and `sys.exit` live in the three-line `__main__` shim only;
+* `hook_import` — the module top keeps to the standard library: a layer import goes inside the
+  function, where it is paid only on the events that need it;
+* `hook_root` — no `__file__` walking and no `sys.path`: the launcher lays the floors;
+* `test_file` — the test sits next to it, as everywhere.
+
+The registration itself (`hooks.json` against the files, the event against the card, and every
+hook **run** on a sample event) is a live matter — the `hooks` line of `deploy_precheck`.
+
 ## Levels: stop and look
 
 New and changed code must satisfy every rule; the accumulated debt is advisory. A
@@ -162,6 +182,50 @@ CODE_LINT_TEST_ASSERT = 'test_assert'        # T8: a test asserts, or raises, or
 CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TEST_DOCSTRING,
                         CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT)
 
+# The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
+# a plugin's `claude_dsh/` (`docs/hook_pattern.md`). A hook is not a tool: it answers an event,
+# not a command line, so `cli_help` stands down there and these rules take its place. The shape
+# is fixed now because the next step — one dispatcher process per event, importing every hook of
+# that event — can only call a function.
+CODE_LINT_HOOK_SHAPE = 'hook_registry'    # no `HOOK` card, or a card with a key nobody reads
+CODE_LINT_HOOK_VALVE = 'hook_valve'       # a gate with no valve, or a valve named another way
+CODE_LINT_HOOK_NAME = 'hook_name'         # the name prefix says another kind than the card does
+CODE_LINT_HOOK_FUNC = 'hook_func'         # no `<stem>(event)` — nothing to import and call
+CODE_LINT_HOOK_IO = 'hook_io'             # stdin/stdout/exit outside the `__main__` shim
+CODE_LINT_HOOK_IMPORT = 'hook_import'     # a heavy import at module top — paid in every process
+CODE_LINT_HOOK_ROOT = 'hook_root'         # the hook finds the layer or the project itself
+
+CODE_LINT_HOOK_KINDS = (CODE_LINT_HOOK_SHAPE, CODE_LINT_HOOK_VALVE, CODE_LINT_HOOK_NAME,
+                        CODE_LINT_HOOK_FUNC, CODE_LINT_HOOK_IO, CODE_LINT_HOOK_IMPORT,
+                        CODE_LINT_HOOK_ROOT)
+
+# The keys of the card: four of every hook, `valve` of a gate only. `budget_ms` is what the hook
+# may take — the live check (`deploy_hooks`) runs the hook and measures it against the card.
+CODE_LINT_HOOK_CARD = ('event', 'matcher', 'kind', 'budget_ms', 'valve')
+CODE_LINT_HOOK_WAYS = ('gate', 'show')    # may stop the call / only says something
+
+# The events a hook may stand at — the same list `hooks.json` is written with.
+CODE_LINT_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notification',
+                         'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact')
+
+# Folders a hook tree holds: the subject, and the role below it. `naming_rules.md` says nothing
+# about these names on purpose: a hook folder is not an importable project package.
+CODE_LINT_HOOK_FOLDERS = ('claude_hook', 'claude_dsh', 'gate', 'hook')
+
+# Files of a hook tree that are not hooks: the plumbing the hooks call. ⚠ A new plumbing file
+# goes here, not under the shape rules — plumbing is allowed what a hook is not: to lay the path,
+# to read the pipe, to choose the exit code.
+CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py',
+                           'claude_dsh.py')
+
+# The name grammar of a hook module: the tree's subject word, then the objects it acts on.
+_HOOK_NAMED = re.compile(r'^claude_(hook|dsh)(_[a-z0-9_]+)?$')
+
+# What a hook module must not touch outside its `__main__` shim: the shim is one process's worth
+# of CLI, and the dispatcher is going to own those moves later.
+CODE_LINT_HOOK_IO_NAMES = ('print', 'exit', 'quit', 'sys.exit', 'sys.stdin', 'sys.stdout',
+                           'sys.stderr', 'os._exit')
+
 # T5: libraries that reach outward. Importing one is fine when the file also stubs it;
 # the finding is advisory — a lib imported only for its exception classes is legitimate.
 CODE_LINT_NETWORK_LIBS = frozenset({
@@ -235,6 +299,21 @@ CODE_LINT_HINTS = {
                               'fixture in the family conftest.py would hold it once',
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
                            'no-raise test carries a `no-assert` note in its docstring',
+    CODE_LINT_HOOK_SHAPE: 'the module needs a `HOOK` card — `event`, `matcher`, `kind`, '
+                          '`budget_ms` (docs/hook_pattern.md)',
+    CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
+                          'gate: `CLAUDE_GATE_<WHAT>_PASS`',
+    CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
+                         '`claude_hook_gate_*`/`claude_dsh_gate_*` is a gate, '
+                         '`claude_hook_*`/`claude_dsh_hook_*` is a show',
+    CODE_LINT_HOOK_FUNC: 'a hook is a function `<file stem>(event: dict) -> dict` — the '
+                         'dispatcher imports it, it does not run it as a script',
+    CODE_LINT_HOOK_IO: 'print/stdin/stdout/exit belong to the three-line `__main__` shim, '
+                       'not to the hook — what the hook has to say goes into the object it returns',
+    CODE_LINT_HOOK_IMPORT: 'a heavy import goes inside the function: at module top the '
+                           'dispatcher pays it in every process it starts',
+    CODE_LINT_HOOK_ROOT: 'a hook does not look for the layer itself — the launcher lays the '
+                         'floors with `PYTHONPATH`, the project root is `clacoto.config_.config_root`',
 }
 
 # A `git diff` hunk header: `@@ -old,len +new,len @@` — we need the `+` side.
@@ -475,6 +554,34 @@ def code_lint_coverage(root: str) -> list:
     return out
 
 
+def code_lint_is_hook(path) -> bool:
+    """Is this file a hook — a module of a `hooks/` tree that is not the plumbing the hooks call.
+
+    The live check (`deploy_hooks`) asks the same question the profile asks, so the answer lives
+    here once: a file the wiring walks past on one side is a file it walks past on the other.
+
+    Search: which files are hooks, hook plumbing exempt, hook files a check walks
+    """
+    return _is_hook_file(Path(path))
+
+
+def code_lint_hook_card(path) -> dict:
+    """The `HOOK` card of a hook file, as plain values; empty — no card, or one built another way.
+
+    Read off the `ast`, never imported: the card is the file's own registration, and a check that
+    imported it would run the hook's module top. A card built by anything but a literal dict, and
+    a file that does not parse, answer empty too — whoever reads it says so by name.
+
+    Search: read a hook HOOK card without importing, hook registration card values
+    """
+    try:
+        card, _ = _hook_card_of(ast.parse(Path(path).read_text(encoding='utf-8')))
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return {}
+
+    return {key: ast.literal_eval(value) for key, value in card.items()} if card else {}
+
+
 def _files_of(path: Path) -> list:
     """The `.py` files of a file-or-tree path; the skip directories are never walked."""
     if not path.exists():
@@ -536,7 +643,13 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     out.extend(_docstring_checks(tree, path, change, typo_lines))
     out.extend(_function_checks(tree, path, change, typo_lines))
     out.extend(_name_checks(path, root, change))
-    out.extend(_runnable_checks(tree, path, text, change))
+
+    if _is_hook_file(path):
+        # The hook rules stand in place of the CLI ones: a hook has no flags, its contract is
+        # the `HOOK` card (`docs/hook_pattern.md`).
+        out.extend(_hook_checks(tree, path, change))
+    else:
+        out.extend(_runnable_checks(tree, path, text, change))
     out.extend(_env_checks(tree, path, change))
 
     return out
@@ -567,6 +680,25 @@ def _is_tool(path: Path) -> bool:
         return False
 
     return 'tests' not in path.parts
+
+
+def _is_hook_file(path: Path) -> bool:
+    """Is this a hook the hook profile speaks about — a module of a `hooks/` tree that is not
+    the plumbing the hooks call.
+
+    ⚠ By the path, not by the card: a hook that has no card yet is exactly the debt this profile
+    reports, and a file the grammar does not name (a project's own script under `hooks/`) is not
+    a hook at all. A test of a hook is not a hook either — the test profile speaks about it.
+
+    Search: which files the hook profile judges, hook plumbing exempt
+    """
+    if 'hooks' not in path.parts or path.name in CODE_LINT_HOOK_PLUMBING:
+        return False
+
+    if path.name in CODE_LINT_GLUE or path.name == '__init__.py' or _is_test(path):
+        return False
+
+    return bool(_HOOK_NAMED.match(path.stem))
 
 
 def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
@@ -931,6 +1063,39 @@ def _env_checks(tree, path: Path, change: dict) -> list:
         level = CODE_LINT_STOP if _changed_uses(change, holder) else CODE_LINT_LOOK
         out.append(_at(str(path), line, key, CODE_LINT_ENV, None,
                        CODE_LINT_HINTS[CODE_LINT_ENV], level))
+    return out
+
+
+def _hook_checks(tree, path: Path, change: dict) -> list:
+    """The hook profile on one module: the card, the entry function, the quiet rules.
+
+    Nothing is imported here — the card is read off the `ast` (`_hook_card_of`): a check must not
+    run the code it checks, and the hook of a project may need a venv this machine has not.
+
+    ⚠ Every rule is `look` on a file the change did not touch: 26 hooks are alive on the old
+    shape, and the new one becomes a wall only for a hook someone is moving now.
+
+    Search: hook profile on one module, hook card entry function quiet rules
+    """
+    out, stem = [], path.stem
+    level = CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
+
+    card, node = _hook_card_of(tree)
+
+    if card is None:
+        out.append(_at(str(path), 1, stem, CODE_LINT_HOOK_SHAPE, None,
+                       CODE_LINT_HINTS[CODE_LINT_HOOK_SHAPE] + f' — the module has no `HOOK`',
+                       level))
+    else:
+        out.extend(_hook_card_checks(tree, card, node, path, change))
+
+    out.extend(_hook_func_checks(tree, path, change, level))
+    out.extend(_hook_quiet_checks(tree, path, change))
+
+    if not (path.parent / f'{stem}_test.py').exists():
+        out.append(_at(str(path), 1, stem, CODE_LINT_TEST, None,
+                       f'no `{stem}_test.py` next to the hook — a minimal event and a broken '
+                       f'one, both answers with no exception', level))
 
     return out
 
@@ -1017,6 +1182,197 @@ def _env_const(node, consts):
     return None
 
 
+def _hook_card_of(tree) -> tuple:
+    """The module's `HOOK` card: (its keys to value nodes, the node); (None, None) — no card.
+
+    A card built another way (`HOOK = dict(...)`, a comprehension) is reported as no card: the
+    live check reads it the same static way, and what it cannot read it cannot run.
+    """
+    for one in tree.body:
+        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
+                 if isinstance(one, ast.Assign) else
+                 ([one.target.id] if isinstance(one, ast.AnnAssign)
+                  and isinstance(one.target, ast.Name) else []))
+
+        if 'HOOK' in names and isinstance(getattr(one, 'value', None), ast.Dict):
+            return {key.value: val for key, val in zip(one.value.keys, one.value.values)
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str)}, one
+
+    return None, None
+
+
+def _hook_const(tree, node):
+    """The value of a card item: a literal, or a module constant it names; None — unreadable."""
+    if isinstance(node, ast.Constant):
+        return node.value
+
+    if isinstance(node, ast.Name):
+        for one in tree.body:
+            if isinstance(one, ast.Assign) \
+                    and any(isinstance(t, ast.Name) and t.id == node.id for t in one.targets) \
+                    and isinstance(one.value, ast.Constant):
+                return one.value.value
+
+    return None
+
+
+def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
+    """The card against the registration it stands in: keys, values, name, valve."""
+    out = []
+    level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
+    line = node.lineno
+    extra = sorted(set(card) - set(CODE_LINT_HOOK_CARD))
+
+    if extra:
+        out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
+                       CODE_LINT_HINTS[CODE_LINT_HOOK_SHAPE] + ' — nothing reads '
+                       + ', '.join(f'`{one}`' for one in extra), level))
+
+    for key in CODE_LINT_HOOK_CARD[:4]:
+        if key not in card:
+            out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
+                           CODE_LINT_HINTS[CODE_LINT_HOOK_SHAPE] + f' — `{key}` is missing',
+                           level))
+
+    way = _hook_const(tree, card.get('kind')) if 'kind' in card else None
+
+    for key, allowed in (('event', CODE_LINT_HOOK_EVENTS), ('kind', CODE_LINT_HOOK_WAYS)):
+        if key not in card:
+            continue
+
+        value = _hook_const(tree, card[key])
+
+        if not isinstance(value, str) or value not in allowed:
+            out.append(_at(str(path), card[key].lineno, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
+                           f'`HOOK[{key!r}]` is {value!r} — the card says what `hooks.json` '
+                           f'says: one of {", ".join(allowed)}', level))
+
+    if 'matcher' in card \
+            and not isinstance(_hook_const(tree, card['matcher']), str):
+        out.append(_at(str(path), card['matcher'].lineno, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
+                        "`HOOK['matcher']` is a tool-name pattern as `hooks.json` writes it — "
+                        "`'Bash'`, `'Write|Edit'`, `''` where the event has no tool", level))
+
+    budget = card.get('budget_ms')
+
+    if budget is not None:
+        value = _hook_const(tree, budget)
+
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            out.append(_at(str(path), budget.lineno, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
+                           f'`HOOK[\'budget_ms\']` is {value!r} — what the hook may take, in '
+                           f'milliseconds; the live check measures it against this', level))
+
+    name = path.stem
+    said = 'gate' if name.startswith(('claude_hook_gate_', 'claude_dsh_gate_')) else 'show'
+
+    if way in CODE_LINT_HOOK_WAYS and way != said:
+        out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_NAME, None,
+                       CODE_LINT_HINTS[CODE_LINT_HOOK_NAME] + f' — the file reads as a {said}, '
+                       f'the card says {way!r}', level))
+
+    if said == 'gate':
+        valve = card.get('valve')
+        value = _hook_const(tree, valve) if valve is not None else None
+
+        if value is None:
+            out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_VALVE, None,
+                           CODE_LINT_HINTS[CODE_LINT_HOOK_VALVE] + ' — the card has no `valve`',
+                           level))
+        elif not (isinstance(value, str) and value.startswith('CLAUDE_GATE_')
+                  and value.endswith('_PASS')):
+            out.append(_at(str(path), valve.lineno, 'HOOK', CODE_LINT_HOOK_VALVE, None,
+                           CODE_LINT_HINTS[CODE_LINT_HOOK_VALVE] + f' — the card says {value!r}',
+                           level))
+
+    return out
+
+
+def _hook_func_checks(tree, path: Path, change: dict, level: str) -> list:
+    """The entry function the dispatcher calls: named as the stem, of one `event` parameter."""
+    stem = path.stem
+    fn = next((one for one in tree.body
+               if isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and one.name == stem), None)
+
+    if fn is None:
+        return [_at(str(path), 1, stem, CODE_LINT_HOOK_FUNC, None,
+                    CODE_LINT_HINTS[CODE_LINT_HOOK_FUNC] + f' — the module has no `{stem}()`',
+                    level)]
+
+    args = [one.arg for one in fn.args.args]
+
+    if args != ['event'] or fn.args.posonlyargs or fn.args.kwonlyargs \
+            or fn.args.vararg or fn.args.kwarg:
+        return [_at(str(path), fn.lineno, stem, CODE_LINT_HOOK_FUNC, None,
+                    CODE_LINT_HINTS[CODE_LINT_HOOK_FUNC] + f' — here it is '
+                    f'`{stem}({", ".join(args) or "no parameters"})`',
+                    CODE_LINT_STOP if _changed_uses(change, fn) else CODE_LINT_LOOK)]
+
+    return []
+
+
+def _hook_quiet_checks(tree, path: Path, change: dict) -> list:
+    """What a hook leaves to the launcher: the pipes, the exit code, the path, the heavy import.
+
+    The `if __name__` guard is skipped whole — its three lines *are* the CLI, and it is the one
+    place a hook is allowed to read stdin and answer with a code.
+    """
+    out, seen = [], set()
+    taken = frozenset(getattr(sys, 'stdlib_module_names', ()))
+
+    def place(node, kind, name, what):
+        """One finding per line and rule: a chain of attributes is one fact, not three."""
+        spot = (kind, node.lineno)
+
+        if spot in seen:
+            return
+
+        seen.add(spot)
+        level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
+        out.append(_at(str(path), node.lineno, name, kind, None, what, level))
+
+    for one in tree.body:
+        if isinstance(one, ast.If) and _is_main_guard(one):
+            continue
+
+        if isinstance(one, (ast.Import, ast.ImportFrom)):
+            # ⚠ Only the module top: an import inside the function is exactly where the rule
+            # wants it — paid on the events that need it, not on every process start.
+            top = ((one.names[0].name if isinstance(one, ast.Import)
+                    else one.module or '')).split('.')[0]
+
+            if top and top not in taken:
+                place(one, CODE_LINT_HOOK_IMPORT, top,
+                      CODE_LINT_HINTS[CODE_LINT_HOOK_IMPORT] + f' — `{top}` stands at module top')
+
+        for node in ast.walk(one):
+            said = _dotted(node)
+
+            if said in CODE_LINT_HOOK_IO_NAMES:
+                place(node, CODE_LINT_HOOK_IO, said, CODE_LINT_HINTS[CODE_LINT_HOOK_IO])
+            elif said == '__file__' or said.startswith('sys.path'):
+                place(node, CODE_LINT_HOOK_ROOT, said, CODE_LINT_HINTS[CODE_LINT_HOOK_ROOT])
+
+    return out
+
+
+def _dotted(node) -> str:
+    """`sys.exit` for an attribute chain, the bare name for a name, `` for anything else."""
+    parts = []
+
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+
+        return '.'.join(reversed(parts))
+
+    return ''
+
+
 def _package_checks(root: Path, profile: str, changes) -> list:
     """The trailing underscore on package directories, exactly as naming_rules.md states it.
 
@@ -1026,6 +1382,8 @@ def _package_checks(root: Path, profile: str, changes) -> list:
     directory must not be a Python keyword or a stdlib module name — where the bare name
     is taken, the underscore stays; where it is provably free, the bare name is correct
     (the 13 renamed packages), and a PyPI lookup a linter must not run decides the rest.
+    The hook profile asks neither: under `hooks/` the folder names belong to the hook
+    grammar (`docs/hook_pattern.md`), not to the import layout.
     """
     if not root.is_dir():
         return []
@@ -1051,7 +1409,15 @@ def _package_checks(root: Path, profile: str, changes) -> list:
         if name.startswith('.') or name in CODE_LINT_SKIP:
             continue
 
-        if profile == 'project':
+        if profile == 'hook':
+            # The hook tree's own grammar: the subject folder, and the role folders below it.
+            # `naming_rules.md` keeps silent about these names on purpose — a hook folder is not
+            # an importable project package, and a trailing underscore there would only break the
+            # path the launcher lays.
+            bad = name not in CODE_LINT_HOOK_FOLDERS
+            why = (f'`{name}/` — under `hooks/` the folders are the subject (`claude_hook`, '
+                   f'`claude_dsh`) or the role below it (`gate`, `hook`)') if bad else ''
+        elif profile == 'project':
             bad = not name.endswith('_')
             why = f'`{name}/` — project packages always keep the trailing underscore'
         else:
@@ -1125,10 +1491,16 @@ def _has_main_guard(body: list) -> bool:
 
 
 def _profile_of(path: Path) -> str:
-    """Which tree this path belongs to: the layer's `src/clacoto`, a project's `.clacoto`."""
-    parts = {one.lower() for one in str(path.resolve()).split('/')}
+    """Which tree this path belongs to: a hook tree, the layer's `src/clacoto`, a project's `.clacoto`."""
+    parts = str(path.resolve()).split('/')
 
-    if {'src', 'clacoto'} <= parts:
+    if 'hooks' in parts[1:]:
+        # Anywhere under a `hooks/` tree — also when the spot is one of its folders. The trailing
+        # underscore of the project profile would ask for `claude_hook_/`, and the launcher path
+        # that reads `claude_hook` would stop working with it.
+        return 'hook'
+
+    if {'src', 'clacoto'} <= {one.lower() for one in parts}:
         return 'layer'
 
     return 'project'
@@ -1625,8 +1997,9 @@ def _main(argv: list) -> int:
     parser.add_argument('--full', action='store_true',
                         help='list the whole debt, not only what must be fixed now')
     parser.add_argument('--json', action='store_true')
-    parser.add_argument('--profile', choices=('layer', 'project'),
-                        help='which naming profile; empty — picked from the path')
+    parser.add_argument('--profile', choices=('layer', 'project', 'hook'),
+                        help='which naming profile; empty — picked from the path (a `hooks/`'
+                             ' tree takes the hook one)')
     parser.add_argument('--check', action='store_true',
                         help='only report, write nothing (the default behaviour)')
     parser.add_argument('--fix', action='store_true',

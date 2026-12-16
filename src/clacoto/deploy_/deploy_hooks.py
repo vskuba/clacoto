@@ -1,0 +1,445 @@
+"""
+The live check of the hook wiring: every registered hook is run once, on a made-up event.
+
+    python -m clacoto.deploy_.deploy_hooks            # the checkout is the current directory
+    python -m clacoto.deploy_.deploy_hooks /path/to/plugin
+
+## ⚠⚠ Why this check exists when a suite and a smoke exist
+
+The suite imports hook modules and calls functions — it never asks whether the wiring still
+points at them. The wiring is a JSON file, and a JSON file is edited by hand, by a rename, by a
+`git mv`: `hooks.json` says «run this file at this event», the file says «I am a `PostToolUse`
+hook», and nothing in the repository compared the two sentences until now. Two such breaks are
+invisible to every other check: a registered path that no longer exists (the hook quietly stops
+guarding anything), and a hook moved to another event while `hooks.json` stayed (it runs where
+its answer means nothing). Both look like a working agent.
+
+The smoke already runs `hooks/hook.sh` for two events — the launcher, once. This check is the
+other half: the **whole registry**, one process per registered hook, the same way `hook.sh`
+would call it (`python <file>`, the event on stdin), plus the static side — the registry against
+the files, in both directions.
+
+## What it answers
+
+| Question | Finding |
+|----------|---------|
+| Is every registered path a real file? | `stop` — the wiring points at nothing, the check it names guards no call |
+| Is every hook file of the tree registered? | `look` — a hook nobody calls does nothing; it is debt, not a broken deploy |
+| Does the `HOOK` card name the event the wiring calls it at? | `stop` — the hook answers at an event its author did not write |
+| Do the registered files carry a `HOOK` card at all? | one `look` for the lot — with no card nothing times them |
+| Does the hook answer on a plausible event? | `stop` on a traceback, on exit code `1`, on an answer that is not JSON |
+| Does it answer in time? | `look` past `budget_ms`, `stop` past twice it |
+
+A gate that stops the made-up event exits `2` and is **not** a finding — it worked. A `show` that
+exits `2` is one: a show has nothing to stop.
+
+## How it runs
+
+One temporary directory plays the whole world: it is the event's `cwd`, the `HOME` the hooks write
+to, and the place the transcript lies. Nothing of the checked run reaches the real `HOME` — the
+same contract `hooks/claude_hook/claude_hook_files_test.py` holds the suite to. The environment is
+the smoke's clean one (`deploy_smoke_env_clean`: no `PYTHONPATH`, no `CLACOTO_*`, no session ids,
+the probe mark on), with `PYTHONPATH` set to the checkout, as `hook.sh` sets it. Events are made
+from the matcher, so a hook registered on `Write|Edit` is handed a `Write`. The sample never names
+a tool that reaches the network. The whole check lives in 60 seconds, like the smoke; a hook left
+without time is a note, not a finding.
+
+Search: check the hook wiring before a layer push; run every registered hook once; hooks.json
+against the hook files; is a hook registered and missing.
+"""
+import ast
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+
+from pathlib import Path
+
+from clacoto.code_.code_lint import code_lint_hook_card, code_lint_is_hook
+from clacoto.deploy_.deploy_smoke import deploy_smoke_env_clean, deploy_smoke_probe
+from clacoto.file_.file_walk import file_walk
+
+# The check name and the two strictness levels — the shape the precheck findings use.
+DEPLOY_HOOKS_CHECK = 'hooks'
+DEPLOY_HOOKS_STOP = 'stop'
+DEPLOY_HOOKS_LOOK = 'look'
+
+# Where the wiring is written, relative to a repository root — the same place for the layer and
+# for a plugin, which is the point: the check does not care whose hooks it reads.
+DEPLOY_HOOKS_REGISTRY = ('hooks', 'hooks.json')
+# The dispatcher a group argument expands through; a repository without it has no groups.
+DEPLOY_HOOKS_DISPATCH = ('hooks', 'claude_hook', 'claude_hook_dispatch.py')
+# `hook.sh` arguments that are not hooks: the launcher routes them itself (`claude_plugin_hook.py`).
+DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
+
+# The whole check, seconds — the same promise the smoke makes (`DEPLOY_SMOKE_BUDGET`).
+DEPLOY_HOOKS_BUDGET = 60.0
+# A hook with no card in it: how long the check waits for it before it calls that a hang.
+DEPLOY_HOOKS_TIMEOUT_FLOOR = 5.0
+# Past these shares of `budget_ms` come the two findings: a slow hook, a hook that is not coming back.
+DEPLOY_HOOKS_SLOW = 1.0
+DEPLOY_HOOKS_HANG = 2.0
+
+# The exit codes a hook may answer with, and the one a block answers with (`claude_hook.md`).
+DEPLOY_HOOKS_CODES = (0, 2)
+DEPLOY_HOOKS_BLOCK = 2
+DEPLOY_HOOKS_TRACEBACK = 'Traceback (most recent call last)'
+DEPLOY_HOOKS_STDERR_LINES = 4
+
+# The session the made-up events carry: `deploy-hooks` in every journal line the run leaves in
+# the temporary `HOME`, so a leftover from the check is recognizable as one.
+DEPLOY_HOOKS_SESSION = 'deploy-hooks-probe'
+
+# What a made-up `tool_input` holds per tool: the shape the hook parses, with nothing in it that
+# a hook could take seriously — no network tool, no real path, no command that changes anything.
+DEPLOY_HOOKS_TOOLS = {
+    'Bash': {'command': 'ls'},
+    'Read': {'file_path': '{spot}/note.md'},
+    'Write': {'file_path': '{spot}/note.md', 'content': 'a line\n'},
+    'Edit': {'file_path': '{spot}/note.md', 'old_string': 'a', 'new_string': 'b'},
+    'MultiEdit': {'file_path': '{spot}/note.md',
+                  'edits': [{'old_string': 'a', 'new_string': 'b'}]},
+    'NotebookEdit': {'notebook_path': '{spot}/note.ipynb', 'new_source': 'a line'},
+    'Grep': {'pattern': 'a line', 'path': '{spot}'},
+    'Glob': {'pattern': '*.md', 'path': '{spot}'},
+    'Task': {'prompt': 'the deploy check', 'subagent_type': 'general-purpose'},
+    'AskUserQuestion': {'questions': [{'question': 'Which one?', 'header': 'Check',
+                                       'options': [{'label': 'one'}, {'label': 'two'}],
+                                       'multiSelect': False}]},
+    'TodoWrite': {'todos': []},
+}
+
+# The lines the made-up transcript holds — enough for a hook that tails it to find a turn.
+DEPLOY_HOOKS_TRANSCRIPT = (
+    {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text',
+                                                              'text': 'the deploy check'}]}},
+    {'type': 'assistant', 'message': {'role': 'assistant',
+                                      'content': [{'type': 'text', 'text': 'done'}]}},
+)
+
+
+def deploy_hooks(root='.') -> list:
+    """The hook wiring of `root`, checked live — findings in the precheck shape.
+
+    Search: check the hook wiring; live check of hooks.json; every registered hook run once.
+
+    Args:
+        root: a repository with `hooks/hooks.json` — the layer, or any Claude Code plugin.
+
+    Returns:
+        list[dict]: entries `{check, level, where, what}`; an entry with an empty `level` is a
+        note about the check itself («no hooks.json», «the budget is spent»).
+
+    ⚠ The registry is the truth about what runs; the `HOOK` card is the truth about what the file
+    means. The check believes both and says where they disagree.
+
+    ⚠ A hook's own exception is not the check's exception: a broken hook is one finding, not a
+    crashed check. Every hook runs in its own process, and whatever it answers — an exit code, a
+    traceback, silence — is a result to report.
+    """
+    base = Path(root).resolve()
+    registry = base.joinpath(*DEPLOY_HOOKS_REGISTRY)
+
+    if not registry.is_file():
+        return [_note(f'no {"/".join(registry.parts[-2:])} — skipped')]
+
+    out = []
+    wiring, bad = _registry_of(registry)
+
+    if bad:
+        return [_note(f'the registry does not read: {bad}')]
+
+    groups = _groups_of(base)
+    wired: dict = {}
+
+    for one in wiring:
+        for rel, note in _of_argument(one, groups):
+            if note:
+                out.append(note)
+                continue
+            wired.setdefault(rel, []).append((one['event'], one['matcher']))
+
+    on_disk = {str(one.relative_to(base)).replace(os.sep, '/') for one in _hook_files(base)}
+    out += _wiring_findings(wired, on_disk, base)
+
+    started = time.monotonic()
+    quiet = []
+    # ⚠⚠ The made-up world is one directory for the whole run: every hook of the repository is
+    # asked about the same non-project, under the same temporary `HOME`. Per-hook directories would
+    # let a hook that writes into `cwd` hide behind another hook's leftovers.
+    with tempfile.TemporaryDirectory(prefix='deploy-hooks-') as tmp:
+        spot = Path(tmp)
+        env = _env_of(base, spot)
+        _world_of(spot)
+
+        for rel in sorted(wired):
+            if not (base / rel).is_file():
+                continue                          # already reported — the file is not there to run
+
+            left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
+            if left <= 0:
+                out.append(_note(f'time budget spent — {rel} and the rest not run'))
+                break
+
+            card = code_lint_hook_card(base / rel)
+            if not card:
+                quiet.append(rel)
+
+            budget = float(card.get('budget_ms') or 0)
+            ceiling = max(DEPLOY_HOOKS_TIMEOUT_FLOOR, DEPLOY_HOOKS_HANG * budget / 1000)
+            event, matcher = wired[rel][0]
+            argv = [sys.executable, str(base / rel)]
+            began = time.monotonic()
+            result = deploy_smoke_probe(rel, argv, spot, env=env,
+                                        timeout=min(left, ceiling),
+                                        stdin=json.dumps(
+                                            _event_of(event, matcher, spot), ensure_ascii=False))
+            took_ms = (time.monotonic() - began) * 1000
+            out += _verdict_of(rel, argv, result, event,
+                               'gate' if '_gate_' in Path(rel).stem else 'show',
+                               budget, took_ms, ceiling)
+
+    if quiet:
+        out.append(_look('', f'{len(quiet)} registered hook files carry no HOOK card — '
+                             'nothing times them and no card says which event they mean'))
+
+    return out
+
+
+def _main() -> int:
+    """The CLI over the check: `python -m clacoto.deploy_.deploy_hooks [root]` — exit 1 on a `stop`."""
+    import argparse                                             # noqa: PLC0415
+    from clacoto.deploy_.deploy_precheck import (               # noqa: PLC0415
+        deploy_precheck_format, deploy_precheck_stopped)
+
+    parser = argparse.ArgumentParser(prog='deploy_hooks',
+                                     description='Live check of the hook wiring.')
+    parser.add_argument('root', nargs='?', default='.', help='the repository with hooks/hooks.json')
+    args = parser.parse_args()
+
+    found = deploy_hooks(args.root)
+    print(deploy_precheck_format(found))
+    return 1 if deploy_precheck_stopped(found) else 0
+
+
+# ————— internals —————
+
+def _stop(where: str, what: str) -> dict:
+    """A finding that holds the deploy."""
+    return {'check': DEPLOY_HOOKS_CHECK, 'level': DEPLOY_HOOKS_STOP, 'where': where, 'what': what}
+
+
+def _look(where: str, what: str) -> dict:
+    """A finding to look at: debt, not a broken deploy."""
+    return {'check': DEPLOY_HOOKS_CHECK, 'level': DEPLOY_HOOKS_LOOK, 'where': where, 'what': what}
+
+
+def _note(what: str) -> dict:
+    """A message about the check itself, not a finding: `level` is empty on purpose."""
+    return {'check': DEPLOY_HOOKS_CHECK, 'level': '', 'where': '', 'what': what}
+
+
+def _tail(text: str, count=DEPLOY_HOOKS_STDERR_LINES) -> str:
+    """The last non-empty lines of a stream — the finding names the error, not its history."""
+    # ⚠ A traceback's caret lines are noise between the frames: kept, they push the error
+    # itself out of the tail a finding shows.
+    lines = [line for line in (text or '').splitlines()
+             if line.strip() and set(line.strip()) - set('^~')]
+    return ' / '.join(lines[-count:]) or '(no output)'
+
+
+def _registry_of(registry: Path) -> tuple:
+    """The wiring as rows — `(event, matcher, argument)` per registered command; then an error."""
+    try:
+        data = json.loads(registry.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as bad:
+        return [], str(bad)
+
+    out = []
+    for event, groups in (data.get('hooks') or {}).items():
+        for group in groups or []:
+            for one in group.get('hooks') or []:
+                for arg in one.get('args') or ['']:
+                    out.append({'event': event, 'matcher': str(group.get('matcher') or ''),
+                                'arg': str(arg)})
+
+    return out, ''
+
+
+def _groups_of(base: Path) -> dict:
+    """The dispatch groups of a repository: group name → the hook files it runs. Read, not imported."""
+    spot = base.joinpath(*DEPLOY_HOOKS_DISPATCH)
+    if not spot.is_file():
+        return {}
+
+    try:
+        tree = ast.parse(spot.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return {}
+
+    tables = {}
+    for one in tree.body:
+        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
+                 if isinstance(one, ast.Assign) else [])
+        for name in names:
+            tables[name] = one.value
+
+    out = {}
+    checks = tables.get('CLAUDE_HOOK_DISPATCH_CHECKS')
+    groups = tables.get('CLAUDE_HOOK_DISPATCH_GROUPS')
+
+    if not (isinstance(checks, ast.Dict) and isinstance(groups, ast.Dict)):
+        return {}
+
+    files = {ast.literal_eval(key): ast.literal_eval(val).get('file', '')
+             for key, val in zip(checks.keys, checks.values)
+             if isinstance(key, ast.Constant)}
+
+    for key, val in zip(groups.keys, groups.values):
+        try:
+            out[ast.literal_eval(key)] = [files[name] for name in ast.literal_eval(val)
+                                          if files.get(name)]
+        except ValueError:
+            continue
+
+    return out
+
+
+def _of_argument(one: dict, groups: dict) -> list:
+    """The hook files one registry argument stands for: `(path, None)` per file, or a finding."""
+    arg = one['arg']
+
+    if arg in DEPLOY_HOOKS_LAUNCH_ARGS:
+        return []
+
+    if arg in groups:
+        return [(rel, None) for rel in groups[arg]] or [
+            ('', _look(arg, 'a dispatch group the dispatcher does not list — nothing runs for it'))]
+
+    if not arg.endswith('.py'):
+        return [('', _look(arg, f'the argument is neither a dispatch group nor a hook file '
+                                f'(`{arg}`) — nothing in the registry names what runs'))]
+
+    return [(arg, None)]
+
+
+def _hook_files(base: Path) -> list:
+    """The hook files of the tree: named by the hook grammar, plumbing and tests left out."""
+    spot = base / DEPLOY_HOOKS_REGISTRY[0]
+    return [one for one in file_walk(spot, ('.py',)) if code_lint_is_hook(one.relative_to(base))]
+
+
+def _wiring_findings(wired: dict, on_disk: set, base: Path) -> list:
+    """The two directions of the wiring, and what the cards say about the events."""
+    out = []
+
+    for rel in sorted(wired):
+        calls = ', '.join(sorted({f'{event} ({matcher or "no matcher"})'
+                                  for event, matcher in wired[rel]}))
+        if not (base / rel).is_file():
+            out.append(_stop(rel, f'registered at {calls} — the file is not there'))
+            continue
+
+        card = code_lint_hook_card(base / rel)
+        claim = str(card.get('event') or '')
+        if claim and claim not in {event for event, _ in wired[rel]}:
+            out.append(_stop(rel, f'its card says `{claim}`, the registry calls it at {calls} '
+                                  '— the hook answers at an event its author did not write'))
+
+    for rel in sorted(on_disk - set(wired)):
+        card = code_lint_hook_card(base / rel)
+        why = (f'its card says `{card["event"]}`, nothing registers it' if card.get('event')
+               else 'it carries no card and nothing registers it')
+        out.append(_look(rel, f'a hook file no registry calls — {why}'))
+
+    return out
+
+
+def _env_of(base: Path, spot: Path) -> dict:
+    """What the hook process sees: the smoke's clean environment, the checkout on the path, a new `HOME`."""
+    return deploy_smoke_env_clean({'PYTHONPATH': str(base), 'HOME': str(spot / 'home')})
+
+
+def _tool_input_of(tool: str, spot: Path) -> dict:
+    """The `tool_input` of a made-up call: the shape the hook parses, with nothing real inside."""
+    return {key: (value.replace('{spot}', str(spot)) if isinstance(value, str) else value)
+            for key, value in DEPLOY_HOOKS_TOOLS.get(tool, {}).items()}
+
+
+def _world_of(spot: Path) -> None:
+    """The world the made-up event speaks about: a transcript, a file to read, a directory to call home."""
+    (spot / 'home').mkdir(parents=True, exist_ok=True)
+    (spot / 'note.md').write_text('a line\n', encoding='utf-8')
+    (spot / 'transcript.jsonl').write_text(
+        '\n'.join(json.dumps(one, ensure_ascii=False) for one in DEPLOY_HOOKS_TRANSCRIPT) + '\n',
+        encoding='utf-8')
+
+
+def _event_of(event: str, matcher: str, spot: Path) -> dict:
+    """The event a hook registered at `event` for `matcher` would be handed by Claude Code."""
+    tools = [one for one in re.split(r'[^A-Za-z]+', matcher or '') if one]
+    data = {'hook_event_name': event, 'session_id': DEPLOY_HOOKS_SESSION,
+            'transcript_path': str(spot / 'transcript.jsonl'), 'cwd': str(spot),
+            'permission_mode': 'default'}
+
+    if tools:
+        data['tool_name'] = tools[0]
+        data['tool_input'] = _tool_input_of(tools[0], spot)
+
+    if event in ('Stop', 'SubagentStop'):
+        # ⚠ `stop_hook_active` on: the loop-breaker Claude Code sets when a Stop hook already
+        # spoke. A hook that obeys it answers silently, which is what a timing run wants.
+        data['stop_hook_active'] = True
+    elif event == 'UserPromptSubmit':
+        data['prompt'] = 'the deploy check'
+    elif event == 'SessionStart':
+        data['source'] = 'startup'
+    elif event == 'SessionEnd':
+        data['reason'] = 'other'
+    elif event == 'Notification':
+        data.update({'message': 'the deploy check', 'title': 'Check'})
+    elif event == 'PreCompact':
+        data.update({'trigger': 'manual', 'custom_instructions': ''})
+
+    return data
+
+
+def _verdict_of(rel: str, argv, result: dict, event: str, kind: str, budget: float,
+                took_ms: float, ceiling: float) -> list:
+    """What one run of one hook says: no finding, a slow hook, or a broken one."""
+    where = f'{rel} @ {event}'
+
+    if result['rc'] is None:
+        why = (f'took longer than {ceiling:g} s' if result['timed_out'] else result['err'])
+        return [_stop(where, f'{why} — the hook does not answer')]
+
+    if DEPLOY_HOOKS_TRACEBACK in result['err']:
+        return [_stop(where, f'raised on a {event} event: {_tail(result["err"])}')]
+
+    if result['rc'] == DEPLOY_HOOKS_BLOCK and kind != 'gate':
+        return [_stop(where, f'a {kind} hook exited {DEPLOY_HOOKS_BLOCK} — a {kind} has nothing '
+                             f'to stop: {_tail(result["err"] or result["out"])}')]
+
+    if result['rc'] not in DEPLOY_HOOKS_CODES:
+        return [_stop(where, f'exited {result["rc"]}, the protocol allows 0 and 2: '
+                             f'{_tail(result["err"])}')]
+
+    said = (result['out'] or '').strip()
+    if said:
+        try:
+            json.loads(said)
+        except json.JSONDecodeError:
+            return [_stop(where, f'answered to stdout what is not JSON: {_tail(said)}')]
+
+    if budget and took_ms > DEPLOY_HOOKS_SLOW * budget:
+        level = _stop if took_ms > DEPLOY_HOOKS_HANG * budget else _look
+        return [level(where, f'took {took_ms:.0f} ms against its card\'s {budget:.0f} ms — '
+                             f'{took_ms / budget:.1f} of its budget')]
+
+    return []
+
+
+if __name__ == '__main__':
+    sys.exit(_main())

@@ -17,6 +17,9 @@ test profile automatically — a `*_test.py` in the batch is judged by the test 
 > a DB registry calls from the scenario engine (async, returning a `dict`, errors as values).
 > Their contract stays there, untouched; the module tools below are what `src/clacoto/**` and
 > `.clacoto/tools/**` are actually written by, run through `cct` / `python -m`.
+>
+> **And not a hook.** Under `hooks/**` a module answers an event, not a command line — its own
+> shape, with its own `HOOK` card and its own profile: `docs/hook_pattern.md`.
 
 ## The file
 
@@ -163,3 +166,4 @@ profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never
 | `english_style.md` §3 | the `Search:` line form and its typo catching |
 | `project_tools.md` §3 | the same contract seen from the project side |
 | `tool_rules.md` | the other tool kind: DB registry, scenario engine |
+| `hook_pattern.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |
