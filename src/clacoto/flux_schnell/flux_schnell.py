@@ -5,6 +5,8 @@ from PIL import Image, ImageDraw, ImageFont
 def add_text_to_image(img, text):
     """Caption a frame — a black plate at the bottom and white text over it.
 
+    Search: caption a frame with a black plate, white text at the bottom of an image, add a subtitle line to a picture
+
     Args:
         img: a Pillow picture; edited **in place**.
         text: a one-line caption — not wrapped to the frame width, runs past the edge.
