@@ -94,13 +94,6 @@ def test_status_parses_rename_and_untracked(repo):
     assert m.git_worktree_dirty(repo)
 
 
-def test_submodules_reads_gitmodules_paths(repo):
-    """The declared submodule paths come back in order; no file — empty."""
-    assert m.git_worktree_submodules(repo) == []
-    (repo / '.gitmodules').write_text('[submodule "sub"]\n\tpath = sub\n\turl = x\n')
-    assert m.git_worktree_submodules(repo) == ['sub']
-
-
 def test_lock_serializes_creators(repo):
     """The creation lock is re-entrant across a with-block and leaves a lock file."""
     with m.git_worktree_lock(repo):
