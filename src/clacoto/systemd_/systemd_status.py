@@ -1,5 +1,7 @@
 """Systemd service state as numbers: alive or not, heavy or not, which process.
 
+Search: systemd service state as numbers, is the unit alive and how heavy, restart counter of a service, systemctl show for the farm
+
 Looking at a service by hand (`systemctl status`) is useless for the agent: the
 output has to be retold by eye, and "how much it weighs" there is a
 human-readable string depending on the systemd version. Meanwhile the question
@@ -32,6 +34,8 @@ SYSTEMD_MEMORY_UNSET = 18446744073709551615
 def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
                        timeout: float = SYSTEMD_STATUS_TIMEOUT) -> dict:
     """Tell about a systemd unit: active or not, heavy or not, which process, and whether it restarts.
+
+    Search: is a systemd unit active, unit memory and pid and restarts, service state over ssh
 
     Args:
         unit: unit name; an instance — as is, with the at sign and the angle
