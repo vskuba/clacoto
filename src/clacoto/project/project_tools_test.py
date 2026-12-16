@@ -486,7 +486,7 @@ def test_group_generic_judges_by_first_english_form():
 
 def test_find_local_old_name_is_a_deprecated_alias():
     """The object-first rename keeps the old name as a thin alias for callers outside the layer
-    (the cashier project's clacoto_find imports it): both names are the same scorer, same hits."""
+    (a consumer project's clacoto_find imports it): both names are the same scorer, same hits."""
     from clacoto.project import project_tools
 
     assert project_tools.project_tools_find_local is project_tools.project_tools_local_find

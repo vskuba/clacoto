@@ -161,7 +161,7 @@ def tool_usage_event_live(event: dict) -> bool:
     are judged by the same rules where the record alone decides (`tool_usage_synthetic_origin`):
     a `continuous-…` board session id or a `cwd` inside a `.claude/worktrees/dsh-*` card worktree.
     Absence of a session alone is NOT taken as synthetic: the live journal shows real project
-    intents recorded without a session id (8 of 12 session-less cashier weak clusters are genuine
+    intents recorded without a session id (8 of 12 session-less weak clusters of a consumer project are genuine
     intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
     events are removed instead by the topic gate and the junk filter in `tool_usage_decisions`
     (they carry no project affinity / no content word).

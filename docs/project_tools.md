@@ -685,7 +685,7 @@ threshold below was measured on the live journal (`~/.cache/tool_usage/usage.jso
    (`tool_usage_synthetic_origin`); the journal history is never rewritten. The stats, the weak
    clusters and the report drop synthetic events (`tool_usage_event_live`); `--with-synthetic`
    shows them. A session-less event is **not** blanket-dropped: the journal shows real intents
-   recorded without a session id (8 of 12 session-less cashier weak clusters are genuine
+   recorded without a session id (8 of 12 session-less weak clusters of a consumer project are genuine
    intents), so the probe-like ones fall to the junk filter and the topic gate instead.
    An agent that wants a search out of the evidence opts out explicitly: `CLACOTO_USAGE_PROBE=1`
    (or `cct find --probe`) marks the search synthetic at the source (`origin: probe`) — intent is
@@ -700,7 +700,7 @@ threshold below was measured on the live journal (`~/.cache/tool_usage/usage.jso
    `TOOL_USAGE_DECISIONS_GENERIC_WORDS` (`page file open log token once local modul`, the words
    observed to give false affinity in the code-map / bench noise). Without an inventory the gate is
    skipped. This drops the mermaid / code-map / fax / git-history / `py_modules` queries while keeping
-   every real cashier intent (provider, brand, dlq, dead-letter, sentry, opensearch, deploy …).
+   every real intent of a consumer project (provider, brand, dlq, dead-letter, sentry, opensearch, deploy …).
 4. **Shown-but-never-run needs a sibling ratio or by-design rarity.** A tool shown but never run is a
    description defect only when its package siblings do **not** convert shows to runs: it is
    suppressed when `sibling_runs ≥ sibling_shown × TOOL_USAGE_DECISIONS_SIBLING_RATIO` (1.0). On the
@@ -728,7 +728,7 @@ Refusal codes: 3 4 5 6  # documented working refusals (the default for any non-z
 Rare: <reason>          # rare by design — never flagged shown-but-never-run
 ```
 
-On the cashier journal these filters take the active report from 60 to 35 decisions (current state)
+On a consumer project's journal these filters take the active report from 60 to 35 decisions (current state)
 and from 68 to 36 with an empty state: `create` 7→2 (the four junk probes and the mermaid query
 dropped), `improve_description` 44→22 (the code-map / fax / git noise and `release_branch` dropped),
 `fix` 15→11 (the refusal-only tools dropped), `remove_merge` 2→1 (`clacoto_find_bench` guarded).

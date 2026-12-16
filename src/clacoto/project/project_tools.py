@@ -138,7 +138,7 @@ PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
 
 # Generic action words: a local hit resting on one of these alone carries no signal, so it
 # does not reach the "local index adds first" block. Measured, not guessed: word document
-# frequency over the 539 module summaries/Search lines of the layer (476) plus the cashier
+# frequency over the 539 module summaries/Search lines of the layer (476) plus a consumer
 # project (63). The cut-off is a 1.0% DF share — a word in at least ~1 tool of 100 is common
 # background. Above it the generic actions are check 5.2%, run 4.8%, find 4.5%, search 3.7%,
 # list 3.2%, query 2.8%, read 2.8%, test 1.9%, new 1.7%, status 1.3%, take 1.3%, state 1.3%,
@@ -415,7 +415,7 @@ def project_tools_local_find(query: str, root=None, records=None, limit: int = 0
 
 
 # Deprecated alias of `project_tools_local_find` — the object-first name (docs/tool_pattern.md).
-# Kept only for callers outside the layer (the cashier project's `.clacoto/tools/clacoto_/
+# Kept only for callers outside the layer (a consumer project's `.clacoto/tools/clacoto_/
 # clacoto_find.py` imports the old name); a layer caller uses the new one. An assignment, not a
 # `def`, so the old action-before-object name does not re-enter the grammar gate.
 project_tools_find_local = project_tools_local_find
