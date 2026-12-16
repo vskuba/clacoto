@@ -243,7 +243,7 @@ def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
 def jira_api_issue_branches(key: str, env: dict | None = None) -> list:
     """Branches and PRs linked to the issue (the «Development» panel) — across all repositories at once.
 
-    Search: branches and pull requests linked to an issue, the development panel of a jira ticket, which repos have branches for this issue
+    Search: branches and pull requests linked to an issue, the development panel of a jira ticket, the linked development references
 
     A line per (repository, issue branch) pair, sorted by repo and
     branch:
