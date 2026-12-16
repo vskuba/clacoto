@@ -1,6 +1,8 @@
 """
 Human-readable rendering of a Slack dump (channel/thread history in JSON) into compact report text.
 
+Search: render a slack dump to compact text, channel history json too big for the tool output, readable report from a slack export
+
 "list=2000+ messages do not fit into one tool_execute" and "tickets carry raw log dumps" — before
 handing the conversation to a human or an LLM provider, the `conversations.history`/
 `conversations.replies` JSON dump (raw api.slack.com/api/* responses, the same fields as in the
@@ -23,7 +25,10 @@ SLACK_RENDER_BOT_TAG = ' (bot)'
 
 
 def slack_render_ts(ts: 'str | float') -> str:
-    """Slack timestamp (fractional seconds since epoch) → 'YYYY-MM-DD HH:MM:SS UTC'."""
+    """Slack timestamp (fractional seconds since epoch) → 'YYYY-MM-DD HH:MM:SS UTC'.
+
+    Search: slack fractioned timestamp to utc text, epoch seconds with milliseconds to a date, slack message time readable
+    """
     try:
         seconds = float(ts)
     except (TypeError, ValueError):
@@ -34,6 +39,8 @@ def slack_render_ts(ts: 'str | float') -> str:
 
 def slack_render_history(json_text: 'str | bytes', max_len: int = SLACK_RENDER_MAX_TEXT) -> tuple:
     """Parse the conversation JSON dump into compact text: `[time UTC] author: text`.
+
+    Search: channel history json to compact lines, slack dump rendered with a length cap, thread messages as a readable digest
 
     "Human-readable rendering + quotes prefixed with `> `, time in `YYYY-MM-DD HH:MM:SS UTC`".
     A quote (message.ts -> another message's text) becomes a line with `> `, files —
@@ -86,6 +93,8 @@ def slack_render_history(json_text: 'str | bytes', max_len: int = SLACK_RENDER_M
 
 def slack_render_digest(json_text: 'str | bytes', max_len: int = SLACK_RENDER_MAX_TEXT) -> tuple:
     """Collapse the conversation JSON dump into a digest: author counts + quotes/files.
+
+    Search: slack dump summary counts by sender, who said what how many times, condensed digest of a channel export
 
     "2000+ messages do not fit into tool_execute": instead of the full rendering — a per-author
     message counter, first/last timestamp, the quote tally (`SLACK_RENDER_QUOTE`) and files;
