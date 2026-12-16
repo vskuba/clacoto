@@ -1,5 +1,7 @@
 """Confirmation letter: wait for it on the box, pull the link, follow it through the same exit.
 
+Search: wait for a confirmation letter, activation link by email, follow the email link through the same exit
+
 Registration on a platform often ends not with `done` but "check your email":
 the activation link lives in the letter, and it must be caught (letters take
 minutes), pulled out of the body (`mail_box_letters` gives links from introText,
@@ -38,6 +40,8 @@ WEB_MAIL_ASK = re.compile(r'confirm|verify|подтверд|підтверд|а�
 async def mail_wait_letter(box: dict, contains: str = '', timeout: float = 180,
                            every: float = 4, seen=()) -> dict:
     """Wait for a letter on the box: fresh, matching, with links from the full body.
+
+    Search: wait for a letter on the mailbox, fresh confirmation email with a link, poll the box for a letter from the platform
 
     Args:
         box: {'login','token'} from `mail_box_new`.
@@ -78,6 +82,8 @@ async def mail_wait_letter(box: dict, contains: str = '', timeout: float = 180,
 
 async def mail_wait_follow(url: str, proxy: str = '', timeout: float = 15) -> dict:
     """Follow the confirmation link with one GET and return a verdict.
+
+    Search: follow the confirmation link with one get, click an email link through the same proxy, verdict on activating by a link
 
     Args:
         url: the link from the letter.

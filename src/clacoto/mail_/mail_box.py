@@ -1,5 +1,7 @@
 """Disposable mailbox: create it, read the letter, pull out the link/token.
 
+Search: disposable mailbox for a signup, temporary email without a key, receive a letter and pull the confirmation link, mail tm api
+
 Signing into a foreign site without your own key (registration, password reset)
 calls for a mailbox that lives for minutes: create, receive the letter, take the
 link out, forget it. mail.tm serves this API without a key; here is exactly the
@@ -26,6 +28,8 @@ API = 'https://api.mail.tm'
 
 async def mail_box_new() -> dict:
     """Create a disposable box: address, password, token.
+
+    Search: create a disposable mailbox, temporary email address with password, throwaway inbox for registration
 
     Returns:
         {'ok': bool, 'login': 'address', 'password': 'password', 'token': 'Bearer…',
@@ -55,6 +59,8 @@ async def mail_box_new() -> dict:
 async def mail_box_letters(box: dict, seen=()) -> dict:
     """Read the box's letters; each item's 'links' field holds body links/tokens.
 
+    Search: read letters of a temp mailbox, new letters with links from the body, list received messages without repeating old ones
+
     Args:
         box: {'login','token'} from `mail_box_new`.
         seen: ids already read (so the next pass does not repeat the old ones).
@@ -82,6 +88,8 @@ async def mail_box_letters(box: dict, seen=()) -> dict:
 
 def mail_box_links(text: str) -> list:
     """Pull links and tokens out of the letter text (the reason signup and reset exist).
+
+    Search: pull links and tokens out of a letter, confirmation link from the letter text, extract a reset token from an email
 
     Args:
         text: introText / the letter body.
