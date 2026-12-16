@@ -1,0 +1,440 @@
+"""The one registry of every environment variable the layer reads: name, purpose, default, secret, owner.
+
+Search: environment variable registry, declared env vars, which env vars the layer reads,
+env var purpose and default, is this env var a secret, the .clacoto/.env keys, env docs table.
+
+Variables used to sprawl: `CLACOTO_*`, `LLM_*`, `DSH_*`, `CLAUDE_GATE_*_PASS`, `TOOL_USAGE_*`,
+`CLAUDE_CODE_SESSION_ID`, `BROWSER_TAB_CHROME_PROFILE` and many more were read in dozens of
+modules with no single place that said what each one is for, what it falls back to, whether it
+is a secret, and who owns it. This module is that place. Every variable the layer reads is
+declared here once; the machine-file template (`config_local`), the lint rule that flags an
+undeclared read (`code_lint`), and the docs table (`docs/env_registry.md`) all answer from it,
+so the three cannot drift.
+
+Two kinds of entry live in `CONFIG_ENV_VARS`:
+
+* an **exact** name — a variable read by a fixed name (`MYSQL_HOST`, `TOOL_USAGE_FILE`);
+* a **family** — a name carrying `*`, an open set derived at run time (`LLM_*_API_URL` for the
+  per-role local server, `*_API_KEY` for the model providers, `MYSQL_*_HOST` for named database
+  profiles, `PROJECT_AI_*` for the legacy fallback). A family is matched with `fnmatch`.
+
+`local=True` marks the keys that belong in the per-project machine file `.clacoto/.env`;
+`config_local` builds its template from exactly those entries, so the file a consumer sees is
+unchanged. `secret=True` marks a credential: its generic default stays empty and no value is
+ever printed. The defaults here are the generic ones the code itself falls back to — loopback
+addresses and empties — never a real machine's value.
+
+This module is stdlib-only on purpose: `config_local` imports it, and a consumer venv without
+python-dotenv must still load the registry. The one callable default (`CLACOTO_NAME` — the
+project folder name) resolves lazily through `config_local` at call time, not at import.
+"""
+import fnmatch
+from pathlib import Path
+from typing import Callable, NamedTuple, Union
+
+
+class ConfigEnvVar(NamedTuple):
+    """One environment variable as the whole layer sees it.
+
+    name: the variable name; a `*` makes it a family (an open, run-time-derived set).
+    purpose: one line saying what the variable is for.
+    default: the generic value the code falls back to; a callable takes the project root.
+    secret: a credential — empty generic default, never printed, never committed.
+    owner: the module or package that reads it (the place to ask about it).
+    local: whether it belongs in the per-project machine file `.clacoto/.env`.
+    """
+
+    name: str
+    purpose: str
+    default: Union[str, Callable[[str], str]] = ''
+    secret: bool = False
+    owner: str = ''
+    local: bool = False
+
+
+# The registry. Exact names first (grouped by owner), then the open families. The ten
+# `local=True` entries are the machine-file keys: their purpose is the comment the template
+# writes, their default is the generic fallback, so `config_local` reproduces the file as before.
+CONFIG_ENV_VARS = (
+    # --- the per-project machine file (.clacoto/.env), owned by config_.config_local ---
+    ConfigEnvVar('CLACOTO_NAME',
+                 'the label journals and tools answer with; default — the project folder name',
+                 default=lambda root: _config_env_folder_name(root), owner='config_.config_local',
+                 local=True),
+    ConfigEnvVar('BROWSER_TAB_CHROME_PROFILE',
+                 'the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` '
+                 'folder, else `~/.chrome`', owner='browser.browser_tab', local=True),
+    ConfigEnvVar('CLAUDE_SESSION_WRAPPER',
+                 'the shell wrapper over `claude` for the session switch '
+                 '(docs/claude_session_switch.md); empty — the wrapper with the newest request '
+                 'folder, else plain `claude`', owner='claude_.session', local=True),
+    ConfigEnvVar('LLM_LOCAL_BIN',
+                 'the local model binary, an absolute path to the wrapper over the server; empty — '
+                 'the newest machine-shaped wrapper in `~/.claude/bin`', owner='ai_.ai_local', local=True),
+    ConfigEnvVar('LLM_MODEL',
+                 'the served model name the local server knows; empty — the registry name as is',
+                 owner='ai_.ai_local', local=True),
+    ConfigEnvVar('LLM_LARGE_API_URL',
+                 'the address of the large local model, with the /v1 tail — the local server port '
+                 'by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, '
+                 'LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL',
+                 default='http://127.0.0.1:8000/v1', owner='ai_.ai_local', local=True),
+    ConfigEnvVar('LLM_VISION_API_URL',
+                 'the vision server address, with the /v1 tail — one card answers all roles '
+                 '(docs/vision_llm.md)', default='http://127.0.0.1:8000/v1',
+                 owner='ai_.vision', local=True),
+    ConfigEnvVar('LLM_VISION_API_URL_FALLBACK',
+                 'the spare vision machine, asked when the first goes silent mid-story; empty — no spare',
+                 owner='ai_.vision', local=True),
+    ConfigEnvVar('LLM_RERANK_API_URL',
+                 'the reranker address for the word search, with the /v1 tail, a local reranker '
+                 'running on http://127.0.0.1:8080/v1 by default; empty — the search goes without '
+                 'reranking', owner='ai_.ai_llm_rerank', local=True),
+    ConfigEnvVar('LLM_API_KEY',
+                 'the one key of the local server, shared by all roles',
+                 secret=True, owner='ai_.ai_local', local=True),
+
+    # --- config / project layout ---
+    ConfigEnvVar('CLACOTO_PROJECT_ROOT', 'explicit claim of the project root the machine file and '
+                 'app layers resolve against', owner='config_.config_root'),
+    ConfigEnvVar('CLACOTO_LOCAL_ENV', 'explicit path override of the machine file itself',
+                 owner='config_.config_local'),
+    ConfigEnvVar('CLACOTO_PYTHON', 'the interpreter the project tools run on', owner='project.project_venv'),
+    ConfigEnvVar('CLACOTO_PLUGIN_BIN', 'the plugin bin directory placed on PATH', owner='project.project_setup'),
+    ConfigEnvVar('CLACOTO_HOME_LINK_ALLOW', 'allow the setup to link the layer into the home dir',
+                 owner='project.project_setup'),
+    ConfigEnvVar('CLACOTO_PRIVATE_WORDS_FILE', 'the denylist words file code_private reads',
+                 owner='code_.code_private'),
+    ConfigEnvVar('CLACOTO_COMMIT_TRAILER', 'the trailer a project requires on every departing commit',
+                 owner='deploy_.deploy_precheck'),
+    ConfigEnvVar('CLACOTO_USAGE_PROBE', 'mark a search as a probe so it stays out of usage statistics',
+                 owner='tool_.tool_usage'),
+    ConfigEnvVar('PROJECT_AI_NAME', 'legacy name of CLACOTO_NAME, still read as a fallback',
+                 owner='project.project_tools'),
+    ConfigEnvVar('PROJECT_SETUP_VENV_REBOOT', 'setup re-creates the venv even when it exists',
+                 owner='project.project_setup'),
+    ConfigEnvVar('VIRTUAL_ENV', 'the active virtual environment the project detects', owner='project.project'),
+    ConfigEnvVar('PYTHONPATH', 'the module search path the project and plugin lay out', owner='project.project'),
+
+    # --- the app .env settings (read through config_get, uppercased) ---
+    ConfigEnvVar('DATA_DIR', 'the app data directory (config_get data_dir)', owner='logging_.logging_'),
+    ConfigEnvVar('LOG_DIR', 'the log subdirectory under DATA_DIR (config_get log_dir)', owner='logging_.logging_'),
+    ConfigEnvVar('LLM', 'the default model name of the ai framework (config_get llm)', owner='ai_.framework'),
+    ConfigEnvVar('MCP_DIR', 'the mcp config subdirectory under DATA_DIR (config_get mcp_dir)', owner='mcp_.mcp_'),
+    ConfigEnvVar('SQLLITE3_DIR', 'the sqlite subdirectory under DATA_DIR (config_get sqllite3_dir)',
+                 owner='sqllite3.sqllite3_llm_short_memory'),
+    ConfigEnvVar('BASE_PATH', 'the base path the uvicorn panel mounts under', owner='uvicorn_.uvicorn_base'),
+    ConfigEnvVar('BASE_URL', 'the base url the panel and tests answer at',
+                 default='http://localhost:8000', owner='uvicorn_.uvicorn_panel'),
+    ConfigEnvVar('ADMIN_USERNAME', 'the panel admin login', default='admin', owner='uvicorn_.uvicorn_panel'),
+    ConfigEnvVar('ADMIN_PASSWORD', 'the panel admin password', default='change-me', secret=True,
+                 owner='uvicorn_.uvicorn_panel'),
+
+    # --- ai / model services ---
+    ConfigEnvVar('AI_VISION_MODEL_NAME', 'the model the vision call uses when none is passed',
+                 owner='ai_.vision'),
+    ConfigEnvVar('LLM_FAKE_API_URL', 'the fake provider base url used by the thinking-ban tests',
+                 owner='ai_.provider'),
+    ConfigEnvVar('LLM_FAKE_API_KEY', 'the fake provider key (the literal substitute, not a credential)',
+                 default='fake', owner='ai_.provider'),
+    ConfigEnvVar('LLM_RERANK_API_KEY', 'the key of the reranker server', secret=True, owner='ai_.ai_llm_rerank'),
+    ConfigEnvVar('LLM_RERANK_TIMEOUT', 'the reranker request timeout in seconds', default='3.0',
+                 owner='ai_.ai_llm_rerank'),
+
+    # --- browser ---
+    ConfigEnvVar('BROWSER_URL', 'the browser service address', default='http://browser:8000',
+                 owner='browser.browser_http'),
+    ConfigEnvVar('BROWSER_API_TOKEN', 'the token the browser service asks for', secret=True,
+                 owner='browser.browser_api'),
+    ConfigEnvVar('BROWSER_SECRET_KEY', 'the key that encrypts stored browser secrets', secret=True,
+                 owner='browser.browser_secret'),
+    ConfigEnvVar('BROWSER_DOWNLOAD_DIR', 'where browser downloads land', default='/tmp/browser_download',
+                 owner='browser.browser_file'),
+    ConfigEnvVar('BROWSER_STATE_DIR', 'where browser storage state is kept', default='/tmp/browser_state',
+                 owner='browser.browser_cookie'),
+    ConfigEnvVar('BROWSER_POOL_HEADLESS', 'run the pooled browser headless', default='1', owner='browser.browser_pool'),
+    ConfigEnvVar('BROWSER_SESSION_LIMIT', 'the most browser sessions the pool keeps', default='25',
+                 owner='browser.browser_pool'),
+    ConfigEnvVar('BROWSER_SESSION_IDLE_MIN', 'minutes an idle browser session lives', default='60',
+                 owner='browser.browser_pool'),
+    ConfigEnvVar('BROWSER_LOGIN_CHECK_CDP', 'the CDP address the login check attaches to',
+                 default='http://127.0.0.1:9223', owner='browser.browser_login_check'),
+    ConfigEnvVar('BROWSER_LOGIN_CHECK_MIN_SEC', 'seconds between login checks', default='3600',
+                 owner='browser.browser_login_check'),
+    ConfigEnvVar('BROWSER_LOGIN_CHECK_STATE', 'the login-check state file',
+                 default='~/.cache/browser_login_check.json', owner='browser.browser_login_check'),
+
+    # --- claude / session / hooks ---
+    ConfigEnvVar('CLAUDE_CODE_SESSION_ID', 'the Claude Code console session id the usage journal records',
+                 owner='tool_.tool_usage'),
+    ConfigEnvVar('DSH_SESSION_ID', 'the subagent console session id (the DSH counterpart)', owner='tool_.tool_usage'),
+    ConfigEnvVar('DSH_SHELL', 'mark the shell as a DSH subagent console', owner='tool_.tool_usage'),
+    ConfigEnvVar('CLAUDE_CONFIG_DIR', 'the Claude config directory the plugin deploy reads', owner='deploy_.deploy_plugin'),
+    ConfigEnvVar('CLAUDE_PLUGIN_DATA', 'the plugin data directory handed to hook processes',
+                 owner='scripts.claude_plugin'),
+    ConfigEnvVar('CLAUDE_PLUGIN_OPTION_PYTHON', 'the userConfig python the plugin runs tools on',
+                 owner='project.project_setup'),
+    ConfigEnvVar('CLACOTO_PLUGIN_PYTHON', 'deprecated interpreter env the plugin still reads',
+                 owner='scripts.claude_plugin'),
+    ConfigEnvVar('PROJECT_AI_PYTHON', 'legacy interpreter env the plugin still reads',
+                 owner='scripts.claude_plugin'),
+    ConfigEnvVar('CLAUDE_PLUGIN_OPTION_EVERYWHERE', 'the userConfig option: checkpoints on in all folders',
+                 owner='scripts.claude_plugin'),
+    ConfigEnvVar('CLACOTO_PLUGIN_EVERYWHERE', 'deprecated everywhere env the plugin still reads',
+                 owner='scripts.claude_plugin'),
+    ConfigEnvVar('CLAUDE_RECIPE_SHOW_COLOR', 'color the recipe-show hook output', default='1',
+                 owner='hooks.claude_hook'),
+    ConfigEnvVar('CLAUDE_SESSION_GOAL_PYPATH', 'the checkout the session-goal hooks import from; '
+                 'default — the checkout holding the module', owner='claude_.session'),
+    ConfigEnvVar('CLAUDE_SESSION_TRANSCRIPT_HOMES', 'the home globs whose transcripts the session reads',
+                 default='~/projects/*,/srv/www/*,~/*', owner='claude_.session'),
+    ConfigEnvVar('CLAUDE_SESSION_SCRATCH_DIR', 'the scratch dir the stray-file gate blesses',
+                 owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_SPOT_DIR', 'where the gate keeps its checkpoint spots', owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_CODE_REVIEW_PASS', 'release valve: skip the code-review gate once',
+                 owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_DEPLOY_PASS', 'release valve: skip the deploy gate once', owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_FIND_FIRST_PASS', 'release valve: skip the find-first gate once',
+                 owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_STRAY_FILE_PASS', 'release valve: skip the stray-file gate once',
+                 owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'release valve: skip the tool-exists gate once',
+                 owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('CLAUDE_GATE_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow gate once',
+                 owner='hooks.claude_hook.gate'),
+
+    # --- tool search / usage / catalog ---
+    ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_.tool_usage'),
+    ConfigEnvVar('TOOL_USAGE_OFF', 'switch the usage journal off', owner='tool_.tool_usage'),
+    ConfigEnvVar('TOOL_USAGE_SYNTHETIC', 'mark a run as synthetic so it is not attributed to a person',
+                 owner='tool_.tool_usage'),
+    ConfigEnvVar('TOOL_USAGE_DECISIONS_PENDING', 'the pending tool-decisions file', owner='tool_.tool_usage_decisions'),
+    ConfigEnvVar('TOOL_USAGE_DECISIONS_STATE', 'the tool-decisions state file', owner='tool_.tool_usage_decisions'),
+    ConfigEnvVar('TOOL_CATALOG_CACHE', 'the tool-catalog cache file; empty or 0 — cache off', owner='tool_.tool_catalog'),
+    ConfigEnvVar('TOOL_CATALOG_CACHE_DIR', 'the directory the tool-catalog cache file lives in', owner='tool_.tool_catalog'),
+    ConfigEnvVar('TOOL_FIND_ROOTS', 'extra roots the tool search walks', owner='tool_.tool_find'),
+    ConfigEnvVar('TOOL_FIND_RERANK', 'rerank the word-search results', default='1', owner='tool_.tool_find_rerank'),
+    ConfigEnvVar('TOOL_FIND_SEMANTIC', 'the semantic top-up block of the tool search', default='1',
+                 owner='tool_.tool_find_semantic'),
+    ConfigEnvVar('TOOL_FIND_JOURNAL_FILE', 'the search-journal file', owner='tool_.tool_find_journal'),
+    ConfigEnvVar('TOOL_FIND_MEASURE_DEV', 'the blind-dev measure file of the search', default='~/.cache/tool-find/blind-dev.json',
+                 owner='tool_.tool_find_semantic_measure'),
+    ConfigEnvVar('TOOL_FIND_MEASURE_ROOT', 'the root the search measure runs over', owner='tool_.tool_find_semantic_measure'),
+    ConfigEnvVar('TOOL_MISSING_FILE', 'the missing-tools report file', owner='tool_.tool_missing'),
+    ConfigEnvVar('TOOL_RECIPE', 'the recipe search block', default='1', owner='tool_.recipe'),
+    ConfigEnvVar('TOOL_RECIPE_DIR', 'the directory recipes are stored in', owner='tool_.recipe'),
+    ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_.tool_stats'),
+
+    # --- code analysis ---
+    ConfigEnvVar('CODE_MAP_HOME', 'where the code-map pages go', default='~/code-maps', owner='code_.map'),
+    ConfigEnvVar('CODE_MAP_DESCRIBE_CACHE', 'the code-map describe cache file', owner='code_.map'),
+    ConfigEnvVar('CODE_PATTERN_HOME', 'the report catalog the code-pattern parse writes to', owner='code_.pattern'),
+    ConfigEnvVar('CODE_OVERENGINEERING_PHP_VENDOR', 'the php vendor dir the overengineering check reads',
+                 owner='code_.code_overengineering_php'),
+
+    # --- databases / services ---
+    ConfigEnvVar('MYSQL_HOST', 'the project database host', default='mysql', owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_PORT', 'the project database port', default='3306', owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_PORT_HOST', 'the host-side port the test database maps to', owner='tests_.tests_db'),
+    ConfigEnvVar('MYSQL_USER', 'the project database user', default='developer', owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_PASSWORD', 'the project database password', default='password', secret=True, owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_DATABASE', 'the project database name', default='project', owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_LOG_QUERIES', 'log every query', default='1', owner='mysql_.mysql_'),
+    ConfigEnvVar('MYSQL_LOG_POOL', 'log the connection pool', default='1', owner='mysql_.mysql_'),
+    ConfigEnvVar('REDIS_URL', 'the redis address', default='redis://redis:6379', owner='redis_.redis_'),
+    ConfigEnvVar('OPENSEARCH_STRATEGY', 'the opensearch index strategy', owner='opensearch_.opensearch_'),
+    ConfigEnvVar('OPENSEARCH_INDEX_FMT', 'the opensearch index name format', owner='opensearch_.opensearch_logwatch'),
+    ConfigEnvVar('OPENSEARCH_LOGWATCH_KNOWN', 'the known-issues file of the log watch', owner='opensearch_.opensearch_logwatch'),
+
+    # --- third-party credentials / addresses ---
+    ConfigEnvVar('CIRCLE_TOKEN', 'the CircleCI api token', secret=True, owner='circleci_.circleci_api'),
+    ConfigEnvVar('CIRCLECI_BOARD_PREFIX', 'the board prefix the circleci board reads', default='gh/AcmeCorp/',
+                 owner='circleci_.circleci_board'),
+    ConfigEnvVar('CRONICLE_URL', 'the Cronicle server address', owner='cronicle_.cronicle_api'),
+    ConfigEnvVar('CRONICLE_API_KEY', 'the Cronicle api key', secret=True, owner='cronicle_.cronicle_api'),
+    ConfigEnvVar('GOOGLE_DRIVE_KEY', 'the google drive service-account key path', secret=True, owner='google_drive_'),
+    ConfigEnvVar('JIRA_URL', 'the Jira base url', owner='jira_.jira_api'),
+    ConfigEnvVar('JIRA_EMAIL', 'the Jira account email', owner='jira_.jira_api'),
+    ConfigEnvVar('JIRA_API_TOKEN', 'the Jira api token', secret=True, owner='jira_.jira_api'),
+    ConfigEnvVar('JIRA_KEY_ALIASES', 'the Jira custom-field key aliases', owner='jira_.jira_api'),
+    ConfigEnvVar('JIRA_FORWARD_STATUSES', 'the Jira statuses a forward moves through', owner='jira_.jira_api'),
+    ConfigEnvVar('SENTRY_API_TOKEN', 'the Sentry api token', secret=True, owner='sentry_.sentry_api'),
+    ConfigEnvVar('TELEGRAM_API_ID', 'the Telegram api id', secret=True, owner='telegram_.telegram_ask'),
+    ConfigEnvVar('TELEGRAM_API_HASH', 'the Telegram api hash', secret=True, owner='telegram_.telegram_ask'),
+    ConfigEnvVar('TELEGRAM_PHONE', 'the Telegram account phone', secret=True, owner='telegram_.telegram_ask'),
+    ConfigEnvVar('TELEGRAM_SESSION', 'the Telegram session string', secret=True, owner='telegram_.telegram_ask'),
+    ConfigEnvVar('TELEGRAM_BOT_TOKEN', 'the Telegram bot token', secret=True, owner='telegram_.telegram_stars'),
+    ConfigEnvVar('LANGUAGETOOL_URL', 'the LanguageTool grammar server address', default='http://localhost:8010',
+                 owner='text_.text_grammar'),
+
+    # --- desktop / android / net / whatsapp ---
+    ConfigEnvVar('DISPLAY', 'the X display the desktop tools drive', owner='x11.x11'),
+    ConfigEnvVar('XAUTHORITY', 'the X authority file the desktop tools read', owner='x11.x11'),
+    ConfigEnvVar('USER', 'the current user name the desktop tools answer with', owner='x11.x11'),
+    ConfigEnvVar('SHELL', 'the login shell the session switch invokes', owner='claude_.session'),
+    ConfigEnvVar('HOME', 'the home directory (the OS variable expanduser resolves)', owner='(os)'),
+    ConfigEnvVar('PATH', 'the executable search path (the OS variable)', owner='(os)'),
+    ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file gate blesses', owner='hooks.claude_hook.gate'),
+    ConfigEnvVar('ANDROID_HOME', 'the Android SDK home the emulator search reads', owner='adb_.adb_emu'),
+    ConfigEnvVar('ANDROID_SDK_ROOT', 'the Android SDK root the emulator search reads', owner='adb_.adb_emu'),
+    ConfigEnvVar('PLAYWRIGHT_BROWSERS_PATH', 'where the playwright browsers are installed', owner='web_.web_shot'),
+    ConfigEnvVar('WIREPROXY_BIN', 'the wireproxy binary the wireguard net tool runs', owner='net_.net_wireguard'),
+    ConfigEnvVar('WHATSAPP_HOME', 'the whatsapp data home', default='~/.local/share/clacoto', owner='whatsapp'),
+    ConfigEnvVar('WHATSAPP_DATA_DIR', 'the whatsapp drafts directory', default='~/.local/share/clacoto/whatsapp_drafts',
+                 owner='whatsapp'),
+    ConfigEnvVar('HF_HUB_OFFLINE', 'the huggingface hub offline switch the qdrant tests set', owner='qdrant'),
+    ConfigEnvVar('HF_HUB_DISABLE_SYMLINKS_WARNING', 'silence the huggingface symlinks warning', owner='qdrant'),
+    ConfigEnvVar('PYTEST_CURRENT_TEST', 'the running pytest node id — the tools detect a test run by it',
+                 owner='tool_.tool_catalog'),
+
+    # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
+    ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',
+                 owner='ai_.ai_local'),
+    ConfigEnvVar('LLM_*_API_KEY', 'per-role local server key', secret=True, owner='ai_.ai_local'),
+    ConfigEnvVar('LLM_*_MODEL', 'per-role served model name', owner='ai_.ai_local'),
+    ConfigEnvVar('LLM_*_TIMEOUT', 'per-role request timeout', owner='ai_.ai_local'),
+    ConfigEnvVar('*_API_URL', 'a model provider base url (the provider name uppercased)', owner='ai_.provider'),
+    ConfigEnvVar('*_API_KEY', 'a model provider key (the provider name uppercased)', secret=True, owner='ai_.provider'),
+    ConfigEnvVar('MYSQL_*_HOST', 'a named database profile host', owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_PORT', 'a named database profile port', owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_USER', 'a named database profile user', owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_PASSWORD', 'a named database profile password', secret=True, owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_DATABASE', 'a named database profile database', owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_SSL', 'a named database profile ssl flag', owner='mysql_.mysql_query'),
+    ConfigEnvVar('MYSQL_*_WIREGUARD', 'a named database profile wireguard tunnel', owner='mysql_.mysql_query'),
+    ConfigEnvVar('PROJECT_AI_*', 'the legacy PROJECT_AI_* fallback of the CLACOTO_* names', owner='project.project'),
+)
+
+# Exact names only — the families (a `*` in the name) are matched separately by fnmatch.
+CONFIG_ENV_BY_NAME = {var.name: var for var in CONFIG_ENV_VARS if '*' not in var.name}
+CONFIG_ENV_FAMILIES = tuple(var for var in CONFIG_ENV_VARS if '*' in var.name)
+
+
+def config_env_known(name: str) -> bool:
+    """Whether a variable name is declared: an exact entry or a family it matches.
+
+    Search: is this env var declared, env registry lookup, does the registry know this variable.
+    """
+    name = name.upper()
+    if name in CONFIG_ENV_BY_NAME:
+        return True
+    return any(fnmatch.fnmatchcase(name, family.name) for family in CONFIG_ENV_FAMILIES)
+
+
+def config_env_names() -> tuple:
+    """Every exact variable name the registry declares (families excluded), in registry order.
+
+    Search: list declared env vars, all env var names, the env registry names.
+    """
+    return tuple(CONFIG_ENV_BY_NAME)
+
+
+def config_env_local() -> tuple:
+    """The entries marked for the per-project machine file `.clacoto/.env`, in registry order.
+
+    Search: the .clacoto/.env keys, machine file entries, which env vars go in the local env file.
+    """
+    return tuple(var for var in CONFIG_ENV_VARS if var.local and '*' not in var.name)
+
+
+def config_env_table() -> str:
+    """The docs table: one row per entry — name, purpose, default, secret, owner, local.
+
+    Search: env registry table, the env var docs table, generate the env docs rows.
+
+    A callable default renders as `(project folder name)`; an empty default as `(empty)`.
+    No real value is ever read or printed — the table is built from the registry alone.
+    """
+    lines = ['| Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` |',
+             '|------|---------|---------|--------|-------|--------------------|']
+    for var in CONFIG_ENV_VARS:
+        if callable(var.default):
+            default = '(project folder name)'
+        else:
+            default = var.default or '(empty)'
+        default = default.replace('|', '\\|')
+        purpose = var.purpose.replace('|', '\\|')
+        lines.append(f'| `{var.name}` | {purpose} | `{default}` | '
+                     f'{"yes" if var.secret else "no"} | {var.owner} | '
+                     f'{"yes" if var.local else "no"} |')
+    return '\n'.join(lines)
+
+
+def config_env_page() -> str:
+    """The whole docs page `docs/env_registry.md`: a header, the table, and the family note.
+
+    Search: generate the env registry docs, the env var docs page, env_registry.md content.
+    """
+    exact = sum(1 for var in CONFIG_ENV_VARS if '*' not in var.name)
+    families = len(CONFIG_ENV_FAMILIES)
+    head = (
+        '# Environment variable registry\n\n'
+        '> Generated from `clacoto/config_/config_env.py` — do not edit by hand.\n'
+        '> Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck\n'
+        '> `env` drift check holds the page to the registry.\n\n'
+        f'The layer declares {exact} exact variables and {families} open families.\n'
+        'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
+        '`In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an\n'
+        'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
+    )
+    return head + config_env_table() + '\n'
+
+
+def config_env_page_drift(path: str) -> list:
+    """Findings where the committed docs page differs from the registry-generated one.
+
+    Search: env docs drift, is the env registry page in sync, check env_registry.md against the registry.
+
+    Args:
+        path: the docs page to check (`docs/env_registry.md`).
+
+    Returns:
+        A list of one finding dict when the page is missing or differs, else empty.
+    """
+    spot = Path(path)
+    want = config_env_page()
+    if not spot.is_file():
+        return [{'where': str(spot), 'what': 'the env registry docs page is missing'}]
+    if spot.read_text(encoding='utf-8') != want:
+        return [{'where': str(spot), 'what': 'the env registry docs page drifted from config_env — '
+                                            'regenerate with `python -m clacoto.config_.config_env --docs`'}]
+    return []
+
+
+def _config_env_folder_name(root: str) -> str:
+    """The CLACOTO_NAME generic default — the project folder name; resolved lazily via config_local.
+
+    The import is inside the body: config_local imports this module at load, so the registry
+    must not import it back at load. By call time (template/ensure) both modules are assembled.
+    """
+    from .config_local import config_local_folder_name
+    return config_local_folder_name(root)
+
+
+def _main(argv=None) -> int:
+    """CLI: print the docs page, list names, or check a committed page for drift."""
+    import argparse
+    import sys
+
+    ap = argparse.ArgumentParser(prog='config_env', description='The environment variable registry.')
+    ap.add_argument('--docs', action='store_true', help='print the generated docs page')
+    ap.add_argument('--names', action='store_true', help='print every exact variable name')
+    ap.add_argument('--check', metavar='PATH', default='', help='check a docs page for drift (exit 1 on drift)')
+    ns = ap.parse_args(argv)
+
+    if ns.names:
+        print('\n'.join(config_env_names()))
+        return 0
+    if ns.check:
+        found = config_env_page_drift(ns.check)
+        for one in found:
+            print(f"{one['where']}: {one['what']}")
+        if not found:
+            print('env registry docs in sync')
+        return 1 if found else 0
+    sys.stdout.write(config_env_page())
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main())

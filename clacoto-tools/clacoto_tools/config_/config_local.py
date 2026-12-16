@@ -10,11 +10,12 @@ from git (setup appends the line to the project's `.gitignore`) and may carry se
 a public repository never names any real machine in it. The layer checkout itself is a
 project too, so a standalone clone keeps its settings at `<clone>/.clacoto/.env`.
 
-`CONFIG_LOCAL_KEYS` below is the one registry of the keys — name, generic default,
-comment, secret flag. The template setup writes, the fallbacks the readers answer with
-and the doctor's rows all come from it, so the three cannot drift. The generic defaults
-are loopback values and empties — what the code itself already falls back to; a real
-address appears only where a person put one.
+`CONFIG_LOCAL_KEYS` below is the machine-file slice of the one env registry
+(`config_.config_env`, the entries marked `local`) — name, generic default, comment, secret
+flag. The template setup writes, the fallbacks the readers answer with and the doctor's rows
+all come from it, so the three cannot drift. The generic defaults are loopback values and
+empties — what the code itself already falls back to; a real address appears only where a
+person put one.
 
 This module is the one loader of that file for the whole layer: `config_local_get`
 serves every reader (the project name of the journal, `ai_.ai_local`, the browser tab,
@@ -47,6 +48,8 @@ from typing import Callable, NamedTuple, Union
 # is on the path and the `clacoto` wrapper is not importable.
 from .config_root import (config_root_in_install, config_root_layer_checkout,
                           config_root_layer_up, config_root_project_root)
+# The one env registry is the source of the machine-file keys: the entries marked `local`.
+from .config_env import config_env_local
 
 # Explicit path override; without it the file lies at `<project root>/.clacoto/.env`.
 CONFIG_LOCAL_ENV = 'CLACOTO_LOCAL_ENV'
@@ -71,40 +74,11 @@ def config_local_folder_name(root: str) -> str:
     return Path(root or config_local_root()).name
 
 
-# The one registry: the template, the loader's fallbacks and the doctor all read it.
-# Defaults are what the code itself already falls back to — loopback addresses and
-# empties; keys with no generic value stay empty, and the comment names the rule.
-CONFIG_LOCAL_KEYS = (
-    ConfigLocalKey('CLACOTO_NAME', config_local_folder_name,
-                   'the label journals and tools answer with; default — the project folder name'),
-    ConfigLocalKey('BROWSER_TAB_CHROME_PROFILE', '',
-                   'the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` '
-                   'folder, else `~/.chrome`'),
-    ConfigLocalKey('CLAUDE_SESSION_WRAPPER', '',
-                   'the shell wrapper over `claude` for the session switch '
-                   '(docs/claude_session_switch.md); empty — the wrapper with the newest request '
-                   'folder, else plain `claude`'),
-    ConfigLocalKey('LLM_LOCAL_BIN', '',
-                   'the local model binary, an absolute path to the wrapper over the server; empty — '
-                   'the newest machine-shaped wrapper in `~/.claude/bin`'),
-    ConfigLocalKey('LLM_MODEL', '',
-                   'the served model name the local server knows; empty — the registry name as is'),
-    ConfigLocalKey('LLM_LARGE_API_URL', 'http://127.0.0.1:8000/v1',
-                   'the address of the large local model, with the /v1 tail — the local server port '
-                   'by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, '
-                   'LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL'),
-    ConfigLocalKey('LLM_VISION_API_URL', 'http://127.0.0.1:8000/v1',
-                   'the vision server address, with the /v1 tail — one card answers all roles '
-                   '(docs/vision_llm.md)'),
-    ConfigLocalKey('LLM_VISION_API_URL_FALLBACK', '',
-                   'the spare vision machine, asked when the first goes silent mid-story; empty — no spare'),
-    ConfigLocalKey('LLM_RERANK_API_URL', '',
-                   'the reranker address for the word search, with the /v1 tail, a local reranker '
-                   'running on http://127.0.0.1:8080/v1 by default; empty — the search goes without '
-                   'reranking'),
-    ConfigLocalKey('LLM_API_KEY', '',
-                   'the one key of the local server, shared by all roles', secret=True),
-)
+# The machine-file keys come from the one env registry (`config_.config_env`): the entries
+# marked `local=True`. Their purpose is the comment the template writes and their default is
+# the generic fallback, so the file content is exactly what the registry declares — no drift.
+CONFIG_LOCAL_KEYS = tuple(ConfigLocalKey(var.name, var.default, var.purpose, var.secret)
+                          for var in config_env_local())
 
 CONFIG_LOCAL_BY_NAME = {key.name: key for key in CONFIG_LOCAL_KEYS}
 
