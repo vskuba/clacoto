@@ -70,7 +70,10 @@ class ConfigLocalKey(NamedTuple):
 
 
 def config_local_folder_name(root: str) -> str:
-    """The project folder name — what `CLACOTO_NAME` falls back to; empty root — the root we stand in."""
+    """The project folder name — what `CLACOTO_NAME` falls back to; empty root — the root we stand in.
+
+    Search: project folder name as the fallback name, what clacoto name falls back to, name of the project directory for settings
+    """
     return Path(root or config_local_root()).name
 
 
@@ -89,7 +92,10 @@ CONFIG_LOCAL_LOOPBACK = ('127.0.0.1', '0.0.0.0', 'localhost')
 
 
 def config_local_default(name: str, root: str = '') -> str:
-    """The generic default of a key — the value the code falls back to; '' for an unknown key."""
+    """The generic default of a key — the value the code falls back to; '' for an unknown key.
+
+    Search: generic default of a config key, the value the code falls back to, default for an unknown key
+    """
     key = CONFIG_LOCAL_BY_NAME.get(name.upper())
     if key is None:
         return ''
@@ -97,7 +103,10 @@ def config_local_default(name: str, root: str = '') -> str:
 
 
 def config_local_template(root: str = '') -> str:
-    """The file text: the header plus every registry key with its default and a one-line comment."""
+    """The file text: the header plus every registry key with its default and a one-line comment.
+
+    Search: template of the local settings file, every config key with default and comment, dotenv file to fill in
+    """
     head = ('# Clacoto machine settings for this project — kept out of git, mode 0600.\n'
             '# Precedence: the real environment > this file > the app\'s .env/.env.local\n'
             '# (CLACOTO_NAME only) > the legacy ~/.claude/gx10.env and GX10_* variables.\n'
@@ -226,7 +235,10 @@ def config_local_ensure(root: str = '') -> tuple[bool, tuple]:
 
 
 def config_local_mode_ok(spot: str) -> bool:
-    """Whether the file is closed to group and others; an absent file has no mode problem."""
+    """Whether the file is closed to group and others; an absent file has no mode problem.
+
+    Search: is the secrets file closed to others, file permissions of the local config, group readable env file check
+    """
     try:
         return not stat.S_IMODE(os.stat(spot).st_mode) & 0o077
     except OSError:
