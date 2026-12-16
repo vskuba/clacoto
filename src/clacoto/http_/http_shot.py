@@ -1,6 +1,8 @@
 """
 A "request → response" HTTP call card as a PNG image — for a ticket or a report.
 
+Search: api request and response as a png card, show the api call in a jira ticket, http exchange screenshot
+
 Born on the task "show in Jira that the API works": not everyone has a Postman
 screenshot, and nobody reads raw JSON in a comment. The card is — method and
 address, the authorization header (masked), the request body on the left, the code
@@ -72,6 +74,8 @@ pre{margin:0;padding:12px;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-sp
 def http_shot_mask(data, keys: set = HTTP_SHOT_MASK, collapse: set | None = None):
     """Mask the secrets (password, token, CVV) in the request/response JSON before the screenshot; collapse `collapse`.
 
+    Search: mask secrets in api json before the shot, hide password token cvv in the payload, which secrets stay in the card
+
     Key comparison is case-insensitive **on both sides**: the `keys` and `collapse`
     sets are normalized here, so `keys={'merchantId'}` works against `MerchantID` in
     the data too.
@@ -98,6 +102,8 @@ def http_shot_mask(data, keys: set = HTTP_SHOT_MASK, collapse: set | None = None
 def http_shot_leaks(masked, needles) -> list:
     """Which of the raw `needles` values stayed visible in the masked JSON (insurance after `http_shot_mask`).
 
+    Search: which raw values stayed visible, secret leak insurance after masking, did any token survive the mask
+
     An empty list — there is nothing left to hide; a non-empty one — the secret key set
     was picked wrong (the secret left under another name) and the picture is not let out.
     """
@@ -107,7 +113,10 @@ def http_shot_leaks(masked, needles) -> list:
 
 def http_shot_html(title: str, method: str, url: str, request, status, response,
                    note: str = '', auth: str = 'Bearer') -> str:
-    """HTML card of the "request and response of the API" for a screenshot; the bodies are already masked (`http_shot_mask`)."""
+    """HTML card of the "request and response of the API" for a screenshot; the bodies are already masked (`http_shot_mask`).
+
+    Search: html card of request and response, api exchange markup for the screenshot, build the card html
+    """
     dump = lambda o: html.escape(json.dumps(o, indent=2, ensure_ascii=False)) if o is not None else '—'
     cls = 'ok' if str(status).startswith('2') else 'bad'
     auth_line = f'Authorization: {html.escape(auth)} •••••••• · ' if auth else ''
@@ -125,6 +134,8 @@ def http_shot_redirect_html(title: str, url: str, highlight=(), hops=(), note: s
                             keys: set = HTTP_SHOT_MASK) -> str:
     """
     HTML card of a browser redirect: the chain of hops and the final link, broken into parameters.
+
+    Search: html card of a redirect chain, hops and final link broken apart, redirect picture for a ticket
 
     For what not the server but the browser sees — for example, the brand's return link
     after 3DS: such a hop has no body and no authorization header, and a "request →
@@ -171,7 +182,10 @@ def http_shot_redirect_html(title: str, url: str, highlight=(), hops=(), note: s
 
 
 def http_shot_render(page_html: str, out: str, width: int = HTTP_SHOT_WIDTH) -> str:
-    """A screenshot of the request-and-response card into PNG for a ticket (Playwright); return the path."""
+    """A screenshot of the request-and-response card into PNG for a ticket (Playwright); return the path.
+
+    Search: screenshot the api card into png, playwright render of the card html, final picture for the ticket
+    """
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch()

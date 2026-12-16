@@ -1,5 +1,7 @@
 """A JSON endpoint's watchdog: the field's current value and a ready probe for the watch.
 
+Search: watch a field of a json endpoint, cron probe for an api value, how the json field changed over time
+
 `state_watch` guards a database column, `web_watch` — a page; when the observed object
 is a foreign API instead (an intent's status, the number of incoming deals), the cycle
 "poll the URL — extract the path — show was→became" was assembled anew in every project.
@@ -20,6 +22,8 @@ def http_watch(url: str, field: str | None = None,
                headers: dict | None = None,
                timeout: float = HTTP_WATCH_TIMEOUT) -> dict:
     """The JSON answer's field value right now + a ready probe line for the clock watchdog.
+
+    Search: value of a json field right now plus a probe line, watch an api endpoint by field, current json answer field
 
     Args:
         url: the JSON endpoint being guarded.

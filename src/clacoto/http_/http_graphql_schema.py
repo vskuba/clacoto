@@ -1,6 +1,8 @@
 """
 A GraphQL schema from an SDL file: what mutations and queries can do, without introspection.
 
+Search: graphql schema from an sdl file, what can this mutation do without introspection, find the mutation name in a schema
+
 Servers close introspection (`introspection disabled`), and guessing mutation names by
 trying them through is an evening. If a client or server source with `schema.graphql` lies
 nearby, the whole schema is already on disk: this module parses it (without `graphql-core`,
@@ -30,6 +32,8 @@ HTTP_GRAPHQL_SCHEMA_INTROSPECTION_BUILTINS = {'Int', 'Float', 'String', 'Boolean
 def http_graphql_schema_parse(sdl: str) -> dict:
     """
     Parse SDL text into a dictionary of types.
+
+    Search: parse graphql sdl into types, schema text to a dict of types, read an sdl file
 
     Args:
         sdl: the `schema.graphql` content.
@@ -62,6 +66,8 @@ def http_graphql_schema_find(types: dict, text: str, roots: tuple = HTTP_GRAPHQL
     """
     A substring search (case-insensitive): root types' fields and the types themselves.
 
+    Search: search the graphql schema by substring, what fields match this word, find the mutation or type in a schema
+
     Returns:
         Strings like `Mutation.deleteClearer(clearerUuid: ID!): Clearer` and `input ManualCascadingInput`.
     """
@@ -80,6 +86,8 @@ def http_graphql_schema_find(types: dict, text: str, roots: tuple = HTTP_GRAPHQL
 def http_graphql_schema_show(types: dict, name: str, depth: int = 2) -> str:
     """
     A root field's description (`createClearer`) or a type's (`ClearerInput`) with input types expanded.
+
+    Search: describe a graphql root field or type, expand input types of a mutation, what does this api field take
 
     Args:
         name: a Query/Mutation field's name or a type.
@@ -105,6 +113,8 @@ def http_graphql_schema_show(types: dict, name: str, depth: int = 2) -> str:
 def http_graphql_schema_from_introspection(introspection: dict | str) -> str:
     """
     From an introspection result (an `{__schema{…}}` answer or a JSON file) build SDL text.
+
+    Search: sdl text from introspection result, introspection json to graphql file, dump the live schema to text
 
     Needed when a server with open introspection gives the schema as JSON only, while the
     pipeline downstream lives on SDL (`http_graphql_schema_parse`, `http_graphql_drift`);

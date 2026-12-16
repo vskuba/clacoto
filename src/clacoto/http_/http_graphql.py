@@ -1,6 +1,8 @@
 """
 A GraphQL query without a pantomime with quotes: the body is assembled by json.dumps, not the shell.
 
+Search: post a graphql query without quote hell, graphql from python safely, no escaping lottery for graphql bodies
+
 Hand-written one-liner GraphQL is an endless escaping lottery: the query's double quotes
 break `curl -d "..."`, a heredoc `<<EOF` substitutes variables and eats `\\`, `<<'EOF'`
 strips variables, and a crooked body comes back as a vague "Error parsing request body" —
@@ -26,6 +28,8 @@ import urllib.request
 def http_graphql_post(url: str, query: str, variables: dict | None = None,
                       headers: dict | None = None, timeout: float = 15) -> dict:
     """POST GraphQL; will return the answer's parsed JSON.
+
+    Search: post a graphql query, send graphql request get parsed json, call a graphql endpoint
 
     Args:
         url: the GraphQL endpoint.

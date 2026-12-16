@@ -1,5 +1,7 @@
 """Banning live HTTP in tests: one guard for all projects.
 
+Search: ban live http in tests, one network mock guard for projects, tests must not call the outside
+
 ## Why
 
 A suite must not go outside — neither to a neighbouring project nor to a foreign site.
@@ -71,6 +73,8 @@ class HttpMockError(AssertionError):
 def http_mock_allowed(host: str, port: int, allow) -> bool:
     """Whether this is our own address.
 
+    Search: is this our own address allowed, own host check for the guard, which targets may bypass the ban
+
     Args:
         host: where we knock.
         port: and into which port.
@@ -91,6 +95,8 @@ def http_mock_allowed(host: str, port: int, allow) -> bool:
 
 def http_mock_guard_start(allow=HTTP_MOCK_ALLOW_DEFAULT):
     """Puts the ban on live HTTP. Returns a function that will lift it.
+
+    Search: start the live http ban, patch requests to forbid the outside, returns an unban function
 
     The **transport** is substituted, not the client: a project can have half a dozen
     clients (one per door), and a stub on each would mean the forgotten sixth goes

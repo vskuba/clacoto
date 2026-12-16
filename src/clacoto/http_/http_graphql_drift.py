@@ -1,6 +1,8 @@
 """
 GraphQL operation drift against the schema: match requests from JS with SDL/introspection offline.
 
+Search: graphql drift after a schema rename, check js queries against graphql schema offline, renamed fields caught in queries
+
 A schema renames things (`apm` → `payment_providers`, `DepositAmountRuleInput` →
 `PaymentProviderAmountRuleInput`), and e2e quietly carries the old names until the first
 `Cannot query field` on a run. This module takes requests from JS code
@@ -58,6 +60,8 @@ def http_graphql_drift_schema_load(path: str) -> tuple[dict, dict]:
     """
     Read the schema offline: SDL `.graphql` or introspection JSON → (types, roots).
 
+    Search: load graphql schema from sdl or introspection json, read the schema offline, types and roots from a schema file
+
     Returns:
         (`{name: {kind, fields, values}}` from `http_graphql_schema_parse`,
         `{'query': 'Query', …}` — from the `schema` block, if the file has one).
@@ -79,6 +83,8 @@ def http_graphql_drift_schema_load(path: str) -> tuple[dict, dict]:
 def http_graphql_drift_collect(paths: list) -> tuple[list, list]:
     """
     Gather operations and fragments from files and directories (recursively, read-only).
+
+    Search: gather graphql operations from files, collect queries and fragments recursively, all graphql in a repository
 
     JS is pulled through `http_graphql_script` (template strings, tags, literals),
     `.graphql` is parsed as a whole document.
@@ -111,6 +117,8 @@ def http_graphql_drift_check_js(js_text: str, types: dict, roots: dict | None = 
     """
     Check JS text against the schema: gather operations and match them in one call.
 
+    Search: check js text against a graphql schema, collect and match queries from one js file, which fields in this js broke
+
     If no template string is found, the text is tried as a bare GraphQL document.
     """
     items = http_graphql_script_operations(js_text, file)
@@ -132,6 +140,8 @@ def http_graphql_drift_check(operations: list, fragments: list, types: dict,
     """
     Match the gathered operations against the schema types; return a list of `GraphQLDriftProblem`.
 
+    Search: match operations against schema types, list of drift problems after a rename, which queries the schema breaks
+
     Fragments are checked once by their declaration, spreads — by presence; fragment
     cycles do not run infinite this way.
     """
@@ -147,7 +157,10 @@ def http_graphql_drift_check(operations: list, fragments: list, types: dict,
 
 
 def main() -> None:
-    """CLI: python -m http_.http_graphql_drift SOURCE… --schema FILE [--json] [--limit N]"""
+    """CLI: python -m http_.http_graphql_drift SOURCE… --schema FILE [--json] [--limit N]
+
+    Search: graphql drift check from the command line, check queries against schema as cli, run schema drift scan with json output
+    """
     parser = argparse.ArgumentParser(description='GraphQL operation drift against the schema')
     parser.add_argument('sources', nargs='+', help='JS files, .graphql or directories')
     parser.add_argument('--schema', required=True,

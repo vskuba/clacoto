@@ -1,6 +1,8 @@
 """
 GraphQL operations from a JS file: gather queries from template strings, tags and literals.
 
+Search: graphql queries hidden in js files, pull queries from template strings and tags, operations inside a front end repository
+
 In e2e repositories queries live not in `.graphql` but in JS: `export const q =
 "query title in a template string"`, `gql` with a tag, sometimes a plain string
 `"query …"`. This module pulls out their texts with a binding to the file and line — from
@@ -31,6 +33,8 @@ def http_graphql_script_operations(js_text: str, file: str = '') -> list:
     """
     Pull GraphQL operations (and fragments) out of JS text: the texts with the file and line.
 
+    Search: extract graphql from js text, queries from template strings with lines, find graphql inside js files
+
     Args:
         js_text: the file's whole content.
         file: the path for the report; not written into the text.
@@ -52,7 +56,10 @@ def http_graphql_script_operations(js_text: str, file: str = '') -> list:
 
 
 def http_graphql_script_operations_from_path(path: str) -> list:
-    """The same for a file on disk; reads only the content, writes nothing."""
+    """The same for a file on disk; reads only the content, writes nothing.
+
+    Search: extract graphql from a js file path, read only collect operations, queries of one file on disk
+    """
     return http_graphql_script_operations(Path(path).read_text(encoding='utf-8'), str(path))
 
 

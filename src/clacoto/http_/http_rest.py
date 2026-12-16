@@ -1,5 +1,7 @@
 """A REST call, errors swallowed: the authorization is guessed, the schema read out of the validation.
 
+Search: foreign rest api call with guessed auth, api key header trial and validation errors, talk to an agent api without docs
+
 Foreign agent-APIs meet you with a foreign key header (not everyone guesses `x-api-key`),
 with 400s carrying zod-like `path[]/expected/received` from which a body skeleton could be
 assembled, and with openapi on an unknown subfolder. Every time this is the same cycle:
@@ -22,6 +24,8 @@ _http_rest_tried: dict = {}
 def http_rest_call(url: str, method: str = 'GET', body=None, auth=None,
                    headers: dict | None = None) -> dict:
     """One call to a foreign REST: the key's header guessed, a validation error — via the 'missing' field.
+
+    Search: call a foreign rest endpoint, guessed auth header and validation error read, one rest probe with the missing field
 
     Args:
         url: the handle's full address.
@@ -73,6 +77,8 @@ def http_rest_call(url: str, method: str = 'GET', body=None, auth=None,
 
 def http_rest_schema(url: str) -> dict:
     """An API schema: openapi found or the candidates probed + a list of handles.
+
+    Search: find the openapi schema of an api, api endpoints and handles list, what does this api accept
 
     Returns:
         {'found': '/api/openapi.json' or None, 'routes': ['GET /api/…', …]}.
