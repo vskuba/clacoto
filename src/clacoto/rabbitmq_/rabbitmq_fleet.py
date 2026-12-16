@@ -1,6 +1,8 @@
 """
 RabbitMQ clusters: an overview of queues across prod/stage/dev in one call.
 
+Search: rabbitmq overview across prod stage and dev, queues of all environments in one call, fleet of rabbit clusters
+
 Cloud consoles are built differently from the docker-rabbitmq of `rabbitmq_`:
 each environment has **its own host and its own set of credentials** (production
 ones give 401 on dev/stage, and that is a silent "no access", not a hint), and
@@ -56,6 +58,8 @@ FLEET_PORT = 443  # cluster consoles sit on 443, not on 15672
 def rabbitmq_fleet_conf(path: str = '') -> dict:
     """Environment config from a json file (see the module docstring).
 
+    Search: rabbit fleet config from a json file, environments hosts and credentials of rabbits, where the cluster config lives
+
     Args:
         path: the config file; empty — `CONFIG_PATH`.
 
@@ -82,7 +86,10 @@ def rabbitmq_fleet_conf(path: str = '') -> dict:
 
 
 def rabbitmq_fleet_vhosts(env: str, conf: dict | None = None) -> list:
-    """The list of vhosts of an environment (GET /api/vhosts)."""
+    """The list of vhosts of an environment (GET /api/vhosts).
+
+    Search: list of vhosts of an environment, what virtual hosts does this rabbit have, get vhosts from the api
+    """
     conf = conf or rabbitmq_fleet_conf()
     if env not in conf:
         raise RuntimeError(f'environment {env!r} is not in the config; available: '
@@ -97,6 +104,8 @@ def rabbitmq_fleet_vhosts(env: str, conf: dict | None = None) -> list:
 
 def rabbitmq_fleet_queues(env: str, vhost: str, conf: dict | None = None) -> list:
     """Queues of a vhost: [{'name','ready','consumers','unacked','state'}].
+
+    Search: queues of a vhost with depth and consumers, queue list with unacked and state, which queues does the vhost hold
 
     ⚠ We go strictly through `/api/queues/<vhost>`: the global `/api/queues` is
     answered by prod with 401 even with working credentials (rights are granted per vhost).
@@ -127,8 +136,7 @@ def rabbitmq_fleet_scan(envs: str = 'prod,stage,dev', vhosts: str = '',
                         conf: dict | None = None) -> list:
     """A walk over envs × vhosts: what is under the pattern and who has no consumers.
 
-    Searched by words: observation of queue consumers; who takes messages
-    from a queue; queues without consumers.
+    Search: observation of queue consumers, who takes messages from a queue, queues without consumers
 
     Args:
         envs: the list of environments, comma-separated.

@@ -1,6 +1,8 @@
 """
 Peek into a queue message without losing it.
 
+Search: peek into a queue message without losing it, queue head view that requeues, read a message off the broker safely
+
 `POST /api/queues/{vhost}/{queue}/get` — a tricky endpoint: with
 `ackmode: ack_requeue_false` it **removes** the handed-out messages. On a live prod-DLQ this
 already cost an investigation: the first peek showed the guilt, the second came empty —
@@ -44,8 +46,7 @@ def rabbitmq_peek(env: str, vhost: str, queue: str, count: int = 1,
                   conf: dict | None = None) -> list:
     """The queue head in words: [{'payload','routing_key','exchange','deaths'}].
 
-    Searched by words: peek into the head of the queue; see what is at the beginning
-    of the queue without taking anything off the broker.
+    Search: peek into the head of the queue, see what is at the beginning, look without taking anything off the broker
 
     Args:
         env: the environment from the config (`prod`/`stage`/`dev`).

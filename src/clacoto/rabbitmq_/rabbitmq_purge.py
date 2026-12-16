@@ -1,7 +1,7 @@
 """
 Drain N messages from a queue (DLQ) — a preview without values and a removal with a depth check.
 
-Searched by words: remove messages from a DLQ; clean a dead letter queue; purge queue.
+Search: remove messages from a dlq, clean a dead letter queue, purge queue
 
 Usually DLQs are cleaned: in the main queue the consumers will return the messages
 with the same deaths, and the dead ones lie in `_dl` and wake up alerts. `rabbitmq_queue_purge`
@@ -63,8 +63,7 @@ def rabbitmq_purge_preview(env: str, vhost: str, queue: str, conf: dict,
                            sample: int = 5) -> dict:
     """Queue depth + a head showcase WITHOUT payload values (removes nothing).
 
-    Searched by words: look at what is in the DLQ before deleting; a queue preview
-    without printing secrets.
+    Search: look at what is in the dlq before deleting, a queue preview without printing secrets
 
     Args:
         env: the environment from the config (`prod`/`stage`/`dev`).
@@ -98,8 +97,7 @@ def rabbitmq_purge_drain(env: str, vhost: str, queue: str, conf: dict, expect: i
                         allow_any_queue: bool = False) -> dict:
     """Remove exactly `expect` messages from a queue; the gates — before the first request.
 
-    Searched by words: remove messages from a DLQ; clean a dead letter queue;
-    purge queue.
+    Search: remove messages from a dlq, clean a dead letter queue, purge queue
 
     Args:
         env: the environment; `prod` passes only if it is in `allow_envs` (the caller

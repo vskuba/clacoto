@@ -1,6 +1,8 @@
 """
 Queue statistics of a cloud console vhost: delivery counters, DLX, "received but not acknowledged".
 
+Search: queue statistics of a vhost with dlx and not acked, how did the message get into the dl queue, delivery counters of rabbit queues
+
 Born on a consumer DLQ analysis (2026-11). The question "how did the message get into
 `_dl`" was solved not by looking at the message (`/get_messages` of the console LB is cut, see
 `rabbitmq_peek`), but by the arithmetic of `message_stats` of the main queue: `get` 53896
@@ -55,8 +57,7 @@ RABBITMQ_STATS_COUNTERS = ('publish', 'get', 'deliver', 'ack', 'redeliver')
 def rabbitmq_stats_queues(env: str, vhost: str, queues=(), conf: dict | None = None) -> list:
     """Queue statistics rows of a vhost (see `rabbitmq_stats_row`).
 
-    Searched by words: vhost queue statistics; rabbitmq queue depth;
-    how many messages are in the queues.
+    Search: vhost queue statistics, rabbitmq queue depth, how many messages are in the queues
 
     Args:
         env: the environment from the config (`prod`/`stage`/`dev`).
@@ -80,7 +81,10 @@ def rabbitmq_stats_queues(env: str, vhost: str, queues=(), conf: dict | None = N
 
 
 def rabbitmq_stats_row(queue: dict) -> dict:
-    """Management-API queue JSON → flat statistics row (no network)."""
+    """Management-API queue JSON → flat statistics row (no network).
+
+    Search: flat statistics row from queue json, management api queue json flattened, counters of one queue in one dict
+    """
     args = queue.get('arguments') or {}
     stats = queue.get('message_stats') or {}
     counters = {name: int(stats.get(name) or 0) for name in RABBITMQ_STATS_COUNTERS}
@@ -104,13 +108,19 @@ def rabbitmq_stats_row(queue: dict) -> dict:
 
 
 def rabbitmq_stats_sort(rows: list) -> list:
-    """DLQ with messages → others with messages → the rest; within — by name."""
+    """DLQ with messages → others with messages → the rest; within — by name.
+
+    Search: dlqs with messages first in the table, queue rows ordered by pain, sort queue statistics for the report
+    """
     return sorted(rows, key=lambda r: (not (r['dlq'] and r['messages']), not r['messages'],
                                        r['name']))
 
 
 def rabbitmq_stats_format(row: dict) -> str:
-    """A table row: name, type, counters, not_acked, estimate of those gone to DLX."""
+    """A table row: name, type, counters, not_acked, estimate of those gone to DLX.
+
+    Search: table row of queue statistics, name type counters and not acked in a line, render a queue stats line
+    """
     marks = []
     if row['dlx']:
         marks.append(f"dlx {row['dlx']}")
