@@ -1,5 +1,7 @@
 """Is the file intact: not a placeholder, not a stump, the head matches the extension.
 
+Search: is the file intact not a placeholder, empty file passed the existence check, file head matches its extension
+
 Marina's fiasco began with a stump: the trainer left `marina_face.safetensors` at 0
 bytes, the worker checked `is_file()` — and an empty file showed up as a trained lora.
 `is_file()` answers «the file is there», not «the file is whole»; here is the second
@@ -35,6 +37,8 @@ FILE_CHECK_CHUNK = 1 << 20
 
 def file_check(path: str, size: int = 0, sha256: str = '') -> dict:
     """Is the file intact: non-empty, the head matches the extension, the bytes match the expected.
+
+    Search: check the file is intact, non-empty with matching magic bytes, zero byte artifact caught
 
     Args:
         path: the path to the file.
