@@ -7,8 +7,10 @@ written by a test. Git identity comes from the environment, never from `git conf
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import types
 
 from pathlib import Path
@@ -566,6 +568,118 @@ def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monke
         assert 'FAILED:' in capsys.readouterr().out
     finally:
         shutil.rmtree(Path('/tmp') / user, ignore_errors=True)
+
+
+# ————— --fast: the selected tests —————
+
+def test_fast_command_appends_the_selected_paths():
+    """A shell string ending in pytest gets the paths quoted; an argv list gets them plain."""
+    decision = {'full': False, 'tests': ['a_test.py', 'dir/b_test.py'], 'reasons': []}
+    cmd, note = di._fast_test_command('python -m pytest -q', decision)
+    assert cmd == 'python -m pytest -q a_test.py dir/b_test.py'
+    assert note == 'fast: 2 selected test file(s)'
+    cmd, note = di._fast_test_command(['python', '-m', 'pytest', '-q'], decision)
+    assert cmd == ['python', '-m', 'pytest', '-q', 'a_test.py', 'dir/b_test.py']
+    assert note == 'fast: 2 selected test file(s)'
+
+
+def test_fast_command_full_decision_keeps_the_suite_and_says_why():
+    """The selector's FULL decision runs the whole command and carries its reasons."""
+    decision = {'full': True, 'tests': [], 'reasons': ['conftest.py: fixtures apply to all']}
+    cmd, note = di._fast_test_command('python -m pytest -q', decision)
+    assert cmd == 'python -m pytest -q'
+    assert 'full run' in note and 'conftest.py' in note
+
+
+def test_fast_command_without_pytest_falls_back_to_full():
+    """A profile command that cannot take paths runs unchanged, with a note saying so."""
+    decision = {'full': False, 'tests': ['a_test.py'], 'reasons': []}
+    cmd, note = di._fast_test_command('make check', decision)
+    assert cmd == 'make check'
+    assert 'cannot take paths' in note and 'full suite' in note
+
+
+def test_fast_command_empty_selection_skips_and_missing_selector_falls_back():
+    """No affected tests skip the step; a missing selector runs the full suite."""
+    cmd, note = di._fast_test_command('python -m pytest -q', {'full': False, 'tests': []})
+    assert cmd is None and 'no affected tests' in note
+    cmd, note = di._fast_test_command('python -m pytest -q', None)
+    assert cmd == 'python -m pytest -q' and 'selector unavailable' in note
+
+
+def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypatch):
+    """The loop under --fast appends the selection to the profile's test command."""
+    repo = _repo(tmp_path)
+    log = tmp_path / 'args.txt'
+    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': False, 'reasons': [],
+                                                     'tests': ['t_one_test.py', 't_two_test.py']})
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py', 't_two_test.py']
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'fast: 2 selected test file(s)' in step['detail']
+
+
+def test_fast_full_decision_runs_the_whole_command(tmp_path, monkeypatch):
+    """A FULL decision leaves the profile command untouched and the row carries the why."""
+    repo = _repo(tmp_path)
+    log = tmp_path / 'args.txt'
+    _profile(repo, test=f'echo full "$@" > {shlex.quote(str(log))}')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': True, 'tests': [],
+                                                     'reasons': ['conftest.py changed']})
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').strip() == 'full'
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'full run' in step['detail'] and 'conftest.py changed' in step['detail']
+
+
+def test_fast_empty_selection_skips_the_test_step(tmp_path, monkeypatch):
+    """No affected tests: the step is skipped, not run as the whole suite."""
+    repo = _repo(tmp_path)
+    _profile(repo, test='false')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': False, 'tests': [], 'reasons': []})
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert step['result'] == 'skip' and 'no affected tests' in step['detail']
+
+
+def test_fast_without_the_selector_in_the_worktree_falls_back_to_full(tmp_path, monkeypatch):
+    """A synthetic repo has no code_deps_tests: the real subprocess fails, the suite runs."""
+    repo = _repo(tmp_path)
+    _profile(repo, test='true')
+    monkeypatch.setattr(di, 'project_setup_python', lambda root: sys.executable)
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert step['result'] == 'ok' and 'selector unavailable' in step['detail']
+
+
+def test_without_fast_the_test_step_is_untouched(tmp_path):
+    """The default stays the full suite: no selector call, no note on the row."""
+    repo = _repo(tmp_path)
+    log = tmp_path / 'args.txt'
+    _profile(repo, test=f'echo plain "$@" > {shlex.quote(str(log))}')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').strip() == 'plain'
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'fast:' not in step['detail']
 
 
 # ————— helpers —————

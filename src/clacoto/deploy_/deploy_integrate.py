@@ -9,7 +9,7 @@ ahead of the default, in order), run the repo's checks, verify the new commits' 
 only then land the result into the main checkout. The first failure stops the run with a clear
 report; the default branch is never touched before `--land`, and never pushed.
 
-    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke]
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
 
 ## The steps
 
@@ -19,7 +19,7 @@ report; the default branch is never touched before `--land`, and never pushed.
 | pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first |
 | precheck   | the profile's `precheck` command (layer default: `deploy_precheck`)             |
 | lint       | the profile's `lint` command, when set                                          |
-| test       | the profile's `test` command (layer default: the suite under a systemd memory scope) |
+| test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
@@ -36,6 +36,15 @@ env assignments work; `{python}`, `{repo}` and `{worktree}` are substituted (the
 interpreter, the main checkout, the integration worktree). No profile — defaults for a
 clacoto-layer checkout (the structural signs of `deploy_smoke_applies`); a repo that is neither
 a layer checkout nor carries a profile stops with a clear report: there is nothing to verify.
+
+`--fast` replaces the full suite with the selection of `clacoto.clacoto.code_.code_deps_tests`:
+the tests of every module the picked commits touch, plus their transitive dependents' tests.
+The selector runs in the integration worktree against the default branch (`--base`), on the
+worktree's own code; the selected paths are appended to the profile's `test` command. The
+selector's FULL decision (a conftest, pytest config, dependencies, the isolation plugin, a
+hub module) runs the whole suite and the step row says why; a profile command that cannot
+take paths (no `pytest` in it) falls back to the full suite with a note; no affected tests
+skip the step. Without `--fast` nothing changes — the full suite is the default.
 
 ⚠⚠ The integration branch is **scratch**: when it cannot fast-forward to the default branch
 (leftover picks of a failed run), it is reset to it — otherwise one failed run would block every
@@ -68,6 +77,7 @@ import argparse
 import getpass
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -121,7 +131,7 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
 }
 
 
-def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -> dict:
+def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=False) -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
 
     Search: integrate commits into the default branch, cherry-pick and check before landing,
@@ -136,6 +146,9 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
             did not move.
         no_smoke: skip the smoke check.
         worktree_root: base directory of the stable worktree path; empty — `/tmp/<user>`.
+        fast: run only the tests the change touches (`code_deps_tests` selection appended
+            to the profile's `test` command); a FULL decision or a command that cannot
+            take paths falls back to the full suite, with the reason in the step row.
 
     Returns:
         dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'ahead',
@@ -166,7 +179,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
         # What a landing would bring: leftover picks of a failed run are no longer picked,
         # but they are still on the branch — the report must always show them.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
-        _checks(res, main, profile, no_smoke, base)
+        _checks(res, main, profile, no_smoke, base, fast)
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)
@@ -233,8 +246,12 @@ def _main(argv: list) -> int:
     ap.add_argument('--land', action='store_true',
                     help='fast-forward the default branch of the main checkout to the result')
     ap.add_argument('--no-smoke', action='store_true', help='skip the smoke check')
+    ap.add_argument('--fast', action='store_true',
+                    help='run only the tests the change touches (code_deps_tests selection); '
+                         'a full-run decision or a command that cannot take paths falls back '
+                         'to the full suite')
     ns = ap.parse_args(argv)
-    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke)
+    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast)
     print(deploy_integrate_format(res))
     return 0 if res['ok'] else 1
 
@@ -323,11 +340,14 @@ def _pick_env(wt: str, profile: dict) -> dict:
     return env
 
 
-def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) -> None:
+def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
+            fast: bool = False) -> None:
     """Run the profile's checks in the integration worktree; the first failure stops the run.
 
     The environment is sanitized (`_check_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
     `VIRTUAL_ENV` and `PYTEST_*` never reach a check unless the command sets them itself.
+    With `fast`, the test step runs the `code_deps_tests` selection instead of the whole
+    suite — a FULL decision or a command that cannot take paths falls back, with a note.
     """
     wt = Path(res['worktree'])
     layer = deploy_smoke_applies(wt)
@@ -352,6 +372,12 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) ->
         if not cmd:
             _row(res, name, started, 'skip', 'not in the profile')
             continue
+        note = ''
+        if name == 'test' and fast:
+            cmd, note = _fast_test_command(cmd, _fast_select(wt, res['default'], python))
+            if cmd is None:
+                _row(res, name, started, 'skip', note)
+                continue
         argv = _check_argv(cmd, fill)
         rc, out = _check_run(argv, wt, env)
         if rc != 0:
@@ -364,7 +390,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) ->
             raise RuntimeError(f'{name} failed (rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
-        _row(res, name, started, 'ok', last[:120])
+        _row(res, name, started, 'ok', (note + '; ' if note else '') + last[:120])
 
 
 def _check_argv(cmd, fill: dict) -> list:
@@ -412,6 +438,49 @@ def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
     except OSError as bad:
         return 127, f'could not run: {bad}'
     return done.returncode, (done.stdout or '') + (done.stderr or '')
+
+
+def _fast_select(wt: Path, default: str, python: str):
+    """The test selection for the picked change, from the worktree's own `code_deps_tests`.
+
+    The selector runs on the worktree's code (`PYTHONPATH` over its floors) against the
+    default branch; a worktree without the module, or a broken answer, is None — the
+    caller falls back to the full suite and says so.
+    """
+    env = {**_check_env(), 'PYTHONPATH': f'{wt / "src"}:{wt}'}
+    rc, out = _check_run([python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
+                          str(wt), '--base', default, '--json'], wt, env)
+    if rc != 0:
+        return None
+    try:
+        res = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+    return res if isinstance(res, dict) and 'tests' in res else None
+
+
+def _fast_test_command(cmd, decision):
+    """The test command under `--fast`: (command or None to skip, the note for the row).
+
+    The selected paths are appended to the profile command — a shell string gets them
+    quoted, an argv list as they stand. A command without `pytest` in it cannot take
+    paths: the full suite runs instead, with a note. A FULL decision keeps the command
+    and carries the selector's reasons; an empty selection skips the step.
+    """
+    if decision is None:
+        return cmd, 'fast: selector unavailable in the worktree — full suite'
+    if decision.get('full'):
+        return cmd, 'fast: full run — ' + '; '.join(decision.get('reasons') or [])
+    tests = decision.get('tests') or []
+    if not tests:
+        return None, 'fast: no affected tests — step skipped'
+    parts = [cmd] if isinstance(cmd, str) else [str(one) for one in cmd]
+    if not any('pytest' in one for one in parts):
+        return cmd, 'fast: the profile test command cannot take paths — full suite'
+    quoted = ' '.join(shlex.quote(one) for one in tests)
+    if isinstance(cmd, str):
+        return f'{cmd} {quoted}', f'fast: {len(tests)} selected test file(s)'
+    return [*cmd, *tests], f'fast: {len(tests)} selected test file(s)'
 
 
 def _identity(res: dict, profile: dict) -> None:

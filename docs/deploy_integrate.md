@@ -5,7 +5,7 @@
 > the landing. The first failure stops the run with a clear report; the default branch is
 > never touched before `--land`, and nothing is ever pushed.
 
-    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke]
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
 
 ## 1. The steps
 
@@ -15,7 +15,7 @@
 | `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)` | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope) | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); with `--fast` only the selected tests (§3) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
@@ -60,7 +60,28 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   A repo that is neither a layer checkout nor carries a profile stops with a clear report:
   there is nothing to verify.
 
-## 3. ⚠⚠ The integration branch is scratch
+## 3. `--fast` — only the tests the change touches
+
+The default stays the full suite. With `--fast` the test step runs the selection of
+`clacoto.clacoto.code_.code_deps_tests` instead: the tests of every module the picked
+commits touch, plus the tests of every transitive dependent, plus the tests of the
+modules that read a changed data file. The selector runs **in the integration worktree,
+on the worktree's own code**, against the default branch (`--base <default>`), and the
+selected paths are appended to the profile's `test` command (quoted for a shell string,
+as they stand for an argv list) — the command must end with its `pytest` invocation.
+
+The step row always says what happened:
+
+* `fast: N selected test file(s)` — the selection ran;
+* `fast: full run — <reasons>` — the selector forced the whole suite (a conftest, pytest
+  config or dependencies, the isolation plugin, a hub module over the threshold);
+* `fast: the profile test command cannot take paths — full suite` — no `pytest` in the
+  command, nothing to append to;
+* `fast: selector unavailable in the worktree — full suite` — the worktree's code has no
+  `code_deps_tests` module or it failed;
+* `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick).
+
+## 4. ⚠⚠ The integration branch is scratch
 
 When the branch cannot fast-forward to the default branch — leftover picks of a failed
 run — it is **reset** to it. Otherwise one failed run would block every next one. A dirty
@@ -76,7 +97,7 @@ the integration branch (it still fast-forwards onto the default, so no reset hap
 next run picks nothing new — but the header and the land row list those commits ahead of
 the default with their subjects, so what is landed is never invisible.
 
-## 4. ⚠ The landing guards
+## 5. ⚠ The landing guards
 
 `--land` writes the default branch of the **main** checkout only when all three hold:
 
@@ -91,7 +112,7 @@ Any refusal leaves everything as it was. The merge is `--ff-only` — no merge c
 rewrites. Nothing is pushed; no ref other than the integration branch and (with `--land`)
 the default branch is ever written.
 
-## 5. The failure report
+## 6. The failure report
 
 A failing check prints the tail of its output (20 lines) and saves the whole output to
 `/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
