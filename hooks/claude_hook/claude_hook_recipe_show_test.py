@@ -23,6 +23,7 @@ import pytest
 
 import clacoto.tool_.tool_find_journal as journal
 from claude_hook import claude_hook_recipe_show as gate
+from claude_hook.claude_hook import claude_hook_cli
 
 SESSION = 's-1'          # the default records session: the same as in `CLAUDE_CODE_SESSION_ID`
 RECIPES = 'recipes.jsonl'   # the journal name in the tests: the path is set by the fixture below
@@ -32,7 +33,7 @@ HOOK = os.path.join(os.path.dirname(os.path.abspath(gate.__file__)), 'claude_hoo
 def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     """Empty journal: not a line outward, not a cursor — the hook stands on every Bash and is silent."""
     assert gate.claude_hook_recipe_show_text({}) == ''
-    assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
+    assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
     assert not (tmp_path / RECIPES).exists()                # the read is enough, the file is not created
     assert not list(tmp_path.glob('cursor-*'))              # the cursor moves only by a show
@@ -50,18 +51,16 @@ def test_only_this_session_records_are_shown(tmp_path):
     assert other.splitlines() == ['Recipe: "query of the second session"']
 
 
-def test_shown_once_then_silence_and_the_cursor_moves(tmp_path, capsys):
+def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
     """Shown once: the message outward, the cursor at the time of the last shown, then — silence."""
     path = _journal(tmp_path)
     _add(path, 'first query', when=1.0)
     _add(path, 'second query', when=2.0)
 
-    assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
-    said = json.loads(capsys.readouterr().out)
+    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
     assert _cursor(tmp_path, SESSION) == 2.0                # the cursor — the time of the last show
     _add(path, 'third query', when=3.0)
-    assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
-    rest = json.loads(capsys.readouterr().out)
+    rest = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['systemMessage'].startswith('\n')           # the beginning — from a new line, without a sign
     assert said['systemMessage'].splitlines()[1:] == ['Recipe: "first query"', '',
@@ -69,6 +68,7 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path, capsys):
     assert rest['systemMessage'].splitlines()[1:] == ['Recipe: "third query"']
     assert _cursor(tmp_path, SESSION) == 3.0                # the cursor went further after the next show
     assert gate.claude_hook_recipe_show_text({'session_id': SESSION}) == ''   # and there is nothing more
+    assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
 
 def test_cursor_skips_older_and_survives_garbage(tmp_path):
@@ -176,7 +176,7 @@ def test_long_recipe_is_cut_to_the_line_cap(tmp_path):
     assert lines[-1] == '…'
 
 
-def test_more_recipes_than_the_cap_counts_the_rest(tmp_path, capsys):
+def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
     """The recipes are more than `RECIPE_SHOW_MAX_RECIPES`: that many are shown, then the counter; the cursor — by the shown."""
     path = _journal(tmp_path)
     for n in range(1, 11):
@@ -188,9 +188,9 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path, capsys):
     assert blocks[0] == 'Recipe: "query number 1"' and blocks[-1] == '… 2 more'
     assert _cursor(tmp_path, SESSION) == 0.0                # `_text` — a pure show, the cursor does not move
 
-    assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
-    capsys.readouterr()                                     # the show outward, then — only the cursor
+    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
     assert _cursor(tmp_path, SESSION) == float(gate.RECIPE_SHOW_MAX_RECIPES)   # beyond the show — they wait
+    assert said['systemMessage'].split('\n\n')[-1] == '… 2 more'
     rest = gate.claude_hook_recipe_show_text({'session_id': SESSION}).split('\n\n')
 
     assert rest == ['Recipe: "query number 9"', 'Recipe: "query number 10"']
@@ -223,8 +223,9 @@ def test_unreadable_journal_says_nothing_without_crash(tmp_path, monkeypatch, ca
     """The journal does not read (the path — a directory): the show is silent, the return code zero, the move does not hold."""
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path))
 
-    assert gate.claude_hook_recipe_show_say({'session_id': SESSION}) == 0
-    assert capsys.readouterr().out == ''
+    assert claude_hook_cli(gate.claude_hook_recipe_show, gate.HOOK,
+                           {'session_id': SESSION, 'tool_name': 'Bash'}) == 0
+    assert capsys.readouterr().out == ''                    # by contract the call goes through
 
 
 def test_malformed_stdin_exits_zero_without_output(tmp_path):
@@ -287,7 +288,7 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
 @pytest.fixture(autouse=True)
 def _journal_to_tmp(tmp_path, monkeypatch):
     """The journal and cursor directory — under tmp_path, the color is off: the home cache and ANSI pass by."""
-    monkeypatch.setattr(gate, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
+    monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / RECIPES))
     monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)

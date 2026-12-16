@@ -80,7 +80,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
                    'look': '_look', 'tools': ('Bash',)},
     'recipe_show': {'file': 'hooks/claude_hook/claude_hook_recipe_show.py',
                     'module': 'claude_hook.claude_hook_recipe_show',
-                    'look': 'claude_hook_recipe_show_say', 'tools': ('Bash', 'bash')},
+                    'func': 'claude_hook_recipe_show', 'tools': ('Bash', 'bash')},
     'tool_usage': {'file': 'hooks/claude_hook/claude_hook_tool_usage.py',
                    'module': 'claude_hook.claude_hook_tool_usage',
                    'func': 'claude_hook_tool_usage', 'tools': ('Bash', 'bash')},

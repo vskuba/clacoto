@@ -38,19 +38,10 @@ got parsed, that is shown. The color is dimmed by `CLAUDE_RECIPE_SHOW_COLOR=0`.
     echo '{"session_id":"abc","tool_name":"Bash"}' \\
         | python3 hooks/claude_hook/claude_hook_recipe_show.py
 """
-import json
 import os
 import re
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — its own directory is below the floors: claude_hook.py does not shadow the package
-
-from claude_hook.claude_hook import claude_hook_input, claude_hook_wanted  # noqa: E402
-from clacoto.tool_.tool_find_journal import (TOOL_FIND_JOURNAL_DIR, TOOL_FIND_JOURNAL_KIND_CHAIN,  # noqa: E402
-                                     TOOL_FIND_JOURNAL_KIND_FLAT, tool_find_journal_load)
-from clacoto.tool_.tool_usage import tool_usage_session_id  # noqa: E402
+HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 250}
 
 MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticker
 RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter
@@ -94,26 +85,29 @@ def claude_hook_recipe_show_text(data: dict) -> str:
     return _paint(_message_text(shown, total)) if shown else ''
 
 
-def claude_hook_recipe_show_say(data: dict) -> int:
-    """Print `systemMessage` about the new records and move the cursor; the return is always `0`.
+def claude_hook_recipe_show(event: dict) -> dict:
+    """The new journal records of this session as a `systemMessage`; the cursor moves with them.
 
-    Failures are silent: both the journal read, the print, and the cursor — the show has no right to hold the move.
-    The cursor moves by the shown recipes: beyond the show the rest wait for the next call.
+    Args:
+        event: the hook input — `tool_name`, `session_id`. Another tool — an empty answer,
+            the same filter `claude_hook_wanted` applied to the old `main()`.
+
+    Returns:
+        dict: `{'systemMessage': ...}` when the journal has something new, `{}` otherwise —
+        the show has no right to hold the move, so it never answers with a stop.
     """
-    try:
-        session = _session_of(data)
-        shown, total = _new_records(data)
+    if (event or {}).get('tool_name') not in ('Bash', 'bash'):
+        return {}
 
-        if shown:
-            try:
-                print(json.dumps({'systemMessage': '\n' + _paint(_message_text(shown, total))}))
-            except Exception:                               # noqa: BLE001 — the hook locale is not ours
-                pass
-            _cursor_advance(session, shown)                 # inside it is silent about any failures
-    except Exception:                                       # noqa: BLE001 — the show does not hold the move
-        pass
+    session = _session_of(event)
+    shown, total = _new_records(event)
 
-    return 0
+    if not shown:
+        return {}
+
+    _cursor_advance(session, shown)
+
+    return {'systemMessage': '\n' + _paint(_message_text(shown, total))}
 
 
 def claude_hook_recipe_show_step_parts(step: dict) -> list:
@@ -160,11 +154,15 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
 
 def _session_of(data) -> str:
     """The session of the show: from the hook input, otherwise from the environment — the same law as for the records journal."""
+    from clacoto.tool_.tool_usage import tool_usage_session_id    # the layer: at call time, not at import
+
     return str((data or {}).get('session_id') or tool_usage_session_id())
 
 
 def _new_records(data) -> tuple:
     """The new records of this session: what we show (no more than `RECIPE_SHOW_MAX_RECIPES`) and how many there are in total."""
+    from clacoto.tool_.tool_find_journal import tool_find_journal_load    # the layer: at call time
+
     session = _session_of(data)
     records = tool_find_journal_load(session=session, since=_cursor_read(session))
 
@@ -193,6 +191,8 @@ def _cursor_advance(session: str, shown: list) -> None:
 
 def _cursor_path(session: str):
     """The cursor file of this session: the name is cleaned for the file system, the directory — as for the journal."""
+    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_DIR    # the layer: at call time
+
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
 
     return TOOL_FIND_JOURNAL_DIR / f'cursor-{name}'
@@ -210,6 +210,8 @@ def _message_text(shown: list, total: int) -> str:
 
 def _recipe_lines(record: dict) -> list:
     """The lines of one recipe: the header and a step for each; flat search — one line whole."""
+    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_KIND_CHAIN, TOOL_FIND_JOURNAL_KIND_FLAT
+
     steps = record.get('steps') or []
     query = _short(record.get('query') or '', HEADER_MAX_CHARS)
 
@@ -327,11 +329,13 @@ def _short(text, limit) -> str:
 
 
 if __name__ == '__main__':
-    try:
-        _data = claude_hook_input()
-        if claude_hook_wanted(_data, ('Bash', 'bash')):
-            sys.exit(claude_hook_recipe_show_say(_data))
-    except Exception:                                       # noqa: BLE001 — the show hook does not drop the move
-        pass
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
 
-    sys.exit(0)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_recipe_show, HOOK))
