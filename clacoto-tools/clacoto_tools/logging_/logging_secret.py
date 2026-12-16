@@ -1,5 +1,7 @@
 """Cutting secrets out of text that goes into the log.
 
+Search: cut secrets out of log text, password never into the log, scrub tokens from a logged query
+
 One set of rules for everyone who writes readable text outwards: a database query
 (`mysql_/mysql_log.py`), the body of another site's response, the content of settings. The rules
 here are **one set**, because a second copy drifts from the first on the very first day
@@ -70,6 +72,8 @@ _HEADER_SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.\-]{0,20}\s+(?=\S)')
 def logging_secret_clean(text: str) -> str:
     """Text without secrets: JSON pairs, the connection-string password, and the values of secret
     headers replaced with the mark.
+
+    Search: text without secrets, replace password pairs and connection string passwords, strip secret header values from log text
 
     Args:
         text: any text going into the log.
