@@ -1,5 +1,7 @@
 """Cyrillic in code IDENTIFIERS: find them, without confusing them with comments and strings.
 
+Search: cyrillic identifiers in code not comments, find cyrillic names safely, catch kosinuc lookalike names
+
 The rule is simple — names in Latin letters, Cyrillic only in comments and human
 texts. Checking it with `grep` is impossible: in these projects comments and messages are
 in Russian, and any search for `[а-яё]` drowns in them from the very first line.
@@ -98,6 +100,8 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
                   decls: bool = False) -> list:
     """Cyrillic names in code; empty — there are none.
 
+    Search: find cyrillic identifiers in code, cyrillic names in variables and functions, which identifiers are written in cyrillic
+
     Args:
         root: a file or a tree with sources.
         skip: directory names we do not go into.
@@ -153,6 +157,8 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
 def code_cyrillic_taken(path, func: str, want: str) -> bool:
     """Is the name `want` taken in the scope of the function `func`. `True` — do not rename.
 
+    Search: is this name already taken in the function scope, name collision before a rename, can I use this name here
+
     Args:
         path: the file with the source.
         func: the name of the function where the rename is planned.
@@ -186,7 +192,10 @@ def code_cyrillic_taken(path, func: str, want: str) -> bool:
 
 
 def main() -> int:
-    """CLI: `python -m code_.code_cyrillic <path> [--decls]`; 1 — there are findings."""
+    """CLI: `python -m code_.code_cyrillic <path> [--decls]`; 1 — there are findings.
+
+    Search: cyrillic identifier check from the command line, run the cyrillic scan as cli, find cyrillic names from the shell
+    """
     parser = argparse.ArgumentParser(
         description='Cyrillic in code names (comments and strings do not count).')
     parser.add_argument('root', nargs='?', default='.', help='file or tree')

@@ -1,6 +1,8 @@
 """
 A name is struck out from places — and from the lines that described it: tails do not go silent.
 
+Search: strike a name from places and lines, delete a feature without silent tails, remove a name and rename the wordings
+
 `code_impact` answers where the name stands. Removing it — is half the job: above the
 removed line stays a comment that spoke about it. That is how the edit "the name left the
 substitution" left a three-line comment above a surviving line: the last line of the
@@ -41,6 +43,8 @@ CODE_STRIP_WORD = 'word in prose — rewritten by hand'
 
 def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
     """Remove the name from the places where it was a whole entry, and name the tails.
+
+    Search: remove a name from all its places, delete the feature entries safely, which tails mention the removed name
 
     Args:
         name: name, key, or constant — a whole word.
@@ -96,7 +100,10 @@ def code_strip(name: str, root: str = '.', apply: bool = False) -> list[dict]:
 
 
 def code_strip_format(found: list) -> str:
-    """A report in words: what is removed, what stays for the human."""
+    """A report in words: what is removed, what stays for the human.
+
+    Search: strip report in words, what was removed and what stays for a human, render the strip result
+    """
     if not found:
         return 'No places were found at all.'
 

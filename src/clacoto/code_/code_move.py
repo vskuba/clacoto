@@ -40,6 +40,8 @@ def code_move(path, name: str, *, to=None, before: str = '', after: str = '',
               apply: bool = False) -> dict:
     """Move a top-level definition — within a file or to another file.
 
+    Search: move a definition to another file, relocate a function within a file, cut and paste a top level definition
+
     Args:
         path: the source file.
         name: the name of the top-level `def`/class/constant.
@@ -101,7 +103,10 @@ def code_move(path, name: str, *, to=None, before: str = '', after: str = '',
 
 
 def code_move_diff(res: dict) -> str:
-    """Diffs of the move: what changed in the touched files."""
+    """Diffs of the move: what changed in the touched files.
+
+    Search: diffs of the definition move, what changed in touched files, review the move before applying
+    """
     out = []
 
     for one, body in res['files'].items():

@@ -1,6 +1,8 @@
 """
 Overengineering signs in finished code: scaffolding that outlived its reason.
 
+Search: overengineering signs in finished code, scaffolding that outlived its reason, wrappers and dead options audit
+
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering src            # the whole tree
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering a.py b.py      # a batch of files
 
@@ -60,6 +62,8 @@ CODE_OVERENGINEERING_ABSTRACT_BASES = ('ABC', 'Protocol', 'ABCMeta')
 def code_overengineering(paths, root=None) -> list[dict]:
     """Find scaffolding that outlived its reason in files: wrappers, dead options, abstractions over a single case.
 
+    Search: find overengineering in files, wrappers over a single case, dead options and premature abstractions
+
     Args:
         paths: `.py`/`.php` paths or directories; a directory is walked entirely.
         root: where to look for heirs of `single_impl`; empty — the common root of `paths`.
@@ -100,7 +104,10 @@ def code_overengineering(paths, root=None) -> list[dict]:
 
 
 def code_overengineering_files(paths, suffixes=('.py',)) -> list:
-    """Files with the wanted extensions from a list of paths; directories — a walk without the service ones (vendor and so on)."""
+    """Files with the wanted extensions from a list of paths; directories — a walk without the service ones (vendor and so on).
+
+    Search: files with wanted extensions from paths, skip vendor and service dirs when collecting, which files to audit
+    """
     out = []
 
     for one in paths or []:
@@ -117,7 +124,10 @@ def code_overengineering_files(paths, suffixes=('.py',)) -> list:
 
 
 def code_overengineering_format(found) -> str:
-    """A report in words by files. Empty — `No signs were found.`"""
+    """A report in words by files. Empty — `No signs were found.`
+
+    Search: overengineering report by files, no signs were found message, render the audit
+    """
     if not found:
         return 'No signs were found.'
 
@@ -138,7 +148,10 @@ def code_overengineering_format(found) -> str:
 
 
 def main() -> int:
-    """CLI: the exit code — the number of findings (0 — clean)."""
+    """CLI: the exit code — the number of findings (0 — clean).
+
+    Search: overengineering audit from the command line, run the overengineering check as cli, exit code counts findings
+    """
     ap = argparse.ArgumentParser(description='Overengineering signs in finished code.')
     ap.add_argument('paths', nargs='*', default=['.'], help='files or directories')
     ap.add_argument('--root', default=None, help='where to look for heirs of abstractions')

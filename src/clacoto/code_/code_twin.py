@@ -1,5 +1,7 @@
 """Identical bodies named in different words: candidates to become one pattern.
 
+Search: identical bodies named differently, twin functions to merge into one pattern, code duplication by ast shape
+
 The rule — `docs/code_rules.md` §4.2: three places doing the same thing — it is not three
 functions but one pattern with a point of difference. The threshold is a named number (the
 rule of three) and does not depend on whether the author "feels it looks similar".
@@ -40,6 +42,8 @@ CODE_TWIN_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
 
 def code_twin(root: str, min_nodes: int = 5) -> list:
     """Matching bodies of definitions — groups of candidates for one pattern.
+
+    Search: find twin definitions with equal bodies, duplicated functions of the same shape, groups of near identical code
 
     Args:
         root: a file or a `.py` tree.
@@ -85,7 +89,10 @@ def code_twin(root: str, min_nodes: int = 5) -> list:
 
 
 def code_twin_format(groups: list) -> str:
-    """A report in words: each group — one line per twin."""
+    """A report in words: each group — one line per twin.
+
+    Search: twin report one line per twin, render duplicate groups, where the twins live
+    """
     if not groups:
         return 'no bodies matched by tree'
 

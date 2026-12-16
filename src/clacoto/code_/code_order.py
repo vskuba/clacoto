@@ -1,6 +1,8 @@
 """
 Order as a code fact: where in the file each of the pieces first appears.
 
+Search: order as a code fact, where each piece first appears, check pieces follow the required order
+
 There are places where the order of lines is a subject truth, not a taste: a queue that the
 worker takes from top to bottom, a panel that must show the views in the worker's order.
 Such an edit is told apart from a defect by one step of a test — the check "the view literal
@@ -17,6 +19,8 @@ from pathlib import Path
 
 def code_order(paths, items: list) -> dict:
     """The order of pieces in files: where each one first appears, and whether it matches the ordered one.
+
+    Search: check the order of pieces in files, does the file follow the given item order, where is each section first mentioned
 
     Args:
         paths: a file or a list of files to search in (literals are sought as text).

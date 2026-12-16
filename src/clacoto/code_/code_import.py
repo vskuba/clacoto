@@ -1,6 +1,8 @@
 """
 Imports that nobody in the file reads: dead wires as a list.
 
+Search: imports nobody reads in the file, dead import wires, unused imports as a list
+
     PYTHONPATH=.clacoto/core python -m code_.code_import src
     PYTHONPATH=.clacoto/core python -m code_.code_import . ; echo $?   # the watchman
 
@@ -56,6 +58,8 @@ CODE_IMPORT_PACKAGE_FILE = '__init__.py'
 def code_import(root='.') -> list:
     """Imports whose name is not read in the same file.
 
+    Search: find unused imports in the tree, imports whose name is never read, dead imports across files
+
     Args:
         root: a file or a tree root.
 
@@ -77,7 +81,10 @@ def code_import(root='.') -> list:
 
 
 def code_import_format(found: list) -> str:
-    """A report in words. Empty — no dead imports were found."""
+    """A report in words. Empty — no dead imports were found.
+
+    Search: dead imports report in words, no dead imports found message, render unused import findings
+    """
     if not found:
         return 'No dead imports were found.'
 
@@ -94,7 +101,10 @@ def code_import_format(found: list) -> str:
 
 
 def main() -> int:
-    """CLI: the exit code — the number of candidates."""
+    """CLI: the exit code — the number of candidates.
+
+    Search: unused imports check from the command line, run dead import scan as cli, exit code counts unused imports
+    """
     ap = argparse.ArgumentParser(
         description='Imports that nobody in the file reads.')
     ap.add_argument('root', nargs='?', default='.', help='file or root')

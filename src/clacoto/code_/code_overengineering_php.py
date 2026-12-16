@@ -1,6 +1,8 @@
 """
 Overengineering marks in PHP — the same ones as `code_overengineering`, parsed by nikic/php-parser.
 
+Search: overengineering marks in php parsed by nikic php parser, php scaffolding audit, same marks as python on php code
+
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering src processors   # .php are taken by themselves
 
 The facts (classes, methods, parameters, wrapper bodies, calls of own methods) are got by
@@ -50,6 +52,8 @@ CODE_OVERENGINEERING_PHP_PROTOCOL = ('current', 'key', 'next', 'rewind', 'valid'
 
 def code_overengineering_php(files, root, texts=None) -> tuple:
     """Marks over the `.php` files: (findings, the reason of the skip or '').
+
+    Search: find overengineering in php files, php code parsed for wrappers and dead options, php audit with the skip reason
 
     Args:
         files: the `.php` paths.

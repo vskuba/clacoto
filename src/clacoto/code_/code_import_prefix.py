@@ -67,6 +67,8 @@ CODE_IMPORT_PREFIX_NEAR = re.compile(r'^([A-Za-z_]\w*)\.[\w.]+[^.\w]')
 def code_import_prefix(roots, names, prefix='clacoto', strings=True, exclude=()) -> list:
     """The rewrite plan over a tree: one row per file that has work or a refusal.
 
+    Search: plan of import rewrites over a tree, which files change under the new prefix, preview of the import prefix move
+
     Args:
         roots: files or directories to walk (`.py` only in directories).
         names: the top-level package names to prefix (a set or any iterable).
@@ -105,6 +107,8 @@ def code_import_prefix(roots, names, prefix='clacoto', strings=True, exclude=())
 
 def code_import_prefix_file(path, names, prefix='clacoto', strings=True):
     """The rewrite of one file: the new text and the refusals; None — nothing to do.
+
+    Search: rewrite import prefixes in one file, new text and refusals per file, import move edits of a single file
 
     Args:
         path: the `.py` file.
@@ -152,7 +156,10 @@ def code_import_prefix_file(path, names, prefix='clacoto', strings=True):
 
 
 def code_import_prefix_format(rows) -> str:
-    """The report in words: what changes where, and what was left for a human."""
+    """The report in words: what changes where, and what was left for a human.
+
+    Search: report of the import rewrite, what changes where and what stays for a human, render the rewrite plan
+    """
     if not rows:
         return 'Nothing to rewrite.'
     changed = sum(1 for row in rows if row['changes'])
@@ -171,6 +178,8 @@ def code_import_prefix_format(rows) -> str:
 def code_import_prefix_names_dir(directory) -> set:
     """Top-level package names from a directory: its subdirectories and `.py` stems.
 
+    Search: package names from a directory, importable names of a source root, top level names to match in imports
+
     The codemod's `--names-dir src/clacoto` — the moved packages name themselves,
     no hand-kept list to age. Service names (`__pycache__`, dots) do not count.
     """
@@ -183,6 +192,8 @@ def code_import_prefix_names_dir(directory) -> set:
 
 def code_import_prefix_modules(roots, modules, prefix='clacoto', strings=True, exclude=()) -> list:
     """The module-address rewrite over a tree: rows as in `code_import_prefix`.
+
+    Search: rewrite only listed modules addresses, project own modules stay put, prefix just these dotted modules
 
     Args:
         roots: files or directories to walk (`.py` only in directories).
@@ -212,6 +223,8 @@ def code_import_prefix_modules(roots, modules, prefix='clacoto', strings=True, e
 
 def code_import_prefix_modules_file(path, modules, prefix='clacoto', strings=True):
     """The module-address rewrite of one file; None — nothing to do.
+
+    Search: module address rewrite of one file, dotted module prefixes in a single file, nothing to do returns none
 
     Only the listed dotted modules gain the prefix: `from jira_.jira_api import …`,
     `from jira_ import jira_api` (when every imported name is a listed module),
@@ -281,7 +294,10 @@ def code_import_prefix_modules_file(path, modules, prefix='clacoto', strings=Tru
 
 
 def main() -> int:
-    """CLI: python3 -m code_.code_import_prefix ROOT… --names-dir src/clacoto [--apply]."""
+    """CLI: python3 -m code_.code_import_prefix ROOT… --names-dir src/clacoto [--apply].
+
+    Search: import prefix rewrite from the command line, move import prefixes as cli with apply, dry run of the import move
+    """
     ap = argparse.ArgumentParser(
         description='Rewrite imports of chosen top-level packages to a prefix '
                     '(dry-run by default; --apply writes).')
@@ -393,7 +409,10 @@ def code_import_rename(roots, rename, strings=True, exclude=()) -> list:
 
 
 def code_import_rename_file(path, rename, strings=True):
-    """The component rename of one file; None — nothing to do (shape as the prefix move)."""
+    """The component rename of one file; None — nothing to do (shape as the prefix move).
+
+    Search: rename an import component in one file, replace a package name inside imports, rename edits of a single file
+    """
     path = Path(path)
     try:
         source = path.read_text(encoding='utf-8')

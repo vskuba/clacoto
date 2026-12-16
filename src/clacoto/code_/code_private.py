@@ -147,7 +147,10 @@ def code_private_text(text: str, words=None) -> list[dict]:
 
 
 def code_private_file(path, words=None) -> list[dict]:
-    """Findings in one file; a binary (a NUL in the head) has no text to scan — empty."""
+    """Findings in one file; a binary (a NUL in the head) has no text to scan — empty.
+
+    Search: private word findings in one file, is this file scannable text, scan a single file for the private list
+    """
     try:
         raw = Path(path).read_bytes()
     except OSError:
@@ -183,7 +186,10 @@ def code_private_allow(path=None) -> list:
 
 
 def code_private_allowed(rel: str, number, allow) -> bool:
-    """Whether a finding (`rel`, line number) is covered by an allowlist entry."""
+    """Whether a finding (`rel`, line number) is covered by an allowlist entry.
+
+    Search: is this finding on the allowlist, exception for a found private word, suppress one finding by rule
+    """
     from fnmatch import fnmatch
 
     return any(fnmatch(rel, pat_path) and fnmatch(str(number), pat_line)

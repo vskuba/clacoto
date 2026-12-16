@@ -1,6 +1,8 @@
 """
 Where the change is still told in the old words: comments, docstrings, docs.
 
+Search: change still told in old words, comments and docs naming the renamed thing, stale wording after a rename
+
 `code_impact` walks **by name**: who calls `send_every`, what will stay dead on a rename.
 But trouble also comes with a live name: the key is not renamed, but **the meaning moved**
 — it was "a shared lock for three pools", it became "each pool has its own term". Names
@@ -32,6 +34,8 @@ _SKIP = ('/.venv/', '/.git/', '/__pycache__/', '/node_modules/',
 
 def code_wording(names=(), root='.', base='origin/master') -> list[dict]:
     """Where these names are described in words — in comments, docstrings, documents.
+
+    Search: where are these names described in words, stale comments and docstrings about renamed code, docs that still say the old name
 
     Args:
         names: names; empty — taken from the leaving diff (`base..HEAD` + tree).
@@ -71,6 +75,8 @@ def code_wording(names=(), root='.', base='origin/master') -> list[dict]:
 
 def code_wording_changed(root='.', base='origin/master') -> set:
     """Names from the leaving diff: snake_case tokens of changed lines.
+
+    Search: names from the leaving diff, snake case tokens of changed lines, which names did the diff touch
 
     ⚠ The **context** around the hunk is looked at too (`-U3`): prose scares not only the
     new line, but also what the edit touched nearby.

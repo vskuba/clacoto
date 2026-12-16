@@ -1,5 +1,7 @@
 """A local variable read EARLIER than its first assignment: UnboundLocalError before the run.
 
+Search: local read before its assignment, unboundlocalerror before the run, variable used too early
+
 Python decides the fate of a name over the whole function at once: assigned anywhere in
 the body — the name is local EVERYWHERE, including lines above the assignment. So such code
 parses, imports, and lives in the repository, and crashes only when execution reaches the
@@ -72,6 +74,8 @@ CODE_UNBOUND_SKIP = ('__pycache__', '.git', '.venv', 'venv', 'node_modules',
 def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
     """Reads of local names before their first assignment; empty — there are none.
 
+    Search: find reads before first assignment, variable read before it is bound, unbound local mistakes in the tree
+
     Args:
         root: a file or a tree with sources.
         skip: directory names we do not go into.
@@ -100,7 +104,10 @@ def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
 
 
 def main() -> int:
-    """CLI: `python -m code_.code_unbound <path>`; exit code 1 — there are findings."""
+    """CLI: `python -m code_.code_unbound <path>`; exit code 1 — there are findings.
+
+    Search: unbound locals check from the command line, run the unbound scan as cli, exit code flags early reads
+    """
     parser = argparse.ArgumentParser(
         description='Local names read before their first assignment.')
     parser.add_argument('root', nargs='?', default='.', help='file or tree')

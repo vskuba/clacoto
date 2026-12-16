@@ -1,6 +1,8 @@
 """
 Who reads this name: all usage places at once, not a grep over four layers.
 
+Search: who reads this name everywhere, all usage sites of a symbol at once, impact analysis of a rename
+
 Removing or renaming a module leaves lines in four places: python code, JS and page
 templates, tests, docs. One grep over one layer catches two of four — that is how a
 removed module survived its deletion on a line in a doc and a test that nobody grepped.
@@ -79,6 +81,8 @@ def code_impact(name: str, root='.') -> list[dict]:
 
 def code_impact_functions(name: str, root='.') -> list[dict]:
     """Which **functions** mention the name: `{file, func, line}`.
+
+    Search: which functions mention this name, usage sites of a name by function, where is this symbol referenced
 
     The same question as `code_impact`, but finer: not "in which line", but "inside which
     function". Needed where the line by itself gives no answer — for example, to tell a
