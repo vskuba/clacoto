@@ -35,16 +35,6 @@ LIMIT_FIRST_BUILD = 1.0
 LIMIT_SECOND_BUILD = 0.5
 
 
-def _slug(path) -> str:
-    return re.sub(r'[^A-Za-z0-9]', '-', str(path))
-
-
-def _reply(mid: str, at: float) -> str:
-    return json.dumps({'type': 'assistant', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(at)),
-                       'message': {'id': mid, 'usage': {'input_tokens': 50, 'output_tokens': 100}}},
-                      separators=(',', ':'))
-
-
 @pytest.fixture()
 def panel_world(tmp_path, monkeypatch):
     """A temporary HOME with the synthetic panel world; tmux and the IDE probes are doubles."""
@@ -174,3 +164,13 @@ def test_dead_paths_of_one_pass_share_a_single_index(panel_world, monkeypatch):
     digest = tokens.claude_session_tokens(panel_world['rows'])
     assert len(builds) == 1, 'one scan of the projects tree for the whole pass, not one per session'
     assert all(digest[row['sessionId']]['tokens_in'] == 100 for row in panel_world['rows'])
+
+
+def _slug(path) -> str:
+    return re.sub(r'[^A-Za-z0-9]', '-', str(path))
+
+
+def _reply(mid: str, at: float) -> str:
+    return json.dumps({'type': 'assistant', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(at)),
+                       'message': {'id': mid, 'usage': {'input_tokens': 50, 'output_tokens': 100}}},
+                      separators=(',', ':'))
