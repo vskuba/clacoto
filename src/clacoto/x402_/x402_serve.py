@@ -1,5 +1,7 @@
 """x402: a paid 402 challenge on FastAPI routes — selling data to agents.
 
+Search: sell data to agents with a paid 402 challenge, x402 on fastapi routes, payment-required header payload
+
 Put a paid layer over an already assembled app: unpaid — 402 with a
 `payment-required` header and a requirement payload; paid — the handler. The
 mediator (facilitator) is the public x402.org, the network is the Base Sepolia
@@ -18,6 +20,8 @@ from __future__ import annotations
 
 def x402_serve_wrap(app, routes: dict) -> object:
     """Protect FastAPI application routes with a paid 402 challenge (x402 v2).
+
+    Search: protect fastapi routes with 402 payment challenge, put a paid layer over an app, x402 facilitator routes
 
     routes — {"METHOD /path": {'accepts': {'scheme': 'exact', 'payTo': '0x…',
     'price': '$0.01', 'network': 'eip155:84532'}}}; returns the same app.
@@ -42,6 +46,8 @@ def x402_serve_wrap(app, routes: dict) -> object:
 
 def x402_serve_demo(port: int = 8137) -> None:
     """Start a demo service with one paid route — check the track live.
+
+    Search: start a demo service with a paid route, check the 402 track live, x402 demo server
 
     CLI: `python -m x402_.x402_serve demo [--port N]`; unpaid, GET returns 402
     with `payment-required` — that itself proves the stack is alive.
