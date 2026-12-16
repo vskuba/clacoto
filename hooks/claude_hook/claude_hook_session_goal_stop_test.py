@@ -16,40 +16,14 @@ from clacoto.claude_.session import claude_session_goal, claude_session_goal_pla
 GOAL = {'goal': 'Sort out the hook tests', 'kind': 'goal', 'sid': 's-1'}
 
 
-def _wire(monkeypatch, goal=None, state='go', plan='go', pending=(), gaps=(), wakeup=None, pid=4242):
-    """Stand-in neighbours: goal, round, plan, harness extension, wakeup — whatever we want.
-
-    `pending`/`gaps` — how the extension answers `awaiting`: there are labels and no gaps
-    under live waiters. Bare Clacoto (without extensions) is always "no" — `pending=()`.
-    """
-    seen = {'keys': []}
-
-    def get(*keys):
-        seen['keys'].append(keys)
-        return GOAL if goal is None else goal
-
-    monkeypatch.setattr(plumbing, 'claude_hook_claude_pid', lambda: pid)
-    monkeypatch.setattr(claude_session_goal, 'claude_session_goal_get', get)
-    monkeypatch.setattr(claude_session_goal, 'claude_session_goal_round', lambda sid: {'state': state})
-    monkeypatch.setattr(claude_session_goal_plan, 'claude_session_goal_plan_next', lambda sid: {'state': plan})
-    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_call',
-                        lambda prefix, name, *a, **k: [bool(pending) and not gaps]
-                        if name == 'awaiting' else [])
-    monkeypatch.setattr(claude_session_tokens, 'claude_session_tokens',
-                        lambda rows: {'s-1': {'wakeup': wakeup}} if wakeup is not None else {})
-    return seen
-
-
-def _check(data=None):
-    return hook.claude_hook_session_goal_stop_check(data or {'session_id': 's-1'})
-
-
 def test_goalless_session_releases_the_turn(monkeypatch):
+    """Goalless session releases the turn."""
     _wire(monkeypatch, goal={})
     assert _check() == ''
 
 
 def test_loop_is_not_held_only_goal_is(monkeypatch):
+    """Loop is not held only goal is."""
     _wire(monkeypatch, goal={'goal': 'loop', 'kind': 'loop'})
     assert _check() == ''
     _wire(monkeypatch, goal={'goal': 'loop'})                     # the default kind — loop
@@ -57,17 +31,20 @@ def test_loop_is_not_held_only_goal_is(monkeypatch):
 
 
 def test_round_not_go_releases(monkeypatch):
+    """Round not go releases."""
     for state in ('pause', 'stop', 'wait'):                      # safety, release, question to a human
         _wire(monkeypatch, state=state)
         assert _check() == ''
 
 
 def test_plan_with_every_open_step_asking_releases(monkeypatch):
+    """Plan with every open step asking releases."""
     _wire(monkeypatch, plan='wait')
     assert _check() == ''
 
 
 def test_background_work_under_live_waiters_releases(monkeypatch):
+    """Background work under live waiters releases."""
     _wire(monkeypatch, pending=['continuous-aaaa1111'], gaps=[])
     assert _check() == ''
 
@@ -86,21 +63,25 @@ def test_session_without_extensions_holds_on_own_grounds(monkeypatch):
 
 
 def test_scheduled_wakeup_releases(monkeypatch):
+    """Scheduled wakeup releases."""
     _wire(monkeypatch, wakeup={'at': time.time() + 300})         # the model took a pause itself
     assert _check() == ''
 
 
 def test_wakeup_marked_stop_does_not_release(monkeypatch):
+    """Wakeup marked stop does not release."""
     _wire(monkeypatch, wakeup={'at': time.time() + 300, 'stop': 1})
     assert _check() != ''
 
 
 def test_wakeup_that_already_passed_holds(monkeypatch):
+    """Wakeup that already passed holds."""
     _wire(monkeypatch, wakeup={'at': time.time() - 1})
     assert _check() != ''
 
 
 def test_held_turn_names_goal_and_both_commands(monkeypatch):
+    """Held turn names goal and both commands."""
     _wire(monkeypatch)
     text = _check()
     assert GOAL['goal'] in text
@@ -119,12 +100,14 @@ def test_resumed_session_is_named_by_the_goal_sid(monkeypatch):
 
 
 def test_goal_is_looked_up_by_session_and_by_pid(monkeypatch):
+    """Goal is looked up by session and by pid."""
     seen = _wire(monkeypatch, goal={})
     _check({'session_id': 's-1'})
     assert seen['keys'][0] == ('s-1', 'pid:4242')                # the process key — insurance against /resume
 
 
 def test_without_a_claude_pid_the_second_key_is_empty(monkeypatch):
+    """Without a claude pid the second key is empty."""
     seen = _wire(monkeypatch, pid=0, goal={})
     _check({'session_id': 's-1'})
     assert seen['keys'][0] == ('s-1', '')
@@ -154,5 +137,35 @@ def test_own_breakage_releases_the_turn(monkeypatch, capsys):
 
 
 def test_the_card_says_what_the_wiring_says():
+    """The card says what the wiring says."""
     assert hook.HOOK['event'] == 'Stop'
-    assert hook.HOOK['kind'] == 'gate'
+    assert hook.HOOK['kind'] == 'show'
+
+
+def _wire(monkeypatch, goal=None, state='go', plan='go', pending=(), gaps=(), wakeup=None, pid=4242):
+    """Stand-in neighbours: goal, round, plan, harness extension, wakeup — whatever we want.
+
+    `pending`/`gaps` — how the extension answers `awaiting`: there are labels and no gaps
+    under live waiters. Bare Clacoto (without extensions) is always "no" — `pending=()`.
+    """
+    seen = {'keys': []}
+
+    def get(*keys):
+        seen['keys'].append(keys)
+        return GOAL if goal is None else goal
+
+    monkeypatch.setattr(plumbing, 'claude_hook_claude_pid', lambda: pid)
+    monkeypatch.setattr(claude_session_goal, 'claude_session_goal_get', get)
+    monkeypatch.setattr(claude_session_goal, 'claude_session_goal_round', lambda sid: {'state': state})
+    monkeypatch.setattr(claude_session_goal_plan, 'claude_session_goal_plan_next', lambda sid: {'state': plan})
+    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_call',
+                        lambda prefix, name, *a, **k: [bool(pending) and not gaps]
+                        if name == 'awaiting' else [])
+    monkeypatch.setattr(claude_session_tokens, 'claude_session_tokens',
+                        lambda rows: {'s-1': {'wakeup': wakeup}} if wakeup is not None else {})
+    return seen
+
+
+def _check(data=None):
+    return hook.claude_hook_session_goal_stop_check(data or {'session_id': 's-1'})
+

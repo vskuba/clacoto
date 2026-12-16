@@ -285,6 +285,9 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     assert _cursor(home, SESSION) == 2.0                 # the cursor — by the home path, for the time of the show
 
 
+# ── the implementation details: below the public ones (code_rules.md, §3) ──
+
+
 @pytest.fixture(autouse=True)
 def _journal_to_tmp(tmp_path, monkeypatch):
     """The journal and cursor directory — under tmp_path, the color is off: the home cache and ANSI pass by."""
@@ -294,8 +297,6 @@ def _journal_to_tmp(tmp_path, monkeypatch):
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
 
-
-# ── the implementation details: below the public ones (code_rules.md, §3) ──
 
 def _journal(tmp_path):
     """The journal file of the tests: the same path as the fixture `_journal_to_tmp` sets."""
@@ -337,3 +338,4 @@ def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False
     """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal)."""
     return {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
             'reranker_none': none, 'affinity_moved': moved, 'weak': weak}
+

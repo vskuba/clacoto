@@ -175,13 +175,13 @@ def test_main_reads_stdin_once(monkeypatch, capsys):
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
     monkeypatch.setattr(deploy, 'claude_hook_gate_deploy', lambda data: {})
 
-    assert dispatch.main(['pre-bash']) == 0
+    assert dispatch._main(['pre-bash']) == 0
     assert len(reads) == 1
 
 
 def test_main_without_group_passes_with_note(capsys):
     """A command without a group — a pass with a hint: a mis-written hook must not silence the work."""
-    assert dispatch.main([]) == 0
+    assert dispatch._main([]) == 0
     assert 'usage' in capsys.readouterr().err
 
 

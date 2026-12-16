@@ -47,6 +47,7 @@ table says which is which by its key: `look` for the old shape, `func` for the n
 Search: hook dispatch one process per event, group of checks order, answer of both hook shapes
 """
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -132,7 +133,9 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
             continue
 
         if hint:
-            print(hint, file=sys.stderr)            # a show hook's remark: said, but nothing stopped
+            # a show hook's remark: said, but nothing stopped — `systemMessage` to stdout, as
+            # the show itself printed it before the migration.
+            print(json.dumps({'systemMessage': hint}, ensure_ascii=False))
 
         if said:
             print(said, file=sys.stderr)
@@ -142,7 +145,7 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
     return CLAUDE_HOOK_PASS
 
 
-def main(argv=None) -> int:
+def _main(argv=None) -> int:
     """Hook: the group is the first argument, stdin is read once for the whole group."""
     args = [one for one in (sys.argv[1:] if argv is None else list(argv))
             if not one.startswith('-')]
@@ -157,4 +160,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(_main())

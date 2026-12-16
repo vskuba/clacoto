@@ -21,12 +21,6 @@ NOW = 1_700_000_000.0
 KEY = 'session-abc'
 
 
-@pytest.fixture(autouse=True)
-def _no_spot_env(monkeypatch):
-    """No valves and substitutions from the owner's environment: the memory tests are sealed."""
-    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
-
-
 def test_valve_reads_own_env_name(monkeypatch):
     """The release valve — its own long variable: set — the checkpoint goes silent."""
     assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is False
@@ -184,3 +178,9 @@ def test_writable_touches_nothing(tmp_path):
 
     assert spot.read_text(encoding='utf-8') == '{"keep": 1}'
     assert spot.stat().st_mtime_ns == before
+
+
+@pytest.fixture(autouse=True)
+def _no_spot_env(monkeypatch):
+    """No valves and substitutions from the owner's environment: the memory tests are sealed."""
+    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)

@@ -58,6 +58,7 @@ end of turn costs more than the check itself, and the project composition does n
 Rotting, cleanup, and the swallowed write error are common to both — that is the point.
 
 ⚠ The timestamp is set by the memory, not by the checkpoint: the field `at` is taken, the rest of the fields are its.
+Search: gate memory plumbing valve day, where the gate remembers
 """
 import json
 import os
@@ -78,6 +79,7 @@ def claude_hook_gate_off(name) -> bool:
     ⚠ The variable name each checkpoint names **its own and long**: a short one will someday
     turn out to be set in the common environment, and the checkpoint will go quiet forever, and there is
     no way to notice it — a quiet checkpoint looks like a missing one.
+        Search: gate valve pass env, the gate muted by its variable
     """
     return bool(os.environ.get(str(name)))
 
@@ -98,6 +100,7 @@ def claude_hook_gate_spot(spot):
     the home directory fails with `Errno 30`, `_dump` swallows it, the ask counter does not grow, and
     the checkpoint asks on every call. The file itself is checked by a trial open: `os.access` trusts a
     directory, but a file in a closed sandbox — it does not.
+        Search: where the gate memory lives, gate file writable fallback
     """
     spot = Path(spot)
     named = os.environ.get(CLAUDE_HOOK_GATE_SPOT_DIR)
@@ -122,6 +125,7 @@ def claude_hook_gate_noted(key, seen_path, now=None) -> dict:
     Returns:
         dict: what was remembered; an empty dict — not remembered or the record has rotted. The field
             `at` is set by the memory itself, the rest of the fields are the checkpoint's business.
+        Search: gate episode read, noted today per key
     """
     return dict(_load(seen_path, now=now).get(str(key)) or {})
 
@@ -141,6 +145,7 @@ def claude_hook_gate_note(key, seen_path, value, now=None) -> None:
 
     ⚠ The timestamp (`at`) is set by the memory, not by the caller: if it forgets to do that —
     and the record will never rot, that is, the episode will stay forgiven forever.
+        Search: gate memory write, keep the episode fields
     """
     record = dict(value or {})
     record['at'] = float(time.time() if now is None else now)
@@ -160,6 +165,7 @@ def claude_hook_gate_asked(key, seen_path, now=None) -> int:
 
     Returns:
         int: zero if it did not nit or the nit has rotted.
+        Search: asked counter today, how often the gate asked
     """
     return int(claude_hook_gate_noted(key, seen_path, now=now).get('asks') or 0)
 
@@ -174,6 +180,7 @@ def claude_hook_gate_remember(key, seen_path, now=None) -> None:
 
     ⚠ The other fields of the record are kept: the nit counter and the walking verdict live under
     one key, and raising the first must not erase the second.
+        Search: remember the asked counter, increment the day
     """
     record = claude_hook_gate_noted(key, seen_path, now=now)
     record['asks'] = int(record.get('asks') or 0) + 1
@@ -191,6 +198,7 @@ def claude_hook_gate_forget(key, seen_path) -> None:
     ⚠ Called when **the check found nothing**, not when the checkpoint stayed quiet by
     budget: otherwise an exhausted budget would reset itself and the checkpoint would nit
     without end.
+        Search: forget the gate episode, drop the memory entry
     """
     seen = _load(seen_path)
 

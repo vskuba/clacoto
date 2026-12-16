@@ -20,10 +20,11 @@ Otherwise — the model stopped without scheduling a round for itself — the tu
 gets the instruction to continue. A Loop (`l …`) the hook does not hold: it works in rounds with pauses. A hook breakage releases the turn (`claude_hook_stop_run`).
 
     echo '{"session_id":"s"}' | python3 hooks/claude_hook/claude_hook_session_goal_stop.py
+Search: stop holds the unfinished goal, release the session goal turn
 """
 import time
 
-HOOK = {'event': 'Stop', 'kind': 'gate', 'budget_ms': 800}
+HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'show', 'budget_ms': 800}
 
 CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
     'The session GOAL is not achieved yet — do not end the turn, keep working on it: {goal}\n'
@@ -62,7 +63,10 @@ def claude_hook_session_goal_stop(event: dict) -> dict:
 
 
 def claude_hook_session_goal_stop_check(data: dict, pid=None) -> str:
-    """Remark for the `Stop` hook input: the Goal is not achieved — continue; empty — the turn is released."""
+    """Remark for the `Stop` hook input: the Goal is not achieved — continue; empty — the turn is released.
+
+        Search: goal still open check, hold the stop or release
+        """
     from claude_plugin import claude_plugin_ext                                           # the layer: at call time
     from clacoto.claude_.session.claude_session_goal_plan import claude_session_goal_plan_next
     from clacoto.claude_.session.claude_session_tokens import claude_session_tokens

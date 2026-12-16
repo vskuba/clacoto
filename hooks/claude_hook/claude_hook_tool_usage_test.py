@@ -100,3 +100,4 @@ def _journal(monkeypatch):
     monkeypatch.setattr(tool_usage_bash, 'tool_usage_log', log)
 
     return events
+

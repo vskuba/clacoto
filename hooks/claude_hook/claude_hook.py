@@ -178,6 +178,7 @@ def claude_hook_input() -> dict:
 
     ⚠⚠ Broken input is returned as an empty dict, not an exception: the gate stands on
     **every** tool call, and if it crashed — the whole work would stall.
+        Search: hook input stdin json, read the hook pipe
     """
     try:
         return json.loads(sys.stdin.read() or '{}')
@@ -197,6 +198,7 @@ def claude_hook_is_tool(name, tools) -> bool:
     a second name list per harness.
 
     ⚠ An empty name is never our case: that is what unparseable input looks like.
+        Search: tool name compare case insensitive, harness spelling of a tool
     """
     got = str(name or '').lower()
 
@@ -212,6 +214,7 @@ def claude_hook_wanted(data, tools) -> bool:
 
     ⚠ An empty tool name is not our case: that is what unparseable input looks
     like, and it is the plumbing, not the check, that must pass it.
+        Search: is this event our tool, gate stands on the tool
     """
     return claude_hook_is_tool((data or {}).get('tool_name'), tools)
 
@@ -234,6 +237,7 @@ def claude_hook_journal_path(data) -> str:
 
     ⚠ Empty is returned **silently**: the harness may write the journal elsewhere, and the session
     id may turn out foreign — that is not a breakage, but "no history today".
+        Search: journal transcript path, session journal jsonl location
     """
     stated = str((data or {}).get('transcript_path') or '')
 
@@ -259,6 +263,7 @@ def claude_hook_run(tools, look, data=None) -> int:
 
     ⚠⚠ An error of the check itself lets the call through — see ⚠⚠ in the module docstring. The error
     text is printed anyway: a silently broken gate is worse than a visible one.
+        Search: gate command line exit code, run the look print stderr
     """
     names = (tools,) if isinstance(tools, str) else tuple(tools)
     data = claude_hook_input() if data is None else data
@@ -327,6 +332,7 @@ def claude_hook_stop_run(look, data=None) -> int:
     nothing to cancel — the end of the turn itself is under question. There is no name to check, so
     all the rest of the plumbing (parsing, codes, "pass on own breakage") is shared. The same
     shape fits any event without a tool name (`UserPromptSubmit` — a baseline taken silently).
+        Search: stop hook hold the turn, stop decision block exit
     """
     data = claude_hook_input() if data is None else data
 
@@ -380,6 +386,7 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
     ended" has enough; a gate responsible for a **time window** does not trust a fixed
     tail — it calls the reader several times, growing `tail`, until the window is
     covered whole (see `claude_hook_gate_find_first._rows`).
+        Search: transcript rows jsonl parse, session history lines
     """
     chunk, cut = _tail_bytes(str(path), CLAUDE_HOOK_TAIL_BYTES if tail is None else int(tail))
     rows = []
@@ -419,6 +426,7 @@ def claude_hook_tool_calls(rows) -> list:
     `message.content[]` with `type: tool_use`; in the bridge — a separate `tool/call` row
     with `data.name` and `data.arguments` (a JSON **string**, not a dict). Parsing
     both shapes lives here, not in each gate: one list comes out.
+        Search: tool calls in the transcript, files edited per session
     """
     out = []
 
@@ -453,6 +461,7 @@ def claude_hook_claude_pid() -> int:
 
     The key of "our" session next to `session_id`: after `/resume` inside a session Claude Code
     gives the hooks the id of a new conversation, while the sessions table knows the process and the former id.
+        Search: claude process pid lookup, harness pid of the session
     """
     from clacoto.proc_.proc_ps import proc_ps_ancestors
     for ancestor in proc_ps_ancestors(os.getpid()):

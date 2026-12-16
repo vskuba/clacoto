@@ -238,6 +238,7 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
 
     ⚠ A command that does not tokenize (an unclosed quote) gives an empty list: a silent
     gate is better than broken work.
+        Search: stray output targets, files the command writes elsewhere
     """
     here = Path(os.path.abspath(os.path.expanduser(str(cwd or '.'))))
     items = {}
@@ -263,7 +264,10 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
 
 
 def claude_hook_gate_stray_file_format(verdict) -> str:
-    """The remark for the agent: what was blocked and where the output belongs instead."""
+    """The remark for the agent: what was blocked and where the output belongs instead.
+
+        Search: stray note text, format the stray file reminder
+        """
     if not verdict.get('block'):
         return ''
 

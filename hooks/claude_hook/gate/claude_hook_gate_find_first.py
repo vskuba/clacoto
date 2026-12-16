@@ -164,7 +164,10 @@ def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> d
 
 
 def claude_hook_gate_find_first_kind(data: dict) -> str:
-    """What kind of call: `'code'`, `'a foreign machine'` or empty — the gate is not involved."""
+    """What kind of call: `'code'`, `'a foreign machine'` or empty — the gate is not involved.
+
+    Search: which kind the event is, searched or edited verdict
+    """
     name = str(data.get('tool_name') or '')
     got = data.get('tool_input') or {}
 
@@ -188,6 +191,7 @@ def claude_hook_gate_find_first_searched(calls: list, now: float | None = None) 
 
     ⚠ A call without a time mark is considered fresh: better to pass an extra time,
     than to hold to the death because of the shape of the line.
+        Search: search happened in the window, find first searched rows
     """
     since = _since(now)
 

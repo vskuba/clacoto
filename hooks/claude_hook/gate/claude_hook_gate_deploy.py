@@ -201,6 +201,7 @@ def claude_hook_gate_deploy_marks(command) -> str:
 
     ⚠ Put outside for checking the marks themselves: the list is short, but a mistake in it
     either deafens the gate or gets in the way of every second command.
+        Search: deploy command marks patterns, recognise a deploy command
     """
     return _mark_of(str(command or ''))
 

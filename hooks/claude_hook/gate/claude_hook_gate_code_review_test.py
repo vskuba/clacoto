@@ -213,7 +213,7 @@ def test_the_event_passes_on_a_prose_edit(tmp_path):
 def test_the_card_says_what_the_wiring_says():
     """The card must agree with hooks.json and the valve the checkpoint reads."""
     assert gate.HOOK['event'] == 'PostToolUse'
-    assert gate.HOOK['matcher'] == 'Write|Edit|MultiEdit|NotebookEdit'
+    assert gate.HOOK['matcher'] == 'Write|Edit|MultiEdit'
     assert gate.HOOK['kind'] == 'gate'
     assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_CODE_REVIEW_PASS
 

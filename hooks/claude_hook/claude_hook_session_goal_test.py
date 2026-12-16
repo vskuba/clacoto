@@ -37,19 +37,6 @@ def stage(tmp_path, monkeypatch):
     return {}
 
 
-def _run(monkeypatch, **data):
-    """One turn of the hook: the answer it gives the plumbing."""
-    return hook.claude_hook_session_goal(data)
-
-
-def _say(monkeypatch, prompt, session_id=SID):
-    return _run(monkeypatch, prompt=prompt, session_id=session_id)
-
-
-def _record(session_id=SID):
-    return store.claude_session_goal_get(session_id)
-
-
 # ————— prefix parsing —————
 
 @pytest.mark.parametrize('prompt, expected', [
@@ -62,6 +49,7 @@ def _record(session_id=SID):
     ('g =', ('=', 'goal')), ('l =', ('=', 'loop')), ('g +', ('+', 'goal')),
 ])
 def test_prefixes_parsed(prompt, expected):
+    """Prefixes parsed."""
     assert hook.claude_hook_session_goal_match(prompt) == expected, prompt
 
 
@@ -71,6 +59,7 @@ def test_prefixes_parsed(prompt, expected):
     'first l goal', 'x g goal',
 ])
 def test_not_a_goal_prompt(prompt):
+    """Not a goal prompt."""
     assert hook.claude_hook_session_goal_match(prompt) is None, prompt
 
 
@@ -83,6 +72,7 @@ def test_document_is_too_long_to_be_a_goal():
 # ————— setting the goal —————
 
 def test_goal_message_saves_the_goal_under_both_keys(monkeypatch):
+    """Goal message saves the goal under both keys."""
     got = _say(monkeypatch, 'g Bring the tests to green')
     assert _record()['goal'] == 'Bring the tests to green' and _record()['kind'] == 'goal'
     assert store.claude_session_goal_get(f'pid:{PID}')['goal'] == 'Bring the tests to green'
@@ -90,6 +80,7 @@ def test_goal_message_saves_the_goal_under_both_keys(monkeypatch):
 
 
 def test_goal_message_orders_the_model_to_start_the_loop(monkeypatch):
+    """Goal message orders the model to start the loop."""
     context = _say(monkeypatch, 'g Bring the tests to green')['hookSpecificOutput']
     assert context['hookEventName'] == 'UserPromptSubmit'
     assert 'GOAL' in context['additionalContext'] and 'Bring the tests to green' in context['additionalContext']
@@ -97,18 +88,21 @@ def test_goal_message_orders_the_model_to_start_the_loop(monkeypatch):
 
 
 def test_loop_letter_keeps_the_loop_kind(monkeypatch):
+    """Loop letter keeps the loop kind."""
     got = _say(monkeypatch, 'l Watch the logs')
     assert _record()['kind'] == 'loop'
     assert 'LOOP' in got['hookSpecificOutput']['additionalContext']
 
 
 def test_oversized_document_is_not_stored(monkeypatch):
+    """Oversized document is not stored."""
     assert _say(monkeypatch, 'g ' + 'x' * 2001) == {} and _record() == {}
 
 
 # ————— removing the goal —————
 
 def test_minus_removes_the_goal_and_orders_the_loop_stopped(monkeypatch):
+    """Minus removes the goal and orders the loop stopped."""
     _say(monkeypatch, 'g Fix the bug')
     got = _say(monkeypatch, 'g -')
     assert _record() == {} and store.claude_session_goal_get(f'pid:{PID}') == {}
@@ -118,6 +112,7 @@ def test_minus_removes_the_goal_and_orders_the_loop_stopped(monkeypatch):
 # ————— an ordinary message and the AskUserQuestion answer —————
 
 def test_plain_message_carries_nothing_but_disarms_the_alarm(monkeypatch):
+    """Plain message carries nothing but disarms the alarm."""
     _say(monkeypatch, 'l Watch the logs')
     store.claude_session_goal_note(SID, 'an exception fell', alert=True)
     assert _say(monkeypatch, 'and now write some tests') == {}
@@ -135,6 +130,7 @@ def test_ask_answer_event_has_no_prompt_but_clears_the_question(monkeypatch):
 # ————— pause `g =` —————
 
 def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch):
+    """Pause without a goal blocks and changes nothing."""
     got = _say(monkeypatch, 'g =')
     assert got['decision'] == 'block' and 'nothing to pause' in got['reason']
     assert _record() == {}
@@ -142,6 +138,7 @@ def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch):
 
 def test_pause_stops_rounds_and_names_detached_work(monkeypatch):
     # What is taken off the background — the extension answers; here it is replaced (the plugin's subagents — detached tasks).
+    """Pause stops rounds and names detached work."""
     monkeypatch.setattr(hook, '_claude_hook_session_goal_detached', lambda session_id: [CARD_A, CARD_B])
     _say(monkeypatch, 'g Keep the release green')
     got = _say(monkeypatch, 'g =')
@@ -152,6 +149,7 @@ def test_pause_stops_rounds_and_names_detached_work(monkeypatch):
 
 
 def test_pause_detached_merges_extension_results(monkeypatch):
+    """Pause detached merges extension results."""
     seen = []
 
     def call(prefix, name, *args, **kwargs):
@@ -168,6 +166,7 @@ def test_pause_detached_merges_extension_results(monkeypatch):
 
 def test_pause_without_extensions_says_none(monkeypatch):
     # There are no extensions (stubbed in `stage`) — bare Clacoto has nothing to take off, but the pause is set anyway.
+    """Pause without extensions says none."""
     _say(monkeypatch, 'g Keep the release green')
     got = _say(monkeypatch, 'g =')
     assert 'none' in got['hookSpecificOutput']['additionalContext']
@@ -177,11 +176,13 @@ def test_pause_without_extensions_says_none(monkeypatch):
 # ————— resume `g +` —————
 
 def test_resume_without_a_goal_blocks(monkeypatch):
+    """Resume without a goal blocks."""
     got = _say(monkeypatch, 'g +')
     assert got['decision'] == 'block' and 'nothing to resume' in got['reason']
 
 
 def test_resume_after_pause_keeps_goal_kind_and_restarts_rounds(stage, monkeypatch):
+    """Resume after pause keeps goal kind and restarts rounds."""
     _say(monkeypatch, 'l Watch the logs')
     _say(monkeypatch, 'g =')
     got = _say(monkeypatch, 'g +')
@@ -203,6 +204,7 @@ def test_resume_after_restart_registers_the_new_conversation_id(stage, monkeypat
 # ————— the hook does not hold the turn on its own breakage —————
 
 def test_broken_storage_passes_the_message_through(monkeypatch, capsys):
+    """Broken storage passes the message through."""
     monkeypatch.setattr(store, 'claude_session_goal_set',
                         lambda *args, **kw: (_ for _ in ()).throw(OSError('disk')))
 
@@ -213,6 +215,7 @@ def test_broken_storage_passes_the_message_through(monkeypatch, capsys):
 
 
 def test_alarm_failure_does_not_stop_the_goal(monkeypatch):
+    """Alarm failure does not stop the goal."""
     monkeypatch.setattr(store, 'claude_session_goal_seen',
                         lambda *args, **kw: (_ for _ in ()).throw(RuntimeError('no goals file')))
     got = _say(monkeypatch, 'g Fix the bug')
@@ -227,5 +230,20 @@ def test_broken_event_answers_without_an_exception():
 
 
 def test_the_card_says_what_the_wiring_says():
+    """The card says what the wiring says."""
     assert hook.HOOK['event'] == 'UserPromptSubmit'
     assert hook.HOOK['kind'] == 'show'
+
+
+def _run(monkeypatch, **data):
+    """One turn of the hook: the answer it gives the plumbing."""
+    return hook.claude_hook_session_goal(data)
+
+
+def _say(monkeypatch, prompt, session_id=SID):
+    return _run(monkeypatch, prompt=prompt, session_id=session_id)
+
+
+def _record(session_id=SID):
+    return store.claude_session_goal_get(session_id)
+

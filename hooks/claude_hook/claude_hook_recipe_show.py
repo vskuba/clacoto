@@ -79,6 +79,7 @@ def claude_hook_recipe_show_text(data: dict) -> str:
         str: the message with colored signs, without a leading empty line; `''` — there are no
         new records. Does not move the cursor: `_text` is a pure parse, the show is answered by
         `claude_hook_recipe_show_say`.
+        Search: recipe hint text lines, format the recipe chain
     """
     shown, total = _new_records(data)
 
@@ -95,6 +96,7 @@ def claude_hook_recipe_show(event: dict) -> dict:
     Returns:
         dict: `{'systemMessage': ...}` when the journal has something new, `{}` otherwise —
         the show has no right to hold the move, so it never answers with a stop.
+        Search: show the next recipe step, recipe hint as system message
     """
     if (event or {}).get('tool_name') not in ('Bash', 'bash'):
         return {}
@@ -128,6 +130,7 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
     change the view — only here, otherwise the terminal and the report will show different things.
     A weak step (`weak`) ends with `⚠` instead of the final `✓`: the search showed a candidate but
     did not answer the query — a record without the field stays as it was (the check `✓`).
+        Search: recipe steps split into parts, chain of a recipe
     """
     lexical = str(step.get('lexical') or '')
     chosen = str(step.get('reranker') or '')

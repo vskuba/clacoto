@@ -16,7 +16,7 @@ Search: rename the session from the prompt, t prefix one line name, session read
 """
 import re
 
-HOOK = {'event': 'UserPromptSubmit', 'kind': 'gate', 'budget_ms': 150}
+HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show', 'budget_ms': 150}
 
 # `t ` at the start, lower case: a capital "T" — an ordinary start of a phrase. The name — one line.
 CLAUDE_HOOK_SESSION_NAME_RE = re.compile(r'^\s*t\s+(?P<name>[^\n]+?)\s*$')
@@ -54,7 +54,10 @@ def claude_hook_session_name(event: dict) -> dict:
 
 
 def claude_hook_session_name_match(prompt: str) -> str:
-    """The name from a `t <name>` message; not that — empty."""
+    """The name from a `t <name>` message; not that — empty.
+
+        Search: session name prompt prefix, the name command match
+        """
     match = CLAUDE_HOOK_SESSION_NAME_RE.match(prompt or '')
     if not match or len(match.group('name')) > CLAUDE_HOOK_SESSION_NAME_MAX:
         return ''

@@ -15,12 +15,14 @@ Any failure inside — a silent exit 0: the hook has no right to drop the human'
 ⚠ Code 2 in Claude Code means "prompt blocked, show the human the text from stderr":
 after the report the orchestrator appends the line "Original prompt: …" with the message text —
 that is its part, not the hook's. The prompt itself stays in the session history files.
+Search: tool stats by prompt, counts per tool report
 """
 import os
 import re
 import time
 
-HOOK = {'event': 'UserPromptSubmit', 'kind': 'show', 'budget_ms': 4000}
+HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show',
+        'budget_ms': 4000}
 
 
 def claude_hook_tool_stats_command(prompt: str) -> dict | None:
@@ -34,6 +36,7 @@ def claude_hook_tool_stats_command(prompt: str) -> dict | None:
         dict `{'days': int, 'fmt': ''|'html'|'pdf'}` — the command is recognized; `None` — an ordinary
         message, the hook should exit 0 and read nothing. The number of days is limited to 1–365,
         the last number found wins; the format — the first word `html`/`pdf` found.
+        Search: stats command from the prompt, stats prefix parse
     """
     match = re.match(r'^\s*(?:/tool-stats|статистика\s+инструментов|stats)\b(?P<rest>.*)$',
                      prompt or '', re.IGNORECASE | re.DOTALL)

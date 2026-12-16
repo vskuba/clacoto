@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-_HOOK_DIR = Path(__file__).resolve().parent
+_HOOK_DIR = Path(__file__).resolve().parent.parent
 _FILES = sorted(
     {p for d in (_HOOK_DIR, _HOOK_DIR / 'gate') for p in d.glob('*.py') if '_test' not in p.name}
 )

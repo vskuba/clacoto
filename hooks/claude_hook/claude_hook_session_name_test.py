@@ -13,17 +13,20 @@ from clacoto.claude_.session import claude_session_name, claude_session_ready
 
 
 def test_prefix_names_the_session():
+    """Prefix names the session."""
     assert hook.claude_hook_session_name_match('t Links in the status line') == 'Links in the status line'
     assert hook.claude_hook_session_name_match('  t   Trimmed   ') == 'Trimmed'
 
 
 def test_capital_t_and_plain_words_are_not_names():
     # A capital "T" — an ordinary start of a phrase; `task` — a word, not a prefix.
+    """Capital t and plain words are not names."""
     for prompt in ('To the moon', 'T Name', 'task runner', 'this t test', 'test t'):
         assert hook.claude_hook_session_name_match(prompt) == ''
 
 
 def test_name_must_be_a_single_non_empty_line():
+    """Name must be a single non empty line."""
     assert hook.claude_hook_session_name_match('t Name\nsecond line') == ''
     assert hook.claude_hook_session_name_match('t') == ''
     assert hook.claude_hook_session_name_match('t ') == ''
@@ -32,11 +35,13 @@ def test_name_must_be_a_single_non_empty_line():
 
 
 def test_name_longer_than_the_limit_is_not_a_name():
+    """Name longer than the limit is not a name."""
     assert hook.claude_hook_session_name_match('t ' + 'a' * 120) == 'a' * 120
     assert hook.claude_hook_session_name_match('t ' + 'a' * 121) == ''
 
 
 def test_name_command_blocks_the_prompt_and_is_remembered(monkeypatch):
+    """Name command blocks the prompt and is remembered."""
     calls = _state(monkeypatch)
 
     answer = hook.claude_hook_session_name({'prompt': 't My project', 'session_id': 'x'})
@@ -46,6 +51,7 @@ def test_name_command_blocks_the_prompt_and_is_remembered(monkeypatch):
 
 
 def test_plain_prompt_passes_to_the_model_and_marks_the_session_seen(monkeypatch):
+    """Plain prompt passes to the model and marks the session seen."""
     calls = _state(monkeypatch)
 
     assert hook.claude_hook_session_name({'prompt': 'Gather the report', 'session_id': 'x'}) == {}
@@ -53,6 +59,7 @@ def test_plain_prompt_passes_to_the_model_and_marks_the_session_seen(monkeypatch
 
 
 def test_too_long_name_goes_to_the_model_as_text(monkeypatch):
+    """Too long name goes to the model as text."""
     calls = _state(monkeypatch)
 
     assert hook.claude_hook_session_name({'prompt': 't ' + 'a' * 121, 'session_id': 'x'}) == {}
@@ -60,6 +67,7 @@ def test_too_long_name_goes_to_the_model_as_text(monkeypatch):
 
 
 def test_session_without_id_is_still_named(monkeypatch):
+    """Session without id is still named."""
     calls = _state(monkeypatch)
 
     answer = hook.claude_hook_session_name({'prompt': 't Name'})
@@ -101,8 +109,9 @@ def test_hook_breaks_and_the_prompt_still_passes(monkeypatch, capsys):
 
 
 def test_the_card_says_what_the_wiring_says():
+    """The card says what the wiring says."""
     assert hook.HOOK['event'] == 'UserPromptSubmit'
-    assert hook.HOOK['kind'] == 'gate'
+    assert hook.HOOK['kind'] == 'show'
 
 
 def _state(monkeypatch):
@@ -115,3 +124,4 @@ def _state(monkeypatch):
     monkeypatch.setattr(claude_session_name, 'claude_session_name_set',
                         lambda name, session, pid: calls.append(('set', name, session, pid)))
     return calls
+

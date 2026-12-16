@@ -21,7 +21,8 @@ Search: set session goal from prompt, loop rounds start instruction, pause detac
 """
 import re
 
-HOOK = {'event': 'UserPromptSubmit', 'kind': 'show', 'budget_ms': 800}
+HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show',
+        'budget_ms': 800}
 
 # `l `/`g ` at the start, lower case: capitals — an ordinary start of a phrase. The goal — however many lines.
 # The sign (`-`, `+`, `=`) — and glued: `l-` is typed as often as `l -`; without it `l-` would go
@@ -101,7 +102,10 @@ def claude_hook_session_goal(event: dict) -> dict:
 
 
 def claude_hook_session_goal_match(prompt: str):
-    """The goal from a `l|g <goal>` message: `(text, kind)`; `- ` — empty text (drop); not that — None."""
+    """The goal from a `l|g <goal>` message: `(text, kind)`; `- ` — empty text (drop); not that — None.
+
+        Search: goal prompt prefix, the set-goal command match
+        """
     match = CLAUDE_HOOK_SESSION_GOAL_RE.match(prompt or '')
     if not match or len(match.group('goal') or '') > CLAUDE_HOOK_SESSION_GOAL_MAX:
         return None
