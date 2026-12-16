@@ -1,6 +1,8 @@
 """
 PDF text spans: words with coordinates, no between-letter garbage.
 
+Search: pdf text with coordinates, words of a pdf page with positions, extract_text gives spaced out letters
+
 `pypdf.extract_text` inserts a space between every letter — "СКУБА" is
 unsearchable in such output. Here `pypdfium2`'s per-character boxes are glued back
 into words: a new span on a font, size or baseline change, on a gap over 0.3 of the
@@ -31,6 +33,8 @@ PDF_SPANS_BASELINE_TOL = 0.5
 def pdf_spans_get(path: str, page: int = 0) -> list:
     """
     The page spans: `[{'text','x_mm','y_mm','size_pt','font'}]`.
+
+    Search: page spans with text and coordinates, words with x and y in millimeters, where does this word sit on the pdf page
 
     Args:
         path: the PDF file.
