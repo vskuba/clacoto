@@ -22,7 +22,7 @@ Search: set session goal from prompt, loop rounds start instruction, pause detac
 import re
 
 HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show',
-        'budget_ms': 800}
+        'budget_ms': 100}
 
 # `l `/`g ` at the start, lower case: capitals — an ordinary start of a phrase. The goal — however many lines.
 # The sign (`-`, `+`, `=`) — and glued: `l-` is typed as often as `l -`; without it `l-` would go

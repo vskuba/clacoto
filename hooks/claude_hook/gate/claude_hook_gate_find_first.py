@@ -49,7 +49,7 @@ from datetime import datetime
 from functools import lru_cache
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit|Bash', 'kind': 'gate',
-        'budget_ms': 600, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'}
 
 # The tools the gate is set on.
 CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS = ('Write', 'Edit', 'NotebookEdit', 'Bash')

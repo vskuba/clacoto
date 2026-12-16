@@ -3,9 +3,9 @@
 The repository under test is a `tmp_path` with a `hooks/hooks.json` and stub hook files: a stub is
 a script that reads the event and does exactly what the test tells it — answers nothing, prints
 text, blocks, dies. Every stub is a real process (`sys.executable`), because the point of the check
-is what a process does; a stub is a Python start, so the whole file stays in a second or two.
-Nothing here reads the layer's own `hooks/` tree — the layer's registry is exercised by the check
-itself in `deploy_precheck`.
+is what a process does; every stub also sleeps one fixed beat before it answers, so the median the
+check measures is the beat, not the weather of the machine. Nothing here reads the layer's own
+`hooks/` tree — the layer's registry is exercised by the check itself in `deploy_precheck`.
 """
 import json
 import sys
@@ -14,9 +14,11 @@ from pathlib import Path
 
 from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, deploy_hooks)
 
-# The card a stub carries when the test is not about the card: the event the registry names, a
-# budget no stub in this file can reach.
-CARD_MS = 5000
+# The beat every stub sleeps before answering, and the card that is honest for it: the beat twice
+# over, plus a Python start. Neither the slow finding nor the loose-budget one rings on a stub
+# that simply answers.
+STUB_BEAT = 0.12
+CARD_MS = 400
 
 # The dispatcher of a stub repository: one group, one file of it missing.
 DISPATCH = '''"""The stub dispatcher, read for its tables."""
@@ -168,6 +170,18 @@ def test_a_hook_over_its_budget_is_a_finding(tmp_path):
     assert 'of its budget' in found[0]['what']
 
 
+def test_a_budget_looser_than_the_measurement_is_a_look(tmp_path):
+    """The other direction of the same ruler: a card that budgets ten times what the hook
+    measured could wave through any regression — a `look`, with both numbers named."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_loose.py')],
+        {'hooks/claude_hook/claude_hook_stub_loose.py':
+         _stub(_card('PostToolUse', ms=2000), 'raise SystemExit(0)')}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'budget too loose to detect regressions' in found[0]['what']
+    assert '2000 ms' in found[0]['what'] and 'median' in found[0]['what']
+
+
 def test_the_event_arrives_as_the_matcher_names_it(tmp_path):
     """The sample event is built from the wiring: a hook on `Write|Edit` is handed a `Write`."""
     # The stub exits 3 only if the event is the one the matcher promised, so the finding proves it.
@@ -244,9 +258,10 @@ def _block(word: str) -> str:
 
 
 def _stub(card: str = '', body: str = 'raise SystemExit(0)') -> str:
-    """A hook file that is nothing but what the test tells it: reads the event, does the body."""
+    """A hook file that is nothing but what the test tells it: reads the event, sleeps the
+    beat — so the measured median says the beat and not the machine, — does the body."""
     return ('"""The stub of a hook, for the live check."""\n'
-            'import json\nimport os\nimport sys\n\n'
+            'import json\nimport os\nimport sys\nimport time\n\n'
             'from pathlib import Path\n\n'
             f'{card}\n\n'
             'def claude_hook_stub(event: dict) -> dict:\n'
@@ -254,6 +269,7 @@ def _stub(card: str = '', body: str = 'raise SystemExit(0)') -> str:
             '    return {}\n\n'
             'if __name__ == "__main__":\n'
             '    event = json.load(sys.stdin)\n'
+            f'    time.sleep({STUB_BEAT})\n'
             f'    {body}\n')
 
 

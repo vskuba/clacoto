@@ -84,7 +84,7 @@ the command is named, the one who edited looks.
 from pathlib import Path
 
 HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit',
-        'kind': 'gate', 'budget_ms': 5000, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
+        'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
 
 
 # The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`claude_hook_gate.md`).

@@ -24,7 +24,7 @@ Search: stop holds the unfinished goal, release the session goal turn
 """
 import time
 
-HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'show', 'budget_ms': 800}
+HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'show', 'budget_ms': 100}
 
 CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
     'The session GOAL is not achieved yet — do not end the turn, keep working on it: {goal}\n'

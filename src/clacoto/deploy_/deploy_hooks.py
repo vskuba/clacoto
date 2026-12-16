@@ -1,5 +1,5 @@
 """
-The live check of the hook wiring: every registered hook is run once, on a made-up event.
+The live check of the hook wiring: every registered hook is run, on a made-up event, three times.
 
     python -m clacoto.deploy_.deploy_hooks            # the checkout is the current directory
     python -m clacoto.deploy_.deploy_hooks /path/to/plugin
@@ -28,7 +28,8 @@ the files, in both directions.
 | Does the `HOOK` card name the event the wiring calls it at? | `stop` — the hook answers at an event its author did not write |
 | Do the registered files carry a `HOOK` card at all? | one `look` for the lot — with no card nothing times them |
 | Does the hook answer on a plausible event? | `stop` on a traceback, on exit code `1`, on an answer that is not JSON |
-| Does it answer in time? | `look` past `budget_ms`, `stop` past twice it |
+| Does it answer in time? | `look` past `budget_ms`, `stop` past twice it — the measured median always named next to the budget |
+| Is the budget itself honest? | `look` when the budget is more than 5x the measured median — such a budget waves a 2-3x regression through |
 
 A gate that stops the made-up event exits `2` and is **not** a finding — it worked. A `show` that
 exits `2` is one: a show has nothing to stop.
@@ -41,10 +42,13 @@ same contract `hooks/claude_hook/claude_hook_files_test.py` holds the suite to. 
 the smoke's clean one (`deploy_smoke_env_clean`: no `PYTHONPATH`, no `CLACOTO_*`, no session ids,
 the probe mark on), with `PYTHONPATH` set to the checkout, as `hook.sh` sets it. Events are made
 from the matcher, so a hook registered on `Write|Edit` is handed a `Write`. The sample never names
-a tool that reaches the network. The whole check lives in 60 seconds, like the smoke; a hook left
-without time is a note, not a finding.
+a tool that reaches the network. Every hook is run three times and the timing verdict takes the
+**median**: one process start is the weather of the moment, three starts are a measurement — and
+the median is what the card's `budget_ms` is measured against, in both directions (a hook over its
+budget, a budget over five times the hook). The whole check lives in 60 seconds, like the smoke; a
+hook left without time is a note, not a finding.
 
-Search: check the hook wiring before a layer push; run every registered hook once; hooks.json
+Search: check the hook wiring before a layer push; run every registered hook live; hooks.json
 against the hook files; is a hook registered and missing.
 """
 import ast
@@ -78,9 +82,15 @@ DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
 DEPLOY_HOOKS_BUDGET = 60.0
 # A hook with no card in it: how long the check waits for it before it calls that a hang.
 DEPLOY_HOOKS_TIMEOUT_FLOOR = 5.0
+# How many times one hook is run: the timing verdicts take the median of these — one start
+# is the weather of the moment, three starts are a measurement.
+DEPLOY_HOOKS_RUNS = 3
 # Past these shares of `budget_ms` come the two findings: a slow hook, a hook that is not coming back.
 DEPLOY_HOOKS_SLOW = 1.0
 DEPLOY_HOOKS_HANG = 2.0
+# The other direction: a budget past this share of the measured median waves through a 2-3x
+# slowdown — the ruler is too loose to be a check.
+DEPLOY_HOOKS_LOOSE = 5.0
 
 # The exit codes a hook may answer with, and the one a block answers with (`claude_hook.md`).
 DEPLOY_HOOKS_CODES = (0, 2)
@@ -191,15 +201,32 @@ def deploy_hooks(root='.') -> list:
             ceiling = max(DEPLOY_HOOKS_TIMEOUT_FLOOR, DEPLOY_HOOKS_HANG * budget / 1000)
             event, matcher = wired[rel][0]
             argv = [sys.executable, str(base / rel)]
-            began = time.monotonic()
-            result = deploy_smoke_probe(rel, argv, spot, env=env,
-                                        timeout=min(left, ceiling),
-                                        stdin=json.dumps(
-                                            _event_of(event, matcher, spot), ensure_ascii=False))
-            took_ms = (time.monotonic() - began) * 1000
-            out += _verdict_of(rel, argv, result, event,
-                               'gate' if '_gate_' in Path(rel).stem else 'show',
-                               budget, took_ms, ceiling)
+            kind = 'gate' if '_gate_' in Path(rel).stem else 'show'
+            samples, broken = [], False
+
+            for _ in range(DEPLOY_HOOKS_RUNS):
+                left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
+                if left <= 0:
+                    break                                 # the note belongs to the next hook
+
+                began = time.monotonic()
+                result = deploy_smoke_probe(rel, argv, spot, env=env,
+                                            timeout=min(left, ceiling),
+                                            stdin=json.dumps(
+                                                _event_of(event, matcher, spot),
+                                                ensure_ascii=False))
+                took_ms = (time.monotonic() - began) * 1000
+                wrong = _answer_of(rel, result, event, kind, ceiling)
+
+                if wrong:
+                    out += wrong
+                    broken = True
+                    break                                 # it dies the same way on every run
+
+                samples.append(took_ms)
+
+            if not broken:
+                out += _timing_of(rel, event, budget, samples)
 
     if quiet:
         out.append(_look('', f'{len(quiet)} registered hook files carry no HOOK card — '
@@ -406,9 +433,8 @@ def _event_of(event: str, matcher: str, spot: Path) -> dict:
     return data
 
 
-def _verdict_of(rel: str, argv, result: dict, event: str, kind: str, budget: float,
-                took_ms: float, ceiling: float) -> list:
-    """What one run of one hook says: no finding, a slow hook, or a broken one."""
+def _answer_of(rel: str, result: dict, event: str, kind: str, ceiling: float) -> list:
+    """What one run says about the hook being alive: nothing, or the one way it is broken."""
     where = f'{rel} @ {event}'
 
     if result['rc'] is None:
@@ -433,10 +459,35 @@ def _verdict_of(rel: str, argv, result: dict, event: str, kind: str, budget: flo
         except json.JSONDecodeError:
             return [_stop(where, f'answered to stdout what is not JSON: {_tail(said)}')]
 
-    if budget and took_ms > DEPLOY_HOOKS_SLOW * budget:
-        level = _stop if took_ms > DEPLOY_HOOKS_HANG * budget else _look
-        return [level(where, f'took {took_ms:.0f} ms against its card\'s {budget:.0f} ms — '
-                             f'{took_ms / budget:.1f} of its budget')]
+    return []
+
+
+def _timing_of(rel: str, event: str, budget: float, samples: list) -> list:
+    """The runs against the card, in both directions: the hook over its budget, the budget over the hook.
+
+    The median of the runs, not their best or their worst: one lucky start hides a hook that is
+    usually late, one unlucky start calls a healthy hook slow. The measured time stands next to
+    the budget in every finding — a ratio nobody can re-measure is not a finding.
+    """
+    if not samples or not budget:
+        return []
+
+    median = sorted(samples)[len(samples) // 2]
+    where = f'{rel} @ {event}'
+
+    if median > DEPLOY_HOOKS_HANG * budget:
+        return [_stop(where, f'took {median:.0f} ms against its card\'s {budget:.0f} ms — '
+                             f'{median / budget:.1f} of its budget')]
+
+    if median > DEPLOY_HOOKS_SLOW * budget:
+        return [_look(where, f'took {median:.0f} ms against its card\'s {budget:.0f} ms — '
+                             f'{median / budget:.1f} of its budget')]
+
+    if budget > DEPLOY_HOOKS_LOOSE * median:
+        return [_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
+                             f'{median:.0f} ms — {budget / median:.1f} of it: budget too loose '
+                             'to detect regressions, take it to about twice the measurement '
+                             '(docs/hook_pattern.md)')]
 
     return []
 

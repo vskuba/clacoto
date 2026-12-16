@@ -89,11 +89,31 @@ if __name__ == '__main__':
 | `matcher` | yes | a tool-name pattern as in `hooks.json` — `'Bash'`, `'Write\|Edit'`; `''` — an event with no tool |
 | `kind` | yes | `gate` — may stop the call; `show` — speaks, never stops |
 | `valve` | for a gate | the name of the env variable that mutes this one gate: `'CLAUDE_GATE_<WHAT>_PASS'` |
-| `budget_ms` | yes | what the hook may take, milliseconds — the ruler of the live check (`deploy_hooks`); measured cold, from a temp `HOME`, not from a warm shell |
+| `budget_ms` | yes | what the hook may take, milliseconds — the ruler of the live check (`deploy_hooks`); measured cold, from a temp `HOME`, not from a warm shell (see "How to pick `budget_ms`") |
+| `budget_why` | for a budget over 1 s | one sentence justifying it: why this hook may take over a second on a call it shares with every other hook |
 
 The card must agree with `hooks.json`: the same event, the same matcher. Where the two disagree,
 the hook runs at an event its author did not write — the `hooks` line of `deploy_precheck` says
 so, and the `hook_registry` rule says so statically.
+
+## How to pick `budget_ms`
+
+A hook is paid on **every tool call**, so its budget is not a safety cushion — it is the ruler
+the live check measures against. The honest number is **about twice the measured median, minimum
+100 ms**:
+
+* measure it the way the check measures: `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .`
+  names the measured median next to the budget in every timing finding; run the checked hook a
+  few times by hand if you want the spread, from a cold start and a temp `HOME`;
+* twice, because the median of a process start wobbles with the weather of the machine; the floor
+  of 100 ms, because below it the budget would measure the interpreter, not the hook;
+* a budget past twice the measurement goes blind: a hook that slows down 2-3x — the classic
+  regression, an import of the layer at module top, a journal scan that grew with the journal —
+  stays under it and passes. The live check says so: **a budget over 5x the measured median is a
+  `look`** (`budget too loose to detect regressions`), the measured median named next to it;
+* a budget over **1 s** needs a word of excuse in the card — a `budget_why` string saying why
+  this hook may take over a second (`hook_budget` rule). Without it the validator reports; with
+  it, the number stands on what the sentence argues, and the live check still measures it.
 
 ## The rules
 
@@ -106,6 +126,7 @@ so, and the `hook_registry` rule says so statically.
 | heavy imports inside the function | at module top — `json` and the standard library only; the layer's modules and anything slow — at call time |
 | a test next door | `<stem>_test.py`: a minimal event, and a broken/empty one — both answers with no exception |
 | the name says the kind | a gate is `claude_hook_gate_*` / `claude_dsh_gate_*`, a show is `claude_hook_*` / `claude_dsh_hook_*`; `kind` in the card must match the prefix |
+| the budget says the measurement | `budget_ms` — about twice the measured median, minimum 100 ms; over 1 s — only with a `budget_why` in the card (see "How to pick `budget_ms`") |
 
 ## The migration checklist
 
@@ -132,6 +153,7 @@ the same stdin/stdout contract. `hooks.json` is not rewritten by a migration.
 | kind | means |
 |------|-------|
 | `hook_registry` | no `HOOK` card, or a card with an unknown/missing key, a bad event, a bad `budget_ms` |
+| `hook_budget` | `budget_ms` over 1 s with no `budget_why` string to justify it |
 | `hook_valve` | a gate with no `valve` — nothing to mute it by |
 | `hook_name` | the name prefix does not match `kind` (or the file is not named by the grammar at all) |
 | `hook_func` | no `<stem>(event)` function of one parameter — the dispatcher has nothing to call |

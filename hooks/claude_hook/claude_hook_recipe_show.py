@@ -41,7 +41,7 @@ got parsed, that is shown. The color is dimmed by `CLAUDE_RECIPE_SHOW_COLOR=0`.
 import os
 import re
 
-HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 250}
+HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 100}
 
 MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticker
 RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter

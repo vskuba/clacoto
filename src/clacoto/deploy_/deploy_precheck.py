@@ -35,7 +35,7 @@ every deploy, and it is needed exactly every time.
 | `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
-| `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed |
+| `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed, a hook over its budget or a budget over five times the measured median |
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |

@@ -22,7 +22,7 @@ import re
 import time
 
 HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show',
-        'budget_ms': 4000}
+        'budget_ms': 100}
 
 
 def claude_hook_tool_stats_command(prompt: str) -> dict | None:

@@ -49,7 +49,7 @@ import subprocess
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
-        'budget_ms': 4000, 'valve': 'CLAUDE_GATE_DEPLOY_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_GATE_DEPLOY_PASS'}
 
 # The check names — in place only after the first real deploy: `deploy_precheck`
 # drags `tool_find` with httpx along for 0.11 s, and the gate stands on EVERY `Bash`, and

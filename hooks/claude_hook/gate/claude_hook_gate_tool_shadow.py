@@ -39,7 +39,7 @@ from functools import lru_cache
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit', 'kind': 'gate',
-        'budget_ms': 1500, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
 CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'

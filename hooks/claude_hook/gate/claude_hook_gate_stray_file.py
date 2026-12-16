@@ -75,7 +75,7 @@ import subprocess
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
-        'budget_ms': 4000, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'}
 
 # The tools the PreToolUse check stands on.
 CLAUDE_HOOK_GATE_STRAY_FILE_TOOLS = ('Bash',)

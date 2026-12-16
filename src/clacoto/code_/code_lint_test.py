@@ -20,7 +20,8 @@ from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
                                      CODE_LINT_DOCSTRING, CODE_LINT_ENV,
                                      CODE_LINT_FILE_ACTION,
                                      CODE_LINT_FOLDER_WORD, CODE_LINT_GRAMMAR,
-                                     CODE_LINT_HOOK_FUNC, CODE_LINT_HOOK_IMPORT,
+                                     CODE_LINT_HOOK_BUDGET, CODE_LINT_HOOK_FUNC,
+                                     CODE_LINT_HOOK_IMPORT,
                                      CODE_LINT_HOOK_IO, CODE_LINT_HOOK_KINDS,
                                      CODE_LINT_HOOK_NAME, CODE_LINT_HOOK_ROOT,
                                      CODE_LINT_HOOK_SHAPE, CODE_LINT_HOOK_VALVE,
@@ -1587,6 +1588,38 @@ def test_hook_card_event_of_another_event_is_reported(tmp_path):
     found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
 
     assert len(found) == 1 and 'PostTool' in found[0]['what']
+
+
+def test_hook_budget_over_a_second_needs_a_word(tmp_path):
+    """A hook is paid on every tool call; a card claiming over a second either measured it
+    or guessed. The validator cannot tell which — it asks, and the `budget_why` key answers."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 4000}",
+        '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_BUDGET]
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'budget_why' in found[0]['what'] and '4000' in found[0]['what']
+
+
+def test_hook_budget_why_is_a_word_of_excuse(tmp_path):
+    """The key silences the rule, not the measurement: over a second stands when a sentence
+    in the card says why. An empty sentence argues nothing and reports again."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 4000,\n"
+        "       'budget_why': 'the deploy command this gate watches runs the precheck'}",
+        '        return {}\n'))
+
+    assert _hook(spot) == []
+
+    spot = _hook_tree(tmp_path / 'empty', 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 4000,\n"
+        "       'budget_why': '   '}", '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_BUDGET]
+
+    assert len(found) == 1
 
 
 def test_hook_gate_without_valve_is_reported(tmp_path):

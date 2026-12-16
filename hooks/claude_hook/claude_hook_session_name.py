@@ -16,7 +16,7 @@ Search: rename the session from the prompt, t prefix one line name, session read
 """
 import re
 
-HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show', 'budget_ms': 150}
+HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show', 'budget_ms': 100}
 
 # `t ` at the start, lower case: a capital "T" — an ordinary start of a phrase. The name — one line.
 CLAUDE_HOOK_SESSION_NAME_RE = re.compile(r'^\s*t\s+(?P<name>[^\n]+?)\s*$')

@@ -61,6 +61,8 @@ CLI rules above change into the hook rules of `docs/hook_pattern.md` (the file r
 * `hook_import` — the module top keeps to the standard library: a layer import goes inside the
   function, where it is paid only on the events that need it;
 * `hook_root` — no `__file__` walking and no `sys.path`: the launcher lays the floors;
+* `hook_budget` — a `budget_ms` above 1 s needs a `budget_why` in the card: a hook runs on
+  every tool call, and a budget that dwarfs the measured time is a blind check, not a safe one;
 * `test_file` — the test sits next to it, as everywhere.
 
 The registration itself (`hooks.json` against the files, the event against the card, and every
@@ -194,14 +196,20 @@ CODE_LINT_HOOK_FUNC = 'hook_func'         # no `<stem>(event)` — nothing to im
 CODE_LINT_HOOK_IO = 'hook_io'             # stdin/stdout/exit outside the `__main__` shim
 CODE_LINT_HOOK_IMPORT = 'hook_import'     # a heavy import at module top — paid in every process
 CODE_LINT_HOOK_ROOT = 'hook_root'         # the hook finds the layer or the project itself
+CODE_LINT_HOOK_BUDGET = 'hook_budget'     # a `budget_ms` above a second with nothing to justify it
 
 CODE_LINT_HOOK_KINDS = (CODE_LINT_HOOK_SHAPE, CODE_LINT_HOOK_VALVE, CODE_LINT_HOOK_NAME,
                         CODE_LINT_HOOK_FUNC, CODE_LINT_HOOK_IO, CODE_LINT_HOOK_IMPORT,
-                        CODE_LINT_HOOK_ROOT)
+                        CODE_LINT_HOOK_ROOT, CODE_LINT_HOOK_BUDGET)
 
-# The keys of the card: four of every hook, `valve` of a gate only. `budget_ms` is what the hook
-# may take — the live check (`deploy_hooks`) runs the hook and measures it against the card.
-CODE_LINT_HOOK_CARD = ('event', 'matcher', 'kind', 'budget_ms', 'valve')
+# The keys of the card: four of every hook, `valve` of a gate only, `budget_why` of a budget
+# above CODE_LINT_HOOK_BUDGET_CEILING only. `budget_ms` is what the hook may take — the live
+# check (`deploy_hooks`) runs the hook and measures it against the card.
+CODE_LINT_HOOK_CARD = ('event', 'matcher', 'kind', 'budget_ms', 'valve', 'budget_why')
+
+# The share of a turn's patience one hook may claim without a word of excuse: a hook is paid on
+# every tool call, so a second is already a lot — past it the card owes a `budget_why`.
+CODE_LINT_HOOK_BUDGET_CEILING = 1000
 CODE_LINT_HOOK_WAYS = ('gate', 'show')    # may stop the call / only says something
 
 # The events a hook may stand at — the same list `hooks.json` is written with.
@@ -314,6 +322,8 @@ CODE_LINT_HINTS = {
                            'dispatcher pays it in every process it starts',
     CODE_LINT_HOOK_ROOT: 'a hook does not look for the layer itself — the launcher lays the '
                          'floors with `PYTHONPATH`, the project root is `clacoto.config_.config_root`',
+    CODE_LINT_HOOK_BUDGET: 'a hook runs on every tool call; justify a budget over 1 s in the '
+                           '`HOOK` card with a `budget_why` key (docs/hook_pattern.md)',
 }
 
 # A `git diff` hunk header: `@@ -old,len +new,len @@` — we need the `+` side.
@@ -1217,7 +1227,7 @@ def _hook_const(tree, node):
 
 
 def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
-    """The card against the registration it stands in: keys, values, name, valve."""
+    """The card against the registration it stands in: keys, values, name, valve, budget."""
     out = []
     level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
     line = node.lineno
@@ -1262,6 +1272,15 @@ def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
             out.append(_at(str(path), budget.lineno, 'HOOK', CODE_LINT_HOOK_SHAPE, None,
                            f'`HOOK[\'budget_ms\']` is {value!r} — what the hook may take, in '
                            f'milliseconds; the live check measures it against this', level))
+        elif value > CODE_LINT_HOOK_BUDGET_CEILING:
+            # ⚠ The excuse is a sentence, not a checkbox: an empty or non-string `budget_why`
+            # says nothing and silences nothing.
+            excuse = _hook_const(tree, card['budget_why']) if 'budget_why' in card else None
+
+            if not (isinstance(excuse, str) and excuse.strip()):
+                out.append(_at(str(path), budget.lineno, 'HOOK', CODE_LINT_HOOK_BUDGET, None,
+                               CODE_LINT_HINTS[CODE_LINT_HOOK_BUDGET] +
+                               f' — the card claims {value} ms', level))
 
     name = path.stem
     said = 'gate' if name.startswith(('claude_hook_gate_', 'claude_dsh_gate_')) else 'show'
