@@ -113,8 +113,9 @@ def code_deps_graph(root='.', hooks=True, keep=()) -> dict:
         root: project root (its `src/clacoto/` or `.clacoto/tools/` is taken), a layer
             root, or the directory to walk itself.
         hooks: add the `hooks/` and `scripts/` floors of `root` to the walk.
-        keep: subpackage paths (`code_/map`) to keep unfolded as their own namespace
-            (`code_.map`) instead of folding into the parent (`code_`). The domain rule
+        keep: subpackage paths of a declared domain (the `code_domain_keep()` form) to
+            keep unfolded as their own namespace (`pkg.sub`) instead of folding into the
+            parent (`pkg`). The domain rule
             passes `code_domain_keep()` so a base → domain-subpackage edge is visible;
             empty (the default) folds everything as before.
 
@@ -339,7 +340,7 @@ def code_deps_domains(root='.', base='') -> list:
     base and within one domain are fine and produce nothing.
 
     The graph keeps the domain subpackages unfolded (`code_domain_keep()`) so an edge into
-    `code_/map` is seen instead of folded into core `code_`. The seam allowlist applies as
+    one is seen instead of folded into the parent namespace. The seam allowlist applies as
     it does for the core boundary. Test files are excluded as sources (`code_deps_is_test`):
     the boundary measures production references, and a test naming a domain to exercise the
     classifier or the guard is not architectural debt. A finding is
@@ -580,7 +581,7 @@ def _namespace_of(path, spots, keep=()) -> str:
     → `claude_hook`, a walked directory → its first child part. The fold matches
     `tool_catalog_namespace`. The tools floor is read by place so a single project
     file (the edit gate's per-file call) names its package too, not an empty owner.
-    A `keep` subpackage (`code_/map`) stays unfolded as `code_.map` instead of `code_`.
+    A `keep` subpackage (`pkg/sub`) stays unfolded as `pkg.sub` instead of `pkg`.
     """
     parts = str(path).replace('\\', '/').split('/')
 
@@ -629,7 +630,7 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     A `clacoto.x` address names a namespace only when `x` is a walked package or one of
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
     a reference. A nested address always names the core. A kept subpackage address
-    (`clacoto.code_.map.…`) names `code_.map` when that namespace was walked.
+    (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto':

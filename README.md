@@ -67,11 +67,11 @@ clacoto/
 ├── tests/             the repo-level guards: pack, import weight, layer root, home guard, path
 ├── hooks/             hooks.json + sh launcher (hook.sh) and hook code with gates (claude_hook/, gate/)
 ├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
-├── skills/            skills: /clacoto:setup, /code-map, and the rest
+├── skills/            skills: /clacoto:setup, /find, and the rest
 ├── LICENSE            MIT — the layer is open
 ├── src/clacoto/       the single importable package: the 93 packages flat under it
 │   ├── mysql_/ sql_/ json_/ journal_/ redis_ …    databases and data
-│   ├── web_/ browser_/ page_/ html_/ uvicorn_ …   web
+│   ├── web_/ browser_/ page_/ uvicorn_ …        web
 │   ├── image_/ pdf_/ video_/ translator_ …        image, sound, video
 │   ├── telegram_/ github_/ whatsapp_ …            service glue
 │   ├── config/ state/ tmux_/ docker_/ adb_ …      environment

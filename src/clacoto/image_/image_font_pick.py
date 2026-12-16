@@ -18,18 +18,18 @@ draw.text((x, y), 'Step 7', font=font)
 ```
 
 The picker is universal image-rendering groundwork, not font forensics: it
-lived in `font_` as `font_pick` and moved here when the `patterns` domain
-prepared to graduate (`docs/ecosystem.md` — the base never reads a domain).
-The old address `font_.font_pick` re-exports these names for the callers that
-have not migrated.
+lived in the `font_` package as `font_pick` and moved here before that package
+graduated into an extension plugin (`docs/ecosystem.md` — the base never reads
+a domain), so the base reaches no font package from here.
 
 ## ⚠⚠ Coverage is checked BY RASTER, not by the cmap table
 
-`font_coverage` (the `font_` package) answers the same question better, but
-it needs a file path and `fontTools` — and Pillow's built-in font has no file
-at all. Here the drawing is compared: a symbol the font lacks draws with the
-same ".notdef" as a knowingly absent sign from the private area. The trick
-works for any font, the built-in included, and drags no dependency beyond Pillow.
+`font_coverage`, with the font tools in the extension plugin, answers the same
+question better, but it needs a file path and `fontTools` — and Pillow's
+built-in font has no file at all. Here the drawing is compared: a symbol the
+font lacks draws with the same ".notdef" as a knowingly absent sign from the
+private area. The trick works for any font, the built-in included, and drags
+no dependency beyond Pillow.
 
 ## ⚠ A path list, not `fc-list`
 

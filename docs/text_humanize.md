@@ -9,7 +9,8 @@
 There is no separate database or downloadable model "for humanizing": commercial
 humanizers are a language model with a prompt. Ours already stands (a local
 Qwen3.8-27B, the binary picked by `ai_local_bin()` in `~/.claude/bin`); the quality is determined by the **system prompt and the reconciliation after
-the edit**. This is a style fix **in the same language**; translation is `html_translate`.
+the edit**. This is a style fix **in the same language**; translation is the job of
+`html_translate`, a tool that graduated into an extension plugin (`ecosystem.md`).
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
 `text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; the CLI —

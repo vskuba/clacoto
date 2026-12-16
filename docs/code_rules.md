@@ -548,9 +548,10 @@ different responsibilities were glued, and now every edit to one touches the oth
 than a duplicate: a duplicate is visible to the eye, while a glue pretends to be a pattern.
 
 ⚠ **A deliberate duplicate is explained right in the docstring** — otherwise the next reader will
-"tidy it up" and get coupling where there was none. This is how it is done at `_image_stats`
-in `src/clacoto/font_/font_.py`: the copy of statistics from `pdf_` is left deliberately so the two modules do
-not know about each other, and the reason is recorded next to the code.
+"tidy it up" and get coupling where there was none. This is how it was done at `_image_stats`
+in the font tools: the copy of statistics from `pdf_` was left deliberately so the two modules do
+not know about each other, and the reason was recorded next to the code; the copy travelled out
+with the package when it graduated into an extension plugin (`ecosystem.md`).
 
 ⚠ The cost of merging **here** — an edit to all projects at once: deleting one of three public
 functions means breaking whoever called exactly that one. The order is the same as in §1.1 — new
@@ -921,9 +922,10 @@ for places in seen.values():
 PY
 ```
 
-⚠ **This is a hint, not a ban** — like the group check in §1.1. Today it gives one
-line: `src/clacoto/font_/font_.py:_image_stats == src/clacoto/pdf_/pdf_.py:_stats` — the duplicate is deliberate and
-explained in the docstring (§4.2), do not merge it.
+⚠ **This is a hint, not a ban** — like the group check in §1.1. The known deliberate copy of
+`pdf_`'s pixel statistics travelled out with the font tools into an extension plugin, so now the
+base reports only pairs of small helpers — on every found line either merge it into a pattern or
+explain it in the docstring (§4.2); do not merge across the base boundary.
 
 ⚠ Only a literal copy is caught: bodies with renamed variables the trees
 tell apart, and "similar with two other words" the check will miss. The features of such —

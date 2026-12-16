@@ -35,15 +35,15 @@ The origin is different, and this is a frequent mistake:
 
 `pdf_fonts_extract(pdf)` gives the embedded fonts as bytes
 (`{"basefont","format","subset","bytes","file"}`), with `--out-dir` it also writes them
-as files. The bytes are a direct entry into `font_` (its functions accept a path, bytes,
-and a stream), temporary files are not needed:
+as files. The bytes are a direct entry into the font tools — they live in the extension
+plugin now (`ecosystem.md`), accept a path, bytes, and a stream, and are found by name
+where the plugin is installed; temporary files are not needed:
 
 ```python
 from pdf_.pdf_ import pdf_fonts_extract
-from font_.font_ import font_compare
 
 subset = pdf_fonts_extract("card.pdf")[0]
-font_compare(subset["bytes"], "master.ttf")   # the check, normalized by upem
+# found through the tool roots and run there: font_compare(subset["bytes"], "master.ttf")
 ```
 
 CLI: `python3 -m clacoto.pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
@@ -143,10 +143,12 @@ HTML→PDF in practice ~36 minutes per document: the markup was composed by hand
 table-of-contents numbers were edited by an "id → heading" dictionary, and after a layout
 shift — by reprinting and checking with `pdftotext`. Three functions close the chain:
 
-* `html_.html_report(spec)` — the skeleton of a printed document: cover, legend, table
+* `html_report(spec)` — the skeleton of a printed document: cover, legend, table
   of contents, parts and sections; the `@page` CSS is already tuned for Chrome printing
   (headers, part breaks, table-of-contents dots). The numbers in
-  `<span class="pg" data-for>` stay empty — the next one will fill them in.
+  `<span class="pg" data-for>` stay empty — the next one will fill them in. The builder
+  graduated with its domain into an extension plugin (`ecosystem.md`); the markup
+  contract above is what `pdf_build_toc` reads, wherever the skeleton is drawn.
 * `pdf_build_toc(html, out_pdf)` — printing → finding the headings by the text layer →
   writing the numbers in → reprinting until the numbers stop changing (converges in two
   passes). The search text is taken from `<span class="t">` of the table of contents' own
@@ -160,7 +162,7 @@ shift — by reprinting and checking with `pdftotext`. Three functions close the
   `image_sheet`): "the layout jumped" is visible by eye on the sheet, not by reading the
   pages one by one.
 
-CLI: `python3 -m clacoto.html_.html_report spec.json -o doc.html`,
+CLI: `cct html_report spec.json -o doc.html` (the extension plugin's tool),
 `python3 -m clacoto.pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
 `python3 -m clacoto.pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
 

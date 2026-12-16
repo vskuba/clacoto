@@ -267,6 +267,8 @@ def tool_catalog_covers(outer, inner) -> bool:
 def tool_catalog_subcommand(where: str, name: str, subs) -> str:
     """A declared subcommand with the same name as the function, or '' if there is none.
 
+    Search: which subcommand matches a function name, declared argparse subcommands of a tool.
+
     Functions in this layer are named after the module (`code_rules`, §7), so argparse also
     calls them by the same name, only with `-` instead of `_`: `jira_api_issue_text` →
     `issue-text`. If the command is named differently (`branches` for `jira_api_issue_branches`)
@@ -280,7 +282,7 @@ def tool_catalog_subcommand(where: str, name: str, subs) -> str:
     Returns:
         str: the subcommand name from `subs` or ''.
     """
-    stem = Path(where).stem.rstrip('_')  # `font_/font_.py`: the prefix is `font_`, not `font__`
+    stem = Path(where).stem.rstrip('_')  # `pdf_/pdf_.py`: the prefix is `pdf_`, not `pdf__`
     forms = {name.replace('-', '_')}
     if stem and name.startswith(stem + '_'):
         forms.add(name[len(stem) + 1:].replace('-', '_'))

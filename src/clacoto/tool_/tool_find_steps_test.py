@@ -489,7 +489,7 @@ def test_chain_does_not_take_same_record_for_two_steps():
         search=_search_by({
             'report in plain words': [_rec('text_humanize', where='text_/text_humanize.py'),
                                       _rec('pdf_report_build', where='pdf_/pdf_report.py'),
-                                      _rec('html_report', where='html_/html_report.py')],
+                                      _rec('image_sheet', where='image_/image_sheet.py')],
             'as a PDF': [_rec('pdf_report_build', where='pdf_/pdf_report.py'),
                          _rec('browser_api_page_pdf', where='browser_/browser_api_page.py')],
             'send it to WhatsApp': [_rec('whatsapp_send', where='whatsapp_/whatsapp_send.py')],

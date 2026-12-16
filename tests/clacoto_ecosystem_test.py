@@ -45,7 +45,8 @@ def test_domain_declaration_names_no_extension_plugin():
 
 
 def test_discovery_module_hardcodes_no_extension_name():
-    """The discovery side names no extension: it only reads the entry-point group."""
-    source = (ECO_REPO / 'src' / 'clacoto' / 'clacoto' / 'clacoto_extensions.py').read_text(
-        encoding='utf-8')
-    assert not ECO_EXTENSION_NAME.search(source)
+    """The discovery sides name no extension: they only read entry-point groups."""
+    for rel in (Path('src') / 'clacoto' / 'clacoto' / 'clacoto_extensions.py',
+                Path('src') / 'clacoto' / 'config_' / 'config_env.py'):
+        source = (ECO_REPO / rel).read_text(encoding='utf-8')
+        assert not ECO_EXTENSION_NAME.search(source), f'extension name in {rel}'

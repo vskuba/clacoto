@@ -91,3 +91,86 @@ def test_committed_docs_page_matches_the_registry():
     """docs/env_registry.md in the checkout is the generated page — the drift check stays green."""
     page = Path(__file__).resolve().parents[3] / 'docs' / 'env_registry.md'
     assert config_env_page_drift(str(page)) == []
+
+
+# --- the extension slice: variables declared through the `clacoto_env` entry-point group ---
+
+
+
+
+
+def test_an_extension_declaration_makes_its_vars_known(monkeypatch):
+    """Records through the group join the known set — exact and family — normalized and cased."""
+    _declared(monkeypatch,
+              _Point([ce.ConfigEnvVar('DEMO_HOME', 'where demo pages go', default='~/demos',
+                                      owner='demo_/demo.py'),
+                      ('DEMO_CACHE', 'the demo cache file'),                      # bare tuple record
+                      {'name': 'demo_api_key', 'purpose': 'a demo key', 'secret': True}]),
+              _Point(lambda: [ce.ConfigEnvVar('DEMO_*_PROFILE', 'a demo profile family',
+                                              owner='demo_/demo.py')]))            # callable declaration
+
+    assert config_env_known('DEMO_HOME') and config_env_known('demo_cache')
+    assert config_env_known('DEMO_API_KEY') and config_env_known('DEMO_PROD_PROFILE')
+    assert not config_env_known('DEMO_NOT_DECLARED')
+    names = tuple(var.name for var in ce.config_env_extension_vars())
+    assert names == ('DEMO_HOME', 'DEMO_CACHE', 'DEMO_API_KEY', 'DEMO_*_PROFILE')
+
+
+
+
+def test_a_broken_extension_declares_nothing_and_never_raises(monkeypatch):
+    """Missing metadata, a throwing entry point and records of a wrong shape are all soft."""
+    _declared(monkeypatch,
+              _Point(None, raises=True),
+              _Point('not a record at all'),
+              _Point([('lower name with spaces', 'a bad name'),
+                      ce.ConfigEnvVar('DEMO_OK', 'the one good declaration')]))
+
+    assert tuple(one.name for one in ce.config_env_extension_vars()) == ('DEMO_OK',)
+    assert config_env_known('DEMO_OK') and not config_env_known('NO_SUCH_VAR_XYZ')
+
+    monkeypatch.setattr(ce.importlib.metadata, 'entry_points', _boom)
+    monkeypatch.setattr(ce, '_EXTENSION_VARS', None)
+    assert ce.config_env_extension_vars() == ()
+
+
+def test_declarations_are_deduplicated_and_the_page_stays_base_only(monkeypatch):
+    """First declaration of a name wins; the committed table and page never carry extension vars."""
+    _declared(monkeypatch,
+              _Point([ce.ConfigEnvVar('DEMO_HOME', 'the first says it', owner='a/demo.py')], name='one'),
+              _Point([ce.ConfigEnvVar('DEMO_HOME', 'the second repeats it', owner='b/demo.py'),
+                      ce.ConfigEnvVar('MYSQL_HOST', 'a base name shadowed')], name='two'))
+
+    declared = ce.config_env_extension_vars()
+    assert [one.purpose for one in declared if one.name == 'DEMO_HOME'] == ['the first says it']
+    assert all(one.name != 'MYSQL_HOST' for one in declared)     # the base table wins, no duplicate
+    assert config_env_known('MYSQL_HOST')                        # still known from the base
+    assert 'DEMO_HOME' not in config_env_table()                 # docs page: base registry only
+    assert 'DEMO_HOME' not in config_env_names()
+
+
+class _Point:
+    """A fake installed entry point: `load` hands out whatever an extension declared.
+
+    `raises=True` makes the load itself throw — the shape of a broken installed plugin.
+    """
+
+    def __init__(self, value, name='demo', raises=False):
+        self._value, self.name, self._raises = value, name, raises
+
+    def load(self):
+        if self._raises:
+            raise RuntimeError('the extension is broken')
+        return self._value
+
+
+def _declared(monkeypatch, *points):
+    """Install fake `clacoto_env` entry points and drop the per-process discovery cache."""
+    monkeypatch.setattr(ce.importlib.metadata, 'entry_points',
+                        lambda **kw: list(points) if kw.get('group') == ce.CONFIG_ENV_EXTENSION_GROUP else [])
+    monkeypatch.setattr(ce, '_EXTENSION_VARS', None)
+
+
+def _boom(**kw):
+    """A backend with no readable metadata at all: discovery must stay silent, not raise."""
+    raise RuntimeError('the metadata backend is broken')

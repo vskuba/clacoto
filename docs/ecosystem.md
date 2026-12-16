@@ -20,8 +20,10 @@ The base plugin `clacoto` keeps **only the core and the universal tools**:
 
 Everything that needs application-domain knowledge is a **domain**: it incubates inside the
 base as a marked package (§6) and **graduates** into an extension plugin once the domain has
-enough tools. The first domain to graduate is `patterns` (`code_/map`, `code_/pattern`,
-`html_`, `css_`, `font_`, the `code-map` skill and the design-review gate).
+enough tools. The first domain, `patterns` (`code_/map`, `code_/pattern`, `html_`, `css_`,
+`font_`, the `code-map` skill and the design-review gate), has graduated: the packages are
+gone from the base, the plugin is discovered through the entry-point group of §3.1, and the
+base now incubates no domain (§6).
 
 The arrow points one way:
 
@@ -157,7 +159,7 @@ an extension author writes one registration and both installation modes consume 
   discovered by name on the floors (§2) — unchanged.
 * **Skills** ship in the extension's `skills/` floor and are surfaced like base skills. The
   base keeps only its core skills (`clacoto-first`, `find`, `setup`, `tool-new`); a domain
-  skill (`code-map`) travels with its domain when it graduates.
+  skill travels with its domain when it graduates (the `code-map` skill was the first).
 
 ### 3.3 `usage_signals` contribution
 
@@ -168,6 +170,19 @@ schema `{source, ts, session, project, kind, what, minutes, card, note, version}
 **must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
 mismatch. The base folds all contributions into `cct usage --decisions`; an extension never
 reads or writes the base's decision state directly.
+
+### 3.4 Environment variables — entry-point declaration (implemented)
+
+A graduated tool reads variables the base never names (its packages are gone). An extension
+declares them through the standard entry-point group `clacoto_env`: one entry point resolves
+to a sequence of `ConfigEnvVar` records (`clacoto/config_/config_env.py` — exact names and
+`*` families), or to a callable returning one. `config_env_known` consults the base registry
+first and the discovered extension slice second, so the env lint (`code_lint`, the precheck
+`env` gate) knows the extension's variables when linting the extension's own repo — with no
+extension name in the base. Discovery is failure-soft and cached per process, the same
+stance as §3.1. The committed docs page (`docs/env_registry.md`) stays the base registry
+alone; `python -m clacoto.config_.config_env --extensions` prints what the installed plugins
+declare. See `docs/env_config_rules.md`.
 
 ## 4. Versioning
 
@@ -198,8 +213,8 @@ Two guards make the rule enforceable, not aspirational:
    is a finding — `stop` when its line is new or changed in the diff, `look` on existing debt
    (the `code_lint` stop/look split). Domain → base is fine; domain → another domain is `look`
    (cross-domain debt, never blocks). The graph keeps domain subpackages unfolded
-   (`code_deps_graph(..., keep=code_domain_keep())`) so an edge into `code_/map` is seen
-   instead of folded into core `code_`. Test files are excluded as sources
+   (`code_deps_graph(..., keep=code_domain_keep())`) so an edge into one is seen
+   instead of folded into the parent namespace. Test files are excluded as sources
    (`code_deps_is_test`): the boundary measures **production** references, and a test naming a
    domain to exercise the classifier or the guard is not architectural debt — the same stance
    the graduation report takes for modules and functions. The CLI exit code is the `stop`
@@ -218,7 +233,9 @@ Together: guard 1 catches code references, guard 2 catches manifest/packaging re
 
 A domain is marked in **one place**: `clacoto.clacoto.code_.code_domain.CODE_DOMAINS` —
 domain → its packages (paths under the floor, a whole package or a `pkg/sub` subpackage),
-its skills and its hooks. Initially:
+its skills and its hooks. Every domain the base has incubated has graduated, so the
+declaration is currently empty (`CODE_DOMAINS = {}`); a marked declaration has this shape —
+the first domain's, before it moved out:
 
 ```python
 CODE_DOMAINS = {
@@ -255,19 +272,17 @@ A ready domain is also surfaced as a one-line candidate in the tool-decisions re
 (`cct usage --decisions`, shown from the layer checkout where graduation is actionable);
 the line names the domain, never an extension plugin.
 
-**Current numbers** (measured on the base checkout):
-
-| Domain | Modules | Public functions | Live runs | Skills | base → domain | Verdict |
-|---|---|---|---|---|---|---|
-| `patterns` | 17 | 47 | 161 | `code-map` | 0 sites | READY |
-
-The former blocker — the universal `image_` reading `font_` (`image_film.py`, lazy) — is
-cut: the caption font picker is universal image-rendering groundwork, so it moved into the
-base as `image_/image_font_pick.py` (`image_font_pick`, `image_font_pick_covers`), and
-`image_film` reads it there. The old address `font_/font_pick.py` stays as a compatibility
-re-export of the same objects — a domain → base reference, the allowed direction. Domain →
-base stands at 8 production sites (fine), cross-domain at 0. (Test-file sites are excluded
-from these counts — they exercise the domain machinery, they are not architectural debt.)
+**The first graduation is done.** Before the move, the report measured the `patterns`
+domain at 17 modules, 47 public functions, 161 live runs, its `code-map` skill and 0
+base → domain sites — READY. The former blocker — the universal `image_` reading `font_`
+(`image_film.py`, lazy) — was cut first: the caption font picker is universal image-rendering
+groundwork, so it moved into the base as `image_/image_font_pick.py` (`image_font_pick`,
+`image_font_pick_covers`), and `image_film` reads it there; the compatibility re-export at
+the old address travelled out with the package. With the declaration empty (above) the
+report and the boundary name no domain, and `cct code_deps . --domains` prints an empty,
+clean report — the machinery stays for the next domain to incubate. (Test-file sites are
+excluded from these counts — they exercise the domain machinery, they are not architectural
+debt.)
 
 **Incubation/graduation principle.** A domain grows inside the base until it has enough
 tools and real usage; then it graduates into an extension plugin that depends on the base

@@ -4,10 +4,15 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 134 exact variables and 14 open families.
+The layer declares 131 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
+
+An installed extension plugin declares its own variables through the `clacoto_env`
+entry-point group; the lint knows them at run time, but they are not listed here —
+this page is the base registry alone, identical with or without an extension installed
+(`docs/ecosystem.md`).
 
 | Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` |
 |------|---------|---------|--------|-------|--------------------|
@@ -96,9 +101,6 @@ empty default and are never printed. Defaults are the generic fallbacks, never a
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no |
 | `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_/recipe.py | no |
 | `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_/tool_stats.py | no |
-| `CODE_MAP_HOME` | where the code-map pages go | `~/code-maps` | no | code_/map.py | no |
-| `CODE_MAP_DESCRIBE_CACHE` | the code-map describe cache file | `(empty)` | no | code_/map.py | no |
-| `CODE_PATTERN_HOME` | the report catalog the code-pattern parse writes to | `(empty)` | no | code_/pattern.py | no |
 | `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_/code_overengineering_php.py | no |
 | `MYSQL_HOST` | the project database host | `mysql` | no | mysql_/mysql_.py | no |
 | `MYSQL_PORT` | the project database port | `3306` | no | mysql_/mysql_.py | no |

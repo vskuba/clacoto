@@ -31,8 +31,6 @@ src/clacoto/claude_/session/claude_session_goal_memory.py:*а-яёіїєґ*  # t
 src/clacoto/claude_/session/claude_session_goal_memory_test.py:*  # Cyrillic-detection fixtures
 src/clacoto/code_/code_cyrillic.py:*  # the Cyrillic-identifier detector: range data and quoted examples
 src/clacoto/code_/code_cyrillic_test.py:*  # Cyrillic-detection fixtures
-src/clacoto/code_/map/code_map_render.py:*если*  # the 'если|if' branch regex
-src/clacoto/code_/map/code_map_render_test.py:*  # Cyrillic-detection fixtures
 src/clacoto/commit_/commit_style.py:*правка*  # Russian commit-subject stop-words (_STOP set)
 src/clacoto/commit_/commit_style.py:*рефакторинг*  # Russian commit-subject stop-words (_STOP set)
 src/clacoto/deploy_/deploy_precheck.py:*  # comments and docstring quoting the deliberate Russian migration labels

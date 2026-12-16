@@ -122,7 +122,7 @@ def test_subcommand_maps_function_name_to_command():
     assert tool_catalog_subcommand('jira_/jira_api.py', 'jira_api_issue_text', subs) == 'issue-text'
     assert tool_catalog_subcommand('jira_/jira_api.py', 'jira_api_issue_text', ('issue_text',)) == 'issue_text'
     assert tool_catalog_subcommand('code_/code_check.py', 'check', ('check',)) == 'check'
-    assert tool_catalog_subcommand('font_/font_.py', 'font_info', ('fit', 'info')) == 'info'
+    assert tool_catalog_subcommand('pdf_/pdf_.py', 'pdf_info', ('fit', 'info')) == 'info'
     assert tool_catalog_subcommand('jira_/jira_api.py', 'jira_api_issue_branches', ('branches',)) == ''
 
 

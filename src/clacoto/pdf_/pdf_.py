@@ -19,7 +19,7 @@ import re
 from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
-# Extensions by the embedded stream format — as font_.font_ understands them.
+# Extensions by the embedded stream format — as the font tools, an extension plugin, understand them.
 FONT_EXTENSIONS = {"TrueType": ".ttf", "OpenType": ".otf", "CFF": ".cff", "Type1": ".pfb"}
 
 
@@ -73,8 +73,10 @@ def pdf_fonts_extract(path: str, out_dir: str | None = None) -> list[dict]:
     """
     Extract the embedded fonts: `{"basefont","format","subset","bytes","file"}`.
 
-    The bytes reach `font_.font_` alive (it takes both a path and bytes) — this is
-    how a PDF subset is checked against the master file without creating
+    Search: extract embedded fonts from a PDF, font subset bytes of a document.
+
+    The bytes reach the font tools (an extension plugin) alive — they take both a path and bytes. This
+    is how a PDF subset is checked against the master file without creating
     temporaries. With `out_dir` each font is written as a file
     (`.ttf`/`.otf`/`.cff`/`.pfb`), `file` holds the path; without it `file` is
     None. Formats: TrueType (FontFile2), OpenType/CFF (FontFile3), Type1

@@ -174,10 +174,12 @@ proof for the duration of the work, not a project artifact.
 
 ## 3.1 Round zero — the page has enough of what it loads
 
-Before measuring, make sure the page is alive at all. The check is static and costs half a second:
+Before measuring, make sure the page is alive at all. The check is static and costs half a
+second. The scanner graduated with its domain into an extension plugin (`ecosystem.md`);
+where the plugin is installed it is found by name through the extension's tool roots:
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.html_.html_scan <templates…> \
+cct html_scan <templates…> \
   --globals data/uvicorn/public,dashboard \
   --templates data/uvicorn/template,dashboard/template
 # 🔴 admin/e2e.html: calls loadTz() but does not include tz.js

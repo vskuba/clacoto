@@ -15,6 +15,13 @@ from pathlib import Path
 from clacoto.clacoto.code_ import code_deps as cd
 from clacoto.clacoto.code_ import code_domain as cdom
 
+# A synthetic declaration for the outward-boundary checks: the base declares no domain
+# now, so the guard and the graduation hook run against fixture names that match no
+# real package.
+DOMAIN_FAKE = {'demo': {'packages': ('demo_', 'code_/sub', 'code_/sub2'),
+                        'skills': (), 'hooks': ()}}
+
+
 
 def test_module_lazy_string_and_const_all_become_edges(tmp_path):
     """The whole point of the tool: a reference is an edge whichever of the four shapes it wears."""
@@ -275,39 +282,43 @@ def test_project_adapter_file_alone_is_clean_a_tool_file_alone_is_a_finding(tmp_
     assert [(one['from'], one['to']) for one in tool] == [('db_', 'project')]
 
 
-def test_domains_base_reach_is_a_finding_domain_to_base_is_free(tmp_path):
+def test_domains_base_reach_is_a_finding_domain_to_base_is_free(tmp_path, monkeypatch):
     """The outward rule: a base package reading a domain package is a finding; a domain
     reading the base is fine (an extension may read the base)."""
-    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _declare(monkeypatch)
+    _file(tmp_path, 'src/clacoto/demo_/demo_tool.py', 'def demo_tool() -> None:\n    return None\n')
     _file(tmp_path, 'src/clacoto/image_/image_film.py',
-          'from clacoto.font_.font_pick import font_pick\n')
-    _file(tmp_path, 'src/clacoto/html_/html_scan.py',
+          'from clacoto.demo_.demo_tool import demo_tool\n')
+    _file(tmp_path, 'src/clacoto/demo_/demo_page.py',
           'from clacoto.file_.file_walk import file_walk\n')
     _file(tmp_path, 'src/clacoto/file_/file_walk.py', 'def file_walk() -> None:\n    return None\n')
 
     found = cd.code_deps_domains(tmp_path)
 
-    assert {(one['from'], one['to']) for one in found} == {('image_', 'font_')}
+    assert {(one['from'], one['to']) for one in found} == {('image_', 'demo_')}
 
 
-def test_domains_keep_subpackage_unfolded_a_base_reach_is_seen(tmp_path):
-    """`code_/map` folds into core `code_` by default; the domain rule keeps it unfolded so
-    a base reach into the subpackage is a finding instead of invisible core-to-core."""
-    _file(tmp_path, 'src/clacoto/code_/map/code_map.py', 'def code_map() -> None:\n    return None\n')
+def test_domains_keep_subpackage_unfolded_a_base_reach_is_seen(tmp_path, monkeypatch):
+    """A domain subpackage folds into core `code_` by default; the domain rule keeps it
+    unfolded so a base reach into the subpackage is a finding instead of invisible
+    core-to-core."""
+    _declare(monkeypatch)
+    _file(tmp_path, 'src/clacoto/code_/sub/code_sub.py', 'def code_sub() -> None:\n    return None\n')
     _file(tmp_path, 'src/clacoto/tool_/tool_mod.py',
-          'from clacoto.code_.map.code_map import code_map\n')
+          'from clacoto.code_.sub.code_sub import code_sub\n')
 
     folded = cd.code_deps_graph(tmp_path)
-    assert 'code_.map' not in folded['namespaces']          # default folds into code_
+    assert 'code_.sub' not in folded['namespaces']         # default folds into code_
     found = cd.code_deps_domains(tmp_path)
-    assert {(one['from'], one['to']) for one in found} == {('tool_', 'code_.map')}
+    assert {(one['from'], one['to']) for one in found} == {('tool_', 'code_.sub')}
 
 
-def test_domains_within_one_domain_is_not_a_finding(tmp_path):
+def test_domains_within_one_domain_is_not_a_finding(tmp_path, monkeypatch):
     """Two subpackages of one domain read each other freely — they graduate together."""
-    _file(tmp_path, 'src/clacoto/code_/map/code_map.py', 'def code_map() -> None:\n    return None\n')
-    _file(tmp_path, 'src/clacoto/code_/pattern/code_pattern.py',
-          'from clacoto.code_.map.code_map import code_map\n')
+    _declare(monkeypatch)
+    _file(tmp_path, 'src/clacoto/code_/sub/code_sub.py', 'def code_sub() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/code_/sub2/code_sub2.py',
+          'from clacoto.code_.sub.code_sub import code_sub\n')
 
     assert cd.code_deps_domains(tmp_path) == []
 
@@ -315,31 +326,33 @@ def test_domains_within_one_domain_is_not_a_finding(tmp_path):
 def test_domains_cross_domain_is_look_even_when_fresh(tmp_path, monkeypatch):
     """A reach from one domain into another is cross-domain debt: always `look`, never blocks."""
     monkeypatch.setattr(cdom, 'CODE_DOMAINS', {
-        'patterns': {'packages': ('html_',), 'skills': (), 'hooks': ()},
-        'style': {'packages': ('css_',), 'skills': (), 'hooks': ()}})
-    _file(tmp_path, 'src/clacoto/html_/html_scan.py',
-          'from clacoto.css_.css_check import css_check\n')
-    _file(tmp_path, 'src/clacoto/css_/css_check.py', 'def css_check() -> None:\n    return None\n')
+        'demo': {'packages': ('demos_',), 'skills': (), 'hooks': ()},
+        'style': {'packages': ('styles_',), 'skills': (), 'hooks': ()}})
+    _file(tmp_path, 'src/clacoto/demos_/demo_scan.py',
+          'from clacoto.styles_.style_check import style_check\n')
+    _file(tmp_path, 'src/clacoto/styles_/style_check.py',
+          'def style_check() -> None:\n    return None\n')
 
     found = cd.code_deps_domains(tmp_path)
 
     assert [(one['from'], one['to'], one['level']) for one in found] == [
-        ('html_', 'css_', cd.CODE_DEPS_LOOK)]
+        ('demos_', 'styles_', cd.CODE_DEPS_LOOK)]
 
 
-def test_domains_committed_reach_is_look_a_fresh_one_stops(tmp_path):
+def test_domains_committed_reach_is_look_a_fresh_one_stops(tmp_path, monkeypatch):
     """The stop/look split against git, the same as the core boundary: old debt looks,
     a line written now stops."""
+    _declare(monkeypatch)
     _git(tmp_path, 'init', '-q')
-    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/demo_/demo_tool.py', 'def demo_tool() -> None:\n    return None\n')
     _file(tmp_path, 'src/clacoto/image_/image_film.py',
-          'from clacoto.font_.font_pick import font_pick\n')
+          'from clacoto.demo_.demo_tool import demo_tool\n')
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
          'commit', '-q', '-m', 'base')
     spot = tmp_path / 'src' / 'clacoto' / 'image_' / 'image_film.py'
     spot.write_text(spot.read_text(encoding='utf-8')
-                    + 'from clacoto.font_.font_pick import font_pick as fp2\n', encoding='utf-8')
+                    + 'from clacoto.demo_.demo_tool import demo_tool as more\n', encoding='utf-8')
 
     found = cd.code_deps_domains(tmp_path)
 
@@ -347,17 +360,30 @@ def test_domains_committed_reach_is_look_a_fresh_one_stops(tmp_path):
                                                            2: cd.CODE_DEPS_STOP}
 
 
-def test_main_domains_exit_code_is_the_stop_count(tmp_path, capsys):
+def test_main_domains_exit_code_is_the_stop_count(tmp_path, capsys, monkeypatch):
     """`--domains` prints the graduation report and the boundary; the code is the stop count."""
-    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    import clacoto.clacoto.code_.code_graduation as cg_mod
+    _declare(monkeypatch)
+    monkeypatch.setattr(cg_mod, 'CODE_DOMAINS', DOMAIN_FAKE)
+    _file(tmp_path, 'src/clacoto/demo_/demo_tool.py', 'def demo_tool() -> None:\n    return None\n')
     _file(tmp_path, 'src/clacoto/image_/image_film.py',
-          'from clacoto.font_.font_pick import font_pick\n')
+          'from clacoto.demo_.demo_tool import demo_tool\n')
 
     code = cd._main([str(tmp_path), '--domains'])
 
     out = capsys.readouterr().out
     assert code == 1                                   # no git — the reach is fresh, stops
-    assert 'patterns' in out and 'base -> domain' in out
+    assert 'demo' in out and 'base -> domain' in out
+
+
+def test_main_domains_without_declaration_reports_no_domains(tmp_path, capsys):
+    """The base now declares no domain: `--domains` names none and finds no boundary debt."""
+    code = cd._main([str(tmp_path), '--domains'])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert 'patterns' not in out
+    assert 'No base references into a domain package' in out
 
 
 def test_is_test_predicate():
@@ -371,13 +397,14 @@ def test_is_test_predicate():
     assert not cd.code_deps_is_test('src/clacoto/tests_/e2e/harness.py')
 
 
-def test_domains_exclude_test_file_sources(tmp_path):
+def test_domains_exclude_test_file_sources(tmp_path, monkeypatch):
     """A test naming a domain to exercise the guard is not debt; the production reach is."""
-    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _declare(monkeypatch)
+    _file(tmp_path, 'src/clacoto/demo_/demo_tool.py', 'def demo_tool() -> None:\n    return None\n')
     _file(tmp_path, 'src/clacoto/image_/image_film.py',
-          'from clacoto.font_.font_pick import font_pick\n')
+          'from clacoto.demo_.demo_tool import demo_tool\n')
     _file(tmp_path, 'src/clacoto/image_/image_film_test.py',
-          'from clacoto.font_.font_pick import font_pick\n')
+          'from clacoto.demo_.demo_tool import demo_tool\n')
 
     found = cd.code_deps_domains(tmp_path)
 
@@ -399,3 +426,7 @@ def _git_init(root: Path) -> None:
 def _git(root: Path, *args: str) -> None:
     subprocess.run(['git', '-c', 'commit.gpgsign=false', '-C', str(root), *args],
                    capture_output=True, text=True, check=True)
+
+
+def _declare(monkeypatch):
+    monkeypatch.setattr(cdom, 'CODE_DOMAINS', DOMAIN_FAKE)

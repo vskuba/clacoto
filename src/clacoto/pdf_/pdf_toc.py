@@ -2,13 +2,16 @@
 Page numbers in a PDF table of contents fill themselves: print → search headings in
 page text → fix the numbers → print again, until the numbers agree.
 
+Search: pdf table of contents page numbers, fill toc numbers automatically, find headings in page text.
+
 QA documents used to print by hand in two passes (docs/pdf_tooling.md): a 25-line
 `build.py` script with an "id → heading text" dictionary that was rewritten every
 time an edit moved the layout — and the dictionary went stale in silence after a
 heading changed. Here the input is only HTML: the search text comes from the
 neighboring `<span class="t">` of the same TOC line, no dictionary at all.
 
-The markup contract (the same one `html_.html_report` draws):
+The markup contract (the form a QA document's HTML carries; the report builder that
+used to draw it graduated into an extension plugin, `docs/ecosystem.md`):
 
     <li class="lvl2"><a href="#s-num"><span class="t">1. Coverage in numbers</span></a>
         <span class="dots"></span><span class="pg" data-for="s-num"></span></li>

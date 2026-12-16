@@ -20,9 +20,9 @@ Two questions — two functions: `image_font_pick` answers "what to draw with", 
 a font: refusing to draw the frame is worse than a Latin caption.
 
 ⚠ The picker lived in `font_` as `font_pick` / `font_pick_covers`; it is universal
-image-rendering groundwork, so it moved to `image_` when the `patterns` domain prepared
-to graduate (`ecosystem.md`). The old address `font_.font_pick` re-exports the same
-objects for the callers that have not migrated; new code imports `image_`.
+image-rendering groundwork, so it moved to `image_` before the font tools graduated into
+an extension plugin (`ecosystem.md`). The base reads no font package from here; new code
+imports `image_`.
 
 ## ⚠⚠ Coverage is checked by raster, not by the cmap table
 
