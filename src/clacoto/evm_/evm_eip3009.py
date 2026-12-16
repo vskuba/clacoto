@@ -1,5 +1,7 @@
 """EIP-3009 FiatToken (USDC/EURC) authorizations: signature + calldata + self-check.
 
+Search: eip 3009 usdc authorization signing, gasless transfer with authorization, fiat token authorize withdraw and reveal
+
 The gasless escrow path (a funding authorization for a foreign submit,
 reveal-preimage, withdrawing funds to the recipient's wallet) requires signing
 ReceiveWithAuthorization/TransferWithAuthorization with the exact field set. Both
@@ -48,6 +50,8 @@ def evm_eip3009_authorize(priv, token: dict, chain_id: int, to: str, value: int,
                           kind: str = 'receive', max_fee: int = 0) -> dict:
     """Sign an EIP-3009 authorization and return {'r','s','v','signer','recovered','type_hash','digest','authorization'}.
 
+    Search: sign an eip 3009 authorization, r s v and recovered signer of the authorization, usdc permit style signature
+
     Args:
         priv: the signer's private key (the same address as `from`).
         token: {'name','version','contract'} — the token domain (USDC on Base:
@@ -81,6 +85,8 @@ def evm_eip3009_authorize(priv, token: dict, chain_id: int, to: str, value: int,
 
 def evm_eip3009_calldata(sig: dict) -> str:
     """Calldata for the token's external function (…WithAuthorization(…nonce,v,r,s)) for a sig from evm_eip3009_authorize.
+
+    Search: calldata for transfer with authorization, call data of the authorize function, calldata built from the signature
 
     The call parameters come from the same type string as the signed struct, plus
     v,r,s — so the calldata and the digest cannot drift apart. The v word is uint8,

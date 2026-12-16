@@ -1,5 +1,7 @@
 """secp256k1 key and signature without eth libraries: address, digest signing, recovery.
 
+Search: secp256k1 keys without eth libraries, wallet address and digest signing in pure python, eip 55 address from a private key
+
 Project wallets sometimes live in a venv with no crypto stack at all, and an
 EIP-712 digest for a foreign escrow API is needed today. Hence pure secp256k1:
 point arithmetic on cryptography, keccak on pycryptodome, RFC6979 signing and
@@ -25,6 +27,8 @@ EVM_KEYS_G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 def evm_keys_address(priv) -> str:
     """The wallet's EIP-55 address from a private key — no web3, no eth_account.
 
+    Search: wallet address from private key, eip 55 checksum address without web3, what address is this key
+
     Args:
         priv: the private key: int or a hex string with 0x.
     """
@@ -33,6 +37,8 @@ def evm_keys_address(priv) -> str:
 
 def evm_keys_sign(priv, digest) -> dict:
     """Sign a digest with secp256k1 — a signature with a key check and recovery.
+
+    Search: sign a digest with secp256k1, signature with recovery id from a key, sign without eth account
 
     Args:
         priv: the private key, int or a hex string.

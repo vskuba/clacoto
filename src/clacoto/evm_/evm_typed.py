@@ -1,5 +1,7 @@
 """EIP-712 typed data: domainSeparator, structHash, digest — without eth_account.
 
+Search: eip 712 typed data digest, domain separator and struct hash by hand, what digest does the escrow api expect
+
 Foreign escrow APIs accept a signature over an EIP-712 digest, and the typed
 structures had to be assembled by hand every time. Here is the canon: typeHash =
 keccak(type string), structHash = keccak(typeHash ‖ fields), digest =
@@ -13,6 +15,8 @@ from clacoto.evm_.evm_keys import _k as _keccak  # the same keccak, not written 
 def evm_typed_domain(name: str, version: str, chain_id: int, verifying_contract: str) -> str:
     """The domainSeparator (hex) — an EIP-712 domain: token name, version, chain, contract.
 
+    Search: domain separator of eip 712, token name version chain contract hashed, the domain part of the digest
+
     Returns:
         '0x…' — keccak of the domain hash with the four standard fields.
     """
@@ -22,6 +26,8 @@ def evm_typed_domain(name: str, version: str, chain_id: int, verifying_contract:
 
 def evm_typed_digest(type_signature: str, fields: dict, domain: str) -> str:
     """The EIP-712 digest to sign: 0x1901 ‖ domain ‖ struct — exactly what gets signed.
+
+    Search: eip 712 digest to sign, zero x one nine zero one domain struct, the exact bytes a signature covers
 
     Args:
         type_signature: the canonical type with fields, e.g.
@@ -45,7 +51,10 @@ def evm_typed_digest(type_signature: str, fields: dict, domain: str) -> str:
 
 
 def evm_typed_type_hash(type_signature: str) -> str:
-    """The struct's typeHash (keccak of the canonical type string) — for checking against a foreign SDK."""
+    """The struct's typeHash (keccak of the canonical type string) — for checking against a foreign SDK.
+
+    Search: type hash of a struct, keccak of the canonical type string, check a type hash against a foreign sdk
+    """
     return '0x' + _keccak(type_signature.encode()).hex()
 
 
