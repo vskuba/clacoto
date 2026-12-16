@@ -1,5 +1,7 @@
 """Pass: walk the units in one body — gate, mark before the work, the work itself.
 
+Search: pass over many units in one body, gate mark and work per unit, walk sites accounts devices once each
+
 A round is "once every N seconds"; a pass is one of its firings. A round that
 runs not one thing but many (sites, accounts, devices) always has a pass of one
 shape:
@@ -70,6 +72,8 @@ async def round_pass_run(rows: list, *,
                          offset_hours: int = 0,
                          keep_going: bool = False) -> list[tuple]:
     """Walks the units in one skeleton; returns "unit — result" pairs.
+
+    Search: walk the units with gate and mark, pass over rows doing the work once each, unit by unit pass of a round
 
     Args:
         rows: the units to walk. Numbers, dicts, tuples — whatever the query

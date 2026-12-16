@@ -1,5 +1,7 @@
 """Pace in process memory: when this key was visited last.
 
+Search: pace in process memory, when this key was visited last, how often we go not how often we wake
+
 The cheapest way to separate "how often we wake up" from "how often we go": a
 `{key: time}` dict and a comparison of two numbers. No request, no network, no
 failure to handle.
@@ -43,6 +45,8 @@ import time
 def round_mem_due(mem: dict, key, every: float) -> bool:
     """Has the pace of this key come due: at least `every` since the last pass.
 
+    Search: is the pace of this key due, at least N since the last pass in memory, cheap in process throttle
+
     Args:
         mem: the pace dict — one per round, created at module level.
         key: what we mark. The walked unit, a "unit and activity" pair, an
@@ -61,6 +65,8 @@ def round_mem_due(mem: dict, key, every: float) -> bool:
 
 def round_mem_mark(mem: dict, key) -> None:
     """Remember the moment of the pass — the pace is counted from it.
+
+    Search: remember the moment of the pass, stamp the last visit of a key, pace counted from this mark
 
     Args:
         mem: the same dict as in `round_mem_due`.
