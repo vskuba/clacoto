@@ -1,5 +1,7 @@
 """Day shifts ↔ Cronicle schedule: the same thing said in two languages.
 
+Search: day shifts to cronicle schedule, nine to six written as cron enumerations, shift ribbon and scheduler agreement
+
 A person sets the schedule in **shifts** — "from nine to six", a ribbon on the
 day scale. Cronicle stores it as an **enumeration** —
 `{'hours': [9, 10, …], 'minutes': [0]}`. Both records are about the same thing,
@@ -48,6 +50,8 @@ CRONICLE_SHIFT_HOUR = 60
 
 def cronicle_shift_timing(rows: list, minute: int = CRONICLE_SHIFT_MINUTE) -> dict:
     """Shifts → Cronicle schedule.
+
+    Search: shifts to cronicle schedule, convert working hours into run minutes, encode a day shift for the scheduler
 
     Args:
         rows: shifts of the form `[{'from': '09:00', 'to': '18:00'}, …]`.
@@ -102,6 +106,8 @@ def cronicle_shift_timing(rows: list, minute: int = CRONICLE_SHIFT_MINUTE) -> di
 def cronicle_shift_rows(timing: dict) -> list:
     """Cronicle schedule → shifts for the ribbon.
 
+    Search: cronicle schedule to shifts for the ribbon, decode run minutes into hours, what hours does this event work
+
     Args:
         timing: `{'hours': [...], 'minutes': [...]}` as Cronicle gives it.
 
@@ -140,7 +146,10 @@ def cronicle_shift_rows(timing: dict) -> list:
 
 
 def cronicle_shift_minute(timing: dict) -> int:
-    """At which minute of the hour the run stands. No enumeration — zero, the start of the hour."""
+    """At which minute of the hour the run stands. No enumeration — zero, the start of the hour.
+
+    Search: minute of the hour a cronicle run stands on, at what minute the event fires, enumeration minute part
+    """
     minutes = [int(one) for one in (timing or {}).get('minutes') or []
                if str(one).strip().isdigit() and 0 <= int(one) <= 59]
 

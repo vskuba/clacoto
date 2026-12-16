@@ -61,6 +61,8 @@ def cronicle_log_prune(keep_days: int = CRONICLE_LOG_KEEP_DAYS, base_dir: str = 
     """
     Delete Cronicle logs older than `keep_days` days.
 
+    Search: delete cronicle logs older than a few days, prune run history and archives, cronicle disk housekeeping
+
     Args:
         keep_days: how many last days to keep. Never less than one: zero would
             mean "remove today's log too", including the one Cronicle is
@@ -92,6 +94,8 @@ def cronicle_log_sizes(base_dir: str = '') -> dict:
     """
     Size of both Cronicle piles in bytes: log archives and run history.
 
+    Search: size of the cronicle log piles, how much disk do cronicle logs take, log archives and history bytes
+
     Returns:
         `{'archives': int, 'jobs': int}`. No directory — zero, this is not an
         error: on a fresh installation Cronicle has not rotated anything yet.
@@ -107,6 +111,8 @@ def cronicle_log_sizes(base_dir: str = '') -> dict:
 def cronicle_log_report(stats: dict, sizes: dict) -> str:
     """
     Report line: what was removed and how much remains.
+
+    Search: cronicle log cleanup report line, what was removed and how much remains, daily log pruning summary
 
     The report is short and goes out once a day, so no headings and lists — a
     person reads it at a glance in the notification feed.
