@@ -93,11 +93,6 @@ from clacoto.cli_.cli_argparse import ToolArgumentParser
 # movement means there is nothing left to move.
 WEB_FILL_FROZEN_DAYS = 14
 
-# How many diary rows the report lifts at a time. Slices are frequent, but even over a
-# year they add up to thousands; the aggregates are counted by the database, and into
-# memory goes as much as a human can read.
-WEB_FILL_LOG_ROWS = 400
-
 
 async def web_fill_note(name: str, items, whole: bool = True,
                         when: datetime | None = None) -> dict:

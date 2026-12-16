@@ -24,9 +24,6 @@ import json
 import re
 from urllib.parse import urljoin
 
-# lazy-loading attributes: the original is there, `src` is usually a thumbnail
-WEB_GALLERY_ATTRS = ('data-src', 'data-full', 'data-original', 'data-orig',
-                    'data-lazy', 'src', 'srcset', 'data-srcset')
 # the thumbnail suffix before the extension: `-s`, `-thumb`, `-200x200`, `_small`, `@2x`
 WEB_GALLERY_SUF = r'(?:[-_](?:s|tn|thumb|small|medium|\d{2,4}x\d{2,4})|@2x)$'
 # the page's utility graphics: logos and lazy-loading stubs do not go into the selection
