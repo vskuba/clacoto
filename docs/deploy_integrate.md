@@ -18,10 +18,13 @@
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
-| `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout | refused when the checkout is dirty, on another branch, or the default branch moved during the run |
+| `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
 
-The answer is a short table — step, result, time — and the new HEAD on success. The default
-branch is found from `origin/HEAD`, else the first of `master`/`main`.
+The answer is a short table — step, result, time — and the new HEAD on success. The header
+always names the commits the integration branch has **ahead of the default branch**, with
+their subjects (`ahead` in the returned dict): leftover picks of a failed run are no longer
+picked, but they are still on the branch and still land — so what a landing brings is always
+shown. The default branch is found from `origin/HEAD`, else the first of `master`/`main`.
 
 ## 2. The per-repo profile
 
@@ -42,9 +45,13 @@ branch is found from `origin/HEAD`, else the first of `master`/`main`.
 * `{python}`, `{repo}`, `{worktree}` are substituted: the main checkout's interpreter
   (`project_setup_python`), the main checkout, the integration worktree. Other braces stay
   as they are — an `awk '{print $1}'` in a command survives.
-* The checks run **in the integration worktree**, under the main checkout's interpreter;
-  the DBus session address is supplied when the environment lacks it (the systemd scope
-  needs it).
+* The checks run **in the integration worktree**, under the main checkout's interpreter,
+  with a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
+  are dropped from the inherited environment — an inherited `PYTHONPATH` pointing at
+  another checkout makes the suite collect the wrong modules. A command that needs one of
+  them sets it explicitly itself (a shell assignment like the defaults' `PYTHONPATH=src:.`,
+  or an `env` wrapper); the drop never touches that setting. The DBus session address is
+  supplied when the environment lacks it (the systemd scope needs it).
 * `identity_email`, when set, is also the committer identity of the cherry-picks: the
   author stays as it was, the committer becomes the profile's. The identity step then
   verifies both roles of every new commit.
@@ -62,11 +69,19 @@ integration worktree is never reset: that may be human work, the run stops and s
 A commit already in the default branch (or already applied under another sha — a rebased
 twin) is skipped with a note: re-running the same command after `--land` is a green no-op.
 
+When the default branch has **not** moved since a failed run, the leftover picks stay on
+the integration branch (it still fast-forwards onto the default, so no reset happens). The
+next run picks nothing new — but the header and the land row list those commits ahead of
+the default with their subjects, so what is landed is never invisible.
+
 ## 4. ⚠ The landing guards
 
 `--land` writes the default branch of the **main** checkout only when all three hold:
 
-1. the checkout is clean (`git status --porcelain` is empty);
+1. the checkout has no **tracked** changes (`git status --porcelain --untracked-files=no`
+   is empty). Untracked files — another session's notes, a stray `.claude/worktrees/` — do
+   not block the landing: an ff-only merge does not touch them, and git itself refuses the
+   merge when an untracked file would be overwritten;
 2. it stands on the default branch itself;
 3. the default branch did not move since the run started (the tip is recorded up front).
 

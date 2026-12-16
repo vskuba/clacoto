@@ -135,6 +135,39 @@ def test_profile_command_placeholders_are_substituted(tmp_path):
     assert res['ok'], res['error']
 
 
+# ————— the check environment —————
+
+def test_checks_run_with_a_sanitized_environment(tmp_path, monkeypatch):
+    """Inherited PYTHONPATH/PYTHONHOME/VIRTUAL_ENV/PYTEST_* never reach a check command."""
+    repo = _repo(tmp_path)
+    monkeypatch.setenv('PYTHONPATH', '/another/checkout/src')
+    monkeypatch.setenv('PYTHONHOME', '/another/python')
+    monkeypatch.setenv('VIRTUAL_ENV', '/another/venv')
+    monkeypatch.setenv('PYTEST_ADDOPTS', '--poison')
+    out = tmp_path / 'env.txt'
+    _profile(repo, test=f'env > {out}')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    lines = out.read_text(encoding='utf-8').splitlines()
+    assert not [line for line in lines
+                if line.startswith(('PYTHONPATH=', 'PYTHONHOME=', 'VIRTUAL_ENV=', 'PYTEST_'))]
+
+
+def test_check_command_sets_the_dropped_variables_itself(tmp_path, monkeypatch):
+    """An explicit assignment in the profile command survives the environment drop."""
+    repo = _repo(tmp_path)
+    monkeypatch.setenv('PYTHONPATH', '/another/checkout/src')
+    out = tmp_path / 'env.txt'
+    _profile(repo, test=f'PYTHONPATH=explicit env > {out}')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert 'PYTHONPATH=explicit' in out.read_text(encoding='utf-8').splitlines()
+
+
 # ————— conflicts and failures —————
 
 def test_conflict_aborts_and_reports_files_and_hunks(tmp_path):
@@ -292,11 +325,47 @@ def test_rerun_after_land_is_a_green_noop(tmp_path):
     assert again['head'] == first['head']
 
 
+def test_leftover_picks_are_shown_ahead_and_landed(tmp_path):
+    """A failed run leaves picks on the branch; the next run shows them ahead and lands them.
+
+    The default branch does not move between the runs, so the scratch branch keeps the
+    picks: the second run picks nothing new, yet the header and the land row must name
+    every commit the landing brings, with its subject.
+    """
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'leftover one')
+    _commit(repo, 'b.txt', 'two\n', 'leftover two')
+    _git(repo, 'checkout', '-q', 'master')
+    gate = tmp_path / 'gate'
+    _profile(repo, test=f'test -f {gate}')
+    failed = _run(repo, ['feature'], tmp_path)
+    assert not failed['ok']
+    gate.write_text('open\n', encoding='utf-8')        # the check is fixed, master stays put
+
+    mid = _run(repo, ['feature'], tmp_path)
+    assert mid['ok'], mid['error']
+    assert mid['picked'] == []
+    assert [one.split(' ', 1)[1] for one in mid['ahead']] == ['leftover one', 'leftover two']
+    text = deploy_integrate_format(mid)
+    assert 'ahead of master' in text
+    assert 'leftover one' in text and 'leftover two' in text
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+    assert res['ok'], res['error']
+    assert res['picked'] == []
+    land = next(one for one in res['steps'] if one['step'] == 'land')
+    assert 'leftover one' in land['detail'] and 'leftover two' in land['detail']
+    assert config_root_git(repo, 'rev-parse', 'master') == res['head']
+    subjects = _git(repo, 'log', '--format=%s', '-2').splitlines()
+    assert subjects == ['leftover two', 'leftover one']
+
+
 def test_land_refuses_a_dirty_main_checkout(tmp_path):
-    """An untracked file in the main checkout is enough to refuse the landing."""
+    """A tracked modification in the main checkout is enough to refuse the landing."""
     repo = _repo(tmp_path)
     _profile(repo)
-    (repo / 'stray.txt').write_text('untracked\n', encoding='utf-8')
+    (repo / 'file.txt').write_text('edited\n', encoding='utf-8')
     tip = config_root_git(repo, 'rev-parse', 'master')
 
     res = _run(repo, ['HEAD'], tmp_path, land=True)
@@ -304,6 +373,42 @@ def test_land_refuses_a_dirty_main_checkout(tmp_path):
     assert not res['ok']
     assert 'dirty' in res['error']
     assert config_root_git(repo, 'rev-parse', 'master') == tip
+
+
+def test_land_ignores_untracked_files_in_the_main_checkout(tmp_path):
+    """Untracked notes (another session's files) do not block the landing and survive it."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    (repo / 'stray.txt').write_text('notes\n', encoding='utf-8')
+    (repo / '.claude' / 'worktrees').mkdir(parents=True)
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    assert res['head'] == config_root_git(repo, 'rev-parse', 'master')
+    assert (repo / 'stray.txt').read_text(encoding='utf-8') == 'notes\n'
+    assert (repo / '.claude' / 'worktrees').is_dir()
+
+
+def test_land_refuses_when_an_untracked_file_would_be_overwritten(tmp_path):
+    """Git's own guard: an untracked file the merge would overwrite stops the landing."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'clash.txt', 'incoming\n', 'adds clash')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    (repo / 'clash.txt').write_text('human work\n', encoding='utf-8')
+    tip = config_root_git(repo, 'rev-parse', 'master')
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert not res['ok']
+    assert next(one for one in res['steps'] if one['step'] == 'land')['result'] == 'fail'
+    assert config_root_git(repo, 'rev-parse', 'master') == tip
+    assert (repo / 'clash.txt').read_text(encoding='utf-8') == 'human work\n'
 
 
 def test_land_refuses_a_checkout_on_another_branch(tmp_path):

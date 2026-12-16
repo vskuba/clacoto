@@ -22,7 +22,11 @@ report; the default branch is never touched before `--land`, and never pushed.
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope) |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
-| land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it is clean, on the default branch, and the branch did not move meanwhile |
+| land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
+
+The report header always names the commits the integration branch has AHEAD of the default
+branch, with their subjects, and the land step repeats them: leftover picks of a failed run
+are no longer picked, but they are still on the branch and still land — so what lands is shown.
 
 ## The per-repo profile
 
@@ -36,17 +40,23 @@ a layer checkout nor carries a profile stops with a clear report: there is nothi
 ⚠⚠ The integration branch is **scratch**: when it cannot fast-forward to the default branch
 (leftover picks of a failed run), it is reset to it — otherwise one failed run would block every
 next one. A dirty integration worktree is never reset: that may be human work, the run stops.
-⚠ The checks run in the integration worktree, under the main checkout's interpreter; the suite
-command carries its own memory scope (`systemd-run --user --scope -p MemoryMax=3G
--p MemorySwapMax=0`), and the DBus session address is supplied when the environment lacks it.
+⚠ The checks run in the integration worktree, under the main checkout's interpreter, with a
+sanitized environment: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped
+from the inherited environment — a `PYTHONPATH` pointing at another checkout makes the suite
+collect the wrong modules. A command that needs one of them sets it explicitly itself (the
+layer defaults do: `PYTHONPATH=src:.`). The suite command carries its own memory scope
+(`systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0`), and the DBus session
+address is supplied when the environment lacks it.
 ⚠ On a conflict the pick is aborted and the report names the conflicting files with their hunk
 counts; the default branch stays untouched. A commit already in the default branch (or already
 applied under another sha) is skipped with a note — re-running the same command after `--land`
 is a green no-op, not a failure. On a failing check the tail of its output is printed and the
 full output saved under `/tmp` (the base directory of the worktrees).
-⚠ `--land` refuses a dirty main checkout, a checkout on another branch, and a default branch
-that moved during the run. Nothing is ever pushed; no ref other than the integration branch
-and (with `--land`) the default branch is ever written.
+⚠ `--land` refuses a main checkout with tracked changes (`git status --porcelain
+--untracked-files=no`), a checkout on another branch, and a default branch that moved during
+the run. Untracked files do not block the landing: an ff-only merge does not touch them, and
+git itself refuses if one would be overwritten. Nothing is ever pushed; no ref other than
+the integration branch and (with `--land`) the default branch is ever written.
 """
 import argparse
 import getpass
@@ -82,6 +92,12 @@ DEPLOY_INTEGRATE_GIT_TIMEOUT = 120.0
 # How many tail lines of a failing output are printed; the whole output goes to the log file.
 DEPLOY_INTEGRATE_TAIL = 20
 
+# Inherited variables that must not leak into the checks: a PYTHONPATH pointing at another
+# checkout makes the suite collect the wrong modules. A command that needs one sets it
+# explicitly itself (a shell assignment or `env`), which the drop does not touch.
+DEPLOY_INTEGRATE_ENV_DROP = ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')
+DEPLOY_INTEGRATE_ENV_DROP_PREFIXES = ('PYTEST_',)
+
 # The default commands for a clacoto-layer checkout without a profile. `{python}` is the main
 # checkout's interpreter. `lint` has no default: the precheck already carries the lint lane.
 DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
@@ -103,14 +119,17 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
         refs: commits or local branches; a branch expands to its commits ahead of the default
             branch, oldest first.
         land: with True, fast-forward the default branch of the MAIN checkout to the result —
-            only when that checkout is clean, on the default branch, and it did not move.
+            only when that checkout has no tracked changes, is on the default branch, and it
+            did not move.
         no_smoke: skip the smoke check.
         worktree_root: base directory of the stable worktree path; empty — `/tmp/<user>`.
 
     Returns:
-        dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'head',
-        'steps': [{'step', 'result', 'sec', 'detail'}], 'error', 'log'}` — `result` is
-        `ok`/`fail`/`skip`, `log` names the saved output of a failing check (empty otherwise).
+        dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'ahead',
+        'head', 'steps': [{'step', 'result', 'sec', 'detail'}], 'error', 'log'}` — `result`
+        is `ok`/`fail`/`skip`, `ahead` lists the commits the integration branch has ahead of
+        the default branch as `'<sha> <subject>'` (oldest first, what a landing would bring),
+        `log` names the saved output of a failing check (empty otherwise).
 
     ⚠ Nothing is pushed and no foreign ref is written: the integration branch is the tool's
     own, the default branch moves only under `--land` and only fast-forward.
@@ -123,7 +142,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
     name = main.name
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'repo': name, 'main': str(main), 'worktree': str(base / f'{name}-integrate'),
-           'branch': f'{name}-integrate', 'default': '', 'picked': [], 'head': '',
+           'branch': f'{name}-integrate', 'default': '', 'picked': [], 'ahead': [], 'head': '',
            'steps': [], 'error': '', 'log': ''}
     try:
         res['default'] = _default_branch(main)
@@ -131,6 +150,9 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
         profile = deploy_integrate_profile(main)
         _phase(res, 'worktree', _worktree, res, main, base_tip)
         _phase(res, 'pick', _pick, res, main, refs, profile)
+        # What a landing would bring: leftover picks of a failed run are no longer picked,
+        # but they are still on the branch — the report must always show them.
+        res['ahead'] = _ahead(res['worktree'], res['default'])
         _checks(res, main, profile, no_smoke, base)
         _phase(res, 'identity', _identity, res, profile)
         if land:
@@ -166,10 +188,18 @@ def deploy_integrate_format(res: dict) -> str:
     """The run as a short table — step, result, time — and the failure report under it.
 
     Search: integration report table, integrate step results, integration failure tail.
+
+    The header names the commits the integration branch has ahead of the default branch,
+    with their subjects: leftover picks of a failed run are no longer picked but still land,
+    so what a landing brings is always shown.
     """
-    lines = [f'integrate {res["repo"]}: {len(res["picked"])} commit(s) on {res["branch"]}',
-             f'worktree: {res["worktree"]}',
-             f'{"step":<12} {"result":<7} {"time":>7}']
+    lines = [f'integrate {res["repo"]}: {len(res["picked"])} commit(s) picked on {res["branch"]}']
+    ahead = res.get('ahead') or []
+    if ahead:
+        lines.append(f'ahead of {res["default"]} ({len(ahead)} commit(s), what a landing brings):')
+        lines.extend(f'  {one}' for one in ahead)
+    lines += [f'worktree: {res["worktree"]}',
+              f'{"step":<12} {"result":<7} {"time":>7}']
     for one in res['steps']:
         lines.append(f'{one["step"]:<12} {one["result"]:<7} {one["sec"]:>6.2f}s'
                      + (f'  {one["detail"]}' if one['detail'] else ''))
@@ -301,6 +331,12 @@ def _ancestor(wt: str, sha: str) -> bool:
     return done.returncode == 0
 
 
+def _ahead(wt: str, default: str) -> list:
+    """The commits the branch has ahead of the default, oldest first, as `'<sha> <subject>'`."""
+    out = _git(wt, 'log', '--reverse', '--format=%h %s', f'{default}..HEAD')
+    return out.splitlines() if out else []
+
+
 def _pick_env(wt: str, profile: dict) -> dict:
     """The cherry-pick environment: the profile identity as committer when it is set."""
     env = dict(os.environ)
@@ -327,7 +363,11 @@ def _conflicts(wt: str) -> list:
 
 
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) -> None:
-    """Run the profile's checks in the integration worktree; the first failure stops the run."""
+    """Run the profile's checks in the integration worktree; the first failure stops the run.
+
+    The environment is sanitized (`_check_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
+    `VIRTUAL_ENV` and `PYTEST_*` never reach a check unless the command sets them itself.
+    """
     wt = Path(res['worktree'])
     layer = deploy_smoke_applies(wt)
     if not profile and not layer:
@@ -337,7 +377,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) ->
         _row(res, 'checks', time.monotonic(), 'fail', message)
         raise RuntimeError(message)
     python = project_setup_python(str(main))
-    env = dict(os.environ)
+    env = _check_env()
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
@@ -387,6 +427,19 @@ def _fill(text: str, fill: dict) -> str:
     return text
 
 
+def _check_env() -> dict:
+    """The caller's environment without the variables that would redirect the checks.
+
+    `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped: an inherited
+    `PYTHONPATH` pointing at another checkout makes the suite collect the wrong modules.
+    A profile command that needs one sets it explicitly itself — a shell assignment
+    (`PYTHONPATH=src:. ...`) or an `env` wrapper — and that setting is untouched by the drop.
+    """
+    return {key: value for key, value in os.environ.items()
+            if key not in DEPLOY_INTEGRATE_ENV_DROP
+            and not key.startswith(DEPLOY_INTEGRATE_ENV_DROP_PREFIXES)}
+
+
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
     """One check command: (return code, whole output); a timeout is a failure with its partial output."""
     try:
@@ -423,10 +476,15 @@ def _identity(res: dict, profile: dict) -> None:
 
 
 def _land(res: dict, main: Path, base_tip: str) -> None:
-    """Fast-forward the default branch of the MAIN checkout — only when it is safe."""
+    """Fast-forward the default branch of the MAIN checkout — only when it is safe.
+
+    Dirty means TRACKED changes only: an ff-only merge does not touch untracked files
+    (another session's notes, a stray worktree directory), and git itself refuses the
+    merge when an untracked file would be overwritten.
+    """
     started = time.monotonic()
-    if config_root_git(main, 'status', '--porcelain'):
-        raise RuntimeError(f'the main checkout {main} is dirty — refusing to land')
+    if config_root_git(main, 'status', '--porcelain', '--untracked-files=no'):
+        raise RuntimeError(f'the main checkout {main} is dirty (tracked changes) — refusing to land')
     here = config_root_git(main, 'symbolic-ref', '--short', 'HEAD')
     if here != res['default']:
         raise RuntimeError(f'the main checkout is on {here!r}, not {res["default"]!r} — refusing to land')
@@ -436,7 +494,9 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
                            f'({base_tip[:12]} -> {now[:12]}) — refusing to land')
     _git(main, 'merge', '--ff-only', res['branch'])
     res['head'] = _git(main, 'rev-parse', 'HEAD')
-    _row(res, 'land', started, 'ok', f'landed; HEAD {res["head"][:12]}')
+    ahead = res.get('ahead') or []
+    detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
+    _row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
 
 
 def _git(repo, *args, env=None) -> str:
