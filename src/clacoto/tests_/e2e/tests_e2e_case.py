@@ -1,5 +1,7 @@
 """E2E case: reading YAML and parsing it into what the run understands.
 
+Search: e2e case yaml read and parsed, declarative browser case for acceptance, what a yaml acceptance case means
+
 A case describes **one page**: what it is called for a human, what it guards, at
 which widths to look at it, which areas to measure and what to check in the content.
 Files lie in the project (`tests_e2e/*.yaml`), not in the layer: the selector lives in one
@@ -56,6 +58,8 @@ TESTS_E2E_CASE_WAIT = 1500
 def tests_e2e_case_load(path: str) -> dict:
     """Read one case from a YAML file.
 
+    Search: read one e2e case from yaml, load an acceptance case file, parse a single case
+
     Args:
         path: path to the `.yaml`.
 
@@ -75,6 +79,8 @@ def tests_e2e_case_load(path: str) -> dict:
 
 def tests_e2e_case_list(folder: str) -> list:
     """All cases of a directory, by file name.
+
+    Search: all e2e cases of a directory, list acceptance cases by file name, which cases exist for the folder
 
     Args:
         folder: directory with `*.yaml`.
@@ -96,7 +102,10 @@ def tests_e2e_case_list(folder: str) -> list:
 
 
 def tests_e2e_case_parse(raw: dict, path: str = '') -> dict:
-    """Raw YAML → case with defaults; see `tests_e2e_case_load`."""
+    """Raw YAML → case with defaults; see `tests_e2e_case_load`.
+
+    Search: raw yaml to case with defaults, turn a case dict into the run shape, validate case fields
+    """
     name = str(raw.get('name') or '').strip()
     page = str(raw.get('page') or '').strip()
     if not name or not page:
@@ -124,6 +133,8 @@ def tests_e2e_case_parse(raw: dict, path: str = '') -> dict:
 
 def tests_e2e_case_peer(raw: dict, name: str, path: str = '') -> dict:
     """The second side of a case — the same check on a NEIGHBOUR installation.
+
+    Search: second side of a case for a peer install, two sided acceptance on neighbours, compare case on another install
 
     Args:
         raw: the `peer` block from YAML — own `page`, `steps`, `areas`, `checks`.
@@ -174,7 +185,10 @@ def tests_e2e_case_peer(raw: dict, name: str, path: str = '') -> dict:
 
 
 def tests_e2e_case_size(width: int) -> tuple:
-    """Viewport per width: (width, height)."""
+    """Viewport per width: (width, height).
+
+    Search: viewport pair from a width, e2e height for the width, browser window size of the check
+    """
     return int(width), TESTS_E2E_CASE_HEIGHT.get(int(width),
                                                  TESTS_E2E_CASE_HEIGHT_DEFAULT)
 

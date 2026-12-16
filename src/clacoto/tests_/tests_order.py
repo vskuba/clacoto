@@ -1,5 +1,7 @@
 """Failure from order, not from the change: each fallen test — separately.
 
+Search: failure from order not from the change, rerun each fallen test alone, change culprit or order victim
+
 Editing the common skeleton (rounds, delegates, hooks), it is easy to get a "red group"
 unrelated to the change: tests share module state —
 a tempo mark in process memory, a feed ring — and in the common run someone
@@ -39,6 +41,8 @@ TESTS_ORDER_FAILED_RE = re.compile(r'^FAILED (\S+::\S+)', re.M)
 def tests_order(report: str, extra: tuple = ()) -> list:
     """Each fallen test — isolated: the change is to blame or order.
 
+    Search: rerun fallen tests in isolation, tell order failures from change failures, isolate each failing test
+
     Args:
         report: run output with `FAILED ...` lines (usually `pytest -q`).
         extra: additional pytest arguments (`('-m', 'chat')`).
@@ -67,7 +71,10 @@ def tests_order(report: str, extra: tuple = ()) -> list:
 
 
 def tests_order_format(rows: list) -> str:
-    """Report in words: first the change culprits, then the order victims."""
+    """Report in words: first the change culprits, then the order victims.
+
+    Search: report first culprits then victims, order failures in words, render the isolation results
+    """
     blame = [r for r in rows if not r['alone_ok']]
     order = [r for r in rows if r['alone_ok']]
 

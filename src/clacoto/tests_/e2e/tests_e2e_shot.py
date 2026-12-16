@@ -1,5 +1,7 @@
 """Frames of checked areas over the shot.
 
+Search: area frames drawn over the screenshot, marked frame of checked areas, e2e shot with boxes
+
 There are two frames: plain and marked. The marked answers "what exactly
 was checked and where it is on the screen", the plain is needed exactly when the frame landed
 over a defect — cut text under a red line is not visible.
@@ -34,6 +36,8 @@ TESTS_E2E_SHOT_WIDTH = 3
 
 def tests_e2e_shot_marked(plain: str, out: str, areas: list) -> str:
     """Frame with area frames; return the marked path.
+
+    Search: screenshot with area boxes, draw frames over the plain shot, marked acceptance frame path
 
     Args:
         plain: the plain frame.

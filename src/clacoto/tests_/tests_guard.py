@@ -1,6 +1,8 @@
 """
 Acceptance guard that does not catch its own explanations.
 
+Search: acceptance guard without its own explanations, assert on code ignoring comments and docstrings, guard that the code really calls
+
 An acceptance guard is a test that watches not behaviour but structure: "the rule
 lives in one place", "this regex did not come back", "the transition stands before the call".
 It is written by substring search, and that is where it breaks: **the name of the removed rule
@@ -65,6 +67,8 @@ def tests_guard_code(target) -> str:
     """
     Acceptance guard: code without comments and docstrings, search by substring.
 
+    Search: assert on code without comments, substring search in the executable code only, acceptance check ignores docstrings
+
     Args:
         target: a function, class, module or file path.
 
@@ -100,6 +104,8 @@ def tests_guard_calls(target) -> set:
     """
     Which functions are really called inside.
 
+    Search: which functions are really called inside, assert the call list of the code, does this code actually call the function
+
     Args:
         target: a function, class, module or file path.
 
@@ -124,6 +130,8 @@ def tests_guard_calls(target) -> set:
 def tests_guard_kwargs(target, call: str = '') -> dict:
     """
     With which named arguments functions are called.
+
+    Search: named arguments the call passes, assert kwargs of a call inside code, did the call pass the flag
 
     Args:
         target: where to look.
@@ -152,6 +160,8 @@ def tests_guard_kwargs(target, call: str = '') -> dict:
 def tests_guard_text(text: str) -> str:
     """
     Text without comments — for non-Python: SQL, markup, styles.
+
+    Search: strip comments from non python text, guard sql markup styles without comments, comment free view of any text
 
     Args:
         text: file content.
