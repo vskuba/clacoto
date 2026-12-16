@@ -113,6 +113,8 @@ class SentryNotFound(SentryError):
 def sentry_api_token(env_var: str = 'SENTRY_API_TOKEN') -> str:
     """The Sentry token: from the `env_var` variable, else from `~/.config/sentry_token`.
 
+    Search: sentry token from env or home file, where does the sentry key come from, sentry api credentials
+
     Raises:
         RuntimeError: no token in either place.
     """
@@ -129,6 +131,8 @@ def sentry_api_request(method: str, url_or_path: str, params: dict | list | None
                        body: dict | None = None, token: str | None = None,
                        base: str = BASE, timeout: float = 30):
     """A request to the Sentry API; returns parsed JSON (empty body → {}).
+
+    Search: a request to the sentry api, sentry rest call with json answer, hit the sentry endpoint raw
 
     Args:
         method: 'GET', 'PUT', …
@@ -168,6 +172,8 @@ def sentry_api_request(method: str, url_or_path: str, params: dict | list | None
 def sentry_api_region(org: str, token: str | None = None) -> str:
     """The organization's region base API address, e.g. `https://us.sentry.io/api/0`.
 
+    Search: sentry region base address, which sentry host serves the org, api url for the organization
+
     The region comes from `links.regionUrl` of the global `GET /organizations/` and
     is remembered per process: in a foreign region the organization is not visible
     (the list is `[]`), and that reads like a token refusal, not a foreign region.
@@ -189,7 +195,10 @@ def sentry_api_region(org: str, token: str | None = None) -> str:
 
 def sentry_api_projects(org: str, token: str | None = None,
                         base: str | None = None) -> list:
-    """The org projects: `[{slug, id}, …]`."""
+    """The org projects: `[{slug, id}, …]`.
+
+    Search: projects of the sentry org, project slugs and ids, what apps report to this sentry
+    """
     return sentry_api_request('GET', f'organizations/{org}/projects/', token=token,
                               base=base or sentry_api_region(org, token))
 
@@ -197,6 +206,8 @@ def sentry_api_projects(org: str, token: str | None = None,
 def sentry_api_issue(org: str, short_id: str, token: str | None = None,
                      base: str | None = None) -> dict:
     """The issue card by short id (`<PROJECT>-123`) — a search across the whole org.
+
+    Search: sentry issue card by short id, find the issue CORE dash number, the issue across the whole org
 
     Raises:
         RuntimeError: no issue with that short id.
@@ -213,6 +224,8 @@ def sentry_api_issues_top(org: str, project: str | int = -1, period: str = '24h'
                           query: str = 'is:unresolved', limit: int = 15,
                           token: str | None = None, base: str | None = None) -> list:
     """Top issues by frequency (`sort=freq`) over the `period` window (`24h`, `72h`, `7d`).
+
+    Search: top sentry issues by frequency, most frequent errors in the window, what breaks most in the last week
 
     Args:
         project: the project id or -1 — across all.
@@ -233,6 +246,8 @@ def sentry_api_issue_tags(org: str, issue_id, keys: tuple = (), limit: int = 8,
                           token: str | None = None, base: str | None = None) -> dict:
     """Issue tags with frequent values: `{key: [(value, how many times), …]}`.
 
+    Search: issue tags with frequent values, tag value counters of a sentry issue, which browsers hit this issue
+
     Args:
         keys: keep only these tags; empty — everything the API returned.
     """
@@ -247,6 +262,8 @@ def sentry_api_issue_tags(org: str, issue_id, keys: tuple = (), limit: int = 8,
 def sentry_api_issue_latest(org: str, issue_id, token: str | None = None,
                             base: str | None = None) -> dict:
     """The latest issue event: `{title, message, exception, tags}`.
+
+    Search: latest event of the sentry issue, newest exception message and tags, what did this issue throw last
 
     Returns:
         `exception` — a `{'type', 'value', 'frames'}` list, `frames` — tuples
@@ -278,6 +295,8 @@ def sentry_api_event_counts(org: str, project, start: str, end: str, query: str 
                             token: str | None = None, base: str | None = None) -> list:
     """Event counters over a window (Discover): `[{<fields>, 'count': N}, …]`.
 
+    Search: event counters over a window, discover query counts by fields, how many events per group per day
+
     Args:
         project: the project id.
         start, end: window bounds in ISO (`2026-12-01T00:00:00`).
@@ -300,6 +319,8 @@ def sentry_api_issue_resolve(org: str, issue_id, in_release: str = '',
                              token: str | None = None, base: str | None = None) -> dict:
     """Resolve an issue; with `in_release` — as resolved in a release.
 
+    Search: resolve a sentry issue, mark the issue resolved in release, close the error group
+
     Raises:
         SentryForbidden: the token lacks the `event:write` scope (a read-only token
             does not write) — the message names the required scope.
@@ -313,7 +334,10 @@ def sentry_api_issue_resolve(org: str, issue_id, in_release: str = '',
 
 
 def sentry_api_format_issues(rows: list) -> str:
-    """Top issues as lines: `count users firstSeen lastSeen project shortId | culprit | title`."""
+    """Top issues as lines: `count users firstSeen lastSeen project shortId | culprit | title`.
+
+    Search: top issues as readable lines, issue table with counts users and titles, sentry issues for the report
+    """
     out = []
     for r in rows:
         proj = r.get('project')
