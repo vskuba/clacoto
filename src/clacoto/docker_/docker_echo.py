@@ -1,5 +1,7 @@
 """The live code of the container: whether the file the started panel runs is the right one.
 
+Search: does the container see my edit, is the file mounted or baked into the image, which code the started container runs
+
 After a python edit the panel is restarted — but which code did it bring up? Is the directory
 mounted or is the image built with a copy of the edits — a question that each time was caught
 by hand: `docker compose exec -T <service> grep -c 'edit mark' /app/...`. This
@@ -14,6 +16,8 @@ from clacoto.docker_.compose_x import compose_x
 
 def docker_echo(path, must, *, service, app_dir='/app') -> dict:
     """How many times each edit mark is visible in the file inside the service.
+
+    Search: count the edit marks inside the container file, check the live code of the container, is my edit visible to the service
 
     Args:
         path: the file path in the project (the one that was edited).

@@ -28,6 +28,8 @@ def docker_compose_restart_wait(service: str, ready: str = '', timeout: float = 
                                 root: str = '') -> dict:
     """Restart the service and wait until it says it is alive.
 
+    Search: restart the service and wait until alive, compose restart with readiness wait, wait for uvicorn startup line
+
     Args:
         service: the compose-stack service name.
         ready: the regular expression of the ready line in the service journal ('Uvicorn running',
@@ -96,6 +98,8 @@ def docker_compose_logs_grep(service: str, pattern: str = '',
                              since: str = '10m', tail: int = 80,
                              root: str = '') -> dict:
     """The service journal lines for a period, filtered by a regular expression.
+
+    Search: service logs filtered by a regex, compose logs for the last ten minutes, find a line in the container journal
 
     Args:
         service: the service name.
