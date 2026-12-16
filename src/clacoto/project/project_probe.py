@@ -27,9 +27,10 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
+from clacoto.config_.config_root import config_root_main_root
 from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs,
-                               project_main_root, project_python)
+                               project_python)
 
 
 def project_probe_env(service: str = 'uvicorn', root=None) -> dict:
@@ -50,7 +51,7 @@ def project_probe_env(service: str = 'uvicorn', root=None) -> dict:
         service names are always replaced here, even where it is redundant: code outside will not
         notice it, and inside it does not happen.
     """
-    base = Path(root) if root else project_main_root()
+    base = Path(root) if root else config_root_main_root()
     try:
         ps = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],
                             cwd=str(base), capture_output=True,
@@ -121,7 +122,7 @@ def project_probe(code: str, service: str = 'uvicorn', root=None,
     Raises:
         RuntimeError: the service is not raised; a process return code ≠ 0 — the tail of stderr goes into the error text.
     """
-    base = Path(root) if root else project_main_root()
+    base = Path(root) if root else config_root_main_root()
     if is_async is None:
         is_async = 'await ' in code
     body = ('\n'.join('    ' + l for l in code.splitlines()) or '    pass')

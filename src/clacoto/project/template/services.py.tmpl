@@ -6,9 +6,9 @@ record (plus `name` — the canonical name), `project_service_field` — a singl
 canonical name is what gets printed to a person; the other spellings exist so search finds them.
 
     python3 -c "from clacoto_.clacoto_services import SHOP_SERVICES; \
-from project_.project_services import project_service; print(project_service(SHOP_SERVICES, 'orders_db'))"
+from clacoto.project.project_services import project_service; print(project_service(SHOP_SERVICES, 'orders_db'))"
 """
-# from project_.project_services import ServiceRegistry
+# from clacoto.project.project_services import ServiceRegistry
 #
 # SHOP_SERVICES = ServiceRegistry(
 #     services={

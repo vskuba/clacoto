@@ -93,7 +93,7 @@ def test_strip_reaches_the_environment(tmp_path, monkeypatch):
 
 
 def _fake(monkeypatch, tmp_path, rc=0, raises=None):
-    """`subprocess.run`, `project_root`, `project_python`, `project_env` are stand-ins; the return value is `calls`."""
+    """`subprocess.run`, `config_root_project_root`, `project_python`, `project_env` are stand-ins; the return value is `calls`."""
     calls, strips = [], []
 
     def run(argv, *args, **kwargs):
@@ -107,7 +107,7 @@ def _fake(monkeypatch, tmp_path, rc=0, raises=None):
         return {'X': '1'}
 
     monkeypatch.setattr(mod.subprocess, 'run', run)
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     monkeypatch.setattr(mod, 'project_python', lambda: Path('/proj/python'))
     monkeypatch.setattr(mod, 'project_env', project_env)
     return calls, strips

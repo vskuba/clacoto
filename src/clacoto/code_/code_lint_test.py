@@ -1885,6 +1885,33 @@ def test_alias_use_stops_on_a_new_import_of_an_old_module(tmp_path):
     assert found and all(one['level'] == 'stop' for one in found)
 
 
+def test_alias_use_reads_a_call_string_only_as_a_dotted_address(tmp_path, monkeypatch):
+    """A string in a call hits a module row only when it is dotted: `git config` is data.
+
+    A bare word named by a module row is an everyday collision — a git subcommand, a dict
+    key — while every real use of an old module address in a call is a dotted one.
+    """
+    from clacoto.code_ import code_lint as cl
+    from clacoto.clacoto.clacoto_alias import DeprecatedAlias
+    dotted = DeprecatedAlias('config_.config_def', 'config_.config_lint', 'module', 'x.py:1',
+                             '2026-06-01', '2027-01-15')
+    bare = DeprecatedAlias('config', 'config_', 'module', 'x.py:2', '2026-06-01', '2027-01-15')
+    monkeypatch.setattr(cl, '_alias_index',
+                        lambda: ({}, {'config_.config_def': dotted, 'config': bare}))
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        import importlib
+
+
+        def note_book_run():
+            """Hand a git section name and one real old address to a call."""
+            print('config')
+            return importlib.import_module('config_.config_def')
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert [one['name'] for one in found] == ['config_.config_def']
+
+
 def test_alias_use_debt_is_look_and_touch_makes_it_stop(tmp_path):
     """An old call of a deprecated name is look; editing the function that holds it makes it stop."""
     _git_init(tmp_path)

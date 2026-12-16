@@ -51,9 +51,9 @@ def test_base_without_published_port_is_error():
 
 def test_main_of_uses_the_common_git_of_the_given_checkout(tmp_path, monkeypatch):
     main = tmp_path / 'main'
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(main / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(main / '.git'))
     assert pwt._main_of(tmp_path / 'wt') == main
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: '')
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: '')
     assert pwt._main_of(tmp_path / 'wt') == tmp_path / 'wt'  # outside git — its own root
 
 
@@ -75,7 +75,7 @@ def test_ensure_links_symlinks_only_what_the_copy_lacks(tmp_path):
 
 def test_empty_submodules_lists_only_empty_dirs_with_content_in_main(tmp_path, monkeypatch):
     repo, wt = tmp_path / 'repo', tmp_path / 'wt'
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args:
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args:
                         'submodule.a.path src/a\nsubmodule.b.path src/b')
     (wt / 'src' / 'a').mkdir(parents=True)
     (repo / 'src' / 'a').mkdir(parents=True)
@@ -89,7 +89,7 @@ def test_empty_submodules_lists_only_empty_dirs_with_content_in_main(tmp_path, m
 
 def test_empty_submodules_ignores_missing_in_main(tmp_path, monkeypatch):
     repo, wt = tmp_path / 'repo', tmp_path / 'wt'
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: 'submodule.a.path src/a')
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: 'submodule.a.path src/a')
     (wt / 'src' / 'a').mkdir(parents=True)                   # the copy has it, the main checkout does not
     assert pwt._empty_submodules(wt, repo) == []
 
@@ -242,7 +242,7 @@ def test_up_restarts_existing_service_and_passes_worktree_dir(tmp_path, monkeypa
     repo.mkdir()
     wt.mkdir()
     (repo / '.env').write_text('x\n', encoding='utf-8')
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(repo / '.git'))
     monkeypatch.setattr(pwt, 'http_pool_client', _http())
     calls, _, _ = _fake(monkeypatch, ps_rows=[_row()])
     base = asyncio.run(pwt.project_worktree_up(str(wt)))
@@ -260,7 +260,7 @@ def test_up_without_running_service_starts_with_up_dash_d(tmp_path, monkeypatch)
     repo.mkdir()
     wt.mkdir()
     (repo / '.env').write_text('x\n', encoding='utf-8')
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(repo / '.git'))
     monkeypatch.setattr(pwt, 'http_pool_client', _http())
     calls, _, _ = _fake(monkeypatch, ps_rows=[], ps_after=[_row()])
     base = asyncio.run(pwt.project_worktree_up(str(wt)))
@@ -276,7 +276,7 @@ def test_up_php_project_raises_main_stack_not_uvicorn(tmp_path, monkeypatch):
     wt.mkdir()
     (repo / 'composer.json').write_text('{}\n', encoding='utf-8')
     (repo / '.env').write_text('x\n', encoding='utf-8')
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(repo / '.git'))
     seen = []
     monkeypatch.setattr(pwt, 'php_worktree_up',
                         lambda root, worktree='': seen.append(root) or 'the stack is raised')
@@ -294,7 +294,7 @@ def test_up_service_present_stays_on_old_path_even_with_composer(tmp_path, monke
     repo.mkdir()
     wt.mkdir()
     (repo / 'composer.json').write_text('{}\n', encoding='utf-8')
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(repo / '.git'))
     monkeypatch.setattr(pwt, 'http_pool_client', _http())
     calls, _, _ = _fake(monkeypatch, ps_rows=[], ps_after=[_row()],
                         config={'services': {'uvicorn_task': {'image': 'app-uvicorn'}}})
@@ -307,7 +307,7 @@ def test_up_service_present_stays_on_old_path_even_with_composer(tmp_path, monke
 def test_down_stops_and_removes_the_found_service(tmp_path, monkeypatch):
     repo = tmp_path / 'repo'
     repo.mkdir()
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: str(repo / '.git'))
     calls, _, _ = _fake(monkeypatch, ps_rows=[_row('uvicorn_task-abc')])
     answer = pwt.project_worktree_down('uvicorn_task')
     assert 'uvicorn_task-abc' in answer
@@ -440,7 +440,7 @@ def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.clacoto.path Clacoto'
     (repo / 'clacoto' / 'layer.py').write_text('', encoding='utf-8')
     wt.mkdir()
     (wt / 'clacoto').mkdir()                 # gitlink: `git worktree add` left it empty
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: (
+    monkeypatch.setattr(pwt, 'config_root_git', lambda cwd, *args: (
         str(repo / '.git') if args and args[0] == 'rev-parse' else gitmodules))
 
     def config():

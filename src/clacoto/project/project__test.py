@@ -49,7 +49,7 @@ def test_python_prefers_active_virtualenv(tmp_path, monkeypatch):
     _venv(active)
     _venv(root / '.venv')
     monkeypatch.setenv('VIRTUAL_ENV', str(active))
-    monkeypatch.setattr(mod, 'project_root', lambda: root)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: root)
     assert mod.project_python() == active / 'bin' / 'python'
 
 
@@ -58,7 +58,7 @@ def test_python_ignores_virtualenv_without_executable(tmp_path, monkeypatch):
     root = tmp_path / 'proj'
     expected = _venv(root / '.venv')
     monkeypatch.setenv('VIRTUAL_ENV', str(tmp_path / 'ghost'))
-    monkeypatch.setattr(mod, 'project_root', lambda: root)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: root)
     assert mod.project_python() == expected
 
 
@@ -67,8 +67,8 @@ def test_python_falls_from_venv_dot_to_venv(tmp_path, monkeypatch):
     expected = _venv(root / 'venv')
     (root / '.venv').mkdir(parents=True)          # folder exists, no executable
     monkeypatch.delenv('VIRTUAL_ENV', raising=False)
-    monkeypatch.setattr(mod, 'project_root', lambda: root)
-    monkeypatch.setattr(mod, 'project_main_root', lambda root=None: root)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: root)
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root=None: root)
     assert mod.project_python() == expected
 
 
@@ -77,16 +77,16 @@ def test_python_falls_to_main_checkout_venv(tmp_path, monkeypatch):
     bare, main = tmp_path / 'wt', tmp_path / 'main'
     expected = _venv(main / '.venv')
     monkeypatch.delenv('VIRTUAL_ENV', raising=False)
-    monkeypatch.setattr(mod, 'project_root', lambda: bare)
-    monkeypatch.setattr(mod, 'project_main_root', lambda root=None: main)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: bare)
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root=None: main)
     assert mod.project_python() == expected
 
 
 def test_python_falls_to_current_interpreter(tmp_path, monkeypatch):
     """No venv at all — the honest fallback: the current interpreter."""
     monkeypatch.delenv('VIRTUAL_ENV', raising=False)
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path / 'nowhere')
-    monkeypatch.setattr(mod, 'project_main_root', lambda root=None: tmp_path / 'main')
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path / 'nowhere')
+    monkeypatch.setattr(mod, 'config_root_main_root', lambda root=None: tmp_path / 'main')
     assert mod.project_python() == Path(sys.executable)
 
 
@@ -94,7 +94,7 @@ def test_python_falls_to_current_interpreter(tmp_path, monkeypatch):
 
 def test_env_prepends_project_paths_and_keeps_inherited(tmp_path, monkeypatch):
     """Our own paths first, the inherited `PYTHONPATH` at the tail, not instead."""
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     monkeypatch.setenv('PYTHONPATH', '/inherited')
     env = mod.project_env()
     # the layer in PYTHONPATH — where it really lies (checkout or submodule),
@@ -105,13 +105,13 @@ def test_env_prepends_project_paths_and_keeps_inherited(tmp_path, monkeypatch):
 
 
 def test_env_coerces_extra_to_strings(tmp_path, monkeypatch):
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     env = mod.project_env(extra={'N': 5, 'F': 1.5})
     assert env['N'] == '5' and env['F'] == '1.5'
 
 
 def test_env_strips_named_and_prefixed_variables(tmp_path, monkeypatch):
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     monkeypatch.setenv('NOISE', 'x')
     monkeypatch.setenv('AGENT_ONE', 'y')
     monkeypatch.setenv('AGENT_TWO', 'z')
@@ -121,14 +121,14 @@ def test_env_strips_named_and_prefixed_variables(tmp_path, monkeypatch):
 
 def test_env_extra_survives_the_strip(tmp_path, monkeypatch):
     """`extra` applies after `strip`: whatever was stripped can be given back as a value."""
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     monkeypatch.setenv('AGENT_ONE', 'y')
     env = mod.project_env(extra={'AGENT_ONE': 'clean'}, strip=('AGENT_*',))
     assert env['AGENT_ONE'] == 'clean'
 
 
 def test_env_extra_can_override_pythonpath(tmp_path, monkeypatch):
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'config_root_project_root', lambda: tmp_path)
     env = mod.project_env(extra={'PYTHONPATH': '/only'})
     assert env['PYTHONPATH'] == '/only'
 

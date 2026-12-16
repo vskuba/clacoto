@@ -81,6 +81,7 @@ if __package__ in (None, ''):
 
 # The tools directory name comes from exactly one place — a layer constant; the
 # artifact subfolders, the project's own tools folder and the inherited roots are here too.
+from clacoto.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
@@ -89,8 +90,7 @@ from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
                                PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
                                PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value, clacoto_src_leftovers,
-                               clacoto_tool_dirs, project_entry_shown,
-                               project_layer_checkout, project_layout_legacy_notice)
+                               clacoto_tool_dirs, project_entry_shown, project_layout_legacy_notice)
 
 # The project's retired entry point — the path of a migration marker: the `init` walk
 # of non-migrated projects and `migrate` (`git rm`) take it off. Run lines call the
@@ -937,7 +937,7 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
             'this operation needs a clacoto checkout: clacoto_path.py is not part of a wheel install'
         ) from exc
     root = Path(root).resolve()
-    layer = project_layer_checkout(__file__)
+    layer = config_root_layer_checkout(__file__)
     if layer is None:
         raise ImportError(
             'this operation needs a clacoto checkout: a wheel install has no layer tree to stitch')
@@ -2847,7 +2847,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
     try:
         from clacoto.project.project_setup import project_setup_main
     except ImportError as exc:  # without dotenv the doctor will not start — say so, do not dump a traceback
-        checkout = project_layer_checkout(__file__)
+        checkout = config_root_layer_checkout(__file__)
         fix = (f'{sys.executable} -m pip install -r {checkout / "requirements-tools.txt"}'
                if checkout is not None else f'{sys.executable} -m pip install "clacoto[tools]"')
         print(f'setup is missing a dependency ({exc}): {fix}', file=sys.stderr)

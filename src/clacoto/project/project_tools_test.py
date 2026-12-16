@@ -1474,7 +1474,7 @@ def test_init_namespace_without_a_checkout_raises(tmp_path, monkeypatch):
     """A wheel install has no layer tree to stitch: the operation says so instead of climbing
     into `lib/pythonX`."""
     from clacoto.project import project_tools as pt
-    monkeypatch.setattr(pt, 'project_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr(pt, 'config_root_layer_checkout', lambda path=None: None)
     with pytest.raises(ImportError, match='checkout'):
         pt.project_tools_init_namespace(tmp_path, 'db_')
 
@@ -1482,7 +1482,7 @@ def test_init_namespace_without_a_checkout_raises(tmp_path, monkeypatch):
 def test_setup_cmd_missing_dependency_in_a_wheel_names_the_extra(tmp_path, monkeypatch, capsys):
     from clacoto.project import project_tools as pt
     monkeypatch.setitem(sys.modules, 'clacoto.project.project_setup', None)   # the import fails
-    monkeypatch.setattr(pt, 'project_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr(pt, 'config_root_layer_checkout', lambda path=None: None)
     assert pt._project_tools_setup_cmd(tmp_path, []) == 1
     err = capsys.readouterr().err
     assert 'clacoto[tools]' in err and 'requirements-tools.txt' not in err

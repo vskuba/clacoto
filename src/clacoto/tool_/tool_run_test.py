@@ -70,8 +70,8 @@ def test_missing_dependency_in_a_wheel_names_the_package(tmp_path, monkeypatch, 
 def test_requirements_constant_is_checkout_only():
     """The constant: `<checkout>/requirements.txt` in a checkout, None in a wheel."""
     import clacoto.tool_.tool_run as tr
-    from clacoto.project.project import project_layer_checkout
-    checkout = project_layer_checkout(tr.__file__)
+    from clacoto.config_.config_root import config_root_layer_checkout
+    checkout = config_root_layer_checkout(tr.__file__)
     if checkout is None:
         assert tr.TOOL_RUN_REQUIREMENTS is None
     else:

@@ -6,11 +6,11 @@ are shared (`project_release_*`); the project answers two questions: what the ta
 called (`branch_fmt`), when a tag is ready (`next_tag`) and what "deploy" and "verify" mean
 (`deploy`/`verify`). Production is never deployed without `--yes-prod`.
 
-    cct project_.project_release run SHOP-1 --until deploy --env stage --apply
+    cct clacoto.project.project_release run SHOP-1 --until deploy --env stage --apply
 """
-# from project_.project_env import EnvRegistry
-# from project_.project_release import ReleaseFlow
-# from project_.project_services import ServiceRegistry
+# from clacoto.project.project_env import EnvRegistry
+# from clacoto.project.project_release import ReleaseFlow
+# from clacoto.project.project_services import ServiceRegistry
 #
 #
 # class ShopFlow(ReleaseFlow):

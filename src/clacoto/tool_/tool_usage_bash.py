@@ -29,10 +29,11 @@ import re
 import shutil
 from pathlib import Path
 
+from clacoto.config_.config_root import config_root_layer_up
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
                                CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
-                               PROJECT_LEGACY_TOOLS_DIR, project_layer_up)
+                               PROJECT_LEGACY_TOOLS_DIR)
 from clacoto.tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 
 # They write the journal themselves (a bin script — a run with rc, the search — `find`), we do
@@ -41,7 +42,7 @@ from clacoto.tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES, tool_usage_log
 TOOL_USAGE_BASH_SELF = ('clacoto.tool_.tool_find', 'clacoto.tool_.tool_usage', 'clacoto.tool_.tool_usage_bash')
 # The shared layer's root — the project `clacoto` in the journal; in a wheel — the
 # installed package directory itself, never the floors above it.
-TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[project_layer_up(__file__)]
+TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 # How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 

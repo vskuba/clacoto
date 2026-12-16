@@ -3,8 +3,8 @@
 In a checkout `src/clacoto/<pkg>/<mod>.py` climbs three floors to the repo root; in a wheel
 install the same arithmetic lands in `<venv>/lib/python3.X` and sweeps all site-packages into
 whatever walks that "root" (the tool inventory ranked garbage, a project suite took 820 s
-instead of 115 s). The layer root is computed by `project_layer_up` (the package root in both
-layouts) or `project_layer_checkout` (the checkout root, None in a wheel) instead. This test
+instead of 115 s). The layer root is computed by `config_root_layer_up` (the package root in both
+layouts) or `config_root_layer_checkout` (the checkout root, None in a wheel) instead. This test
 holds the rule statically so the bug class cannot return; the bootstrap guards
 (`if __package__ in (None, ''):`) are exempt — they only run from a checkout by path.
 """
@@ -29,7 +29,7 @@ def test_no_parents_climb_outside_bootstrap_guards():
         for line, n in _parents_hits(path):
             found.append(f'{rel}:{line} — parents[{n}]')
     assert not found, ('layer root climbed by parents[n>=2] outside a bootstrap guard '
-                       '(use project_layer_up / project_layer_checkout):\n' + '\n'.join(found))
+                       '(use config_root_layer_up / config_root_layer_checkout):\n' + '\n'.join(found))
 
 
 def test_guard_scanner_catches_the_bug_and_spares_the_bootstrap(tmp_path):
@@ -48,7 +48,7 @@ def test_guard_scanner_catches_the_bug_and_spares_the_bootstrap(tmp_path):
     assert _parents_hits(guarded) == []
     fixed = tmp_path / 'fixed.py'
     fixed.write_text('from pathlib import Path\n'
-                     'ROOT = Path(__file__).resolve().parents[project_layer_up(__file__)]\n',
+                     'ROOT = Path(__file__).resolve().parents[config_root_layer_up(__file__)]\n',
                      encoding='utf-8')
     assert _parents_hits(fixed) == []
 
@@ -71,7 +71,7 @@ def _parents_hits(path: Path) -> list:
     """`parents[<constant n>=2]` in real code outside the bootstrap guards: [(line, n), …].
 
     Only code is read (the syntax tree): a `parents[2]` in a docstring or a comment is prose,
-    not a climb; a `parents[project_layer_up(__file__)]` is the fix itself, not a constant climb.
+    not a climb; a `parents[config_root_layer_up(__file__)]` is the fix itself, not a constant climb.
     """
     try:
         tree = ast.parse(path.read_text(encoding='utf-8'))

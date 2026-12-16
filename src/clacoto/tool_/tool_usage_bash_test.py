@@ -113,10 +113,10 @@ def test_worktree_runs_count_for_its_project(tmp_path):
 
 
 def test_shared_root_is_the_layer_root_not_the_floors_above():
-    from clacoto.project.project import project_layer_up
+    from clacoto.config_.config_root import config_root_layer_up
     root = tool_usage_bash.TOOL_USAGE_BASH_SHARED
     assert root == Path(tool_usage_bash.__file__).resolve().parents[
-        project_layer_up(tool_usage_bash.__file__)]
+        config_root_layer_up(tool_usage_bash.__file__)]
     assert (root / 'src' / 'clacoto').is_dir() or (root / 'tool_').is_dir()
 
 

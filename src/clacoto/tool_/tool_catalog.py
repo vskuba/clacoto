@@ -50,18 +50,18 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
 
+from clacoto.config_.config_root import config_root_layer_up
 from clacoto.file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,
-                               PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir,
-                               project_layer_up)
+                               PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir)
 
 # The inventory root: the checkout root in a checkout, the installed package directory
 # in a wheel (`site-packages/clacoto`) — never the floors above it (`lib/pythonX` would
 # sweep all site-packages into the inventory).
-TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[project_layer_up(__file__)]
+TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 TOOL_CATALOG_TOPICS = 'docs/readme.md'
 
 # A row of the «Contents» table in the docs index: | `name.md` | description |

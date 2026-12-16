@@ -178,9 +178,9 @@ def test_main_cli_fit_and_report(tmp_path, capsys):
     cal = tmp_path / 'cal.json'
     cal.write_text(json.dumps([{'tool': 'ns_.mod', 'complexity': 10, 'minutes': 2}]),
                    encoding='utf-8')
-    assert tc.main(['fit', str(cal)]) == 0
+    assert tc._main(['fit', str(cal)]) == 0
     assert 'k = 0.2' in capsys.readouterr().out
-    assert tc.main(['fit', str(tmp_path / 'missing')]) == 2
+    assert tc._main(['fit', str(tmp_path / 'missing')]) == 2
     capsys.readouterr()
 
     p = tmp_path / 'run.jsonl'
@@ -189,7 +189,7 @@ def test_main_cli_fit_and_report(tmp_path, capsys):
         _user_result(_ts(101), 'c1'),
         json.dumps({'type': 'result', 'duration_ms': 1000}),
     ])
-    assert tc.main([str(p), '--repo', str(repo), '--no-blame', '--json']) == 0
+    assert tc._main([str(p), '--repo', str(repo), '--no-blame', '--json']) == 0
     report = json.loads(capsys.readouterr().out)
     assert report['calibrated'] is False and report['runs'][0]['tools'][0]['tool'] == 'ns_.mod'
 
@@ -201,8 +201,8 @@ def test_main_without_a_checkout_says_so_and_reports_without_repo(tmp_path, monk
     never a path into `lib/pythonX`."""
     transcript = tmp_path / 'run.jsonl'
     _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
-    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: None)
-    assert tc.main([str(transcript)]) == 0
+    monkeypatch.setattr(tc, 'config_root_layer_checkout', lambda path=None: None)
+    assert tc._main([str(transcript)]) == 0
     captured = capsys.readouterr()
     assert '--repo' in captured.err
     assert 'repository: —' in captured.out
@@ -211,16 +211,16 @@ def test_main_without_a_checkout_says_so_and_reports_without_repo(tmp_path, monk
 def test_main_with_explicit_repo_needs_no_checkout(tmp_path, monkeypatch, capsys):
     transcript = tmp_path / 'run.jsonl'
     _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
-    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: None)
-    assert tc.main([str(transcript), '--repo', str(tmp_path)]) == 0
+    monkeypatch.setattr(tc, 'config_root_layer_checkout', lambda path=None: None)
+    assert tc._main([str(transcript), '--repo', str(tmp_path)]) == 0
     assert '--repo' not in capsys.readouterr().err
 
 
 def test_main_default_repo_is_the_checkout(tmp_path, monkeypatch, capsys):
     transcript = tmp_path / 'run.jsonl'
     _write_transcript(transcript, [_user_result(_ts(10), 'c1')])
-    monkeypatch.setattr(tc, 'project_layer_checkout', lambda path=None: tmp_path)
-    assert tc.main([str(transcript)]) == 0
+    monkeypatch.setattr(tc, 'config_root_layer_checkout', lambda path=None: tmp_path)
+    assert tc._main([str(transcript)]) == 0
     captured = capsys.readouterr()
     assert '--repo' not in captured.err
     assert f'repository: {tmp_path}' in captured.out

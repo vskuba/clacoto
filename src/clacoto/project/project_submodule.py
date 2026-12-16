@@ -48,7 +48,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
 
-from clacoto.project.project import project_git, project_layer_up
+from clacoto.config_.config_root import config_root_git, config_root_layer_up
 
 # The submodule name is the same in every project: the pointer sits in the repository root at
 # this path; it is what we search the gitlink and the checkout by.
@@ -100,11 +100,11 @@ def project_submodule_state(fetch: bool = True, project: str = '') -> dict:
     """
     root, sub = _target(project)
     gitlink = _gitlink(root)
-    checkout = project_git(sub, 'rev-parse', 'HEAD')
+    checkout = config_root_git(sub, 'rev-parse', 'HEAD')
     ancestor = bool(gitlink and checkout) and _run_ok(
         sub, 'merge-base', '--is-ancestor', gitlink, checkout)
     remote = _on_origin(sub, checkout, fetch)
-    files = project_git(sub, 'diff', '--stat', gitlink, checkout).splitlines() \
+    files = config_root_git(sub, 'diff', '--stat', gitlink, checkout).splitlines() \
         if gitlink and checkout else []
     return {'project': str(root), 'layer': str(sub),
             'gitlink': gitlink, 'checkout': checkout,
@@ -172,7 +172,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     which have no branch anyway (`docs/project_submodule.md`, §4).
     """
     root, sub = _target(project)
-    branch = project_git(sub, 'symbolic-ref', '-q', '--short', 'HEAD')
+    branch = config_root_git(sub, 'symbolic-ref', '-q', '--short', 'HEAD')
     if branch:
         raise ValueError(
             f'the checkout {sub} stands on the branch {branch!r}, while a bump moves a '
@@ -182,20 +182,20 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             f'project: cd <the project directory> && PYTHONPATH=.clacoto/core '
             f'python3 -m project_.project_submodule bump --project <the project '
             f'directory>')
-    head = project_git(sub, 'rev-parse', 'HEAD')
+    head = config_root_git(sub, 'rev-parse', 'HEAD')
     gitlink = _gitlink(root)          # the old pointer — for `files` in the answer
     target = line
     if from_repo:
         # the same line lives differently in two checkouts: the fresh side is where people edit
         other = _layer_of(Path(from_repo))
-        here = project_git(sub, 'rev-parse', '--verify', line)
-        there = project_git(other, 'rev-parse', '--verify', line)
+        here = config_root_git(sub, 'rev-parse', '--verify', line)
+        there = config_root_git(other, 'rev-parse', '--verify', line)
         if there and (not here or here != there):
             _run(sub, 'fetch', '-q', str(other), line)
             target = 'FETCH_HEAD'
-    if not project_git(sub, 'rev-parse', '--verify', target):
+    if not config_root_git(sub, 'rev-parse', '--verify', target):
         raise ValueError(f'the target {line!r} does not read in {sub.name}: neither a branch nor an sha')
-    sha = project_git(sub, 'rev-parse', target)
+    sha = config_root_git(sub, 'rev-parse', target)
 
     merged = bool(sha) and bool(head) and not _run_ok(
         sub, 'merge-base', '--is-ancestor', head, sha)
@@ -224,10 +224,10 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     else:
         _run(sub, 'checkout', '-q', sha)
 
-    final = project_git(sub, 'rev-parse', 'HEAD')
+    final = config_root_git(sub, 'rev-parse', 'HEAD')
     return {'project': str(root), 'layer': str(sub),
             'sha': final, 'merged': merged,
-            'files': project_git(sub, 'diff', '--stat', gitlink, final).splitlines()
+            'files': config_root_git(sub, 'diff', '--stat', gitlink, final).splitlines()
             if gitlink else []}
 
 
@@ -248,18 +248,18 @@ def _dirty(sub: Path) -> list:
     deployment exactly like an unsaved edit does.
 
     ⚠ An empty answer when git did not run is indistinguishable from a clean tree — as everywhere
-    in the module (`project_git`). The price is small here: `pushed` and `synced` ask the same git
+    in the module (`config_root_git`). The price is small here: `pushed` and `synced` ask the same git
     and answer with the same silence.
 
     ⚠⚠ The path comes from **splitting on a space, not from a slice starting at the third
     character**. With `--porcelain` the mark is exactly two characters (` M `, `?? `), but
-    `project_git` returns its answer `strip`ped — and the **first** line has already lost the
+    `config_root_git` returns its answer `strip`ped — and the **first** line has already lost the
     leading space of the `' M'` mark. A positional slice then cut the first letter of the path
     (`roject_/project_submodule.py`), which looked like a typo in a file name rather than a shift
     by one character.
     """
     return [row.strip().split(maxsplit=1)[-1] for row in
-            project_git(sub, 'status', '--porcelain').splitlines() if row.strip()]
+            config_root_git(sub, 'status', '--porcelain').splitlines() if row.strip()]
 
 
 def _behind(sub: Path, remote: str, sha: str) -> int:
@@ -275,7 +275,7 @@ def _behind(sub: Path, remote: str, sha: str) -> int:
     if not remote or not sha:
         return 0
 
-    count = project_git(sub, 'rev-list', '--count', f'{sha}..{remote}')
+    count = config_root_git(sub, 'rev-list', '--count', f'{sha}..{remote}')
 
     return int(count) if count.isdigit() else 0
 
@@ -293,7 +293,7 @@ def _on_origin(sub: Path, sha: str, fetch: bool) -> str:
         return ''
     if fetch:
         _run_ok(sub, 'fetch', '-q', 'origin')
-    for line in project_git(sub, 'branch', '-r', '--contains', sha).splitlines():
+    for line in config_root_git(sub, 'branch', '-r', '--contains', sha).splitlines():
         # "remotes/origin/master", without the asterisk of the current branch; `origin/HEAD ->`
         # is a symlink, not a separate branch
         ref = line.strip().removeprefix('remotes/').lstrip('*+ ').strip()
@@ -337,11 +337,11 @@ def _target(project: str) -> tuple[Path, Path]:
     # the root of the checkout where the module lies — by git, not by the layout floor: it counts
     # the same for the old flat checkout and for the new one (`tools/dev/project_/`)
     here = (_git_root(Path(__file__).resolve().parent)
-            or Path(__file__).resolve().parents[project_layer_up(__file__)])
+            or Path(__file__).resolve().parents[config_root_layer_up(__file__)])
     # neither cwd nor the module points at a project directly: we may stand **inside** a
     # submodule checkout — then the project is above it, ours or someone else's
     for guess in (cwd_root, here):
-        super_ = project_git(guess, 'rev-parse',
+        super_ = config_root_git(guess, 'rev-parse',
                              '--show-superproject-working-tree') if guess else ''
         if super_ and (sub := _sub_of(Path(super_))) is not None:
             return Path(super_), sub
@@ -356,7 +356,7 @@ def _target(project: str) -> tuple[Path, Path]:
 
 def _git_root(where: Path) -> Path | None:
     """The root of the repository that includes `where`; None — not a repository."""
-    top = project_git(where, 'rev-parse', '--show-toplevel')
+    top = config_root_git(where, 'rev-parse', '--show-toplevel')
     return Path(top) if top else None
 
 
@@ -382,7 +382,7 @@ def _sub_of(root: Path) -> Path | None:
 def _gitlink(root: Path) -> str:
     """The sha of the clacoto pointer from the project HEAD tree; '' — there is no pointer."""
     for name in PROJECT_SUBMODULE_DIRS:                  # the layer folder — new or former
-        parts = project_git(root, 'ls-tree', 'HEAD', name).split()
+        parts = config_root_git(root, 'ls-tree', 'HEAD', name).split()
         # "160000 commit <sha>\t<path>": one field more and this is not a gitlink
         if len(parts) == 4 and parts[1] == 'commit':
             return parts[2]
@@ -417,7 +417,7 @@ def _merge_why(sub: Path, line: str) -> str:
     right to choose between two meaningful edits of one place.
     """
     files = [row.split('\t')[-1] for row in
-             project_git(sub, 'diff', '--name-only', '--diff-filter=U').splitlines()
+             config_root_git(sub, 'diff', '--name-only', '--diff-filter=U').splitlines()
              if row.strip()]
 
     # ⚠ No conflicting files means the merge never started, and the cause is different: most often

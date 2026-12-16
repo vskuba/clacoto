@@ -6,7 +6,7 @@ The sdist step is what drops the tests: MANIFEST.in's `global-exclude *_test.py`
 from the sdist, and the wheel built from it inherits that (setuptools has no declarative
 per-module exclude for a direct `pip wheel .`). The wheel is installed `--no-deps` into a
 fresh `python -m venv --system-site-packages` and checked from an unrelated cwd: the package
-imports, `project_root()` by the cwd markers, and the `cct` console script in a fake project
+imports, `config_root_project_root()` by the cwd markers, and the `cct` console script in a fake project
 whose own top-level `config` must win over the layer's (the measured console_scripts hazard).
 A second fresh venv takes `pip install -e` and must import straight from the source tree.
 
@@ -171,15 +171,15 @@ def test_installed_package_imports_from_unrelated_cwd(pack):
         assert got[key].startswith(str(pack['sp'] / 'clacoto')), f'{key} escapes the install: {got[key]}'
 
 
-def test_installed_project_root_by_cwd_markers(pack):
-    """`project_root()` under pip finds the project by the cwd markers, not the distribution."""
+def test_installed_config_root_project_root_by_cwd_markers(pack):
+    """`config_root_project_root()` under pip finds the project by the cwd markers, not the distribution."""
     proj = pack['tmp'] / 'proj'
     (proj / '.clacoto').mkdir(parents=True)
     deep = proj / 'sub'
     deep.mkdir()
     done = _pack_child(pack, [str(pack['python']), '-c',
-                              'from clacoto.project.project import project_root; '
-                              'print(project_root())'], cwd=deep)
+                              'from clacoto.config_.config_root import config_root_project_root; '
+                              'print(config_root_project_root())'], cwd=deep)
     assert done.stdout.strip() == str(proj)
 
 

@@ -58,7 +58,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
 
-from clacoto.project.project import project_layer_checkout
+from clacoto.config_.config_root import config_root_layer_checkout
 
 # ------------------------------------------------------------------ transcript parsing
 
@@ -404,7 +404,7 @@ def tool_cost_text(report: dict) -> str:
     return '\n'.join(out)
 
 
-def main(argv=None) -> int:
+def _main(argv=None) -> int:
     """CLI: a report over transcripts or the coefficient fit from a calibration file.
 
     Search: cost report from the command line, report over transcripts or fit calibration as cli, run the tool cost report
@@ -431,7 +431,7 @@ def main(argv=None) -> int:
             print(f'  {r.get("tool", "?"):<32} {r["complexity"]:>7} points '
                   f'{r["minutes"]:>7} min  residual {r["residual"]:+}')
         return 0
-    checkout = project_layer_checkout(__file__)
+    checkout = config_root_layer_checkout(__file__)
     repo = args.repo or (str(checkout) if checkout is not None else '')
     if not repo:
         print('no clacoto checkout beside the installed package — pass --repo PATH '
@@ -811,4 +811,4 @@ def _tool_cost_ranges(bits) -> list:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(_main())

@@ -32,7 +32,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.project.project import project_env, project_python, project_root
+from clacoto.config_.config_root import config_root_project_root
+from clacoto.project.project import project_env, project_python
 
 # The default ceiling for the CLI. Zero means no limit; it is set deliberately, because a hung
 # one-off script (a forgotten `await`, an unreachable database) holds the round until the caller
@@ -73,7 +74,7 @@ def project_run_python(source: str = '', path: str = '', module: str = '',
     if sum(named) != 1:
         raise ValueError('exactly one source is needed: code, a file or a module')
 
-    root = project_root()
+    root = config_root_project_root()
     if source:
         command = ['-c', _async_wrap(source) if is_async else source]
     elif module:

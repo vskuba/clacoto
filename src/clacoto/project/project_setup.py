@@ -46,10 +46,10 @@ from pathlib import Path
 from clacoto.project.project_doctor import (DoctorCheck, project_doctor_local_env,
                                      project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
+from clacoto.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
-                              clacoto_submodule_dirs, clacoto_tool_dirs,
-                              project_layer_checkout)
+                              clacoto_submodule_dirs, clacoto_tool_dirs)
 from clacoto.project.project_venv import project_venv_ensure
 from clacoto.project.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENV_FILE,
@@ -67,7 +67,7 @@ from clacoto.project.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TO
 # (hooks/, bin/, requirements*.txt live only in a checkout). A wheel install ships none
 # of them — the constant is None there and every call site degrades instead of pointing
 # into `lib/pythonX`.
-PROJECT_SETUP_MODULES_DIR = project_layer_checkout(__file__)
+PROJECT_SETUP_MODULES_DIR = config_root_layer_checkout(__file__)
 # The `cct` entry point is not put into the project: the plugin gives it. Setup creates one link
 # per machine — `~/.local/bin/cct` to the plugin's entry point; `--force-bin` recreates it.
 PROJECT_SETUP_CCT_NAME = 'cct'

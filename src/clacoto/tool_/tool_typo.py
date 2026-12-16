@@ -249,7 +249,7 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
     return sorted(out, key=lambda r: (r['where'], r['line'], r['word']))
 
 
-def main() -> int:
+def _main() -> int:
     """CLI: `python3 -m tool_.tool_typo [--kind mixed|doubled|cjk] [--prose] [--cyrillic]`.
 
     Search: typo check from the command line, mixed doubled cjk prose cyrillic as cli, run the typo scanner in the shell
@@ -277,7 +277,7 @@ def main() -> int:
     ns = ap.parse_args()
 
     if ns.prose:
-        print(tool_typo_prose())
+        print(text_prose_lines(TOOL_TYPO_ROOT))
         return 0
 
     if ns.cyrillic or ns.kind == 'cyrillic':
@@ -365,4 +365,4 @@ def _doubled(prose: list[tuple]) -> list[dict]:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(_main())

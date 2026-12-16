@@ -7,9 +7,9 @@ environment, OpenSearch is delegated to the shared `opensearch_` (the cookie com
 same as `log_filter` in the service registry; `kind='command'` is an extension point — you
 declare the executor yourself.
 
-    cct project_.project_logs "order AND timeout" --env stage --service orders
+    cct clacoto.project.project_logs "order AND timeout" --env stage --service orders
 """
-# from project_.project_logs import LogSource
+# from clacoto.project.project_logs import LogSource
 #
 # SHOP_STAGE_OS = LogSource(                      # the Dashboards index: opensearch_ does everything
 #     kind='opensearch', env='stage',

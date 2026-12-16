@@ -13,9 +13,9 @@ knows: where its tools live.
 """
 from pathlib import Path
 
-from project_.project_ import clacoto_tool_dirs
-from project_.project_tools import project_tools_local_find, project_tools_index
-from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+from clacoto.project.project import clacoto_tool_dirs
+from clacoto.project.project_tools import project_tools_local_find, project_tools_index
+from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
 ROOT = Path(__file__).resolve().parents[3]
 

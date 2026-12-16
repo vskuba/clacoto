@@ -1394,6 +1394,8 @@ def _alias_uses(tree, func_rows: dict, mod_rows: dict):
     a load or attribute of an old function name, and an old module address handed to a call as
     a literal (a run line / `import_module`). Bare data strings (a codemod rule table) are not
     call arguments and are left alone — they name the old address to rewrite it, not to use it.
+    A literal counts for a module row only when it is dotted: every module row is a package
+    address, while a bare word in a call is data — a git subcommand, a dict key, a column name.
     """
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -1419,7 +1421,8 @@ def _alias_uses(tree, func_rows: dict, mod_rows: dict):
                 yield node.lineno, node.attr, row
         elif isinstance(node, ast.Call):
             for arg in node.args:
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                        and '.' in arg.value:          # a dotted address; a bare word is data
                     row = mod_rows.get(arg.value)
                     if row:
                         yield node.lineno, arg.value, row

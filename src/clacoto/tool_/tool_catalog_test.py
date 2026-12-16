@@ -410,22 +410,22 @@ def test_module_name_falls_back_without_the_layout_file(monkeypatch):
 def test_catalog_root_is_the_layer_root_not_the_floors_above():
     """The inventory root: the checkout root in a checkout, the package directory in a wheel —
     never `lib/pythonX` (that swept all site-packages into the inventory)."""
-    from clacoto.project.project import project_layer_up
+    from clacoto.config_.config_root import config_root_layer_up
     from clacoto.tool_ import tool_catalog as tc
     root = tc.TOOL_CATALOG_ROOT
-    assert root == Path(tc.__file__).resolve().parents[project_layer_up(tc.__file__)]
+    assert root == Path(tc.__file__).resolve().parents[config_root_layer_up(tc.__file__)]
     assert (root / 'src' / 'clacoto' / 'tool_' / 'tool_catalog.py').is_file() \
         or (root / 'tool_' / 'tool_catalog.py').is_file()
 
 
 def test_catalog_root_expression_in_a_fake_wheel(tmp_path):
     """Both layouts by the helper: a wheel file resolves to the package directory itself."""
-    from clacoto.project.project import project_layer_up
+    from clacoto.config_.config_root import config_root_layer_up
     pkg = tmp_path / 'venv' / 'lib' / 'python3.12' / 'site-packages' / 'clacoto'
     file = pkg / 'tool_' / 'tool_catalog.py'
     file.parent.mkdir(parents=True)
     file.write_text('', encoding='utf-8')
-    assert file.resolve().parents[project_layer_up(file)] == pkg
+    assert file.resolve().parents[config_root_layer_up(file)] == pkg
 
 
 def _by_name(root):

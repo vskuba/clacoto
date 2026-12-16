@@ -25,7 +25,7 @@ from pathlib import Path
 
 from clacoto.config_.config_ import ENV_BASE_DIR, config_env
 
-from clacoto.project.project import project_main_root
+from clacoto.config_.config_root import config_root_main_root
 
 
 def project_keys_root(root=None) -> Path:
@@ -36,7 +36,7 @@ def project_keys_root(root=None) -> Path:
 
     A linked worktree (agent runs) holds no keys by design — they live in one place, and a second
     copy would rot after the first rotation. The path is taken from git
-    (`project_.project_.project_main_root`); outside git — the same checkout Clacoto is attached
+    (`config_.config_root.config_root_main_root`); outside git — the same checkout Clacoto is attached
     from, so the error names the right path and not a random neighbouring folder.
 
     Args:
@@ -45,7 +45,7 @@ def project_keys_root(root=None) -> Path:
     Returns:
         The absolute path of the key root.
     """
-    return project_main_root(str(root or ENV_BASE_DIR))
+    return config_root_main_root(str(root or ENV_BASE_DIR))
 
 
 def project_keys(root: str = '') -> dict:

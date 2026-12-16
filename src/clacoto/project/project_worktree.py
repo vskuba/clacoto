@@ -48,7 +48,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
 
 from clacoto.http_.http_pool import http_pool_client
-from clacoto.project.project import project_git
+from clacoto.config_.config_root import config_root_git
 from clacoto.php_.php_worktree import php_worktree_test, php_worktree_up
 
 # What must be a link in the task directory: compose mounts the task directory
@@ -211,7 +211,7 @@ def _empty_submodules(worktree: Path, root: Path) -> list:
     the cleanup would not remove it and `land` would carry it into a commit. They are supplied by
     mounting and by `PYTHONPATH`.
     """
-    names = project_git(root, 'config', '--file', '.gitmodules', '--get-regexp', r'\.path$') or ''
+    names = config_root_git(root, 'config', '--file', '.gitmodules', '--get-regexp', r'\.path$') or ''
     paths = [line.split(maxsplit=1)[1] for line in names.splitlines() if ' ' in line]
     rows = []
     for one in dict.fromkeys([*paths, *PROJECT_WORKTREE_LINKS]):
@@ -305,11 +305,11 @@ def _published(name: str) -> str:
 def _main_of(checkout: Path) -> Path:
     """The main checkout root for this checkout — the parent of the shared `.git`.
 
-    ⚠ Not `project_main_root()`: that one takes the root from the place of the **module**, while
+    ⚠ Not `config_root_main_root()`: that one takes the root from the place of the **module**, while
     here the root of the **checkout passed in** is needed — git answers `--git-common-dir` from the
     copy itself, wherever this module was loaded from.
     """
-    common = project_git(checkout, 'rev-parse', '--git-common-dir')
+    common = config_root_git(checkout, 'rev-parse', '--git-common-dir')
     if not common:
         return checkout
     path = Path(common)

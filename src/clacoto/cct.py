@@ -37,8 +37,9 @@ def cct_main(argv=None) -> int:
         int: the dispatcher's return code, passed through as it is.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    from clacoto.project.project import clacoto_tool_dirs, project_root
-    root = project_root()
+    from clacoto.config_.config_root import config_root_project_root
+    from clacoto.project.project import clacoto_tool_dirs
+    root = config_root_project_root()
     _cct_project_first(root, clacoto_tool_dirs(root))
     from clacoto.project.project_tools import project_tools_main
     return project_tools_main(['--root', str(root), *argv])

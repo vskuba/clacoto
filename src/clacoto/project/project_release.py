@@ -6,7 +6,7 @@ Search: release flow of a task step by step, branch pr merge tag deploy verify, 
 "Ship the task" is the same ladder in every service the task touches, and every step reaches
 outward: create a branch by the task key, open a PR, wait for green checks, merge, set a tag,
 deploy to an environment, make sure it lives. The git/GitHub mechanics here is shared (branches,
-PRs, checks, tags — through `commit_`/`circleci_`/`project_git`), while only the project knows the
+PRs, checks, tags — through `commit_`/`circleci_`/`config_root_git`), while only the project knows the
 meaning of the `deploy` and `verify` steps: it declares the flow in
 `.clacoto/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
 
@@ -153,7 +153,7 @@ def _project_release_ls_remote(repo: str, pattern: str) -> str:
 
 
 def _project_release_git(repo: str, *argv: str) -> str:
-    # `project_git` silently reduces a refusal to an empty string — for a push/tag that is not allowed.
+    # `config_root_git` silently reduces a refusal to an empty string — for a push/tag that is not allowed.
     from clacoto.commit_.commit_pr_ship import commit_pr_ship_retry
     return commit_pr_ship_retry(['git', '-C', repo, *argv], repo)
 

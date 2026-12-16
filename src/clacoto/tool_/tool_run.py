@@ -18,14 +18,14 @@ import runpy
 import sys
 import traceback
 
-from clacoto.project.project import project_layer_checkout
+from clacoto.config_.config_root import config_root_layer_checkout
 
 TOOL_RUN_CRASH = 70        # EX_SOFTWARE: an internal program error
 TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, as in the shell
 # The layer's requirements: the fix command for a missing dependency points at them.
 # They live only in a checkout — a wheel ships none, so the constant is None there and
 # the fix command names the package instead of a path into `lib/pythonX`.
-TOOL_RUN_REQUIREMENTS = project_layer_checkout(__file__)
+TOOL_RUN_REQUIREMENTS = config_root_layer_checkout(__file__)
 if TOOL_RUN_REQUIREMENTS is not None:
     TOOL_RUN_REQUIREMENTS = TOOL_RUN_REQUIREMENTS / 'requirements.txt'
 

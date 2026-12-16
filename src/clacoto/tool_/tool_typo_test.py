@@ -189,7 +189,11 @@ def test_broken_syntax_file_skipped(tmp_path):
 
 
 def test_prose_lines_are_addressed(tmp_path):
-    """--prose: `path:line\\ttext`, blank lines are not printed."""
+    """--prose: `path:line\\ttext`, blank lines are not printed.
+
+    Pins the deprecated `tool_typo_prose` door; the stream itself is tested by
+    `text_prose_test.py`.
+    """
     _file(tmp_path, 'docs/a.md', 'Первая строка\n\nТретья строка\n')
     assert tool_typo_prose(tmp_path) == 'docs/a.md:1\tПервая строка\ndocs/a.md:3\tТретья строка'
 
@@ -288,7 +292,7 @@ def test_cli_clean_reports_silence(monkeypatch, capsys):
     """No findings — a quiet line with a reminder about --prose, code 0."""
     monkeypatch.setattr(typo, 'tool_typo', lambda root=None: [])
     monkeypatch.setattr(sys, 'argv', ['tool_typo'])
-    assert typo.main() == 0
+    assert typo._main() == 0
     assert 'no mechanical edit traces' in capsys.readouterr().out
 
 
@@ -298,7 +302,7 @@ def test_cli_return_is_find_count_capped_at_125(monkeypatch, capsys):
             for n in range(200)]
     monkeypatch.setattr(typo, 'tool_typo', lambda root=None: rows)
     monkeypatch.setattr(sys, 'argv', ['tool_typo'])
-    assert typo.main() == 125
+    assert typo._main() == 125
     assert 'GLUED WORDS — 200' in capsys.readouterr().out
 
 
@@ -308,7 +312,7 @@ def test_cli_kind_filter_selects_one_block(monkeypatch, capsys):
             {'kind': 'doubled', 'word': 'логи логи', 'where': 'a.md', 'line': 2, 'hint': 'h'}]
     monkeypatch.setattr(typo, 'tool_typo', lambda root=None: rows)
     monkeypatch.setattr(sys, 'argv', ['tool_typo', '--kind', 'doubled'])
-    assert typo.main() == 1
+    assert typo._main() == 1
     out = capsys.readouterr().out
     assert 'WORD REPEATED TWICE' in out and 'LETTERS FROM DIFFERENT' not in out
 
@@ -319,7 +323,7 @@ def test_cli_cyrillic_mode_counts_names(monkeypatch, capsys):
              'hint': 'Cyrillic dict key'}]
     monkeypatch.setattr(typo, 'tool_typo_cyrillic', lambda root=None: rows)
     monkeypatch.setattr(sys, 'argv', ['tool_typo', '--cyrillic'])
-    assert typo.main() == 1
+    assert typo._main() == 1
     out = capsys.readouterr().out
     assert 'NAMES AND KEYS IN CYRILLIC — 1' in out
     assert 'a.py:5' in out and '«ключ»' in out
@@ -327,9 +331,9 @@ def test_cli_cyrillic_mode_counts_names(monkeypatch, capsys):
 
 def test_cli_prose_mode_prints_lines(monkeypatch, capsys):
     """--prose: a stream of `path:line\\ttext` lines without titles, code 0."""
-    monkeypatch.setattr(typo, 'tool_typo_prose', lambda root=None: 'a.md:1\tтекст')
+    monkeypatch.setattr(typo, 'text_prose_lines', lambda root=None: 'a.md:1\tтекст')
     monkeypatch.setattr(sys, 'argv', ['tool_typo', '--prose'])
-    assert typo.main() == 0
+    assert typo._main() == 0
     assert capsys.readouterr().out == 'a.md:1\tтекст\n'
 
 

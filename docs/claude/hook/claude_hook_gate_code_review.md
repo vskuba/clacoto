@@ -61,7 +61,7 @@ a notebook is edited with `NotebookEdit`, and it drifts across files no better t
 
 Three of eight items have a machine formulation — the gate counts them **before**
 opening its mouth, and puts the finds into the text: `tool_typo_cyrillic` (§1.2, Cyrillic in names and
-keys), `code_def_order` (§3, definition order) and `code_overengineering` (§4.5,
+keys), `code_lint` (§3, definition order) and `code_overengineering` (§4.5,
 a wrapper that outlived its cause) over the batch's `.py` files. The price is one `ast` per file;
 without them the agent spends a round on what is already counted.
 

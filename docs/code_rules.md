@@ -448,17 +448,17 @@ the private part) it gives a module that imports fine, and tests in the same pro
 pass, while a call through the CLI falls on `NameError` — at launch time `main()`
 does not yet have the definitions of the lower privates.
 
-Both this and the order of definitions are checked by `code_.code_def_order`:
+Both this and the order of definitions are checked by `code_.code_lint`:
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_def_order .clacoto/
+PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_lint .clacoto/
 ```
 
 ⚠ It sees what the `grep` recipe from the "Quick checks" section does not: classes, methods
 inside a class and a hook out of place. The last one is exactly what costs a `NameError` when
 launched through the CLI — while the tests stay green, because the module imports fine.
 
-Order findings: run `code_def_order --fix` — it moves the offending private definitions below
+Order findings: run `code_lint --fix` — it moves the offending private definitions below
 the last public one and the `__main__` hook to the very end, whole blocks with their leading
 comments and decorators (`--fix --dry` shows the diff without writing). A private needed at
 definition time of something above its new place — a decorator, a default argument, a base
@@ -836,7 +836,7 @@ grep -rnP '\b(FROM|JOIN|INTO|UPDATE|TABLE|SELECT|WHERE|GROUP BY|ORDER BY)\s+`?\w
 
 Files where a private function stands above a public one. ⚠ The recipe is crude and kept
 as a fallback: it does not see classes, methods inside classes and the `__main__` hook — the check
-for that is `code_.code_def_order` (§3).
+for that is `code_.code_lint` (§3).
 
 ```bash
 find <code_dirs> -name '*.py' -not -path '*/__pycache__/*' | while read -r f; do

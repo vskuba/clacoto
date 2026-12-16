@@ -143,12 +143,12 @@ def clacoto_submodule_dirs(root=None) -> list:
     `CLACOTO_SUBMODULE_DIRS`, and the function creates no directories.
 
     Args:
-        root: the project root; empty — `project_root()`.
+        root: the project root; empty — `config_root_project_root()`.
 
     Returns:
         list[Path]: existing folders; in Clacoto's own checkout — an empty list.
     """
-    base = Path(root) if root else project_root()
+    base = Path(root) if root else config_root_project_root()
     return [d for d in (base / name for name in CLACOTO_SUBMODULE_DIRS) if d.is_dir()]
 
 
@@ -190,7 +190,7 @@ def project_layer_label() -> str:
     Bare `CLACOTO_MODULES_DIR.name` under the fresh layout would say "core" — a
     path nothing can be found by; here it is a path you can paste into a command.
     """
-    layer, root = CLACOTO_MODULES_DIR, project_root()
+    layer, root = CLACOTO_MODULES_DIR, config_root_project_root()
     if layer == root:
         return layer.name
     try:
@@ -208,7 +208,7 @@ def clacoto_dir(root=None, part: str = '') -> Path:
     Search: the dot clacoto layout folder at the root, where the entry point and config live, find the project layer directory
 
     Args:
-        root: the project root; empty — `project_root()`.
+        root: the project root; empty — `config_root_project_root()`.
         part: a subfolder or file inside `.clacoto/`, e.g. 'report'.
 
     Returns:
@@ -219,7 +219,7 @@ def clacoto_dir(root=None, part: str = '') -> Path:
     Artifact subfolders are listed in `CLACOTO_ARTIFACT_DIRS` — they are not part
     of the tool inventory.
     """
-    base = Path(root) if root else project_root()
+    base = Path(root) if root else config_root_project_root()
     return base / CLACOTO_DIR / part if part else base / CLACOTO_DIR
 
 
@@ -239,12 +239,12 @@ def clacoto_tool_dirs(root=None) -> list:
     tools is not an error, it is a library.
 
     Args:
-        root: the project root; empty — `project_root()`.
+        root: the project root; empty — `config_root_project_root()`.
 
     Returns:
         list[Path]: existing directories; this function creates no directories.
     """
-    base = Path(root) if root else project_root()
+    base = Path(root) if root else config_root_project_root()
     dirs = [d for d in (base / CLACOTO_TOOLS_DIR,) if d.is_dir()]
     for name in (CLACOTO_SRC_LEGACY_DIR, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                  PROJECT_LEGACY_TOOLS_DIR):
@@ -276,13 +276,13 @@ def clacoto_src_leftovers(root=None) -> list:
     `project_.project_tools migrate` moves them.
 
     Args:
-        root: the project root; empty — `project_root()`.
+        root: the project root; empty — `config_root_project_root()`.
 
     Returns:
         list[str]: names of `.clacoto/` children, alphabetically; no folder — an
         empty list.
     """
-    base = Path(root) if root else project_root()
+    base = Path(root) if root else config_root_project_root()
     keep = {CLACOTO_CORE_NAME, CLACOTO_TOOLS_NAME, *CLACOTO_ARTIFACT_DIRS}
     try:
         return sorted(e.name for e in (base / CLACOTO_DIR).iterdir()
@@ -306,12 +306,12 @@ def project_layout_legacy_notice(root=None) -> str:
     the rest.
 
     Args:
-        root: the project root; empty — `project_root()`.
+        root: the project root; empty — `config_root_project_root()`.
 
     Returns:
         str: a `⚠ …` line with the move command, or '' — nothing to remind about.
     """
-    base = Path(root) if root else project_root()
+    base = Path(root) if root else config_root_project_root()
     fresh = (base / CLACOTO_SUBMODULE_HOME).is_dir() or (base / CLACOTO_ENTRY).is_file()
     if fresh:
         if clacoto_src_leftovers(base):
@@ -350,13 +350,13 @@ def project_python() -> Path:
     if venv and _executable(Path(venv) / 'bin' / 'python'):
         return Path(venv) / 'bin' / 'python'
 
-    root = project_root()
+    root = config_root_project_root()
     for candidate in (root / '.venv' / 'bin' / 'python', root / 'venv' / 'bin' / 'python'):
         if _executable(candidate):
             return candidate
 
     # The main checkout is asked last: it costs a git run.
-    candidate = project_main_root() / '.venv' / 'bin' / 'python'
+    candidate = config_root_main_root() / '.venv' / 'bin' / 'python'
     return candidate if _executable(candidate) else Path(sys.executable)
 
 
@@ -380,7 +380,7 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     Returns:
         A dict ready for `subprocess(env=…)`.
     """
-    root = project_root()
+    root = config_root_project_root()
     layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — where we lie ourselves
     if config_root_in_pip():
         # The layer is a plain installed package (`site-packages/clacoto`); putting that
@@ -435,9 +435,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     if args.command == 'root':
-        print(project_root())
+        print(config_root_project_root())
     elif args.command == 'main-root':
-        print(project_main_root())
+        print(config_root_main_root())
     elif args.command == 'python':
         print(project_python())
     elif args.only:

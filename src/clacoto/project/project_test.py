@@ -19,7 +19,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.project.project import project_git, project_root
+from clacoto.config_.config_root import config_root_git, config_root_project_root
 from clacoto.project.project_run import project_run_python
 
 # The sign of a marker in a suite file: it is taken both from `pytest.mark.<name>` and from the
@@ -52,7 +52,7 @@ def project_test(target: str = 'tests/', k: str = '', marker: str = '',
     return project_run_python(module='pytest', argv=argv, timeout=timeout)
 
 
-def project_test_scope(modules: tuple = (), root: str = '',
+def _project_test_scope(modules: tuple = (), root: str = '',
                        test_dirs: tuple = ()) -> list[dict]:
     """Which suites go with the changed modules: the tests that name them.
 
@@ -75,9 +75,9 @@ def project_test_scope(modules: tuple = (), root: str = '',
     `code_dead`: a string substitution (`monkeypatch.setattr`) is a live test here, not noise; the
     decisions about running `llm`/`llm_live` stay with a person.
     """
-    base = Path(root or project_root()).resolve()
+    base = Path(root or config_root_project_root()).resolve()
     if not modules:
-        modules = tuple(filter(None, project_git(base, 'diff', '--name-only',
+        modules = tuple(filter(None, config_root_git(base, 'diff', '--name-only',
                                                  'HEAD').splitlines()))
     if not test_dirs:
         test_dirs = tuple(sorted(p.name for p in base.iterdir()
@@ -131,7 +131,7 @@ if __name__ == '__main__':
     ap.add_argument('extra', nargs='*', default=[], help='the other pytest arguments')
     ns = ap.parse_args()
     if ns.scope:
-        found = project_test_scope((ns.target,) + tuple(ns.extra)
+        found = _project_test_scope((ns.target,) + tuple(ns.extra)
                                    if ns.target else ())
         for entry in found:
             print(f"── {entry['module']}")
