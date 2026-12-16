@@ -19,9 +19,9 @@ judged by `/proc/<pid>`, not by the presence of the file.
 
 The `tools` column (runs and finds of the project tools per session) comes from a counts
 provider: the core registers its `tool_usage_session_counts` through
-`claude_session_live_counts_provider` or passes it per call; without a provider the table
-falls back to a guarded import of the core counter, and with no core package the column
-stays empty.
+`claude_session_live_counts_provider` or passes it per call — the core entry
+`tool_usage_session_live` does exactly that and prints the table with the column. Without a
+provider the column stays empty.
 """
 import glob
 import json
@@ -72,7 +72,7 @@ CLAUDE_SESSION_LIVE_AGENTS_CACHE = '~/.cache/claude-session-agents.json'
 CLAUDE_SESSION_LIVE_AGENTS_STALE = 120
 
 # The session tool-counts provider (the `tools` column): registered by the core or passed
-# per call; None — the guarded fallback in `claude_session_live_list` decides.
+# per call; None — the table then carries no tools column.
 _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER = None
 
 
@@ -84,8 +84,8 @@ def claude_session_live_list(counts_provider=None) -> list:
     Args:
         counts_provider: a callable returning `{sessionId: {runs, finds, …}}` for the
             `tools` column (the core's `tool_usage_session_counts` fits); empty — the
-            registered provider (`claude_session_live_counts_provider`), then a guarded
-            import of the core counter, then an empty column.
+            registered provider (`claude_session_live_counts_provider`), then an empty
+            column (the core entry `tool_usage_session_live` registers one).
 
     Returns:
         `[{sessionId, pid, name, title, status, kind, cwd, updated, tokens_in, tokens_out, window_in, window_out, window_pct, agents, shells, goal, question, job, pane, visible}]`;
@@ -141,14 +141,6 @@ def claude_session_live_list(counts_provider=None) -> list:
     pids = {row['pid'] for row in rows}
     agents = _claude_session_live_agents()
     counts = counts_provider or _CLAUDE_SESSION_LIVE_COUNTS_PROVIDER
-    if counts is None:
-        # The one guarded seam to the core counter: a layer without the core package
-        # keeps the table, the `tools` column stays empty.
-        try:
-            from clacoto.tool_.tool_usage_session import tool_usage_session_counts
-            counts = tool_usage_session_counts
-        except ImportError:
-            counts = None
     tools = counts() if counts else {}
     clients = tmux_clients() if panes else []
     for row in rows:
@@ -278,9 +270,9 @@ def claude_session_live_counts_provider(provider=None):
 
     The `tools` column counts come from a provider — a callable returning
     `{sessionId: {runs, finds, …}}`. The core registers its `tool_usage_session_counts`
-    here (or passes it as the `counts_provider` argument of `claude_session_live_list`);
-    without either, the table falls back to a guarded import of the core counter, and
-    with no core package at all the column stays empty.
+    here (or passes it as the `counts_provider` argument of `claude_session_live_list` —
+    the core entry `tool_usage_session_live` does exactly that); without either, the
+    column stays empty.
 
     Args:
         provider: the callable to register; None — only read the current one.

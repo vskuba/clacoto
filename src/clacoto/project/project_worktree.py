@@ -1,6 +1,8 @@
 """
 The task panel over a worktree: raise it, wait for health, take it down — and the links stay intact.
 
+Search: raise task worktree panel, task server over a worktree, php suites on a copy, worktree test run.
+
 The task checkout is temporary: the container mounts its directory instead of the repository, and
 while the directory has no links to host paths (`.env`, `.venv`, the shared layer), the container
 sees an empty `/app` and dies with `Could not import module`, which says nothing about a vanished
@@ -20,7 +22,7 @@ parallel copies (tasks handed to subagents with `--worktree`) — each of them n
 The third is for PHP projects, which have no permanent task service: the suite (`phpunit`,
 `behat`, `phpcs`, `psalm`) is run by a php-fpm container over the copy, not over the main checkout
 where `compose exec` habitually mounts it. The mechanics —
-`project_worktree_php.py`.
+`php_/php_worktree.py`.
 
 ```bash
 python3 -m project_.project_worktree test tests/test_x.py --worktree <copy>
@@ -47,7 +49,7 @@ if __package__ in (None, ''):
 
 from clacoto.http_.http_pool import http_pool_client
 from clacoto.project.project import project_git
-from clacoto.project.project_worktree_php import project_worktree_php_test, project_worktree_php_up
+from clacoto.php_.php_worktree import php_worktree_test, php_worktree_up
 
 # What must be a link in the task directory: compose mounts the task directory
 # wholesale, and symlinks from the main checkout do not travel into it — without them `.env`
@@ -65,6 +67,8 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
                               timeout: float = 120) -> str:
     """Raise the task server over the task directory and return its base url.
 
+    Search: raise the task server over a worktree, task panel url from a copy, php stack over a worktree.
+
     The service is looked for in the compose project of the **main** checkout (its root is the
     shared `.git` of the task directory, not the place of the module; that is why the network is
     taken ready-made instead of a new one being created), it is raised with the task directory in
@@ -72,7 +76,7 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
     the suites take `BASE_URL`. PHP projects (composer.json, a php service in compose, no task
     service) take another path: a permanent server does not exist there — the stack of the main
     checkout is raised, and a one-off container runs the suite
-    (`project_worktree_php_up`).
+    (`php_worktree_up`).
 
     Args:
         worktree: the task directory; empty — the current one (usually it is the one taken down).
@@ -93,7 +97,7 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
     if (root / 'composer.json').is_file() and service not in _compose_services(root):
         # A PHP/Symfony project: its compose has no task service (the python default) —
         # the copy symlink links are not needed either, the suite mounts everything itself.
-        return project_worktree_php_up(str(root))
+        return php_worktree_up(str(root))
     _ensure_links(wt, root, links)
 
     env = {**os.environ, dir_var: str(wt)}
@@ -414,8 +418,8 @@ if __name__ == '__main__':
     ns = ap.parse_args()
     try:
         if ns.command == 'test' and ns.suite:
-            result = project_worktree_php_test(*(ns.targets or [''])[:1], ns.worktree, ns.suite,
-                                               ns.filter, ns.path, ns.timeout or 3600)
+            result = php_worktree_test(*(ns.targets or [''])[:1], ns.worktree, ns.suite,
+                                       ns.filter, ns.path, ns.timeout or 3600)
             print(result['digest'])
             print(f'journal: {result["log"]}')
             raise SystemExit(result['code'])

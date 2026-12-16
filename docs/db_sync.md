@@ -143,7 +143,7 @@ For PHP services on Doctrine migrations the flavor differs: "the second run" the
 apply but **a rollback and a re-apply** (`migrate prev` → `migrate`), and a crooked `down()`
 is visible only on rollback. `mysql_rehearse_doctrine` holds this (`--flavor doctrine`):
 a disposable mysql container in a private docker network, the repository's PHP image over the worktree
-(`project_worktree_php_run`), `DATABASE_URL` — into the rehearsal database only (the live one is
+(`php_worktree_run`), `DATABASE_URL` — into the rehearsal database only (the live one is
 never queried), per-table row counters parsed out of the migration text, and a `--sql-check`
 comparison between the phases.
 

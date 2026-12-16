@@ -15,7 +15,7 @@ Here the round is whole:
    torn down in any outcome, including an exception); the live database is neither started nor
    queried — `DATABASE_URL` points only at the rehearsal one;
  - the repository's PHP image over the worktree's code (the same mounts the suites use —
-   `project_worktree_php_run`: code from the copy, `vendor/` from the main checkout read-only);
+   `php_worktree_run`: code from the copy, `vendor/` from the main checkout read-only);
  - `bin/console doctrine:migrations:migrate` on a fresh database — the full chain,
    `migrate prev` x prev — rolling back the fresh migrations, `migrate` again — re-applying;
  - between phases — the row counts of the tables the rolled-back migrations touch (the names
@@ -48,6 +48,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
 
 from clacoto.mysql_.mysql_source import mysql_source_ask
+from clacoto.php_.php_worktree import php_worktree_run
 
 MYSQL_REHEARSE_DOCTRINE_IMAGE = 'mysql:8.0'      # the disposable database image; --image overrides
 MYSQL_REHEARSE_DOCTRINE_DB = 'rehearse'           # the database name inside the container
@@ -85,7 +86,7 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
         timeout: seconds per console-run phase.
         run_in_worktree: the console runner — a callable
             `(repo, worktree, argv, env=…, networks=…, timeout=…) -> {'code', 'out'}`
-            (the core's `project_worktree_php_run` fits; the CLI takes it from
+            (the `php_worktree_run` tool fits; the CLI takes it from
             `mysql_rehearse_doctrine_runner()`). Required: without a runner there is
             nothing to run the console phases with.
 
@@ -173,22 +174,15 @@ def mysql_rehearse_doctrine_format(result: dict) -> str:
 
 
 def mysql_rehearse_doctrine_runner():
-    """The console runner for the rehearsal's CLI: the core's worktree PHP runner.
+    """The console runner for the rehearsal's CLI: the worktree PHP tool.
 
     Search: doctrine rehearsal console runner, worktree php run for migrations rehearsal.
 
-    The one guarded seam to the core (`project.project_worktree_php`): the rehearsal
-    itself takes the runner as a parameter (`run_in_worktree`), and only this door —
-    used by the command-line entries — reaches for the core implementation. A layer
-    without the core package raises here, at the CLI, not at import.
+    The rehearsal itself takes the runner as a parameter (`run_in_worktree`); this door —
+    used by the command-line entries — hands over the `php_worktree` tool's run, a plain
+    import at the top of the module (a tool importing a tool: no seam needed).
     """
-    try:
-        from clacoto.project.project_worktree_php import project_worktree_php_run
-    except ImportError as err:
-        raise RuntimeError('the doctrine rehearsal CLI needs the core worktree runner '
-                           '(clacoto.project.project_worktree_php); pass run_in_worktree=… '
-                           'to mysql_rehearse_doctrine_run instead') from err
-    return project_worktree_php_run
+    return php_worktree_run
 
 
 # ── implementation details ──

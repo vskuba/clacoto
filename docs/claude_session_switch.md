@@ -7,7 +7,7 @@ tokens spent. A click on the radio button or the name brings the session on scre
 
 | Module | What it does |
 |--------|-----------|
-| `src/clacoto/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane |
+| `src/clacoto/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane; the `tools` column comes from a registered counts provider (§3) |
 | `src/clacoto/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
 | `src/clacoto/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
 | `src/clacoto/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
@@ -16,6 +16,7 @@ tokens spent. A click on the radio button or the name brings the session on scre
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_live                 # list
+PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session --live                     # the live table with the tools column (§3)
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch table          # table
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch to <sessionId> # switch
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch serve          # server
@@ -45,7 +46,10 @@ is found by ancestors (the owner's pane), and the table showed a twin of the own
 Before a session's tokens, right after the state — the **tools** column (9 cells of constant
 width — the grid does not drift: the "⚒" icon takes one cell, the emoji 🔧 would take two — and "runs/finds"):
 how many of the project's tools the session ran and how many times a search showed it, per the
-`tool_usage` journal (`src/clacoto/tool_/tool_usage_session.py`). Runs — lilac (183), finds — muted
+`tool_usage` journal (`src/clacoto/tool_/tool_usage_session.py`). The core entry
+`tool_usage_session_live` hands `tool_usage_session_counts` to `claude_session_live_list` as the
+counts provider — the rows come with the column; the module's own CLI prints the table without it.
+Runs — lilac (183), finds — muted
 lilac (103); long numbers compress into "9k+" (runs from 10000, finds from 1000); neither runs
 nor finds — a gray dash without the icon. The session number
 into the journal is written by `tool_usage_log` itself from `CLAUDE_CODE_SESSION_ID` — Claude Code puts it in

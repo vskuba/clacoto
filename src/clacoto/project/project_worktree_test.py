@@ -20,110 +20,6 @@ import pytest
 import clacoto.project.project_worktree as pwt
 
 
-def _row(service='uvicorn_task', ports='0.0.0.0:8013->8000/tcp'):
-    return {'Service': service, 'Name': f'app-{service}-1', 'Ports': ports}
-
-
-def _http(fails=0):
-    """A double of `http_pool_client`: the first `fails` requests get connection refused."""
-    left = {'n': fails}
-
-    @contextlib.asynccontextmanager
-    async def client(**kw):
-        class C:
-            async def get(self, url):
-                if left['n'] > 0:
-                    left['n'] -= 1
-                    raise ConnectionRefusedError('refused')
-
-        yield C()
-
-    return client
-
-
-def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:49001',
-          logs='traceback in container\n', py_rc=5, py_out='5 failed\n', py_err=''):
-    """A stand-in for all `subprocess.run` of the module: docker by its words, pytest as a process.
-
-    Returns: `calls` — every call; `envs` — the env file texts; `py` — the last suite launch
-    (argv, kwargs, a snapshot of the shim at the moment of the launch). A `git` call that was not
-    stood in for — a test error.
-    """
-    calls, envs, py = [], [], {}
-    state = {'ps': 0}
-
-    def run(argv, *args, **kwargs):
-        argv = [str(item) for item in argv]
-        calls.append((argv, kwargs))
-        if argv[0] == 'git':
-            raise AssertionError('git must go through project_git')
-        if argv[:2] == ['docker', 'compose']:
-            if '--services' in argv:
-                return subprocess.CompletedProcess(
-                    argv, 0, '\n'.join((config or {}).get('services', {})), '')
-            if 'config' in argv:
-                return subprocess.CompletedProcess(argv, 0, json.dumps(config or {}), '')
-            is_ps = argv[2:3] == ['ps']
-            rows = ps_rows if (ps_after is None or state['ps'] == 0) else ps_after
-            if is_ps:
-                state['ps'] += 1
-            return subprocess.CompletedProcess(argv, 0,
-                                               '\n'.join(json.dumps(r) for r in rows), '')
-        if argv[:2] == ['docker', 'port']:
-            return subprocess.CompletedProcess(argv, 0, port + '\n', '')
-        if argv[:2] == ['docker', 'logs']:
-            return subprocess.CompletedProcess(argv, 0, logs, '')
-        if argv[:3] == ['docker', 'image', 'inspect']:
-            return subprocess.CompletedProcess(argv, 0, 'PATH=/usr/bin\nPYTHONPATH=/img/app\n', '')
-        if argv[:2] == ['docker', 'run'] and '--env-file' in argv:
-            way = argv[argv.index('--env-file') + 1]
-            envs.append((open(way, encoding='utf-8').read(),
-                         os.stat(way).st_mode & 0o777))
-        if argv[1:3] == ['-m', 'pytest']:
-            shim = str(kwargs['env'].get('PYTHONPATH', '')).split(os.pathsep)[0]
-            link = os.path.join(shim, 'clacoto')
-            py.clear()
-            py.update(argv=argv, shim=shim,
-                      shim_link=os.readlink(link) if os.path.islink(link) else '', **kwargs)
-            return subprocess.CompletedProcess(argv, py_rc, py_out, py_err)
-        return subprocess.CompletedProcess(argv, 0, '', '')
-
-    monkeypatch.setattr(pwt.subprocess, 'run', run)
-    return calls, envs, py
-
-
-def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.clacoto.path Clacoto'):
-    """A copy `wt` over the main checkout `repo`: an empty gitlink, `.venv` and `.env` in the main one."""
-    repo, wt = tmp_path / 'repo', tmp_path / 'wt'
-    (repo / '.venv' / 'bin').mkdir(parents=True)
-    (repo / '.venv' / 'bin' / 'python3').write_text('', encoding='utf-8')
-    (repo / '.env').write_text('SECRET_KEY=abc\n', encoding='utf-8')
-    (repo / 'clacoto').mkdir()
-    (repo / 'clacoto' / 'layer.py').write_text('', encoding='utf-8')
-    wt.mkdir()
-    (wt / 'clacoto').mkdir()                 # gitlink: `git worktree add` left it empty
-    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: (
-        str(repo / '.git') if args and args[0] == 'rev-parse' else gitmodules))
-
-    def config():
-        return {
-            'name': 'App',
-            'services': {'uvicorn_task': {
-                'image': 'app-uvicorn_task',
-                'command': ['sh', '-c', 'uvicorn x:app'],
-                'volumes': [{'type': 'bind', 'source': str(repo), 'target': '/app'}],
-                'networks': {'app_net': None},
-                'extra_hosts': ['db=10.0.0.5'],
-                'environment': {'PYTHONPATH': '/app:/app/clacoto',
-                                'DB_PASS': 'p w', 'MULTI': 'a\nb'},
-            }},
-            'networks': {'app_net': {'name': 'app_net'}},
-        }
-
-    monkeypatch.setattr(pwt, 'http_pool_client', _http())
-    return repo, wt, config
-
-
 # ————— parsing the `compose ps` lines —————
 
 def test_name_prefers_service_and_strips_slash_from_names():
@@ -382,7 +278,7 @@ def test_up_php_project_raises_main_stack_not_uvicorn(tmp_path, monkeypatch):
     (repo / '.env').write_text('x\n', encoding='utf-8')
     monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: str(repo / '.git'))
     seen = []
-    monkeypatch.setattr(pwt, 'project_worktree_php_up',
+    monkeypatch.setattr(pwt, 'php_worktree_up',
                         lambda root, worktree='': seen.append(root) or 'the stack is raised')
     calls, _, _ = _fake(monkeypatch, config={'services': {'php-fpm': {'image': 'app-php-fpm'}}})
     answer = asyncio.run(pwt.project_worktree_up(str(wt)))
@@ -460,3 +356,107 @@ def test_worktree_test_cleans_up_when_server_never_wakes(tmp_path, monkeypatch):
     assert 'the container journal' in str(err.value)
     assert 'ModuleNotFoundError' in str(err.value)
     assert any(a[:3] == ['docker', 'rm', '-f'] for a, kw in calls)   # it still cleaned up after itself
+
+
+def _row(service='uvicorn_task', ports='0.0.0.0:8013->8000/tcp'):
+    return {'Service': service, 'Name': f'app-{service}-1', 'Ports': ports}
+
+
+def _http(fails=0):
+    """A double of `http_pool_client`: the first `fails` requests get connection refused."""
+    left = {'n': fails}
+
+    @contextlib.asynccontextmanager
+    async def client(**kw):
+        class C:
+            async def get(self, url):
+                if left['n'] > 0:
+                    left['n'] -= 1
+                    raise ConnectionRefusedError('refused')
+
+        yield C()
+
+    return client
+
+
+def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:49001',
+          logs='traceback in container\n', py_rc=5, py_out='5 failed\n', py_err=''):
+    """A stand-in for all `subprocess.run` of the module: docker by its words, pytest as a process.
+
+    Returns: `calls` — every call; `envs` — the env file texts; `py` — the last suite launch
+    (argv, kwargs, a snapshot of the shim at the moment of the launch). A `git` call that was not
+    stood in for — a test error.
+    """
+    calls, envs, py = [], [], {}
+    state = {'ps': 0}
+
+    def run(argv, *args, **kwargs):
+        argv = [str(item) for item in argv]
+        calls.append((argv, kwargs))
+        if argv[0] == 'git':
+            raise AssertionError('git must go through project_git')
+        if argv[:2] == ['docker', 'compose']:
+            if '--services' in argv:
+                return subprocess.CompletedProcess(
+                    argv, 0, '\n'.join((config or {}).get('services', {})), '')
+            if 'config' in argv:
+                return subprocess.CompletedProcess(argv, 0, json.dumps(config or {}), '')
+            is_ps = argv[2:3] == ['ps']
+            rows = ps_rows if (ps_after is None or state['ps'] == 0) else ps_after
+            if is_ps:
+                state['ps'] += 1
+            return subprocess.CompletedProcess(argv, 0,
+                                               '\n'.join(json.dumps(r) for r in rows), '')
+        if argv[:2] == ['docker', 'port']:
+            return subprocess.CompletedProcess(argv, 0, port + '\n', '')
+        if argv[:2] == ['docker', 'logs']:
+            return subprocess.CompletedProcess(argv, 0, logs, '')
+        if argv[:3] == ['docker', 'image', 'inspect']:
+            return subprocess.CompletedProcess(argv, 0, 'PATH=/usr/bin\nPYTHONPATH=/img/app\n', '')
+        if argv[:2] == ['docker', 'run'] and '--env-file' in argv:
+            way = argv[argv.index('--env-file') + 1]
+            envs.append((open(way, encoding='utf-8').read(),
+                         os.stat(way).st_mode & 0o777))
+        if argv[1:3] == ['-m', 'pytest']:
+            shim = str(kwargs['env'].get('PYTHONPATH', '')).split(os.pathsep)[0]
+            link = os.path.join(shim, 'clacoto')
+            py.clear()
+            py.update(argv=argv, shim=shim,
+                      shim_link=os.readlink(link) if os.path.islink(link) else '', **kwargs)
+            return subprocess.CompletedProcess(argv, py_rc, py_out, py_err)
+        return subprocess.CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr(pwt.subprocess, 'run', run)
+    return calls, envs, py
+
+
+def _scene(tmp_path, monkeypatch, *, gitmodules='submodule.clacoto.path Clacoto'):
+    """A copy `wt` over the main checkout `repo`: an empty gitlink, `.venv` and `.env` in the main one."""
+    repo, wt = tmp_path / 'repo', tmp_path / 'wt'
+    (repo / '.venv' / 'bin').mkdir(parents=True)
+    (repo / '.venv' / 'bin' / 'python3').write_text('', encoding='utf-8')
+    (repo / '.env').write_text('SECRET_KEY=abc\n', encoding='utf-8')
+    (repo / 'clacoto').mkdir()
+    (repo / 'clacoto' / 'layer.py').write_text('', encoding='utf-8')
+    wt.mkdir()
+    (wt / 'clacoto').mkdir()                 # gitlink: `git worktree add` left it empty
+    monkeypatch.setattr(pwt, 'project_git', lambda cwd, *args: (
+        str(repo / '.git') if args and args[0] == 'rev-parse' else gitmodules))
+
+    def config():
+        return {
+            'name': 'App',
+            'services': {'uvicorn_task': {
+                'image': 'app-uvicorn_task',
+                'command': ['sh', '-c', 'uvicorn x:app'],
+                'volumes': [{'type': 'bind', 'source': str(repo), 'target': '/app'}],
+                'networks': {'app_net': None},
+                'extra_hosts': ['db=10.0.0.5'],
+                'environment': {'PYTHONPATH': '/app:/app/clacoto',
+                                'DB_PASS': 'p w', 'MULTI': 'a\nb'},
+            }},
+            'networks': {'app_net': {'name': 'app_net'}},
+        }
+
+    monkeypatch.setattr(pwt, 'http_pool_client', _http())
+    return repo, wt, config
