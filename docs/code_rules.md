@@ -164,7 +164,6 @@ Rules:
    | `save_log` | `log_save` |
    | `open_http` | `http_open` |
    | `get_user_by_id` | `user_get_by_id` |
-   | `add_text_to_image` | `image_text_add` |
 
 3. **Object order — from general to specific**: the main area first. `http_log` —
    the http client's log in the `http` area; `log_http` — an http format in the `log` area. These are

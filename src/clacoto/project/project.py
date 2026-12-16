@@ -291,11 +291,6 @@ def clacoto_src_leftovers(root=None) -> list:
         return []
 
 
-# Names from the former branding — kept so project code imports as before.
-project_ai_dir = clacoto_dir
-project_ai_tool_dirs = clacoto_tool_dirs
-
-
 def project_layout_legacy_notice(root=None) -> str:
     """
     One line about a stale layout — for `setup` and the doctor; empty — the project is current.

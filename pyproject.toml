@@ -22,7 +22,7 @@ cct = "clacoto.cct:cct_main"
 # registers the same name and pytest skips the duplicate instead of refusing to start.
 "clacoto.tests_.tests_isolation" = "clacoto.tests_.tests_isolation"
 
-# Standard src layout: the 93 packages sit flat under src/clacoto and ship as the single
+# Standard src layout: the 92 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
 # namespaces=true: a third of the packages are namespace dirs (no __init__.py).
 [tool.setuptools.packages.find]

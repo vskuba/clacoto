@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 84 deprecated aliases. A row records the old name, its
+The layer answers to 82 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -40,8 +40,6 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `code_def_order_fix` | `code_lint_fix` | function | `code_/code_def_order.py:51` | 2026-12-15 | 2027-01-15 |  |
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | — | a door: two projects call it — find them via the usage journal before removal |
-| `project_ai_dir` | `clacoto_dir` | function | `project/project.py:295` | 2026-12-14 | 2027-01-15 | no callers in the scanned trees; kept for unknown pinned consumers |
-| `project_ai_tool_dirs` | `clacoto_tool_dirs` | function | `project/project.py:296` | 2026-12-14 | 2027-01-15 | no callers anywhere scanned |
 | `project_git` | `config_root_git` | function | `project/project.py:71` | 2026-12-16 | — | clacoto-patterns code_pattern.py still imports it |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:68` | 2026-12-16 | — |  |
 | `project_layer_up` | `config_root_layer_up` | function | `project/project.py:67` | 2026-12-16 | — |  |
