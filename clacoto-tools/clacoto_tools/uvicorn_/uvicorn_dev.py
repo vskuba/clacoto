@@ -38,6 +38,8 @@ from clacoto.http_.http_pool import http_pool_client
 async def uvicorn_dev_health(base: str = '', timeout: float = 30) -> str:
     """Wait for a raised panel's `/health`; return its base url.
 
+    Search: wait for the dev panel health endpoint, base url of a freshly raised panel, is the local panel alive yet
+
     Returns:
         the base url — and the address too, if called without it (`uvicorn_panel_base`).
 

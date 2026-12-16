@@ -1,5 +1,7 @@
 """The base path: under which URI the panel is visible from outside.
 
+Search: base path of the panel under a shared domain, app served under a uri prefix, the root path variable of a panel
+
 Projects on a shared server regularly split one domain divided by path
 (`/app`, `/shop`), and later get their own name and move to the root. The variable
 is not there as a spare: sorting paths out retrospectively would take all templates at
@@ -28,5 +30,8 @@ UVICORN_BASE_PATH = '/' + str(config_get('BASE_PATH', '')).strip().strip('/') \
 
 
 def uvicorn_base_path() -> str:
-    """The base path for templates. Usually empty; if set — without a trailing slash."""
+    """The base path for templates. Usually empty; if set — without a trailing slash.
+
+    Search: base path for templates, panel visible under which uri, prefix without a trailing slash
+    """
     return UVICORN_BASE_PATH
