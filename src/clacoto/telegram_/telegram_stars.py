@@ -71,6 +71,8 @@ async def telegram_stars_invoice_send(token: str, chat_id: int, title: str,
                                       timeout: float = 20.0) -> dict:
     """Issue a stars invoice as a message into the chat — a "Pay" button under it.
 
+    Search: send a stars invoice into a chat, telegram invoice with a pay button, ask a user to pay with stars
+
     Args:
         token: bot token from @BotFather.
         chat_id: where to send the invoice (the user's private chat).
@@ -105,6 +107,8 @@ async def telegram_stars_invoice_link(token: str, title: str, description: str,
                                       photo_url: str = '', timeout: float = 20.0) -> dict:
     """Stars invoice link — for a button, Mini App (`openInvoice`) or a post.
 
+    Search: stars invoice link for a button, openinvoice link for a mini app, pay link with stars for a post
+
     Args — as in `telegram_stars_invoice_send`, without `chat_id`: anyone who
     has the link can open it.
 
@@ -128,6 +132,8 @@ async def telegram_stars_invoice_link(token: str, title: str, description: str,
 def telegram_stars_checkout(update: dict) -> dict | None:
     """Parse the "user presses Pay" update (`pre_checkout_query`); not it — `None`.
 
+    Search: parse the pay button press, pre checkout query of a payment, did the user press pay
+
     Returns:
         `{'query_id', 'user_id', 'amount', 'currency', 'payload'}` — what is
         needed to decide whether to accept the payment and answer
@@ -147,6 +153,8 @@ def telegram_stars_checkout(update: dict) -> dict | None:
 async def telegram_stars_checkout_answer(token: str, query_id: str, ok: bool = True,
                                          error: str = '', *, timeout: float = 5.0) -> dict:
     """Answer `pre_checkout_query`: accept the payment or refuse with words.
+
+    Search: answer pre checkout accept or refuse, approve a telegram payment, decline a payment with words
 
     Args:
         query_id: `query_id` from `telegram_stars_checkout`.
@@ -177,6 +185,8 @@ async def telegram_stars_checkout_answer(token: str, query_id: str, ok: bool = T
 def telegram_stars_payment(update: dict) -> dict | None:
     """Parse the successful payment update (`successful_payment`) — the only confirmation of money.
 
+    Search: parse the successful payment update, the only confirmation money arrived, successful payment of stars
+
     Accepts the whole update (`{'message': {…}}`) or the message itself.
 
     Returns:
@@ -204,6 +214,8 @@ async def telegram_stars_refund(token: str, user_id: int, charge_id: str,
                                 *, timeout: float = 20.0) -> dict:
     """Return stars for a payment to the user — the service did not work out, the order is cancelled.
 
+    Search: refund stars to a user, return stars for a cancelled order, give back a payment in stars
+
     Args:
         user_id: who paid (`user_id` from `telegram_stars_payment`).
         charge_id: `charge_id` from `telegram_stars_payment`.
@@ -226,6 +238,8 @@ async def telegram_stars_refund(token: str, user_id: int, charge_id: str,
 async def telegram_stars_balance(token: str, *, timeout: float = 20.0) -> dict:
     """How many stars are on the bot's account now — reconciliation with your own records.
 
+    Search: how many stars the bot holds, stars balance reconciliation, how much did the bot earn in stars
+
     Returns:
         `{'ok': bool, 'amount': int, 'error': str}` — whole stars; the fractional
         part (`nanostar_amount`) is discarded.
@@ -240,6 +254,8 @@ async def telegram_stars_balance(token: str, *, timeout: float = 20.0) -> dict:
 async def telegram_stars_transactions(token: str, offset: int = 0, limit: int = 100,
                                       *, timeout: float = 20.0) -> dict:
     """Bot stars journal: receipts and refunds, from new to old — for reconciliation with the database.
+
+    Search: stars receipts and refunds journal, stars transactions for reconciliation, ledger of the bot star income
 
     Args:
         offset: how many records to skip (paging).
@@ -261,7 +277,10 @@ async def telegram_stars_transactions(token: str, offset: int = 0, limit: int = 
 
 
 def main() -> None:
-    """CLI: python -m telegram_.telegram_stars balance|transactions|link — token from TELEGRAM_BOT_TOKEN."""
+    """CLI: python -m telegram_.telegram_stars balance|transactions|link — token from TELEGRAM_BOT_TOKEN.
+
+    Search: telegram stars from the command line, stars balance and link as cli, run the stars tool
+    """
     parser = ToolArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='cmd', required=True)
     sub.add_parser('balance', help='stars on the bot account')

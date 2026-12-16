@@ -1,5 +1,7 @@
 """Account dialogs: where the account belongs and what that makes visible.
 
+Search: where a telegram account belongs, dialogs of the account, what chats and channels is my session in
+
 Someone else's channel does not give up subscribers until the account is an
 admin there, while your own chat does; collecting numbers from platforms starts
 with the question "what do I actually see". Iterating `get_dialogs()` with a
@@ -14,6 +16,8 @@ from clacoto.json_.json_out import json_out
 
 async def telegram_dialogs_list(client, kind: str = '') -> list:
     """List of dialogs the account belongs to; filter by kind, names intact.
+
+    Search: list of dialogs the account belongs to, channels and chats of the session, account memberships filtered by kind
 
     Args:
         client: authorized TelegramClient (see `telegram_session_start`).
