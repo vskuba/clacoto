@@ -6,23 +6,25 @@
 > never touched before `--land`, and nothing is ever pushed.
 
     cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
+    cct deploy_.deploy_integrate <repo> --gc
 
 ## 1. The steps
 
 | Step | What happens | On failure |
 |------|--------------|------------|
-| `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)` | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
+| `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§4) | a dirty worktree or a foreign directory at the stable path stops the run |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)` | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); with `--fast` only the selected tests (§3) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
+| `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory (§7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
 always names the commits the integration branch has **ahead of the default branch**, with
-their subjects (`ahead` in the returned dict): leftover picks of a failed run are no longer
+their subjects (`ahead` in the returned dict): kept picks of a failed run are no longer
 picked, but they are still on the branch and still land — so what a landing brings is always
 shown. The default branch is found from `origin/HEAD`, else the first of `master`/`main`.
 
@@ -81,21 +83,30 @@ The step row always says what happened:
   `code_deps_tests` module or it failed;
 * `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick).
 
-## 4. ⚠⚠ The integration branch is scratch
+## 4. ⚠⚠ The integration branch is scratch — and a rerun recognises itself
 
-When the branch cannot fast-forward to the default branch — leftover picks of a failed
-run — it is **reset** to it. Otherwise one failed run would block every next one. A dirty
-integration worktree is never reset: that may be human work, the run stops and says so.
+When a run stops (a failed check, a conflict), its cherry-picks stay on the integration
+branch. The next run compares every commit the branch has ahead of the default with the
+requested refs **by `git patch-id`** — the same change under another sha carries the same id:
 
-A commit already in the default branch (or already applied under another sha — a rebased
-twin) is skipped with a note saying where it really is: the default branch, or the
-integration branch ahead of it (a leftover pick). Re-running the same command after `--land`
-is a green no-op.
+* a commit whose patch matches a requested ref is **kept**: the pick step says
+  `already picked on <branch> (ahead of <default>) — skipped`, nothing is picked again,
+  nothing conflicts with it;
+* any OTHER commit ahead belongs to an older unrelated run: the branch is **reset** to the
+  default, and the note lists every dropped commit — they still live in their source
+  branches and are nothing to this run;
+* when the default moved meanwhile, the kept commits are **replayed** onto its new tip
+  (`rebase --onto`); a replay that conflicts is not argued with: reset, and the picks are
+  simply redone in order.
 
-When the default branch has **not** moved since a failed run, the leftover picks stay on
-the integration branch (it still fast-forwards onto the default, so no reset happens). The
-next run picks nothing new — but the header and the land row list those commits ahead of
-the default with their subjects, so what is landed is never invisible.
+A dirty integration worktree is never reset: that may be human work, the run stops and says
+so. A commit already in the default branch (or already applied under another sha — a rebased
+twin) is skipped with a note saying where it really is; re-running the same command after
+`--land` is a green no-op.
+
+When the default branch has **not** moved since a failed run, the kept picks simply stay
+where they are. The next run picks nothing new — but the header and the land row list those
+commits ahead of the default with their subjects, so what is landed is never invisible.
 
 ## 5. ⚠ The landing guards
 
@@ -122,3 +133,15 @@ resolved pick is staged and continued with the original author and the profile c
 identity, and the checks after it are the safety net. Anything unresolved names the files,
 their hunk counts and every unresolved hunk with its base/ours/theirs excerpts before the
 abort, so the report survives the cleanup.
+
+## 7. `--gc` — the loop's own temp outputs
+
+The loop cleans after itself. A successful `--land` ends with a `gc` row: this repo's check
+logs beyond the newest 5 (`DEPLOY_INTEGRATE_LOG_KEEP`) under `/tmp/<user>` are dropped —
+only files named `<repo>-integrate-*.log`, never the worktree, never another repo's logs.
+
+`cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
+additionally runs `git worktree prune` when a registration of this repo's integration
+worktree went stale — its directory removed by hand under a human's fingers. A live worktree
+is never pruned, a live file is never dropped, no ref is ever touched. The report names what
+fell and which registrations were pruned.

@@ -3,8 +3,8 @@
 Search: run a git command, git subprocess runner, git return code stdout stderr, git call with timeout.
 
 Every module of `git_` asks git through this one runner instead of carrying its own
-`subprocess.run(['git', …])`: the timeout, the environment override and the error-on-no-git
-policy live once. Three readings of the same call, one per caller need:
+`subprocess.run(['git', …])`: the timeout, the environment override, an optional stdin and the
+error-on-no-git policy live once. Three readings of the same call, one per caller need:
 
 | call                | answer                                   | a refusal                    |
 |---------------------|------------------------------------------|------------------------------|
@@ -25,10 +25,11 @@ import subprocess
 GIT_COMMAND_TIMEOUT = 120.0
 
 
-def git_command_run(repo, *args, env=None, timeout=GIT_COMMAND_TIMEOUT, text=True):
+def git_command_run(repo, *args, env=None, timeout=GIT_COMMAND_TIMEOUT, text=True, input=None):
     """Run `git -C <repo> <args>`; return `(returncode, stdout, stderr)` without judging the code.
 
-    Search: run a git command, git call return code, git subprocess with timeout and env.
+    Search: run a git command, git call return code, git subprocess with timeout and env,
+    git command with stdin (patch-id of a diff).
 
     Args:
         repo: the directory to run git in (a repository root or any worktree of it).
@@ -36,6 +37,7 @@ def git_command_run(repo, *args, env=None, timeout=GIT_COMMAND_TIMEOUT, text=Tru
         env: extra environment for the call (the commit identity); None — the process one.
         timeout: seconds before the call is abandoned.
         text: decode the answer as text; False — raw bytes (a blob read).
+        input: text (or bytes) fed to the command's stdin; None — nothing is piped.
 
     Returns:
         `(returncode, stdout, stderr)` — git's own answer, a non-zero code included.
@@ -45,7 +47,7 @@ def git_command_run(repo, *args, env=None, timeout=GIT_COMMAND_TIMEOUT, text=Tru
     """
     try:
         done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True,
-                              text=text, timeout=timeout, env=env)
+                              text=text, timeout=timeout, env=env, input=input)
     except (OSError, subprocess.SubprocessError) as bad:
         raise RuntimeError(f'git {" ".join(args[:2])}: {bad}') from bad
     return done.returncode, done.stdout, done.stderr

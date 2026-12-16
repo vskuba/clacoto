@@ -1,4 +1,4 @@
-"""Checks for git_commit: identity of the ahead set, message shape, staged and last touch."""
+"""Checks for git_commit: identity of the ahead set, message shape, staged, last touch, patch-id."""
 import re
 import subprocess
 
@@ -69,6 +69,36 @@ def test_last_touch_and_staged(repo):
     _git(repo, 'add', 'b.txt')
     assert m.git_commit_staged(repo) == ['b.txt']
     assert 'b.txt' in m.git_commit_staged_diff(repo, 'b.txt')
+
+
+def test_patch_id_finds_the_same_change_under_another_sha(repo):
+    """A cherry-picked twin carries the patch-id of its original; another change — another id."""
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'b.txt', 'two\n', 'feature: two')
+    original = _git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'checkout', '-qb', 'twin', 'master')
+    _git(repo, 'cherry-pick', original)
+    twin = _git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'checkout', '-qb', 'other', 'master')
+    _commit(repo, 'c.txt', 'three\n', 'other: three')
+
+    ids = m.git_commit_patch_ids(repo, [original, twin, _git(repo, 'rev-parse', 'HEAD')])
+
+    assert ids[original] != '' and ids[original] == ids[twin]
+    assert ids[_git(repo, 'rev-parse', 'HEAD')] not in (ids[original], '')
+
+
+def test_patch_id_of_a_merge_is_empty_and_an_unknown_sha_raises(repo):
+    """A merge carries no patch of its own — no id; a sha git cannot show raises."""
+    _git(repo, 'checkout', '-qb', 'side')
+    _commit(repo, 's.txt', 'side\n', 'side: side')
+    _git(repo, 'checkout', '-q', 'master')
+    _commit(repo, 'm.txt', 'main\n', 'main: main')
+    _git(repo, 'merge', '-q', '--no-ff', '-m', 'merge: both', 'side')
+
+    assert m.git_commit_patch_id(repo, _git(repo, 'rev-parse', 'HEAD')) == ''
+    with pytest.raises(RuntimeError):
+        m.git_commit_patch_id(repo, 'dead' * 10)
 
 
 @pytest.fixture

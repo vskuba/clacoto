@@ -10,23 +10,25 @@ only then land the result into the main checkout. The first failure stops the ru
 report; the default branch is never touched before `--land`, and never pushed.
 
     cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
+    cct deploy_.deploy_integrate <repo> --gc
 
 ## The steps
 
 | Step       | What happens                                                                    |
 |------------|---------------------------------------------------------------------------------|
-| worktree   | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the default branch |
-| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first |
+| worktree   | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the default branch: commits ahead whose patch-id matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note listing what was dropped |
+| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first  |
 | precheck   | the profile's `precheck` command (layer default: `deploy_precheck`)             |
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
+| gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
-branch, with their subjects, and the land step repeats them: leftover picks of a failed run
-are no longer picked, but they are still on the branch and still land — so what lands is shown.
+branch, with their subjects, and the land step repeats them: what was kept or picked, whatever
+its origin, is what a landing brings — so what lands is always shown.
 
 ## The per-repo profile
 
@@ -46,9 +48,15 @@ hub module) runs the whole suite and the step row says why; a profile command th
 take paths (no `pytest` in it) falls back to the full suite with a note; no affected tests
 skip the step. Without `--fast` nothing changes — the full suite is the default.
 
-⚠⚠ The integration branch is **scratch**: when it cannot fast-forward to the default branch
-(leftover picks of a failed run), it is reset to it — otherwise one failed run would block every
-next one. A dirty integration worktree is never reset: that may be human work, the run stops.
+⚠⚠ The integration branch is **scratch**, and a rerun recognises itself: its commits ahead of
+the default branch are compared with the requested refs by `git patch-id` — a commit whose patch
+matches a requested ref is **kept** (the pick step says `already picked`, so a rerun after a
+failed run never cherry-picks the same change twice and never conflicts with it), while any OTHER
+commit ahead (leftovers of an older unrelated run) **resets** the branch to the default with a
+note listing what was dropped — those commits still live in their source branches and are nothing
+to this run. When the default moved meanwhile, the kept commits are replayed onto its new tip; a
+replay that conflicts resets too, and the picks are simply redone. A dirty integration worktree
+is never reset: that may be human work, the run stops.
 ⚠ The checks run in the integration worktree, under the main checkout's interpreter, with a
 sanitized environment: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped
 from the inherited environment — a `PYTHONPATH` pointing at another checkout makes the suite
@@ -64,9 +72,14 @@ the checks after it are the safety net. Anything unresolved aborts the pick as b
 report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs
 excerpts; the default branch stays untouched. A commit already in the default branch (or
 already applied under another sha) is skipped with a note saying where it really is — the
-default branch, or the integration branch ahead of it; re-running the same command after
-`--land` is a green no-op, not a failure. On a failing check the tail of its output is printed
-and the full output saved under `/tmp` (the base directory of the worktrees).
+default branch, or the integration branch ahead of it (a kept pick); re-running the same command
+after `--land` is a green no-op, not a failure. On a failing check the tail of its output is
+printed and the full output saved under `/tmp` (the base directory of the worktrees).
+⚠ The loop cleans after itself: a successful `--land` drops this repo's check logs beyond the
+newest 5 under `/tmp/<user>/<repo>-integrate-*.log`, and `--gc` does the same for a repo without
+integrating anything plus `git worktree prune` when a registration of the integration worktree
+went stale (its directory removed by hand). It touches nothing else — never another file, another
+directory, another repo's logs, a live worktree or any ref.
 ⚠ `--land` refuses a main checkout with tracked changes (`git status --porcelain
 --untracked-files=no`), a checkout on another branch, and a default branch that moved during
 the run. Untracked files do not block the landing: an ff-only merge does not touch them, and
@@ -92,13 +105,14 @@ if __package__ in (None, ''):
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
-from clacoto.git_.git_command import git_command_ask, git_command_need
-from clacoto.git_.git_commit import git_commit_ahead
+from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
 from clacoto.git_.git_pick import git_pick_apply
 from clacoto.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_ref_branch,
                                   git_ref_default_branch, git_ref_exists, git_ref_fast_forward,
                                   git_ref_is_ancestor, git_ref_reset_hard, git_ref_rev_parse)
-from clacoto.git_.git_worktree import git_worktree_create, git_worktree_reuse
+from clacoto.git_.git_worktree import (git_worktree_create, git_worktree_list, git_worktree_prune,
+                                       git_worktree_reuse)
 from clacoto.project.project_setup import project_setup_python
 
 # The per-repo check profile: commands and the identity the new commits must carry.
@@ -114,6 +128,9 @@ DEPLOY_INTEGRATE_GIT_TIMEOUT = 120.0
 
 # How many tail lines of a failing output are printed; the whole output goes to the log file.
 DEPLOY_INTEGRATE_TAIL = 20
+
+# How many of the repo's check logs stay in the log directory; the rest are dropped by the gc.
+DEPLOY_INTEGRATE_LOG_KEEP = 5
 
 # Inherited variables that must not leak into the checks: a PYTHONPATH pointing at another
 # checkout makes the suite collect the wrong modules. A command that needs one sets it
@@ -151,11 +168,13 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             take paths falls back to the full suite, with the reason in the step row.
 
     Returns:
-        dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'ahead',
+        dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'kept', 'ahead',
         'head', 'steps': [{'step', 'result', 'sec', 'detail'}], 'error', 'log'}` — `result`
-        is `ok`/`fail`/`skip`, `ahead` lists the commits the integration branch has ahead of
-        the default branch as `'<sha> <subject>'` (oldest first, what a landing would bring),
-        `log` names the saved output of a failing check (empty otherwise).
+        is `ok`/`fail`/`skip`, `picked` are the cherry-picked commits oldest first, `kept` are
+        the branch commits already ahead whose patch matched a requested ref (recognised by
+        `git patch-id`, not picked again), `ahead` lists the commits the integration branch has
+        ahead of the default branch as `'<sha> <subject>'` (oldest first, what a landing would
+        bring), `log` names the saved output of a failing check (empty otherwise).
 
     ⚠ Nothing is pushed and no foreign ref is written: the integration branch is the tool's
     own, the default branch moves only under `--land` and only fast-forward.
@@ -168,21 +187,28 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
     name = main.name
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'repo': name, 'main': str(main), 'worktree': str(base / f'{name}-integrate'),
-           'branch': f'{name}-integrate', 'default': '', 'picked': [], 'ahead': [], 'head': '',
-           'steps': [], 'error': '', 'log': ''}
+           'branch': f'{name}-integrate', 'default': '', 'picked': [], 'kept': [], 'ahead': [],
+           'head': '', 'steps': [], 'error': '', 'log': ''}
     try:
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
-        _phase(res, 'worktree', _worktree, res, main, base_tip)
-        _phase(res, 'pick', _pick, res, main, refs, profile)
-        # What a landing would bring: leftover picks of a failed run are no longer picked,
-        # but they are still on the branch — the report must always show them.
+        started = time.monotonic()
+        try:
+            shas, notes = _expand_refs(main, res['default'], refs)
+        except RuntimeError as err:
+            _row(res, 'pick', started, 'fail', str(err))
+            raise
+        _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
+        _phase(res, 'pick', _pick, res, main, shas, notes, profile)
+        # What a landing would bring: kept picks and fresh ones alike — the report must
+        # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
         _checks(res, main, profile, no_smoke, base, fast)
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)
+            _gc_logs(res, base)
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
             _row(res, 'land', time.monotonic(), 'skip',
@@ -236,12 +262,48 @@ def deploy_integrate_format(res: dict) -> str:
     return '\n'.join(lines)
 
 
+def deploy_integrate_gc(repo, worktree_root='') -> dict:
+    """The loop's own tidiness: this repo's check logs beyond the newest 5, stale worktrees.
+
+    Search: prune integrate check logs, clean /tmp integrate leftovers, prune stale integration
+    worktree registrations, deploy integrate gc, temp cleanup after a successful land.
+
+    Removes every `<repo>-integrate-*.log` under the log directory except the newest
+    `DEPLOY_INTEGRATE_LOG_KEEP` (by modification time), and runs `git worktree prune` when a
+    registration of THIS loop's integration worktree went stale (its directory removed by
+    hand). ⚠ Nothing else is touched: never another file, another directory, another repo's
+    logs, a live worktree or any ref.
+
+    Args:
+        repo: the repository whose outputs are cleaned (any checkout of it).
+        worktree_root: override for the log/worktree base; empty — `/tmp/<user>`.
+
+    Returns:
+        dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'error'}` —
+        `dropped`/`kept` are the log paths, `worktrees` the stale registrations pruned.
+    """
+    main = config_root_main_root(Path(repo).resolve())
+    name = main.name
+    base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
+    res = {'ok': False, 'repo': name, 'main': str(main), 'base': str(base),
+           'dropped': [], 'kept': [], 'worktrees': [], 'error': ''}
+    try:
+        if not config_root_git(main, 'rev-parse', '--git-dir'):
+            raise RuntimeError(f'{main} is not a git repository')
+        res['dropped'], res['kept'] = _gc_logs_files(base, name)
+        res['worktrees'] = _gc_worktrees(main, base, name)
+        res['ok'] = True
+    except (RuntimeError, OSError) as err:
+        res['error'] = str(err)
+    return res
+
+
 def _main(argv: list) -> int:
     ap = argparse.ArgumentParser(
         prog='deploy_integrate',
         description='The integration loop: worktree, cherry-picks, checks, identity, land.')
     ap.add_argument('repo', help='the repository to integrate into')
-    ap.add_argument('refs', nargs='+', help='commits or branches; a branch — its commits ahead '
+    ap.add_argument('refs', nargs='*', help='commits or branches; a branch — its commits ahead '
                     'of the default branch, in order')
     ap.add_argument('--land', action='store_true',
                     help='fast-forward the default branch of the main checkout to the result')
@@ -250,7 +312,17 @@ def _main(argv: list) -> int:
                     help='run only the tests the change touches (code_deps_tests selection); '
                          'a full-run decision or a command that cannot take paths falls back '
                          'to the full suite')
+    ap.add_argument('--gc', action='store_true',
+                    help='clean instead of integrating: drop this repo’s check logs beyond the '
+                         'newest 5 under /tmp/<user> and prune stale git worktree registrations '
+                         'of its integration worktree; touches nothing else')
     ns = ap.parse_args(argv)
+    if ns.gc:
+        res = deploy_integrate_gc(ns.repo)
+        print(_gc_format(res))
+        return 0 if res['ok'] else 1
+    if not ns.refs:
+        ap.error('name at least one commit or branch to integrate (or use --gc)')
     res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast)
     print(deploy_integrate_format(res))
     return 0 if res['ok'] else 1
@@ -266,8 +338,29 @@ def _phase(res: dict, name: str, fn, *args) -> None:
         raise
 
 
-def _worktree(res: dict, main: Path, base_tip: str) -> None:
-    """Reuse or create the stable integration worktree and align its branch to the default."""
+def _expand_refs(main: Path, default: str, refs: list) -> tuple:
+    """The refs as commits, oldest first: a local branch becomes its commits ahead of the default.
+
+    Returns:
+        `([sha], [note])` — the note per branch that carried nothing; an unknown ref raises.
+    """
+    shas, notes = [], []
+    for ref in refs:
+        if git_ref_exists(main, f'refs/heads/{ref}'):
+            ahead = git_ref_ahead_shas(main, default, ref)
+            if not ahead:
+                notes.append(f'{ref}: nothing ahead of {default}')
+            shas += ahead
+        else:
+            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
+            if not sha:
+                raise RuntimeError(f'unknown ref {ref!r} in {main}')
+            shas.append(sha)
+    return shas, notes
+
+
+def _worktree(res: dict, main: Path, base_tip: str, shas: list, profile: dict) -> None:
+    """Reuse or create the stable integration worktree and align its scratch branch."""
     started = time.monotonic()
     wt = Path(res['worktree'])
     if wt.exists():
@@ -275,36 +368,66 @@ def _worktree(res: dict, main: Path, base_tip: str) -> None:
     else:
         git_worktree_create(main, wt, res['branch'], res['default'])
         detail = 'created'
-    if _git(wt, 'rev-parse', 'HEAD') != base_tip:
-        try:
-            git_ref_fast_forward(wt, res['default'])
-            detail += f', fast-forwarded to {res["default"]} {base_tip[:12]}'
-        except RuntimeError:
-            # The branch is scratch: leftover picks of a failed run must not block the next run.
-            git_ref_reset_hard(wt, res['default'])
-            detail += f', reset to {res["default"]} {base_tip[:12]} (leftover picks discarded)'
-    else:
+    if _git(wt, 'rev-parse', 'HEAD') == base_tip:
         detail += f', at {res["default"]} {base_tip[:12]}'
+    else:
+        detail += ', ' + _align_scratch(res, wt, base_tip, shas, profile)
     _row(res, 'worktree', started, 'ok', detail)
 
 
-def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
-    """Cherry-pick the refs onto the integration branch; mechanical conflicts are auto-resolved,
-    the rest abort and are reported."""
+def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict) -> str:
+    """Tell the branch's commits ahead of the default: keep this run's own picks, drop the rest.
+
+    A rerun after a failed run must neither pick the same change twice nor conflict with it:
+    an ahead commit whose patch-id equals a requested ref's patch-id is KEPT (`res['kept']`,
+    the pick step recognises it by the same id), while any OTHER commit ahead belongs to an
+    older unrelated run: the scratch branch is reset to the default and the note lists what was
+    dropped — those commits still live in their source branches. Returns the row's note.
+    """
+    ahead = git_ref_ahead_shas(wt, res['default'])
+    if not ahead:                       # the branch is only behind — a plain fast-forward
+        git_ref_fast_forward(wt, res['default'])
+        return f'fast-forwarded to {res["default"]} {base_tip[:12]}'
+    ids = git_commit_patch_ids(wt, [*ahead, *shas])
+    want = {ids[one] for one in shas if ids.get(one)}
+    kept = [one for one in ahead if ids.get(one) and ids[one] in want]
+    if len(kept) < len(ahead):
+        note = _commits_note(wt, ahead)                  # read it before the reset buries it
+        git_ref_reset_hard(wt, res['default'])
+        res['kept'] = []
+        return (f'reset to {res["default"]} {base_tip[:12]} — dropped {len(ahead)} leftover '
+                f'commit(s) of earlier runs (they still live in their source branches): {note}')
+    if not git_ref_is_ancestor(wt, res['default']):
+        # The default moved under the kept picks — replay them onto its new tip; a replay that
+        # conflicts is not worth arguing about: reset, the pick step redoes them in order.
+        fork = _git(wt, 'merge-base', res['default'], 'HEAD')
+        rc, _, _ = git_command_run(wt, 'rebase', '--onto', base_tip, fork,
+                                   env=_pick_env(wt, profile))
+        if rc != 0:
+            git_command_ask(wt, 'rebase', '--abort')
+            git_ref_reset_hard(wt, res['default'])
+            res['kept'] = []
+            return (f'reset to {res["default"]} {base_tip[:12]} — the already-picked commits '
+                    'did not replay onto the moved branch, they are picked again')
+        res['kept'] = git_ref_ahead_shas(wt, res['default'])
+        return (f'kept {len(kept)} already-picked commit(s), replayed onto '
+                f'{res["default"]} {base_tip[:12]}')
+    res['kept'] = kept
+    return f'kept {len(kept)} already-picked commit(s) ahead of {res["default"]}'
+
+
+def _commits_note(wt, shas) -> str:
+    """The commits as `'<sha> <subject>'`, joined — what a reset dropped, named one by one."""
+    return '; '.join(_git(wt, 'show', '-s', '--format=%h %s', one)[:90] for one in shas)
+
+
+def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None:
+    """Cherry-pick the resolved commits onto the integration branch; the picks a failed run left
+    on the branch are recognised by patch-id and skipped, mechanical conflicts are
+    auto-resolved, the rest abort and are reported."""
     started = time.monotonic()
     wt = res['worktree']
-    shas, notes = [], []
-    for ref in refs:
-        if git_ref_exists(wt, f'refs/heads/{ref}'):
-            ahead = git_ref_ahead_shas(wt, res['default'], ref)
-            if not ahead:
-                notes.append(f'{ref}: nothing ahead of {res["default"]}')
-            shas += ahead
-        else:
-            sha = git_command_ask(wt, 'rev-parse', '--verify', f'{ref}^{{commit}}')
-            if not sha:
-                raise RuntimeError(f'unknown ref {ref!r} in {main}')
-            shas.append(sha)
+    kept_ids = {one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
     env = _pick_env(wt, profile)
     picked = []
     for sha in shas:
@@ -312,6 +435,12 @@ def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
             where = (f'already in {res["default"]}' if git_ref_is_ancestor(wt, sha, res['default'])
                      else f'already on {res["branch"]} (ahead of {res["default"]})')
             notes.append(f'{sha[:12]}: {where} — skipped')
+            continue
+        if kept_ids and git_commit_patch_id(wt, sha) in kept_ids:
+            # The worktree step kept this ref's twin ahead of the default — re-picking it would
+            # only conflict with it.
+            notes.append(f'{sha[:12]}: already picked on {res["branch"]} '
+                         f'(ahead of {res["default"]}) — skipped')
             continue
         got = git_pick_apply(wt, sha, env=env)
         if got['status'] == 'empty':
@@ -528,6 +657,59 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
     ahead = res.get('ahead') or []
     detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
     _row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
+
+
+def _gc_logs(res: dict, base: Path) -> None:
+    """The gc row of a run: drop this repo's check logs beyond the newest 5; a refusal is a
+    row, not a failed run — the work already landed."""
+    started = time.monotonic()
+    try:
+        dropped, kept = _gc_logs_files(base, res['repo'])
+    except OSError as err:
+        _row(res, 'gc', started, 'fail', str(err))
+        return
+    detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
+              if dropped else f'nothing to drop, {len(kept)} log(s) in the newest 5')
+    _row(res, 'gc', started, 'ok', detail)
+
+
+def _gc_logs_files(base: Path, name: str) -> tuple:
+    """Remove `{name}-integrate-*.log` under `base` beyond the newest keep; returns the lists.
+
+    Only files of this one repo's own name pattern are touched — never a directory (the
+    worktree itself is a sibling), never another repo's logs. `(dropped, kept)` as strings.
+    """
+    files = sorted((one for one in base.glob(f'{name}-integrate-*.log') if one.is_file()),
+                   key=lambda one: (one.stat().st_mtime, one.name))
+    keep = max(1, DEPLOY_INTEGRATE_LOG_KEEP)
+    gone, rest = files[:-keep] if len(files) > keep else [], files[-keep:]
+    for one in gone:
+        one.unlink(missing_ok=True)
+    return [str(one) for one in gone], [str(one) for one in rest]
+
+
+def _gc_worktrees(main: Path, base: Path, name: str) -> list:
+    """Prune stale registrations of THIS loop's worktrees; a live worktree is never touched."""
+    own = str(base / f'{name}-integrate')
+    stale = [str(one.get('path', '')) for one in git_worktree_list(main)
+             if str(one.get('path', '')).startswith(own)
+             and one.get('path') and not Path(one['path']).exists()]
+    if stale:
+        git_worktree_prune(main)
+    return stale
+
+
+def _gc_format(res: dict) -> str:
+    """The gc report: what fell of the logs, what registrations were pruned."""
+    lines = [f'gc {res["repo"]} in {res["base"]}:']
+    lines.append(f'gc   logs: dropped {len(res["dropped"])}, kept the newest {len(res["kept"])}'
+                 + (': ' + ', '.join(Path(one).name for one in res['dropped'])
+                    if res['dropped'] else ''))
+    lines.append('gc   worktrees: pruned stale registration(s): ' + ', '.join(res['worktrees'])
+                 if res['worktrees'] else 'gc   worktrees: no stale registrations')
+    if not res['ok']:
+        lines.append(f'FAILED: {res["error"]}')
+    return '\n'.join(lines)
 
 
 def _git(repo, *args, env=None) -> str:

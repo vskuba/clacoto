@@ -96,8 +96,9 @@ def test_worktree_is_reused_and_fast_forwarded(tmp_path):
     assert _git(second['worktree'], 'rev-parse', 'HEAD') == config_root_git(repo, 'rev-parse', 'master')
 
 
-def test_leftover_picks_are_reset_when_the_branch_diverged(tmp_path):
-    """A failed run leaves picks on the scratch branch; the next run resets it to the default."""
+def test_leftover_picks_are_replayed_when_the_default_moved(tmp_path):
+    """A failed run leaves picks on the scratch branch; the next run keeps them, replayed onto
+    the moved default — not picked again, not reset away."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
     _commit(repo, 'a.txt', 'one\n', 'picked once')
@@ -111,8 +112,11 @@ def test_leftover_picks_are_reset_when_the_branch_diverged(tmp_path):
     res = _run(repo, ['feature'], tmp_path)
 
     assert res['ok'], res['error']
+    assert res['picked'] == [] and len(res['kept']) == 1
     row = next(one for one in res['steps'] if one['step'] == 'worktree')
-    assert 'reset' in row['detail']
+    assert 'kept 1 already-picked commit(s), replayed onto master' in row['detail']
+    assert _git(res['worktree'], 'log', '--format=%s', 'master..HEAD').splitlines() == \
+        ['picked once']
 
 
 def test_no_smoke_skips_the_smoke_step(tmp_path):
@@ -454,6 +458,82 @@ def test_leftover_picks_are_shown_ahead_and_landed(tmp_path):
     assert subjects == ['leftover two', 'leftover one']
 
 
+# ————— rerun after a failed run —————
+
+def test_rerun_with_the_same_refs_keeps_the_picks_and_lands(tmp_path):
+    """A rerun recognises its own picks by patch-id: nothing is picked again, no conflict."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'feature work')
+    _git(repo, 'checkout', '-q', 'master')
+    gate = tmp_path / 'gate'
+    _profile(repo, test=f'test -f {gate}')
+    failed = _run(repo, ['feature'], tmp_path)
+    assert not failed['ok'] and failed['picked']
+    gate.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    assert res['picked'] == [] and len(res['kept']) == 1
+    worktree = next(one for one in res['steps'] if one['step'] == 'worktree')
+    assert 'kept 1 already-picked commit(s) ahead of master' in worktree['detail']
+    pick = next(one for one in res['steps'] if one['step'] == 'pick')
+    assert 'already picked on demo-integrate (ahead of master) — skipped' in pick['detail']
+    assert 'conflict' not in pick['detail'] and 'conflict' not in res['error']
+    assert _git(repo, 'log', '--format=%s', '-1', 'master') == 'feature work'
+
+
+def test_rerun_after_an_auto_resolved_pick_never_conflicts_with_itself(tmp_path):
+    """The clacoto-dsh case: a failed run left an auto-resolved union on the branch; the rerun
+    of the same refs lands the union instead of conflicting with it."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b')\n", 'registry base')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'd')\n", 'theirs entry')
+    _git(repo, 'checkout', '-q', 'master')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'c')\n", 'ours entry')
+    gate = tmp_path / 'gate'
+    _profile(repo, test=f'test -f {gate}')
+    failed = _run(repo, ['feature'], tmp_path)
+    assert not failed['ok']
+    assert 'auto-resolved 1 hunk(s)' in next(one for one in failed['steps']
+                                             if one['step'] == 'pick')['detail']
+    gate.write_text('open\n', encoding='utf-8')
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']            # the old behaviour: a cherry-pick conflict here
+    assert 'conflict' not in res['error']
+    assert _git(repo, 'show', 'master:reg.py') == "ORDER = ('a', 'b', 'c', 'd')"
+
+
+def test_unrelated_leftover_resets_the_branch_with_a_note(tmp_path):
+    """A commit ahead that matches none of the refs is an older run's leftover: reset, named,
+    and it stays alive in its own source branch."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'gone')
+    _commit(repo, 'gone.txt', 'old\n', 'older run work')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo, test='false')
+    failed = _run(repo, ['gone'], tmp_path)           # its pick stays on the scratch branch
+    assert not failed['ok']
+    _git(repo, 'checkout', '-qb', 'fresh')
+    _commit(repo, 'fresh.txt', 'new\n', 'this run work')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)                                    # the checks are fixed
+
+    res = _run(repo, ['fresh'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    assert res['kept'] == [] and len(res['picked']) == 1
+    row = next(one for one in res['steps'] if one['step'] == 'worktree')
+    assert 'reset to master' in row['detail'] and 'older run work' in row['detail']
+    assert 'still live in their source branches' in row['detail']
+    assert 'gone.txt' not in _git(repo, 'show', '--name-only', '--format=', 'master')
+    assert _git(repo, 'show', 'gone:gone.txt') == 'old'
+
+
 def test_land_refuses_a_dirty_main_checkout(tmp_path):
     """A tracked modification in the main checkout is enough to refuse the landing."""
     repo = _repo(tmp_path)
@@ -680,6 +760,94 @@ def test_without_fast_the_test_step_is_untouched(tmp_path):
     assert log.read_text(encoding='utf-8').strip() == 'plain'
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert 'fast:' not in step['detail']
+
+
+# ————— gc: the loop's own temp outputs —————
+
+def test_gc_keeps_the_five_newest_logs_and_touches_nothing_else(tmp_path):
+    """Seven logs of this repo: the two oldest fall; other files and other repos stay."""
+    repo = _repo(tmp_path)
+    base = tmp_path / 'base'
+    base.mkdir()
+    names = [f'demo-integrate-test-2024010{i}-120000.log' for i in range(1, 8)]
+    for one in names:
+        (base / one).write_text('tail\n', encoding='utf-8')
+    (base / 'other-integrate-test-20240101-000000.log').write_text('other repo\n',
+                                                                   encoding='utf-8')
+    (base / 'notes.txt').write_text('keep\n', encoding='utf-8')
+    (base / 'demo-integrate-archive.log').mkdir()     # a directory is never a log
+
+    res = di.deploy_integrate_gc(repo, worktree_root=str(base))
+
+    assert res['ok'], res['error']
+    assert [Path(one).name for one in res['dropped']] == names[:2]
+    assert [Path(one).name for one in res['kept']] == names[2:]
+    assert not (base / names[0]).exists() and not (base / names[1]).exists()
+    assert (base / names[6]).exists() and (base / 'notes.txt').exists()
+    assert (base / 'other-integrate-test-20240101-000000.log').exists()
+    assert (base / 'demo-integrate-archive.log').is_dir()
+    assert res['worktrees'] == []
+
+
+def test_gc_prunes_a_stale_worktree_registration_but_never_a_live_one(tmp_path):
+    """A worktree directory removed by hand leaves a stale registration; gc drops it — a live
+    worktree is left alone, its files intact."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+    first = _run(repo, ['flat'], tmp_path)
+    assert first['ok'], first['error']
+    shutil.rmtree(first['worktree'])                  # a human cleaned the directory
+
+    res = di.deploy_integrate_gc(repo, worktree_root=str(tmp_path / 'base'))
+
+    assert res['ok'], res['error']
+    assert res['worktrees'] == [str(tmp_path / 'base' / 'demo-integrate')]
+    assert str(tmp_path / 'base' / 'demo-integrate') not in \
+        [str(one['path']) for one in di.git_worktree_list(repo)]
+
+    second = _run(repo, ['flat'], tmp_path)           # the loop raises the worktree again
+    assert second['ok'], second['error']
+    again = di.deploy_integrate_gc(repo, worktree_root=str(tmp_path / 'base'))
+    assert again['ok'] and again['worktrees'] == []
+    assert (tmp_path / 'base' / 'demo-integrate').is_dir()
+
+
+def test_a_successful_land_sweeps_the_old_check_logs(tmp_path):
+    """After a landing the repo keeps only its five newest check logs, and the row says so."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+    base = tmp_path / 'base'
+    base.mkdir()
+    names = [f'demo-integrate-precheck-2024010{i}-120000.log' for i in range(1, 7)]
+    for one in names:
+        (base / one).write_text('tail\n', encoding='utf-8')
+
+    res = _run(repo, ['flat'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'gc')
+    assert row['result'] == 'ok' and 'dropped 1' in row['detail']
+    assert [one.name for one in sorted(base.glob('demo-integrate-*.log'))] == names[1:]
+
+
+def test_main_gc_cleans_from_the_command_line(tmp_path, capsys, monkeypatch):
+    """`--gc` without refs cleans instead of integrating and stays out of /tmp/<user>."""
+    user = f'pytest-{tmp_path.name}'
+    monkeypatch.setattr(di, 'getpass', types.SimpleNamespace(getuser=lambda: user))
+    repo = _repo(tmp_path)
+    base = Path('/tmp') / user
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        for i in range(1, 8):
+            (base / f'demo-integrate-test-2024010{i}-120000.log').write_text('x\n',
+                                                                             encoding='utf-8')
+        assert di._main([str(repo), '--gc']) == 0
+        assert 'dropped 2' in capsys.readouterr().out
+        assert len(list(base.glob('demo-integrate-*.log'))) == 5
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 # ————— helpers —————
