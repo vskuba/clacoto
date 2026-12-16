@@ -1,5 +1,7 @@
 """How distinguishable a frame is from the original: perceptual hashes and landmark points.
 
+Search: how distinguishable a frame is from the original, perceptual hashes and landmark points, uniqueness of an edited frame
+
 Why: after a face swap the frame is a derivative of someone else's photo, and
 "will they recognize the original in it" is not settled by eye. The processing
 is tuned by two numbers at once, because they pull in different directions:
@@ -55,7 +57,10 @@ IMAGE_UNIQUE_MATCH = 64
 
 
 def image_unique_hash(path) -> dict:
-    """The frame's three hashes: `{'ahash','dhash','phash'}` — 16 hex digits each."""
+    """The frame's three hashes: `{'ahash','dhash','phash'}` — 16 hex digits each.
+
+    Search: three perceptual hashes of a frame, ahash dhash phash of an image, hash fingerprint of a frame
+    """
     import cv2
     import numpy as np
     img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
@@ -84,6 +89,8 @@ def image_unique_hash(path) -> dict:
 def image_unique_diff(before, after) -> dict:
     """How distinguishable `after` is from `before`: hash distances and the point share.
 
+    Search: how distinguishable after is from before, hash distances and point share, uniqueness distance of two frames
+
     Returns `{'ahash','dhash','phash','mean_of','points','matched',
     'points_share','recognizable','threshold'}`. `recognizable` is the hash
     verdict: the mean shift is below the bar, i.e. deduplication would count
@@ -100,6 +107,8 @@ def image_unique_diff(before, after) -> dict:
 
 def image_unique_cost(before, after) -> dict:
     """The processing's price: what it did to the frame's photorealism.
+
+    Search: processing price to photorealism, what the edit did to realism, cost of the frame processing
 
     Difference alone is worth nothing — one noise would push it to the limit.
     That is why three numbers always walk beside it, showing what it cost:

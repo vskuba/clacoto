@@ -147,6 +147,8 @@ def image_film_same(before: bytes, after: bytes,
                     tolerance: int = IMAGE_FILM_TOLERANCE) -> bool:
     """Whether two frames look identical; `True` — nothing changed.
 
+    Search: whether two frames look identical, did anything change between frames, frame equality check
+
     Args:
         before: the frame before the step, PNG or JPEG bytes.
         after: the frame after.
@@ -178,6 +180,8 @@ def image_film_gif(frames: list, out: str, ms: int = IMAGE_FILM_FRAME_MS,
                    labels: list | None = None,
                    title: str = IMAGE_FILM_TITLE) -> dict:
     """Make a GIF from frames in order; return what came out.
+
+    Search: make a gif from frames in order, assemble frames into an animation, frames to gif
 
     Args:
         frames: frames as bytes, in shooting order.

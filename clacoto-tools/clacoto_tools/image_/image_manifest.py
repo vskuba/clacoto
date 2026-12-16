@@ -26,6 +26,8 @@ IMAGE_MANIFEST_SHA = 8   # of the hash is enough: name+hash tell a batch's frame
 def image_manifest_save(files, dest, **origin):
     """Append/update the passport lines; return them. The file is edited in place.
 
+    Search: append or update passport lines in place, save image passport entries, update the manifest file
+
     A line: {file, t (UTC, ISO), sha} plus whatever the caller passes by keys
     (batch, seed, workflow, box, kps …). An existing line with the same name is
     updated with the caller's fields, not doubled.
@@ -47,7 +49,10 @@ def image_manifest_save(files, dest, **origin):
 
 
 def image_manifest_find(target, name='', sha='', since='', until='', **fields):
-    """Passport lines by name, hash, time (ISO) or origin fields; silent on empty."""
+    """Passport lines by name, hash, time (ISO) or origin fields; silent on empty.
+
+    Search: passport lines by name hash time or origin, find manifest entries, search the image manifest
+    """
     rows, _ = _read(target)
     out = []
     for r in rows:

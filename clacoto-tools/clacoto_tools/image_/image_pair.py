@@ -1,6 +1,8 @@
 """
 A frame pair: where exactly they differ and how to splice a band from the second frame.
 
+Search: frame pair diff and splice, where two frames differ and splice a band, compare and patch two frames
+
 Two sides of one job with artifacts edited over by hand:
 
 `image_pair_diff_rows` answers "how do these two frames differ, row by row":
@@ -28,6 +30,8 @@ def image_pair_diff_rows(path_a, path_b, thresh=IMAGE_PAIR_THRESH,
                          axis='y', rect=None) -> dict:
     """
     Row-wise (column-wise) comparison of two frames of the same size.
+
+    Search: row wise comparison of two same size frames, column wise diff of frames, where do two frames differ
 
     A row counts as differing if the maximum |difference| over all channels
     and all row pixels (in the window) exceeds `thresh`. Consecutive
@@ -78,6 +82,8 @@ def image_pair_splice(base, patch, out, pos, axis='y',
     """
     Splice: in `base` the part from `pos` to the axis end is replaced with `patch`'s.
 
+    Search: splice a band from the second frame into the base, replace part of base with patch, splice two frames
+
     The frames are strictly a pair (size and mode), this is not compositing:
     that is how an artifact is rebuilt whose top is hand-edited and whose
     bottom just came off the pipeline. The output format follows `out`'s
@@ -123,7 +129,10 @@ def image_pair_splice(base, patch, out, pos, axis='y',
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_pair diff-rows|splice …`."""
+    """CLI: `python -m image_.image_pair diff-rows|splice …`.
+
+    Search: frame pair tools from the command line, diff rows and splice as cli, run pair operations in the shell
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

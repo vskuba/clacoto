@@ -2,6 +2,8 @@
 Linear measures of a frame: solid-tone runs along a cut, text rows with a pitch,
 glyph bounds in a window, a batch of control points, and a clone-vs-original check.
 
+Search: linear measures of a frame, tone runs text rows glyph bounds, scan a frame for structure
+
 "Where is the boundary" tools for comparing markup against a shot. Along a
 single vertical/horizontal of the frame: where the white panel starts and ends
 (`image_scan_runs` — the list of solid-tone runs with their ends), at what step
@@ -55,6 +57,8 @@ def image_scan_runs(path, axis='y', pos=None, tone='white',
     """
     Solid-tone runs along a vertical or horizontal cut of the frame.
 
+    Search: solid tone runs along a cut, runs of one color along a line, tone runs of a frame cut
+
     This is how panel edges are found along one line: "the white sheet starts
     here, ends there, below is a slit, then a pill". `tone` — 'white',
     'black', 'chroma' or hex ("#EDEDED") with a `tol` tolerance per channel.
@@ -106,6 +110,8 @@ def image_scan_bbox(path, tone='chroma', tol=IMAGE_SCAN_TOL, rect=None,
                     alpha_thresh=0) -> dict:
     """
     The bounds of pixels of a given tone over the whole frame (or the `rect` window).
+
+    Search: bounds of pixels of a given tone, bounding box of a color in the frame, where is this tone
 
     The answer to "where in the frame is something colored" when coordinates
     are unknown: flooded a slot with a test picture — bbox shows where it
@@ -167,6 +173,8 @@ def image_scan_rows(path, rect=None, thresh=IMAGE_SCAN_THRESH,
     """
     Text rows in a window: bands of dark runs, centers and the pitch (median).
 
+    Search: text rows in a window with pitch, bands of dark runs and centers, find text row positions
+
     The pitch is the median of center differences: one lost or extra row does
     not spoil it (a menu may have a separator between rows, and the first row
     may carry a heading of another height).
@@ -210,6 +218,8 @@ def image_scan_glyph(path, rect, thresh=IMAGE_SCAN_THRESH - 10) -> dict:
     """
     The bounds of dark glyphs in a window — the actual height of drawn text.
 
+    Search: bounds of dark glyphs in a window, actual height of drawn text, glyph bounding box
+
     It checks `font-size` against a phone cap measure: the font size is about
     1.4 times the cap height (Roboto ~0.71 em, headless-render fonts differ),
     so calibration runs on the drawn height, not on "44 px = cap" by eye.
@@ -245,6 +255,8 @@ def image_scan_windows(path, windows, thresh=IMAGE_SCAN_THRESH) -> dict:
     """
     A batch of dark-ink bounds over named windows — one pass over the frame.
 
+    Search: batch of dark ink bounds over named windows, one pass over the frame windows, measure many windows
+
     Comparing markup with a shot always runs over a list of control points (a
     heading, a number, table rows), not one window: `image_scan_glyph` throws
     ValueError on an empty window, and a ten-window check shatters into ten
@@ -271,6 +283,8 @@ def image_scan_windows_diff(path_a, path_b, windows, offset='auto',
                             tol=IMAGE_SCAN_DIFF_TOL) -> dict:
     """
     A compare of two frames over named windows with a constant offset.
+
+    Search: compare two frames over named windows, window diff with constant offset, compare windows across frames
 
     Frames of one screen often lie shifted (a phone screenshot with a status
     bar against a headless render, a frame before and after a markup edit):

@@ -1,6 +1,8 @@
 """
 Hotspots by eye: rectangles over the screenshot and ready `<a>` markup.
 
+Search: hotspots by eye over a screenshot, rectangles and ready anchor markup, place hotspots on an image
+
 The fraction arithmetic already lives in `image_.image_` (command `frac`,
 `image_frac`): pixels to fractions and vw minus the crop. What it lacks and
 why this module exists:
@@ -34,6 +36,8 @@ def image_hotspot_overlay(path: str, rects: list, out: str = '',
                           point_color: str = 'deepskyblue') -> dict:
     """
     Draw hotspot rectangles over the screenshot — the "is it in place" check.
+
+    Search: draw hotspot rectangles over the screenshot, is the hotspot in place check, overlay hotspot boxes
 
     Args:
         path: the screenshot (physical pixels of the whole frame).
@@ -92,6 +96,8 @@ def image_hotspot_markup(rects: list, hrefs: list = None, labels: list = None,
                          crop: tuple = None, path: str = '', cls: str = '') -> dict:
     """
     Generate `<a>` markup from hotspots: frame percentages minus the crop.
+
+    Search: generate anchor markup from hotspots, frame percentages minus the crop, hotspot html links
 
     Args:
         rects: rectangles `(x, y, w, h)` in whole-frame pixels.

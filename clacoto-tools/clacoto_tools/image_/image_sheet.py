@@ -1,6 +1,8 @@
 """
 Contact sheets: pick by eye what to take as a base.
 
+Search: contact sheets to pick a base by eye, grid of frames or crops, overview sheet of images
+
 Five times an evening the sheet was drawn by heredoc: a grid, number, time,
 name — and then also "the same face from twenty frames side by side". The
 module makes both sheets in one line: a grid of files with captions (№, mtime,
@@ -20,6 +22,8 @@ def image_sheet(files, out, cols=IMAGE_SHEET_COLS, thumb=IMAGE_SHEET_THUMB,
                 label='mtime'):
     """A grid of frames by mtime; returns {'out','n'}.
 
+    Search: grid of frames by mtime, contact sheet of frames, overview grid of screenshots
+
     The order is by time so the nightly-run branch reads left to right.
     `label`: 'mtime' | 'name' | '' — what to duplicate in the caption under the number.
     """
@@ -29,6 +33,8 @@ def image_sheet(files, out, cols=IMAGE_SHEET_COLS, thumb=IMAGE_SHEET_THUMB,
 def image_sheet_crops(files, out, box=None, mode='raw', cols=IMAGE_SHEET_COLS,
                       thumb=IMAGE_SHEET_THUMB):
     """The same region from every frame in a row; returns {'out','n'}.
+
+    Search: same region from every frame in a row, crop strip across frames, compare one region across frames
 
     Cuts by `box` (absolute frame coordinates) or by a face point
     (`mode`='face'/'face_hair'/'head_neck` — ai_landmark widens the bbox).

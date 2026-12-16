@@ -1,6 +1,8 @@
 """
 Per-row hue of a frame: a per-channel profile and the "band" verdict.
 
+Search: per row hue of a frame, channel profile and band verdict, measure tone rows of an image
+
 It answers the question no window measure asks: "does the tone drift across
 the frame smoothly or as a step". The eye sees a yellow band on a light
 background before modes and window means can — those average an even field
@@ -43,6 +45,8 @@ def image_tone_rows(path, rect=None, chan='g-b',
     """
     The channel-difference profile over rows: (y, median) for each row of the window.
 
+    Search: channel difference profile over rows, per row median of a window, tone profile by row
+
     Args:
         path: an image or a screenshot.
         rect: (x0, y0, x1, y1) — the measure window; empty — the whole frame.
@@ -75,6 +79,8 @@ def image_tone_band(path, rect=None, chan='g-b',
                     min_jump=IMAGE_TONE_MIN_JUMP) -> dict:
     """
     The "band" verdict from the profile: the largest jump between neighboring rows.
+
+    Search: band verdict from the profile, largest jump between neighboring rows, is there a tone band
 
     A band is a step in one place (the background before and after differ in
     tone); the slow gradient typical of wallpapers and glass is not a band.
@@ -111,6 +117,8 @@ def image_tone_band(path, rect=None, chan='g-b',
 def image_tone_row_delta(path, y, bg, card, height=1) -> dict:
     """
     Card minus background on the same row: an honest delta on a gradient page.
+
+    Search: card minus background on the same row, honest delta on a gradient page, row tone delta
 
     The "card minus gap" mean taken on different rows lies by 5-10 units: the
     page background has a vertical gradient, and the gap and the card fall on
@@ -152,6 +160,8 @@ def image_tone_row_delta(path, y, bg, card, height=1) -> dict:
 def image_tone_edge(path, y, x, w=3, probe=None, height=1) -> dict:
     """
     A profile across the tile boundary: background, rim, panel, and their delta.
+
+    Search: profile across a tile boundary, background rim panel and delta, tone across an edge
 
     The dark rim of glass is checked by a number, not by eye: the mean of `w`
     columns before the boundary (background outside the glass), `w` columns
@@ -207,6 +217,8 @@ def image_tone_glass_contract(bg, fill, alpha) -> dict:
     """
     The glass contract: delta = a * (F - bg).
 
+    Search: glass contract delta equals alpha times fill minus background, glass tone contract, expected glass delta
+
     A translucent plate of color F with alpha `alpha` (0..255, as it lies in
     webp) over the background bg gives the delta `delta` on screen — by this
     formula the clone's fill is chosen from the measured delta of the original
@@ -236,6 +248,8 @@ def image_tone_glass_contract(bg, fill, alpha) -> dict:
 def image_tone_glass_solve(bg, delta, alpha) -> dict:
     """
     The reverse contract: the fill F from the measured delta and alpha, F = bg + delta / a.
+
+    Search: reverse contract fill from delta and alpha, solve the glass fill color, fill from measured delta
 
     Needed when the card delta is already known from the original and the
     clone's palette is written for it: measure the delta — get the plate color
@@ -271,6 +285,8 @@ def image_tone_glass_verify(path, y, bg, card, fill, alpha,
     """
     Checking the clone with a live shot: the measured row delta — against the contract.
 
+    Search: check the clone with a live shot, measured row delta against the contract, verify glass tone
+
     The expected is computed from the background of the same shot (the `bg`
     window), so the check does not stumble over the wallpaper gradient and
     does not require the on-screen background to match the reference color.
@@ -297,7 +313,10 @@ def image_tone_glass_verify(path, y, bg, card, fill, alpha,
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_tone rows|band|delta|edge|glass …`."""
+    """CLI: `python -m image_.image_tone rows|band|delta|edge|glass …`.
+
+    Search: tone tools from the command line, rows band delta edge glass as cli, run tone measurement in the shell
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

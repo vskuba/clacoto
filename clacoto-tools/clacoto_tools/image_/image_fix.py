@@ -2,6 +2,8 @@
 Screenshot-frame repair: erasing baked-in text, two-dimensional glass
 clean-up (inpaint), flat window fill, PII-window blur, stroke-to-alpha.
 
+Search: screenshot frame repair, erase baked text inpaint fill blur, clean up a screenshot frame
+
 The operations needed every time a screenshot becomes a clone's backing:
 text on the backing must not be edited — it must be erased and live text
 laid over it (`image_fix_erase`), a slot window with a baked photo gets the
@@ -75,6 +77,8 @@ def image_fix_erase(path, out, boxes, edge=IMAGE_FIX_EDGE, axis='h',
                     quality=IMAGE_FIX_QUALITY) -> dict:
     """
     Erase rectangles, filling them with the background's continuation.
+
+    Search: erase rectangles filling with background, remove baked in text from a frame, erase by background continuation
 
     Args:
         path: the source image.
@@ -156,6 +160,8 @@ def image_fix_inpaint(path, out, boxes, edge=IMAGE_FIX_EDGE,
     """
     Erase rectangles by two-dimensional background continuation (Coon patch) with grain.
 
+    Search: erase by two dimensional background continuation, coon patch inpaint with grain, inpaint a rectangle
+
     When one-directional erase is unfair: the window's background changes along
     both axes (glass cards with a slanted gradient, ticker bands), and a patch
     interpolated along one axis combs the gradient. Here each of the window's
@@ -231,6 +237,8 @@ def image_fix_fill(path, out, boxes, color, radius=0,
     """
     Fill windows with a flat measured color; rounding by a `radius` arc.
 
+    Search: fill windows with a flat measured color, flat fill with rounded corners, fill a region with color
+
     The middle ground between erase and painting "by eye", when the window's
     tone is known better than erase's donors: a photo slot of the backing
     color, a form-field placeholder. The mask is the signed distance to a
@@ -286,6 +294,8 @@ def image_fix_blur(path, out, boxes, radius=IMAGE_FIX_BLUR_RADIUS,
     """
     Blur the frame's windows — PII behind frosted glass, layout stays readable.
 
+    Search: blur windows to hide pii, frosted glass over private data, blur a region keeping layout
+
     A back-office screenshot is evidence, and evidence with clients' emails
     and cards open is not handed out. A black plate hides the fact ("something
     was here"), a gaussian blob keeps the value's length and place: you see
@@ -339,6 +349,8 @@ def image_fix_strokes(path, out, box, hi=IMAGE_FIX_STROKE_HI,
                       span=IMAGE_FIX_STROKE_SPAN, color=(0, 0, 0)) -> dict:
     """
     A dark stroke off a light background into RGBA: alpha is linear in the stroke's luma.
+
+    Search: dark stroke off light background into rgba, stroke to alpha by luma, extract strokes as transparency
 
     A photo of a signature or a stamp on light paper: RGB((hi − lum)·255/span)
     goes into alpha, the stroke itself is painted `color`. The edge's

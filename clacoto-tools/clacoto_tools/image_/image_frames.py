@@ -2,6 +2,8 @@
 Scroll frames and animation: shift, canvas stitching, "does the frame move",
 montage of crops for visual check.
 
+Search: scroll frames and animation, shift stitch drift and montage, work with a series of screenshots
+
 Answers the questions one works with when handling series of shots of one
 screen: "by how many rows did the content move between frames"
 (`image_frames_delta`: high-pass row profiles are compared, because the
@@ -68,6 +70,8 @@ IMAGE_FRAMES_CYCLE_TOL = 2.0
 def image_frames_delta(a, b, max_delta=None, window=IMAGE_FRAMES_WINDOW):
     """By how many rows frame b moved deeper into the content relative to a.
 
+    Search: how many rows frame b moved deeper, scroll shift between two frames, rows scrolled between frames
+
     Input — paths, PIL images, or arrays of the same width. Comparison runs on
     high-pass profiles: the backing gradient differs between frames, the
     content at the right delta is identical. The search is coarse with a step
@@ -98,6 +102,8 @@ def image_frames_delta(a, b, max_delta=None, window=IMAGE_FRAMES_WINDOW):
 def image_frames_stitch(paths, out, crop=None, start_row=0, quality=88,
                         blend=IMAGE_FRAMES_BLEND, prefer_last=False):
     """A canvas from a series of screenshots of one scroll; returns the height.
+
+    Search: canvas from a series of scroll screenshots, stitch scroll frames into one tall image, join scroll shots
 
     Each frame is cut to the window [crop[0]:crop[1]] (status and tab panels do
     not enter the canvas), the delta is counted between neighboring frames,
@@ -136,6 +142,8 @@ def image_frames_stitch(paths, out, crop=None, start_row=0, quality=88,
 
 def image_frames_drift(a, b, bands=None, rows=IMAGE_FRAMES_DRIFT_ROWS):
     """How frame b differs from frame a per band: the shift of animation or rest.
+
+    Search: how frame b differs per band, animation shift or rest per band, band drift between frames
 
     For each band (a named rect or an automatic grid of `rows` horizontal
     bands): the **signed** mean shift of each channel (b − a) and |Δ| mean/max.
@@ -230,6 +238,8 @@ def image_frames_grid(items, out, cols=3, scale=1.0, pad=12, labels=None,
                       tile_width=0):
     """A montage of crops from different frames into one picture for visual compare.
 
+    Search: montage of crops from different frames, grid of frame crops for visual compare, crop montage
+
     items — a list of (path, box) or of paths; box = (x0, y0, x1, y1) — the
     band needed from that frame (without box — the whole frame). Tiles are
     scaled by `scale` and laid out in rows; the dark backing between them keeps
@@ -292,6 +302,8 @@ def image_frames_cycle(paths, interval=None, tol=IMAGE_FRAMES_CYCLE_TOL,
     """
     The cycle period of an animation over a frame series — the first repeat of the first frame.
 
+    Search: cycle period of an animation, first repeat of the first frame, animation loop length
+
     Frames are shot at an even step, the period is the first frame after the
     zeroth whose per-channel mean matched the zeroth's within `tol`:
     wallpaper "breathing", a webp loop, the screen returning after a toast.
@@ -334,7 +346,10 @@ def image_frames_cycle(paths, interval=None, tol=IMAGE_FRAMES_CYCLE_TOL,
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_frames delta|stitch|drift|shift|grid|cycle …`."""
+    """CLI: `python -m image_.image_frames delta|stitch|drift|shift|grid|cycle …`.
+
+    Search: frame tools from the command line, delta stitch drift grid cycle as cli, run frame operations in the shell
+    """
     ap = argparse.ArgumentParser(description='Scroll frames and animation')
     ap.add_argument('command',
                     choices=['delta', 'stitch', 'drift', 'shift', 'grid', 'cycle'])

@@ -1,6 +1,8 @@
 """
 Images: background measurement, tone matching against a reference, window audit, seam checking.
 
+Search: image background measurement and tone matching, window audit and seam checking, measure and match frame tone
+
 It answers the questions used to compare a batch of images with each other and an
 image with what is drawn over it (CSS backdrops, baked-text caps): "how bright
 did the background turn out" (`image_measure`), "make it look like the
@@ -109,6 +111,8 @@ IMAGE_FONT_PATHS = ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
 def image_font(size: int = 15):
     """The caption font ON THE IMAGE with Cyrillic; without one, the built-in bitmap.
 
+    Search: caption font on the image with cyrillic, font for drawing text on a picture, built in bitmap fallback font
+
     Pillow's built-in font has no Cyrillic and draws empty boxes instead: a
     "its screenshot" caption turns into static, and the montage — assembled so
     a human would read it — becomes unreadable.
@@ -144,6 +148,8 @@ def image_measure(path: str, box: tuple = None, top: int = 0) -> dict:
     """
     Measure the image background: the color mode and its luma.
 
+    Search: measure the image background, color mode and luma of the background, what is the background tone
+
     Args:
         path: the image file.
         box: the measure window `(x0, y0, x1, y1)` in frame fractions, so it
@@ -172,6 +178,8 @@ def image_audit(path: str, grid: tuple = (3, 3)) -> dict:
     """
     Audit the background across frame zones: is it the same everywhere, and does
     the measure window lie.
+
+    Search: audit background across frame zones, is the background the same everywhere, zone background audit
 
     The historical rake: the "no text near the top edge" strip is the background
     on some images but lands on a light header on others — and matching to it
@@ -283,6 +291,8 @@ def image_match(path: str, target, out: str = '', backup: str = '',
     """
     Match the image background's luma to a reference with piecewise-linear levels.
 
+    Search: match background luma to a reference, piecewise linear tone matching, bring the tone to the reference
+
     The background point moves onto the reference's luma; black and white are
     pinned, so text does not merge into the background and highlights do not
     clip. The RGBA alpha channel is kept as is — levels run over RGB only; JPEG
@@ -338,6 +348,8 @@ def image_seam(path: str, pos: int, at: int = None, axis: str = 'x',
     Check a seam: is it one background on both sides of border `pos`, or is an
     edge visible.
 
+    Search: check a seam at a border position, is it one background on both sides, seam check at a line
+
     It is needed where a flat layer is overlaid on the image/screenshot (a CSS
     backdrop, a baked-text cap): the eye reads a difference of ~6 steps as a
     blot already, and "inside/outside" is not measured by hand per pixel — the
@@ -388,6 +400,8 @@ def image_rect_seams(path: str, rect, tol: int = IMAGE_SEAM_STEP,
                      span: int = 24, band: int = 6) -> dict:
     """
     Check a whole rectangle's seams: all four of its edges in one call.
+
+    Search: check all four edges of a rectangle, rectangle seam check in one call, seams around a rect
 
     A flat CSS layer (a backdrop, a baked-text cap) is invisible only when the
     joint reads from no side; a seam on one edge is already a blot with a
@@ -443,6 +457,8 @@ def image_literals(path: str) -> dict:
     """
     Inventory of markup colors: every color literal in the text with its luma.
 
+    Search: inventory of markup color literals, every color in the text with luma, list the colors in markup
+
     The tone contract obliges re-measuring all tone literals of the CSS after
     `image_match` — before that it was grep over the file and eyeballs: the
     inventory lists every unique color, its Rec.601 luma and how often it
@@ -475,6 +491,8 @@ def image_stroke(path: str, rect=None, pad: int = IMAGE_STROKE_PAD,
     """
     Measure the thin stroke (border) along a rectangle's sides: position,
     core thickness, core color and the corner rounding radius.
+
+    Search: measure a thin border stroke, stroke position along rectangle sides, measure the frame border
 
     This is the measuring half of the "draw the border back" task: seam answers
     "is the joint visible", this answers "where the line is, how many pixels of
@@ -581,6 +599,8 @@ def image_expose(path_a: str, path_b: str, pairs: list, colors: list = None) -> 
     Transfer a tone between two frames of one component under different
     "exposure": map a color from frame A to the same color in frame B.
 
+    Search: transfer tone between two frames, exposure transfer of a component, match tone across exposures
+
     A raw screenshot and a toned page show the same detail differently (page
     170 vs 214): a CSS literal taken off the raw color gives a dark border on
     the matched page. `image_match` levels one file's background; this is a
@@ -648,6 +668,8 @@ def image_contract(path: str, tol: int = IMAGE_CONTRACT_TOL,
     Check the markup's tone contract: every color literal has a "image +
     measure window" attribution in the nearest comment, and the literal's tone
     matches what the window measures.
+
+    Search: check the markup tone contract, every color literal has its image pair, tone contract of markup
 
     The contract ("the hex in CSS came from an image, and the file and the
     measure window are in a nearby comment") used to be checked with grep and
@@ -729,6 +751,8 @@ def image_frac(path: str, rect: tuple = None, box: tuple = None,
     """
     Recompute hotspot coordinates: screenshot pixels ↔ frame fractions,
     subtracting the cropped-off margins (status bar, navigation panel).
+
+    Search: recompute hotspot coordinates, screenshot pixels to frame fractions, convert hotspot coordinates
 
     The arithmetic repeats in every build and is recomputed by hand every time:
     `(y − 91) / 2186`, "a 66 px hotspot — what fraction is that?", "the window

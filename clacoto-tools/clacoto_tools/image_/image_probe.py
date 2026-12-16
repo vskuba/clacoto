@@ -1,6 +1,8 @@
 """
 Frame zone measurement: what changed and by how much, where the patch edge is — in numbers.
 
+Search: frame zone measurement in numbers, what changed and where the patch edge is, measure zones of a frame
+
 Rounds argued blind "the face is yellow / the square shows" until a heredoc
 measurement was invented each time. Now it is one call: zone medians of the
 composite against the original, Δ over them, the maximum outside the paste
@@ -15,7 +17,10 @@ import json
 
 
 def image_probe_zones(box, kps=None, body=0.45):
-    """{'zone name': (x0,y0,x1,y1)} from the box and points — the mask's same fractions."""
+    """{'zone name': (x0,y0,x1,y1)} from the box and points — the mask's same fractions.
+
+    Search: zone rectangles from box and points, named zones as coordinates, build zone boxes
+    """
     x0, y0, x1, y1 = (int(v) for v in box)
     if not kps:
         return {'top': (x0, y0, x1, y0 + int((y1 - y0) * 0.3)),
@@ -33,6 +38,8 @@ def image_probe_zones(box, kps=None, body=0.45):
 
 def image_probe_diff(composite, source, box=None, kps=None):
     """Composite zones against the original; {'zones','outside','seam'}.
+
+    Search: composite zones against the original, zone diff with outside and seam, measure zone changes
 
     `zones[name]` = {'now','was','delta'} — the RGB medians (RGB, not BGR) of
     the composite's and the original's zone and their difference; `outside` —

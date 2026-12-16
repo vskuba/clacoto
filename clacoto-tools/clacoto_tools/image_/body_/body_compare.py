@@ -1,6 +1,8 @@
 """
 A compare of body passports: two passports → a 0..1 score with a per-field explanation.
 
+Search: compare two body passports, similarity score with per field explanation, how alike are two figures
+
 The compare is not by embedding but field by field: "the silhouette matched,
 the fullness is adjacent" — what a person reads with the eye and disputes; a
 vector cosine explains no such words. A field undeterminable on at least one
@@ -28,6 +30,8 @@ BODY_COMPARE_WEIGHTS = {
 
 def body_compare(a: dict, b: dict) -> dict:
     """Compare two body passports and return a score with a per-field explanation.
+
+    Search: compare two body passports with a score, per field explanation of similarity, how close are these figures
 
     An exact value match — the field's whole weight, neighboring values of an
     ordered row (BODY_ORDERED) — half. Fields invisible on at least one side

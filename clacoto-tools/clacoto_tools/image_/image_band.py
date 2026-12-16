@@ -1,5 +1,7 @@
 """Locator bands: where the wanted color lies in a long frame.
 
+Search: locator bands in a long frame, where the wanted color fills the width, find color bands in a tall image
+
 A long-page frame — two and a half meters of vertical — is searched by eye:
 "show the block's heading". A color plate (the beige table header, the gray
 separator band) sets the border of the wanted zone, but finding it with a
@@ -23,6 +25,8 @@ def image_band_find(src, color, *, tol=(6, 6, 6), ratio: float = 0.75,
                     x_step: int = 40, y_step: int = 1, pad: int = 0,
                     min_height: int = 2) -> list:
     """Horizontal row bands where the color fills the width.
+
+    Search: horizontal row bands where a color fills the width, find color bands in a frame, locate bands by color
 
     Args:
         src: a path or a PIL.Image.
@@ -68,6 +72,8 @@ def image_band_find(src, color, *, tol=(6, 6, 6), ratio: float = 0.75,
 def image_band_crop(src, out_prefix, *, fmt: str = 'png', ext: str = '',
                     **kw) -> dict:
     """Each band into a file `out_prefix_01.png`…; a path → the list of files.
+
+    Search: each band into its own png file, crop the found bands to files, save bands as images
 
     Args:
         src: a path or a PIL.Image.

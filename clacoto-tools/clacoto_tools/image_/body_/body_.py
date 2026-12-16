@@ -1,6 +1,8 @@
 """
 A body passport: photo sources → vision model → a physique card (JSON).
 
+Search: body passport from photos, vision model builds a physique card, describe a figure from pictures
+
 We do not measure the figure in pixels: the frame has no scale, and "ratios"
 from a tilted camera drift more than the figure itself. So the passport is
 categorical fields with a closed dictionary (BODY_CORE_FIELDS), and the model
@@ -65,6 +67,8 @@ BODY_LEGACY_VALUES = {  # cyrillic-key: legacy ru-to-en read map — the keys ar
 async def body_passport(paths: list[str], model_name: str = '') -> dict:
     """Make a body passport from photo sources (one or several).
 
+    Search: make a body passport from photos, physique card from photo sources, describe the body in json
+
     Each frame is read by the vision model strictly as JSON per the dictionaries
     BODY_CORE_FIELDS and BODY_FRAME_FIELDS; frames merge field by field (mode),
     on disagreement the field becomes "not visible" and lands in conflicts.
@@ -110,12 +114,17 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
 
 
 def body_passport_wait(paths: list[str], model_name: str = '') -> dict:
-    """A synchronous entry into `body_passport` — for CLI and scripts without their own loop."""
+    """A synchronous entry into `body_passport` — for CLI and scripts without their own loop.
+
+    Search: synchronous body passport for cli, build the passport without an event loop, blocking body passport
+    """
     return asyncio.run(body_passport(paths, model_name))
 
 
 def body_legacy_normalize(passport: dict) -> dict:
     """A passport saved with the old Russian values → the English dictionaries.
+
+    Search: old russian passport values to english, normalize a legacy body passport, migrate passport dictionaries
 
     Applied on read (body_compare normalizes both sides), so passports written
     before the dictionaries went English keep loading and comparing unchanged.

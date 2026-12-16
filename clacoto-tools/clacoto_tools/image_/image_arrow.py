@@ -1,6 +1,8 @@
 """
 Arrows with captions on a screenshot: a border around the important spot and an arrow to it.
 
+Search: arrows with captions on a screenshot, ring the important spot and point at it, annotate a screenshot
+
 Born on the task "show in the ticket where the thing is on the screenshot": a
 cascade row, a transaction status, a payout number. A border without an arrow
 gets lost in a dense table, an arrow without a border — unclear what it
@@ -59,6 +61,8 @@ ARROW_FREE_BUSY = 28.0
 def image_arrows(path: str, marks: list, out: str = '', color: str = ARROW_COLOR,
                  font_size: int = 18) -> str:
     """Ring the `(x, y, w, h)` spots with a border and point at them with a captioned arrow; return the path.
+
+    Search: ring spots with a border and captioned arrow, annotate regions on a screenshot, draw arrows to hotspots
 
     The captioned plate goes to the emptiest place near the border (see the
     module docstring), the arrow tip sits on the border's edge.
