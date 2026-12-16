@@ -91,7 +91,7 @@ def adb_capture_save(path: str, serial: str = '') -> str:
     """
     Take the screen of the device and save it to a file; return the file path.
 
-    Search: take a screenshot of the phone, save the device screen to a file, capture the android screen
+    Search: save the device screen to a file, write the capture to a png path, store the screen image on disk
 
     Args:
         path: where to write (`.jpg` by meaning; the extension is not checked).
