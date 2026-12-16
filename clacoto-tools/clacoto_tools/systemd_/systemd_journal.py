@@ -1,5 +1,7 @@
 """Tail of a systemd unit's journal: the last log lines, locally and on the farm.
 
+Search: tail of a systemd unit journal, last log lines of a service, why a service died journalctl, journal from a host over ssh
+
 Looking at why a service died is always the same: `journalctl -u ... -n 50`
 and eyeballs. The agent has no eyeballs: journalctl output is a sheet with
 timestamps a hundred lines long, while what is needed is the tail, preferably
