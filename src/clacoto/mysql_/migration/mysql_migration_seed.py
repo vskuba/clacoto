@@ -1,5 +1,7 @@
 """The domain dictionary → the seed rows of a migration: seeding without duplicates or slips.
 
+Search: dictionary rows into a seed migration, insert ignore from the domain dictionary, seeding without duplicates
+
 A new table with a closed dictionary arrived in a migration with INSERTs that were
 laid out by hand: a row generator in a throwaway script, a duplicate word in the
 dictionary ("studio" twice) became a duplicate in the database, a glued comma — into
@@ -12,6 +14,8 @@ and the row count is visible in the answer — how many there were and how many 
 
 def mysql_migration_seed(rows, table: str, *, column: str = 'word') -> dict:
     """Lay the seed rows into an `INSERT IGNORE` text for a migration.
+
+    Search: seed rows into insert ignore text, build the seed part of a migration, dictionary to migration inserts
 
     Args:
         rows: the seed rows: a list of scalars (one `column` column) or

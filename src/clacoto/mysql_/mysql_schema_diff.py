@@ -1,6 +1,8 @@
 """
 How the layout of one database differs from another: columns, types, collations, indexes, links.
 
+Search: schema diff of two databases, why a query works here and dies there, columns indexes and links compared
+
 "Works locally, falls over in production" — this is almost always a schema divergence, and
 hunting it by eye is expensive: these databases hold close to a thousand columns. The tool asks
 `information_schema` of both and shows the difference.
@@ -105,6 +107,8 @@ MYSQL_SCHEMA_DIFF_HEAVY = ('missing', 'type', 'collation', 'null')
 def mysql_schema_diff(left, right) -> list[dict]:
     """Compare the schemas of two databases: columns, types, collations, indexes, links.
 
+    Search: compare two database schemas, columns types collations indexes diffs, how do these databases differ
+
     Args:
         left: a snapshot from `mysql_schema_diff_read` — your side.
         right: a snapshot of the other database — the one deploys go to.
@@ -144,6 +148,8 @@ def mysql_schema_diff(left, right) -> list[dict]:
 def mysql_schema_diff_read(source) -> dict:
     """A snapshot of the database layout: columns, indexes, links.
 
+    Search: snapshot of a database layout, read columns indexes links into a dict, dump the schema for comparison
+
     Args:
         source: a command that takes SQL on input and prints the answer as lines
             (like in `mysql_collate_of`): `docker exec -i db mysql -N base`.
@@ -166,7 +172,10 @@ def mysql_schema_diff_read(source) -> dict:
 
 
 def mysql_schema_diff_format(found, show=40) -> str:
-    """The report in words. Empty — the database layouts match."""
+    """The report in words. Empty — the database layouts match.
+
+    Search: schema diff report in words, layouts match message, render the database comparison
+    """
     if not found:
         return 'The database layouts match.'
 
@@ -189,7 +198,10 @@ def mysql_schema_diff_format(found, show=40) -> str:
 
 
 def main() -> int:
-    """CLI: exit code 1 — query-breaking divergences exist; 0 — none."""
+    """CLI: exit code 1 — query-breaking divergences exist; 0 — none.
+
+    Search: schema diff from the command line, compare two databases as cli with exit code, run the schema diff report
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

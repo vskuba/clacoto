@@ -1,5 +1,7 @@
 """The database query counter: what was asked, what it cost, and what came back.
 
+Search: count database queries of a process, what queries did this run make and what did they cost, query counter of the session
+
 ## Why
 
 The query log (`mysql_log_line`) answers the question "what was asked just now" — and
@@ -77,12 +79,17 @@ MYSQL_WATCH_SHAPES_MAX = 2000
 
 
 def mysql_watch_enabled() -> bool:
-    """Whether queries are being counted. Off — `mysql_watch_note` returns at once."""
+    """Whether queries are being counted. Off — `mysql_watch_note` returns at once.
+
+    Search: is the query counter on, are db queries being counted, query watch state
+    """
     return _watch['on']
 
 
 def mysql_watch_on(source: str = '') -> None:
     """Turn the counter on, naming the process.
+
+    Search: turn the query counter on, start counting db queries of the process, begin query watch
 
     Args:
         source: whose process this is — goes into every line of the batch. Empty —
@@ -96,7 +103,10 @@ def mysql_watch_on(source: str = '') -> None:
 
 
 def mysql_watch_off() -> None:
-    """Turn the counter off and forget the accumulated."""
+    """Turn the counter off and forget the accumulated.
+
+    Search: turn the query counter off, stop counting and forget the accumulated, end query watch
+    """
     with _lock:
         _watch['on'] = False
         _shapes.clear()
@@ -104,6 +114,8 @@ def mysql_watch_off() -> None:
 
 def mysql_watch_note(query, args, ms: float, rows: int) -> None:
     """Record one query run.
+
+    Search: record one query run, log a db query to the counter, note a query with timing
 
     Args:
         query: the query itself, as it went to the database.
@@ -187,6 +199,8 @@ def mysql_watch_note(query, args, ms: float, rows: int) -> None:
 def mysql_watch_drain() -> list[dict]:
     """Take the accumulated away and zero the count.
 
+    Search: take the counted queries and zero them, drain the query counter, take the accumulated queries
+
     Returns:
         list[dict]: one line per query kind — `fingerprint`, `query`, `source`,
         `hits`, `total_ms`, `max_ms`, `total_rows`, `max_rows`, `slow_ms`,
@@ -206,6 +220,8 @@ def mysql_watch_drain() -> list[dict]:
 def mysql_watch_hold():
     """Do not count queries inside the block — `with mysql_watch_hold():`.
 
+    Search: skip counting inside the block, with hold queries are not counted, pause the query counter briefly
+
     Needed by whoever drains the accumulated: the drain goes to the database with ordinary
     queries, and without this the counter would count itself.
     """
@@ -214,6 +230,8 @@ def mysql_watch_hold():
 
 def mysql_watch_shape(query) -> str:
     """The query kind: the text without what changes from call to call.
+
+    Search: query kind without changing values, sql shape for grouping, same query text collapsed
 
     Spaces and the length of placeholder lists are folded (module header). Values do not
     take part in the text — they travel in `args` separately.
@@ -226,7 +244,10 @@ def mysql_watch_shape(query) -> str:
 
 
 def mysql_watch_fingerprint(shape: str) -> str:
-    """The fingerprint of a query kind — 32 md5 characters. By it a repeat finds its line."""
+    """The fingerprint of a query kind — 32 md5 characters. By it a repeat finds its line.
+
+    Search: fingerprint of a query shape, md5 of the query kind, group repeat queries by fingerprint
+    """
     return hashlib.md5(str(shape or '').encode('utf-8', errors='ignore')).hexdigest()
 
 

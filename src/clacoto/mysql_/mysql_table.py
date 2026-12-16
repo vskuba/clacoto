@@ -5,6 +5,9 @@ async def mysql_table_metadata_get(table_name: str) -> dict:
     """
     Gets the table column descriptions, parses the comments, and returns a
     dictionary with metadata for each column.
+
+    Search: column descriptions of a table parsed from comments, table metadata with comments parsed, human description of table columns
+
     """
     result = {}
     query = f"SHOW FULL COLUMNS FROM `{table_name}`"

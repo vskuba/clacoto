@@ -1,5 +1,7 @@
 """The query line for the journal: the same, but without secrets in the values.
 
+Search: sql query line for the journal without secrets, query and values with passwords masked, log a query safely
+
 ## Why
 
 The journal prints every query together with its values (`| Args: (...)`), and this is
@@ -82,6 +84,8 @@ _URL_AUTH = re.compile(r'(://[^\s/@:]+:)([^\s/@]+)(@)')
 def mysql_log_line(query, args=None) -> str:
     """The finished line for the journal: the query and the values, with secrets replaced by the mark.
 
+    Search: journal line of a query with masked values, sql plus params without secrets, one logged query line
+
     Args:
         query: the query itself, as it goes to the database.
         args: a tuple of values or `None`.
@@ -107,6 +111,8 @@ def mysql_log_line(query, args=None) -> str:
 def mysql_log_args(query, args):
     """The query values with the secrets cut out. The shape — the same as the input's.
 
+    Search: query params with secrets cut out, same shape values secrets removed, scrubbed params for the journal
+
     Separate from `mysql_log_line`: the values are needed by whoever prints them itself —
     in a report, in a trace, in a refusal text.
 
@@ -131,6 +137,8 @@ def mysql_log_args(query, args):
 
 def mysql_log_secret(name: str) -> bool:
     """Whether a column with such a name is secret. Useful outside the journal too.
+
+    Search: is this column name secret, secret column check by name, does this column hold secrets
 
     Comparison by containment: `api_password`, `password_hash` and `user_token`
     all three match — otherwise the list would have to be amended for every project, and

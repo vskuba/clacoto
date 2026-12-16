@@ -65,6 +65,8 @@ def mysql_rehearse_tables(tables: list, dump_cmd: str) -> list:
     """
     Extend the list of tables with those without which the copy will not load.
 
+    Search: tables the rehearsal copy needs, pull in missing dependency tables, which tables must travel with the copy
+
     Args:
         tables: what the human named.
         dump_cmd: a command printing the schema (needed to ask about keys).
@@ -98,6 +100,8 @@ def mysql_rehearse_run(migration: str, dump_cmd: str, apply_cmd: str,
                        reset_cmd: str) -> dict:
     """
     Run the migration twice on a fresh copy.
+
+    Search: run the migration twice on a fresh copy, rehearse the migration on a clone, does the migration apply twice
 
     Args:
         migration: path to the migration file.
@@ -137,7 +141,10 @@ PLACEHOLDER_WILL_NOT_MATCH
 
 
 def mysql_rehearse_format(result: dict) -> str:
-    """The rehearsal report in words."""
+    """The rehearsal report in words.
+
+    Search: rehearsal report in words, verdict of the double run, render the migration rehearsal
+    """
     mark = 'yes' if result.get('idempotent') else '⚠ NO — the second run gave something else'
 
     return ('── clean run\n' + (result.get('clean') or '(no output)')

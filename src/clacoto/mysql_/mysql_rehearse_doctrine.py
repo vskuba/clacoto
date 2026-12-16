@@ -155,7 +155,10 @@ def mysql_rehearse_doctrine_run(repo: str, worktree: str = '', image: str = MYSQ
 
 
 def mysql_rehearse_doctrine_tables(paths: list) -> list:
-    """The table names these migration files touch (up and down together)."""
+    """The table names these migration files touch (up and down together).
+
+    Search: tables touched by doctrine migrations, table names from up and down files, which tables the migrations change
+    """
     names = set()
     for one in paths:
         for chunk in _sql_chunks(Path(one)):
@@ -164,7 +167,10 @@ def mysql_rehearse_doctrine_tables(paths: list) -> list:
 
 
 def mysql_rehearse_doctrine_format(result: dict) -> str:
-    """The rehearsal report in words: phases with numbers, tails of failed runs, the verdict and the journal."""
+    """The rehearsal report in words: phases with numbers, tails of failed runs, the verdict and the journal.
+
+    Search: doctrine rehearsal report with phases, rehearsal verdict and failed tails, render the doctrine rehearsal
+    """
     lines = [result['digest']]
     for phase in result['phases']:
         if not phase['ok'] and phase['tail']:

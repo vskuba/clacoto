@@ -1,6 +1,8 @@
 """
 Migration acceptance in one command: order, guards, letter swaps.
 
+Search: migration acceptance in one command, migration order and guards check, what yoyo will do with this folder
+
 yoyo reads migration files in name order, a human reads them by eye, and the eye
 cannot see that an ALTER ahead of its CREATE file climbs into a table a fresh
 database does not have yet (the panel does not start), that a file without an
@@ -112,6 +114,8 @@ _COMMENT_LITERAL = re.compile(
 def mysql_migration_check_check(migrations_dir, applied_ids=()) -> list[dict]:
     """The migrations directory through yoyo's eyes: a list of findings {file, kind, detail}.
 
+    Search: findings in the migrations directory, order guards and glued queries check, what yoyo reads wrong
+
     Args:
         migrations_dir: the directory with *.sql (walked in name order).
         applied_ids: applied ids from `_yoyo_migration`; empty — an order check
@@ -191,6 +195,8 @@ def mysql_migration_check_check(migrations_dir, applied_ids=()) -> list[dict]:
 
 def mysql_migration_split_merged(raw: str) -> str:
     """Whether yoyo will glue the queries of this file. Empty — it cuts as written.
+
+    Search: will yoyo glue the queries of this file, split markers in a migration file, statements that must not merge
 
     Args:
         raw: the text of the migration file.

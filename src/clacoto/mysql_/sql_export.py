@@ -1,5 +1,7 @@
 """SQL serialization: a value into a literal, and tables into a dump text.
 
+Search: python values into sql literals, tables into a dump text, sql serialization without a client
+
 `sql_export_value` turns a Python value into a SQL literal, `sql_export_tables`
 builds the dump text (DDL and rows, table after table). The driver escapes
 (`pymysql.converters.escape_string`), not us: our own escaping will sooner or later
@@ -17,7 +19,10 @@ import pymysql.converters
 
 
 def sql_export_value(value) -> str:
-    """A value into a SQL literal: NULL, bool into 1/0, bytes and strings through the driver."""
+    """A value into a SQL literal: NULL, bool into 1/0, bytes and strings through the driver.
+
+    Search: value to a sql literal, null bool bytes as sql text, escape a python value into sql
+    """
     if value is None:
         return 'NULL'
     if isinstance(value, bool):
@@ -32,6 +37,8 @@ def sql_export_value(value) -> str:
 
 def sql_export_tables(connection, tables, database='') -> str:
     """The dump text of a table list: DDL and rows, table after table.
+
+    Search: dump text of chosen tables, ddl plus rows for a list of tables, sql dump of selected tables
 
     `connection` — a live pymysql connection with a dict cursor (rows as dicts),
     `tables` — a list of names. Returns text: compressing into a file and closing the

@@ -1,5 +1,7 @@
 """Taking a dump and restoring the database by connection parameters.
 
+Search: mysqldump and restore by connection parameters, dump a database without a manager client, restore a sql dump to a host
+
 The connection arrives as arguments — host/port/user/password/db, without a tie to
 a particular deployment: the project pulls them from the config itself and passes them here.
 
@@ -29,7 +31,10 @@ BACKUP_ENGINE_RESTORE_TIMEOUT = 600
 
 def backup_engine_dump(path: str, host: str, port: int, user: str,
                        password: str, db: str) -> None:
-    """Takes a dump into a file: first by the standard utility, in its absence — by the driver."""
+    """Takes a dump into a file: first by the standard utility, in its absence — by the driver.
+
+    Search: dump the database to a file, mysqldump with driver fallback, make a sql dump of a db
+    """
     try:
         _backup_engine_dump_mysqldump(path, host, port, user, password, db)
     except FileNotFoundError:
@@ -40,6 +45,8 @@ def backup_engine_dump(path: str, host: str, port: int, user: str,
 def backup_engine_restore(path: str, host: str, port: int, user: str,
                           password: str, db: str) -> None:
     """Unpacks the dump and feeds it to the MySQL client on stdin.
+
+    Search: restore a sql dump into the database, feed the dump to the mysql client, load a dump file into a db
 
     The client is mandatory: without it a dump can be taken but there is nothing to restore from it.
     """

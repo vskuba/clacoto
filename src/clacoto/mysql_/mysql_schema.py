@@ -25,6 +25,8 @@ from clacoto.cli_.cli_argparse import ToolArgumentParser
 async def mysql_schema_tables(mask: str = '*') -> list:
     """The tables of the current database: name, rows, comment.
 
+    Search: tables of the current database, table names row counts comments, what tables does this db have
+
     Args:
         mask: a name filter by mask, as in the shell: `order*`, `*site*`.
 
@@ -45,6 +47,8 @@ async def mysql_schema_tables(mask: str = '*') -> list:
 
 async def mysql_schema_columns(table: str) -> list:
     """The columns of a table: name, type, nullable, key, description.
+
+    Search: columns of a table with types and keys, column descriptions of a table, what is inside this table
 
     Raises:
         KeyError: the table is not in the current database — so that the answer "it is
@@ -72,6 +76,8 @@ async def mysql_schema_columns(table: str) -> list:
 
 async def mysql_schema_find(needle: str) -> list:
     """Where a word occurs in the database: columns and tables by substring.
+
+Search: find a word in the database schema, which columns and tables contain a substring, where is this field stored
 
 They search in words: which table holds this field; find a field across the whole schema.
 

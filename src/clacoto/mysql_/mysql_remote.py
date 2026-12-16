@@ -1,6 +1,8 @@
 """
 A one-off query to the **production** database — the credentials stay on that machine.
 
+Search: query the production database remotely, credentials stay on that machine, prod db without dumping secrets
+
 The question "what is in table X on production" had to be rewritten from scratch every time:
 `cat probe.sql | ssh host 'cd ~/app && set -a && . ./.env.prod && set +a &&
 docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" container mysql -t
@@ -88,13 +90,18 @@ def mysql_remote_sql(sql: str, target: str, *, container: str = 'mysql',
 
 
 def mysql_remote_tables(target: str, like: str = '', **dest) -> list:
-    """Which tables exist on production (the mask is as in `LIKE`)."""
+    """Which tables exist on production (the mask is as in `LIKE`).
+
+    Search: which tables exist on production, prod table names like a like mask, list prod tables
+    """
     sql = 'SHOW TABLES' + (f" LIKE {_quote_word(like)}" if like else '')
     return [row[0] for row in _mysql_remote_rows(sql, target, **dest)]
 
 
 def mysql_remote_columns(target: str, table: str, **dest) -> list:
     """What columns the production table has: [{'column', 'type', 'null', 'key'}].
+
+    Search: columns of a production table, prod table column types and keys, what columns does this prod table have
 
     This is the answer to "Unknown column 'created_at'" — before editing the query, not after
     the second miss.
@@ -108,6 +115,8 @@ def mysql_remote_columns(target: str, table: str, **dest) -> list:
 
 def mysql_remote_find(target: str, word: str, **dest) -> list:
     """Where the name lies at all: the tables and columns that contain this word.
+
+    Search: where does this name live in prod, find a word across prod tables and columns, which prod columns mention this
 
     Returns `['table.column', …]`; a bare table name — with a dot at the
     end. Before this, the question "in which of forty tables lies the time" cost

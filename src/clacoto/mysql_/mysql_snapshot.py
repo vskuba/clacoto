@@ -1,6 +1,8 @@
 """
 The same data in two databases: what diverged, if you drop the auto-numbers.
 
+Search: same data in two databases compared, row diffs ignoring auto ids, what diverged between staging and prod
+
 Comparing production with the working database is needed constantly — prompts, settings, and
 registries are edited both here and there. A naive comparison does not work: the bases have their
 own `id`s, and rows identical in meaning differ by every number. Therefore comparison goes
@@ -102,6 +104,8 @@ def mysql_snapshot_take(table: str, key: str, where: str = '',
     """
     Take a slice of the table: compare databases with each other, rows by key.
 
+    Search: take a slice of a table for comparison, rows by key for diffing databases, snapshot rows of one table
+
     Args:
         table: the table.
         key: key fields comma-separated — what identifies a row in both bases
@@ -125,6 +129,8 @@ def mysql_snapshot_sql(table: str, key: str, where: str = '',
                        columns: tuple = ()) -> str:
     """
     The query by which the slice is taken from the **second** base: its command is written by the human.
+
+    Search: query taking the slice from the second db, the operator command for the other database, second side of the snapshot
 
     Args:
         table: the table.
@@ -172,6 +178,8 @@ def mysql_snapshot_diff(left: dict, right: dict, refs: tuple = ()) -> list:
     """
     How the slices differ in meaning, with references reduced to keys.
 
+    Search: how two slices differ in meaning, row diffs with references reduced to keys, which rows diverged
+
     Args:
         left: the first base's slice (usually production).
         right: the second base's slice.
@@ -211,7 +219,10 @@ def mysql_snapshot_diff(left: dict, right: dict, refs: tuple = ()) -> list:
 
 def mysql_snapshot_format(diff: list, left_name: str = 'left',
                           right_name: str = 'right', full: bool = False) -> str:
-    """The differences report in words. Empty — they match."""
+    """The differences report in words. Empty — they match.
+
+    Search: row diff report in words, slices match message, render the data comparison
+    """
     if not diff:
         return 'they match completely'
 
@@ -240,6 +251,8 @@ def mysql_snapshot_shape(snapshot: dict,
                          depth: int = MYSQL_SNAPSHOT_SHAPE_DEPTH) -> list:
     """
     An inspection of the JSON shape inside **one** database: what here is unlike its neighbours.
+
+    Search: json column shape inside one database, values unlike their neighbours, odd json in a column
 
     Args:
         snapshot: a slice from `mysql_snapshot_take`.
@@ -281,7 +294,10 @@ def mysql_snapshot_shape(snapshot: dict,
 
 
 def mysql_snapshot_shape_format(found: list, full: bool = False) -> str:
-    """The shape-inspection report in words. Empty — nothing to nitpick."""
+    """The shape-inspection report in words. Empty — nothing to nitpick.
+
+    Search: shape inspection report, nothing to nitpick message, render the json shape findings
+    """
     if not found:
         return 'the shape is even: no type mix and no swallowed containers'
 

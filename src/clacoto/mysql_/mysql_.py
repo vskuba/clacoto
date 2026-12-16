@@ -207,6 +207,8 @@ class LoggingCursor:
 def mysql_get_url() -> str:
     """The database address as a `mysql://…` string — built from environment settings.
 
+    Search: database address as a mysql url, connection string from env settings, build the db url
+
     ⚠ It contains the password in plain text: do not put it into the journal,
     into command output or into an error text.
     """
@@ -215,6 +217,8 @@ def mysql_get_url() -> str:
 
 def mysql_conn_get() -> pymysql.Connection:
     """A separate synchronous connection to the database — past the pool, rows as dicts.
+
+    Search: single sync connection past the pool, direct mysql connection rows as dicts, one connection without the pool
 
     Returns:
         pymysql.Connection: a new connection, `utf8mb4`, `DictCursor`.
@@ -236,6 +240,8 @@ def mysql_conn_get() -> pymysql.Connection:
 def mysql_get_db():
     """A synchronous connection as a generator — for FastAPI dependencies (`Depends`).
 
+    Search: sync db connection as a generator, connection for fastapi depends, yield the database session
+
     Yields:
         pymysql.Connection: the connection; it closes in `finally` once the dependency
         has run.
@@ -251,6 +257,8 @@ def mysql_get_db():
 
 def mysql_get_db_async(host: str = '', port: int = 0):
     """A cursor from the shared pool — the usual way to reach the database: `async with … as db`.
+
+    Search: cursor from the shared async pool, async with db query the database, the usual async way to the db
 
     Args:
         host: the database address for this process; empty — as in `.env`. From the host this is
@@ -275,6 +283,8 @@ def mysql_get_db_async(host: str = '', port: int = 0):
 
 async def mysql_pool_get(host: str = '', port: int = 0) -> Pool:
     """The shared pool of database connections — one per process, created on first use.
+
+    Search: shared pool of database connections, one mysql pool per process, get or create the connection pool
 
     Args:
         host: the database address instead of the `.env` one; empty — `.env` as is.
@@ -312,6 +322,8 @@ async def mysql_pool_get(host: str = '', port: int = 0) -> Pool:
 
 async def mysql_pool_close():
     """Close the shared pool and wait until the connections are released — at application shutdown.
+
+    Search: close the shared pool at shutdown, wait for db connections to release, clean pool shutdown
 
     ⚠ It resets the module variable, so the next `mysql_pool_get` creates a new pool
     again. In a cronjob this is a mandatory `finally`: without closing, the process will not exit
