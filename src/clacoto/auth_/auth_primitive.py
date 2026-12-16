@@ -1,5 +1,7 @@
 """Auth primitives shared across all projects.
 
+Search: auth primitives for projects, token from request headers, password hash for the database, api key bearer
+
 Everything that is the same in any service with tokens and passwords: how to
 accept a token from headers, how to hash and compare a password, how to
 generate a token. Role models (who is an admin, who may do what) are not here —
@@ -32,17 +34,25 @@ AUTH_DUMMY_HASH = bcrypt.hashpw(b'-', bcrypt.gensalt()).decode()
 
 
 def auth_password_hash(password: str) -> str:
-    """Hash of a password for storing in the database. The plaintext is never stored."""
+    """Hash of a password for storing in the database. The plaintext is never stored.
+
+    Search: hash a password for storing, never store plaintext password, password hash check for the database
+    """
     return bcrypt.hashpw(str(password).encode(), bcrypt.gensalt()).decode()
 
 
 def auth_token_new() -> str:
-    """A new access token. 32 bytes of randomness — nothing to enumerate."""
+    """A new access token. 32 bytes of randomness — nothing to enumerate.
+
+    Search: generate a new access token, random token for auth, token nobody can enumerate
+    """
     return secrets.token_urlsafe(32)
 
 
 def auth_token_of(request: Request) -> str:
     """Token from request headers. None present — empty string.
+
+    Search: read the token from request headers, bearer token extraction, x-api-key header to token
 
     The `Bearer` prefix is optional: a bare token in `Authorization` is
     accepted too — curl sends it that way more often than the spec, and
@@ -62,6 +72,8 @@ def auth_token_of(request: Request) -> str:
 
 async def auth_token_user(token: str, db, query: str) -> dict | None:
     """Owner of a token given its string. No such owner — None; the caller decides.
+
+    Search: which user owns this token, token to user lookup, resolve token to account
 
     `db` and `query` come from outside: the primitive opens no connection
     itself and knows nothing of the project's schema — which table to look at,
