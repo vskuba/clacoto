@@ -90,7 +90,7 @@ def github_pages_publish(source, repo_name, title=None, index_ok=False, forbid=(
                          lang='ru', yes=False, wait_timeout=GITHUB_PAGES_WAIT_TIMEOUT) -> dict:
     """Build an HTML page and publish it as a public GitHub Pages page.
 
-    Searched by words: publish html page publicly; github pages; gitlab pages; public link; page without login; open to other people; share a page.
+    Search: publish html page publicly, github pages, gitlab pages, public link, page without login, open to other people, share a page
 
     By default (`yes=False`) it is a **dry run**: nothing is created or
     pushed; the target, the file list with sizes and a reminder that this
@@ -169,8 +169,7 @@ def github_pages_publish(source, repo_name, title=None, index_ok=False, forbid=(
 def github_pages_status(repo_name) -> dict:
     """Read-only summary of a Pages repo: exists, public, ours, and what url.
 
-    Searched by words: github pages status; is pages enabled; what public url
-    the page has; is my repo behind pages.
+    Search: github pages status, is pages enabled, what public url the page has, is my repo behind pages
 
     Args:
         repo_name: the repository name without owner (`NAME` in `OWNER/NAME`).
@@ -207,6 +206,8 @@ def github_pages_status(repo_name) -> dict:
 
 def main(argv=None) -> int:
     """CLI entry: `publish` (dry run, or real with `--yes`) and `status`.
+
+    Search: publish a page from the command line, github pages cli publish and status, dry run before publishing a page
 
     Args:
         argv: the argument list; None — take `sys.argv`.
