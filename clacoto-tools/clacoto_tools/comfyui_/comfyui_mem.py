@@ -1,6 +1,8 @@
 """
 How much memory a graph asks for: a short run with peak polling.
 
+Search: how much memory a graph asks for, measure gpu peak with a short run, set the mem gate by measurement not by eye
+
 `_mem` in the workflow header is the gate that decides whether to send the task
 to the farm or refuse. Setting it by eye is forbidden: too low — the task drops
 the farm together with other processes (GB10 unified memory), too high — the
@@ -38,6 +40,8 @@ COMFYUI_MEM_STOP = 0.9
 def comfyui_mem_probe(run, base, poll=COMFYUI_MEM_POLL):
     """Run `run()` and return the farm's memory peak; the measurement dict.
 
+    Search: measure the memory peak of a graph, run once and poll gpu peak, what does this workflow cost in memory
+
     `run` — callable without arguments: sending the graph (`comfyui_gen_batch`,
     `comfyui_gen_train` — anything that blocks until the run ends). While it
     works, a background thread polls `/system_stats`.
@@ -73,7 +77,10 @@ def comfyui_mem_probe(run, base, poll=COMFYUI_MEM_POLL):
 
 
 def comfyui_mem_fits(peak, total, stop=COMFYUI_MEM_STOP):
-    """Whether to run the ladder's next step: the verdict and the margin."""
+    """Whether to run the ladder's next step: the verdict and the margin.
+
+    Search: does the next ladder step fit in memory, verdict and margin for the step, gate the run by measured peak
+    """
     return {'fits': peak < total * stop, 'headroom': round(total * stop - peak, 1),
             'limit': round(total * stop, 1)}
 

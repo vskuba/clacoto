@@ -1,5 +1,7 @@
 """Inventory and fetching of weights: what lies under the pattern, whether it is whole, whether HF delivers.
 
+Search: weights inventory and fetching on the farm, which files lie under the pattern, is the checkpoint intact
+
 The loader plugin has its own name pattern: the graph calls `ViT.H.14*s32B*b79K`
 while on disk the file lies under the source repository's name — the method
 starts and silently draws the wrong thing until someone thinks to check the
@@ -22,6 +24,8 @@ import urllib.request
 def comfyui_model_present(models_dir: str, pattern: str, *,
                         alias: str = '') -> dict:
     """Which weights under the pattern lie there and whether they are whole; pulls in the missing alias symlink.
+
+    Search: which weights match the pattern, are the checkpoint files intact, missing alias symlink for the loader
 
     Args:
         models_dir: the weights folder (`/opt/ComfyUI/models/clip_vision`, …).
@@ -68,6 +72,8 @@ def comfyui_model_present(models_dir: str, pattern: str, *,
 def comfyui_model_get(folder: str, url: str, *, name: str = '', size: int = 0,
                     sha256: str = '') -> dict:
     """Download a weight into the folder and check integrity BEFORE it gets into play.
+
+    Search: download a weight into the folder, fetch a checkpoint and verify integrity, get model file before play
 
     It downloads into a temporary file, `file_check` verifies it (the safetensors
     header, size, hash — whatever is set), only a whole one is renamed; the stub

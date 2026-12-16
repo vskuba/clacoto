@@ -1,6 +1,8 @@
 """
 A batch of the persona's frames: scene JSON -> ComfyUI-API -> file + manifest line.
 
+Search: batch of persona frames through comfyui, scene json to workflow to file and manifest, generate many pictures on the farm
+
 The driver knows nothing about girls and scenes: it executes a workflow in API form
 (it lies at the persona's next to scenes.json), substituting the markers — __PROMPT__
 (the scene text), __ANCHOR__ (the uploaded anchor's name), __SEED__ (the run number).
@@ -96,6 +98,8 @@ def comfyui_gen_batch(workflow, scene, out, *, base, persona='', anchor=None,
                     remote=COMFYUI_GEN_REMOTE, face='', reuse=False):
     """Run the workflow over the scene n times; return the manifest lines per frame.
 
+    Search: run the workflow n times over a scene, batch frames with manifest lines, generate a set of images from a scene
+
     Frames with a face (scene.face_on) are reconciled with the anchor face `qa_anchor`
     by the `qa_det` detection at the `qa_pass` threshold, otherwise the same run at
     seed+COMFYUI_GEN_QA_RETRY_SEED. The threshold is a parameter, not a constant: on a
@@ -149,6 +153,8 @@ def comfyui_gen_train(workflow, files, *, base, caption, seed=1, budget=COMFYUI_
                     steps=0, out='', farm_ssh='', farm_container='',
                     remote=COMFYUI_GEN_REMOTE):
     """Train a LoRA on a batch of frames; return the local paths of the finished loras.
+
+    Search: train a lora on a batch of frames, finished loras paths from frames, train persona model on generated set
 
     workflow — an API-JSON with LoadImageTextDataSetFromFolder/MakeTrainingDataset/
     TrainLoraNode/SaveLoRA; files — the dataset's local frames: each is loaded into
@@ -229,6 +235,8 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
                    qa_pass=COMFYUI_GEN_QA_PASS, reuse=False,
                    farm_ssh='', farm_container=''):
     """Put the lora's face onto finished photos; return the manifest lines per photo.
+
+    Search: put the lora face onto finished photos, face swap on ready pictures, swap faces with manifest lines
 
     The driver is only a dispatcher: the face pattern (`ai_face_crop` with `mode`) is
     loaded into the graph instead of the whole frame — the face fills the graph's
@@ -424,7 +432,10 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
 
 
 def comfyui_gen_upload(path, base, subfolder=''):
-    """Upload a file into the farm's input (into a subfolder if given) via /upload/image."""
+    """Upload a file into the farm's input (into a subfolder if given) via /upload/image.
+
+    Search: upload a file into the farm input, send file to comfyui via upload image, put image into farm subfolder
+    """
     p = Path(path)
     r = httpx.post(f'{base}/upload/image',
                    files={'image': (p.name, p.read_bytes())},
@@ -436,6 +447,8 @@ def comfyui_gen_upload(path, base, subfolder=''):
 
 def comfyui_gen_free(base, farm_ssh='', farm_container='', need=0.0, reuse=False):
     """Before each task: free the farm's memory, return the free amount (GiB).
+
+    Search: free the farm memory before the task, empty gpu memory report, how much memory freed on the farm
 
     `reuse` — do not unload if the free memory already covers `need`: for a batch
     of frames on one graph, a model reload (17 GB from disk) costs more than the
@@ -480,9 +493,12 @@ def comfyui_gen_free(base, farm_ssh='', farm_container='', need=0.0, reuse=False
 def comfyui_gen_model(files, base, farm_ssh, farm_container, dest=COMFYUI_GEN_MODELS):
     """Put the project's lora asset into the farm's models, restart the container and wait for it alive.
 
+    Search: put the project lora into farm models, install lora asset and restart container, ship a lora to the farm
+
     LoraLoader keys by path: a fresh file under the same name without a restart
     silently generates with the old face (the graph is the same, the manifest sees
-    no difference) — hence exactly the container restart, not just the file upload."""
+    no difference) — hence exactly the container restart, not just the file upload.
+    """
     # ⚠ The farm address may carry flags (`-i key`, `-o …`): there is no own
     # ~/.ssh/config inside the container. We parse by spaces — the address is the
     # last word, the rest are options. The same trick as in

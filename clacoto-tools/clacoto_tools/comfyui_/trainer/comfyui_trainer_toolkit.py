@@ -1,5 +1,7 @@
 """Whether the trainer on the farm is intact: patches and base in place — one command.
 
+Search: ai-toolkit patch verdict, is the trainer patched and what dropped off, check the lora toolkit before training
+
 ai-toolkit sits in the container not under git: the image rebuilds and quietly
 loses the encoders patch (transformers 5.5 swallows subfolder in from_pretrained
 and builds the model from the default config: CLIP 512 instead of the
@@ -21,6 +23,8 @@ COMFYUI_TRAINER_TOOLKIT_TIMEOUT = 120.0
 
 def comfyui_trainer_toolkit_check(*, toolkit, base, farm_ssh, farm_container):
     """Return a verdict line on the trainer: the patch in place / what dropped off.
+
+    Search: verdict on the ai-toolkit trainer, which patches are in place, toolkit health before training
 
     toolkit — the ai-toolkit catalog on the farm, base — the base catalog
     assembled by comfyui_trainer_base. The verdict "intact" means training can
