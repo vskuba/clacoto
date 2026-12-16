@@ -43,6 +43,8 @@ class McpConfig(BaseModel):
 def mcp_config_list_get() -> list[str]:
     """Names of saved MCP server configurations, from the settings directory files.
 
+    Search: names of saved mcp server configs, list configured mcp servers, which mcp servers are set up
+
     Returns:
         list[str]: names without the `.json` extension; missing directory — an
         empty list.
@@ -55,6 +57,8 @@ def mcp_config_list_get() -> list[str]:
 
 def mcp_config_get(name: str) -> McpConfig | None:
     """Read an MCP server configuration: launch command, environment, tools.
+
+    Search: read an mcp server configuration, mcp launch command and environment, mcp server tools config
 
     Args:
         name: configuration name, as in `mcp_config_list_get`.
@@ -85,6 +89,8 @@ def mcp_config_get(name: str) -> McpConfig | None:
 
 def mcp_config_tools_json_get(name: str) -> list[dict[str, Any]]:
     """MCP server tools as raw JSON — without parsing into `McpConfig`.
+
+    Search: mcp server tools as raw json, tool schemas without parsing, pass mcp schemas to the model as is
 
     Needed where the tool schema is handed to the model as is: parsing into a
     dataclass and re-assembling would lose fields not present in `McpTool`.
@@ -117,6 +123,9 @@ def mcp_config_save(name: str, config: McpConfig):
     """
     Saves the list of MCP server configurations to a JSON file.
     Accepts a list of dictionaries.
+
+    Search: save the mcp server config to a file, store an mcp server setup, write mcp settings json
+
     """
     filename = _mcp_config_filename(name)
 
@@ -146,6 +155,8 @@ def mcp_config_save(name: str, config: McpConfig):
 
 def mcp_config_delete(name: str):
     """Delete an MCP server configuration file.
+
+    Search: delete an mcp server config, remove an mcp server from settings, forget a saved mcp endpoint
 
     Args:
         name: configuration name.

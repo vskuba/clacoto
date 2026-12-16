@@ -1,5 +1,7 @@
 """MCP streamable-HTTP client: handshake, tools/list, tools/call in one call.
 
+Search: call an mcp server over http, mcp streamable http client, tools list and tools call without a library
+
 A third of agent APIs today expose their endpoints via MCP (JSON-RPC over HTTP
 with `Mcp-Session-Id` and SSE responses), and every time the same boilerplate
 had to be assembled: initialize → notifications/initialized → tools/call,
@@ -14,6 +16,8 @@ _MCP_CLIENT_PROTOCOL = '2025-06-18'
 def mcp_client_tools(url: str, headers: dict | None = None) -> dict:
     """List the tools of an MCP server: {'tools': [{name, required, properties}]}.
 
+    Search: list the tools of an mcp server, mcp tools and their schemas over http, what can this mcp endpoint do
+
     Args:
         url: address of the MCP endpoint (usually https://…/mcp).
         headers: request headers (e.g. an API key) — what the server passes on
@@ -25,6 +29,8 @@ def mcp_client_tools(url: str, headers: dict | None = None) -> dict:
 def mcp_client_call(url: str, tool: str, arguments: dict,
                     headers: dict | None = None) -> dict:
     """Call an MCP tool and return its result (or {'error': …}).
+
+    Search: call an mcp tool by name with arguments, run one tool on an mcp server, mcp tool call result
 
     ⚠ Some servers do not forward authorization headers upstream: a "Missing
     API key" in the result is not a key error but a fact about the server; in
