@@ -1,5 +1,7 @@
 """Bytes of a Google Drive file: a downscaled thumbnail or the original.
 
+Search: bytes of a google drive file, thumbnail or original of a drive file, downloading content from drive
+
 Separate from the door and the walk, because here is the only place where content,
 not metadata, leaves Drive — and the only one where the price matters.
 
@@ -48,6 +50,8 @@ GOOGLE_DRIVE_THUMB_BY_ID = 'https://lh3.googleusercontent.com/d/{file_id}=s{size
 async def google_drive_bytes(file: dict | str, width: int = 0,
                              key_path: str = '') -> tuple[bytes, str]:
     """The content of a Drive file: a thumbnail of the given width, or the whole original.
+
+    Search: content of a drive file, downscaled thumbnail of a given width, original bytes of a drive picture
 
     Args:
         file: the file entry from `google_drive_list`/`google_drive_walk` — or just
@@ -102,7 +106,10 @@ async def google_drive_bytes(file: dict | str, width: int = 0,
 
 def google_drive_bytes_wait(file: dict | str, width: int = 0,
                             key_path: str = '') -> tuple[bytes, str]:
-    """The synchronous entrance to `google_drive_bytes` — for scripts, CLI and tests."""
+    """The synchronous entrance to `google_drive_bytes` — for scripts, CLI and tests.
+
+    Search: synchronous drive file download, drive bytes for scripts and tests, wait for the drive content
+    """
     return asyncio.run(google_drive_bytes(file, width, key_path))
 
 
