@@ -154,7 +154,7 @@ PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
 # the "look/show" verb 43x, "find" 18x, "capture/take" 35x, "read" 28x, plus "make" and "get")
 # — a group is judged by its first English form, so those Russian queries gate exactly like
 # their English twins. The benches confirm no right tool rests on a generic word alone.
-PROJECT_TOOLS_FIND_GENERIC_DF = 0.01   # the measured DF-share cut-off for "common background"
+# (The measured DF-share cut-off for "common background" behind this list was 1%.)
 PROJECT_TOOLS_FIND_GENERIC = frozenset((
     'check', 'checks', 'verify', 'validate', 'verification', 'test',
     'show', 'view', 'look', 'see', 'peek',
