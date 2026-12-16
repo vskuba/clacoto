@@ -1,5 +1,7 @@
 """Real residential addresses near a point — from OpenStreetMap.
 
+Search: real addresses near a point from openstreetmap, house addresses within five hundred metres, plausible address near coordinates
+
 The question this module answers: "give me addresses of houses within five hundred
 metres from here". It comes up wherever a person's address must be **plausible next
 to a known point** — a carrier's branch, an office, a warehouse.
@@ -105,6 +107,8 @@ async def geo_osm_address_around(lat: float, lon: float, radius: int = 0,
                                  limit: int = 0) -> list:
     """Residential addresses around a point, nearest first.
 
+    Search: residential addresses around a point, nearest addresses first from osm, what houses live nearby
+
     Args:
         lat: latitude of the point.
         lon: longitude.
@@ -168,6 +172,8 @@ async def geo_osm_address_around(lat: float, lon: float, radius: int = 0,
 def geo_osm_address_street(name: str) -> str:
     """The street in the form people write in an order: «вул. Теремська».
 
+    Search: street name in the way people write it, street with its generic word, vulitsia name as on an order
+
     ⚠ The type is moved to the FRONT, not dropped: bare «Теремська» without «вул.»
     reads as a surname in an address line, and for a square or a lane of the same
     name these are simply different places.
@@ -217,6 +223,8 @@ def geo_osm_address_street(name: str) -> str:
 def geo_osm_address_box(lat: float, lon: float, radius: int) -> tuple:
     """A rectangle around a point: `(lat_min, lat_max, lon_min, lon_max)`.
 
+    Search: rectangle around a point, bounding box of lat lon min max, area window around coordinates
+
     Args:
         lat: latitude of the center.
         lon: longitude of the center.
@@ -252,6 +260,8 @@ def geo_osm_address_box(lat: float, lon: float, radius: int) -> tuple:
 def geo_osm_address_metre(lat1: float, lon1: float,
                           lat2: float, lon2: float) -> float:
     """Distance between two points, metres (haversine formula).
+
+    Search: distance between two points in metres, haversine of coordinates, how far is that address
 
     ⚠ Not "along roads" — straight line. For the question "is this the next block or
     the other end of the city" that is enough, and routing would cost another foreign

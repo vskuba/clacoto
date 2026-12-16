@@ -1,5 +1,7 @@
 """An address in one line — the way a person writes it in an order form.
 
+Search: address in one line like a person writes it, street house flat glued the live way, order form address line
+
 The task looks like "glue street, house and flat together", and in that form it is
 one line of code. The trouble is the same as with email (`email_make.md`): one line
 gives **monotony**, and monotony is visible at a glance. Five hundred orders of the
@@ -115,6 +117,8 @@ GEO_ADDRESS_STYLE_TIGHT = 0.09
 def geo_address_style(street: str, house: str, flat: str = '', city: str = '',
                       rand: random.Random = None) -> str:
     """Build an address in one line — in one of the live writing forms.
+
+    Search: build the address line, address in one of the live writing forms, format a postal address string
 
     Args:
         street: the street in canonical form, as `geo_osm_address_street` gives it:

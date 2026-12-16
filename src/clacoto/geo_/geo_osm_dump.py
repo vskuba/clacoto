@@ -1,5 +1,7 @@
 """Addresses of a whole country from an OpenStreetMap dump — without the Overpass queue.
 
+Search: addresses of a country from an osm dump, fifty thousand addresses without the overpass queue, geofabrik dump to address list
+
 Overpass answers "what is around this point" and charges seconds for it: a measurement
 showed 35–50 s per query on the only live mirror. Fifty thousand points at that price —
 a month of work. The dump answers a different question — "all addresses of a country at
@@ -78,6 +80,8 @@ async def geo_osm_dump_fetch(region: str, to: str = '',
                              fresh_days: int = 0) -> str:
     """Download a region's dump from Geofabrik; return the file path.
 
+    Search: download a region dump from geofabrik, get the osm extract file, fetch the country pbf
+
     Args:
         region: the region path at Geofabrik without extension — `europe/ukraine`,
             `europe/poland`, `europe/andorra`.
@@ -135,6 +139,8 @@ async def geo_osm_dump_fetch(region: str, to: str = '',
 
 def geo_osm_dump_addresses(path: str, kinds: tuple = ()):
     """Addresses from the dump — as a generator; the country is not loaded into memory.
+
+    Search: addresses from the dump as generator, country addresses streaming without loading memory, all street addresses in the extract
 
     Args:
         path: the `.osm.pbf` file.
