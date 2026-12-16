@@ -146,8 +146,8 @@ async def browser_read_page(page, selector: str = 'body', links: bool = False,
     """
     The page's visible text (or of its part) with structure kept.
 
-    Search: read the page; read the page contents; what is
-    written on the page; the page's visible text without markup.
+    Search: read the page; read the page contents; reading the page text; read pages
+    without markup; what is written on the page; the page's visible text without markup.
 
     Args:
         page: a Playwright page.

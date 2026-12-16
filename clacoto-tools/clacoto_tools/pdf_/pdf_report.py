@@ -63,7 +63,8 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
                      skip_pages=(), forbid=(), print_fn=None, chrome: str | None = None) -> dict:
     """Build a PDF report from `src` (a directory with report.html/report.md/sections.json or a file); return the summary.
 
-    Search: "into a PDF"; "build a PDF report from a folder of artifacts"; "report into PDF".
+    Search: "into a PDF"; "a PDF"; "build a PDF report from a folder of artifacts";
+    "report into PDF"; "print documents into PDFs"; "build PDFs from artifacts".
 
     Printing is `pdf_print_html` (Skia: vector, CSS sets `@page`); printing is
     swapped by `print_fn(html_path, out_pdf)` — the tests live without chrome.
