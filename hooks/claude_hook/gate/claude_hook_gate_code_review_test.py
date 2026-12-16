@@ -13,7 +13,7 @@ import pytest
 
 from claude_hook.gate import claude_hook_gate
 from claude_hook.gate import claude_hook_gate_code_review as gate
-from claude_hook.gate.claude_hook_gate_code_review import (claude_hook_gate_code_review,
+from claude_hook.gate.claude_hook_gate_code_review import (claude_hook_gate_code_review_verdict,
                                                       claude_hook_gate_code_review_edits,
                                                       claude_hook_gate_code_review_format)
 
@@ -54,7 +54,7 @@ def test_no_code_edits_clears_episode(tmp_path):
     claude_hook_gate.claude_hook_gate_note(SESSION, seen, {'asks': 2})                  # yesterday's debt
     transcript = _transcript(tmp_path, [_call('Write', tmp_path / 'docs' / 'note.md')])
 
-    verdict = claude_hook_gate_code_review(str(tmp_path / 'note.md'), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(tmp_path / 'note.md'), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is False and verdict['why'] == 'no code edits'
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0
@@ -66,7 +66,7 @@ def test_two_files_are_quiet_below_threshold(tmp_path):
     files = [_touch(tmp_path, f'{name}.py') for name in ('one', 'two')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[1]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[1]), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is False and 'threshold 3' in verdict['why']
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0                 # the question was not over-asked
@@ -78,8 +78,8 @@ def test_three_files_block_once_and_repeat_is_quiet(tmp_path):
     files = [_touch(tmp_path, f'{name}.py') for name in ('alpha', 'beta', 'gamma')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    first = claude_hook_gate_code_review(str(files[2]), transcript, SESSION, seen_path=seen)
-    second = claude_hook_gate_code_review(str(files[2]), transcript, SESSION, seen_path=seen)
+    first = claude_hook_gate_code_review_verdict(str(files[2]), transcript, SESSION, seen_path=seen)
+    second = claude_hook_gate_code_review_verdict(str(files[2]), transcript, SESSION, seen_path=seen)
 
     assert first['block'] is True and len(first['found']) == 3
     assert 'code files in the batch: 3' in first['why']
@@ -95,7 +95,7 @@ def test_batch_with_cyrillic_name_shows_finding(tmp_path):
     files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is True
     hits = [one for one in verdict['lint']['cyrillic'] if one['file'] == str(dirty)]
@@ -114,7 +114,7 @@ def test_batch_with_broken_order_shows_lint_finding(tmp_path):
     files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is True
     hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
@@ -135,7 +135,7 @@ def test_batch_with_a_broken_test_file_shows_test_profile_finding(tmp_path):
     files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is True
     hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
@@ -153,7 +153,7 @@ def test_budget_three_batches_then_silence(tmp_path):
         files = [_touch(tmp_path, f'b{batch}_f{i}.py') for i in range(3)]
         _write_rows(transcript, [_call('Edit', one) for one in files])
 
-        verdict = claude_hook_gate_code_review(str(files[0]), str(transcript), SESSION, seen_path=seen)
+        verdict = claude_hook_gate_code_review_verdict(str(files[0]), str(transcript), SESSION, seen_path=seen)
 
         if batch <= 3:
             assert verdict['block'] is True, f'batch {batch} must hold the question'
@@ -172,7 +172,7 @@ def test_unwritable_memory_self_disarms(tmp_path, monkeypatch):
     files = [_touch(tmp_path, f'{name}.py') for name in ('u1', 'u2', 'u3')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION,
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION,
                                       seen_path=afile / 'seen.json')
 
     assert verdict['block'] is False and 'the memory did not write' in verdict['why']
@@ -185,7 +185,7 @@ def test_valve_releases_without_reading_transcript(tmp_path, monkeypatch):
     files = [_touch(tmp_path, f'{name}.py') for name in ('v1', 'v2', 'v3')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review(str(files[0]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
 
     assert verdict['block'] is False and PASS in verdict['why']
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 0
@@ -201,10 +201,21 @@ def test_format_names_files_and_cuts_after_six(tmp_path):
     assert claude_hook_gate_code_review_format({'block': False, 'found': found, 'lint': {}}) == ''
 
 
-def test_look_passes_on_prose_edit(tmp_path):
-    """The wrapping on non-code does not spend the transcript: the path is there, the batch is not — no remark."""
-    assert gate._look({'session_id': SESSION, 'transcript_path': str(tmp_path / 't.jsonl'),
-                       'tool_input': {'file_path': str(tmp_path / 'note.md')}}) == ''
+def test_the_event_passes_on_a_prose_edit(tmp_path):
+    """The hook shape on non-code: the path is there, the batch is not — a silent answer."""
+    assert gate.claude_hook_gate_code_review(
+        {'session_id': SESSION, 'transcript_path': str(tmp_path / 't.jsonl'),
+         'tool_input': {'file_path': str(tmp_path / 'note.md')}}) == {}
+    assert gate.claude_hook_gate_code_review({}) == {}
+    assert gate.claude_hook_gate_code_review(None) == {}
+
+
+def test_the_card_says_what_the_wiring_says():
+    """The card must agree with hooks.json and the valve the checkpoint reads."""
+    assert gate.HOOK['event'] == 'PostToolUse'
+    assert gate.HOOK['matcher'] == 'Write|Edit|MultiEdit|NotebookEdit'
+    assert gate.HOOK['kind'] == 'gate'
+    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_CODE_REVIEW_PASS
 
 
 def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):

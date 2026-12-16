@@ -79,29 +79,13 @@ the command is named, the one who edited looks.
 
 ## How to step aside
 
-    CLAUDE_HOOK_GATE_CODE_REVIEW_PASS=1                # one call, without editing the config
+    CLAUDE_GATE_CODE_REVIEW_PASS=1                     # one call, without editing the config
 """
-import sys
 from pathlib import Path
 
-# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
-# onto the search path itself, while running the file by path does, via sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and src/ onto the path itself
-from claude_hook.claude_hook import (claude_hook_is_tool, claude_hook_journal_path,      # noqa: E402
-                                      claude_hook_run, claude_hook_tool_calls,
-                                      claude_hook_transcript_rows)
-from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,                            # noqa: E402
-                                          claude_hook_gate_forget, claude_hook_gate_note,
-                                          claude_hook_gate_noted, claude_hook_gate_off,
-                                          claude_hook_gate_spot)
-from clacoto.code_.code_lint import code_lint, code_lint_format                                          # noqa: E402
-from clacoto.code_.code_overengineering import code_overengineering                              # noqa: E402
-from clacoto.clacoto.code_.code_deps import code_deps_layers                                    # noqa: E402
-from clacoto.tool_.tool_typo import tool_typo_cyrillic                                            # noqa: E402
-from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
-                               PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
-                               project_exec, project_find_cmd)
+HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit',
+        'kind': 'gate', 'budget_ms': 5000, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
+
 
 # The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`claude_hook_gate.md`).
 CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
@@ -113,10 +97,8 @@ CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND = 5                      # mechanical finding
 CLAUDE_HOOK_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
 # Where to read the rules from: cwd — the project root; the layer lies either in the layout container
 # ('.clacoto/core/docs/…') or as a submodule ('clacoto/…'), for the not-yet-migrated — a checkout
-# ('docs/…') or 'py_modules/…'.
-CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS = ('docs', f'{CLACOTO_SUBMODULE_HOME}/docs',
-                                      f'{CLACOTO_SUBMODULE_DIR}/docs',
-                                      f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
+# ('docs/…') or 'py_modules/…'. The twin names join the row at call time, see `_rules_dirs`.
+CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS = ('docs',)
 # The edit tools — they are also the matcher in `settings.json` and the cut-off in the hook's wrapping.
 CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # What counts as code, and not as prose and not as markup. ⚠ `.md`, `.json`, `.html` are absent here
@@ -129,7 +111,52 @@ CLAUDE_HOOK_GATE_CODE_REVIEW_SKIP = ('node_modules', '.git', 'dist', 'build', '.
                                 '.venv', 'venv', '__pycache__', '.mypy_cache')
 
 
-def claude_hook_gate_code_review(path, transcript_path, session_id, seen_path=None,
+def claude_hook_gate_code_review(event: dict) -> dict:
+    """The checkpoint's answer on an edit that just succeeded.
+
+    Args:
+        event: the hook input — the edited file in `tool_input`, the session transcript
+            behind it, and the session id.
+
+    Returns:
+        dict: a `block` answer with the review question once a batch of three unseen
+            code files has gathered; `{}` — say nothing.
+
+    Search: code review hook answer batch of edits three files question
+    """
+    from claude_hook.claude_hook import claude_hook_wanted                        # the plumbing: at call time
+
+    data = event or {}
+
+    if not claude_hook_wanted(data, CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS):
+        return {}
+
+    transcript = claude_hook_gate_code_review_journal(data)
+    session = str(data.get('session_id') or '')
+    tool_input = data.get('tool_input') or {}
+    where = str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')
+
+    if not transcript or not session or not where:
+        return {}
+
+    verdict = claude_hook_gate_code_review_verdict(where, transcript, session)
+
+    return ({} if not verdict['block']
+            else {'decision': 'block',
+                  'reason': claude_hook_gate_code_review_format(verdict)})
+
+
+def claude_hook_gate_code_review_journal(data: dict) -> str:
+    """Where the batch is counted over: the transcript of the call, with the journal behind it.
+
+    Search: transcript path journal behind post-tool input
+    """
+    from claude_hook.claude_hook import claude_hook_journal_path                  # the plumbing: at call time
+
+    return claude_hook_journal_path(data)
+
+
+def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen_path=None,
                             now=None) -> dict:
     """Take the verdict on this edit: a batch of three files the review has not seen yet.
 
@@ -152,7 +179,14 @@ def claude_hook_gate_code_review(path, transcript_path, session_id, seen_path=No
     ⚠⚠ The memory is written **right here**, where the hold decision is: if it fails to reach the disk,
     every next call would ask the same question again — and that is shouting at every
     edit till the end of the day.
+
+    Search: review batch verdict budget of questions memory writes here
     """
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          # the plumbing: at call time
+                                      claude_hook_gate_forget, claude_hook_gate_note,
+                                      claude_hook_gate_noted, claude_hook_gate_off,
+                                      claude_hook_gate_spot)
+
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN)
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_CODE_REVIEW_PASS):
@@ -214,7 +248,12 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
     ⚠ The threshold counts **files**, not edits: ten key presses in one file
     remain one edit in the eyes, three files are already a change that must be seen
     whole.
+
+    Search: transcript edited code files order of edits
     """
+    from claude_hook.claude_hook import (claude_hook_is_tool, claude_hook_tool_calls,     # the plumbing: at call time
+                                        claude_hook_transcript_rows)
+
     rows = claude_hook_transcript_rows(transcript_path, CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS) if rows is None else rows
     out = []
 
@@ -260,6 +299,11 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
     """
     cyr, lint_findings, over, layers = [], [], [], []
 
+    from clacoto.code_.code_lint import code_lint                                   # the layer: at call time
+    from clacoto.code_.code_overengineering import code_overengineering
+    from clacoto.clacoto.code_.code_deps import code_deps_layers
+    from clacoto.tool_.tool_typo import tool_typo_cyrillic
+
     for spot in paths or []:
         if str(spot).lower().endswith('.php'):
             try:
@@ -296,6 +340,8 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     """
     if not verdict.get('block'):
         return ''
+
+    from clacoto.project.project import project_exec, project_find_cmd         # the layer: at call time
 
     found = verdict['found']
     files = [f'  {one}' for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]]
@@ -346,37 +392,27 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     ))
 
 
-def _main() -> int:
-    """The `PostToolUse` hook on the edit tools: code 2 hands the remark to the agent, 0 stays silent.
+def _rules_dirs() -> tuple:
+    """The rule folders, the layer twins included — by name, so the layer import stays lazy."""
+    from clacoto.project.project import (CLACOTO_SUBMODULE_DIR,       # the layer: at call time
+                                         CLACOTO_SUBMODULE_HOME, PROJECT_LEGACY_SUBMODULE_DIR)
 
-    ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
-    the valve, the budget, and the memory — in `claude_hook_gate`. Here only the question: has a batch
-    of edits gathered for a review, and what in it is already visible to the mechanics.
-    """
-    return claude_hook_run(CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS, _look)
+    return (*CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS,
+            f'{CLACOTO_SUBMODULE_HOME}/docs', f'{CLACOTO_SUBMODULE_DIR}/docs',
+            f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
 
 
 def _rules_rel() -> str:
     """The path to the rules from the current directory — whichever layer is around, that one is named."""
-    for folder in CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS:
+    from clacoto.config_.config_root import config_root_layer_checkout            # the layer: at call time
+
+    for folder in _rules_dirs():
         if (Path(folder) / 'code_rules.md').exists():
             return f'{folder}/code_rules.md'
-    return str(Path(__file__).resolve().parents[3] / 'docs' / 'code_rules.md')   # no layer around
 
+    root = config_root_layer_checkout()                                            # the layer of this file itself
 
-def _look(data) -> str:
-    """The remark for this edit or empty. The check shape for `claude_hook_run`."""
-    transcript = claude_hook_journal_path(data)         # the journal path: it is not in this input
-    session = str(data.get('session_id') or '')
-    tool_input = data.get('tool_input') or {}
-    where = str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')
-
-    if not transcript or not session or not where:
-        return ''
-
-    verdict = claude_hook_gate_code_review(where, transcript, session)
-
-    return claude_hook_gate_code_review_format(verdict) if verdict['block'] else ''
+    return str(Path(root) / 'docs' / 'code_rules.md') if root else 'docs/code_rules.md'   # no layer around
 
 
 def _is_code(where) -> bool:
@@ -405,7 +441,12 @@ def _repo_root(spot) -> Path:
 
 
 def _over_lines(lint) -> list:
-    """Item 9 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part."""
+    """Item 9 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part.
+
+    Search: overengineering item nine remark judge part
+    """
+    from clacoto.project.project import project_exec, project_find_cmd          # the layer: at call time
+
     found = lint.get('over') or []
     head = ['9. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
             '   an abstraction with one implementation, an option nobody passes, a wrapper-',
@@ -429,6 +470,8 @@ def _over_lines(lint) -> list:
 
 def _cyrillic_lines(lint) -> list:
     """Item 3 of the remark: the Cyrillic findings in names or "checked, clean"."""
+    from clacoto.project.project import project_exec                        # the layer: at call time
+
     found = lint.get('cyrillic') or []
 
     if not found:
@@ -451,7 +494,11 @@ def _lint_lines(lint) -> list:
     ⚠ Only `stop` findings are named: the pattern rules block new and changed code, and
     in a touched file the old, untouched lines carry `look` debt — listing it would
     drown the line the edit actually owes.
+
+    Search: lint report item four tool pattern remark
     """
+    from clacoto.code_.code_lint import code_lint_format                        # the layer: at call time
+
     found = [one for one in (lint.get('lint') or []) if one.get('level', 'stop') == 'stop']
 
     if not found:
@@ -486,4 +533,13 @@ def _layers_lines(lint) -> list:
 
 
 if __name__ == '__main__':
-    sys.exit(_main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_code_review, HOOK))
