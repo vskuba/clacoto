@@ -28,6 +28,8 @@ AI_FRAMEWORK_QUEUE_TTL = 60.0
 async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
     """Eternal dispatcher loop: parses the queue of requests to agents and deals them into slots.
 
+    Search: dispatcher loop for agent requests, parse the queue into agent slots, run the ai frameworks dispatcher
+
     Requests (`AiFrameworkModel`) are taken from the `ai_framework_model` queue, the engine
     is picked by class name. An agent has its own limit of simultaneous runs
     (`llm_parallel_per_agent_max`): while there are no slots, the request returns to the queue,

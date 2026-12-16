@@ -1,6 +1,8 @@
 """
 Face finishing to details: crop → upscale → sharpen to the frame → back with a feather.
 
+Search: face finishing to details, upscale and sharpen the face patch, feather the face back into the frame
+
 Generator pixels are softer than photo pixels: a face from the gene comes soapy, and the eye
 sees it before the counter does. The module raises details where the farm's boost run
 is already done or unavailable: face crop, Lanczos upscale (`scale`×), unsharp
@@ -23,6 +25,8 @@ AI_ENHANCE_STEPS = 3      # how many unsharp passes at most until pulled up
 def ai_enhance_face(path, out, patch='', box=None, kps=None,
                     scale=AI_ENHANCE_SCALE, feather=AI_ENHANCE_FEATHER):
     """Twist out face details; return {'sharp_before','sharp_after','box','kps'}.
+
+    Search: enhance the face with details, sharpen face crop and paste back, before and after sharpness of the face
 
     `patch` — a ready face (gene crop) instead of the frame's own face; without it
     the content is the crop of `path`. The crop is raised `scale`× (Lanczos), finished

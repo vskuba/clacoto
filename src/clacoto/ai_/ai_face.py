@@ -1,6 +1,8 @@
 """
 Frame face: embedding and matching, patch pattern and reverse stitching.
 
+Search: face in a frame embedding and matching, compare a face to an anchor, crop and stitch a face patch
+
 A person batch is fit only if all frames are about one face. Fifty frames cannot be
 matched by eye, hence the metric: cosine of the frame face embedding against
 the anchor face embedding. The model is the same as on the farm (antelopev2) — the check
@@ -44,6 +46,8 @@ _anchor_cache = {}
 def ai_face_score(path, anchor_path, name=AI_FACE_MODEL, det_size=AI_FACE_DET):
     """Cosine of the frame face against the anchor; 0.0 if no face found anywhere.
 
+    Search: how much this face matches the anchor, face similarity cosine of two photos, is this the same person in the frame
+
     Several faces in the frame — the maximum over normalized embeddings is computed.
     Extreme pose/small face — call with the same `det_size` you cropped with.
     `anchor_path` — an anchor file or a ready embedding (a list of numbers from
@@ -65,6 +69,8 @@ def ai_face_score(path, anchor_path, name=AI_FACE_MODEL, det_size=AI_FACE_DET):
 
 def ai_face_centroid(paths, name=AI_FACE_MODEL, det_size=AI_FACE_DET):
     """Batch embedding centroid; {'embedding','n','coherence'}.
+
+    Search: average face embedding of a batch, centroid embedding and coherence, one face vector from many photos
 
     One anchor is a poor judge: its cosine carries not only "is this the woman",
     but also the pose, light and quality of the anchor itself. The batch centroid is free
@@ -113,6 +119,8 @@ def ai_face_centroid(paths, name=AI_FACE_MODEL, det_size=AI_FACE_DET):
 def ai_face_crop(path, out, mode='face', det_size=AI_FACE_DET, anchor=''):
     """Crop the face from the frame into a patch file; return {'box','mode','out'}.
 
+    Search: crop the face out of a frame, save a face patch file, cut the face from the photo
+
     Several faces — with an anchor the nearest to it is taken (the frame is about her, even
     if she is not alone: a foreign face nearby must not ride into the patch),
     without an anchor — the largest. The face box is widened by mode `mode`
@@ -160,6 +168,8 @@ def ai_face_view(path, out, width=AI_FACE_VIEW_WIDTH, mode='face_hair',
                  det_size=AI_FACE_DET, anchor=''):
     """Crop the face AND BRING TO SHOW width — to look by eye.
 
+    Search: face crop scaled to show width, look at the face by eye, preview of a cropped face
+
     Separate from `ai_face_crop` on purpose: that one's contract is "exactly these pixels,
     without resize — the generator pays only for them", and adding resize there
     means breaking it. Here the goal is opposite: a human needs the same
@@ -194,6 +204,8 @@ def ai_face_view(path, out, width=AI_FACE_VIEW_WIDTH, mode='face_hair',
 def ai_face_paste(base, patch, out, box, feather=AI_FACE_FEATHER, kps=None,
                   hf=0, mask=''):
     """Stitch the patch into the frame with a feather by face shape; return {'out','box'}.
+
+    Search: stitch the face patch into the frame, paste with feather by face shape, put the face back into the photo
 
     `mask` — a ready grey frame mask (`ai_mask_face`: contour by 106 points
     minus strands and fingers over the face). It already has a feather in pixels, so

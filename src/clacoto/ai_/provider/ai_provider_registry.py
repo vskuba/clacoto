@@ -1,6 +1,8 @@
 """
 Strategy selection by model name and model assembly by it.
 
+Search: provider chosen by model name, strategy and model object from a model string, registry of llm providers
+
 The only point that knows all services at once. Everything that differs
 between them lies in their files; here only the "name prefix — class" correspondence.
 
@@ -53,6 +55,8 @@ def ai_provider_registry_get(model_name: str,
     """
     Service strategy by model name — without assembling the model itself.
 
+    Search: which strategy serves this model name, pick the llm provider by model string, service strategy for the model
+
     Needed by those who talk to the service by raw HTTP and do not assemble a model: the pool ping
     (`team_llm_ping`) needs from the strategy only the address with key and the fields silencing
     thinking. Assembling a model object for this would mean requiring `thinking`,
@@ -77,6 +81,8 @@ def ai_provider_registry_model_get(model_name: str, framework_model: AiFramework
                                    http_client: httpx.AsyncClient) -> Model:
     """
     Assemble the model by its service strategy.
+
+    Search: assemble the model object by name, build the llm client for the model string, get the ready model
 
     Args:
         model_name: full name with the service prefix — `openrouter/deepseek/…`.

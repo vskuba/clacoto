@@ -1,6 +1,8 @@
 """
 LLM provider: how to assemble an object for talking to a service from a model name.
 
+Search: llm provider object from a model name, how to talk to a service from the model string, provider strategy for the llm
+
 Why strategies. The assembly used to be one function with an `if` chain by service name, and
 every peculiarity settled there: a local model has its own thinking key,
 Gemini a different model class, OpenRouter its own pydantic-ai provider, the local server an address

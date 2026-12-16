@@ -1,5 +1,7 @@
 """Substitute model: route tests without a single request to a live machine.
 
+Search: fake model for route tests, llm substitute without live requests, stub the provider in tests
+
 ## ⚠⚠ Why
 
 Tests checking the workflow **route** do not need a live model: they need to know

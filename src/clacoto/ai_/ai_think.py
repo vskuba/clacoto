@@ -1,5 +1,7 @@
 """Thinking tail in the model answer: cut at the entrance, by one rule.
 
+Search: thinking tail in model answers, cut the think block at the entrance, strip reasoning preamble from the reply
+
 ## ⚠⚠ WHY: the closing tag arrives without an opening one
 
 Reasoning models write the train of thought in `think>…</think>` and only then the answer.
@@ -47,6 +49,8 @@ AI_THINK_MARK = '</think>'
 
 def ai_think_strip(text: str) -> str:
     """Model answer without the thinking tail.
+
+    Search: answer without the thinking tail, cut think tags from the model reply, remove the reasoning block
 
     Args:
         text: what the model returned.

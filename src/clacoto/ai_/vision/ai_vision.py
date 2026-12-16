@@ -1,6 +1,8 @@
 """
 Vision: image -> model -> text, by raw HTTP bypassing pydantic-ai.
 
+Search: vision image to text over raw http, ask a vision model what is in the image, one shot image description
+
 Two practical lessons, both grown on a live llama.cpp server.
 
 **JPEG without alpha is mandatory.** Screen capture tools (Android
@@ -55,6 +57,8 @@ def ai_vision_normalize(image: bytes, max_side: int = AI_VISION_MAX_SIDE) -> byt
     """
     Bring an image of any format to RGB-JPEG suitable for vision models.
 
+    Search: image to rgb jpeg for vision, shrink the long side for the model, prepare a picture for a vision request
+
     Removes the alpha channel (local servers reject RGBA-PNG shots and WebP —
     see the module header) and shrinks the long side to `max_side` — frame area
     is paid on local models.
@@ -86,6 +90,8 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
                              out: dict | None = None) -> str:
     """
     Ask the vision model what is in the image — one run, no history.
+
+    Search: what is in this image one shot, ask the vision model about a picture, describe an image with a prompt
 
     Normalizes the image to JPEG (see the module header), takes address and key from
     the service strategy by the model name prefix.
@@ -168,6 +174,8 @@ def ai_vision_describe_wait(image: bytes, prompt: str = '', model_name: str = ''
                             max_tokens: int = 2500, timeout: float = 180.0) -> str:
     """
     Synchronous entry into `ai_vision_describe` — for scripts, CLI and tests.
+
+    Search: sync image description for scripts, describe an image from a script or cli, blocking vision call
 
     Must not be used inside the engine event loop: an own loop is not started
     when a foreign one already spins — there a direct `await ai_vision_describe(...)`.

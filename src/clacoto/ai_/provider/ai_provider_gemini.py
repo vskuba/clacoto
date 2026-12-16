@@ -1,6 +1,8 @@
 """
 Gemini — the only service not by the OpenAI protocol.
 
+Search: gemini provider not by the openai protocol, talk to google gemini api, the odd one out of llm services
+
 It has its own model class (`GoogleModel`) and its own provider: the Google protocol, not
 OpenAI, and an address substitution does not get around it.
 
