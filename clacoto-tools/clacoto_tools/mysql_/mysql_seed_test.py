@@ -30,6 +30,7 @@ def quiet(monkeypatch):
 
 
 def test_split_drops_header_and_keeps_semicolon_in_string():
+    """Pins the deprecated `mysql_seed_split` door; the parser lives in `sql_split`."""
     sql = "-- dump header\nINSERT INTO t VALUES ('a;b');\nSELECT 1;\n"
 
     assert mod.mysql_seed_split(sql) == ["INSERT INTO t VALUES ('a;b')", 'SELECT 1']

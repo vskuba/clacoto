@@ -73,7 +73,7 @@ def mysql_seed_up(probe_table: str, seeds_dir: str = '') -> dict:
     logger_info(f'Seed: fresh DB, applying {os.path.basename(seed_file)}')
 
     with open(seed_file, 'r', encoding='utf-8') as f:
-        statements = mysql_seed_split(f.read())
+        statements = sql_split_statements(f.read())
 
     conn = mysql_conn_get()
     try:
