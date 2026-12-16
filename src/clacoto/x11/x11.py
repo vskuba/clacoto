@@ -1,6 +1,8 @@
 """
 The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment.
 
+Search: find the x11 display of the machine, headed browser from a systemd service, chromium refuses captcha in headless, xauthority for the daemon
+
 Headless "as-managed" Chromium gets a captcha refusal (navigator.webdriver=true —
 a blunt refusal without an error), and so does headless Firefox from a Playwright
 build: a regular headed browser is needed, and headed requires an X server.
@@ -28,6 +30,8 @@ X11_TMP_PROFILE_ROOT = '/tmp/.clacoto-x11-profile'  # temporary profiles of head
 def x11_display_find(env: dict = None) -> tuple:
     """Find DISPLAY: from env, and where empty — via fallback X sockets by N.
 
+    Search: find the display of the desktop, which display has the x server, display empty fallback to x sockets
+
     Args:
         env: the process environment (os.environ by default).
 
@@ -47,6 +51,8 @@ def x11_display_find(env: dict = None) -> tuple:
 
 def x11_display_is_open(display: str) -> tuple:
     """Whether the X server is open: a TCP connect to :6000+N (X11-over-TCP, as in Xlib).
+
+    Search: is the x server alive, open tcp connect to display port, check a display answers
 
     Args:
         display: DISPLAY of the form ':1' or 'host:1'.
@@ -69,6 +75,8 @@ def x11_display_is_open(display: str) -> tuple:
 
 def x11_xauthority_find(display: str = '', env: dict = None) -> tuple:
     """Find the Xauthority file: the daemon's env, then candidates by uid (env is crooked).
+
+    Search: find the xauthority file, x cookies of another user by uid, xauth path for a headed launch
 
     Args:
         display: DISPLAY of the form ':1' (not used yet; the server name is not looked up
@@ -94,6 +102,8 @@ def x11_xauthority_find(display: str = '', env: dict = None) -> tuple:
 def x11_display_env(profile_dir: str = '', display: str = '', xauthority: str = '',
                     env: dict = None, tmp_profile_root: str = X11_TMP_PROFILE_ROOT) -> tuple:
     """Equip the env for a headed launch: DISPLAY+XAUTHORITY into os.environ and a profile in tmp.
+
+    Search: env for a headed browser launch, display and xauthority in one map, profile dir in tmp for a real browser
 
     Returns an env map for subprocess.Popen(env=...) and the profile path; the same
     profile goes into `launchPersistentContext(profile_dir, headless=False)`.
@@ -140,6 +150,8 @@ def x11_display_env(profile_dir: str = '', display: str = '', xauthority: str = 
 def x11_display_num(display: str) -> tuple:
     """Parse DISPLAY into the screen number: ':1' → 1, 'host:1' → 1 (port :6001).
 
+    Search: parse display into a screen number, which tcp port does the display use, colon one to port six thousand one
+
     Args:
         display: DISPLAY of the form ':1' or 'host:1'.
 
@@ -155,6 +167,8 @@ def x11_display_num(display: str) -> tuple:
 
 def x11_firefox_binary_find(root: str = '') -> tuple:
     """Find the Playwright-Firefox binary across the build directories (ms-playwright).
+
+    Search: find the playwright firefox binary, ms playwright browser path on disk, where is the installed firefox build
 
     Args:
         root: search root; empty — PLAYWRIGHT_BROWSERS_PATH, ~/.cache/ms-playwright.
@@ -174,6 +188,8 @@ def x11_firefox_binary_find(root: str = '') -> tuple:
 def x11_launch_args(profile_dir: str, env: dict = None, firefox_binary: str = '',
                      extra_args: tuple = ()) -> tuple:
     """Equip the headed-Firefox argv for a profile-directory: `-no-remote -profile DIR`.
+
+    Search: argv for headed firefox with a profile, no remote profile directory flags, launch firefox into a profile dir
 
     Args:
         profile_dir: persistent profile directory.
@@ -202,6 +218,8 @@ def x11_launch_args(profile_dir: str, env: dict = None, firefox_binary: str = ''
 
 def x11_fingerprint_eval() -> str:
     """Return a JS probe distinguishing an automated browser from a live one.
+
+    Search: js probe for an automated browser, navigator webdriver fingerprint test, does the page detect a bot browser
 
     'navigator.webdriver=true' in managed Chromium is a blunt captcha refusal
     without an error; the probe measures webdriver+chrome+plugins, and the
