@@ -91,7 +91,7 @@ def git_commit_patch_ids(repo, shas) -> dict:
 def git_commit_identity_env(repo) -> dict:
     """The repository's author identity as the four `GIT_*` environment variables.
 
-    Search: commit identity environment variables, repository owner author env,
+    Search: commit identity environment variables, author and owner env,
     git config user.name user.email as GIT_AUTHOR GIT_COMMITTER.
 
     Reads the effective `user.name`/`user.email` (local config, then global) at the repository
