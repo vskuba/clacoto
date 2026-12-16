@@ -202,7 +202,7 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
     the «can tap and take» state on HyperOS/MIUI, where the ritual by hand
     repeats three times per session.
 
-    Search: full wake ritual to the home screen, wake unlock and go home, bring the phone to home
+    Search: unlock the phone and go home, lift the keyguard and reach the launcher, the full unlock and home ritual
 
     Three HyperOS whims for which one command does not work. The first —
     the AOD (`Dozing`) does not react to a single signal: we press `POWER` in a loop,

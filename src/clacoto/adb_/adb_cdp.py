@@ -367,7 +367,7 @@ def adb_cdp_capture_all(package: str, urls: list, out_dir: str, serial: str = ''
     """
     Open each address in turn and take a screen shot; put the frames into a directory.
 
-    Search: screenshot each address in turn, capture a list of urls to a directory, batch page screenshots
+    Search: open each address in turn and save its frame, walk a list of urls into a directory, batch visit of pages
 
     A batch of «how each page looks» in one call: navigation, waiting
     for the drawing, the shot and the file name without a manual per-page loop. The shot —
