@@ -1,6 +1,8 @@
 """
 The machine's processes without `ps`: the list and the tree from `/proc/<pid>/`, CPU ticks from `/proc/<pid>/stat`.
 
+Search: process list from proc without ps, process tree for an agent, ps aux parsing replaced, who holds a tcp port
+
 `ps aux` is no good for an agent either, just like `free`: parsing columns for every
 procps version is a separate job, while the process list is read straight from
 `/proc/<pid>/` without a shell and without a dependency on the utility. Here —
@@ -13,6 +15,8 @@ import os
 
 def proc_ps_list(limit: int = 30, root: str = '/proc') -> tuple:
     """The process list: pid, comm, cmdline — from the top of the list (the earliest pid is the oldest).
+
+    Search: list processes with pid and command, all running processes from proc, oldest processes first
 
     Args:
         limit: how many processes to return; 0 or less — all processes.
@@ -39,6 +43,8 @@ def proc_ps_list(limit: int = 30, root: str = '/proc') -> tuple:
 def proc_ps_find(pattern: str, root: str = '/proc') -> tuple:
     """Find processes by substring in comm/cmdline: pgrep-style without procps.
 
+    Search: find a process by substring of its command, pgrep without procps, is my process running
+
     Args:
         pattern: the substring (case is not touched); searches comm and cmdline at once.
         root: the root of the proc filesystem.
@@ -56,6 +62,8 @@ def proc_ps_find(pattern: str, root: str = '/proc') -> tuple:
 
 def proc_ps_stat(pid: int, root: str = '/proc') -> tuple:
     """The process's ticks and resident size: utime/stime from stat, VmRSS from status.
+
+    Search: cpu ticks and resident size of a process, utime stime and vmrss by pid, how much cpu does this pid take
 
     Args:
         pid: the process identifier.
@@ -92,6 +100,8 @@ def proc_ps_stat(pid: int, root: str = '/proc') -> tuple:
 def proc_ps_ancestors(pid: int, depth: int = 16, root: str = '/proc') -> list:
     """The chain of the process's ancestors — from the parent upward: who started it (terminal, IDE, tmux).
 
+    Search: chain of parent processes, who started this process, terminal ide or tmux that launched it
+
     Returns:
         `[parent pid, grandparent pid, …]` without init (1); a vanished process — the chain breaks.
     """
@@ -106,6 +116,8 @@ def proc_ps_ancestors(pid: int, depth: int = 16, root: str = '/proc') -> list:
 
 def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
     """The tree of pid's descendants: who was born from it — by PPID from `/proc/<pid>/stat`.
+
+    Search: tree of child processes, who was born from this pid, descendants of a process
 
     Args:
         pid: the parent's identifier.
@@ -122,6 +134,8 @@ def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
 
 def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
     """Who holds a TCP port: the socket's inode from `/proc/net/tcp` → the owner from fd/.
+
+    Search: who holds a tcp port, owner of a listening socket, port in use by which process
 
     Args:
         port: the port number.
@@ -156,6 +170,8 @@ def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
 def proc_ps_kill(pattern: str = '', port: int = 0, sig: int = 15,
                  kill: bool = False, root: str = '/proc') -> dict:
     """Kill what was found by substring or by port holder — without touching yourself.
+
+    Search: kill processes by command substring, free a port by killing its owner, kill dry run of found processes
 
     Dry run by default: without `kill=True`, only the list of who would be killed.
     The targets exclude your own pid and the whole chain of ancestors: `kill $(pgrep -f pattern)`

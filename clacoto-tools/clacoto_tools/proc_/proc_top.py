@@ -1,5 +1,7 @@
 """The machine's heavy processes: resident memory from `/proc`, without `ps`.
 
+Search: who ate the memory right now, heaviest processes by resident memory, top memory consumers without ps
+
 The question "who ate the memory" after `proc_mem_stat` is the second half of the
 same probe: the summary said there is little free, but not who is to blame.
 `ps aux --sort=-rss` is no good for an agent either, just like `free`: columns for
@@ -19,6 +21,8 @@ _PROC_PAGE = None
 
 def proc_top_mem(limit: int = 10) -> list:
     """Name the resident-memory holder processes: the heavy ones first.
+
+    Search: heaviest processes by resident memory, biggest memory holders sorted, top memory consumers on the machine
 
     Args:
         limit: how many processes to return.
