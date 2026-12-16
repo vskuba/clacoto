@@ -259,13 +259,15 @@ the line names the domain, never an extension plugin.
 
 | Domain | Modules | Public functions | Live runs | Skills | base → domain | Verdict |
 |---|---|---|---|---|---|---|
-| `patterns` | 17 | 49 | 161 | `code-map` | 2 sites (`image_ → font_`, both `look`) | NOT READY |
+| `patterns` | 17 | 47 | 161 | `code-map` | 0 sites | READY |
 
-The decisive blocker is the universal `image_` reading `font_` (`image_film.py:381,418`,
-lazy). Cutting or genericizing that edge brings base → domain to zero; the function and run
-thresholds are already met. Domain → base stands at 7 production sites (fine), cross-domain
-at 0. (Test-file sites are excluded from these counts — they exercise the domain machinery,
-they are not architectural debt.)
+The former blocker — the universal `image_` reading `font_` (`image_film.py`, lazy) — is
+cut: the caption font picker is universal image-rendering groundwork, so it moved into the
+base as `image_/image_font_pick.py` (`image_font_pick`, `image_font_pick_covers`), and
+`image_film` reads it there. The old address `font_/font_pick.py` stays as a compatibility
+re-export of the same objects — a domain → base reference, the allowed direction. Domain →
+base stands at 8 production sites (fine), cross-domain at 0. (Test-file sites are excluded
+from these counts — they exercise the domain machinery, they are not architectural debt.)
 
 **Incubation/graduation principle.** A domain grows inside the base until it has enough
 tools and real usage; then it graduates into an extension plugin that depends on the base

@@ -1,175 +1,27 @@
-"""A font you can write this very text with: find one installed on the system.
+"""The old address of the caption font picker: it moved to `image_` as `image_font_pick`.
 
-There is nothing to caption a picture with: Pillow draws only with the font it
-is given, and the built-in one (`ImageFont.load_default`) knows Latin and
-nothing else. A Russian caption comes out a row of empty boxes — and this
-shows not in code but in the finished frame, once it has already left to the
-human.
+Search: font_pick compatibility address, old font picker import, font_pick moved to image_.
+
+The picker is universal image-rendering groundwork, not font forensics: it left
+the `font_` domain package for `image_` (`docs/ecosystem.md` — the base never
+reads a domain, and `image_film` captions its frames with this picker). This
+module keeps the old public names importable — they are the very same objects,
+not a second copy of the machinery:
 
 ```python
-from font_.font_pick import font_pick, font_pick_covers
-
-font = font_pick(28, 'Step 7')
-draw.text((x, y), 'Step 7', font=font)
-# for a non-Latin caption ask first: font_pick_covers(font, caption) —
-# False means empty boxes, draw a Latin fallback instead
+from font_.font_pick import font_pick, font_pick_covers   # still works
 ```
 
-## ⚠⚠ Coverage is checked BY RASTER, not by the cmap table
-
-`font_coverage` from the neighboring file answers the same question better, but
-it needs a file path and `fontTools` — and Pillow's built-in font has no file
-at all. Here the drawing is compared: a symbol the font lacks draws with the
-same ".notdef" as a knowingly absent sign from the private area. The trick
-works for any font, the built-in included, and drags no dependency beyond Pillow.
-
-## ⚠ A path list, not `fc-list`
-
-`fontconfig` is not everywhere: in `python:*-slim`, which half of the
-containers run on, there is neither it nor any fonts at all. Calling an
-external command would error out where the answer "there is nothing" is
-needed — and cost a process per caption.
+New code imports `clacoto.image_.image_font_pick`. To monkeypatch the path
+lists in a test, patch `clacoto.image_.image_font_pick`: the constants here
+are re-exported bindings, and a patch on this module does not reach the picker.
 """
 
-import pathlib
-
-# Where to look for fonts. ⚠ The order is an order of preference: DejaVu
-# first, it has the widest coverage among packaged ones (Cyrillic, Greek,
-# signs). Then — what is met in images and on developers' machines.
-FONT_PICK_PATHS = (
-    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
-    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
-    '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
-    '/usr/share/fonts/truetype/freefont/FreeSans.ttf',
-    '/usr/share/fonts/TTF/DejaVuSans.ttf',
-    '/Library/Fonts/Arial Unicode.ttf',
-    '/System/Library/Fonts/Supplemental/Arial.ttf',
-    'C:/Windows/Fonts/arial.ttf',
+from clacoto.image_.image_font_pick import (
+    IMAGE_FONT_PICK_ABSENT as FONT_PICK_ABSENT,
+    IMAGE_FONT_PICK_DIRS as FONT_PICK_DIRS,
+    IMAGE_FONT_PICK_PATHS as FONT_PICK_PATHS,
+    IMAGE_FONT_PICK_SCAN_MAX as FONT_PICK_SCAN_MAX,
+    image_font_pick as font_pick,
+    image_font_pick_covers as font_pick_covers,
 )
-
-# Directories we walk when no known path fit. ⚠ Walking is the second
-# queue, not the first: it costs hundreds of disk calls, and the known paths
-# cover nine cases out of ten.
-FONT_PICK_DIRS = (
-    '/usr/share/fonts',
-    '/usr/local/share/fonts',
-)
-
-# How many files we look at while walking. ⚠ A limit is mandatory: a
-# machine with an office suite has thousands of fonts, and scanning them all
-# for a three-word caption is seconds per frame.
-FONT_PICK_SCAN_MAX = 60
-
-# A sign fonts never have: the Unicode private area. Its raster is the
-# ".notdef" sample the checked symbols are compared against.
-FONT_PICK_ABSENT = '\ue000'
-
-
-def font_pick(size: int, text: str = ''):
-    """A font of the needed size, able to write `text` where possible.
-
-    Args:
-        size: the size in points.
-        text: what we mean to write; empty — any font will do.
-
-    Returns:
-        A Pillow font object. **Always** — if nothing fitting was found, the
-        built-in one comes back: a Latin caption beats refusing to draw the frame.
-
-    ⚠⚠ Check the result with `font_pick_covers` if the text is not Latin. The
-    built-in font does not know Cyrillic and draws empty boxes — silently, and
-    you will see it on the finished picture.
-
-    Raises:
-        RuntimeError: no Pillow.
-    """
-    font_mod = _pillow_font()
-
-    for path in FONT_PICK_PATHS:
-        font = _font_load(path, size)
-        if font and (not text or font_pick_covers(font, text)):
-            return font
-
-    for path in _font_scan():
-        font = _font_load(path, size)
-        if font and (not text or font_pick_covers(font, text)):
-            return font
-
-    # ⚠ the built-in supports `size` since Pillow 10.1; on an old version a
-    # tiny raster font comes back, and that beats a refusal.
-    try:
-        return font_mod.load_default(size=size)
-    except TypeError:
-        return font_mod.load_default()
-
-
-def font_pick_covers(font, text: str) -> bool:
-    """Whether the font can write this text; `False` — there will be boxes.
-
-    ⚠ A comparison of rasters, not of symbol tables: see the module header.
-    Spaces and newlines are skipped — they have no visible glyph, and
-    ".notdef" does not threaten them.
-
-    ⚠ Does not throw on a strange font: answers `False`. The question is asked
-    to pick a caption, not to get a refusal mid-drawing.
-    """
-    if not text:
-        return True
-
-    # ⚠ `bytes(...)`, not `.tobytes()`: `getmask` returns `ImagingCore`, which
-    # has no such method — but has the buffer protocol. The error is quiet, the
-    # `except` below catches it and answers "does not cover" for any font.
-    try:
-        absent = bytes(font.getmask(FONT_PICK_ABSENT))
-        for one in set(text):
-            if one.isspace():
-                continue
-            if bytes(font.getmask(one)) == absent:
-                return False
-    except Exception:  # noqa: BLE001 — a caption is not worth a run
-        return False
-
-    return True
-
-
-# ── implementation details ─────────────────────────────────────────────────
-
-def _pillow_font():
-    """Pillow's `ImageFont` module; without it a worded refusal, not `ImportError`."""
-    try:
-        from PIL import ImageFont
-    except ImportError as fault:
-        raise RuntimeError('the caption needs Pillow: pip install Pillow') \
-            from fault
-
-    return ImageFont
-
-
-def _font_load(path: str, size: int):
-    """A font by path; no file or not a font — `None`, no refusal."""
-    try:
-        return _pillow_font().truetype(path, size)
-    except Exception:  # noqa: BLE001 — we scan candidates, not crash
-        return None
-
-
-def _font_scan() -> list:
-    """Fonts from system directories, no more than `FONT_PICK_SCAN_MAX`.
-
-    ⚠ Sorting by name is needed not for beauty but for repeatability: without
-    it the walking order depends on the file system, and the caption would
-    change its typeface from machine to machine.
-    """
-    out = []
-    for where in FONT_PICK_DIRS:
-        root = pathlib.Path(where)
-        if not root.is_dir():
-            continue
-        for one in sorted(root.rglob('*.tt[fc]')):
-            out.append(str(one))
-            if len(out) >= FONT_PICK_SCAN_MAX:
-                return out
-
-    return out
