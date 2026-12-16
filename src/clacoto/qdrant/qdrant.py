@@ -29,6 +29,9 @@ async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) ->
     """
     Dynamic data saving into Qdrant based on the metadata schema with strict validation.
     Uses deterministic IDs based on MySQL to prevent duplication.
+
+    Search: save points into qdrant with validation, deterministic vector ids against duplication, upsert by metadata schema
+
     """
     logger_info(
         f"📄 Qdrant save: "
@@ -120,6 +123,8 @@ async def qdrant_search(
         limit: int = 5
 ) -> list[models.ScoredPoint]:
     """"Hybrid search over a collection — semantic closeness together with word matching.
+
+    Search: hybrid search over a qdrant collection, semantic plus bm25 vector search, vector search filtered by metadata
 
     The query is encoded by two models at once: a dense multilingual one and a sparse
     BM25; the vector names are taken from the collection schema, not set here.
@@ -269,6 +274,9 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
     """
     Dynamic deletion of points from Qdrant by the given metadata filters.
     All passed filters are joined by a logical AND (must).
+
+    Search: delete qdrant points by metadata filter, remove vectors matching conditions, drop points joined by must
+
     """
     client: AsyncQdrantClient = _qdrant_db_get_client()
 
