@@ -1,5 +1,7 @@
 """The machine's memory as a whole: how much there is, how much is left, what is taken.
 
+Search: machine memory as numbers, free memory without parsing free -h, what took the ram
+
 `free -h` is read by a human's eye, not by an agent: parsing its columns for every
 procps version is a separate job, and the question is always the same: how much is
 free **now** and can the next model be stuffed in. The answer lies in `/proc/meminfo`
