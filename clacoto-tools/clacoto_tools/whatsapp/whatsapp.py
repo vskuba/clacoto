@@ -52,7 +52,7 @@ WHATSAPP_MAX_FILE = 64 * 1024 * 1024   # WhatsApp caps documents at ~100 MB; roo
 def whatsapp_status() -> dict:
     """Whether the WhatsApp link is alive: {'ok', 'me'} or {'ok': False, 'error'}; sends no messages.
 
-    Search: is the whatsapp link alive, bridge connected to the number, whatsapp session check without sending
+    Search: is the whatsapp link alive, bridge connected to the number, whatsapp session check without dispatch
     """
     return _bridge(['status'])
 
@@ -104,7 +104,7 @@ def whatsapp_show(draft_id: str) -> dict:
 def whatsapp_approve(draft_id: str) -> dict:
     """Approve a draft for sending.
 
-    Search: approve a whatsapp draft for sending, mark the draft ok after the human, release the message to send
+    Search: approve a whatsapp draft after the human review, mark the draft ok, release the staged message for dispatch
 
     ⚠ Call only after the human's explicit "ok" for exactly this text, recipient and files.
     The call itself sends nothing; `whatsapp_send` sends.
