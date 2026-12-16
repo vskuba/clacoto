@@ -51,6 +51,19 @@ def test_root_never_follows_a_borrowed_cwd(tmp_path, monkeypatch):
     assert config_local_values().get('CLACOTO_NAME') != 'intruder'
 
 
+def test_root_skips_a_venv_beside_a_layer_checkout(tmp_path, monkeypatch):
+    """A venv inside a layer checkout that has its own `.clacoto/` is not a consumer's venv: a worktree
+    borrowing that venv keeps its own checkout as the project."""
+    import clacoto.config_.config_local as local
+    from clacoto.config_.config_root import config_root_layer_checkout
+    layer = tmp_path / 'layer'
+    (layer / '.clacoto').mkdir(parents=True)
+    (layer / 'src' / 'clacoto').mkdir(parents=True)
+    monkeypatch.setattr(sys, 'prefix', str(layer / '.venv'))
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    assert config_local_root() == config_root_layer_checkout(local.__file__)
+
+
 def test_import_merge_never_inherits_a_foreign_project(tmp_path):
     """The `config_` merge runs at import, before any fixture pins a root: standing in a
     foreign project with its own machine file, the process takes neither its name nor its key."""
