@@ -28,6 +28,15 @@ changed in the diff, `look` when it is existing debt — the same split `code_li
 uses, and tests carry no exemption. The allowlist `code_deps_allow.txt` covers only
 the extension seams that are allowed to reach in (the `usage_signals` contract).
 
+In a consumer project (`.clacoto/tools/`) the same rule holds, with one name on the
+core side: the project's package `clacoto_` (`CODE_DEPS_PROJECT_ADAPTER`) is the
+project's adapter to the layer — the env registry, the services registry, the find
+wrapper — so it may read the core. Every other project package is a tool: its
+reference into the core is a finding, and that includes a reference into the adapter
+itself (`db_` → `clacoto_` is a tool → core edge, reported like any other). The
+adapter is core-side only in a project; the layer has no `clacoto_` package and
+nothing changes there.
+
 ⚠ F-strings holding a module path are not resolved — the same spot where
 `code_import_prefix` refuses to rewrite them; such a reference stays invisible here
 too. Docstrings are prose and stay out, as they do in the codemod.
@@ -57,6 +66,14 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # (recon §1 of the split: hooks/claude_hook and scripts/claude_plugin do not move).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct',
                   'claude_hook', 'claude_plugin')
+
+# The consumer project's adapter to the layer: the fixed-name package in
+# `.clacoto/tools/` (env registry, services registry, the find wrapper). In a project
+# root it stands on the CORE side of the boundary — the project's doorway into the
+# layer, so it may read the core. Every other project package is a tool, and a
+# reference into the adapter is a tool → core edge too (`db_` → `clacoto_` is a
+# finding). Core-side only in a project: the layer has no `clacoto_` package.
+CODE_DEPS_PROJECT_ADAPTER = 'clacoto_'
 
 # A reference into the core is a finding; the allowlist is only for the designed
 # extension seams — `path:line: reason`, the `code_private_allow.txt` form.
@@ -195,13 +212,19 @@ def code_deps_layers(root='.', base='') -> list:
     a line that is new or changed in the diff, `look` on existing debt — the
     `code_lint` model, no exemption for tests. Covered by `code_deps_allow.txt`
     does not become a finding.
+
+    In a consumer project the adapter `clacoto_` stands on the core side
+    (`CODE_DEPS_PROJECT_ADAPTER`): it may read the core, and a tool reading it is a
+    finding like any tool → core edge. In the layer the adapter name carries no
+    privilege — there is no such package there.
     """
     allow = code_deps_allow()
     diffs = {}
     out = []
+    adapter = _project_adapter_core(root)
 
     for edge in code_deps_graph(root)['edges']:
-        if not _is_core(edge['to']) or _is_core(edge['from']):
+        if not _is_core(edge['to'], adapter) or _is_core(edge['from'], adapter):
             continue
         for site in edge['sites']:
             if _allowed(site['file'], site['line'], allow):
@@ -442,8 +465,10 @@ def _namespace_of(path, spots) -> str:
     """The namespace a file belongs to: the package under the layout floor.
 
     `src/clacoto/pkg/…` → `pkg`, the nested `src/clacoto/clacoto/pkg/…` →
-    `clacoto.pkg`, `hooks/claude_hook/…` → `claude_hook`, a walked directory →
-    its first child part. The fold matches `tool_catalog_namespace`.
+    `clacoto.pkg`, a project's `.clacoto/tools/pkg/…` → `pkg`, `hooks/claude_hook/…`
+    → `claude_hook`, a walked directory → its first child part. The fold matches
+    `tool_catalog_namespace`. The tools floor is read by place so a single project
+    file (the edit gate's per-file call) names its package too, not an empty owner.
     """
     parts = str(path).replace('\\', '/').split('/')
 
@@ -455,6 +480,11 @@ def _namespace_of(path, spots) -> str:
                     return f'clacoto.{rest[1]}'
                 return 'clacoto'
             return rest[0] if rest else 'clacoto'
+
+    for index in range(len(parts) - 1):
+        if parts[index] == '.clacoto' and parts[index + 1] == 'tools':
+            rest = parts[index + 2:]
+            return _bare(rest[0]) if rest else ''
 
     for spot in spots:
         try:
@@ -489,9 +519,32 @@ def _namespace_of_ref(dotted: str, known) -> str:
     return parts[0] if parts[0] in known else ''
 
 
-def _is_core(ns: str) -> bool:
-    """Core by the split rule: the nested namespace, the old core names, the floors."""
-    return ns == 'clacoto' or ns.startswith('clacoto.') or ns in CODE_DEPS_CORE
+def _project_adapter_core(root) -> bool:
+    """Whether the walked tree is a consumer project, where the adapter stands in the core.
+
+    The layer is `src/clacoto/`; a consumer project's own code is `.clacoto/tools/`
+    (the same floors `_walk_spots` takes). A single file is judged by its path. Only
+    in a project does `clacoto_` — the project's adapter to the layer — stand on the
+    core side; the layer has no such package and keeps the rule unchanged.
+    """
+    base = Path(root)
+    if base.is_file():
+        parts = str(base).replace('\\', '/').split('/')
+        return any(parts[i] == '.clacoto' and parts[i + 1] == 'tools'
+                   for i in range(len(parts) - 1))
+    if (base / 'src' / 'clacoto').is_dir():
+        return False
+    return (base / '.clacoto' / 'tools').is_dir()
+
+
+def _is_core(ns: str, adapter: bool = False) -> bool:
+    """Core by the split rule: the nested namespace, the old core names, the floors.
+
+    `adapter` — the walked tree is a consumer project, so the project's adapter
+    `clacoto_` stands on the core side too (`CODE_DEPS_PROJECT_ADAPTER`).
+    """
+    return (ns == 'clacoto' or ns.startswith('clacoto.') or ns in CODE_DEPS_CORE
+            or (adapter and ns == CODE_DEPS_PROJECT_ADAPTER))
 
 
 def _allowed(file, line, allow) -> bool:

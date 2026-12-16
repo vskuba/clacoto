@@ -137,6 +137,16 @@ The package wrapper `__init__.py` is empty; the tests — `NAME_test.py` next to
 The only namespace with a fixed name is `clacoto_`: the dispatcher looks up its files
 by fixed paths, and does not guess them by the project's name.
 
+**The adapter stands on the core side of the layer boundary.** `clacoto_` is the
+project's adapter to Clacoto — the env registry, the services registry, the find
+wrapper — so the boundary check (`code_deps`, the `layers` precheck) lets it read the
+layer's core (`clacoto.clacoto.*` and, during the transition, `tool_`, `project`,
+`code_`, `deploy_`, `cct`). Every other project package is a tool: a reference into
+the core is a finding — `stop` on a new/changed line, `look` on old debt — and that
+includes a reference into the adapter itself (`db_` → `clacoto_` is a tool → core
+edge, reported like any other). The adapter is core-side only in a project; the layer
+has no `clacoto_` package and its own boundary is unchanged.
+
 If a package name coincides with clacoto's (in the project `.clacoto/tools/db_/`, in the layer `db_/`) — `init` stitches into
 the project's wrapper the line `pkgutil.extend_path`: an ordinary package with `__init__.py` wins
 the `PYTHONPATH` entirely, and without this line half of the modules — now the layer, now the project — simply

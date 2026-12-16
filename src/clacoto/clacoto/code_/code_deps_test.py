@@ -228,6 +228,52 @@ def test_main_layers_exit_code_is_the_stop_count(tmp_path, capsys):
     assert 'stop 1' in capsys.readouterr().out
 
 
+def test_project_adapter_reads_core_free_a_tool_reaching_core_or_adapter_is_a_finding(tmp_path):
+    """In a consumer project the adapter `clacoto_` stands on the core side: it reads
+    the core without a finding, but a tool reading the core — or reading the adapter
+    itself — is a tool → core edge and is reported (`db_` → `clacoto_` included)."""
+    _file(tmp_path, '.clacoto/tools/clacoto_/clacoto_find.py', '''
+        from clacoto.project.project import clacoto_tool_dirs
+        from clacoto.tool_.tool_find_project import ToolFindProject
+    ''')
+    _file(tmp_path, '.clacoto/tools/db_/db_query.py', '''
+        from clacoto.project.project import project_root
+        from clacoto_.clacoto_find import ClacotoFind
+    ''')
+
+    found = cd.code_deps_layers(tmp_path)
+
+    assert {(one['from'], one['to']) for one in found} == {('db_', 'project'),
+                                                           ('db_', 'clacoto_')}
+    assert all(one['from'] != cd.CODE_DEPS_PROJECT_ADAPTER for one in found)
+
+
+def test_project_adapter_name_carries_no_privilege_in_the_layer(tmp_path):
+    """The adapter is core-side only in a project: under the layer's `src/clacoto/`
+    a package named `clacoto_` is an ordinary tool, and its reach into the core is a
+    finding — the layer rule is unchanged."""
+    _file(tmp_path, 'src/clacoto/clacoto_/clacoto_find.py',
+          'from clacoto.project.project import project_root\n')
+
+    found = cd.code_deps_layers(tmp_path)
+
+    assert [(one['from'], one['to']) for one in found] == [('clacoto_', 'project')]
+
+
+def test_project_adapter_file_alone_is_clean_a_tool_file_alone_is_a_finding(tmp_path):
+    """The edit gate judges per file: the owner namespace is read by place even for a
+    single file, so the adapter's own core imports are not findings while a tool's
+    core import is."""
+    _file(tmp_path, '.clacoto/tools/clacoto_/clacoto_find.py',
+          'from clacoto.project.project import clacoto_tool_dirs\n')
+    _file(tmp_path, '.clacoto/tools/db_/db_query.py',
+          'from clacoto.project.project import project_root\n')
+
+    assert cd.code_deps_layers(tmp_path / '.clacoto/tools/clacoto_/clacoto_find.py') == []
+    tool = cd.code_deps_layers(tmp_path / '.clacoto/tools/db_/db_query.py')
+    assert [(one['from'], one['to']) for one in tool] == [('db_', 'project')]
+
+
 def _file(root, name: str, code: str) -> None:
     (root / name).parent.mkdir(parents=True, exist_ok=True)
     (root / name).write_text(textwrap.dedent(code).lstrip('\n'), encoding='utf-8')
