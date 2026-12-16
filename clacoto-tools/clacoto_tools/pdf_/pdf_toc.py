@@ -49,6 +49,8 @@ _TAGS = re.compile(r'<[^>]+>')
 def pdf_toc_entries(html: str) -> list:
     """TOC lines from the HTML: [{'id', 'find'}] in document order.
 
+    Search: toc lines from the html, table of contents rows of a page template, which headings does the toc list
+
     The text is taken from the `<span class="t">` of the same `<li>` line;
     `data-find="..."` on the span overrides it — for headings that read
     differently in the content than in the contents.
@@ -70,6 +72,8 @@ def pdf_toc_entries(html: str) -> list:
 
 def pdf_toc_find_pages(pdf_path: str, titles: list, skip_pages: tuple = ()) -> dict:
     """Which printed page each heading stands on: a search over the PDF text layer.
+
+    Search: which printed page each heading stands on, find headings in the pdf text layer, toc page numbers by searching the document
 
     `docx_.docx_toc` uses this same search — there the headings are sought in a printed
     `.docx`, not in an HTML contents, but the mechanics (squeeze the text, drop the TOC
@@ -104,6 +108,8 @@ def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
                   print_fn=None, chrome: str | None = None,
                   skip_pages: tuple = ()) -> dict:
     """Bring the HTML to a PDF with correct TOC numbers; return {'pages','rounds','unresolved'}.
+
+    Search: print html with correct toc page numbers, iterate rounds until contents match pages, html to pdf with resolved toc
 
     Each round prints the document, reads the text layer and checks the numbers.
     Matched — the PDF is already printed from the final HTML, done. No — write in,

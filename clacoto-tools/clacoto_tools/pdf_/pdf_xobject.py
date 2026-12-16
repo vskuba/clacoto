@@ -1,6 +1,8 @@
 """
 The page's XObjects with their places: where a picture is truly drawn.
 
+Search: where a picture is truly drawn on a pdf page, pdf images with their real rectangles, xobject places after transforms
+
 Naive stream parsing (a `/Im\\d+ Do` regex) knows nothing of `cm`: a picture
 stretched by the `50 0 0 30 100 200 cm` matrix, the regex sees as a 1x1 pt square at
 coordinate zero — the sizes and the place lie. Here the stream is walked by
@@ -28,6 +30,8 @@ _PDF_XOBJECT_TOKENS = re.compile(
 def pdf_xobject_get(path: str, page: int = 0) -> list:
     """
     The page's pictures with their actual rectangles.
+
+    Search: page pictures with actual rectangles, images of a pdf page after cm transforms, real position of a picture in a pdf
 
     Args:
         path: the PDF file.

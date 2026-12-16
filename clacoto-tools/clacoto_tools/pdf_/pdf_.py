@@ -28,6 +28,8 @@ def pdf_info(path: str) -> dict:
     A brief document passport: pages, MediaBox (pt, per page), fonts, the
     text-layer size.
 
+    Search: pdf document passport, how many pages and what fonts, media box sizes of a pdf
+
     `text_chars == 0` — there is no text layer, everything baked into raster;
     `subset` — the font is a subset (the `ABCDEF+` prefix), comparing it with
     the master by outlines is pointless, see `font_tooling.md`.
@@ -141,6 +143,8 @@ def pdf_render(path: str, out_dir: str, dpi: int = 150, page: int | None = None)
     """
     Render the pages into PNG (`page-0.png`, …) and return the list of files.
 
+    Search: render pdf pages to png, picture of a pdf page at given dpi, pages of a document as images
+
     The renderer is pypdfium2: a binary wheel, so the render is identical on the
     developer machine and in the container, with no dependency on poppler.
     """
@@ -171,6 +175,8 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
              regions: list[dict] | None = None) -> dict:
     """
     Compare two PDFs pixel by pixel at the same raster density.
+
+    Search: compare two pdfs pixel by pixel, did the document layout move, max diff between two printouts
 
     The statistics cover all common pages whole (`max_diff`, `mean_abs`,
     `pct_pixels`); `regions` is a list of windows
@@ -252,6 +258,8 @@ def pdf_diff_multi(path_a: str, path_b: str, windows: dict, dpi: int = 150) -> d
     """
     A document compare over several zones in one pass.
 
+    Search: compare a document over several zones, diff statistics for several regions at once, one pass multi window pdf compare
+
     A wrapper over `pdf_diff`: the document renders once and the statistics are
     computed over the whole sheet and each zone — handy to check the edit touched
     nothing around.
@@ -286,6 +294,8 @@ def pdf_whiteout(path: str, out_png: str, boxes: list[dict], dpi: int = 300, pag
     Render a page and white out the `boxes` — the frame dynamic data is
     overlaid on top of.
 
+    Search: white out a box on a pdf page, hide dynamic data in a document frame, blank part of a pdf page before comparing
+
     The coordinates are points with the origin at the top left (HTML style),
     converted to pixels by the `dpi / 72` factor. The default density is 300:
     the frame prints as a background picture, the text over it must hold its edge.
@@ -311,6 +321,8 @@ def pdf_whiteout(path: str, out_png: str, boxes: list[dict], dpi: int = 300, pag
 def pdf_chrome() -> str | None:
     """The path to the headless-Chrome binary (the first found), None if there is none.
 
+    Search: path to the headless chrome binary, which chrome can print pdfs, is there a chrome for html to pdf
+
     The search is shared with `web_` (`web_shot_browser`): PATH, then the playwright cache.
     ⚠⚠ There is deliberately no search of our own here — it looked only in PATH, and in
     the application container, where the browser is installed by `playwright install
@@ -329,6 +341,8 @@ def pdf_crop(src: str, box_mm, out_png: str, dpi: int = 150, page: int = 0,
              scale: float = 1.0) -> str:
     """
     Cut a window in millimeters out of a PDF page or a raster file and save a PNG.
+
+    Search: cut a window in millimeters out of a pdf page, crop a pdf region to png, mm origin window from a printed page
 
     Millimeters — origin at the top left, like `pdf_whiteout`: when checking a
     generated document the margin windows come from the layout exactly in mm, and
@@ -366,6 +380,8 @@ def pdf_print_html(html_path: str, out_pdf: str, chrome: str | None = None, time
     A page reading `localStorage` needs `pdf_print_seeded` — on file:// storage of
     another origin is unavailable.
 
+    Search: print an html page into a pdf, html to vector pdf with the browser engine, pdf from a page with css page size
+
     Throws RuntimeError if the file did not appear (the page did not render).
     """
     import shutil
@@ -386,6 +402,8 @@ def pdf_print_html(html_path: str, out_pdf: str, chrome: str | None = None, time
 def pdf_seed_page(html_name: str, storage: dict) -> str:
     """
     The seed page: writes `storage` into `localStorage` and navigates to `html_name`.
+
+    Search: seed localstorage and navigate, page that fills browser storage, localstorage seed page
 
     Returns an ASCII string: everything non-ASCII goes into `\\uXXXX` — a page
     served as a stream without a file can easily get a wrong charset, and Chrome
@@ -412,6 +430,8 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
                      chrome: str | None = None, timeout_s: int = 60) -> None:
     """
     Print a page with `storage` seeded into the page's `localStorage`.
+
+    Search: print a page that reads localstorage, html to pdf with seeded storage, two pass print for a page with saved state
 
     Two passes and http are a necessity, not overinsurance: localStorage belongs
     to an origin, a page on `file://` does not see it at all. The page directory
@@ -465,7 +485,10 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
 
 
 def main() -> None:
-    """CLI: `python -m pdf_.pdf_ info|text|render|diff|whiteout|print|extract|crop …`."""
+    """CLI: `python -m pdf_.pdf_ info|text|render|diff|whiteout|print|extract|crop …`.
+
+    Search: pdf tool from the command line, pdf info render diff crop as cli, run the pdf module commands
+    """
     import argparse
     import json
     import sys

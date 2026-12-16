@@ -1,6 +1,8 @@
 """
 A PDF report from a folder of artifacts: printing, page previews, a contact sheet, layout checks.
 
+Search: a pdf report from a folder of artifacts, print html and markdown to one pdf with previews, document pages and contact sheet of a report
+
 When a report is assembled by hand from stage-run artifacts (HTML or Markdown with
 picture links), the layout breaks in two places, both visible only after printing: a
 picture taller than the page body (in A4 landscape the body is ~132 mm, while
