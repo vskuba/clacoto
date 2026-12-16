@@ -248,6 +248,9 @@ CONFIG_ENV_VARS = (
                  owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('CLACOTO_HOOK_TIMING', 'make the hook dispatcher answer with its own timing line on stderr',
                  owner='clacoto/clacoto_hook.py'),
+    ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
+                 'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
+                 'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
 
     # --- tool search / usage / catalog ---
     ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_/tool_usage.py'),
