@@ -246,7 +246,8 @@ CONFIG_ENV_VARS = (
                  owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('CLAUDE_GATE_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow gate once',
                  owner='hooks/claude_hook/gate/'),
-    ConfigEnvVar('CLACOTO_HOOK_TIMING', 'make the hook dispatcher answer with its own timing line on stderr',
+    ConfigEnvVar('CLACOTO_HOOK_TIMING', 'make the hook dispatcher answer with its own timing line '
+                 'on stderr and journal the same numbers as a hook.timing event',
                  owner='clacoto/clacoto_hook.py'),
     ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
