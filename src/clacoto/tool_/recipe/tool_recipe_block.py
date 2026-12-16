@@ -59,6 +59,8 @@ def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                      encoder=None, rerank=None, use_rerank=None) -> tuple:
     """The recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
 
+    Search: recipes of a task for printing and journal, show the recipe block and top hit, what recipes match this run
+
     Args:
         query: the task in human words.
         roots: the search roots like `tool_find`; empty — auto-roots.
@@ -95,6 +97,8 @@ def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                       encoder=None, rerank=None, use_rerank=None) -> str:
     """The recipe block for printing above the output; an empty line — nothing to show.
+
+    Search: recipe block printed above the output, the recipe banner for a run, recipe text to show above results
 
     Args:
         query: the task in human words.

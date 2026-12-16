@@ -103,6 +103,8 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
 def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
     """Record a search chain: the `tool_find_steps` steps with the reranker choice and the recipe.
 
+    Search: record a search chain with steps and reranker, journal a multi step search, log the find step chain
+
     Args:
         query: the query whole — the title of the human's show.
         result: what `tool_find_steps()` returned after printing `tool_find_steps_text()`: a step —
@@ -123,6 +125,8 @@ def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
 def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, weak=None, path=None) -> bool:
     """Record a flat search: one output under the query, without a step chain.
 
+    Search: record a flat search one output under query, journal a single search, log a flat find
+
     Args:
         query: the human's query — it is also the text of the record's single step.
         hits: the flat-output findings of `tool_find` (the first — the chosen one); empty — there was no output.
@@ -141,6 +145,8 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, wea
 
 def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> list:
     """The journal records in append order; broken lines pass by, `session` and `since` — filters.
+
+    Search: journal records in append order, read the find journal with filters, load search history
 
     Args:
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.

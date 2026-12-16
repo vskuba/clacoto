@@ -131,7 +131,10 @@ TOOL_USAGE_SERVICE_PREFIXES = ('clacoto.tool_.tool_usage', 'clacoto.tool_.tool_f
 
 
 def tool_usage_session_id() -> str:
-    """Session number from the command environment; empty — the run is not from an agent console (manual terminal)."""
+    """Session number from the command environment; empty — the run is not from an agent console (manual terminal).
+
+    Search: session number from the command environment, is this run from an agent console, the usage session id
+    """
     for name in TOOL_USAGE_SESSION_ENV:
         value = str(os.environ.get(name) or '').strip()
         if value:
@@ -141,6 +144,8 @@ def tool_usage_session_id() -> str:
 
 def tool_usage_is_crash(rc, crash_codes=()) -> bool:
     """Whether a run's return code is a crash (a defect) rather than a working refusal.
+
+    Search: is a return code a crash not a refusal, defect versus working refusal, classify the exit as crash
 
     A crash is the sure traceback code `TOOL_USAGE_CRASH_RC` (70, `tool_run`'s unhandled
     exception), a signal-killed process (negative rc, or the shell 128+N convention), or a
@@ -259,7 +264,10 @@ def tool_usage_scope_probe():
 
 
 def tool_usage_key(hit: dict) -> str:
-    """Tool key from a search hit: `package.module`; empty — the hit is not about a module."""
+    """Tool key from a search hit: `package.module`; empty — the hit is not about a module.
+
+    Search: tool key from a search hit, package module of a hit, the module key of a find
+    """
     if hit.get('module'):
         try:
             from clacoto_path import clacoto_path_module_alias
@@ -274,7 +282,10 @@ def tool_usage_key(hit: dict) -> str:
 
 
 def tool_usage_func_key(hit: dict) -> str:
-    """Function key from a hit: `package.module:function`; empty — the hit is not about a module function."""
+    """Function key from a hit: `package.module:function`; empty — the hit is not about a module function.
+
+    Search: function key from a hit, package module colon function, the function key of a find
+    """
     module = tool_usage_key(hit)
     return f'{module}:{hit.get("name")}' if module and hit.get('name') else ''
 
@@ -288,9 +299,12 @@ TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
 def tool_usage_short_map(inventory) -> dict:
     """`stem -> full module name` from an inventory of `{'module': 'pkg.stem'}` records.
 
+    Search: stem to full module name map, expand short module names, the short name inventory map
+
     The journal carries short keys too (`db_query` for `db_.db_query`); the map resolves a short
     key to the same tool the full forms count. First record wins when two packages share a stem
-    (the inventory is ordered: `.clacoto/` overrides the inherited layer)."""
+    (the inventory is ordered: `.clacoto/` overrides the inherited layer).
+    """
     short: dict = {}
     for tool in inventory or []:
         module = str((tool or {}).get('module') or '')
@@ -303,9 +317,12 @@ def tool_usage_short_map(inventory) -> dict:
 def tool_usage_name_key(name, short_map: dict | None = None) -> str:
     """One journal key per tool: strip the `clacoto.` layer prefix and expand a short key.
 
+    Search: one journal key per tool, strip layer prefix and expand short key, normalize a tool key
+
     `clacoto.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
     the inventory map. A name without a dot and without a map entry stays as it is — there is
-    nothing better to resolve it to."""
+    nothing better to resolve it to.
+    """
     name = str(name or '').strip()
     if name.startswith(TOOL_USAGE_LAYER_PREFIX):
         name = name[len(TOOL_USAGE_LAYER_PREFIX):]
@@ -317,6 +334,8 @@ def tool_usage_name_key(name, short_map: dict | None = None) -> str:
 def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> dict:
     """
     Findability probe of shared-layer functions: each public function is searched by the first line of its docstring.
+
+    Search: findability probe of layer functions, search each function by its first line, can every tool be found
 
     Tests, private functions, functions without a description, `main` and `tool_find` itself (it excludes itself
     from the output on purpose) do not take part. Rank 0 for a low-level function behind a facade —
@@ -408,7 +427,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
 
 
 def tool_usage_load(path: str = '', days: int = 0, project: str = '') -> list:
-    """Journal events in order; broken lines are skipped, `days`/`project` are filters."""
+    """Journal events in order; broken lines are skipped, `days`/`project` are filters.
+
+    Search: journal events in order with filters, read the usage journal by days and project, load tool usage events
+    """
     target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
     if not target.is_file():
         return []
@@ -462,6 +484,8 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
                      window_min: int = TOOL_USAGE_WINDOW_MIN) -> dict:
     """
     Summarize the journal: run frequencies, search outcomes, a diagnosis for each untouched tool.
+
+    Search: summarize the journal run frequencies and outcomes, diagnosis for untouched tools, usage statistics summary
 
     Args:
         events: `tool_usage_load` events.

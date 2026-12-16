@@ -49,6 +49,8 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
     Merge the journals and the catalog into one project statistics: totals, tools, weak searches,
     recipes, misses, breakdown by day.
 
+    Search: merge journals and catalog into project statistics, totals tools and weak searches, collect usage statistics
+
     Args:
         days: window in days from `now`; 0 — the whole journal.
         project: project name or path: a path (has `/` or the directory exists) sets the root,
@@ -111,6 +113,8 @@ def tool_stats_report(data: dict) -> str:
     A statistics report in words and tables for the terminal: totals, tools, weak searches,
     recipes, misses, breakdown by day — markdown.
 
+    Search: statistics report in words and tables, totals tools weak searches for terminal, render the stats report
+
     Args:
         data: a `tool_stats_collect` dictionary.
 
@@ -161,6 +165,8 @@ def tool_stats_html(data: dict) -> str:
     of `tool_.tool_report.tool_report_html`, the layout (CSS, header, tiles, cards, print) lives
     in the `project_/report/tool_report.html` template. Reads on light and dark backgrounds,
     prints to PDF with the same file.
+
+    Search: statistics as self contained html page, stats shaped into data form, build the stats html report
 
     Args:
         data: a `tool_stats_collect` dictionary.
@@ -221,6 +227,8 @@ def tool_stats_reports_dir() -> str:
     and `.env` of the project root (that is how a project deployment sets the variable); without
     the variable — `.clacoto/report/` inside the current project root. A relative value is counted
     from the project root, `~` is expanded.
+
+    Search: where to put report files, reports dir from env then env local, the stats reports directory
 
     Returns:
         str: the expanded path to the reports folder; the folder may not exist yet.

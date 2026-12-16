@@ -148,6 +148,8 @@ TOOL_INSTEAD_MARKS = (
 def tool_instead(code, root=None) -> list[dict]:
     """What already does this in the shared layer: a finished code check for duplication.
 
+    Search: what already does this in the shared layer, finished code check for duplication, is there a ready tool for this
+
     Args:
         code: the text of a script, command or file — as is.
         root: the clacoto root; empty — the one where this file lies.
@@ -183,7 +185,10 @@ def tool_instead(code, root=None) -> list[dict]:
 
 
 def tool_instead_format(found) -> str:
-    """The report in words. Empty — the mark is not described, not "there is nothing ready"."""
+    """The report in words. Empty — the mark is not described, not "there is nothing ready".
+
+    Search: duplication report in words, render the instead report, what ready code covers this mark
+    """
     if not found:
         return ('No marks found. ⚠ This does not mean "there is nothing ready" — it means the\n'
                 'mark is not in the list. Ask in words: '
@@ -205,6 +210,8 @@ def tool_instead_format(found) -> str:
 def tool_instead_marks(root=None) -> list[dict]:
     """Where each mark leads: its best candidate.
 
+    Search: where each mark leads its best candidate, marks to ready tools, best candidate per mark
+
     Returns:
         list[dict]: `{mark, tool}` one record per mark; `tool` empty — the mark
         finds nothing, and this is a breakage, not a feature.
@@ -224,7 +231,10 @@ def tool_instead_marks(root=None) -> list[dict]:
 
 
 def main() -> int:
-    """CLI: `tool_instead <file>`, text through stdin, or `--marks` — where the marks lead."""
+    """CLI: `tool_instead <file>`, text through stdin, or `--marks` — where the marks lead.
+
+    Search: duplication check from the command line, tool instead on a file or stdin as cli, check for ready code in the shell
+    """
     if len(sys.argv) > 1 and sys.argv[1] == '--marks':
         for one in tool_instead_marks():
             print(f"{one['mark'][:44]:46} → {one['tool'] or '⚠ NOTHING'}")

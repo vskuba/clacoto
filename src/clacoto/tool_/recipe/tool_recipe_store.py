@@ -81,6 +81,8 @@ _ROOT_CACHE: Path | None = None
 def tool_recipe_split_fn(fn: str) -> tuple[str, str] | None:
     """Split a step reference `path.py:name` into `(path, name)`; a bad reference is `None`.
 
+    Search: split a step reference into path and name, parse path.py colon name, break a recipe step reference
+
     The path is matched up to the last `:`, so a path with a colon (rare, but it happens
     in Windows paths) does not break the split; the name is a python identifier without dots.
     """
@@ -92,6 +94,8 @@ def tool_recipe_split_fn(fn: str) -> tuple[str, str] | None:
 
 def tool_recipe_check(recipe) -> list[str]:
     """Check a recipe: a list of field violations; empty — the recipe is fit to save.
+
+    Search: check a recipe for field violations, is the recipe fit to save, validate a recipe before writing
 
     Required fields are checked (`id`, `task`, `phrases`, `steps`, `why`, `why_text`) and
     the shape of the optional ones (`note`, `added`, `force`). `why` is a storage-reason
@@ -158,6 +162,8 @@ def tool_recipe_check(recipe) -> list[str]:
 def tool_recipe_area(steps: list) -> str:
     """The recipe area — the namespace folder of the first step: `web_/web_shot.py` → `web_`.
 
+    Search: namespace folder of the first recipe step, which area does a recipe belong to, recipe area from first step
+
     The area is the first folder of the path, like a namespace of `tool_find` hits. For a
     file without a folder (`tool_find.py`) the area is the file name without the
     extension. An empty steps list gives an empty string — the recipe check rejects such
@@ -173,6 +179,8 @@ def tool_recipe_area(steps: list) -> str:
 
 def tool_recipe_root() -> Path:
     """The project root whose `.recipe/` folder holds the recipes of the current run.
+
+    Search: project root holding the recipe folder, where the recipes of this run live, recipe root of the project
 
     This is the MAIN root of the repository of the current directory: a linked worktree
     (agent `<repo>/.claude/worktrees/<name>/` and others) and a submodule checkout share
@@ -190,6 +198,8 @@ def tool_recipe_root() -> Path:
 def tool_recipe_dir() -> Path:
     """The recipes folder of the current run: `TOOL_RECIPE_DIR` or `<project root>/.recipe/`.
 
+    Search: recipes folder of the current run, where recipe jsonl files are stored, recipe directory path
+
     The environment override is the absolute path of the folder itself (not of the root):
     tests and special cases point at it directly and do not depend on which git they
     happen to be in.
@@ -203,6 +213,8 @@ def tool_recipe_dir() -> Path:
 
 def tool_recipe_load(warn: bool = True) -> list[dict]:
     """Read the project recipes: every `*.jsonl` from the `.recipe/` folder of the current run.
+
+    Search: read the project recipes from jsonl, load all recipes of the run, read the recipe folder
 
     The store does not know foreign roots: only the recipes of the own project are read.
     A broken line or an unfit recipe is not a load error: the line goes to `stderr` (with
@@ -232,6 +244,8 @@ def tool_recipe_load(warn: bool = True) -> list[dict]:
 
 def tool_recipe_save(recipe: dict) -> Path:
     """Write a recipe as a new line into `<recipes folder>/<area>.jsonl`.
+
+    Search: write a recipe as a new jsonl line, save a recipe into its area file, append a recipe to the store
 
     A duplicate `id` in the same file is a `ValueError`: a project recipe is known by
     name, and two records with one name read as two different recipes and confuse the

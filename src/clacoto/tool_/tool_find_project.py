@@ -667,6 +667,8 @@ class ToolFindProject(ABC):
 def tool_find_project_main(cls: type, argv=None) -> None:
     """Wire the project entry in three lines: build the class and parse `argv`.
 
+    Search: wire the project find entry in three lines, build the class and parse argv, project search cli bootstrap
+
     The project search file:
 
         class ClacotoFind(ToolFindProject):

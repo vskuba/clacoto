@@ -54,6 +54,8 @@ TOOL_FIND_AFFINITY_WINDOW_S = 600      # a move counts if the runs are no more t
 def tool_find_affinity(roots=None, journal=None) -> dict:
     """Compute the affinity of all pairs of areas; return {'pairs': {frozenset: score}, 'imports', 'journal'}.
 
+    Search: affinity of all area pairs, how related are two namespaces, area affinity table from imports and journal
+
     Args:
         roots: roots with namespace subdirectories (like `clacoto`); empty — the shared layer.
         journal: `tool_usage` events as a list; None — the default journal is read,
@@ -77,7 +79,10 @@ def tool_find_affinity(roots=None, journal=None) -> dict:
 
 
 def tool_find_affinity_pair(a: str, b: str, table: dict) -> int:
-    """A 0–10 pair score of areas from a ready `tool_find_affinity` table; own area — 10, no tie — 0."""
+    """A 0–10 pair score of areas from a ready `tool_find_affinity` table; own area — 10, no tie — 0.
+
+    Search: pair score of two areas, how close are these namespaces, affinity score of an area pair
+    """
     a, b = _norm(a), _norm(b)
     if a == b:
         return TOOL_FIND_AFFINITY_MAX
@@ -85,13 +90,18 @@ def tool_find_affinity_pair(a: str, b: str, table: dict) -> int:
 
 
 def tool_find_affinity_namespace(record: dict) -> str:
-    """The area of a `tool_find` hit (or a module name `logs_.logs_x`): the first path segment."""
+    """The area of a `tool_find` hit (or a module name `logs_.logs_x`): the first path segment.
+
+    Search: area of a find hit or module name, first path segment of a hit, which namespace is this hit
+    """
     where = record.get('where', '') if isinstance(record, dict) else str(record)
     return _norm(tool_catalog_namespace(_strip_clacoto(where.replace('\\', '/'))).split('.')[0])
 
 
 def tool_find_wraps(roots=None) -> dict:
     """Who wraps what: {(shared module path, name): project module path}.
+
+    Search: who wraps what shared module to project module, which project module wraps a layer function, wrapping map
 
     Needed for the project step search: a step found a Clacoto function but the project calls
     it through its own wrapper — the wrapper must be chosen, not the wrapped. The scan — the

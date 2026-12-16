@@ -1,5 +1,7 @@
 """`tool_find` regression bench: docs/tool_find.md §6.1, second measurement (06.12.2026).
 
+Search: tool find regression bench, measure search quality against expected, the find benchmark tables
+
 Two sets run side by side. The English set is the target language of the search:
 18 single queries with the expected #1 and 3 chains with the expected pick per step
 (7 steps). The Russian set is the fallback bench — the same queries the search served
@@ -113,6 +115,8 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
                     top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
     """Run all bench lines; one row per query: `query`, `expected`, `actual`, `ok`, `weak_path`.
 
+    Search: run all bench lines one row per query, expected versus actual search result, benchmark the find ranking
+
     For single rows `expected` is the expected #1: a name, a tuple of allowed #1 names
     (for an intention without a single instrument) or `weak` — a weak answer is allowed;
     `actual` is the top-`top` names. For chains `expected` is the expected pick per step,
@@ -155,6 +159,8 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
 
 def main(argv=None) -> int:
     """CLI: `python3 -m tool_.tool_find_bench [--top N]` — both bench tables and the totals.
+
+    Search: find bench from the command line, run both bench tables and totals as cli, benchmark search in the shell
 
     The English set runs first, then the Russian fallback set; each prints its own table
     and a `TOTAL good/checks` line, and the exit code is 1 when any check in either set

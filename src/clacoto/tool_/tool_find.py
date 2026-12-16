@@ -124,7 +124,10 @@ TOOL_FIND_SELF = 'tool_/tool_find.py'
 
 
 def tool_find_is_self(where: str) -> bool:
-    """Is this the search itself? The path — the current one, from a project submodule or the old flat layout."""
+    """Is this the search itself? The path — the current one, from a project submodule or the old flat layout.
+
+    Search: is this hit the search itself, exclude the find tool from its own results, self reference check of a hit
+    """
     return str(where) == TOOL_FIND_SELF or str(where).endswith('/' + TOOL_FIND_SELF)
 # Packages folded onto the floors of the new layout: a project's `scripts/deploy.py` is not a floor.
 _WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
@@ -183,6 +186,8 @@ _ROOTS_SCAN: dict[str, list[dict]] = {}  # a root's inventory once per process �
 def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
               roots=None, tests: bool = False) -> list[dict]:
     """Find a tool by intent told in words.
+
+    Search: find a tool by intent in words, search the layer by what I want to do, which tool does this task
 
     Args:
         query: what needs to be done — "take a phone screenshot", "log in to the panel".
@@ -351,6 +356,8 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 def tool_find_weak(found: list[dict]) -> bool:
     """Call the output weak: best coverage below `TOOL_FIND_WEAK` and no finding weighs enough.
 
+    Search: is the search output weak, best coverage below threshold, call the find result weak
+
     ⚠ A single moderate coverage is not yet a verdict: family matches (several functions of one
     topic, each covering part of the query words) give coverage below the threshold, but the
     weight of the top finding is then no worse than two name-field matches
@@ -371,6 +378,8 @@ def tool_find_weak(found: list[dict]) -> bool:
 def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
     """Call the semantic top-up for this output: the lexis answered weakly or it was asked for.
 
+    Search: should the semantic top up run, lexicon answered weakly or asked, is semantic search needed
+
     Laziness saves two seconds: the index and the ONNX encoder come up per process, and
     calling them on a confident lexical answer means paying for an add-on that adds nothing.
     The top-up is needed when the lexis answered thinly: fewer findings than the card fills
@@ -382,6 +391,8 @@ def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
 
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
     """The library map — where to go when word search did not help.
+
+    Search: library map when word search did not help, where to go after a weak find, the namespace map of the layer
 
     Args:
         root: the clacoto root; empty — the one where this file lives.
@@ -478,6 +489,8 @@ def tool_find_main(argv: list[str] | None = None) -> None:
 def tool_find_text(found: list[dict]) -> str:
     """The output as one ranked list — the same text the CLI prints it with.
 
+    Search: find output as one ranked list, the text the find cli prints, render search results as text
+
     Args:
         found: findings of `tool_find()`; an empty list — an empty string.
 
@@ -505,6 +518,8 @@ def tool_find_text(found: list[dict]) -> str:
 
 def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
     """A short card of the output: the top `top` findings by line, the rest — one line.
+
+    Search: short card of the find output, top findings by line rest one line, compact search result card
 
     A full list of twelve blocks is read by a human (and an agent along with them) as an
     inventory, not as an answer: the top three findings are set apart from the rest by
@@ -537,7 +552,10 @@ def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
 
 
 def tool_find_map_text(chart: dict) -> str:
-    """The map as the same text the CLI prints: namespace per root and the topics."""
+    """The map as the same text the CLI prints: namespace per root and the topics.
+
+    Search: library map as printable text, namespace per root and topics, render the layer map
+    """
     parts = chart.get('roots') or [{'tag': '', 'namespaces': chart.get('namespaces', [])}]
     multi = len(parts) > 1
 
@@ -564,6 +582,8 @@ def tool_find_map_text(chart: dict) -> str:
 def tool_find_synonym_lines() -> list:
     """The synonym table as it is read: the shipped file plus the learned cache, in that order.
 
+    Search: synonym table as read shipped plus learned, the synonym rows of the search, read the synonym cache
+
     Missing files are simply not there — an empty machine reads as an empty refinement.
     """
     lines = []
@@ -578,6 +598,8 @@ def tool_find_synonym_lines() -> list:
 
 def tool_find_translate_ru(query: str) -> str:
     """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
+
+    Search: translate a cyrillic query to english, russian query to english words, translate the search query
 
     Latin words pass through as they are; each Cyrillic word is looked up in the map in the
     order: the word as it is → its stem (`_stem`) → the longest prefix key of length ≥ 4
@@ -613,6 +635,8 @@ def tool_find_translate_ru(query: str) -> str:
 
 def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
     """Query words as match groups: a Cyrillic word groups with its English translations.
+
+    Search: query words as match groups, cyrillic word grouped with translations, group query words for matching
 
     Each group is the original word plus the words its `tool_find_ru_en.txt` translation
     gives (just the word when there is no Cyrillic, no map, or no entry). A record covering

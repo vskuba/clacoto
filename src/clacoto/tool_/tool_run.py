@@ -1,6 +1,8 @@
 """
 Run a module as `python -m`, but tell a crash apart from a refusal: an unhandled exception — code 70.
 
+Search: run a module telling crash from refusal, unhandled exception is code 70, run a tool and classify the exit
+
 Python exits with code 1 both for `SystemExit(1)` and for an unhandled exception, so the code alone
 does not say whether the tool answered "no" (transaction not found, report not publishable) or fell
 with a traceback. The stats journal (`tool_usage`) counts them differently: a refusal is a working
@@ -31,6 +33,8 @@ if TOOL_RUN_REQUIREMENTS is not None:
 def tool_run(module: str, argv: list) -> int:
     """
     Run the module as `python3 -m module argv…`; return the exit code, a crash is `TOOL_RUN_CRASH`.
+
+    Search: run a module as python m and return exit code, crash is a distinct code, run a tool distinguishing crash from refusal
 
     Args:
         module: dot-name (`db_.db_query`).

@@ -147,6 +147,8 @@ TOOL_USAGE_DECISIONS_ACTION_WORDS = frozenset(
 def tool_usage_signals() -> list:
     """Contributed signals from every `claude_hook_ext_*` module that defines `usage_signals`.
 
+    Search: contributed signals from hook ext modules, usage signals from extensions, gather usage signal contributions
+
     The harness extension mechanism (`claude_plugin_ext`) walks `sys.path`; a plugin that
     wants to contribute lies a floor on the path and defines `usage_signals() -> list`.
     No extension — an empty list, nothing contributed. Each record is normalized to the
@@ -285,7 +287,10 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
 
 
 def tool_usage_decisions_state_path() -> Path:
-    """The machine-wide state file; `TOOL_USAGE_DECISIONS_STATE` overrides the default."""
+    """The machine-wide state file; `TOOL_USAGE_DECISIONS_STATE` overrides the default.
+
+    Search: machine wide state file path, decisions state location with override, where usage decisions state lives
+    """
     return Path(os.environ.get('TOOL_USAGE_DECISIONS_STATE') or TOOL_USAGE_DECISIONS_STATE)
 
 

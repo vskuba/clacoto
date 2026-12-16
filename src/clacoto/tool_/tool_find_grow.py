@@ -56,6 +56,8 @@ def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, 
     """
     Synonym table row proposals from the journal's weak queries.
 
+    Search: synonym row proposals from weak queries, grow the synonym table from misses, propose synonyms for weak searches
+
     Args:
         days: the journal window in days; 0 — the whole journal.
         limit: maximum weak queries per run.
@@ -83,6 +85,8 @@ def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, 
 def tool_find_grow_weak(days: int = 0, path: str = '') -> list:
     """
     Weak queries from the `tool_usage` journal: the newest in front, repeats removed ignoring case.
+
+    Search: weak queries from the usage journal, newest weak searches deduplicated, which queries found nothing
 
     A query is weak when a `kind == 'find'` event is marked `weak` — the search answered with
     coverage below the confidence threshold.
@@ -112,6 +116,8 @@ def tool_find_grow_vocab(root=None) -> set:
     """
     The catalog vocabulary: words of names (splitting `_`), summaries and the "Search:" lines of functions.
 
+    Search: catalog vocabulary of names summaries and search lines, words the catalog knows, the search vocabulary
+
     Topic summaries are deliberately left out of the vocabulary: they are pointer `docs` lines,
     they hold the words of any subjects — such a vocabulary would declare anything familiar, and
     no orphan words would remain in any query. Each word also gets its stem, so the form "tabku"
@@ -140,6 +146,8 @@ def tool_find_grow_orphans(query: str, vocab) -> list:
     """
     The query's words that are not in the vocabulary: not shorter than 4 letters, not a filler, no familiar form.
 
+    Search: query words not in the vocabulary, orphan words of a query, unknown words in the search
+
     A related form counts as familiar: "tabku" when the catalog has "tab" is not an orphan — the
     word is covered, just in another case.
 
@@ -166,6 +174,8 @@ def tool_find_grow_orphans(query: str, vocab) -> list:
 def tool_find_grow_propose(query: str, vocab=None, call=None, root=None):
     """
     One table row proposal for one query, or None.
+
+    Search: one synonym row proposal for a query, propose a table row for a weak query, single synonym proposal
 
     The model turns the query's orphan words into catalog words; each line of the form
     "orphan; words" is measured on the live search output — it is good when the best coverage
@@ -215,6 +225,8 @@ def tool_find_grow_text(proposals: list) -> str:
     """
     The proposal list for the human: the query, coverage before and after, the new first tool.
 
+    Search: proposal list for the human, coverage before and after and new first tool, render synonym proposals
+
     Args:
         proposals: the proposals of `tool_find_grow` or `tool_find_grow_propose`.
 
@@ -240,6 +252,8 @@ def tool_find_grow_text(proposals: list) -> str:
 def tool_find_grow_apply(lines, cache=None) -> Path:
     """
     Accept proposal lines into the writable copy of the table.
+
+    Search: accept proposal lines into the writable table, apply synonym proposals, write the grown synonyms
 
     Args:
         lines: rows of the form `orphan; word; word` — what `tool_find_grow_propose` measured.

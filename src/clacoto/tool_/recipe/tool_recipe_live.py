@@ -41,6 +41,8 @@ from clacoto.tool_.recipe.tool_recipe_store import tool_recipe_split_fn
 def tool_recipe_live(recipe: dict, roots=None) -> dict:
     """The recipe with a liveness mark: every step gets `dead` — whether its function exists.
 
+    Search: recipe with a liveness mark per step, are the recipe steps still alive, mark dead steps of a recipe
+
     Args:
         recipe: the recipe from the store (`tool_recipe_load`).
         roots: the search roots where the step file is looked for; empty — the auto-roots and
@@ -61,6 +63,8 @@ def tool_recipe_live(recipe: dict, roots=None) -> dict:
 
 def tool_recipe_dead_steps(recipe: dict) -> list[str]:
     """The dead step references of the recipe (`path.py:name`); an empty list — the recipe is intact.
+
+    Search: dead step references of a recipe, which recipe steps point at missing functions, broken steps of a recipe
 
     A help for printing and tests: one line about the fallen-away steps is shorter than an
     `steps` walk for every reader of the block.

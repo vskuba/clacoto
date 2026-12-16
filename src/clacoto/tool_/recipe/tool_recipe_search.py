@@ -63,6 +63,8 @@ TOOL_RECIPE_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_recipe' / 'recipes.n
 def tool_recipe_enabled() -> bool:
     """Whether to show the recipe block: `TOOL_RECIPE=0` turns it off, everything else turns it on.
 
+    Search: is the recipe block shown, recipe display switch, turn the recipe banner on or off
+
     The switch stays silent in stderr and in the output: a recipe is an addition over
     `tool_find`, and a person who asks without it must leave no traces in the output.
     """
@@ -72,6 +74,8 @@ def tool_recipe_enabled() -> bool:
 def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                      encoder=None, rerank=None, use_rerank=None) -> list[dict]:
     """Recipes for a query: a list of `{…recipe, score, via, lists}`, the best first.
+
+    Search: recipes matching a query ranked best first, find recipes for a task, recipe search hits with score
 
     Args:
         query: the task in human words.

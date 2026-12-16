@@ -54,6 +54,8 @@ def tool_report_html(data: dict, layout: str = '') -> str:
     A report from data as a self-contained HTML page: indicator tiles, table cards,
     bars by days and lists — laid out by the shared layout, without external libraries and CDNs.
 
+    Search: report from data as self contained html, indicator tiles and table cards, build an html report page
+
     Args:
         data: the shape of the report, keys besides `project`/`days`/`root` are optional:
 
@@ -84,6 +86,8 @@ def tool_report_fill(page: str, tokens: dict) -> str:
     """
     Substitute values into the `{{NAME}}` token of an HTML page — the shared mechanism of the layout and the report.
 
+    Search: substitute values into html tokens, fill the template placeholders, shared html value substitution
+
     Args:
         page: the layout text with `{{NAME}}` tokens.
         tokens: `{'NAME': value}`; cast to a string, extra keys are simply not found.
@@ -112,6 +116,8 @@ def tool_report_chain_html(steps: list) -> str:
     The step's tool chain in the show hook's colours: the arrow orange, the first pick yellow
     when the reranker changed it, the final one green, a weak final — yellow `⚠`; the marks come
     from `claude_hook_recipe_show_step_parts` so the terminal and the page do not drift apart.
+
+    Search: tool chain in the show hook colours, arrow orange first pick yellow, render the chain as html
 
     Args:
         steps: the show-journal steps (`text`, `lexical`, `reranker`, `reranker_none`, …).
@@ -143,7 +149,10 @@ def tool_report_chain_html(steps: list) -> str:
 
 
 def tool_report_chain_plain(steps: list) -> str:
-    """The step chain as plain text (markdown report): «step text» and the choice marks without colour."""
+    """The step chain as plain text (markdown report): «step text» and the choice marks without colour.
+
+    Search: step chain as plain markdown text, choice marks without colour, render the chain as text
+    """
     out = []
     for step in steps or []:
         marks = ''.join(text for _kind, text in _tool_report_step_parts(step))

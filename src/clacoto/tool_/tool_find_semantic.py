@@ -1,5 +1,7 @@
 """Semantic top-up for `tool_find` — the "by meaning:" block over the lexical output.
 
+Search: semantic top up for tool find, by meaning block over lexical output, meaning based search addition
+
 Lexical search reduces words to fragments, and a person often names the task with words the
 listing does not have: "grab a picture from the phone" will not find `adb_capture` if its docstring
 says "screen shot". The block appends after the lexical output up to `TOOL_FIND_SEMANTIC_TOP`
@@ -65,6 +67,8 @@ TOOL_FIND_SEMANTIC_FLAG = '--sem'    # an explicit call of the top-up: the block
 def tool_find_semantic_hint() -> str:
     """The line instead of the block when the top-up was not called: the lexicon answered confidently — "by meaning — `--sem`".
 
+    Search: line instead of the block when top up not called, lexicon answered confidently hint, semantic skip hint
+
     The line is printed only when the top-up is enabled: with `TOOL_FIND_SEMANTIC=0` there is
     nothing to refer to — the flag would add nothing. The "call or not" decision is made by the
     caller (`tool_find.tool_find_semantic_needed`); here only the referral text.
@@ -77,6 +81,8 @@ def tool_find_semantic_hint() -> str:
 def tool_find_semantic_block(query: str, shown=(), roots=None,
                              limit: int = TOOL_FIND_SEMANTIC_TOP) -> str:
     """The printable "by meaning:" block — up to `limit` findings the lexical output did not show.
+
+    Search: printable by meaning block, semantic findings the lexical missed, the meaning block of a search
 
     Args:
         query: the query words — what to ask the meaning about; every chain step and the flat
@@ -97,6 +103,8 @@ def tool_find_semantic_block(query: str, shown=(), roots=None,
 
 def tool_find_semantic_block_text(hits: list[dict]) -> str:
     """The printable "by meaning:" block from ready semantic findings; empty — the block is not printed.
+
+    Search: by meaning block from ready findings, render the semantic block, semantic block as text
 
     The same format as `tool_find_semantic_block`, but without the search: a caller that needs the
     findings too (reranker candidates, for example) prints the block with this helper once.
@@ -119,6 +127,8 @@ def tool_find_semantic_block_text(hits: list[dict]) -> str:
 def tool_find_semantic_hits(query: str, shown=(), roots=None,
                             limit: int = TOOL_FIND_SEMANTIC_TOP, encoder=None) -> list[dict]:
     """Semantic findings of a query: listing records with `coverage` — the cosine of closeness to the query.
+
+    Search: semantic findings with cosine coverage, meaning based search hits, semantic results of a query
 
     Args:
         query: the query words; an empty query — an empty output.

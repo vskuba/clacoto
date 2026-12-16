@@ -62,6 +62,8 @@ TOOL_USAGE_WEAK_REWORD = 'described_with_other_words'
 def tool_usage_weak_tokens(query: str) -> frozenset:
     """The query as a set of concept tokens: the folding the search itself ranks by.
 
+    Search: query as concept tokens, the folding the search ranks by, tokenize a weak query
+
     Case, punctuation, short words and the Russian/English stop words are dropped by
     `tool_find_query_groups` (it also groups a Cyrillic word with its English translation
     from `tool_find_ru_en.txt` — the first English word of the group represents it, so
@@ -89,6 +91,8 @@ def tool_usage_weak_tokens(query: str) -> frozenset:
 def tool_usage_weak_clusters(events: list, runs_at=(), jaccard: float | None = None,
                              now: float | None = None) -> list:
     """Group weak search events into intent clusters, counted and ranked.
+
+    Search: group weak searches into intent clusters, counted and ranked clusters, cluster the missing tool queries
 
     Greedy chronological grouping: an event joins the existing cluster whose first
     query's token set overlaps it most, when the Jaccard overlap reaches `jaccard`;
@@ -147,6 +151,8 @@ def tool_usage_weak_table(clusters: list, top: int | None = TOOL_USAGE_WEAK_TOP,
                           all_projects: bool = False) -> str:
     """The "Missing tools — candidates" table for printing: counts and class per cluster.
 
+    Search: missing tools candidates table, counts and class per cluster, render the weak search table
+
     Args:
         clusters: rows of `tool_usage_weak_clusters` (already ranked).
         top: how many clusters to show; empty or 0 — all (`--weak`).
@@ -186,6 +192,8 @@ def tool_usage_weak_contract(events: list, days: int = 0, scope: str = 'project'
                              jaccard: float | None = None, now: float | None = None) -> dict:
     """The machine output of `cct usage --json`: the versioned missing-tools contract.
 
+    Search: machine output of usage json, versioned missing tools contract, the weak searches json contract
+
     This is the shape the retrospective plugin reads; it is documented in
     `docs/project_tools.md` §13 and changes only with a raised `version`.
 
@@ -216,6 +224,8 @@ def tool_usage_weak_contract(events: list, days: int = 0, scope: str = 'project'
 
 def tool_usage_weak_under_roots(event: dict, roots: list) -> bool:
     """Whether the event's working directory lies under one of the given roots.
+
+    Search: is the working directory under given roots, event cwd under roots check, does the event belong to these roots
 
     `--roots` narrows the cross-project view to the projects the caller names: the layer
     keeps no project registry, the journal itself is the machine-wide source. An old

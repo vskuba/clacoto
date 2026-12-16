@@ -205,6 +205,8 @@ def tool_cost_parse(paths, repo: str = '') -> list:
 def tool_cost_exercised(tool: str, repo: str, funcs=('',), coverage=None) -> dict:
     """The code the task actually executed in the tool: lines by files and functions.
 
+    Search: code the task actually executed in a tool, lines run by file and function, what code did this task exercise
+
     Coverage (`coverage` — the map from `tool_cost_coverage`) outranks statics: files covered
     by it are taken from it; the rest is gathered by the static call graph from `funcs`
     (an empty name — the module's CLI entry). `source`: `coverage`, `static` or `mixed`.
@@ -230,6 +232,8 @@ def tool_cost_exercised(tool: str, repo: str, funcs=('',), coverage=None) -> dic
 def tool_cost_complexity(tool: str, repo: str, funcs=('',), coverage=None,
                          blame: bool = True) -> dict:
     """Complexity of the executed part of the tool: `points` and the formula's composition.
+
+    Search: complexity of the executed part of a tool, points and formula of the run, how complex was the exercised code
 
     `points = lines + 2·branches + 8·integrations + 2·traps` — the weights are the file's
     `TOOL_COST_W_*` constants; logical lines — without blank and pure-comment ones.
@@ -258,6 +262,8 @@ def tool_cost_complexity(tool: str, repo: str, funcs=('',), coverage=None,
 
 def tool_cost_coverage(dirs) -> dict:
     """The coverage map "repository file → executed lines" from `.coverage*` and the json export.
+
+    Search: coverage map of repository file to executed lines, read coverage from coverage files, which lines were executed
 
     Formats: the `coverage json` export (`files` → `executed_lines`) and the sqlite `.coverage`
     from `COVERAGE_PROCESS_START` (the `context` table, the `line_bits` column: the `CTR_`
@@ -295,7 +301,10 @@ def tool_cost_fit(rows: list) -> dict:
 
 
 def tool_cost_load_calibration(path: str) -> dict:
-    """Calibration from a file: ready rows are fitted on the spot, a ready `k` is taken as it is."""
+    """Calibration from a file: ready rows are fitted on the spot, a ready `k` is taken as it is.
+
+    Search: load calibration from a file, fit rows or take a ready coefficient, read the cost calibration
+    """
     if not path or not os.path.exists(path):
         return {}
     try:
@@ -312,6 +321,8 @@ def tool_cost_load_calibration(path: str) -> dict:
 def tool_cost_run_report(paths, repo: str = '', calibration: dict | None = None,
                          coverage_dirs=None, blame: bool = True) -> dict:
     """The report over runs: the measure, time on tool steps, the creation price, the path without them.
+
+    Search: report over runs with measure and time, creation price and path without tool steps, cost report of the runs
 
     "Without tools" = measured − tool-step time + Σ creation minutes; per tool — the complexity
     of the executed part and (with a calibration carrying `k`) the creation estimate.
@@ -364,7 +375,10 @@ def tool_cost_run_report(paths, repo: str = '', calibration: dict | None = None,
 
 
 def tool_cost_text(report: dict) -> str:
-    """The human report: per run — a header and a tool table, on top — the summary."""
+    """The human report: per run — a header and a tool table, on top — the summary.
+
+    Search: human cost report per run, header and tool table with summary, render the cost report as text
+    """
     out = [f'repository: {report["repo"]}' if report.get('repo') else 'repository: —',
            f'coefficient: {report["k"]} min/point' if report['calibrated']
            else 'coefficient not calibrated']
@@ -391,7 +405,10 @@ def tool_cost_text(report: dict) -> str:
 
 
 def main(argv=None) -> int:
-    """CLI: a report over transcripts or the coefficient fit from a calibration file."""
+    """CLI: a report over transcripts or the coefficient fit from a calibration file.
+
+    Search: cost report from the command line, report over transcripts or fit calibration as cli, run the tool cost report
+    """
     ap = argparse.ArgumentParser(prog='tool_cost', description=__doc__.splitlines()[0])
     ap.add_argument('paths', nargs='+', help='transcripts .jsonl or a folder of them; '
                                             'for `fit` — calibration.json')

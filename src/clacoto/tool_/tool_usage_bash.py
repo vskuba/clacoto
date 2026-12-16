@@ -1,6 +1,8 @@
 """
 Tool runs seen in the agent's Bash command — into the stats journal (`tool_usage`).
 
+Search: tool runs seen in the agent bash command, bash runs into the stats journal, track tools run from bash
+
 Only two points write to the journal themselves: the project's bin-script that runs tools with a
 return code (the common name `cct`), and the search (`ToolFindProject.search`). Everything else went unnoticed: a shared-layer
 module via `python -m`, an import in a script (`python - <<EOF … from web_.web_shot import …`),
@@ -59,6 +61,8 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
     """
     The tools a Bash command runs — without duplicates.
 
+    Search: tools a bash command runs without duplicates, which tools does this command invoke, extract tool runs from bash
+
     Args:
         command: the whole command text (with heredoc).
         roots: the roots where modules are searched (the shared-layer root, project directories); directories
@@ -110,6 +114,8 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
 def tool_usage_bash_log(data: dict, path: str = '') -> int:
     """
     Write runs from a `PostToolUse` hook input on Bash into the journal.
+
+    Search: write bash runs from a post tool use hook, log bash tool runs to the journal, record bash usage from the hook
 
     Args:
         data: the hook input (`tool_input.command`, `cwd`, `session_id`).

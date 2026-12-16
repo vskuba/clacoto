@@ -194,6 +194,8 @@ _NAMESPACE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 def tool_catalog(root=None) -> list[dict]:
     """The library inventory as one list — public functions and documentation topics.
 
+    Search: library inventory of public functions and topics, list all tools and documentation, the catalog of the layer
+
     Args:
         root: the clacoto root; empty — the one where this file lives.
 
@@ -291,6 +293,8 @@ def tool_catalog_subcommand(where: str, name: str, subs) -> str:
 
 def tool_catalog_cli_mark(record: dict) -> str:
     """The `[CLI]` mark for printing: with the exact command name or with the module's vocabulary.
+
+    Search: cli mark for printing a catalog entry, command name or module vocabulary mark, the cli tag of a tool
 
     `[CLI]` means "running the module's CLI executes this function". When the function is named
     like a command — its name is shown (`[CLI: issue-text]`); when another command reaches it

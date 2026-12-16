@@ -34,6 +34,8 @@ _MODES = ('lexical', 'semantic')
 def measure(rows, roots, top):
     """Run all DEV rows in two modes; return counters and latencies per mode.
 
+    Search: run all dev rows in two modes, counters and latencies per mode, measure semantic search modes
+
     `steps_visible` — every expected tool of its step is visible; `rows_visible` — the same
     plus the split matched; `rows_union` — weaker: the expected name appeared somewhere in the
     query's output, on which step does not matter. `first_ms` — the price of the first query:

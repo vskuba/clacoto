@@ -59,6 +59,8 @@ TOOL_RECIPE_SAVE_SLUG_SPLIT = re.compile(r'[^0-9a-zа-яё_-]+', re.UNICODE)
 def tool_recipe_save_main(argv=None) -> int:
     """The recipe save CLI: parse the arguments, check, cross-check with the search, write.
 
+    Search: save a recipe from the command line, recipe save cli with checks, write a recipe after cross checking search
+
     Returns:
         int: the exit code — 0 written, 1 not savable, 2 arguments did not parse.
     """

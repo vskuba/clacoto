@@ -142,6 +142,8 @@ def tool_typo_prose(root=None) -> str:
 def tool_typo_cyrillic(root=None) -> list[dict]:
     """Names and keys in Cyrillic — code, not prose; the rule of `code_rules.md` §1.2.
 
+    Search: names and keys in cyrillic in code, cyrillic identifiers rule check, find cyrillic in code not prose
+
     Walks `*.py` by syntax tree: function, class, variable and parameter names,
     dict-literal keys, string keys in brackets (`dict['key']`) and the same keys
     on reader methods (`row.get('key')`, `pop`, `setdefault`). What is not a tree
@@ -249,6 +251,8 @@ def tool_typo_cyrillic(root=None) -> list[dict]:
 
 def main() -> int:
     """CLI: `python3 -m tool_.tool_typo [--kind mixed|doubled|cjk] [--prose] [--cyrillic]`.
+
+    Search: typo check from the command line, mixed doubled cjk prose cyrillic as cli, run the typo scanner in the shell
 
     The exit code is the number of findings (0 — clean, ceiling 125): the check is
     hung as a hook before commit, and the hook reads the code, not the output with

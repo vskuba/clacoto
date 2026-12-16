@@ -1,6 +1,8 @@
 """
 Tool chain for a multi-step query: each step is searched separately, steps are coordinated by areas.
 
+Search: tool chain for a multi step query, each step searched separately coordinated by areas, multi step search
+
 `tool_find` answers a question with a ranked list; a person asks several at once: "make the report
 in plain language, then in PDF, then send it to the client in WhatsApp". A word-bag smears the
 ranking — words of neighbouring steps drown the right ones (a step's own tool may not surface at
@@ -305,6 +307,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
 
 def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = False) -> str:
     """The step-by-step output in the same text the CLI prints: steps, votes, weak places.
+
+    Search: step by step output as the cli prints, steps votes and weak places, render the multi step search
 
     Args:
         result: what `tool_find_steps()` returned. Along the way of printing it is enriched with

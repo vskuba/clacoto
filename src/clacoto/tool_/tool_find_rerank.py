@@ -68,6 +68,8 @@ TOOL_FIND_RERANK_WORKERS = 8
 def tool_find_rerank_enabled() -> bool:
     """The reranker line is allowed: the switch is not set and the reranker service is reachable.
 
+    Search: is the reranker allowed, switch not set and service reachable, can the reranker run
+
     The switch `TOOL_FIND_RERANK=0` turns the line off completely — no call, no printing;
     without `LLM_RERANK_API_URL` (or with the service down) the reranker is silently off by itself.
     """
@@ -78,6 +80,8 @@ def tool_find_rerank_enabled() -> bool:
 
 def tool_find_rerank_candidates(lexical_hits, semantic_hits=()) -> list[dict]:
     """The reranker candidates: the top `TOOL_FIND_RERANK_LEX_TOP` lexical ∪ the semantic finds.
+
+    Search: reranker candidates lexical union semantic, top candidates for reranking, which finds go to the reranker
 
     Name duplicates are thrown away (the semantic block often shows what is already in the
     lexical output); the order is kept — lexical first, the semantic ones appended.
@@ -94,6 +98,8 @@ def tool_find_rerank_candidates(lexical_hits, semantic_hits=()) -> list[dict]:
 
 def tool_find_rerank_doc(record: dict) -> str:
     """The candidate document for the reranker — the same format as in the chain benchmark.
+
+    Search: candidate document for the reranker, format a find for reranking, the reranker input document
 
     "Qualified name + the first docstring line + the \"Search:\" phrases" — so the reranker
     sees the address, the meaning and the words the tool is searched by, all at once.
@@ -113,6 +119,8 @@ def tool_find_rerank_doc(record: dict) -> str:
 def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
                           limit: int = 1) -> list[tuple[dict, float]]:
     """The best candidates under the step text: `(record, score)`, the best first.
+
+    Search: best candidates under the step text, reranked finds best first, top reranker results
 
     Args:
         query: the step text (not the whole task) — the reranker scores the candidates against it.
@@ -140,6 +148,8 @@ def tool_find_rerank_best(query: str, lexical_hits, semantic_hits=(),
 
 def tool_find_rerank_choice(query: str, lexical_hits, semantic_hits=()) -> dict:
     """The reranker choice for one query — the data: the printing and the journal take the same decision.
+
+    Search: reranker choice for one query, the decision printing and journal share, which find the reranker picked
 
     Args:
         query: the text the tool is picked for (a chain step — the text of the step).
@@ -173,6 +183,8 @@ def tool_find_rerank_choice(query: str, lexical_hits, semantic_hits=()) -> dict:
 def tool_find_rerank_text(choice: dict) -> str:
     """The printed line of the reranker choice "best (reranker): …"; empty — nothing to print.
 
+    Search: printed line of the reranker choice, best reranker line for printing, render the reranker pick
+
     A score below `TOOL_FIND_RERANK_MIN_SCORE` — the "no suitable tool" line with the best score
     (the reranker believes no candidate); if the best matched the first line of the lexical output,
     the line is marked `= matches the first line`: the reranker confirms the choice, it does not
@@ -191,6 +203,8 @@ def tool_find_rerank_text(choice: dict) -> str:
 def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
     """The printed "best (reranker): …" line under the step output; empty — do not print.
 
+    Search: printed best reranker line under step output, the reranker banner line, reranker line for a step
+
     The choice is `tool_find_rerank_choice`, its printing is `tool_find_rerank_text`; the line is
     needed where the output is printed, and not needed where only the choice is wanted (the search journal).
     """
@@ -199,6 +213,8 @@ def tool_find_rerank_line(query: str, lexical_hits, semantic_hits=()) -> str:
 
 def tool_find_rerank_choices(items) -> list:
     """The reranker choices for the items `(query, lexical finds, semantic finds)`.
+
+    Search: reranker choices for many items, batch reranker decisions, rerank a list of queries
 
     The chain steps are reranked in parallel (thread pool): the latency add-on of a chain is about
     one reranker call, not the sum over the steps. The answer length equals the input length;
@@ -220,6 +236,8 @@ def tool_find_rerank_choices(items) -> list:
 
 def tool_find_rerank_lines(items) -> list[str]:
     """The reranker lines for the items `(query, lexical finds, semantic finds)`.
+
+    Search: reranker lines for many items, batch reranker banner lines, render reranker lines for items
 
     The printing of the choice (`tool_find_rerank_choices`) under each item; the answer length equals
     the input length, an empty line — under this step nothing is printed.

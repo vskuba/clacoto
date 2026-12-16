@@ -62,6 +62,8 @@ TOOL_MISSING_ELLIPSIS = '…'
 def tool_missing_add(record, path=None) -> int:
     """Record the search misses from one journal record: a line per step with `reranker_none`.
 
+    Search: record search misses from a journal record, log a step with no reranker pick, add a search miss
+
     Args:
         record: the impressions journal record (`tool_find_journal_add`) — `t`, `session`, `cwd`,
             `query`, `steps`.
@@ -98,6 +100,8 @@ def tool_missing_add(record, path=None) -> int:
 
 def tool_missing_backfill(journal=None, path=None) -> int:
     """Backfill old misses from the impressions journal that are not yet in the registry; idempotently.
+
+    Search: backfill old misses from the impressions journal, idempotent miss backfill, fill the miss registry from history
 
     A registry repeat does not multiply: the `session` + record time + step text tie, already
     present in the registry, is skipped.
@@ -143,6 +147,8 @@ def tool_missing_backfill(journal=None, path=None) -> int:
 def tool_missing_load(days=None, project=None, path=None) -> list:
     """The miss registry lines in append order; broken lines pass by.
 
+    Search: miss registry lines in append order, read the search miss registry, load recorded misses
+
     Args:
         days: window in days from now; empty or 0 — the whole registry.
         project: the project name; empty — all.
@@ -178,6 +184,8 @@ def tool_missing_load(days=None, project=None, path=None) -> list:
 
 def tool_missing_report(days=None, project=None) -> list:
     """The misses summary: a line per (project, step text), repeats in front.
+
+    Search: misses summary per project and step, repeats in front, summarize the search misses
 
     Grouping is textual: case, spaces and trailing punctuation are normalized, synonyms of one
     intent are different lines (see the ⚠ in the module docstring).
@@ -219,6 +227,8 @@ def tool_missing_report(days=None, project=None) -> list:
 
 def tool_missing_text(rows: list, limit=None) -> str:
     """The repetition table for printing: `Times | Project | Query | Sessions | Last time | Context`.
+
+    Search: repetition table for printing, times project query sessions last time, render the miss table
 
     Args:
         rows: the `tool_missing_report` rows.
