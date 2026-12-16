@@ -1,5 +1,7 @@
 """Second-generation socket.io client (Engine.IO 3) over `websockets`, no browser.
 
+Search: socket.io 2 client without a browser, engine.io 3 websocket handshake, chat of a site over websockets
+
 The chat of many sites runs on socket.io, and the page keeps it for a few events:
 the dialog list, messages, read receipts. A Chromium tab costs hundreds of
 megabytes and tens of seconds for that, while the protocol itself is text frames
@@ -120,6 +122,8 @@ class SocketIoV2:
 @asynccontextmanager
 async def socketio_v2_open(url: str, query: dict = None, headers: dict = None):
     """Opens a socket.io 2 connection and waits for joining the namespace.
+
+    Search: open a socket.io connection and join the namespace, connect to a chat server socket.io handshake, token in the handshake query
 
     Args:
         url: the server address with the socket.io path —
