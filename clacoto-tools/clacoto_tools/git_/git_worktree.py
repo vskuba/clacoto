@@ -27,8 +27,7 @@ GIT_WORKTREE_ROOT_TIMEOUT = 10.0
 # Lock file for creating copies of one repository, kept in its shared `.git`.
 GIT_WORKTREE_LOCK = 'git-worktree.lock'
 
-# Retry of `worktree add` on a foreign config-lock tear, and the base pause (doubles per attempt).
-GIT_WORKTREE_ADD_TRIES = 4
+# The base pause of `worktree add` on a foreign config-lock tear (doubles per attempt).
 GIT_WORKTREE_ADD_BACKOFF = 0.2
 
 
@@ -229,18 +228,6 @@ def git_worktree_dirty(repo) -> bool:
     Search: is a worktree dirty, worktree has uncommitted changes, clean checkout test.
     """
     return bool(git_command_ask(repo, 'status', '--porcelain'))
-
-
-def git_worktree_submodules(repo) -> list:
-    """The submodule paths declared in `.gitmodules` — `git worktree add` does not create them.
-
-    Search: submodule paths of a repo, gitmodules paths, empty submodules in a worktree.
-
-    Returns:
-        the declared paths in declaration order; an empty list when there is no `.gitmodules`.
-    """
-    out = git_command_ask(repo, 'config', '--file', '.gitmodules', '--get-regexp', r'\.path$')
-    return [line.split(maxsplit=1)[1] for line in out.splitlines() if ' ' in line]
 
 
 @contextlib.contextmanager

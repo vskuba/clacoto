@@ -16,10 +16,6 @@ committed or amended — these are readings.
 """
 from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
 
-# The four environment variables that stamp a commit's author and committer.
-GIT_COMMIT_IDENTITY_ENV = ('GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL',
-                           'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL')
-
 # Subject length cap of a commit — the git convention.
 GIT_COMMIT_SUBJECT_MAX = 72
 
