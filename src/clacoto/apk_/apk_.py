@@ -1,6 +1,8 @@
 """
 An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out.
 
+Search: what is inside an apk, read binary manifest and themes, pull resource out of apk, someone else's apk without a phone
+
 `unzip -l` on an APK makes a list, and on that its useful work ends:
 the manifest, themes, and drawables live in binary AXML — a textual `grep` over them finds
 nothing and silently returns emptiness, which looks like «the attribute is not there».
@@ -33,6 +35,8 @@ def apk_entries(apk: str, pattern: str = '', base_only: bool = False) -> list:
     """
     The APK entry names (zip paths).
 
+    Search: list files inside an apk, apk entry names by mask, zip paths of resources and assets
+
     Args:
         apk: the path to the APK on the machine.
         pattern: an fnmatch filter (`res/drawable*/ic_launcher*`, `assets/*`);
@@ -59,6 +63,8 @@ def apk_entries(apk: str, pattern: str = '', base_only: bool = False) -> list:
 def apk_dump(apk: str, grep: str = '', config: str = 'default') -> list:
     """
     The APK resource table line by line: names, ids, values by configuration.
+
+    Search: apk resource table dump, which resource an attribute points to, apk theme and style values by configuration
 
     Here the themes and system-level attributes are visible (`windowSplashScreenAnimatedIcon`,
     `windowLightStatusBar`): which resource is assigned to an attribute, what a style is built from.
@@ -102,6 +108,8 @@ def apk_xml(apk: str, entry: str) -> str:
     """
     One compiled APK XML (the manifest, a layout, a drawable) in readable form.
 
+    Search: read compiled manifest from an apk, decode binary axml xml, apk layout as readable tree, grep over apk found nothing
+
     This is the answer to «grep over the APK found nothing»: AXML is binary, and the absence
     of a string in the zip output does not mean the attribute is not there. The tree is given as aapt2
     prints it: elements `E:`, attributes `A:` with full urn names.
@@ -136,6 +144,8 @@ def apk_pathdata(apk: str, entry: str) -> list:
     """
     The vector paths of a drawable icon: `pathData` and the fills of each `<path>`.
 
+    Search: vector icon pathData from an apk, drawable fills of each path, move apk icon into svg
+
     This is how an original icon moves into SVG without hand-rewriting the curves:
     pathData is the same viewBox coordinates, and fillColor gives the tone. The order is
     the documentary one, the first list element is drawn under the rest.
@@ -164,6 +174,8 @@ def apk_extract(apk: str, entry: str, out_dir: str = '/tmp/apk_extract',
                 png: bool = False) -> str:
     """
     Pull an APK entry to disk; webp becomes png on demand.
+
+    Search: pull a file out of an apk, extract apk entry to disk, convert webp resource to png
 
     webp is needed exactly as png: `image_.image_scan` measures it later and `adb_rec_compare` glues
     it, but not every tool reads webp in a row.
