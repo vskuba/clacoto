@@ -1,5 +1,7 @@
 """A JetBrains IDE terminal tab by title — bring it to the screen from any process.
 
+Search: select a jetbrains terminal tab by title, bring an ide terminal to the screen, open a terminal tab in the project's ide
+
 Works through the Claude Tab Switch plugin (ships with the shell wrapper, `jetbrains/claude-tab`): it hangs
 `GET /api/claude-tab?title=…` on the IDE's built-in server. Every running IDE has its own
 port — 63342, 63343, … in start order, so all of them are polled one after another.
@@ -25,6 +27,8 @@ JETBRAINS_TAB_PORTS = 10
 
 def jetbrains_tab_select(title: str, project: str = '') -> str:
     """Select the terminal tab with this title in the IDE where it is open.
+
+    Search: select the terminal tab with this title, raise a jetbrains tab from any process, focus an ide tab by name
 
     The matching is here, from the plugin's tab list, and the plugin gets the exact name of the found one:
     that way it can be changed without rebuilding the plugin or restarting the IDE.
@@ -53,6 +57,8 @@ def jetbrains_tab_select(title: str, project: str = '') -> str:
 def jetbrains_tab_new(cwd: str) -> str:
     """Open a new terminal tab with Claude Code in the IDE where this folder's project is open.
 
+    Search: open a new terminal tab with claude code, new ide tab in the folder's project, spawn a terminal in the right ide window
+
     First all IDEs are asked strictly — "do you have this folder's project open"; if none
     recognized the folder — the tab opens in the first alive IDE, in the last-focused project.
 
@@ -64,6 +70,8 @@ def jetbrains_tab_new(cwd: str) -> str:
 
 def jetbrains_tab_attach(cwd: str, tmux_session: str, strict_only: bool = False) -> str:
     """Open a new terminal tab attached to a tmux session — in the IDE of this folder's project.
+
+    Search: open a tab attached to a tmux session, terminal tab in the ide of this folder, attach tmux to an ide tab
 
     Needed when no tab shows the tmux session: this way it comes to the screen as its own
     tab instead of taking over someone else's (`tmux_focus(steal=False)`). The IDE is chosen as in
@@ -83,7 +91,10 @@ def jetbrains_tab_attach(cwd: str, tmux_session: str, strict_only: bool = False)
 
 
 def jetbrains_tab_list() -> list:
-    """All terminal tabs of all IDEs with the plugin: `[{port, project, title}]`."""
+    """All terminal tabs of all IDEs with the plugin: `[{port, project, title}]`.
+
+    Search: list terminal tabs of all ides, which ide has which tab open, ports of the claude tab switch plugin
+    """
     rows = []
     for port in _jetbrains_tab_ports():
         for line in _jetbrains_tab_get(port, '/api/claude-tab/list').splitlines():
