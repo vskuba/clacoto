@@ -134,6 +134,13 @@ def test_cli_check_and_docs_exit_codes(tmp_path, capsys):
     assert 'updated' in out and 'docs blocks are current' in out
 
 
+def test_layer_dir_ignores_a_foreign_tree_with_its_own_readme(tmp_path):
+    """An extension with docs/readme.md but without the layer's source is not held to the layer's blocks."""
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs' / 'readme.md').write_text('# Extension docs\n', encoding='utf-8')
+    assert db.docs_blocks_layer_dir(tmp_path) is None
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'hooks' / 'claude_hook' / 'gate'
@@ -157,10 +164,3 @@ def _fake_tree(root: Path) -> Path:
     (docs / 'readme.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
     (root / 'docs' / 'readme.md').write_text('# Docs\n\nContents below.\n', encoding='utf-8')
     return root
-
-
-def test_layer_dir_ignores_a_foreign_tree_with_its_own_readme(tmp_path):
-    """An extension with docs/readme.md but without the layer's source is not held to the layer's blocks."""
-    (tmp_path / 'docs').mkdir()
-    (tmp_path / 'docs' / 'readme.md').write_text('# Extension docs\n', encoding='utf-8')
-    assert db.docs_blocks_layer_dir(tmp_path) is None
