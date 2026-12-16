@@ -1,6 +1,8 @@
 """
 A new page — three places; whether they are whole, in one command.
 
+Search: a new page wired in three places, router template navigation consistency, forgotten page template or menu entry
+
 The route in the router, the template, the highlight in navigation: a forgotten
 place stays silent — the page runs with no highlighted section, or the router
 references a template that does not exist. The function looks at all three at
@@ -49,6 +51,8 @@ _ROUTE = re.compile(r'@\w+\.(?:get|post|put|delete)\(\s*[\'"]([^\'"]+)[\'"]'
 
 def page_wire_check(routers, template_dir, nav_file) -> list[dict]:
     """Pages the routers serve as templates, against templates and navigation.
+
+    Search: check pages served against templates and navigation, every route has its template, navigation covers all pages
 
     Args:
         routers: a file or directory of routers (a list works too).
