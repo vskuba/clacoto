@@ -8,6 +8,8 @@ _conn = None
 def redis_conn_get():
     """Connect to Redis — one client per process, address from `REDIS_URL`.
 
+    Search: connect to redis once per process, redis client from the url, shared redis connection
+
     Returns:
         Redis: the client created at the first call.
 
@@ -27,6 +29,8 @@ def redis_conn_get():
 
 def redis_text(value, default: str = '') -> str:
     """A string from Redis. ⚠ **It gives bytes, not a string.**
+
+    Search: decode the value from redis, redis returned bytes not a string, string from redis with a default
 
     Args:
         value: what `get` returned.
