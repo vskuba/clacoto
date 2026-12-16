@@ -9,7 +9,7 @@ from pathlib import Path
 
 from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_is_crash,
                                       tool_usage_log, tool_usage_synthetic_scope,
-                                      TOOL_USAGE_SYNTHETIC_ENV)
+                                      TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions)
@@ -31,6 +31,7 @@ def test_synthetic_marker_written_at_source(tmp_path, monkeypatch):
     """The synthetic env flag marks the record at write time; clearing it leaves the next record live."""
     path = str(tmp_path / 'usage.jsonl')
     monkeypatch.setenv('TOOL_USAGE_OFF', '0')
+    monkeypatch.delenv(TOOL_USAGE_PROBE_ENV, raising=False)
     monkeypatch.setenv(TOOL_USAGE_SYNTHETIC_ENV, '1')
     tool_usage_log('find', 'alpha', path, query='probe', session='s1', cwd=str(tmp_path))
     monkeypatch.delenv(TOOL_USAGE_SYNTHETIC_ENV)

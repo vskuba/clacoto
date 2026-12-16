@@ -27,6 +27,7 @@ def test_dsh_shell_env_marks_synthetic_at_source(tmp_path, monkeypatch):
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.setenv('DSH_SHELL', '1')
     monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
     assert tool_usage_log('find', 'alpha', path, query='resolve git merge conflict markers',
@@ -40,6 +41,7 @@ def test_dsh_shell_beside_a_claude_console_is_live(tmp_path, monkeypatch):
     """A DSH shell beside a live Claude console session stays live, not synthetic."""
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.setenv('DSH_SHELL', '1')
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
     tool_usage_log('find', 'alpha', path, query='real intent', hits=[], session='s1',
@@ -54,6 +56,7 @@ def test_board_session_marked_without_shell_env(tmp_path, monkeypatch):
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('DSH_SHELL', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.setenv('DSH_SESSION_ID', 'continuous-11111111-2222-3333-4444-555555555555')
     tool_usage_log('find', 'alpha', path, query='rewrite git history remove secrets', hits=[])
     row = json.loads((tmp_path / 'u.jsonl').read_text(encoding='utf-8'))
@@ -65,6 +68,7 @@ def test_worktree_cwd_marked_at_source(tmp_path, monkeypatch):
     path = str(tmp_path / 'u.jsonl')
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.delenv('DSH_SHELL', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     tool_usage_log('find', 'alpha', path, query='probe', hits=[], session='demo-before',
                    cwd=WORKTREE)
     row = json.loads((tmp_path / 'u.jsonl').read_text(encoding='utf-8'))

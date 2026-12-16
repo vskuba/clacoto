@@ -196,6 +196,7 @@ def test_cli_flat_journal_records_the_weak_verdict(project, monkeypatch, tmp_pat
     """The flat search of the project entry writes the weak verdict into the show journal: the hook
     will show the miss, not a success check."""
     monkeypatch.setenv(journal_module.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / 'recipes.jsonl'))
+    monkeypatch.delenv(usage_module.TOOL_USAGE_PROBE_ENV, raising=False)
     _layer(monkeypatch, [dict(_shared('confluence_apm', 'wiki_/confluence_apm.py', weight=4.95), coverage=0.31)])
 
     _Finder([project]).main(['resolve', 'merge', 'conflict', 'markers'])

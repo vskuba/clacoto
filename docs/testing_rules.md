@@ -155,6 +155,42 @@ queries and read it with their eyes.
 The stub fixtures are **`autouse`**. While they were asked for by name, a forgotten test went to
 the live system; tests that ask for a stub by name get the same object.
 
+## 5.2 The shared pytest isolation plugin
+
+`clacoto.tests_.tests_isolation` is **one plugin for every suite** — the layer's own suite, the
+`clacoto-dsh` plugin repo, any project that runs pytest against the layer. Load it either way:
+
+```python
+pytest_plugins = ["clacoto.tests_.tests_isolation"]   # in the suite's conftest (a checkout)
+```
+
+or install the layer (`pip install clacoto`) — the `pytest11` entry point loads it by itself, no
+conftest line needed. What every session gets, for free:
+
+1. **a temporary `HOME` per test** — `XDG_CACHE_HOME` and `XDG_CONFIG_HOME` inside it too, so a
+   cache or config write lands in the temp home, never in the real `~` (the layer's own journals:
+   `~/.cache/claude_recipe_show/recipes.jsonl`, `~/.cache/tool_usage/usage.jsonl` stay still);
+   a test that sets a home of its own keeps working — the redirect follows the environment;
+2. **a clean console environment** — every session-id name the usage journal reads is dropped (the
+   names come from `TOOL_USAGE_SESSION_ENV`, never copied), and `CLACOTO_USAGE_PROBE=1` is set: a
+   suite run is a probe, its journal records are probe+synthetic and the decisions report drops
+   them — a test's searches never land in the human's journals;
+3. **the real home watched** — per test by size and mtime (a changed watched file fails the run),
+   at the end of the session by content (every move is a line of the end report, including a file
+   that moves on its own).
+
+A test that truly needs the machine's real environment opts out with the marker:
+
+```python
+@pytest.mark.clacoto_real_env
+def test_reads_the_real_environment(): ...
+```
+
+**The smoke probes are covered by the same plugin**: `deploy_smoke_env_clean` keeps the caller's
+`HOME`, so under the suite every probe inherits the temporary home and its `~/.cache` writes land
+there — the leak where a probe wrote into the real `~/.cache` journals is closed by the plugin, not
+by a change in `deploy_smoke`.
+
 ## 6. A test that launches a subprocess
 
 The `pythonpath` from `pyproject.toml` works **only inside the pytest process**:

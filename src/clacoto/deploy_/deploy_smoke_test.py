@@ -7,6 +7,7 @@ the real one. The end-to-end part runs the whole smoke over the current checkout
 `stop` findings — the slow one (a dozen seconds), so it is named `e2e` and can be deselected with
 `-k "not e2e"`.
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -80,6 +81,14 @@ def test_clean_env_marks_probe_and_drops_every_session_name(monkeypatch, tmp_pat
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "'' True"
+
+
+def test_the_smoke_probes_run_under_the_suite_home():
+    """The probe env keeps the caller's `HOME` — under the suite the caller is the isolation
+    plugin's temporary home, so a probe's `~/.cache` writes land there, not in the real `~`."""
+    env = deploy_smoke_env_clean({'PYTHONPATH': str(REPO / 'src')})
+    assert env['HOME'] == os.environ['HOME']
+    assert Path(env['HOME']).name.startswith('clacoto-home')   # the plugin's per-test home
 
 
 def test_verdict_carries_the_command_and_the_stderr_tail():

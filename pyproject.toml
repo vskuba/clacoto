@@ -14,6 +14,12 @@ dynamic = ["dependencies", "optional-dependencies"]
 [project.scripts]
 cct = "clacoto.cct:cct_main"
 
+# The shared test isolation plugin loads itself in any pytest run where clacoto is
+# pip-installed; a project that runs from a checkout declares it instead with
+# `pytest_plugins = ["clacoto.tests_.tests_isolation"]` in its conftest.
+[project.entry-points.pytest11]
+clacoto_tests_isolation = "clacoto.tests_.tests_isolation"
+
 # Standard src layout: the 93 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
 # namespaces=true: a third of the packages are namespace dirs (no __init__.py).

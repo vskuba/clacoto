@@ -254,10 +254,11 @@ def test_other_nonzero_codes_are_refusals_not_crashes():
 def test_synthetic_marker_and_live_predicate(tmp_path, monkeypatch):
     """The synthetic scope marks a write, and the live predicate tells synthetic from live records."""
     from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_synthetic_scope,
-                                          TOOL_USAGE_SYNTHETIC_ENV)
+                                          TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SYNTHETIC_ENV)
     import json
     path = str(tmp_path / 'usage.jsonl')
     monkeypatch.setenv('TOOL_USAGE_OFF', '0')
+    monkeypatch.delenv(TOOL_USAGE_PROBE_ENV, raising=False)
     with tool_usage_synthetic_scope():
         tool_usage_log('run', 'alpha', path, name='x', rc=70, session='s1', cwd=str(tmp_path))
     # An explicit live cwd: the suite may run from a card worktree, whose cwd is synthetic by rule.
