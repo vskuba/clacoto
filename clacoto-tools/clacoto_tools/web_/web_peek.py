@@ -1,6 +1,8 @@
 """
 The raw answer of a live page without a browser: status, headers, body, markers.
 
+Search: raw answer of a live page without a browser, status headers body as served, what the server really sends
+
 When the fact "what the server really serves" is needed, and not what Chrome drew:
 whether the template arrived, in what shape the JSON goes out, under which header the
 cookie stands, whether its piece is in the page. The headless-Chrome probes
@@ -85,6 +87,8 @@ async def web_peek(url: str, method: str = 'GET', content: str = '',
 
 async def web_peek_markers(url: str, markers: list, **kw) -> dict:
     """Are the markers in the answer and on which line (in the spirit of grep, one call).
+
+    Search: are the markers in the answer and where, grep the page answer in one call, find lines of the served body
 
     Args:
         url, kw: see `web_peek`.

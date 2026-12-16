@@ -2,6 +2,8 @@
 The page as a unit: the HTML page's inline script runs on node with stubs for
 DOM/FileReader/Image, and the tests check the handlers without a browser.
 
+Search: inline page script as a node unit test, test page handlers without a browser, dom stubs for page js
+
 It happens that the handler's logic (defaults, normalization, percentages, the
 `window.X_SET` bridges) needs checking, not the rendering: `web_drive` is too heavy and slow
 for that, and prying the script out of the page into a separate js file is a rod that bends
@@ -169,6 +171,8 @@ _SCRIPT_RE = re.compile(r'<script(?P<open>[^>]*)>(?P<body>.*?)</script>',
 def web_unit_run(page: str, tests: str, timeout: float = WEB_UNIT_TIMEOUT) -> dict:
     """
     Run the tests over the page's inline script; return a summary.
+
+    Search: run tests over the inline script, node test of page scripts with dom stubs, check page handlers headless free
 
     Args:
         page: a path to an HTML page (the last inline `<script>` is taken) or

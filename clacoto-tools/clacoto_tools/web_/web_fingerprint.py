@@ -1,5 +1,7 @@
 """A fingerprint of someone else's site: which engine, which version, where the entry points are, what leaks.
 
+Search: fingerprint someone else site, which engine and version runs it, entry points and leaks of a site
+
 `web_peek` hands over the raw answer, `web_peek_markers` looks for ready-made substrings.
 Here is the next question: **what this resembles**. A cookie name, a route path, a theme's
 trace tell about the engine and version more than any honest header; and the "marker→engine"
@@ -37,6 +39,8 @@ FP_VERSION_TELL = ('/system/storage/',)
 async def web_fingerprint(url: str, probes=('/', '/admin/', '/robots.txt'),
                           timeout: float = 12) -> dict:
     """Take a site's fingerprint: engine and version, entry points, signs of leaks.
+
+    Search: fingerprint a website engine and version, what cms does this site run, site tech recon in one call
 
     Args:
         url: the site's base (no trailing slash).

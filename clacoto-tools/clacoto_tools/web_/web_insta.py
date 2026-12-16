@@ -1,5 +1,7 @@
 """An Instagram profile as a photo source: a list of posts and a download — without a browser.
 
+Search: instagram profile without a browser wall, list and download instagram media, anon instagram post urls
+
 Since 2024 Instagram gives an anonymous user neither the API nor HTML without a login wall,
 but it does give a fully rendered polaris-JSON to a crawler (Googlebot): in the page dump
 each post lies as an `XIGPolarisMedia` object with its own `image_versions2.candidates`.
@@ -33,6 +35,8 @@ WEB_INSTA_TIMEOUT = 30
 async def web_insta_posts(url: str) -> list[dict]:
     """The list of a profile's/post's media: {pk, taken_at, url, w, h}.
 
+    Search: list instagram posts media urls, instagram media of a profile with dates, instagram post urls and sizes
+
     url is the address of a profile (https://www.instagram.com/<user>/) or a post. An empty
     list — a page without a polaris dump (a wall): look at web_shot.
     """
@@ -47,6 +51,8 @@ async def web_insta_posts(url: str) -> list[dict]:
 
 async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6) -> list[dict]:
     """Download the posts' media into the directory out; return the manifest rows.
+
+    Search: download instagram posts to a folder, save instagram media with manifest, bulk download a profile
 
     The names are sha256[:32] of the contents (as everywhere in a persona's datasets),
     `posts.json` lies next to it with rows {file, pk, taken_at} — a registry of what was

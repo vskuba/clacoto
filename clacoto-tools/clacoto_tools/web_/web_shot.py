@@ -1,6 +1,8 @@
 """
 A web page into PNG: a headless Chrome render with directory serving and state shooting.
 
+Search: web page to png with headless chrome, screenshot a page or a served directory, render the page for the frame check
+
 Why a wrapper when `google-chrome --screenshot` exists: three rakes eat the manual launch
 whole. The first — the page's relative and root (`/public/...`) links: they do not live on
 `file://` (a Cordova page's assets go from the WebView root), so the directory must be
@@ -71,6 +73,8 @@ def web_shot_argv(browser: str, size=None) -> list:
     """
     The headless Chrome launch command without an address: common flags, window, sandbox.
 
+    Search: chrome headless command for a screenshot, common flags window sandbox line, assemble the chrome call
+
     Args:
         browser: the path to the binary (`web_shot_browser` if not set by the caller).
         size: (width, height) of the window; None — the window flag is not set.
@@ -90,6 +94,8 @@ def web_shot_capture(src, out, size=WEB_SHOT_SIZE, virtual_time_ms=1200,
                      inject_js='', chrome='', crop=None) -> dict:
     """
     Render a page into PNG with headless Chrome; return the path and the frame.
+
+    Search: screenshot a page into png, headless chrome render with size, take the picture of the page
 
     Args:
         src: an http(s) URL or a path to a local HTML file. A local file is served
@@ -160,6 +166,8 @@ def web_shot_serve(directory, port=0):
     """
     Serve a directory over HTTP for the block's duration; return the base URL as a string.
 
+    Search: serve a directory for the screenshot block, temporary http server for chrome, base url of the served folder
+
     Port 0 — ephemeral (the kernel hands out a free one; competitors do not fight over one
     port), the server — a daemon thread, `shutdown`+`server_close` on leaving the block.
     The request logs are muted: they are noise in the project's journal.
@@ -189,6 +197,8 @@ def web_shot_serve(directory, port=0):
 def web_shot_browser() -> str:
     """
     The path to the headless-Chrome binary: what renders a page in this system.
+
+    Search: path to the headless chrome binary, which chrome renders on this machine, find the browser for screenshots
 
     Searches PATH by common names, then — the playwright cache: in the application's
     container the browser is installed with `playwright install chromium-headless-shell`,

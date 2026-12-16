@@ -1,5 +1,7 @@
 """A registry of what was done, by key: a jsonl journal, the last row is the key's face.
 
+Search: journal of what was published by key, jsonl ledger of account actions, last row is the face of the key
+
 Publications on other people's platforms and accounts set up require memory: after any
 breakage the state "published / under moderation / rebuffed" is restored from logs at
 random — while a registry is cross-checked in a minute. The key is a string at the caller's
@@ -22,6 +24,8 @@ from datetime import datetime, timezone
 
 def web_ledger_put(path: str, key: str, fields: dict | None = None) -> dict:
     """Write a key into the journal: the face = the former face + fresh fields.
+
+    Search: append a key row to the ledger, remember what was done for this key, journal the publish action
 
     Args:
         path: the journal file (`.jsonl`); if absent, it gets created.
@@ -52,6 +56,8 @@ def web_ledger_put(path: str, key: str, fields: dict | None = None) -> dict:
 
 def web_ledger_get(path: str, key: str = '', all_rows: bool = False) -> dict:
     """Read the journal: each key's face (or the faces of all rows, all_rows).
+
+    Search: read the ledger key faces, last state of each key, what was done to these keys
 
     Args:
         path: the journal file; no file — an empty list, not a refusal.

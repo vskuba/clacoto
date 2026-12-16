@@ -1,5 +1,7 @@
 """Full-size photos of a gallery page: a list and a download — without a browser.
 
+Search: full size photos from a gallery page, list and download originals without a browser, lazy thumbnails to real files
+
 Profiles and catalogs (Acme and surroundings) hand out in HTML thumbnails with lazy
 markup: `data-src`/`data-full`/`data-original`/`srcset` lie next to `src`, and the original
 is the same file without the thumbnail suffix (`x-s.jpg` → `x.jpg`). By hand this is each
@@ -38,6 +40,8 @@ async def web_gallery(url: str) -> list[dict]:
     """Photos of a gallery page: [{'url': the full-size or guessed original,
     'fallback': the actual variant from the dump, if the original was guessed}, ...].
 
+    Search: list gallery page photo urls, full size originals from a page, photo urls of a profile gallery
+
     Duplicates of one photo (a thumbnail + the original, `src` + `srcset`) merge by the stem
     of the name; a variant without a suffix beats a guessed one. An empty list — a page
     without a gallery.
@@ -66,6 +70,8 @@ async def web_gallery(url: str) -> list[dict]:
 async def web_gallery_download(items: list[dict], out: str,
                                concurrency: int = 6) -> list[dict]:
     """Download the photos into the directory out; return rows {file, url} (errors — {'err'}).
+
+    Search: download the gallery photos to a folder, save gallery originals with manifest, bulk save page photos
 
     What is already downloaded is not re-downloaded by name, `gallery.json` is appended to.
     The guessed original is checked by deed: on 404 we take `fallback`, rather than silently

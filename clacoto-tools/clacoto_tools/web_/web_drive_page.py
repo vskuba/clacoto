@@ -1,5 +1,7 @@
 """The page as a human sees it: login from `.env`, the embedded module, waiting with a baseline.
 
+Search: run a script on a live page without login boilerplate, login from env then your script, page module for browser scripts
+
 `web_drive_eval` executes JS, but every script anew carried the same four lines: the
 login, pulling the embedded module out of the page's HTML, calling its initialization, and
 its own `wait`. Each boilerplate had its own rakes:
@@ -85,6 +87,8 @@ def web_drive_page(url, script, *, login=None, login_url='/auth/login',
                    wait_ms=20000, chrome='', init=None, shot='',
                    size=()) -> dict:
     """Run a script on a live page without the login and markup boilerplate.
+
+    Search: script on a live page with login handled, login from env and run the script, page run without the four setup lines
 
     Before the `script` body the shell does its part: logs in (the account is taken from
     `.env` — `ADMIN_USERNAME`/`ADMIN_PASSWORD` — if `login` is not passed), opens the page,

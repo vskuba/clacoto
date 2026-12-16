@@ -1,5 +1,7 @@
 """Live links: not a single fact without an open link — and a check that it is open.
 
+Search: check every external link is alive, dead links in the recon docs, batch link health
+
 Every fact in the recon docs carries a link, but links die silently: an article is taken
 down, a registry changes its address, an archive loses a snapshot. After the tenth pass
 "all live" already means nothing — the links are remembered, not checked. Here is the
@@ -38,6 +40,8 @@ WEB_LINKS_UA = 'research-script/1.0 (contact: intel@example.com)'
 def web_links_check(paths: list, *, workers: int = 8,
                      timeout: float = 20.0) -> dict:
     """Every external link in the files — a live status; in a batch and in parallel.
+
+    Search: check links in files in parallel, live status of every external link, which links died in the document
 
     Args:
         paths: `.md`/`.html` files (directories are not walked — pass a list).
