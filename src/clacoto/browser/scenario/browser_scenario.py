@@ -1,5 +1,7 @@
 """A scenario is a sequence of actions on a page and their verification.
 
+Search: scenario is a sequence of actions and verification, define a page scenario, steps and their checks
+
 Only the scenario's schema and variable substitution live here. No Playwright, no MySQL:
 both sides read the file — the one that executes the scenario (`browser_scenario_run` in
 the container), and the one that stores it and checks it on saving (the web app with
@@ -336,6 +338,8 @@ class BrowserScenario(BaseModel):
 def browser_scenario_split(steps: list) -> tuple:
     """To split the steps into "before the sending" and "the sending itself".
 
+    Search: split steps into before sending and the sending, separate the submit step, split scenario at the send
+
     Returns:
         `(before, sending)` — two lists. There is no `submit` step at all: the whole work
         lands in the first list, the second is empty.
@@ -362,6 +366,8 @@ def browser_scenario_split(steps: list) -> tuple:
 def browser_scenario_pace(steps: list, low: int = BROWSER_SCENARIO_PACE_MIN_MS,
                           high: int = BROWSER_SCENARIO_PACE_MAX_MS) -> list:
     """The same steps, but with human pauses between them; a new list.
+
+    Search: steps with human pauses between them, add human pacing to steps, pace the scenario
 
     Args:
         steps: the scenario's steps as dicts.
@@ -433,6 +439,8 @@ def browser_scenario_pace(steps: list, low: int = BROWSER_SCENARIO_PACE_MIN_MS,
 def browser_scenario_stages(steps: list) -> list:
     """To cut the steps into segments by the `shot` sign.
 
+    Search: cut steps into segments by the shot sign, split scenario into stages, segment steps by screenshots
+
     Returns:
         `[(steps, signature, selector), …]`. The selector — what to shoot in the frame;
         empty means "the page whole".
@@ -473,7 +481,10 @@ def browser_scenario_stages(steps: list) -> list:
 
 
 def browser_scenario_variables_used(scenario: BrowserScenario) -> list[str]:
-    """The names of all the scenario's `{{variables}}` in order of appearance, without repeats."""
+    """The names of all the scenario's `{{variables}}` in order of appearance, without repeats.
+
+    Search: names of all scenario variables in order, which variables does the scenario use, list scenario placeholders
+    """
     names: list[str] = []
 
     for step in scenario.steps:
@@ -488,6 +499,8 @@ def browser_scenario_variables_used(scenario: BrowserScenario) -> list[str]:
 def browser_scenario_variables_missing(scenario: BrowserScenario, values: dict) -> list[str]:
     """What is missing for the run.
 
+    Search: what is missing for the run, missing scenario variables, which values are not provided
+
     It is checked before the first step, not along the way: otherwise a login scenario would have
     had time to open the form and only at the password to report that it was not passed.
     """
@@ -496,7 +509,11 @@ def browser_scenario_variables_missing(scenario: BrowserScenario, values: dict) 
 
 def browser_scenario_render(text: str, values: dict) -> str:
     """Substitutes the values. An unknown name stays as is — about it already
-    said `browser_scenario_variables_missing`, and falling a second time is worth nothing."""
+    said `browser_scenario_variables_missing`, and falling a second time is worth nothing.
+
+    Search: substitute values into the scenario, fill scenario variables, render the scenario with values
+
+    """
     if not text:
         return text
 
@@ -505,7 +522,11 @@ def browser_scenario_render(text: str, values: dict) -> str:
 
 def browser_scenario_step_target(step: BrowserScenarioStep) -> str:
     """What the step looked at — for the journal. A string before the substitution: the values
-    of variables do not land in the journal, and `{{password}}` reads as it is."""
+    of variables do not land in the journal, and `{{password}}` reads as it is.
+
+    Search: what the step looked at for the journal, step target before substitution, the step target label
+
+    """
     return step.url or step.selector or step.key or step.value
 
 

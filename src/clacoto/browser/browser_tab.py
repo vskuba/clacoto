@@ -1,5 +1,7 @@
 """An already open tab of live Chrome: find by address, read the text, take a frame — without touching it.
 
+Search: already open tab of live chrome, find by address read text take a frame, work with an existing chrome tab
+
 The case the module exists for: a person **logged in themselves** to a site (bank, Payoneer, mail —
 where login with a password, SMS and secret questions is not trusted to an agent) in Chrome
 started with `--remote-debugging-port`, and asks "have a look". The other tools
@@ -94,6 +96,8 @@ def browser_tab_list(cdp: str = BROWSER_TAB_CDP) -> list:
 def browser_tab_find(match: str, cdp: str = BROWSER_TAB_CDP) -> dict:
     """
     The tab whose address or title contains `match` (case-insensitive).
+
+    Search: tab whose address or title contains match, find an open chrome tab, locate a tab by url or title
 
     Several fitting — the first in Chrome's list is taken, that is the **last
     active** one. None found — a `LookupError` with a list of what is open.
@@ -246,7 +250,10 @@ def browser_tab_open_many(urls: list, cdp: str = BROWSER_TAB_CDP, read: bool = T
 
 
 def browser_tab_chrome_profile() -> str:
-    """The chrome profile: the variable (env or `.clacoto/.env`) → the home `.*-chrome` → `~/.chrome`."""
+    """The chrome profile: the variable (env or `.clacoto/.env`) → the home `.*-chrome` → `~/.chrome`.
+
+    Search: chrome profile from env or home, which chrome profile to use, resolve the chrome profile path
+    """
     named = BROWSER_TAB_CHROME_PROFILE or config_local_get('BROWSER_TAB_CHROME_PROFILE')
     if named:
         return os.path.expanduser(named)

@@ -1,5 +1,7 @@
 """Encrypting values that are dangerous to keep in the database in plain text.
 
+Search: encrypt values dangerous to keep in plain text, protect secrets in the database, encrypt and decrypt stored values
+
 **Why encryption, not a hash.** A hash is a one-way function, the original value
 cannot be extracted from it at all; it answers "is this the same value?"
 (that is how a login password is checked), but not "what was the value there". We need the
@@ -50,18 +52,26 @@ BROWSER_SECRET_UNREADABLE = '<cannot decrypt: check BROWSER_SECRET_KEY>'
 
 
 def browser_secret_ready() -> bool:
-    """Whether there is a working key. By it the page decides whether secrets can be created."""
+    """Whether there is a working key. By it the page decides whether secrets can be created.
+
+    Search: is there a working encryption key, can secrets be created, secret key availability
+    """
     return _fernet() is not None
 
 
 def browser_secret_is_encrypted(value: str) -> bool:
-    """The value is already encrypted — by the marker, not by the string's look."""
+    """The value is already encrypted — by the marker, not by the string's look.
+
+    Search: is the value already encrypted by marker, detect an encrypted value, is this secret ciphertext
+    """
     return str(value or '').startswith(BROWSER_SECRET_PREFIX)
 
 
 def browser_secret_encrypt(value: str) -> str:
     """
     Encrypt a value. Returns: `enc:v1:<ciphertext>`.
+
+    Search: encrypt a value with a marker, encrypt a secret for storage, protect a value
 
     Raises:
         RuntimeError: no key. Exactly an exception, not a silent save in plain
@@ -87,6 +97,8 @@ def browser_secret_encrypt(value: str) -> str:
 def browser_secret_decrypt(value: str) -> str:
     """
     Decrypt a value. Not marked with the label — return as is.
+
+    Search: decrypt a value or return as is, decrypt a stored secret, read an encrypted value
 
     Not marked — means it lay plain: an ordinary variable or a record created
     before encryption appeared. Such a thing we return unchanged, otherwise the page would

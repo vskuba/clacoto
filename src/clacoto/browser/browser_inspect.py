@@ -1,5 +1,7 @@
 """Inspector of live-window elements: highlighting under the cursor and picking by click.
 
+Search: inspector of live window elements, highlight under cursor and pick by click, element inspector overlay
+
 The window shows a picture, not the DOM, so "hover and see what it is" is
 impossible on the admin side — there are only pixels there. Only the page
 itself knows the markup, so both the highlight and the picking live in it: the outline is drawn by its own
@@ -215,6 +217,8 @@ BROWSER_INSPECT_JS = """
 async def browser_inspect_set(entry: dict, on: bool) -> None:
     """Turns the inspector on or off in all session pages.
 
+    Search: turn the inspector on or off in all pages, enable element inspection, toggle the inspector
+
     In all of them, not just the first one: the site opens child windows, the live window
     navigates to a popup itself (`browser_view`), and the person is already looking at it.
     An inspector turned on in one session page did not fire in such a window.
@@ -233,7 +237,10 @@ async def browser_inspect_set(entry: dict, on: bool) -> None:
 
 
 def browser_inspect_queue(entry: dict) -> asyncio.Queue:
-    """The session's queue of picked elements — the live window reads from it."""
+    """The session's queue of picked elements — the live window reads from it.
+
+    Search: queue of picked elements for the live window, read picked elements, the inspector pick queue
+    """
     queue = entry.get('inspect_queue')
     if queue is None:
         queue = asyncio.Queue(maxsize=8)

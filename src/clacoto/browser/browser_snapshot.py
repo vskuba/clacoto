@@ -1,5 +1,7 @@
 """Page snapshot for an LLM: the accessibility tree plus stable selectors.
 
+Search: page snapshot for an llm, accessibility tree plus stable selectors, snapshot the page for automation
+
 A screenshot is no good for a model — by a picture one cannot write a scenario step, it has
 neither roles, nor names, nor selectors. HTML is even less good: an admin page is
 hundreds of kilobytes of markup of which a dozen and a half lines matter. Playwright
@@ -86,7 +88,10 @@ class BrowserSnapshotRequest(BaseModel):
 
 @router.post('/browser/snapshot', dependencies=browser_api_auth)
 async def browser_snapshot_post(data: BrowserSnapshotRequest):
-    """Snapshots the page tree. The codes are about the request: 404 session, 422 no url, 502 page."""
+    """Snapshots the page tree. The codes are about the request: 404 session, 422 no url, 502 page.
+
+    Search: snapshot the page tree over the api, request a page snapshot, snapshot endpoint codes
+    """
     try:
         return await browser_snapshot_take(
             session_id=data.session_id,
@@ -113,6 +118,8 @@ async def browser_snapshot_take(session_id: str = '', url: str = '', selector: s
                                 interactive_only: bool = True, depth: int = 0,
                                 keep_session: bool = False, proxy: str = '') -> dict:
     """The accessibility tree with `ref` links and computed selectors.
+
+    Search: accessibility tree with refs and selectors, take the page snapshot, accessibility tree with locators
 
     A temporary session is closed after the snapshot, someone else's — never: a snapshot is often
     taken of a page a person is viewing right now in a live window.

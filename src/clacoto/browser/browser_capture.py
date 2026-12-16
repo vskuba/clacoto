@@ -1,5 +1,7 @@
 """Page snapshot: an element, the whole page, PDF.
 
+Search: page snapshot element whole page pdf, capture the page in different forms, screenshot and pdf of a page
+
 The pool's thumbnail (`browser_thumb`) answers "which tab is this" — the whole
 window, small, from cache. The questions here are different and all three need their own frame:
 
@@ -170,6 +172,8 @@ async def browser_capture_shot(page, selector: str = '', full_page: bool = False
 async def browser_capture_pdf(page, landscape: bool = False) -> dict:
     """
     The page as PDF — as a `data:application/pdf;base64,…` string.
+
+    Search: page as pdf base64 data string, capture the page to pdf, pdf of the page as data
 
     Printing gives what a picture doesn't: text stays text (you can search
     and copy it), and the pagination is done by the browser, not by us cropping

@@ -1,5 +1,7 @@
 """Recording a scenario behind a human: they work in a live window, we collect the steps.
 
+Search: record a scenario behind a human, they work we collect steps, record browser actions into a scenario
+
 The author-agent writes a scenario from a goal, and here is the reverse path: a person shows
 with their hands what to do and gets a ready draft. This is the cheapest way
 to describe a walkthrough that is hard to explain in words — an inconspicuous button, the order
@@ -134,7 +136,10 @@ class BrowserRecordStart(BaseModel):
 
 @router.post('/browser/session/{session_id}/record/start', dependencies=browser_api_auth)
 async def browser_record_start_post(session_id: str, data: BrowserRecordStart):
-    """Turns action recording on in a session."""
+    """Turns action recording on in a session.
+
+    Search: turn action recording on in a session, start recording browser actions, begin scenario recording
+    """
     entry = _entry_get(session_id)
 
     try:
@@ -156,7 +161,10 @@ async def browser_record_start_post(session_id: str, data: BrowserRecordStart):
 
 @router.post('/browser/session/{session_id}/record/stop', dependencies=browser_api_auth)
 async def browser_record_stop_post(session_id: str):
-    """Stops the recording and hands out the collected steps."""
+    """Stops the recording and hands out the collected steps.
+
+    Search: stop recording and hand out collected steps, end scenario recording, stop and get the steps
+    """
     entry = _entry_get(session_id)
 
     record = entry.pop('record', None)
@@ -169,7 +177,10 @@ async def browser_record_stop_post(session_id: str):
 
 @router.get('/browser/session/{session_id}/record', dependencies=browser_api_auth)
 async def browser_record_get(session_id: str):
-    """The recording state: whether it runs and how many steps piled up."""
+    """The recording state: whether it runs and how many steps piled up.
+
+    Search: recording state running and step count, is recording on and how many steps, recording status
+    """
     entry = _entry_get(session_id)
     record = entry.get('record')
 
@@ -180,6 +191,8 @@ async def browser_record_get(session_id: str):
 
 def browser_record_goto(session_id: str, url: str):
     """Notes a navigation typed into the live window's address bar.
+
+    Search: note a navigation typed in the address bar, record a manual navigation, capture a typed url
 
     Link navigations do not come here: the click already recorded them, and a `goto`
     next to it would only break the scenario — it would lead the page away before the click fired.

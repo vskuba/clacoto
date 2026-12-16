@@ -85,7 +85,10 @@ BROWSER_APPLE_PAY_JS = r"""
 
 
 def browser_apple_pay_token(network: str = 'Visa', last4: str = '1111') -> dict:
-    """An invented Apple Pay token: the shape is real, the contents aren't."""
+    """An invented Apple Pay token: the shape is real, the contents aren't.
+
+    Search: invented apple pay token with real shape, fake apple pay token for tests, stand in payment token
+    """
     fake = 'dGVzdA=='
     return {'transactionIdentifier': '0' * 64,
             'paymentMethod': {'displayName': f'{network} {last4}', 'network': network, 'type': 'debit'},
@@ -95,13 +98,19 @@ def browser_apple_pay_token(network: str = 'Visa', last4: str = '1111') -> dict:
 
 
 def browser_apple_pay_script(token: dict | None = None) -> str:
-    """A script for `add_init_script`: a stand-in `ApplePaySession` with the token inside."""
+    """A script for `add_init_script`: a stand-in `ApplePaySession` with the token inside.
+
+    Search: init script with a stand in apple pay session, inject a fake applepay session, apple pay test script
+    """
     return (BROWSER_APPLE_PAY_JS.replace('__MARK__', BROWSER_APPLE_PAY_MARK)
             .replace('__TOKEN__', json.dumps(token or browser_apple_pay_token())))
 
 
 def browser_apple_pay_host_check(url: str, hosts) -> str:
-    """The page's host, if it is named in `hosts`; otherwise ValueError — we don't touch foreign pages."""
+    """The page's host, if it is named in `hosts`; otherwise ValueError — we don't touch foreign pages.
+
+    Search: check the page host is allowed, only touch named hosts, apple pay host guard
+    """
     host = (urlsplit(url).hostname or '').lower()
     if not host or host not in {str(h).lower() for h in hosts}:
         raise ValueError(f'host "{host}" is not named as a sandbox (--host): Apple Pay '
@@ -110,7 +119,10 @@ def browser_apple_pay_host_check(url: str, hosts) -> str:
 
 
 def browser_apple_pay_button(page, selector: str = BROWSER_APPLE_PAY_BUTTON):
-    """A visible Apple Pay button in any frame of the page, or None."""
+    """A visible Apple Pay button in any frame of the page, or None.
+
+    Search: find a visible apple pay button in any frame, locate the apple pay button, is there an apple pay button
+    """
     for frame in page.frames:
         try:
             found = frame.locator(selector).filter(visible=True)
@@ -128,6 +140,8 @@ def browser_apple_pay_run(url: str, hosts, out_dir: str, pay: bool = True, finis
                           result_ms: int = BROWSER_APPLE_PAY_RESULT_MS) -> dict:
     """
     Walk a test Apple Pay payment on page `url`; frames go to `out_dir`.
+
+    Search: walk a test apple pay payment, run the apple pay flow with frames, test apple pay on a page
 
     Args:
         hosts: sandbox hosts the run is allowed on (see `browser_apple_pay_host_check`).

@@ -1,5 +1,7 @@
 """Files: slip your own into a form field and take the downloaded one back.
 
+Search: upload into a form field and take the download back, browser file transfer, files in and out of the page
+
 Without it a scenario hits a wall at the most ordinary place: upload a photo to
 a profile, attach a document, download an export. You can't click `<input type="file">` —
 the browser would open a system file picker, which the container has neither
@@ -50,6 +52,8 @@ async def browser_file_upload(page, selector: str, paths: str,
                               timeout_ms: int = 10000) -> dict:
     """
     Drops a file (or several) into the file-picker field.
+
+    Search: drop files into the file picker field, upload a file in the browser, set the file input
 
     Args:
         page: the Playwright page.
@@ -104,6 +108,8 @@ async def browser_file_download(page, selector: str = '',
                                 directory: str = '') -> dict:
     """
     Clicks whatever downloads a file and takes the file for ourselves.
+
+    Search: click what downloads and take the file, capture a browser download, download a file from the page
 
     Args:
         page: the Playwright page.

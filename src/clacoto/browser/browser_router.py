@@ -1,5 +1,7 @@
 """All routers of the browser container in one include.
 
+Search: all routers of the browser container in one include, combine the container routes, the browser api router bundle
+
 A project's entry point has no reason to know which files the container is made of: it raises
 Chromium (`browser_pool_start`) and includes this one router. A new skill added
 here appears in all projects at once — without editing their

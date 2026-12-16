@@ -1,5 +1,7 @@
 """Row-by-row collecting: a list of records from the page, not parallel lists.
 
+Search: row by row collecting records from the page, collect a list of rows not parallel lists, scrape page rows
+
 As separate `extract` steps the fields come as two lists — names and numbers — and
 the client has to stitch them by position. A skipped value shifts everything
 after, and this cannot be noticed: empty values from the gluing are thrown away, and a line
@@ -23,6 +25,8 @@ BROWSER_SCENARIO_ROWS_FIELD_TIMEOUT_MS = 1000
 async def browser_scenario_rows_collect(rows, fields, timeout: int, depth: int) -> list:
     """
     The list of records: one row per `rows` match, the fields are looked for inside the row.
+
+    Search: one record per row match fields inside the row, collect page rows, scrape rows into records
 
     We wait for the first row to appear, not each one: a list is either drawn or it is not, and
     a wait per element would stretch the step into a timeout per row.

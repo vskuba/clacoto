@@ -1,5 +1,7 @@
 """Browser pool: one Chromium per process, a session is a separate BrowserContext.
 
+Search: browser pool one chromium per process, session is a separate context, manage pooled browser sessions
+
 Why a context and not a separate browser per session: a context isolates cookies,
 localStorage and cache completely — sessions don't see each other, — yet costs
 single megabytes, while a Chromium process costs ~150 MB. Memory is eaten by open
@@ -157,6 +159,8 @@ _sweeper: asyncio.Task | None = None
 async def browser_pool_start():
     """Starts Chromium and the idle sweep. Called once from the container's lifespan.
 
+    Search: start chromium and the idle sweep, begin the browser pool, launch the pooled browser
+
     Window mode is set by `BROWSER_POOL_HEADLESS` (see `_pool_headless`): by default
     and on any unset — headless, as it was before this variable; `0` — the browser
     comes up with a 1280x800 window (the container's own X display). The context viewport
@@ -185,7 +189,10 @@ async def browser_pool_start():
 
 
 async def browser_pool_stop():
-    """Shuts down the sweep, all sessions, and the browser itself."""
+    """Shuts down the sweep, all sessions, and the browser itself.
+
+    Search: shut down sweep sessions and browser, stop the browser pool, tear down the pooled browser
+    """
     global _playwright, _browser, _sweeper
 
     if _sweeper is not None:
@@ -211,6 +218,8 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
                                     proxy: str = '', user_agent: str = '',
                                     extra_headers: dict | None = None) -> dict:
     """Spawns a session: its own context, one page in it.
+
+    Search: spawn a session with its own context, open a pooled session, create a browser context session
 
     `storage_state` — cookies and localStorage saved from a past session: with it
     the page opens already authorized, without walking the login form again.
@@ -344,7 +353,10 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
 
 
 async def browser_pool_session_close(session_id: str) -> bool:
-    """Closes a session. Returns False if there was no such session."""
+    """Closes a session. Returns False if there was no such session.
+
+    Search: close a session returning false if absent, close a pooled session, end a browser context
+    """
     async with _lock:
         entry = _sessions.pop(session_id, None)
 
@@ -362,6 +374,8 @@ async def browser_pool_session_close(session_id: str) -> bool:
 def browser_pool_session_get(session_id: str) -> dict | None:
     """The session's internal record (with page and context) or None.
 
+    Search: session internal record with page and context, get the session record, look up a pooled session
+
     ⚠ The mere fact of asking for the record counts as a touch: it refreshes
     `used_at`. Clicks and reads don't go through `goto`, and without a mark here
     a session being worked through the API right now would look idle —
@@ -375,13 +389,19 @@ def browser_pool_session_get(session_id: str) -> dict | None:
 
 
 def browser_pool_session_list() -> list[dict]:
-    """The session list for the API — without Playwright objects."""
+    """The session list for the API — without Playwright objects.
+
+    Search: session list for the api without playwright objects, list pooled sessions, sessions for the api
+    """
     return [_session_info(entry) for entry in _sessions.values()]
 
 
 async def browser_pool_session_goto(session_id: str, url: str, wait_until: str = 'domcontentloaded',
                                     timeout_ms: int = BROWSER_POOL_GOTO_TIMEOUT_MS) -> dict:
-    """Navigates the session's page to a URL."""
+    """Navigates the session's page to a URL.
+
+    Search: navigate the session page to a url, goto in a pooled session, open a url in the session
+    """
     entry = _sessions.get(session_id)
     if entry is None:
         raise KeyError(session_id)
@@ -397,7 +417,10 @@ async def browser_pool_session_goto(session_id: str, url: str, wait_until: str =
 
 
 async def browser_pool_storage_state(session_id: str) -> dict:
-    """Cookies and localStorage of the session — to open the next one already authorized."""
+    """Cookies and localStorage of the session — to open the next one already authorized.
+
+    Search: cookies and localstorage of the session, export pooled session auth, session storage state
+    """
     entry = _sessions.get(session_id)
     if entry is None:
         raise KeyError(session_id)
@@ -407,6 +430,8 @@ async def browser_pool_storage_state(session_id: str) -> dict:
 
 def browser_pool_pages(entry: dict) -> list:
     """The session's live pages: the first is the session itself, then popped-up children.
+
+    Search: session live pages including popped up children, pages of a session, list session pages
 
     A separate function because everyone who puts listeners on every page of
     a session asks for it (recorder, inspector, DOM watcher, console journal), and
@@ -422,6 +447,8 @@ def browser_pool_context_pages(context) -> list:
     """The same, but from the context itself — for those who don't have the session's record
     at hand (the live window works with a context, not with the registry).
 
+    Search: pages from the context itself, context pages without the session record, pages of a context
+
     A closed context gives an empty list, not an exception: there may have been no
     pages left by the time a listener got to them.
     """
@@ -432,7 +459,10 @@ def browser_pool_context_pages(context) -> list:
 
 
 def browser_pool_stat() -> dict:
-    """Pool summary: whether the browser is running and how many of the limited sessions are taken."""
+    """Pool summary: whether the browser is running and how many of the limited sessions are taken.
+
+    Search: pool summary running and sessions taken, browser pool status, how many sessions are in use
+    """
     return {
         'running': _browser is not None,
         'version': _browser.version if _browser is not None else '',

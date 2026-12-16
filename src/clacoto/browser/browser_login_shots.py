@@ -1,6 +1,8 @@
 """
 Log in through a form and shoot PNGs of several pages — with one command.
 
+Search: log in through a form and shoot several pages, login and screenshot in one command, capture pages after login
+
 Born on the task "attach dashboard screenshots to the ticket": login, a context
 switcher (brand, project, tenant), and three or four pages. By hand this is a
 `browser_` scenario plus combing through the tape every time, and the tape is not it: JPEGs
@@ -109,6 +111,8 @@ async def browser_login_shots(base: str, fields: dict, secrets: dict, pages: lis
                               crop: dict | None = None, pii: dict | None = None,
                               blur_radius: int = BROWSER_LOGIN_SHOTS_BLUR_RADIUS) -> list:
     """Log in by form, do the clicks, shoot the pages; return the PNG paths.
+
+    Search: log in by form do clicks shoot pages, login and capture pngs, screenshot pages after logging in
 
     Args:
         base: the site root without a trailing `/`.
@@ -221,6 +225,8 @@ async def browser_login_shots(base: str, fields: dict, secrets: dict, pages: lis
 def browser_login_shots_pii(text: str, patterns: dict | None = None) -> list:
     """PII in the page text: [{'kind','value'}] — the value truncated to 10 characters.
 
+    Search: pii in the page text truncated, find personal data on the page, detect pii in page text
+
     A back-office shot is evidence, and evidence with open email addresses
     and client cards does not go out. Before warming up PIL, one must
     learn what exactly is lit up: the page-text scan answers with a list in
@@ -248,6 +254,8 @@ def browser_login_shots_pii(text: str, patterns: dict | None = None) -> list:
 
 def browser_login_shots_pii_report(out_dir: str, hits_by_file: dict) -> str:
     """Write what was found into `out_dir/pii-report.md`; return the path ('' — clean).
+
+    Search: write found pii into a report file, pii report markdown, save the pii findings
 
     The format is a line `file.png: kind "value"` per hit: the file is read by eye
     next to the report, and the "kind" tells which selector to add to --blur.

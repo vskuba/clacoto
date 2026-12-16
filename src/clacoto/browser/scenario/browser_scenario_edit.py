@@ -1,5 +1,7 @@
 """Editing a scenario from the shell: a pinpoint operation instead of rewriting the whole list.
 
+Search: edit a scenario from the shell pinpoint, edit steps without rewriting the list, scenario editing operations
+
 Every edit of steps by hand is a `docker compose exec … python - <<'PY'` in
 which a list of dict's is read, an item is sewn in by a positional insert and written
 back through `browser_scenario_save` with all the fields. The harness is longer than the meaning,
@@ -33,6 +35,8 @@ _STEP_FIELDS = {'action', 'selector', 'url', 'value', 'key', 'name', 'fields',
 
 async def browser_scenario_edit(scenario_id: int, ops: list) -> dict:
     """Apply the operations to a scenario's steps and save it.
+
+    Search: apply operations to scenario steps and save, edit scenario steps, modify a saved scenario
 
     Args:
         scenario_id: which scenario.
@@ -71,6 +75,8 @@ async def browser_scenario_edit(scenario_id: int, ops: list) -> dict:
 
 def browser_scenario_steps_table(steps: list) -> list:
     """The steps into human-readable lines: №, action, target, value, flags.
+
+    Search: steps into human readable lines, render scenario steps as a table, show the step list
 
     The panel and the run's film show them in that same order; the lines are what you
     put into `--show` without reassembling dict's by hand.

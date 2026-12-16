@@ -1,5 +1,7 @@
 """A live browser session from the client side: grab a frame, close it.
 
+Search: live browser session from the client side, grab a frame and close it, client handle to a session
+
 A scenario can walk a page but cannot show what came out on it.
 Between "the run ended" and "a person saw it" lies a frame, and the container grabs it
 by session id — the very session the run left open
@@ -30,6 +32,8 @@ BROWSER_SESSION_SHOT_TIMEOUT = 60.0
 async def browser_session_shot(session_id: str, selector: str = '',
                                full_page: bool = False, base: str = '') -> bytes:
     """A frame of the open session — as PNG bytes; empty if grabbing failed.
+
+    Search: frame of the open session as png bytes, screenshot a live session, grab the session frame
 
     Args:
         session_id: the session id the run left behind.
@@ -68,6 +72,8 @@ async def browser_session_shot(session_id: str, selector: str = '',
 
 async def browser_session_close(session_id: str, base: str = '') -> None:
     """Close the session; a refusal is swallowed.
+
+    Search: close the session swallowing a refusal, close a live session, end the client session
 
     `base` — the container address for this trip (see `browser_upstream_request`);
     empty — the shared `BROWSER_UPSTREAM_URL`.

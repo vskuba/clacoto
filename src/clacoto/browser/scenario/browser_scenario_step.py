@@ -1,5 +1,7 @@
 """One step's action upon the page.
 
+Search: one step action upon the page, perform a single scenario step, apply a step action
+
 The branch on `action` is spun out of the run separately, because it grows separately:
 a new scenario skill is a new branch here and a line in `BROWSER_SCENARIO_ACTIONS`,
 and the run's loop, the trace, and the session work stay unchanged by a single line.
@@ -76,6 +78,8 @@ BROWSER_TURNSTILE_WARM_JS = "fetch(location.href,{method:'HEAD'}).catch(()=>{})"
 async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: dict,
                                       state: dict | None = None) -> str | list:
     """Performs the step's action. Returns what is worth showing in the trace.
+
+    Search: perform the step action return trace worthy, apply a scenario step, do one step on the page
 
     A list in the answer means records: the run will put them into `extract` and mask the
     secrets in them. A string — an ordinary step value.

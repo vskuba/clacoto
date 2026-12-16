@@ -1,5 +1,7 @@
 """Login check on third-party sites in a live Chrome: login cookie expiry and "does the page let you in".
 
+Search: login check on third party sites in live chrome, cookie expiry and does the page let you in, verify a saved login
+
 A person logged in by hand in an ordinary Chrome with a separate profile and a debug port
 (`google-chrome --user-data-dir=… --remote-debugging-port=9223`). Two things need to be known,
 and both are here:
@@ -83,6 +85,8 @@ def browser_login_check_verdict(final_url: str, logged_out: list, challenge: lis
     """
     What the page said, by its final address.
 
+    Search: what the page said by its final address, login verdict from the redirect, did the login hold
+
     Returns:
         str: `challenge` — the site asks you to prove you are a human (checked first: a captcha
         page often lies under a login address); `logged_out` — sent you to a login form;
@@ -99,6 +103,8 @@ def browser_login_check_verdict(final_url: str, logged_out: list, challenge: lis
 def browser_login_check_cookies(cookies: list, names: list, now: float = None) -> list:
     """
     Login cookie lifetimes by name — without values.
+
+    Search: login cookie lifetimes by name without values, cookie expiry check, how long do login cookies live
 
     Args:
         cookies: the cookie list as Playwright returns it (`name`, `expires`, `domain`).

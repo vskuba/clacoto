@@ -1,5 +1,7 @@
 """HTTP-API over the open page: text, snapshot, watcher, console, login.
 
+Search: http api over the open page, text snapshot watcher console login, page operations over rest
+
 Everything you can ask an **already living** session without touching its address or its
 state. Separate from `browser_api` because the question there is different: that file is about
 sessions as such (open, point, kill), this one — about page contents.
@@ -64,7 +66,10 @@ class BrowserPageStateSave(BaseModel):
 
 @router.post('/browser/session/{session_id}/read', dependencies=browser_api_auth)
 async def browser_api_page_read(session_id: str, data: BrowserPageRead):
-    """Readable page text — what a person sees, without markup."""
+    """Readable page text — what a person sees, without markup.
+
+    Search: readable page text without markup, what a person sees on the page, read the page as text
+    """
     entry = _entry(session_id)
 
     return await browser_read_page(entry['page'], selector=data.selector,
@@ -73,7 +78,10 @@ async def browser_api_page_read(session_id: str, data: BrowserPageRead):
 
 @router.post('/browser/session/{session_id}/capture', dependencies=browser_api_auth)
 async def browser_api_page_capture(session_id: str, data: BrowserPageCapture):
-    """A frame of the page or of an element as a `data:` string."""
+    """A frame of the page or of an element as a `data:` string.
+
+    Search: frame of the page or element as data string, screenshot over the api, capture the page as base64
+    """
     entry = _entry(session_id)
 
     return await browser_capture_shot(entry['page'], selector=data.selector,
@@ -82,7 +90,10 @@ async def browser_api_page_capture(session_id: str, data: BrowserPageCapture):
 
 @router.post('/browser/session/{session_id}/pdf', dependencies=browser_api_auth)
 async def browser_api_page_pdf(session_id: str, landscape: bool = False):
-    """The page as PDF: text stays text, pagination is up to the browser."""
+    """The page as PDF: text stays text, pagination is up to the browser.
+
+    Search: page as pdf with text staying text, export the page to pdf, print the page to pdf
+    """
     entry = _entry(session_id)
 
     return await browser_capture_pdf(entry['page'], landscape=landscape)
@@ -90,7 +101,10 @@ async def browser_api_page_pdf(session_id: str, landscape: bool = False):
 
 @router.post('/browser/session/{session_id}/watch/start', dependencies=browser_api_auth)
 async def browser_api_page_watch_start(session_id: str, data: BrowserPageWatch):
-    """Turns on DOM watching. A repeat call starts the watch over."""
+    """Turns on DOM watching. A repeat call starts the watch over.
+
+    Search: turn on dom watching, start watching page changes, begin the dom watch
+    """
     entry = _entry(session_id)
 
     options = {'selector': data.selector, 'attributes': data.attributes}
@@ -102,7 +116,10 @@ async def browser_api_page_watch_start(session_id: str, data: BrowserPageWatch):
 
 @router.post('/browser/session/{session_id}/watch/stop', dependencies=browser_api_auth)
 async def browser_api_page_watch_stop(session_id: str):
-    """Stops the watch and returns the last batch — the one you usually stop for."""
+    """Stops the watch and returns the last batch — the one you usually stop for.
+
+    Search: stop the watch and return the last batch, end dom watching, stop and collect changes
+    """
     entry = _entry(session_id)
     rows = await browser_watch_stop(entry)
 
@@ -111,7 +128,10 @@ async def browser_api_page_watch_stop(session_id: str):
 
 @router.get('/browser/session/{session_id}/watch', dependencies=browser_api_auth)
 async def browser_api_page_watch_get(session_id: str, clear: bool = True):
-    """What changed since the last poll. `clear=false` — don't take it away, just look."""
+    """What changed since the last poll. `clear=false` — don't take it away, just look.
+
+    Search: what changed since the last poll, read dom watch changes, peek at page changes
+    """
     entry = _entry(session_id)
     rows = browser_watch_take(entry, clear=clear)
 
@@ -120,7 +140,10 @@ async def browser_api_page_watch_get(session_id: str, clear: bool = True):
 
 @router.post('/browser/session/{session_id}/console/start', dependencies=browser_api_auth)
 async def browser_api_page_console_start(session_id: str, data: BrowserPageConsole):
-    """Turns on the console journal for the whole session — with all its windows."""
+    """Turns on the console journal for the whole session — with all its windows.
+
+    Search: turn on the console journal for the session, start recording console, begin console capture
+    """
     entry = _entry(session_id)
 
     options = {'text_filter': data.filter}
@@ -133,7 +156,10 @@ async def browser_api_page_console_start(session_id: str, data: BrowserPageConso
 
 @router.post('/browser/session/{session_id}/console/stop', dependencies=browser_api_auth)
 async def browser_api_page_console_stop(session_id: str):
-    """Stops the journal and returns what accumulated."""
+    """Stops the journal and returns what accumulated.
+
+    Search: stop the console journal and return it, end console recording, stop and collect console
+    """
     entry = _entry(session_id)
     rows = browser_console_session_stop(entry)
 
@@ -142,7 +168,10 @@ async def browser_api_page_console_stop(session_id: str):
 
 @router.get('/browser/session/{session_id}/console', dependencies=browser_api_auth)
 async def browser_api_page_console_get(session_id: str, filter: str = '', kinds: str = ''):
-    """The page journal: `kinds=error,pageerror` — only what makes steps fail."""
+    """The page journal: `kinds=error,pageerror` — only what makes steps fail.
+
+    Search: page console journal filtered by kind, read console errors, get the page console rows
+    """
     entry = _entry(session_id)
     state = entry.get('console')
     rows = browser_console_rows(state, text_filter=filter, kinds=kinds)
@@ -154,6 +183,8 @@ async def browser_api_page_console_get(session_id: str, filter: str = '', kinds:
 async def browser_api_page_cookie(session_id: str, url: str = ''):
     """
     The session login in a form usable by an ordinary HTTP client.
+
+    Search: session login for an ordinary http client, cookies usable by curl, export session cookies
 
     ⚠ **This hands out the session itself, not information about it.** The `Cookie` header
     equals the password: you can log in with it without a password and without a second factor.
@@ -179,6 +210,8 @@ async def browser_api_page_cookie_save(session_id: str, data: BrowserPageStateSa
     """
     Puts the session login into a file — so it survives a container restart.
 
+    Search: save the session login to a file, persist cookies across restart, store the login state
+
     The reverse trip is `state_name` when opening a session (`POST /browser/session`):
     it will open already logged in, without walking the form.
     """
@@ -199,7 +232,10 @@ async def browser_api_page_cookie_save(session_id: str, data: BrowserPageStateSa
 
 @router.get('/browser/cookie', dependencies=browser_api_auth)
 async def browser_api_page_cookie_list():
-    """Which logins lie on the disk: name, size, when saved."""
+    """Which logins lie on the disk: name, size, when saved.
+
+    Search: which logins lie on disk, list saved cookie states, saved login files
+    """
     states = browser_cookie_state_list()
 
     return {'states': states, 'total': len(states)}

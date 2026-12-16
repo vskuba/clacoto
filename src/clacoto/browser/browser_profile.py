@@ -1,6 +1,8 @@
 """
 Forensics of the on-disk Playwright/Firefox browser persistent profile: sessions, cookies, localStorage.
 
+Search: forensics of an on disk browser profile, sessions cookies localstorage from disk, read a persistent browser profile
+
 "A human logged in in the managed browser → the agent pulls the session out of
 the profile and keeps visiting the site as an API client" — this entry is not covered by
 `browser_/browser_api.py` (that one goes into the Playwright API, while here the profile
@@ -31,8 +33,11 @@ BROWSER_PROFILE_SECRET_PREFIXES = ('xoxc-', 'xoxb-', 'xoxp-', 'xoxa-', 'xoxd-', 
 def browser_profile_cookies_db(profile_dir: str) -> str:
     """Find the cookie file in the profile (Firefox storage/.../cookies.sqlite, else Default/Cookies).
 
+    Search: find the cookie file in the profile, locate cookies sqlite, where are the profile cookies
+
     Public: session cookies (`d`/`b`/`x`/`ss`) are looked for by both web_/web_rpc.py chats and
-    slack_/slack_.py — one locator, so as not to breed a duplicate across namespaces."""
+    slack_/slack_.py — one locator, so as not to breed a duplicate across namespaces.
+    """
     for rel in ('storage/default/cookies.sqlite', 'cookies.sqlite', 'Default/Cookies',
                 'Default/Network/Cookies', 'Network/Cookies'):
         candidate = os.path.join(profile_dir, rel)
@@ -43,6 +48,8 @@ def browser_profile_cookies_db(profile_dir: str) -> str:
 
 def browser_profile_origins(profile_dir: str) -> tuple:
     """List the profile's storages: origins with localStorage and the cookie file.
+
+    Search: list profile storages origins and cookie file, profile storage origins, what origins does the profile hold
 
     Args:
         profile_dir: the persistent-profile directory (what launchPersistentContext was passed).
@@ -70,6 +77,8 @@ def browser_profile_origins(profile_dir: str) -> tuple:
 def browser_profile_read_localstorage(ls_db_path: str, key_prefix: str = '') -> tuple:
     """Read the localStorage kv map from `ls/data.sqlite` (v10-BLOB or JSON map).
 
+    Search: read localstorage kv from the profile, localstorage from disk, profile localstorage map
+
     Args:
         ls_db_path: path to `data.sqlite`.
         key_prefix: keep only keys starting with this ('xoxc-', 'ct-'); empty — all.
@@ -88,6 +97,8 @@ def browser_profile_read_localstorage(ls_db_path: str, key_prefix: str = '') -> 
 def browser_profile_read_cookies(db_path: str, names: tuple = ('d', 'b', 'x', 'ss'),
                                  tmp_dir: str = BROWSER_PROFILE_TMP_DIR) -> tuple:
     """Pull cookies out of `cookies.sqlite` (moz_cookies) or Chromium's "Cookies".
+
+    Search: pull cookies out of the profile db, read cookies from sqlite, profile cookie values
 
     Args:
         db_path: path to the sqlite file holding cookies.
@@ -121,6 +132,8 @@ def browser_profile_extract(profile_dir: str, host: str = 'app.slack.com',
                             prefixes: tuple = BROWSER_PROFILE_SECRET_PREFIXES,
                             value_prefix_len: int = 10) -> tuple:
     """Raw byte scan of the profile storages: find session tokens by their prefixes.
+
+    Search: raw byte scan for session tokens by prefix, find tokens in the profile, extract session tokens from disk
 
     "The Key lies in the Blob as raw bytes at the Blob's start, typeof(value) lies 'text'
     (the data is in the Blob after all)" — JSON parsing does not read such files, because
@@ -160,6 +173,8 @@ def browser_profile_extract(profile_dir: str, host: str = 'app.slack.com',
 
 def browser_profile_copy_readonly(db_path: str, tmp_dir: str = BROWSER_PROFILE_TMP_DIR) -> tuple:
     """Assemble a read-only copy of a foreign app's DB (threads tmp through; a bridge to sqllite3_).
+
+    Search: read only copy of a foreign app db, copy the profile db safely, readonly bridge to the profile database
 
     Args:
         db_path: path to the original (possibly locked) file.

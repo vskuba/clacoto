@@ -1,5 +1,7 @@
 """A run whole in one glance: the steps' trace and what really left to the site.
 
+Search: a run whole in one glance, steps trace and what left to the site, inspect a scenario run
+
 The question "what happened on the run" was assembled by hand until now: a SELECT of the trace,
 a JSON parse, then another one — over the `extract` column, because the POST payloads
 live there, and their `phone=%2B38%28097%29+337…` must be decoded to see the
@@ -23,6 +25,8 @@ from clacoto.browser.scenario.browser_scenario_store import browser_scenario_run
 
 async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
     """The run's records: the steps' trace and the collected, parsed from the database columns.
+
+    Search: run records steps trace and collected parsed, read the run trace, parse a scenario run
 
     Args:
         run_id: the run's number; zero — take the last run of `scenario_id`.
@@ -58,7 +62,10 @@ async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
 
 
 def browser_scenario_trace_text(got: dict) -> list:
-    """A parsed run — as lines: the heading, the steps, the collected, the sending."""
+    """A parsed run — as lines: the heading, the steps, the collected, the sending.
+
+    Search: parsed run as lines heading steps collected sending, render the run trace, run trace as text
+    """
     run = got['run']
     lines = [f'run {run["id"]}  "{run.get("scenario_name", "?")}"  '
              f'{run["status"]}  step {run["step_no"]}  {run["duration_ms"]} ms  '

@@ -1,5 +1,7 @@
 """Is an exit **fit for a browser**: open a page with it and answer honestly.
 
+Search: is an exit fit for a browser, open a page through a proxy honestly, test a proxy in a real browser
+
 ## ⚠⚠ A free exit dies FASTER than a run lasts
 
 Measured: picking found a fit address, forty seconds later the browser used it on the
@@ -69,6 +71,8 @@ async def browser_proxy_reach(proxy: str, target: str,
                               agent: dict | None = None,
                               base: str = '') -> dict:
     """Will the BROWSER open this page through this exit.
+
+    Search: will the browser open this page through the exit, proxy reachability in browser, does the proxy work for browsing
 
     Args:
         proxy: the exit address (`http_proxy_url`). Empty — a check without a proxy:
@@ -145,6 +149,8 @@ async def browser_proxy_pick(proxies: list, target: str,
                              keep: bool = False,
                              agent: dict | None = None) -> dict:
     """The first exit from the list with which the browser **really** opened the page.
+
+    Search: first exit with which the browser really opened, pick a working browser proxy, choose a proxy that loads the page
 
     Args:
         proxies: exit addresses in order of preference.

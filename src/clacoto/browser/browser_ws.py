@@ -1,5 +1,7 @@
 """Websocket address capture: open a page, catch the connection, close.
 
+Search: websocket address capture open page catch connection close, find websockets a page opens, capture ws urls
+
 A site's live chat travels by websocket, and its address is assembled by the page's JS — it is not
 in the markup, and cannot be reached over HTTP (checked: the chat page serves 8 KB without a single
 mention of a socket). But the address itself lives long and contains session tokens, so
@@ -55,6 +57,8 @@ class BrowserWsCapture(BaseModel):
 @router.post('/browser/ws/capture', dependencies=browser_api_auth)
 async def browser_ws_capture_post(data: BrowserWsCapture):
     """Opens a page and returns the websocket addresses it brought up.
+
+    Search: open a page and return its websocket addresses, capture websocket urls, which ws does the page open
 
     Its own session is always killed, someone else's — never: a person could have opened it, and closing
     it here would mean taking the page away from them.

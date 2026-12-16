@@ -1,5 +1,7 @@
 """One way into the browser container for everyone calling it from the project side.
 
+Search: one way into the browser container from the project, relay requests to the container, upstream client to the browser
+
 The address, the token, and the response-code relay are needed by both sessions and
 scenarios. Keeping it in one module place, not a copy in every project: drifted copies
 give the nastiest sort of bug — half the requests go with a token, half
@@ -32,12 +34,18 @@ BROWSER_UPSTREAM_SCENARIO_TIMEOUT = 600.0
 
 
 def browser_upstream_headers() -> dict:
-    """The token header, if the token is set. Unset — the container checks nothing."""
+    """The token header, if the token is set. Unset — the container checks nothing.
+
+    Search: token header if the token is set, upstream auth headers, container request headers
+    """
     return {'X-Browser-Token': BROWSER_UPSTREAM_TOKEN} if BROWSER_UPSTREAM_TOKEN else {}
 
 
 def browser_upstream_ws_url(path: str) -> str:
-    """`http://browser:8000` → `ws://browser:8000` — a websocket has its own scheme."""
+    """`http://browser:8000` → `ws://browser:8000` — a websocket has its own scheme.
+
+    Search: http container url to websocket scheme, ws url of the container, websocket address of the browser
+    """
     base = BROWSER_UPSTREAM_URL
 
     if base.startswith('https://'):
@@ -52,6 +60,8 @@ async def browser_upstream_request(method: str, path: str, payload: dict | None 
                                    timeout: float = BROWSER_UPSTREAM_TIMEOUT,
                                    base: str = '') -> dict:
     """A request to the container with a transparent relay of its response code.
+
+    Search: request to the container relaying its code, call the container transparently, upstream request with status relay
 
     The container's code goes outward as is: "no such session" must stay a 404,
     not turn into a 502 "browser unavailable" — those are different reasons to call.

@@ -59,7 +59,10 @@ BROWSER_GOTO_TIMEOUT_MS = 60000
 
 
 def browser_main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Returns the process exit code."""
+    """CLI entry point. Returns the process exit code.
+
+    Search: browser container cli entry point, run the browser service from the command line, start the browser container as cli
+    """
     parser = ToolArgumentParser(
         prog='browser_', description='One-off browser actions: text, shot, tree, scenario')
     commands = parser.add_subparsers(dest='command', required=True)

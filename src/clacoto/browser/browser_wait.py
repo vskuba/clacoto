@@ -1,5 +1,7 @@
 """Waits by a sign, not by the clock.
 
+Search: waits by a sign not by the clock, wait for dom network or text, condition based browser waits
+
 A pause in milliseconds is the dearest kind of wait in a scenario, because it
 is always wrong: on a fast page it wastes time, on a slow one it
 does not wait through. And the second is worse — the scenario falls a day after it was
@@ -73,6 +75,8 @@ async def browser_wait_dom_stable(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
     """
     Waits until the DOM stops changing for `quiet_ms`.
 
+    Search: wait until the dom stops changing, wait for dom quiet, wait for the page to settle
+
     Returns:
         dict: `waited_ms` — how long we waited, `mutations` — how many changes
         we counted, `calm` — we waited out the silence (`False` — the overall cap expired).
@@ -104,6 +108,8 @@ async def browser_wait_network_idle(page, quiet_ms: int = BROWSER_WAIT_QUIET_MS,
                                     timeout_ms: int = BROWSER_WAIT_TIMEOUT_MS) -> dict:
     """
     Waits until the page stops asking the server for `quiet_ms`.
+
+    Search: wait until the page stops asking the server, wait for network idle, wait for requests to quiet
 
     We count ourselves, not `wait_for_load_state('networkidle')`, for two reasons. That one
     waits for "zero requests for 500 ms" and lets you neither tune the window nor learn
@@ -162,6 +168,8 @@ async def browser_wait_text(page, text: str, selector: str = '',
                             timeout_ms: int = BROWSER_WAIT_TIMEOUT_MS) -> bool:
     """
     Waits for text to appear on the page (or inside `selector`).
+
+    Search: wait for text to appear on the page, wait for content, block until text shows
 
     The text leaves as an **argument**, not a substitution into code: a quote, a backslash
     or a bracket in the awaited string would otherwise break the selector itself — and one usually waits for
