@@ -4,7 +4,7 @@ from xml.dom import minidom
 import pytest
 
 from clacoto.docx_.docx_ import docx_children, docx_text
-from clacoto.docx_.docx_paragraph import (docx_paragraph_insert_after, docx_paragraph_new, docx_paragraph_replace,
+from clacoto.docx_.docx_paragraph import (docx_paragraph_insert_after, docx_paragraph_replace,
                              docx_paragraph_runs, docx_paragraph_set)
 
 _W = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
@@ -81,18 +81,19 @@ def test_docx_paragraph_replace_reports_misses_without_touching_text():
         docx_paragraph_replace(p, '', 'with')
 
 
-def test_docx_paragraph_new_and_insert_after():
+def test_docx_paragraph_insert_after_keeps_the_list_order_behind_the_anchor():
+    """The inserted paragraph lands right behind the anchor, its text read back whole."""
     dom = _dom('<w:p>' + _runs('anchor') + '</w:p>')
-    node = docx_paragraph_new(dom, 'Head & table', bold=True, size_pt=14, align='center')
+    node = dom.createElement('w:p')
+    run, text = dom.createElement('w:r'), dom.createElement('w:t')
+    text.appendChild(dom.createTextNode('Head & table'))
+    run.appendChild(text)
+    node.appendChild(run)
     docx_paragraph_insert_after(_para(dom), [node])
     body = dom.getElementsByTagName('w:body')[0]
     blocks = [c for c in docx_children(body) if c.tagName == 'w:p']
-    assert len(blocks) == 2 and docx_text(blocks[1]) == 'Head & table'
-    run = blocks[1].getElementsByTagName('w:r')[0]
-    assert docx_children(run, 'w:rPr')[0].getElementsByTagName('w:sz')[0].getAttribute('w:val') \
-        == '28'
-    assert docx_children(blocks[1], 'w:pPr')[0].getElementsByTagName('w:jc')[0] \
-        .getAttribute('w:val') == 'center'
+    assert len(blocks) == 2 and docx_text(blocks[0]) == 'anchor'
+    assert docx_text(blocks[1]) == 'Head & table'
 
 
 def _dom(body: str):

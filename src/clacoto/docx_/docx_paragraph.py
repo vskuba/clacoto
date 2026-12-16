@@ -163,30 +163,6 @@ def docx_paragraph_replace(p, old: str, new: str) -> int:
         done += 1
 
 
-def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
-                  align: str | None = None, font: str = DOCX_DEFAULT_FONT):
-    """Build a paragraph from scratch in the document dom — insert new text into a foreign paper.
-
-    Search: build a new paragraph in the document, insert new text into a foreign docx, fresh paragraph in dom
-
-    Args:
-        text: the content; special chars are escaped, markup is not parsed.
-        bold: boldface.
-        size_pt: the size in points (14 pt is `w:sz val=28`, half points).
-        align: 'left' | 'center' | 'right' | 'both'; None — as in the style.
-        font: the typeface into ascii/hAnsi/cs.
-
-    ⚠ The element lives in `dom` but is not inserted into the tree —
-    `docx_paragraph_insert_after` or `insertBefore` decides where to put it.
-    """
-    rpr = (f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>'
-           f'{"<w:b/><w:bCs/>" if bold else ""}<w:sz w:val="{round(size_pt * 2)}"/>'
-           f'<w:szCs w:val="{round(size_pt * 2)}"/></w:rPr>')
-    ppr = f'<w:pPr><w:jc w:val="{align}"/></w:pPr>' if align else ''
-    return docx_element(dom, f'<w:p>{ppr}<w:r>{rpr}'
-                        f'<w:t xml:space="preserve">{_esc(text)}</w:t></w:r></w:p>')
-
-
 def docx_paragraph_insert_after(anchor, nodes: list) -> list:
     """Insert blocks right after the anchor, keeping the list order (handy after a heading).
 
