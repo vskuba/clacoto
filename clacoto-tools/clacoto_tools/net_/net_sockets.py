@@ -1,6 +1,8 @@
 """
 Who holds the machine's sockets: live TCP connections — the host and every container, by name.
 
+Search: live tcp connections of the machine, what listens where including containers, socket map of the host
+
 Sorting out "something hangs on a connection / someone is pounding an address" by hand
 costs four steps: `ss -tn`, then guessing at pid's, then walking `/proc/*/fd` or docker,
 and only then the answer "is it ours or a neighbor's". `net_port` answers "is the port
@@ -42,6 +44,8 @@ def net_sockets_list(all_states: bool = False, grep: str = '',
                      containers: bool = True) -> list:
     """
     The machine's live TCP connections: the host and every raised container.
+
+    Search: list tcp connections of the machine, what listens on which port, live sockets across containers
 
     Args:
         all_states: include LISTEN and TIME_WAIT — everything `ss -a` counts.

@@ -1,6 +1,8 @@
 """
 Serving a directory over HTTP with an exact stop: raising, raising again, putting out.
 
+Search: serve a directory over http on localhost, raise and stop a quick file server, http server for headless browser tests
+
 A browser (headless acceptance, an MCP session) is often closed to `file://`, and
 relative links come alive only over HTTP. A manual `python -m http.server &` is a
 lottery in three directions: the process orphans itself when the shell dies, the port
@@ -48,6 +50,8 @@ NET_SERVE_MARK = 'clacoto.net_.net_serve'
 
 def net_serve_up(directory: str, port: int = 0) -> dict:
     """Raise an HTTP server of the directory on 127.0.0.1; a repeat call returns the live one.
+
+    Search: raise an http server of a directory, serve the folder on localhost, start a local static server repeat safe
 
     The child lives as a separate process (`start_new_session`), survives the shell's
     death and does not orphan itself without a trace: the pid and port are written to
@@ -113,6 +117,8 @@ def net_serve_up(directory: str, port: int = 0) -> dict:
 def net_serve_down(directory: str = '', port: int = 0) -> dict:
     """Put out the server — by directory or port; a foreign port is not touched.
 
+    Search: stop the local http server, put out the server by directory or port, shut the file server down
+
     The targets are the port's holders (`proc_ps_port_owners`), of which only those
     whose cmdline carries the `net_.net_serve` mark are killed: if a foreign service
     stands on the port, that is an error, not a target. The state file is removed.
@@ -157,6 +163,8 @@ def net_serve_down(directory: str = '', port: int = 0) -> dict:
 
 def net_serve_status(directory: str = '', port: int = 0) -> dict:
     """Whether the server is alive and at what address; only asks, changes nothing.
+
+    Search: is the local server alive, address of the running server, check the served directory url
 
     Args:
         directory: the directory — its state is what we look for.

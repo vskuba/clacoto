@@ -1,5 +1,7 @@
 """Subdomain probing: where the live host is, and where wildcard-DNS paints phantoms.
 
+Search: subdomain probing with wildcard detection, does the domain have dev or shop, live hosts behind wildcard dns
+
 In network reconnaissance the question "does the domain have dev/test/stage/shop" comes
 up constantly, and the answer is almost always the same trick: a zone with a wildcard
 (`*.domain`) hands out a record for **every** invented name, and a naive sweep reports
@@ -29,6 +31,8 @@ SUB_WORDS = ('dev', 'test', 'stage', 'staging', 'shop', 'm', 'cdn', 'old',
 def net_sub_probe(domains, *, words=SUB_WORDS, timeout: float = 8.0,
                   workers: int = 24) -> dict:
     """Domains × probe words: where the wildcard is, where the live host on a foreign IP is.
+
+    Search: probe subdomains of a domain, wildcard dns caught in probing, which subdomains actually live
 
     Args:
         domains: a list of domains.

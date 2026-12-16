@@ -1,6 +1,8 @@
 """
 WireGuard for one process: a TCP forward through the tunnel without root and without a VPN on the whole machine.
 
+Search: wireguard for one process without root, tcp forward through the vpn tunnel, reach a database behind a vpn
+
 Born on the Acme dev/stage databases that only let you in from a VPN. The VPN
 config there is `AllowedIPs = 0.0.0.0/0`: `wg-quick up` diverts **all** of the
 machine's traffic into the tunnel, needs sudo and gets in the way of the person
@@ -55,12 +57,17 @@ NET_WIREGUARD_START = 10.0
 
 
 def net_wireguard_up(interface: str = 'wg0') -> bool:
-    """Whether the system WireGuard interface is up — via `/sys/class/net`, without sudo."""
+    """Whether the system WireGuard interface is up — via `/sys/class/net`, without sudo.
+
+    Search: is wireguard interface up, wg interface state without sudo, does the machine have a tunnel
+    """
     return Path('/sys/class/net', interface).exists()
 
 
 def net_wireguard_bin() -> str:
     """The path to `wireproxy`.
+
+    Search: where is the wireproxy binary, path to the userspace wireguard tool, is wireproxy installed
 
     Raises:
         RuntimeError: there is no binary — with the build command.
@@ -76,6 +83,8 @@ def net_wireguard_bin() -> str:
 @contextlib.contextmanager
 def net_wireguard_tcp(conf: str, host: str, port: int, timeout: float = NET_WIREGUARD_START):
     """A forward `127.0.0.1:<free>` → `host:port` through the tunnel for the block's duration.
+
+    Search: tcp forward through wireguard tunnel, reach host port via a local forward, proxy one process through the vpn
 
     Args:
         conf: the WireGuard config (`[Interface]` + `[Peer]`), rights 600.
