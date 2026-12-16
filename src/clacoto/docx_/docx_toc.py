@@ -49,6 +49,8 @@ _TAIL = re.compile(r'[.…·]{2}\s*\d*\s*$')
 def docx_toc_render(docx_path: str, out_dir: str | None = None) -> str:
     """Print a .docx into PDF with LibreOffice — otherwise real page numbers stay unseen.
 
+    Search: print a docx into pdf with libreoffice, render the document to see real page numbers, headless soffice conversion to pdf
+
     Args:
         docx_path: what to print.
         out_dir: where to put the PDF; a temporary directory by default.
@@ -81,6 +83,8 @@ def docx_toc_render(docx_path: str, out_dir: str | None = None) -> str:
 def docx_toc_pages(pdf_path: str, titles: list, first_numbered_title: str | None = None,
                    first_number: int = 1) -> dict:
     """Which printed page each heading stands on, corrected by the page counter.
+
+    Search: which page each heading stands on, heading pages from the pdf corrected by the counter, real page numbers of headings
 
     Args:
         pdf_path: the PDF printed by `docx_toc_render`.
@@ -116,6 +120,8 @@ def docx_toc_pages(pdf_path: str, titles: list, first_numbered_title: str | None
 def docx_toc_headings(dom, heading_re: str, sub_re: str | None = None) -> list:
     """What belongs in the table of contents: body headings by regular expression, in document order.
 
+    Search: which headings belong in the table of contents, body headings by regex in order, collect headings for the toc
+
     Args:
         heading_re: the major heading (level 0) — searched in the whole paragraph text, case-insensitive.
         sub_re: the subheading (level 1); checked when the major one is not recognized.
@@ -143,7 +149,10 @@ def docx_toc_headings(dom, heading_re: str, sub_re: str | None = None) -> list:
 
 
 def docx_toc_text_width(dom) -> int:
-    """The text column width in twips per the last section — the lines' right tab goes there."""
+    """The text column width in twips per the last section — the lines' right tab goes there.
+
+    Search: text column width in twips, right tab position per last section, width of the text column of a page
+    """
     sect = dom.getElementsByTagName('w:sectPr')[-1]
     pg, mar = docx_child(sect, 'w:pgSz'), docx_child(sect, 'w:pgMar')
     return docx_attr_num(pg, 'w:w') - docx_attr_num(mar, 'w:left') - docx_attr_num(mar, 'w:right')
@@ -151,6 +160,8 @@ def docx_toc_text_width(dom) -> int:
 
 def docx_toc_write(dom, entries: list, text_width_twips: int, after, remove: tuple = ()) -> int:
     """Insert "heading …. number" TOC lines into the document — with dots to the right margin.
+
+    Search: insert toc lines with dots and numbers, write the table of contents into the document, heading dot leader to the right margin
 
     Args:
         dom: the document the lines go into.
@@ -182,6 +193,8 @@ def docx_toc_fill(docx_path: str, out_path: str, toc_after: int, heading_re: str
                   first_number: int = 1, rounds: int = DOCX_TOC_ROUNDS,
                   workdir: str | None = None) -> dict:
     """Fill the TOC with real page numbers: print, search, write — until it converges.
+
+    Search: fill the toc with real page numbers, iterate toc until page numbers converge, regenerate a table of contents
 
     Args:
         docx_path: the paper with empty (or stale) TOC lines.
