@@ -10,6 +10,7 @@ tokens spent. A click on the radio button or the name brings the session on scre
 | `src/clacoto/claude_/session/claude_session_live.py` | live sessions from `~/.claude/sessions/<pid>.json`: name, status, view, tmux pane; the `tools` column comes from a registered counts provider (§3) |
 | `src/clacoto/claude_/session/claude_session_tokens.py` | a session's summary by the transcript, with incremental reading: tokens and title |
 | `src/clacoto/claude_/session/claude_session_switch.py` | a table with links and a `GET /switch/<sessionId>` server on `127.0.0.1:8797` |
+| `src/clacoto/tool_/tool_usage_session_panel.py` | the core entry that starts the panel with the `tools` column wired (§1, §3) |
 | `src/clacoto/claude_/session/claude_session_pin.py` | moving a session into the project of the window ("⚑", §28): stop, transcript move, raising with `--resume` |
 | `src/clacoto/tmux/tmux_.py` | tmux panes and clients, the process pane, bringing a pane on screen, a new window |
 | `src/clacoto/claude_/session/claude_session_host.py` | where a session is visible: PyCharm, PhpStorm, terminal — by process ancestors |
@@ -17,10 +18,26 @@ tokens spent. A click on the radio button or the name brings the session on scre
 ```bash
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_live                 # list
 PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session --live                     # the live table with the tools column (§3)
-PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch table          # table
+PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session_panel table                # table with the tools column — the documented start
+PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session_panel serve                # server with the tools column — the documented start
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch table          # table standalone (tools column empty)
 PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch to <sessionId> # switch
-PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch serve          # server
+PYTHONPATH=. python3 -m clacoto.claude_.session.claude_session_switch serve          # server standalone (tools column empty)
 ```
+
+**The documented way to start the panel is the core entry** `tool_.tool_usage_session_panel`
+(`src/clacoto/tool_/tool_usage_session_panel.py`): it registers `tool_usage_session_counts` as
+the live table's counts provider and delegates to the switch's own main (`serve`, `table`, `to`).
+The switch itself is a tool and must not import the core (`tool_`) — started standalone it works,
+but the `tools` column stays empty (§3). The systemd unit `claude-session-switch.service` uses
+this entry:
+
+```ini
+ExecStart=/usr/bin/python3 -m tool_.tool_usage_session_panel serve
+```
+
+(with `Environment=PYTHONPATH=<layer root>` as before; the short name resolves through the
+transition alias finder). The status-line table builder calls the same entry with `table --rows 99`.
 
 ## 2. Statuses
 
@@ -49,6 +66,9 @@ how many of the project's tools the session ran and how many times a search show
 `tool_usage` journal (`src/clacoto/tool_/tool_usage_session.py`). The core entry
 `tool_usage_session_live` hands `tool_usage_session_counts` to `claude_session_live_list` as the
 counts provider — the rows come with the column; the module's own CLI prints the table without it.
+The panel (server and status-line table) is started through the core entry
+`tool_.tool_usage_session_panel` (§1), which registers the same provider before the switch's main
+runs — without it the column stays empty.
 Runs — lilac (183), finds — muted
 lilac (103); long numbers compress into "9k+" (runs from 10000, finds from 1000); neither runs
 nor finds — a gray dash without the icon. The session number

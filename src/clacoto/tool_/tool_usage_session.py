@@ -18,7 +18,9 @@ The change also cleans old journal records — the tail counts, not a snapshot a
 `--live` is the core side of the live table's `tools` column: `tool_usage_session_live` hands
 `tool_usage_session_counts` to `claude_session_live_list` as the counts provider and prints one
 line per live session (name, status, runs, finds, failed). The table itself is the tool
-`claude_.session.claude_session_live`; its own CLI prints it without the column.
+`claude_.session.claude_session_live`; its own CLI prints it without the column. The panel
+(click server and status-line table) is started through the sibling core entry
+`tool_.tool_usage_session_panel`, which registers the same provider for `claude_session_switch`.
 """
 import argparse
 import json

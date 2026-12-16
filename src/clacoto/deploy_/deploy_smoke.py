@@ -373,7 +373,9 @@ def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) ->
 
 
 def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> list:
-    """The session table exactly as the status line calls it — the short name and the full one.
+    """The session table exactly as the status line calls it — the short name, the full one, and
+    the core panel entry (`tool_.tool_usage_session_panel`, the documented start with the tools
+    column wired — the systemd unit's ExecStart).
 
     ⚠ The one probe that does not use the gate's interpreter: it mimics the external caller and
     takes `python3` from `PATH`, with `PYTHONPATH` set the way the status line sets it — from a
@@ -381,7 +383,8 @@ def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> 
     """
     calls = (('session_table_short', 'claude_.session.claude_session_switch', str(base)),
              ('session_table_full', 'clacoto.claude_.session.claude_session_switch',
-              ':'.join([str(base / 'src'), str(base / 'scripts'), str(base)])))
+              ':'.join([str(base / 'src'), str(base / 'scripts'), str(base)])),
+             ('session_table_core', 'tool_.tool_usage_session_panel', str(base)))
     found = []
     for name, module, pythonpath in calls:
         root = tmp / name

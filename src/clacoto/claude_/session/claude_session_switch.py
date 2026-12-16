@@ -13,6 +13,11 @@ PYTHONPATH=. python3 -m claude_.session.claude_session_switch serve          # t
 PYTHONPATH=. python3 -m claude_.session.claude_session_switch table [--rows N]
 ```
 
+⚠ The documented way to start the panel is the core entry `tool_.tool_usage_session_panel`
+(the same commands): it registers the tool-counts provider, so the `tools` column carries
+numbers. Started standalone as above, the panel works, but the column stays empty — a tool
+must not import the core (`tool_`), the counts come through the provider only.
+
 ⚠ If neither a pane nor a tab is found — the click opens a page with the reason.
 ⚠ The answer to a click is `204 No Content`: some browsers then leave no empty tab.
 If the switch failed — a page with the reason, otherwise the click "does nothing" in silence.
@@ -364,6 +369,33 @@ def claude_session_switch_serve(port: int = CLAUDE_SESSION_SWITCH_PORT) -> None:
     `GET /backend?pid=<claude>&to=<backend>`."""
     http.server.ThreadingHTTPServer((CLAUDE_SESSION_SWITCH_HOST, port),
                                     _ClaudeSessionSwitchHandler).serve_forever()
+
+
+def claude_session_switch_main(argv=None) -> int:
+    """The panel command line: `serve`, `table [--rows N]`, `to <session>`; returns the exit code.
+
+    Search: session panel command line, start the session switch server, session table command.
+
+    Standalone the `tools` column stays empty (no counts provider — a tool must not import the
+    core). The core entry `tool_.tool_usage_session_panel` registers the provider and calls this
+    same main: that is the documented way to start the panel with the column filled.
+    """
+    parser = ToolArgumentParser(description='switching Claude Code sessions through tmux')
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('serve').add_argument('--port', type=int, default=CLAUDE_SESSION_SWITCH_PORT)
+    table = sub.add_parser('table')
+    table.add_argument('--rows', type=int, default=CLAUDE_SESSION_SWITCH_ROWS)
+    sub.add_parser('to').add_argument('session')
+    args = parser.parse_args(argv)
+    if args.command == 'serve':
+        claude_session_switch_serve(args.port)
+        return 0
+    if args.command == 'table':
+        print(claude_session_switch_table(args.rows))
+        return 0
+    reason = claude_session_switch_to(args.session)
+    print(reason or 'switched')
+    return 1 if reason else 0
 
 
 def _claude_session_switch_tmux_of(session_id: str) -> str:
@@ -824,18 +856,4 @@ class _ClaudeSessionSwitchHandler(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    parser = ToolArgumentParser(description='switching Claude Code sessions through tmux')
-    sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('serve').add_argument('--port', type=int, default=CLAUDE_SESSION_SWITCH_PORT)
-    table = sub.add_parser('table')
-    table.add_argument('--rows', type=int, default=CLAUDE_SESSION_SWITCH_ROWS)
-    sub.add_parser('to').add_argument('session')
-    args = parser.parse_args()
-    if args.command == 'serve':
-        claude_session_switch_serve(args.port)
-    elif args.command == 'table':
-        print(claude_session_switch_table(args.rows))
-    else:
-        reason = claude_session_switch_to(args.session)
-        print(reason or 'switched')
-        sys.exit(1 if reason else 0)
+    sys.exit(claude_session_switch_main())

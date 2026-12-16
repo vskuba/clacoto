@@ -20,8 +20,10 @@ judged by `/proc/<pid>`, not by the presence of the file.
 The `tools` column (runs and finds of the project tools per session) comes from a counts
 provider: the core registers its `tool_usage_session_counts` through
 `claude_session_live_counts_provider` or passes it per call — the core entry
-`tool_usage_session_live` does exactly that and prints the table with the column. Without a
-provider the column stays empty.
+`tool_usage_session_live` does exactly that and prints the table with the column. The panel
+(click server and status-line table) is started through the core entry
+`tool_.tool_usage_session_panel`, which registers the provider and delegates to
+`claude_session_switch`. Without a provider the column stays empty.
 """
 import glob
 import json

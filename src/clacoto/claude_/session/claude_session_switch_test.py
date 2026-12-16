@@ -1,4 +1,5 @@
-"""The tools column: a hint with lists by project and the "⚒runs/finds" column itself."""
+"""The tools column: a hint with lists by project and the "⚒runs/finds" column itself;
+the command line (`claude_session_switch_main`) the core panel entry delegates to."""
 import json
 import re
 
@@ -102,6 +103,35 @@ def test_pin_cell_two_wide_takes_the_gap_between_cross_and_radio():
     # The color says whether the move is allowed: blue — yes, red — the session is working.
     assert switch.CLAUDE_SESSION_SWITCH_PIN_OK + '⚑' in switch._claude_session_switch_pin(False)
     assert switch.CLAUDE_SESSION_SWITCH_PIN_NO + '⚑' in switch._claude_session_switch_pin(False, busy=True)
+
+
+# ————— the command line (the core panel entry delegates to it) —————
+
+def test_main_serve_passes_the_port(monkeypatch):
+    """`serve` hands the port to the server (the default when none is given) and exits 0."""
+    seen = {}
+    monkeypatch.setattr(switch, 'claude_session_switch_serve', lambda port: seen.update(port=port))
+    assert switch.claude_session_switch_main(['serve', '--port', '8123']) == 0
+    assert seen['port'] == 8123
+    assert switch.claude_session_switch_main(['serve']) == 0
+    assert seen['port'] == switch.CLAUDE_SESSION_SWITCH_PORT
+
+
+def test_main_table_prints_the_table(monkeypatch, capsys):
+    """`table --rows N` prints the built table with the row limit and exits 0."""
+    monkeypatch.setattr(switch, 'claude_session_switch_table', lambda rows: f'TABLE {rows}')
+    assert switch.claude_session_switch_main(['table', '--rows', '7']) == 0
+    assert capsys.readouterr().out == 'TABLE 7\n'
+
+
+def test_main_to_reports_the_reason_and_the_exit_code(monkeypatch, capsys):
+    """`to` prints the refusal reason and exits 1; a successful switch prints 'switched', exits 0."""
+    monkeypatch.setattr(switch, 'claude_session_switch_to', lambda session_id: 'not in tmux')
+    assert switch.claude_session_switch_main(['to', 's1']) == 1
+    assert capsys.readouterr().out == 'not in tmux\n'
+    monkeypatch.setattr(switch, 'claude_session_switch_to', lambda session_id: '')
+    assert switch.claude_session_switch_main(['to', 's1']) == 0
+    assert capsys.readouterr().out == 'switched\n'
 
 
 def _row(**over):
