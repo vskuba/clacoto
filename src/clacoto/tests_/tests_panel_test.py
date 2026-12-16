@@ -116,19 +116,6 @@ def test_each_url_and_login_cached_separately(sessions, monkeypatch):
     assert third == first == {'sid': 'fresh1'}
 
 
-def test_forget_drops_cached_sessions(sessions, monkeypatch):
-    """Forgotten sessions — again one login: one-off scripts need a clean start."""
-    logins: list = []
-    monkeypatch.setattr(panel, 'uvicorn_panel_login', _fake_login(logins))
-
-    asyncio.run(panel.tests_panel_login('u', 'p', base_url='http://p:1'))
-    panel.tests_panel_forget()
-    assert sessions == {}
-    asyncio.run(panel.tests_panel_login('u', 'p', base_url='http://p:1'))
-
-    assert len(logins) == 2
-
-
 def test_default_url_comes_from_constant(sessions, monkeypatch):
     """Without base_url — the address from TESTS_PANEL_URL: env is read once per run."""
     monkeypatch.setattr(panel, 'TESTS_PANEL_URL', 'http://localhost:8123')

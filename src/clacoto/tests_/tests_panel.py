@@ -150,14 +150,6 @@ def tests_panel_port(base_url: str = '') -> int:
     return int(tail) if sep and tail.isdigit() else 80
 
 
-def tests_panel_forget() -> None:
-    """Forget remembered sessions. Needed by one-off scripts, not the suite.
-
-    Search: forget remembered panel sessions, drop cached logins for one off scripts, reset panel client sessions
-    """
-    _sessions.clear()
-
-
 # ── Private ────────────────────────────────────────────────────────────────
 
 # Cookies per run, key — the pair "panel address, login". ⚠ The address is in the key because

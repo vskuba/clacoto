@@ -62,12 +62,6 @@ CLACOTO_HOME_STRICT_FILES = (
     '.claude/settings.json', '.claude/settings.local.json',
     '.claude/CLAUDE.md', '.local/bin/cct',
 )
-# Files that move on their own: a change there is reported, not failed on.
-CLACOTO_HOME_NOTE_FILES = (
-    '.claude.json',
-)
-
-
 def tests_isolation_home_state(home, deep=False):
     """The watched files of a home: `rel` -> content digest or `None` when the file is absent.
 
