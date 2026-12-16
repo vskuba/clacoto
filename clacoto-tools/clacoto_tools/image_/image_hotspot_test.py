@@ -9,12 +9,6 @@ RED = (255, 0, 0)
 BLUE = (0, 191, 255)                                    # CSS deepskyblue = #00BFFF
 
 
-def _shot(tmp_path, w=100, h=60, name='shot.png'):
-    path = str(tmp_path / name)
-    Image.new('RGB', (w, h), (100, 100, 100)).save(path)
-    return path
-
-
 # ------------------------------------------------------------------- overlay
 
 def test_overlay_draws_rect_pixels(tmp_path):
@@ -109,3 +103,9 @@ def test_rects_parsing_and_errors():
     assert labels == ['button', '']
     with pytest.raises(ValueError, match='expected x,y,w,h'):
         _rects(['1,2,3'])
+
+
+def _shot(tmp_path, w=100, h=60, name='shot.png'):
+    path = str(tmp_path / name)
+    Image.new('RGB', (w, h), (100, 100, 100)).save(path)
+    return path

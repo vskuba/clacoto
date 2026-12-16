@@ -20,58 +20,6 @@ from clacoto.circleci_.circleci_board import (circleci_board_exit, circleci_boar
                                       circleci_board_targets, circleci_board_wait)
 
 
-@pytest.fixture(autouse=True)
-def _gh_unavailable(monkeypatch):
-    """The fallback source is off by default: tests are offline, gh is not poked.
-    Fallback tests have to substitute it themselves."""
-    def boom(sha, repo='', repo_dir='.'):
-        raise RuntimeError('gh is not called in a test')
-
-    monkeypatch.setattr(board, 'commit_status_checks', boom)
-
-
-def _got(number: int = 687, sha: str = 'a1b2c3d4e5f6', **workflows) -> dict:
-    """A pipeline as `circleci_api_latest_jobs` serves it (an API stand-in)."""
-    return {'number': number, 'state': 'running', 'revision': sha,
-            'workflows': {n: {'status': s, 'jobs': {}} for n, s in workflows.items()}}
-
-
-def _wf404(url: str = 'https://circleci.com/api/v2/pipeline/p-1/workflow',
-           age: float = 0.0, number: int = 687,
-           revision: str = 'a1b2c3d4e5f6') -> Exception:
-    """404 "Pipeline run not found" as `circleci_api_latest_jobs` raises it:
-    with the card of a pipeline living `age` seconds — the card's presence is
-    what tells lag from a foreign-endpoint refusal."""
-    err = api.CircleCiNotFound(404, url, '{"message":"Pipeline run not found"}')
-    err.pipeline = {'id': 'p-1', 'number': number, 'state': 'running',
-                    'vcs': {'branch': 'dev', 'revision': revision},
-                    'created_at': (time.time() - age)}
-    return err
-
-
-def _gh_states(**jobs) -> dict:
-    """The `commit_status_checks` answer: jobs under the `ci/circleci: <job>` context."""
-    return {'sha': 'a1b2c3d4e5f6', 'state': 'pending', 'branch_head': '',
-            'checks': {f'ci/circleci: {n}': {'state': s, 'target_url': ''}
-                       for n, s in jobs.items()}}
-
-
-def _raises(seq: list):
-    """A `circleci_api_latest_jobs` stand-in by an answer queue; an exception — raised."""
-    def fake(slug, branch):
-        item = seq.pop(0) if len(seq) > 1 else seq[0]
-        if isinstance(item, BaseException):
-            raise item
-        return item
-    return fake
-
-
-def _row(**over) -> dict:
-    row = {'slug': 'gh/AcmeCorp/app', 'branch': 'dev', 'number': 687,
-           'sha': 'a1b2c3d', 'workflows': {'setup': 'success'}, 'state': 'success'}
-    return {**row, **over}
-
-
 # ── the workflow verdict ──
 
 def test_state_success_needs_every_workflow_success():
@@ -500,3 +448,55 @@ def test_cli_slug_without_prefix_rc2_without_touching_api(monkeypatch, capsys):
         board._cli(['acme-service-x:dev', '--wait'])
     assert stop.value.code == 2
     assert 'gh/<org>/<repo>' in capsys.readouterr().err
+
+
+@pytest.fixture(autouse=True)
+def _gh_unavailable(monkeypatch):
+    """The fallback source is off by default: tests are offline, gh is not poked.
+    Fallback tests have to substitute it themselves."""
+    def boom(sha, repo='', repo_dir='.'):
+        raise RuntimeError('gh is not called in a test')
+
+    monkeypatch.setattr(board, 'commit_status_checks', boom)
+
+
+def _got(number: int = 687, sha: str = 'a1b2c3d4e5f6', **workflows) -> dict:
+    """A pipeline as `circleci_api_latest_jobs` serves it (an API stand-in)."""
+    return {'number': number, 'state': 'running', 'revision': sha,
+            'workflows': {n: {'status': s, 'jobs': {}} for n, s in workflows.items()}}
+
+
+def _wf404(url: str = 'https://circleci.com/api/v2/pipeline/p-1/workflow',
+           age: float = 0.0, number: int = 687,
+           revision: str = 'a1b2c3d4e5f6') -> Exception:
+    """404 "Pipeline run not found" as `circleci_api_latest_jobs` raises it:
+    with the card of a pipeline living `age` seconds — the card's presence is
+    what tells lag from a foreign-endpoint refusal."""
+    err = api.CircleCiNotFound(404, url, '{"message":"Pipeline run not found"}')
+    err.pipeline = {'id': 'p-1', 'number': number, 'state': 'running',
+                    'vcs': {'branch': 'dev', 'revision': revision},
+                    'created_at': (time.time() - age)}
+    return err
+
+
+def _gh_states(**jobs) -> dict:
+    """The `commit_status_checks` answer: jobs under the `ci/circleci: <job>` context."""
+    return {'sha': 'a1b2c3d4e5f6', 'state': 'pending', 'branch_head': '',
+            'checks': {f'ci/circleci: {n}': {'state': s, 'target_url': ''}
+                       for n, s in jobs.items()}}
+
+
+def _raises(seq: list):
+    """A `circleci_api_latest_jobs` stand-in by an answer queue; an exception — raised."""
+    def fake(slug, branch):
+        item = seq.pop(0) if len(seq) > 1 else seq[0]
+        if isinstance(item, BaseException):
+            raise item
+        return item
+    return fake
+
+
+def _row(**over) -> dict:
+    row = {'slug': 'gh/AcmeCorp/app', 'branch': 'dev', 'number': 687,
+           'sha': 'a1b2c3d', 'workflows': {'setup': 'success'}, 'state': 'success'}
+    return {**row, **over}

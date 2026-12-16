@@ -6,18 +6,6 @@ from clacoto.image_.image_arrow import ARROW_COLOR, _frame, _overlap, _place, im
 BODY_W, BODY_H, ROW = 900, 40 + 110 * 20, 20
 
 
-def _long_body(tmp_path, full_width=False):
-    """A long JSON-body frame: text rows on the left (right is empty), a dark background."""
-    path = str(tmp_path / 'body.png')
-    img = Image.new('RGB', (BODY_W, BODY_H), (15, 23, 42))
-    draw = ImageDraw.Draw(img)
-    for i in range(BODY_H // ROW):
-        x2 = BODY_W - 40 if full_width else 300
-        draw.rectangle((40, 40 + i * ROW, x2, 46 + i * ROW), fill=(226, 232, 240))
-    img.save(path)
-    return path
-
-
 def test_nearest_free_slot_right_of_the_line(tmp_path):
     gray = Image.open(_long_body(tmp_path)).convert('L')
     frame = _frame([40, 140, 220, 10])
@@ -58,3 +46,15 @@ def test_arrows_land_near_their_lines_end_to_end(tmp_path):
     color = (225, 29, 72)
     rows = {y for y in (145, 165) for x in range(300, BODY_W) if img.getpixel((x, y)) == color}
     assert rows == {145, 165}      # plates at their rows, not at the frame bottom
+
+
+def _long_body(tmp_path, full_width=False):
+    """A long JSON-body frame: text rows on the left (right is empty), a dark background."""
+    path = str(tmp_path / 'body.png')
+    img = Image.new('RGB', (BODY_W, BODY_H), (15, 23, 42))
+    draw = ImageDraw.Draw(img)
+    for i in range(BODY_H // ROW):
+        x2 = BODY_W - 40 if full_width else 300
+        draw.rectangle((40, 40 + i * ROW, x2, 46 + i * ROW), fill=(226, 232, 240))
+    img.save(path)
+    return path

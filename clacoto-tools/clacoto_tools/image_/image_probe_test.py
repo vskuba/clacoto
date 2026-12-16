@@ -9,18 +9,6 @@ from PIL import Image
 from clacoto.image_.image_probe import image_probe_diff, image_probe_zones
 
 
-def _frame(tmp_path, name, color, patch=None, patch_color=None):
-    """A 100x100 frame of a given tone; optionally a 20,20-80,80 patch of its own color."""
-    img = Image.new('RGB', (100, 100), color)
-    if patch:
-        for x in range(patch[0], patch[2]):
-            for y in range(patch[1], patch[3]):
-                img.putpixel((x, y), patch_color)
-    path = str(tmp_path / name)
-    img.save(path)
-    return path
-
-
 BOX = [20, 20, 80, 80]
 GRAY, RED = (200, 200, 200), (255, 0, 0)
 
@@ -100,3 +88,15 @@ def test_unreadable_pair_raises(tmp_path):
     good = _frame(tmp_path, 'good.png', GRAY)
     with pytest.raises(ValueError):
         image_probe_diff(str(bad), good)
+
+
+def _frame(tmp_path, name, color, patch=None, patch_color=None):
+    """A 100x100 frame of a given tone; optionally a 20,20-80,80 patch of its own color."""
+    img = Image.new('RGB', (100, 100), color)
+    if patch:
+        for x in range(patch[0], patch[2]):
+            for y in range(patch[1], patch[3]):
+                img.putpixel((x, y), patch_color)
+    path = str(tmp_path / name)
+    img.save(path)
+    return path

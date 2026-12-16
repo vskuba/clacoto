@@ -18,18 +18,6 @@ from clacoto.comfyui_.comfyui_model import comfyui_model_get, comfyui_model_pres
 ST_HEAD = b'{"meta":{}}'
 
 
-def _st(path, body: bytes = b'\x00' * 8):
-    """A whole .safetensors: the header length, the JSON head, the body."""
-    path.write_bytes(struct.pack('<Q', len(ST_HEAD)) + ST_HEAD + body)
-    return path
-
-
-def _junk(path, n=4):
-    """A stub under the same extension: not safetensors at all."""
-    path.write_bytes(b'\x01' * n)
-    return path
-
-
 # ————— comfyui_model_present —————
 
 def test_present_lists_file_with_size_and_intact(tmp_path):
@@ -112,15 +100,6 @@ def test_alias_absent_when_not_requested(tmp_path):
     assert comfyui_model_present(str(tmp_path), '*.safetensors')['alias'] == {}
 
 
-# ————— comfyui_model_get —————
-
-def _crane(monkeypatch, writer):
-    """The `urlretrieve` substitute: `writer(dst)` writes (or throws) to the target path."""
-    def fake(url, dst):
-        writer(dst)
-    monkeypatch.setattr(model_mod.urllib.request, 'urlretrieve', fake)
-
-
 def test_get_renames_downloaded_intact_file(tmp_path, monkeypatch):
     """The whole thing downloaded — the file is in place under the wanted name, .part is gone."""
     folder = tmp_path / 'models'
@@ -199,3 +178,24 @@ def test_get_failed_check_removes_partial_file(tmp_path, monkeypatch):
     got = comfyui_model_get(str(folder), 'https://hf/x/f.bin')
     assert got['intact'] is False
     assert not (folder / 'f.bin.part').exists()
+
+
+def _st(path, body: bytes = b'\x00' * 8):
+    """A whole .safetensors: the header length, the JSON head, the body."""
+    path.write_bytes(struct.pack('<Q', len(ST_HEAD)) + ST_HEAD + body)
+    return path
+
+
+def _junk(path, n=4):
+    """A stub under the same extension: not safetensors at all."""
+    path.write_bytes(b'\x01' * n)
+    return path
+
+
+# ————— comfyui_model_get —————
+
+def _crane(monkeypatch, writer):
+    """The `urlretrieve` substitute: `writer(dst)` writes (or throws) to the target path."""
+    def fake(url, dst):
+        writer(dst)
+    monkeypatch.setattr(model_mod.urllib.request, 'urlretrieve', fake)

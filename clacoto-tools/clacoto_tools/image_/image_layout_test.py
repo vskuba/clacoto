@@ -10,21 +10,6 @@ from clacoto.image_.image_layout import (image_layout_alpha, image_layout_bgfiel
                                  image_layout_edge, main)
 
 
-def _card_img():
-    """A 200x400 frame: a monotone background gradient along x and a white card in the center."""
-    x = np.arange(400)
-    bg = 100 + 0.12 * x
-    img = np.repeat(bg[None, :, None], 200, axis=0).repeat(3, axis=2)
-    img[60:140, 100:300, :] = 255.0                     # the card in the frame's center
-    return np.clip(np.round(img), 0, 255).astype(np.uint8)
-
-
-def _png(tmp_path, name, arr):
-    path = str(tmp_path / name)
-    Image.fromarray(arr).save(path)
-    return path
-
-
 # ------------------------------------------------------------------ bgfield
 
 def test_bgfield_rebuilds_background_under_card(tmp_path):
@@ -58,18 +43,6 @@ def test_edge_rejects_bad_axis(tmp_path):
     path = _png(tmp_path, 'c.png', _card_img())
     with pytest.raises(ValueError, match='expected'):
         image_layout_edge(path, axis='z')
-
-
-# --------------------------------------------------------------------- dots
-
-def _dots_img():
-    """A dot band: background 100, inactive 140, active 180; plus a thin interference column."""
-    img = np.full((60, 200, 3), 100, np.uint8)
-    yy, xx = np.mgrid[0:60, 0:200]
-    for cx, col in ((60, 140), (100, 180), (140, 140)):     # three discs d=12
-        img[(yy - 30) ** 2 + (xx - cx) ** 2 <= 36] = col
-    img[24:37, 180] = 140                                   # a 1px stroke — not a dot
-    return img
 
 
 def test_dots_centers_pitch_and_active(tmp_path):
@@ -162,3 +135,30 @@ def test_cli_error_wrapped(tmp_path, monkeypatch):
                                       '--rect', '0,0,4,4', '--out', 'x.jpg'])
     with pytest.raises(SystemExit, match='error:'):
         main()
+
+
+def _card_img():
+    """A 200x400 frame: a monotone background gradient along x and a white card in the center."""
+    x = np.arange(400)
+    bg = 100 + 0.12 * x
+    img = np.repeat(bg[None, :, None], 200, axis=0).repeat(3, axis=2)
+    img[60:140, 100:300, :] = 255.0                     # the card in the frame's center
+    return np.clip(np.round(img), 0, 255).astype(np.uint8)
+
+
+def _png(tmp_path, name, arr):
+    path = str(tmp_path / name)
+    Image.fromarray(arr).save(path)
+    return path
+
+
+# --------------------------------------------------------------------- dots
+
+def _dots_img():
+    """A dot band: background 100, inactive 140, active 180; plus a thin interference column."""
+    img = np.full((60, 200, 3), 100, np.uint8)
+    yy, xx = np.mgrid[0:60, 0:200]
+    for cx, col in ((60, 140), (100, 180), (140, 140)):     # three discs d=12
+        img[(yy - 30) ** 2 + (xx - cx) ** 2 <= 36] = col
+    img[24:37, 180] = 140                                   # a 1px stroke — not a dot
+    return img

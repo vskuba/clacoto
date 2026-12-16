@@ -35,11 +35,6 @@ def stopped_clock(monkeypatch):
     monkeypatch.setattr(lora_mod, 'time', clock)
 
 
-def _clock():
-    """The current test's clocks (`stopped_clock` installs them)."""
-    return _CLOCKS[0]
-
-
 # ————— progress parse —————
 
 def test_progress_reads_steps_and_seconds_from_tqdm_line():
@@ -270,6 +265,11 @@ def test_cli_help_names_farm_options():
                           text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert '--farm-ssh' in proc.stdout and '--dataset' in proc.stdout and '--buckets' in proc.stdout
+
+
+def _clock():
+    """The current test's clocks (`stopped_clock` installs them)."""
+    return _CLOCKS[0]
 
 
 # ————— fakes —————

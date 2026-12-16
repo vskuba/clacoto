@@ -20,67 +20,6 @@ import clacoto.browser.browser_inspect as insp
 NODE = shutil.which('node')
 
 
-def _node():
-    if not NODE:
-        pytest.skip('node is needed to check the inspector script')
-
-    return NODE
-
-
-@pytest.fixture(autouse=True)
-def _pages_from_the_entry(monkeypatch):
-    """We take session pages from a stand-in entry: no live Chromium pool needed."""
-    monkeypatch.setattr(insp, 'browser_pool_pages', lambda entry: entry['pages'])
-
-
-class _Context:
-    """A stand-in Playwright context: remembers the binding, the init script, and subscriptions."""
-
-    def __init__(self):
-        self.exposed = []
-        self.scripts = []
-        self.handlers = {}
-
-    async def expose_binding(self, name, callback):
-        self.exposed.append(name)
-
-    async def add_init_script(self, script):
-        self.scripts.append(script)
-
-    def on(self, event, handler):
-        self.handlers.setdefault(event, []).append(handler)
-
-
-class _Page:
-    """A stand-in page: writes down what was installed on it, and can know it is closed."""
-
-    def __init__(self, closed=False, broken=False):
-        self.closed = closed
-        self.broken = broken
-        self.calls = []
-        self.waited = []
-
-    def is_closed(self):
-        return self.closed
-
-    async def evaluate(self, script, arg=None):
-        self.calls.append((script, arg))
-        if self.broken:
-            raise RuntimeError('page is closed')
-
-    async def wait_for_load_state(self, state):
-        self.waited.append(state)
-
-
-def _entry(*pages) -> dict:
-    return {'session_id': 's1', 'context': _Context(), 'pages': list(pages)}
-
-
-def _switch_calls(page: _Page) -> list:
-    """Mode toggles only: installing the script is an evaluate without an argument."""
-    return [arg for script, arg in page.calls if script != insp.BROWSER_INSPECT_JS]
-
-
 # ————— the queue of what was picked —————
 
 def test_inspect_queue_lives_in_the_session_and_holds_a_handful():
@@ -491,27 +430,6 @@ console.log(JSON.stringify(out));
 """
 
 
-def _clicks(tmp_path, cases: dict) -> dict:
-    """Run the inspector script verbatim on a stand-in DOM and return the click parses."""
-    script = tmp_path / 'inspect.js'
-    script.write_text(insp.BROWSER_INSPECT_JS, encoding='utf-8')
-    spec = tmp_path / 'cases.json'
-    spec.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
-    harness = tmp_path / 'harness.js'
-    harness.write_text(HARNESS, encoding='utf-8')
-
-    proc = subprocess.run([_node(), str(harness), str(script), str(spec)],
-                          capture_output=True, text=True, timeout=30)
-
-    assert proc.returncode == 0, proc.stderr
-
-    return json.loads(proc.stdout)
-
-
-def _button(text='Checkout', want=True, **attrs) -> dict:
-    return {'t': 'button', 'a': {'class': 'btn', **attrs}, 'text': text, 'want': want}
-
-
 def test_inspect_click_reports_the_stable_selector(tmp_path):
     """This is exactly what it was all for: a person should see what to call the element by in a scenario."""
     got = _clicks(tmp_path, {'testid': {'tree': _button(**{'data-testid': 'checkout'})}})[
@@ -572,3 +490,85 @@ def test_inspect_script_installs_itself_once_per_document(tmp_path):
     got = _clicks(tmp_path, {'again': {'tree': _button(), 'again': True}})['again']
 
     assert got['api'] is True and got['log'] == ['mousemove', 'click']
+
+
+def _node():
+    if not NODE:
+        pytest.skip('node is needed to check the inspector script')
+
+    return NODE
+
+
+@pytest.fixture(autouse=True)
+def _pages_from_the_entry(monkeypatch):
+    """We take session pages from a stand-in entry: no live Chromium pool needed."""
+    monkeypatch.setattr(insp, 'browser_pool_pages', lambda entry: entry['pages'])
+
+
+class _Context:
+    """A stand-in Playwright context: remembers the binding, the init script, and subscriptions."""
+
+    def __init__(self):
+        self.exposed = []
+        self.scripts = []
+        self.handlers = {}
+
+    async def expose_binding(self, name, callback):
+        self.exposed.append(name)
+
+    async def add_init_script(self, script):
+        self.scripts.append(script)
+
+    def on(self, event, handler):
+        self.handlers.setdefault(event, []).append(handler)
+
+
+class _Page:
+    """A stand-in page: writes down what was installed on it, and can know it is closed."""
+
+    def __init__(self, closed=False, broken=False):
+        self.closed = closed
+        self.broken = broken
+        self.calls = []
+        self.waited = []
+
+    def is_closed(self):
+        return self.closed
+
+    async def evaluate(self, script, arg=None):
+        self.calls.append((script, arg))
+        if self.broken:
+            raise RuntimeError('page is closed')
+
+    async def wait_for_load_state(self, state):
+        self.waited.append(state)
+
+
+def _entry(*pages) -> dict:
+    return {'session_id': 's1', 'context': _Context(), 'pages': list(pages)}
+
+
+def _switch_calls(page: _Page) -> list:
+    """Mode toggles only: installing the script is an evaluate without an argument."""
+    return [arg for script, arg in page.calls if script != insp.BROWSER_INSPECT_JS]
+
+
+def _clicks(tmp_path, cases: dict) -> dict:
+    """Run the inspector script verbatim on a stand-in DOM and return the click parses."""
+    script = tmp_path / 'inspect.js'
+    script.write_text(insp.BROWSER_INSPECT_JS, encoding='utf-8')
+    spec = tmp_path / 'cases.json'
+    spec.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
+    harness = tmp_path / 'harness.js'
+    harness.write_text(HARNESS, encoding='utf-8')
+
+    proc = subprocess.run([_node(), str(harness), str(script), str(spec)],
+                          capture_output=True, text=True, timeout=30)
+
+    assert proc.returncode == 0, proc.stderr
+
+    return json.loads(proc.stdout)
+
+
+def _button(text='Checkout', want=True, **attrs) -> dict:
+    return {'t': 'button', 'a': {'class': 'btn', **attrs}, 'text': text, 'want': want}

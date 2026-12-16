@@ -333,51 +333,6 @@ def image_frames_cycle(paths, interval=None, tol=IMAGE_FRAMES_CYCLE_TOL,
             'means': [tuple(round(float(v), 2) for v in m) for m in means]}
 
 
-def _profile(img) -> np.ndarray:
-    """The luma profile of rows: the mean across the width, float32."""
-    a = np.asarray(_to_float(img), dtype=np.float32)
-    return a.reshape(a.shape[0], -1).mean(axis=1)
-
-
-def _highpass(p, k=IMAGE_FRAMES_HIGHPASS) -> np.ndarray:
-    """Minus a moving average: the screen's gradient backing subtracts out,
-    the content rows stay. Edges — constant."""
-    kernel = np.ones(k, dtype=np.float32) / k
-    pad = k // 2
-    q = np.concatenate([np.full(pad, p[0], dtype=np.float32), p,
-                        np.full(pad, p[-1], dtype=np.float32)])
-    return p - np.convolve(q, kernel, mode='valid')[: p.shape[0]]
-
-
-def _to_float(img) -> np.ndarray:
-    """A path or a PIL image → a float32 array; an array passes as is."""
-    if isinstance(img, np.ndarray):
-        return img
-    if isinstance(img, Image.Image):
-        return np.asarray(img.convert('RGB'), dtype=np.float32)
-    return np.asarray(Image.open(img).convert('RGB'), dtype=np.float32)
-
-
-def _shift_1d(pa: np.ndarray, pb: np.ndarray, search: int) -> tuple:
-    """The best integer shift of profile pb relative to pa: (corr, s).
-
-    A sweep −search…+search normalized OVER THE OVERLAP: normalizing by the
-    whole profile would understate corr at the window edges exactly where the
-    right large shift lies, and the peak would drift toward zero.
-    """
-    best = (-2.0, 0)
-    n = pa.shape[0]
-    for s in range(-search, search + 1):
-        aa, bb = (pa[s:], pb[:n - s]) if s >= 0 else (pa[:n + s], pb[-s:])
-        aa = aa - aa.mean()
-        bb = bb - bb.mean()
-        e = np.sqrt((aa ** 2).sum() * (bb ** 2).sum())
-        c = float((aa * bb).sum() / e) if e else 0.0
-        if c > best[0]:
-            best = (c, s)
-    return best
-
-
 def main() -> None:
     """CLI: `python -m image_.image_frames delta|stitch|drift|shift|grid|cycle …`."""
     ap = argparse.ArgumentParser(description='Scroll frames and animation')
@@ -478,6 +433,51 @@ def main() -> None:
             print(f'{r["file"]}: tiles {r["tiles"]}, frame {r["size"][0]}×{r["size"][1]}')
     except (OSError, ValueError) as err:
         raise SystemExit(f'error: {err}')
+
+
+def _profile(img) -> np.ndarray:
+    """The luma profile of rows: the mean across the width, float32."""
+    a = np.asarray(_to_float(img), dtype=np.float32)
+    return a.reshape(a.shape[0], -1).mean(axis=1)
+
+
+def _highpass(p, k=IMAGE_FRAMES_HIGHPASS) -> np.ndarray:
+    """Minus a moving average: the screen's gradient backing subtracts out,
+    the content rows stay. Edges — constant."""
+    kernel = np.ones(k, dtype=np.float32) / k
+    pad = k // 2
+    q = np.concatenate([np.full(pad, p[0], dtype=np.float32), p,
+                        np.full(pad, p[-1], dtype=np.float32)])
+    return p - np.convolve(q, kernel, mode='valid')[: p.shape[0]]
+
+
+def _to_float(img) -> np.ndarray:
+    """A path or a PIL image → a float32 array; an array passes as is."""
+    if isinstance(img, np.ndarray):
+        return img
+    if isinstance(img, Image.Image):
+        return np.asarray(img.convert('RGB'), dtype=np.float32)
+    return np.asarray(Image.open(img).convert('RGB'), dtype=np.float32)
+
+
+def _shift_1d(pa: np.ndarray, pb: np.ndarray, search: int) -> tuple:
+    """The best integer shift of profile pb relative to pa: (corr, s).
+
+    A sweep −search…+search normalized OVER THE OVERLAP: normalizing by the
+    whole profile would understate corr at the window edges exactly where the
+    right large shift lies, and the peak would drift toward zero.
+    """
+    best = (-2.0, 0)
+    n = pa.shape[0]
+    for s in range(-search, search + 1):
+        aa, bb = (pa[s:], pb[:n - s]) if s >= 0 else (pa[:n + s], pb[-s:])
+        aa = aa - aa.mean()
+        bb = bb - bb.mean()
+        e = np.sqrt((aa ** 2).sum() * (bb ** 2).sum())
+        c = float((aa * bb).sum() / e) if e else 0.0
+        if c > best[0]:
+            best = (c, s)
+    return best
 
 
 if __name__ == '__main__':

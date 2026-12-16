@@ -12,44 +12,6 @@ from clacoto.google_drive_.google_drive_ import GOOGLE_DRIVE_API
 from clacoto.google_drive_.google_drive_bytes import (GOOGLE_DRIVE_THUMB_BY_ID,
                                               GOOGLE_DRIVE_THUMB_SIZES, _thumb_url)
 
-# ————— stand-ins —————
-
-
-class _Resp:
-    def __init__(self, status=200, content=b'', content_type='image/png', text=''):
-        self.status_code = status
-        self.content = content
-        self.text = text
-        self.headers = {'Content-Type': content_type} if content_type else {}
-
-
-def _http(monkeypatch, response, calls=None):
-    """The module's `http_pool_client` is replaced: the single GET returns `response`, all is logged to `calls`."""
-    calls = calls if calls is not None else []
-
-    class _Client:
-        async def get(self, url, params=None, headers=None, **kw):
-            calls.append({'url': url, 'params': params, 'headers': headers, 'kw': kw})
-            return response
-
-    @asynccontextmanager
-    async def fake_client(**kw):
-        calls.append({'client_kw': kw})
-        yield _Client()
-
-    monkeypatch.setattr(gb, 'http_pool_client', fake_client)
-    monkeypatch.setattr(gb, 'google_drive_token',
-                        lambda *a, **kw: _token_coro())
-    return calls
-
-
-async def _token_coro():
-    return 'TOK'
-
-
-def _run(file, width=0):
-    return asyncio.run(gb.google_drive_bytes(file, width))
-
 
 # ————— the thumbnail address —————
 
@@ -167,3 +129,42 @@ def test_bytes_wait_runs_coroutine(monkeypatch):
     """The synchronous entrance — the same as the asynchronous one (for CLI and scripts)."""
     _http(monkeypatch, _Resp(200, content=b'W', content_type='image/webp'))
     assert gb.google_drive_bytes_wait('FILEID', width=200) == (b'W', 'image/webp')
+
+
+# ————— stand-ins —————
+
+
+class _Resp:
+    def __init__(self, status=200, content=b'', content_type='image/png', text=''):
+        self.status_code = status
+        self.content = content
+        self.text = text
+        self.headers = {'Content-Type': content_type} if content_type else {}
+
+
+def _http(monkeypatch, response, calls=None):
+    """The module's `http_pool_client` is replaced: the single GET returns `response`, all is logged to `calls`."""
+    calls = calls if calls is not None else []
+
+    class _Client:
+        async def get(self, url, params=None, headers=None, **kw):
+            calls.append({'url': url, 'params': params, 'headers': headers, 'kw': kw})
+            return response
+
+    @asynccontextmanager
+    async def fake_client(**kw):
+        calls.append({'client_kw': kw})
+        yield _Client()
+
+    monkeypatch.setattr(gb, 'http_pool_client', fake_client)
+    monkeypatch.setattr(gb, 'google_drive_token',
+                        lambda *a, **kw: _token_coro())
+    return calls
+
+
+async def _token_coro():
+    return 'TOK'
+
+
+def _run(file, width=0):
+    return asyncio.run(gb.google_drive_bytes(file, width))

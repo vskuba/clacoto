@@ -20,20 +20,6 @@ from clacoto.cronicle_.cronicle_log import (
 DAY = 86400
 
 
-def _touch(path: str, age_days: float, size: int = 10) -> str:
-    """File with content and age in days: age is mtime, as in Cronicle's rotation."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'wb') as handle:
-        handle.write(b'x' * size)
-    stamp = (log_mod.time.time() - age_days * DAY)
-    os.utime(path, (stamp, stamp))
-    return path
-
-
-def _silence(monkeypatch):
-    monkeypatch.setattr(log_mod, 'logger_info', lambda *a, **k: None)
-
-
 # ————— cleanup by deadline —————
 
 def test_prune_removes_old_keeps_recent_and_empty_dirs(tmp_path, monkeypatch):
@@ -191,3 +177,17 @@ def test_report_survives_missing_keys():
     """Empty dictionaries — the same zeros and default value, not a `KeyError`."""
     line = cronicle_log_report({}, {})
     assert 'removed 0 files' in line and 'archives 0 KB' in line
+
+
+def _touch(path: str, age_days: float, size: int = 10) -> str:
+    """File with content and age in days: age is mtime, as in Cronicle's rotation."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as handle:
+        handle.write(b'x' * size)
+    stamp = (log_mod.time.time() - age_days * DAY)
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def _silence(monkeypatch):
+    monkeypatch.setattr(log_mod, 'logger_info', lambda *a, **k: None)

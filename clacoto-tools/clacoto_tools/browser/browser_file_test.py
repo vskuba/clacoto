@@ -12,109 +12,6 @@ import pytest
 import clacoto.browser.browser_file as fl
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
-class _Info:
-    """What `async with expect_*() as info` hands back; `.value` is awaitable."""
-
-    def __init__(self, value):
-        self._value = value
-
-    @property
-    def value(self):
-        async def _read():
-            return self._value
-        return _read()
-
-
-class _Locator:
-    def __init__(self, page):
-        self.page = page
-
-    @property
-    def first(self):
-        return self
-
-    async def wait_for(self, state='', timeout=0):
-        self.page.order.append('wait')
-
-    async def evaluate(self, js):
-        if self.page.kind_raises:
-            raise RuntimeError('no such element')
-        return self.page.kind
-
-    async def set_input_files(self, files, timeout=0):
-        self.page.order.append('assign')
-        self.page.assigned = files
-
-    async def click(self, timeout=0):
-        self.page.order.append('click')
-        if self.page.click_raises:
-            raise self.page.click_raises
-
-
-class _Chooser:
-    def __init__(self, page):
-        self.page = page
-
-    async def set_files(self, files):
-        self.page.order.append('chooser-files')
-        self.page.assigned = files
-
-
-class _CM:
-    """Async context manager `expect_file_chooser`/`expect_download`."""
-
-    def __init__(self, page, tag, value):
-        self.page = page
-        self.tag = tag
-        self.value = value
-
-    async def __aenter__(self):
-        self.page.order.append(f'{self.tag}-enter')
-        return _Info(self.value)
-
-    async def __aexit__(self, *exc):
-        self.page.order.append(f'{self.tag}-exit')
-        return False
-
-
-class _Download:
-    def __init__(self, suggested='report.csv', url='https://a/x', payload=b'CSVDATA'):
-        self.suggested_filename = suggested
-        self.url = url
-        self.payload = payload
-
-    async def save_as(self, path):
-        with open(path, 'wb') as f:
-            f.write(self.payload)
-
-
-class _Page:
-    def __init__(self, kind='file-input', kind_raises=False, click_raises=None,
-                 download=None, chooser=None):
-        self.kind = kind
-        self.kind_raises = kind_raises
-        self.click_raises = click_raises
-        self.download = download
-        self.chooser = chooser or _Chooser(self)
-        self.order = []
-        self.assigned = None
-
-    def locator(self, selector):
-        self.order.append(f'locator:{selector}')
-        return _Locator(self)
-
-    def expect_file_chooser(self, timeout=0):
-        return _CM(self, 'chooser', self.chooser)
-
-    def expect_download(self, timeout=0):
-        self.download_timeout = timeout
-        return _CM(self, 'download', self.download)
-
-
 @pytest.fixture
 def files(tmp_path):
     first = tmp_path / 'photo.png'
@@ -298,3 +195,106 @@ def test_safe_name_never_leaves_a_path():
 
         assert '/' not in cleaned and '\\' not in cleaned
         assert cleaned != ''
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+class _Info:
+    """What `async with expect_*() as info` hands back; `.value` is awaitable."""
+
+    def __init__(self, value):
+        self._value = value
+
+    @property
+    def value(self):
+        async def _read():
+            return self._value
+        return _read()
+
+
+class _Locator:
+    def __init__(self, page):
+        self.page = page
+
+    @property
+    def first(self):
+        return self
+
+    async def wait_for(self, state='', timeout=0):
+        self.page.order.append('wait')
+
+    async def evaluate(self, js):
+        if self.page.kind_raises:
+            raise RuntimeError('no such element')
+        return self.page.kind
+
+    async def set_input_files(self, files, timeout=0):
+        self.page.order.append('assign')
+        self.page.assigned = files
+
+    async def click(self, timeout=0):
+        self.page.order.append('click')
+        if self.page.click_raises:
+            raise self.page.click_raises
+
+
+class _Chooser:
+    def __init__(self, page):
+        self.page = page
+
+    async def set_files(self, files):
+        self.page.order.append('chooser-files')
+        self.page.assigned = files
+
+
+class _CM:
+    """Async context manager `expect_file_chooser`/`expect_download`."""
+
+    def __init__(self, page, tag, value):
+        self.page = page
+        self.tag = tag
+        self.value = value
+
+    async def __aenter__(self):
+        self.page.order.append(f'{self.tag}-enter')
+        return _Info(self.value)
+
+    async def __aexit__(self, *exc):
+        self.page.order.append(f'{self.tag}-exit')
+        return False
+
+
+class _Download:
+    def __init__(self, suggested='report.csv', url='https://a/x', payload=b'CSVDATA'):
+        self.suggested_filename = suggested
+        self.url = url
+        self.payload = payload
+
+    async def save_as(self, path):
+        with open(path, 'wb') as f:
+            f.write(self.payload)
+
+
+class _Page:
+    def __init__(self, kind='file-input', kind_raises=False, click_raises=None,
+                 download=None, chooser=None):
+        self.kind = kind
+        self.kind_raises = kind_raises
+        self.click_raises = click_raises
+        self.download = download
+        self.chooser = chooser or _Chooser(self)
+        self.order = []
+        self.assigned = None
+
+    def locator(self, selector):
+        self.order.append(f'locator:{selector}')
+        return _Locator(self)
+
+    def expect_file_chooser(self, timeout=0):
+        return _CM(self, 'chooser', self.chooser)
+
+    def expect_download(self, timeout=0):
+        self.download_timeout = timeout
+        return _CM(self, 'download', self.download)

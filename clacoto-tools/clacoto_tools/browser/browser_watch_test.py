@@ -10,58 +10,6 @@ import time
 import clacoto.browser.browser_watch as watch
 
 
-class _Page:
-    def __init__(self, closed=False):
-        self.closed = closed
-        self.evals = []
-
-    def is_closed(self):
-        return self.closed
-
-    async def evaluate(self, js, arg=None):
-        self.evals.append(js)
-
-    async def wait_for_load_state(self, state):
-        self.evals.append(('load', state))
-
-
-class _Context:
-    def __init__(self):
-        self.binds = []
-        self.scripts = []
-        self.events = []
-
-    async def expose_binding(self, name=None, addBinding=None, world=None):
-        self.binds.append(name)
-
-    async def add_init_script(self, script):
-        self.scripts.append(script)
-
-    def on(self, event, handler):
-        self.events.append(event)
-
-
-def _entry(pages=(), context=None, watch_state=None):
-    context = context or _Context()
-    entry = {'context': context, 'session_id': 's1'}
-    entry['pages'] = list(pages)
-    context.pages = entry['pages']
-    if watch_state is not None:
-        entry['watch'] = watch_state
-    return entry
-
-
-def _state(limit=3, rows=None, dropped=0, **kwargs):
-    state = {'rows': rows if rows is not None else [], 'dropped': dropped,
-             'limit': limit, 'live': True, 'selector': 'body'}
-    state.update(kwargs)
-    return state
-
-
-def _patch_pages(monkeypatch, pages):
-    monkeypatch.setattr(watch, 'browser_pool_pages', lambda entry: pages)
-
-
 # ————— the page script —————
 
 def test_page_js_has_no_unsubstituted_placeholders():
@@ -236,3 +184,55 @@ def test_page_stop_silent_for_dead_page():
     page = _Page(closed=True)
     asyncio.run(watch._page_stop(page))
     assert page.evals == []
+
+
+class _Page:
+    def __init__(self, closed=False):
+        self.closed = closed
+        self.evals = []
+
+    def is_closed(self):
+        return self.closed
+
+    async def evaluate(self, js, arg=None):
+        self.evals.append(js)
+
+    async def wait_for_load_state(self, state):
+        self.evals.append(('load', state))
+
+
+class _Context:
+    def __init__(self):
+        self.binds = []
+        self.scripts = []
+        self.events = []
+
+    async def expose_binding(self, name=None, addBinding=None, world=None):
+        self.binds.append(name)
+
+    async def add_init_script(self, script):
+        self.scripts.append(script)
+
+    def on(self, event, handler):
+        self.events.append(event)
+
+
+def _entry(pages=(), context=None, watch_state=None):
+    context = context or _Context()
+    entry = {'context': context, 'session_id': 's1'}
+    entry['pages'] = list(pages)
+    context.pages = entry['pages']
+    if watch_state is not None:
+        entry['watch'] = watch_state
+    return entry
+
+
+def _state(limit=3, rows=None, dropped=0, **kwargs):
+    state = {'rows': rows if rows is not None else [], 'dropped': dropped,
+             'limit': limit, 'live': True, 'selector': 'body'}
+    state.update(kwargs)
+    return state
+
+
+def _patch_pages(monkeypatch, pages):
+    monkeypatch.setattr(watch, 'browser_pool_pages', lambda entry: pages)

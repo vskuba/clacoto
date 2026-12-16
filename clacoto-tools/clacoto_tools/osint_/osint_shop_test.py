@@ -28,20 +28,6 @@ INDEX = ('<sitemapindex>'
 ROBOTS = 'User-agent: *\nDisallow:\nSitemap: ' + ROOT + '/sitemap.xml\n'
 
 
-def _shopify_table():
-    home = '<html>cdn.shopify.com/shop-sdk.js</html>'
-    return {
-        ROOT: home,
-        ROOT + '/': home,
-        ROOT + '/cart': home,
-        ROOT + '/robots.txt': ROBOTS,
-        ROOT + '/sitemap.xml': INDEX,
-        ROOT + '/sitemap_products_1.xml': PRODUCTS_1,
-        ROOT + '/sitemap_products_2.xml': PRODUCTS_2,
-        ROOT + '/sitemap_collections_1.xml': COLLECTIONS,
-    }
-
-
 # ————— the map —————
 
 def test_map_shopify_index_products_and_titles(monkeypatch):
@@ -144,6 +130,20 @@ def test_models_counts_tokens_sorted_by_hits():
 
 def test_models_empty_input_is_zero():
     assert osint_shop_models([]) == {'tokens': {}, 'count': 0}
+
+
+def _shopify_table():
+    home = '<html>cdn.shopify.com/shop-sdk.js</html>'
+    return {
+        ROOT: home,
+        ROOT + '/': home,
+        ROOT + '/cart': home,
+        ROOT + '/robots.txt': ROBOTS,
+        ROOT + '/sitemap.xml': INDEX,
+        ROOT + '/sitemap_products_1.xml': PRODUCTS_1,
+        ROOT + '/sitemap_products_2.xml': PRODUCTS_2,
+        ROOT + '/sitemap_collections_1.xml': COLLECTIONS,
+    }
 
 
 # ————— stand-ins —————

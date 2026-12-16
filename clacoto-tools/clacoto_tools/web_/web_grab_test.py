@@ -10,29 +10,6 @@ JPG = b'\xff\xd8\xff' + b'1' * 40
 HTML = b'<html><body>login wall</body></html>'
 
 
-class _Client:
-    """An httpx.Client fake: a table of answers, a request counter."""
-
-    def __init__(self, routes, calls=None, **kw):
-        self.routes, self.calls = routes, calls
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def get(self, url):
-        if self.calls is not None:
-            self.calls.append(url)
-        return type('R', (), {'content': self.routes[url]})
-
-
-def _patch(monkeypatch, routes, calls=None):
-    monkeypatch.setattr(web_grab.httpx, 'Client',
-                        lambda **kw: _Client(routes, calls))
-
-
 # ————— the pure logic —————
 
 def test_sniff_reads_real_magic_not_extension():
@@ -118,3 +95,26 @@ def test_grab_percent_name_is_unquoted(tmp_path, monkeypatch):
     _patch(monkeypatch, {'http://x/a%20b.png': PNG})
     [row] = web_grab.web_grab('http://x/a%20b.png', to=str(tmp_path))
     assert (tmp_path / 'a b.png').is_file() and row['file'].endswith('a b.png')
+
+
+class _Client:
+    """An httpx.Client fake: a table of answers, a request counter."""
+
+    def __init__(self, routes, calls=None, **kw):
+        self.routes, self.calls = routes, calls
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def get(self, url):
+        if self.calls is not None:
+            self.calls.append(url)
+        return type('R', (), {'content': self.routes[url]})
+
+
+def _patch(monkeypatch, routes, calls=None):
+    monkeypatch.setattr(web_grab.httpx, 'Client',
+                        lambda **kw: _Client(routes, calls))

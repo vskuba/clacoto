@@ -29,23 +29,6 @@ class Chat:
         self.id, self.title, self.username = id, title, username
 
 
-class _Dialog:
-    def __init__(self, entity):
-        self.entity = entity
-
-
-class _Client:
-    def __init__(self, entities):
-        self._entities = entities
-
-    async def get_dialogs(self):
-        return [_Dialog(e) for e in self._entities]
-
-
-def _list(entities, kind=''):
-    return asyncio.run(telegram_dialogs_list(_Client(entities), kind))
-
-
 def test_kinds_split_by_class_and_flags():
     """Private chat — by class `User`, channel — by `broadcast`, megagroup — by `megagroup`, rest — group."""
     rows = _list([User(1, 'Aunt'), Channel(2, 'News', broadcast=True),
@@ -119,3 +102,20 @@ def test_entity_object_survives_for_reuse():
     [row] = _list([channel])
 
     assert row['entity'] is channel
+
+
+class _Dialog:
+    def __init__(self, entity):
+        self.entity = entity
+
+
+class _Client:
+    def __init__(self, entities):
+        self._entities = entities
+
+    async def get_dialogs(self):
+        return [_Dialog(e) for e in self._entities]
+
+
+def _list(entities, kind=''):
+    return asyncio.run(telegram_dialogs_list(_Client(entities), kind))

@@ -12,99 +12,6 @@ from clacoto.browser.scenario.browser_scenario import BrowserScenarioField
 from clacoto.browser.scenario.browser_scenario_rows import browser_scenario_rows_collect
 
 
-class _Target:
-    """One node inside a row: it reads as text, an attribute, or a form field."""
-
-    def __init__(self, text=None, attr=None, inp=None, fail=False, log=None, tag=''):
-        self.text, self.attr, self.inp, self.fail = text, attr, inp, fail
-        self.log, self.tag = log, tag
-
-    async def inner_text(self, timeout=0):
-        self._touch()
-        return self.text or ''
-
-    async def get_attribute(self, name, timeout=0):
-        self._touch()
-        return self.attr
-
-    async def input_value(self, timeout=0):
-        self._touch()
-        return self.inp
-
-    def _touch(self):
-        if self.fail:
-            raise RuntimeError('element detached')
-        if self.log is not None:
-            self.log.append(self.tag)
-
-
-class _Locator:
-    """A substitute locator: `.first.wait_for`, count, `.nth`, `.locator` inside a row.
-
-    The elements are either maps of rows `{selector: specification}` or one `_Target`
-    (a field's locator). `.locator(sel)` inside a row hands out a nested list, a field, or
-            an empty locator — "the row does not have this".
-    """
-
-    def __init__(self, items, wait_fail=False):
-        self.items = items
-        self.waits = []
-        self._wait_fail = wait_fail
-        self.first = _First(self)
-
-    async def count(self):
-        return len(self.items)
-
-    def nth(self, index):
-        return _Locator._Row(self.items[index])
-
-    class _Row:
-        def __init__(self, mapping):
-            self.mapping = mapping
-
-        def locator(self, selector):
-            spec = self.mapping.get(selector)
-            if spec is None:
-                return _Locator([])
-            if isinstance(spec, list):
-                return _Locator(spec)
-            return _Locator([spec])
-
-
-class _First:
-    """The locator's `.first`: in Playwright that is a locator too — readable like any other."""
-
-    def __init__(self, owner):
-        self.owner = owner
-        self.head = owner.items[0] if owner.items else None
-
-    async def wait_for(self, timeout=0):
-        self.owner.waits.append(timeout)
-        if self.owner._wait_fail or not self.owner.items:
-            raise TimeoutError('the rows did not appear')
-
-    async def inner_text(self, **kw):
-        return await self.head.inner_text(**kw)
-
-    async def get_attribute(self, name, **kw):
-        return await self.head.get_attribute(name, **kw)
-
-    async def input_value(self, **kw):
-        return await self.head.input_value(**kw)
-
-
-def _rows(mapping_list, wait_fail=False):
-    return _Locator(mapping_list, wait_fail=wait_fail)
-
-
-def _field(name, selector, **kw):
-    return BrowserScenarioField(name=name, selector=selector, **kw)
-
-
-def _collect(locator, fields, timeout=99, depth=3):
-    return asyncio.run(browser_scenario_rows_collect(locator, fields, timeout, depth))
-
-
 # ————— emptiness and waiting —————
 
 def test_absent_list_is_an_empty_answer_not_an_error():
@@ -243,3 +150,96 @@ def test_rows_are_capped_at_the_limit(monkeypatch):
     locator = _rows([{'.t': _Target(text=str(i))} for i in range(6)])
     got = _collect(locator, [_field('t', '.t')])
     assert len(got) == 3 and [r['t'] for r in got] == ['0', '1', '2']
+
+
+class _Target:
+    """One node inside a row: it reads as text, an attribute, or a form field."""
+
+    def __init__(self, text=None, attr=None, inp=None, fail=False, log=None, tag=''):
+        self.text, self.attr, self.inp, self.fail = text, attr, inp, fail
+        self.log, self.tag = log, tag
+
+    async def inner_text(self, timeout=0):
+        self._touch()
+        return self.text or ''
+
+    async def get_attribute(self, name, timeout=0):
+        self._touch()
+        return self.attr
+
+    async def input_value(self, timeout=0):
+        self._touch()
+        return self.inp
+
+    def _touch(self):
+        if self.fail:
+            raise RuntimeError('element detached')
+        if self.log is not None:
+            self.log.append(self.tag)
+
+
+class _Locator:
+    """A substitute locator: `.first.wait_for`, count, `.nth`, `.locator` inside a row.
+
+    The elements are either maps of rows `{selector: specification}` or one `_Target`
+    (a field's locator). `.locator(sel)` inside a row hands out a nested list, a field, or
+            an empty locator — "the row does not have this".
+    """
+
+    def __init__(self, items, wait_fail=False):
+        self.items = items
+        self.waits = []
+        self._wait_fail = wait_fail
+        self.first = _First(self)
+
+    async def count(self):
+        return len(self.items)
+
+    def nth(self, index):
+        return _Locator._Row(self.items[index])
+
+    class _Row:
+        def __init__(self, mapping):
+            self.mapping = mapping
+
+        def locator(self, selector):
+            spec = self.mapping.get(selector)
+            if spec is None:
+                return _Locator([])
+            if isinstance(spec, list):
+                return _Locator(spec)
+            return _Locator([spec])
+
+
+class _First:
+    """The locator's `.first`: in Playwright that is a locator too — readable like any other."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.head = owner.items[0] if owner.items else None
+
+    async def wait_for(self, timeout=0):
+        self.owner.waits.append(timeout)
+        if self.owner._wait_fail or not self.owner.items:
+            raise TimeoutError('the rows did not appear')
+
+    async def inner_text(self, **kw):
+        return await self.head.inner_text(**kw)
+
+    async def get_attribute(self, name, **kw):
+        return await self.head.get_attribute(name, **kw)
+
+    async def input_value(self, **kw):
+        return await self.head.input_value(**kw)
+
+
+def _rows(mapping_list, wait_fail=False):
+    return _Locator(mapping_list, wait_fail=wait_fail)
+
+
+def _field(name, selector, **kw):
+    return BrowserScenarioField(name=name, selector=selector, **kw)
+
+
+def _collect(locator, fields, timeout=99, depth=3):
+    return asyncio.run(browser_scenario_rows_collect(locator, fields, timeout, depth))

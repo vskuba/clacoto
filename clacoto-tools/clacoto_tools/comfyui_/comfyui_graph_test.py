@@ -25,22 +25,6 @@ CATALOG = {
 }
 
 
-def _farm(monkeypatch, catalog=None):
-    """The `comfyui_node_info` substitute: the contract from `catalog`, `ValueError` for foreign ones."""
-    catalog = CATALOG if catalog is None else catalog
-
-    def fake(name, base=''):
-        if name not in catalog:
-            raise ValueError(f'the node {name} is not declared on the farm')
-        return catalog[name]
-
-    monkeypatch.setattr(node_mod, 'comfyui_node_info', fake)
-
-
-def _why(res):
-    return ' | '.join(p['why'] for p in res['nodes'])
-
-
 # ————— comfyui_graph_check —————
 
 def test_good_graph_fits_silently(monkeypatch, tmp_path):
@@ -233,3 +217,19 @@ def test_non_dict_sections_are_ignored(tmp_path):
     res = comfyui_graph_stale({'1': {'_cls': 'S', 'inputs': {}}, 'title': 'a'},
                               {'1': {'_cls': 'S', 'inputs': {}}, 'title': 'b'})
     assert res['same'] is True
+
+
+def _farm(monkeypatch, catalog=None):
+    """The `comfyui_node_info` substitute: the contract from `catalog`, `ValueError` for foreign ones."""
+    catalog = CATALOG if catalog is None else catalog
+
+    def fake(name, base=''):
+        if name not in catalog:
+            raise ValueError(f'the node {name} is not declared on the farm')
+        return catalog[name]
+
+    monkeypatch.setattr(node_mod, 'comfyui_node_info', fake)
+
+
+def _why(res):
+    return ' | '.join(p['why'] for p in res['nodes'])

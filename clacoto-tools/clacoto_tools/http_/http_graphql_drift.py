@@ -146,6 +146,26 @@ def http_graphql_drift_check(operations: list, fragments: list, types: dict,
     return problems
 
 
+def main() -> None:
+    """CLI: python -m http_.http_graphql_drift SOURCE… --schema FILE [--json] [--limit N]"""
+    parser = argparse.ArgumentParser(description='GraphQL operation drift against the schema')
+    parser.add_argument('sources', nargs='+', help='JS files, .graphql or directories')
+    parser.add_argument('--schema', required=True,
+                        help='schema.graphql or introspection-result JSON')
+    parser.add_argument('--json', action='store_true', help='problems as a JSON list')
+    parser.add_argument('--limit', type=int, default=10, help='lines in the human-readable output')
+    arguments = parser.parse_args()
+    types, roots = http_graphql_drift_schema_load(arguments.schema)
+    operations, fragments = http_graphql_drift_collect(arguments.sources)
+    problems = http_graphql_drift_check(operations, fragments, types, roots)
+    if arguments.json:
+        print(json.dumps([problem.to_dict() for problem in problems], ensure_ascii=False,
+                         indent=1))
+    else:
+        print(_digest(problems, operations, arguments.limit))
+    raise SystemExit(1 if problems else 0)
+
+
 # ------------------------------------------------------------------ details
 
 class _Ctx:
@@ -399,26 +419,6 @@ def _digest(problems: list, operations: list, limit: int) -> str:
     if len(problems) > limit:
         lines.append(f'… another {len(problems) - limit}')
     return '\n'.join(lines)
-
-
-def main() -> None:
-    """CLI: python -m http_.http_graphql_drift SOURCE… --schema FILE [--json] [--limit N]"""
-    parser = argparse.ArgumentParser(description='GraphQL operation drift against the schema')
-    parser.add_argument('sources', nargs='+', help='JS files, .graphql or directories')
-    parser.add_argument('--schema', required=True,
-                        help='schema.graphql or introspection-result JSON')
-    parser.add_argument('--json', action='store_true', help='problems as a JSON list')
-    parser.add_argument('--limit', type=int, default=10, help='lines in the human-readable output')
-    arguments = parser.parse_args()
-    types, roots = http_graphql_drift_schema_load(arguments.schema)
-    operations, fragments = http_graphql_drift_collect(arguments.sources)
-    problems = http_graphql_drift_check(operations, fragments, types, roots)
-    if arguments.json:
-        print(json.dumps([problem.to_dict() for problem in problems], ensure_ascii=False,
-                         indent=1))
-    else:
-        print(_digest(problems, operations, arguments.limit))
-    raise SystemExit(1 if problems else 0)
 
 
 if __name__ == '__main__':

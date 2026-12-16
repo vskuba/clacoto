@@ -15,32 +15,6 @@ import clacoto.browser.browser_session as session
 PNG = b'\x89PNG\r\n\x1a\nframe'
 
 
-class _Upstream:
-    """A stand-in for `browser_upstream_request`: remembers trips, answers by a script."""
-
-    def __init__(self, answer=None, error=None):
-        self.answer = answer if answer is not None else {}
-        self.error = error
-        self.reqs = []
-
-    async def __call__(self, method, path, payload=None, timeout=0.0, base=''):
-        self.reqs.append({'method': method, 'path': path, 'payload': payload,
-                          'timeout': timeout, 'base': base})
-        if self.error is not None:
-            raise self.error
-        return self.answer
-
-    def one(self):
-        assert len(self.reqs) == 1, self.reqs
-        return self.reqs[0]
-
-
-def _patch(monkeypatch, **kwargs):
-    fake = _Upstream(**kwargs)
-    monkeypatch.setattr(session, 'browser_upstream_request', fake)
-    return fake
-
-
 # ————— frame —————
 
 def test_shot_blank_session_returns_empty_without_request(monkeypatch):
@@ -152,3 +126,29 @@ def test_close_swallows_any_failure(monkeypatch):
         _patch(monkeypatch, error=error)
 
         assert asyncio.run(session.browser_session_close('s7')) is None, error
+
+
+class _Upstream:
+    """A stand-in for `browser_upstream_request`: remembers trips, answers by a script."""
+
+    def __init__(self, answer=None, error=None):
+        self.answer = answer if answer is not None else {}
+        self.error = error
+        self.reqs = []
+
+    async def __call__(self, method, path, payload=None, timeout=0.0, base=''):
+        self.reqs.append({'method': method, 'path': path, 'payload': payload,
+                          'timeout': timeout, 'base': base})
+        if self.error is not None:
+            raise self.error
+        return self.answer
+
+    def one(self):
+        assert len(self.reqs) == 1, self.reqs
+        return self.reqs[0]
+
+
+def _patch(monkeypatch, **kwargs):
+    fake = _Upstream(**kwargs)
+    monkeypatch.setattr(session, 'browser_upstream_request', fake)
+    return fake

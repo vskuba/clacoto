@@ -9,33 +9,6 @@ import clacoto.browser.browser_proxy as proxy_mod
 import clacoto.browser.scenario.browser_scenario_store as store
 
 
-class _Response:
-    status_code = 200
-    content = b'{"session": {"session_id": "s1"}}'
-
-    def json(self):
-        return {'session': {'session_id': 's1'}}
-
-
-class _Client:
-    """A stand-in for `httpx.AsyncClient`: instead of the network — a list of trip addresses."""
-
-    seen = []
-
-    def __init__(self, **kwargs):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def request(self, method, url, json=None, headers=None):
-        _Client.seen.append((method, url))
-        return _Response()
-
-
 @pytest.fixture
 def transport(monkeypatch):
     _Client.seen = []
@@ -96,3 +69,30 @@ def test_scenario_run_carries_base(transport, monkeypatch):
 
     assert transport == [('POST', 'http://manual:8000/browser/scenario/run')]
     assert answer['run_id'] == 7
+
+
+class _Response:
+    status_code = 200
+    content = b'{"session": {"session_id": "s1"}}'
+
+    def json(self):
+        return {'session': {'session_id': 's1'}}
+
+
+class _Client:
+    """A stand-in for `httpx.AsyncClient`: instead of the network — a list of trip addresses."""
+
+    seen = []
+
+    def __init__(self, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def request(self, method, url, json=None, headers=None):
+        _Client.seen.append((method, url))
+        return _Response()

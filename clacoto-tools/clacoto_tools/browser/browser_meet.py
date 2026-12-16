@@ -71,37 +71,9 @@ def browser_meet_merge(transcript: list, rows: list) -> list:
     return changed
 
 
-def _close(old: str, new: str) -> bool:
-    """Meet edits the end of a phrase: we call it the same block if the beginning (80%) matched."""
-    n = int(min(len(old), len(new)) * 0.8)
-    return n >= 12 and old[:n] == new[:n]
-
-
 def browser_meet_format(transcript: list) -> str:
     """The transcript as text: one "Name: phrase" per line."""
     return '\n'.join(f'{s or "?"}: {t}' for s, t in transcript) + '\n'
-
-
-def _page(browser, url: str):
-    code = url.rstrip('/').rsplit('/', 1)[-1].split('?')[0]
-    for page in browser.contexts[0].pages:
-        if code and code in page.url:
-            return page
-    page = browser.contexts[0].new_page()
-    page.goto(url, wait_until='domcontentloaded')
-    return page
-
-
-def _click_any(page, texts: list, timeout: int = 4000) -> str:
-    for text in texts:
-        button = page.locator(f'button:has-text("{text}")').first
-        try:
-            button.wait_for(state='visible', timeout=timeout)
-            button.click()
-            return text
-        except Exception:
-            continue
-    return ''
 
 
 def browser_meet_join(page, name: str = '') -> str:
@@ -238,6 +210,34 @@ def main(argv=None):
                 print(f'captions HTML → {args.out} ({len(html)} chars)')
         finally:
             browser.close()
+
+
+def _close(old: str, new: str) -> bool:
+    """Meet edits the end of a phrase: we call it the same block if the beginning (80%) matched."""
+    n = int(min(len(old), len(new)) * 0.8)
+    return n >= 12 and old[:n] == new[:n]
+
+
+def _page(browser, url: str):
+    code = url.rstrip('/').rsplit('/', 1)[-1].split('?')[0]
+    for page in browser.contexts[0].pages:
+        if code and code in page.url:
+            return page
+    page = browser.contexts[0].new_page()
+    page.goto(url, wait_until='domcontentloaded')
+    return page
+
+
+def _click_any(page, texts: list, timeout: int = 4000) -> str:
+    for text in texts:
+        button = page.locator(f'button:has-text("{text}")').first
+        try:
+            button.wait_for(state='visible', timeout=timeout)
+            button.click()
+            return text
+        except Exception:
+            continue
+    return ''
 
 
 if __name__ == '__main__':

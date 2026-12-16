@@ -78,35 +78,6 @@ def test_uvicorn_mirror_run_sync_reraises_in_loop():
         asyncio.run(caller())
 
 
-# ————— the copy of the page —————
-
-class _PanelClient:
-    def __init__(self, body=HTML):
-        self.base_url = 'http://127.0.0.1:8011/'
-        self.cookies = httpx.Cookies()
-        self.body = body
-        self.calls = []
-        self.closed = False
-
-    async def request(self, method, path):
-        self.calls.append((method, path))
-        return type('_R', (), {'text': self.body})()
-
-    async def aclose(self):
-        self.closed = True
-
-
-def _panel(monkeypatch, body=HTML):
-    """The login to the panel substituted: the origin address and the copy's body — no network."""
-    made = []
-    async def fake_client(base='', user='', password=''):
-        client = _PanelClient(body)
-        made.append((client, base, user, password))
-        return client
-    monkeypatch.setattr(panel_mod, 'uvicorn_panel_client', fake_client)
-    return made
-
-
 def test_uvicorn_mirror_body_and_origin_fetches_page_fresh(monkeypatch):
     """The copy is taken in one go: the page (with the query!), origin without a slash, the cookie."""
     made = _panel(monkeypatch)
@@ -115,42 +86,6 @@ def test_uvicorn_mirror_body_and_origin_fetches_page_fresh(monkeypatch):
     assert body == HTML and origin == 'http://127.0.0.1:8011'
     client = made[0][0]
     assert client.calls == [('GET', '/admin/x?tab=2')] and client.closed
-
-
-class _Api:
-    """A stand-in for the httpx.Client with which the mirror proxies to the panel."""
-
-    def __init__(self, **kw):
-        self.init = kw
-        self.calls = []
-        self.closed = False
-
-    def request(self, method, path, content=None, headers=None):
-        self.calls.append((method, path, content, headers))
-        if '/dead' in path:
-            raise httpx.ConnectError('the panel is dead')
-        return type('_R', (), {'status_code': 201, 'content': b'{"ok": 1}',
-                               'headers': {'content-type': 'application/json'}})()
-
-    def close(self):
-        self.closed = True
-
-
-def _copy(monkeypatch, apis, body=HTML, origin='http://127.0.0.1:1'):
-    """A mirror over a copy: the origin panel unreachable, the proxy a stand-in."""
-    async def fake_body(page, base, user='', password=''):
-        return body, origin, httpx.Cookies()
-    monkeypatch.setattr(mirror, '_body_and_origin', fake_body)
-
-    def factory(**kw):
-        api = _Api(**kw)
-        apis.append(api)
-        return api
-    monkeypatch.setattr(mirror.httpx, 'Client', factory)
-
-
-def _origin_of(url):
-    return 'http://127.0.0.1:' + url.split('/')[2].split(':')[1]
 
 
 def test_uvicorn_mirror_serves_copy_at_its_own_path(monkeypatch):
@@ -209,3 +144,68 @@ def test_uvicorn_mirror_closes_proxy_on_exit(monkeypatch):
     with uvicorn_mirror('/p') as url:
         urllib.request.urlopen(_origin_of(url) + '/static/a.js', timeout=5)
     assert apis[0].closed
+
+
+# ————— the copy of the page —————
+
+class _PanelClient:
+    def __init__(self, body=HTML):
+        self.base_url = 'http://127.0.0.1:8011/'
+        self.cookies = httpx.Cookies()
+        self.body = body
+        self.calls = []
+        self.closed = False
+
+    async def request(self, method, path):
+        self.calls.append((method, path))
+        return type('_R', (), {'text': self.body})()
+
+    async def aclose(self):
+        self.closed = True
+
+
+def _panel(monkeypatch, body=HTML):
+    """The login to the panel substituted: the origin address and the copy's body — no network."""
+    made = []
+    async def fake_client(base='', user='', password=''):
+        client = _PanelClient(body)
+        made.append((client, base, user, password))
+        return client
+    monkeypatch.setattr(panel_mod, 'uvicorn_panel_client', fake_client)
+    return made
+
+
+class _Api:
+    """A stand-in for the httpx.Client with which the mirror proxies to the panel."""
+
+    def __init__(self, **kw):
+        self.init = kw
+        self.calls = []
+        self.closed = False
+
+    def request(self, method, path, content=None, headers=None):
+        self.calls.append((method, path, content, headers))
+        if '/dead' in path:
+            raise httpx.ConnectError('the panel is dead')
+        return type('_R', (), {'status_code': 201, 'content': b'{"ok": 1}',
+                               'headers': {'content-type': 'application/json'}})()
+
+    def close(self):
+        self.closed = True
+
+
+def _copy(monkeypatch, apis, body=HTML, origin='http://127.0.0.1:1'):
+    """A mirror over a copy: the origin panel unreachable, the proxy a stand-in."""
+    async def fake_body(page, base, user='', password=''):
+        return body, origin, httpx.Cookies()
+    monkeypatch.setattr(mirror, '_body_and_origin', fake_body)
+
+    def factory(**kw):
+        api = _Api(**kw)
+        apis.append(api)
+        return api
+    monkeypatch.setattr(mirror.httpx, 'Client', factory)
+
+
+def _origin_of(url):
+    return 'http://127.0.0.1:' + url.split('/')[2].split(':')[1]

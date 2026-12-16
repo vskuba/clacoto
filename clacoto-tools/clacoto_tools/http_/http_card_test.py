@@ -28,14 +28,6 @@ SPEC = {
 }
 
 
-def _anchored(html, number):
-    start = html.find(f'data-m="{number}"')
-    assert start != -1, f'anchor {number} was not placed'
-    begin = html.rfind('>', 0, start) + 1
-    end = html.find('</span>', start)
-    return html[begin:end]
-
-
 def test_http_card_html_masks_keys_ignoring_case():
     html = http_card_html(SPEC)
     assert 'zzz999888777' not in html and 'secretkey123' not in html
@@ -94,3 +86,11 @@ def test_find_line_by_tuple_and_header_name():
     assert _find_line(lines, ('fiat_data', 'nope')) is None
     heads = [('Authorization: ••••••', ('authorization',))]
     assert _find_line(heads, ('Authorization',), lower=True) == 0
+
+
+def _anchored(html, number):
+    start = html.find(f'data-m="{number}"')
+    assert start != -1, f'anchor {number} was not placed'
+    begin = html.rfind('>', 0, start) + 1
+    end = html.find('</span>', start)
+    return html[begin:end]

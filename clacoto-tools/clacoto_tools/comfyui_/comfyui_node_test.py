@@ -14,34 +14,6 @@ import clacoto.comfyui_.comfyui_node as node_mod
 from clacoto.comfyui_.comfyui_node import comfyui_node_info, comfyui_node_sees
 
 
-class _Resp:
-    """The `/object_info` answer: a context manager with JSON inside."""
-
-    def __init__(self, body):
-        self._body = io.BytesIO(json.dumps(body).encode('utf-8'))
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self):
-        return self._body.read()
-
-
-def _farm(monkeypatch, body):
-    """The `urlopen` substitute: returns `body`; returns the list of requested addresses."""
-    seen = []
-
-    def fake(url, timeout=None):
-        seen.append(url)
-        return _Resp(body)
-
-    monkeypatch.setattr(node_mod.urllib.request, 'urlopen', fake)
-    return seen
-
-
 def test_string_input_type_has_no_enumerate(monkeypatch):
     """A type string (`MODEL`, `INT`) — an input with empty `values`: there is no file there."""
     _farm(monkeypatch, {'KSampler': {'input': {
@@ -120,3 +92,31 @@ def test_sees_says_no_for_absent_file(monkeypatch):
         'required': {'ckpt_name': [['sd.safetensors']]}}}})
     assert comfyui_node_sees('Loader', 'other.safetensors') == \
         {'visible': False, 'input': '', 'values': 0}
+
+
+class _Resp:
+    """The `/object_info` answer: a context manager with JSON inside."""
+
+    def __init__(self, body):
+        self._body = io.BytesIO(json.dumps(body).encode('utf-8'))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self._body.read()
+
+
+def _farm(monkeypatch, body):
+    """The `urlopen` substitute: returns `body`; returns the list of requested addresses."""
+    seen = []
+
+    def fake(url, timeout=None):
+        seen.append(url)
+        return _Resp(body)
+
+    monkeypatch.setattr(node_mod.urllib.request, 'urlopen', fake)
+    return seen

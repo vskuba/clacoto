@@ -13,21 +13,6 @@ import clacoto.web_.web_probe as probe_mod
 from clacoto.web_.web_probe import WEB_PROBE_NODE, _probe_script, web_probe, web_probe_rects
 
 
-def _page(monkeypatch, dom):
-    """A fake page: no DOM dump — we return the prepared text, argv is untouched."""
-    seen = {}
-
-    @contextlib.contextmanager
-    def served(src, probe_js, seed_js=''):
-        seen['probe_js'] = probe_js
-        seen['seed_js'] = seed_js
-        yield 'http://127.0.0.1:9/page.html'
-    monkeypatch.setattr(probe_mod, '_served_page', served)
-    monkeypatch.setattr(probe_mod, '_dump_dom',
-                        lambda browser, url, size, budget: dom)
-    return seen
-
-
 # ————— the probe's wrapper —————
 
 def test_probe_script_wraps_await_and_catch():
@@ -121,3 +106,18 @@ def test_dump_dom_failures_are_named(monkeypatch):
     monkeypatch.setattr(probe_mod.subprocess, 'run', hang)
     with pytest.raises(RuntimeError, match='did not finish'):
         probe_mod._dump_dom('/c', 'http://h', (1, 1), 0)
+
+
+def _page(monkeypatch, dom):
+    """A fake page: no DOM dump — we return the prepared text, argv is untouched."""
+    seen = {}
+
+    @contextlib.contextmanager
+    def served(src, probe_js, seed_js=''):
+        seen['probe_js'] = probe_js
+        seen['seed_js'] = seed_js
+        yield 'http://127.0.0.1:9/page.html'
+    monkeypatch.setattr(probe_mod, '_served_page', served)
+    monkeypatch.setattr(probe_mod, '_dump_dom',
+                        lambda browser, url, size, budget: dom)
+    return seen

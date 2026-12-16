@@ -16,21 +16,6 @@ from clacoto.page_.page_wire import page_wire_check
 REPO = Path(__file__).resolve().parents[3]
 
 
-def _project(tmp_path, routers_text, templates, nav_text, routers_name='main.py'):
-    """A mini project: one router file, a templates directory, a navigation file."""
-    routers = tmp_path / 'routers'
-    routers.mkdir()
-    (routers / routers_name).write_text(routers_text, encoding='utf-8')
-    templates_dir = tmp_path / 'templates'
-    for name in templates:
-        target = templates_dir / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text('<html></html>', encoding='utf-8')
-    nav = tmp_path / 'nav.html'
-    nav.write_text(nav_text, encoding='utf-8')
-    return routers, templates_dir, nav
-
-
 ROUTER = """
 from fastapi import APIRouter
 router = APIRouter()
@@ -151,3 +136,18 @@ def test_cli_marks_holes(tmp_path):
     export_line = [ln for ln in proc.stdout.splitlines() if '/orders/export' in ln][0]
     assert users_line.startswith('✓') and export_line.startswith('✗')
     assert 'template=NO' in export_line
+
+
+def _project(tmp_path, routers_text, templates, nav_text, routers_name='main.py'):
+    """A mini project: one router file, a templates directory, a navigation file."""
+    routers = tmp_path / 'routers'
+    routers.mkdir()
+    (routers / routers_name).write_text(routers_text, encoding='utf-8')
+    templates_dir = tmp_path / 'templates'
+    for name in templates:
+        target = templates_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('<html></html>', encoding='utf-8')
+    nav = tmp_path / 'nav.html'
+    nav.write_text(nav_text, encoding='utf-8')
+    return routers, templates_dir, nav

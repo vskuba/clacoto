@@ -122,20 +122,6 @@ def image_pair_splice(base, patch, out, pos, axis='y',
             'pos': pos, 'size': [w, h], 'mode': comp.mode}
 
 
-def _runs(flags, start: int) -> list:
-    """Run-together Trues into intervals (inclusive, shifted by start)."""
-    groups, s = [], None
-    for i, f in enumerate(flags):
-        if f and s is None:
-            s = i
-        elif not f and s is not None:
-            groups.append((start + s, start + i - 1))
-            s = None
-    if s is not None:
-        groups.append((start + s, start + len(flags) - 1))
-    return groups
-
-
 def main() -> None:
     """CLI: `python -m image_.image_pair diff-rows|splice …`."""
     import argparse
@@ -182,6 +168,20 @@ def main() -> None:
                   f'→ {r["out"]} ({r["size"][0]}x{r["size"][1]} {r["mode"]})')
     except (OSError, ValueError) as err:
         raise SystemExit(f'error: {err}')
+
+
+def _runs(flags, start: int) -> list:
+    """Run-together Trues into intervals (inclusive, shifted by start)."""
+    groups, s = [], None
+    for i, f in enumerate(flags):
+        if f and s is None:
+            s = i
+        elif not f and s is not None:
+            groups.append((start + s, start + i - 1))
+            s = None
+    if s is not None:
+        groups.append((start + s, start + len(flags) - 1))
+    return groups
 
 
 if __name__ == '__main__':

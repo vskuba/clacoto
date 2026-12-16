@@ -17,15 +17,6 @@ OTHER = (250, 250, 250)
 WIDE, TALL = 80, 40
 
 
-def _canvas(rows=(), wide=WIDE, tall=TALL, color=BEIGE, ground=OTHER):
-    """A `wide`x`tall` frame where the `rows` rows are filled with `color`, the rest is `ground`."""
-    im = Image.new('RGB', (wide, tall), ground)
-    for y in rows:
-        for x in range(wide):
-            im.putpixel((x, y), color)
-    return im
-
-
 def test_band_row_matches_by_color():
     """A row of the wanted color is a band, foreign neighbouring rows do not join it."""
     assert image_band_find(_canvas([5, 6, 7, 8, 20, 21, 22, 23]), BEIGE) == [(5, 8), (20, 23)]
@@ -126,3 +117,12 @@ def test_band_crop_format_and_ext_name_files(tmp_path):
     png = image_band_crop(_canvas([5, 6, 7, 8]), str(tmp_path / 'k'), fmt='jpeg',
                           ext='jpg', color=BEIGE)
     assert png['files'][0].endswith('_01.jpg')
+
+
+def _canvas(rows=(), wide=WIDE, tall=TALL, color=BEIGE, ground=OTHER):
+    """A `wide`x`tall` frame where the `rows` rows are filled with `color`, the rest is `ground`."""
+    im = Image.new('RGB', (wide, tall), ground)
+    for y in rows:
+        for x in range(wide):
+            im.putpixel((x, y), color)
+    return im

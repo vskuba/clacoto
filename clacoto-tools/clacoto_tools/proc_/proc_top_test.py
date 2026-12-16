@@ -18,43 +18,6 @@ from clacoto.proc_.proc_top import proc_top_mem
 REPO = Path(__file__).resolve().parents[3]
 
 
-def _stub_proc(monkeypatch, tmp_path, procs, page=4096, fail_listdir=False):
-    """A fake `/proc`: `procs` = {pid: (comm|None, statm line|None)}.
-
-    `comm=None` — no comm file, `statm=None` — no statm file: the process must
-    be skipped, not crash the walk. `fail_listdir` — a non-Linux simulation.
-    """
-    root = tmp_path / 'proc'
-    root.mkdir(parents=True, exist_ok=True)
-    for pid, (comm, statm) in procs.items():
-        d = root / str(pid)
-        d.mkdir(parents=True)
-        if statm is not None:
-            (d / 'statm').write_text(statm, encoding='utf-8')
-        if comm is not None:
-            (d / 'comm').write_text(comm + '\n', encoding='utf-8')
-    for junk in ('self', 'net'):      # non-numeric listdir entries must be cut
-        (root / junk).mkdir(exist_ok=True)
-    monkeypatch.setattr(proc_top, '_PROC_PAGE', page)
-    real_listdir, real_open = os.listdir, open
-
-    def fake_listdir(path):
-        if str(path) == '/proc':
-            if fail_listdir:
-                raise OSError(2, 'No such file or directory', '/proc')
-            return real_listdir(root)
-        return real_listdir(path)
-
-    def fake_open(file, *args, **kwargs):
-        name = str(file)
-        if name.startswith('/proc/'):
-            file = str(root / name[len('/proc/'):])
-        return real_open(file, *args, **kwargs)
-
-    monkeypatch.setattr(os, 'listdir', fake_listdir)
-    monkeypatch.setattr('builtins.open', fake_open)
-
-
 def test_top_sorts_by_rss_descending_and_reports_bytes(monkeypatch, tmp_path):
     """The heavy ones first; `rss` is pages × page size; the name is cut from the newline."""
     _stub_proc(monkeypatch, tmp_path, {
@@ -157,3 +120,40 @@ def test_cli_prints_json_sorted_and_exits_zero():
     rows = json.loads(proc.stdout)
     assert 0 < len(rows) <= 3
     assert all(a['rss'] >= b['rss'] for a, b in zip(rows, rows[1:]))
+
+
+def _stub_proc(monkeypatch, tmp_path, procs, page=4096, fail_listdir=False):
+    """A fake `/proc`: `procs` = {pid: (comm|None, statm line|None)}.
+
+    `comm=None` — no comm file, `statm=None` — no statm file: the process must
+    be skipped, not crash the walk. `fail_listdir` — a non-Linux simulation.
+    """
+    root = tmp_path / 'proc'
+    root.mkdir(parents=True, exist_ok=True)
+    for pid, (comm, statm) in procs.items():
+        d = root / str(pid)
+        d.mkdir(parents=True)
+        if statm is not None:
+            (d / 'statm').write_text(statm, encoding='utf-8')
+        if comm is not None:
+            (d / 'comm').write_text(comm + '\n', encoding='utf-8')
+    for junk in ('self', 'net'):      # non-numeric listdir entries must be cut
+        (root / junk).mkdir(exist_ok=True)
+    monkeypatch.setattr(proc_top, '_PROC_PAGE', page)
+    real_listdir, real_open = os.listdir, open
+
+    def fake_listdir(path):
+        if str(path) == '/proc':
+            if fail_listdir:
+                raise OSError(2, 'No such file or directory', '/proc')
+            return real_listdir(root)
+        return real_listdir(path)
+
+    def fake_open(file, *args, **kwargs):
+        name = str(file)
+        if name.startswith('/proc/'):
+            file = str(root / name[len('/proc/'):])
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'listdir', fake_listdir)
+    monkeypatch.setattr('builtins.open', fake_open)

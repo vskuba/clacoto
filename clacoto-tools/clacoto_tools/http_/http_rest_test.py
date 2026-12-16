@@ -12,28 +12,6 @@ from clacoto.http_.http_rest import http_rest_call, http_rest_schema
 URL = 'https://api.shop.test/v1/orders'
 
 
-class _Resp:
-    """A urllib answer: `status` and `read()` — like a real HTTPResponse's."""
-
-    def __init__(self, payload, status=200):
-        self._raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-        self.status = status
-
-    def read(self):
-        return self._raw
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _http_error(payload, code):
-    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    return urllib.error.HTTPError('https://x.test', code, 'fail', None, io.BytesIO(raw))
-
-
 @pytest.fixture
 def fake_net(monkeypatch):
     """Swaps `urlopen` and the header cache: requests are written into a list, answers go in order."""
@@ -188,3 +166,25 @@ def test_schema_openapi_without_paths_is_not_found(monkeypatch):
     monkeypatch.setattr(rest, 'http_rest_call',
                         lambda url, **kw: {'ok': True, 'status': 200, 'body': {'info': {}}})
     assert http_rest_schema(URL)['found'] is None
+
+
+class _Resp:
+    """A urllib answer: `status` and `read()` — like a real HTTPResponse's."""
+
+    def __init__(self, payload, status=200):
+        self._raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.status = status
+
+    def read(self):
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_error(payload, code):
+    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    return urllib.error.HTTPError('https://x.test', code, 'fail', None, io.BytesIO(raw))

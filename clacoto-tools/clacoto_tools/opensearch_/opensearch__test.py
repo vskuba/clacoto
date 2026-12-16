@@ -21,25 +21,6 @@ from clacoto.opensearch_.opensearch_ import (
 )
 
 
-def _env_file(tmp_path, url='https://os.example.com/', strategy='opensearch-with-long-numerals',
-              cookie='AAA', saml='BBB', drop=()):
-    """An env file in tmp_path; drop — which keys not to write at all."""
-    lines = []
-    for key, val in (('OPENSEARCH_URL', url), ('OPENSEARCH_STRATEGY', strategy),
-                     ('OPENSEARCH_COOKIE', cookie), ('OPENSEARCH_COOKIE_SAML', saml)):
-        if key not in drop:
-            lines.append(f'{key}={val}')
-    p = tmp_path / '.env.local'
-    p.write_text('\n'.join(lines) + '\n')
-    return str(p)
-
-
-def _env(tmp_path, **kw):
-    return {'file': _env_file(tmp_path, **kw),
-            'url': 'https://os.example.com', 'strategy': 'strat',
-            'cookies': {'security_authentication': 'AAA', 'security_authentication_saml1': 'BBB'}}
-
-
 # ————— access config —————
 
 def test_env_reads_file_and_strips_trailing_slash(tmp_path):
@@ -197,12 +178,6 @@ def test_filters_value_may_contain_equals():
     assert opensearch_filters('all', ['k=a=b'])[1] == {'match_phrase': {'k': 'a=b'}}
 
 
-def _ns(**kw):
-    base = dict(filter=None, sort=None, size=100, fields=None, time_field='timestamp',
-                time_from=None, time_to=None)
-    return argparse.Namespace(**{**base, **kw})
-
-
 def test_build_body_single_clause_is_not_wrapped_in_bool():
     body = _build_body('idx-*', 'all', _ns())
     assert body['params']['index'] == 'idx-*'
@@ -279,25 +254,6 @@ def test_join_sort_glues_negative_field():
 def test_join_sort_leaves_others_alone():
     assert _join_sort(['--sort=ts', '--sort']) == ['--sort=ts', '--sort']
     assert _join_sort(['--size', '5']) == ['--size', '5']
-
-
-# ————— opensearch_search: HTTP mechanics —————
-
-class _Resp:
-    def __init__(self, payload, set_cookies=()):
-        self._payload = payload
-        self.headers = Message()
-        for c in set_cookies:
-            self.headers.add_header('Set-Cookie', c)
-
-    def read(self):
-        return self._payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
 
 
 def test_search_posts_url_headers_and_returns_raw_response(tmp_path, monkeypatch):
@@ -409,3 +365,47 @@ def test_cli_agg_without_group_or_hist_errors(monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['opensearch_', 'agg', 'i', 'all'])
     with pytest.raises(SystemExit):
         main()
+
+
+def _env_file(tmp_path, url='https://os.example.com/', strategy='opensearch-with-long-numerals',
+              cookie='AAA', saml='BBB', drop=()):
+    """An env file in tmp_path; drop — which keys not to write at all."""
+    lines = []
+    for key, val in (('OPENSEARCH_URL', url), ('OPENSEARCH_STRATEGY', strategy),
+                     ('OPENSEARCH_COOKIE', cookie), ('OPENSEARCH_COOKIE_SAML', saml)):
+        if key not in drop:
+            lines.append(f'{key}={val}')
+    p = tmp_path / '.env.local'
+    p.write_text('\n'.join(lines) + '\n')
+    return str(p)
+
+
+def _env(tmp_path, **kw):
+    return {'file': _env_file(tmp_path, **kw),
+            'url': 'https://os.example.com', 'strategy': 'strat',
+            'cookies': {'security_authentication': 'AAA', 'security_authentication_saml1': 'BBB'}}
+
+
+def _ns(**kw):
+    base = dict(filter=None, sort=None, size=100, fields=None, time_field='timestamp',
+                time_from=None, time_to=None)
+    return argparse.Namespace(**{**base, **kw})
+
+
+# ————— opensearch_search: HTTP mechanics —————
+
+class _Resp:
+    def __init__(self, payload, set_cookies=()):
+        self._payload = payload
+        self.headers = Message()
+        for c in set_cookies:
+            self.headers.add_header('Set-Cookie', c)
+
+    def read(self):
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False

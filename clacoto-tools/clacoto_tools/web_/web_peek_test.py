@@ -12,49 +12,6 @@ import clacoto.web_.web_peek as peek_mod
 from clacoto.web_.web_peek import _proxy_url, web_peek, web_peek_markers
 
 
-class _Resp:
-    """A stand-in for the httpx answer: the body as bytes, `json()` raises ValueError like the real one."""
-
-    def __init__(self, status=200, body=b'hello', headers=None, url='https://site.test/x'):
-        self.status_code, self.content, self.url = status, body, url
-        self.headers = headers or {'server': 'nginx'}
-
-    @property
-    def text(self):
-        return self.content.decode('utf-8')
-
-    def json(self):
-        import json
-        return json.loads(self.content)
-
-
-class _Client:
-    """A stand-in for `http_pool_client`: instead of the network — the recorded request arguments."""
-
-    def __init__(self, sink, resp):
-        self.sink, self.resp = sink, resp
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def request(self, method, url, content=None, headers=None):
-        self.sink.update({'method': method, 'url': url, 'content': content,
-                          'headers': headers})
-        return self.resp
-
-
-def _pool(monkeypatch, sink, resp):
-    """A client fake + a record of how it was assembled (timeout, proxy, redirects)."""
-    def factory(**kw):
-        sink.update({'factory': kw})
-        return _Client(sink, resp)
-    monkeypatch.setattr(peek_mod, 'http_pool_client', factory)
-    return sink
-
-
 # ————— the answer's shape —————
 
 def test_answer_shape_is_named_in_full(monkeypatch):
@@ -123,3 +80,46 @@ def test_markers_name_line_numbers(monkeypatch):
     out = asyncio.run(web_peek_markers('https://site.test/',
                                        ['<div id="root">', 'nothing here', 'skeleton']))
     assert out == {'status': 200, '<div id="root">': 2, 'nothing here': None, 'skeleton': 3}
+
+
+class _Resp:
+    """A stand-in for the httpx answer: the body as bytes, `json()` raises ValueError like the real one."""
+
+    def __init__(self, status=200, body=b'hello', headers=None, url='https://site.test/x'):
+        self.status_code, self.content, self.url = status, body, url
+        self.headers = headers or {'server': 'nginx'}
+
+    @property
+    def text(self):
+        return self.content.decode('utf-8')
+
+    def json(self):
+        import json
+        return json.loads(self.content)
+
+
+class _Client:
+    """A stand-in for `http_pool_client`: instead of the network — the recorded request arguments."""
+
+    def __init__(self, sink, resp):
+        self.sink, self.resp = sink, resp
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def request(self, method, url, content=None, headers=None):
+        self.sink.update({'method': method, 'url': url, 'content': content,
+                          'headers': headers})
+        return self.resp
+
+
+def _pool(monkeypatch, sink, resp):
+    """A client fake + a record of how it was assembled (timeout, proxy, redirects)."""
+    def factory(**kw):
+        sink.update({'factory': kw})
+        return _Client(sink, resp)
+    monkeypatch.setattr(peek_mod, 'http_pool_client', factory)
+    return sink

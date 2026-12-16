@@ -9,14 +9,6 @@ import json
 from clacoto.comfyui_.comfyui_collection import comfyui_collection_status
 
 
-def _persona(tmp_path, scenes, rows):
-    """The persona catalog: a scene dataset plus the manifest journal nearby."""
-    (tmp_path / 'collection').mkdir()
-    (tmp_path / 'scenes.dataset.json').write_text(json.dumps(scenes), encoding='utf-8')
-    (tmp_path / 'collection' / 'manifest.json').write_text(json.dumps(rows), encoding='utf-8')
-    return tmp_path
-
-
 def test_all_passed_scenes_closed_without_warnings(tmp_path):
     """Every scene with a pass line is closed; the "finish off" and "missing" tails are absent entirely."""
     d = _persona(tmp_path, [{'id': 'a'}, {'id': 'b'}],
@@ -72,3 +64,11 @@ def test_both_tails_listed_in_fixed_order(tmp_path):
     got = comfyui_collection_status(d)
     assert got == ('the collection closed 1/3; finish off seed+1000: weak (best 0.20); '
                    'frames missing entirely: gone')
+
+
+def _persona(tmp_path, scenes, rows):
+    """The persona catalog: a scene dataset plus the manifest journal nearby."""
+    (tmp_path / 'collection').mkdir()
+    (tmp_path / 'scenes.dataset.json').write_text(json.dumps(scenes), encoding='utf-8')
+    (tmp_path / 'collection' / 'manifest.json').write_text(json.dumps(rows), encoding='utf-8')
+    return tmp_path

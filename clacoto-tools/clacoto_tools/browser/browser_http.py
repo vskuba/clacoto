@@ -140,13 +140,13 @@ def browser_http_wait(sid: str, contains: str, tries: int = 10,
     return page
 
 
-def _base(sid: str) -> str:
-    return BROWSER_HTTP_BASES.get(sid, BROWSER_HTTP_URL)
-
-
 def browser_http_capture(sid: str, out: str) -> str:
     """A window frame into a file (the base64 from the container lands on disk as is)."""
     shot = browser_http_call('POST', f'/browser/session/{sid}/capture', {},
                             timeout=90, base=_base(sid))
     Path(out).write_bytes(base64.b64decode(shot['image'].split(',', 1)[-1]))
     return out
+
+
+def _base(sid: str) -> str:
+    return BROWSER_HTTP_BASES.get(sid, BROWSER_HTTP_URL)

@@ -156,14 +156,6 @@ def test_insert_long_value_goes_base64_inside_values():
     assert 'CONVERT(FROM_BASE64(' in line and line.endswith('USING utf8mb4));')
 
 
-# ————— CLI —————
-
-def _cli(*args):
-    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
-    return subprocess.run([sys.executable, '-m', 'clacoto.sql_.sql_build', *args],
-                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
-
-
 def test_cli_insert_prints_one_line_per_row():
     res = _cli('insert', 'agents', '--values', json.dumps([{'a': 1}, {'b': None}]))
     assert res.returncode == 0, res.stderr
@@ -176,3 +168,11 @@ def test_cli_update_without_where_fails_loudly():
     res = _cli('update', 'agents', '--values', '{"a": 1}')
     assert res.returncode != 0
     assert 'where' in (res.stderr + res.stdout).lower()
+
+
+# ————— CLI —————
+
+def _cli(*args):
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
+    return subprocess.run([sys.executable, '-m', 'clacoto.sql_.sql_build', *args],
+                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)

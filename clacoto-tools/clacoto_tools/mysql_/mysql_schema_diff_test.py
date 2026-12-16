@@ -19,10 +19,6 @@ import pytest
 import clacoto.mysql_.mysql_schema_diff as mod
 
 
-def _col(type_, collation='', nullable='NO', default='—', extra=''):
-    return (type_, collation, nullable, default, extra)
-
-
 # ————— comparison: absence and field divergence —————
 
 
@@ -136,3 +132,7 @@ def test_format_line_carries_both_values():
 
     assert 'collation' in said and 't.title' in said
     assert 'utf8mb4_general_ci │ utf8mb4_0900_ai_ci' in said
+
+
+def _col(type_, collation='', nullable='NO', default='—', extra=''):
+    return (type_, collation, nullable, default, extra)

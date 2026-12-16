@@ -27,17 +27,6 @@ STAGES = "SELECT 'before' AS stage;\nSELECT 'after' AS stage;\n"
 GUARD = "SET @s := (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 't');\n"
 
 
-def _dir(tmp_path, files):
-    """A migrations directory from a {name: text} dict: files land exactly as named."""
-    for name, text in files.items():
-        (tmp_path / name).write_text(text, encoding='utf-8')
-    return tmp_path
-
-
-def _kinds(findings, name=None):
-    return [f['kind'] for f in findings if name is None or f['file'] == name]
-
-
 # ————— rollout order —————
 
 
@@ -298,3 +287,14 @@ def test_brackets_inside_counts_nesting():
     raw = "ADD UNIQUE KEY u ((IF(a='x',b,NULL)), y); rest"
     assert _brackets_inside(raw, raw.index('((')) == "(IF(a='x',b,NULL)), y"
     assert _brackets_inside('u ((a', 5) == ''       # an unclosed parenthesis — empty, not a crash
+
+
+def _dir(tmp_path, files):
+    """A migrations directory from a {name: text} dict: files land exactly as named."""
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding='utf-8')
+    return tmp_path
+
+
+def _kinds(findings, name=None):
+    return [f['kind'] for f in findings if name is None or f['file'] == name]

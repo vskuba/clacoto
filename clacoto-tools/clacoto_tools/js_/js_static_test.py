@@ -28,24 +28,6 @@ def temp_in_tmp(monkeypatch, tmp_path):
                         lambda *a, **kw: real_td(*a, dir=str(tmp_path), **kw))
 
 
-class _RunSpy:
-    """node — a spy: remembers argv/kw and lets you look into the loader files before exit."""
-
-    def __init__(self, monkeypatch, which='/usr/bin/node'):
-        self.calls = []
-        monkeypatch.setattr(js.shutil, 'which', lambda name: which)
-        monkeypatch.setattr(js.subprocess, 'run', self._run)
-
-    def _run(self, argv, **kw):
-        call = {'argv': argv, 'kw': kw}
-        register = Path(next(a for a in argv if a.startswith('--import='))[len('--import='):])
-        call['register'] = register.read_text(encoding='utf-8')
-        loader = re.search(r'register\((".*?")', call['register']).group(1)
-        call['loader'] = Path(json.loads(loader)).read_text(encoding='utf-8')
-        self.calls.append(call)
-        return subprocess.CompletedProcess(argv, 0, stdout='ok\n', stderr='')
-
-
 # ————— the node call shape and the environment (replaced run) —————
 
 def test_no_node_raises_file_not_found_without_run(monkeypatch):
@@ -146,3 +128,21 @@ def test_custom_prefix_maps_own_layout(temp_in_tmp, tmp_path):
                          roots=[pub], prefix='/assets/')
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'asset'
+
+
+class _RunSpy:
+    """node — a spy: remembers argv/kw and lets you look into the loader files before exit."""
+
+    def __init__(self, monkeypatch, which='/usr/bin/node'):
+        self.calls = []
+        monkeypatch.setattr(js.shutil, 'which', lambda name: which)
+        monkeypatch.setattr(js.subprocess, 'run', self._run)
+
+    def _run(self, argv, **kw):
+        call = {'argv': argv, 'kw': kw}
+        register = Path(next(a for a in argv if a.startswith('--import='))[len('--import='):])
+        call['register'] = register.read_text(encoding='utf-8')
+        loader = re.search(r'register\((".*?")', call['register']).group(1)
+        call['loader'] = Path(json.loads(loader)).read_text(encoding='utf-8')
+        self.calls.append(call)
+        return subprocess.CompletedProcess(argv, 0, stdout='ok\n', stderr='')

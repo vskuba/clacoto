@@ -21,27 +21,6 @@ HEALTHY = {'value': {'tabs': [{'tab': 'list', 'chars': 400}], 'errors': [],
                     'broken': []}}
 
 
-def _mirror(monkeypatch, url='http://127.0.0.1:9/p', fault=None, seen=None):
-    """The mirror substituted: yields the copy's address or refuses to open it."""
-    @contextlib.contextmanager
-    def fake(page, base, user, password):
-        seen.append((page, base, user, password))
-        if fault:
-            raise fault
-        yield url
-    monkeypatch.setattr(mirror_mod, 'uvicorn_mirror', fake)
-    return seen
-
-
-def _drive(monkeypatch, got=HEALTHY, seen=None):
-    """The browser substituted: answers with a roster, having recorded the address, script and arguments."""
-    def fake(url, script, **kw):
-        seen.append((url, script, kw))
-        return got
-    monkeypatch.setattr(web_drive, 'web_drive_eval', fake)
-    return seen
-
-
 # ————— the decision "what is a finding and what is not" —————
 
 def test_uvicorn_sweep_intact_page_gets_no_marks():
@@ -170,3 +149,24 @@ def test_uvicorn_sweep_main_passes_size_and_skips(monkeypatch):
                                       '--skip', '/node/list'])
     assert sweep._sweep_main() == 0
     assert seen == {'pages': ['/a'], 'size': (1024, 768), 'skip': ('/node/list',)}
+
+
+def _mirror(monkeypatch, url='http://127.0.0.1:9/p', fault=None, seen=None):
+    """The mirror substituted: yields the copy's address or refuses to open it."""
+    @contextlib.contextmanager
+    def fake(page, base, user, password):
+        seen.append((page, base, user, password))
+        if fault:
+            raise fault
+        yield url
+    monkeypatch.setattr(mirror_mod, 'uvicorn_mirror', fake)
+    return seen
+
+
+def _drive(monkeypatch, got=HEALTHY, seen=None):
+    """The browser substituted: answers with a roster, having recorded the address, script and arguments."""
+    def fake(url, script, **kw):
+        seen.append((url, script, kw))
+        return got
+    monkeypatch.setattr(web_drive, 'web_drive_eval', fake)
+    return seen

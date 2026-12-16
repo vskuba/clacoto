@@ -25,31 +25,6 @@ dense_encoder: TextEmbedding | None = None
 sparse_encoder: SparseTextEmbedding | None = None
 
 
-def _qdrant_db_get_client() -> AsyncQdrantClient:
-    """
-    Creates and returns the Qdrant client (Singleton).
-    """
-    global qdrant_client
-    if qdrant_client:
-        return qdrant_client
-
-    qdrant_client = AsyncQdrantClient(host="qdrant", port=6333)
-    if not qdrant_client:
-        raise Exception("Failed to create Qdrant client")
-    return qdrant_client
-
-
-def _init_encoders():
-    """
-    Initializes the local fastembed encoders exactly once.
-    """
-    global dense_encoder, sparse_encoder
-    if dense_encoder is None:
-        dense_encoder = TextEmbedding(model_name=EMBEDDING_MODEL)
-    if sparse_encoder is None:
-        sparse_encoder = SparseTextEmbedding(model_name=SPARSE_MODEL)
-
-
 async def qdrant_save(collection_name: str, metadata: dict, data: list[dict]) -> int:
     """
     Dynamic data saving into Qdrant based on the metadata schema with strict validation.
@@ -348,3 +323,28 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
     )
 
     return response
+
+
+def _qdrant_db_get_client() -> AsyncQdrantClient:
+    """
+    Creates and returns the Qdrant client (Singleton).
+    """
+    global qdrant_client
+    if qdrant_client:
+        return qdrant_client
+
+    qdrant_client = AsyncQdrantClient(host="qdrant", port=6333)
+    if not qdrant_client:
+        raise Exception("Failed to create Qdrant client")
+    return qdrant_client
+
+
+def _init_encoders():
+    """
+    Initializes the local fastembed encoders exactly once.
+    """
+    global dense_encoder, sparse_encoder
+    if dense_encoder is None:
+        dense_encoder = TextEmbedding(model_name=EMBEDDING_MODEL)
+    if sparse_encoder is None:
+        sparse_encoder = SparseTextEmbedding(model_name=SPARSE_MODEL)

@@ -14,22 +14,6 @@ import pytest
 from clacoto.web_ import web_drive
 
 
-class _Resp:
-    """A urllib answer: a context manager with a .read()."""
-
-    def __init__(self, payload: bytes):
-        self._p = payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def read(self):
-        return self._p
-
-
 # ————— parsing DevTools events —————
 
 def test_console_api_joins_args_and_keeps_level():
@@ -115,16 +99,6 @@ def test_wait_document_timeout_is_not_fatal(monkeypatch):
     web_drive._wait_document(None, 'http://h/p', [])
 
 
-# ————— one CDP call —————
-
-class _Sock:
-    def settimeout(self, t):
-        pass
-
-    def close(self):
-        pass
-
-
 def test_cdp_returns_result_records_events_and_raises_on_error(monkeypatch):
     """Between the request, events go into the console; an error answer — a RuntimeError in words."""
     inbox = [json.dumps({'method': 'Runtime.consoleAPICalled',
@@ -151,60 +125,6 @@ def test_cdp_timeout_words_name_method_and_budget(monkeypatch):
     monkeypatch.setattr(web_drive, 'adb_ws_recv', timeout)
     with pytest.raises(RuntimeError, match='Runtime.enable'):
         web_drive._cdp(_Sock(), 1, 'Runtime.enable', {}, [], timeout=0.05)
-
-
-# ————— the run in full —————
-
-class _Proc:
-    def __init__(self, log):
-        self.log = log
-
-    def poll(self):
-        return 0 if 'term' in self.log else None
-
-    def terminate(self):
-        self.log.append('term')
-
-    def wait(self, timeout=0):
-        return 0
-
-    def kill(self):
-        self.log.append('kill')
-
-
-def _fake_drive(monkeypatch, tmp_path, answers):
-    """A `_drive` frame without chrome: the profile in tmp_path, the transport and targets — dummies."""
-    argvs, calls = [], {}
-    monkeypatch.setattr(web_drive, 'web_shot_browser', lambda: '/bin/chrome')
-    monkeypatch.setattr(web_drive, 'web_shot_argv', lambda b, size=None: ['chrome'])
-    profile = tmp_path / 'profile'
-    profile.mkdir(exist_ok=True)
-    monkeypatch.setattr(web_drive.tempfile, 'mkdtemp',
-                        lambda **kw: str(profile))
-
-    log = []
-    monkeypatch.setattr(web_drive.subprocess, 'Popen',
-                        lambda argv, **kw: argvs.append(argv) or _Proc(log))
-    monkeypatch.setattr(web_drive, '_wait_port', lambda p: 9222)
-    monkeypatch.setattr(web_drive, '_page_target',
-                        lambda port, url: 'ws://target')
-    monkeypatch.setattr(web_drive, 'adb_ws_open', lambda url: _Sock())
-
-    def fake_cdp(sock, msg_id, method, params, console, timeout=15.0):
-        expr = params.get('expression', '')
-        if 'location.href' in expr:
-            return {'result': {'value': 'http://h/p|complete'}}
-        if method == 'Runtime.evaluate' and 'localStorage' in expr:
-            calls['storage'] = expr
-            return {'result': {'value': 'v1'}}
-        if method == 'Runtime.evaluate':
-            calls['eval'] = expr
-            return answers['eval']
-        if method == 'Page.captureScreenshot':
-            return {'data': base64.b64encode(b'IMG').decode()}
-        return {}
-    monkeypatch.setattr(web_drive, '_cdp', fake_cdp)
-    return argvs, calls
 
 
 def test_eval_refuses_missing_page_and_url_goes_straight(monkeypatch, tmp_path):
@@ -265,3 +185,83 @@ def test_drive_wrapper_exception_raises_runtime(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match='boom'):
         web_drive._drive('/bin/chrome', 'http://h/p', 'return 1',
                          1000, (), '', (100, 200))
+
+
+class _Resp:
+    """A urllib answer: a context manager with a .read()."""
+
+    def __init__(self, payload: bytes):
+        self._p = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self._p
+
+
+# ————— one CDP call —————
+
+class _Sock:
+    def settimeout(self, t):
+        pass
+
+    def close(self):
+        pass
+
+
+# ————— the run in full —————
+
+class _Proc:
+    def __init__(self, log):
+        self.log = log
+
+    def poll(self):
+        return 0 if 'term' in self.log else None
+
+    def terminate(self):
+        self.log.append('term')
+
+    def wait(self, timeout=0):
+        return 0
+
+    def kill(self):
+        self.log.append('kill')
+
+
+def _fake_drive(monkeypatch, tmp_path, answers):
+    """A `_drive` frame without chrome: the profile in tmp_path, the transport and targets — dummies."""
+    argvs, calls = [], {}
+    monkeypatch.setattr(web_drive, 'web_shot_browser', lambda: '/bin/chrome')
+    monkeypatch.setattr(web_drive, 'web_shot_argv', lambda b, size=None: ['chrome'])
+    profile = tmp_path / 'profile'
+    profile.mkdir(exist_ok=True)
+    monkeypatch.setattr(web_drive.tempfile, 'mkdtemp',
+                        lambda **kw: str(profile))
+
+    log = []
+    monkeypatch.setattr(web_drive.subprocess, 'Popen',
+                        lambda argv, **kw: argvs.append(argv) or _Proc(log))
+    monkeypatch.setattr(web_drive, '_wait_port', lambda p: 9222)
+    monkeypatch.setattr(web_drive, '_page_target',
+                        lambda port, url: 'ws://target')
+    monkeypatch.setattr(web_drive, 'adb_ws_open', lambda url: _Sock())
+
+    def fake_cdp(sock, msg_id, method, params, console, timeout=15.0):
+        expr = params.get('expression', '')
+        if 'location.href' in expr:
+            return {'result': {'value': 'http://h/p|complete'}}
+        if method == 'Runtime.evaluate' and 'localStorage' in expr:
+            calls['storage'] = expr
+            return {'result': {'value': 'v1'}}
+        if method == 'Runtime.evaluate':
+            calls['eval'] = expr
+            return answers['eval']
+        if method == 'Page.captureScreenshot':
+            return {'data': base64.b64encode(b'IMG').decode()}
+        return {}
+    monkeypatch.setattr(web_drive, '_cdp', fake_cdp)
+    return argvs, calls

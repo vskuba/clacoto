@@ -22,52 +22,6 @@ TCP_HEADER = ('  sl  local_address rem_address   st tx_queue rx_queue '
               'tr tm->when retrnsmt   uid  timeout inode')
 
 
-def _tcp_row(local_hex, st, inode):
-    """A `/proc/net/tcp` line: `0100007F:1F90` + state + inode in field 10."""
-    return f'   0: {local_hex} 00000000:0000 {st} 00000000:00000000 00:00000000 00000000  1000 0 {inode} 1'
-
-
-def _proc_tree(root, procs):
-    """A fake `/proc`: `{pid: {'comm','cmdline','ppid','utime','stime','threads','state',
-    'VmRSS','uid','stat_raw','no_comm','fds'}}`."""
-    root.mkdir(parents=True, exist_ok=True)
-    for pid, p in procs.items():
-        d = root / str(pid)
-        d.mkdir(parents=True)
-        comm = p.get('comm', f'p{pid}')
-        if not p.get('no_comm'):
-            (d / 'comm').write_text(comm + '\n', encoding='utf-8')
-        argv = p.get('cmdline', [comm])
-        (d / 'cmdline').write_bytes(b'\x00'.join(a.encode() for a in argv) + b'\x00')
-        if p.get('stat_raw') is not None:
-            (d / 'stat').write_text(p['stat_raw'], encoding='utf-8')
-        else:
-            (d / 'stat').write_text(
-                f"{pid} ({comm}) {p.get('state', 'S')} {p.get('ppid', 1)} "
-                + ' '.join(['0'] * 9)
-                + f" {p.get('utime', 0)} {p.get('stime', 0)} 0 0 20 0 {p.get('threads', 1)}"
-                + ' 0 0 0 0 0\n', encoding='utf-8')
-        if 'VmRSS' in p or 'uid' in p:
-            status = []
-            if 'VmRSS' in p:
-                status.append(f"VmRSS:\t{p['VmRSS']} kB")
-            if 'uid' in p:
-                status.append(f"Uid:\t{p['uid']}\t{p['uid']}\t{p['uid']}\t{p['uid']}")
-            (d / 'status').write_text('\n'.join(status) + '\n', encoding='utf-8')
-        for fd_name, link in (p.get('fds') or {}).items():
-            (d / 'fd').mkdir(exist_ok=True)
-            os.symlink(link, str(d / 'fd' / fd_name))
-    return root
-
-
-def _net(root, **files):
-    """`/proc/net/{tcp,tcp6,udp,udp6}`: `tcp=['0: 0100007F:1F90 ... 999 1', ...]`."""
-    net = root / 'net'
-    net.mkdir()
-    for name, rows in files.items():
-        (net / name).write_text('\n'.join([TCP_HEADER] + rows) + '\n', encoding='utf-8')
-
-
 # ————— list —————
 
 def test_list_sorts_pids_numerically_and_joins_cmdline(tmp_path):
@@ -381,3 +335,49 @@ def test_cli_stat_without_pid_explains_and_exits_one():
                           cwd=REPO, env={'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 1 and '--pid' in proc.stderr
+
+
+def _tcp_row(local_hex, st, inode):
+    """A `/proc/net/tcp` line: `0100007F:1F90` + state + inode in field 10."""
+    return f'   0: {local_hex} 00000000:0000 {st} 00000000:00000000 00:00000000 00000000  1000 0 {inode} 1'
+
+
+def _proc_tree(root, procs):
+    """A fake `/proc`: `{pid: {'comm','cmdline','ppid','utime','stime','threads','state',
+    'VmRSS','uid','stat_raw','no_comm','fds'}}`."""
+    root.mkdir(parents=True, exist_ok=True)
+    for pid, p in procs.items():
+        d = root / str(pid)
+        d.mkdir(parents=True)
+        comm = p.get('comm', f'p{pid}')
+        if not p.get('no_comm'):
+            (d / 'comm').write_text(comm + '\n', encoding='utf-8')
+        argv = p.get('cmdline', [comm])
+        (d / 'cmdline').write_bytes(b'\x00'.join(a.encode() for a in argv) + b'\x00')
+        if p.get('stat_raw') is not None:
+            (d / 'stat').write_text(p['stat_raw'], encoding='utf-8')
+        else:
+            (d / 'stat').write_text(
+                f"{pid} ({comm}) {p.get('state', 'S')} {p.get('ppid', 1)} "
+                + ' '.join(['0'] * 9)
+                + f" {p.get('utime', 0)} {p.get('stime', 0)} 0 0 20 0 {p.get('threads', 1)}"
+                + ' 0 0 0 0 0\n', encoding='utf-8')
+        if 'VmRSS' in p or 'uid' in p:
+            status = []
+            if 'VmRSS' in p:
+                status.append(f"VmRSS:\t{p['VmRSS']} kB")
+            if 'uid' in p:
+                status.append(f"Uid:\t{p['uid']}\t{p['uid']}\t{p['uid']}\t{p['uid']}")
+            (d / 'status').write_text('\n'.join(status) + '\n', encoding='utf-8')
+        for fd_name, link in (p.get('fds') or {}).items():
+            (d / 'fd').mkdir(exist_ok=True)
+            os.symlink(link, str(d / 'fd' / fd_name))
+    return root
+
+
+def _net(root, **files):
+    """`/proc/net/{tcp,tcp6,udp,udp6}`: `tcp=['0: 0100007F:1F90 ... 999 1', ...]`."""
+    net = root / 'net'
+    net.mkdir()
+    for name, rows in files.items():
+        (net / name).write_text('\n'.join([TCP_HEADER] + rows) + '\n', encoding='utf-8')

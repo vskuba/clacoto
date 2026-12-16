@@ -35,34 +35,6 @@ _BODY = ('<w:p><w:r><w:t>ЗМІСТ</w:t></w:r></w:p>' + _LINE('ВСТУП')
 _TITLES = {'ВСТУП': 5, '1.1. Пункт': 6, 'СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ': 25}
 
 
-def _docx(path: str, body: str = _BODY) -> str:
-    """A minimal .docx with a table of contents and two sections."""
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr(DOCX_TYPES, _CT)
-        z.writestr('_rels/.rels', _RELS)
-        z.writestr(DOCX_RELS, _RELS)
-        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
-                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
-    return str(path)
-
-
-def _pkg(tmp_path, body: str = _BODY) -> str:
-    """An unpacked package: the `docx_toc_*` edits need the document on disk, not in memory."""
-    target = str(Path(tmp_path if isinstance(tmp_path, str) else tempfile.mkdtemp()) )
-    return docx_unpack(_docx(str(Path(target) / 'src.docx'), body), str(Path(target) / 'pkg'))
-
-
-def _fake_print(monkeypatch, plan: dict, calls: list) -> None:
-    """Printing and the PDF search are swapped: pages come from the plan, soffice is not called."""
-    monkeypatch.setattr(toc_module, 'docx_toc_render', lambda src, out_dir=None: 'fake.pdf')
-
-    def find(pdf_path, titles, skip_pages=()):
-        calls.append(list(titles))
-        return {t: plan[t] for t in titles if t in plan}
-
-    monkeypatch.setattr(pdf_toc_module, 'pdf_toc_find_pages', find)
-
-
 def test_docx_toc_headings_skips_toc_lines_and_table_text(tmp_path):
     got = docx_toc_headings(docx_load(_pkg(tmp_path)), r'^(ВСТУП|СПИСОК ВИКОРИСТАНИХ)\b',
                             r'^[0-9]+\.[0-9]+')
@@ -135,3 +107,31 @@ def test_docx_toc_render_refuses_without_soffice(monkeypatch):
 def test_docx_toc_render_prints_pdf(tmp_path):
     pdf = Path(docx_toc_render(_docx(str(tmp_path / 'src.docx')), str(tmp_path / 'out')))
     assert pdf.exists() and pdf.read_bytes()[:4] == b'%PDF' and pdf.stat().st_size > 1000
+
+
+def _docx(path: str, body: str = _BODY) -> str:
+    """A minimal .docx with a table of contents and two sections."""
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(DOCX_TYPES, _CT)
+        z.writestr('_rels/.rels', _RELS)
+        z.writestr(DOCX_RELS, _RELS)
+        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
+                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
+    return str(path)
+
+
+def _pkg(tmp_path, body: str = _BODY) -> str:
+    """An unpacked package: the `docx_toc_*` edits need the document on disk, not in memory."""
+    target = str(Path(tmp_path if isinstance(tmp_path, str) else tempfile.mkdtemp()) )
+    return docx_unpack(_docx(str(Path(target) / 'src.docx'), body), str(Path(target) / 'pkg'))
+
+
+def _fake_print(monkeypatch, plan: dict, calls: list) -> None:
+    """Printing and the PDF search are swapped: pages come from the plan, soffice is not called."""
+    monkeypatch.setattr(toc_module, 'docx_toc_render', lambda src, out_dir=None: 'fake.pdf')
+
+    def find(pdf_path, titles, skip_pages=()):
+        calls.append(list(titles))
+        return {t: plan[t] for t in titles if t in plan}
+
+    monkeypatch.setattr(pdf_toc_module, 'pdf_toc_find_pages', find)

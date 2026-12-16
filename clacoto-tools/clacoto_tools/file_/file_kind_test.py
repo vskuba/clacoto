@@ -20,12 +20,6 @@ MP4 = b'\x00\x00\x00\x18ftypmvis' + b'\x00' * 16
 PDF = b'%PDF-1.7' + b'\x00' * 24
 
 
-def _put(tmp_path, name, body):
-    p = tmp_path / name
-    p.write_bytes(body)
-    return str(p)
-
-
 # ————— the label lies: the format is named by the bytes —————
 
 def test_file_kind_jpeg_named_png_says_jpg_and_suggests(tmp_path):
@@ -135,3 +129,9 @@ def test_file_kind_missing_file_raises(tmp_path):
     """The file is not there — FileNotFoundError, not a silent binary."""
     with pytest.raises(FileNotFoundError):
         file_kind(str(tmp_path / 'ghost.png'))
+
+
+def _put(tmp_path, name, body):
+    p = tmp_path / name
+    p.write_bytes(body)
+    return str(p)

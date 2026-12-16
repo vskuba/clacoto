@@ -19,11 +19,6 @@ REPO = Path(__file__).resolve().parents[3]
 ISO = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
 
 
-def _raw(path):
-    with open(path, encoding='utf-8') as f:
-        return json.load(f)
-
-
 # ————— save / load —————
 
 def test_file_snap_save_writes_table_and_timestamp(tmp_path):
@@ -145,3 +140,8 @@ def test_file_snap_cli_show_prints_table(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert 'widget' in proc.stdout and '2015101325' in proc.stdout
     assert proc.stdout.rstrip().endswith('err=')
+
+
+def _raw(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)

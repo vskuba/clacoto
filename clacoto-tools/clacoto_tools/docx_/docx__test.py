@@ -28,29 +28,6 @@ _SECT = ('<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
          'w:footer="708" w:gutter="0"/></w:sectPr></w:pPr></w:p>')
 
 
-def _docx(path: str, body: str, rels: str = _EMPTY_RELS, extra: dict | None = None) -> str:
-    """Build a minimal .docx: body, package rels, types — plus whatever is ordered from above."""
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr(DOCX_TYPES, _CT)
-        z.writestr('_rels/.rels', _RELS)
-        z.writestr(DOCX_RELS, rels)
-        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
-                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
-        for name, text in (extra or {}).items():
-            z.writestr(name, text)
-    return str(path)
-
-
-def _para(text: str, extra: str = '') -> str:
-    """A paragraph with text and anything inside `w:pPr`."""
-    return f'<w:p><w:pPr>{extra}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>'
-
-
-def _dir_of(tmp_path, body: str, rels: str = _EMPTY_RELS, extra: dict | None = None) -> str:
-    """An unpacked package in tmp_path — what body edits work on."""
-    return docx_unpack(_docx(str(tmp_path / 'src.docx'), body, rels, extra), str(tmp_path / 'pkg'))
-
-
 def test_docx_unpack_pack_keeps_part_list(tmp_path):
     src = _docx(str(tmp_path / 'a.docx'), _para('one') + _SECT)
     docx_unpack(src, str(tmp_path / 'pkg'))
@@ -139,3 +116,26 @@ def test_docx_rels_map_and_empty_part_helpers(tmp_path):
     assert docx_rels_map(_RELS) == {'rId1': 'word/document.xml'}
     assert docx_part(str(tmp_path), DOCX_RELS) == ''
     assert docx_attr_num(None, 'w:w') == 0 and docx_child(None, 'w:p') is None
+
+
+def _docx(path: str, body: str, rels: str = _EMPTY_RELS, extra: dict | None = None) -> str:
+    """Build a minimal .docx: body, package rels, types — plus whatever is ordered from above."""
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(DOCX_TYPES, _CT)
+        z.writestr('_rels/.rels', _RELS)
+        z.writestr(DOCX_RELS, rels)
+        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
+                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
+        for name, text in (extra or {}).items():
+            z.writestr(name, text)
+    return str(path)
+
+
+def _para(text: str, extra: str = '') -> str:
+    """A paragraph with text and anything inside `w:pPr`."""
+    return f'<w:p><w:pPr>{extra}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>'
+
+
+def _dir_of(tmp_path, body: str, rels: str = _EMPTY_RELS, extra: dict | None = None) -> str:
+    """An unpacked package in tmp_path — what body edits work on."""
+    return docx_unpack(_docx(str(tmp_path / 'src.docx'), body, rels, extra), str(tmp_path / 'pkg'))

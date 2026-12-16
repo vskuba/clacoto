@@ -13,11 +13,6 @@ import pytest
 import clacoto.browser.browser_cookie as ck
 
 
-def _cookie(name, domain='example.com', path='/', value='1', expires=-1, secure=False):
-    return {'name': name, 'domain': domain, 'path': path, 'value': value,
-            'expires': expires, 'secure': secure}
-
-
 FUTURE = 2 ** 31 - 1
 
 
@@ -226,3 +221,8 @@ def test_domain_match_never_grows_scope():
     """Without the dot in the domain — exactly one host: widening the rule ourselves is not allowed."""
     assert ck._domain_match('sub.example.com', 'example.com') is False
     assert ck._domain_match('example.com.evil.com', '.example.com') is False
+
+
+def _cookie(name, domain='example.com', path='/', value='1', expires=-1, secure=False):
+    return {'name': name, 'domain': domain, 'path': path, 'value': value,
+            'expires': expires, 'secure': secure}

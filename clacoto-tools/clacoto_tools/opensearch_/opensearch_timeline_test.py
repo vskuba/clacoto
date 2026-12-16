@@ -7,16 +7,6 @@ from clacoto.opensearch_.opensearch_timeline import opensearch_timeline_format, 
 POD = 'app-daemon-consumer.check-statusmxzhf'
 
 
-def _hit(ts, message=None, level='INFO', text=None):
-    """A hit in the opensearch_hits shape: jsonPayload, or the stderr textPayload."""
-    src = {'resource': {'labels': {'pod_name': POD}}, 'timestamp': ts}
-    if text is not None:
-        src['textPayload'] = text
-    else:
-        src['jsonPayload'] = {'logLevel': level, 'message': message}
-    return {'ts': ts, '_source': src}
-
-
 def test_opensearch_filters_lucene_string_becomes_query_string():
     """A non-JSON string goes into query_string, not down the JSON parsing."""
     parts = opensearch_filters('jsonPayload.message:*nack*')
@@ -75,3 +65,13 @@ def test_opensearch_timeline_format_clock_and_pod_tail():
     row = opensearch_timeline_rows([_hit('2026-11-17T12:12:02.719000+00:00', 'a\nb', 'DEBUG')],
                                    sql=True)[0]
     assert opensearch_timeline_format(row) == '12:12:02.719  mxzhf  DEBUG    a b'
+
+
+def _hit(ts, message=None, level='INFO', text=None):
+    """A hit in the opensearch_hits shape: jsonPayload, or the stderr textPayload."""
+    src = {'resource': {'labels': {'pod_name': POD}}, 'timestamp': ts}
+    if text is not None:
+        src['textPayload'] = text
+    else:
+        src['jsonPayload'] = {'logLevel': level, 'message': message}
+    return {'ts': ts, '_source': src}

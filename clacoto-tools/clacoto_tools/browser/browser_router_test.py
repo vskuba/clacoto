@@ -62,63 +62,6 @@ PARTS = {
 }
 
 
-def _methods_of(route) -> list:
-    """A socket route has no `methods` at all — it itself is "the other protocol"."""
-    return sorted(getattr(route, 'methods', None) or ['WS'])
-
-
-def _flatten(routes: list) -> list:
-    """Method + path pairs of a route list — accounting for the lazy `include_router`."""
-    out = []
-    for route in routes:
-        if isinstance(route, (APIRoute, APIWebSocketRoute)):
-            out += [(method, route.path) for method in _methods_of(route)]
-            continue
-
-        contexts = getattr(route, 'effective_route_contexts', None)
-        if contexts is not None:
-            out += [(method, (context.frontend_prefix or '') + context.original_route.path)
-                    for context in contexts()
-                    for method in _methods_of(context.original_route)]
-            continue
-
-        out += _flatten(getattr(route, 'routes', []))
-
-    return out
-
-
-def _walk(routes: list) -> list:
-    """The route objects themselves: an include wrapper shows them only through contexts."""
-    out = []
-    for route in routes:
-        contexts = getattr(route, 'effective_route_contexts', None)
-        if contexts is not None:
-            out += [context.original_route for context in contexts()]
-            continue
-
-        if isinstance(route, (APIRoute, APIWebSocketRoute)):
-            out.append(route)
-            continue
-
-        out += _walk(getattr(route, 'routes', []))
-
-    return out
-
-
-def _pairs_of(router) -> list:
-    return sorted(set(_flatten(router.routes)))
-
-
-def _paths(router) -> list:
-    return sorted({path for _, path in _pairs_of(router)})
-
-
-def _endpoints(routes: list) -> list:
-    """The handlers of a route list, with lazy includes taken apart."""
-    return [route.endpoint for route in _walk(routes)
-            if getattr(route, 'endpoint', None) is not None]
-
-
 # ————— composition —————
 
 def test_router_listing_sees_routes_behind_the_lazy_include():
@@ -219,3 +162,60 @@ def test_router_shares_one_path_between_two_methods():
     item = get_openapi(title='browser', version='1', routes=app.routes)['paths']['/browser/session']
 
     assert sorted(method for method in ('get', 'post', 'delete') if method in item) == ['get', 'post']
+
+
+def _methods_of(route) -> list:
+    """A socket route has no `methods` at all — it itself is "the other protocol"."""
+    return sorted(getattr(route, 'methods', None) or ['WS'])
+
+
+def _flatten(routes: list) -> list:
+    """Method + path pairs of a route list — accounting for the lazy `include_router`."""
+    out = []
+    for route in routes:
+        if isinstance(route, (APIRoute, APIWebSocketRoute)):
+            out += [(method, route.path) for method in _methods_of(route)]
+            continue
+
+        contexts = getattr(route, 'effective_route_contexts', None)
+        if contexts is not None:
+            out += [(method, (context.frontend_prefix or '') + context.original_route.path)
+                    for context in contexts()
+                    for method in _methods_of(context.original_route)]
+            continue
+
+        out += _flatten(getattr(route, 'routes', []))
+
+    return out
+
+
+def _walk(routes: list) -> list:
+    """The route objects themselves: an include wrapper shows them only through contexts."""
+    out = []
+    for route in routes:
+        contexts = getattr(route, 'effective_route_contexts', None)
+        if contexts is not None:
+            out += [context.original_route for context in contexts()]
+            continue
+
+        if isinstance(route, (APIRoute, APIWebSocketRoute)):
+            out.append(route)
+            continue
+
+        out += _walk(getattr(route, 'routes', []))
+
+    return out
+
+
+def _pairs_of(router) -> list:
+    return sorted(set(_flatten(router.routes)))
+
+
+def _paths(router) -> list:
+    return sorted({path for _, path in _pairs_of(router)})
+
+
+def _endpoints(routes: list) -> list:
+    """The handlers of a route list, with lazy includes taken apart."""
+    return [route.endpoint for route in _walk(routes)
+            if getattr(route, 'endpoint', None) is not None]

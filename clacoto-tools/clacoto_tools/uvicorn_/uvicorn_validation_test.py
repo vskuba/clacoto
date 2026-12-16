@@ -13,13 +13,6 @@ from clacoto.uvicorn_.uvicorn_validation import (uvicorn_validation_handler,
                                          uvicorn_validation_message)
 
 
-def _error(kind, *loc, **ctx):
-    error = {'type': kind, 'loc': list(loc), 'msg': 'English pydantic text'}
-    if ctx:
-        error['ctx'] = ctx
-    return error
-
-
 # ————— one error —————
 
 def test_uvicorn_validation_missing_field_in_our_words():
@@ -131,3 +124,10 @@ def test_uvicorn_validation_handler_returns_detail():
     response = asyncio.run(uvicorn_validation_handler(None, exc))
     assert response.status_code == 422
     assert json.loads(response.body) == {'detail': 'Fill in the password'}
+
+
+def _error(kind, *loc, **ctx):
+    error = {'type': kind, 'loc': list(loc), 'msg': 'English pydantic text'}
+    if ctx:
+        error['ctx'] = ctx
+    return error

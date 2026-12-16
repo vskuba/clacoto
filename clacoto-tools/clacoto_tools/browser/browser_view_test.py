@@ -11,36 +11,6 @@ import pytest
 import clacoto.browser.browser_view as view
 
 
-class _Page:
-    def __init__(self, url='https://a.test/1', closed=False, evaluate_result=''):
-        self.url = url
-        self.closed = closed
-        self.evaluate_result = evaluate_result
-        self.gotos = []
-        self.closed_pages = []
-
-    def is_closed(self):
-        return self.closed
-
-    async def evaluate(self, js, arg=None):
-        return self.evaluate_result
-
-    async def goto(self, url, **kwargs):
-        self.gotos.append(url)
-
-    async def close(self):
-        self.closed_pages.append(self.url)
-        self.closed = True
-
-
-async def _noop(*args, **kwargs):
-    return None
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
 # ————— error text —————
 
 def test_error_text_first_line_only():
@@ -74,26 +44,6 @@ def test_tabs_payload_active_zero_when_current_vanished(monkeypatch):
     assert view._tabs_payload(None, _Page('https://a.test/gone'))['active'] == 0
 
 
-# ————— message parsing —————
-
-def _apply(message, pages=None, state=None, session_id='s1', entry=None, monkeypatch=None):
-    """A run of one client message; returns (emitted, chosen tabs, pages)."""
-    pages = pages if pages is not None else [_Page(), _Page('https://a.test/2')]
-    if monkeypatch is not None:
-        monkeypatch.setattr(view, 'browser_pool_context_pages', lambda ctx: pages)
-    out, switched = [], []
-
-    async def emit(msg):
-        out.append(msg)
-
-    async def view_switch(page):
-        switched.append(page)
-
-    state = state if state is not None else {'page': pages[0], 'metadata': {}, 'cdp': None}
-    _run(view._message_apply(message, None, state, view_switch, emit, session_id, entry))
-    return out, switched, pages
-
-
 def test_switch_to_existing_tab_by_index(monkeypatch):
     _out, switched, _pages = _apply({'type': 'tab', 'index': 1}, monkeypatch=monkeypatch)
     assert switched and switched[0].url == 'https://a.test/2'
@@ -109,11 +59,6 @@ def test_first_tab_cannot_be_closed():
     """The first tab is the session itself: closing it means silently killing the session."""
     with pytest.raises(RuntimeError, match='first tab'):
         _apply({'type': 'tab_close', 'index': 0})
-
-
-class _Ctx:
-    def __init__(self, pages):
-        self.pages = pages
 
 
 def test_close_tab_by_index():
@@ -257,3 +202,58 @@ def test_cast_stop_detaches_when_pages_alive():
 
     asyncio.run(view._cast_stop(_Cdp()))
     assert log == ['Page.stopScreencast', 'detach']
+
+
+class _Page:
+    def __init__(self, url='https://a.test/1', closed=False, evaluate_result=''):
+        self.url = url
+        self.closed = closed
+        self.evaluate_result = evaluate_result
+        self.gotos = []
+        self.closed_pages = []
+
+    def is_closed(self):
+        return self.closed
+
+    async def evaluate(self, js, arg=None):
+        return self.evaluate_result
+
+    async def goto(self, url, **kwargs):
+        self.gotos.append(url)
+
+    async def close(self):
+        self.closed_pages.append(self.url)
+        self.closed = True
+
+
+async def _noop(*args, **kwargs):
+    return None
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+# ————— message parsing —————
+
+def _apply(message, pages=None, state=None, session_id='s1', entry=None, monkeypatch=None):
+    """A run of one client message; returns (emitted, chosen tabs, pages)."""
+    pages = pages if pages is not None else [_Page(), _Page('https://a.test/2')]
+    if monkeypatch is not None:
+        monkeypatch.setattr(view, 'browser_pool_context_pages', lambda ctx: pages)
+    out, switched = [], []
+
+    async def emit(msg):
+        out.append(msg)
+
+    async def view_switch(page):
+        switched.append(page)
+
+    state = state if state is not None else {'page': pages[0], 'metadata': {}, 'cdp': None}
+    _run(view._message_apply(message, None, state, view_switch, emit, session_id, entry))
+    return out, switched, pages
+
+
+class _Ctx:
+    def __init__(self, pages):
+        self.pages = pages

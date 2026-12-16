@@ -183,13 +183,6 @@ def test_screen_size_parses_wm_size(monkeypatch):
     assert adb_screen_size() == (1080, 2340)
 
 
-# ————— device passport —————
-
-def _info_output(model='Pixel 7', android='14', sdk='34',
-                 size='Physical size: 1080x2400', density='Physical density: 420'):
-    return ADB_INFO_MARK.join((model, android, sdk, size + '\n', density))
-
-
 def test_device_info_is_one_command(monkeypatch):
     seen = []
     monkeypatch.setattr(adb_mod, 'adb_run',
@@ -226,17 +219,6 @@ def test_device_info_bad_size_raises(monkeypatch):
         adb_device_info()
 
 
-# ————— CLI —————
-
-def _cli(monkeypatch, argv):
-    """Run the module CLI through runpy: exactly like the launch `python -m adb_.adb_ …`."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.adb_.adb_'] + argv)
-    with warnings.catch_warnings():
-        # runpy complains about the already-imported module — the rebuild does not disturb us
-        warnings.simplefilter('ignore', RuntimeWarning)
-        runpy.run_module('clacoto.adb_.adb_', run_name='__main__')
-
-
 def test_cli_devices_lists_only_live_serials(monkeypatch, capsys):
     _patch_run(monkeypatch, stdout='List of devices attached\nABC\tdevice\nDEF\toffline\n')
     _cli(monkeypatch, ['devices'])
@@ -255,6 +237,24 @@ def test_cli_failure_exits_with_error_text(monkeypatch):
     _patch_run(monkeypatch, rc=1, stderr='error: no devices/emulators found')
     with pytest.raises(SystemExit, match='no devices'):
         _cli(monkeypatch, ['devices'])
+
+
+# ————— device passport —————
+
+def _info_output(model='Pixel 7', android='14', sdk='34',
+                 size='Physical size: 1080x2400', density='Physical density: 420'):
+    return ADB_INFO_MARK.join((model, android, sdk, size + '\n', density))
+
+
+# ————— CLI —————
+
+def _cli(monkeypatch, argv):
+    """Run the module CLI through runpy: exactly like the launch `python -m adb_.adb_ …`."""
+    monkeypatch.setattr(sys, 'argv', ['clacoto.adb_.adb_'] + argv)
+    with warnings.catch_warnings():
+        # runpy complains about the already-imported module — the rebuild does not disturb us
+        warnings.simplefilter('ignore', RuntimeWarning)
+        runpy.run_module('clacoto.adb_.adb_', run_name='__main__')
 
 
 # ————— stand-ins —————

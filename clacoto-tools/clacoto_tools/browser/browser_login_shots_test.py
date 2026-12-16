@@ -45,6 +45,62 @@ def test_by_file_cuts_arguments_into_owner_and_value():
     assert _by_file(['a.png|sel', 'body .email']) == {'a.png': ['sel'], '*': ['body .email']}
 
 
+def test_frame_not_written_when_blur_selector_finds_nothing(tmp_path, monkeypatch):
+    page = _FakePage(boxes={}, text='admin@pay.example.com')
+    _patch(monkeypatch, page)
+    with pytest.raises(RuntimeError, match='found nothing'):
+        _shots(page, str(tmp_path), blur={'*': ['td.pii']})
+    assert list(tmp_path.iterdir()) == []  # neither PNG, nor .raw, nor a hint report
+
+
+def test_blur_blurs_every_match_of_the_selector_not_the_first(tmp_path, monkeypatch):
+    rows = [{'x': 100, 'y': y, 'width': 80, 'height': 18} for y in (100, 300)]
+    page = _FakePage(boxes={'td.pii': rows})
+    _patch(monkeypatch, page)
+    got = _shots(page, str(tmp_path), blur={'*': ['td.pii']})
+    im = Image.open(got[0])
+    for r in rows:  # the center of each row: the gaussian mixed black with white
+        px = im.convert('L').getpixel((r['x'] + 40, r['y'] + 9))
+        assert 30 < px < 250, f'row y={r["y"]} not blurred (px={px})'
+    assert im.convert('L').getpixel((500, 500)) == 255  # the frame background untouched
+
+
+def test_blur_window_outside_the_crop_crashes_the_run_without_a_file(tmp_path, monkeypatch):
+    page = _FakePage(boxes={'div.card': [{'x': 0, 'y': 200, 'width': 400, 'height': 300}],
+                            'td.pii': [{'x': 100, 'y': 20, 'width': 80, 'height': 18}]})
+    _patch(monkeypatch, page)
+    with pytest.raises(RuntimeError, match='of 1'):
+        _shots(page, str(tmp_path), blur={'*': ['td.pii']}, crop={'*': 'div.card'})
+    assert not (tmp_path / 'a.png').exists() and not (tmp_path / '.a.png.tmp.png').exists()
+
+
+def test_blur_failure_leaves_no_unblurred_frame(tmp_path, monkeypatch):
+    page = _FakePage(boxes={'td.pii': [{'x': 100, 'y': 100, 'width': 80, 'height': 18}]})
+    _patch(monkeypatch, page)
+
+    def _boom(*a, **k):
+        raise OSError('PIL fell over')
+
+    monkeypatch.setattr(bls, 'image_fix_blur', _boom)
+    with pytest.raises(OSError):
+        _shots(page, str(tmp_path), blur={'*': ['td.pii']})
+    assert list(tmp_path.iterdir()) == []  # neither the raw frame nor the result
+
+
+def test_report_catches_up_with_a_broken_run(tmp_path, monkeypatch):
+    page = _FakePage(boxes={}, text='operator admin@pay.example.com')
+    _patch(monkeypatch, page)
+    with pytest.raises(RuntimeError):
+        asyncio.run(bls.browser_login_shots(
+            'http://site', {'#email': 'K'}, {'K': 'v'},
+            [('/a', 'a.png'), ('/b', 'b.png')], str(tmp_path), wait_ms=0,
+            blur={'b.png': ['no-such']}))
+    assert (tmp_path / 'a.png').exists() and not (tmp_path / 'b.png').exists()
+    body = (tmp_path / 'pii-report.md').read_text(encoding='utf-8')
+    assert 'email "admin@pay."' in body  # only a prefix ≤10 characters
+    assert 'admin@pay.example.com' not in body  # no full value in the report
+
+
 class _FakePage:
     """A page without Playwright: `boxes` — selector → list of boxes, the frame — a white PNG
     with black rectangles at those boxes (blur must blur every one)."""
@@ -129,59 +185,3 @@ def _shots(page, out, **kw):
     return asyncio.run(bls.browser_login_shots(
         'http://site', {'#email': 'K'}, {'K': 'v'}, [('/p', 'a.png')], out,
         login_path='/login', wait_ms=0, **kw))
-
-
-def test_frame_not_written_when_blur_selector_finds_nothing(tmp_path, monkeypatch):
-    page = _FakePage(boxes={}, text='admin@pay.example.com')
-    _patch(monkeypatch, page)
-    with pytest.raises(RuntimeError, match='found nothing'):
-        _shots(page, str(tmp_path), blur={'*': ['td.pii']})
-    assert list(tmp_path.iterdir()) == []  # neither PNG, nor .raw, nor a hint report
-
-
-def test_blur_blurs_every_match_of_the_selector_not_the_first(tmp_path, monkeypatch):
-    rows = [{'x': 100, 'y': y, 'width': 80, 'height': 18} for y in (100, 300)]
-    page = _FakePage(boxes={'td.pii': rows})
-    _patch(monkeypatch, page)
-    got = _shots(page, str(tmp_path), blur={'*': ['td.pii']})
-    im = Image.open(got[0])
-    for r in rows:  # the center of each row: the gaussian mixed black with white
-        px = im.convert('L').getpixel((r['x'] + 40, r['y'] + 9))
-        assert 30 < px < 250, f'row y={r["y"]} not blurred (px={px})'
-    assert im.convert('L').getpixel((500, 500)) == 255  # the frame background untouched
-
-
-def test_blur_window_outside_the_crop_crashes_the_run_without_a_file(tmp_path, monkeypatch):
-    page = _FakePage(boxes={'div.card': [{'x': 0, 'y': 200, 'width': 400, 'height': 300}],
-                            'td.pii': [{'x': 100, 'y': 20, 'width': 80, 'height': 18}]})
-    _patch(monkeypatch, page)
-    with pytest.raises(RuntimeError, match='of 1'):
-        _shots(page, str(tmp_path), blur={'*': ['td.pii']}, crop={'*': 'div.card'})
-    assert not (tmp_path / 'a.png').exists() and not (tmp_path / '.a.png.tmp.png').exists()
-
-
-def test_blur_failure_leaves_no_unblurred_frame(tmp_path, monkeypatch):
-    page = _FakePage(boxes={'td.pii': [{'x': 100, 'y': 100, 'width': 80, 'height': 18}]})
-    _patch(monkeypatch, page)
-
-    def _boom(*a, **k):
-        raise OSError('PIL fell over')
-
-    monkeypatch.setattr(bls, 'image_fix_blur', _boom)
-    with pytest.raises(OSError):
-        _shots(page, str(tmp_path), blur={'*': ['td.pii']})
-    assert list(tmp_path.iterdir()) == []  # neither the raw frame nor the result
-
-
-def test_report_catches_up_with_a_broken_run(tmp_path, monkeypatch):
-    page = _FakePage(boxes={}, text='operator admin@pay.example.com')
-    _patch(monkeypatch, page)
-    with pytest.raises(RuntimeError):
-        asyncio.run(bls.browser_login_shots(
-            'http://site', {'#email': 'K'}, {'K': 'v'},
-            [('/a', 'a.png'), ('/b', 'b.png')], str(tmp_path), wait_ms=0,
-            blur={'b.png': ['no-such']}))
-    assert (tmp_path / 'a.png').exists() and not (tmp_path / 'b.png').exists()
-    body = (tmp_path / 'pii-report.md').read_text(encoding='utf-8')
-    assert 'email "admin@pay."' in body  # only a prefix ≤10 characters
-    assert 'admin@pay.example.com' not in body  # no full value in the report

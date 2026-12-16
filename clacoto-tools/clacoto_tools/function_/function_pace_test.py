@@ -31,13 +31,6 @@ def clock(monkeypatch):
     return sleeps
 
 
-class _Resp:
-    """A fake answer on the exception: only the Retry-After header."""
-
-    def __init__(self, headers):
-        self.headers = headers
-
-
 # ————— rate-limit recognition —————
 
 def test_rate_recognizes_429_under_any_status_key():
@@ -299,3 +292,10 @@ def test_run_unwritable_checkpoint_does_not_break_the_run(tmp_path, clock):
     cp.mkdir()
     got = function_pace_run(['a', 'b'], lambda i: {'ok': True}, checkpoint=str(cp))
     assert got['done'] == 2 and got['ok'] is True
+
+
+class _Resp:
+    """A fake answer on the exception: only the Retry-After header."""
+
+    def __init__(self, headers):
+        self.headers = headers

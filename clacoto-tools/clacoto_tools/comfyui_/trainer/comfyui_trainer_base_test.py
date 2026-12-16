@@ -44,33 +44,6 @@ def test_wrap_without_container_runs_command_on_host(container):
     assert 'docker' not in cmd
 
 
-# ————— the base folder assembly —————
-
-def _farm(monkeypatch, *, stdout='done: /f/base', fails=None):
-    """The `subprocess.run` substitute: commands go to a list, `fails` — a substring of the trap command.
-
-    The trap throws `CalledProcessError`, like a real `check=True`: the farm's
-    failure is visible by the fact, not by the fake having agreed to stay silent.
-    """
-    calls = []
-
-    def fake(cmd, **kw):
-        calls.append({'cmd': cmd, 'input': kw.get('input'), 'check': kw.get('check', False)})
-        if fails and fails in ' '.join(cmd):
-            raise subprocess.CalledProcessError(255, cmd, b'', b'Connection closed by remote host')
-        return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr='')
-
-    monkeypatch.setattr(base_mod.subprocess, 'run', fake)
-    return calls
-
-
-def _base(**over):
-    kw = dict(src='/f/flux1-dev.safetensors', dst='/f/flux1-diffusers',
-              farm_ssh='user@farm', farm_container='comfyui')
-    kw.update(over)
-    return comfyui_trainer_base(**kw)
-
-
 def test_script_carries_src_dst_and_mirror(monkeypatch):
     """The script flies to the farm without placeholders: the paths and the mirror are written into the text."""
     calls = _farm(monkeypatch)
@@ -141,27 +114,6 @@ def test_host_mode_runs_converter_on_the_host(monkeypatch):
         assert 'docker exec' not in c['cmd'][-1], c['cmd'][-1]
 
 
-# ————— the name markup in the converter's text —————
-
-def _converter_func(name: str):
-    """A function from the converter's text, lifted without torch: `subs` depends only on `re`.
-
-    The name markup is the converter's only decision checkable offline (the rest needs torch, diffusers and 17 GiB of weights), and it can be extracted without faking anything.
-    """
-    lines = base_mod.COMFYUI_TRAINER_BASE_SCRIPT.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.startswith(f'def {name}(')), None)
-    if start is None:
-        pytest.fail(f'the converter text has no function {name}: did the name markup move?')
-    body = [lines[start]]
-    for line in lines[start + 1:]:
-        if line.strip() and not line.startswith((' ', '\t')):
-            break
-        body.append(line)
-    ns: dict = {'re': re}
-    exec('\n'.join(body), ns)
-    return ns[name]
-
-
 @pytest.fixture(scope='module')
 def subs():
     return _converter_func('subs')
@@ -196,3 +148,51 @@ def test_cli_help_names_farm_options():
     assert proc.returncode == 0, proc.stderr
     assert '--farm-ssh' in proc.stdout and '--farm-container' in proc.stdout
     assert '--repo' in proc.stdout
+
+
+# ————— the base folder assembly —————
+
+def _farm(monkeypatch, *, stdout='done: /f/base', fails=None):
+    """The `subprocess.run` substitute: commands go to a list, `fails` — a substring of the trap command.
+
+    The trap throws `CalledProcessError`, like a real `check=True`: the farm's
+    failure is visible by the fact, not by the fake having agreed to stay silent.
+    """
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append({'cmd': cmd, 'input': kw.get('input'), 'check': kw.get('check', False)})
+        if fails and fails in ' '.join(cmd):
+            raise subprocess.CalledProcessError(255, cmd, b'', b'Connection closed by remote host')
+        return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr='')
+
+    monkeypatch.setattr(base_mod.subprocess, 'run', fake)
+    return calls
+
+
+def _base(**over):
+    kw = dict(src='/f/flux1-dev.safetensors', dst='/f/flux1-diffusers',
+              farm_ssh='user@farm', farm_container='comfyui')
+    kw.update(over)
+    return comfyui_trainer_base(**kw)
+
+
+# ————— the name markup in the converter's text —————
+
+def _converter_func(name: str):
+    """A function from the converter's text, lifted without torch: `subs` depends only on `re`.
+
+    The name markup is the converter's only decision checkable offline (the rest needs torch, diffusers and 17 GiB of weights), and it can be extracted without faking anything.
+    """
+    lines = base_mod.COMFYUI_TRAINER_BASE_SCRIPT.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith(f'def {name}(')), None)
+    if start is None:
+        pytest.fail(f'the converter text has no function {name}: did the name markup move?')
+    body = [lines[start]]
+    for line in lines[start + 1:]:
+        if line.strip() and not line.startswith((' ', '\t')):
+            break
+        body.append(line)
+    ns: dict = {'re': re}
+    exec('\n'.join(body), ns)
+    return ns[name]

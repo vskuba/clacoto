@@ -39,51 +39,6 @@ RED = (200, 30, 30)
 BLUE = (30, 30, 200)
 
 
-def _png_of(shot):
-    """PNG bytes of a ready frame."""
-    field = io.BytesIO()
-    shot.save(field, 'PNG')
-    return field.getvalue()
-
-
-def _png(color=RED, wide=120, tall=80):
-    """PNG bytes — a solid-tone frame of a given size."""
-    field = io.BytesIO()
-    Image.new('RGB', (wide, tall), color).save(field, 'PNG')
-    return field.getvalue()
-
-
-def _stripes(color=RED, wide=120, tall=80):
-    """Frames with bands: for a solid-tone picture the hash tells colors apart not at all."""
-    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
-    draw = ImageDraw.Draw(shot)
-    for x in range(0, wide, 30):
-        draw.rectangle((x, 10, x + 15, tall - 10), fill=color)
-    return shot
-
-
-def _blocks(color=RED, wide=120, tall=80):
-    """Another luma layout: a dark square in the top left corner."""
-    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
-    ImageDraw.Draw(shot).rectangle((0, 0, wide // 2, tall // 2), fill=color)
-    return shot
-
-
-def _flip(raw, which):
-    """The same frame flipped the same way: the luma layout is different."""
-    out = io.BytesIO()
-    Image.open(io.BytesIO(raw)).transpose(which).save(out, 'PNG')
-    return out.getvalue()
-
-
-def _jpeg(raw, quality=40):
-    """The same frame re-read through JPEG: compression noise without a picture change."""
-    shot = Image.open(io.BytesIO(raw))
-    out = io.BytesIO()
-    shot.save(out, 'JPEG', quality=quality)
-    return out.getvalue()
-
-
 # ── image_film_same ──────────────────────────────────────────────────────────
 
 def test_film_same_identical_bytes_are_same():
@@ -309,3 +264,48 @@ def test_film_gif_frames_share_one_size(tmp_path):
                          str(tmp_path / 's.gif'))
     gif = Image.open(got['path'])
     assert gif.size == (120, 400) and gif.n_frames == 3
+
+
+def _png_of(shot):
+    """PNG bytes of a ready frame."""
+    field = io.BytesIO()
+    shot.save(field, 'PNG')
+    return field.getvalue()
+
+
+def _png(color=RED, wide=120, tall=80):
+    """PNG bytes — a solid-tone frame of a given size."""
+    field = io.BytesIO()
+    Image.new('RGB', (wide, tall), color).save(field, 'PNG')
+    return field.getvalue()
+
+
+def _stripes(color=RED, wide=120, tall=80):
+    """Frames with bands: for a solid-tone picture the hash tells colors apart not at all."""
+    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
+    draw = ImageDraw.Draw(shot)
+    for x in range(0, wide, 30):
+        draw.rectangle((x, 10, x + 15, tall - 10), fill=color)
+    return shot
+
+
+def _blocks(color=RED, wide=120, tall=80):
+    """Another luma layout: a dark square in the top left corner."""
+    shot = Image.new('RGB', (wide, tall), (255, 255, 255))
+    ImageDraw.Draw(shot).rectangle((0, 0, wide // 2, tall // 2), fill=color)
+    return shot
+
+
+def _flip(raw, which):
+    """The same frame flipped the same way: the luma layout is different."""
+    out = io.BytesIO()
+    Image.open(io.BytesIO(raw)).transpose(which).save(out, 'PNG')
+    return out.getvalue()
+
+
+def _jpeg(raw, quality=40):
+    """The same frame re-read through JPEG: compression noise without a picture change."""
+    shot = Image.open(io.BytesIO(raw))
+    out = io.BytesIO()
+    shot.save(out, 'JPEG', quality=quality)
+    return out.getvalue()

@@ -9,12 +9,6 @@ import random
 from clacoto.geo_.geo_address_style import geo_address_style
 
 
-def _many(seeds, street='вул. Теремська', house='12', flat='45', city=''):
-    """A line for each seed — the same house, a different hand writing it."""
-    return [geo_address_style(street, house, flat, city, random.Random(s))
-            for s in range(seeds)]
-
-
 # ————— empty arguments —————
 
 def test_empty_street_or_house_gives_empty_line():
@@ -117,3 +111,9 @@ def test_docstring_examples_hold():
                              random.Random(11)) == 'вул. Миру 7'
     assert geo_address_style('вул. Теремська', '12', '45', '',
                              random.Random(2)) == 'вул Теремська 12, кв. 45'
+
+
+def _many(seeds, street='вул. Теремська', house='12', flat='45', city=''):
+    """A line for each seed — the same house, a different hand writing it."""
+    return [geo_address_style(street, house, flat, city, random.Random(s))
+            for s in range(seeds)]

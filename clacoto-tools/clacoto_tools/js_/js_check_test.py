@@ -21,10 +21,6 @@ from clacoto.js_.js_check import JS_CHECK_IMPORT, _block_kind, js_check
 NO_NODE = not shutil.which('node')
 
 
-def _edges(body: str):
-    return [m.group(2) for m in JS_CHECK_IMPORT.finditer(body)]
-
-
 # ── node emulator: replaces which + run; _check's temp files — into tmp_path ──
 
 @pytest.fixture
@@ -36,33 +32,9 @@ def temp_in_tmp(monkeypatch, tmp_path):
                         real_ntf(*a, suffix=suffix, delete=delete, dir=str(tmp_path), **kw))
 
 
-class _Stub:
-    """A node run — a spy: remembers calls with the temp file's body, answers as scripted."""
-
-    def __init__(self, monkeypatch, which='/usr/bin/node'):
-        self.calls = []
-        self.outcome = (0, '')
-        monkeypatch.setattr(jc.shutil, 'which', lambda name: which)
-        monkeypatch.setattr(jc.subprocess, 'run', self._run)
-
-    def _run(self, argv, **kw):
-        call = {'argv': argv, 'body': Path(argv[-1]).read_text(encoding='utf-8'), 'kw': kw}
-        self.calls.append(call)
-        code, err = (self.outcome(call) if callable(self.outcome) else self.outcome)
-        return subprocess.CompletedProcess(argv, code, stdout='', stderr=err)
-
-
 @pytest.fixture
 def node_stub(temp_in_tmp, monkeypatch):
     return _Stub(monkeypatch)
-
-
-def _err_at(line, msg="SyntaxError: Unexpected token ';'"):
-    """node 24 stderr: `<file>:<line>`, the line, a caret, the error class."""
-    def make(call):
-        return 1, (f"{call['argv'][-1]}:{line}\n?\n   ^\n\n{msg}\n"
-                   "    at checkSyntax (node:internal/main/check_syntax:72:5)\n")
-    return make
 
 
 # ————— the kind of an inline block —————
@@ -258,13 +230,6 @@ def test_cli_wrong_suffix_exits_with_message(tmp_path, monkeypatch):
     assert 'error' in str(err.value) and 'not code' in str(err.value)
 
 
-def _run_cli():
-    """Run the module as a script without catching the re-import warning."""
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', RuntimeWarning)
-        return runpy.run_module('clacoto.js_.js_check', run_name='__main__')
-
-
 # ————— real node: like a browser, but without network (skipped without the binary) —————
 
 @pytest.mark.skipif(NO_NODE, reason='node is a system dependency, like ffmpeg in adb_rec')
@@ -308,3 +273,38 @@ def test_real_node_unquoted_module_type_stays_module(temp_in_tmp, tmp_path):
     page.write_text('<script type=module>\nimport {x} from "/a.js";\nexport {};\n</script>\n')
     r = js_check(page)
     assert r['intact'] and r['blocks'] == {'module': 1, 'classic': 0}
+
+
+def _edges(body: str):
+    return [m.group(2) for m in JS_CHECK_IMPORT.finditer(body)]
+
+
+class _Stub:
+    """A node run — a spy: remembers calls with the temp file's body, answers as scripted."""
+
+    def __init__(self, monkeypatch, which='/usr/bin/node'):
+        self.calls = []
+        self.outcome = (0, '')
+        monkeypatch.setattr(jc.shutil, 'which', lambda name: which)
+        monkeypatch.setattr(jc.subprocess, 'run', self._run)
+
+    def _run(self, argv, **kw):
+        call = {'argv': argv, 'body': Path(argv[-1]).read_text(encoding='utf-8'), 'kw': kw}
+        self.calls.append(call)
+        code, err = (self.outcome(call) if callable(self.outcome) else self.outcome)
+        return subprocess.CompletedProcess(argv, code, stdout='', stderr=err)
+
+
+def _err_at(line, msg="SyntaxError: Unexpected token ';'"):
+    """node 24 stderr: `<file>:<line>`, the line, a caret, the error class."""
+    def make(call):
+        return 1, (f"{call['argv'][-1]}:{line}\n?\n   ^\n\n{msg}\n"
+                   "    at checkSyntax (node:internal/main/check_syntax:72:5)\n")
+    return make
+
+
+def _run_cli():
+    """Run the module as a script without catching the re-import warning."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        return runpy.run_module('clacoto.js_.js_check', run_name='__main__')

@@ -18,35 +18,6 @@ REPO = Path(__file__).resolve().parents[4]
 WHOLE = '2 0 2'
 
 
-def _ssh(monkeypatch, out=WHOLE, raises=None):
-    """The `subprocess.run` substitute: the greps answer goes out, the calls — as a list.
-
-    `raises` throws on every run, like `check=True` on a broken ssh.
-    """
-    calls = []
-
-    def fake(cmd, **kw):
-        calls.append({'cmd': cmd, 'input': kw.get('input', ''), 'timeout': kw.get('timeout'),
-                      'check': kw.get('check', False)})
-        if raises:
-            raise raises
-        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr='')
-
-    monkeypatch.setattr(tkl.subprocess, 'run', fake)
-    return calls
-
-
-def _check(monkeypatch, out=WHOLE, container='comfyui', raises=None):
-    """The verdict with a substituted farm.
-
-    The name `comfyui_trainer_wrap` is smeared into the module: the module does not import it itself, see `test_check_runs_on_its_own_imports`.
-    """
-    monkeypatch.setattr(tkl, 'comfyui_trainer_wrap', comfyui_trainer_wrap, raising=False)
-    calls = _ssh(monkeypatch, out, raises=raises)
-    return tkl.comfyui_trainer_toolkit_check(toolkit='/opt/aitk', base='/opt/base',
-                                            farm_ssh='u@farm', farm_container=container), calls
-
-
 # ————— the verdict —————
 
 def test_verdict_ok_when_everything_intact(monkeypatch):
@@ -136,3 +107,32 @@ def test_check_runs_on_its_own_imports(monkeypatch):
     assert tkl.comfyui_trainer_toolkit_check(toolkit='/opt/aitk', base='/opt/base',
                                              farm_ssh='u@farm',
                                              farm_container='comfyui') == 'the trainer is intact: encoders patch 2/2, base symlinks 2/2'
+
+
+def _ssh(monkeypatch, out=WHOLE, raises=None):
+    """The `subprocess.run` substitute: the greps answer goes out, the calls — as a list.
+
+    `raises` throws on every run, like `check=True` on a broken ssh.
+    """
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append({'cmd': cmd, 'input': kw.get('input', ''), 'timeout': kw.get('timeout'),
+                      'check': kw.get('check', False)})
+        if raises:
+            raise raises
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr='')
+
+    monkeypatch.setattr(tkl.subprocess, 'run', fake)
+    return calls
+
+
+def _check(monkeypatch, out=WHOLE, container='comfyui', raises=None):
+    """The verdict with a substituted farm.
+
+    The name `comfyui_trainer_wrap` is smeared into the module: the module does not import it itself, see `test_check_runs_on_its_own_imports`.
+    """
+    monkeypatch.setattr(tkl, 'comfyui_trainer_wrap', comfyui_trainer_wrap, raising=False)
+    calls = _ssh(monkeypatch, out, raises=raises)
+    return tkl.comfyui_trainer_toolkit_check(toolkit='/opt/aitk', base='/opt/base',
+                                            farm_ssh='u@farm', farm_container=container), calls

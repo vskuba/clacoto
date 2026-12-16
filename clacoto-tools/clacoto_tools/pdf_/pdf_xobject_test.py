@@ -97,18 +97,6 @@ def test_apply_do_draws_only_images():
     assert results[0]['transform'] == [2.0, 0.0, 0.0, 2.0, 0.0, 0.0]
 
 
-# ————— the page Resources —————
-
-class _Ref:
-    """An imitation of a pypdf indirect reference: `get_object` unfolds to the value."""
-
-    def __init__(self, obj):
-        self.obj = obj
-
-    def get_object(self):
-        return self.obj
-
-
 def test_resources_xobjects_strips_slash_and_resolves_refs():
     page = {'/Resources': {'/XObject': _Ref({'/Im1': _Ref('IMG'), '/Im2': 'RAW'})}}
     assert _resources_xobjects(page) == {'Im1': 'IMG', 'Im2': 'RAW'}
@@ -117,30 +105,6 @@ def test_resources_xobjects_strips_slash_and_resolves_refs():
 def test_resources_xobjects_empty_cases():
     assert _resources_xobjects({}) == {}
     assert _resources_xobjects({'/Resources': {}}) == {}
-
-
-# ————— an end-to-end run over a real PDF —————
-
-def _image_obj(writer, subtype='/Image', width=8, height=6):
-    """A picture without bytes: pdf_xobject reads only the dictionary, leaving the stream alone."""
-    return writer._add_object(DictionaryObject({  # the private registry: an indirect object is needed
-        NameObject('/Type'): NameObject('/XObject'),
-        NameObject('/Subtype'): NameObject(subtype),
-        NameObject('/Width'): NumberObject(width),
-        NameObject('/Height'): NumberObject(height),
-    }))
-
-
-def _doc(tmp_path, content: bytes):
-    """An A4 page (595x842) with the `content` stream; XObjects are hung by the caller, then write."""
-    writer = PdfWriter()
-    page = writer.add_blank_page(width=595, height=int(_HEIGHT))
-    stream = DecodedStreamObject()
-    stream.set_data(content)
-    page[NameObject('/Contents')] = writer._add_object(stream)
-    page[NameObject('/Resources')] = DictionaryObject(
-        {NameObject('/XObject'): DictionaryObject()})
-    return writer, str(tmp_path / 'doc.pdf')
 
 
 def test_pdf_xobject_get_stretched_and_plain_placements(tmp_path):
@@ -188,3 +152,39 @@ def test_pdf_xobject_get_rotated_reports_matrix(tmp_path):
     [got] = pdf_xobject_get(path)
     assert got['transform'] == [0.0, 20.0, -30.0, 0.0, 100.0, 200.0]
     assert got['rect_mm'] == pytest.approx([70 * K, (842 - 220) * K, 30 * K, 20 * K])
+
+
+# ————— the page Resources —————
+
+class _Ref:
+    """An imitation of a pypdf indirect reference: `get_object` unfolds to the value."""
+
+    def __init__(self, obj):
+        self.obj = obj
+
+    def get_object(self):
+        return self.obj
+
+
+# ————— an end-to-end run over a real PDF —————
+
+def _image_obj(writer, subtype='/Image', width=8, height=6):
+    """A picture without bytes: pdf_xobject reads only the dictionary, leaving the stream alone."""
+    return writer._add_object(DictionaryObject({  # the private registry: an indirect object is needed
+        NameObject('/Type'): NameObject('/XObject'),
+        NameObject('/Subtype'): NameObject(subtype),
+        NameObject('/Width'): NumberObject(width),
+        NameObject('/Height'): NumberObject(height),
+    }))
+
+
+def _doc(tmp_path, content: bytes):
+    """An A4 page (595x842) with the `content` stream; XObjects are hung by the caller, then write."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=595, height=int(_HEIGHT))
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    page[NameObject('/Contents')] = writer._add_object(stream)
+    page[NameObject('/Resources')] = DictionaryObject(
+        {NameObject('/XObject'): DictionaryObject()})
+    return writer, str(tmp_path / 'doc.pdf')

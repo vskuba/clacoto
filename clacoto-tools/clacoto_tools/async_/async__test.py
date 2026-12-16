@@ -23,31 +23,6 @@ import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src
 import clacoto.async_.async_ as mod
 
 
-# ————— helper —————
-
-
-class _LoopSpy:
-    """The event loop fake: instead of spinning a thread it remembers the placed callbacks."""
-
-    def __init__(self):
-        self.calls = []
-
-    def call_soon_threadsafe(self, callback, *args):
-        self.calls.append((callback, args))
-
-
-@pytest.fixture(autouse=True)
-def _isolate_module_state(monkeypatch):
-    """Every test starts with an uninitialized module and leaves it the same.
-
-    The state (`async_loop`, `waiting_event`, the task registry) lives in module
-    variables for the whole process — without cleaning up the tests would poison each other.
-    """
-    monkeypatch.setattr(mod, 'async_loop', None)
-    monkeypatch.setattr(mod, 'waiting_event', None)
-    monkeypatch.setattr(mod, 'async_loop_tasks', {})
-
-
 # ————— without initialization —————
 
 
@@ -246,3 +221,28 @@ def test_cancel_after_loop_close_is_silent():
     loop.close()
     mod.async_loop_init(loop, _Task(), 'app')
     mod.async_loop_task_cancel('app')
+
+
+# ————— helper —————
+
+
+class _LoopSpy:
+    """The event loop fake: instead of spinning a thread it remembers the placed callbacks."""
+
+    def __init__(self):
+        self.calls = []
+
+    def call_soon_threadsafe(self, callback, *args):
+        self.calls.append((callback, args))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_module_state(monkeypatch):
+    """Every test starts with an uninitialized module and leaves it the same.
+
+    The state (`async_loop`, `waiting_event`, the task registry) lives in module
+    variables for the whole process — without cleaning up the tests would poison each other.
+    """
+    monkeypatch.setattr(mod, 'async_loop', None)
+    monkeypatch.setattr(mod, 'waiting_event', None)
+    monkeypatch.setattr(mod, 'async_loop_tasks', {})

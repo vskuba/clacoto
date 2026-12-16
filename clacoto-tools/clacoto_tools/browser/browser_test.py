@@ -126,6 +126,22 @@ def test_keyboard_interrupt_exits_130(harness, monkeypatch):
     assert cli.browser_main(['read', 'https://e.com']) == 130
 
 
+@pytest.fixture
+def harness(monkeypatch):
+    h = _Harness()
+    monkeypatch.setattr(cli, 'browser_pool_start', h.start)
+    monkeypatch.setattr(cli, 'browser_pool_stop', h.stop)
+    monkeypatch.setattr(cli, 'browser_pool_session_open', h.session_open)
+    monkeypatch.setattr(cli, 'browser_pool_session_get', h.session_get)
+    monkeypatch.setattr(cli, 'browser_pool_session_close', h.session_close)
+    monkeypatch.setattr(cli, 'browser_read_page', h.read_page)
+    monkeypatch.setattr(cli, 'browser_snapshot_take', h.snapshot_take)
+    monkeypatch.setattr(cli, 'browser_capture_shot', h.capture_shot)
+    monkeypatch.setattr(cli, 'browser_capture_pdf', h.capture_pdf)
+    monkeypatch.setattr(cli, 'browser_scenario_run', h.scenario_run)
+    return h
+
+
 # ————— stand-ins —————
 
 class _Harness:
@@ -182,19 +198,3 @@ class _Harness:
     async def scenario_run(self, scenario, variables=None):
         self.variables = variables
         return self.scenario_result
-
-
-@pytest.fixture
-def harness(monkeypatch):
-    h = _Harness()
-    monkeypatch.setattr(cli, 'browser_pool_start', h.start)
-    monkeypatch.setattr(cli, 'browser_pool_stop', h.stop)
-    monkeypatch.setattr(cli, 'browser_pool_session_open', h.session_open)
-    monkeypatch.setattr(cli, 'browser_pool_session_get', h.session_get)
-    monkeypatch.setattr(cli, 'browser_pool_session_close', h.session_close)
-    monkeypatch.setattr(cli, 'browser_read_page', h.read_page)
-    monkeypatch.setattr(cli, 'browser_snapshot_take', h.snapshot_take)
-    monkeypatch.setattr(cli, 'browser_capture_shot', h.capture_shot)
-    monkeypatch.setattr(cli, 'browser_capture_pdf', h.capture_pdf)
-    monkeypatch.setattr(cli, 'browser_scenario_run', h.scenario_run)
-    return h

@@ -16,30 +16,6 @@ from clacoto.uvicorn_.uvicorn_stale import uvicorn_stale_check
 STARTED = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 
 
-def _touch(path, offset_s):
-    """A file with mtime `offset_s` seconds relative to the container's start."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('x', encoding='utf-8')
-    ts = (STARTED + timedelta(seconds=offset_s)).timestamp()
-    os.utime(path, (ts, ts))
-
-
-@contextlib.contextmanager
-def _fake_run(run):
-    """subprocess.run substituted for the test's duration — docker and git are not disturbed."""
-    old = subprocess.run
-    subprocess.run = run
-    try:
-        yield run
-    finally:
-        subprocess.run = old
-
-
-def _scenario(monkeypatch, started, changed):
-    monkeypatch.setattr(stale_mod, '_started_at', lambda service: started)
-    monkeypatch.setattr(stale_mod, '_changed', lambda base: list(changed))
-
-
 # ————— the restart decision —————
 
 def test_uvicorn_stale_flags_files_fresher_than_start(tmp_path, monkeypatch):
@@ -86,26 +62,6 @@ def test_uvicorn_stale_lists_only_orphaned_pyc(tmp_path, monkeypatch):
     _scenario(monkeypatch, STARTED, [])
     got = uvicorn_stale_check(tmp_path)
     assert got['dead_pyc'] == ['pkg/__pycache__/ghost.cpython-311.pyc']
-
-
-# ————— the container's start time —————
-
-class _Run:
-    """A stand-in for subprocess.run: stdout by a command substring; a foreign command — trouble."""
-
-    def __init__(self, table, raises=None):
-        self.table, self.raises, self.calls = table, raises or {}, []
-
-    def __call__(self, cmd, **kw):
-        joined = ' '.join(cmd)
-        self.calls.append(joined)
-        for key, exc in self.raises.items():
-            if key in joined:
-                raise exc
-        for key, out in self.table.items():
-            if key in joined:
-                return subprocess.CompletedProcess(cmd, 0, out, '')
-        raise AssertionError(f'the command was not expected: {joined}')
 
 
 def test_uvicorn_stale_reads_container_start_utc():
@@ -155,3 +111,47 @@ def test_uvicorn_stale_parses_porcelain_renames_and_skips_dirs(tmp_path):
     with _fake_run(_Run({'git status': out})):
         got = stale_mod._changed(tmp_path)
     assert got == ['app.py', 'new.py', 'deleted.py', 'renamed.py', 'my file.py']
+
+
+def _touch(path, offset_s):
+    """A file with mtime `offset_s` seconds relative to the container's start."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('x', encoding='utf-8')
+    ts = (STARTED + timedelta(seconds=offset_s)).timestamp()
+    os.utime(path, (ts, ts))
+
+
+@contextlib.contextmanager
+def _fake_run(run):
+    """subprocess.run substituted for the test's duration — docker and git are not disturbed."""
+    old = subprocess.run
+    subprocess.run = run
+    try:
+        yield run
+    finally:
+        subprocess.run = old
+
+
+def _scenario(monkeypatch, started, changed):
+    monkeypatch.setattr(stale_mod, '_started_at', lambda service: started)
+    monkeypatch.setattr(stale_mod, '_changed', lambda base: list(changed))
+
+
+# ————— the container's start time —————
+
+class _Run:
+    """A stand-in for subprocess.run: stdout by a command substring; a foreign command — trouble."""
+
+    def __init__(self, table, raises=None):
+        self.table, self.raises, self.calls = table, raises or {}, []
+
+    def __call__(self, cmd, **kw):
+        joined = ' '.join(cmd)
+        self.calls.append(joined)
+        for key, exc in self.raises.items():
+            if key in joined:
+                raise exc
+        for key, out in self.table.items():
+            if key in joined:
+                return subprocess.CompletedProcess(cmd, 0, out, '')
+        raise AssertionError(f'the command was not expected: {joined}')

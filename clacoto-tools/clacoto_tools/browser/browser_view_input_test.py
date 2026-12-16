@@ -9,68 +9,6 @@ import asyncio
 import clacoto.browser.browser_view_input as view_input
 
 
-class _Mouse:
-    def __init__(self, log):
-        self.log = log
-
-    async def move(self, x, y):
-        self.log.append(('mouse.move', {'x': x, 'y': y}))
-
-    async def down(self, button='left'):
-        self.log.append(('mouse.down', {'button': button}))
-
-    async def up(self, button='left'):
-        self.log.append(('mouse.up', {'button': button}))
-
-    async def click(self, x, y, button='left', click_count=1):
-        self.log.append(('mouse.click', {'x': x, 'y': y, 'button': button,
-                                         'click_count': click_count}))
-
-    async def wheel(self, dx, dy):
-        self.log.append(('mouse.wheel', {'dx': dx, 'dy': dy}))
-
-
-class _Keyboard:
-    def __init__(self, log):
-        self.log = log
-
-    async def press(self, key):
-        self.log.append(('keyboard.press', {'key': key}))
-
-    async def type(self, text):
-        self.log.append(('keyboard.type', {'text': text}))
-
-    async def insert_text(self, text):
-        self.log.append(('keyboard.insert_text', {'text': text}))
-
-
-class _Page:
-    """A self-recording page: instead of live events — lines into a common log."""
-
-    def __init__(self):
-        self.log = []
-        self.mouse = _Mouse(self.log)
-        self.keyboard = _Keyboard(self.log)
-
-    async def goto(self, url, **kwargs):
-        self.log.append(('goto', {'url': url, **kwargs}))
-
-    async def go_back(self):
-        self.log.append(('go_back', {}))
-
-    async def go_forward(self):
-        self.log.append(('go_forward', {}))
-
-    async def reload(self):
-        self.log.append(('reload', {}))
-
-
-def _apply(message, metadata=None):
-    page = _Page()
-    asyncio.run(view_input.browser_view_input_apply(page, message, metadata or {}))
-    return page.log
-
-
 # ————— address —————
 
 def test_url_gets_https_scheme_not_rejection():
@@ -181,3 +119,65 @@ def test_navigation_messages_map_to_page_methods():
 def test_unknown_message_does_nothing():
     assert _apply({'type': 'wat'}) == []
     assert _apply({}) == []
+
+
+class _Mouse:
+    def __init__(self, log):
+        self.log = log
+
+    async def move(self, x, y):
+        self.log.append(('mouse.move', {'x': x, 'y': y}))
+
+    async def down(self, button='left'):
+        self.log.append(('mouse.down', {'button': button}))
+
+    async def up(self, button='left'):
+        self.log.append(('mouse.up', {'button': button}))
+
+    async def click(self, x, y, button='left', click_count=1):
+        self.log.append(('mouse.click', {'x': x, 'y': y, 'button': button,
+                                         'click_count': click_count}))
+
+    async def wheel(self, dx, dy):
+        self.log.append(('mouse.wheel', {'dx': dx, 'dy': dy}))
+
+
+class _Keyboard:
+    def __init__(self, log):
+        self.log = log
+
+    async def press(self, key):
+        self.log.append(('keyboard.press', {'key': key}))
+
+    async def type(self, text):
+        self.log.append(('keyboard.type', {'text': text}))
+
+    async def insert_text(self, text):
+        self.log.append(('keyboard.insert_text', {'text': text}))
+
+
+class _Page:
+    """A self-recording page: instead of live events — lines into a common log."""
+
+    def __init__(self):
+        self.log = []
+        self.mouse = _Mouse(self.log)
+        self.keyboard = _Keyboard(self.log)
+
+    async def goto(self, url, **kwargs):
+        self.log.append(('goto', {'url': url, **kwargs}))
+
+    async def go_back(self):
+        self.log.append(('go_back', {}))
+
+    async def go_forward(self):
+        self.log.append(('go_forward', {}))
+
+    async def reload(self):
+        self.log.append(('reload', {}))
+
+
+def _apply(message, metadata=None):
+    page = _Page()
+    asyncio.run(view_input.browser_view_input_apply(page, message, metadata or {}))
+    return page.log

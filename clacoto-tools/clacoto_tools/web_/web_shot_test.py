@@ -17,10 +17,6 @@ from clacoto.web_.web_shot import (WEB_SHOT_FLAGS, web_shot_argv, web_shot_brows
                            web_shot_capture, _write_variant)
 
 
-def _png(path, w=6, h=4):
-    Image.new('RGB', (w, h), 'white').save(str(path))
-
-
 # ————— the headless runner's argv —————
 
 def test_argv_has_browser_first_and_head_flags(monkeypatch):
@@ -68,15 +64,6 @@ def test_browser_absent_everywhere_raises(monkeypatch, tmp_path):
     monkeypatch.setenv('PLAYWRIGHT_BROWSERS_PATH', str(tmp_path))
     with pytest.raises(FileNotFoundError, match='not found'):
         web_shot_browser()
-
-
-# ————— splicing scripts into the page's copy —————
-
-def _variant(tmp_path, html, inject_js='', head_js=''):
-    src, dst = tmp_path / 'p.html', tmp_path / 'p-var.html'
-    src.write_text(html, encoding='utf-8')
-    _write_variant(str(src), str(dst), inject_js, head_js)
-    return dst.read_text(encoding='utf-8'), src.read_text(encoding='utf-8')
 
 
 def test_inject_goes_before_the_last_body(tmp_path):
@@ -174,3 +161,16 @@ def test_render_errors_are_named(monkeypatch, tmp_path):
                         subprocess.CompletedProcess(args, 0, stdout='', stderr=''))
     with pytest.raises(FileNotFoundError, match='did not write'):
         shot._render('/c', 'http://h', str(out), None, 0)
+
+
+def _png(path, w=6, h=4):
+    Image.new('RGB', (w, h), 'white').save(str(path))
+
+
+# ————— splicing scripts into the page's copy —————
+
+def _variant(tmp_path, html, inject_js='', head_js=''):
+    src, dst = tmp_path / 'p.html', tmp_path / 'p-var.html'
+    src.write_text(html, encoding='utf-8')
+    _write_variant(str(src), str(dst), inject_js, head_js)
+    return dst.read_text(encoding='utf-8'), src.read_text(encoding='utf-8')

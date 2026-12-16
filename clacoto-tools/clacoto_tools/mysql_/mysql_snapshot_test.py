@@ -22,10 +22,6 @@ import pytest
 import clacoto.mysql_.mysql_snapshot as mod
 
 
-def _b64(value):
-    return base64.b64encode(str(value).encode('utf-8')).decode()
-
-
 # ————— the slice query —————
 
 
@@ -189,13 +185,6 @@ def test_format_cuts_long_values_saying_the_size():
         full=True)
 
 
-# ————— the shape inspection —————
-
-
-def _snap(*bodies):
-    return {'rows': {f'k{i}': {'meta': b} for i, b in enumerate(bodies)}}
-
-
 def test_shape_flags_type_conflict_not_absence():
     """The absence of a path is the norm of different steps, while a type mix of one path is a finding."""
     found = mod.mysql_snapshot_shape(
@@ -250,3 +239,14 @@ def test_json_kind_uses_mysql_words_and_bool_first():
     assert mod._json_kind(None) == 'NULL'
     assert mod._json_kind({'a': 1}) == 'OBJECT'
     assert mod._json_kind([1]) == 'ARRAY'
+
+
+def _b64(value):
+    return base64.b64encode(str(value).encode('utf-8')).decode()
+
+
+# ————— the shape inspection —————
+
+
+def _snap(*bodies):
+    return {'rows': {f'k{i}': {'meta': b} for i, b in enumerate(bodies)}}

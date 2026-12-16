@@ -111,27 +111,6 @@ async def net_who_aa(domain: str, servers: list = (),
             'error': '' if servers_out else 'nobody to ask — the NS are empty'}
 
 
-def _net_who_dig(server: str, target: str, rtype: str) -> dict:
-    """One question straight to the zone's NS: whether it answers authoritatively and what exactly."""
-    try:
-        r = subprocess.run([*AA_DIG, f'@{server}', target, rtype],
-                           capture_output=True, text=True, timeout=20)
-    except OSError as e:
-        return {'aa': False, 'values': [], 'error': f'{type(e).__name__}'}
-    except subprocess.TimeoutExpired:
-        return {'aa': False, 'values': [], 'error': 'timeout'}
-    aa = any(re.search(r'flags:[^;]*\baa\b', ln) for ln in r.stdout.splitlines())
-    values = []
-    for ln in r.stdout.splitlines():
-        parts = ln.split()
-        if ln.startswith(';') or parts[2:4] != ['IN', rtype]:
-            continue
-        # for SOA the value is the 7th field (after mname and rname comes the serial),
-        # for the other types the answer is the line's last field.
-        values.append(parts[6] if rtype == 'SOA' else parts[-1].rstrip('.'))
-    return {'aa': aa, 'values': values, 'error': ''}
-
-
 async def net_who_ip(ip: str) -> dict:
     """The address's owner: ASN, organization name, country (rdap bootstrap → registry).
 
@@ -177,34 +156,6 @@ async def net_who_ip(ip: str) -> dict:
         out['ok'] = True
     except Exception as e:
         out['error'] = str(e) or type(e).__name__
-    return out
-
-
-async def _net_who_json(c: httpx.AsyncClient, url: str, tries: int = 3) -> dict:
-    # rdap.org under frequent requests at times answers not JSON (429/HTML) — a bare
-    # "JSONDecodeError" without the status code explains nothing: retry, then the
-    # reason in words.
-    for i in range(tries):
-        r = await c.get(url, headers={'Accept': 'application/rdap+json, application/json'})
-        if r.status_code == 200:
-            try:
-                return r.json()
-            except ValueError:
-                pass
-        if i < tries - 1:
-            await asyncio.sleep(1.5 * (i + 1))
-    raise RuntimeError(f'{url}: HTTP {r.status_code}, not JSON: {r.text[:80]!r}')
-
-
-def _net_who_entities(ents: list) -> list:
-    # Entities are nested (the abuse contact lives inside an organization): a flat
-    # list (roles, kind, fn, email) with a depth-first walk.
-    out = []
-    for e in ents or []:
-        card = {v[0]: v[3] for v in (e.get('vcardArray') or ['', []])[1] if len(v) > 3}
-        out.append((e.get('roles') or [], card.get('kind', ''), card.get('fn', ''),
-                    card.get('email', '')))
-        out += _net_who_entities(e.get('entities'))
     return out
 
 
@@ -299,6 +250,55 @@ async def net_who_sweep(domains: list,
                      'registrar': reg['registrar'],
                      'error': '' if dns['ok'] or reg['ok'] else 'empty across all layers'})
     return {'ok': any(not r['error'] for r in rows), 'rows': rows}
+
+
+def _net_who_dig(server: str, target: str, rtype: str) -> dict:
+    """One question straight to the zone's NS: whether it answers authoritatively and what exactly."""
+    try:
+        r = subprocess.run([*AA_DIG, f'@{server}', target, rtype],
+                           capture_output=True, text=True, timeout=20)
+    except OSError as e:
+        return {'aa': False, 'values': [], 'error': f'{type(e).__name__}'}
+    except subprocess.TimeoutExpired:
+        return {'aa': False, 'values': [], 'error': 'timeout'}
+    aa = any(re.search(r'flags:[^;]*\baa\b', ln) for ln in r.stdout.splitlines())
+    values = []
+    for ln in r.stdout.splitlines():
+        parts = ln.split()
+        if ln.startswith(';') or parts[2:4] != ['IN', rtype]:
+            continue
+        # for SOA the value is the 7th field (after mname and rname comes the serial),
+        # for the other types the answer is the line's last field.
+        values.append(parts[6] if rtype == 'SOA' else parts[-1].rstrip('.'))
+    return {'aa': aa, 'values': values, 'error': ''}
+
+
+async def _net_who_json(c: httpx.AsyncClient, url: str, tries: int = 3) -> dict:
+    # rdap.org under frequent requests at times answers not JSON (429/HTML) — a bare
+    # "JSONDecodeError" without the status code explains nothing: retry, then the
+    # reason in words.
+    for i in range(tries):
+        r = await c.get(url, headers={'Accept': 'application/rdap+json, application/json'})
+        if r.status_code == 200:
+            try:
+                return r.json()
+            except ValueError:
+                pass
+        if i < tries - 1:
+            await asyncio.sleep(1.5 * (i + 1))
+    raise RuntimeError(f'{url}: HTTP {r.status_code}, not JSON: {r.text[:80]!r}')
+
+
+def _net_who_entities(ents: list) -> list:
+    # Entities are nested (the abuse contact lives inside an organization): a flat
+    # list (roles, kind, fn, email) with a depth-first walk.
+    out = []
+    for e in ents or []:
+        card = {v[0]: v[3] for v in (e.get('vcardArray') or ['', []])[1] if len(v) > 3}
+        out.append((e.get('roles') or [], card.get('kind', ''), card.get('fn', ''),
+                    card.get('email', '')))
+        out += _net_who_entities(e.get('entities'))
+    return out
 
 
 def _net_who_whois(domain: str) -> dict:

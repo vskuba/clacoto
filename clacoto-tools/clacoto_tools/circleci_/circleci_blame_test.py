@@ -46,19 +46,6 @@ W: Temporary failure resolving 'deb.debian.org'
 """
 
 
-def _log_by_number(logs: dict):
-    """A `circleci_api_job_log` stand-in: the log by job number, foreign numbers — 404."""
-    calls = []
-
-    def fetch(slug, job_number, step='', all_steps=False):
-        calls.append(job_number)
-        if job_number not in logs:
-            raise RuntimeError(f'404 job {job_number}')
-        return logs[job_number]
-
-    return fetch, calls
-
-
 # ————— the duration guess —————
 
 def test_blame_guess_maps_plain_job_duration_card():
@@ -210,35 +197,6 @@ def test_blame_failure_without_marks_returns_last_lines(monkeypatch):
     assert got['evidence'] == ['step two', 'step three', 'step four']
 
 
-# ————— the last pipeline breakdown —————
-
-def _latest(monkeypatch, workflows: dict, number: int = 687, wf_status: str = 'failed') -> dict:
-    """An API chain stand-in: a pipeline with `workflows`, job cards — 404,
-    except those listed in `cards`; logs — from `logs`."""
-    logs = {'app-tests': _BEHAT_LOG, 'setup': _APT_LOG}
-    fetch, log_calls = _log_by_number(
-        {n: logs[name] for name, n in (('app-tests', 2), ('setup', 1)) if name in logs})
-    cards = {'j2': {'started_at': '2026-12-05T10:00:00Z',
-                    'stopped_at': '2026-12-05T10:05:30Z'}}
-
-    def card(job_id):
-        if job_id not in cards:
-            raise RuntimeError(f'404 jobs/{job_id}')
-        return cards[job_id]
-
-    monkeypatch.setattr(blame, 'circleci_api_latest_jobs', lambda slug, branch: {
-        'number': number, 'state': 'executed', 'revision': 'c' * 40,
-        'workflows': {'build-n-deploy': {'status': wf_status, 'jobs': workflows}}})
-    monkeypatch.setattr(blame, 'circleci_api_job', card)
-    monkeypatch.setattr(blame, 'circleci_api_job_log', fetch)
-    monkeypatch.setattr(blame, 'circleci_api_slug', lambda *a: 'gh/o/r')
-    return log_calls
-
-
-def _j(name, status, number, job_id):
-    return {name: {'status': status, 'job_number': number, 'id': job_id}}
-
-
 def test_blame_latest_collects_failed_jobs_with_causes(monkeypatch):
     """In `failed` — only failed/errored/canceled in dict order; the duration guess
     gets the reason from the log, deploy's log is not asked."""
@@ -313,3 +271,45 @@ def test_blame_cli_prints_cause_and_guess_fallback(monkeypatch, capsys):
     assert '      features/cart.feature:72 (on line 72)' in out
     assert ('  dev #687 deploy-dev: 0s — guess: deploy stopped before acting: '
             'cluster access/context') in out
+
+
+def _log_by_number(logs: dict):
+    """A `circleci_api_job_log` stand-in: the log by job number, foreign numbers — 404."""
+    calls = []
+
+    def fetch(slug, job_number, step='', all_steps=False):
+        calls.append(job_number)
+        if job_number not in logs:
+            raise RuntimeError(f'404 job {job_number}')
+        return logs[job_number]
+
+    return fetch, calls
+
+
+# ————— the last pipeline breakdown —————
+
+def _latest(monkeypatch, workflows: dict, number: int = 687, wf_status: str = 'failed') -> dict:
+    """An API chain stand-in: a pipeline with `workflows`, job cards — 404,
+    except those listed in `cards`; logs — from `logs`."""
+    logs = {'app-tests': _BEHAT_LOG, 'setup': _APT_LOG}
+    fetch, log_calls = _log_by_number(
+        {n: logs[name] for name, n in (('app-tests', 2), ('setup', 1)) if name in logs})
+    cards = {'j2': {'started_at': '2026-12-05T10:00:00Z',
+                    'stopped_at': '2026-12-05T10:05:30Z'}}
+
+    def card(job_id):
+        if job_id not in cards:
+            raise RuntimeError(f'404 jobs/{job_id}')
+        return cards[job_id]
+
+    monkeypatch.setattr(blame, 'circleci_api_latest_jobs', lambda slug, branch: {
+        'number': number, 'state': 'executed', 'revision': 'c' * 40,
+        'workflows': {'build-n-deploy': {'status': wf_status, 'jobs': workflows}}})
+    monkeypatch.setattr(blame, 'circleci_api_job', card)
+    monkeypatch.setattr(blame, 'circleci_api_job_log', fetch)
+    monkeypatch.setattr(blame, 'circleci_api_slug', lambda *a: 'gh/o/r')
+    return log_calls
+
+
+def _j(name, status, number, job_id):
+    return {name: {'status': status, 'job_number': number, 'id': job_id}}

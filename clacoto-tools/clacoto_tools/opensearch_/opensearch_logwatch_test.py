@@ -9,18 +9,6 @@ import clacoto.opensearch_.opensearch_ as generic
 import clacoto.opensearch_.opensearch_logwatch as lw
 
 
-def _hit(svc, msg='Exception happen in queue N'):
-    return {'_source': {'jsonPayload': {'serviceName': svc, 'message': msg,
-                                        'logLevel': 'ERROR'}}}
-
-
-def _hits_by_index(mapping):
-    """Hits by index: index_fmt is already expanded into the environment names."""
-    def fake(index, query, env=None, **kw):
-        return mapping.get(index, [])
-    return fake
-
-
 def test_logwatch_new_by_env_counts_per_env(monkeypatch):
     """One signature in two environments — in new a common counter, in new_by_env — separate ones."""
     monkeypatch.setattr(lw, 'KNOWN_FILE', '')
@@ -53,21 +41,6 @@ def test_lines_single_env_keeps_compact():
     assert line == '     3  [svc]  sig'
 
 
-def _cli(monkeypatch, capsys, envs, mapping):
-    """A CLI run of the module (like the project wrapper via runpy), the hits — a stand-in by indexes."""
-    monkeypatch.delenv('OPENSEARCH_LOGWATCH_KNOWN', raising=False)
-    monkeypatch.delenv('OPENSEARCH_INDEX_FMT', raising=False)
-    # like the project wrapper: the module is executed again with run_name='__main__';
-    # the entry from sys.modules is removed so that runpy does not warn about a second pass
-    sys.modules.pop('clacoto.opensearch_.opensearch_logwatch', None)
-    monkeypatch.setattr(generic, 'opensearch_hits', _hits_by_index(mapping))
-    monkeypatch.setattr(sys, 'argv', ['opensearch_logwatch', '--index-fmt',
-                                      'acme-{env}-fpm-*', '--envs', envs])
-    with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.opensearch_.opensearch_logwatch', run_name='__main__')
-    return ex.value.code, capsys.readouterr().out
-
-
 def test_cli_multi_env_marks_env(monkeypatch, capsys):
     """`watch --envs dev,stage`: the stage-only signature is marked with the env, rc 3."""
     gw = 'acme-api-gateway'
@@ -92,3 +65,30 @@ def test_cli_clean_output_unchanged(monkeypatch, capsys):
     code, out = _cli(monkeypatch, capsys, 'dev,stage', {})
     assert code == 0
     assert 'clean' in out
+
+
+def _hit(svc, msg='Exception happen in queue N'):
+    return {'_source': {'jsonPayload': {'serviceName': svc, 'message': msg,
+                                        'logLevel': 'ERROR'}}}
+
+
+def _hits_by_index(mapping):
+    """Hits by index: index_fmt is already expanded into the environment names."""
+    def fake(index, query, env=None, **kw):
+        return mapping.get(index, [])
+    return fake
+
+
+def _cli(monkeypatch, capsys, envs, mapping):
+    """A CLI run of the module (like the project wrapper via runpy), the hits — a stand-in by indexes."""
+    monkeypatch.delenv('OPENSEARCH_LOGWATCH_KNOWN', raising=False)
+    monkeypatch.delenv('OPENSEARCH_INDEX_FMT', raising=False)
+    # like the project wrapper: the module is executed again with run_name='__main__';
+    # the entry from sys.modules is removed so that runpy does not warn about a second pass
+    sys.modules.pop('clacoto.opensearch_.opensearch_logwatch', None)
+    monkeypatch.setattr(generic, 'opensearch_hits', _hits_by_index(mapping))
+    monkeypatch.setattr(sys, 'argv', ['opensearch_logwatch', '--index-fmt',
+                                      'acme-{env}-fpm-*', '--envs', envs])
+    with pytest.raises(SystemExit) as ex:
+        runpy.run_module('clacoto.opensearch_.opensearch_logwatch', run_name='__main__')
+    return ex.value.code, capsys.readouterr().out

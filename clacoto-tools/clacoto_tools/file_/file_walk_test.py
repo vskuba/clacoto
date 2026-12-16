@@ -15,21 +15,6 @@ from clacoto.file_.file_walk import file_walk
 REPO = Path(__file__).resolve().parents[3]
 
 
-def _tree(tmp_path):
-    """A tree of the shape: a.py, notes.md, pkg/{b.py, sub/c.py} plus service branches."""
-    tree = tmp_path / 'tree'
-    files = {'a.py': 'x', 'notes.md': 'x', 'pkg/b.py': 'x', 'pkg/sub/c.py': 'x',
-             'txts/d.txt': 'x', 'node_modules/x.py': 'x', 'pkg/node_modules/y.py': 'x',
-             '.venv/lib/z.py': 'x', '.git/hooks/h.py': 'x', '.hidden/p.py': 'x',
-             'build/out.py': 'x', 'venv/lib/r.py': 'x', '__pycache__/q.pyc': 'x',
-             '.env': 'SECRET=1'}
-    for name in files:
-        p = tree / name
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(files[name], encoding='utf-8')
-    return tree
-
-
 def test_file_walk_skips_service_dirs_at_every_depth(tmp_path):
     """`node_modules` is walked neither at the root nor inside a package; nor `.venv`, `.git`, `build`."""
     tree = _tree(tmp_path)
@@ -134,3 +119,18 @@ def test_file_walk_cli_counts_without_service_dirs(tmp_path):
         cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == '3'
+
+
+def _tree(tmp_path):
+    """A tree of the shape: a.py, notes.md, pkg/{b.py, sub/c.py} plus service branches."""
+    tree = tmp_path / 'tree'
+    files = {'a.py': 'x', 'notes.md': 'x', 'pkg/b.py': 'x', 'pkg/sub/c.py': 'x',
+             'txts/d.txt': 'x', 'node_modules/x.py': 'x', 'pkg/node_modules/y.py': 'x',
+             '.venv/lib/z.py': 'x', '.git/hooks/h.py': 'x', '.hidden/p.py': 'x',
+             'build/out.py': 'x', 'venv/lib/r.py': 'x', '__pycache__/q.pyc': 'x',
+             '.env': 'SECRET=1'}
+    for name in files:
+        p = tree / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(files[name], encoding='utf-8')
+    return tree

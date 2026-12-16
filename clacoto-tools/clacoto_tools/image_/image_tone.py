@@ -296,48 +296,6 @@ def image_tone_glass_verify(path, y, bg, card, fill, alpha,
             'alpha': int(alpha), 'ok': max(abs(r) for r in residual) <= tol}
 
 
-def _rgb_mean(img, y, height, x0, x1) -> tuple:
-    """The mean color of the band [y, y+height) × [x0, x1), rounded to integers."""
-    vals = img[y:y + height, x0:x1].mean(axis=(0, 1))
-    return tuple(int(round(float(v))) for v in vals)
-
-
-def _glass_alpha(alpha) -> float:
-    """Alpha 0..255 into a share; never let it out of bounds — no time to divide by zero."""
-    a = float(alpha)
-    if not (0 < a <= 255):
-        raise ValueError(f'alpha — an integer 1..255 (as it lies in webp), got {alpha!r}')
-    return a / 255.0
-
-
-def _rgb3(value, name) -> tuple:
-    """Three integer channels from a color tuple (the alpha, if fourth, is dropped)."""
-    parts = tuple(int(v) for v in value)
-    if len(parts) not in (3, 4):
-        raise ValueError(f'{name} — (r, g, b) or (r, g, b, a), got {value!r}')
-    return parts[:3]
-
-
-def _window(path, rect) -> tuple:
-    """The frame as an int32 array and a checked window; empty rect — the whole frame."""
-    img = np.asarray(Image.open(path).convert('RGB'), dtype=np.int32)
-    h, w = img.shape[:2]
-    if rect is None:
-        return img, 0, 0, w, h
-    x0, y0, x1, y1 = (int(v) for v in rect)
-    if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-        raise ValueError(f'rect {tuple(rect)} does not lie in the frame {w}x{h}')
-    return img, x0, y0, x1, y1
-
-
-def _chan_pair(chan) -> tuple:
-    """Channel indices from a 'g-b' record."""
-    parts = str(chan).split('-')
-    if len(parts) != 2 or not all(p in IMAGE_TONE_CHANS for p in parts):
-        raise ValueError(f"chan — a difference of form 'g-b' over r, g, b; got {chan!r}")
-    return IMAGE_TONE_CHANS[parts[0]], IMAGE_TONE_CHANS[parts[1]]
-
-
 def main() -> None:
     """CLI: `python -m image_.image_tone rows|band|delta|edge|glass …`."""
     import argparse
@@ -468,6 +426,48 @@ def main() -> None:
                       f'(share {res["share"]}) → delta {res["delta"]}')
     except (OSError, ValueError) as err:
         raise SystemExit(f'error: {err}')
+
+
+def _rgb_mean(img, y, height, x0, x1) -> tuple:
+    """The mean color of the band [y, y+height) × [x0, x1), rounded to integers."""
+    vals = img[y:y + height, x0:x1].mean(axis=(0, 1))
+    return tuple(int(round(float(v))) for v in vals)
+
+
+def _glass_alpha(alpha) -> float:
+    """Alpha 0..255 into a share; never let it out of bounds — no time to divide by zero."""
+    a = float(alpha)
+    if not (0 < a <= 255):
+        raise ValueError(f'alpha — an integer 1..255 (as it lies in webp), got {alpha!r}')
+    return a / 255.0
+
+
+def _rgb3(value, name) -> tuple:
+    """Three integer channels from a color tuple (the alpha, if fourth, is dropped)."""
+    parts = tuple(int(v) for v in value)
+    if len(parts) not in (3, 4):
+        raise ValueError(f'{name} — (r, g, b) or (r, g, b, a), got {value!r}')
+    return parts[:3]
+
+
+def _window(path, rect) -> tuple:
+    """The frame as an int32 array and a checked window; empty rect — the whole frame."""
+    img = np.asarray(Image.open(path).convert('RGB'), dtype=np.int32)
+    h, w = img.shape[:2]
+    if rect is None:
+        return img, 0, 0, w, h
+    x0, y0, x1, y1 = (int(v) for v in rect)
+    if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
+        raise ValueError(f'rect {tuple(rect)} does not lie in the frame {w}x{h}')
+    return img, x0, y0, x1, y1
+
+
+def _chan_pair(chan) -> tuple:
+    """Channel indices from a 'g-b' record."""
+    parts = str(chan).split('-')
+    if len(parts) != 2 or not all(p in IMAGE_TONE_CHANS for p in parts):
+        raise ValueError(f"chan — a difference of form 'g-b' over r, g, b; got {chan!r}")
+    return IMAGE_TONE_CHANS[parts[0]], IMAGE_TONE_CHANS[parts[1]]
 
 
 if __name__ == '__main__':

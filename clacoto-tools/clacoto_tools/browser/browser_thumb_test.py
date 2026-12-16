@@ -10,50 +10,6 @@ import pytest
 import clacoto.browser.browser_thumb as thumb
 
 
-class _Cdp:
-    def __init__(self, log, fail=''):
-        self.log = log
-        self.fail = fail
-
-    async def send(self, method, params):
-        self.log.append(('send', method, params))
-        if self.fail:
-            raise RuntimeError(self.fail + '\nCall log:\n  <ws> waiting...')
-        return {'data': 'QUJDRA=='}
-
-    async def detach(self):
-        self.log.append(('detach', None, None))
-
-
-class _Context:
-    def __init__(self, page):
-        self.page = page
-
-    async def new_cdp_session(self, page):
-        return _Cdp(self.page.log, self.page.fail)
-
-
-class _Page:
-    def __init__(self, log, closed=False, fail=''):
-        self.log = log
-        self.closed = closed
-        self.fail = fail
-        self.context = _Context(self)
-
-    def is_closed(self):
-        return self.closed
-
-
-class _Clock:
-    """A monotonic clock with a manual step: we check the hold without real 30 seconds."""
-
-    def __init__(self, start=1000.0):
-        self.now = start
-
-    def monotonic(self):
-        return self.now
-
-
 @pytest.fixture
 def cache(monkeypatch):
     """A clean cache store and manual clock for the test's duration."""
@@ -61,15 +17,6 @@ def cache(monkeypatch):
     clock = _Clock()
     monkeypatch.setattr(thumb.time, 'monotonic', clock.monotonic)
     return clock
-
-
-def _session(monkeypatch, page, session_id='s1'):
-    monkeypatch.setattr(thumb, 'browser_pool_session_get',
-                        lambda sid: {'session_id': sid, 'page': page} if sid == session_id else None)
-
-
-def _shots(log):
-    return [entry for entry in log if entry[0] == 'send']
 
 
 def test_unknown_session_raises_key_error(monkeypatch, cache):
@@ -179,3 +126,56 @@ def test_short_takes_first_line_type_or_cap():
     assert thumb._short(RuntimeError('first\nsecond')) == 'first'
     assert thumb._short(RuntimeError('')) == 'RuntimeError'
     assert len(thumb._short(RuntimeError('x' * 500))) == 200
+
+
+class _Cdp:
+    def __init__(self, log, fail=''):
+        self.log = log
+        self.fail = fail
+
+    async def send(self, method, params):
+        self.log.append(('send', method, params))
+        if self.fail:
+            raise RuntimeError(self.fail + '\nCall log:\n  <ws> waiting...')
+        return {'data': 'QUJDRA=='}
+
+    async def detach(self):
+        self.log.append(('detach', None, None))
+
+
+class _Context:
+    def __init__(self, page):
+        self.page = page
+
+    async def new_cdp_session(self, page):
+        return _Cdp(self.page.log, self.page.fail)
+
+
+class _Page:
+    def __init__(self, log, closed=False, fail=''):
+        self.log = log
+        self.closed = closed
+        self.fail = fail
+        self.context = _Context(self)
+
+    def is_closed(self):
+        return self.closed
+
+
+class _Clock:
+    """A monotonic clock with a manual step: we check the hold without real 30 seconds."""
+
+    def __init__(self, start=1000.0):
+        self.now = start
+
+    def monotonic(self):
+        return self.now
+
+
+def _session(monkeypatch, page, session_id='s1'):
+    monkeypatch.setattr(thumb, 'browser_pool_session_get',
+                        lambda sid: {'session_id': sid, 'page': page} if sid == session_id else None)
+
+
+def _shots(log):
+    return [entry for entry in log if entry[0] == 'send']

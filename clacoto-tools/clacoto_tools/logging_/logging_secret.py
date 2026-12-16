@@ -67,12 +67,6 @@ _HEADER_VALUE = re.compile(
 _HEADER_SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.\-]{0,20}\s+(?=\S)')
 
 
-def _header_value_mask(m: re.Match) -> str:
-    """`Name: value` → `Name: <scheme >•••`: the name and separator stay, the value is cut."""
-    scheme = _HEADER_SCHEME.match(m.group(2))
-    return m.group(1) + (scheme.group(0) if scheme else '') + LOGGING_SECRET_MARK
-
-
 def logging_secret_clean(text: str) -> str:
     """Text without secrets: JSON pairs, the connection-string password, and the values of secret
     headers replaced with the mark.
@@ -92,3 +86,9 @@ def logging_secret_clean(text: str) -> str:
     text = _JSON_PAIR.sub(lambda m: m.group(1) + LOGGING_SECRET_MARK + (m.group(2) or m.group(3)), text)
 
     return _URL_AUTH.sub(lambda m: m.group(1) + LOGGING_SECRET_MARK + m.group(3), text)
+
+
+def _header_value_mask(m: re.Match) -> str:
+    """`Name: value` → `Name: <scheme >•••`: the name and separator stay, the value is cut."""
+    scheme = _HEADER_SCHEME.match(m.group(2))
+    return m.group(1) + (scheme.group(0) if scheme else '') + LOGGING_SECRET_MARK

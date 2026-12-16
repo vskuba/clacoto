@@ -10,35 +10,6 @@ import clacoto.telegram_.telegram_public as m
 from clacoto.http_.http_mock import http_mock_guard
 
 
-@pytest.fixture(autouse=True)
-def _no_outside_http():
-    """Outside guard for the whole test: a forgotten `httpx.get` replacement — red test."""
-    with http_mock_guard():
-        yield
-
-
-class _Response:
-    def __init__(self, text='', status_code=200):
-        self.text = text
-        self.status_code = status_code
-
-
-class _Get:
-    """`httpx.get` from a queue of pages; addresses and params recorded in order."""
-
-    def __init__(self, pages=(), error=None):
-        self.pages = list(pages)
-        self.error = error
-        self.calls = []
-
-    def __call__(self, url, params=None, **over):
-        self.calls.append({'url': url, **(params or {})})
-        if self.error:
-            raise self.error
-        page = self.pages.pop(0) if self.pages else ''
-        return page if isinstance(page, _Response) else _Response(page)
-
-
 _INFO_PAGE = '''
 <meta property="og:title" content="Durov">
 <meta property="og:description" content="Posts &amp; links">
@@ -232,3 +203,32 @@ def test_posts_bad_datetime_stays_as_is(monkeypatch):
     monkeypatch.setattr(m.httpx, 'get', _Get([page]))
 
     assert m.telegram_public_posts('c')['posts'][0]['ts'] == 'not-a-date'
+
+
+@pytest.fixture(autouse=True)
+def _no_outside_http():
+    """Outside guard for the whole test: a forgotten `httpx.get` replacement — red test."""
+    with http_mock_guard():
+        yield
+
+
+class _Response:
+    def __init__(self, text='', status_code=200):
+        self.text = text
+        self.status_code = status_code
+
+
+class _Get:
+    """`httpx.get` from a queue of pages; addresses and params recorded in order."""
+
+    def __init__(self, pages=(), error=None):
+        self.pages = list(pages)
+        self.error = error
+        self.calls = []
+
+    def __call__(self, url, params=None, **over):
+        self.calls.append({'url': url, **(params or {})})
+        if self.error:
+            raise self.error
+        page = self.pages.pop(0) if self.pages else ''
+        return page if isinstance(page, _Response) else _Response(page)

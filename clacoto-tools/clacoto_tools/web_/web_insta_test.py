@@ -14,19 +14,6 @@ import pytest
 from clacoto.web_ import web_insta
 
 
-def _post(pk, taken_at, cands, tail=''):
-    """A piece of the dump: a post object with pk/taken_at and the candidate block as is."""
-    return (f'{{"pk":"{pk}","taken_at":{taken_at},"edge_media_to_parent":{{}},'
-            f'"image_versions2":{{"candidates":{cands}}},"more":{tail}')
-
-
-def _cands(url, small_w=320, big_w=1080):
-    """Two candidates: a thumbnail and the original, the url in Instagram's escaping."""
-    esc = url.replace('&', '\\u0026').replace('/', '\\/')
-    return (f'[{{"url":"{esc}","width":{small_w},"height":{small_w}}},'
-            f'{{"url":"{esc}","width":{big_w},"height":1350}}]')
-
-
 # ————— parsing the dump —————
 
 def test_parse_takes_biggest_candidate_and_unescapes_signed_url():
@@ -79,51 +66,6 @@ def test_balanced_walks_nested_and_names_the_rot():
     assert web_insta._balanced('[[1],[2]]tail', 0) == 9
     with pytest.raises(ValueError, match='unbalanced'):
         web_insta._balanced('"image_versions2":{"candidates":[[', 0)
-
-
-# ————— the request and the download —————
-
-class _Resp:
-    def __init__(self, text='', status=200):
-        self.text, self.status_code = text, status
-
-    def raise_for_status(self):
-        if self.status_code != 200:
-            raise RuntimeError(f'HTTP {self.status_code}')
-
-
-def _client(routes, seen):
-    class C:
-        def __init__(self, **kw):
-            seen['kw'] = kw
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def get(self, url):
-            seen['url'] = url
-            return routes[url]
-
-        def stream(self, method, url):
-            seen.setdefault('streamed', []).append(url)
-            body = routes[url]
-            class R:
-                status_code = 200
-
-                async def __aenter__(self):
-                    return self
-
-                async def __aexit__(self, *a):
-                    return False
-
-                async def aiter_bytes(self):
-                    for i in range(0, len(body), 8):
-                        yield body[i:i + 8]
-            return R()
-    return C
 
 
 def test_posts_normalizes_bare_login_and_uses_crawler_ua(monkeypatch):
@@ -202,3 +144,61 @@ def test_download_reports_http_error_per_post(monkeypatch, tmp_path):
     rows = asyncio.run(web_insta.web_insta_download(
         [{'pk': '9', 'taken_at': 1, 'url': 'http://cdn/gone'}], str(tmp_path)))
     assert rows == [{'err': 'HTTP 403', 'pk': '9'}]
+
+
+def _post(pk, taken_at, cands, tail=''):
+    """A piece of the dump: a post object with pk/taken_at and the candidate block as is."""
+    return (f'{{"pk":"{pk}","taken_at":{taken_at},"edge_media_to_parent":{{}},'
+            f'"image_versions2":{{"candidates":{cands}}},"more":{tail}')
+
+
+def _cands(url, small_w=320, big_w=1080):
+    """Two candidates: a thumbnail and the original, the url in Instagram's escaping."""
+    esc = url.replace('&', '\\u0026').replace('/', '\\/')
+    return (f'[{{"url":"{esc}","width":{small_w},"height":{small_w}}},'
+            f'{{"url":"{esc}","width":{big_w},"height":1350}}]')
+
+
+# ————— the request and the download —————
+
+class _Resp:
+    def __init__(self, text='', status=200):
+        self.text, self.status_code = text, status
+
+    def raise_for_status(self):
+        if self.status_code != 200:
+            raise RuntimeError(f'HTTP {self.status_code}')
+
+
+def _client(routes, seen):
+    class C:
+        def __init__(self, **kw):
+            seen['kw'] = kw
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url):
+            seen['url'] = url
+            return routes[url]
+
+        def stream(self, method, url):
+            seen.setdefault('streamed', []).append(url)
+            body = routes[url]
+            class R:
+                status_code = 200
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *a):
+                    return False
+
+                async def aiter_bytes(self):
+                    for i in range(0, len(body), 8):
+                        yield body[i:i + 8]
+            return R()
+    return C

@@ -20,54 +20,6 @@ import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ o
 import clacoto.setting_.setting_ as mod
 
 
-# ————— database double —————
-
-
-class _DB:
-    """Fake cursor: queries go into `queries`, `fetchone` answers come from a queue."""
-
-    def __init__(self, replies=(), rowcounts=()):
-        self.queries = []          # [(sql, params), ...] in order
-        self.commits = 0
-        self._replies = list(replies)
-        self._rowcounts = list(rowcounts)
-        self.rowcount = 0
-        self.connection = _Conn(self)
-
-    async def execute(self, sql, params=None):
-        self.queries.append((sql, params))
-        if self._rowcounts:
-            self.rowcount = self._rowcounts.pop(0)
-
-    async def fetchone(self):
-        return self._replies.pop(0) if self._replies else None
-
-
-class _Conn:
-    def __init__(self, db):
-        self._db = db
-
-    async def commit(self):
-        self._db.commits += 1
-
-
-class _Ctx:
-    def __init__(self, db):
-        self._db = db
-
-    async def __aenter__(self):
-        return self._db
-
-    async def __aexit__(self, *exc):
-        return False
-
-
-def _wire(monkeypatch, replies=(), rowcounts=()):
-    db = _DB(replies=replies, rowcounts=rowcounts)
-    monkeypatch.setattr(mod, 'mysql_get_db_async', lambda *a, **k: _Ctx(db))
-    return db
-
-
 # ————— scope condition —————
 
 
@@ -279,3 +231,51 @@ def test_delete_true_without_rows_scope_untouched_by_rowcount(monkeypatch):
     assert asyncio.run(use()) is True
     _, params = db.queries[0]
     assert params == ['k', 4]
+
+
+# ————— database double —————
+
+
+class _DB:
+    """Fake cursor: queries go into `queries`, `fetchone` answers come from a queue."""
+
+    def __init__(self, replies=(), rowcounts=()):
+        self.queries = []          # [(sql, params), ...] in order
+        self.commits = 0
+        self._replies = list(replies)
+        self._rowcounts = list(rowcounts)
+        self.rowcount = 0
+        self.connection = _Conn(self)
+
+    async def execute(self, sql, params=None):
+        self.queries.append((sql, params))
+        if self._rowcounts:
+            self.rowcount = self._rowcounts.pop(0)
+
+    async def fetchone(self):
+        return self._replies.pop(0) if self._replies else None
+
+
+class _Conn:
+    def __init__(self, db):
+        self._db = db
+
+    async def commit(self):
+        self._db.commits += 1
+
+
+class _Ctx:
+    def __init__(self, db):
+        self._db = db
+
+    async def __aenter__(self):
+        return self._db
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _wire(monkeypatch, replies=(), rowcounts=()):
+    db = _DB(replies=replies, rowcounts=rowcounts)
+    monkeypatch.setattr(mod, 'mysql_get_db_async', lambda *a, **k: _Ctx(db))
+    return db

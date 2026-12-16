@@ -9,27 +9,6 @@ import pytest
 import clacoto.http_.http_graphql as gql
 
 
-class _Resp:
-    """An urlopen answer: the body as bytes, a context manager like the real one's."""
-
-    def __init__(self, payload):
-        self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-
-    def read(self):
-        return self._body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _http_error(payload, code=500):
-    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    return urllib.error.HTTPError('https://q.test/graphql', code, 'fail', None, io.BytesIO(raw))
-
-
 @pytest.fixture
 def fake(monkeypatch):
     """factory(*replies): in turn gives answers or raises errors; returns the list of requests."""
@@ -128,3 +107,24 @@ def test_cli_errors_exit_4(fake, capsys):
         gql._cli(['https://q.test/graphql', 'q'])
     assert e.value.code == 4
     assert 'ERRORS' in capsys.readouterr().out
+
+
+class _Resp:
+    """An urlopen answer: the body as bytes, a context manager like the real one's."""
+
+    def __init__(self, payload):
+        self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_error(payload, code=500):
+    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    return urllib.error.HTTPError('https://q.test/graphql', code, 'fail', None, io.BytesIO(raw))

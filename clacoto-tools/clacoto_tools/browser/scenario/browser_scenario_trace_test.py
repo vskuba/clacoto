@@ -13,26 +13,6 @@ import clacoto.browser.scenario.browser_scenario_trace as trace
 import clacoto.mysql_.mysql_ as mysql_mod
 
 
-class _Db:
-    """A fictitious connection: it remembers the query, answers with one row."""
-
-    def __init__(self, row=None):
-        self.queries = []
-        self.row = row
-
-    async def execute(self, query, params=()):
-        self.queries.append((query, tuple(params)))
-
-    async def fetchone(self):
-        return self.row
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-
 # ————— the pure parsers —————
 
 def test_json_column_arrives_either_way():
@@ -65,16 +45,6 @@ def test_body_fields_decode_the_shapes_a_form_can_send():
     assert trace._body_fields('{"id": 7, "ok": true}') == {'id': '7', 'ok': 'True'}
     assert trace._body_fields('{broken') == {'<json>': '{broken'}
     assert trace._body_fields('&') == {'<body>': '&'}
-
-
-# ————— the trace's lines —————
-
-def _row(**kw):
-    row = {'id': 7, 'scenario_name': 'order', 'status': 'ok', 'step_no': 0,
-           'duration_ms': 1234, 'created_at': '2025-06-12 10:47:56', 'error': ''}
-    row.update(kw)
-
-    return row
 
 
 def test_trace_text_header_and_step_marks():
@@ -167,3 +137,33 @@ def test_trace_without_the_run_raises(monkeypatch):
     monkeypatch.setattr(mysql_mod, 'mysql_get_db_async', lambda: _Db(None))
     with pytest.raises(KeyError, match='no run 9'):
         asyncio.run(trace.browser_scenario_trace(run_id=9))
+
+
+class _Db:
+    """A fictitious connection: it remembers the query, answers with one row."""
+
+    def __init__(self, row=None):
+        self.queries = []
+        self.row = row
+
+    async def execute(self, query, params=()):
+        self.queries.append((query, tuple(params)))
+
+    async def fetchone(self):
+        return self.row
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+# ————— the trace's lines —————
+
+def _row(**kw):
+    row = {'id': 7, 'scenario_name': 'order', 'status': 'ok', 'step_no': 0,
+           'duration_ms': 1234, 'created_at': '2025-06-12 10:47:56', 'error': ''}
+    row.update(kw)
+
+    return row

@@ -18,50 +18,6 @@ _REV_B = 'b' * 40
 _SLUG = 'gh/AcmeCorp/app'
 
 
-class _Clock:
-    """Monotonic time per sleep call: we wait a quota of rounds, not real seconds."""
-
-    def __init__(self):
-        self.now = 0.0
-        self.slept = []
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.slept.append(seconds)
-        self.now += seconds
-
-
-def _job(name: str, status: str, number: int = 1) -> dict:
-    return {name: {'status': status, 'job_number': number, 'id': name}}
-
-
-def _pipe(number: int = 687, revision: str = _REV_A, workflows: dict | None = None) -> dict:
-    """A snapshot of `circleci_api_latest_jobs`: {workflow: {'status', 'jobs': {...}}}."""
-    return {'number': number, 'state': 'executed', 'revision': revision,
-            'workflows': workflows if workflows is not None else {}}
-
-
-def _clock(monkeypatch) -> _Clock:
-    c = _Clock()
-    monkeypatch.setattr(watch, 'time', c)
-    return c
-
-
-def _poll(monkeypatch, results: list) -> list:
-    """latest_jobs — an answer queue per call; the last answer repeats so the branch
-    "loops" on it until the limit. Returns a list of (slug, branch)."""
-    calls = []
-
-    def fake(slug, branch):
-        calls.append((slug, branch))
-        return results.pop(0) if len(results) > 1 else (results[0] if results else {})
-
-    monkeypatch.setattr(watch, 'circleci_api_latest_jobs', fake)
-    return calls
-
-
 # ————— probe: the snapshot format —————
 
 def test_probe_line_lists_workflow_then_its_jobs(monkeypatch):
@@ -227,3 +183,47 @@ def test_cli_wait_prints_breakdown_and_exits_by_status(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert 'pipeline #687 failed (120s) rev aaaaaaa' in out
     assert 'build-n-deploy: failed' in out and 'deploy-dev: failed #12' in out
+
+
+class _Clock:
+    """Monotonic time per sleep call: we wait a quota of rounds, not real seconds."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.slept = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def _job(name: str, status: str, number: int = 1) -> dict:
+    return {name: {'status': status, 'job_number': number, 'id': name}}
+
+
+def _pipe(number: int = 687, revision: str = _REV_A, workflows: dict | None = None) -> dict:
+    """A snapshot of `circleci_api_latest_jobs`: {workflow: {'status', 'jobs': {...}}}."""
+    return {'number': number, 'state': 'executed', 'revision': revision,
+            'workflows': workflows if workflows is not None else {}}
+
+
+def _clock(monkeypatch) -> _Clock:
+    c = _Clock()
+    monkeypatch.setattr(watch, 'time', c)
+    return c
+
+
+def _poll(monkeypatch, results: list) -> list:
+    """latest_jobs — an answer queue per call; the last answer repeats so the branch
+    "loops" on it until the limit. Returns a list of (slug, branch)."""
+    calls = []
+
+    def fake(slug, branch):
+        calls.append((slug, branch))
+        return results.pop(0) if len(results) > 1 else (results[0] if results else {})
+
+    monkeypatch.setattr(watch, 'circleci_api_latest_jobs', fake)
+    return calls

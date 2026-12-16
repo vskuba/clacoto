@@ -21,17 +21,6 @@ import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src
 from clacoto.queue_.queue_ import queue_get, queue_get_all, queue_init
 
 
-@pytest.fixture(autouse=True)
-def _registry_isolated():
-    """The registry during the test is clean, after the test — as it was: global state does not leak."""
-    registry = queue_get_all()
-    saved = dict(registry)
-    registry.clear()
-    yield
-    registry.clear()
-    registry.update(saved)
-
-
 # ————— queue_init —————
 
 def test_queue_init_creates_every_named_queue():
@@ -141,3 +130,14 @@ def test_registry_queue_delivers_to_another_thread():
     queue_get('worker_box').put('payload')
     thread.join(timeout=2)
     assert received == ['payload']
+
+
+@pytest.fixture(autouse=True)
+def _registry_isolated():
+    """The registry during the test is clean, after the test — as it was: global state does not leak."""
+    registry = queue_get_all()
+    saved = dict(registry)
+    registry.clear()
+    yield
+    registry.clear()
+    registry.update(saved)

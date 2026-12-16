@@ -12,86 +12,6 @@ import clacoto.browser.scenario.browser_scenario_run as run
 from clacoto.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
 
 
-class _Page:
-    """A substitute page: address, screenshots' count, frames by a plan."""
-
-    def __init__(self, url='https://site/page', shots=None, shot_fail=False, closed=False):
-        self.url = url
-        self.closed = closed
-        self.shots = list(shots) if shots else []
-        self.shot_fail = shot_fail
-        self.calls = 0
-
-    def is_closed(self):
-        return self.closed
-
-    async def screenshot(self, **kw):
-        self.calls += 1
-        if self.shot_fail:
-            raise RuntimeError('the page is unavailable')
-        return self.shots.pop(0) if self.shots else bytes([self.calls])
-
-
-class _Pool:
-    """A substitute session pool: opening, finding, closing — with a record of calls."""
-
-    def __init__(self, entries=None):
-        self.entries = entries or {}
-        self.opened, self.closed = [], []
-
-    async def open(self, name='', proxy='', user_agent='', extra_headers=None, site_id=0):
-        self.opened.append({'name': name, 'proxy': proxy, 'user_agent': user_agent,
-                            'extra_headers': extra_headers, 'site_id': site_id})
-        sid = 'own-1'
-        self.entries[sid] = {'session_id': sid, 'page': _Page()}
-        return {'session_id': sid}
-
-    def get(self, session_id):
-        return self.entries.get(session_id)
-
-    async def close(self, session_id):
-        self.closed.append(session_id)
-        self.entries.pop(session_id, None)
-
-
-def _scenario(*steps, name='test'):
-    return BrowserScenario(name=name, steps=list(steps))
-
-
-def _goto(url='https://site/x'):
-    return BrowserScenarioStep(action='goto', url=url)
-
-
-def _extract(name='v', value='value', **kw):
-    return BrowserScenarioStep(action='extract', selector='.t', name=name, **kw)
-
-
-def _wire(monkeypatch, pool=None, apply=None):
-    """Puts the substitutes into the run module; returns (the pool, the list of applied steps)."""
-    pool = pool or _Pool()
-    pool.entries.setdefault('s1', {'session_id': 's1', 'page': _Page()})
-    applied = []
-
-    async def fake_apply(page, step, values, state):
-        applied.append((step, dict(values)))
-        return await apply(page, step, values, state) if apply else ''
-
-    monkeypatch.setattr(run, 'browser_pool_session_open', pool.open)
-    monkeypatch.setattr(run, 'browser_pool_session_get', pool.get)
-    monkeypatch.setattr(run, 'browser_pool_session_close', pool.close)
-    monkeypatch.setattr(run, 'browser_scenario_step_apply', fake_apply)
-    monkeypatch.setattr(run, 'image_film_same', lambda a, b: a == b and bool(a))
-    monkeypatch.setattr(run, 'image_uri_make', lambda raw: f'<{raw!r}>')
-    # The takers are not needed outward: the substitute had no listener.
-    monkeypatch.setattr(run, 'browser_scenario_net_stop', lambda page, net: None)
-    monkeypatch.setattr(run, 'browser_console_stop', lambda state: None)
-    return pool, applied
-
-
-def _run(scenario, **kw):
-    return asyncio.run(run.browser_scenario_run(scenario, **kw))
-
-
 # ————— the steps' order —————
 
 def test_steps_run_in_order_and_named_values_land_in_extract(monkeypatch):
@@ -338,12 +258,6 @@ def test_shot_of_a_failed_step_makes_the_film(monkeypatch):
     assert got['status'] == 'error' and got['frame_steps'] == [1, 2]
 
 
-# ————— the HTTP wrapper —————
-
-def _request(**kw):
-    return run.BrowserScenarioRunRequest(scenario=_scenario(_goto()), **kw)
-
-
 def test_post_maps_session_and_variable_errors_to_http_codes(monkeypatch):
     """The code — about the request, not the result: no session — 404, no variable — 422, closed — 409."""
     async def raiser(scenario, **kw):
@@ -367,3 +281,89 @@ def test_post_passes_through_failed_scenario_as_plain_ok(monkeypatch):
     got = asyncio.run(run.browser_scenario_run_post(_request()))
 
     assert got['status'] == 'error' and got['step_no'] == 2
+
+
+class _Page:
+    """A substitute page: address, screenshots' count, frames by a plan."""
+
+    def __init__(self, url='https://site/page', shots=None, shot_fail=False, closed=False):
+        self.url = url
+        self.closed = closed
+        self.shots = list(shots) if shots else []
+        self.shot_fail = shot_fail
+        self.calls = 0
+
+    def is_closed(self):
+        return self.closed
+
+    async def screenshot(self, **kw):
+        self.calls += 1
+        if self.shot_fail:
+            raise RuntimeError('the page is unavailable')
+        return self.shots.pop(0) if self.shots else bytes([self.calls])
+
+
+class _Pool:
+    """A substitute session pool: opening, finding, closing — with a record of calls."""
+
+    def __init__(self, entries=None):
+        self.entries = entries or {}
+        self.opened, self.closed = [], []
+
+    async def open(self, name='', proxy='', user_agent='', extra_headers=None, site_id=0):
+        self.opened.append({'name': name, 'proxy': proxy, 'user_agent': user_agent,
+                            'extra_headers': extra_headers, 'site_id': site_id})
+        sid = 'own-1'
+        self.entries[sid] = {'session_id': sid, 'page': _Page()}
+        return {'session_id': sid}
+
+    def get(self, session_id):
+        return self.entries.get(session_id)
+
+    async def close(self, session_id):
+        self.closed.append(session_id)
+        self.entries.pop(session_id, None)
+
+
+def _scenario(*steps, name='test'):
+    return BrowserScenario(name=name, steps=list(steps))
+
+
+def _goto(url='https://site/x'):
+    return BrowserScenarioStep(action='goto', url=url)
+
+
+def _extract(name='v', value='value', **kw):
+    return BrowserScenarioStep(action='extract', selector='.t', name=name, **kw)
+
+
+def _wire(monkeypatch, pool=None, apply=None):
+    """Puts the substitutes into the run module; returns (the pool, the list of applied steps)."""
+    pool = pool or _Pool()
+    pool.entries.setdefault('s1', {'session_id': 's1', 'page': _Page()})
+    applied = []
+
+    async def fake_apply(page, step, values, state):
+        applied.append((step, dict(values)))
+        return await apply(page, step, values, state) if apply else ''
+
+    monkeypatch.setattr(run, 'browser_pool_session_open', pool.open)
+    monkeypatch.setattr(run, 'browser_pool_session_get', pool.get)
+    monkeypatch.setattr(run, 'browser_pool_session_close', pool.close)
+    monkeypatch.setattr(run, 'browser_scenario_step_apply', fake_apply)
+    monkeypatch.setattr(run, 'image_film_same', lambda a, b: a == b and bool(a))
+    monkeypatch.setattr(run, 'image_uri_make', lambda raw: f'<{raw!r}>')
+    # The takers are not needed outward: the substitute had no listener.
+    monkeypatch.setattr(run, 'browser_scenario_net_stop', lambda page, net: None)
+    monkeypatch.setattr(run, 'browser_console_stop', lambda state: None)
+    return pool, applied
+
+
+def _run(scenario, **kw):
+    return asyncio.run(run.browser_scenario_run(scenario, **kw))
+
+
+# ————— the HTTP wrapper —————
+
+def _request(**kw):
+    return run.BrowserScenarioRunRequest(scenario=_scenario(_goto()), **kw)
