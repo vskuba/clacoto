@@ -405,13 +405,14 @@ def _own_check(where):
     `python -m clacoto.deploy_.deploy_precheck`.
 
     ⚠ The profile is gitignored and machine-local — trusted like the user's shell; a
-    precheck command is never read from a tracked file. The environment is sanitized the
-    same way `deploy_integrate` sanitizes it: an inherited `PYTHONPATH` pointing at another
-    checkout must not redirect the checks; a command that needs one sets it itself.
+    precheck command is never read from a tracked file. The command is prepared and the
+    environment sanitized by `deploy_profile` — the same helper the integration loop uses:
+    an inherited `PYTHONPATH` pointing at another checkout must not redirect the checks; a
+    command that needs one sets it itself.
     """
     from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_PROFILE,  # the layer: at call time
-                                                  _check_argv, _check_env,
                                                   deploy_integrate_profile)
+    from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
     from clacoto.deploy_.deploy_smoke import DEPLOY_SMOKE_MARKERS
 
     base = Path(where or '.').resolve()
@@ -419,11 +420,11 @@ def _own_check(where):
 
     if cmd:
         fill = {'python': sys.executable, 'repo': str(base), 'worktree': str(base)}
-        return (_check_argv(cmd, fill), _check_env(), str(base),
+        return (deploy_profile_command(cmd, fill), deploy_profile_env(), str(base),
                 f'the profile precheck command ({DEPLOY_INTEGRATE_PROFILE})')
 
     if all((base / one).exists() for one in DEPLOY_SMOKE_MARKERS):
-        env = {**_check_env(), 'PYTHONPATH': f'{base / "src"}:{base}'}
+        env = {**deploy_profile_env(), 'PYTHONPATH': f'{base / "src"}:{base}'}
         return ([sys.executable, '-m', 'clacoto.deploy_.deploy_precheck', str(base)],
                 env, str(base), "the repo's own code (src/)")
 

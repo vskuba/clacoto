@@ -105,6 +105,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
@@ -132,12 +133,6 @@ DEPLOY_INTEGRATE_TAIL = 20
 
 # How many of the repo's check logs stay in the log directory; the rest are dropped by the gc.
 DEPLOY_INTEGRATE_LOG_KEEP = 5
-
-# Inherited variables that must not leak into the checks: a PYTHONPATH pointing at another
-# checkout makes the suite collect the wrong modules. A command that needs one sets it
-# explicitly itself (a shell assignment or `env`), which the drop does not touch.
-DEPLOY_INTEGRATE_ENV_DROP = ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')
-DEPLOY_INTEGRATE_ENV_DROP_PREFIXES = ('PYTEST_',)
 
 # The default commands for a clacoto-layer checkout without a profile. `{python}` is the main
 # checkout's interpreter; `{layer_src}` is the directory holding the `clacoto` package that runs
@@ -477,7 +472,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             fast: bool = False) -> None:
     """Run the profile's checks in the integration worktree; the first failure stops the run.
 
-    The environment is sanitized (`_check_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
+    The environment is sanitized (`deploy_profile_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
     `VIRTUAL_ENV` and `PYTEST_*` never reach a check unless the command sets them itself.
     With `fast`, the test step runs the `code_deps_tests` selection instead of the whole
     suite — a FULL decision or a command that cannot take paths falls back, with a note.
@@ -491,7 +486,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         _row(res, 'checks', time.monotonic(), 'fail', message)
         raise RuntimeError(message)
     python = project_setup_python(str(main))
-    env = _check_env()
+    env = deploy_profile_env()
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
@@ -515,7 +510,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             if cmd is None:
                 _row(res, name, started, 'skip', note)
                 continue
-        argv = _check_argv(cmd, fill)
+        argv = deploy_profile_command(cmd, fill)
         rc, out = _check_run(argv, wt, env)
         if rc != 0:
             log = base / f'{res["repo"]}-integrate-{name}-{time.strftime("%Y%m%d-%H%M%S")}.log'
@@ -528,40 +523,6 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         _row(res, name, started, 'ok', (note + '; ' if note else '') + last[:120])
-
-
-def _check_argv(cmd, fill: dict) -> list:
-    """A profile command as argv: a string runs through `bash -c`, a list runs as it stands.
-
-    ⚠ Substitution by token replacement, not `str.format`: a shell command may carry its own
-    braces (`awk '{print $1}'`), and `format` would read them as fields and crash.
-    """
-    if isinstance(cmd, str):
-        return ['bash', '-c', _fill(cmd, fill)]
-    if isinstance(cmd, list):
-        return [_fill(str(one), fill) for one in cmd]
-    raise RuntimeError(f'a check command must be a string or an argv list, '
-                       f'got {type(cmd).__name__}')
-
-
-def _fill(text: str, fill: dict) -> str:
-    """Substitute the `{python}`/`{repo}`/`{worktree}`/`{layer_src}` tokens; other braces stay."""
-    for key, value in fill.items():
-        text = text.replace('{' + key + '}', str(value))
-    return text
-
-
-def _check_env() -> dict:
-    """The caller's environment without the variables that would redirect the checks.
-
-    `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped: an inherited
-    `PYTHONPATH` pointing at another checkout makes the suite collect the wrong modules.
-    A profile command that needs one sets it explicitly itself — a shell assignment
-    (`PYTHONPATH=src:. ...`) or an `env` wrapper — and that setting is untouched by the drop.
-    """
-    return {key: value for key, value in os.environ.items()
-            if key not in DEPLOY_INTEGRATE_ENV_DROP
-            and not key.startswith(DEPLOY_INTEGRATE_ENV_DROP_PREFIXES)}
 
 
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
@@ -584,7 +545,7 @@ def _fast_select(wt: Path, default: str, python: str):
     default branch; a worktree without the module, or a broken answer, is None — the
     caller falls back to the full suite and says so.
     """
-    env = {**_check_env(), 'PYTHONPATH': f'{wt / "src"}:{wt}'}
+    env = {**deploy_profile_env(), 'PYTHONPATH': f'{wt / "src"}:{wt}'}
     rc, out = _check_run([python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
                           str(wt), '--base', default, '--json'], wt, env)
     if rc != 0:

@@ -1,0 +1,62 @@
+"""Run a repository profile command: token fill, argv shape, sanitized environment.
+
+Search: run a profile command, profile command tokens, sanitized check environment,
+dsh.json precheck command, profile command argv fill
+
+A repository's check profile (`<repo>/.clacoto/dsh.json`, keys `precheck`, `lint`, `test`,
+`smoke`) carries its commands as a shell string or an argv list. This module is the one place
+that turns such a command into a runnable argv — with the path tokens substituted — and builds
+the environment it runs in: the caller's environment without the variables that would redirect
+the command. Two consumers sit here: the integration loop (`deploy_integrate`) runs the
+profile's checks before a landing, and the deploy gate (`claude_hook_gate_deploy`) runs the
+`precheck` command in-process. The profile reader stays in `deploy_integrate` — the format
+lives in one place.
+
+The tokens a caller fills are `{python}`, `{repo}`, `{worktree}` and `{layer_src}`; every
+other brace in the command is left alone, so a shell command may carry its own (`awk ...`).
+"""
+import os
+
+# Inherited variables that must not leak into a profile command: a PYTHONPATH pointing at
+# another checkout makes the suite collect the wrong modules. A command that needs one sets
+# it explicitly itself (a shell assignment or `env`), which the drop does not touch.
+DEPLOY_PROFILE_ENV_DROP = ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')
+DEPLOY_PROFILE_ENV_DROP_PREFIXES = ('PYTEST_',)
+
+
+def deploy_profile_command(cmd, fill: dict) -> list:
+    """A profile command as argv: a string runs through `bash -c`, a list runs as it stands.
+
+    Search: profile command to argv, bash -c command fill, argv list token fill
+
+    ⚠ Substitution by token replacement, not `str.format`: a shell command may carry its own
+    braces (`awk '{print $1}'`), and `format` would read them as fields and crash.
+    """
+    if isinstance(cmd, str):
+        return ['bash', '-c', _fill(cmd, fill)]
+    if isinstance(cmd, list):
+        return [_fill(str(one), fill) for one in cmd]
+    raise RuntimeError(f'a profile command must be a string or an argv list, '
+                       f'got {type(cmd).__name__}')
+
+
+def deploy_profile_env() -> dict:
+    """The caller's environment without the variables that would redirect a profile command.
+
+    Search: sanitized check environment, drop PYTHONPATH env, clean subprocess environment
+
+    `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped: an inherited
+    `PYTHONPATH` pointing at another checkout makes the suite collect the wrong modules.
+    A profile command that needs one sets it explicitly itself — a shell assignment
+    (`PYTHONPATH=src:. ...`) or an `env` wrapper — and that setting is untouched by the drop.
+    """
+    return {key: value for key, value in os.environ.items()
+            if key not in DEPLOY_PROFILE_ENV_DROP
+            and not key.startswith(DEPLOY_PROFILE_ENV_DROP_PREFIXES)}
+
+
+def _fill(text: str, fill: dict) -> str:
+    """Substitute the `{python}`/`{repo}`/`{worktree}`/`{layer_src}` tokens; other braces stay."""
+    for key, value in fill.items():
+        text = text.replace('{' + key + '}', str(value))
+    return text
