@@ -5,15 +5,26 @@
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
 > `frontend_check_rules`) are described at their own modules.
 
-| File | About |
-|------|-------|
-| `../../hook_pattern.md` | the shape of the hook **module** — one function `<stem>(event) -> dict` plus the `HOOK` card, the same in both trees, checked by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before moving a hook to that shape |
-| `claude_hook.md` | the hook contract: stdin JSON, the decision by return code, input parsing and the transcript tail — one module for all gates |
-| `claude_hook_gate.md` | the interruption policy: the valve, the nitpick budget, a day's memory |
-| `claude_hook_gate_tool_exists_check.md` | the code-writing gate: show what already does this, and undo one attempt |
-| `claude_hook_gate_deploy.md` | the deploy gate: learn the deploy command from the text and do not let through with "stop" finds |
-| `claude_hook_gate_stray_file.md` | the stray-file gate: temp output belongs in /tmp — cancel a stray write into the work tree once, and remind once at turn end about new untracked files |
-| `claude_hook_gate_code_review.md` | the gate after an edit: the code is cut across three files — compare the touched parts with `code_rules.md`, without undoing the edit |
+Two contract pages stand above the gates themselves: [`../hook_pattern.md`](../hook_pattern.md) —
+the shape of the hook **module**, one function `<stem>(event) -> dict` plus the `HOOK` card, checked
+by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before
+moving a hook to that shape — and [`claude_hook.md`](claude_hook.md) — the hook contract: stdin JSON,
+the decision by return code, input parsing and the transcript tail.
+
+The gate table below is generated from `hooks/claude_hook/gate/` and the hook registry —
+regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../docs_blocks.md`](../../docs_blocks.md)):
+
+<!-- generated:hook-gates -->
+| Gate | Answers for | About |
+|------|-------------|-------|
+| [`claude_hook_gate.py`](claude_hook_gate.md) | — | When to let the checkpoint stay quiet: the memory of nits and the release valve — one place for all checkpoints. |
+| [`claude_hook_gate_code_review.py`](claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
+| [`claude_hook_gate_deploy.py`](claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
+| [`claude_hook_gate_find_first.py`](claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
+| [`claude_hook_gate_stray_file.py`](claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
+| [`claude_hook_gate_tool_exists_check.py`](claude_hook_gate_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
+| [`claude_hook_gate_tool_shadow.py`](claude_hook_gate_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |
+<!-- /generated:hook-gates -->
 
 Separately from the core live optional gates — one for accepting markup by frame and one for scouting
 with background subagents; their code and pages live in add-on plugins depending on clacoto

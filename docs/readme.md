@@ -39,167 +39,187 @@ month that was two different documents with one name.
 
 ## Contents
 
+<!-- generated:docs-toc -->
 | File | Contents |
-|------|-----------|
-| `code_rules.md` | First look for the ready thing (`tool_find`), then — function and constant naming, privates at the bottom, splitting files by responsibility, the same thing with one pattern and the mechanics inside a cell (GRASP + DDD), placement branches, a public function's docstring |
-| `api_rules.md` | The answer contract, the error format, router separation, input validation |
-| `auth_rules.md` | Sessions, RBAC, checking by capabilities (not by role name), field policies |
-| `database_rules.md` | The single schema source, DDL against data, FK order, idempotency, prod |
-| `backup_rules.md` | Seed against backup, export/restore, file-name safety |
-| `env_config_rules.md` | `.env` / `.dist` / `.local`, secrets, the settings table, config for the frontend |
-| `frontend_rules.md` | SSR pages of the admin panel, a new-page checklist, style locality, no CDN |
-| `frontend_check_rules.md` | Accepting a blind-written interface: the ledger "object → action → handle", the handle's place and the view under the data, empty against squeezed, a base frame before the edit, rects from the DOM (`web_probe`), frame measurements (`image_*`), aspects of an edited element; ⚠ the probe stops reporting widths already at 500 px |
-| `deploy_rules.md` | Blue-Green, the config file as the source of truth, healthcheck, rollback |
-| `page_slice.md` | A list page with one answer: `offset`, `limit`, the page count and the envelope for the common pager (`dashboard/js/pager.js`); ⚠⚠ the trouble is not in volume but in the edges — an empty list is **one** page, not zero; ⚠ the page number is trimmed by the last page, not rejected |
-| `tool_rules.md` | Two layers (tools and common libraries), what goes where, the function contract, a docstring for an LLM, errors |
-| `tool_pattern.md` | The one shape of a module tool, both trees, encoded in the validator `code_lint` (`cct code_.code_lint`): the file names objects only, the `Search:` line at module and public-function level, privates below publics with the `__main__` guard last, the test next door; the **test profile** over `*_test.py` (shape, `test_` names, docstrings, asserts, stubs, order, `--coverage` hint); stop over changed code / look over untouched debt (`--full`), order repair `--fix`; plug-in points — the edit checkpoint and `deploy_precheck` |
-| `hook_pattern.md` | The one shape of a Claude Code hook, both trees (`hooks/claude_hook/**`, a plugin's `hooks/claude_dsh/**`), encoded in the validator `code_lint` with the **hook profile**: the module is a `<stem>(event: dict) -> dict` function plus the `HOOK` card (`event`, `matcher`, `kind`, `valve`, `budget_ms`), no stdin/stdout/exit outside the three-line `__main__`, heavy imports inside the function, no path finding of its own, a test next door; the migration checklist; the live registration check — the `hooks` line of `deploy_precheck` |
-| `clacoto.md` | The common library layer: what is inside, how it connects, editing someone else's repository |
-| `ecosystem.md` | The base ← extensions architecture: the base keeps core + universal, domains incubate and graduate into extension plugins; the extension contract (entry-point group `clacoto.extensions` for tool roots, hooks/skills floors, `usage_signals`), versioning (`min_base_version`, `contract`), the domain declaration `code_domain.CODE_DOMAINS`, the graduation report `cct code_deps --domains` and the mechanical guards (base → domain boundary, manifest has no dependencies) |
-| `retrospective.md` | A retrospective after a task: facts from the `tool_usage` log, the transcript and the recipe log, not from memory; the review questions (what by hand, what was not found, what repeated and broke); a find → an action (a docstring, a synonym through `tool_find_bench`, a parameter, a new tool, pitfalls, memory, a gate); the summary to the human; ⚠⚠ a synonym is checked with a full measurement, the measurement — on a blind set, a sub-agent's finds — against the original |
-| `tool_find.md` | Find a tool by an intention in words: an inventory of functions and topics on the fly with no index, three degrees of word kinship, a namespace map instead of a confidently wrong answer, project roots: `--root`, `TOOL_FIND_ROOTS`, a root marker and a launch line; the project search base `ToolFindProject`: the common layer with its own roots, your own modules on top, a fallback without the common layer; the `[CLI]` mark by the function — what really executes the module's CLI, with command names; the miss registry `tool_missing`: what was searched and not found, by project and by the human's context, `--backfill` from the show log |
-| `tool_report.md` | A report over data by one layout: `tool_report_html` assembles standalone HTML from a dictionary (`kpis`, `cards` of three kinds, `footer`), the markup lives in `src/clacoto/project/report/tool_report.html`, a CLI with `--example`; the first consumer is `tool_stats`: three logs (`usage`, `recipes`, `missing`) and the inventory into one report — the summary, the tools "shown but not launched", weak searches, recipes, misses, by days; markdown into the terminal, HTML and PDF; the hook-command `/tool-stats` answers the human without tokens; the visibility scope: the `cwd` of new records, the session map, the launch mark |
-| `getting_started.md` | Where to start for a newcomer: submodule, search with bare python3, your own search class `ToolFindProject` + `cct`, your own tools, recipes, the reranker and semantic top-up, `.env`, logs and Claude Code hooks — all commands were run |
-| [slides and a post about the layer](https://vskuba.github.io/clacoto-slides/) | outside this repository: installation with a doctor checklist, search and recipes, hooks with live frames, the rerank measurement and an A/B "with the layer vs without the layer" |
-| `project_tools.md` | The mechanics of the project entry point: the common `cct` over `.clacoto/` and the layer, the list/find/usage/launch commands, an idempotent `init` with templates, the search class and `local`, the rename hook, the keys `<PREFIX>_<ENV>_<FIELD>`, the environment and service registries, one-off queries to the database, run traces in runs, a task report (spec, check, md/PDF, publication by `--yes`) and a task release (plan/status/run, prod by `--yes-prod`), moving a script into a tool; ⚠ without a `__main__` guard the module does not launch, ⚠ an empty module docstring is not found by the search |
-| `plugin.md` | Clacoto as a Claude Code plugin: installation onto the machine (`/plugin install`), `cct` in PATH, gates for all projects with silence in foreign ones, a background venv in the data directory, protection from doubled hooks with `cct_setup`, rollout to a team through `enabledPlugins` |
-| `text_emoji.md` | An emoji matching one kind after a foreign review: `\uXXXX` reads four of the five digits, and 😉 becomes `ὠ9`; ⚠ a genuine Greek letter with a digit right after it gets corrupted |
-| `text_cyrillic.md` | Whether a string has Cyrillic — yes/no, the whole `U+0400`–`U+04FF` block at once; ⚠ `[а-яА-Я]` loses `ё` and non-Russian Cyrillic; ⚠ an alphabet mark is not a language; do not confuse with `code_cyrillic.md`: that one judges the **names** in code |
-| `text_charset.md` | The project's alphabet in one pass over file roles (py-strings outside docstrings, html in full, sql-syntax, ideographs anywhere); ⚠ the measure is a foreign alphabet, not a byte above ASCII; ⚠ a class-of-letters string and md quotes of ideographs are not violations |
-| `tool_typo.md` | A prose check before a commit (py docstrings and comments, comments of the js family, md): a letter substituted from another alphabet, glued words, a repetition, ideographs as a trace of an insert from a foreign source (`--kind cjk`); ⚠ it does not catch spelling without a dictionary — why the similarity heuristic failed, and what covers it instead (`dictionary_spell_check_ru.md`); ⚠ a repetition across a paragraph is the norm, not caught |
-| `cli_argparse.md` | A `did you mean` hint instead of dry argparse refusals: `ToolArgumentParser` appends the nearest name (difflib, `_`≡`-`), accepts an unambiguous `_`/`-` variant of a subcommand itself; fixes `issue_text` vs `issue-text`, `job_log` vs `job-log`, `--jsonn`; it does not rewrite option values and user arguments |
-| `translate.md` | Proofreading a ru→uk translation with a pipeline: LanguageTool (`text_grammar`) → a dictionary of false friends (`translate_falsefriend`) → a semantic read-through by a model under a guard (`translate_review`) → folding the edits (`translate_fixes`) → `apply` into visible text only; ⚠⚠ a straight apostrophe in a JS literal drops the script; ⚠⚠ an LT-clean text is full of false friends («лист», «маєток», «сварка» — "sheet/leaf", "farmstead", "welding") |
-| `dictionary_spell_check_ru.md` | Typos in prose by the system dictionary — what `tool_typo` does not catch: the word is unknown, and its replacement is a frequent corpus word one letter away; ⚠⚠ one dictionary is not enough (1758 finds against 98) — a typo is told from a term not by the dictionary but by its **replacement**; ⚠⚠ a difference in the word's tail is the term's word form, not a typo; ⚠⚠ `hunspell-ru` installs without a binary, the dictionary is checked by a call and a pair of words; ⚠ agreement and government («по непустоте вопроса» — a wrong Russian case government) are not caught by design |
-| `code_cyrillic.md` | Cyrillic in code **names**: `grep` here drowns in Russian comments, only parsing tells them apart; ⚠⚠ `col_offset` in `ast` — UTF-8 **bytes**, not characters, and a slice by it runs away; ⚠ before renaming, ask `code_cyrillic_taken` — python silently overwrites a taken name |
-| `code_dead.md` | Names defined and read by nobody: three verdicts, one of them about deletion; ⚠⚠ it is searched by text, not by a call graph — 476 calls through `getattr` a graph would call dead; ⚠⚠ we judge a subdirectory, we search the whole repository (otherwise 48 false out of 206); ⚠⚠ in the common layer public names are not judged — they are called from other projects |
-| `code_import.md` | Imports nobody in the file reads: the whole file is judged, `__all__` and `# noqa` — regular loopholes; ⚠⚠ this is not `code_dead`: an import owes its own file, not the repository; ⚠ a name assembled by a string is invisible |
-| `code_overengineering.md` | Wrapping that outlived its reason: renaming wrappers, options of private functions without a user, abstractions with one descendant, a class for one call; ⚠⚠ it looks at the whole file — overengineering is left by edits, not by the first version; ⚠⚠ five deliberate exceptions (dunder, a door to a private, `None`, a variable, null-object); PHP — nikic/php-parser from the project's vendor, implementations are counted as "file + class" pairs |
-| `code_unbound.md` | A variable read before assignment: an `UnboundLocalError` visible statically that falls only at execution; ⚠ scopes are parsed, not line numbers — comprehension, nested functions, `global`, parameters |
-| `code_pattern.md` | Graduated: the pattern catalogue now ships with the extension plugin, the page is a pointer (`ecosystem.md`) |
-| `file_check.md` | Is a file intact: a blank, a stub, a head substitution, the size and the hash against the expected; ⚠ `is_file()` ≠ "intact"; the reverse question — `file_kind`: what format is in the file by its first bytes and what name suits it |
-| `file_walk.md` | A tree walk without service branches: `.venv` is not enumerated at all, and not filtered out after; a stable order; ⚠ a branch is cut by directory name at any level |
-| `file_snap.md` | A "key→value" table snapshot into a file and a diff against the last visit (atomically, .bak); `first` — the first snapshot, not a breakage |
-| `ssh_fleet.md` | The fleet at once: one command to all targets in parallel (`ssh_fleet_run`), a dead node — a record, not an exception; there also `ssh_put` — a file onto a target with rights in one trip |
-| `mysql_remote.md` | A one-off query to the prod database over ssh: the credentials are read on that machine, the SQL goes through stdin, schema recon (`tables`/`columns`/`find`) the same way; ⚠ a bare name for `.` makes POSIX search along PATH — `.env.prod` is not what it seems |
-| `project_probe_ssh.md` | Domain code inside a container on that host: the registries, imports and signatures of the live stack without approaching it; ⚠ this is not `project_probe` and not `docker_compose_python` — a third way, each of the three has its own questions |
-| `systemd_status.md` | A unit's state as a dictionary (`systemd_status_get`: alive, enabled, weight, restarts) and the log tail with a filter (`systemd_journal_tail`, by unit or `pid=` — when there is no unit name); ⚠ a frozen unit looks alive, `MemoryCurrent` without a cgroup — an enormous number |
-| `gpu_vram.md` | Video memory in numbers and the holders by process (`gpu_vram_stat`/`gpu_vram_procs`); ⚠ GB10 returns zeros by boards — the live weights are in the processes only |
-| `proc_mem.md` | The machine's memory from `/proc/meminfo` without parsing `free`'s columns (`proc_mem_stat`), there also the top holders by RSS (`proc_top`); ⚠ the measure is `MemAvailable`, RSS of shared pages |
-| `net_port.md` | A port: whether it is free now (`net_port_free`) and waiting for a takeover/release (`net_port_wait`); ⚠ `up` — "someone accepts TCP", not "the service is healthy" |
-| `net_serve.md` | A background serving of a directory on 127.0.0.1: raised with one call, idempotent, cleaned up after yourself by port through `proc_ps_kill` with a marker; ⚠ the state-json is a hint, the truth is in the port |
-| `net_ptr.md` | A PTR census of a block (v4/v6, CIDR) through DoH, names into pools; ⚠ adjacency in a /24 proves nothing — this is a surface, not a conclusion |
-| `net_sub.md` | A probe by subdomains: wildcard-DNS (phantoms by the apex IP) separated from live hosts (a foreign IP); ⚠ a resolving name is not a host |
-| `net_who.md` | Who hosts: DoH records, the IP owner (rdap), registry dates and the zone's authoritative NS answer directly (`net_who_aa`, dig) — where the zone points without recursion, the zone serial; ⚠ a `diff` — a surface (split-horizon), without `dig` in PATH — an error in words |
-| `net_sockets.md` | Who holds the machine's sockets: the host's and each container's TCP connections by name (`net_sockets_list`), a host pid folded into a container; ⚠ the host's `ss` does not see a foreign netns — that is why the walk goes into `/proc/net/tcp*` of each container |
-| `cloudflare.md` | A Cloudflare Turnstile widget on a live page: searching through the shadow root, a trusted mouse click, the token; parsing a failure by the network; ⚠ a 401 at `/pat/` means "the browser has nothing to pay the Private State Token with", fingerprint disguise does not help here at all |
-| `google_drive.md` | Reading someone else's Google Drive folder with a service account: a token by signature without a browser, a deep walk with leaf paths, a preview instead of the original (61×); ⚠ "not shared" looks like an empty list, not a refusal |
-| `claude_session_switch.md` | Graduated: the session panel and the session machinery now ship with the extension plugin, the page is a pointer (`ecosystem.md`); the base keeps the transcript locator and the per-session journal counts |
-| `claude_plugin_ext.md` | Extension points for plugins depending on clacoto: the plugin's installation `hooks/` and `scripts/` directories become its floors — the `claude_session_ext_*` (panes) and `claude_hook_ext_*` (hooks) families, without an extension everything answers neutrally |
-| `js_check.md` | Is JS intact the way its browser reads it: ESM through a `.mjs` parser, classic inline blocks through `vm.Script` (where `node --check` on a `.js` is silent), the breakage address with a piece, the page's import graph; ⚠ node — a system dependency; there also `js_static_run` — running the page's module on node the way the browser sees it: `/static/…` is searched across the serving directories; ⚠⚠ a hook through `register` only, `--import` does not intercept |
-| `css_check.md` | Graduated: the CSS-integrity checker now ships with the extension plugin, the page is a pointer (`ecosystem.md`) |
-| `js_test_skip.md` | Test skips in mocha/wdio along the tree: `skip` / `conditional` (a condition by date, weekday, environment) / `only`, the nesting path `describe … › it …`, a justification in a tagged comment; a `.only` — a run error; statically, without node and without launching the tests; ⚠ a dynamic switch (`const skipOn = cond ? it : it.skip`) cannot be tied statically |
-| `js_mask.md` | JS text without strings, comments and regexes, of the same length: a find's position in it is the position in the source; ⚠⚠ foreign suppressors eat strings (a `//` inside `'https://…'` for `tests_guard_text` is a comment start); ⚠ `${…}` inside a template string is not parsed |
-| `image_uri.md` | A picture as a `data:` string, there and back: encoding and parsing in one place per layer; ⚠ parsing forgives a header-less string (containers return it differently), a broken string gives `b''`, not an exception |
-| `image_film.md` | A film from frames: what changed between them (perceptual dHash) and a GIF in order; the measurement — a scenario of 39 steps gives 12 frames, the rest changed nothing; ⚠⚠ the comparison is NOT byte-wise (two shots of a static page are not equal by bytes — JPEG, the cursor, fonts); ⚠⚠ Pillow, not cv2 — tens of megabytes into the image for one question; ⚠⚠ a frame shrinks to 600 dots and is NOT cropped by height — a canvas by the median, a long one fits in full, a short one is topped up with background |
-| `geo_address_style.md` | An address in one line the way a human writes it: the street type (`вул.`/`вулиця`/none), commas, `буд.` ("building"), the apartment six ways, sometimes the city at the start — 300 runs give 247 different spellings; ⚠⚠ the shares are NOT uniform (equal weights are as much a generator's tell as one template); ⚠⚠ the slash form "12/45" is not given to a corpus house "53/80"; ⚠ it is called once per record — a second call gives another string |
-| `geo_osm_dump.md` | Addresses of a whole country from an OpenStreetMap dump: Geofabrik in one file (Ukraine — 880 MB, 2 minutes), parsing in a stream (34 seconds, 1.2M addresses), the `live`/`point`/`other` kinds; ⚠⚠ `other` (`building=yes`, shops and schools) does not suit an order — they are 485 thousand out of a million; ⚠⚠ `osmium` links with the system `libexpat1`, and without it the import falls **in the container only**; ⚠ the contour's center — an average over nodes, otherwise the house slides by tens of meters |
-| `geo_osm_address.md` | Real residential addresses near a point from OpenStreetMap: houses within a radius with the distance to the point, the street in the form as it is written in an order ("Теремська вулиця" → "вул. Теремська"); ⚠⚠ residential types by an explicit list, not `building=yes` (otherwise a school instead of a house); ⚠⚠ Overpass without a `User-Agent` answers **406** silently, and answers a looped request with a ban — addresses are collected in advance; there also `person_ua_postcode` — the city's postcode a map almost never gives |
-| `person_ua.md` | Ukrainian first and last names as people write them in orders: a dictionary of live names, gender agrees (⚠⚠ "Олена Чорний" — a generator's tell, not a slip); ⚠ surnames ending in `-енко`/`-ук` do not change by gender at all; there is deliberately no patronymic |
-| `email_make.md` | A mail address from a name the way people set them up: forms (name, name.lastname, initial, lastname first) and digits **not always** — monotony gives the generator away entirely; ⚠⚠ the `email_` package with an underscore, otherwise it shadows the stdlib `email`; ⚠ an empty string — an answer, not a refusal (names can be made of emoji alone) |
-| `db_sync.md` | Reconciling databases with each other and moving edits: auto numbers and links inside values (`mysql_snapshot`), a migration rehearsal on a prod copy with a rerun (`mysql_rehearse`), different comparisons (`mysql_collate`), long text in SQL without gluing (`sql_build`), "did the commit reach the prod" (`deploy_wait`), the schema difference (`mysql_schema_diff`), schema recon of your own database without guessing (`mysql_schema`), moving rows with link remapping (`mysql_carry`), what will really go to the database (`mysql_migration_pending`) |
-| `claude/hook/` | Claude Code hook gates: the contract (`claude_hook`), the interruption policy (`claude_hook_gate`) and four gates — one page per module; ⚠⚠ a gate executes from the checkout whose path is written in `~/.claude/settings.json`, while the suite checks the submodule's copy: a gate edit without a pointer move = desync |
-| `deploy_precheck.md` | Seven checks of what goes to prod: two strictnesses ("stop" holds, "glance" is printed), for migrations the strictness depends on the find's kind; ⚠⚠ what is checked is **what leaves**, not the whole project — a full pass gave 642 finds against 7; `--whole` — for a one-off debt review |
-| `deploy_sha.md` | Statics onto surge + a sha256 comparison of every file of the directory against what is served; ⚠ gzip: compare the decoded |
-| `deploy_integrate.md` | The integration loop in one command: a scratch worktree at a stable `/tmp` path, cherry-picks (a branch — its commits ahead of the default), the repo's checks from `.clacoto/dsh.json` under a sanitized environment (no inherited `PYTHONPATH`/`PYTHONHOME`/`VIRTUAL_ENV`/`PYTEST_*`), the commit identity, `--land` fast-forward into a main checkout without tracked changes (untracked files do not block); the header and the land row always name the commits ahead of the default with their subjects; ⚠⚠ the integration branch is scratch — a rerun recognises its own picks by `git patch-id` and keeps them, any other leftover resets the branch with a note, a dirty worktree is never touched; `--gc` and a landed run sweep the repo's old check logs and stale worktree registrations; nothing is pushed |
-| `git_conflict.md` | The mechanical kinds of a merge/cherry-pick conflict resolved, the rest reported: stages base/ours/theirs, hunks classified (identical, one-sided, additive unions — registry tails with the closing-token case, table rows, imports), a resolved `.py` must pass `ast.parse` or the markers come back; unresolved hunks keep their markers and are reported with excerpts; ⚠ nothing is staged, committed or continued — the caller decides (`deploy_integrate` continues a fully resolved pick); `--dry` writes nothing |
-| `github_pages.md` | An HTML page as a public GitHub Pages page: only linkable files are built, html without a doctype is wrapped, the texts are scanned for secrets before the push, the commit under a noreply address; ⚠ by default a trial run, a real publication only with `--yes`; ⚠ pictures are not scanned for secrets |
-| `project_runtime.md` | A one-off action in a project: the root and the interpreter, running code, a query to the database without a password on the command line, a command to a container (`compose_x`), python inside a container with a JSON answer (`docker_compose_python`), a restart with a check that it came up (`docker_compose_restart_wait`), "did it reach the container" in numbers (`docker_echo`), a database row under a watch with a ready probe (`state_watch`) |
-| `project_submodule.md` | The Clacoto pointer: the gitlink against the checkout's tip, a bump merging two lines without losses |
-| `project_test.md` | The suite in one line: pytest with the panel's interpreter and environment, an exit code instead of guessing |
-| `setting_state.md` | A JSON state of rounds over `setting_`: defaults poured in, `dynamic=1` remembers, out of context is not an error |
-| `round.md` | Rounds and visits (`src/clacoto/round_/`): the skeleton "once in N seconds while the shift runs", three different ways to hold a visit (a slot in Redis, a pace in the process memory, a daily quota), walking units with one body; ⚠ the mark is set **before** the deed; ⚠⚠ `CancelledError` is not caught — a worker is switched off with it |
-| `worker_shift.md` | A worker's shift (`src/clacoto/worker_/`): one job per install that does not double — a lock with a short lease, renewal from inside the job, a constant watcher outside; ⚠⚠ the entry point stays in the project (`rq` keeps a reference, not the code, in Redis); ⚠⚠ the caller must hold the watcher's reference, otherwise it vanishes silently |
-| `panel.md` | The panel skeleton (`src/clacoto/panel_/`): the entry, **capabilities instead of `is_admin`**, people and tokens, the `/api/users` endpoints; ⚠⚠ the boundary — the mechanism in the layer, the capability catalog and the role layout in the project (`tool_rules.md` §1); ⚠⚠ two contracts: `PanelAccess` (which capabilities) and `PanelUserStore` (where the accounts lie — a column or a roles table); ⚠ a role's completeness — the capability set matching the catalog, not the name `admin`; ⚠ the contract is on methods, not on replaceable queries: SQL expresses reading, but not writing |
-| `tests_panel.md` | The panel suite's harness (`src/clacoto/tests_/`): a session client to a raised panel and a session cache per run, a network watcher on a socket, the database address from the host, cleanup after a test; ⚠⚠ the socket watcher and `http_mock` catch **different** things and both are needed (the first — any connection, but for the test; the second — HTTP only, but the whole run, and it was it that caught four live logins from background jobs); ⚠⚠ the watcher's `ports` and `pairs` must not be merged: a common list let a foreign host on the panel's port through; ⚠⚠ the database address is edited by the **first line** of the conftest — the layer reads it at module level; ⚠⚠ the namespace is **not** `pytest_`: pytest counts any such name in a conftest as its own hook and fails collecting |
-| `sql_split.md` | A SQL file into statements (`src/clacoto/sql_/sql_split.py`): `;` outside strings, backquoted names and comments; ⚠⚠ comments MUST be parsed — a copy that could not diverged from the capable one on 136 of 232 migration files; ⚠ `--`/`#` are thrown away, not returned by the statement. There also `sql_split_masked` — text with extinguished literals and comments, lines and numbers intact: whoever searches SQL for signs (a substituted letter, a non-breaking space), not statements; ⚠⚠ its own parse of the same lied three times at migration acceptance — quotes and comments must not be parsed one after another |
-| `sql_align.md` | Reconciling `INSERT`/`SELECT` column lists of one table inside a file by text, without a database: sets, order, length against `VALUES`; ⚠ lists of different length — a regular sub-task read, not a divergence; ⚠ SQL in glued literals — the text is stitched before parsing |
-| `journal.md` | A log of what broke (`src/clacoto/journal_/`): a gate on the root logger writes the error itself, without a log line in the fallen code; a fingerprint folds repeats into one row, the record is synchronous with its own connection and never throws; ⚠⚠ the fingerprint MUST get into the table's **unique key**, otherwise all failures merge into one row; ⚠⚠ the place — from the traceback, and not the last frame but the last **own** one; ⚠⚠ failures are cleaned by time, domain refusals — not |
-| `evm_signing.md` | EVM without eth-libraries: key/address/signature (`evm_keys`), EIP-712 (`evm_typed`), EIP-3009 authorizations (`evm_eip3009`); pitfalls: 3·x², −z in recovery, four rec candidates |
-| `rest_probe.md` | Recon of a foreign API: a call with a guessed key header and a schema from a zod error (`http_rest`), a JSON endpoint watcher with a probe (`http_watch`), a streamable-HTTP MCP client (`mcp_client`); ⚠ MCP does not pass the key upstream |
-| `crypto_primitives.md` | Primitives outside the chains: an Ed25519 pair/signature (`crypto_ed25519`), nonce mining for leading hash zeros (`crypto_pow`); ⚠ the key/signature encoding differs across platforms |
-| `x402_serve.md` | Paid HTTP (x402 v2): a 402 challenge on FastAPI routes (`x402_serve`); ⚠ network by canonical id (eip155:84532=Base Sepolia, the public facilitator — testnet), price as a string ("$0.01") |
-| `uvicorn_panel.md` | A logged-in client of a launched panel: the address from the fact, a JSON login, an auto-relogin on 401, the cookie domain; the "what does the endpoint answer" point with one call under an account from `.env` (`web_state`) |
-| `uvicorn_dev.md` | The edit cycle: restarting the shift's service and waiting for `/health`, not `sleep 3` |
-| `uvicorn_sweep.md` | Walk the panel's pages and find the dead ones: a fallen module, a stuck "Loading…", an empty panel, a broken resource; ⚠⚠ a fallen module is caught at the `page-error` level ONLY — the markup is drawn by that moment, and the page looks alive |
-| `uvicorn_mirror.md` | A copy of a panel page as a full-fledged source: the body by its own path, everything else proxied; the copy's URL for probe/shot/drive, a `--settle` hold for the script |
-| `mobile_device.md` | A phone over adb: what to look with, `adb_`, `adb_burst` (a series with marks), `adb_file` and `ai_vision`, the pitfalls of shots and vision models |
-| `pdf_tooling.md` | PDF: a structural inspection, spans and pictures with coordinates, comparison with a master, printing HTML, pitfalls |
-| `pdf_report.md` | A PDF report from a folder of artifacts (pdf report from images, html report): printing HTML/Markdown/sections.json, per-page previews and a contact sheet, checks — pages with ink below 8 % and without pictures, and figures above the page body (132 mm in A4 landscape); ⚠⚠ the max-height ceiling is appended after the author's CSS, and is measured by the CTM from `pdf_xobject_get` |
-| `docx.md` | `.docx` without libraries (docx page numbers, edit docx without python-docx, docx table of contents): the package as a zip (`docx_unpack`/`docx_pack`), a passport `docx_info`, paragraphs `docx_paragraph_*`, a page number in a footer `docx_page_number`, a table of contents by printed pages `docx_toc_fill`, a table's center `docx_table_center`; ⚠⚠ the order of children in `w:pPr`/`w:sectPr` is set by the schema — LibreOffice opens such a file, Word does not; ⚠⚠ a footer distance greater than half the margin drags the layout onto pages; ⚠ a table's centering is visible only with `w:tblW w:type="dxa"` |
-| `web_shot.md` | A screenshot of a web page with headless Chrome: serving a directory, a time budget for transitions, state through inject-js, a page's JSON probe through dump-dom with localStorage seeding (`web_probe`/`web_probe_rects`), cropping a long frame, a page under control over CDP with the address and a breakage piece in the console (`web_drive`), a panel page like a human's without login boilerplate, with an explicit `init` of a module without guessing (`web_drive_page`), a unit of an inline script on node (`web_unit`), the pitfalls of `file://`, the scrollbar and JSON escaping in the dump |
-| `web_peek.md` | A raw answer of a live page without a browser: status, headers, body, JSON, markers with line numbers |
-| `web_links.md` | A census of external links in `.md`/`.html`: a GET in batches with an honest UA, a connect error is retried (the archive throttles), a 404 — death, 4xx-forbidden and 5xx — a "confirm by hand" pile; ⚠⚠ "not one fact without an open link" — after the census, and not from memory |
-| `web_deck.md` | Accepting a slide deck whole: every slide by navigation, geometry against the viewport and a PNG frame, rc — the number of problem slides; ⚠ the verdict by the leaves' bottom edge, phantom boxes inflate `scrollHeight`; ⚠ navigation — `show(k)` or clicks, hash decks fall into the click branch |
-| `web_gallery.md` | Full-size photos of a gallery page: lazy markup, originals without thumbnail suffixes, downloading with a fallback |
-| `web_signup_flow.md` | A foreign ground whole: recon → wall → registration → the mail → login → check → registry; wall classes and actions (`web_wall`), one account per ground (`web_ledger`), one-time links (`mail_wait`); ⚠ a captcha inside a 200 OK, csrf tied to the exit, "published ≠ created" |
-| `insta.md` | An Instagram profile as a subject: a card and counters without login, an inspection before a download, selective media download; ⚠ the subscription lists are behind a wall for the anonymous — only the numbers are visible |
-| `tiktok.md` | TikTok without login: an endpoint's liveness through oembed, a profile card, a search by name/city; ⚠ a direct `/@handle` catches a captcha — you come from the search, the output is short and noisy |
-| `image_sbi.md` | A search by photo without accounts: a picture onto a holder, bing/yandex/lens links through a container; ⚠ `blocked` (a captcha) and `nothing` (empty) are different answers — confusing them buries a lead |
-| `video.md` | Video as material: ffmpeg frames by a schedule, the best faces (YuNet, without big weights) as a sheet with timecodes; the rating — area × sharpness, rotation duplicates collapsed |
-| `telegram.md` | Subscribers of channels with an open number: a one-off login by code (a session + `code_file` without a terminal), the +380… lines with the operator code; ⚠ the subscriber list is unavailable to a bot token altogether — MTProto under an account only, and the channel gives only the last ~10,000 |
-| `web_grab.md` | A batch of links into honest files: the type by the magic head, a browser UA, a JSON-API unfolds into links, a page instead of a file — a refusal in words; ⚠ `is_file()` is true for an HTML stub with a picture extension too |
-| `font_tooling.md` | Graduated: the font tools now ship with the extension plugin, the page is a pointer (`ecosystem.md`); the base keeps the caption picker — `image_font_pick.md` |
-| `image_tooling.md` | The tone of pictures: measuring the background brightness by the mode, fitting a batch by a master, a background audit, checking a seam on a shot (searching a calm band, the sides of a rectangle), comparing a pair of frames, the ledger and the contract of markup colors, a stroke and a border radius, moving the tone between frames, hotspots into fractions/pixels/vw, overlaying frames onto a shot and marking `<a>` (`image_hotspot`), idempotency from the original |
-| `image_font_pick.md` | A font you can write THIS text with: picking an installed one, a coverage check by raster (works for a built-in one too, without fontTools); ⚠⚠ in `python:*-slim` there are no fonts at all — Cyrillic comes out as empty rectangles, and this is visible only on the finished frame; the picker lives in the base, the deeper font tools graduated to the extension plugin |
-| `image_layout.md` | The geometry of a frame: a background field "through" the content by side bands, a block's border by a steep jump, a row of indicator dots and the active slot, an SDF cut of a rounded rectangle in RGBA |
-| `image_scan.md` | Scanning a shot: tone bands across a slice, text rows and the pitch, the size of glyphs, the size of the tone over the whole frame (`image_scan_bbox`, the `chroma` tone — any colored one, the alpha threshold for RGBA, the canvas fractions `share_w`/`share_h`); a slice through text and rounded corners as sources of fake borders |
-| `image_fix.md` | Fixing shots: erasing a window by linear interpolation from the edges (a gradient background without a patch), two-dimensional cleaning of a window with a Kuna patch and Gaussian grain under glass (`image_fix_inpaint`, the seed fixed), a flat fill of a rounded window by a measured color (`image_fix_fill`), a stroke as alpha from brightness, the source's alpha through the edit (RGBA/LA/P), the "edit → check" cycle with `image_scan` |
-| `image_frames.md` | Scroll frames and animation: the scroll delta by high-pass profiles, a canvas from a series of shots (a crossfade, toasts), the sign drift "is the layer animated", the shift and the band's speed by profile correlation, a montage of crops for a visual comparison, the cycle period by a series (the first repeat of the first frame, `image_frames_cycle`) |
-| `image_tone.md` | A frame's per-row tint: the median of the channel difference over the bright pixels of each row, the verdict "a band" (a step) against a slow drift; a screencap is darker than a webp — compare `g-b`, not RGB; a card's delta in one line (`image_tone_row_delta`), an edge profile (`image_tone_edge`) and the glass contract `delta = a·(F − bg)` (`image_tone_glass_*`) |
-| `image_glass.md` | A glass tile: a transparent webp with a translucent plate (rounding, a dark edge as a ring, glyphs from the dump by a brightness threshold), lossless+exact, masks with ×4 supersampling; the fill is decided by the contract from `image_tone.md` |
-| `image_band.md` | Bands-locators in a long frame: rows of a given color by a width scan, joining into y-ranges, a crop of each band into a file; ⚠ a band is a color, not a meaning |
-| `osint.md` | OSINT censuses without keys: the CT log with a `%.<root>` mask (`osint_ct`), the taste of live names by the answer flavor and utm cookies (`osint_flavor`), archive snapshots with waiting out an offline (`osint_arch`), a registry of keys/counters from a page (`osint_keys`), a storefront map by an open sitemap without an API (`osint_shop`), clusters of byte twins over five layers — /24, robots, favicon, 404, the footer (`osint_twin`), Wikipedia digests through the API (`osint_wiki`); ⚠ a name in CT ≠ a live site, an empty CDX ≠ "there are no snapshots", a common engine layer ≠ kinship; ⚠⚠ a key find ≠ its publication |
-| `telegram_public.md` | Public telegram previews without a token: `t.me/s/<channel>` — a feed with exact dates, links and mentions, the channel's creation date; ⚠ a private channel is indistinguishable from a typo without `ok=False` |
-| `telegram_stars.md` | Payment in a bot with stars (`XTR`) without a provider: an invoice by a message or a link, the answer to pre_checkout, parsing a successful_payment, a refund, the balance and a log for reconciliation; ⚠ the money is `successful_payment` only, the credit is idempotent by `charge_id`, pre_checkout gets 10 seconds |
-| `ai_mask.md` | A compositing mask: the face contour minus the occlusions (a lock across the cheek, fingers at the chin), connectivity instead of brightness — a brow inside the oval, a lock stretches outward; the pen in pixels, a watcher "occlusions must not eat the face" |
-| `image_grain.md` | The grain and focus of a patch: the noise sigma by Immerkaer and sharpness, finding a window of real skin near the face (chroma AND brightness — for brown hair the chroma is like the skin's), fitting the grain from the frame itself with a mirrored tile; the pitfalls — a line at the tile seam, scaling by std instead of the same estimate, grain before the resize |
-| `image_unique.md` | How distinguishable a frame is from the original: perceptual hashes (aHash/dHash/pHash) and the share of matching ORB points, the price of an edit by grain and sharpness; ⚠ the main conclusion — noise and color correction do NOT move the hash, geometry works; the pitfalls — a fixture of pure noise, comparing frames of different sizes |
-| `image_pair.md` | A pair of frames: a per-row reconciliation with groups and islets (where the manual edits are before a regeneration) and inserting a band from the second frame without regeneration (webp q90/method6) |
-| `image_svg.md` | SVG into a raster of an exact size: ImageMagick + supersampling with LANCZOS, a transparent background, synthesizing a viewBox, telling `magick` from `convert`, the halo pitfalls on small rasters |
-| `image_body.md` | A body passport and finding similar ones (`src/clacoto/image_/body_/`): categorical fields instead of pixels, folding several sources by the mode ("not visible" instead of an invented height), a field comparison with a neighbor's row weighted by half, the rank of candidates from Instagram in one round |
-| `mobile_control.md` | A phone under control: the screen map `adb_ui`, taps and typing, applications, the log, a WebView from the inside (CDP), the save dialog |
-| `mobile_steps.md` | A step with a check: a measurement and the screen at rest, a before/after comparison, a crop at full scale |
-| `mobile_hardware.md` | A phone's hardware: the passport is taken off the device, px/dp, the viewer's downsampling, system interceptors, the pitfalls of coordinates |
-| `mobile_emulator.md` | An emulator without a phone: `adb_emu` — the life cycle, the screen sleep, panels and pixel bases |
-| `mobile_rec.md` | A phone's video screen: `screenrecord` with an action in the middle of recording, taking an mp4 apart into ffmpeg frames, an overview sheet of the whole recording (`sheet`) and a paired comparison of two recordings (`compare`), the pitfalls of finalization and start |
-| `apk_inspect.md` | An APK on the machine without a phone: the archive entries, the resource table and themes (`dump`), binary AXML into a readable tree (`xml`), the geometry of vectors (`pathdata`), extracting files webp→png; finding `aapt2` in the SDK, the pitfalls of binarity and configurations |
-| `browser_control.md` | A browser as a long-lived service: session contexts, memory, a live window, selectors, scripts into the page. A one-off frame or a page probe — not here, but to `web_shot.md` |
-| `useragent.md` | Browser profiles and a **fingerprint generator**: the string and headers consistent with it, your own set per guest; ⚠⚠ `Sec-CH-UA` hints are Chromium-only, `Accept-Encoding` is not substituted at all (declared `br` without brotli — the body arrives as garbage) |
-| `browser_probe.md` | Page recon for a scenario: the role, the caption and a ready selector of each element; ⚠⚠ `selector` is mandatory — a shop's snapshot is truncated at the sixties of elements, and a form in a modal does not get into it |
-| `browser_flow.md` | A one-off flow from the CLI: open a hosted page, click buttons by text (`--click`), record the network log (`network.jsonl`), the main frame's redirect chain (`redirects.json`) and frames; there are no secrets in the film — `logging_secret_clean` + `http_shot_mask` |
-| `browser_apple_pay.md` | Emulating Apple Pay in Chromium: a substitute `ApplePaySession`, whether there is a button and whether a test payment passes; ⚠⚠ sandboxes only (`--host`), it does not replace a live phone |
-| `browser_scenario.md` | A scenario over a page: actions, waiting by a sign, variables and secrets, data collecting, a trace and parsing a run with one command (`browser_scenario_trace`); from the project's side — storing in the project's database, a pinpoint edit of steps (`browser_scenario_edit`), the run log and one entry into the container |
-| `browser_page.md` | Questions to a live page: text for a model, a snapshot and a PDF, a DOM observer, the console log, login without a browser (and the way to `http_heartbeat.md`) |
-| `new_project.md` | The skeleton of a new project: what is copied, the folder layout, the containers, the settings, the setup checklist |
-| `llm_rules.md` | Multi-provider routing, priority and fallback, parallelism, the log |
-| `vision_llm.md` | Local models that read images: the `data:`-URI contract, the price in tokens, where the model lies |
-| `datetime_rules.md` | Time: storing in UTC, showing in the configured zone, comparing from one source |
-| `browser_proxy.md` | Whether an exit is **fit for a browser**: checking through the same door you will later walk through, and **not releasing** — the session stays live and is handed to the work; ⚠⚠ a free exit dies in minutes, and a check made in advance goes stale by the work's start; ⚠ two rungs: HTTP cuts the dead cheaply, the browser answers the real question |
-| `http_proxy.md` | An exit outward, **from where it is visible**, and a check that it really hides: three questions (who sees us as / from which address we go ourselves / whether it hides), the verdict `transparent`/`anonymous`/`elite`; ⚠⚠ matching addresses are not enough — a proxy exits by a foreign IP but sends ours in `X-Forwarded-For` |
-| `http_heartbeat.md` | A foreign web session living without a browser: a hit by a timer, a common client, the site sets the ceiling; there also `http_pool.py`, a common transport under one-off clients |
-| `socketio.md` | socket.io 2 (EIO 3) without a browser: open, send events, read answers; ⚠ the client sends the ping, the third generation does not fit |
-| `http_hops.md` | Redirect chains in batches: hop after hop without `follow_redirects`, a summary of canonical behavior (apex/www, cross-domain, dead); ⚠ HEAD gives a 405 on live pages |
-| `http_card.md` | An HTTP call's "request → answer" card as a picture for a ticket (http request response card): a spec file, masking secrets by key name case-insensitively — in headers, bodies and the URL query (including `signature=` inside foreign URIs), card numbers by last4, marks by JSON path; ⚠⚠ marks land by path, not by DOM order: stitching by index runs away at the first pair of identical fields |
-| `html_translate.md` | Graduated: the HTML report translator now ships with the extension plugin, the page is a pointer (`ecosystem.md`); style rewriting stays in the base — `text_humanize.md` |
-| `text_humanize.md` | An AI report text turned live-language with a local model (humanize ai text, remove bureaucratic style): code/URLs into placeholders, a check of numbers, PASS/FAIL, headings and items, html — by `<h2>` with a tag comparison; ⚠ it edits the style, not the facts; the temperature 0.5 |
-| `whatsapp.md` | A message or a report to a client on WhatsApp as the number's owner (send whatsapp message): a QR session, a Node bridge Baileys, a draft only → a human's "ok" → sending, a duplicate does not go out; ⚠⚠ an unofficial channel — a ban for mailings, a release candidate of the library, the session keys = access to the number |
-| `comfyui_gen.md` | ComfyUI as a managed farm: a workflow in API form with markers, the memory free always and cleaned by `comfyui_gen_free` before sending, an `_mem` gate, a ready file leaves into the project, a lora is picked up by prefix, a restart on a lora change, accepting a collection (`comfyui_collection`) |
-| `observability_rules.md` | An execution trace, "a log failure does not drop the process", trimming, cleaning; ⚠ §10 — **there are no secrets in the log**: masking SQL values by column and by content |
-| `data_mask.md` | A mask of secrets from a dump before publication (mask secrets): PAN/CVV/tokens by pattern, JSON keys case-insensitively, a sweep by VALUES for artifacts; ⚠⚠ a mask by key name is blind to a secret inserted under another name or straight into a URL; the values leave outward truncated to 10 characters |
-| `testing_rules.md` | The integration suite, a test account, a check after implementation. ⚠ §5.1 — **there is no live HTTP in tests**: the watcher `src/clacoto/http_/http_mock.py` |
-| `docs_rules.md` | The documentation format: the file structure, the tone, what not to write, a new tool brings its own page |
-| `comfyui_trainer.md` | The ComfyUI farm: generating frames of a person (`comfyui_gen`), the trainer's base from the monolith, a patch of encoders, an idempotent training start, the pitfalls of logs and memory |
-| `atlassian_api.md` | Jira and Confluence from the terminal: an issue, JQL, a comment ("pushed to Prod"), an issue's branches/PRs from the "Development" panel across all repositories (`branches --gaps` — what is not in master yet), a page, CQL, a space export; one site, one token, one requester; ⚠⚠ a scoped token on a direct address — a 401 "Client must be authenticated", only the `api.atlassian.com` gateway works |
+|------|----------|
+| `ai_mask.md` | ai_mask — which part of the frame is ours and which must stay as-is |
+| `api_rules.md` | API Rules — the endpoint contract |
+| `apk_inspect.md` | APK on the machine: what is inside, without touching the phone |
+| `atlassian_api.md` | Atlassian Cloud — Jira and Confluence from the terminal |
+| `auth_rules.md` | Auth Rules — authentication, roles, permissions |
+| `backup_rules.md` | Backup Rules — seed and backup |
+| `browser_apple_pay.md` | Apple Pay emulation — `src/clacoto/browser/browser_apple_pay.py` |
+| `browser_control.md` | Browser Control — a browser as a separate long-lived service |
+| `browser_flow.md` | Browser flow — a one-off run with redirect and network recording |
+| `browser_page.md` | Browser Page — what you can ask an open page |
+| `browser_probe.md` | Browser probe — page reconnaissance for a scenario |
+| `browser_proxy.md` | Exit for the browser: check and not let go |
+| `browser_scenario.md` | Browser Scenario — a scenario over a page and its run |
+| `clacoto.md` | clacoto — the common layer of libraries for all projects |
+| `claude/hook/claude_hook.md` | Claude Hook — the Claude Code hook contract in one place for all gates |
+| `claude/hook/claude_hook_gate.md` | Claude Gate — the interruption policy: valve, budget, memory |
+| `claude/hook/claude_hook_gate_code_review.md` | The code-review gate after an edit — the code is cut across three files, compare with the rules |
+| `claude/hook/claude_hook_gate_deploy.md` | The deploy gate — do not let a deploy command through with unpassed checks |
+| `claude/hook/claude_hook_gate_find_first.md` | claude_hook_gate_find_first — search first, or no code |
+| `claude/hook/claude_hook_gate_stray_file.md` | The stray-file gate — temp output belongs in /tmp |
+| `claude/hook/claude_hook_gate_tool_exists_check.md` | The code-writing gate — first look whether this is already in the common layer |
+| `claude/hook/claude_hook_gate_tool_shadow.md` | claude_hook_gate_tool_shadow — the hidden twin of a same-named file |
+| `claude/hook/readme.md` | Gates — what stands in the agent's path |
+| `claude_plugin_ext.md` | Extension points: how a harness is mixed into Clacoto |
+| `claude_session_switch.md` | Claude Code sessions panel — graduated to an extension plugin |
+| `cli_argparse.md` | CLI argparse — a "did you mean" hint instead of argparse's dry refusals |
+| `cloudflare.md` | Cloudflare — the Turnstile widget on a live page |
+| `code_cyrillic.md` | Cyrillic in code names: find it without confusing it with comments and strings |
+| `code_dead.md` | Tool dead — names that are defined but nobody reads them |
+| `code_import.md` | Tool import — imports that nobody in the file reads |
+| `code_map.md` | Code map — graduated to an extension plugin |
+| `code_overengineering.md` | Tool overengineering — wrapping that outlived its reason |
+| `code_pattern.md` | Code patterns — graduated to an extension plugin |
+| `code_rules.md` | Code Rules — naming, placement, splitting, docstringing |
+| `code_unbound.md` | A variable read before assignment: `UnboundLocalError` before a run |
+| `comfyui_gen.md` | comfyui_gen — a batch of a person's frames through the ComfyUI API |
+| `comfyui_trainer.md` | Training and generation on the ComfyUI farm: monolith base, trainer patches, idempotent start |
+| `crypto_primitives.md` | crypto_ — primitives outside chains: Ed25519, proof-of-work |
+| `css_check.md` | CSS check — graduated to an extension plugin |
+| `data_mask.md` | data_mask — secrets out of the dump before the dump goes outside |
+| `database_rules.md` | Database Rules — schema, migrations, prod safety |
+| `datetime_rules.md` | Datetime Rules — time and time zones |
+| `db_sync.md` | Db sync — database comparison, migration rehearsal, SQL building |
+| `deploy_integrate.md` | Deploy Integrate — the integration loop in one command |
+| `deploy_precheck.md` | Deploy Precheck — thirteen checks of what leaves for prod |
+| `deploy_rules.md` | Deploy Rules — Blue-Green deploy |
+| `deploy_sha.md` | Static deploy to surge and the hash check |
+| `dictionary_spell_check_ru.md` | Dictionary Spell Check RU — typos in prose via the system dictionary |
+| `docs_blocks.md` | Docs Blocks — generated tables inside markdown pages |
+| `docs_rules.md` | Docs Rules — documentation format |
+| `docx.md` | .docx without libraries — zip, XML and printed pages |
+| `ecosystem.md` | The Clacoto ecosystem: the base layer and its extensions |
+| `email_make.md` | Email make — a mail address from a name, the way people create them |
+| `english_style.md` | English style: docstrings, messages, and documentation |
+| `env_config_rules.md` | Env & Config Rules — environment, secrets, settings |
+| `env_registry.md` | Environment variable registry |
+| `evm_signing.md` | EVM signing without eth-libraries (`evm_keys`, `evm_typed`, `evm_eip3009`) |
+| `file_check.md` | Is the file intact: stub, stub-length, head swap |
+| `file_snap.md` | A "key→value" table snapshot and a diff against the previous visit |
+| `file_walk.md` | File Walk — walking the tree without service branches |
+| `font_tooling.md` | Font tooling — graduated to an extension plugin |
+| `frontend_check_rules.md` | Frontend Check Rules — acceptance of an interface written blind |
+| `frontend_rules.md` | Frontend Rules — server-side rendering of the admin panel |
+| `geo_address_style.md` | geo_address_style — an address the way a person writes it |
+| `geo_osm_address.md` | geo_osm_address — real residential addresses near a point |
+| `geo_osm_dump.md` | geo_osm_dump — a whole country's addresses from an OpenStreetMap dump |
+| `getting_started.md` | Where to start — clacoto in your project |
+| `git_conflict.md` | Git Conflict — the mechanical kinds of a merge conflict, resolved; the rest reported |
+| `github_pages.md` | A public HTML page on GitHub Pages |
+| `google_drive.md` | Reading Google Drive: service account, tree, previews |
+| `gpu_vram.md` | GPU — video memory: how much, free or not, held by whom |
+| `hook_pattern.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
+| `html_translate.md` | html_translate — graduated to an extension plugin |
+| `http_card.md` | http_card — a "request → response" card as an image, with marks by JSON path |
+| `http_graphql_drift.md` | http_graphql_drift — drift of GraphQL operations from JS against the schema, offline |
+| `http_heartbeat.md` | HTTP heartbeat: someone else's session lives without a browser |
+| `http_hops.md` | Redirect chains in batches: the build's canonical seam is visible as a matrix |
+| `http_proxy.md` | HTTP proxy — going outside and checking that it really hides |
+| `image_band.md` | Band locators: where the needed color is in a long frame |
+| `image_body.md` | The figure's passport (src/clacoto/image_/body_/) — categorical fields instead of pixels |
+| `image_film.md` | image_film — a film from frames: what changed and a GIF in order |
+| `image_fix.md` | Editing screenshot frames: erasing baked-in text, two-dimensional clearing with glass, filling a window, blurring PII windows, a stroke into alpha |
+| `image_font_pick.md` | image_font_pick — the font you can write this exact text with |
+| `image_frames.md` | Scroll frames and animation: delta, canvas, "is the frame moving", montage |
+| `image_glass.md` | Image Glass — a glass tile: transparent webp with a translucent plate |
+| `image_grain.md` | image_grain — grain and focus: why the patch looks "painted" |
+| `image_layout.md` | Frame geometry: where the background is, where the content's border is, where the dots are, the cutout of a rounded rectangle |
+| `image_pair.md` | Image Pair — comparing a frame pair row by row and splicing a band in |
+| `image_sbi.md` | image_sbi — searching by photo without accounts |
+| `image_scan.md` | Scanning a screenshot: background bands, text rows, glyph extent |
+| `image_svg.md` | SVG into raster of an exact size: supersampling instead of "however it turns out" |
+| `image_tone.md` | Image Tone — the frame's per-row tint: profile and the "band" verdict |
+| `image_tooling.md` | Picture tone: what to measure background brightness with and what to level a pack by a reference |
+| `image_unique.md` | Frame uniqueness: perceptual hashes and feature points |
+| `image_uri.md` | image_uri — a picture as a `data:` string, there and back |
+| `insta.md` | insta_ — an Instagram profile as an object of travel |
+| `journal.md` | Journal of failures (`src/clacoto/journal_/`) |
+| `js_check.md` | JS is alive the way the browser reads it: parsing ESM and classic scripts, the address of the breakage, the import graph |
+| `js_mask.md` | JS mask — suite text without strings, comments and regexes, positions intact |
+| `js_spec_ids.md` | A map of test-case ids in JS specs: duplicates, Cyrillic, levels |
+| `js_test_skip.md` | Test skip lint — who is hidden in mocha/wdio, who turned it off with a condition, and what justifies it |
+| `llm_rules.md` | LLM Rules — routing, fallback, parallelism |
+| `mobile_control.md` | Mobile control — driving the phone from code |
+| `mobile_device.md` | Mobile device — how to look at the phone and what it takes |
+| `mobile_emulator.md` | Mobile emulator — a device without a phone |
+| `mobile_hardware.md` | Mobile hardware — the iron is read from the device, not memorized |
+| `mobile_rec.md` | Phone video screen: `screenrecord` with an action in the middle of the recording and frame dissection |
+| `mobile_steps.md` | Mobile steps — a step with a check instead of an action by feel |
+| `mysql_remote.md` | Mysql remote — a one-off query to the production database |
+| `naming_rules.md` | Naming rules: the trailing underscore on layer packages |
+| `net_port.md` | The port as a subject: is it free, and wait until it is taken |
+| `net_ptr.md` | PTR census: the neighborhood's reverse zone as the hoster's machine map |
+| `net_serve.md` | Serve a directory in the background and clean up after yourself |
+| `net_sockets.md` | Machine sockets: who holds them and where they lead |
+| `net_sub.md` | Subdomain probe: a live host versus the wildcard-DNS phantom |
+| `net_who.md` | net_who — who hosts: DNS records, authoritative answer, IP owner, and dates |
+| `net_wireguard.md` | WireGuard for a single process — `src/clacoto/net_/net_wireguard.py` |
+| `new_project.md` | New Project — the skeleton of a new project |
+| `observability_rules.md` | Observability Rules — the execution trace |
+| `opensearch.md` | OpenSearch logs — the CLI output contract: an empty agg and the env in watch |
+| `osint.md` | OSINT traces: the CT log, the answer's flavor, the archive, keys, storefronts, twins, Wikipedia |
+| `page_slice.md` | Page slice — a list page in one answer |
+| `panel.md` | The panel skeleton (`dashboard/src/panel/`) |
+| `pdf_report.md` | pdf_report — a PDF report from a folder with artifacts: printing, previews, checks |
+| `pdf_tooling.md` | PDF — what to look with, what to check by, what to print with |
+| `person_ua.md` | Person UA — a Ukrainian first name and surname, the way they are written in orders |
+| `plugin.md` | Clacoto as a Claude Code plugin |
+| `proc_mem.md` | The machine's memory — from `/proc` without parsing the columns of `free` |
+| `project_probe_ssh.md` | Project probe ssh — domain code inside the prod container |
+| `project_runtime.md` | Project runtime — what to run code with in a project and what to ask its database with |
+| `project_submodule.md` | The Clacoto pointer: state and bump without stealing someone else's line |
+| `project_test.md` | The project's suite in one line: the same interpreter as the panel's |
+| `project_tools.md` | Project tools: `cct` on top of clacoto |
+| `readme.md` | Docs Common — universal rules for all projects |
+| `rest_probe.md` | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) |
+| `retrospective.md` | Retrospective — a tools review after a task |
+| `round.md` | Rounds and visits — `src/clacoto/round_/`: do once in N seconds while the shift runs |
+| `setting_state.md` | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers |
+| `socketio.md` | socket.io 2 without a browser: the site's chat by text frames |
+| `sql_align.md` | Reconciling column lists in code (sql_align) |
+| `sql_split.md` | A SQL file into statements (`src/clacoto/sql_/sql_split.py`) |
+| `ssh_fleet.md` | SSH Fleet — several machines at once and a file onto a target |
+| `systemd_status.md` | systemd — a unit's state and a journal without a human's eyes |
+| `telegram.md` | telegram_ — subscribers of channels with an open number |
+| `telegram_public.md` | Public telegram previews: a channel's feed without a token |
+| `telegram_stars.md` | Telegram Stars: payment in a bot with stars |
+| `testing_rules.md` | Testing Rules — a check after implementation |
+| `tests_panel.md` | The panel suite's harness (`src/clacoto/tests_/`) |
+| `text_charset.md` | The project's alphabet (text_charset) |
+| `text_cyrillic.md` | Text: Cyrillic (text_cyrillic) |
+| `text_emoji.md` | Text Emoji — emoji into one form after a foreign parse |
+| `text_humanize.md` | text_humanize — a report's AI text in living language, with a local model |
+| `tiktok.md` | tiktok_ — TikTok without a login |
+| `tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |
+| `tool_find.md` | Tool Find — find a tool by intent, not by memory |
+| `tool_pattern.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
+| `tool_report.md` | Tool Report — data → HTML by a single layout; the first consumer is the tools' statistics |
+| `tool_rules.md` | Tool Rules — auto-discoverable tools for an LLM |
+| `tool_typo.md` | Tool Typo — traces of a botched edit in prose, before a commit |
+| `translate.md` | Proofreading a translation: spelling, false friends, meaning |
+| `useragent.md` | User agent — browser profiles, not a list of strings |
+| `uvicorn_dev.md` | The panel's edit cycle: restart, health, query — in this order |
+| `uvicorn_mirror.md` | A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy |
+| `uvicorn_panel.md` | A client of a running panel: logged in, checked, re-logged in by itself |
+| `uvicorn_sweep.md` | uvicorn_sweep — walk the panel's pages and find the dead ones |
+| `video.md` | video_ — a video as material: frames and faces |
+| `vision_llm.md` | Vision LLM — local models that read images |
+| `web_deck.md` | A deck whole: every slide in a frame, nothing cut off in a frame |
+| `web_gallery.md` | Photos from a gallery page: full-size links and a download without a browser |
+| `web_grab.md` | A batch of links into honest files: the type by a head, a browser's UA, a refusal in words |
+| `web_links.md` | web_links — a census of external links: a live fact is obliged to have a live link |
+| `web_peek.md` | A raw answer of a live page without a browser: status, body, markers |
+| `web_shot.md` | A screenshot and a probe of a web page: a headless Chrome with serving, a time budget, and a state |
+| `web_signup_flow.md` | Someone else's platform: a wall, a registration, a confirmation, a login — the flow and the pitfalls |
+| `whatsapp.md` | whatsapp_ — to write to a client on WhatsApp in the name of the number's owner |
+| `worker_shift.md` | A worker's shift (`src/clacoto/worker_/`) |
+| `x402_serve.md` | x402: a paid 402-challenge onto FastAPI routes (`x402_serve`) |
+<!-- /generated:docs-toc -->
 
 ## Dependencies
 

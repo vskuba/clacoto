@@ -5,7 +5,7 @@ description: Ask the Clacoto shared layer whether something ready exists — bef
 
 # Search the ready-made in clacoto first
 
-The shared layer has close to five hundred functions and no registry or entry point. **A second
+The shared layer has no registry or entry point. **A second
 variant of an existing function is usually written not from laziness, but because the first one
 was not found.**
 

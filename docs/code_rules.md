@@ -38,8 +38,7 @@ smear the ranking. Words gave nothing — `--map` shows a map of namespaces and
 topics, then follow the map. Details — `tool_find.md`.
 
 The second variant of an already existing function is written usually not out of laziness, but because the first one
-was **not found**: there are near five hundred functions in the layer, it has no
-registry and no entry point.
+was **not found**: the layer has no registry and no entry point.
 
 ### ⚠⚠ The rule is backed by a gate — from memory it did not work
 
