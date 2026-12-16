@@ -1,6 +1,8 @@
 """Country number: a canon like +380XXXXXXXXX, the operator code in one place,
 with a generator of plausible Ukrainian numbers alongside.
 
+Search: phone number canonical form, operator code from a number, plausible ukrainian mobile generation
+
 Numbers are read everywhere — a Telegram subscriber, an order card, a table
 export — and each place needs the same canon and the same operator code. Keeping
 the parsing per project means two tables that silently drifted apart within a
@@ -28,6 +30,8 @@ PHONE_UA_OPERATORS = (
 def phone_parse(raw: str) -> dict:
     """Normalize a number to canon and extract the operator code; raises nothing.
 
+    Search: normalize a phone number to canon, extract the operator code from a number, parse a phone from a contact or export
+
     Accepts anything: with spaces and dashes, `+380…` and local `0XX…` — whatever
     digits survive becomes the number. A foreign country also gets a canon
     (`+998…`, `+47…`), but no code from the Ukrainian table.
@@ -54,6 +58,8 @@ def phone_parse(raw: str) -> dict:
 def phone_ua_make(rand: random.Random = None) -> str:
     """Generate a plausible Ukrainian mobile — canonical +380… with a real
     operator code.
+
+    Search: generate a plausible ukrainian number, random +380 mobile with a real operator code, fake buyer phone for a test batch
 
     Needed where the number is not read from a subscriber but created: a buyer
     reserve, a test batch. Same shape `phone_parse` would return for a real
