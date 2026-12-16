@@ -43,6 +43,7 @@ month that was two different documents with one name.
 | File | Contents |
 |------|----------|
 | `ai_mask.md` | ai_mask — which part of the frame is ours and which must stay as-is |
+| `alias_registry.md` | Deprecated alias registry |
 | `api_rules.md` | API Rules — the endpoint contract |
 | `apk_inspect.md` | APK on the machine: what is inside, without touching the phone |
 | `atlassian_api.md` | Atlassian Cloud — Jira and Confluence from the terminal |
