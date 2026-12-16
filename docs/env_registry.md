@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 131 exact variables and 14 open families.
+The layer declares 136 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -102,6 +102,11 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
 | `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_/recipe.py | no | — |
 | `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_/tool_stats.py | no | — |
+| `CLACOTO_JOURNAL_DIR` | the event journal directory | `~/.cache/clacoto/journal` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_FILE` | the live event journal segment file | `(empty)` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_KEEP` | rotated event journal segments to keep | `8` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_MAX_BYTES` | the live segment size that triggers rotation | `8388608` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_DAYS` | the age cap in days for rotated event journal segments | `90` | no | clacoto/clacoto_journal.py | no | — |
 | `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_/code_overengineering_php.py | no | — |
 | `MYSQL_HOST` | the project database host | `mysql` | no | mysql_/mysql_.py | no | — |
 | `MYSQL_PORT` | the project database port | `3306` | no | mysql_/mysql_.py | no | — |
