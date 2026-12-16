@@ -56,7 +56,7 @@ def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first',
                         lambda data: calls.append('find') or
                         {'permissionDecision': 'deny', 'permissionDecisionReason': 'found before'})
-    monkeypatch.setattr(deploy, '_look', lambda data: calls.append('deploy') or '')
+    monkeypatch.setattr(deploy, 'claude_hook_gate_deploy', lambda data: calls.append('deploy') or {})
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
     assert calls == ['find']
@@ -66,7 +66,9 @@ def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
 def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
     """A silent first is no ground for the second to be silent: check after check, while the group lives."""
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
-    monkeypatch.setattr(deploy, '_look', lambda data: 'rollout stopped')
+    monkeypatch.setattr(deploy, 'claude_hook_gate_deploy',
+                        lambda data: {'permissionDecision': 'deny',
+                                      'permissionDecisionReason': 'rollout stopped'})
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
     assert 'rollout stopped' in capsys.readouterr().err
@@ -93,8 +95,8 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _never)
     monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check', _never)
     monkeypatch.setattr(tool_shadow, 'claude_hook_gate_tool_shadow', _never)
-    for gate in (deploy, stray_file):
-        monkeypatch.setattr(gate, '_look', _never)
+    monkeypatch.setattr(deploy, 'claude_hook_gate_deploy', _never)
+    monkeypatch.setattr(stray_file, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0
     assert dispatch.claude_hook_dispatch_run('pre-write', {'tool_name': 'Read'}) == 0
@@ -106,7 +108,9 @@ def test_broken_check_does_not_silence_the_group(monkeypatch, capsys):
         raise RuntimeError('check broke down')
 
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _boom)
-    monkeypatch.setattr(deploy, '_look', lambda data: 'the second spoke')
+    monkeypatch.setattr(deploy, 'claude_hook_gate_deploy',
+                        lambda data: {'permissionDecision': 'deny',
+                                      'permissionDecisionReason': 'the second spoke'})
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
 
@@ -169,7 +173,7 @@ def test_main_reads_stdin_once(monkeypatch, capsys):
 
     monkeypatch.setattr(sys, 'stdin', _Stdin())
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
-    monkeypatch.setattr(deploy, '_look', lambda data: '')
+    monkeypatch.setattr(deploy, 'claude_hook_gate_deploy', lambda data: {})
 
     assert dispatch.main(['pre-bash']) == 0
     assert len(reads) == 1

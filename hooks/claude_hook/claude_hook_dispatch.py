@@ -74,7 +74,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
                     'func': 'claude_hook_gate_tool_shadow', 'tools': ('Write', 'Edit', 'NotebookEdit')},
     'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                'module': 'claude_hook.gate.claude_hook_gate_deploy',
-               'look': '_look', 'tools': ('Bash',)},
+               'func': 'claude_hook_gate_deploy', 'tools': ('Bash',)},
     'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
                    'module': 'claude_hook.gate.claude_hook_gate_stray_file',
                    'look': '_look', 'tools': ('Bash',)},

@@ -17,7 +17,7 @@ and silently.
 
 ⚠ Hence the price of a mistake in the marks: a mark wider than needed — the gate climbs into every
 second command; narrower than needed — the deploy leaves unchecked. The list is kept
-short and checkable (`--marks`).
+short and checkable: `claude_hook_gate_deploy_marks` shows which one fired.
 
 ## How it answers
 
@@ -41,37 +41,21 @@ It is obliged to answer in seconds — otherwise it will be taken down together 
 
 ⚠ Memory of nitpicks this gate has deliberately none: a deploy is repeated until success, and
 "the second time we let it through" would mean "deploy unchecked from the second attempt".
+
+Search: deploy gate before push precheck stop findings, bash command deploy marks
 """
 import re
 import subprocess
-import sys
 from pathlib import Path
 
-# ⚠ Loading via `spec_from_file_location` (the suite does it that way) does not put the layer
-# root on the search path itself, while running the file by path — does, through sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
-from claude_hook.claude_hook import claude_hook_run                     # noqa: E402
-from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                # noqa: E402
+HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
+        'budget_ms': 4000, 'valve': 'CLAUDE_GATE_DEPLOY_PASS'}
 
 # The check names — in place only after the first real deploy: `deploy_precheck`
 # drags `tool_find` with httpx along for 0.11 s, and the gate stands on EVERY `Bash`, and
 # on a non-deploy these checks are never called. The test substitutes the names right here —
 # the loader touches only the unfilled.
 deploy_precheck = deploy_precheck_stopped = deploy_precheck_format = None
-
-
-def _precheck() -> None:
-    """Fill in the check names; what is substituted (by a test) is not touched."""
-    if all(one is not None for one in (deploy_precheck, deploy_precheck_stopped,
-                                       deploy_precheck_format)):
-        return
-
-    import clacoto.deploy_.deploy_precheck as dp                         # noqa: PLC0415
-
-    for name in ('deploy_precheck', 'deploy_precheck_stopped', 'deploy_precheck_format'):
-        if globals()[name] is None:
-            globals()[name] = getattr(dp, name)
 
 # The environment variable that lifts the gate. ⚠ The name is its own and long: the valve is a contract
 # with the human, it is written in the documentation and needed at three in the morning. A foreign short name
@@ -127,7 +111,27 @@ CLAUDE_HOOK_GATE_DEPLOY_PUSH = re.compile(
 CLAUDE_HOOK_GATE_DEPLOY_SKIP = ()
 
 
-def claude_hook_gate_deploy(command, root='.') -> dict:
+def claude_hook_gate_deploy(event: dict) -> dict:
+    """The gate's answer on the command about to run.
+
+    Args:
+        event: the hook input — `tool_input.command` and the session `cwd`.
+
+    Returns:
+        dict: a `deny` answer with the findings report on a held deploy; `{}` — pass.
+
+    Search: deploy gate hook answer, deny the deploy command with findings
+    """
+    data = event or {}
+    verdict = claude_hook_gate_deploy_verdict(
+        (data.get('tool_input') or {}).get('command', ''), data.get('cwd') or '.')
+
+    return ({} if not verdict['stopped']
+            else {'permissionDecision': 'deny',
+                  'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)})
+
+
+def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     """Whether to let this command through.
 
     Args:
@@ -147,7 +151,11 @@ def claude_hook_gate_deploy(command, root='.') -> dict:
     directory. The hook gets the session `cwd`, and a step into a submodule before a push
     would be checked against the project: the first push of the shared layer would stand
     blocked by another repository's debt, unrelated to the deploy.
+
+    Search: deploy command verdict precheck stop findings
     """
+    from claude_hook.gate.claude_hook_gate import claude_hook_gate_off       # the plumbing: at call time
+
     text = str(command or '')
     mark = _mark_of(text)
 
@@ -169,7 +177,10 @@ def claude_hook_gate_deploy(command, root='.') -> dict:
 
 
 def claude_hook_gate_deploy_format(verdict) -> str:
-    """The note for the agent: why the deploy did not go and what to do about it."""
+    """The note for the agent: why the deploy did not go and what to do about it.
+
+    Search: deploy held note what to fix valve named
+    """
     if not verdict.get('stopped'):
         return ''
 
@@ -194,26 +205,17 @@ def claude_hook_gate_deploy_marks(command) -> str:
     return _mark_of(str(command or ''))
 
 
-def main() -> int:
-    """The `PreToolUse` hook: code 2 cancels the command, 0 — lets it through.
+def _precheck() -> None:
+    """Fill in the check names; what is substituted (by a test) is not touched."""
+    if all(one is not None for one in (deploy_precheck, deploy_precheck_stopped,
+                                       deploy_precheck_format)):
+        return
 
-    ⚠ Input parsing, return codes and "pass on its own breakage" — in `claude_hook`;
-    the valve — in `claude_hook_gate`. Here only `--marks` and the question about the command.
-    """
-    if len(sys.argv) > 1 and sys.argv[1] == '--marks':
-        for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
-            print(one)
+    import clacoto.deploy_.deploy_precheck as dp                         # the layer: at call time
 
-        return 0
-
-    return claude_hook_run(CLAUDE_HOOK_GATE_DEPLOY_TOOLS, _look)
-
-
-def _look(data: dict) -> str:
-    """The note on this command or empty. The check shape for `claude_hook_run`."""
-    command = (data.get('tool_input') or {}).get('command', '')
-
-    return claude_hook_gate_deploy_format(claude_hook_gate_deploy(command, data.get('cwd') or '.'))
+    for name in ('deploy_precheck', 'deploy_precheck_stopped', 'deploy_precheck_format'):
+        if globals()[name] is None:
+            globals()[name] = getattr(dp, name)
 
 
 def _root_of(text: str, cwd) -> str:
@@ -272,4 +274,13 @@ def _mark_of(text: str) -> str:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_deploy, HOOK))
