@@ -1,5 +1,7 @@
 """A batch that does not love the limit: run everything and not catch a ban midway.
 
+Search: run a batch without hitting rate limits, retry with checkpoint resume, throttle a loop over items, back off on 429
+
 Hand a seemingly unlimited API a hundred items — every time the same story:
 on the thirtieth a 429, the process dies or silently passes half, the rest
 is recovered from the logs. Here — a runner: calls the function on each
@@ -33,6 +35,8 @@ FUNCTION_PACE_MARKS = ('429', 'rate limit', 'rate_limit', 'ratelimited',
 
 def function_pace_rate(result=None, exc=None) -> tuple:
     """A rate-limit in the answer or the exception: yes/no and how long to wait.
+
+    Search: is this answer a rate limit, detect 429 in a result or exception, retry after seconds from a response
 
     Args:
         result: what the function returned (a dict with a code/error — the usual form
@@ -72,6 +76,8 @@ def function_pace_run(items, fn, *, every: float = 2.0, jitter: float = 0.4,
                       retries: int = 8, checkpoint: str = '',
                       rate_when=None) -> dict:
     """Run fn over the items, waiting out the rate-limit and saving the progress.
+
+    Search: run a function over items with pauses, batch runner resuming from a checkpoint, exponential backoff over a list
 
     Args:
         items: the items (strings, dicts — whatever fn understands).
