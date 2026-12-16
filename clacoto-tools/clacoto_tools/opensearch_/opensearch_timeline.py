@@ -1,6 +1,8 @@
 """
 The log feed of one entry per row: `time under level message` — incident analysis by the pod.
 
+Search: log feed of one entry per row, incident analysis by the pod, what happened a second before the failure
+
 It was born during a DLQ consumer analysis (2026-11): to see what the consumer did a second
 before the fall, the NDJSON from `opensearch_ search` was run six times through a homegrown
 jq — cut the SQL noise, glue the doubled rows, pull out the stderr trace. Here the same in
@@ -68,6 +70,8 @@ def opensearch_timeline(index: str, filters=(), time_from: str | None = None,
                         env: dict | None = None) -> list:
     """The window records as feed rows (see `opensearch_timeline_rows`), by time ascending.
 
+    Search: log records of a window as feed rows, timeline of logs ascending by time, fetch the incident log window
+
     Args:
         index: the index pattern (`myapp-prod-app-*`).
         filters: `FIELD=VALUE` (match_phrase), like `opensearch_ search --filter`.
@@ -88,6 +92,8 @@ def opensearch_timeline(index: str, filters=(), time_from: str | None = None,
 
 def opensearch_timeline_rows(hits: list, sql: bool = False, not_info: bool = False) -> list:
     """`opensearch_hits` hits → feed rows: the noise is cut, the duplicates are glued.
+
+    Search: hits to feed rows with noise cut, duplicates glued in a log feed, readable rows from opensearch hits
 
     Args:
         hits: [{'ts', '_source'}] in the time order.
@@ -115,7 +121,10 @@ def opensearch_timeline_rows(hits: list, sql: bool = False, not_info: bool = Fal
 
 
 def opensearch_timeline_format(row: dict, width: int = 300) -> str:
-    """The feed row: `HH:MM:SS.mmm  pod  LEVEL  message` (the message is cut to width)."""
+    """The feed row: `HH:MM:SS.mmm  pod  LEVEL  message` (the message is cut to width).
+
+    Search: feed row with time pod level message, one log line for humans, format a timeline row
+    """
     ts = str(row["ts"])
     clock = ts[11:23] if len(ts) >= 23 else ts
     return f"{clock}  {row['pod']:<5}  {row['level']:<8} {row['message'][:width]}"

@@ -1,6 +1,8 @@
 """
 Aggregations over the opensearch_ session: terms breakdowns and date_histogram.
 
+Search: opensearch terms and date histogram aggregation, breakdown of logs by field, counts per value and per time bucket
+
 The entry point is shared, `python -m opensearch_.opensearch_ agg …`; here only the query
 body builder and the bucket flattener. Transport, cookie rotation and session death —
 in `opensearch_.py`, do not duplicate.
@@ -48,6 +50,8 @@ def opensearch_agg_run(index: str, groups=(), hist: str | None = None, interval:
                        top: int = 20, env: dict | None = None, raw: bool = False) -> list | dict:
     """Runs the terms chain (nested, by top per level) and/or date_histogram.
 
+    Search: run nested terms aggregation with top per level, date histogram over a window, opensearch agg query
+
     Returns the rows [(doc_count, [path...])]; `raw=True` — the raw rawResponse
     whole. On the "Text fields are not optimised" refusal it repeats with `.keyword`
     on the grouping fields.
@@ -67,7 +71,10 @@ def opensearch_agg_run(index: str, groups=(), hist: str | None = None, interval:
 
 
 def opensearch_agg_rows(res: dict, groups=(), hist: str | None = None) -> list:
-    """Flattens the rawResponse buckets into rows [(doc_count, [path...])]."""
+    """Flattens the rawResponse buckets into rows [(doc_count, [path...])].
+
+    Search: flatten raw buckets into rows, aggregation buckets as count and path, buckets of a terms chain as a table
+    """
     rows: list = []
     top_key = "_hist" if hist else ("_g0" if groups else None)
     if top_key is None:
@@ -85,6 +92,8 @@ def opensearch_agg_report(index: str, groups=(), hist: str | None = None, interv
                           time_to: str | None = None, time_field: str = "timestamp",
                           top: int = 20, env: dict | None = None) -> list:
     """The agg report rows: buckets `count\\tpath…`, and an empty result — with an explicit reason.
+
+    Search: aggregation report rows with reason for emptiness, why is the agg result empty, readable agg output
 
     Emptiness without an explanation is unreadable (empty query? dead field? cluster refusal?),
     so instead of buckets an explanatory `# ` row is printed:
