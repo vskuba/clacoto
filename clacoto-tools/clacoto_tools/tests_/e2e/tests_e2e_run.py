@@ -1,5 +1,7 @@
 """Case run: page → frame, measurements, verdicts. Result — as a dict.
 
+Search: e2e case run page to verdicts, run the acceptance case and get a dict, e2e driver for one width
+
 Here the common ends and the project begins. The run **knows nothing** about
 the database or the results page: it gives a dict per case × width, and where
 to put it is the project's business. So the frame goes to all projects whole, and
@@ -35,6 +37,8 @@ def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
                        names: tuple = (), chrome: str = '',
                        user: str = '', password: str = '') -> dict:
     """Run a case at one width.
+
+    Search: run an e2e case at one width, drive login and probe for the case, full acceptance run of a page
 
     Args:
         case: the case (`tests_e2e_case_load`).
@@ -93,6 +97,8 @@ def tests_e2e_run_case(case: dict, width: int, folder: str, base: str = '',
 
 def tests_e2e_run_verdicts(case: dict, seen: dict) -> list:
     """Probe measurements → list of areas with verdicts.
+
+    Search: probe measurements to areas with verdicts, turn seen rects into pass fail list, verdicts for case areas
 
     Content checks (`checks`) come here too, as a separate area without
     coordinates: on the results page they read as the same list as

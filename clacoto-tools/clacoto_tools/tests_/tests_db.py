@@ -1,5 +1,7 @@
 """Database in a suite: where to call it from and how not to drag it into a closed event loop.
 
+Search: database in a test suite, address fix and clean pool shutdown, avoid closed loop traps in db tests
+
 Two things every suite walking into a real database needs, and everyone
 did them their own way: a database address valid from the host, and cleanup after the test.
 
@@ -61,6 +63,8 @@ TESTS_DB_PORT_ENV = 'MYSQL_PORT_HOST'
 def tests_db_reachable(default_port: str = '3306') -> bool:
     """Fix the database address if the name from `.env` does not resolve from here.
 
+    Search: fix the database address if it does not resolve, find a reachable db host from here, patch the db host for the suite
+
     Args:
         default_port: port if `MYSQL_PORT_HOST` is not set.
 
@@ -92,6 +96,8 @@ def tests_db_reachable(default_port: str = '3306') -> bool:
 def tests_db_pin(host: str, port: str) -> None:
     """Pin the address **on the database module itself**, not only in the environment.
 
+    Search: pin the db address on the module itself, force the host and port into the code, stop the db module re-reading env
+
     ⚠⚠ Without this the fix is silently cancelled: `config.config` applies `.env.local`
     with `override=True` already **after** us, and `mysql_.mysql_` reads the address once,
     at import. Caught in a project where `.env.local` exists; where it does not,
@@ -112,6 +118,8 @@ def tests_db_pin(host: str, port: str) -> None:
 
 def tests_db_env_load() -> None:
     """Read the installation `.env` **over** the process environment.
+
+    Search: read the project env over the process, .env wins in tests, load test env from the install
 
     ⚠ Exactly over: a random `MYSQL_DATABASE` in the environment would silently lead the tests
     into the wrong database, and what went red would not be what broke.
@@ -145,6 +153,8 @@ def tests_db_env_load() -> None:
 async def tests_db_after() -> None:
     """Cleanup after the test: extinguish background tasks and close the pool.
 
+    Search: cleanup after the test closes the pool, extinguish background tasks and db connections, per test db teardown
+
     ⚠⚠ The order cannot be swapped — see ⚠⚠ in the module header.
 
     Installed by a fixture with `autouse=True`:
@@ -168,6 +178,8 @@ async def tests_db_after() -> None:
 
 async def tests_db_tasks_stop() -> None:
     """Cancel everything the test left running in the background and wait for the end.
+
+    Search: cancel everything the test left running, stop background tasks and await their end, no task outlives the test
 
     ⚠ Waiting after cancellation is **mandatory**: cancellation reaches the task only at
     the next loop step, and without waiting it manages to complain already after

@@ -1,5 +1,7 @@
 """Client to a running panel: login once per run, each test has its own client.
 
+Search: client to the running panel for tests, login once per run per role, session client for the acceptance
+
 The panel suite walks over HTTP into a **running** application, it does not raise it
 in memory: half of what is worth checking lives not in code — the session in a cookie, the
 proxy prefix slice, page permissions. A test against the `app` object will not see them.
@@ -59,6 +61,8 @@ def tests_panel_client(cookies=None, base_url: str = '',
                         timeout: float = 0) -> httpx.AsyncClient:
     """Client to the panel. Without cookies — by it we check that closed is closed.
 
+    Search: panel client without cookies, anonymous client to the running panel, check that closed stays closed
+
     Returned **unclosed**: the caller holds it `async with`, as befits
     a fixture.
 
@@ -82,6 +86,8 @@ def tests_panel_client(cookies=None, base_url: str = '',
 async def tests_panel_login(username: str, password: str, base_url: str = '',
                              probe: str = '') -> httpx.Cookies:
     """Role cookies: take ready ones, if none — log in once for the whole run.
+
+    Search: role cookies from login once per run, take or mint session cookies, log in to the panel for tests
 
     Args:
         username: login.
@@ -117,6 +123,8 @@ async def tests_panel_as(username: str, password: str, base_url: str = '',
                           probe: str = '') -> httpx.AsyncClient:
     """Client **with a session** of the named account. Login — once per run.
 
+    Search: client with the session of a named account, act as a user in tests, per role panel client
+
     ```python
     @pytest.fixture
     async def auth_client():
@@ -130,7 +138,10 @@ async def tests_panel_as(username: str, password: str, base_url: str = '',
 
 
 def tests_panel_port(base_url: str = '') -> int:
-    """Panel port from its address — the network guard needs it not to forbid the panel."""
+    """Panel port from its address — the network guard needs it not to forbid the panel.
+
+    Search: panel port from its address, tell the network guard the panel port, which port does the panel answer on
+    """
     # the address is cleaned of the scheme and the path whole: `rsplit(':')` cut also by
     # the scheme colon — an address without a port instead of the fallback 80 gave ValueError
     host = (base_url or TESTS_PANEL_URL).split('://', 1)[-1].split('/', 1)[0]
@@ -140,7 +151,10 @@ def tests_panel_port(base_url: str = '') -> int:
 
 
 def tests_panel_forget() -> None:
-    """Forget remembered sessions. Needed by one-off scripts, not the suite."""
+    """Forget remembered sessions. Needed by one-off scripts, not the suite.
+
+    Search: forget remembered panel sessions, drop cached logins for one off scripts, reset panel client sessions
+    """
     _sessions.clear()
 
 

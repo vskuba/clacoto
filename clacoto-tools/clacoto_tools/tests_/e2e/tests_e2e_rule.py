@@ -1,5 +1,7 @@
 """Area rules: measurement → verdict with a number.
 
+Search: area rules verdict with a number, visible inside whole filled checks, acceptance rules for a page area
+
 A rule answers not "yes/no" but **with a number**: "right edge 1147 at viewport
 360". Without a number the verdict cannot be checked or compared in the next
 run, and "did not stick out" without a number is indistinguishable from "not checked".
@@ -33,6 +35,8 @@ a stale `id` otherwise gives "the element does not work" on a working element.
 def tests_e2e_rule_check(names: list, got: dict, viewport: int) -> list:
     """Check an area with all its rules.
 
+    Search: check an area against all its rules, run visible inside whole filled checks, verdict for one page area
+
     Args:
         names: rule names from the case.
         got: area measurement from the probe (`None` — the selector found no node).
@@ -64,7 +68,10 @@ def tests_e2e_rule_check(names: list, got: dict, viewport: int) -> list:
 
 
 def tests_e2e_rule_visible(got: dict, viewport: int) -> dict:
-    """The element takes place on the screen."""
+    """The element takes place on the screen.
+
+    Search: element takes place on screen, is the element visible in the viewport, non zero rect check
+    """
     ok = got['w'] > 0 and got['h'] > 0
     return {'status': 'ok' if ok else 'fail',
             'detail': f"{got['w']}×{got['h']} px"}
@@ -72,6 +79,8 @@ def tests_e2e_rule_visible(got: dict, viewport: int) -> dict:
 
 def tests_e2e_rule_inside(got: dict, viewport: int) -> dict:
     """The element right edge does not go beyond the viewport.
+
+    Search: right edge inside the viewport, nothing runs off the screen, horizontal overflow check
 
     ⚠ The 1 px tolerance is deliberate: `getBoundingClientRect` returns fractional
     coordinates, and rounding alone would give a false failure.
@@ -82,7 +91,10 @@ def tests_e2e_rule_inside(got: dict, viewport: int) -> dict:
 
 
 def tests_e2e_rule_whole(got: dict, viewport: int) -> dict:
-    """The content fit into its block — the text is not cut."""
+    """The content fit into its block — the text is not cut.
+
+    Search: content fits its block, text not cut inside the element, clipped text check
+    """
     ok = not got['clipped']
     return {'status': 'ok' if ok else 'fail',
             'detail': ('content fits' if ok
@@ -92,6 +104,8 @@ def tests_e2e_rule_whole(got: dict, viewport: int) -> dict:
 def tests_e2e_rule_filled(got: dict, viewport: int) -> dict:
     """The element has text: an empty container in place of a widget cannot be
     told by eye from "data still loading".
+
+    Search: element has text not an empty container, empty widget versus loading, is the widget filled
 
     ⚠⚠ **This rule is not set on input fields.** `innerText` is measured, and
     `<input>` and `<textarea>` filled from JS (`box.value = …`) have no text
@@ -105,6 +119,8 @@ def tests_e2e_rule_filled(got: dict, viewport: int) -> dict:
 
 def tests_e2e_rule_check_value(check: dict, seen: dict) -> dict:
     """Content check: expected number versus received.
+
+    Search: expected number versus seen value, content check of a count, compare a measured check against expectation
 
     Args:
         check: `name`, `expect`, `js` from the case.

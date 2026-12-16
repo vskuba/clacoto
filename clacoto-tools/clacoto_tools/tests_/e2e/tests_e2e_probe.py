@@ -1,5 +1,7 @@
 """One probe per page: steps, area rects and content checks at once.
 
+Search: one probe per page collecting everything, steps rects and content checks together, e2e page measurement probe
+
 The probe goes in **one** `web_drive_eval` call, not a call per area. The reason
 is not speed: each call raises its own Chrome and opens the page anew,
 that is, it would measure a DIFFERENT state of it. Two areas measured separately may not
@@ -76,6 +78,8 @@ def tests_e2e_probe(url: str, case: dict, size: tuple, shot: str = '',
                     chrome: str = '') -> dict:
     """Take from the page everything the case needs: frame, areas and checks.
 
+    Search: take everything the case needs from the page, run the probe in the browser, frame areas and checks of one page
+
     Args:
         url: live page address (a panel copy — `uvicorn_mirror`).
         case: the case (`tests_e2e_case_load`).
@@ -109,6 +113,8 @@ def tests_e2e_probe(url: str, case: dict, size: tuple, shot: str = '',
 def tests_e2e_probe_budget(case: dict) -> int:
     """How much time to give the probe: the sum of case waits plus reserve.
 
+    Search: time budget for the probe, sum of case waits plus reserve, how long the probe may run
+
     Args:
         case: the case (or its side) — step `timeout`s are read.
 
@@ -136,7 +142,10 @@ def tests_e2e_probe_budget(case: dict) -> int:
 
 
 def tests_e2e_probe_js(case: dict) -> str:
-    """Probe body for the case: steps, area measurement, content checks."""
+    """Probe body for the case: steps, area measurement, content checks.
+
+    Search: probe script body for the case, js that measures areas and checks, assembled probe for the page
+    """
     selectors = [area['selector'] for area in case.get('areas') or []]
     checks = [{'name': one['name'], 'js': one['js']}
               for one in (case.get('checks') or []) if one.get('js')]

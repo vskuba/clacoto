@@ -1,5 +1,7 @@
 """Network guard in a suite: do not go outside own installation.
 
+Search: network guard in a suite, forbid outgoing connections in tests, no test leaves the installation
+
 A test that needs a live neighbour checks not us: it goes red from someone else's
 restart, from a busy tab pool, from a renamed site — and stays silent about
 what it was written for. A test walking to a live third-party site additionally **does**
@@ -43,6 +45,8 @@ TESTS_NET_LOOPBACK = ('127.0.0.1', 'localhost', '::1')
 def tests_net_allowed(address, ports=(), pairs=()) -> bool:
     """Whether this is an own address. Everything not own is forbidden.
 
+    Search: is this address our own installation, everything not own is forbidden, own host and port check
+
     Args:
         address: what came into `socket.connect`.
         ports: service ports allowed **on any host** — database and Redis.
@@ -72,6 +76,8 @@ def tests_net_allowed(address, ports=(), pairs=()) -> bool:
 def tests_net_guard(monkeypatch, what: str = '', ports=(), pairs=(),
                      hint: str = '') -> None:
     """Forbid the test outgoing connections. Called from a fixture with `autouse=True`.
+
+    Search: forbid outgoing connections in the test, autouse network fence for the suite, block the outside world in tests
 
     Args:
         monkeypatch: the pytest fixture — by it the substitution is removed with the test.
