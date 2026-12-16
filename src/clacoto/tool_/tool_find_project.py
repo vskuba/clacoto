@@ -471,7 +471,11 @@ class ToolFindProject(ABC):
                 continue
             deep: list | None = None  # the step wording's extra probe — one per step
             for hit in found:
-                if hit['kind'] != 'func' or 'run' in hit:  # a topic, own or already project one
+                if hit['kind'] != 'func' or hit.get('project'):  # a topic or a project root's own
+                    # The skip is by the **ownership** flag, not by the run line: a layer checkout
+                    # with a machine-local `.clacoto/` profile above it also hands its records a
+                    # `run` line (a cct entry sits nearby), and a layer record with such a line
+                    # is still foreign to the project — its wrapper swap must fire all the same.
                     continue
                 where = TOOL_CATALOG_FLOOR.sub('', hit['where'])  # the import knows no floors
                 way = wraps.get((where, hit.get('name', ''))) or wraps.get((where, '*'))

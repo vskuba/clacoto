@@ -198,7 +198,7 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
 
     ⚠ `whole=True` is for a one-off debt survey, not for a deploy.
 
-    ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the report is read
+    ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the output is read
     top to bottom, and one check should not be smeared across it in two places.
 
     ⚠⚠ A check's own error does not crash the set: it becomes a `look` entry with
@@ -227,7 +227,10 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
 
 
 def deploy_precheck_format(found, show=DEPLOY_PRECHECK_SHOW) -> str:
-    """Report in words. Empty — the checks passed."""
+    """Findings in words. Empty — the checks passed.
+
+    Search: the precheck findings as text; pre-deploy output in words.
+    """
     if not found:
         return 'Pre-deploy checks passed.'
 

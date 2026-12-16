@@ -470,7 +470,7 @@ def test_cli_flat_flag_keeps_list_for_multi_step_query(project, monkeypatch, cap
 def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
     """The step picked a wrapped function of the shared layer — the project's module is picked, the address is in `wraps:`.
 
-    The wrapper takes part in the step as an ordinary project record (with `run`); the import scan
+    The wrapper takes part in the step as an ordinary project record (with `run` and the project mark); the import scan
     is taken from `tool_find_wraps` over the project's roots. A function without a wrapper in the
     project stays as it is — no rearrangement out of thin air here.
     """
@@ -483,7 +483,7 @@ def test_cli_chain_step_prefers_project_wrapper(project, monkeypatch, capsys):
         'посчитать ошибки в логах': [_shared('opensearch_count', 'opensearch_/opensearch_.py',  # cyrillic-key: tool_find_steps chain — handled elsewhere
                                              weight=5.0),
                                      {**_shared('logs_count', 'logs_/logs_.py', weight=2.0),
-                                      'run': 'bin/app logs_.logs_count'}],
+                                      'run': 'bin/app logs_.logs_count', 'project': True}],
         'найти файлы билда': [_shared('circleci_api_pipelines', 'circleci_/circleci_api.py')]})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
 
@@ -555,7 +555,7 @@ def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
     deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
         [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
         [{**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
-          'run': 'bin/app dash_.dash_rollout'}]
+          'run': 'bin/app dash_.dash_rollout', 'project': True}]
 
     def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
         return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]  # cyrillic-key: tool_find_steps chain — handled elsewhere
@@ -586,9 +586,9 @@ def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsy
     deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0)] + \
         [_shared(f'aa_{n}', f'aa_/aa_{n}.py', weight=float(9 - n)) for n in range(1, 7)] + \
         [{**_shared('dash_status', 'dash_/dash_.py', weight=0.4),
-          'run': 'bin/app dash_.dash_status'},
+          'run': 'bin/app dash_.dash_status', 'project': True},
          {**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
-          'run': 'bin/app dash_.dash_rollout'}]
+          'run': 'bin/app dash_.dash_rollout', 'project': True}]
 
     def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
         return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]  # cyrillic-key: tool_find_steps chain — handled elsewhere

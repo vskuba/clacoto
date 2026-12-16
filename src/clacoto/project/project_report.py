@@ -1,6 +1,8 @@
 """
 A report on a finished task: a JSON spec → a check → markdown + PDF → publication, outward only with --yes.
 
+Search: build a task report; check a report before publishing; render a report to markdown and PDF.
+
 "Build the task report" used to be one script per project: pictures went into a single folder, the
 text was written to comment.txt, and publication lived in the same file and fired at a live task
 on a single wrong flag. Here the mechanics is shared while the address is a project declaration:
@@ -163,6 +165,9 @@ def project_report_check(spec, rules=None) -> list[str]:
     """
     Check the report before publication: empty steps, missing shots, the mandatory ones by kind.
 
+    Search: check the report before publishing; what a report misses before publication;
+    is the report ready to publish.
+
     Args:
         spec: a `ReportSpec` (shot paths resolve against `spec.base`).
         rules: {kind: [headings of mandatory steps]} — from `clacoto_report_rules()`;
@@ -268,29 +273,6 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
     return got
 
 
-def _project_report_md(spec, copied: dict) -> str:
-    """The markdown of a report: a header, numbered steps, shots as figures, accents as a list."""
-    lines = [f'# {spec.title}', '',
-             f'Task: `{spec.task}` · Author: {spec.author} · Kind: {spec.kind}', '']
-    for number, step in enumerate(spec.steps, 1):
-        lines += [f'## {number}. {step.title}', '']
-        if step.text.strip():
-            lines += [step.text.strip(), '']
-        for shot in step.shots:
-            lines += [f'![{Path(str(shot)).name}](shots/{copied[str(shot)].name})', '']
-        if step.highlights:
-            lines += ['**Highlights:**'] + [f'- {h}' for h in step.highlights] + ['']
-    return '\n'.join(lines)
-
-
-def _project_report_path(spec, shot: str) -> Path:
-    """The path of a shot: an absolute one as it is, a relative one from the spec directory."""
-    file = Path(str(shot))
-    return file if file.is_absolute() else Path(spec.base or '.') / file
-
-
-# ------------------------------------------------------------------ publication
-
 class ReportPublisher(ABC):
     """Where the report goes: the project declares its publisher in `clacoto_report_publisher()`."""
 
@@ -356,6 +338,29 @@ def project_report_rules(root: str = '.') -> dict:
     fn = getattr(module, PROJECT_REPORT_RULES_FN, None) if module else None
     return dict(fn()) if callable(fn) else {}
 
+
+def _project_report_md(spec, copied: dict) -> str:
+    """The markdown of a report: a header, numbered steps, shots as figures, accents as a list."""
+    lines = [f'# {spec.title}', '',
+             f'Task: `{spec.task}` · Author: {spec.author} · Kind: {spec.kind}', '']
+    for number, step in enumerate(spec.steps, 1):
+        lines += [f'## {number}. {step.title}', '']
+        if step.text.strip():
+            lines += [step.text.strip(), '']
+        for shot in step.shots:
+            lines += [f'![{Path(str(shot)).name}](shots/{copied[str(shot)].name})', '']
+        if step.highlights:
+            lines += ['**Highlights:**'] + [f'- {h}' for h in step.highlights] + ['']
+    return '\n'.join(lines)
+
+
+def _project_report_path(spec, shot: str) -> Path:
+    """The path of a shot: an absolute one as it is, a relative one from the spec directory."""
+    file = Path(str(shot))
+    return file if file.is_absolute() else Path(spec.base or '.') / file
+
+
+# ------------------------------------------------------------------ publication
 
 def _project_report_module(root: str):
     """The report declaration module; no file — None, a broken file is already named in stderr."""
