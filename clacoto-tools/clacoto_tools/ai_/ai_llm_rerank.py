@@ -1,5 +1,7 @@
 """Client of a separate LLM reranking service (llama.cpp `--reranking`).
 
+Search: llm reranker client over llama cpp, rerank candidates with a cross encoder, separate reranking service
+
 The reranker is a lightweight standalone service (`/v1/rerank` in llama.cpp, a model like
 Qwen3-Reranker-0.6B): it receives a query and a list of candidate texts, answers
 with relevance scores. It has nothing to do with Qdrant — this is a common LLM client
@@ -64,6 +66,8 @@ def ai_llm_rerank(query: str, texts: list[str],
                   top_n: int | None = None) -> list[tuple[int, float]] | None:
     """Rank candidate texts by relevance to the query (synchronously).
 
+    Search: rank texts by relevance to a query, rerank search candidates with a model, cross encoder scoring of documents
+
     Args:
         query: query text.
         texts: candidate texts; position in the list — the index in the reranker answer.
@@ -102,7 +106,10 @@ def ai_llm_rerank(query: str, texts: list[str],
 
 async def ai_llm_rerank_async(query: str, texts: list[str],
                               top_n: int | None = None) -> list[tuple[int, float]] | None:
-    """The same as `ai_llm_rerank`, but for async callers; the contract is one to one."""
+    """The same as `ai_llm_rerank`, but for async callers; the contract is one to one.
+
+    Search: async rerank of candidate texts, rerank for async callers, same rerank contract for coroutines
+    """
     settings = _ai_llm_rerank_settings()
     if settings is None or _ai_llm_rerank_down_active(settings['url']):
         return None
@@ -127,7 +134,10 @@ async def ai_llm_rerank_async(query: str, texts: list[str],
 
 
 def ai_llm_rerank_enabled() -> bool:
-    """Whether the reranker address is set and not currently marked "down"."""
+    """Whether the reranker address is set and not currently marked "down".
+
+    Search: is the reranker configured and alive, reranker address set or marked down, should we rerank at all
+    """
     settings = _ai_llm_rerank_settings()
     return settings is not None and not _ai_llm_rerank_down_active(settings['url'])
 

@@ -1,5 +1,7 @@
 """Vision with a structured answer: image -> model -> parsed object.
 
+Search: vision with a structured answer, image to parsed json not prose, tags and fields from a picture
+
 Separate from `ai_vision.py` because it answers a different question. That one gives
 prose — to a human in the log, in a report, by eye. Here the answer is put into columns and
 fields: shot description and tags, measurements, a list of what was found.
@@ -38,6 +40,8 @@ async def ai_vision_json(image: bytes, prompt: str, model_name: str = '',
                          max_tokens: int = 2500, timeout: float = 180.0,
                          out: dict | None = None) -> dict:
     """Description, tags and other fields from an image — as ready JSON, not prose.
+
+    Search: fields and tags from an image as json, structured answer of a vision model, parse the vision reply into an object
 
     For cases when the model answer is put into database columns: what is depicted,
     which tags, what was found. The prose of `ai_vision_describe` is unfit for this —
@@ -91,6 +95,8 @@ async def ai_vision_json(image: bytes, prompt: str, model_name: str = '',
 def ai_vision_json_wait(image: bytes, prompt: str, model_name: str = '',
                         max_tokens: int = 2500, timeout: float = 180.0) -> dict:
     """Synchronous entry into `ai_vision_json` — for scripts, CLI and tests.
+
+    Search: sync structured vision for scripts, blocking vision json call, structured image read from a script
 
     Must not be used inside the engine event loop: an own loop is not started
     when a foreign one already spins — there a direct `await ai_vision_json(...)`.

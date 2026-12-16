@@ -1,6 +1,8 @@
 """
 Face points as data: five reference ones, box, ellipse — in one call.
 
+Search: face points as data, five reference points and contour, face pose and zones in one call
+
 The detector's five points (eyes, nose, mouth) were picked out of insightface three times
 in these evenings by one-off scripts and carried as numbers into heredocs.
 The module asks the frame for the face once and gives the data: `kps`/`bbox` for
@@ -22,6 +24,8 @@ AI_LANDMARK_FOREHEAD = 0.45
 
 def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
     """{'kps','bbox'} of the frame's own face; with `anchor` — the nearest to the anchor.
+
+    Search: five face points and the box, landmarks of the face in a frame, eyes nose mouth corners coordinates
 
     The keys are the same names ai_face_paste/ai_look_fit read: kps — five
     points [[x,y]×5] in absolute frame coordinates, bbox — the face box.
@@ -49,6 +53,8 @@ def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
 
 def ai_landmark_dense(path, anchor='', det_size=AI_LANDMARK_DET):
     """{'kps','bbox','points','contour','pose'} — 106 face points and its contour.
+
+    Search: 106 face points and contour, dense face mesh of a frame, face contour and pose points
 
     Five points say only where the eyes and mouth are: from them the oval has to be
     guessed by fractions, and it cuts the face at the cheekbones or drags background (round measurement:
@@ -85,6 +91,8 @@ def ai_landmark_dense(path, anchor='', det_size=AI_LANDMARK_DET):
 
 def ai_landmark_pose(kps, bbox):
     """Pose by five points: (tilt°, turn, lift).
+
+    Search: head pose tilt turn lift, angles of the head from points, is the face turned or tilted
 
     Tilt — the eye line angle; turn — how far the nose moved from the eye middle (in
     profile the line compresses, the nose crawls to the edge); lift — where the eye line stands in
@@ -141,6 +149,8 @@ AI_LANDMARK_ZONES = {
 def ai_landmark_zones(kps, bbox=None):
     """Windows of anatomical face zones: cheek, forehead, nasolabial, eye corner.
 
+    Search: windows of face zones, cheek forehead nasolabial regions, where is the nasolabial fold on the face
+
     Answers "where on this face to measure skin" — and answers so that
     the answer survives head tilt. Returns `{zone: [x0, y0, x1, y1]}` in
     absolute frame coordinates; keys — `AI_LANDMARK_ZONES`.
@@ -191,6 +201,8 @@ def ai_landmark_zones(kps, bbox=None):
 
 def ai_landmark_ellipse(bbox, kps, mode='face'):
     """Ellipse box by kps: the same oval the mask cuts in ai_face_paste.
+
+    Search: ellipse box around the face, the oval the paste mask cuts, face ellipse from landmarks
 
     The geometry is hidden inside ai_face_paste; here it is out by the same number —
     sheets and measurements cover exactly the area later stitched. `mode`:

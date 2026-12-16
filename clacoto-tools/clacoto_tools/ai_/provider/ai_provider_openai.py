@@ -1,6 +1,8 @@
 """
 Services speaking the OpenAI protocol: OpenAI itself and compatibles.
 
+Search: openai protocol provider and compatibles, chat completions client, talk to any openai like service
+
 One class for all, because they differ only in address and key — both
 lie in the environment under the service name (`GROQ_API_URL`, `GROQ_API_KEY`).
 The behaviour is identical down to the answer format, which is what compatibility

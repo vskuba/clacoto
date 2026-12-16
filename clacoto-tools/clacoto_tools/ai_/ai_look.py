@@ -1,6 +1,8 @@
 """
 Frame measurements for a self-confident patch: skin, hair, light, sharpness, extras.
 
+Search: frame measurements for a confident patch, skin hair light sharpness of the photo, pull the patch to the original look
+
 The face was stretched — complaints about the frame are accepted by numbers, not eyes: skin not
 the same, hair not the colour, shoulder cut, face soapy. To fix it ourselves,
 we first ask the frame (probe): what skin tone the original has, what colour and
@@ -40,6 +42,8 @@ AI_LOOK_FIT_BLUR = 0.02
 def ai_look_probe(photo, box):
     """Take measurements from the original pattern: skin, hair, light, sharpness.
 
+    Search: measure skin hair light sharpness, take measurements from the source photo, what does the original frame look like numerically
+
     `photo` — a file, `box` — the pattern [x0,y0,x1,y1] from ai_face_crop. Skin —
     the core tone (pattern centre: nose/cheeks), but not over all pixels, rather over
     the interquartile brightness range (25–75%): shadow, nose highlight and lipstick
@@ -78,6 +82,8 @@ def ai_look_probe(photo, box):
 def ai_look_prompt(probe):
     """Assemble a prompt from measurements: hairdo, light — as they are in the frame.
 
+    Search: prompt assembled from measurements, describe the hair and light as in the frame, build a prompt matching the photo
+
     The person trigger is put by the caller on top; here — only the supplementing tail,
     entirely from probe numbers. Silent when there is nothing to measure.
     """
@@ -95,6 +101,8 @@ def ai_look_prompt(probe):
 
 def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
     """Pull the patch colour to the original measurements; {'before','after','moved'}.
+
+    Search: pull the patch colour to the frame, match colour and light of the source, how far did the colour move
 
     A clumping patch remembers the dataset colour: skin lighter, channels stretched not
     the same way (blue sinks). Channel affine New=(Gen−mean_gen)·std_src/std_gen+
@@ -197,6 +205,8 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
 def ai_look_sharpen(patch, out, sharp):
     """Bring the patch sharpness to the original measurements; {'sharp','want','applied'}.
 
+    Search: match the patch sharpness to the frame, bring sharpness to the measured level, sharpen the patch to original detail
+
     Generator pixels are softer than photo pixels: a patch accelerated to 512 and
     compressed back loses edge contrast. The patch Laplacian variance below
     `sharp` (from probe) — unsharp by mask, one iteration with fixed strength,
@@ -225,6 +235,8 @@ def ai_look_sharpen(patch, out, sharp):
 
 def ai_look_integrity(composite, source, box):
     """Composite integrity: outside the pattern — byte for byte, at the seam — by the feather.
+
+    Search: pixels outside the patch untouched, byte for byte outside the box, seam check of the composite
 
     A "cut" shoulder means: the pattern boundary repainted what must
     be untouched, and the seam jump is visible to the eye. The tool answers with numbers:
@@ -256,6 +268,8 @@ def ai_look_integrity(composite, source, box):
 def ai_look_parts(path, box):
     """Not visible to the human eye, but vision will say: what is in the frame besides the face.
 
+    Search: what else is in the frame besides the face, hidden parts a vision model will call out, background elements of the photo
+
     Fingers at the chin, a strap, a foreign hand — the pattern rectangle always
     touches something below the face; the list of these things decides for the caller (narrow
     the pattern, accept the repainting), not argue with the eyes.
@@ -280,6 +294,8 @@ def ai_look_parts(path, box):
 def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
                    cache=''):
     """Pick a person face patch for a concrete source frame: HER face and in the frame pose.
+
+    Search: pick the patch of her face in the right pose, choose anchor patches for a source frame, which patches match this face
 
     The rank is hybrid (AI_LOOK_RANK): the fraction to the cosine against the frame's own face —
     the patch must be nearest to it; the fraction to the centroid of all patches (the dataset may

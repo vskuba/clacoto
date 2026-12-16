@@ -1,5 +1,7 @@
 """Substitute LLM service: answers what the test ordered in advance.
 
+Search: fake llm service answering preset replies, llm substitute for tests, mock model without live requests
+
 ⚠ Lies **next to `ai_think`, not in `ai/provider/`**: a provider is a strategy
 for assembling a model for our code, while here is the reverse side — the service our
 code addresses. In `provider/` they look for what to talk to the model with, not the model itself.

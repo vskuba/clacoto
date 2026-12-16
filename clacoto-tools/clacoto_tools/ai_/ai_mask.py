@@ -1,6 +1,8 @@
 """
 Stitching mask: which area of the frame is ours, and which must remain the frame.
 
+Search: stitching mask of the frame, which pixels are ours and which stay, occlusions out of the paste mask
+
 The face oval is not yet the answer to "where to put the patch". Across the face
 lie hair strands, fingers approach the chin, a strap falls on the cheek: all
 of this is closer to the viewer than the face, and the patch must go around them. A rectangle
@@ -36,6 +38,8 @@ AI_MASK_OCCLUDE_MAX = 0.55
 def ai_mask_face(photo, contour, out='', feather=3.0, occlusion=True,
                  dark=AI_MASK_DARK, strand=AI_MASK_STRAND):
     """Frame face mask minus occlusions; {'out','box','cover','occluded','fallback'}.
+
+    Search: mask of the face in the frame, face area minus occlusions, which pixels may change in the photo
 
     `contour` — a polygon from `ai_landmark_dense` (absolute coordinates).
     Inside it occlusions are sought (`occlusion`): thin dark structures
@@ -85,6 +89,8 @@ def ai_mask_face(photo, contour, out='', feather=3.0, occlusion=True,
 
 def ai_mask_occlusion(img, inside, dark=AI_MASK_DARK, strand=AI_MASK_STRAND):
     """Boolean map of frame occlusions: strands and dark mass inside the oval.
+
+    Search: map of occlusions inside the oval, strands and dark mass on the face, where the face is covered
 
     `img` — a BGR frame, `inside` — a boolean map of the oval (what counts as face). Skin
     tone is taken as the brightness median inside the oval: strands and shadow are a minority

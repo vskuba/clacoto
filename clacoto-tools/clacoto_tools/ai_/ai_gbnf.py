@@ -1,6 +1,8 @@
 """
 GBNF grammar for an enum answer.
 
+Search: gbnf grammar for an enum answer, force yes no answer from a local model, grammar constrained output
+
 The grammar obliges the model to output **exactly one** of the listed values:
 llama.cpp does not generate what is outside the grammar — so the step answer needs neither
 parsing from JSON, nor re-asking, nor coaxing with a prompt "answer with exactly
@@ -20,6 +22,8 @@ only the answer list.
 def ai_gbnf_enum_grammar(values: list | tuple | None) -> str:
     """
     GBNF `root ::= "yes" | "no"` from the answer list; an empty list — an empty string.
+
+    Search: gbnf grammar from an answer list, constrain model to enum values, grammar for a yes no question
 
     A repeated value is silently dropped: in the grammar it would collapse
     into one branch anyway, and a duplicate in the output only confuses the one reading

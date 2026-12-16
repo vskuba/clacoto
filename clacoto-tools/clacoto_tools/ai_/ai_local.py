@@ -1,6 +1,8 @@
 """
 Knobs of the local OpenAI-compatible server: env names and the wrapper binary.
 
+Search: knobs of the local llm server, env names of the local openai compatible service, which binary talks to the local model
+
 The repository names no concrete machine — the settings live in the environment under
 the `LLM_*` prefix (the model service word stays `local`: `local/qwen-large`). Configs
 written for older deployments carry names of another shape — a word of letters with digits,
@@ -41,6 +43,8 @@ AI_LOCAL_LEGACY_SUFFIX = '.env'
 def ai_local_legacy_values() -> dict:
     """Keys of the legacy machine-shaped config files (`~/.claude/xx9.env`), merged.
 
+    Search: keys from the legacy claude env files, old machine config merged, legacy llm config values
+
     Only stems of the machine shape are read — a letters-and-digits word — so an
     unrelated `.env` next to them (a dashboard, say) is never pulled in. No concrete
     machine name appears here; the shape is the whole rule.
@@ -57,7 +61,10 @@ def ai_local_legacy_values() -> dict:
 
 
 def ai_local_config() -> dict:
-    """The merged settings: legacy file < machine `.clacoto/.env` < real environment (real wins)."""
+    """The merged settings: legacy file < machine `.clacoto/.env` < real environment (real wins).
+
+    Search: merged llm server settings, legacy file versus machine env versus process env, effective config of the local server
+    """
     return {**ai_local_legacy_values(), **config_local_values(),
             **{key.upper(): value for key, value in os.environ.items()}}
 
@@ -65,6 +72,8 @@ def ai_local_config() -> dict:
 def ai_local_env(suffix: str, prefix: str = 'LLM') -> str:
     """
     Config of the local server by suffix: `ai_local_env('LARGE_API_URL')` -> `LLM_LARGE_API_URL`.
+
+    Search: config of the local server by suffix, llm large api url from env, read one local server setting
 
     Fallback — a setting of the old machine shape with the same suffix (`XX9_LARGE_API_URL`),
     from the environment, the machine file or a legacy config file: while the new name is
@@ -88,6 +97,8 @@ def ai_local_env(suffix: str, prefix: str = 'LLM') -> str:
 def ai_local_bin() -> str:
     """
     Binary that talks to the local server: env first, then a machine-shaped wrapper in the bin dir.
+
+    Search: binary that talks to the local server, which llama wrapper is used, path to the local inference binary
 
     Empty — no binary: the caller raises with a pointer to `LLM_LOCAL_BIN` rather
     than inventing a path. Newest mtime wins: after a rename the live wrapper is the
