@@ -1,5 +1,7 @@
 """The video memory right now: how much is taken, how much is free, by whom it is taken.
 
+Search: video memory right now, will the model fit into vram, who took the gpu memory, nvidia-smi for an agent
+
 The question «will the model fit» and the question «who ate all the memory» — are one probe,
 and until now it was written by hand every time: `nvidia-smi`, eyes on the table.
 For an agent the table is inconvenient twice: the numbers in it come with units
@@ -25,6 +27,8 @@ GPU_PROCS_QUERY = 'pid,used_memory,process_name'
 def gpu_vram_stat(gpu: int = None, *, host: str = '',
                   timeout: float = GPU_VRAM_TIMEOUT) -> dict:
     """Take the video memory state of all boards: taken, free, load.
+
+    Search: how much vram is used and free, gpu load per board, video memory over ssh on the farm
 
     Args:
         gpu: keep only this board (the number from the answer); empty — all.
@@ -58,6 +62,8 @@ def gpu_vram_stat(gpu: int = None, *, host: str = '',
 
 def gpu_vram_procs(*, host: str = '', timeout: float = GPU_VRAM_TIMEOUT) -> dict:
     """Who holds the video memory: the processes with pid and weight at the current instant.
+
+    Search: which processes hold the gpu, per-process video memory, who ate the gpu memory
 
     Args:
         host: the target in the `ssh_x` format; empty — own machine.
