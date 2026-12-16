@@ -157,14 +157,6 @@ def tmux_window_new(session: str, cwd: str, command: list, name: str = '') -> bo
     return _tmux_ok(*args, *command)
 
 
-def tmux_sessions() -> list:
-    """Names of all tmux sessions; no server — an empty list.
-
-    Search: names of all tmux sessions, list tmux servers sessions, what sessions are running
-    """
-    return _tmux_run('list-sessions', '-F', '#{session_name}').split()
-
-
 def tmux_session_new(name: str, cwd: str, command: list) -> bool:
     """A new tmux session in the background (no terminal) with a program — it will be shown by a
     tab that attaches later (`tmux attach -t =NAME`), or by a click on "hidden" in the sessions table.
