@@ -43,15 +43,6 @@ CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV = 'CLAUDE_PLUGIN_OPTION_PYTHON'
 CLAUDE_PLUGIN_HOOK_PYTHON_ENV = 'CLACOTO_PLUGIN_PYTHON'
 
 
-def _option_env(*names: str) -> str:
-    """The first non-empty value from the listed envs; the order is from new to old."""
-    for name in names:
-        value = os.environ.get(name, '').strip()
-        if value:
-            return value
-    return ''
-
-
 def claude_plugin_hook_main(arg: str, stdin=None) -> int:
     """One call of a plugin hook: parse the input, call what is needed, return the code.
 
@@ -69,6 +60,15 @@ def claude_plugin_hook_main(arg: str, stdin=None) -> int:
     except Exception as bad:                            # noqa: BLE001 — the session is not broken
         print(f'clacoto plugin hook skipped due to its own breakage: {bad}', file=sys.stderr)
         return 0
+
+
+def _option_env(*names: str) -> str:
+    """The first non-empty value from the listed envs; the order is from new to old."""
+    for name in names:
+        value = os.environ.get(name, '').strip()
+        if value:
+            return value
+    return ''
 
 
 # ------------------------------------------------------------------ internals

@@ -19,6 +19,31 @@ DECUPLE_SUFFIX = '_ext_dsh'
 DECUPLE_IMPORT_FNS = ('import_module', '__import__')
 
 
+def test_generic_tree_imports_nothing_from_plugin():
+    """No `*.py` outside the plugin imports `dsh_`, `claude_dsh`, `*_ext_dsh`."""
+    offenders = []
+
+    for path in _py_files():
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+        except (SyntaxError, UnicodeDecodeError):                # not our file — do not judge
+            continue
+
+        offenders += [f'{path.relative_to(REPO)}: {module}'
+                      for module in _imports_of(tree) if _is_foreign(module)]
+
+    assert offenders == []
+
+
+def test_guard_sees_a_real_offender(tmp_path):
+    """The guard itself is alive: a stand-in import of a foreign package is found and named."""
+    sample = ('import dsh_.dsh_board\n'
+              'from claude_dsh import gate\n'
+              'importlib.import_module("claude_session_ext_dsh")\n')
+    offenders = [module for module in _imports_of(ast.parse(sample)) if _is_foreign(module)]
+    assert offenders == ['dsh_.dsh_board', 'claude_dsh', 'claude_session_ext_dsh']
+
+
 def _py_files():
     """The `*.py` of the repository, except the service directories."""
     for path in sorted(REPO.rglob('*.py')):
@@ -64,28 +89,3 @@ def _is_foreign(module: str) -> bool:
     head = parts[0]
     tail = parts[-1]
     return head in DECUPLE_PACKAGES or head.endswith(DECUPLE_SUFFIX) or tail.endswith(DECUPLE_SUFFIX)
-
-
-def test_generic_tree_imports_nothing_from_plugin():
-    """No `*.py` outside the plugin imports `dsh_`, `claude_dsh`, `*_ext_dsh`."""
-    offenders = []
-
-    for path in _py_files():
-        try:
-            tree = ast.parse(path.read_text(encoding='utf-8'))
-        except (SyntaxError, UnicodeDecodeError):                # not our file — do not judge
-            continue
-
-        offenders += [f'{path.relative_to(REPO)}: {module}'
-                      for module in _imports_of(tree) if _is_foreign(module)]
-
-    assert offenders == []
-
-
-def test_guard_sees_a_real_offender(tmp_path):
-    """The guard itself is alive: a stand-in import of a foreign package is found and named."""
-    sample = ('import dsh_.dsh_board\n'
-              'from claude_dsh import gate\n'
-              'importlib.import_module("claude_session_ext_dsh")\n')
-    offenders = [module for module in _imports_of(ast.parse(sample)) if _is_foreign(module)]
-    assert offenders == ['dsh_.dsh_board', 'claude_dsh', 'claude_session_ext_dsh']

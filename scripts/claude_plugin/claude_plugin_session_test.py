@@ -15,35 +15,6 @@ import pytest
 from claude_plugin import claude_plugin_session
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    """Replaced home and plugin data directory: the layout is the same everywhere."""
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
-
-
-def _spawner(monkeypatch):
-    """Replacement of the background launch: the list of calls `(command, kwargs)`."""
-    calls = []
-
-    def fake(cmd, **kw):
-        calls.append((cmd, kw))
-        return SimpleNamespace(pid=1)
-
-    monkeypatch.setattr(claude_plugin_session, 'subprocess',
-                        SimpleNamespace(Popen=fake, DEVNULL=None))
-    return calls
-
-
-def _settle_hash(tmp_path):
-    """Write the hash, as if the background build had already finished."""
-    data = tmp_path / 'data'
-    data.mkdir(parents=True, exist_ok=True)
-    (data / claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE).write_text(
-        claude_plugin_session._venv_requirements_hash(), encoding='utf-8')
-    (data / 'venv-install.lock').unlink(missing_ok=True)
-
-
 def test_first_session_kicks_install(tmp_path, monkeypatch):
     """First call: the lock is taken, the background script installs the venv and writes the requirements hash."""
     calls = _spawner(monkeypatch)
@@ -80,3 +51,32 @@ def test_session_never_fails(monkeypatch):
     assert claude_plugin_session.claude_plugin_session_run(b'{deficit') == 0
     assert claude_plugin_session.claude_plugin_session_run(
         json.dumps({'cwd': '/nowhere/at/all'}).encode()) == 0
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    """Replaced home and plugin data directory: the layout is the same everywhere."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
+
+
+def _spawner(monkeypatch):
+    """Replacement of the background launch: the list of calls `(command, kwargs)`."""
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append((cmd, kw))
+        return SimpleNamespace(pid=1)
+
+    monkeypatch.setattr(claude_plugin_session, 'subprocess',
+                        SimpleNamespace(Popen=fake, DEVNULL=None))
+    return calls
+
+
+def _settle_hash(tmp_path):
+    """Write the hash, as if the background build had already finished."""
+    data = tmp_path / 'data'
+    data.mkdir(parents=True, exist_ok=True)
+    (data / claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE).write_text(
+        claude_plugin_session._venv_requirements_hash(), encoding='utf-8')
+    (data / 'venv-install.lock').unlink(missing_ok=True)

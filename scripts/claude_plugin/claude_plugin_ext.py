@@ -43,34 +43,6 @@ CLAUDE_PLUGIN_EXT_TTL = 5.0
 _CLAUDE_PLUGIN_EXT_CACHE = {}
 
 
-def _claude_plugin_ext_floor_names(entry: str, prefix: str) -> set:
-    # The `prefix*` module names of one floor. A directory is listed once and filtered by prefix
-    # before any stat — the generic `pkgutil.iter_modules` stats every entry and opens every
-    # subdirectory for `__init__.py`, which on a floor like `/tmp` is tens of thousands of syscalls.
-    # A floor that is not a directory (a zip, a custom finder) keeps the generic walk.
-    path = entry or os.getcwd()
-    if not os.path.isdir(path):
-        return {name for _, name, _ in pkgutil.iter_modules([entry])
-                if name.startswith(prefix) and not name.startswith('__') and not name.endswith('_test')}
-    names = set()
-    try:
-        entries = os.listdir(path)
-    except OSError:                                  # the floor is unreachable
-        return names
-    for filename in entries:
-        if not filename.startswith(prefix) or filename.startswith('__') or filename.endswith('_test'):
-            continue
-        modname = inspect.getmodulename(filename)
-        if modname and modname != '__init__' and '.' not in modname and not modname.endswith('_test'):
-            names.add(modname)
-        elif not modname and '.' not in filename and os.path.isdir(os.path.join(path, filename)):
-            # A package: a directory with an `__init__` of any importable suffix.
-            if any(os.path.exists(os.path.join(path, filename, '__init__' + suffix))
-                   for suffix in importlib.machinery.all_suffixes()):
-                names.add(filename)
-    return names
-
-
 def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
     """The `prefix*` modules visible on `sys.path` — in alphabetical order of name.
 
@@ -156,6 +128,34 @@ def claude_plugin_ext_merge(prefix: str, name: str, *args, default=None, **kwarg
             out.update(value)
 
     return out
+
+
+def _claude_plugin_ext_floor_names(entry: str, prefix: str) -> set:
+    # The `prefix*` module names of one floor. A directory is listed once and filtered by prefix
+    # before any stat — the generic `pkgutil.iter_modules` stats every entry and opens every
+    # subdirectory for `__init__.py`, which on a floor like `/tmp` is tens of thousands of syscalls.
+    # A floor that is not a directory (a zip, a custom finder) keeps the generic walk.
+    path = entry or os.getcwd()
+    if not os.path.isdir(path):
+        return {name for _, name, _ in pkgutil.iter_modules([entry])
+                if name.startswith(prefix) and not name.startswith('__') and not name.endswith('_test')}
+    names = set()
+    try:
+        entries = os.listdir(path)
+    except OSError:                                  # the floor is unreachable
+        return names
+    for filename in entries:
+        if not filename.startswith(prefix) or filename.startswith('__') or filename.endswith('_test'):
+            continue
+        modname = inspect.getmodulename(filename)
+        if modname and modname != '__init__' and '.' not in modname and not modname.endswith('_test'):
+            names.add(modname)
+        elif not modname and '.' not in filename and os.path.isdir(os.path.join(path, filename)):
+            # A package: a directory with an `__init__` of any importable suffix.
+            if any(os.path.exists(os.path.join(path, filename, '__init__' + suffix))
+                   for suffix in importlib.machinery.all_suffixes()):
+                names.add(filename)
+    return names
 
 
 if __name__ == '__main__':

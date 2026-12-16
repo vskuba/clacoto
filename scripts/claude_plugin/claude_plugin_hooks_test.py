@@ -22,46 +22,6 @@ from clacoto.project.project_setup import PROJECT_SETUP_HOOKS
 REPO = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    """Replaced home and no machine variables: the layout is the same everywhere."""
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
-    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
-    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
-    monkeypatch.delenv('CLACOTO_PLUGIN_EVERYWHERE', raising=False)
-    monkeypatch.delenv('CLACOTO_PLUGIN_PYTHON', raising=False)
-    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', raising=False)
-    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_PYTHON', raising=False)
-    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_DESIGN_REVIEW', raising=False)
-
-
-def _project(tmp_path, name='acme'):
-    """A Clacoto project: a directory with `.clacoto/` (git is not needed for recognition — the cwd itself)."""
-    root = tmp_path / name
-    (root / '.clacoto').mkdir(parents=True)
-    return root
-
-
-def _payload(root, tool='Write'):
-    """The hook input with the project cwd — the JSON that Claude Code writes to stdin."""
-    return json.dumps({'cwd': str(root), 'tool_name': tool,
-                       'tool_input': {'file_path': str(root / 'a.py')}}).encode()
-
-
-def _spawner(monkeypatch, code=0):
-    """Replacement of the child-process launch: the list of calls and a preset code."""
-    calls = []
-
-    def fake(cmd, **kw):
-        calls.append(cmd)
-        return SimpleNamespace(returncode=code, stdout='', stderr='')
-
-    monkeypatch.setattr(claude_plugin_hook, 'subprocess',
-                        SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
-    return calls
-
-
 # ------------------------------------------------------------------ the table — one source
 
 def test_hooks_json_is_the_table():
@@ -167,22 +127,6 @@ def test_hook_broken_input_is_silent(tmp_path, monkeypatch):
     assert calls == []
 
 
-# ------------------------------------------------------------------ the hooks of one plugin
-
-def _files(root):
-    """The `hooks/hooks.json` entries of the root — events into sets of concrete files (the groups are expanded)."""
-    data = json.loads((root / 'hooks' / 'hooks.json').read_text(encoding='utf-8'))
-    groups = claude_plugin_launcher.CLAUDE_PLUGIN_LAUNCHER_GROUPS
-    out = {}
-    for event, rows in (data.get('hooks') or {}).items():
-        for row in rows:
-            for hook in row.get('hooks') or []:
-                arg = (hook.get('args') or [''])[0] or hook.get('command', '')
-                files = groups.get(arg) or ([arg] if '/' in arg else [])
-                out.setdefault(event, set()).update(files)
-    return out
-
-
 def test_plugin_hooks_targets_exist():
     """The hooks.json targets exist: every plugin hook leads to a real layer file."""
     rows = _files(REPO)
@@ -233,3 +177,59 @@ def test_plugin_enabled_reads_enabled_plugins(tmp_path):
     (settings / 'settings.json').write_text(json.dumps(
         {'enabledPlugins': {'clacoto@clacoto@x': True}}), encoding='utf-8')
     assert claude_plugin_launcher.claude_plugin_launcher_plugin_enabled(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    """Replaced home and no machine variables: the layout is the same everywhere."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
+    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_DESIGN_REVIEW', raising=False)
+
+
+def _project(tmp_path, name='acme'):
+    """A Clacoto project: a directory with `.clacoto/` (git is not needed for recognition — the cwd itself)."""
+    root = tmp_path / name
+    (root / '.clacoto').mkdir(parents=True)
+    return root
+
+
+def _payload(root, tool='Write'):
+    """The hook input with the project cwd — the JSON that Claude Code writes to stdin."""
+    return json.dumps({'cwd': str(root), 'tool_name': tool,
+                       'tool_input': {'file_path': str(root / 'a.py')}}).encode()
+
+
+def _spawner(monkeypatch, code=0):
+    """Replacement of the child-process launch: the list of calls and a preset code."""
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=code, stdout='', stderr='')
+
+    monkeypatch.setattr(claude_plugin_hook, 'subprocess',
+                        SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
+    return calls
+
+
+# ------------------------------------------------------------------ the hooks of one plugin
+
+def _files(root):
+    """The `hooks/hooks.json` entries of the root — events into sets of concrete files (the groups are expanded)."""
+    data = json.loads((root / 'hooks' / 'hooks.json').read_text(encoding='utf-8'))
+    groups = claude_plugin_launcher.CLAUDE_PLUGIN_LAUNCHER_GROUPS
+    out = {}
+    for event, rows in (data.get('hooks') or {}).items():
+        for row in rows:
+            for hook in row.get('hooks') or []:
+                arg = (hook.get('args') or [''])[0] or hook.get('command', '')
+                files = groups.get(arg) or ([arg] if '/' in arg else [])
+                out.setdefault(event, set()).update(files)
+    return out

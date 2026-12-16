@@ -12,22 +12,6 @@ import clacoto_path  # noqa: F401,E402  — it lays the floors on the path itsel
 from claude_plugin import claude_plugin_ext
 
 
-def _floor(tmp_path, monkeypatch, **modules) -> str:
-    # A floor with extension modules: {name without prefix: body}. The module name is marked
-    # with the test directory: `importlib` caches into `sys.modules`, and the tmp floor is
-    # its own for each test — without the mark the second test would get the first test's module.
-    floor = tmp_path / 'floor'
-    floor.mkdir(exist_ok=True)
-    tag = re.sub(r'\W', '', tmp_path.name)
-
-    for name, body in modules.items():
-        (floor / f'claude_session_ext_{tag}_{name}.py').write_text(body, encoding='utf-8')
-
-    monkeypatch.syspath_prepend(str(floor))
-
-    return str(floor)
-
-
 class TestDiscovery:
 
     def test_module_on_path_found(self, tmp_path, monkeypatch):
@@ -155,6 +139,22 @@ class TestWalkCost:
         (floor / 'claude_session_ext_late.py').write_text('FLAG = 3\n', encoding='utf-8')
         found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
         assert any(getattr(module, 'FLAG', None) == 3 for module in found)
+
+
+def _floor(tmp_path, monkeypatch, **modules) -> str:
+    # A floor with extension modules: {name without prefix: body}. The module name is marked
+    # with the test directory: `importlib` caches into `sys.modules`, and the tmp floor is
+    # its own for each test — without the mark the second test would get the first test's module.
+    floor = tmp_path / 'floor'
+    floor.mkdir(exist_ok=True)
+    tag = re.sub(r'\W', '', tmp_path.name)
+
+    for name, body in modules.items():
+        (floor / f'claude_session_ext_{tag}_{name}.py').write_text(body, encoding='utf-8')
+
+    monkeypatch.syspath_prepend(str(floor))
+
+    return str(floor)
 
 
 if __name__ == '__main__':
