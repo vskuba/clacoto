@@ -11,6 +11,8 @@ async def setting_get(
 ) -> Any | None:
     """Read a setting from the database — in its own scope: general, user or node.
 
+    Search: read a setting from the database, setting in user or node scope, config value with a default
+
     Args:
         key: setting name.
         default: what to answer when the row is missing.
@@ -49,6 +51,8 @@ async def setting_set(
         dynamic: int = 0,
 ) -> bool:
     """Write a setting — update an existing one or create a new one.
+
+    Search: write a setting to the database, save a config value for a user or a node, update or create a setting row
 
     Args:
         key: setting name.
@@ -92,6 +96,8 @@ async def setting_delete(
         node_id: int | None = None
 ) -> bool:
     """Delete a setting in its own scope — general, user or node.
+
+    Search: delete a setting row, remove a config value in its scope, forget a stored setting for a user
 
     Args:
         key: setting name.

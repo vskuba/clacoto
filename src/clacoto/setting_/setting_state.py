@@ -1,6 +1,8 @@
 """
 Round-schedule state on top of `setting_`: JSON with defaults and `dynamic=1`.
 
+Search: json state on top of settings, round state between ticks, dynamic state not shown as a setting
+
 Everything a round remembers between ticks (a search schedule: whether the thing
 is active, shifts, the last run and why it did not happen) lives in one `setting`
 row. Bare `setting_get` is silent about this: the value is a string, every domain
@@ -30,6 +32,8 @@ from clacoto.setting_.setting_ import setting_get, setting_set, setting_delete
 async def setting_state(key: str, defaults: dict | None = None) -> dict:
     """State of a key: parsed JSON on top of defaults.
 
+    Search: read the json state with defaults, parsed state dict of a key, state merged over defaults
+
     Args:
         key: the row key in `setting`.
         defaults: what is missing from the row; no row — they are the whole answer.
@@ -57,6 +61,8 @@ async def setting_state_patch(key: str, patch: dict,
                               defaults: dict | None = None) -> dict:
     """Edit the state by key: read → topped up with the patch → written with dynamic=1.
 
+    Search: patch the json state of a key, update part of the stored state, write state with dynamic flag
+
     Returns the resulting state — a round's step should not re-read what it has
     just put.
 
@@ -75,7 +81,10 @@ async def setting_state_patch(key: str, patch: dict,
 
 
 async def setting_state_clear(key: str) -> None:
-    """Take the state off the shelf: the row removed — the round lives by defaults again."""
+    """Take the state off the shelf: the row removed — the round lives by defaults again.
+
+    Search: delete the state row, reset the state to defaults, take the state off the shelf
+    """
     await setting_delete(key)
 
 
