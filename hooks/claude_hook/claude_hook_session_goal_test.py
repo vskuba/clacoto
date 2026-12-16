@@ -3,15 +3,15 @@
 Home is `tmp_path` via `HOME` (the goals table and round records go to `~/.cache`), the `claude`
 process is replaced, harness extensions are stubbed: the live host, the board, and the real cache
 are not touched. The hook's decision is checked — what landed in the goals table and what the model
-saw in `additionalContext` — not merely that the mocks were called.
+saw in `additionalContext` — not merely that the mocks were called. The hook itself is a function
+of the event; the pipe, the printed answer and the exit code are the plumbing's business.
 """
-import io
-import json
-import sys
-
 import pytest
 
 from claude_hook import claude_hook_session_goal as hook
+from claude_hook import claude_hook as plumbing
+from claude_hook.claude_hook import claude_hook_cli
+from claude_plugin import claude_plugin_ext
 from clacoto.claude_.session import claude_session_goal as store
 
 SID = 'sid-1'
@@ -32,22 +32,18 @@ def stage(tmp_path, monkeypatch):
     monkeypatch.setattr(store, 'CLAUDE_SESSION_GOAL_FILE', str(tmp_path / 'goals.json'))
     monkeypatch.setattr(store, 'CLAUDE_SESSION_GOAL_NOTES', str(tmp_path / 'notes'))
     monkeypatch.delenv('DSH_PERMISSION_MODE', raising=False)
-    monkeypatch.setattr(hook, 'claude_hook_claude_pid', lambda: PID)
-    monkeypatch.setattr(hook.claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix='': [])
+    monkeypatch.setattr(plumbing, 'claude_hook_claude_pid', lambda: PID)
+    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix='': [])
     return {}
 
 
-def _run(monkeypatch, capsys, **data):
-    """One turn of the hook: code, stdout, and stderr."""
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps(data, ensure_ascii=False)))
-    code = hook.main()
-    caught = capsys.readouterr()
-    return {'code': code, 'out': caught.out, 'err': caught.err,
-            'payload': json.loads(caught.out) if caught.out.strip() else {}}
+def _run(monkeypatch, **data):
+    """One turn of the hook: the answer it gives the plumbing."""
+    return hook.claude_hook_session_goal(data)
 
 
-def _say(monkeypatch, capsys, prompt, session_id=SID):
-    return _run(monkeypatch, capsys, prompt=prompt, session_id=session_id)
+def _say(monkeypatch, prompt, session_id=SID):
+    return _run(monkeypatch, prompt=prompt, session_id=session_id)
 
 
 def _record(session_id=SID):
@@ -86,146 +82,150 @@ def test_document_is_too_long_to_be_a_goal():
 
 # ————— setting the goal —————
 
-def test_goal_message_saves_the_goal_under_both_keys(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'g Bring the tests to green')
-    assert got['code'] == 0
+def test_goal_message_saves_the_goal_under_both_keys(monkeypatch):
+    got = _say(monkeypatch, 'g Bring the tests to green')
     assert _record()['goal'] == 'Bring the tests to green' and _record()['kind'] == 'goal'
     assert store.claude_session_goal_get(f'pid:{PID}')['goal'] == 'Bring the tests to green'
+    assert 'hookSpecificOutput' in got
 
 
-def test_goal_message_orders_the_model_to_start_the_loop(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'g Bring the tests to green')
-    context = got['payload']['hookSpecificOutput']['additionalContext']
-    assert got['payload']['hookSpecificOutput']['hookEventName'] == 'UserPromptSubmit'
-    assert 'GOAL' in context and 'Bring the tests to green' in context
-    assert f'round {SID}' in context              # the round starts with checking the goal
+def test_goal_message_orders_the_model_to_start_the_loop(monkeypatch):
+    context = _say(monkeypatch, 'g Bring the tests to green')['hookSpecificOutput']
+    assert context['hookEventName'] == 'UserPromptSubmit'
+    assert 'GOAL' in context['additionalContext'] and 'Bring the tests to green' in context['additionalContext']
+    assert f'round {SID}' in context['additionalContext']      # the round starts with checking the goal
 
 
-def test_loop_letter_keeps_the_loop_kind(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'l Watch the logs')
+def test_loop_letter_keeps_the_loop_kind(monkeypatch):
+    got = _say(monkeypatch, 'l Watch the logs')
     assert _record()['kind'] == 'loop'
-    assert 'LOOP' in got['payload']['hookSpecificOutput']['additionalContext']
+    assert 'LOOP' in got['hookSpecificOutput']['additionalContext']
 
 
-def test_oversized_document_is_not_stored(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'g ' + 'x' * 2001)
-    assert (got['code'], got['out']) == (0, '') and _record() == {}
+def test_oversized_document_is_not_stored(monkeypatch):
+    assert _say(monkeypatch, 'g ' + 'x' * 2001) == {} and _record() == {}
 
 
 # ————— removing the goal —————
 
-def test_minus_removes_the_goal_and_orders_the_loop_stopped(monkeypatch, capsys):
-    _say(monkeypatch, capsys, 'g Fix the bug')
-    got = _say(monkeypatch, capsys, 'g -')
+def test_minus_removes_the_goal_and_orders_the_loop_stopped(monkeypatch):
+    _say(monkeypatch, 'g Fix the bug')
+    got = _say(monkeypatch, 'g -')
     assert _record() == {} and store.claude_session_goal_get(f'pid:{PID}') == {}
-    assert 'removed' in got['payload']['hookSpecificOutput']['additionalContext']
+    assert 'removed' in got['hookSpecificOutput']['additionalContext']
 
 
 # ————— an ordinary message and the AskUserQuestion answer —————
 
-def test_plain_message_carries_nothing_but_disarms_the_alarm(monkeypatch, capsys):
-    _say(monkeypatch, capsys, 'l Watch the logs')
+def test_plain_message_carries_nothing_but_disarms_the_alarm(monkeypatch):
+    _say(monkeypatch, 'l Watch the logs')
     store.claude_session_goal_note(SID, 'an exception fell', alert=True)
-    got = _say(monkeypatch, capsys, 'and now write some tests')
-    assert (got['code'], got['out']) == (0, '')
+    assert _say(monkeypatch, 'and now write some tests') == {}
     assert _record()['goal'] == 'Watch the logs' and 'alert' not in _record()
 
 
-def test_ask_answer_event_has_no_prompt_but_clears_the_question(monkeypatch, capsys):
+def test_ask_answer_event_has_no_prompt_but_clears_the_question(monkeypatch):
     """`PostToolUse` on `AskUserQuestion`: no `prompt` — the hook only has to put out the alarm."""
-    _say(monkeypatch, capsys, 'g Fix the bug')
+    _say(monkeypatch, 'g Fix the bug')
     store.claude_session_goal_ask(SID, 'which branch to take?')
-    got = _run(monkeypatch, capsys, session_id=SID)
-    assert (got['code'], got['out']) == (0, '')
+    assert _run(monkeypatch, session_id=SID, tool_name='AskUserQuestion') == {}
     assert 'asking' not in _record()
 
 
 # ————— pause `g =` —————
 
-def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'g =')
-    assert got['payload']['decision'] == 'block' and 'nothing to pause' in got['payload']['reason']
+def test_pause_without_a_goal_blocks_and_changes_nothing(monkeypatch):
+    got = _say(monkeypatch, 'g =')
+    assert got['decision'] == 'block' and 'nothing to pause' in got['reason']
     assert _record() == {}
 
 
-def test_pause_stops_rounds_and_names_detached_work(monkeypatch, capsys):
+def test_pause_stops_rounds_and_names_detached_work(monkeypatch):
     # What is taken off the background — the extension answers; here it is replaced (the plugin's subagents — detached tasks).
     monkeypatch.setattr(hook, '_claude_hook_session_goal_detached', lambda session_id: [CARD_A, CARD_B])
-    _say(monkeypatch, capsys, 'g Keep the release green')
-    got = _say(monkeypatch, capsys, 'g =')
+    _say(monkeypatch, 'g Keep the release green')
+    got = _say(monkeypatch, 'g =')
     assert 'held_at' in _record()
     assert store.claude_session_goal_round(SID)['state'] == 'stop'   # rounds really stand still
-    context = got['payload']['hookSpecificOutput']['additionalContext']
+    context = got['hookSpecificOutput']['additionalContext']
     assert 'PAUSED' in context and CARD_A in context and CARD_B in context
 
 
-def test_pause_detached_merges_extension_results(monkeypatch, capsys):
+def test_pause_detached_merges_extension_results(monkeypatch):
     seen = []
 
     def call(prefix, name, *args, **kwargs):
         seen.append((prefix, name, args))
         return [[CARD_A], [CARD_B]]
 
-    monkeypatch.setattr(hook.claude_plugin_ext, 'claude_plugin_ext_call', call)
-    _say(monkeypatch, capsys, 'g Keep the release green')
-    got = _say(monkeypatch, capsys, 'g =')
-    context = got['payload']['hookSpecificOutput']['additionalContext']
-    assert seen == [(hook.claude_plugin_ext.CLAUDE_PLUGIN_EXT_HOOK, 'pause', (SID,))]
+    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_call', call)
+    _say(monkeypatch, 'g Keep the release green')
+    got = _say(monkeypatch, 'g =')
+    context = got['hookSpecificOutput']['additionalContext']
+    assert seen == [(claude_plugin_ext.CLAUDE_PLUGIN_EXT_HOOK, 'pause', (SID,))]
     assert CARD_A in context and CARD_B in context
 
 
-def test_pause_without_extensions_says_none(monkeypatch, capsys):
+def test_pause_without_extensions_says_none(monkeypatch):
     # There are no extensions (stubbed in `stage`) — bare Clacoto has nothing to take off, but the pause is set anyway.
-    _say(monkeypatch, capsys, 'g Keep the release green')
-    got = _say(monkeypatch, capsys, 'g =')
-    assert 'none' in got['payload']['hookSpecificOutput']['additionalContext']
+    _say(monkeypatch, 'g Keep the release green')
+    got = _say(monkeypatch, 'g =')
+    assert 'none' in got['hookSpecificOutput']['additionalContext']
     assert 'held_at' in _record()
 
 
 # ————— resume `g +` —————
 
-def test_resume_without_a_goal_blocks(monkeypatch, capsys):
-    got = _say(monkeypatch, capsys, 'g +')
-    assert got['payload']['decision'] == 'block' and 'nothing to resume' in got['payload']['reason']
+def test_resume_without_a_goal_blocks(monkeypatch):
+    got = _say(monkeypatch, 'g +')
+    assert got['decision'] == 'block' and 'nothing to resume' in got['reason']
 
 
-def test_resume_after_pause_keeps_goal_kind_and_restarts_rounds(stage, monkeypatch, capsys):
-    _say(monkeypatch, capsys, 'l Watch the logs')
-    _say(monkeypatch, capsys, 'g =')
-    got = _say(monkeypatch, capsys, 'g +')
+def test_resume_after_pause_keeps_goal_kind_and_restarts_rounds(stage, monkeypatch):
+    _say(monkeypatch, 'l Watch the logs')
+    _say(monkeypatch, 'g =')
+    got = _say(monkeypatch, 'g +')
     assert _record()['goal'] == 'Watch the logs' and _record()['kind'] == 'loop'
     assert 'held_at' not in _record()
     assert store.claude_session_goal_round(SID)['state'] == 'go'
-    assert 'LOOP' in got['payload']['hookSpecificOutput']['additionalContext']
+    assert 'LOOP' in got['hookSpecificOutput']['additionalContext']
 
 
-def test_resume_after_restart_registers_the_new_conversation_id(stage, monkeypatch, capsys):
+def test_resume_after_restart_registers_the_new_conversation_id(stage, monkeypatch):
     """After `/resume` the conversation id is new: the goal is resumed by the process and rewritten under the new one."""
     store.claude_session_goal_set('Keep the release green', '', PID, 'goal')
-    got = _say(monkeypatch, capsys, 'g +', session_id='fresh-sid')
+    got = _say(monkeypatch, 'g +', session_id='fresh-sid')
     assert _record('fresh-sid')['goal'] == 'Keep the release green'
     assert _record('fresh-sid')['kind'] == 'goal'
-    assert 'Keep the release green' in got['payload']['hookSpecificOutput']['additionalContext']
+    assert 'Keep the release green' in got['hookSpecificOutput']['additionalContext']
 
 
 # ————— the hook does not hold the turn on its own breakage —————
 
 def test_broken_storage_passes_the_message_through(monkeypatch, capsys):
-    monkeypatch.setattr(hook, 'claude_session_goal_set',
-                        lambda *args, **kw: (_ for _ in ()).throw(OSError('disk')),)
-    got = _say(monkeypatch, capsys, 'g Fix the bug')
-    assert (got['code'], got['out']) == (0, '') and _record() == {}
-    assert 'disk' in got['err']
+    monkeypatch.setattr(store, 'claude_session_goal_set',
+                        lambda *args, **kw: (_ for _ in ()).throw(OSError('disk')))
+
+    assert claude_hook_cli(hook.claude_hook_session_goal, hook.HOOK,
+                           {'prompt': 'g Fix the bug', 'session_id': SID}) == 0
+    assert 'hook failed, call allowed' in capsys.readouterr().err
+    assert _record() == {}                                      # the message goes to the model
 
 
-def test_alarm_failure_does_not_stop_the_goal(monkeypatch, capsys):
-    monkeypatch.setattr(hook, 'claude_session_goal_seen',
-                        lambda *args, **kw: (_ for _ in ()).throw(RuntimeError('no goals file')),)
-    got = _say(monkeypatch, capsys, 'g Fix the bug')
-    assert got['code'] == 0 and _record()['goal'] == 'Fix the bug'
-    assert 'no goals file' in got['err']
+def test_alarm_failure_does_not_stop_the_goal(monkeypatch):
+    monkeypatch.setattr(store, 'claude_session_goal_seen',
+                        lambda *args, **kw: (_ for _ in ()).throw(RuntimeError('no goals file')))
+    got = _say(monkeypatch, 'g Fix the bug')
+    assert got['hookSpecificOutput']['hookEventName'] == 'UserPromptSubmit'
+    assert _record()['goal'] == 'Fix the bug'                   # the alarm is a side line, the goal is not
 
 
-def test_unparsable_input_is_quiet(monkeypatch, capsys):
-    monkeypatch.setattr(sys, 'stdin', io.StringIO('not json'))
-    assert (hook.main(), capsys.readouterr().out) == (0, '')
+def test_broken_event_answers_without_an_exception():
+    """The shape's contract: an event without the keys is an answer, never a traceback."""
+    assert hook.claude_hook_session_goal({}) == {}
+    assert hook.claude_hook_session_goal({'prompt': None}) == {}
+
+
+def test_the_card_says_what_the_wiring_says():
+    assert hook.HOOK['event'] == 'UserPromptSubmit'
+    assert hook.HOOK['kind'] == 'show'

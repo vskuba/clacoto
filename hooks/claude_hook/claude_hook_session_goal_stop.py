@@ -21,20 +21,9 @@ gets the instruction to continue. A Loop (`l …`) the hook does not hold: it wo
 
     echo '{"session_id":"s"}' | python3 hooks/claude_hook/claude_hook_session_goal_stop.py
 """
-import os
-import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
-
-from claude_plugin import claude_plugin_ext  # noqa: E402
-from claude_hook.claude_hook import claude_hook_claude_pid, claude_hook_stop_run  # noqa: E402
-from clacoto.claude_.session.claude_session_goal_plan import claude_session_goal_plan_next  # noqa: E402
-from clacoto.claude_.session.claude_session_tokens import claude_session_tokens  # noqa: E402
-from clacoto.claude_.session.claude_session_goal import (  # noqa: E402
-    CLAUDE_SESSION_GOAL_PYPATH, claude_session_goal_get, claude_session_goal_round)
+HOOK = {'event': 'Stop', 'kind': 'gate', 'budget_ms': 800}
 
 CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
     'The session GOAL is not achieved yet — do not end the turn, keep working on it: {goal}\n'
@@ -49,10 +38,43 @@ CLAUDE_HOOK_SESSION_GOAL_STOP_TEXT = (
     'with ScheduleWakeup first')
 
 
-def claude_hook_session_goal_stop_check(data: dict) -> str:
+def claude_hook_session_goal_stop(event: dict) -> dict:
+    """The `Stop` answer: the Goal is not achieved — the turn is held with the instruction; else pass.
+
+    Args:
+        event: the hook input — `session_id`, `cwd`. An empty event — pass, as the old
+            `claude_hook_stop_run` did: with no session there is nothing to hold.
+
+    Returns:
+        dict: `{'decision': 'block', 'reason': ...}` while the open Goal gives no release; `{}`
+        when the turn is released — the check itself lives in `..._check` below.
+
+    Search: stop hook goal not achieved continue, turn held until goal done
+    """
+    from claude_hook.claude_hook import claude_hook_claude_pid    # the plumbing: the ancestor pid
+
+    if not event:
+        return {}
+
+    said = claude_hook_session_goal_stop_check(event, pid=claude_hook_claude_pid())
+
+    return {'decision': 'block', 'reason': said} if said else {}
+
+
+def claude_hook_session_goal_stop_check(data: dict, pid=None) -> str:
     """Remark for the `Stop` hook input: the Goal is not achieved — continue; empty — the turn is released."""
+    from claude_plugin import claude_plugin_ext                                           # the layer: at call time
+    from clacoto.claude_.session.claude_session_goal_plan import claude_session_goal_plan_next
+    from clacoto.claude_.session.claude_session_tokens import claude_session_tokens
+    from clacoto.claude_.session.claude_session_goal import (
+        CLAUDE_SESSION_GOAL_PYPATH, claude_session_goal_get, claude_session_goal_round)
+
+    if pid is None:
+        from claude_hook.claude_hook import claude_hook_claude_pid
+
+        pid = claude_hook_claude_pid()
+
     session_id = data.get('session_id') or ''
-    pid = claude_hook_claude_pid()
     goal = claude_session_goal_get(session_id, f'pid:{pid}' if pid else '')
     if not goal or (goal.get('kind') or 'loop') != 'goal':
         return ''
@@ -75,4 +97,13 @@ def claude_hook_session_goal_stop_check(data: dict) -> str:
 
 
 if __name__ == '__main__':
-    sys.exit(claude_hook_stop_run(claude_hook_session_goal_stop_check))
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_session_goal_stop, HOOK))

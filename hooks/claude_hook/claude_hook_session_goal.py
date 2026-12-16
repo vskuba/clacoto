@@ -16,21 +16,12 @@ after the answer. So the same file also stands on `PostToolUse` with matcher `As
 there is no `prompt` there, and the hook only quiets the alarm.
 
     echo '{"prompt":"g Find news about gr8","session_id":"x"}' | python3 hooks/claude_hook/claude_hook_session_goal.py
+
+Search: set session goal from prompt, loop rounds start instruction, pause detach background
 """
-import json
-import os
 import re
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
-
-from claude_plugin import claude_plugin_ext  # noqa: E402
-from claude_hook.claude_hook import claude_hook_claude_pid  # noqa: E402
-from clacoto.claude_.session.claude_session_goal import (  # noqa: E402
-    claude_session_goal_get, claude_session_goal_hold, claude_session_goal_loop, claude_session_goal_loop_brief,
-    claude_session_goal_seen, claude_session_goal_set)
+HOOK = {'event': 'UserPromptSubmit', 'kind': 'show', 'budget_ms': 800}
 
 # `l `/`g ` at the start, lower case: capitals — an ordinary start of a phrase. The goal — however many lines.
 # The sign (`-`, `+`, `=`) — and glued: `l-` is typed as often as `l -`; without it `l-` would go
@@ -51,6 +42,64 @@ CLAUDE_HOOK_SESSION_GOAL_HOLD = '='
 CLAUDE_HOOK_SESSION_GOAL_MAX = 2000
 
 
+def claude_hook_session_goal(event: dict) -> dict:
+    """The `l `/`g ` command as the hook answer; any other message (or tool call) only quiets the alarm.
+
+    Args:
+        event: the hook input. On `UserPromptSubmit` — `prompt`, `session_id`; on `PostToolUse`
+            with matcher `AskUserQuestion` there is no prompt — the alarm is quieted and nothing else.
+
+    Returns:
+        dict: the `additionalContext` instruction for a set/resume/hold command; a `decision`/`block`
+        answer when there is nothing to resume or pause; `{}` when the message goes as text.
+
+    Search: goal command hook answer additionalContext, resume loop rounds nothing to resume,
+    goal pause detach background answer
+    """
+    from claude_hook.claude_hook import claude_hook_claude_pid                       # the plumbing: the ancestor pid
+    from clacoto.claude_.session.claude_session_goal import claude_session_goal_seen
+
+    event = event or {}
+    session_id = str(event.get('session_id') or '')
+    pid = claude_hook_claude_pid()
+    try:
+        # Any human message — the goal alarm is seen. Its own stumble is not a reason to lose the command.
+        claude_session_goal_seen(session_id, pid)
+    except Exception:               # noqa: BLE001 — the alarm is a side line; the command below goes on
+        pass
+
+    if event.get('tool_name'):      # `PostToolUse` on AskUserQuestion — the alarm only, no prompt there
+        return {}
+
+    found = claude_hook_session_goal_match(event.get('prompt', ''))
+    if found is None:
+        return {}
+
+    goal, kind = found
+    if goal == CLAUDE_HOOK_SESSION_GOAL_HOLD:
+        return _claude_hook_session_goal_hold(session_id, pid)
+
+    from clacoto.claude_.session.claude_session_goal import (                       # the layer: at call time
+        claude_session_goal_get, claude_session_goal_hold, claude_session_goal_set)
+
+    if goal == CLAUDE_HOOK_SESSION_GOAL_RESUME:
+        # Restart — the goal as it was: both text and kind (the `+` letter does not matter).
+        stored = claude_session_goal_get(session_id, f'pid:{pid}' if pid else '')
+        goal, kind = stored.get('goal') or '', stored.get('kind') or 'loop'
+        if not goal:
+            return {'decision': 'block', 'reason': 'The session has no goal — nothing to resume'}
+        # Do not rewrite the goal record: the last round, alarms and marks stay. A new
+        # conversation id (after `/resume`) — only then is a record created under it.
+        if not claude_session_goal_get(session_id):
+            claude_session_goal_set(goal, session_id, pid, kind)
+        claude_session_goal_hold(session_id, pid, held=False)
+    else:
+        claude_session_goal_set(goal, session_id, pid, kind)
+
+    return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit',
+                                   'additionalContext': _claude_hook_session_goal_context(goal, kind, session_id)}}
+
+
 def claude_hook_session_goal_match(prompt: str):
     """The goal from a `l|g <goal>` message: `(text, kind)`; `- ` — empty text (drop); not that — None."""
     match = CLAUDE_HOOK_SESSION_GOAL_RE.match(prompt or '')
@@ -61,84 +110,44 @@ def claude_hook_session_goal_match(prompt: str):
     return ('' if goal.lower() in CLAUDE_HOOK_SESSION_GOAL_OFF else goal), kind
 
 
-def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-    except ValueError:
-        return 0
-    session_id = data.get('session_id') or ''
-    pid = claude_hook_claude_pid()
-    try:
-        # Any human message — the goal alarm is seen.
-        claude_session_goal_seen(session_id, pid)
-    except Exception as error:  # noqa: BLE001
-        print(f'claude_hook_session_goal: {error}', file=sys.stderr)
-    found = claude_hook_session_goal_match(data.get('prompt', ''))
-    if found is None:
-        return 0
-    goal, kind = found
-    if goal == CLAUDE_HOOK_SESSION_GOAL_HOLD:
-        return _claude_hook_session_goal_hold(session_id, pid)
-    try:
-        if goal == CLAUDE_HOOK_SESSION_GOAL_RESUME:
-            # Restart — the goal as it was: both text and kind (the `+` letter does not matter).
-            stored = claude_session_goal_get(session_id, f'pid:{pid}' if pid else '')
-            goal, kind = stored.get('goal') or '', stored.get('kind') or 'loop'
-            if not goal:
-                print(json.dumps({'decision': 'block', 'reason': 'The session has no goal — nothing to resume'},
-                                 ensure_ascii=False))
-                return 0
-            # Do not rewrite the goal record: the last round, alarms and marks stay. A new
-            # conversation id (after `/resume`) — only then is a record created under it.
-            if not claude_session_goal_get(session_id):
-                claude_session_goal_set(goal, session_id, pid, kind)
-            claude_session_goal_hold(session_id, pid, held=False)
-        else:
-            claude_session_goal_set(goal, session_id, pid, kind)
-    except Exception as error:  # the hook passes on its own breakage, it does not hold
-        print(f'claude_hook_session_goal: {error}', file=sys.stderr)
-        return 0
-    if goal:
-        context = (f'The message is the `{kind[0]}` command: the session {kind.upper()} is saved and shown in the '
-                   'status table. Start working on it now: invoke the `loop` skill (dynamic mode, no interval) '
-                   'with exactly this text as args:\n\n' + claude_session_goal_loop_brief(session_id, kind)
-                   + '\n\nThen do the first round. The current rules (the same text `round` prints on GO):\n\n'
-                   + claude_session_goal_loop(goal, session_id, kind))
-    else:
-        context = ('The message is `l -`/`g -`: the human removed the session loop/goal. If a /loop for it is '
-                   'running, stop it now (ScheduleWakeup with stop: true). Reply in one short line.')
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': context}},
-                     ensure_ascii=False))
-    return 0
+def _claude_hook_session_goal_context(goal: str, kind: str, session_id: str) -> str:
+    """The instruction for the model: the goal is saved, start the `loop` skill now with this text."""
+    from clacoto.claude_.session.claude_session_goal import claude_session_goal_loop, claude_session_goal_loop_brief
+
+    if not goal:
+        return ('The message is `l -`/`g -`: the human removed the session loop/goal. If a /loop for it is '
+                'running, stop it now (ScheduleWakeup with stop: true). Reply in one short line.')
+
+    return (f'The message is the `{kind[0]}` command: the session {kind.upper()} is saved and shown in the '
+            'status table. Start working on it now: invoke the `loop` skill (dynamic mode, no interval) '
+            'with exactly this text as args:\n\n' + claude_session_goal_loop_brief(session_id, kind)
+            + '\n\nThen do the first round. The current rules (the same text `round` prints on GO):\n\n'
+            + claude_session_goal_loop(goal, session_id, kind))
 
 
-
-def _claude_hook_session_goal_hold(session_id: str, pid: int) -> int:
+def _claude_hook_session_goal_hold(session_id: str, pid: int) -> dict:
     # `g =`: mark the pause, detach the background work the session awaits an answer from, and tell
     # the model to stop the rounds and the background watchers.
-    try:
-        if not claude_session_goal_hold(session_id, pid):
-            print(json.dumps({'decision': 'block', 'reason': 'The session has no goal — nothing to pause'},
-                             ensure_ascii=False))
-            return 0
-        detached = _claude_hook_session_goal_detached(session_id)
-    except Exception as error:  # noqa: BLE001 — the hook passes on its own breakage, it does not hold
-        print(f'claude_hook_session_goal: {error}', file=sys.stderr)
-        detached = []
-    context = ('The message is `g =`/`l =`: the human PAUSED the session goal/loop (it stays saved; `g +` '
-               'resumes). Background work this session was waiting for is already detached: '
-               + (', '.join(detached) or 'none') + '. Now: stop the /loop (ScheduleWakeup with stop: true), '
-               'stop your background waiters and subagent tasks (TaskStop), start nothing new. On `g +` the '
-               'handed-over steps are re-run with the SAME handover ids. Reply in one short line in Russian.')
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': context}},
-                     ensure_ascii=False))
-    return 0
+    from clacoto.claude_.session.claude_session_goal import claude_session_goal_hold
+
+    if not claude_session_goal_hold(session_id, pid):
+        return {'decision': 'block', 'reason': 'The session has no goal — nothing to pause'}
+
+    detached = _claude_hook_session_goal_detached(session_id)
+    return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': (
+        'The message is `g =`/`l =`: the human PAUSED the session goal/loop (it stays saved; `g +` '
+        'resumes). Background work this session was waiting for is already detached: '
+        + (', '.join(detached) or 'none') + '. Now: stop the /loop (ScheduleWakeup with stop: true), '
+        'stop your background waiters and subagent tasks (TaskStop), start nothing new. On `g +` the '
+        'handed-over steps are re-run with the SAME handover ids. Reply in one short line in Russian.')}}
 
 
 def _claude_hook_session_goal_detached(session_id: str) -> list:
     # What is detached from the session background — from the harness extension (`pause`, docs/claude_plugin_ext.md):
     # in the subagent plugin — the tasks detached from their execution places. No extensions —
     # nothing to detach.
+    from claude_plugin import claude_plugin_ext
+
     detached = []
     for names in claude_plugin_ext.claude_plugin_ext_call(claude_plugin_ext.CLAUDE_PLUGIN_EXT_HOOK, 'pause', session_id):
         detached += [str(name) for name in names or []]
@@ -146,4 +155,13 @@ def _claude_hook_session_goal_detached(session_id: str) -> list:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_session_goal, HOOK))
