@@ -34,8 +34,9 @@ its origin, is what a landing brings — so what lands is always shown.
 
 `<repo>/.clacoto/dsh.json` — keys `precheck`, `lint`, `test`, `smoke` (a shell string or an argv
 list) plus optional `identity_email` and `identity_name`. A string runs through `bash -c`, so
-env assignments work; `{python}`, `{repo}` and `{worktree}` are substituted (the main checkout's
-interpreter, the main checkout, the integration worktree). No profile — defaults for a
+env assignments work; `{python}`, `{repo}`, `{worktree}` and `{layer_src}` are substituted (the main
+checkout's interpreter, the main checkout, the integration worktree, the directory holding the
+`clacoto` package that runs the integration). No profile — defaults for a
 clacoto-layer checkout (the structural signs of `deploy_smoke_applies`); a repo that is neither
 a layer checkout nor carries a profile stops with a clear report: there is nothing to verify.
 
@@ -139,12 +140,15 @@ DEPLOY_INTEGRATE_ENV_DROP = ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')
 DEPLOY_INTEGRATE_ENV_DROP_PREFIXES = ('PYTEST_',)
 
 # The default commands for a clacoto-layer checkout without a profile. `{python}` is the main
-# checkout's interpreter. `lint` has no default: the precheck already carries the lint lane.
+# checkout's interpreter; `{layer_src}` is the directory holding the `clacoto` package that runs
+# this integration (a checkout's src/ or site-packages), so the defaults also work for a plugin
+# repository with a partial profile, whose own src/ carries no clacoto. `lint` has no default:
+# the precheck already carries the lint lane.
 DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
-    'precheck': 'PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_precheck .',
+    'precheck': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_precheck .',
     'test': ('systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
              '{python} -m pytest -q -p no:cacheprovider -n 8'),
-    'smoke': 'PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_smoke .',
+    'smoke': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_smoke .',
 }
 
 
@@ -491,7 +495,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
-    fill = {'python': python, 'repo': str(main), 'worktree': str(wt)}
+    fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
+            'layer_src': str(Path(__file__).resolve().parents[2])}
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
@@ -537,7 +542,7 @@ def _check_argv(cmd, fill: dict) -> list:
 
 
 def _fill(text: str, fill: dict) -> str:
-    """Substitute the `{python}`/`{repo}`/`{worktree}` tokens; other braces stay as they are."""
+    """Substitute the `{python}`/`{repo}`/`{worktree}`/`{layer_src}` tokens; other braces stay."""
     for key, value in fill.items():
         text = text.replace('{' + key + '}', str(value))
     return text
