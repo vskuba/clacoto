@@ -170,7 +170,9 @@ def config_local_root() -> Path:
     if config_root_in_install(modules):
         return config_root_project_root()                # pip: the consumer by cwd, the override above
     venv_parent = Path(sys.prefix).parent
-    if (venv_parent / CONFIG_LOCAL_DIR).is_dir():
+    # A layer checkout with its own `.clacoto/` (a machine-local check profile) is not a consumer:
+    # its worktrees borrow its venv, and each worktree is its own project.
+    if (venv_parent / CONFIG_LOCAL_DIR).is_dir() and not (venv_parent / 'src' / 'clacoto').is_dir():
         return venv_parent                               # an editable install: the venv stands in the consumer
     checkout = config_root_layer_checkout(here)
     if checkout is not None:
