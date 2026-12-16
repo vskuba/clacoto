@@ -373,28 +373,35 @@ def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) ->
 def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
     """`hooks/hook.sh` for every kind of argument: JSON on stdin, a sane answer out.
 
-    The old groups (`pre-bash`, `pre-write`) and the migrated event targets (the core
-    dispatcher's `UserPromptSubmit`, `Stop`, `PostToolUse:…`) are probed the same way: an
-    event per kind of wiring.
+    Since M3 every event of the wiring is a core-dispatcher target, and the probe walks the
+    whole set: both `PreToolUse` matchers, both `PostToolUse` ones, the prompt and the turn end.
+    ⚠ The payload names its event (`hook_event_name`): the dispatcher answers a target whose
+    event the stdin contradicts in silence, and a silent probe proves nothing.
 
     The exit is 0 (a pass, including "we could not manage it") or 2 (a real block — the
     documented cancellation code); anything else means the hook chain broke. A Python traceback
     in stderr is the breakage itself, even when the code is one of the two.
     """
     events = (
-        ('hooks_pre_bash', 'pre-bash',
-         {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': str(base)}),
-        ('hooks_pre_write', 'pre-write',
-         {'tool_name': 'Write', 'tool_input': {'file_path': str(tmp / 'hooks_note.txt'),
-                                               'content': 'smoke'}, 'cwd': str(base)}),
-        # The migrated events answer through the core dispatcher: a wrong table row or a
-        # check that falls over lands here as a code outside 0 and 2, or a traceback.
-        ('hooks_prompt_submit', 'UserPromptSubmit',
-         {'hook_event_name': 'UserPromptSubmit', 'prompt': 'smoke', 'session_id': 'smoke',
+        ('hooks_pre_write', 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit',
+         {'hook_event_name': 'PreToolUse', 'tool_name': 'Write', 'session_id': 'smoke',
+          'tool_input': {'file_path': str(tmp / 'hooks_note.txt'), 'content': 'smoke'},
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
+        ('hooks_pre_bash', 'PreToolUse:Bash',
+         {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'session_id': 'smoke',
+          'tool_input': {'command': 'ls'},
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
+        ('hooks_post_bash', 'PostToolUse:Bash',
+         {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash', 'session_id': 'smoke',
+          'tool_input': {'command': 'ls'},
+          'tool_response': {'stdout': '', 'stderr': '', 'interrupted': False},
           'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
         ('hooks_post_write', 'PostToolUse:Write|Edit|MultiEdit',
          {'hook_event_name': 'PostToolUse', 'tool_name': 'Write', 'session_id': 'smoke',
           'tool_input': {'file_path': str(tmp / 'hooks_note.py'), 'content': 'print(1)\n'},
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
+        ('hooks_prompt_submit', 'UserPromptSubmit',
+         {'hook_event_name': 'UserPromptSubmit', 'prompt': 'smoke', 'session_id': 'smoke',
           'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
         ('hooks_stop', 'Stop',
          {'hook_event_name': 'Stop', 'stop_hook_active': False, 'session_id': 'smoke',
@@ -402,8 +409,8 @@ def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
     )
     env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     found = []
-    for name, group, event in events:
-        result = deploy_smoke_probe(name, ['bash', base / 'hooks' / 'hook.sh', group], base,
+    for name, target, event in events:
+        result = deploy_smoke_probe(name, ['bash', base / 'hooks' / 'hook.sh', target], base,
                                     env=env, timeout=timeout, stdin=json.dumps(event))
         if result['rc'] not in DEPLOY_SMOKE_HOOK_CODES:
             found.append(_deploy_smoke_verdict(

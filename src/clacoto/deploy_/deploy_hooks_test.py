@@ -20,21 +20,6 @@ from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, 
 STUB_BEAT = 0.12
 CARD_MS = 400
 
-# The dispatcher of a stub repository: one group, one file of it missing.
-DISPATCH = '''"""The stub dispatcher, read for its tables."""
-
-CLAUDE_HOOK_DISPATCH_CHECKS = {
-    'stub_gate': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stub.py',
-                  'module': 'claude_hook.gate.claude_hook_gate_stub',
-                  'func': 'claude_hook_gate_stub', 'tools': ('Bash',)},
-    'stub_gone': {'file': 'hooks/claude_hook/gate/claude_hook_gate_gone.py',
-                  'module': 'claude_hook.gate.claude_hook_gate_gone',
-                  'look': 'claude_hook_gate_gone', 'tools': ('Bash',)},
-}
-
-CLAUDE_HOOK_DISPATCH_GROUPS = {'pre-bash': ('stub_gate', 'stub_gone')}
-'''
-
 
 def test_a_hook_that_answers_is_not_a_finding(tmp_path):
     """The green case: a registered hook that exits 0 silently leaves the check with nothing to say."""
@@ -53,15 +38,16 @@ def test_a_registered_path_that_is_not_there_is_a_stop(tmp_path):
     assert 'PostToolUse (Bash)' in found[0]['what']
 
 
-def test_a_group_argument_runs_the_files_the_dispatcher_lists(tmp_path):
-    """A group argument is expanded through the dispatch tables, and a file of it can be missing."""
-    found = deploy_hooks(_repo(
-        tmp_path, [('PreToolUse', 'Bash', 'pre-bash')],
-        {'hooks/claude_hook/claude_hook_dispatch.py': DISPATCH,
-         'hooks/claude_hook/gate/claude_hook_gate_stub.py':
-             _stub(_card('PreToolUse', kind='gate'), 'raise SystemExit(0)')}))
-    assert _levels(found) == [DEPLOY_HOOKS_STOP]
-    assert 'claude_hook_gate_gone.py' in found[0]['where']
+def test_a_retired_group_argument_is_a_look(tmp_path):
+    """A registry still calling the retired group route runs nothing — it is named, with the fix.
+
+    Nothing is read here, not even the dispatcher file: the answer comes from the argument, and
+    the file beside it may hold anything — a stale group table is as dead as the entry.
+    """
+    found = deploy_hooks(_repo(tmp_path, [('PreToolUse', 'Bash', 'pre-bash')], {}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'pre-bash' in found[0]['where']
+    assert 'retired' in found[0]['what']
 
 
 def test_an_argument_that_is_neither_group_nor_file_is_a_look(tmp_path):

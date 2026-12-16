@@ -8,9 +8,9 @@ on "plugin" and "submodule" installs, so the table is one: the file is generated
 byte for byte. Edit the table — regenerate the file (`python3 -m claude_plugin.claude_plugin_hooks`).
 
 The format difference is the command: instead of this machine's absolute paths (as in settings.json)
-`${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is
-either the dispatcher's group name, the core dispatcher's event target (`Stop`,
-`PostToolUse:Write|Edit|MultiEdit`), the hook path from the table, or `session`. The paths in the plugin
+`${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is the core
+dispatcher's event target (`Stop`, `PostToolUse:Write|Edit|MultiEdit`) or `session` — since M3
+every hook of the table is an event of that dispatcher. The paths in the plugin
 change with every update — the path in the command lives only in this variable.
 
 The entry form is exec (`args`), not shell: the hooks documentation recommends `args`
@@ -20,6 +20,11 @@ only the executable file, the arguments are separate; quotes and `sh` are not ne
 
 Plus to the table — the hook that setup does not have: `SessionStart` (a hint into the context and
 a background venv build) — `setup` does not write it into settings.json.
+
+argv: none. `python3 -m claude_plugin.claude_plugin_hooks` takes no arguments; it regenerates
+`hooks/hooks.json` and prints the path it wrote.
+
+Search: generate hooks.json, plugin hook commands of the table, one table two layouts
 """
 import json
 import sys
@@ -38,6 +43,8 @@ CLAUDE_PLUGIN_HOOKS_SESSION = {'event': 'SessionStart', 'matcher': '', 'arg': 's
 def claude_plugin_hooks_build() -> dict:
     """A snapshot of hooks.json from the table: the very JSON that lies in the repository.
 
+    Search: build hooks.json from the table, glue one event's matchers, hooks.json entries order
+
     The order of entries — the order of the table (the checks of one event follow it), the groups
     of one event and matcher are glued into one command, an empty matcher is not written
     (events without a tool filter).
@@ -54,8 +61,8 @@ def claude_plugin_hooks_build() -> dict:
                      else {'hooks': []})
             groups.append(group)
         # Exec form: `command` — the launcher path (placeholder), the argument — in `args`.
-        # A migrated spec is wired by its dispatcher target, not by a hook file path.
-        target = spec.get('group') or spec.get('target') or spec.get('arg') or spec['file']
+        # A spec of the dispatcher is wired by its event target, not by a hook file path.
+        target = spec.get('target') or spec.get('arg') or spec['file']
         hook = {'type': 'command',
                 'command': '${CLAUDE_PLUGIN_ROOT}/' + CLAUDE_PLUGIN_HOOKS_LAUNCHER,
                 'args': [target]}

@@ -11,30 +11,17 @@ events live, through `hooks/hook.sh`, on a fake project and a temporary HOME.
 Search: core dispatcher tests, checks order kinds deny merge
 """
 
-
+import importlib
 import io
-
-
 import json
-
-
 import os
-
-
 import subprocess
-
-
 import sys
-
-
+import time
 import types
-
-
 from pathlib import Path
 
-
 import pytest
-
 
 from clacoto.clacoto import clacoto_hook as ch
 
@@ -318,16 +305,125 @@ def test_main_timing_env_prints_the_line(fake, monkeypatch, capsys):
     assert 'clacoto_hook Stop:' in err and 'journal=' in err and 'total=' in err
 
 
+def test_a_record_over_its_ceiling_is_stopped_and_said(fake, monkeypatch, capsys):
+    """A record past `CLACOTO_HOOK_RECORD_CAP_MS` is cut: the answer is dropped, the tool is free.
+
+    Search: record wall time ceiling cut dropped CLACOTO_HOOK_RECORD_CAP_MS
+    """
+    def sleepy(data):
+        fake.calls.append('sleepy')
+        time.sleep(5)                                   # a record that forgot its place
+        return {'systemMessage': 'too late'}
+
+    module = types.ModuleType('fake_check_sleepy')
+    setattr(module, 'check_sleepy', sleepy)
+    monkeypatch.setitem(sys.modules, 'fake_check_sleepy', module)
+    monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'sleepy',
+                        {'file': 'hooks/claude_hook/fake/sleepy.py', 'module': 'fake_check_sleepy',
+                         'func': 'check_sleepy', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 100})
+    monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '50')
+    fake.event('PostToolUse', 'Bash', 'sleepy')
+
+    began = time.monotonic()
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                 {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                                  'tool_input': {'command': 'ls'}, 'session_id': 't'})
+    spent = (time.monotonic() - began) * 1000
+
+    assert spent < 1500, f'the ceiling owes control back in ms, it took {spent:.0f}'
+    assert outcome['answer'] == {} and outcome['ran'] == []
+    assert outcome['skipped']['sleepy'] == 'stopped over the 50 ms ceiling'
+    assert 'ran over its 50 ms ceiling' in capsys.readouterr().err
+
+
+def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
+    """`CLACOTO_HOOK_RECORD_CAP_MS=0` — no ceiling: a slow record still writes its journal.
+
+    Search: record ceiling off zero journal complete
+    """
+    def slowish(data):
+        fake.calls.append('slowish')
+        time.sleep(0.12)
+        return {'systemMessage': 'slow and complete'}
+
+    module = types.ModuleType('fake_check_slowish')
+    setattr(module, 'check_slowish', slowish)
+    monkeypatch.setitem(sys.modules, 'fake_check_slowish', module)
+    monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'slowish',
+                        {'file': 'hooks/claude_hook/fake/slowish.py', 'module': 'fake_check_slowish',
+                         'func': 'check_slowish', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 1000})
+    monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '0')
+    fake.event('PostToolUse', 'Bash', 'slowish')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                 {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                                  'tool_input': {'command': 'ls'}, 'session_id': 't'})
+
+    assert outcome['answer'] == {'systemMessage': 'slow and complete'}
+    assert 'slowish' not in outcome['skipped']
+
+
+def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
+    """Gates wait to their end: a deny is worth the wait, only a record is expendable.
+
+    Search: gate never cut record ceiling deny worth waiting
+    """
+    def thoughtful(data):
+        fake.calls.append('thoughtful')
+        time.sleep(0.12)
+        return {'permissionDecision': 'deny', 'permissionDecisionReason': 'held'}
+
+    module = types.ModuleType('fake_check_thoughtful')
+    setattr(module, 'check_thoughtful', thoughtful)
+    monkeypatch.setitem(sys.modules, 'fake_check_thoughtful', module)
+    monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'thoughtful',
+                        {'file': 'hooks/claude_hook/fake/thoughtful.py', 'module': 'fake_check_thoughtful',
+                         'func': 'check_thoughtful', 'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 1000})
+    monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
+    fake.event('PreToolUse', 'Bash', 'thoughtful')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', 'Bash',
+                                 {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                                  'tool_input': {'command': 'ls'}, 'session_id': 't'})
+
+    assert outcome['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
+    assert 'thoughtful' not in outcome['skipped']
+
+
+def test_record_cap_default_is_declared_and_the_env_is_registered():
+    """The ceiling is a declared variable: a value in the environment is obeyed, a typo — not.
+
+    Search: record cap env registry declared default parse typo
+    """
+    assert ch._clacoto_hook_record_cap('gate') == 0, 'a gate has no ceiling at all'
+
+    for given, expected in (('120', 120), ('0', 0), ('2.5', 2), ('', ch.CLACOTO_HOOK_RECORD_CAP_MS),
+                            ('soon', ch.CLACOTO_HOOK_RECORD_CAP_MS), ('-5', 0)):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, given)
+            assert ch._clacoto_hook_record_cap('record') == expected, given
+
+    from clacoto.config_.config_env import CONFIG_ENV_VARS
+
+    assert ch.CLACOTO_HOOK_RECORD_CAP_ENV in {one.name for one in CONFIG_ENV_VARS}, \
+        'an env the dispatcher reads must be in the registry, and so in docs/env_registry.md'
+
+
 def test_checks_table_is_self_consistent():
     """Files exist, functions are the stems, modules follow the paths, kinds and valves are shaped.
 
-    Search: checks table consistency files stems modules kinds
+    Search: checks table consistency files stems modules kinds kind_by_event
     """
+    wired = {(event, one) for (event, _m), names in ch.CLACOTO_HOOK_EVENTS.items() for one in names}
+
     for name, entry in ch.CLACOTO_HOOK_CHECKS.items():
         assert name in entry['func'], (name, entry['func'])
         assert entry['module'].endswith(entry['func']), name
         assert (ROOT / entry['file']).is_file(), entry['file']
         assert entry['kind'] in ('gate', 'record', 'show'), name
+        for event, one in (entry.get('kind_by_event') or {}).items():
+            assert one in ('gate', 'record', 'show'), (name, event, one)
+            assert (event, name) in wired, (name, event)      # an event the check is not wired to
         assert entry['budget_ms'] > 0, name
         card = _card_of(entry['file'])
         assert entry['budget_ms'] == card['budget_ms'], (name, 'budget mirrors the HOOK card')
@@ -346,13 +442,166 @@ def test_events_rows_match_the_hooks_json():
                for hook in group['hooks'] for one in hook.get('args', [])}
 
     assert set(ch.clacoto_hook_target_names()) <= targets
+    # A check may stand under two matchers of one event — `find_first` guards both the write
+    # matcher and `Bash`. So the rule is per event: a row that names none of the check's tools
+    # never fires, and the rows of an event together must name every tool the check handles.
+    reach: dict = {}
     for (event, matcher), names in ch.CLACOTO_HOOK_EVENTS.items():
         assert names, (event, matcher)
         for name in names:
-            entry = ch.CLACOTO_HOOK_CHECKS[name]
-            if event in ch.CLACOTO_HOOK_TOOL_EVENTS and entry['tools']:
-                tokens = set(matcher.split('|'))
-                assert set(entry['tools']) <= tokens, (name, matcher)
+            tools = set(ch.CLACOTO_HOOK_CHECKS[name]['tools'])
+            row = tools if not matcher else tools & set(matcher.split('|'))
+            assert not matcher or row, (name, matcher)
+            reach.setdefault((event, name), set()).update(row)
+
+    for (event, name), covered in reach.items():
+        tools = set(ch.CLACOTO_HOOK_CHECKS[name]['tools'])
+        if tools and event in ch.CLACOTO_HOOK_TOOL_EVENTS:
+            assert covered == tools, (name, event)
+
+
+# --- parity: what the group route decided, the core dispatcher decides the same ---
+
+
+# What the retired group dispatcher called, frozen here at the retirement. The parity below is
+# against this table and not against a memory of it: if a row of `CLACOTO_HOOK_CHECKS` starts
+# calling another function, or answers a tool the group never answered, the move changed a gate.
+RETIRED_ROUTE_CALLS = {
+    'find_first': ('claude_hook.gate.claude_hook_gate_find_first',
+                   'claude_hook_gate_find_first', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')),
+    'tool_exists': ('claude_hook.gate.claude_hook_gate_tool_exists_check',
+                    'claude_hook_gate_tool_exists_check', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
+    'tool_shadow': ('claude_hook.gate.claude_hook_gate_tool_shadow',
+                    'claude_hook_gate_tool_shadow', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
+    'deploy': ('claude_hook.gate.claude_hook_gate_deploy', 'claude_hook_gate_deploy', ('Bash',)),
+    'stray_file': ('claude_hook.gate.claude_hook_gate_stray_file',
+                   'claude_hook_gate_stray_file', ('Bash',)),
+    'recipe_show': ('claude_hook.claude_hook_recipe_show', 'claude_hook_recipe_show', ('Bash', 'bash')),
+    'tool_usage': ('claude_hook.claude_hook_tool_usage', 'claude_hook_tool_usage', ('Bash', 'bash')),
+}
+
+
+def test_parity_the_moved_checks_are_the_same_functions_on_the_same_tools():
+    """The move wired the same functions: the same module, the same name, no narrower a tool set.
+
+    Search: parity retired group route same check function tools table frozen
+    """
+    for name, (module, func, tools) in RETIRED_ROUTE_CALLS.items():
+        entry = ch.CLACOTO_HOOK_CHECKS[name]
+        assert (entry['module'], entry['func']) == (module, func), name
+        # The retired table spelled the journal tools `Bash` and `bash`; `Bash` is the tool
+        # name Claude Code writes, so one name of the two covers the same calls.
+        assert {one.lower() for one in tools} <= {one.lower() for one in entry['tools']}, (name, entry['tools'])
+
+
+def test_parity_find_first_holds_the_write_the_group_route_held(tmp_path, monkeypatch):
+    """The payload `pre-write` cancelled with code 2: the dispatcher denies it in the same words.
+
+    Search: parity search first gate write deny same words code 2
+    """
+    from claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+
+    monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
+    payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Write',
+               'tool_input': {'file_path': '/p/src/a.py', 'content': 'x = 1\n'},
+               'session_id': 't', 'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
+
+    said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
+                      'claude_hook_gate_find_first', payload)
+    answer = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit', payload)['answer']
+
+    assert said, 'the retired route held this call — the payload lost its power to hold'
+    assert answer['hookSpecificOutput']['permissionDecision'] == 'deny'
+    assert answer['hookSpecificOutput']['permissionDecisionReason'] == said
+
+
+def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path, monkeypatch):
+    """Code written by a heredoc — `pre-bash` held it, so the Bash row of the dispatcher holds it.
+
+    Search: parity search first bash heredoc write code deny order first deny
+    """
+    from claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+
+    monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
+    payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+               'tool_input': {'command': "python3 - <<'EOF'\np='src/app/send.py'; s=open(p).read()\n"
+                                         "open(p,'w').write(s)\nEOF"},
+               'session_id': 't', 'cwd': str(tmp_path),
+               'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
+
+    said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
+                      'claude_hook_gate_find_first', payload)
+    outcome = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
+
+    assert said, 'the retired route held this call — the payload lost its power to hold'
+    assert outcome['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
+    assert outcome['answer']['hookSpecificOutput']['permissionDecisionReason'] == said
+    # The first deny wins here too: the gates after it never speak, as in the group.
+    assert outcome['skipped'].get('deploy') == 'the event is already stopped'
+    assert outcome['skipped'].get('stray_file') == 'the event is already stopped'
+
+
+def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_path, monkeypatch):
+    """The `pre-bash` cancel-once: denied once in the same words, the repeat goes through.
+
+    Search: parity stray file gate cancels once second attempt gate spot dir
+    """
+    import shutil
+    import subprocess
+    import tempfile
+    from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
+    from claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
+
+    monkeypatch.delenv(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, raising=False)
+    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/hook_pattern.md).
+    base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
+    repo = base / 'proj'
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True, capture_output=True)
+    payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+               'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo), 'session_id': 't'}
+
+    try:
+        # Two memories, two routes: the verdict writes it itself, and one shared file would make
+        # the second route watches a call the first route has already forgiven.
+        monkeypatch.setenv('HOME', str(base / 'home'))       # ⚠ the memory: nowhere near the real home
+        monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(base / 'core'))
+        first = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
+        second = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
+        monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(base / 'route'))
+        said = _old_route('claude_hook.gate.claude_hook_gate_stray_file',
+                          'claude_hook_gate_stray_file', payload)
+
+        assert said, 'the retired route cancelled this command — the payload lost its power to cancel'
+        assert first['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
+        assert first['answer']['hookSpecificOutput']['permissionDecisionReason'] == said
+        assert second['answer'] == {}, 'a cancel is once, not forever: the repeat goes through'
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypatch, tmp_path):
+    """The valve written before the command — `CLAUDE_GATE_DEPLOY_PASS=1 git push` — frees one gate.
+
+    Search: parity deploy command prefix valve segment releases one gate bash
+    """
+    from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
+
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(tmp_path / 'gates'))
+
+    held = ch.clacoto_hook_run('PreToolUse', 'Bash',
+                               {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                                'tool_input': {'command': 'git push origin main'},
+                                'cwd': str(tmp_path), 'session_id': 't'})
+    released = ch.clacoto_hook_run('PreToolUse', 'Bash',
+                                   {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                                    'tool_input': {'command': 'CLAUDE_GATE_DEPLOY_PASS=1 git push origin main'},
+                                    'cwd': str(tmp_path), 'session_id': 't'})
+
+    assert 'deploy' not in held['skipped'], 'without the valve the gate ran its own verdict'
+    assert released['skipped']['deploy'] == 'valve CLAUDE_GATE_DEPLOY_PASS is open'
+    assert released['answer'] == {}, 'a released gate adds nothing — the route answered code 0 and silence'
 
 
 # --- live: the migrated events through `hooks/hook.sh`, a fake project, a temp HOME ---
@@ -443,6 +692,38 @@ class _Fake:
     def event(self, event, matcher='', *names):
         self._monkeypatch.setitem(ch.CLACOTO_HOOK_EVENTS, (event, matcher), tuple(names))
         return self
+
+
+def _old_route(module_name: str, func_name: str, payload: dict) -> str:
+    """What the retired group route answered to this payload, as the text of its stop.
+
+    `claude_hook_dispatch.claude_hook_dispatch_run` imported the check module, called this very
+    function with this very payload, and a non-empty `claude_hook_said` of the answer went to
+    `stderr` with code `2` — so the text is the decision, word for word. Empty means code `0`.
+
+    Search: old group route decision rule said stderr code 2
+    """
+    from claude_hook.claude_hook import claude_hook_said
+
+    return claude_hook_said(getattr(importlib.import_module(module_name), func_name)(payload))
+
+
+def _transcript(tmp_path, calls: list) -> str:
+    """A session transcript of `[(tool, input, seconds ago)]`, the shape Claude Code writes."""
+    from datetime import datetime, timezone
+
+    now = time.time()        # the real now: the gate measures the window against it
+    path = tmp_path / 'session.jsonl'
+    rows = [{'type': 'user', 'message': {'content': 'hello'},
+             'timestamp': datetime.fromtimestamp(now - 9999, tz=timezone.utc).isoformat().replace('+00:00', 'Z')}]
+
+    for name, given, ago in calls:
+        rows.append({'type': 'assistant',
+                     'timestamp': datetime.fromtimestamp(now - ago, tz=timezone.utc).isoformat().replace('+00:00', 'Z'),
+                     'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}]}})
+    path.write_text('\n'.join(json.dumps(one, ensure_ascii=False) for one in rows) + '\n', encoding='utf-8')
+
+    return str(path)
 
 
 def _feed(monkeypatch, data: dict):

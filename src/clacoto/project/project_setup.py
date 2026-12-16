@@ -104,8 +104,11 @@ if missing:
     print('; '.join(missing))
     sys.exit(1)
 '''
-# The hook dispatcher: one command per event instead of a list of gates for the same event.
-PROJECT_SETUP_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
+# The retired group dispatcher: its file stands only as a notice for projects that have not
+# re-run `cct setup --claude-hooks` yet. Setup recognizes its commands by this path and sweeps
+# them — the checks behind them answer from the core dispatcher now.
+PROJECT_SETUP_RETIRED_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
+PROJECT_SETUP_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
 
 # The read permission setup grants together with the hooks: searching and listing tools change
 # nothing, the agent calls them every turn and asking for leave every time is noise. Running the
@@ -114,33 +117,9 @@ PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
                                  for verb in ('find', 'list'))
 
 # The hooks a project needs on top of Clacoto: the template is docs/getting_started.md, §9.
-# required — without them the layer loses its point (search first, the recipe hint, the journal);
-# optional ones are marked ➖ while they are not registered. The session hooks (name, goal,
+# Since M3 every one of them is an event of the core dispatcher — the table below is derived
+# from `CLACOTO_HOOK_EVENTS`, one row is one command. The session hooks (name, goal,
 # goal stop) graduated with the session machinery — an extension plugin registers its own.
-# `group` — the dispatcher group's name: such hooks are written as one command
-# `claude_hook_dispatch.py <group>`; an empty string — the hook goes as its own command
-# (its own events, its own reading of the input).
-PROJECT_SETUP_HOOKS_GROUPS = (
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'the "search first" gate',
-     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
-     'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py', 'label': 'the "is there something ready" gate',
-     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
-     'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py', 'label': 'the "same-named twin" gate',
-     'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': False,
-     'group': 'pre-write'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'the "search first" gate',
-     'event': 'PreToolUse', 'matcher': 'Bash', 'required': True, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py', 'label': 'the deploy gate',
-     'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file gate',
-     'event': 'PreToolUse', 'matcher': 'Bash', 'required': False, 'group': 'pre-bash'},
-    {'file': 'hooks/claude_hook/claude_hook_recipe_show.py', 'label': 'the recipe hint',
-     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'the tool_usage journal',
-     'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-)
 
 # The core dispatcher module: where the migrated events are registered now — one row of its
 # `CLACOTO_HOOK_EVENTS` is one spec below, and `target` is the argument the dispatcher answers to.
@@ -153,7 +132,17 @@ PROJECT_SETUP_CORE_LABELS = {
     'UserPromptSubmit': 'the stray-file baseline and the tool statistics at the prompt',
     'PostToolUse:Write|Edit|MultiEdit': 'the code-review gate on written code',
     'Stop': 'the stray-file reminder at the turn end',
+    'PreToolUse:Write|Edit|MultiEdit|NotebookEdit': 'the write gates: search first, a ready tool, '
+                                                    'a same-named twin',
+    'PreToolUse:Bash': 'the Bash gates: search first, the deploy gate, the stray file',
+    'PostToolUse:Bash': 'the recipe hint and the tool_usage journal',
 }
+
+# The events the layer is pointless without: without them the agent writes without searching,
+# and the turn leaves no trace. These are the events the retired group rows marked required;
+# the rest (the reminder, the review) are nice to have and are marked ➖ while unwired.
+PROJECT_SETUP_CORE_REQUIRED = ('PreToolUse:Write|Edit|MultiEdit|NotebookEdit',
+                               'PreToolUse:Bash', 'PostToolUse:Bash')
 
 
 def project_setup_dispatcher_specs() -> tuple:
@@ -172,15 +161,15 @@ def project_setup_dispatcher_specs() -> tuple:
         out.append({'file': PROJECT_SETUP_CORE_DISPATCH_FILE, 'target': target,
                     'label': PROJECT_SETUP_CORE_LABELS.get(
                         target) or f'the {event} checks of the core dispatcher ({", ".join(names)})',
-                    'event': event, 'matcher': matcher, 'required': False, 'group': '',
+                    'event': event, 'matcher': matcher, 'required': target in PROJECT_SETUP_CORE_REQUIRED,
                     'checks': [str(CLACOTO_HOOK_CHECKS[name].get('file') or '')
                                for name in names if name in CLACOTO_HOOK_CHECKS]})
     return tuple(out)
 
 
-# The full table the hooks machinery walks: group rows of the old dispatcher, then the
-# derived rows of the core one; an event moves from the first to the second by a table edit.
-PROJECT_SETUP_HOOKS = PROJECT_SETUP_HOOKS_GROUPS + project_setup_dispatcher_specs()
+# The full table the hooks machinery walks: one row per core-dispatcher target — the checks'
+# table is the registration, and an event joins or leaves the list by a row there.
+PROJECT_SETUP_HOOKS = project_setup_dispatcher_specs()
 
 # The project's declaration files: a path, a label, what proves "declared", whether it is required.
 # `probe` gets the loaded module; instance markers are compared by the class name —
@@ -444,11 +433,11 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     Append the layer's hooks to settings.json: a JSON merge without duplicates, with a copy before the edit.
 
     Foreign keys and hooks stay as they were: the file is read whole, only missing entries are
-    appended (missing — by the hook path as a substring of a command, for grouped ones — by the
-    dispatcher command with the group name). Grouped hooks (the `group` field) are written as one
-    command `claude_hook_dispatch.py <group>` per event, and our own previous separate entries of
-    the same group are swept away — the migration of the old format; foreign commands are left
-    alone. Hook commands are absolute: the project's python (CLACOTO_PYTHON, else
+    appended. Since M3 every entry is one command of the core dispatcher —
+    `clacoto_hook.py <Event[:matcher]>`, one per row of its events table — and our own older
+    entries of that event are swept away in the same pass: the separate calls of its checks by
+    file, and the commands of the retired group dispatcher, whose file is a notice now. Foreign
+    commands are left alone. Hook commands are absolute: the project's python (CLACOTO_PYTHON, else
     `.venv/bin/python`, else the current one) and this clacoto checkout; our own entries with a
     stale interpreter are rewritten in place.
 
@@ -520,8 +509,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
                     refreshed += 1
 
     added, skipped, replaced = [], [], []
-    dispatch = modules / PROJECT_SETUP_DISPATCH_FILE
-    registered: set = set()                 # the groups whose command this file already sees
+    registered: set = set()                 # the targets whose command this file already sees
     for spec in PROJECT_SETUP_HOOKS:
         groups = hooks.setdefault(spec['event'], [])
         if not isinstance(groups, list):
@@ -535,47 +523,14 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         if not isinstance(entries, list):
             raise ValueError(f'{file}: hooks.{spec["event"]} — an item with no hooks list')
 
-        if spec.get('group') and dispatch.is_file():
-            # One command per group instead of separate gates; our own previous entries of the
-            # same event are swept then — otherwise the event's checks would run twice.
-            # Foreign commands (not from the hook table) stay as they were.
-            group_name = spec['group']
-            own = [one['file'] for one in PROJECT_SETUP_HOOKS if one.get('group') == group_name]
-            stale = [e for e in entries if isinstance(e, dict)
-                     and PROJECT_SETUP_DISPATCH_FILE not in str(e.get('command', ''))
-                     and any(one in str(e.get('command', '')) for one in own)]
-            for one in stale:
-                entries.remove(one)
-            if stale:
-                replaced.append(group_name)
-            if group_name in registered:
-                skipped.append(spec['label'])
-                continue
-            # registration is searched over the whole event, not one matcher group: our own entry
-            # from past days could sit under a different matcher — a second command of the
-            # same group would make the check fire twice.
-            if any(PROJECT_SETUP_DISPATCH_FILE in cmd and cmd.endswith(' ' + group_name)
-                   for cmd in _project_setup_event_commands(groups)):
-                registered.add(group_name)
-                skipped.append(spec['label'])
-                continue
-            entries.append({'type': 'command',
-                            'command': f'{shlex.quote(python)} {shlex.quote(str(dispatch))} {group_name}'})
-            registered.add(group_name)
-            added.append(spec['label'])
-            continue
-
         if spec.get('target'):
-            # A migrated event: one command calls the core dispatcher with the target; the
-            # event's older per-file entries are swept then — the dispatcher runs them itself.
+            # One command calls the core dispatcher with the target. What is ours and older is
+            # swept then: the per-file entries of the event's checks (the dispatcher runs them
+            # itself) and the commands of the retired group dispatcher (its file is a notice now).
             target = spec['target']
-            own = [one for one in spec.get('checks') or [] if one]
-            stale = [e for e in entries if isinstance(e, dict)
-                     and PROJECT_SETUP_CORE_DISPATCH_FILE not in str(e.get('command', ''))
-                     and any(one in str(e.get('command', '')) for one in own)]
-            for one in stale:
-                entries.remove(one)
-            if stale:
+            # The sweep covers every group of the event: a stale entry sits under the matcher
+            # its author wrote, which is rarely the one the table names.
+            if _project_setup_sweep_ours(groups, spec.get('checks') or []):
                 replaced.append(target)
             if any(_project_setup_target_hit(spec, cmd)
                    for cmd in _project_setup_event_commands(groups)):
@@ -1207,7 +1162,8 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
     `modules` None (a wheel install) — no checkout to refresh against, ''.
     """
     if modules is None or str(modules) not in cmd \
-            or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd):
+            or ('/claude_/hook/' not in cmd and '/gate/claude_gate_' not in cmd
+                and PROJECT_SETUP_CORE_DISPATCH_FILE not in cmd):
         return ''
     try:
         tokens = shlex.split(cmd)
@@ -1228,16 +1184,58 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
     return ' '.join(shlex.quote(token) for token in tokens)
 
 
-def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
-    """Whether a command line is our own hook: the dispatcher path + the group name at the end.
+def _project_setup_retired_group_hit(cmd: str) -> bool:
+    """Whether a command line is our own call of the retired group dispatcher.
 
-    The registration line is `python .../claude_hook_dispatch.py <group>`; both the file and the
-    group are checked: without the group name one dispatcher command would cover any event.
+    The line is `python .../claude_hook_dispatch.py <group>`; the group name must be one of the
+    three the route knew. Such an entry answers nothing today — its file is a notice — so setup
+    removes it where the core dispatcher takes the event: leaving it would only print a line
+    about retirement on every call.
     """
-    if not spec.get('group') or not cmd.endswith(f' {spec["group"]}'):
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
         return False
-    # the dispatcher's former location — the same own hook (older project installs).
-    return PROJECT_SETUP_DISPATCH_FILE in cmd or 'claude_/hook/claude_hook_dispatch.py' in cmd
+    return (bool(tokens) and tokens[-1] in PROJECT_SETUP_RETIRED_GROUPS
+            and (PROJECT_SETUP_RETIRED_DISPATCH_FILE in cmd
+                 or 'claude_/hook/claude_hook_dispatch.py' in cmd))
+
+
+def _project_setup_older_ours(entry, files) -> bool:
+    """Whether an entry is our own debris of the dispatcher era: a check called by file, or the retired group."""
+    if not isinstance(entry, dict):
+        return False
+    cmd = str(entry.get('command', ''))
+    # A command that already names the core dispatcher is the registration this walk looks for,
+    # not debris; anything else of ours predates it.
+    return (bool(cmd) and PROJECT_SETUP_CORE_DISPATCH_FILE not in cmd
+            and (any(one in cmd for one in files) or _project_setup_retired_group_hit(cmd)))
+
+
+def _project_setup_sweep_ours(groups, own) -> int:
+    """Our own older entries of one event, dropped from every group of it; how many went away.
+
+    Two kinds of "ours and older": an entry that calls a check of the event by its file — the
+    dispatcher runs those itself now — and an entry of the retired group route, which decides
+    nothing anymore. A stale entry sits under the matcher its author wrote, rarely the one the
+    table names — hence the walk over the whole event, not one group. The lists are emptied in
+    place: the caller holds a reference to one of them and appends its new command right after.
+
+    Search: sweep per-file hook entries, retired group dispatcher entry sweep, stale matcher group
+    """
+    files = [one for one in own if one]
+    gone = 0
+
+    for row in groups:
+        items = row.get('hooks') if isinstance(row, dict) else None
+        if not isinstance(items, list):
+            continue
+        drop = [at for at, entry in enumerate(items) if _project_setup_older_ours(entry, files)]
+        for at in reversed(drop):
+            del items[at]
+        gone += len(drop)
+
+    return gone
 
 
 def _project_setup_spec_key(spec) -> str:
@@ -1262,10 +1260,10 @@ def _project_setup_target_hit(spec, cmd: str) -> bool:
 
 
 def _project_setup_spec_hit(spec, cmd: str) -> bool:
-    """One command, one spec: the hook file, a dispatcher group, or a dispatcher target."""
+    """One command, one spec: a dispatcher target, or — for a hook outside the table — its file."""
     if spec.get('target'):
         return _project_setup_target_hit(spec, cmd)
-    return spec['file'] in cmd or _project_setup_dispatch_hit(spec, cmd)
+    return spec['file'] in cmd
 
 
 def _project_setup_event_commands(groups) -> list:

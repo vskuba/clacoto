@@ -7,7 +7,7 @@ by `hooks/hook.sh`, which reaches this file. Then — a single pass:
     stdin read             → whatever is decided, the pipe is not dropped
     not a Clacoto project  → silently 0 (the checkpoints must not make noise in foreign projects)
     the same hook in settings → silently 0 (the plugin is not deduplicated with settings.json)
-    group                  → `claude_hook_dispatch.py <group>` with the project/plugin venv
+    a retired group name   → silently 0 (the group route is gone; a stale settings entry runs nothing)
     event target           → `clacoto.clacoto.clacoto_hook <Event[:matcher]>`, the core dispatcher
     hook file              → the file itself, any interpreter (the hook is stdlib)
     `session`              → `claude_plugin_session` (SessionStart)
@@ -19,6 +19,8 @@ a refusal from an unknown plugin.
 
 The hook receiver will not see its own stdin — we read it whole and pass it to the second
 process as is; the JSON parsing in the hook itself is unchanged by it.
+
+Search: plugin hook entry point, whether to call the checkpoint, the plugin runs the core dispatcher
 """
 import json
 import os
@@ -26,17 +28,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
-                                                   claude_plugin_launcher_everywhere,
-                                                   claude_plugin_launcher_hook_target,
-                                                   claude_plugin_launcher_project,
-                                                   claude_plugin_launcher_python,
-                                                   claude_plugin_launcher_registered)
-
-# A group — one dispatcher command instead of separate checks of the same group.
-_GROUP_TARGETS = {'pre-write': 'hooks/claude_hook/claude_hook_dispatch.py',
-                  'pre-bash': 'hooks/claude_hook/claude_hook_dispatch.py',
-                  'post-bash': 'hooks/claude_hook/claude_hook_dispatch.py'}
+from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS,
+                                                  CLAUDE_PLUGIN_ROOT,
+                                                  claude_plugin_launcher_everywhere,
+                                                  claude_plugin_launcher_hook_target,
+                                                  claude_plugin_launcher_project,
+                                                  claude_plugin_launcher_python,
+                                                  claude_plugin_launcher_registered)
 
 # What to run the hooks with: userConfig `python` (env `CLAUDE_PLUGIN_OPTION_PYTHON`); without it
 # `claude_plugin_launcher_python` chooses, and it takes the project's .venv first — a foreign .venv
@@ -48,8 +46,10 @@ CLAUDE_PLUGIN_HOOK_PYTHON_ENV = 'CLACOTO_PLUGIN_PYTHON'
 def claude_plugin_hook_main(arg: str, stdin=None) -> int:
     """One call of a plugin hook: parse the input, call what is needed, return the code.
 
+    Search: plugin hook main, route one hook call, plugin hook return code 2 or 0
+
     Args:
-        arg: the launcher argument — the dispatcher's group name, the hook path from the table, or `session`.
+        arg: the launcher argument — a core dispatcher event target, a hook path, or `session`.
         stdin: the stream with the hook's JSON input; empty — `sys.stdin.buffer`.
 
     Returns:
@@ -87,6 +87,11 @@ def _route(arg: str, payload: bytes) -> int:
         from claude_plugin.claude_plugin_session import claude_plugin_session_run
         return claude_plugin_session_run(payload)
 
+    if arg in CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS:
+        # The group route is retired: its dispatcher file is gone, so running a stale
+        # settings.json entry of it would answer with the interpreter's own error code.
+        return 0
+
     data = json.loads(payload.decode('utf-8', errors='replace') or '{}')
     cwd = str(data.get('cwd') or '') or None
     root = claude_plugin_launcher_project(cwd)
@@ -97,18 +102,16 @@ def _route(arg: str, payload: bytes) -> int:
     if claude_plugin_launcher_registered(root, arg):  # the hook is already called from settings.json
         return 0
 
-    group = arg if arg in _GROUP_TARGETS else ''
     # An event target — the core dispatcher's turn: its table, not this file, knows the checks.
     event = arg if claude_plugin_launcher_hook_target(arg) else ''
-    target = str(CLAUDE_PLUGIN_ROOT / (_GROUP_TARGETS[arg] if group else arg))
+    target = str(CLAUDE_PLUGIN_ROOT / arg)
     # A checkpoint without dependencies has nothing to do: the layer import and dotenv are the launch condition.
     own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
     py = own if own and os.access(own, os.X_OK) else \
-        claude_plugin_launcher_python(root, need_deps=bool(group or event))
+        claude_plugin_launcher_python(root, need_deps=bool(event))
     if not py:                                          # no venv — the checkpoint has no way to work
         return 0
-    argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event
-            else [py, *([target, arg] if group else [target])])
+    argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])
     code = subprocess.run(argv, input=payload).returncode
     if code == 2:
         return 2                                      # a real block — pass as is

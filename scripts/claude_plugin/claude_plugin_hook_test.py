@@ -1,0 +1,177 @@
+"""`claude_plugin_hook_test`: the route of one plugin hook — whether to call, what to call, what to return.
+
+The route is the plugin's politeness: silent in a foreign project and where settings.json already
+calls the same hook, one run of the core dispatcher per event, the block of a real gate passed
+through, and every own breakage — a pass with a line in stderr, never a refusal. Since M3 the
+arguments are the dispatcher's event targets; a retired group name runs nothing at all.
+
+The home directory is replaced, `subprocess.run` is replaced: the tests install no venvs, do not
+run gits and do not touch the real `~/.claude`.
+"""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from claude_plugin import claude_plugin_hook
+
+# The two targets the retired groups `pre-write` and `pre-bash` gave their checks to.
+PRE_WRITE = 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit'
+PRE_BASH = 'PreToolUse:Bash'
+
+
+def test_hook_silent_in_foreign_project(tmp_path, monkeypatch):
+    """A project without the layer marks — silently 0, the child process is never called."""
+    calls = _spawner(monkeypatch, code=2)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(tmp_path)) == 0
+    assert calls == []
+
+
+def test_hook_everywhere_by_env(tmp_path, monkeypatch):
+    """`CLACOTO_PLUGIN_EVERYWHERE=1`: the checkpoint works without the layer too, with the python from CLACOTO_PLUGIN_PYTHON."""
+    calls = _spawner(monkeypatch)
+    monkeypatch.setenv('CLACOTO_PLUGIN_EVERYWHERE', '1')
+    monkeypatch.setenv('CLACOTO_PLUGIN_PYTHON', sys.executable)
+    foreign = tmp_path / 'foreign'
+    foreign.mkdir()
+    claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, _payload(foreign))
+    assert calls == [[sys.executable, '-m', 'clacoto.clacoto.clacoto_hook', PRE_WRITE]]
+
+
+def test_hook_everywhere_by_option(tmp_path, monkeypatch):
+    """The userConfig `everywhere` answer (`CLAUDE_PLUGIN_OPTION_EVERYWHERE=true`) — the same, everywhere."""
+    calls = _spawner(monkeypatch)
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', 'true')
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', sys.executable)
+    foreign = tmp_path / 'foreign-option'
+    foreign.mkdir()
+    claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, _payload(foreign))
+    assert calls == [[sys.executable, '-m', 'clacoto.clacoto.clacoto_hook', PRE_WRITE]]
+
+
+def test_hook_silent_when_registered_in_settings(tmp_path, monkeypatch):
+    """The same hook is already in the project settings.local.json — the plugin stays silent (no dedup)."""
+    root = _project(tmp_path)
+    (root / '.claude').mkdir()
+    (root / '.claude' / 'settings.local.json').write_text(json.dumps(
+        {'hooks': {'PreToolUse': [{'matcher': 'Write|Edit|MultiEdit|NotebookEdit',
+                                   'hooks': [{'type': 'command',
+                                              'command': f'/proj/.venv/bin/python '
+                                                         f'/proj/.clacoto/core/src/clacoto/clacoto/'
+                                                         f'clacoto_hook.py \'{PRE_WRITE}\''}]}]}}),
+        encoding='utf-8')
+    calls = _spawner(monkeypatch, code=2)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
+    assert calls == []
+
+
+def test_hook_of_a_stale_group_entry_is_not_silenced(tmp_path, monkeypatch):
+    """The settings still call the retired group route: it decides nothing, so the plugin route runs the checks.
+
+    Search: plugin dedup stale group entry, retired dispatcher runs no checks
+    """
+    root = _project(tmp_path)
+    (root / '.claude').mkdir()
+    (root / '.claude' / 'settings.json').write_text(json.dumps(
+        {'hooks': {'PreToolUse': [{'hooks': [{'type': 'command',
+                                              'command': 'python3 /x/hooks/claude_hook/'
+                                                         'claude_hook_dispatch.py pre-write'}]}]}}),
+        encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
+    calls = _spawner(monkeypatch)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
+    assert calls == [[sys.executable, '-m', 'clacoto.clacoto.clacoto_hook', PRE_WRITE]]
+
+
+def test_hook_silent_on_legacy_direct_call(tmp_path, monkeypatch):
+    """The former entry — a direct call of the checkpoint file, the name the plugin is looking for — is recognized."""
+    root = _project(tmp_path)
+    (root / '.claude').mkdir()
+    (root / '.claude' / 'settings.json').write_text(json.dumps(
+        {'hooks': {'PreToolUse': [{'hooks': [{'type': 'command',
+                                              'command': 'python3 /x/claude_/hook/'
+                                                         'claude_hook_gate_find_first.py'}]}]}}),
+        encoding='utf-8')
+    calls = _spawner(monkeypatch, code=2)
+    assert claude_plugin_hook.claude_plugin_hook_main('hooks/claude_hook/gate/'
+                                                      'claude_hook_gate_find_first.py',
+                                                      stdin=_payload(root)) == 0
+    assert calls == []
+
+
+def test_hook_calls_dispatcher_once_and_passes_block(tmp_path, monkeypatch):
+    """A fresh project of the layer: an event target — one run of the core dispatcher, its 2 passes as a block."""
+    root = _project(tmp_path)
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)   # the dispatcher needs a python with dependencies
+    calls = _spawner(monkeypatch, code=2)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_BASH, stdin=_payload(root, 'Bash')) == 2
+    assert calls == [[sys.executable, '-m', 'clacoto.clacoto.clacoto_hook', PRE_BASH]]
+
+
+def test_hook_of_a_retired_group_runs_nothing(tmp_path, monkeypatch):
+    """A stale hooks.json of an old plugin calls a group name — silence: the checks live in the dispatcher now.
+
+    Search: retired group argument runs nothing, stale plugin hooks.json entry
+    """
+    root = _project(tmp_path)
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
+    calls = _spawner(monkeypatch, code=2)
+    assert claude_plugin_hook.claude_plugin_hook_main('pre-bash', stdin=_payload(root, 'Bash')) == 0
+    assert calls == []
+
+
+def test_hook_standalone_error_is_not_a_block(tmp_path, monkeypatch):
+    """The hook fell not on a block (code 1) — a pass with a line, not a refusal of the tool."""
+    root = _project(tmp_path)
+    _spawner(monkeypatch, code=1)
+    assert claude_plugin_hook.claude_plugin_hook_main(
+        'claude_/hook/claude_hook_tool_usage.py', stdin=_payload(root)) == 0
+
+
+def test_hook_broken_input_is_silent(tmp_path, monkeypatch):
+    """Unparseable stdin — 0: the session is not broken by the plugin hook."""
+    calls = _spawner(monkeypatch)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=b'{deficit') == 0
+    assert calls == []
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    """Replaced home and no machine variables: the layout is the same everywhere."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
+    monkeypatch.delenv('PROJECT_AI_PYTHON', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLACOTO_PLUGIN_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_PYTHON', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_OPTION_DESIGN_REVIEW', raising=False)
+
+
+def _project(tmp_path, name='acme'):
+    """A Clacoto project: a directory with `.clacoto/` (git is not needed for recognition — the cwd itself)."""
+    root = tmp_path / name
+    (root / '.clacoto').mkdir(parents=True)
+    return root
+
+
+def _payload(root, tool='Write'):
+    """The hook input with the project cwd — the JSON that Claude Code writes to stdin."""
+    return json.dumps({'cwd': str(root), 'tool_name': tool,
+                       'tool_input': {'file_path': str(root / 'a.py')}}).encode()
+
+
+def _spawner(monkeypatch, code=0):
+    """Replacement of the child-process launch: the list of calls and a preset code."""
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=code, stdout='', stderr='')
+
+    monkeypatch.setattr(claude_plugin_hook, 'subprocess',
+                        SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
+    return calls

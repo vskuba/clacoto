@@ -27,6 +27,8 @@ and `claude_hook` on its own breakage passes through itself.
 The data directory — `~/.claude/plugins/data/{id}/`, in hooks available as
 `${CLAUDE_PLUGIN_DATA}`. Outside hooks (the Bash tool, `bin/cct`) the variable is absent, so
 the directory is searched by the name pattern `clacoto*`; for tests and exotics — `CLAUDE_PLUGIN_DATA`.
+
+Search: plugin launcher which python, is this a clacoto project, plugin hook stays silent
 """
 import fnmatch
 import json
@@ -47,30 +49,19 @@ CLAUDE_PLUGIN_LAUNCHER_DATA_GLOBS = ('clacoto-*', 'clacoto')
 # Marks of a Clacoto project: the current layout, the former one, and both submodule names.
 CLAUDE_PLUGIN_LAUNCHER_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules')
 
-# The dispatcher's group checks — the same files as in the `PROJECT_SETUP_HOOKS` table
-# (the equality is verified by `claude_plugin_hooks_test`; the table here is rewritten by hand
-# so the hook does not pull the heavy `project_setup` import on every call).
-CLAUDE_PLUGIN_LAUNCHER_GROUPS = {
-    'pre-write': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
-                  'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
-                  'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py'),
-    'pre-bash': ('hooks/claude_hook/gate/claude_hook_gate_find_first.py',
-                 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
-                 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py'),
-    'post-bash': ('hooks/claude_hook/claude_hook_recipe_show.py',
-                  'hooks/claude_hook/claude_hook_tool_usage.py'),
-}
+# The group names of the retired group route: `pre-write`, `pre-bash` and `post-bash` are
+# neither event targets nor hook files. A project that has not re-run `cct setup --claude-hooks`
+# yet still carries them in settings.json; the launcher passes them in silence — the checks
+# behind them answer from the core dispatcher's targets now.
+CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
 
 # The settings files where hook registrations and enabled plugins live.
 CLAUDE_PLUGIN_LAUNCHER_SETTINGS = ('.claude/settings.local.json', '.claude/settings.json')
 
-# The dispatcher command in settings.json: by it and the group name a group entry is recognized.
-CLAUDE_PLUGIN_LAUNCHER_DISPATCH = 'claude_hook_dispatch.py'
-
 # The core dispatcher (`clacoto.clacoto.clacoto_hook`) answers to event targets, `Event` or
 # `Event:matcher`. The shape is checked here, the table inside the module is the truth of which
 # targets are wired (an unknown one exits 0 in silence). The check is hand-written on purpose —
-# the launcher must not import the core on every hook call, same reason as `LAUNCHER_GROUPS`.
+# the launcher must not import the core on every hook call, same reason as the retired list above.
 CLAUDE_PLUGIN_LAUNCHER_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 CLAUDE_PLUGIN_LAUNCHER_CORE_DISPATCH = 'clacoto_hook.py'
 
@@ -104,7 +95,7 @@ def claude_plugin_launcher_hook_target(arg: str) -> bool:
     Search: launcher event target shape, Event matcher argument, core dispatcher routing
     """
     return (bool(CLAUDE_PLUGIN_LAUNCHER_TARGET_RE.match(str(arg or '')))
-            and arg != 'session' and arg not in CLAUDE_PLUGIN_LAUNCHER_GROUPS
+            and arg != 'session' and arg not in CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS
             and not str(arg).endswith('.py'))
 
 
@@ -127,31 +118,28 @@ def claude_plugin_launcher_project(cwd=None) -> Path:
 def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
     """Whether this same hook is already in settings.json (the plugin has no dedup — both copies are called).
 
+    Search: hook already registered in settings.json, plugin hook deduplication by script name
+
     A cheap check — a substring over the text of three settings files: the script name in the hook's
-    command will meet in any entry format (new path, old, direct file run
-    instead of the dispatcher). For a group — its checks (or the dispatcher string with the
-    group name); if at least one overlaps — the whole group stays silent: a half of double
-    run is worse than a half of under-check.
+    command will meet in any entry format (new path, old, direct file run instead of the dispatcher).
+    A dispatcher target is met by the core dispatcher's module with this very target: the checks
+    behind it are the dispatcher's business, not entries of their own. The retired group commands
+    are met by nothing on purpose — the stub behind them runs no checks, so the plugin route is
+    the one that still runs them.
 
     Args:
         cwd: the project directory (from the hook input).
-        arg: the launcher argument — a group name, a hook path from the table, or `session`.
+        arg: the launcher argument — an event target, a hook path, or `session`.
 
     Returns:
         bool: whether its own registration was found.
     """
     if arg == 'session':
         return False                                    # this is not written in settings.json
+    if arg in CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS:
+        return False                                    # the group route is retired, nothing is registered
     texts = _launcher_settings_text(cwd)
     if not texts:
-        return False
-    if arg in CLAUDE_PLUGIN_LAUNCHER_GROUPS:
-        for text in texts:
-            if any(Path(one).name in text
-                   for one in CLAUDE_PLUGIN_LAUNCHER_GROUPS[arg]):
-                return True
-            if CLAUDE_PLUGIN_LAUNCHER_DISPATCH in text and f' {arg}' in text:
-                return True
         return False
     if claude_plugin_launcher_hook_target(arg):
         # A settings entry of the core dispatcher: its command names the module and carries

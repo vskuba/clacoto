@@ -9,7 +9,8 @@ is written as, and it is what the validator encodes. The validator is
 
 **What counts as a hook**: a module of a `hooks/` tree that the repo's `hooks/hooks.json`
 references — the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `hooks` prechecks,
-dispatch groups included — or that carries a module-level `HOOK` card. Every other module under
+the dispatcher's targets expanded to their checks — or that carries a module-level `HOOK` card.
+Every other module under
 `hooks/` (the shared `__main__` shim, a helper, the plumbing) is an ordinary tool: the folder
 word, the function prefix, the Search lines, the test file (`docs/tool_pattern.md`). The profile
 is picked up automatically for a hook file:
@@ -26,11 +27,11 @@ A turn of an agent with the hooks switched on costs about **30 interpreter start
 (measured, `docs/claude/hook/readme.md`). Every registered command is a fresh `python` that
 imports the layer, parses its own copy of one JSON object, and dies. The answer is **one
 dispatcher process per event**: `src/clacoto/clacoto/clacoto_hook.py` imports every hook of
-its event and calls it; the migrated events (`UserPromptSubmit`, `Stop`, the `PostToolUse`
-write matcher) already run there, one process instead of two or three. The three old groups
-still go through `hooks/claude_hook/claude_hook_dispatch.py` and move in the next step. A
-function is the only shape that survives this — a module that reads stdin cannot be imported
-twice into one process. So the shape is fixed, and the dispatcher is here.
+its event and calls it. Since M3 that is the whole wiring — the three group arguments
+(`pre-write`, `pre-bash`, `post-bash`) gave their checks to the dispatcher's tables, and an
+event costs one process instead of two or three. A function is the only shape that survives
+this — a module that reads stdin cannot be imported twice into one process. So the shape is
+fixed, and the dispatcher is here.
 
 ## The module
 
@@ -177,8 +178,8 @@ Old hooks are debt, not a wall — 22 files still stand outside the shape (11 in
 A migrated hook keeps its file untouched: the same function, the same answer object. What moves
 is the registration: the event's row lands in `CLACOTO_HOOK_EVENTS`, and `hooks.json` — a
 generated file — is regenerated to the dispatcher's target for that event, one command instead
-of several. Until an event's row exists, its checks keep answering through the old group
-dispatchers beside this one.
+of several. The table has no unwired events left: an old group argument in a settings file runs
+nothing but a line in `stderr` saying so, and `cct setup --claude-hooks` rewrites the entry.
 
 ## What the validator reports
 

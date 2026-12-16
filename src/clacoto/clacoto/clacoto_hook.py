@@ -19,9 +19,10 @@ each parse the same pipe and each answer separately.
 ⚠ The matcher of an event lives **only** in `CLACOTO_HOOK_EVENTS`: `hooks/hooks.json` is
 generated from it, `project_setup` writes its settings entries from it, `deploy_hooks` checks
 the wiring against it, `code_lint` counts registered files through it. A row here is a
-migration: adding a row wires the event, removing one hands it back to the old route.
-The old group dispatcher (`hooks/claude_hook/claude_hook_dispatch.py`) stays for the events
-still on the group route until M3.
+migration: adding a row wires the event, removing one hands it back to the group route.
+M3 moved the last of the routes — every hook event the layer registers answers from this
+module, and the old group dispatcher (`hooks/claude_hook/claude_hook_dispatch.py`) is gone
+with its `pre-write`/`pre-bash`/`post-bash` arguments.
 
 ## Three kinds of checks
 
@@ -36,6 +37,16 @@ checks before it decided, not about half of them. **The first deny wins**: gates
 after it do not run, but *records registered before it have already run, and records after it
 still run* — their side effects are the event's bookkeeping, they are cheap, and losing them
 would silently corrupt the journals. `deny` from a later check is ignored, as is the second one.
+
+One check may wear a different kind at a different event — `kind_by_event` in its entry says
+where. `stray_file` is the case: a `record` at `UserPromptSubmit` and `Stop`, where it only
+writes its snapshot and its reminder, and a `gate` at `PreToolUse`, where its cancel-once
+question must not be spent by a call another gate had already stopped — the old group route
+ran it last and never reached it behind a deny, and that is the behaviour kept here.
+
+Records are also the only checks cut off by the wall clock: a record never has the right to
+delay the tool it watches, so a record past `CLACOTO_HOOK_RECORD_CAP_MS` is interrupted, its
+answer dropped, one line said in `stderr`. Gates keep waiting — a deny is worth the wait.
 
 ## The per-check contract
 
@@ -55,7 +66,10 @@ event-specific fields go inside `hookSpecificOutput` with `hookEventName`: a fla
 other's context (anthropics/claude-code#31658), so this module never emits the flat form.
 `PreToolUse` carries its decision as `permissionDecision` inside `hookSpecificOutput`;
 `UserPromptSubmit`, `PostToolUse` and `Stop` keep the top-level `decision`/`reason` the docs
-make current for those events. The exit code is always `0`: every decision rides in the JSON,
+make current for those events. Of a check's decision only **deny** is carried: an `allow` of its
+own would answer the human's permission prompt, and that prompt is not a check's to waive —
+the same check run as its own hook answers nothing there either. The exit code is always `0`:
+every decision rides in the JSON,
 and a dispatcher that crashed itself exits `0` in silence — the session is never broken by it.
 
 ## The direction rule
@@ -70,10 +84,12 @@ Search: one dispatcher process per event, checks table events matcher, hook answ
 
     PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook                    # the tables
 """
+import contextlib
 import importlib
 import json
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -81,14 +97,19 @@ from pathlib import Path
 # The checks: name → what to import and call, what tools it answers for, which kind it is,
 # what it may take, by which valve it is released. `file` is the registration string the
 # wiring checks against; `tools` matter for tool-scoped events only (Pre/PostToolUse) —
-# an event without a tool calls every check of its row. `kind`: gate | record | show.
+# an event without a tool calls every check of its row. `kind`: gate | record | show, and
+# `kind_by_event` — the events where this check wears another kind.
 # Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
 CLACOTO_HOOK_CHECKS = {
     'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
                    'module': 'claude_hook.gate.claude_hook_gate_stray_file',
                    'func': 'claude_hook_gate_stray_file',
-                   'tools': ('Bash',), 'kind': 'record', 'budget_ms': 100,
-                   'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'},
+                   'tools': ('Bash',), 'kind': 'record',
+                   # the pre-bash segment of the old route denied with it and ran it last —
+                   # behind a deny it was never reached, so its one cancel question stayed
+                   # unspent: as a gate here it is skipped the same way.
+                   'kind_by_event': {'PreToolUse': 'gate'},
+                   'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'},
     'tool_stats': {'file': 'hooks/claude_hook/claude_hook_tool_stats.py',
                    'module': 'claude_hook.claude_hook_tool_stats',
                    'func': 'claude_hook_tool_stats',
@@ -98,7 +119,7 @@ CLACOTO_HOOK_CHECKS = {
                     'func': 'claude_hook_gate_code_review',
                     'tools': ('Write', 'Edit', 'MultiEdit'), 'kind': 'gate', 'budget_ms': 100,
                     'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'},
-    # Registered for M3, no event row yet — a row in CLACOTO_HOOK_EVENTS wires them:
+    # M3: the checks of the retired `pre-write`, `pre-bash` and `post-bash` groups.
     'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                    'module': 'claude_hook.gate.claude_hook_gate_find_first',
                    'func': 'claude_hook_gate_find_first',
@@ -134,9 +155,15 @@ CLACOTO_HOOK_CHECKS = {
 # event; everything hooks.json writes for these events is generated from here. An empty
 # matcher is the event without a tool filter. The matcher of PostToolUse says `MultiEdit`
 # explicitly: the check answers for it, so the check's `tools` say it too.
+# The order inside the three M3 rows is the order the old groups ran their checks in —
+# the first one to speak was the first one to answer, and that is the behaviour kept.
 CLACOTO_HOOK_EVENTS = {
-    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats'),
+    ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
+                                                          'tool_shadow'),
+    ('PreToolUse', 'Bash'): ('find_first', 'deploy', 'stray_file'),
+    ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
+    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats'),
     ('Stop', ''): ('stray_file',),
 }
 
@@ -148,6 +175,13 @@ CLACOTO_HOOK_TOOL_EVENTS = ('PreToolUse', 'PostToolUse')
 
 # The env that makes the dispatcher print its timing line to stderr.
 CLACOTO_HOOK_TIMING_ENV = 'CLACOTO_HOOK_TIMING'
+
+# The wall-time ceiling of one record check, in ms, and the env that declares it: a record says
+# something *about* the call that already happened, so a slow one must not make the agent wait —
+# past the ceiling it is stopped, its answer dropped, and the line says so. `0` — no ceiling.
+# A gate is not cut: its answer is the reason the call may not go, waiting is its job.
+CLACOTO_HOOK_RECORD_CAP_ENV = 'CLACOTO_HOOK_RECORD_CAP_MS'
+CLACOTO_HOOK_RECORD_CAP_MS = 500
 
 
 def clacoto_hook_parse_target(arg: str):
@@ -286,12 +320,13 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
     denied = ''
 
     for name, entry in pairs:                           # records and gates, the table's order
-        if entry.get('kind') == 'show':
+        kind = _clacoto_hook_kind(entry, event)
+        if kind == 'show':
             continue
-        if denied and entry.get('kind') != 'record':   # gate: a stopped call has no audience
+        if denied and kind != 'record':                 # gate: a stopped call has no audience
             skipped.setdefault(name, 'the event is already stopped')
             continue                                  # record: never skipped, it runs anyway
-        answer, why, ms = _clacoto_hook_check_one(entry, event, data, gate_off, wanted)
+        answer, why, ms = _clacoto_hook_check_one(entry, event, kind, data, gate_off, wanted)
         timings[name] = ms
         if why:
             skipped.setdefault(name, why)
@@ -306,12 +341,13 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
     budget_spent = (time.monotonic() - began) * 1000 > budget_ms
 
     for name, entry in pairs:                                       # shows, table order, last
-        if entry.get('kind') != 'show':
+        kind = _clacoto_hook_kind(entry, event)
+        if kind != 'show':
             continue
         if denied or budget_spent:            # an explanation is not worth the turn now
             skipped.setdefault(name, denied or 'the event budget is spent')
             continue
-        answer, why, ms = _clacoto_hook_check_one(entry, event, data, gate_off, wanted)
+        answer, why, ms = _clacoto_hook_check_one(entry, event, kind, data, gate_off, wanted)
         timings[name] = ms
         if why:
             skipped.setdefault(name, why)
@@ -385,13 +421,16 @@ def _clacoto_hook_wanted():
         return None
 
 
-def _clacoto_hook_check_one(entry: dict, event: str, data: dict, gate_off, wanted):
+def _clacoto_hook_check_one(entry: dict, event: str, kind: str, data: dict, gate_off, wanted):
     """One check: valve, tool, import, call, timing — (answer|None, why, ms).
 
     `answer` {} means "ran, silent"; {} with a `why` — "skipped, the reason is this";
     None — the check stumbled or answered a wrong shape: its one `stderr` line is printed
     here, the event goes on. The valve is read before the module is imported, so a released
     check costs nothing, not even an import.
+
+    `kind` decides whether the check waits for the call or is cut off: a record carries
+    `CLACOTO_HOOK_RECORD_CAP_MS` of wall time, the rest run to their end.
     """
     began = time.monotonic()
     command = str(((data or {}).get('tool_input') or {}).get('command') or '')
@@ -402,9 +441,16 @@ def _clacoto_hook_check_one(entry: dict, event: str, data: dict, gate_off, wante
     if event in CLACOTO_HOOK_TOOL_EVENTS and wanted is not None and not wanted(data, entry['tools']):
         return {}, 'not its tool', (time.monotonic() - began) * 1000
 
+    cap_ms = _clacoto_hook_record_cap(kind)
     try:
-        func = getattr(importlib.import_module(entry['module']), entry['func'])
-        answer = func(data)
+        with _clacoto_hook_ceiling(cap_ms):
+            func = getattr(importlib.import_module(entry['module']), entry['func'])
+            answer = func(data)
+    except _ClacotoHookCut:                                       # the record ran over its ceiling
+        ms = (time.monotonic() - began) * 1000
+        print(f'clacoto hook {entry["func"]} ran over its {cap_ms} ms ceiling and was stopped, '
+              f'the answer is dropped', file=sys.stderr)
+        return {}, f'stopped over the {cap_ms} ms ceiling', ms
     except Exception as bad:                                      # noqa: BLE001 — the group goes on
         print(f'clacoto hook {entry["func"]} skipped due to its own breakage: {bad}',
               file=sys.stderr)
@@ -416,6 +462,62 @@ def _clacoto_hook_check_one(entry: dict, event: str, data: dict, gate_off, wante
         return None, f'answered {type(answer).__name__}', (time.monotonic() - began) * 1000
 
     return answer, '', (time.monotonic() - began) * 1000
+
+
+def _clacoto_hook_kind(entry: dict, event: str) -> str:
+    """The kind of the check at this event: `kind_by_event` wins over the check's own `kind`."""
+    return (entry.get('kind_by_event') or {}).get(event) or entry.get('kind') or ''
+
+
+def _clacoto_hook_record_cap(kind: str) -> int:
+    """The wall-time ceiling of this check in ms: the declared one for a record, 0 — no ceiling.
+
+    `CLACOTO_HOOK_RECORD_CAP_MS` = `0` turns the ceiling off; a value that is not a number is
+    read as the default — a typo in the env must not leave the tool call at the mercy of a
+    check that hangs.
+    """
+    if kind != 'record':
+        return 0
+    raw = str(os.environ.get(CLACOTO_HOOK_RECORD_CAP_ENV) or '').strip()
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        return CLACOTO_HOOK_RECORD_CAP_MS
+
+
+class _ClacotoHookCut(BaseException):
+    """The cut itself, raised into the check that outlived its ceiling.
+
+    A `BaseException` on purpose: a check wrapped in `except Exception` must not swallow its
+    own stop — that is exactly the check the ceiling exists for.
+    """
+
+
+@contextlib.contextmanager
+def _clacoto_hook_ceiling(cap_ms: int):
+    """The wall-time ceiling of the block: past `cap_ms` the block is stopped, here and now.
+
+    SIGALRM of the main thread — a hook is one process of one thread, so the alarm lands exactly
+    where the time is spent. No SIGALRM, another thread, the ceiling off — the block simply
+    runs: a ceiling that cannot be armed must not cost a check its answer.
+    """
+    def _cut(signum, frame):                          # noqa: ARG001 — the signal carries no reason
+        raise _ClacotoHookCut(f'over {cap_ms} ms')
+
+    armed = False
+    if cap_ms > 0 and hasattr(signal, 'SIGALRM') and hasattr(signal, 'setitimer'):
+        try:
+            previous = signal.signal(signal.SIGALRM, _cut)
+            signal.setitimer(signal.ITIMER_REAL, cap_ms / 1000.0)
+            armed = True
+        except (ValueError, OSError, RuntimeError):
+            armed = False                             # not the main thread — no ceiling here
+    try:
+        yield
+    finally:
+        if armed:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
 
 
 if __package__ in (None, ''):

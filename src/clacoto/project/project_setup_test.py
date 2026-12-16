@@ -8,6 +8,7 @@ machine's home directory.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,12 +18,17 @@ import pytest
 
 from clacoto.project import project_setup
 from clacoto.project.project_doctor import project_doctor_run
-from clacoto.project.project_setup import (_project_setup_interpreter, _project_setup_interpreter_probe,
-                                    project_setup_checks, project_setup_claude_hooks,
-                                    project_setup_main, project_setup_settings_write)
+from clacoto.project.project_setup import (PROJECT_SETUP_HOOKS,
+                                           _project_setup_interpreter,
+                                           _project_setup_interpreter_probe,
+                                           project_setup_checks, project_setup_claude_hooks,
+                                           project_setup_main, project_setup_settings_write)
 from clacoto.project.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_FIND_FILE
 
 REPO = Path(__file__).resolve().parents[3]
+
+# The argument of the write gates since M3 — the target that replaced the `pre-write` group.
+PRE_WRITE = 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit'
 
 def test_setup_on_bare_project_builds_and_reports(tmp_path, monkeypatch):
     """What a first `setup` on a bare project catches: the scaffold it deploys, the hooks it did
@@ -34,7 +40,7 @@ def test_setup_on_bare_project_builds_and_reports(tmp_path, monkeypatch):
     assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # the scaffold is deployed and shown
     assert '✅ search by words' in text
     # the required hooks are not registered yet — there is something to fix, rc is non-zero:
-    assert code == 1 and '❌ hook: the "search first" gate' in text
+    assert code == 1 and '❌ hook: the write gates' in text
     # the entry point is not put into the project — it is a link in HOME, and `.clacoto/bin/` is gone:
     link = Path(os.environ['HOME']) / '.local' / 'bin' / 'cct'
     assert link.is_symlink() and link.resolve() == entry.resolve() and '✅ cct' in text
@@ -181,9 +187,8 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     foreign = [entry for group in data['hooks']['PreToolUse'] if group['matcher'] == 'Bash'
                for entry in group['hooks'] if '/foreign/x.py' in entry['command']]
     assert foreign, 'a foreign hook must survive the merge'
-    # grouped hooks — one dispatcher command per group, no duplicates
-    assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
-        ['post-bash', 'pre-bash', 'pre-write']
+    # one command of the core dispatcher per event of its table, no duplicates
+    assert _dispatcher_targets(data) == sorted(one['target'] for one in PROJECT_SETUP_HOOKS)
     assert _glob_commands(data, 'claude_hook_gate_deploy.py') == []
     # the session hooks graduated with the session machinery: setup writes none of them
     assert not [cmd for event in data['hooks'].values() for group in event
@@ -240,33 +245,36 @@ def test_claude_hooks_permissions_merge_with_human_entries(tmp_path):
 
 
 def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
-    """Setup replaces its own former separate gate commands with the dispatcher command, not foreign ones."""
+    """Setup replaces its own former entries — the separate check calls and the retired group
+    commands — with one command per event of the dispatcher; foreign ones it leaves alone.
+
+    Search: settings.json migration to core dispatcher targets, retired group entry sweep
+    """
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, f'''
         {{"hooks": {{
           "PreToolUse": [
-            {{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_tool_exists_check.py'}"}}]}},
+            {{"matcher": "Write|Edit", "hooks": [
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/gate/claude_hook_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} pre-write"}}]}},
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/gate/claude_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/gate/claude_hook_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} pre-bash"}},
               {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
           "PostToolUse": [
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/claude_hook_recipe_show.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'harness' / 'claude_/hook/claude_hook_tool_usage.py'}"}}]}}]}}}}
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_tool_usage.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} post-bash"}}]}}]}}}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')
 
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
-        ['post-bash', 'pre-bash', 'pre-write']
-    for gone in ('claude_hook_gate_find_first.py', 'claude_hook_gate_tool_exists_check.py',
-                 'claude_hook_gate_deploy.py', 'claude_hook_recipe_show.py', 'claude_hook_tool_usage.py'):
-        assert _glob_commands(data, gone) == [], gone          # ours are swept, the group is under the dispatcher
+    assert _dispatcher_targets(data) == sorted(one['target'] for one in PROJECT_SETUP_HOOKS)
+    for gone in ('claude_hook_gate_find_first.py', 'claude_hook_gate_deploy.py',
+                 'claude_hook_tool_usage.py', 'claude_hook_dispatch.py'):
+        assert _glob_commands(data, gone) == [], gone     # ours are swept, the event is under the dispatcher
     assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # the foreign one stands
     assert report['backup'] and Path(report['backup']).is_file()
 
@@ -275,11 +283,11 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
     assert settings.read_bytes() == before                    # the second pass — not a byte
 
     rows = _rows(root)
-    grouped = [row for row in rows if row['group'] == 'claude code'
-               and ('search first' in row['name'] or 'deploy' in row['name']
-                    or 'recipe hint' in row['name'] or 'tool_usage' in row['name'])]
-    assert grouped and all(row['ok'] is True for row in grouped), \
-        'the doctor must see the grouped hooks as registered'
+    moved = [row for row in rows if row['group'] == 'claude code'
+             and ('search first' in row['name'] or 'deploy' in row['name']
+                  or 'recipe hint' in row['name'] or 'tool_usage' in row['name'])]
+    assert moved and all(row['ok'] is True for row in moved), \
+        'the doctor must see the migrated hooks as registered'
 
 
 def test_claude_hooks_flag_writes_and_checklist_greens(tmp_path):
@@ -894,20 +902,30 @@ def _glob_commands(data, needle):
 
 
 def _stale_settings(root, python='/usr/bin/python3'):
-    """Our own registration gone stale: a grouped hook calling a foreign interpreter."""
-    import shlex
+    """Our own registration gone stale: the core dispatcher called by a foreign interpreter."""
     settings = root / '.claude' / 'settings.local.json'
     settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Write|Edit', 'hooks': [
-        {'type': 'command', 'command': (
-            f'{shlex.quote(python)} {shlex.quote(str(REPO / "harness" / "claude_/hook/claude_hook_dispatch.py"))} pre-write')}]}]}}),
+    settings.write_text(json.dumps({'hooks': {'PreToolUse': [{
+        'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'hooks': [
+            {'type': 'command', 'command': (
+                f'{shlex.quote(python)} '
+                f'{shlex.quote(str(REPO / "src/clacoto/clacoto/clacoto_hook.py"))} '
+                f'{shlex.quote(PRE_WRITE)}')}]}]}}),
         encoding='utf-8')
     return settings
 
 
 def _dispatch_pre_write_cmds(data):
     return [entry['command'] for group in data['hooks'].get('PreToolUse', [])
-            for entry in group['hooks'] if entry['command'].endswith(' pre-write')]
+            for entry in group['hooks'] if entry['command'].endswith(shlex.quote(PRE_WRITE))]
+
+
+def _dispatcher_targets(data):
+    """The targets of our own dispatcher commands in the settings, sorted — one per wired event."""
+    return sorted(shlex.split(cmd)[-1] for groups in (data.get('hooks') or {}).values()
+                  for group in groups for entry in group.get('hooks', [])
+                  for cmd in [entry.get('command', '')]
+                  if 'clacoto_hook.py' in cmd)
 
 
 def _enable_plugin(home=None):

@@ -251,6 +251,8 @@ CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_', 'claude_dsh_')
 # goes here, not under the shape rules — plumbing is allowed what a hook is not: to lay the path,
 # to read the pipe, to choose the exit code. Every other helper qualifies on its own: a module
 # the wiring does not reference and that carries no `HOOK` card is an ordinary tool.
+# `claude_hook_dispatch.py` earns its place by standing retired: it is a notice for stale
+# settings entries, not a check anyone may register.
 CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py',
                            'claude_dsh.py')
 
@@ -793,17 +795,15 @@ def _hook_wired_files(base: Path) -> frozenset:
 
     The same resolution the two prechecks use, reused not copied: the `plugin` check's command
     tokens (`_deploy_plugin_command_tokens` — `${CLAUDE_PLUGIN_ROOT}` substituted, command and
-    args alike), the `hooks` check's dispatch groups (`_groups_of` — a group argument stands
-    for the files the dispatcher lists) and its core dispatcher targets (`_dispatcher_of` — an
-    event argument stands for the files its table lists). A registry that does not read
+    args alike) and the `hooks` check's core dispatcher targets (`_dispatcher_of` — an event
+    argument stands for the files its table lists). A registry that does not read
     references nothing: the card side of `_is_hook_file` still answers for the files themselves.
 
-    Search: hooks.json referenced files, plugin root resolution, dispatch group hook files,
-    event target hook files
+    Search: hooks.json referenced files, plugin root resolution, event target hook files
     """
     # ⚠ Local imports: `deploy_hooks` imports this module at its top — the resolution is borrowed
     # at call time, when both modules are whole, not at import time in a circle.
-    from clacoto.deploy_.deploy_hooks import _dispatcher_of, _groups_of   # noqa: PLC0415
+    from clacoto.deploy_.deploy_hooks import _dispatcher_of   # noqa: PLC0415
     from clacoto.deploy_.deploy_plugin import _deploy_plugin_command_tokens  # noqa: PLC0415
 
     registry = base / 'hooks' / 'hooks.json'
@@ -821,7 +821,6 @@ def _hook_wired_files(base: Path) -> frozenset:
     if not isinstance(events, dict):
         return frozenset()
 
-    groups = _groups_of(base)
     dispatch = _dispatcher_of(base)
     out = set()
 
@@ -851,10 +850,7 @@ def _hook_wired_files(base: Path) -> frozenset:
                 for arg in args:
                     arg = str(arg)
 
-                    if arg in groups:
-                        for rel in groups[arg]:
-                            add(rel)
-                    elif arg in dispatch:
+                    if arg in dispatch:
                         for rel in dispatch[arg]['files']:
                             add(rel)
                     else:

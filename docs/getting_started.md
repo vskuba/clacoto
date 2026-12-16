@@ -349,72 +349,70 @@ a hook calls project modules, that project's venv is more reliable:
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_dispatch.py pre-write"}]
+                   "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit'"}]
       },
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_dispatch.py pre-bash"}]
+                   "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py PreToolUse:Bash"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_dispatch.py post-bash"}]
+                   "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py PostToolUse:Bash"}]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
-                   "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py"}]
+                   "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py 'PostToolUse:Write|Edit|MultiEdit'"}]
       }
     ],
     "UserPromptSubmit": [
       {
         "matcher": "",
         "hooks": [
-          {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
+          {"type": "command", "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py UserPromptSubmit"}]
       }
     ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [
-          {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
+          {"type": "command", "command": "python3 .clacoto/core/src/clacoto/clacoto/clacoto_hook.py Stop"}]
       }
     ]
   }
 }
 ```
 
-One command per event — the dispatcher: it reads one call's stdin once and runs
-the group's checks in order (the first find — a cancel, one check's stumble does not
-mute the rest). The groups: `pre-write` — search-first and "is there a ready one",
-`pre-bash` — search-first, the deploy gate and the stray-file gate, `post-bash` — the recipe
-hint and the journal. The separate check commands still work, just each call
-raises one more interpreter and parses stdin afresh; `setup --claude-hooks`
-writes the dispatcher, replacing its own former separate records along the way.
+One command per event — the core dispatcher, `clacoto/clacoto/clacoto_hook.py`: it reads one
+call's stdin once and runs the checks of that event in the order of its table (the first deny
+stops the call; a check's stumble does not mute the rest; `PostToolUse:Bash` — the recipe hint
+and the `tool_usage` journal, `PreToolUse:Bash` — search-first, the deploy gate and the stray
+file). The separate check commands still work, just each call raises one more interpreter and
+parses stdin afresh; `setup --claude-hooks` writes the dispatcher, replacing its own former
+records — the separate files and the old `claude_hook_dispatch.py pre-write` groups — along
+the way. `CLACOTO_HOOK_CHECKS` and `CLACOTO_HOOK_EVENTS` in that module are the registration:
+`hooks/hooks.json`, these settings entries and the `hooks` check all read them, so an event is
+wired by a row there, not by a hand-written JSON.
 
-- `claude_hook_dispatch.py` — that is it: an argument sets the group (`pre-write`,
-  `pre-bash`, `post-bash`).
-
-- `claude_hook_gate_find_first.py` (`pre-write`, `pre-bash`) — before a code edit and before
+- `claude_hook_gate_find_first.py` (`PreToolUse`) — before a code edit and before
   a command the agent must search for a ready one (`tool_find`/`cct find`/a skill),
   otherwise the call is canceled with one hint show. A one-off pass valve:
   `CLAUDE_GATE_FIND_FIRST_PASS=1` — in the session environment, or prefixed on the Bash
   command itself.
-- `claude_hook_gate_tool_exists_check.py` (`pre-write`) — searches the code being written for craft
+- `claude_hook_gate_tool_exists_check.py` (`PreToolUse` on the write matcher) — searches the code being written for craft
   signs (`tool_instead`: ssh, dumps, a browser…) and finds a ready one — a cancel with
   candidates; a second call on the same file passes.
   The valve: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
-- `claude_hook_gate_deploy.py` (`pre-bash`) — the deploy: recognizes the deploy command by its text
+- `claude_hook_gate_deploy.py` (`PreToolUse` on `Bash`) — the deploy: recognizes the deploy command by its text
   (git global options included: `git -c a=b push` is a push) and does not let through with "stop"
   finds. The valve: `CLAUDE_GATE_DEPLOY_PASS=1` — in the session environment, or prefixed on the
   deploy segment of the command itself; a release by the command valve is named in the hook's
   `allow` output, so the transcript shows the bypass.
-- `claude_hook_gate_stray_file.py` (`pre-bash`, `UserPromptSubmit`, `Stop`) — temp output belongs
+- `claude_hook_gate_stray_file.py` (`PreToolUse` on `Bash`, `UserPromptSubmit`, `Stop`) — temp output belongs
   in /tmp: a redirect/`tee`/tool output into the work tree (untracked, not ignored, not an artifact
   dir) is canceled once with a `/tmp/<name>` suggestion; `import` as the first word of a bash command
   is explained as ImageMagick's screen grabber. At the first prompt it takes a baseline of untracked

@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 136 exact variables and 14 open families.
+The layer declares 137 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -85,6 +85,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLACOTO_HOOK_TIMING` | make the hook dispatcher answer with its own timing line on stderr | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
+| `CLACOTO_HOOK_RECORD_CAP_MS` | wall-time ceiling of one record check in ms, 0 — no ceiling: a record must never delay the tool it watches | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_SYNTHETIC` | mark a run as synthetic so it is not attributed to a person | `(empty)` | no | tool_/tool_usage.py | no | — |

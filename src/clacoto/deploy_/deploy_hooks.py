@@ -48,10 +48,9 @@ the median is what the card's `budget_ms` is measured against, in both direction
 budget, a budget over five times the hook). The whole check lives in 60 seconds, like the smoke; a
 hook left without time is a note, not a finding.
 
-A registered command may name a dispatcher rather than a hook file: a group argument expands
-through the group table of `claude_hook_dispatch.py`, an event target (`Stop`,
-`PostToolUse:Write|Edit|MultiEdit`) through the tables of the core dispatcher — in both cases
-the checks behind the argument are the ones run against samples, and the timing is measured
+A registered command may name a dispatcher rather than a hook file: an event target (`Stop`,
+`PostToolUse:Write|Edit|MultiEdit`) expands through the tables of the core dispatcher — the
+checks behind the argument are the ones run against samples, and the timing is measured
 per dispatcher process, as the agent pays for it: one line, not one per check.
 
 Search: check the hook wiring before a layer push; run every registered hook live; hooks.json
@@ -79,10 +78,11 @@ DEPLOY_HOOKS_LOOK = 'look'
 # Where the wiring is written, relative to a repository root — the same place for the layer and
 # for a plugin, which is the point: the check does not care whose hooks it reads.
 DEPLOY_HOOKS_REGISTRY = ('hooks', 'hooks.json')
-# The dispatcher a group argument expands through; a repository without it has no groups.
-DEPLOY_HOOKS_DISPATCH = ('hooks', 'claude_hook', 'claude_hook_dispatch.py')
-# The core dispatcher module: its tables are the registration of the migrated events, read the
-# same AST way as the group table above — a registry argument like `Stop` names the dispatcher.
+# The group names of the retired group route: a registry that still carries one runs nothing
+# behind it. Same list the launcher passes in silence (`claude_plugin_launcher`).
+DEPLOY_HOOKS_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
+# The core dispatcher module: its tables are the registration of every event, read through
+# `ast` — a registry argument like `Stop` names the dispatcher.
 DEPLOY_HOOKS_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
 DEPLOY_HOOKS_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 # `hook.sh` arguments that are not hooks: the launcher routes them itself (`claude_plugin_hook.py`).
@@ -171,13 +171,12 @@ def deploy_hooks(root='.') -> list:
     if bad:
         return [_note(f'the registry does not read: {bad}')]
 
-    groups = _groups_of(base)
     dispatch = _dispatcher_of(base)
     wired: dict = {}
     targets: dict = {}
 
     for one in wiring:
-        for rel, note in _of_argument(one, groups, dispatch):
+        for rel, note in _of_argument(one, dispatch):
             if note:
                 out.append(note)
                 continue
@@ -352,50 +351,11 @@ def _registry_of(registry: Path) -> tuple:
     return out, ''
 
 
-def _groups_of(base: Path) -> dict:
-    """The dispatch groups of a repository: group name → the hook files it runs. Read, not imported."""
-    spot = base.joinpath(*DEPLOY_HOOKS_DISPATCH)
-    if not spot.is_file():
-        return {}
-
-    try:
-        tree = ast.parse(spot.read_text(encoding='utf-8'))
-    except (OSError, UnicodeDecodeError, SyntaxError):
-        return {}
-
-    tables = {}
-    for one in tree.body:
-        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
-                 if isinstance(one, ast.Assign) else [])
-        for name in names:
-            tables[name] = one.value
-
-    out = {}
-    checks = tables.get('CLAUDE_HOOK_DISPATCH_CHECKS')
-    groups = tables.get('CLAUDE_HOOK_DISPATCH_GROUPS')
-
-    if not (isinstance(checks, ast.Dict) and isinstance(groups, ast.Dict)):
-        return {}
-
-    files = {ast.literal_eval(key): ast.literal_eval(val).get('file', '')
-             for key, val in zip(checks.keys, checks.values)
-             if isinstance(key, ast.Constant)}
-
-    for key, val in zip(groups.keys, groups.values):
-        try:
-            out[ast.literal_eval(key)] = [files[name] for name in ast.literal_eval(val)
-                                          if files.get(name)]
-        except ValueError:
-            continue
-
-    return out
-
-
 def _dispatcher_of(base: Path) -> dict:
     """The core dispatcher's wiring: target `Event[:matcher]` → its checks' files, kinds, budgets.
 
-    Read through `ast`, not imported — the same right the group table above has: registration is
-    data, and the check must not hand its trust (nor its interpreter) to the module under check.
+    Read through `ast`, not imported: registration is data, and the check must not hand its trust
+    (nor its interpreter) to the module under check.
 
     Search: core dispatcher tables, event target registration, CLACOTO_HOOK_EVENTS
     """
@@ -440,22 +400,23 @@ def _dispatcher_of(base: Path) -> dict:
         out[f'{event}:{matcher}' if matcher else str(event)] = {
             'event': str(event), 'matcher': str(matcher),
             'files': [str(one.get('file') or '') for one in entries],
-            'kinds': tuple(str(one.get('kind') or '') for one in entries),
+            'kinds': tuple(str((one.get('kind_by_event') or {}).get(event) or one.get('kind') or '')
+                           for one in entries),
             'budget_ms': sum(float(one.get('budget_ms') or 0) for one in entries)}
 
     return out
 
 
-def _of_argument(one: dict, groups: dict, dispatch: dict) -> list:
+def _of_argument(one: dict, dispatch: dict) -> list:
     """The hook files one registry argument stands for: `(path, None)` per file, or a finding."""
     arg = one['arg']
 
     if arg in DEPLOY_HOOKS_LAUNCH_ARGS:
         return []
 
-    if arg in groups:
-        return [(rel, None) for rel in groups[arg]] or [
-            ('', _look(arg, 'a dispatch group the dispatcher does not list — nothing runs for it'))]
+    if arg in DEPLOY_HOOKS_RETIRED_GROUPS:
+        return [('', _look(arg, 'a group of the retired dispatcher — nothing runs for it '
+                                '(`cct setup --claude-hooks` rewrites the entry)'))]
 
     if arg in dispatch:
         # An event target of the core dispatcher: the table names the checks it runs.
@@ -464,7 +425,7 @@ def _of_argument(one: dict, groups: dict, dispatch: dict) -> list:
 
     if not arg.endswith('.py'):
         why = ('the core dispatcher lists no such target' if DEPLOY_HOOKS_TARGET_RE.match(arg)
-               else 'neither a dispatch group nor a hook file')
+               else 'neither a dispatcher target nor a hook file')
         return [('', _look(arg, f'the argument is {why} (`{arg}`) — nothing in the registry '
                                 f'names what runs'))]
 
