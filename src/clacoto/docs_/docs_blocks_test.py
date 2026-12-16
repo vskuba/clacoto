@@ -1,0 +1,159 @@
+"""Tests for `docs_blocks`: the marker block engine, its renderers, and the CLI — offline.
+
+A fake tree is built in `tmp_path`: gate modules, a hook registry, a tools dir, docs pages.
+The renderers are checked on real files, not on mocks; the CLI is checked by its exit code
+and what it writes.
+"""
+from pathlib import Path
+
+import clacoto.docs_.docs_blocks as db
+
+
+def test_block_wraps_body_in_both_markers():
+    """The block is exactly the two markers around the body, one per line."""
+    block = db.docs_blocks_block('demo', 'body line')
+    assert block.splitlines() == ['<!-- generated:demo -->', 'body line', '<!-- /generated:demo -->']
+
+
+def test_replace_appends_block_when_markers_absent():
+    """A file without markers gets the block appended, its prose kept."""
+    text = '# Page\n\nProse.\n'
+    new = db.docs_blocks_replace(text, 'demo', '| a | b |')
+    assert new.startswith('# Page\n\nProse.')
+    assert '<!-- generated:demo -->' in new and '<!-- /generated:demo -->' in new
+    assert '| a | b |' in new
+
+
+def test_replace_swaps_content_between_markers_keeps_prose():
+    """Only the block content is swapped; everything outside is byte-identical."""
+    text = ('# Page\n\n<!-- generated:demo -->\nold body\n<!-- /generated:demo -->\n\nTail.\n')
+    new = db.docs_blocks_replace(text, 'demo', 'new body')
+    assert new == ('# Page\n\n<!-- generated:demo -->\nnew body\n<!-- /generated:demo -->\n\nTail.\n')
+
+
+def test_replace_handles_dangling_markers_and_is_stable():
+    """A half marker is repaired and a second pass changes nothing."""
+    dangling_open = db.docs_blocks_replace('# Page\n<!-- generated:demo -->\nold\n', 'demo', 'new')
+    assert dangling_open.count('<!-- generated:demo -->') == 1
+    dangling_close = db.docs_blocks_replace('# Page\nold\n<!-- /generated:demo -->\n', 'demo', 'new')
+    assert dangling_close.count('<!-- /generated:demo -->') == 1
+    once = db.docs_blocks_replace(dangling_open, 'demo', 'new')
+    assert once == dangling_open
+
+
+def test_tools_table_rows_skip_test_modules(tmp_path):
+    """One row per tool module, test modules left out."""
+    table = db.docs_blocks_tools_table(_fake_tree(tmp_path) / 'tools')
+    assert '| Package | Module | What it does |' in table
+    assert '| `demo_` | `demo_tool` | The demo tool: does one thing well. |' in table
+    assert 'demo_tool_test' not in table
+
+
+def test_tools_table_missing_dir_is_a_note_row():
+    """A missing tools dir renders a note row, not a crash."""
+    assert db.docs_blocks_tools_table('/tmp/does-not-exist-xyz') == '_(no tools found)_'
+
+
+def test_gate_table_rows_from_gates_and_registry(tmp_path):
+    """Rows come from the gate modules and the parsed hook registry, with doc-page links."""
+    root = _fake_tree(tmp_path)
+    (root / 'docs' / 'claude' / 'hook' / 'claude_hook_gate_demo.md').write_text('# Demo\n', encoding='utf-8')
+    table = db.docs_blocks_gate_table(root)
+    assert '| Gate | Answers for | About |' in table
+    assert '[`claude_hook_gate_demo.py`](claude_hook_gate_demo.md)' in table
+    assert '`Write`, `Edit`' in table
+    assert 'The demo gate: stands in the path of a write.' in table
+    assert '| `claude_hook_gate_other.py` | — | — |' in table
+
+
+def test_gate_table_without_registry_degrades_to_dash_tools(tmp_path):
+    """A missing or unparseable registry leaves the rows, tools become a dash."""
+    root = _fake_tree(tmp_path)
+    (root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py').write_text('X = 1\n', encoding='utf-8')
+    table = db.docs_blocks_gate_table(root)
+    assert 'claude_hook_gate_demo.py' in table and '`Write`, `Edit`' not in table
+
+
+def test_docs_toc_rows_are_first_headings_of_every_page(tmp_path):
+    """One row per docs page, its first H1 heading."""
+    table = db.docs_blocks_docs_toc(_fake_tree(tmp_path))
+    assert '| File | Contents |' in table
+    assert '| `readme.md` | Docs |' in table
+    assert '| `claude/hook/readme.md` | Gates |' in table
+
+
+def test_docs_toc_missing_dir_is_a_note_row():
+    """A missing docs dir renders a note row, not a crash."""
+    assert db.docs_blocks_docs_toc('/tmp/does-not-exist-xyz') == '_(no docs found)_'
+
+
+def test_regenerate_then_drift_is_clean(tmp_path):
+    """After a regenerate, the drift check is empty."""
+    root = _fake_tree(tmp_path)
+    db.docs_blocks_regenerate(root)
+    assert db.docs_blocks_drift(root) == []
+
+
+def test_drift_reports_missing_file_marker_and_content(tmp_path):
+    """A missing file, missing markers and drifted content are each a finding naming the command."""
+    root = _fake_tree(tmp_path)
+    (root / 'docs' / 'readme.md').unlink()
+    (root / 'docs' / 'claude' / 'hook' / 'readme.md').write_text('# Gates\n\nNo markers here.\n', encoding='utf-8')
+    levels = {one['where']: one['level'] for one in db.docs_blocks_drift(root)}
+    assert levels['docs/readme.md'] == 'look'
+    assert levels['docs/claude/hook/readme.md'] == 'stop'
+    assert all('python -m clacoto.docs_.docs_blocks --docs' in one['what'] for one in db.docs_blocks_drift(root))
+
+
+def test_drift_reports_drifted_content(tmp_path):
+    """A page added since the regenerate drifts the TOC block."""
+    root = _fake_tree(tmp_path)
+    db.docs_blocks_regenerate(root)
+    (root / 'docs' / 'extra_page.md').write_text('# An extra page\n\nNew since the regenerate.\n', encoding='utf-8')
+    findings = db.docs_blocks_drift(root)
+    assert [one['where'] for one in findings] == ['docs/readme.md']
+    assert findings[0]['level'] == 'stop'
+
+
+def test_regenerate_creates_missing_files_and_is_idempotent(tmp_path):
+    """Missing files are created and a second pass changes nothing."""
+    results = db.docs_blocks_regenerate(tmp_path)
+    assert [one['what'] for one in results] == ['created', 'created']
+    assert (tmp_path / 'docs' / 'claude' / 'hook' / 'readme.md').is_file()
+    assert db.docs_blocks_regenerate(tmp_path) == [{'where': 'docs/claude/hook/readme.md', 'what': 'already current'},
+                                                   {'where': 'docs/readme.md', 'what': 'already current'}]
+
+
+def test_cli_check_and_docs_exit_codes(tmp_path, capsys):
+    """The CLI exits 1 on drift and 0 after a regenerate."""
+    root = _fake_tree(tmp_path)
+    assert db._main(['--root', str(root), '--check']) == 1
+    assert db._main(['--root', str(root), '--docs']) == 0
+    assert db._main(['--root', str(root), '--check']) == 0
+    out = capsys.readouterr().out
+    assert 'updated' in out and 'docs blocks are current' in out
+
+
+def _fake_tree(root: Path) -> Path:
+    """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
+    gates = root / 'hooks' / 'claude_hook' / 'gate'
+    gates.mkdir(parents=True)
+    (gates / 'claude_hook_gate_demo.py').write_text(
+        '"""\nThe demo gate: stands in the path of a write.\n\nLonger policy below.\n"""\n', encoding='utf-8')
+    (gates / 'claude_hook_gate_other.py').write_text('X = 1\n', encoding='utf-8')
+    hook = root / 'src' / 'clacoto' / 'clacoto'
+    hook.mkdir(parents=True)
+    (hook / 'clacoto_hook.py').write_text(
+        "CLACOTO_HOOK_CHECKS = {\n"
+        "    'demo': {'file': 'hooks/claude_hook/gate/claude_hook_gate_demo.py', 'tools': ('Write', 'Edit')},\n"
+        "    'other': {'file': 'hooks/claude_hook/gate/claude_hook_gate_other.py', 'tools': ()},\n"
+        "}\n", encoding='utf-8')
+    tools = root / 'tools' / 'demo_'
+    tools.mkdir(parents=True)
+    (tools / 'demo_tool.py').write_text('"""The demo tool: does one thing well."""\n', encoding='utf-8')
+    (tools / 'demo_tool_test.py').write_text('"""Test module — not a tool."""\n', encoding='utf-8')
+    docs = root / 'docs' / 'claude' / 'hook'
+    docs.mkdir(parents=True)
+    (docs / 'readme.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
+    (root / 'docs' / 'readme.md').write_text('# Docs\n\nContents below.\n', encoding='utf-8')
+    return root

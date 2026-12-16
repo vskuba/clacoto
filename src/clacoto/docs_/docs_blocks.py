@@ -1,0 +1,358 @@
+"""
+Generated docs blocks — markdown blocks whose content is rendered from the code around them.
+
+Search: docs blocks, generated marker, docs drift, regenerate docs, table from code
+
+A block is a pair of HTML comments around the rendered content:
+
+    <!-- generated:NAME -->
+    ...rendered content...
+    <!-- /generated:NAME -->
+
+The engine keeps a registry of (file, name, renderer) triples. `docs_blocks_regenerate`
+writes the registered blocks in place; `docs_blocks_drift` reports what a regeneration would
+change — a drifted block is a doc that lies about the code it describes. Renderers walk the
+tree with `ast` and `os` only and never import the code they describe, so a docs run cannot
+be broken by the code it reads. A project registers its blocks by passing its own registry to
+the two functions above or by appending to `DOCS_BLOCKS`; the public renderers cover the two
+common tables — a tools inventory and a docs contents table.
+
+CLI:
+
+    python -m clacoto.docs_.docs_blocks --docs      # regenerate the registered blocks in place
+    python -m clacoto.docs_.docs_blocks --check     # drift findings; exit 1 when any
+    python -m clacoto.docs_.docs_blocks             # list the registry
+    python -m clacoto.docs_.docs_blocks --root DIR  # the tree to work on (default: cwd)
+"""
+import argparse
+import ast
+import os
+import sys
+from pathlib import Path
+
+# ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
+DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
+
+# Strictness levels of a finding — the same words the precheck uses.
+DOCS_BLOCKS_LEVEL_STOP = 'stop'
+DOCS_BLOCKS_LEVEL_LOOK = 'look'
+
+
+# --- The block contract ---
+
+def docs_blocks_begin(name: str) -> str:
+    """The opening marker line of a named block.
+
+    Search: block start marker, generated block opening, docs block begin tag
+    """
+    return f'<!-- generated:{name} -->'
+
+
+def docs_blocks_end(name: str) -> str:
+    """The closing marker line of a named block.
+
+    Search: block end marker, generated block closing, docs block end tag
+    """
+    return f'<!-- /generated:{name} -->'
+
+
+def docs_blocks_block(name: str, body: str) -> str:
+    """A whole block: the two markers around the body, each marker on its own line.
+
+    Search: wrap body in markers, build a docs block, marker pair around content
+    """
+    return f'{docs_blocks_begin(name)}\n{body.strip(chr(10))}\n{docs_blocks_end(name)}'
+
+
+def docs_blocks_replace(text: str, name: str, body: str) -> str:
+    """The text with the named block's content replaced; the markers absent, the block is appended.
+
+    Search: replace block content, insert generated block, swap docs block body
+
+    Everything outside the two markers survives byte for byte, so a file with prose around
+    the block keeps its prose. Four shapes are handled: both markers present (the first block
+    of the name is replaced), a dangling opening marker (everything from it is cut, a fresh
+    block appended), a dangling closing marker (the block is put in its place), no markers at
+    all (the block is appended). Never raises — a missing marker is a finding, not a crash.
+    """
+    begin = docs_blocks_begin(name)
+    end = docs_blocks_end(name)
+    block = docs_blocks_block(name, body)
+    if begin in text and end in text:
+        start = text.index(begin)
+        stop = text.index(end, start) + len(end)
+        return text[:start] + block + text[stop:]
+    if begin in text:
+        return text[:text.index(begin)].rstrip() + '\n\n' + block + '\n'
+    if end in text:
+        return text[:text.index(end)] + block + '\n'
+    head = text.rstrip() + '\n\n' if text.strip() else ''
+    return head + block + '\n'
+
+
+# --- The renderers ---
+
+def docs_blocks_tools_table(tools_dir) -> str:
+    """A package/module/first-docstring-line table over a tools directory.
+
+    Search: tools inventory table, package module docstring table, list a tools directory
+
+    Every subdirectory of `tools_dir` is one package; every `.py` under it is a row — test
+    modules (`*_test.py`, `test_*.py`, `conftest.py`) are left out, and a package whose
+    `__init__.py` carries a docstring shows that line. The directory is walked with `os`
+    only; nothing is imported. A missing or empty directory renders a single note row.
+    """
+    tools = Path(tools_dir)
+    rows = []
+    if tools.is_dir():
+        packages = sorted((p for p in tools.iterdir() if p.is_dir() and not p.name.startswith('.')),
+                          key=lambda p: p.name)
+        for package in packages:
+            modules = sorted(package.rglob('*.py'), key=lambda p: p.relative_to(tools).as_posix())
+            for module in modules:
+                if module.stem.endswith('_test') or module.stem.startswith('test_') or module.stem == 'conftest':
+                    continue
+                summary = _docs_blocks_summary(module)
+                if module.name == '__init__.py' and not summary:
+                    continue
+                rel = module.relative_to(package).with_suffix('').as_posix()
+                rows.append(f'| `{package.name}` | `{rel}` | {_docs_blocks_escape(summary)} |')
+    if not rows:
+        return '_(no tools found)_'
+    return ('| Package | Module | What it does |\n|---------|--------|-------------|\n'
+            + '\n'.join(rows))
+
+
+def docs_blocks_gate_table(root) -> str:
+    """The gate table of `hooks/claude_hook/gate/`: one row per gate module.
+
+    Search: hook gate table, gates from the hook registry, gate inventory with tools
+
+    The row's About is the first line of the module docstring; the Tools column comes from the
+    `CLACOTO_HOOK_CHECKS` registry of `src/clacoto/clacoto/clacoto_hook.py`, read by parsing —
+    the registry is data, never imported. The gate name links to its doc page in `docs/claude/
+    hook/` when that page exists. A missing gate directory renders a single note row.
+    """
+    root = Path(root)
+    gate_dir = root / 'hooks' / 'claude_hook' / 'gate'
+    checks = _docs_blocks_hook_checks(root)
+    rows = []
+    if gate_dir.is_dir():
+        gates = sorted((p for p in gate_dir.glob('*.py')
+                        if p.name != '__init__.py' and not p.stem.endswith('_test')),
+                       key=lambda p: p.name)
+        for gate in gates:
+            row = checks.get(f'hooks/claude_hook/gate/{gate.name}', {})
+            tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
+            page = (root / 'docs' / 'claude' / 'hook' / f'{gate.stem}.md').is_file()
+            label = f'[`{gate.name}`]({gate.stem}.md)' if page else f'`{gate.name}`'
+            rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(gate))} |')
+    if not rows:
+        return '_(no gate modules found)_'
+    return '| Gate | Answers for | About |\n|------|-------------|-------|\n' + '\n'.join(rows)
+
+
+def docs_blocks_docs_toc(root) -> str:
+    """The contents table of `docs/`: every markdown file, one row, its first heading.
+
+    Search: docs contents table, table of contents from headings, list docs pages
+
+    `docs/` is walked recursively; the heading is the first `# ` line of the file, falling
+    back to the file stem when there is none. Nothing is imported. A missing `docs/` renders
+    a single note row.
+    """
+    root = Path(root)
+    docs = root / 'docs'
+    rows = []
+    if docs.is_dir():
+        pages = sorted(docs.rglob('*.md'), key=lambda p: p.relative_to(docs).as_posix())
+        for page in pages:
+            rel = page.relative_to(docs).as_posix()
+            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
+    if not rows:
+        return '_(no docs found)_'
+    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
+
+
+# --- The registry and its driver ---
+
+# The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
+# its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
+DOCS_BLOCKS = [
+    ('docs/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
+    ('docs/readme.md', 'docs-toc', docs_blocks_docs_toc),
+]
+
+
+def docs_blocks_layer_dir(base):
+    """The tree whose `docs/` holds the registered blocks: the submodule first, the checkout after.
+
+    Search: locate the docs tree, submodule or checkout docs dir, find the registered docs root
+
+    A consumer project has the blocks under `.clacoto/core/docs`; a layer checkout has them
+    under `docs/`. Returns `None` when neither holds a registered file — the caller then skips
+    with a note instead of failing.
+    """
+    base = Path(base)
+    for candidate in (base / '.clacoto' / 'core', base):
+        docs = candidate / 'docs'
+        if docs.is_dir() and any((candidate / rel).is_file() for rel, _, _ in DOCS_BLOCKS):
+            return candidate
+    return None
+
+
+def docs_blocks_drift(root, registry=None) -> list:
+    """What a regeneration would change: missing files, missing markers, drifted content.
+
+    Search: docs drift findings, check blocks against renderers, report stale generated docs
+
+    One dict per finding — `where` (the file), `level` (`stop` for content and markers, `look`
+    for a missing file), `what` (the finding, naming the regenerate command). A file whose
+    block matches its renderer is not reported; the function never raises on a missing file.
+    """
+    registry = DOCS_BLOCKS if registry is None else registry
+    root = Path(root)
+    findings = []
+    for rel, name, render in registry:
+        path = root / rel
+        where = rel.replace(os.sep, '/')
+        if not path.is_file():
+            findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_LOOK,
+                             'what': f'{rel} is missing — create it with `{DOCS_BLOCKS_REGENERATE}`'})
+            continue
+        text = path.read_text(encoding='utf-8')
+        begin = docs_blocks_begin(name)
+        end = docs_blocks_end(name)
+        if begin not in text or end not in text:
+            findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
+                             'what': f'no `{name}` block in {rel} — insert it with `{DOCS_BLOCKS_REGENERATE}`'})
+            continue
+        start = text.index(begin) + len(begin)
+        stop = text.index(end, start)
+        if text[start:stop].strip('\n') != render(root).strip('\n'):
+            findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
+                             'what': f'block `{name}` in {rel} drifted from its renderer — regenerate with `{DOCS_BLOCKS_REGENERATE}`'})
+    return findings
+
+
+def docs_blocks_regenerate(root, registry=None) -> list:
+    """Write every registered block in place; one dict per file — `where`, `what` (what happened).
+
+    Search: regenerate docs blocks, write blocks in place, refresh generated tables
+
+    Missing files are created first (empty), so a renderer sees the whole final tree while the
+    bodies are rendered — one pass converges. Then each block is replaced or appended; the file
+    keeps its prose. The result list says what happened to each file (`created`, `updated`,
+    `already current`), so a caller can assert on it; the write is the only side effect.
+    """
+    registry = DOCS_BLOCKS if registry is None else registry
+    root = Path(root)
+    results = []
+    created = set()
+    for rel, _, _ in registry:
+        path = root / rel
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('', encoding='utf-8')
+            created.add(rel)
+    bodies = [render(root) for _, _, render in registry]
+    for (rel, name, _render), body in zip(registry, bodies):
+        path = root / rel
+        text = path.read_text(encoding='utf-8')
+        new = docs_blocks_replace(text, name, body)
+        if new != text:
+            path.write_text(new, encoding='utf-8')
+        what = 'created' if rel in created else ('updated' if new != text else 'already current')
+        results.append({'where': rel.replace(os.sep, '/'), 'what': what})
+    return results
+
+
+# --- The privates ---
+
+def _docs_blocks_summary(path: Path) -> str:
+    """The first non-empty line of a module's docstring, read by parsing — never by importing."""
+    try:
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+    except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+        return ''
+    return _docs_blocks_first_line(ast.get_docstring(tree) or '')
+
+
+def _docs_blocks_first_line(text: str) -> str:
+    """The first non-empty line of a text, or an empty string."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return ''
+
+
+def _docs_blocks_first_heading(page: Path) -> str:
+    """The first `# ` heading of a markdown file within its first 40 lines, or the file stem."""
+    try:
+        lines = page.read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return ''
+    for line in lines[:40]:
+        if line.startswith('# '):
+            return line[2:].strip()
+    return page.stem
+
+
+def _docs_blocks_escape(cell: str) -> str:
+    """A markdown table cell: pipes escaped, whitespace runs collapsed, empty becomes an em dash."""
+    flat = ' '.join(cell.split())
+    if not flat:
+        return '—'
+    return flat.replace('|', '\\|')
+
+
+def _docs_blocks_hook_checks(root: Path) -> dict:
+    """The `CLACOTO_HOOK_CHECKS` rows keyed by their file, read by parsing the hook module."""
+    path = root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py'
+    if not path.is_file():
+        return {}
+    try:
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+    except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+        return {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == 'CLACOTO_HOOK_CHECKS' for t in node.targets):
+            continue
+        try:
+            value = ast.literal_eval(node.value)
+        except ValueError:
+            return {}
+        if isinstance(value, dict):
+            return {row.get('file', ''): row for row in value.values() if isinstance(row, dict)}
+    return {}
+
+
+def _main(argv) -> int:
+    ap = argparse.ArgumentParser(prog='docs_blocks', description=__doc__.splitlines()[1])
+    ap.add_argument('--root', default='.', help='the tree whose docs blocks are regenerated or checked')
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--docs', action='store_true', help='regenerate the registered blocks in place')
+    mode.add_argument('--check', action='store_true', help='report drift findings; exit 1 when any')
+    args = ap.parse_args(argv)
+    root = Path(args.root)
+    if args.check:
+        findings = docs_blocks_drift(root)
+        for one in findings:
+            print(f"{one['level']}: {one['where']}: {one['what']}")
+        print(f'{len(findings)} finding(s)' if findings else 'docs blocks are current')
+        return 1 if findings else 0
+    if args.docs:
+        for one in docs_blocks_regenerate(root):
+            print(f"{one['where']}: {one['what']}")
+        return 0
+    print('Registered docs blocks:')
+    for rel, name, render in DOCS_BLOCKS:
+        print(f'  {rel}: {docs_blocks_begin(name)} … {docs_blocks_end(name)} ({render.__name__})')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))
