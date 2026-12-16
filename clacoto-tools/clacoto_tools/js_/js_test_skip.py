@@ -1,5 +1,7 @@
 """Skipped tests in JS suites: who is hidden, switched off by which condition, and with what justification.
 
+    Search: skipped tests in js suites, who switched tests off and with what justification, it dot skip without a reason
+
     PYTHONPATH=clacoto python -m js_.js_test_skip specs/                # report in words
     PYTHONPATH=clacoto python -m js_.js_test_skip . --json              # machine-readable
     PYTHONPATH=clacoto python -m js_.js_test_skip specs --tag '@note' --fail-on missing_note,only
@@ -134,6 +136,8 @@ def js_test_skip_scan_text(text: str, *, path: str = '',
                            gate_re=JS_TEST_SKIP_GATE) -> list:
     """Find skipped tests in one JS text; nothing is read and nothing is written.
 
+    Search: find skipped tests in one js text, which its are skipped in a spec, skip conditions in a file
+
     Args:
         text: the contents of a spec file.
         path: how to label the findings (goes into the result as is).
@@ -154,6 +158,8 @@ def js_test_skip_scan(paths, *, suffixes=JS_TEST_SKIP_SUFFIXES,
                       skip=JS_TEST_SKIP_SKIP_DIRS, note_tags=JS_TEST_SKIP_NOTE_TAGS,
                       require_tag: bool = True, gate_re=JS_TEST_SKIP_GATE) -> list:
     """Find skipped tests in a tree (or in single files); read-only.
+
+    Search: skipped tests across a tree of specs, find all it.skip in a folder, read only scan of disabled tests
 
     Args:
         paths: a file, a directory, or a list of either.
@@ -181,6 +187,8 @@ def js_test_skip_lint(roots, *, suffixes=JS_TEST_SKIP_SUFFIXES,
                       require_tag: bool = True, gate_re=JS_TEST_SKIP_GATE,
                       fail_on=JS_TEST_SKIP_FAIL_ON) -> dict:
     """Run the rules over a tree and give a verdict: numbers by category and what is violated.
+
+    Search: verdict on skipped tests by category, lint rules over skipped specs, who violates the skip policy
 
     Args:
         roots: files and directories to check.
@@ -219,7 +227,10 @@ def js_test_skip_lint(roots, *, suffixes=JS_TEST_SKIP_SUFFIXES,
 
 
 def js_test_skip_format(report: dict, *, limit: int = 0) -> str:
-    """The report in words: numbers by category and the list of findings by file. Empty — "nothing found"."""
+    """The report in words: numbers by category and the list of findings by file. Empty — "nothing found".
+
+    Search: skipped tests report in words, numbers by category and findings by file, readable skip report
+    """
     counts = report['counts']
     out = [f"Files with findings: {counts['files']}.",
            f"  skip:         {counts['skip']} "
@@ -253,7 +264,10 @@ def js_test_skip_format(report: dict, *, limit: int = 0) -> str:
 
 
 def main() -> int:
-    """CLI: python -m js_.js_test_skip <file|directory> … [--json] [--tag @note] [--fail-on …]."""
+    """CLI: python -m js_.js_test_skip <file|directory> … [--json] [--tag @note] [--fail-on …].
+
+    Search: skipped tests report from the command line, js test skip cli scan, run the skip audit as a tool
+    """
     ap = argparse.ArgumentParser(
         description='skipped tests in mocha/wdio: where, in which nesting, with what justification.')
     ap.add_argument('roots', nargs='+', help='spec trees or single files')
