@@ -35,6 +35,7 @@ every deploy, and it is needed exactly every time.
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
+| `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -61,7 +62,10 @@ code too, the rule is the same.
 not run, rather than passing silently: "checked" and "could not check" are different.
 """
 import ast
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import warnings
@@ -86,10 +90,11 @@ from clacoto.page_.page_wire import page_wire_check
 from clacoto.code_.code_dead import CODE_DEAD_GONE, code_dead
 from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
-from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
+from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE, CODE_CYRILLIC_SKIP, code_cyrillic
 from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
-                                        code_private_file, code_private_words)
+                                        code_private_file, code_private_word_hits,
+                                        code_private_words)
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
@@ -100,7 +105,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'layers', 'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -116,6 +121,16 @@ DEPLOY_PRECHECK_SHOW = 8
 # The branch to compare against for "what is departing". ⚠ Without it the working
 # tree remains: a fresh clone or a differently named branch must not crash the set.
 DEPLOY_PRECHECK_BASE = 'origin/master'
+
+# The trailer a project may require on every departing commit (`Co-Authored-By:`).
+# ⚠ Absent by default: the layer does not invent obligations for a foreign project.
+DEPLOY_PRECHECK_TRAILER_ENV = 'CLACOTO_COMMIT_TRAILER'
+
+# The only author/committer address shape a public GitHub repository may carry.
+DEPLOY_PRECHECK_NOREPLY = '@users.noreply.github.com'
+
+# Subject length cap of a departing commit — the git convention.
+DEPLOY_PRECHECK_SUBJECT_MAX = 72
 
 # Kinds of migration findings that really break a deploy. ⚠⚠ The other kinds are
 # returned as `look`, and this is not leniency: `unguarded`, `no-stage-markers`, and
@@ -702,6 +717,124 @@ def _check_private(base: Path, going) -> list[dict]:
     return out
 
 
+def _check_commits(base: Path, going) -> list[dict]:
+    """The commits ahead of the upstream: author addresses, message shape, required trailer.
+
+    ## ⚠⚠ The selection is commits, not files
+
+    `origin/<branch>..HEAD` is exactly what deploys; `going` and `whole` do not
+    change it — a commit is judged whole, not by the files it touched. No upstream
+    (a fresh branch nobody pushed, a detached HEAD) — a note, not a finding: there
+    is nothing to judge against.
+
+    ⚠⚠ Public is decided **once per run** (`_commits_public`), not per commit: the
+    only network this check may touch is one optional `gh repo view` call.
+
+    Levels: a non-noreply address on a public repo and a denylisted address on any
+    repo are `stop` (a rule, not a guess); the message shape is `look`; a configured
+    required trailer (`CLACOTO_COMMIT_TRAILER`) missing is `stop` — it was required.
+    """
+    branch = (_git(base, 'symbolic-ref', '--short', '-q', 'HEAD') or '').strip()
+    if not branch:
+        return [_note('commits', 'no branch (detached HEAD) — skipped')]
+
+    upstream = f'origin/{branch}'
+    if _git(base, 'rev-parse', '--verify', '--quiet', upstream) is None:
+        return [_note('commits', f'no upstream {upstream} — skipped')]
+
+    raw = _git(base, 'log', '--format=%H%x1f%ae%x1f%ce%x1f%B%x1e', f'{upstream}..HEAD')
+    if raw is None:
+        return [_note('commits', f'{upstream}..HEAD unreadable — skipped')]
+
+    # ⚠ git appends a newline after each record: strip it, or the next sha carries a `\n`.
+    commits = [one.strip().split('\x1f') for one in raw.split('\x1e') if one.strip()]
+    if not commits:
+        return []
+
+    words = code_private_words()
+    public = _commits_public(base, words)
+    trailer = os.environ.get(DEPLOY_PRECHECK_TRAILER_ENV, '').strip()
+
+    out = []
+    for sha, author, committer, message in commits:
+        ref = sha[:8]
+        for role, address in (('author', author), ('committer', committer)):
+            if public and not address.lower().endswith(DEPLOY_PRECHECK_NOREPLY):
+                out.append(_commit_row(ref, DEPLOY_PRECHECK_STOP,
+                                       f'{role} e-mail `{address}` — not a GitHub noreply '
+                                       'address on a public repository'))
+            for hit in code_private_word_hits(address, words):
+                out.append(_commit_row(ref, DEPLOY_PRECHECK_STOP,
+                                       f"{role} e-mail `{address}` — {hit['what']}"))
+        out += _commit_shape(ref, message)
+        if trailer and not any(line.startswith(trailer) for line in message.splitlines()):
+            out.append(_commit_row(ref, DEPLOY_PRECHECK_STOP,
+                                   f'required trailer `{trailer}` missing'))
+
+    return out
+
+
+def _commit_row(ref: str, level: str, what: str) -> dict:
+    """One commits finding: `where` is the short sha — a commit has no file path."""
+    return {'check': 'commits', 'level': level, 'where': ref, 'what': what}
+
+
+def _commit_shape(ref: str, message: str) -> list[dict]:
+    """Message shape — `look`: an English subject, 72 chars, a blank line before the body."""
+    lines = message.splitlines()
+    subject = lines[0] if lines else ''
+    out = []
+    if CODE_CYRILLIC_RE.search(subject):
+        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK, 'subject is not English (Cyrillic)'))
+    if len(subject) > DEPLOY_PRECHECK_SUBJECT_MAX:
+        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK,
+                               f'subject is {len(subject)} chars — '
+                               f'over {DEPLOY_PRECHECK_SUBJECT_MAX}'))
+    if len(lines) > 1 and lines[1].strip():
+        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK,
+                               'no blank line between subject and body'))
+    return out
+
+
+def _commits_public(base: Path, words) -> bool:
+    """Whether the repository is public: gh on a github.com remote, else the denylist marker.
+
+    ⚠⚠ The fallback is the marker the `private` check already lives by: the owner's
+    denylist file (`code_private_words`) exists because the repo is public — that is
+    the module's own premise ("The repo is public; the machine that works on it is
+    not"). No gh answer and no file — the repository is not public.
+
+    ⚠ A gh that cannot answer (not authorized, offline, no such repo) falls back to
+    the marker too: the check must stay runnable without the network.
+    """
+    url = _git(base, 'remote', 'get-url', 'origin') or ''
+    if 'github.com' in url and shutil.which('gh'):
+        visibility = _gh_visibility(base)
+        if visibility is not None:
+            return visibility == 'PUBLIC'
+    return bool(words['present'])
+
+
+def _gh_visibility(base: Path):
+    """The `gh repo view --json visibility` answer, or None when gh cannot answer."""
+    try:
+        got = subprocess.run(['gh', 'repo', 'view', '--json', 'visibility'],
+                             cwd=str(base), capture_output=True, text=True,
+                             check=False, timeout=30)
+        if got.returncode != 0:
+            return None
+        return json.loads(got.stdout).get('visibility')
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def _git(base: Path, *args):
+    """One local git call: stdout on success, None on failure — no network, no exception."""
+    got = subprocess.run(['git', '-C', str(base), *args],
+                         capture_output=True, text=True, check=False)
+    return got.stdout if got.returncode == 0 else None
+
+
 def _dicts(text: str) -> dict:
     """Top-level dict registries of a file: {name: (line, string keys)}.
 
@@ -770,7 +903,8 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'layers': _check_la
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
-           'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private}
+           'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private,
+           'commits': _check_commits}
 
 
 if __name__ == '__main__':

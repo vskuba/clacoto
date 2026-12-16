@@ -1,6 +1,6 @@
-# Deploy Precheck — ten checks of what leaves for prod
+# Deploy Precheck — thirteen checks of what leaves for prod
 
-> `deploy_precheck` gathers ten checks from the layer and runs them over the code that
+> `deploy_precheck` gathers thirteen checks from the layer and runs them over the code that
 > **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
 > (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
 
@@ -15,7 +15,8 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
-| `order` | `code_def_order` | stop | a public above a private — order findings: run `code_def_order --fix` |
+| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
+| `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; `look` is old debt, `stop` is the same line touched now |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
 | `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |
@@ -25,6 +26,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `keys` | dict-registry parsing | watch | a key vanished from a registry — a set value reverts to the default |
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
+| `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 
 ⚠ `private` differs from the rest: the **denylist file is not in the repo** — it would
 defeat its own purpose. It lives in `~/.config/clacoto/private-words.txt`
@@ -114,7 +116,31 @@ earlier and sits in an untouched file. The honest full sweep is `--whole --only
 private` with the denylist in place; the layer's own fixture addresses answer for
 themselves in `code_private_allow.txt` next to the tool.
 
-## 7. Adjacent
+## 7. `commits` — the commits that leave for the upstream
+
+The selection here is **commits, not files**: everything in `origin/<branch>..HEAD`
+is judged whole, and `--whole` does not widen it. No upstream (a fresh branch nobody
+pushed, a detached HEAD) — the check is skipped with a note.
+
+What is judged, per commit:
+
+- **Author and committer e-mail.** On a **public** repository only a GitHub noreply
+  address (`*@users.noreply.github.com`) is allowed — anything else is a `stop`.
+  Public is decided by `gh repo view --json visibility` when the remote is
+  github.com and `gh` is available; otherwise the explicit marker the `private`
+  check already lives by: the owner's denylist file exists because the repo is
+  public. A gh that cannot answer falls back to the marker too. The visibility
+  answer is taken **once per run** — the only network this check may touch is that
+  one optional gh call. On **any** repository an address matched by the private
+  words file (`code_private_words`, `~/.config/clacoto/private-words.txt`, may be
+  absent) is a `stop`.
+- **Message shape — `watch`:** an English subject (no Cyrillic), a subject of at
+  most 72 characters, a blank line between the subject and the body.
+- **A required trailer.** `CLACOTO_COMMIT_TRAILER` (e.g. `Co-Authored-By:`) names a
+  trailer every departing commit must carry; a commit without it is a `stop`.
+  Unset by default — no check, the layer invents no obligations for a foreign project.
+
+## 8. Adjacent
 
 - `claude/hook/` — the hooks' contract, the interruption policy and the gates themselves
 - `tool_find.md` — searching by words: what does this

@@ -141,7 +141,7 @@ def code_private_text(text: str, words=None) -> list[dict]:
 
     Search: scan a text for private traces; denylist match on a string.
     """
-    out = _private_words_findings(text, words)
+    out = code_private_word_hits(text, words)
     out += _private_shape_findings(text)
     return out
 
@@ -190,8 +190,15 @@ def code_private_allowed(rel: str, number, allow) -> bool:
                for pat_path, pat_line, _ in allow)
 
 
-def _private_words_findings(text, words) -> list[dict]:
-    """Denylist hits: a word by substring, a regex by search — one hit per line per entry."""
+def code_private_word_hits(text: str, words) -> list[dict]:
+    """Denylist-only findings in a text: {'line', 'level', 'what'}; the shape detectors stay out.
+
+    Search: match a text against the private words; denylist hits without shapes.
+
+    ⚠ For callers that judge a single value (a commit author address) where the
+    shapes would over-reach: a real-domain address is legal on a private repository,
+    and only the owner's list forbids it there.
+    """
     if not words:
         return []
 
