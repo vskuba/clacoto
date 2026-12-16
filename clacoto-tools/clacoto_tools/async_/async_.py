@@ -9,6 +9,8 @@ async_loop_tasks: dict = {}
 def async_loop_init(loop: asyncio.AbstractEventLoop, loop_task, tread_name):
     """Remember the application's event loop and its task — so they can be reached from a foreign thread.
 
+    Search: remember the running event loop, reach the asyncio loop from another thread, register the loop task for later cancel, startup wiring of the event loop
+
     Called once at startup: without it the rest of the module's functions are silent.
 
     Args:
@@ -29,6 +31,8 @@ def async_loop_init(loop: asyncio.AbstractEventLoop, loop_task, tread_name):
 async def async_waiting_start():
     """Stop — wait until someone calls `async_waiting_clear`.
 
+    Search: pause the asyncio wait until someone clears, hold the loop on an event gate, wait for a signal from another thread
+
     ⚠ Without `async_loop_init` it returns at once and silently: there is simply
     no waiting event. The event is one per process — a second waiter is released by the same single
     `clear` as the first.
@@ -41,6 +45,8 @@ async def async_waiting_start():
 
 def async_waiting_clear():
     """Lift the pause set by `async_waiting_start` — callable from a foreign thread.
+
+    Search: release the paused wait from another thread, clear the async waiting gate, wake the loop that is waiting
 
     The flag is set through `call_soon_threadsafe`, so the call is safe from where
     the application's event loop does not run.
@@ -61,6 +67,8 @@ def async_waiting_clear():
 def async_waiting_is_active() -> bool:
     """Is the pause set now — `True` until the waiting is released.
 
+    Search: is the async wait set now, check the waiting flag, is the loop paused on the gate
+
     Returns:
         bool: `False` both when there is no pause and when the module is not initialized —
         these two cases are indistinguishable from here.
@@ -74,6 +82,8 @@ def async_waiting_is_active() -> bool:
 
 def async_loop_task_cancel(tread_name):
     """Cancel the task registered in `async_loop_init` — from any thread.
+
+    Search: cancel the asyncio task by name from another thread, stop the registered loop task, kill the task running in the event loop
 
     Args:
         tread_name: the name under which the task was put.
