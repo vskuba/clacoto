@@ -1,5 +1,7 @@
 """tmux from the outside: which panes exist, which one holds a process, bring a pane on screen.
 
+Search: tmux from the outside, which panes exist and which holds a process, bring a pane on screen
+
 ```bash
 PYTHONPATH=. python -m tmux_.tmux_ panes            # all panes of all sessions
 PYTHONPATH=. python -m tmux_.tmux_ pane-of PID      # the process's pane (or empty)
@@ -26,6 +28,8 @@ TMUX_PARENT_DEPTH = 12
 
 def tmux_panes() -> list:
     """All tmux panes: `[{pane_pid, target, session, window, name, attached, title, shown}]`.
+
+    Search: all tmux panes with ids and titles, list sessions windows and panes, where is my process in tmux
 
     `shown` — the pane is on screen right now: the active pane of the active window in a session with a client.
 
@@ -60,6 +64,8 @@ def tmux_panes() -> list:
 def tmux_pane_of_pid(pid: int, panes: list = None) -> str:
     """The pane where process `pid` runs (itself or an ancestor is the pane process).
 
+    Search: the pane where a process runs, find the pane owning a pid, which tmux pane ate this process
+
     Returns:
         Target `session:window.pane` or an empty string if the process is not in tmux.
     """
@@ -72,6 +78,8 @@ def tmux_pane_of_pid(pid: int, panes: list = None) -> str:
 
 def tmux_clients() -> list:
     """Attached tmux clients — terminal windows where tmux is on screen, freshest first.
+
+    Search: attached tmux clients, terminal windows showing tmux, which terminal displays the session
 
     Returns:
         `[{pid, name, session, activity}]`: `pid` — the client process (its ancestors are the
@@ -89,6 +97,8 @@ def tmux_clients() -> list:
 
 def tmux_focus(target: str, steal: bool = True, client: str = '') -> bool:
     """Bring a pane on screen: its window is selected in the tmux session, a client is switched to it.
+
+    Search: bring a pane on screen, select the window in the tmux session, switch the client to that pane
 
     The client is the one already showing the target's session (the tab where it is open);
     if there is none — the most recently active one: it gets switched to a foreign session.
@@ -135,6 +145,8 @@ def tmux_focus(target: str, steal: bool = True, client: str = '') -> bool:
 def tmux_window_new(session: str, cwd: str, command: list, name: str = '') -> bool:
     """A new window in a tmux session with a program — it is shown to the session's clients at once.
 
+    Search: new tmux window with a program, open a window shown to clients at once, launch a tool in a fresh window
+
     ⚠ The program gets the PATH of the **caller** (the tmux client), not the server's: from a
     service without nvm a bare `claude` is not found, the window closes silently, and the call
     reports success. Programs from the human's PATH — via `bash -ic '…'`.
@@ -146,13 +158,18 @@ def tmux_window_new(session: str, cwd: str, command: list, name: str = '') -> bo
 
 
 def tmux_sessions() -> list:
-    """Names of all tmux sessions; no server — an empty list."""
+    """Names of all tmux sessions; no server — an empty list.
+
+    Search: names of all tmux sessions, list tmux servers sessions, what sessions are running
+    """
     return _tmux_run('list-sessions', '-F', '#{session_name}').split()
 
 
 def tmux_session_new(name: str, cwd: str, command: list) -> bool:
     """A new tmux session in the background (no terminal) with a program — it will be shown by a
     tab that attaches later (`tmux attach -t =NAME`), or by a click on "hidden" in the sessions table.
+
+    Search: new tmux session in the background, detached session with a program, hidden session a tab attaches later
 
     ⚠ Name taken — refusal (False), a foreign session is not touched. ⚠ The program's PATH is the
     tmux server's or the caller's; programs from the human's PATH — via `bash -ic '…'` (as in `tmux_window_new`).
@@ -161,12 +178,17 @@ def tmux_session_new(name: str, cwd: str, command: list) -> bool:
 
 
 def tmux_pane_title(target: str) -> str:
-    """The pane title right now — as set by the program inside it; no pane — empty."""
+    """The pane title right now — as set by the program inside it; no pane — empty.
+
+    Search: pane title as the program set it, current title of a tmux pane, what does this pane show
+    """
     return _tmux_run('display-message', '-p', '-t', target, '#{pane_title}').strip()
 
 
 def tmux_pane_label(target: str, label: str) -> bool:
     """Give a pane a custom name — the terminal tab header will show it instead of the program's title.
+
+    Search: name a tmux pane for the tab header, custom pane label over the program title, mark the pane in the terminal tab
 
     Written to the pane option `@claude_name`; the header is assembled by `set-titles-string` in `~/.tmux.conf`:
     `#{?@claude_name,#{?#{m/r:^[^[:alnum:]] ,#{pane_title}},#{=1:pane_title} ,}#{@claude_name},#T}` —
@@ -182,12 +204,18 @@ def tmux_pane_label(target: str, label: str) -> bool:
 
 def tmux_pane_kill(target: str) -> bool:
     """Close a tmux pane together with its program (SIGHUP to everything in it); a window without
-    panes closes by itself."""
+    panes closes by itself.
+
+    Search: close a tmux pane with its program, kill the pane and everything inside, dismiss a pane and its process
+
+    """
     return _tmux_ok('kill-pane', '-t', target)
 
 
 def tmux_session_enter(base: str, cwd: str, command: list, name: str = '') -> list:
     """Launch a program in tmux right in this terminal — a command to `exec`.
+
+    Search: run a program in tmux in this terminal, exec command into a tmux session, enter the session from the current shell
 
     Session `base` is free (no client shows it) — the program becomes its new window and the
     terminal attaches to it; no session — it is created. Busy with another terminal — a private
