@@ -83,6 +83,9 @@ ENV_LOCAL_PATH = str(ENV_BASE_DIR / '.env.local')
 def config_get(key: str, default: str = '') -> Any:
     """
     Returns the configs by key from .env (the value from .env.local, if it is there)
+
+    Search: read an env variable from the project env, config value with a default, value from env dot local override
+
     """
     return os.getenv(key.upper(), default)
 
@@ -90,6 +93,8 @@ def config_get(key: str, default: str = '') -> Any:
 def config_env(root: str) -> dict:
     """
     The environment of **another** checkout: `.env` plus `.env.local`, without touching `os.environ`.
+
+    Search: environment of another checkout, another project's env without touching os.environ, secrets of the neighbour project
 
     Needed for tools aimed at a neighbouring project: the addresses and accounts there
     are their own, and the process stands in its own environment.
@@ -110,6 +115,8 @@ def config_setting(key: str, default: str = '', root: str = '') -> str:
     """
     One environment variable, if wanted — from another checkout.
 
+    Search: one environment variable from a chosen root, env value of a foreign checkout, setting read from another project's files
+
     Without `root` — the previous `config_get` behaviour: the process environment, where
     the variable could have come even from compose. With `root` — only the `.env` and
     `.env.local` files of that checkout: this process's environment is foreign to it, and its own
@@ -123,6 +130,8 @@ def config_setting(key: str, default: str = '', root: str = '') -> str:
 def config_update_and_save(key: str, value: Any):
     """
     Saves the config by key and value into .env
+
+    Search: save a config value into the env file, write a key to dotenv, update the project setting on disk
 
     We write into the base layer. If this same key is overridden in `.env.local`, after
     a process restart the overlay's value will come back, not the saved one — the edit
