@@ -1,6 +1,8 @@
 """
 Log check over a window: only UNfamiliar error signatures.
 
+Search: only unfamiliar error signatures in a log window, log check after deploy without the noise, new errors since the last check
+
 Watching logs with eyes after every deploy — the road to fatigue and to missing things:
 the noise (Jaeger without a key, legal RequestException) shields the new. Here — a check
 without eyes: take error/critical over a window from all environments, compress the messages
@@ -67,7 +69,10 @@ _QUOT = re.compile(r"[\"'`][^\"'`]{0,60}[\"'`]")
 
 
 def opensearch_logwatch_sig(src: dict) -> tuple:
-    """The signature of a hit: (service, normalized message + location)."""
+    """The signature of a hit: (service, normalized message + location).
+
+    Search: signature of a log hit, service plus normalized message and location, dedupe identical errors from logs
+    """
     jp = src.get('jsonPayload', {})
     msg = jp.get('message') or ''
     s = _QUOT.sub("'x'", _UUID.sub("'u'", msg))
@@ -139,6 +144,8 @@ def opensearch_logwatch(window: str = '2h', envs=('prod', 'stage', 'dev'),
 
 def opensearch_logwatch_lines(got: dict, envs=()) -> list:
     """The signature rows of the summary: with several environments — with the env in brackets.
+
+    Search: signature rows with environment in brackets, error signature summary rows, counts per new error
 
     One signature found in two environments — two rows with their own counters:
     "where exactly it happened" must be readable from the output, not from asking

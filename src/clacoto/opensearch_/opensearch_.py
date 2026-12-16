@@ -114,6 +114,8 @@ UA = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/1
 def opensearch_env(env_file: str = DEFAULT_ENV_FILE) -> dict:
     """The access config: url, the pair of cookies, the strategy.
 
+    Search: opensearch access config, url cookies and strategy, where does the cluster address come from
+
     Args:
         env_file: an explicit path — as before: a file exists — the values come from it
             (the cookie rotation writes back there), no file — os.environ. Empty (by
@@ -157,6 +159,8 @@ def opensearch_env(env_file: str = DEFAULT_ENV_FILE) -> dict:
 def opensearch_search(body: dict, env: dict | None = None, timeout: int = 90) -> dict:
     """POST a query into the search strategy; gives back the cluster's rawResponse.
 
+    Search: post a query to the opensearch strategy, raw response of a cluster search, run an opensearch body
+
     The body — the already assembled `{"params": {"index": …, "body": {…}}}`. The cookie
     rotation is handled silently: the fresh value from the response goes into the env file.
     """
@@ -195,6 +199,8 @@ def opensearch_filters(query: str = "all", filters=(), time_from: str | None = N
                        time_to: str | None = None, time_field: str = "timestamp") -> list:
     """bool.filter filters: a query fragment + match_phrase FIELD=VALUE + a time range.
 
+    Search: opensearch match phrase and time range filters, bool filter fragment for a query, filter logs by field and window
+
     `query` — `all`/`*`, a JSON query clause, or a Lucene string
     (`jsonPayload.message:*nack* AND NOT jsonPayload.logLevel:INFO`), which is wrapped
     into `query_string`. A string started with `{` counts as JSON — broken JSON falls with
@@ -215,7 +221,10 @@ def opensearch_filters(query: str = "all", filters=(), time_from: str | None = N
 
 
 def opensearch_count(index: str, query: str = "all", env: dict | None = None, **kw) -> int:
-    """The number of documents matching the query."""
+    """The number of documents matching the query.
+
+    Search: number of documents matching a query, count of hits without fetching them, how many logs match
+    """
     ns = argparse.Namespace(filter=kw.get("filter"), sort=None, size=0,
                             fields=None, time_field=kw.get("time_field", "timestamp"),
                             time_from=kw.get("time_from"), time_to=kw.get("time_to"))
@@ -224,7 +233,10 @@ def opensearch_count(index: str, query: str = "all", env: dict | None = None, **
 
 
 def opensearch_hits(index: str, query: str = "all", env: dict | None = None, **kw) -> list:
-    """The hits as a list [{index,id,ts,_source}] — for pipes and in-memory aggregations."""
+    """The hits as a list [{index,id,ts,_source}] — for pipes and in-memory aggregations.
+
+    Search: hits as a list for pipes and in memory aggregations, fetch log hits from opensearch, documents matching a query as rows
+    """
     ns = argparse.Namespace(filter=kw.get("filter"), sort=kw.get("sort", "timestamp"),
                             size=kw.get("size", 100), fields=kw.get("fields"),
                             time_field=kw.get("time_field", "timestamp"),
@@ -238,6 +250,10 @@ def opensearch_hits(index: str, query: str = "all", env: dict | None = None, **k
 
 
 def main() -> None:
+    """CLI: python -m opensearch_.opensearch_ search|count|agg — the index pattern and the query as arguments.
+
+    Search: opensearch search from the command line, query logs of an index as cli, run the opensearch tool
+    """
     ap = ToolArgumentParser(prog="opensearch_", description=__doc__.splitlines()[1])
     ap.add_argument("--env-file", default=DEFAULT_ENV_FILE,
                     help="the env file; by default the project's .env.local, no file — the process environment")
