@@ -199,6 +199,36 @@ def test_sites_skips_a_test_file(tmp_path):
     assert clacoto_alias_sites(spot, tmp_path) == []
 
 
+def test_sites_marks_a_cross_module_constant_reuse(tmp_path):
+    """An imported cross-prefix UPPER_CASE rebind is a constant_reuse site, not an assign alias."""
+    spot = tmp_path / 'deps_js.py'
+    spot.write_text('"""A walker."""\n'
+                    'from clacoto.file_.file_walk import FILE_WALK_SKIP\n'
+                    'DEPS_JS_SKIP = FILE_WALK_SKIP\n', encoding='utf-8')
+    sites = clacoto_alias_sites(spot, tmp_path)
+    assert {'old': 'DEPS_JS_SKIP', 'line': 3, 'shape': 'constant_reuse'} in sites
+
+
+def test_sites_keeps_a_same_prefix_constant_rebind_an_assign(tmp_path):
+    """A same-module-prefix UPPER_CASE rebind stays an assign alias candidate, not a reuse."""
+    spot = tmp_path / 'note_book.py'
+    spot.write_text('"""A module."""\n'
+                    'from note_book_walk import NOTE_BOOK_SKIP\n'
+                    'NOTE_BOOK_OLD_SKIP = NOTE_BOOK_SKIP\n', encoding='utf-8')
+    sites = clacoto_alias_sites(spot, tmp_path)
+    assert {'old': 'NOTE_BOOK_OLD_SKIP', 'line': 3, 'shape': 'assign'} in sites
+
+
+def test_sites_keeps_a_non_imported_constant_rebind_an_assign(tmp_path):
+    """A cross-prefix rebind of a locally defined constant is not an imported reuse — stays assign."""
+    spot = tmp_path / 'deps_js.py'
+    spot.write_text('"""A walker."""\n'
+                    "FILE_WALK_SKIP = ('node_modules',)\n"
+                    'DEPS_JS_SKIP = FILE_WALK_SKIP\n', encoding='utf-8')
+    sites = clacoto_alias_sites(spot, tmp_path)
+    assert {'old': 'DEPS_JS_SKIP', 'line': 3, 'shape': 'assign'} in sites
+
+
 def test_expired_reports_only_past_dates():
     """A row strictly before today is expired; a future date and an empty date are not."""
     today = datetime.date.today().isoformat()

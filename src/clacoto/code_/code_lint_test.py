@@ -1933,7 +1933,8 @@ def test_alias_use_wall_stops_past_remove_after(tmp_path, monkeypatch):
 
 
 def test_alias_registration_stops_on_a_new_unregistered_site(tmp_path):
-    """A new old = new rebind the registry has no row for is a stop."""
+    """A new old = new function rebind in the layer, with no registry row, is a stop."""
+    _alias_layer(tmp_path)
     _file(tmp_path, 'note_book.py', '''
         """A module."""
         note_book_root = config_root_note_book_root
@@ -1945,12 +1946,83 @@ def test_alias_registration_stops_on_a_new_unregistered_site(tmp_path):
 
 def test_alias_registration_quiet_on_a_registered_site(tmp_path):
     """A rebind whose old name is registered gives no registration finding."""
+    _alias_layer(tmp_path)
     _file(tmp_path, 'note_book.py', '''
         """A module."""
         project_root = config_root_project_root
     ''')
     assert [one for one in _alias_kinds(tmp_path)
             if one['kind'] == CODE_LINT_ALIAS_REGISTRATION] == []
+
+
+def test_alias_registration_silent_outside_the_layer(tmp_path):
+    """An extension/project cannot register into the layer registry — the rule is silent there."""
+    _file(tmp_path, 'deps_js.py', '''
+        """A dependency walker."""
+        from clacoto.file_.file_walk import FILE_WALK_SKIP
+
+        DEPS_JS_SKIP = FILE_WALK_SKIP
+    ''')
+    assert [one for one in _alias_kinds(tmp_path)
+            if one['kind'] == CODE_LINT_ALIAS_REGISTRATION] == []
+
+
+def test_alias_use_stays_outside_the_layer_while_registration_is_silent(tmp_path):
+    """In an extension a registered old name still stops on use; an unregistered rebind is silent."""
+    _file(tmp_path, 'deps_js.py', '''
+        """A dependency walker."""
+        from clacoto.file_.file_walk import FILE_WALK_SKIP
+        from project.project import project_root
+
+        DEPS_JS_SKIP = FILE_WALK_SKIP
+
+
+        def deps_js_run(path):
+            """Use the old name."""
+            return project_root(path)
+    ''')
+    found = _alias_kinds(tmp_path)
+    assert [one for one in found if one['kind'] == CODE_LINT_ALIAS_REGISTRATION] == []
+    use = [one for one in found if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert use and all(one['level'] == 'stop' for one in use)
+
+
+def test_alias_registration_constant_reuse_is_look_in_the_layer(tmp_path):
+    """An imported cross-prefix UPPER_CASE rebind in the layer is advisory look, not a stop."""
+    _alias_layer(tmp_path)
+    _file(tmp_path, 'deps_js.py', '''
+        """A dependency walker."""
+        from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+
+        DEPS_JS_SKIP = FILE_WALK_SKIP
+
+
+        def deps_js_run(path):
+            """Walk."""
+            return file_walk(path, ('.js',), skip=DEPS_JS_SKIP)
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_REGISTRATION]
+    assert len(found) == 1 and found[0]['level'] == 'look'
+    assert found[0]['name'] == 'DEPS_JS_SKIP'
+
+
+def test_alias_registration_same_prefix_constant_rebind_still_stops(tmp_path):
+    """A same-module-prefix UPPER_CASE rebind is a genuine alias candidate — still a stop."""
+    _alias_layer(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """A module."""
+        from note_book_walk import NOTE_BOOK_SKIP, note_book_walk_run
+
+        NOTE_BOOK_OLD_SKIP = NOTE_BOOK_SKIP
+
+
+        def note_book_run(path):
+            """Walk."""
+            return note_book_walk_run(path, skip=NOTE_BOOK_OLD_SKIP)
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_REGISTRATION]
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert found[0]['name'] == 'NOTE_BOOK_OLD_SKIP'
 
 
 def test_alias_rules_exempt_the_registry_and_the_env_registry():
@@ -2434,6 +2506,17 @@ def _alias_kinds(root) -> list:
     """The deprecated-alias findings only: a use of an old name, a site without a row."""
     return [one for one in code_lint(root)
             if one['kind'] in (CODE_LINT_ALIAS_USE, CODE_LINT_ALIAS_REGISTRATION)]
+
+
+def _alias_layer(root: Path) -> Path:
+    """Make `root` a layer checkout: the registry file an alias must be registered into.
+
+    The alias-registration gate is scoped to the layer; a bare tmp_path is an extension/project.
+    """
+    marker = root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_alias.py'
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text('"""The registry marker for the scope test."""\n', encoding='utf-8')
+    return root
 
 
 def _file(root, name: str, code: str) -> None:

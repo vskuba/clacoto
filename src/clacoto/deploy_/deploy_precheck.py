@@ -415,13 +415,16 @@ def _check_alias(base: Path, going) -> list[dict]:
     """The deprecated-alias registry held to the tree: a site without a row, a row without a place.
 
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where the layer's
-    `docs/alias_registry.md` lives and is skipped with a note elsewhere. Four properties, all
-    `stop` (deterministic, cheap, repository-wide — not change-scoped):
+    `docs/alias_registry.md` lives and is skipped with a note elsewhere. Four properties
+    (deterministic, cheap, repository-wide — not change-scoped), `stop` except the constant-reuse
+    site, which is advisory `look`:
 
     * the docs page drifted from `clacoto_alias.py` (regenerate with `--docs`);
     * a row's `where` no longer exists (the file is gone, or the line is past its end);
     * an alias site in the tree has no row (the AST scan `clacoto_alias_sites`: an `old = new`
-      rebind, a re-export shim, an `import … as old` in a deprecated module);
+      rebind, a re-export shim, an `import … as old` in a deprecated module). A `constant_reuse`
+      site — an imported cross-prefix UPPER_CASE constant rebind — is a reuse, not a renamed old
+      name, and is `look`, as in `code_lint` `alias_registration`;
     * a row's `remove_after` has passed (the alias may now be removed — the wall).
 
     A deprecated env entry (its purpose names a legacy/deprecated name, env or fallback) must
@@ -455,7 +458,11 @@ def _check_alias(base: Path, going) -> list[dict]:
     for one in files:
         for site in clacoto_alias_sites(one, base):
             if clacoto_alias_of(site['old']) is None:
-                out.append({'check': 'alias', 'level': DEPLOY_PRECHECK_STOP,
+                # A constant reuse (an imported cross-prefix UPPER_CASE rebind) is a reuse, not a
+                # renamed old name — advisory, never a wall, as in code_lint alias_registration.
+                level = (DEPLOY_PRECHECK_LOOK if site['shape'] == 'constant_reuse'
+                         else DEPLOY_PRECHECK_STOP)
+                out.append({'check': 'alias', 'level': level,
                             'where': f'{_short(base, one)}:{site["line"]}',
                             'what': f'alias site `{site["old"]}` ({site["shape"]}) has no registry row'})
 

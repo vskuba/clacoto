@@ -286,6 +286,10 @@ _CLACOTO_ALIAS_WHERE_LINE = re.compile(r'^(.*?):(\d+)$')
 # pattern) means the entry is the new family and the value describes the old names it answers for.
 _CLACOTO_ALIAS_ENV_SHAPE = re.compile(r'^[A-Z0-9_*]+$')
 
+# An UPPER_CASE module constant: a leading capital, then capitals/digits/underscores. The
+# constant-reuse test judges only these — a lowercase rebind is a function/object alias candidate.
+_CLACOTO_ALIAS_CONST_SHAPE = re.compile(r'^[A-Z][A-Z0-9_]*$')
+
 
 def clacoto_alias_rows(kind: str = '') -> list:
     """Every deprecated-alias row: the static tuple plus the derived env and clacoto_path rows.
@@ -468,7 +472,9 @@ def clacoto_alias_sites(path, root='.') -> list:
 
     * a module-level `old = new` Name rebind whose two names are kin (one ends with the other,
       they share a trailing word, or they are the same words reordered) — the object-alias
-      pattern; a `pytest_*` target is the pytest API, never an alias;
+      pattern; a `pytest_*` target is the pytest API, never an alias. An UPPER_CASE constant
+      bound to an imported cross-prefix UPPER_CASE constant is the `constant_reuse` sub-shape —
+      a reuse, not a rename; the gate holds it advisory, never a wall;
     * a re-export-only shim module (docstring + imports + `__all__` + Name rebinds, nothing else)
       — the site is the module address itself;
     * an `import … as old` / `from … import new as old` in a module whose docstring says
@@ -479,8 +485,10 @@ def clacoto_alias_sites(path, root='.') -> list:
         root: the tree root the module address is relative to.
 
     Returns:
-        list[dict]: `old`, `line`, `shape` ('assign' | 'shim' | 'reexport'); [] for a test or a
-        file that does not parse.
+        list[dict]: `old`, `line`, `shape` ('assign' | 'constant_reuse' | 'shim' | 'reexport');
+        [] for a test or a file that does not parse. 'constant_reuse' is an UPPER_CASE constant
+        rebind of an imported cross-prefix constant — a reuse, not a renamed old name; the gate
+        treats it as advisory (see `_clacoto_alias_constant_reuse`).
     """
     path = Path(path)
     if _clacoto_alias_is_test(path):
@@ -506,16 +514,19 @@ def clacoto_alias_sites_tree(tree, path, root='.') -> list:
         root: the tree root the module address is relative to.
 
     Returns:
-        list[dict]: `old`, `line`, `shape` ('assign' | 'shim' | 'reexport').
+        list[dict]: `old`, `line`, `shape` ('assign' | 'constant_reuse' | 'shim' | 'reexport').
     """
     path = Path(path)
     out = []
+    imported = _clacoto_alias_imported_names(tree)
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 \
                 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Name):
             target, value = node.targets[0].id, node.value.id
             if _clacoto_alias_kin(target, value):
-                out.append({'old': target, 'line': node.lineno, 'shape': 'assign'})
+                shape = ('constant_reuse'
+                         if _clacoto_alias_constant_reuse(target, value, imported) else 'assign')
+                out.append({'old': target, 'line': node.lineno, 'shape': shape})
 
     if _clacoto_alias_shim(tree):
         out.append({'old': _clacoto_alias_module_address(path, root), 'line': 1, 'shape': 'shim'})
@@ -620,6 +631,41 @@ def _clacoto_alias_kin(target: str, value: str) -> bool:
     if tw[-1] == vw[-1]:
         return True
     return sorted(tw) == sorted(vw)
+
+
+def _clacoto_alias_imported_names(tree) -> frozenset:
+    """The names this module binds by import — `from m import X`, `import m as X`, `import m`.
+
+    Search: which names a module imports, import-bound names for the constant-reuse test
+    """
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                out.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                out.add(alias.asname or alias.name.split('.')[0])
+    return frozenset(out)
+
+
+def _clacoto_alias_constant_reuse(target: str, value: str, imported: frozenset) -> bool:
+    """Is an UPPER_CASE rebind a cross-module constant reuse rather than a renamed old name.
+
+    Search: constant reuse not an alias, imported constant rebind under another module prefix
+
+    Both names are UPPER_CASE constants, the bound value is imported into this module, and the two
+    carry different module prefixes — the first underscore word, the module/brand head
+    (`DEPS_JS_SKIP` reuses `FILE_WALK_SKIP`, it does not rename it). A same-prefix rebind keeps the
+    module's own head and stays a genuine alias candidate. Telling a reuse from a rename for certain
+    would need git history (was the old name a removed definition); that is too costly per site, so
+    the caller downgrades a reuse to advisory (`look`) instead of a wall — never a `stop`.
+    """
+    if not (_CLACOTO_ALIAS_CONST_SHAPE.match(target) and _CLACOTO_ALIAS_CONST_SHAPE.match(value)):
+        return False
+    if value not in imported:
+        return False
+    return target.split('_', 1)[0] != value.split('_', 1)[0]
 
 
 def _clacoto_alias_shim(tree) -> bool:

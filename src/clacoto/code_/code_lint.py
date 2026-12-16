@@ -184,6 +184,13 @@ CODE_LINT_ENV = 'env_registry'
 CODE_LINT_ALIAS_USE = 'alias_use'                  # a reference to a registered deprecated old name
 CODE_LINT_ALIAS_REGISTRATION = 'alias_registration'  # an alias site with no registry row
 
+# The alias-registration completeness gate is the layer's own: only a file of the layer checkout
+# can register into clacoto/clacoto_alias.py, so only there does an unregistered site stop. The
+# layer root is the ancestor holding the registry file itself; a project or an extension has no
+# such ancestor and the rule is silent there. `alias_use` — a USE of a registered old name — is
+# not scoped: it stays everywhere.
+CODE_LINT_ALIAS_LAYER_MARKER = ('src', 'clacoto', 'clacoto', 'clacoto_alias.py')
+
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
 # do (`docs/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
@@ -1307,11 +1314,16 @@ def _alias_checks(tree, path: Path, change: dict, root: str = '') -> list:
     """The deprecated-alias rules on one module: a use of an old name, a site without a row.
 
     `alias_use` — an import, call or attribute naming a registered old function or module, or a
-    run-line string (a direct call argument) naming an old module address. `alias_registration`
-    — an alias site (`clacoto_alias_sites_tree`, the same parsed tree) the registry has no row
-    for. The registry and the env registry hold the old names on purpose and are exempt; test
-    files are routed to the test profile before this. Level: `stop` on a new/changed line,
-    `look` on the debt; a row past its `remove_after` is a wall — `stop` whatever the change.
+    run-line string (a direct call argument) naming an old module address. It stays everywhere.
+    `alias_registration` — an alias site (`clacoto_alias_sites_tree`, the same parsed tree) the
+    registry has no row for — is the layer's own completeness gate: it runs only on files of the
+    layer checkout (an ancestor holds `src/clacoto/clacoto/clacoto_alias.py`); a project or an
+    extension cannot register into the layer's registry, so the rule is silent there. Inside the
+    layer a `constant_reuse` site (an imported cross-prefix UPPER_CASE constant rebind) is advisory
+    `look`, never a wall — a reuse, not a renamed old name. The registry and the env registry hold
+    the old names on purpose and are exempt; test files are routed to the test profile before this.
+    Level: `stop` on a new/changed line, `look` on the debt; a row past its `remove_after` is a
+    wall — `stop` whatever the change.
     """
     if path.name in ('clacoto_alias.py', 'config_env.py'):
         return []
@@ -1327,13 +1339,42 @@ def _alias_checks(tree, path: Path, change: dict, root: str = '') -> list:
             what = f'`{old}` is past its remove_after ({row.remove_after}) — {what}'
         out.append(_at(str(path), line, old, CODE_LINT_ALIAS_USE, None, what, level))
 
+    if _alias_layer_root(str(path.resolve().parent)) is None:
+        return out                          # registration is the layer's own gate, silent elsewhere
+
     for site in clacoto_alias_sites_tree(tree, path, root):
-        if clacoto_alias_of(site['old']) is None:
+        if clacoto_alias_of(site['old']) is not None:
+            continue
+        if site['shape'] == 'constant_reuse':
+            level = CODE_LINT_LOOK
+            what = (CODE_LINT_HINTS[CODE_LINT_ALIAS_REGISTRATION]
+                    + ' — an imported constant reused under another module prefix; advisory unless '
+                      'git history shows the old name was a removed definition')
+        else:
             level = (CODE_LINT_STOP if code_change_stops(change, site['line'])
                      else CODE_LINT_LOOK)
-            out.append(_at(str(path), site['line'], site['old'], CODE_LINT_ALIAS_REGISTRATION,
-                           None, CODE_LINT_HINTS[CODE_LINT_ALIAS_REGISTRATION], level))
+            what = CODE_LINT_HINTS[CODE_LINT_ALIAS_REGISTRATION]
+        out.append(_at(str(path), site['line'], site['old'], CODE_LINT_ALIAS_REGISTRATION,
+                       None, what, level))
     return out
+
+
+@lru_cache(maxsize=512)
+def _alias_layer_root(directory: str):
+    """The layer checkout root above a directory, or None — walk up for the registry file.
+
+    Search: is this file in the layer checkout, the alias-registration scope, layer root by marker
+
+    The layer root is the nearest ancestor (or the directory itself) holding
+    `src/clacoto/clacoto/clacoto_alias.py` — the registry an alias must be registered into. A
+    project or extension file has no such ancestor and answers None. Cached per directory: a tree
+    lint asks once per folder, not once per file.
+    """
+    spot = Path(directory)
+    for cand in (spot, *spot.parents):
+        if cand.joinpath(*CODE_LINT_ALIAS_LAYER_MARKER).is_file():
+            return str(cand)
+    return None
 
 
 @lru_cache(maxsize=1)
