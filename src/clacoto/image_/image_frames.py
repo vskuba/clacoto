@@ -37,10 +37,8 @@ from PIL import Image, ImageDraw
 # filter must not mix edges in.
 IMAGE_FRAMES_HIGHPASS = 151
 
-# The comparison band when searching the delta: starts at 1/6 of the frame
-# height — above it lies the sticky header that does not travel with the
-# content, and a window `window` rows long.
-IMAGE_FRAMES_BAND_FRAC = 1 / 6
+# The comparison window when searching the delta, rows long: the band starts
+# below the sticky header, which does not travel with the content.
 IMAGE_FRAMES_WINDOW = 400
 
 # Diagonal-alpha rows at the seam: the content rows there match anyway, and the
