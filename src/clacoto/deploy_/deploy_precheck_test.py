@@ -483,6 +483,22 @@ def test_gh_visibility_parses_and_falls_back(monkeypatch):
     assert pc._gh_visibility(Path('.')) is None
 
 
+# ————— plugin check —————
+
+def test_check_plugin_delegates_to_the_manifest_check(tmp_path):
+    """`_check_plugin` runs the plugin manifest check: a broken manifest surfaces as a stop."""
+    (tmp_path / '.claude-plugin').mkdir(parents=True)
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text('{oops', encoding='utf-8')
+    found = pc._check_plugin(tmp_path, [])
+    assert any(one['check'] == 'plugin' and one['level'] == DEPLOY_PRECHECK_STOP for one in found)
+
+
+def test_check_plugin_on_a_plain_repo_is_a_note(tmp_path):
+    """A repo without any plugin manifest: the check says so with a note, nothing else."""
+    found = pc._check_plugin(tmp_path, [])
+    assert len(found) == 1 and not found[0]['level'] and 'plugin.json' in found[0]['what']
+
+
 # ————— fakes —————
 
 def _git(cwd, *args, env=None):

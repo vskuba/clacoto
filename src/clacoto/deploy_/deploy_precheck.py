@@ -36,6 +36,7 @@ every deploy, and it is needed exactly every time.
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
+| `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -92,6 +93,7 @@ from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE, CODE_CYRILLIC_SKIP, code_cyrillic
 from clacoto.deploy_.deploy_smoke import deploy_smoke
+from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
@@ -105,7 +107,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'layers', 'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -897,6 +899,17 @@ def _check_smoke(base: Path, going) -> list[dict]:
     return deploy_smoke(base)
 
 
+def _check_plugin(base: Path, going) -> list[dict]:
+    """Plugin manifests: parse and agree by name, hook entries point at real files, skills have frontmatter.
+
+    ⚠ Like `smoke`, applicability depends on the **repository**, not the change: the check runs on
+    any repo with a `.claude-plugin/plugin.json` — the layer itself included — and elsewhere is
+    skipped with a note. The version-bump half asks git for the changed files and the upstream
+    version itself; `going` (code files only) would miss `.json` and `.md` changes under the plugin dirs.
+    """
+    return deploy_plugin_manifest_check(base)
+
+
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'layers': _check_layers,
@@ -904,7 +917,8 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'layers': _check_la
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private,
-           'commits': _check_commits}
+           'commits': _check_commits,
+           'plugin': _check_plugin}
 
 
 if __name__ == '__main__':

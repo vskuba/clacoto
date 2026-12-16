@@ -27,6 +27,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
+| `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a hooks.json entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
 
 ⚠ `private` differs from the rest: the **denylist file is not in the repo** — it would
 defeat its own purpose. It lives in `~/.config/clacoto/private-words.txt`
@@ -80,9 +81,11 @@ ranges would cost more than it saves.
 
 The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
 run them — in a subprocess, with a clean environment, from a temp dir, inside a 60-second budget.
-It applies only when the pushed repository IS the layer itself (structural signs:
-`src/clacoto/cct.py` and `hooks/claude_hook`); elsewhere it is skipped with a note, like every
-check that finds nothing to look at.
+It applies when the pushed repository IS the layer itself (structural signs: `src/clacoto/cct.py`
+and `hooks/claude_hook`) or any Claude Code plugin repo (`.claude-plugin/plugin.json`); elsewhere
+it is skipped with a note, like every check that finds nothing to look at. A plugin repo runs the
+`plugin_installed` probe only: the copy installed under the Claude home must not be a stale commit
+of the repo — dsh-board once ran from a plugin copy a day behind, and nothing ever compared the two.
 
 The probes: `bin/cct` in a synthetic new-layout project (the project tool must be found and
 listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be

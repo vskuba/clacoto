@@ -33,6 +33,7 @@ human's session), inside a total budget of 60 seconds:
 | `session_table_*`    | the status line's call, both module names, from a temp cwd            |
 | `hooks_*`            | `hooks/hook.sh` for a PreToolUse Bash and Write event, JSON on stdin  |
 | `imports`            | every `src/clacoto/<pkg>` imports — one subprocess, failures collected |
+| `plugin_installed`   | the copy installed under the Claude home is not a stale commit of this repo (a plugin repo only) |
 
 ⚠ Interpreter: the probes run under the interpreter of the process that calls the check
 (`sys.executable` — the gate's own), except the session table: that one mimics the external
@@ -40,11 +41,14 @@ caller and takes `python3` from `PATH`, the way the status line does.
 
 ## How it answers
 
-The check applies only when the pushed repository IS the clacoto layer (structural signs:
-`src/clacoto/cct.py` and `hooks/claude_hook`); elsewhere it is skipped with a note, like the
-other checks skip what is missing. Each failing probe is one `stop` finding with the command
-and the last lines of its stderr — the layer does not leave with a broken entry point. A probe
-left without time is a `look` note: the budget is a promise to the caller, not a layer failure.
+The check applies when the pushed repository IS the clacoto layer (structural signs:
+`src/clacoto/cct.py` and `hooks/claude_hook`) or a Claude Code plugin repo (`.claude-plugin/`
+`plugin.json`). A layer root runs the probes above; a plugin root runs `plugin_installed` — the
+day dsh-board ran from a stale plugin copy went unnoticed because nothing ever compared the
+installed commit with the repo's. Elsewhere the check is skipped with a note, like the other
+checks skip what is missing. Each failing probe is one `stop` finding with the command and the
+last lines of its stderr — the layer does not leave with a broken entry point. A probe left
+without time is a `look` note: the budget is a promise to the caller, not a layer failure.
 
 Search: smoke check entry points; live entry points before a layer push; smoke the cct, session table and hook call sites.
 """
@@ -58,6 +62,8 @@ import time
 
 from pathlib import Path
 
+from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_stale
+
 # The check name and the two strictness levels — the same shape the precheck findings use, so the
 # report of the gate and of the standalone CLI are the same text.
 DEPLOY_SMOKE_CHECK = 'smoke'
@@ -70,6 +76,8 @@ DEPLOY_SMOKE_BUDGET = 60.0
 DEPLOY_SMOKE_PROBE_TIMEOUT = 20.0
 # The structural signs of the layer repository — no git, no manifest: the shape alone.
 DEPLOY_SMOKE_MARKERS = ('src/clacoto/cct.py', 'hooks/claude_hook')
+# The structural sign of any Claude Code plugin repository — the smoke applies there too.
+DEPLOY_SMOKE_PLUGIN_MARKER = '.claude-plugin/plugin.json'
 # The env names a probe starts from a clean place: exact name or prefix.
 DEPLOY_SMOKE_CLEAN_DROP = ('PYTHONPATH', 'CLACOTO_')
 # The env `bin/cct` and `hooks/hook.sh` honour for the interpreter — the probe pins it.
@@ -85,17 +93,21 @@ DEPLOY_SMOKE_STDERR_LINES = 4
 def deploy_smoke(root='.') -> list:
     """The whole smoke of the layer entry points at `root` — findings in the precheck shape.
 
-    A non-layer `root` is one note and nothing else; a layer `root` runs every probe and turns
-    each failure into a `stop` finding (the command and the last stderr lines).
+    A layer `root` runs every probe and turns each failure into a `stop` finding (the command
+    and the last stderr lines); a plugin repo runs `plugin_installed`; anything else is one note
+    and nothing else.
+
+    Search: smoke check the layer entry points; smoke a plugin repo's installed copy.
     """
     base = Path(root).resolve()
     if not deploy_smoke_applies(base):
-        return [_deploy_smoke_note('not the clacoto layer checkout — skipped')]
+        return [_deploy_smoke_note('not a layer or plugin checkout — skipped')]
 
+    probes = _DEPLOY_SMOKE_PROBES if _deploy_smoke_is_layer(base) else _DEPLOY_SMOKE_PLUGIN_PROBES
     found = []
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix='deploy_smoke_') as tmp:
-        for probe in _DEPLOY_SMOKE_PROBES:
+        for probe in probes:
             left = DEPLOY_SMOKE_BUDGET - (time.monotonic() - started)
             if left <= 0:
                 found.append(_deploy_smoke_note(
@@ -110,9 +122,12 @@ def deploy_smoke(root='.') -> list:
 
 
 def deploy_smoke_applies(root) -> bool:
-    """Whether `root` has the shape of the clacoto layer itself — the check applies only there."""
+    """Whether `root` is the clacoto layer or any Claude Code plugin repo — the check applies there.
+
+    Search: does the smoke check apply to this repo; which repos the smoke covers.
+    """
     base = Path(root)
-    return all((base / one).exists() for one in DEPLOY_SMOKE_MARKERS)
+    return _deploy_smoke_is_layer(base) or (base / DEPLOY_SMOKE_PLUGIN_MARKER).is_file()
 
 
 def deploy_smoke_probe(name: str, argv, cwd, env=None, timeout=DEPLOY_SMOKE_PROBE_TIMEOUT,
@@ -457,11 +472,30 @@ def _deploy_smoke_probe_imports(base: Path, tmp: Path, timeout: float) -> list:
     return []
 
 
+def _deploy_smoke_is_layer(base: Path) -> bool:
+    """Whether the repo carries the structural signs of the clacoto layer itself."""
+    return all((base / one).exists() for one in DEPLOY_SMOKE_MARKERS)
+
+
+def _deploy_smoke_probe_plugin_installed(base: Path, tmp: Path, timeout: float) -> list:
+    """The installed copy of this repo's plugin is not a stale commit — read-only on the Claude home.
+
+    An in-process probe: the comparison is a handful of git calls, not a process to run. Findings
+    keep their `look` level (a stale install is a warning, not a broken entry point) and take the
+    smoke's check name, so the report reads the same wherever the check ran.
+    """
+    found = deploy_plugin_installed_stale(base)
+    return [dict(one, check=DEPLOY_SMOKE_CHECK) for one in found]
+
+
 # ⚠ Below the functions — they are referenced by name; the order is the run order of the probes.
 _DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_old_layout,
                         _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_cct_pip_entry,
                         _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_probe_session_table,
                         _deploy_smoke_probe_hooks, _deploy_smoke_probe_imports)
+
+# A plugin repo gets the machine half only: the static half belongs to `deploy_precheck`'s `plugin` check.
+_DEPLOY_SMOKE_PLUGIN_PROBES = (_deploy_smoke_probe_plugin_installed,)
 
 
 if __name__ == '__main__':

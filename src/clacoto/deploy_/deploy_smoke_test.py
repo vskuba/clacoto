@@ -107,6 +107,29 @@ def test_non_layer_repo_is_skipped_with_a_note(tmp_path):
     assert len(found) == 1 and found[0]['level'] == '' and 'skipped' in found[0]['what']
 
 
+def test_applies_to_a_plugin_repo(tmp_path):
+    """A repo with `.claude-plugin/plugin.json`: the smoke applies there too, no layer signs needed."""
+    assert not deploy_smoke_applies(tmp_path)
+    (tmp_path / '.claude-plugin').mkdir(parents=True)
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text('{"name": "demo"}', encoding='utf-8')
+    assert deploy_smoke_applies(tmp_path)
+
+
+def test_plugin_repo_runs_the_installed_copy_probe(tmp_path, monkeypatch):
+    """A plugin repo runs `plugin_installed` only: the Claude home decides, findings carry the smoke name."""
+    (tmp_path / '.claude-plugin').mkdir(parents=True)
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text('{"name": "demo"}', encoding='utf-8')
+    home = tmp_path / 'home'
+    (home / 'plugins').mkdir(parents=True)
+    (home / 'plugins' / 'installed_plugins.json').write_text(
+        '{"version": 2, "plugins": {"demo@demo": [{"installPath": "%s"}]}}' % tmp_path, encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(home))
+
+    found = deploy_smoke(str(tmp_path))
+    assert found and all(one['check'] == 'smoke' for one in found)
+    assert any('no git HEAD' in one['what'] for one in found)   # tmp_path is not a git repo
+
+
 def test_cli_on_a_broken_layer_reports_and_exits_one(tmp_path, monkeypatch, capsys):
     """A layer-shaped dir without the entry points: the CLI prints the stops and exits 1."""
     (tmp_path / 'src' / 'clacoto').mkdir(parents=True)
