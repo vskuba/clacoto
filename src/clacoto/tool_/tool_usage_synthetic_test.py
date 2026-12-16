@@ -141,6 +141,11 @@ def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeyp
     """The usage CLI excludes synthetic records by default and shows them with --with-synthetic."""
     from clacoto.tool_.tool_usage import _main
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    # Isolate from the machine: installed extensions contribute real usage_signals and the
+    # settled-decisions file carries live records; this test asserts an exact decisions list.
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_signals', lambda: [])
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_state_load',
+                        lambda: {})
     journal = tmp_path / 'u.jsonl'
     probe = _find(NOW - DAY, 'resolve git merge conflict markers take one side',
                   session='demo-before', cwd=WORKTREE)

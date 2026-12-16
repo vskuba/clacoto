@@ -610,7 +610,13 @@ def test_usage_roots_narrow_by_cwd(tmp_path):
     assert '\n  2 |' in text and '\n  3 |' not in text      # only the acme events remain
 
 
-def test_usage_json_is_the_versioned_contract(tmp_path):
+def test_usage_json_is_the_versioned_contract(tmp_path, monkeypatch):
+    """The usage JSON carries the versioned contract: scope, weak finds and the create decision."""
+    # Isolate from the machine: installed extensions contribute real usage_signals and the
+    # settled-decisions file carries live records; this test asserts the fixture's decisions.
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_signals', lambda: [])
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_state_load',
+                        lambda: {})
     journal = _weak_journal(tmp_path)
     root = _project(tmp_path, name='shop')     # the folder name is a label too — apart from the journal's
     data = json.loads(project_tools_usage('acme', root, path=str(journal), as_json=True,

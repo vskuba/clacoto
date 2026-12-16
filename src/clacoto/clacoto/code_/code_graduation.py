@@ -1,0 +1,219 @@
+"""
+The graduation report: is a domain ready to leave the base for an extension plugin.
+
+Search: domain graduation report, ready to extract extension, domain modules functions runs.
+
+A domain incubates inside the base and graduates once it has enough tools (`docs/ecosystem.md`).
+This report measures each declared domain (`code_domain.CODE_DOMAINS`) against the
+graduation thresholds: its modules and public functions (the inventory), its live runs in
+the usage journal (`cct usage` data), the skills and hooks that travel with it, and its
+edges to the rest of the base. The decisive edge is **base → domain**: it must reach zero
+before the domain can move, because the base must not depend on an extension. Domain → base
+edges are fine (an extension may read the base); cross-domain edges are debt to cut or
+co-locate. The verdict names no extension plugin — the base names no extension.
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_graduation .
+    PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --domains   # report + boundary
+"""
+import sys
+from collections import Counter
+from pathlib import Path
+
+from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto.clacoto.code_.code_deps import code_deps_graph, code_deps_is_test
+from clacoto.clacoto.code_.code_domain import (CODE_DOMAINS,
+                                                CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS,
+                                                CODE_DOMAIN_GRADUATION_MIN_RUNS,
+                                                code_domain_keep, code_domain_of_namespace,
+                                                code_domain_of_where)
+
+
+def code_graduation_report(root='.', events=None, inventory=None) -> list:
+    """One measured row per declared domain, with a ready/not-ready verdict.
+
+    Search: graduation readiness per domain, domain extraction candidate report.
+
+    Args:
+        root: the layer root (its `src/clacoto/` is walked); a project root works too.
+        events: journal events (`tool_usage_load`); empty — loaded from the machine journal.
+            Synthetic records are dropped (`tool_usage_event_live`): a probe is not usage.
+        inventory: the catalog records (`tool_catalog`); empty — built from `root`.
+
+    Returns:
+        list[dict]: sorted by domain, each `{domain, packages, modules, functions, runs,
+        skills, hooks, base_edges, cross_edges, out_edges, base_sites, ready, blockers}`.
+        `base_edges`/`cross_edges`/`out_edges` are graph edges (`{from, to, sites, names}`);
+        `ready` is True only with zero base → domain sites and both thresholds met.
+    """
+    from clacoto.tool_.tool_catalog import tool_catalog, tool_catalog_module_name
+    from clacoto.tool_.tool_usage import (tool_usage_load, tool_usage_event_live,
+                                          tool_usage_name_key, tool_usage_short_map)
+
+    root = Path(root)
+    keep = code_domain_keep()
+    graph = code_deps_graph(root, keep=keep)
+    if inventory is None:
+        inventory = tool_catalog(root)
+    if events is None:
+        events = tool_usage_load()
+    events = [one for one in events if tool_usage_event_live(one)]
+
+    short_map = tool_usage_short_map(
+        [{'module': tool_catalog_module_name(one['where'])}
+         for one in inventory if one.get('kind') == 'func'])
+    runs = Counter()
+    for event in events:
+        if event.get('kind') != 'run':
+            continue
+        key = tool_usage_name_key(event.get('name', ''), short_map)
+        domain = code_domain_of_namespace(_key_namespace(key, keep))
+        if domain:
+            runs[domain] += 1
+
+    edges = _prod_edges(graph['edges'])
+    out = []
+    for domain, decl in sorted(CODE_DOMAINS.items()):
+        base_edges = [edge for edge in edges
+                      if code_domain_of_namespace(edge['to']) == domain
+                      and not code_domain_of_namespace(edge['from'])]
+        cross_edges = [edge for edge in edges
+                       if code_domain_of_namespace(edge['to']) == domain
+                       and code_domain_of_namespace(edge['from']) not in ('', domain)]
+        out_edges = [edge for edge in edges
+                     if code_domain_of_namespace(edge['from']) == domain
+                     and not code_domain_of_namespace(edge['to'])]
+        base_sites = sum(len(edge['sites']) for edge in base_edges)
+        functions = sum(1 for one in inventory
+                        if one.get('kind') == 'func'
+                        and code_domain_of_where(one['where']) == domain
+                        and not str(one['where']).endswith('_test.py')
+                        and not str(one.get('name', '')).startswith(('_', 'test_')))
+        modules = _domain_modules(root, decl['packages'])
+        skills = [name for name in decl['skills'] if (root / 'skills' / name).is_dir()]
+        hooks = _domain_hooks(root, decl['hooks'])
+        blockers = []
+        if base_sites:
+            blockers.append(f'{base_sites} base -> domain site(s) must reach 0')
+        if functions < CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS:
+            blockers.append(f'{functions}/{CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS} public functions')
+        if runs[domain] < CODE_DOMAIN_GRADUATION_MIN_RUNS:
+            blockers.append(f'{runs[domain]}/{CODE_DOMAIN_GRADUATION_MIN_RUNS} live runs')
+        out.append({'domain': domain, 'packages': list(decl['packages']),
+                    'modules': modules, 'functions': functions, 'runs': runs[domain],
+                    'skills': skills, 'hooks': hooks,
+                    'base_edges': base_edges, 'cross_edges': cross_edges,
+                    'out_edges': out_edges, 'base_sites': base_sites,
+                    'ready': not blockers, 'blockers': blockers})
+    return out
+
+
+def code_graduation_format(report) -> str:
+    """The graduation report in words: a block per domain, the verdict on the first line.
+
+    Search: graduation report text, domain ready not ready.
+    """
+    out = [f'Graduation report (thresholds: >= {CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS} public '
+           f'functions, >= {CODE_DOMAIN_GRADUATION_MIN_RUNS} live runs, 0 base -> domain edges)', '']
+    for row in report:
+        verdict = 'READY — graduation candidate' if row['ready'] else 'NOT READY'
+        out.append(f"{row['domain']}: {verdict}")
+        out.append(f"  packages: {', '.join(row['packages'])}")
+        out.append(f"  modules: {row['modules']}; public functions: {row['functions']}; "
+                   f"live runs: {row['runs']}")
+        out.append(f"  skills: {', '.join(row['skills']) or '—'}; "
+                   f"hooks: {', '.join(row['hooks']) or '—'}")
+        out.append(f"  base -> domain: {row['base_sites']} site(s)"
+                   + (f' [{_edges_brief(row["base_edges"])}]' if row['base_edges'] else ''))
+        out.append(f"  domain -> base: {sum(len(e['sites']) for e in row['out_edges'])} site(s); "
+                   f"cross-domain: {sum(len(e['sites']) for e in row['cross_edges'])} site(s)")
+        if row['blockers']:
+            out.append(f"  blockers: {'; '.join(row['blockers'])}")
+        out.append('')
+    return '\n'.join(out).rstrip()
+
+
+def code_graduation_candidates(root='.') -> list:
+    """One line per READY domain — the cheap candidate note for the tool-decisions report.
+
+    Search: ready domain candidates, graduation one-liners for usage decisions.
+
+    Returns:
+        list[str]: a line per ready domain (empty when none is ready); names the domain,
+        never an extension plugin. Failure-soft: any error yields an empty list.
+    """
+    try:
+        return [f"graduation candidate: domain '{row['domain']}' is ready to leave the base "
+                f"({row['functions']} public functions, {row['runs']} live runs, "
+                f"0 base -> domain edges) — see `cct code_deps --domains`"
+                for row in code_graduation_report(root) if row['ready']]
+    except Exception:  # noqa: BLE001 — the candidate note must never knock the report down
+        return []
+
+
+def _prod_edges(edges) -> list:
+    """Graph edges with only production sites — test-file sites dropped, empty edges removed.
+
+    The graduation debt is production architecture: a test naming a domain to exercise the
+    classifier or the guard is not a base → domain dependency (same stance as `code_deps_domains`).
+    """
+    out = []
+    for edge in edges:
+        sites = [site for site in edge['sites'] if not code_deps_is_test(site['file'])]
+        if sites:
+            out.append({**edge, 'sites': sites})
+    return out
+
+
+def _key_namespace(key: str, keep) -> str:
+    """A journal module key folded to its namespace, keeping a domain subpackage unfolded."""
+    parts = str(key).split('.')
+    if len(parts) > 1 and f'{parts[0]}/{parts[1]}' in keep:
+        return f'{parts[0]}.{parts[1]}'
+    return parts[0] if parts else ''
+
+
+def _domain_modules(root: Path, packages) -> int:
+    """Non-test module files under the domain's package directories, counted once each."""
+    seen = set()
+    for pkg in packages:
+        for candidate in (root / 'src' / 'clacoto' / pkg,
+                          root / '.clacoto' / 'tools' / pkg, root / pkg):
+            if candidate.is_dir():
+                for path in file_walk(candidate, ('.py',), skip=FILE_WALK_SKIP):
+                    name = path.name
+                    if name == '__init__.py' or name.endswith('_test.py') or name.startswith('test_'):
+                        continue
+                    seen.add(str(path.resolve()))
+                break
+    return len(seen)
+
+
+def _domain_hooks(root: Path, hooks) -> list:
+    """Declared hook names that exist as a module somewhere under the root's hooks floor."""
+    if not hooks:
+        return []
+    floor = root / 'hooks'
+    if not floor.is_dir():
+        return []
+    present = {path.stem for path in file_walk(floor, ('.py',), skip=FILE_WALK_SKIP)}
+    return [name for name in hooks if name in present]
+
+
+def _edges_brief(edges) -> str:
+    """`from -> to (n)` for a few edges — the base → domain debt in one line."""
+    return '; '.join(f"{edge['from']} -> {edge['to']} ({len(edge['sites'])})"
+                     for edge in edges[:6])
+
+
+def _main(argv) -> int:
+    """CLI: the graduation report; the code is zero (a report, not a gate)."""
+    import argparse
+    ap = argparse.ArgumentParser(description='The domain graduation report.')
+    ap.add_argument('root', nargs='?', default='.', help='layer root to walk')
+    ns = ap.parse_args(argv)
+    print(code_graduation_format(code_graduation_report(ns.root)))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))

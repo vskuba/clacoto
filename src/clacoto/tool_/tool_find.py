@@ -830,7 +830,7 @@ def _declaration_only_root(base: Path) -> bool:
 
 
 def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
-    """Search roots: project ones first, the shared layer last.
+    """Search roots: project ones first, installed extensions next, the shared layer last.
 
     A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the
     `ci_/` package with `ci_*.py` files); the inventory is taken by the same `tool_catalog`,
@@ -863,6 +863,9 @@ def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
     # The given roots turn off the auto-search: since the human named the roots — the order is theirs.
     todo = [(item, True) for item in given]
     todo += [(item, False) for item in ([] if given else _auto_roots())]
+    # Installed extensions are machine-wide, like the layer itself: their tool roots are
+    # searched even when the human named project roots (docs/ecosystem.md, base ← extensions).
+    todo += [(item, False) for item in _extension_roots()]
     todo.append((default, False))
 
     candidates: list[tuple[Path, bool]] = []
@@ -925,6 +928,21 @@ def _auto_roots() -> list[Path]:
     if top is None:
         return []
     return [base for base in clacoto_tool_dirs(top) if _has_namespaces(base)]
+
+
+@lru_cache(maxsize=1)
+def _extension_roots() -> tuple:
+    """Tool roots of installed extensions, once per process — discovery is failure-soft.
+
+    The base names no extension: it discovers whatever declares the `clacoto.extensions`
+    entry point and adds the roots each registration declares (`docs/ecosystem.md`). A
+    broken or absent discovery is an empty tuple, never a crash of the search.
+    """
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots
+        return tuple(clacoto_extensions_tool_roots())
+    except Exception:  # noqa: BLE001 — an extension must never knock the search down
+        return ()
 
 
 def _git_toplevel(start: Path) -> Path | None:

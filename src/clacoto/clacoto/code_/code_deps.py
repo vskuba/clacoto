@@ -9,6 +9,7 @@ layer boundary check, tool to core references, cut candidates, single-use edge.
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --why tool_ code_
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --users project
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --layers
+    PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --domains
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --json
 
 The core/tools split asks a question no existing tool answers: which package reads
@@ -27,6 +28,13 @@ from anywhere else into the core is a finding: `stop` when its line is new or
 changed in the diff, `look` when it is existing debt — the same split `code_lint`
 uses, and tests carry no exemption. The allowlist `code_deps_allow.txt` covers only
 the extension seams that are allowed to reach in (the `usage_signals` contract).
+
+The outward companion (`code_deps_domains`, `--domains`) guards the ecosystem rule
+(`docs/ecosystem.md`): a base core or universal package must not reference a **domain**
+package (`code_domain.CODE_DOMAINS`) — `stop` on a new/changed line, `look` on existing
+debt; domain → base is fine, domain → another domain is `look`. `--domains` also prints the
+graduation report (`code_graduation`): per domain, its modules, public functions, journal
+runs, own skills/hooks and edges to the rest of the base, with a ready/not-ready verdict.
 
 In a consumer project (`.clacoto/tools/`) the same rule holds, with one name on the
 core side: the project's package `clacoto_` (`CODE_DEPS_PROJECT_ADAPTER`) is the
@@ -60,6 +68,7 @@ from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.project.project import project_is_layer_dir
 from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
                                               CODE_IMPORT_PREFIX_FILE_EXT)
+from clacoto.clacoto.code_.code_domain import code_domain_keep, code_domain_of_namespace
 
 # What stands for the core: the nested namespace by prefix, and during the transition
 # the old core packages where they stand plus the floors that are core in place
@@ -95,7 +104,7 @@ CODE_DEPS_DIFF_ADDED = re.compile(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 CODE_DEPS_SKIP = FILE_WALK_SKIP + ('scratchpad',)
 
 
-def code_deps_graph(root='.', hooks=True) -> dict:
+def code_deps_graph(root='.', hooks=True, keep=()) -> dict:
     """The namespace graph of a tree: who references whom, with every site.
 
     Search: build dependency graph, namespace edges, references counting.
@@ -104,6 +113,10 @@ def code_deps_graph(root='.', hooks=True) -> dict:
         root: project root (its `src/clacoto/` or `.clacoto/tools/` is taken), a layer
             root, or the directory to walk itself.
         hooks: add the `hooks/` and `scripts/` floors of `root` to the walk.
+        keep: subpackage paths (`code_/map`) to keep unfolded as their own namespace
+            (`code_.map`) instead of folding into the parent (`code_`). The domain rule
+            passes `code_domain_keep()` so a base → domain-subpackage edge is visible;
+            empty (the default) folds everything as before.
 
     Returns:
         dict: {'namespaces': sorted names, 'edges': [{'from', 'to', 'sites':
@@ -116,13 +129,13 @@ def code_deps_graph(root='.', hooks=True) -> dict:
              for one in file_walk(spot, ('.py',), skip=CODE_DEPS_SKIP,
                                   prune=project_is_layer_dir)]
 
-    namespaces = {_namespace_of(one, spots) for one in files}
+    namespaces = {_namespace_of(one, spots, keep) for one in files}
     edges = {}
 
     for path in files:
-        owner = _namespace_of(path, spots)
+        owner = _namespace_of(path, spots, keep)
         for ref in _file_refs(path):
-            target = _namespace_of_ref(ref['module'], namespaces)
+            target = _namespace_of_ref(ref['module'], namespaces, keep)
             if not target or target == owner:
                 continue
             edge = edges.setdefault((owner, target), {'sites': [], 'names': []})
@@ -312,6 +325,89 @@ def code_deps_layers_format(found) -> str:
     return '\n'.join(out)
 
 
+def code_deps_domains(root='.', base='') -> list:
+    """The outward boundary: a base package must not reference a domain package.
+
+    Search: domain boundary check, base imports domain package, graduation edge debt.
+
+    The companion of `code_deps_layers` turned outward (`docs/ecosystem.md`): the base
+    (core + universal) never reads a domain package, because a domain graduates into an
+    extension and the base must not depend on an extension. A reference **into** a domain
+    package (`code_domain.CODE_DOMAINS`) from a base namespace is a finding — `stop` when
+    its line is new or changed in the diff, `look` on existing debt. A reference from one
+    domain into **another** domain is `look` (cross-domain debt, never blocks). Domain →
+    base and within one domain are fine and produce nothing.
+
+    The graph keeps the domain subpackages unfolded (`code_domain_keep()`) so an edge into
+    `code_/map` is seen instead of folded into core `code_`. The seam allowlist applies as
+    it does for the core boundary. Test files are excluded as sources (`code_deps_is_test`):
+    the boundary measures production references, and a test naming a domain to exercise the
+    classifier or the guard is not architectural debt. A finding is
+    `{file, line, level, kind, from, to, what}`.
+    """
+    allow = code_deps_allow()
+    diffs = {}
+    out = []
+    for edge in code_deps_graph(root, keep=code_domain_keep())['edges']:
+        dst = code_domain_of_namespace(edge['to'])
+        if not dst:
+            continue                        # only edges into a domain package are judged
+        src = code_domain_of_namespace(edge['from'])
+        if src == dst:
+            continue                        # within one domain — fine
+        for site in edge['sites']:
+            if code_deps_is_test(site['file']):
+                continue                    # a test exercising the domain machinery is not debt
+            if _allowed(site['file'], site['line'], allow):
+                continue
+            level = (CODE_DEPS_LOOK if src else
+                     _level_of(diffs, base, site['file'], site['line']))
+            what = (f'{site["kind"]} reference into domain `{dst}` package `{edge["to"]}`'
+                    + (f' ({", ".join(edge["names"])})' if edge['names'] else ''))
+            if src:
+                what += f' [cross-domain from `{src}`]'
+            out.append({'file': site['file'], 'line': site['line'], 'level': level,
+                        'kind': site['kind'], 'from': edge['from'], 'to': edge['to'],
+                        'what': what})
+    return sorted(out, key=lambda one: (str(one['file']), one['line']))
+
+
+def code_deps_domains_format(found) -> str:
+    """The domain boundary report in words; no findings — the outward boundary is clean.
+
+    Search: domain boundary report text, base to domain references.
+    """
+    if not found:
+        return 'No base references into a domain package.'
+    stop = sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+    out = [f'{len(found)} base -> domain reference(s), of them stop {stop}.']
+    for one in found[:40]:
+        out.append(f"  {one['level']:5} {_shown(one['file'])}:{one['line']} "
+                   f"{one['from']} -> {one['to']}: {one['what']}")
+    if len(found) > 40:
+        out.append(f'  … and {len(found) - 40} more')
+    return '\n'.join(out)
+
+
+def code_deps_is_test(path) -> bool:
+    """Is this file a test — `*_test.py` / `test_*.py`, `conftest.py`, or under a `tests/` dir.
+
+    Search: is this file a test, test module predicate, exclude test sources.
+
+    The domain boundary (`code_deps_domains`) measures **production** references: a test
+    that names a domain package to exercise the classifier or the guard is not the base
+    depending on an extension, so its sites are not findings. This matches the graduation
+    report, which already counts only non-test modules and functions. `tests_/` (harness
+    code) is not a suite dir — its part is `tests_`, not `tests`.
+    """
+    path = Path(path)
+    if path.name == 'conftest.py':
+        return True
+    if path.stem.endswith('_test') or path.name.startswith('test_'):
+        return True
+    return any(part == 'tests' for part in path.parts)
+
+
 def _main(argv) -> int:
     """CLI: the graph, a query, or the boundary check; the code — the blocking count."""
     ap = argparse.ArgumentParser(
@@ -322,6 +418,8 @@ def _main(argv) -> int:
     ap.add_argument('--users', metavar='X', help='who references namespace X')
     ap.add_argument('--layers', action='store_true',
                     help='the boundary: references from outside the core into it')
+    ap.add_argument('--domains', action='store_true',
+                    help='the graduation report per domain plus the base -> domain boundary')
     ap.add_argument('--json', action='store_true', help='machine-readable output')
     ap.add_argument('--no-hooks', action='store_true', help='skip the hooks/scripts floors')
     ns = ap.parse_args(argv)
@@ -329,6 +427,19 @@ def _main(argv) -> int:
     if ns.layers:
         found = code_deps_layers(ns.root)
         print(code_deps_layers_format(found))
+        return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+
+    if ns.domains:
+        from clacoto.clacoto.code_.code_graduation import (code_graduation_report,
+                                                           code_graduation_format)
+        report = code_graduation_report(ns.root)
+        found = code_deps_domains(ns.root)
+        if ns.json:
+            print(json.dumps({'domains': report, 'boundary': found}, ensure_ascii=False))
+        else:
+            print(code_graduation_format(report))
+            print()
+            print(code_deps_domains_format(found))
         return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
 
     graph = code_deps_graph(ns.root, hooks=not ns.no_hooks)
@@ -461,7 +572,7 @@ def _prose_nodes(tree) -> set:
     return out
 
 
-def _namespace_of(path, spots) -> str:
+def _namespace_of(path, spots, keep=()) -> str:
     """The namespace a file belongs to: the package under the layout floor.
 
     `src/clacoto/pkg/…` → `pkg`, the nested `src/clacoto/clacoto/pkg/…` →
@@ -469,6 +580,7 @@ def _namespace_of(path, spots) -> str:
     → `claude_hook`, a walked directory → its first child part. The fold matches
     `tool_catalog_namespace`. The tools floor is read by place so a single project
     file (the edit gate's per-file call) names its package too, not an empty owner.
+    A `keep` subpackage (`code_/map`) stays unfolded as `code_.map` instead of `code_`.
     """
     parts = str(path).replace('\\', '/').split('/')
 
@@ -479,12 +591,13 @@ def _namespace_of(path, spots) -> str:
                 if len(rest) > 1 and rest[1] != '__init__':
                     return f'clacoto.{rest[1]}'
                 return 'clacoto'
-            return rest[0] if rest else 'clacoto'
+            kept = _kept_namespace(rest, keep)
+            return kept or (rest[0] if rest else 'clacoto')
 
     for index in range(len(parts) - 1):
         if parts[index] == '.clacoto' and parts[index + 1] == 'tools':
-            rest = parts[index + 2:]
-            return _bare(rest[0]) if rest else ''
+            rest = [_bare(one) for one in parts[index + 2:]]
+            return _kept_namespace(rest, keep) or (rest[0] if rest else '')
 
     for spot in spots:
         try:
@@ -492,8 +605,16 @@ def _namespace_of(path, spots) -> str:
         except (ValueError, OSError):
             continue
         if rel.parts:
-            return _bare(rel.parts[0])
+            rest = [_bare(one) for one in rel.parts]
+            return _kept_namespace(rest, keep) or rest[0]
 
+    return ''
+
+
+def _kept_namespace(rest: list, keep) -> str:
+    """`pkg.sub` when `pkg/sub` is a kept subpackage path, else empty — the unfold rule."""
+    if len(rest) > 1 and f'{rest[0]}/{rest[1]}' in keep:
+        return f'{rest[0]}.{rest[1]}'
     return ''
 
 
@@ -502,21 +623,32 @@ def _bare(name: str) -> str:
     return name[:-3] if name.endswith('.py') else name
 
 
-def _namespace_of_ref(dotted: str, known) -> str:
+def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     """What namespace a dotted address names: the package part under `clacoto.`, folded.
 
     A `clacoto.x` address names a namespace only when `x` is a walked package or one of
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
-    a reference. A nested address always names the core.
+    a reference. A nested address always names the core. A kept subpackage address
+    (`clacoto.code_.map.…`) names `code_.map` when that namespace was walked.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto':
         if len(parts) > 2 and parts[1] == 'clacoto':
             return f'clacoto.{parts[2]}'
+        kept = _kept_ref(parts[1:], keep, known)
+        if kept:
+            return kept
         if len(parts) > 1 and (parts[1] in known or parts[1] in CODE_DEPS_CORE):
             return parts[1]
         return ''
-    return parts[0] if parts[0] in known else ''
+    return _kept_ref(parts, keep, known) or (parts[0] if parts[0] in known else '')
+
+
+def _kept_ref(parts: list, keep, known) -> str:
+    """`pkg.sub` for a kept subpackage address whose namespace was walked, else empty."""
+    if len(parts) > 1 and f'{parts[0]}/{parts[1]}' in keep and f'{parts[0]}.{parts[1]}' in known:
+        return f'{parts[0]}.{parts[1]}'
+    return ''
 
 
 def _project_adapter_core(root) -> bool:

@@ -13,6 +13,7 @@ import textwrap
 from pathlib import Path
 
 from clacoto.clacoto.code_ import code_deps as cd
+from clacoto.clacoto.code_ import code_domain as cdom
 
 
 def test_module_lazy_string_and_const_all_become_edges(tmp_path):
@@ -272,6 +273,115 @@ def test_project_adapter_file_alone_is_clean_a_tool_file_alone_is_a_finding(tmp_
     assert cd.code_deps_layers(tmp_path / '.clacoto/tools/clacoto_/clacoto_find.py') == []
     tool = cd.code_deps_layers(tmp_path / '.clacoto/tools/db_/db_query.py')
     assert [(one['from'], one['to']) for one in tool] == [('db_', 'project')]
+
+
+def test_domains_base_reach_is_a_finding_domain_to_base_is_free(tmp_path):
+    """The outward rule: a base package reading a domain package is a finding; a domain
+    reading the base is fine (an extension may read the base)."""
+    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/image_/image_film.py',
+          'from clacoto.font_.font_pick import font_pick\n')
+    _file(tmp_path, 'src/clacoto/html_/html_scan.py',
+          'from clacoto.file_.file_walk import file_walk\n')
+    _file(tmp_path, 'src/clacoto/file_/file_walk.py', 'def file_walk() -> None:\n    return None\n')
+
+    found = cd.code_deps_domains(tmp_path)
+
+    assert {(one['from'], one['to']) for one in found} == {('image_', 'font_')}
+
+
+def test_domains_keep_subpackage_unfolded_a_base_reach_is_seen(tmp_path):
+    """`code_/map` folds into core `code_` by default; the domain rule keeps it unfolded so
+    a base reach into the subpackage is a finding instead of invisible core-to-core."""
+    _file(tmp_path, 'src/clacoto/code_/map/code_map.py', 'def code_map() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/tool_/tool_mod.py',
+          'from clacoto.code_.map.code_map import code_map\n')
+
+    folded = cd.code_deps_graph(tmp_path)
+    assert 'code_.map' not in folded['namespaces']          # default folds into code_
+    found = cd.code_deps_domains(tmp_path)
+    assert {(one['from'], one['to']) for one in found} == {('tool_', 'code_.map')}
+
+
+def test_domains_within_one_domain_is_not_a_finding(tmp_path):
+    """Two subpackages of one domain read each other freely — they graduate together."""
+    _file(tmp_path, 'src/clacoto/code_/map/code_map.py', 'def code_map() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/code_/pattern/code_pattern.py',
+          'from clacoto.code_.map.code_map import code_map\n')
+
+    assert cd.code_deps_domains(tmp_path) == []
+
+
+def test_domains_cross_domain_is_look_even_when_fresh(tmp_path, monkeypatch):
+    """A reach from one domain into another is cross-domain debt: always `look`, never blocks."""
+    monkeypatch.setattr(cdom, 'CODE_DOMAINS', {
+        'patterns': {'packages': ('html_',), 'skills': (), 'hooks': ()},
+        'style': {'packages': ('css_',), 'skills': (), 'hooks': ()}})
+    _file(tmp_path, 'src/clacoto/html_/html_scan.py',
+          'from clacoto.css_.css_check import css_check\n')
+    _file(tmp_path, 'src/clacoto/css_/css_check.py', 'def css_check() -> None:\n    return None\n')
+
+    found = cd.code_deps_domains(tmp_path)
+
+    assert [(one['from'], one['to'], one['level']) for one in found] == [
+        ('html_', 'css_', cd.CODE_DEPS_LOOK)]
+
+
+def test_domains_committed_reach_is_look_a_fresh_one_stops(tmp_path):
+    """The stop/look split against git, the same as the core boundary: old debt looks,
+    a line written now stops."""
+    _git(tmp_path, 'init', '-q')
+    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/image_/image_film.py',
+          'from clacoto.font_.font_pick import font_pick\n')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+         'commit', '-q', '-m', 'base')
+    spot = tmp_path / 'src' / 'clacoto' / 'image_' / 'image_film.py'
+    spot.write_text(spot.read_text(encoding='utf-8')
+                    + 'from clacoto.font_.font_pick import font_pick as fp2\n', encoding='utf-8')
+
+    found = cd.code_deps_domains(tmp_path)
+
+    assert {one['line']: one['level'] for one in found} == {1: cd.CODE_DEPS_LOOK,
+                                                           2: cd.CODE_DEPS_STOP}
+
+
+def test_main_domains_exit_code_is_the_stop_count(tmp_path, capsys):
+    """`--domains` prints the graduation report and the boundary; the code is the stop count."""
+    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/image_/image_film.py',
+          'from clacoto.font_.font_pick import font_pick\n')
+
+    code = cd._main([str(tmp_path), '--domains'])
+
+    out = capsys.readouterr().out
+    assert code == 1                                   # no git — the reach is fresh, stops
+    assert 'patterns' in out and 'base -> domain' in out
+
+
+def test_is_test_predicate():
+    """`*_test.py` / `test_*.py`, conftest and a `tests/` suite dir are tests; `tests_/` is not."""
+    assert cd.code_deps_is_test('src/clacoto/code_/code_deps_test.py')
+    assert cd.code_deps_is_test('tests/clacoto_ecosystem_test.py')
+    assert cd.code_deps_is_test('test_thing.py')
+    assert cd.code_deps_is_test('conftest.py')
+    assert cd.code_deps_is_test('suite/tests/helper.py')
+    assert not cd.code_deps_is_test('src/clacoto/image_/image_film.py')
+    assert not cd.code_deps_is_test('src/clacoto/tests_/e2e/harness.py')
+
+
+def test_domains_exclude_test_file_sources(tmp_path):
+    """A test naming a domain to exercise the guard is not debt; the production reach is."""
+    _file(tmp_path, 'src/clacoto/font_/font_pick.py', 'def font_pick() -> None:\n    return None\n')
+    _file(tmp_path, 'src/clacoto/image_/image_film.py',
+          'from clacoto.font_.font_pick import font_pick\n')
+    _file(tmp_path, 'src/clacoto/image_/image_film_test.py',
+          'from clacoto.font_.font_pick import font_pick\n')
+
+    found = cd.code_deps_domains(tmp_path)
+
+    assert [Path(one['file']).name for one in found] == ['image_film.py']
 
 
 def _file(root, name: str, code: str) -> None:

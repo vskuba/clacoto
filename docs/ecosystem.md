@@ -1,0 +1,300 @@
+# The Clacoto ecosystem: the base layer and its extensions
+
+> The architecture of the base plugin `clacoto` and the extension plugins that grow out of
+> it: the dependency rule, the extension contract, versioning, the incubation/graduation
+> principle and the mechanical guards that enforce them. The per-package classification and
+> the import-edge debt were measured with `cct code_deps . --json`; this document states the
+> rule and the mechanism, not the verdicts.
+
+## 1. The dependency rule: base ← extensions
+
+The base plugin `clacoto` keeps **only the core and the universal tools**:
+
+* **core** — what Clacoto does to itself: tool search/catalog/usage (`tool_`), the project
+  environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
+  (`deploy_`, `commit_`), the hook dispatcher (`hooks/claude_hook`), the plugin/extension
+  plumbing (`scripts/claude_plugin`), Claude-session machinery (`claude_`), and the nested
+  core namespace `clacoto.clacoto.*`.
+* **universal** — useful to any project **without domain knowledge**: storage clients,
+  config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality.
+
+Everything that needs application-domain knowledge is a **domain**: it incubates inside the
+base as a marked package (§6) and **graduates** into an extension plugin once the domain has
+enough tools. The first domain to graduate is `patterns` (`code_/map`, `code_/pattern`,
+`html_`, `css_`, `font_`, the `code-map` skill and the design-review gate).
+
+The arrow points one way:
+
+```
+        imports / depends on
+  extension  ───────────────►  base (clacoto)
+  (a graduated domain plugin)         core + universal
+```
+
+* An extension **may** import the base's public constants and functions, register hooks and
+  skills, and contribute `usage_signals`.
+* The base **never** imports, depends on, or names an extension. Not in code, not in
+  `pyproject.toml` dependencies, not in the plugin manifest, not in a hook command. If the
+  base needs a behaviour an extension provides, it exposes an **extension point** and stays
+  neutral when no extension is present (the `claude_plugin_ext` pattern).
+
+This is the existing core/tools boundary (`code_deps`) turned outward: the base is the
+stable floor; extensions are leaves that may read it but that it never reads.
+
+## 2. How an extension plugs in today
+
+Three mechanisms already exist; the contract below keeps them and adds the missing one
+(tool roots, §3.1).
+
+1. **Floors by manifest.** `clacoto_path.clacoto_path_plugin_floors()` reads the installations
+   registry `~/.claude/plugins/installed_plugins.json`; for every installed plugin whose
+   `.claude-plugin/plugin.json` declares a dependency on `clacoto`
+   (`_plugin_depends_on_clacoto`) it puts that plugin's `hooks/` and `scripts/` directories
+   (legacy `harness/`) on `sys.path` — only for an **enabled** plugin. The manifest dependency
+   is a string `clacoto` / `clacoto@<marketplace>` or an object with a `name` field.
+2. **Extension points by name.** `claude_plugin_ext` (`scripts/claude_plugin/claude_plugin_ext.py`)
+   walks `sys.path` with `pkgutil.iter_modules` for modules named `claude_session_ext_*`
+   (session panels) and `claude_hook_ext_*` (hooks). No registry, no config, no env vars: a
+   module that lies on a floor is found; a missing / broken / throwing module degrades to
+   neutral behaviour.
+3. **`usage_signals`.** A function `usage_signals() -> list` on a `claude_hook_ext_*` module
+   (`tool_usage_decisions.tool_usage_signals`). The layer folds the contributed records into
+   its one tool-decisions report (`cct usage --decisions`). The record shape is versioned by
+   `TOOL_USAGE_SIGNALS_VERSION`; a contributor checks it before feeding (§4). This is the only
+   designed seam in `code_deps_allow.txt`.
+
+**The gap these did not cover:** an extension's **tool roots** were not registered, so
+`cct find` / `cct list` did not see extension tools — the catalog walked the layer root plus
+the project's `.clacoto/tools` roots, and plugin floors were importable but never searched.
+§3.1 closes it on the discovery side.
+
+## 3. The extension contract
+
+An extension is a Claude Code plugin **and/or** a pip-installable Python package that:
+
+* declares a dependency on `clacoto` (manifest) and a **minimal base version** (§4);
+* registers a **tool root** so `cct find` / `cct list` index its tools (§3.1);
+* may ship **hooks** and **skills** floors (§3.2);
+* may contribute **`usage_signals`** (§3.3);
+* imports only the base's public surface, never the reverse (§1, §5).
+
+### 3.1 Registering tool roots — entry-point discovery (implemented)
+
+**The mechanism is the standard Python entry-point group `clacoto.extensions`.** The base
+already uses entry points (`[project.scripts] cct`, `[project.entry-points.pytest11]`), so
+this is the native, standard discovery path — no new registry file, no env var, and **no
+extension name anywhere in the base**.
+
+Each extension ships an importable package that declares one entry point:
+
+```toml
+# extension's pyproject.toml
+[project]
+name = "clacoto-example"
+dependencies = ["clacoto>=0.1"]          # minimal base version, see §4
+
+[project.entry-points."clacoto.extensions"]
+clacoto_example = "clacoto_example.extension:extension"
+```
+
+The entry point resolves to a **registration object** (a dict, or a callable returning one)
+with a fixed, versioned schema:
+
+```python
+# clacoto_example/extension.py
+from pathlib import Path
+
+extension = {
+    "contract": 1,                       # registration-schema version
+    "name": "clacoto-example",
+    "min_base_version": "0.1",           # §4
+    # A tool root: a directory whose subdirectories are namespaces (the same shape
+    # tool_catalog already walks).
+    "tool_roots": [str(Path(__file__).parent / "src")],
+    # Floors for the existing name-based extension points and hooks (optional):
+    "hooks_floor": str(Path(__file__).parent / "hooks"),
+    "scripts_floor": str(Path(__file__).parent / "scripts"),
+    "skills": str(Path(__file__).parent / "skills"),
+    # Optional contributed-signal provider (same contract as usage_signals):
+    "usage_signals": "clacoto_example.retro:usage_signals",
+}
+```
+
+**The discovery side lives in the base** — `clacoto.clacoto.clacoto_extensions`:
+
+* `clacoto_extensions()` discovers registrations with
+  `importlib.metadata.entry_points(group="clacoto.extensions")`, loads each (calling a
+  factory), normalizes it to the schema, drops a wrong `contract`, a duplicate name, or a
+  `min_base_version` newer than the installed base, and is **failure-soft**: a missing,
+  broken or throwing entry point degrades to "not present", never crashes the base.
+* `clacoto_extensions_tool_roots()` returns the existing root directories, flat.
+* `tool_find._roots` appends those roots (after project roots, before the shared layer), so
+  an extension tool is found and runnable exactly like a base tool, marked with its root
+  label. The roots are searched even when the human named project roots — an installed
+  extension is machine-wide, like the layer itself. Discovery is cached per process and
+  wrapped failure-soft (`tool_find._extension_roots`).
+
+The base only **discovers and adds roots**; it names no extension. Wiring an extension's
+hooks/skills/`usage_signals` from its registration is the extension's side, through the
+existing name-based routes (§2).
+
+**Bridge for the git-cache plugin mode.** A Claude Code plugin is a git repo cached under
+`~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
+automatically. The clean bridge: have the extension's SessionStart `pip install -e
+<installPath>` into the plugin venv the base already maintains, so its `clacoto.extensions`
+entry point registers and **one** discovery path (`importlib.metadata`) serves both the
+pip/submodule and the plugin mode. A manifest-declared `clacoto` block carrying the same
+fields is the fallback for a plugin that is never pip-installed; the schema is identical, so
+an extension author writes one registration and both installation modes consume it.
+
+### 3.2 Hooks and skills
+
+* **Hooks** keep the existing route: an extension's `hooks/hook.sh` calls the base launcher
+  `scripts/claude_plugin/claude_plugin_hook.py` with the absolute hook-file path, so dedup
+  with project hooks and "stay silent in a foreign project" are inherited. The extension's
+  `hooks/hooks.json` lists its own entries; the base never lists an extension hook.
+  Session/hook **extension points** (`claude_session_ext_*`, `claude_hook_ext_*`) are
+  discovered by name on the floors (§2) — unchanged.
+* **Skills** ship in the extension's `skills/` floor and are surfaced like base skills. The
+  base keeps only its core skills (`clacoto-first`, `find`, `setup`, `tool-new`); a domain
+  skill (`code-map`) travels with its domain when it graduates.
+
+### 3.3 `usage_signals` contribution
+
+Unchanged contract: an extension defines `usage_signals() -> list` on a `claude_hook_ext_*`
+module (or names a provider in its registration). Records are normalized to the versioned
+schema `{source, ts, session, project, kind, what, minutes, card, note, version}` with
+`kind ∈ {searched_not_found, hand_written, gate_block, time_sink, suggestion}`. The extension
+**must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
+mismatch. The base folds all contributions into `cct usage --decisions`; an extension never
+reads or writes the base's decision state directly.
+
+## 4. Versioning
+
+* The base exposes its version once: `importlib.metadata.version("clacoto")` for a pip
+  install, and the `CLACOTO_BASE_VERSION` constant in `clacoto_extensions` for the
+  submodule/checkout mode (kept in sync with `pyproject.toml`).
+* An extension **declares the minimal base version** it needs — `min_base_version` in the
+  registration and `dependencies = ["clacoto>=X.Y"]` in its `pyproject.toml` /
+  `"dependencies": ["clacoto@…"]` in its manifest.
+* On discovery the base compares `min_base_version` against its own version; an extension
+  that requires a newer base is **skipped** (degrade, don't crash), exactly like a missing
+  extension. The `contract` field versions the *registration schema* independently so the
+  shape can evolve without breaking old readers.
+* The `usage_signals` schema version (`TOOL_USAGE_SIGNALS_VERSION`) and the decisions-report
+  version (`TOOL_USAGE_DECISIONS_VERSION`) remain the compatibility handshake for contributed
+  signals (§3.3).
+* Base public-surface stability follows `docs/clacoto.md`: extend with defaulted parameters,
+  never rename/reorder/delete a public function an extension may call.
+
+## 5. Mechanical guards
+
+Two guards make the rule enforceable, not aspirational:
+
+1. **`code_deps`: the base never references a domain package.** `code_deps` already builds
+   the namespace graph and enforces the inward core/tools boundary (`code_deps_layers`).
+   The outward companion `code_deps_domains` (`cct code_deps . --domains`) judges every edge
+   **into** a domain package (§6): a base core or universal package reaching a domain package
+   is a finding — `stop` when its line is new or changed in the diff, `look` on existing debt
+   (the `code_lint` stop/look split). Domain → base is fine; domain → another domain is `look`
+   (cross-domain debt, never blocks). The graph keeps domain subpackages unfolded
+   (`code_deps_graph(..., keep=code_domain_keep())`) so an edge into `code_/map` is seen
+   instead of folded into core `code_`. Test files are excluded as sources
+   (`code_deps_is_test`): the boundary measures **production** references, and a test naming a
+   domain to exercise the classifier or the guard is not architectural debt — the same stance
+   the graduation report takes for modules and functions. The CLI exit code is the `stop`
+   count, so a base edit that reaches outward fails CI. The seam allowlist
+   (`code_deps_allow.txt`) stays reserved for the inward `usage_signals` seam; base → domain
+   debt is never allow-listed into invisibility.
+2. **The base manifest and packaging name no extension.** `tests/clacoto_ecosystem_test.py`
+   asserts the base `.claude-plugin/plugin.json` carries **no `dependencies` field** (a base
+   dependency would be a cycle), that no requirements file or `pyproject.toml` declares a
+   `clacoto-<domain>` distribution, and that neither the domain declaration nor the discovery
+   module hard-codes an extension name.
+
+Together: guard 1 catches code references, guard 2 catches manifest/packaging references.
+
+## 6. Domain marking, incubation and graduation
+
+A domain is marked in **one place**: `clacoto.clacoto.code_.code_domain.CODE_DOMAINS` —
+domain → its packages (paths under the floor, a whole package or a `pkg/sub` subpackage),
+its skills and its hooks. Initially:
+
+```python
+CODE_DOMAINS = {
+    'patterns': {
+        'packages': ('code_/map', 'code_/pattern', 'html_', 'css_', 'font_'),
+        'skills': ('code-map',),
+        'hooks': (),
+    },
+}
+```
+
+The boundary rule (§5) and the graduation report both read this declaration, so a package is
+marked once and judged everywhere. The declaration names domains and their in-base
+packages/skills/hooks only — never an extension plugin.
+
+**Graduation report** — `cct code_deps . --domains` (or `python -m
+clacoto.clacoto.code_.code_graduation .`). Per domain it measures:
+
+* **modules** and **public functions** (the catalog inventory, tests excluded);
+* **live runs** in the usage journal (`cct usage` data; synthetic probe records dropped);
+* its **own skills and hooks** that travel with it;
+* **edges to the rest of the base**: base → domain (must reach zero), domain → base (fine),
+  and cross-domain (debt to cut or co-locate).
+
+The verdict is **READY** only when the base → domain site count is zero and both thresholds
+are met; the thresholds are constants in `code_domain`:
+
+```python
+CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS = 20   # enough tools to justify a plugin
+CODE_DOMAIN_GRADUATION_MIN_RUNS = 10        # real usage in the journal
+```
+
+A ready domain is also surfaced as a one-line candidate in the tool-decisions report
+(`cct usage --decisions`, shown from the layer checkout where graduation is actionable);
+the line names the domain, never an extension plugin.
+
+**Current numbers** (measured on the base checkout):
+
+| Domain | Modules | Public functions | Live runs | Skills | base → domain | Verdict |
+|---|---|---|---|---|---|---|
+| `patterns` | 17 | 49 | 161 | `code-map` | 2 sites (`image_ → font_`, both `look`) | NOT READY |
+
+The decisive blocker is the universal `image_` reading `font_` (`image_film.py:381,418`,
+lazy). Cutting or genericizing that edge brings base → domain to zero; the function and run
+thresholds are already met. Domain → base stands at 7 production sites (fine), cross-domain
+at 0. (Test-file sites are excluded from these counts — they exercise the domain machinery,
+they are not architectural debt.)
+
+**Incubation/graduation principle.** A domain grows inside the base until it has enough
+tools and real usage; then it graduates into an extension plugin that depends on the base
+and declares a minimal base version (§4). Graduation moves a domain out — it does not wire
+one in: the base never depends on, imports or names the graduated extension.
+
+## 7. Migration checklist (per domain)
+
+1. Cut every **base → domain** production edge to zero (`cct code_deps . --domains`),
+   refactoring the base feature that called it (e.g. `image_` → `font_`).
+2. Move or genericize test/nominal references so no base test names the domain's future
+   extension.
+3. Split mixed packages internally first (a core package's domain subpackage, e.g.
+   `code_/map` + `code_/pattern`, is kept unfolded by the graph and travels as a unit).
+4. Register the extension's tool root (§3.1), floors, skills and `usage_signals`; declare
+   `min_base_version` (§4).
+5. Run `cct code_deps . --domains` — the base → domain boundary must be clean; run the
+   manifest guard (`tests/clacoto_ecosystem_test.py`).
+6. The domain's skills and hooks travel with it; the base keeps only its core skills.
+
+## 8. What to read nearby
+
+| Question | File |
+|---|---|
+| The layer's own rules / public-surface caution | `docs/clacoto.md` |
+| Extension points (session/hook) | `docs/claude_plugin_ext.md` |
+| The plugin installation / floors / venv | `docs/plugin.md` |
+| The core/tools boundary tool and the domain rule | `src/clacoto/clacoto/code_/code_deps.py` |
+| The domain declaration and thresholds | `src/clacoto/clacoto/code_/code_domain.py` |
+| The graduation report | `src/clacoto/clacoto/code_/code_graduation.py` |
+| Extension discovery (entry points) | `src/clacoto/clacoto/clacoto_extensions.py` |
+| `usage_signals` / tool decisions | `docs/project_tools.md`, `tool_usage_decisions.py` |

@@ -46,6 +46,9 @@ descriptions.
   Claude Code hooks, reranker, and semantic search.
 - [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
+- [`docs/ecosystem.md`](docs/ecosystem.md) — the base ← extensions architecture: the extension
+   contract (entry-point tool roots, hooks, skills, `usage_signals`), versioning, domain
+   incubation/graduation and the mechanical guards (`cct code_deps --domains`).
 - [`docs/project_tools.md`](docs/project_tools.md) — the mechanics of the `cct` entry point:
   the `clacoto.project.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
 - [`docs/tool_find.md`](docs/tool_find.md) — how the search itself works: roots, layers, labels.

@@ -689,6 +689,14 @@ def _main(argv=None) -> int:
     if a.decisions:
         report = tool_usage_decisions(events, [], signals, state, light=False, **common)
         print(tool_usage_decisions_format(report))
+        # A ready domain is a graduation candidate (docs/ecosystem.md). The note is shown
+        # only from the layer checkout, where graduation is actionable — the graph walk it
+        # needs stays out of the consumer-project report. Failure-soft, names no extension.
+        if (Path.cwd() / 'src' / 'clacoto').is_dir():
+            from clacoto.clacoto.code_.code_graduation import code_graduation_candidates
+            from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT
+            for line in code_graduation_candidates(TOOL_CATALOG_ROOT):
+                print(line)
         return 0
     if not events:
         print('journal is empty')

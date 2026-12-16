@@ -224,6 +224,37 @@ def test_pruned_root_inside_a_root_stays(tmp_path, layer):
     assert [b['base'] for b in bases] == [outer.resolve(), inner.resolve(), layer.resolve()]
 
 
+def test_extension_tool_roots_are_searched_even_with_given_roots(tmp_path, layer, monkeypatch):
+    """An installed extension's tool root is searched like the layer's — even when the human
+    named project roots (base ← extensions, docs/ecosystem.md). Discovery is monkeypatched:
+    the base names no extension, it only adds the roots a registration declares."""
+    ext = tmp_path / 'ext'
+    _write(ext / 'ext_/ext_thing.py', '''
+        def ext_thing(x):
+            """An extension tool."""
+    ''')
+    monkeypatch.setattr(tf_module, '_extension_roots', lambda: (ext,))
+
+    bases, _ = tf_module._roots([tmp_path / 'proj'], root=layer)
+
+    assert ext.resolve() in [b['base'] for b in bases]
+    hits = tool_find('extension tool', roots=[tmp_path / 'proj'], root=layer)
+    assert any(h['name'] == 'ext_thing' for h in hits)
+
+
+def test_extension_discovery_failure_is_silent(tmp_path, layer, monkeypatch):
+    """A broken discovery adds no root and never knocks the search down: the guard lives in
+    `_extension_roots`, so the discovery it calls is what raises here."""
+    from clacoto.clacoto import clacoto_extensions as ce
+    tf_module._extension_roots.cache_clear()
+
+    def _boom():
+        raise RuntimeError('boom')
+    monkeypatch.setattr(ce, 'clacoto_extensions_tool_roots', _boom)
+    bases, _ = tf_module._roots(root=layer)
+    assert [b['base'] for b in bases] == [layer.resolve()]
+
+
 def test_covers_rule(tmp_path):
     """Coverage is about the walk, not about the map: only what the outer walk indexes counts.
 
