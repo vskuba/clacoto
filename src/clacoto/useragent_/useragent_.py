@@ -1,5 +1,7 @@
 """Browser profiles: `User-Agent` and the headers consistent with it.
 
+Search: browser profiles with consistent headers, user agent plus its header set, random user agent alone is little
+
 Substituting a random `User-Agent` string is little — and that is the main thing
 to know about it. A site looks not at the string but at the **set**: Chrome 131
 on Windows shows up, yet `Sec-CH-UA-Platform` says "Linux", `Accept-Language` is
@@ -171,6 +173,8 @@ USERAGENT_COMMON_HEADERS = {
 def useragent_list() -> list:
     """All directory profiles — as they are.
 
+    Search: all browser profiles in the directory, list user agent presets, which browser faces do we have
+
     ⚠ Copies, not the dicts themselves: the caller stores them in a database and
     edits them, and the edit must not change the directory for the whole process.
     """
@@ -179,6 +183,8 @@ def useragent_list() -> list:
 
 def useragent_find(code: str) -> dict:
     """A profile by code; no such code — an empty dict.
+
+    Search: profile by its code, look up one user agent profile, get the chrome profile by code
 
     An empty dict, not a refusal: the code comes from a database where a row may
     have survived from a profile removed from the directory. That is "we do not
@@ -193,6 +199,8 @@ def useragent_find(code: str) -> dict:
 
 def useragent_pick(codes=(), rand: random.Random = None) -> dict:
     """A profile by weights; `codes` narrows the choice to the ones listed.
+
+    Search: profile picked by weights, random browser profile with narrow codes, choose a user agent by weight
 
     Args:
         codes: the codes to choose from. Empty — from all of them.
@@ -214,6 +222,8 @@ def useragent_pick(codes=(), rand: random.Random = None) -> dict:
 
 def useragent_headers(profile: dict, referer: str = '') -> dict:
     """Request headers consistent with the profile.
+
+    Search: headers consistent with the profile, user agent with matching sec ch ua, request headers matching the browser
 
     Args:
         profile: a profile dict (`useragent_pick`, `useragent_find`).

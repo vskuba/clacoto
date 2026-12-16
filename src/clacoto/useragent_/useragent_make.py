@@ -1,5 +1,7 @@
 """Browser fingerprint generator: a full header set that never repeats twice.
 
+Search: browser fingerprint generator, header set that never repeats twice, fifty distinct guests from one generator
+
 Seven profiles for a whole installation means seven identical guests. A store
 getting fifty orders a day from one of seven strings sees them as seven people
 placing ten orders each. The generator gives **its own set to each card**:
@@ -122,6 +124,8 @@ USERAGENT_MAKE_FAMILIES = (
 def useragent_make(family: str = '', rand: random.Random = None) -> dict:
     """Build a browser fingerprint: string, headers, window, language, timezone.
 
+    Search: build a browser fingerprint, string headers window language timezone, fresh unique browser persona
+
     Args:
         family: which family to build (`chrome-win`, `safari-iphone`, …). Empty —
             picked by live-traffic shares.
@@ -159,6 +163,8 @@ def useragent_make(family: str = '', rand: random.Random = None) -> dict:
 def useragent_make_headers(shape: dict) -> dict:
     """The set's headers — the same rules as for the ready-made profiles.
 
+    Search: headers of a generated set, same header rules as ready profiles, matching headers for a made fingerprint
+
     ⚠ Client hints go only to the Chromium family: Safari and Firefox have none
     at all, and attaching them gives you away with the very thing you covered
     with (`useragent.md`, §2).
@@ -179,6 +185,8 @@ def useragent_make_headers(shape: dict) -> dict:
 def useragent_make_fingerprint(shape: dict) -> str:
     """The set's fingerprint — how one card differs from another.
 
+    Search: how one card differs from another, fingerprint of the generated set, uniqueness signature of a persona
+
     ⚠ Computed over the **set**, not the string: two cards with one string but
     different windows and languages are different guests. The hash exists so the
     database checks uniqueness with one key, not a field-by-field scan.
@@ -194,6 +202,8 @@ def useragent_make_fingerprint(shape: dict) -> str:
 def useragent_make_many(count: int, taken=(), tries: int = 8,
                         rand: random.Random = None) -> list:
     """A batch of sets with no repeats; `taken` — fingerprints that already exist.
+
+    Search: batch of fingerprints with no repeats, many sets avoiding taken ones, generate a hundred personas
 
     ⚠ A repeat is not an error but exhaustion: combinations are finite, and at
     hundreds of sets they start colliding. So a try repeats `tries` times, then
