@@ -1,5 +1,7 @@
 """Error fingerprint: a stable key from changing text.
 
+Search: error fingerprint, dedupe identical errors in the journal, stable key from changing error text, same error every second counted once
+
 A broken loop produces the same error every second. A line per occurrence —
 tens of thousands of identical records per night and a table where nothing can be
 found. So there is one line per fingerprint, and repeats are counted by a counter.
@@ -43,6 +45,8 @@ JOURNAL_KEY_VARIABLE = (
 
 def journal_key(*parts: str, message: str = '') -> str:
     """Fingerprint of "the very same error" — a repeat finds its line by it.
+
+    Search: fingerprint of the very same error, error key with ids and uuids struck out, repeat finds its journal line by this key
 
     Args:
         parts: what distinguishes errors besides the text: process, logger name, site.
