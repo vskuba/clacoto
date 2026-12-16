@@ -116,3 +116,41 @@ def test_service_modules_are_not_runs(tmp_path):
     item = tool_usage_session_counts(str(journal))['s1']
     assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
     assert item['tools'] == {'clacoto.web_.web_shot': 1} and item['projects'] == {'clacoto': {'clacoto.web_.web_shot': 1}}
+
+
+# ————— the counts cache: the unchanged journal is not read twice —————
+
+def test_counts_cached_while_journal_mtime_and_size_stay(tmp_path, monkeypatch):
+    """The panel asks for the counts on every table build (~2 s): an unchanged journal is answered
+    from the cache, the tail is not read and parsed again."""
+    import clacoto.tool_.tool_usage_session as us
+    journal = tmp_path / 'usage.jsonl'
+    journal.write_text('{"t": 1, "kind": "run", "name": "a_.a_x", "rc": 0, "session": "s1"}\n')
+    reads = []
+    real_tail = us._tool_usage_session_tail
+    monkeypatch.setattr(us, '_tool_usage_session_tail', lambda path: reads.append(path) or real_tail(path))
+    first = us.tool_usage_session_counts(str(journal))
+    second = us.tool_usage_session_counts(str(journal))
+    assert first == second == {'s1': {'runs': 1, 'finds': 0, 'failed': 0, 'recipes': 0,
+                                      'tools': {'a_.a_x': 1}, 'projects': {'?': {'a_.a_x': 1}}}}
+    assert len(reads) == 1, 'the unchanged journal is counted once, not per call'
+
+
+def test_counts_recounted_after_the_journal_grows(tmp_path, monkeypatch):
+    """An append changes the size (and mtime): the next call counts again and sees the new record."""
+    import clacoto.tool_.tool_usage_session as us
+    journal = tmp_path / 'usage.jsonl'
+    journal.write_text('{"t": 1, "kind": "run", "name": "a_.a_x", "rc": 0, "session": "s1"}\n')
+    assert us.tool_usage_session_counts(str(journal))['s1']['runs'] == 1
+    with journal.open('a') as handle:
+        handle.write('{"t": 2, "kind": "find", "query": "q", "session": "s1"}\n')
+    assert us.tool_usage_session_counts(str(journal))['s1']['finds'] == 1
+
+
+def test_counts_of_missing_journal_are_empty_and_not_cached(tmp_path):
+    """No file — an empty answer; when the file appears the count sees it (nothing was cached)."""
+    import clacoto.tool_.tool_usage_session as us
+    journal = tmp_path / 'usage.jsonl'
+    assert us.tool_usage_session_counts(str(journal)) == {}
+    journal.write_text('{"t": 1, "kind": "run", "name": "a_.a_x", "rc": 0, "session": "s1"}\n')
+    assert us.tool_usage_session_counts(str(journal))['s1']['runs'] == 1

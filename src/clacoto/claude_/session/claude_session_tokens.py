@@ -38,10 +38,11 @@ with the built-in `read`, without a process.
 ⚠ Transcripts are long (tens of MB) and the status line calls the count once a second: the file is
 read on from where the last pass stopped; the state lives in `CLAUDE_SESSION_TOKENS_CACHE`.
 A cached path that no longer exists (the project folder was renamed and the transcript moved) is
-resolved again every pass, never frozen: the same file moved keeps the offset — its identity
-(device + inode, remembered at the last read) matches; a different file, or an old record without
-the identity, is recounted from zero — one full pass, correct counts and speed instead of a wrong
-offset on foreign content.
+resolved again every pass, never frozen — through one transcript index built per pass, shared by
+all sessions of the pass (`claude_session_transcript_pass`), not a scan per session: the same file
+moved keeps the offset — its identity (device + inode, remembered at the last read) matches; a
+different file, or an old record without the identity, is recounted from zero — one full pass,
+correct counts and speed instead of a wrong offset on foreign content.
 """
 import json
 import os
@@ -49,7 +50,8 @@ import re
 import time
 from datetime import datetime
 
-from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_path
+from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_pass, \
+    claude_session_transcript_path
 
 
 # The harness extension module lives on the plugin's `scripts/` floor, which a wheel
@@ -104,32 +106,35 @@ def claude_session_tokens(sessions: list) -> dict:
     """
     cache = _claude_session_tokens_load()
     result = {}
-    for row in sessions:
-        sid = row.get('sessionId') or ''
-        if not sid:
-            continue
-        state = cache.get(sid) or {}
-        path = state.get('path') or ''
-        if not path or not os.path.exists(path):
-            # The cached path is dead (a renamed project folder moved the transcript): resolve
-            # again instead of freezing the state on the OSError branch forever.
-            found = claude_session_transcript_path(sid, row.get('cwd') or '')
-            if found and found != path:
-                state = _claude_session_tokens_relocate(state, found)
-            path = found or path
-        if not path:
-            result[sid] = {'tokens_in': 0, 'tokens_out': 0, 'units': 0.0, 'buckets': {},
-                           'buckets_in': {}, 'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {},
-                           'speed': 0.0}
-            continue
-        state = _claude_session_tokens_read(path, state)
-        cache[sid] = state
-        result[sid] = {'tokens_in': state['tin'], 'tokens_out': state['tout'], 'units': state['units'],
-                       'buckets': state['buckets'], 'buckets_in': state['buckets_in'],
-                       'buckets_out': state['buckets_out'],
-                       'title': state['custom'] or state['ai'], 'shells': state['shells'],
-                       'wakeup': state['wakeup'], 'speed': _claude_session_tokens_speed(state['speed'])}
-        _claude_session_tokens_speed_save(sid, result[sid]['speed'])
+    # One transcript index per pass: the dead paths of all sessions are resolved through a single
+    # scan of the projects tree, not a glob per session (the status line builds the table every ~2 s).
+    with claude_session_transcript_pass():
+        for row in sessions:
+            sid = row.get('sessionId') or ''
+            if not sid:
+                continue
+            state = cache.get(sid) or {}
+            path = state.get('path') or ''
+            if not path or not os.path.exists(path):
+                # The cached path is dead (a renamed project folder moved the transcript): resolve
+                # again instead of freezing the state on the OSError branch forever.
+                found = claude_session_transcript_path(sid, row.get('cwd') or '')
+                if found and found != path:
+                    state = _claude_session_tokens_relocate(state, found)
+                path = found or path
+            if not path:
+                result[sid] = {'tokens_in': 0, 'tokens_out': 0, 'units': 0.0, 'buckets': {},
+                               'buckets_in': {}, 'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {},
+                               'speed': 0.0}
+                continue
+            state = _claude_session_tokens_read(path, state)
+            cache[sid] = state
+            result[sid] = {'tokens_in': state['tin'], 'tokens_out': state['tout'], 'units': state['units'],
+                           'buckets': state['buckets'], 'buckets_in': state['buckets_in'],
+                           'buckets_out': state['buckets_out'],
+                           'title': state['custom'] or state['ai'], 'shells': state['shells'],
+                           'wakeup': state['wakeup'], 'speed': _claude_session_tokens_speed(state['speed'])}
+            _claude_session_tokens_speed_save(sid, result[sid]['speed'])
     _claude_session_tokens_save(cache)
     return result
 

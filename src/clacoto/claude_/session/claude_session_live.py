@@ -32,7 +32,8 @@ import threading
 import time
 
 from clacoto.claude_.session.claude_session_tokens import claude_session_tokens, claude_session_tokens_since
-from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
+from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd, \
+    claude_session_transcript_pass
 from clacoto.claude_.session.claude_session_host import claude_session_host
 from clacoto.claude_.session.claude_session_goal import claude_session_goal_get
 from clacoto.claude_.session.claude_session_name import claude_session_name_get
@@ -205,6 +206,8 @@ def claude_session_live_orphans(rows: list) -> list:
     the owners of background subagents that are closed or hidden. Otherwise, after an IDE restart they
     were not found and the same conversations were opened again through `/resume` — twins appeared.
 
+    Search: orphaned background, hidden sessions of the harness, background without a visible session.
+
     Args:
         rows: `claude_session_live_list()` as a whole — it shows whether the owner is alive.
 
@@ -229,23 +232,26 @@ def claude_session_live_orphans(rows: list) -> list:
             continue
         orphans[key] = {'owner': key, 'pid': row['pid'], 'copies': 1, 'agents': [], 'state': 'hidden',
                         'project': os.path.basename(row['cwd'].rstrip('/')), 'title': row['title']}
-    for owner, agents in _claude_session_live_agents().items():
-        if owner in shown:
-            continue
-        if owner in orphans:
-            orphans[owner]['agents'] = agents
-            continue
-        if owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER):
-            # Background work without a known owner: the caption is its task, there is no project.
-            orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents, 'state': 'no owner',
-                              'project': '—', 'title': agents[0].get('name') or owner[len(CLAUDE_SESSION_LIVE_NO_OWNER):]}
-            continue
-        cwd = alive[owner]['cwd'] if owner in alive else claude_session_transcript_cwd(owner)
-        orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents,
-                          'state': 'hidden' if owner in alive else 'closed',
-                          'project': os.path.basename(cwd.rstrip('/')), 'title': ''}
-    titles = claude_session_tokens([{'sessionId': owner, 'cwd': ''} for owner, item in orphans.items()
-                                    if not item['title'] and not owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER)])
+    # One transcript index for the whole orphan pass: the project of a closed owner and the titles
+    # of the untitled ones are resolved through a single scan, not a glob per owner.
+    with claude_session_transcript_pass():
+        for owner, agents in _claude_session_live_agents().items():
+            if owner in shown:
+                continue
+            if owner in orphans:
+                orphans[owner]['agents'] = agents
+                continue
+            if owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER):
+                # Background work without a known owner: the caption is its task, there is no project.
+                orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents, 'state': 'no owner',
+                                  'project': '—', 'title': agents[0].get('name') or owner[len(CLAUDE_SESSION_LIVE_NO_OWNER):]}
+                continue
+            cwd = alive[owner]['cwd'] if owner in alive else claude_session_transcript_cwd(owner)
+            orphans[owner] = {'owner': owner, 'pid': 0, 'copies': 0, 'agents': agents,
+                              'state': 'hidden' if owner in alive else 'closed',
+                              'project': os.path.basename(cwd.rstrip('/')), 'title': ''}
+        titles = claude_session_tokens([{'sessionId': owner, 'cwd': ''} for owner, item in orphans.items()
+                                        if not item['title'] and not owner.startswith(CLAUDE_SESSION_LIVE_NO_OWNER)])
     # The name is the one the owner line had: the own name (`t …`) outweighs the transcript title,
     # otherwise a hidden session at the bottom came out under another name and looked new.
     for owner, item in orphans.items():

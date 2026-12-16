@@ -4,7 +4,15 @@ The transcript is `~/.claude/projects/<folder as a slug>/<sessionId>.jsonl`; the
 where everything but latin letters and digits is replaced with `-`.
 
 What is in it — the tokens and the title — is read on by `claude_session_tokens`.
+
+A pass that resolves dead cached paths of many sessions (`claude_session_transcript_pass`) shares
+one index of the projects tree: the scan is built once per pass, not once per session — a glob per
+session walked every project folder for each of them on every table build.
+
+Search: where is the session transcript, the transcript of a Claude session, the project folder of a session.
 """
+import contextlib
+import contextvars
 import glob
 import os
 import re
@@ -18,14 +26,73 @@ CLAUDE_SESSION_TRANSCRIPT_HOMES = tuple(filter(None, (
     item.strip() for item in os.environ.get(
         'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/var/www/*,~/*').split(','))))
 
+# The index of the current pass: None outside a pass, inside — {'map': None until built, then {sid: path}}.
+# A context variable: the click server answers requests in threads, each pass keeps its own index.
+_CLAUDE_SESSION_TRANSCRIPT_PASS = contextvars.ContextVar('claude_session_transcript_pass', default=None)
+
+
+def claude_session_transcript_index() -> dict:
+    """All transcripts by session id: `{sessionId: path}` — one scan of the whole projects tree.
+
+    Search: transcript index by session id, one scan of the projects tree.
+
+    Built once per pass (`claude_session_transcript_pass`) and shared by every dead path of the
+    pass; a session id met in several folders keeps the first file in folder-name order.
+    """
+    root = os.path.expanduser(CLAUDE_SESSION_TRANSCRIPT_ROOT)
+    index = {}
+    try:
+        folders = os.listdir(root)
+    except OSError:
+        return index
+    for folder in sorted(folders):
+        directory = os.path.join(root, folder)
+        try:
+            names = os.listdir(directory)
+        except OSError:                              # not a directory, gone, unreadable
+            continue
+        for name in names:
+            if name.endswith('.jsonl'):
+                index.setdefault(name[:-len('.jsonl')], os.path.join(directory, name))
+    return index
+
+
+@contextlib.contextmanager
+def claude_session_transcript_pass():
+    """One shared transcript index for a whole pass of dead-path resolutions.
+
+    Search: transcript pass, one index per table build, shared dead path resolution.
+
+    Inside the block `claude_session_transcript_path` answers a missed cwd guess from the index
+    (built lazily on the first miss, once for all sessions of the pass); outside it keeps its own
+    glob. The index lives only for the pass — the next pass sees the tree as it is now.
+    """
+    holder = {'map': None}
+    token = _CLAUDE_SESSION_TRANSCRIPT_PASS.set(holder)
+    try:
+        yield
+    finally:
+        _CLAUDE_SESSION_TRANSCRIPT_PASS.reset(token)
+
 
 def claude_session_transcript_path(session_id: str, cwd: str = '') -> str:
-    """The path to the transcript of a session; `cwd` saves a walk over all the projects. If there is none — empty."""
+    """The path to the transcript of a session; `cwd` saves a walk over all the projects. If there is none — empty.
+
+    Search: the transcript of a session, where the conversation lies, the jsonl of a Claude session.
+
+    A missed cwd guess is answered by a scan: inside a pass (`claude_session_transcript_pass`) — from
+    the one index shared by the whole pass, outside it — by a glob of its own.
+    """
     root = os.path.expanduser(CLAUDE_SESSION_TRANSCRIPT_ROOT)
     if cwd:
         guess = os.path.join(root, re.sub(r'[^A-Za-z0-9]', '-', cwd), f'{session_id}.jsonl')
         if os.path.exists(guess):
             return guess
+    holder = _CLAUDE_SESSION_TRANSCRIPT_PASS.get()
+    if holder is not None:
+        if holder['map'] is None:
+            holder['map'] = claude_session_transcript_index()
+        return holder['map'].get(session_id, '')
     found = glob.glob(os.path.join(root, '*', f'{session_id}.jsonl'))
     return found[0] if found else ''
 

@@ -86,6 +86,72 @@ class TestCalls:
                                           default={'x': 0, 'z': 9}) == {'x': 1, 'y': 2, 'z': 9}
 
 
+class TestWalkCost:
+    """The walk is cheap and memoized: the panel calls the points dozens of times per table build,
+    and a big floor (like `/tmp`) must not be listed whole on every call."""
+
+    def test_directory_floor_is_not_walked_by_pkgutil(self, tmp_path, monkeypatch):
+        """A directory floor is scanned by prefix directly: the generic `pkgutil.iter_modules`
+        (a stat per entry, an open per subdirectory) is left only for floors that are not directories."""
+        _floor(tmp_path, monkeypatch, alpha='FLAG = 1\n')
+        seen = []
+
+        def spy(path):
+            seen.extend(path)
+            return iter(())
+
+        monkeypatch.setattr(claude_plugin_ext.pkgutil, 'iter_modules', spy)
+        found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert any(getattr(module, 'FLAG', None) == 1 for module in found)
+        assert not any(os.path.isdir(entry or os.getcwd()) for entry in seen), \
+            'a directory floor must not go through the generic walk'
+
+    def test_package_extension_found(self, tmp_path, monkeypatch):
+        """An extension may be a package (`claude_session_ext_<name>/__init__.py`), not only a file."""
+        floor = tmp_path / 'floor'
+        package = floor / 'claude_session_ext_pack'
+        package.mkdir(parents=True)
+        (package / '__init__.py').write_text('FLAG = "pack"\n', encoding='utf-8')
+        monkeypatch.syspath_prepend(str(floor))
+        found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert any(getattr(module, 'FLAG', None) == 'pack' for module in found)
+
+    def test_result_memoized_while_path_stays(self, tmp_path, monkeypatch):
+        """Within the TTL and an unchanged `sys.path` the floors are walked once, not per call."""
+        _floor(tmp_path, monkeypatch, alpha='FLAG = 1\n')
+        walks = []
+        real_names = claude_plugin_ext._claude_plugin_ext_floor_names
+        monkeypatch.setattr(claude_plugin_ext, '_claude_plugin_ext_floor_names',
+                            lambda entry, prefix: walks.append(entry) or real_names(entry, prefix))
+        first = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        second = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert first == second and len(walks) == len(sys.path), 'the second call is answered from the memo'
+
+    def test_new_floor_invalidates_the_memo(self, tmp_path, monkeypatch):
+        """A launcher adds a floor mid-run: the path snapshot changes and the next call walks again."""
+        _floor(tmp_path, monkeypatch, alpha='FLAG = 1\n')
+        claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        other = tmp_path / 'other'
+        other.mkdir()
+        (other / 'claude_session_ext_beta.py').write_text('FLAG = 2\n', encoding='utf-8')
+        monkeypatch.syspath_prepend(str(other))
+        found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert {getattr(module, 'FLAG', None) for module in found} >= {1, 2}
+
+    def test_expired_memo_walks_again(self, tmp_path, monkeypatch):
+        """Past the TTL the floors are walked again: a module appearing on a floor already on the
+        path is picked up without a path change."""
+        floor = tmp_path / 'floor'
+        floor.mkdir()
+        monkeypatch.syspath_prepend(str(floor))
+        monkeypatch.setattr(claude_plugin_ext, 'CLAUDE_PLUGIN_EXT_TTL', 0.0)
+        before = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert not any(getattr(module, 'FLAG', None) == 3 for module in before)
+        (floor / 'claude_session_ext_late.py').write_text('FLAG = 3\n', encoding='utf-8')
+        found = claude_plugin_ext.claude_plugin_ext_modules(claude_plugin_ext.CLAUDE_PLUGIN_EXT_SESSION)
+        assert any(getattr(module, 'FLAG', None) == 3 for module in found)
+
+
 if __name__ == '__main__':
     import pytest
 

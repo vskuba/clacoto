@@ -8,39 +8,87 @@ or it fell on import, or the function threw — the neutral default behavior.
 The one whose floor lies on `sys.path` is responsible for the extension: the plugin launcher itself
 decides which extension points its processes will see.
 
-⚠ The walk is over the actual `sys.path` and without caching the result: the path lives the whole run
-(`conftest`s and launchers add floors on the fly), and a hook is a process for a second;
-the price of a cache — a stale list for exactly one run. (A `find_spec` check over a
-pre-known list of names does not do: then clacoto would know the extension names.)
+⚠ The walk is over the actual `sys.path`, but its result is memoized for a short while
+(`CLAUDE_PLUGIN_EXT_TTL`), keyed by the `sys.path` snapshot: a launcher or `conftest` that adds
+a floor changes the key and the next call walks again at once; a module appearing on a floor
+already on the path is picked up within the TTL. A hook is a process for a second and sees a
+fresh walk; the panel calls the extension points dozens of times per table build, and one walk
+per call listed every floor whole — a floor like `/tmp` with tens of thousands of entries melted
+the CPU of the click server and the status-line builder. (A `find_spec` check over a pre-known
+list of names does not do: then clacoto would know the extension names.)
+
+⚠ A directory floor is scanned by prefix, not by a full `pkgutil.iter_modules`: the generic walk
+stats every entry and opens every subdirectory looking for `__init__.py` — on a big floor that is
+tens of thousands of syscalls per call, while only the `prefix*` names can be extensions.
 """
 import importlib
+import importlib.machinery
+import inspect
+import os
 import pkgutil
 import sys
+import time
 
 # Families of extension modules: the module name = prefix + harness name, `claude_session_ext_<name>`.
 CLAUDE_PLUGIN_EXT_SESSION = 'claude_session_ext_'
 CLAUDE_PLUGIN_EXT_HOOK = 'claude_hook_ext_'
 
+# How long the found module list lives: the panel builds its table once in ~2 s and calls the
+# extension points dozens of times per build — one walk per build is enough. A new floor on
+# `sys.path` invalidates the memo at once (the key is the path snapshot); this bound only covers
+# a module appearing on a floor already on the path.
+CLAUDE_PLUGIN_EXT_TTL = 5.0
+
+# prefix -> (sys.path snapshot, monotonic time of the walk, modules).
+_CLAUDE_PLUGIN_EXT_CACHE = {}
+
+
+def _claude_plugin_ext_floor_names(entry: str, prefix: str) -> set:
+    # The `prefix*` module names of one floor. A directory is listed once and filtered by prefix
+    # before any stat — the generic `pkgutil.iter_modules` stats every entry and opens every
+    # subdirectory for `__init__.py`, which on a floor like `/tmp` is tens of thousands of syscalls.
+    # A floor that is not a directory (a zip, a custom finder) keeps the generic walk.
+    path = entry or os.getcwd()
+    if not os.path.isdir(path):
+        return {name for _, name, _ in pkgutil.iter_modules([entry])
+                if name.startswith(prefix) and not name.startswith('__') and not name.endswith('_test')}
+    names = set()
+    try:
+        entries = os.listdir(path)
+    except OSError:                                  # the floor is unreachable
+        return names
+    for filename in entries:
+        if not filename.startswith(prefix) or filename.startswith('__') or filename.endswith('_test'):
+            continue
+        modname = inspect.getmodulename(filename)
+        if modname and modname != '__init__' and '.' not in modname and not modname.endswith('_test'):
+            names.add(modname)
+        elif not modname and '.' not in filename and os.path.isdir(os.path.join(path, filename)):
+            # A package: a directory with an `__init__` of any importable suffix.
+            if any(os.path.exists(os.path.join(path, filename, '__init__' + suffix))
+                   for suffix in importlib.machinery.all_suffixes()):
+                names.add(filename)
+    return names
+
 
 def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
     """The `prefix*` modules visible on `sys.path` — in alphabetical order of name.
 
-    One `pkgutil.iter_modules` walk over all floors at once: the name is searched by prefix,
-    not by a list of candidates — an unknown clacoto extension will be found itself.
-    A module that does not import (broken, no dependencies) is skipped:
-    an extension has no right to knock down the caller.
+    One walk over all floors, memoized for `CLAUDE_PLUGIN_EXT_TTL` seconds while `sys.path`
+    stays the same: the name is searched by prefix, not by a list of candidates — an unknown
+    clacoto extension will be found itself. A module that does not import (broken, no
+    dependencies) is skipped: an extension has no right to knock down the caller.
     """
-    names = set()
+    key = tuple(sys.path)
+    now = time.monotonic()
+    cached = _CLAUDE_PLUGIN_EXT_CACHE.get(prefix)
+    if cached is not None and cached[0] == key and now - cached[1] < CLAUDE_PLUGIN_EXT_TTL:
+        return cached[2]
 
+    names = set()
     for entry in sys.path:
         try:
-            # The prefix — ourselves: `iter_modules` does not filter by its `prefix`, it glues it
-            # to the found name (it is for packages of the form `pkg.`). Test modules (`*_test`)
-            # are cut off: they fall under the prefix, but an extension in a panel and hook has
-            # no place in pytest fixtures.
-            names.update(name for _, name, _ in pkgutil.iter_modules([entry])
-                         if name.startswith(prefix) and not name.startswith('__')
-                         and not name.endswith('_test'))
+            names.update(_claude_plugin_ext_floor_names(entry, prefix))
         except (OSError, ValueError, ImportError):      # the floor is unreachable, a broken path hook
             continue
 
@@ -52,6 +100,7 @@ def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
         except Exception:                              # noqa: BLE001 — foreign code, any breakages
             continue
 
+    _CLAUDE_PLUGIN_EXT_CACHE[prefix] = (key, now, modules)
     return modules
 
 

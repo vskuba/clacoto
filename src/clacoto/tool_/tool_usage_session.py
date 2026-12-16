@@ -38,6 +38,11 @@ TOOL_USAGE_SESSION_TAIL = 4 * 1024 * 1024
 # Over how many days the overall statistics of all sessions (`tool_usage_session_overall`).
 TOOL_USAGE_SESSION_DAYS = 7
 
+# The counts of the unchanged journal: resolved path -> (mtime_ns, size, counts). The panel asks
+# for the counts on every table build (~2 s) while the journal changes only when a tool runs —
+# reading and parsing the whole tail per build burned the CPU for an answer already known.
+_TOOL_USAGE_SESSION_COUNTS_CACHE = {}
+
 
 def tool_usage_session_counts(path: str = '') -> dict:
     """
@@ -50,17 +55,33 @@ def tool_usage_session_counts(path: str = '') -> dict:
     code); finds — by `ToolFindProject.search` and `tool_find`. A read error — an empty
     dict, not an exception: the count is a hint.
 
+    The answer is cached while the journal file keeps its mtime and size: an append (or any
+    rewrite) changes one of them and the next call counts again. The cached dict is shared —
+    the callers only read it.
+
     Returns:
         `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
         'projects': {'<project-name>': {'pkg.mod': N}, …, 'clacoto': {…}}}}` — in `projects` the shared
         layer goes last; `recipes` — how many recipes were shown to the sessions (records with `kind='recipe'`,
         one per recipe in a search response; they do not count in `runs`/`finds`).
     """
+    target = _tool_usage_session_target(path)
+    try:
+        info = target.stat()
+        stamp = (info.st_mtime_ns, info.st_size)
+    except OSError:
+        stamp = None                                 # no file — nothing to cache, the tail is empty
+    cached = _TOOL_USAGE_SESSION_COUNTS_CACHE.get(str(target))
+    if cached is not None and stamp is not None and cached[0] == stamp:
+        return cached[1]
     out = {}
     for event in _tool_usage_session_tail(path):
         if event.get('session'):
             _tool_usage_session_add(out.setdefault(event['session'], _tool_usage_session_blank()), event)
-    return {session: _tool_usage_session_sorted(item) for session, item in out.items()}
+    counts = {session: _tool_usage_session_sorted(item) for session, item in out.items()}
+    if stamp is not None:
+        _TOOL_USAGE_SESSION_COUNTS_CACHE[str(target)] = (stamp, counts)
+    return counts
 
 
 def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DAYS) -> dict:
@@ -102,9 +123,14 @@ def tool_usage_session_live() -> list:
     return claude_session_live_list()
 
 
+def _tool_usage_session_target(path: str) -> Path:
+    # The journal file: the argument, the environment, then the default — one rule for every reader.
+    return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+
+
 def _tool_usage_session_tail(path: str) -> list:
     # The journal tail's events as dictionaries; broken lines and the fragment at the tail's start — skipped.
-    target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+    target = _tool_usage_session_target(path)
     try:
         with open(target, 'rb') as handle:
             handle.seek(0, os.SEEK_END)

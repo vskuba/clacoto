@@ -10,10 +10,15 @@ lie a floor on the `sys.path` of the launching process.
 
 | Module | What it does |
 |--------|-----------|
-| `scripts/claude_plugin/claude_plugin_ext.py` | walking `sys.path` (`pkgutil.iter_modules`), the calls `claude_plugin_ext_call` / `_first` / `_any` / `_merge` |
+| `scripts/claude_plugin/claude_plugin_ext.py` | walking `sys.path` by prefix (a directory floor is listed once and filtered, not a full `pkgutil.iter_modules`), memoized for `CLAUDE_PLUGIN_EXT_TTL` while `sys.path` is unchanged; the calls `claude_plugin_ext_call` / `_first` / `_any` / `_merge` |
 | `hooks/` and `scripts/` of a clacoto-dependent plugin | that plugin's extension floors: this is where `claude_session_ext_*` goes (panels: subagents, calibration, badges, captions) and `claude_hook_ext_*` (hooks: unpinning cards, "is the session asleep"); an example — `clacoto-dsh` in its own repository |
 
 The floors are the responsibility of the launcher: a plugin launcher decides for itself which extensions its processes will see. Bare Clacoto has no extensions — and all the points below answer neutrally.
+
+The found list is memoized for a few seconds (`CLAUDE_PLUGIN_EXT_TTL`) keyed by the `sys.path`
+snapshot: adding a floor is seen at once, a module appearing on a floor already on the path —
+within the TTL. A long-lived panel thus walks the floors once per table build, not once per
+extension call (a big floor like `/tmp` made the per-call walk cost seconds of CPU).
 
 ## 2. The `claude_session_ext_*` family — session panels
 

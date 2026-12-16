@@ -9,36 +9,6 @@ import re
 from clacoto.claude_.session import claude_session_transcript as tr
 
 
-def _slug(path: str) -> str:
-    """The slug of a path: everything but latin letters and digits is `-`. The rule is pinned down right here."""
-    return re.sub(r'[^A-Za-z0-9]', '-', str(path))
-
-
-def _projects(tmp_path, monkeypatch):
-    """A make-believe `~/.claude/projects`: the constant points into tmp, HOME is not touched."""
-    root = tmp_path / 'projects'
-    root.mkdir()
-    monkeypatch.setattr(tr, 'CLAUDE_SESSION_TRANSCRIPT_ROOT', str(root))
-    return root
-
-
-def _transcript(root, folder_name, session_id='s-1'):
-    """A transcript folder `<folder_name>/<session_id>.jsonl` inside the root."""
-    folder = root / folder_name
-    folder.mkdir(parents=True)
-    path = folder / f'{session_id}.jsonl'
-    path.write_text('{}\n')
-    return path
-
-
-def _homes(tmp_path, monkeypatch, *patterns):
-    """Make-believe project roots instead of `~/projects/*` and the rest."""
-    monkeypatch.setattr(tr, 'CLAUDE_SESSION_TRANSCRIPT_HOMES', patterns)
-    homes = tmp_path / 'homes'
-    homes.mkdir()
-    return homes
-
-
 # ————— the path to a transcript —————
 
 def test_path_guesses_by_cwd_slug(tmp_path, monkeypatch):
@@ -124,3 +94,90 @@ def test_cwd_empty_without_transcript(tmp_path, monkeypatch):
     _projects(tmp_path, monkeypatch)
     _homes(tmp_path, monkeypatch, str(tmp_path / 'homes' / '*'))
     assert tr.claude_session_transcript_cwd('s-1') == ''
+
+
+# ————— one index per pass: many dead paths, one scan —————
+
+def test_pass_resolves_many_sessions_through_one_index(tmp_path, monkeypatch):
+    """A pass of dead-path resolutions builds the index once for all sessions, not a scan per session."""
+    root = _projects(tmp_path, monkeypatch)
+    paths = {f's-{number}': _transcript(root, f'-proj-{number}', f's-{number}') for number in range(8)}
+    builds = []
+    real_index = tr.claude_session_transcript_index
+    monkeypatch.setattr(tr, 'claude_session_transcript_index', lambda: builds.append(1) or real_index())
+    with tr.claude_session_transcript_pass():
+        found = {sid: tr.claude_session_transcript_path(sid) for sid in paths}
+    assert found == {sid: str(path) for sid, path in paths.items()}
+    assert len(builds) == 1, 'the whole pass shares one scan of the projects tree'
+
+
+def test_pass_index_is_lazy_when_every_guess_hits(tmp_path, monkeypatch):
+    """Every cwd guess hits — the index is never built: the common pass pays no scan at all."""
+    root = _projects(tmp_path, monkeypatch)
+    path = _transcript(root, '-w-proj')
+    builds = []
+    monkeypatch.setattr(tr, 'claude_session_transcript_index', lambda: builds.append(1) or {})
+    with tr.claude_session_transcript_pass():
+        assert tr.claude_session_transcript_path('s-1', cwd='/w/proj') == str(path)
+    assert builds == []
+
+
+def test_pass_index_is_fresh_on_the_next_pass(tmp_path, monkeypatch):
+    """The index lives only for its pass: a transcript moved after the pass is found by the next one."""
+    root = _projects(tmp_path, monkeypatch)
+    _transcript(root, '-old-place')
+    with tr.claude_session_transcript_pass():
+        assert tr.claude_session_transcript_path('s-1') == str(root / '-old-place' / 's-1.jsonl')
+    (root / '-new-place').mkdir()
+    (root / '-old-place' / 's-1.jsonl').rename(root / '-new-place' / 's-1.jsonl')
+    with tr.claude_session_transcript_pass():
+        assert tr.claude_session_transcript_path('s-1') == str(root / '-new-place' / 's-1.jsonl')
+
+
+def test_outside_a_pass_the_scan_stays_a_glob(tmp_path, monkeypatch):
+    """A lone call (no pass) keeps its own glob — the index is a pass sharing, not a global cache."""
+    root = _projects(tmp_path, monkeypatch)
+    path = _transcript(root, '-some-place')
+    builds = []
+    monkeypatch.setattr(tr, 'claude_session_transcript_index', lambda: builds.append(1) or {})
+    assert tr.claude_session_transcript_path('s-1') == str(path)
+    assert builds == []
+
+
+def test_index_maps_every_transcript_of_the_tree(tmp_path, monkeypatch):
+    """The index covers the whole tree: every `<sid>.jsonl` of every project folder, by session id."""
+    root = _projects(tmp_path, monkeypatch)
+    first = _transcript(root, '-a-proj', 's-1')
+    second = _transcript(root, '-b-proj', 's-2')
+    (root / '-a-proj' / 'notes.txt').write_text('not a transcript')
+    assert tr.claude_session_transcript_index() == {'s-1': str(first), 's-2': str(second)}
+
+
+def _slug(path: str) -> str:
+    """The slug of a path: everything but latin letters and digits is `-`. The rule is pinned down right here."""
+    return re.sub(r'[^A-Za-z0-9]', '-', str(path))
+
+
+def _projects(tmp_path, monkeypatch):
+    """A make-believe `~/.claude/projects`: the constant points into tmp, HOME is not touched."""
+    root = tmp_path / 'projects'
+    root.mkdir()
+    monkeypatch.setattr(tr, 'CLAUDE_SESSION_TRANSCRIPT_ROOT', str(root))
+    return root
+
+
+def _transcript(root, folder_name, session_id='s-1'):
+    """A transcript folder `<folder_name>/<session_id>.jsonl` inside the root."""
+    folder = root / folder_name
+    folder.mkdir(parents=True)
+    path = folder / f'{session_id}.jsonl'
+    path.write_text('{}\n')
+    return path
+
+
+def _homes(tmp_path, monkeypatch, *patterns):
+    """Make-believe project roots instead of `~/projects/*` and the rest."""
+    monkeypatch.setattr(tr, 'CLAUDE_SESSION_TRANSCRIPT_HOMES', patterns)
+    homes = tmp_path / 'homes'
+    homes.mkdir()
+    return homes
