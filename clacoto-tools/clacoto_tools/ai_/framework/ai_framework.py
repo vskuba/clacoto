@@ -4,17 +4,14 @@ import httpx
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
-from pydantic import TypeAdapter
 
-from pydantic_ai import Agent, ModelMessage
+from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_model_get
 from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import log_request_body, logger_info, log_response_body
-
-message_adapter = TypeAdapter(list[ModelMessage])
 
 
 @dataclass

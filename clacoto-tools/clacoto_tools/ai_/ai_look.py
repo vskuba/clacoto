@@ -202,37 +202,6 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
                          or max(abs(mu_s - mu_g)) > 1)}
 
 
-def ai_look_sharpen(patch, out, sharp):
-    """Bring the patch sharpness to the original measurements; {'sharp','want','applied'}.
-
-    Search: match the patch sharpness to the frame, bring sharpness to the measured level, sharpen the patch to original detail
-
-    Generator pixels are softer than photo pixels: a patch accelerated to 512 and
-    compressed back loses edge contrast. The patch Laplacian variance below
-    `sharp` (from probe) — unsharp by mask, one iteration with fixed strength,
-    until pulled up; we do not make it sharper than the original — the source is not sharpened.
-    """
-    import cv2
-    import numpy as np
-    from pathlib import Path
-    img = cv2.imread(str(patch))
-    if img is None:
-        raise ValueError(f'patch not read: {patch}')
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    now = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    applied = now < sharp * 0.95
-    if applied:
-        blur = cv2.GaussianBlur(img, (3, 3), 0.8)
-        img = np.clip(img.astype('float32') * 1.5 - blur.astype('float32') * 0.5,
-                      0, 255).astype('uint8')
-        now = float(cv2.Laplacian(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY),
-                                  cv2.CV_64F).var())
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(out), img)
-    return {'sharp': round(now, 1), 'want': sharp, 'applied': applied}
-
-
 def ai_look_integrity(composite, source, box):
     """Composite integrity: outside the pattern — byte for byte, at the seam — by the feather.
 
