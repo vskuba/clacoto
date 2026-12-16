@@ -18,8 +18,10 @@ test profile automatically — a `*_test.py` in the batch is judged by the test 
 > Their contract stays there, untouched; the module tools below are what `src/clacoto/**` and
 > `.clacoto/tools/**` are actually written by, run through `cct` / `python -m`.
 >
-> **And not a hook.** Under `hooks/**` a module answers an event, not a command line — its own
-> shape, with its own `HOOK` card and its own profile: `docs/hook_pattern.md`.
+> **And not a hook.** Under `hooks/**` a module the wiring registers (or that carries a `HOOK`
+> card) answers an event, not a command line — its own shape and its own profile:
+> `docs/hook_pattern.md`. Every other module under `hooks/**` — a shared shim, a helper, the
+> plumbing — is an ordinary tool and owes the shape below.
 
 ## The file
 

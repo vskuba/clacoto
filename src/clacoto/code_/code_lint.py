@@ -48,9 +48,13 @@ T9 (`--coverage`) reports public functions no test references by name — a hint
 
 ## The hook profile
 
-A module of a `hooks/` tree is neither a tool nor a test: it answers an **event**, and the naming/
-CLI rules above change into the hook rules of `docs/hook_pattern.md` (the file routing decides, and
-`--profile hook` forces it over a tree):
+A module of a `hooks/` tree is a **hook** when the repo's `hooks/hooks.json` references it
+(the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `hooks` prechecks, dispatch
+groups included) or it carries a module-level `HOOK` card. Every other module under `hooks/`
+— a shared shim, a helper, the plumbing — is an ordinary tool: the folder word, the function
+prefix, the Search lines, the test file. A hook answers an **event**, and the naming/CLI rules
+above change into the hook rules of `docs/hook_pattern.md` (the registration/card decides, and
+`--profile hook` forces the hook folder grammar over a tree):
 
 * `hook_registry` — the module carries the `HOOK` card (`event`, `matcher`, `kind`, `budget_ms`);
 * `hook_valve` — a gate names the env that mutes it, `CLAUDE_GATE_<WHAT>_PASS`;
@@ -64,6 +68,9 @@ CLI rules above change into the hook rules of `docs/hook_pattern.md` (the file r
 * `hook_budget` — a `budget_ms` above 1 s needs a `budget_why` in the card: a hook runs on
   every tool call, and a budget that dwarfs the measured time is a blind check, not a safe one;
 * `test_file` — the test sits next to it, as everywhere.
+
+The subject word of a hook name is `claude_hook_` (the base), `claude_dsh_`, or the plugin
+manifest's own `claude_<name>_` — an extension names its hooks after itself.
 
 The registration itself (`hooks.json` against the files, the event against the card, and every
 hook **run** on a sample event) is a live matter — the `hooks` line of `deploy_precheck`.
@@ -132,7 +139,9 @@ import argparse
 import ast
 import difflib
 import io
+import json
 import keyword
+import os
 import re
 import sys
 import tokenize
@@ -216,18 +225,21 @@ CODE_LINT_HOOK_WAYS = ('gate', 'show')    # may stop the call / only says someth
 CODE_LINT_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notification',
                          'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact')
 
-# Folders a hook tree holds: the subject, and the role below it. `naming_rules.md` says nothing
-# about these names on purpose: a hook folder is not an importable project package.
-CODE_LINT_HOOK_FOLDERS = ('claude_hook', 'claude_dsh', 'gate', 'hook')
+# The role folders below a hook subject. `naming_rules.md` says nothing about these names on
+# purpose: a hook folder is not an importable project package. The subject folders themselves
+# come from the name prefixes (`_hook_prefixes`): the base ones and the plugin manifest's own.
+CODE_LINT_HOOK_ROLES = ('gate', 'hook')
 
-# Files of a hook tree that are not hooks: the plumbing the hooks call. ⚠ A new plumbing file
+# The hook-name prefixes every tree allows: the base layer's subject and the first plugin's.
+# An extension adds its own through the plugin manifest name (`_hook_prefixes`).
+CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_', 'claude_dsh_')
+
+# Files of a hook tree that are never hooks: the plumbing the hooks call. ⚠ A new plumbing file
 # goes here, not under the shape rules — plumbing is allowed what a hook is not: to lay the path,
-# to read the pipe, to choose the exit code.
+# to read the pipe, to choose the exit code. Every other helper qualifies on its own: a module
+# the wiring does not reference and that carries no `HOOK` card is an ordinary tool.
 CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py',
                            'claude_dsh.py')
-
-# The name grammar of a hook module: the tree's subject word, then the objects it acts on.
-_HOOK_NAMED = re.compile(r'^claude_(hook|dsh)(_[a-z0-9_]+)?$')
 
 # What a hook module must not touch outside its `__main__` shim: the shim is one process's worth
 # of CLI, and the dispatcher is going to own those moves later.
@@ -313,7 +325,8 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
-                         '`claude_hook_gate_*`/`claude_dsh_gate_*` is a gate, '
+                         '`claude_hook_gate_*`/`claude_dsh_gate_*` (or the plugin manifest\'s '
+                         'own `claude_<name>_gate_*`) is a gate, '
                          '`claude_hook_*`/`claude_dsh_hook_*` is a show',
     CODE_LINT_HOOK_FUNC: 'a hook is a function `<file stem>(event: dict) -> dict` — the '
                          'dispatcher imports it, it does not run it as a script',
@@ -562,7 +575,8 @@ def code_lint_coverage(root: str) -> list:
 
 
 def code_lint_is_hook(path) -> bool:
-    """Is this file a hook — a module of a `hooks/` tree that is not the plumbing the hooks call.
+    """Is this file a hook — a module of a `hooks/` tree the wiring registers or that carries
+    a `HOOK` card; the plumbing and the helpers the hooks call are not hooks.
 
     The live check (`deploy_hooks`) asks the same question the profile asks, so the answer lives
     here once: a file the wiring walks past on one side is a file it walks past on the other.
@@ -654,7 +668,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     out.extend(_function_checks(tree, path, change, typo_lines))
     out.extend(_name_checks(path, root, change))
 
-    if _is_hook_file(path):
+    if _is_hook_file(path, tree):
         # The hook rules stand in place of the CLI ones: a hook has no flags, its contract is
         # the `HOOK` card (`docs/hook_pattern.md`).
         out.extend(_hook_checks(tree, path, change))
@@ -692,23 +706,161 @@ def _is_tool(path: Path) -> bool:
     return 'tests' not in path.parts
 
 
-def _is_hook_file(path: Path) -> bool:
-    """Is this a hook the hook profile speaks about — a module of a `hooks/` tree that is not
-    the plumbing the hooks call.
+def _is_hook_file(path: Path, tree=None) -> bool:
+    """Is this a hook the hook profile speaks about — a module of a `hooks/` tree that the
+    repo's `hooks/hooks.json` references, or that carries a module-level `HOOK` card.
 
-    ⚠ By the path, not by the card: a hook that has no card yet is exactly the debt this profile
-    reports, and a file the grammar does not name (a project's own script under `hooks/`) is not
-    a hook at all. A test of a hook is not a hook either — the test profile speaks about it.
+    ⚠ By the registration or the card, not by the name: a plugin's hooks package holds helpers
+    too (the shared `__main__` shim, the plumbing), and a helper is an ordinary tool — the folder
+    word, the function prefix, the Search lines. A hook that has no card yet is still a hook when
+    the wiring names it: the missing card is exactly the debt this profile reports. A test of a
+    hook is not a hook either — the test profile speaks about it.
 
-    Search: which files the hook profile judges, hook plumbing exempt
+    Search: which files the hook profile judges, hook plumbing exempt, hook helper tool profile
     """
+    path = Path(path)
+
     if 'hooks' not in path.parts or path.name in CODE_LINT_HOOK_PLUMBING:
         return False
 
     if path.name in CODE_LINT_GLUE or path.name == '__init__.py' or _is_test(path):
         return False
 
-    return bool(_HOOK_NAMED.match(path.stem))
+    path = path.resolve()
+    base = _hook_base_of(path)
+
+    if base is not None and path in _hook_wired_files(base):
+        return True
+
+    if tree is None:
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            return False
+
+    card, _ = _hook_card_of(tree)
+
+    return card is not None
+
+
+def _hook_base_of(path: Path):
+    """The repository root a `hooks/` module belongs to; `None` — no repo markers above it.
+
+    The nearest ancestor (or the path itself, a lint root) holding `hooks/hooks.json` or
+    `.claude-plugin/plugin.json`: the wiring and the manifest both sit at the repo root, the
+    same place for the layer and for a plugin.
+    """
+    path = Path(path).resolve()
+
+    for spot in (path, *path.parents):
+        if (spot / 'hooks' / 'hooks.json').is_file() \
+                or (spot / '.claude-plugin' / 'plugin.json').is_file():
+            return spot
+
+    return None
+
+
+def _hook_wired_files(base: Path) -> frozenset:
+    """Every file the repo's `hooks/hooks.json` references, resolved to absolute paths.
+
+    The same resolution the two prechecks use, reused not copied: the `plugin` check's command
+    tokens (`_deploy_plugin_command_tokens` — `${CLAUDE_PLUGIN_ROOT}` substituted, command and
+    args alike) and the `hooks` check's dispatch groups (`_groups_of` — a group argument stands
+    for the files the dispatcher lists). A registry that does not read references nothing: the
+    card side of `_is_hook_file` still answers for the files themselves.
+
+    Search: hooks.json referenced files, plugin root resolution, dispatch group hook files
+    """
+    # ⚠ Local imports: `deploy_hooks` imports this module at its top — the resolution is borrowed
+    # at call time, when both modules are whole, not at import time in a circle.
+    from clacoto.deploy_.deploy_hooks import _groups_of                    # noqa: PLC0415
+    from clacoto.deploy_.deploy_plugin import _deploy_plugin_command_tokens  # noqa: PLC0415
+
+    registry = base / 'hooks' / 'hooks.json'
+
+    try:
+        data = json.loads(registry.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return frozenset()
+
+    if not isinstance(data, dict):
+        return frozenset()
+
+    events = data.get('hooks')
+
+    if not isinstance(events, dict):
+        return frozenset()
+
+    groups = _groups_of(base)
+    out = set()
+
+    def add(token: str) -> None:
+        """One path token of a command or arg, as the plugin precheck resolves it."""
+        expanded = os.path.expanduser(token)
+        spot = Path(expanded)
+        out.add((spot if spot.is_absolute() else base / expanded).resolve())
+
+    for matchers in events.values():
+        for matcher in matchers or []:
+            if not isinstance(matcher, dict):
+                continue
+
+            for entry in matcher.get('hooks') or []:
+                if not isinstance(entry, dict):
+                    continue
+
+                for token in _deploy_plugin_command_tokens(str(entry.get('command') or '')):
+                    add(token)
+
+                args = entry.get('args') or []
+
+                if isinstance(args, str):
+                    args = [args]
+
+                for arg in args:
+                    arg = str(arg)
+
+                    if arg in groups:
+                        for rel in groups[arg]:
+                            add(rel)
+                    else:
+                        for token in _deploy_plugin_command_tokens(arg):
+                            add(token)
+
+    return frozenset(out)
+
+
+def _hook_prefixes(base) -> frozenset:
+    """The hook-name prefixes this repo allows: the base ones, plus the plugin manifest's own.
+
+    An extension names its hooks after itself: a manifest `name` of `clacoto-foo` allows
+    `claude_foo_` (the layer brand stripped, dashes read as underscores). The base `claude_hook_`
+    stays everywhere; a repo without a manifest keeps the base prefixes alone.
+
+    Search: hook name prefixes, extension hook prefix, plugin manifest hook subject
+    """
+    prefixes = set(CODE_LINT_HOOK_BASE_PREFIXES)
+
+    if base is None:
+        return frozenset(prefixes)
+
+    try:
+        data = json.loads((base / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return frozenset(prefixes)
+
+    if not isinstance(data, dict):
+        return frozenset(prefixes)
+
+    name = str(data.get('name') or '').strip().lower().replace('-', '_')
+
+    if name.startswith('clacoto_'):
+        name = name[len('clacoto_'):]
+
+    if name:
+        prefixes.add(f'claude_{name}_')
+
+    return frozenset(prefixes)
 
 
 def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
@@ -1305,7 +1457,8 @@ def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
                                f' — the card claims {value} ms', level))
 
     name = path.stem
-    said = 'gate' if name.startswith(('claude_hook_gate_', 'claude_dsh_gate_')) else 'show'
+    prefixes = _hook_prefixes(_hook_base_of(path))
+    said = 'gate' if any(name.startswith(one + 'gate_') for one in prefixes) else 'show'
 
     if way in CODE_LINT_HOOK_WAYS and way != said:
         out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_NAME, None,
@@ -1451,13 +1604,16 @@ def _package_checks(root: Path, profile: str, changes) -> list:
             continue
 
         if profile == 'hook':
-            # The hook tree's own grammar: the subject folder, and the role folders below it.
+            # The hook tree's own grammar: a subject folder, and the role folders below it.
             # `naming_rules.md` keeps silent about these names on purpose — a hook folder is not
             # an importable project package, and a trailing underscore there would only break the
-            # path the launcher lays.
-            bad = name not in CODE_LINT_HOOK_FOLDERS
-            why = (f'`{name}/` — under `hooks/` the folders are the subject (`claude_hook`, '
-                   f'`claude_dsh`) or the role below it (`gate`, `hook`)') if bad else ''
+            # path the launcher lays. The subjects are the name prefixes' own words: the base
+            # ones and the plugin manifest's (`_hook_prefixes`).
+            subjects = {one.rstrip('_') for one in _hook_prefixes(_hook_base_of(root))}
+            bad = name not in CODE_LINT_HOOK_ROLES and name not in subjects
+            why = (f'`{name}/` — under `hooks/` the folders are a subject (`claude_hook`, '
+                   f'`claude_dsh`, or the plugin manifest\'s own `claude_<name>`) or the role '
+                   f'below it (`gate`, `hook`)') if bad else ''
         elif profile == 'project':
             bad = not name.endswith('_')
             why = f'`{name}/` — project packages always keep the trailing underscore'

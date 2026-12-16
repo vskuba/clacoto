@@ -5,8 +5,14 @@ The canonical description of the shape every hook carries in **both** trees — 
 them). The protocol itself — stdin JSON, the exit codes, what `Stop` and `PostToolUse` mean —
 stays on its own page (`claude/hook/claude_hook.md`); this page describes the **module** a hook
 is written as, and it is what the validator encodes. The validator is
-`src/clacoto/code_/code_lint.py` with the `hook` profile, picked up automatically for a file
-under a `hooks/` tree:
+`src/clacoto/code_/code_lint.py` with the `hook` profile.
+
+**What counts as a hook**: a module of a `hooks/` tree that the repo's `hooks/hooks.json`
+references — the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `hooks` prechecks,
+dispatch groups included — or that carries a module-level `HOOK` card. Every other module under
+`hooks/` (the shared `__main__` shim, a helper, the plumbing) is an ordinary tool: the folder
+word, the function prefix, the Search lines, the test file (`docs/tool_pattern.md`). The profile
+is picked up automatically for a hook file:
 
     cct code_.code_lint hooks [--json] [--full] [--profile layer|project|hook]
 
@@ -125,7 +131,7 @@ the live check measures against. The honest number is **about twice the measured
 | probe and session flags | read through the core's helpers (`tool_usage_is_probe`, `tool_usage_session_id`), never re-derived from the event |
 | heavy imports inside the function | at module top — `json` and the standard library only; the layer's modules and anything slow — at call time |
 | a test next door | `<stem>_test.py`: a minimal event, and a broken/empty one — both answers with no exception |
-| the name says the kind | a gate is `claude_hook_gate_*` / `claude_dsh_gate_*`, a show is `claude_hook_*` / `claude_dsh_hook_*`; `kind` in the card must match the prefix |
+| the name says the kind | a gate is `claude_hook_gate_*` / `claude_dsh_gate_*`, a show is `claude_hook_*` / `claude_dsh_hook_*`; `kind` in the card must match the prefix. An extension names its hooks after itself: the plugin manifest's `name` (`clacoto-foo`) allows its own subject `claude_foo_` — the same gate/show grammar, and `claude_foo/` is a subject folder |
 | the budget says the measurement | `budget_ms` — about twice the measured median, minimum 100 ms; over 1 s — only with a `budget_why` in the card (see "How to pick `budget_ms`") |
 
 ## The migration checklist
@@ -155,16 +161,17 @@ the same stdin/stdout contract. `hooks.json` is not rewritten by a migration.
 | `hook_registry` | no `HOOK` card, or a card with an unknown/missing key, a bad event, a bad `budget_ms` |
 | `hook_budget` | `budget_ms` over 1 s with no `budget_why` string to justify it |
 | `hook_valve` | a gate with no `valve` — nothing to mute it by |
-| `hook_name` | the name prefix does not match `kind` (or the file is not named by the grammar at all) |
+| `hook_name` | the name prefix does not match `kind` (the subject is `claude_hook_`, `claude_dsh_`, or the plugin manifest's own `claude_<name>_`) |
 | `hook_func` | no `<stem>(event)` function of one parameter — the dispatcher has nothing to call |
 | `hook_io` | `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim |
 | `hook_import` | a heavy import at module top — the dispatcher pays it in every process |
 | `hook_root` | the hook finds the layer or the project itself (`__file__` walking, `sys.path`) |
 
 The general tool rules keep their force over a hook file too — a docstring with `Search:`, the
-`claude_hook_` function prefix, privates below publics. `cli_help` stands down: a hook has no
+file stem as the function prefix, privates below publics. `cli_help` stands down: a hook has no
 flags, its contract is the card. A `*_test.py` under `hooks/` is judged by the test profile, as
-everywhere (`docs/tool_pattern.md`, "The test file").
+everywhere (`docs/tool_pattern.md`, "The test file"), and a helper module under `hooks/` — one
+the wiring does not reference and that carries no card — is judged by the tool profile whole.
 
 **Stop and look** — the same as everywhere: a rule over a definition your change touched **stops**,
 the same rule over the 22 files you did not touch is **look** debt, listed with `--full`.

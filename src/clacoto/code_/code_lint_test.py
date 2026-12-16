@@ -33,7 +33,8 @@ from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
                                      CODE_LINT_TEST_NAME, CODE_LINT_TEST_NETWORK,
                                      CODE_LINT_TEST_SHAPE,
                                      CODE_LINT_ORDER_KINDS, code_lint,
-                                     code_lint_coverage, code_lint_fix, code_lint_format)
+                                     code_lint_coverage, code_lint_fix, code_lint_format,
+                                     code_lint_is_hook)
 
 # A module that breaks no rule: docstring with Search, a public named by the file's
 # prefix and carrying its own Search, the private below it. The fixtures that check one
@@ -1929,12 +1930,117 @@ def test_hook_new_file_blocks_and_old_debt_advises(tmp_path):
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'hooks before the shape')
     _file(spot, 'claude_hook_gate_new.py', _hook_src('', '        return {}\n'))
+    _hook_registry(tmp_path, 'hooks/claude_hook/claude_hook_tool_usage.py',
+                   'hooks/claude_hook/claude_hook_gate_new.py')
 
     old = [one for one in _hook(spot) if 'tool_usage' in one['file']]
     new = [one for one in _hook(spot) if 'gate_new' in one['file']]
 
     assert {one['level'] for one in old} == {'look'}
     assert {one['level'] for one in new} == {'stop'}
+
+
+def test_hook_helper_under_hooks_is_an_ordinary_tool(tmp_path):
+    """A plugin's hooks package holds helpers too — the shared `__main__` shim the hooks import:
+    the wiring does not name it and it carries no card, so the tool profile speaks about it
+    (the function prefix here), and none of the hook rules does."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 150}",
+        '        return {}\n'))
+    _file(spot, 'claude_hook_shim.py', '''
+        """The shared shim the hooks call: the pipe in, the answer out.
+
+        Search: hook shim, shared main shim.
+        """
+
+
+        def say_answer(run, event):
+            """Run one hook on the parsed event and answer.
+
+            Search: shim run hook answer.
+            """
+            return run(event)
+    ''')
+
+    found = [one for one in code_lint(spot) if one['file'].endswith('claude_hook_shim.py')]
+
+    assert not code_lint_is_hook(spot / 'claude_hook_shim.py')
+    assert code_lint_is_hook(spot / 'claude_hook_tool_usage.py')
+    assert {one['kind'] for one in found} == {CODE_LINT_PREFIX}
+
+
+def test_hook_registered_without_a_card_is_still_a_hook(tmp_path):
+    """The wiring is the registration: a hook `hooks.json` names owes the card even before it
+    carries one — the missing card is the debt the profile reports, not an exemption from it."""
+    spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src('', '        return {}\n'))
+
+    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_SHAPE]
+
+    assert code_lint_is_hook(spot / 'claude_hook_tool_usage.py')
+    assert len(found) == 1 and 'no `HOOK`' in found[0]['what']
+
+
+def test_hook_card_without_registration_is_still_a_hook(tmp_path):
+    """The card is the module's own registration: a hook nothing wires yet is judged by the hook
+    rules all the same — here the name says a show while the card says a gate, a contradiction
+    only the hook profile speaks about. A tool routing would say nothing."""
+    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot.mkdir(parents=True)
+    _file(spot, 'claude_hook_orphan.py', _hook_src(
+        "HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 150}",
+        '        return {}\n', entry='claude_hook_orphan'))
+
+    found = [one for one in code_lint(spot) if one['kind'] in CODE_LINT_HOOK_KINDS]
+
+    assert code_lint_is_hook(spot / 'claude_hook_orphan.py')
+    assert {one['kind'] for one in found} == {CODE_LINT_HOOK_NAME}
+
+
+def test_hook_extension_prefix_from_the_plugin_manifest(tmp_path):
+    """An extension names its hooks after itself: a manifest `clacoto-foo` allows
+    `claude_foo_gate_*` as a gate and `claude_foo/` as a subject folder — the registered hook is
+    judged by the hook rules and passes them, and no folder finding rings."""
+    (tmp_path / '.claude-plugin').mkdir()
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'clacoto-foo'}), encoding='utf-8')
+    spot = tmp_path / 'hooks' / 'claude_foo' / 'gate'
+    spot.mkdir(parents=True)
+    _file(spot, 'claude_foo_gate_bar.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', "
+        "'budget_ms': 150, 'valve': 'CLAUDE_GATE_BAR_PASS'}",
+        '        return {}\n', entry='claude_foo_gate_bar'))
+    _hook_registry(tmp_path, 'hooks/claude_foo/gate/claude_foo_gate_bar.py')
+
+    found = code_lint(tmp_path / 'hooks')
+
+    assert code_lint_is_hook(spot / 'claude_foo_gate_bar.py')
+    assert not [one for one in found if one['kind'] in CODE_LINT_HOOK_KINDS]
+    assert not [one for one in found if one['kind'] == CODE_LINT_PACKAGE_DIR]
+
+
+def test_hook_extension_prefix_comes_from_the_manifest(tmp_path):
+    """Without the manifest the base prefixes alone read: a `claude_foo_gate_*` file reads as a
+    show and the gate card contradicts it; the manifest declaring the extension's own subject
+    turns the same file quiet."""
+    spot = tmp_path / 'hooks' / 'claude_foo' / 'gate'
+    spot.mkdir(parents=True)
+    _file(spot, 'claude_foo_gate_bar.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', "
+        "'budget_ms': 150, 'valve': 'CLAUDE_GATE_BAR_PASS'}",
+        '        return {}\n', entry='claude_foo_gate_bar'))
+    _hook_registry(tmp_path, 'hooks/claude_foo/gate/claude_foo_gate_bar.py')
+
+    def named() -> list:
+        return [one for one in code_lint(tmp_path / 'hooks')
+                if one['kind'] == CODE_LINT_HOOK_NAME]
+
+    assert len(named()) == 1
+
+    (tmp_path / '.claude-plugin').mkdir()
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'clacoto-foo'}), encoding='utf-8')
+
+    assert named() == []
 
 
 # ── implementation details ──
@@ -1986,7 +2092,9 @@ def _hook_src(card: str, body: str, entry: str = '', args: str = 'event: dict',
 
 
 def _hook_tree(tmp_path, name: str, code: str) -> Path:
-    """The module plus the test next door, under a `hooks/claude_hook/` tree.
+    """The module plus the test next door, under a `hooks/claude_hook/` tree, and the wiring
+    that registers it: a hook is what `hooks.json` names or what carries a card, so the fixture
+    says both — the module is registered even when its card is the thing under test.
 
     The test is the card's own rule: a hook without a test next to it is a hook nobody ran.
 
@@ -1995,6 +2103,7 @@ def _hook_tree(tmp_path, name: str, code: str) -> Path:
     spot = tmp_path / 'hooks' / 'claude_hook'
     spot.mkdir(parents=True, exist_ok=True)
     (spot / name).write_text(code, encoding='utf-8')
+    _hook_registry(tmp_path, f'hooks/claude_hook/{name}')
     _file(spot, f"{name.removesuffix('.py')}_test.py", '''
         """Checks for the hook: the event in, the answer out.
 
@@ -2009,6 +2118,16 @@ def _hook_tree(tmp_path, name: str, code: str) -> Path:
     ''')
 
     return spot
+
+
+def _hook_registry(tmp_path, *rels: str) -> None:
+    """The `hooks/hooks.json` of a fixture repo: one command entry per registered file."""
+    wiring = {'hooks': {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
+        {'type': 'command', 'command': '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', 'args': [rel]}
+        for rel in rels]}]}}
+    spot = tmp_path / 'hooks'
+    spot.mkdir(parents=True, exist_ok=True)
+    (spot / 'hooks.json').write_text(json.dumps(wiring), encoding='utf-8')
 
 
 def _hook(root) -> list:
