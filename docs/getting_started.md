@@ -403,19 +403,24 @@ writes the dispatcher, replacing its own former separate records along the way.
 - `claude_hook_gate_find_first.py` (`pre-write`, `pre-bash`) — before a code edit and before
   a command the agent must search for a ready one (`tool_find`/`cct find`/a skill),
   otherwise the call is canceled with one hint show. A one-off pass valve:
-  `CLAUDE_GATE_FIND_FIRST_PASS=1`.
+  `CLAUDE_GATE_FIND_FIRST_PASS=1` — in the session environment, or prefixed on the Bash
+  command itself.
 - `claude_hook_gate_tool_exists_check.py` (`pre-write`) — searches the code being written for craft
   signs (`tool_instead`: ssh, dumps, a browser…) and finds a ready one — a cancel with
   candidates; a second call on the same file passes.
   The valve: `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS=1`.
-- `claude_hook_gate_deploy.py` (`pre-bash`) — the deploy: recognizes the deploy command by its text and
-  does not let through with "stop" finds. The valve: `CLAUDE_GATE_DEPLOY_PASS=1`.
+- `claude_hook_gate_deploy.py` (`pre-bash`) — the deploy: recognizes the deploy command by its text
+  (git global options included: `git -c a=b push` is a push) and does not let through with "stop"
+  finds. The valve: `CLAUDE_GATE_DEPLOY_PASS=1` — in the session environment, or prefixed on the
+  deploy segment of the command itself; a release by the command valve is named in the hook's
+  `allow` output, so the transcript shows the bypass.
 - `claude_hook_gate_stray_file.py` (`pre-bash`, `UserPromptSubmit`, `Stop`) — temp output belongs
   in /tmp: a redirect/`tee`/tool output into the work tree (untracked, not ignored, not an artifact
   dir) is canceled once with a `/tmp/<name>` suggestion; `import` as the first word of a bash command
   is explained as ImageMagick's screen grabber. At the first prompt it takes a baseline of untracked
   files; at turn end new ones get a one-time reminder (delete, move to /tmp, or .gitignore).
-  The valve: `CLAUDE_GATE_STRAY_FILE_PASS=1`.
+  The valve: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the session environment, or prefixed on the
+  command itself.
 - `claude_hook_gate_code_review.py` — a batch of 3+ code files: check what was touched against
   `code_rules.md` (does not cancel the edit). The valve: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
 - `claude_hook_recipe_show.py` (`post-bash`) — shows the person recipes found by

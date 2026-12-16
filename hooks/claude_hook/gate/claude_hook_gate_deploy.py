@@ -25,6 +25,7 @@ short and checkable: `claude_hook_gate_deploy_marks` shows which one fired.
 |-------|-----|-----------------|
 | not a deploy | 0 | nothing |
 | a deploy, the checks are clean | 0 | nothing |
+| a deploy, the command valve released it | 0 | an `allow` answer naming the valve — the transcript shows the bypass |
 | a deploy, there is a `stop` | 2 | a report in stderr — and **the command does not run** |
 
 Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as
@@ -32,9 +33,17 @@ a note. Not `1`: a one for a hook means "the hook itself broke", and the call go
 
 ## ⚠⚠ The gate can be bypassed, and this is deliberate
 
-`CLAUDE_HOOK_GATE_DEPLOY_PASS` in the environment lifts the check entirely. A deploy can be urgent —
-fixing prod at three in the morning must not bump into the order of functions. But the bypass
-is **visible**: it is written down here, it must be named explicitly, and it does not happen by itself.
+`CLAUDE_HOOK_GATE_DEPLOY_PASS` lifts the check entirely, in either of two forms: set in the
+environment of the session, or carried by the command itself as a leading `CLAUDE_GATE_DEPLOY_PASS=1`
+on the deploy segment. A deploy can be urgent — fixing prod at three in the morning must not bump
+into the order of functions. But the bypass is **visible**: it is written down here, it must be named
+explicitly, and it does not happen by itself.
+
+⚠⚠ The command form is the one an agent can actually reach: the hook process inherits the
+environment of the Claude Code process, not of the command about to run, so a `NAME=1 git push`
+prefix never arrives through `os.environ` — the gate reads it from the command text
+(`claude_hook_gate_command_valve`), on the same segment as the matched deploy. A release by the
+command valve is reported in the hook's `allow` output, so the transcript shows it.
 
 ⚠ What the gate does not do: it does not run the suite, does not look at prod, does not go to the database.
 It is obliged to answer in seconds — otherwise it will be taken down together with its use.
@@ -66,6 +75,59 @@ CLAUDE_HOOK_GATE_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 # The tools the gate is set on.
 CLAUDE_HOOK_GATE_DEPLOY_TOOLS = ('Bash',)
 
+# A value token of a command option: bare characters and quoted chunks mixed —
+# `-c user.name='A B'` carries spaces inside the quotes, and the quotes belong to the token.
+CLAUDE_HOOK_GATE_DEPLOY_VALUE = r'(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")+'
+
+# Git global options before the subcommand: any number, in any order —
+# `git -c a=b -C dir --no-pager push` is a push exactly like `git push`.
+#
+# ⚠ Only the global options git(1) documents are listed, not "any dash token": a permissive
+# option would recognize `git checkout -b push` as a deploy — a branch named push is not a push.
+CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT = (
+    r'(?:-c\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+    r'|-C\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+    r'|--(?:git-dir|work-tree|namespace|super-prefix|config-env)'
+    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')' +
+    r'|--exec-path(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?' +
+    r'|--(?:no-pager|paginate|bare|no-replace-objects|no-optional-locks'
+    r'|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs'
+    r'|html-path|man-path|info-path)' +
+    r'|-[Pp])\s+'
+)
+
+# Make options before the target: `make -C dir deploy`, `make -j4 deploy`, and a variable
+# override `make FOO=1 deploy` — all of them reach the same `deploy` target.
+CLAUDE_HOOK_GATE_DEPLOY_MAKE_OPT = (
+    r'(?:(?:-[CfIoW]|--(?:directory|file|makefile|include-dir|old-file|assume-old'
+    r'|what-if|new-file|assume-new))(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+    r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|(?:-[jloO]|--(?:jobs|load-average|output-sync|shuffle))'
+    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+    r'|' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?'
+    r'|--(?:always-make|environment-overrides|ignore-errors|keep-going|no-builtin-rules'
+    r'|no-builtin-variables|no-print-directory|print-directory|check-symlink-times'
+    r'|silent|quiet|trace)'
+    r'|-[BeiknpqrstvwhdS]'
+    r'|[A-Za-z_][A-Za-z0-9_]*=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+)
+
+# Docker global options before the subcommand: `docker --context prod compose up -d`.
+CLAUDE_HOOK_GATE_DEPLOY_DOCKER_OPT = (
+    r'(?:(?:--(?:config|context|host|log-level|tlscacert|tlscert|tlskey)|-[Hl])'
+    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|--(?:debug|tls|tlsverify)'
+    r'|-D)'
+)
+
+# Ssh options before the destination: `ssh -p 2222 -i key user@prod docker compose …`.
+# The common options are listed; `-M`/`-S` may carry a control-socket value.
+CLAUDE_HOOK_GATE_DEPLOY_SSH_OPT = (
+    r'(?:-[bcDEeFIiJLlmOoPpQRWw]\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+    r'|-[MS](?:\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?'
+    r'|-[46AaCfGgKkNnqstTVvXxYy])'
+)
+
 # The deploy marks in the command text.
 #
 # ⚠⚠ Only what after it the code ends up **on prod** lands here. A commit is not
@@ -75,12 +137,16 @@ CLAUDE_HOOK_GATE_DEPLOY_TOOLS = ('Bash',)
 # ⚠ A push to a remote repository — is here, and not only because of prod itself: these
 # projects carry `clacoto` as a submodule, and the order of pushes matters (first the shared layer,
 # then the project). The check at this point is the last where an edit is still cheap.
+#
+# ⚠⚠ Every mark lets the command's own options stand between the name and the act:
+# `git -c push.default=current push` slipped past the former `git push` mark — an option
+# is not a reason to deploy unchecked.
 CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
     r'\./deploy\.sh',
-    r'make\s+deploy\b',
-    r'git\s+(?:-C\s+\S+\s+)?push\b',
-    r'docker\s+compose[^\n]*\bup\b[^\n]*-d',
-    r'ssh\s+\S*prod\S*[^\n]*docker\s+compose',
+    r'make\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_MAKE_OPT + r'\s+)*deploy\b',
+    r'git\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT + r')*push\b',
+    r'docker\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_DOCKER_OPT + r'\s+)*compose[^\n]*\bup\b[^\n]*-d',
+    r'ssh\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_SSH_OPT + r'\s+)*\S*prod\S*[^\n]*docker\s+compose',
 )
 
 # The start of a command: the whole line, or after a shell command separator.
@@ -90,7 +156,8 @@ CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
 # a deploy, and the very first check of the gate turned out blocked by its own
 # mark. Quotes are not parsed along the way (there will be no full shell parsing here),
 # but "a deploy inside an argument" is cut off precisely by the position.
-CLAUDE_HOOK_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S+\s+)*'
+# ⚠ The assignment value may be empty (`FOO= git push` is a push too): `\S*`, not `\S+`.
+CLAUDE_HOOK_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S*\s+)*'
 
 # Shell command separators: the command is cut into segments so that a directory change
 # is searched before the push, not after it (`git push && cd other` — the push is in the session
@@ -99,12 +166,24 @@ CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
 
 # A directory change in the command position: `cd <dir>` or `pushd <dir>` — both behave
 # the same, and the gate is obliged to read both.
-CLAUDE_HOOK_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S+\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
+CLAUDE_HOOK_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S*\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
 
-# A push with an explicitly named repository: `git -C <dir> push`. `-C` without `push`
+# A push with an explicitly named repository: `git -C <dir> push`, and the same through any
+# global options (`git -c a=b --git-dir=… push`). `-C` without `push`
 # (`git -C a status && git push`) — the directory is only for status, and does not change the push.
+# Group 1 — the whole run of global options; the repository is read out of it by `_repo_of`.
 CLAUDE_HOOK_GATE_DEPLOY_PUSH = re.compile(
-    r'\s*(?:[A-Z_]+=\S+\s+)*git\s+(?:-C\s+([^\s&;|]+)\s+)?push\b', re.IGNORECASE)
+    r'\s*(?:[A-Z_]+=\S*\s+)*git\s+((?:' + CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT + r')*)push\b',
+    re.IGNORECASE)
+
+# The options that name a place: `-C <dir>` moves the directory, `--work-tree` names the tree
+# the checks read, `--git-dir` names the repository itself.
+# ⚠ Case-sensitive, unlike the mark: git tells `-C` (directory) from `-c` (config) by case,
+# and an IGNORECASE read would take `-c a=b` for a directory named `a=b`.
+CLAUDE_HOOK_GATE_DEPLOY_PLACE = re.compile(
+    r'-C\s+(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|--git-dir(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|--work-tree(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')')
 
 # Checks the gate does not run. ⚠ `pages` demands parsing all the routers, and
 # on untouched templates answers with noise; on a deploy it is called by hand.
@@ -118,7 +197,8 @@ def claude_hook_gate_deploy(event: dict) -> dict:
         event: the hook input — `tool_input.command` and the session `cwd`.
 
     Returns:
-        dict: a `deny` answer with the findings report on a held deploy; `{}` — pass.
+        dict: a `deny` answer with the findings report on a held deploy; an `allow` answer
+        naming the command valve when the command itself released the gate; `{}` — silent pass.
 
     Search: deploy gate hook answer, deny the deploy command with findings
     """
@@ -126,9 +206,21 @@ def claude_hook_gate_deploy(event: dict) -> dict:
     verdict = claude_hook_gate_deploy_verdict(
         (data.get('tool_input') or {}).get('command', ''), data.get('cwd') or '.')
 
-    return ({} if not verdict['stopped']
-            else {'permissionDecision': 'deny',
-                  'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)})
+    if verdict['stopped']:
+        return {'permissionDecision': 'deny',
+                'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)}
+
+    if verdict.get('valve') == 'command':
+        # The release is visible in the transcript: an `allow` reason is shown to the human,
+        # so a bypass never looks like an ordinary clean deploy.
+        return {'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse',
+            'permissionDecision': 'allow',
+            'permissionDecisionReason': (
+                f'Deploy gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
+                'on the deploy segment — the checks were skipped. Tell the human.')}}
+
+    return {}
 
 
 def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
@@ -139,9 +231,10 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
         root: the directory it runs from — for the hook this is the **session** directory.
 
     Returns:
-        dict: `{deploy, stopped, found, why, root}` — whether it is a deploy, how many
-        findings hold it, the findings themselves, the decision line, and the repository
-        actually checked. `deploy` false — the other fields are empty, and this is the
+        dict: `{deploy, stopped, found, why, root, valve}` — whether it is a deploy, how many
+        findings hold it, the findings themselves, the decision line, the repository
+        actually checked, and which valve form released the gate (`'env'`, `'command'`,
+        `''` — not released). `deploy` false — the other fields are empty, and this is the
         most common answer.
 
     ⚠ The checks run **only** on deploy marks: the gate stands on every `Bash`, and two
@@ -152,27 +245,35 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     would be checked against the project: the first push of the shared layer would stand
     blocked by another repository's debt, unrelated to the deploy.
 
+    ⚠⚠ The command valve is read on the **deploy segment only**: `CLAUDE_GATE_DEPLOY_PASS=1 ls
+    && git push` does not release the push — the assignment leads another command, not this one.
+
     Search: deploy command verdict precheck stop findings
     """
-    from claude_hook.gate.claude_hook_gate import claude_hook_gate_off       # the plumbing: at call time
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_command_valve,  # the plumbing: at call time
+                                                   claude_hook_gate_off)
 
     text = str(command or '')
     mark = _mark_of(text)
 
     if not mark:
-        return {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': ''}
+        return {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': '', 'valve': ''}
 
     where = _root_of(text, root)
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
-        return {'deploy': True, 'stopped': 0, 'found': [], 'root': where,
+        return {'deploy': True, 'stopped': 0, 'found': [], 'root': where, 'valve': 'env',
                 'why': f'gate released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
+
+    if claude_hook_gate_command_valve(CLAUDE_HOOK_GATE_DEPLOY_PASS, _deploy_segment(text)):
+        return {'deploy': True, 'stopped': 0, 'found': [], 'root': where, 'valve': 'command',
+                'why': f'gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1'}
 
     _precheck()  # only a deploy reaches here: the names are not needed on the other exits
     found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
     stopped = deploy_precheck_stopped(found)
 
-    return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where,
+    return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where, 'valve': '',
             'why': f'deploy mark: {mark} (checked {where})'}
 
 
@@ -192,7 +293,10 @@ def claude_hook_gate_deploy_format(verdict) -> str:
         deploy_precheck_format(verdict['found']),
         '',
         'Fix the findings and retry. If the deploy is urgent and the fix must wait — '
-        f'run with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 and tell the human.',
+        f'prefix the deploy command itself with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
+        '(on the same segment as the deploy) and tell the human: the hook reads the valve '
+        'from the command text, a prefix never reaches its environment. '
+        'Set in the session environment, the variable works too.',
     ))
 
 
@@ -224,9 +328,9 @@ def _root_of(text: str, cwd) -> str:
 
     The command is cut into segments by the shell separators and walked left to right:
     `cd <dir>` / `pushd <dir>` lead the working directory (a relative one — against
-    the hook's directory), `git -C <dir> push` names the repository of the push itself,
-    then we rise to the root of the git tree. Nothing found — the session directory
-    stays.
+    the hook's directory), the push's own global options (`-C`, `--work-tree`, `--git-dir`)
+    name the repository of the push itself, then we rise to the root of the git tree.
+    Nothing found — the session directory stays.
 
     ⚠ The **last** directory change **before the push** is taken: having gone into a submodule
     before the push, the command will run there, and that is what must be checked. Changes after
@@ -245,8 +349,7 @@ def _root_of(text: str, cwd) -> str:
 
         push = CLAUDE_HOOK_GATE_DEPLOY_PUSH.match(one)
         if push:
-            if push.group(1):
-                here = _place_of(here, push.group(1))
+            here = _repo_of(here, push.group(1))
 
             break
 
@@ -263,6 +366,46 @@ def _place_of(here: Path, word: str) -> Path:
     """The directory from the command argument: quotes and `~` stripped, a relative one — against `here`."""
     place = Path(word.strip('\'"')).expanduser()
     return place if place.is_absolute() else here / place
+
+
+def _deploy_segment(text: str) -> str:
+    """The command segment that carries the deploy mark — the valve is read on it, not on the line.
+
+    ⚠ `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` must not release the push: the assignment
+    leads another command. The segment is the same cut `_root_of` walks.
+    """
+    for one in re.split(CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS, text):
+        if _mark_of(one):
+            return one
+
+    return ''
+
+
+def _repo_of(here: Path, options: str) -> Path:
+    """The repository the push's own global options name: `-C`, `--work-tree`, `--git-dir`.
+
+    `-C` moves the directory (several compose left to right, as git chdirs through them);
+    `--work-tree` names the tree the checks read; `--git-dir` without a work tree points at
+    the repository itself — a `.git` directory means its parent is the tree, anything else
+    is taken as it stands (a bare repository has no tree to rise from). A relative option
+    value resolves against the directory the preceding `-C` established.
+    """
+    git_dir = None
+    work_tree = False
+
+    for got in CLAUDE_HOOK_GATE_DEPLOY_PLACE.finditer(options or ''):
+        if got.group(1):
+            here = _place_of(here, got.group(1))
+        elif got.group(2):
+            git_dir = _place_of(here, got.group(2))
+        elif got.group(3):
+            here = _place_of(here, got.group(3))
+            work_tree = True
+
+    if git_dir is not None and not work_tree:
+        here = git_dir.parent if git_dir.name == '.git' else git_dir
+
+    return here
 
 
 def _mark_of(text: str) -> str:

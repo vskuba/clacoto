@@ -78,9 +78,9 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
-| `CLAUDE_GATE_DEPLOY_PASS` | release valve: skip the deploy gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
-| `CLAUDE_GATE_FIND_FIRST_PASS` | release valve: skip the find-first gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
-| `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_DEPLOY_PASS` | release valve: skip the deploy gate once (env or a prefix on the deploy segment) | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_FIND_FIRST_PASS` | release valve: skip the find-first gate once (env or a Bash command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once (env or a command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no |

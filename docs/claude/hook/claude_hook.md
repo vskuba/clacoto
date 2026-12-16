@@ -100,9 +100,12 @@ is silent. The silence here is deliberate: a broken gate must let through, not h
 
 ## Rakes
 
-1. **A gate's valve is not an argument but a process environment**: `CLAUDE_GATE_*_PASS`
-   is checked at the moment of the call; set in a shared shell, it removes the gate from
-   everything launched in it
+1. **A gate's valve has two forms, and the environment one is not reachable by a prefix**:
+   `CLAUDE_GATE_*_PASS` set in the hook process environment removes the gate from everything
+   launched in it — but the hook inherits the Claude Code process environment, not the
+   command's, so an agent's `CLAUDE_GATE_*_PASS=1 cmd` prefix never arrives there. A gate on
+   `Bash` therefore also reads the valve from the command text: a leading `NAME=value` on the
+   segment it woke on (`claude_hook_gate_off(name, command=…)`, `claude_hook_gate.md`)
 2. **`limit` zero or smaller gives an empty list**, not "all": a negative slice in
    Python would have given the whole tail, and the gate would have parsed megabytes instead of nothing
 3. **An empty tool name is not our case**: that is how unparsed input looks, and the

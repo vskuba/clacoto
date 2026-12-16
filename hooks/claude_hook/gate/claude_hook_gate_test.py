@@ -13,9 +13,10 @@ import pytest
 
 from claude_hook.gate import claude_hook_gate
 from claude_hook.gate.claude_hook_gate import (CLAUDE_HOOK_GATE_SEEN_FOR, claude_hook_gate_asked,
-                                           claude_hook_gate_forget, claude_hook_gate_note,
-                                           claude_hook_gate_noted, claude_hook_gate_off,
-                                           claude_hook_gate_remember, claude_hook_gate_spot)
+                                           claude_hook_gate_command_valve, claude_hook_gate_forget,
+                                           claude_hook_gate_note, claude_hook_gate_noted,
+                                           claude_hook_gate_off, claude_hook_gate_remember,
+                                           claude_hook_gate_spot)
 
 NOW = 1_700_000_000.0
 KEY = 'session-abc'
@@ -26,6 +27,36 @@ def test_valve_reads_own_env_name(monkeypatch):
     assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is False
     monkeypatch.setenv('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS', '1')
     assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is True
+
+
+def test_valve_reads_a_leading_command_assignment(monkeypatch):
+    """⚠ The command form: the hook's environment never sees a `NAME=1 cmd` prefix — the text does."""
+    monkeypatch.delenv('CLAUDE_GATE_SOMETHING_PASS', raising=False)
+
+    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+                                command='CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
+    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+                                command='FOO=1 CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
+    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+                                command='cd x && CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
+    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS', command='git push') is False
+    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS') is False
+
+
+def test_command_valve_position_and_value(monkeypatch):
+    """The assignment leads a segment and carries a value; an argument or an empty value is not a valve."""
+    monkeypatch.delenv('CLAUDE_GATE_SOMETHING_PASS', raising=False)
+    name = 'CLAUDE_GATE_SOMETHING_PASS'
+
+    assert claude_hook_gate_command_valve(name, f'{name}="1" git push') is True
+    assert claude_hook_gate_command_valve(name, f'{name}=0 git push') is True   # as the env form: set is set
+    assert claude_hook_gate_command_valve(name, f'{name}= git push') is False
+    assert claude_hook_gate_command_valve(name, f'echo {name}=1') is False
+    assert claude_hook_gate_command_valve(name, f'git push {name}=1') is False
+    assert claude_hook_gate_command_valve(name, f'X{name}=1 git push') is False
+    assert claude_hook_gate_command_valve(name, f'{name.lower()}=1 git push') is False
+    assert claude_hook_gate_command_valve(name, '') is False
+    assert claude_hook_gate_command_valve(name, None) is False
 
 
 def test_note_round_trip_keeps_gate_fields(tmp_path):

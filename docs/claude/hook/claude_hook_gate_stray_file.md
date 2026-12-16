@@ -3,7 +3,8 @@
 > It works as a Claude Code hook, shared across all projects, on three events of one
 > session: `PreToolUse` Bash (cancel a stray write once), `UserPromptSubmit` (take the
 > baseline of untracked files at the first prompt), `Stop` (a one-time reminder about new
-> untracked files). The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1`.
+> untracked files). The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the
+> environment, or prefixed on the Bash command itself (`claude_hook_gate.md`).
 
 ## 1. Why a gate when the rule is written down
 

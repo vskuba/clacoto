@@ -161,6 +161,16 @@ class TestItNeverBreaksWork:
 
         assert got['block'] is False
 
+    def test_command_valve_passes_a_bash_call(self, tmp_path):
+        """⚠ The prefix on the command itself: the hook's environment never sees it, the text does."""
+        got = claude_hook_gate_find_first_check(
+            _call('Bash', {'command': f'{gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1 '
+                                      'ssh prod docker exec app mysql -e "SELECT 1"'},
+                  _transcript(tmp_path, EARLIER)), now=NOW)
+
+        assert got['block'] is False
+        assert gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS in got['why']
+
 
 class TestItNamesTheReadyTool:
     """If the gate holds the road to a foreign machine — it is unkind not to say what to replace with."""

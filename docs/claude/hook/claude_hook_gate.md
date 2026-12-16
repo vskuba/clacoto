@@ -23,6 +23,22 @@
 **The key** is what a gate counts as one episode: one has a file path, another has a session
 id. **The budget** the gate chooses itself: once per file, twice per episode.
 
+### The valve has two forms
+
+    claude_hook_gate_off(name)                    # the environment of the hook process
+    claude_hook_gate_off(name, command=segment)   # …or a leading `NAME=value` on the command itself
+
+⚠⚠ The command form is not a convenience but the only one an agent can reach: the hook process
+inherits the environment of the Claude Code process, not of the command about to run, so a
+`CLAUDE_GATE_DEPLOY_PASS=1 git push` prefix never arrives through `os.environ`. A gate on `Bash`
+hands the command text — or the one segment it woke on — to `claude_hook_gate_off`, and
+`claude_hook_gate_command_valve` reads the assignment from the text: at the head of a segment,
+before the command word, possibly after other leading assignments. An assignment in an argument
+position (`echo NAME=1`) is data, not a valve; any non-empty value releases, exactly as the
+environment form does. A gate on `Write`/`Edit` has no command — for it only the environment
+form exists. The deploy gate reads the valve on the **deploy segment only** and reports a
+command-valve release in its `allow` output, so the transcript shows the bypass.
+
 ## 2. Memory: a record, not a number
 
 The format is `{episode: {gate fields, 'at': epoch}}`, it lives a day (`CLAUDE_HOOK_GATE_SEEN_FOR`).

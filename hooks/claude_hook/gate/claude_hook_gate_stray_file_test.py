@@ -208,6 +208,13 @@ class TestWhatIsStray:
         assert got['block'] is False
         assert gate.CLAUDE_HOOK_GATE_STRAY_FILE_PASS in got['why']
 
+    def test_command_valve_passes(self, repo, tmp_path, no_import):
+        """⚠ The prefix on the command itself: the hook's environment never sees it, the text does."""
+        got = _check(f'{gate.CLAUDE_HOOK_GATE_STRAY_FILE_PASS}=1 echo x > err.txt', repo, tmp_path)
+
+        assert got['block'] is False
+        assert gate.CLAUDE_HOOK_GATE_STRAY_FILE_PASS in got['why']
+
 
 class TestItHoldsOnlyOnce:
     def test_second_identical_attempt_passes(self, repo, tmp_path, no_import):

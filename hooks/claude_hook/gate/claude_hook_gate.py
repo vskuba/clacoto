@@ -24,9 +24,24 @@ released would stay forgiven forever — even after new edits the next day.
 The clock as a parameter (`now`) — from there too: without it you cannot check "the nit came back the
 next day" except by waiting a whole day.
 
+## The valve has two forms
+
+    the environment of the hook process carries the variable   — the human set it for the session
+    the command itself leads a segment with `NAME=value`       — the agent asks for one pass
+
+⚠⚠ The second form exists because the first is unreachable from a command prefix: the hook
+process inherits the environment of the Claude Code process, not of the command about to run,
+so an agent's `CLAUDE_GATE_DEPLOY_PASS=1 git push` never reaches `os.environ`. A gate standing
+on `Bash` therefore hands the command text (or the one segment it woke on) to
+`claude_hook_gate_off(name, command=…)`, and the assignment is read from the text. A gate on
+`Write`/`Edit` has no command — for it only the environment form exists.
+
 ## How it is used
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS):
+        return ''
+
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS, command=segment):
         return ''
 
     if claude_hook_gate_asked(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN) >= 1:
@@ -62,6 +77,7 @@ Search: gate memory plumbing valve day, where the gate remembers
 """
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -70,18 +86,51 @@ from pathlib import Path
 CLAUDE_HOOK_GATE_SEEN_FOR = 24 * 60 * 60
 
 
-def claude_hook_gate_off(name) -> bool:
-    """Whether the checkpoint is released by an environment variable — the release valve.
+def claude_hook_gate_off(name, command=None) -> bool:
+    """Whether the checkpoint is released by its valve — in either of the valve's two forms.
 
     Args:
         name: the variable name, e.g. `CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS`.
+        command: the Bash command text about to run, or the one segment the gate woke on;
+            empty — only the environment form is read (a `Write`/`Edit` gate has no command).
 
     ⚠ The variable name each checkpoint names **its own and long**: a short one will someday
     turn out to be set in the common environment, and the checkpoint will go quiet forever, and there is
     no way to notice it — a quiet checkpoint looks like a missing one.
-        Search: gate valve pass env, the gate muted by its variable
+
+    ⚠⚠ The command form is not a convenience but the only reachable one for an agent: the hook
+    process inherits the Claude Code process environment, so a `NAME=1 cmd` prefix never arrives
+    through `os.environ` — it is read from the command text (`claude_hook_gate_command_valve`).
+        Search: gate valve pass env, the gate muted by its variable, command prefix valve
     """
-    return bool(os.environ.get(str(name)))
+    return bool(os.environ.get(str(name))) or claude_hook_gate_command_valve(name, command)
+
+
+def claude_hook_gate_command_valve(name, command) -> bool:
+    """Whether the command text itself carries the valve: a leading `NAME=value` on a segment.
+
+    Args:
+        name: the variable name — matched exactly, environment names are case-sensitive.
+        command: the command text, or one segment of it; the assignment must lead a segment.
+
+    The assignment counts only in the command position: at the head of a segment, before the
+    command word, possibly after other leading assignments (`FOO=1 NAME=1 git push`). An
+    assignment in an argument position (`echo NAME=1`, `git push NAME=1`) is data, not a valve.
+    Quotes around the value are stripped, as the shell would.
+
+    ⚠ Any non-empty value releases, exactly as the environment form does (`NAME=0` included):
+    the two forms must not disagree on what "set" means. An empty value (`NAME=`) does not.
+        Search: command valve leading assignment, valve read from the command text
+    """
+    text = str(command or '')
+    if not text:
+        return False
+
+    assign = r'[A-Za-z_][A-Za-z0-9_]*=(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")*'
+    head = r'(?:^|\n|;|&&|\|\||\|)\s*(?:' + assign + r'\s+)*'
+    got = re.search(head + re.escape(str(name)) + r'=(\S+)', text)
+
+    return bool(got and got.group(1).strip('\'"'))
 
 
 # Its own directory for the memory: a place where the checkpoint may write when the usual one is closed.

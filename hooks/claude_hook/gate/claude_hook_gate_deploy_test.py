@@ -4,8 +4,10 @@ network, without git and without real checks: `subprocess` and `deploy_precheck`
 the repository is a dummy path in `tmp_path`.
 
 Checked is what the gate stumbled on: the mark's position in the command (an echo with
-`git push` inside an argument — not a deploy) and the repository actually checked
-(`cd`/`-C` from the command itself, not the session directory).
+`git push` inside an argument — not a deploy), the global options between `git` and `push`
+(the `git -c a=b push` evasion), the repository actually checked (`cd`/`-C`/`--git-dir`/
+`--work-tree` from the command itself, not the session directory), and the command valve
+(a `PASS=1` prefix on the deploy segment — the hook's own environment never sees it).
 """
 import re
 import subprocess
@@ -27,6 +29,60 @@ def test_marks_recognize_deploy_forms():
                     'docker compose -f docker/ci.yml up -d', 'ssh user@prod docker compose up -d',
                     'ls && ./deploy.sh', 'git add -A; git push', 'FOO=1 git push'):
         assert claude_hook_gate_deploy_marks(command), command
+
+
+def test_marks_recognize_git_global_options():
+    """⚠ The historical evasion: `git -c push.default=current push` is a push like any other.
+
+    Every global option git(1) documents may stand between `git` and `push`, in any number
+    and order — the mark must not go blind on them.
+    """
+    for command in ('git -c push.default=current push origin master',
+                    'git -c a=b push', 'git -c a=b -c d=e push',
+                    "git -c user.name='A B' push",
+                    'git -C dir push', 'git -C dir -c a=b push', 'git -c a=b -C dir push',
+                    'git --git-dir=/x/.git push', 'git --git-dir /x/.git push',
+                    'git --work-tree=/x push', 'git --work-tree /x push',
+                    'git --namespace=ns push', 'git --namespace ns push',
+                    'git --no-pager push', 'git -P push', 'git -p push', 'git --paginate push',
+                    'git --bare push', 'git --no-replace-objects push',
+                    'git --no-optional-locks push', 'git --literal-pathspecs push',
+                    'git --exec-path=/usr/lib/git push', 'git --exec-path push',
+                    'git -c a=b -C dir --no-pager --namespace=ns push origin master'):
+        assert claude_hook_gate_deploy_marks(command), command
+
+
+def test_marks_recognize_options_of_the_other_deploy_commands():
+    """The same weakness in the other marks: make, docker and ssh options before the act."""
+    for command in ('make -C sub deploy', 'make --directory=sub deploy',
+                    'make --directory sub deploy', 'make -f ci.mk deploy',
+                    'make -j4 deploy', 'make -j 4 deploy', 'make FOO=1 deploy',
+                    'make -n deploy', 'make --always-make deploy',
+                    'docker --context prod compose up -d',
+                    'docker -H ssh://prod compose up -d', 'docker --debug compose up -d',
+                    'ssh -p 2222 prod docker compose up -d',
+                    'ssh -i key user@prod docker compose up -d',
+                    'ssh -o StrictHostKeyChecking=no prod docker compose up -d',
+                    'ssh -l user prod docker compose up -d'):
+        assert claude_hook_gate_deploy_marks(command), command
+
+
+def test_marks_recognize_chained_commands_with_options():
+    """A chained command: the mark stands after the separator, options and all."""
+    for command in ('cd x && git -c a=b push', 'cd x; git --no-pager push',
+                    'git add -A && git -c a=b -C sub push',
+                    'ls || make -C sub deploy', 'FOO=1 git -c a=b push',
+                    'cd x && CLAUDE_GATE_DEPLOY_PASS=1 git -c a=b push'):
+        assert claude_hook_gate_deploy_marks(command), command
+
+
+def test_options_do_not_make_a_non_deploy_a_deploy():
+    """⚠ A permissive "any dash token" would catch these: a branch named push is not a push."""
+    for command in ('git checkout -b push', 'git switch -c push', 'git branch -D push',
+                    'git -c a=b status', 'git -C dir status', 'git --no-pager log',
+                    'make -C sub clean', 'docker --context prod compose ps',
+                    'ssh -p 2222 staging docker compose up -d'):
+        assert claude_hook_gate_deploy_marks(command) == '', command
 
 
 def test_marks_stay_quiet_on_everything_else():
@@ -56,7 +112,7 @@ def test_not_deploy_never_runs_prechecks(monkeypatch):
 
     verdict = claude_hook_gate_deploy_verdict('pytest -q', root='.')
 
-    assert verdict == {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': ''}
+    assert verdict == {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': '', 'valve': ''}
 
 
 def test_valve_releases_without_prechecks(monkeypatch):
@@ -67,7 +123,68 @@ def test_valve_releases_without_prechecks(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git push', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
-    assert PASS in verdict['why']
+    assert PASS in verdict['why'] and verdict['valve'] == 'env'
+
+
+def test_command_valve_releases_the_deploy_segment(monkeypatch):
+    """⚠ The unreachable valve: a `PASS=1` prefix on the push itself releases the gate.
+
+    The hook process inherits the Claude Code environment, not the command's — the prefix
+    never reaches `os.environ`, so the gate reads it from the command text.
+    """
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    for command in (f'{PASS}=1 git push', f'{PASS}=1 git -c a=b push origin master',
+                    f'cd sub && {PASS}=1 git push', f'FOO=1 {PASS}=1 git push',
+                    f'{PASS}=1 ./deploy.sh', f'git add -A && {PASS}=1 git push'):
+        verdict = claude_hook_gate_deploy_verdict(command, root='.')
+
+        assert verdict['deploy'] is True and verdict['stopped'] == 0, command
+        assert verdict['valve'] == 'command' and PASS in verdict['why'], command
+
+
+def test_command_valve_on_another_segment_does_not_release(monkeypatch):
+    """⚠ The valve must lead the deploy itself: `PASS=1 ls && git push` is not a released push."""
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [
+        {'check': 'cyrillic', 'level': 'stop', 'where': 'a.py:3', 'what': 'cyrillic name'}])
+
+    for command in (f'{PASS}=1 ls && git push', f'git push && {PASS}=1 ls',
+                    f'echo {PASS}=1 && git push', f'git push {PASS}=1'):
+        verdict = claude_hook_gate_deploy_verdict(command, root='.')
+
+        assert verdict['stopped'] == 1 and verdict['valve'] == '', command
+
+
+def test_command_valve_empty_value_does_not_release(monkeypatch):
+    """An empty assignment is an unset variable in the shell — the two valve forms agree."""
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [
+        {'check': 'cyrillic', 'level': 'stop', 'where': 'a.py:3', 'what': 'cyrillic name'}])
+
+    verdict = claude_hook_gate_deploy_verdict(f'{PASS}= git push', root='.')
+
+    assert verdict['stopped'] == 1 and verdict['valve'] == ''
+
+
+def test_command_valve_release_is_visible_in_the_allow_output(monkeypatch):
+    """The bypass is reported: the hook answers `allow` with the valve named, not silence."""
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    answer = gate.claude_hook_gate_deploy(
+        {'tool_name': 'Bash', 'tool_input': {'command': f'{PASS}=1 git push'}, 'cwd': '.'})
+
+    out = answer['hookSpecificOutput']
+    assert out['hookEventName'] == 'PreToolUse'
+    assert out['permissionDecision'] == 'allow'
+    assert PASS in out['permissionDecisionReason']
+
+
+def test_env_valve_release_stays_silent(monkeypatch):
+    """The environment form is the human's own setting — the former silent pass is unchanged."""
+    monkeypatch.setenv(PASS, '1')
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    assert gate.claude_hook_gate_deploy(
+        {'tool_name': 'Bash', 'tool_input': {'command': 'git push'}, 'cwd': '.'}) == {}
 
 
 def test_clean_deploy_passes(monkeypatch):
@@ -127,6 +244,78 @@ def test_root_explicit_dash_capital_c(monkeypatch):
 
     assert verdict['root'] == '/real/py'
     assert calls[-1][1:3] == ['-C', 'clacoto']
+
+
+def test_root_dash_c_survives_other_global_options(monkeypatch):
+    """`-C` among other global options still names the repository of the push."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git -c a=b -C clacoto --no-pager push', root='.')
+
+    assert verdict['root'] == '/real/py'
+    assert calls[-1][1:3] == ['-C', 'clacoto']
+
+
+def test_root_last_dash_c_wins(monkeypatch):
+    """Several `-C`: git chdirs through them left to right — the last one names the place."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git -C a -C b push', root='/session')
+
+    assert verdict['root'] == '/real/deep'
+    assert calls[-1][1:3] == ['-C', '/session/a/b']
+
+
+def test_root_work_tree_names_the_checked_tree(monkeypatch):
+    """`--work-tree` is the tree the checks read — it wins over the session directory."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/tree', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git --work-tree=/tree push', root='/session')
+
+    assert verdict['root'] == '/real/tree'
+    assert calls[-1][1:3] == ['-C', '/tree']
+
+
+def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
+    """`--git-dir=<repo>/.git` — the tree is the parent of the `.git` directory."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git --git-dir=/repo/.git push', root='/session')
+
+    assert verdict['root'] == '/real/repo'
+    assert calls[-1][1:3] == ['-C', '/repo']
+
+
+def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
+    """A bare repository (`--git-dir=repo.git`) has no tree to rise from — the git dir itself."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo.git', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git --git-dir /repo.git push', root='/session')
+
+    assert verdict['root'] == '/real/repo.git'
+    assert calls[-1][1:3] == ['-C', '/repo.git']
+
+
+def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
+    """A relative `--git-dir` resolves against the directory the preceding `-C` established."""
+    calls = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git -C sub --git-dir=.git push', root='/session')
+
+    assert verdict['root'] == '/real/sub'
+    assert calls[-1][1:3] == ['-C', '/session/sub']
 
 
 def test_root_quotes_stripped(monkeypatch):
@@ -218,6 +407,7 @@ def test_format_names_count_valve_and_why(monkeypatch):
 
     assert 'stop findings — 1' in text and PASS in text
     assert 'cyrillic name' in text
+    assert 'prefix the deploy command itself' in text     # the reachable form is the one named
 
 
 def test_each_mark_is_a_compiling_pattern():

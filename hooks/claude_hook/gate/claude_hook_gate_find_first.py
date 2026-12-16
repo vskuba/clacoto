@@ -31,7 +31,8 @@ of the session sees the call itself, whatever the copy is.
 
 Unlike the neighboring gates, the second attempt does **not** pass: "cancel once"
 would make it a reminder, and a reminder here would no longer have worked. The price of a pass — one
-search per hour, one and a half seconds. The valve — `CLAUDE_HOOK_GATE_FIND_FIRST_PASS`.
+search per hour, one and a half seconds. The valve — `CLAUDE_HOOK_GATE_FIND_FIRST_PASS`, in the
+environment or prefixed on the Bash command itself (`claude_hook_gate_off`).
 
 ## What the gate does not do
 
@@ -133,7 +134,9 @@ def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> d
     """
     from claude_hook.gate.claude_hook_gate import claude_hook_gate_off    # the plumbing: at call time
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_FIND_FIRST_PASS):
+    command = str((data.get('tool_input') or {}).get('command') or '')   # a Bash call carries its own valve
+
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, command=command):
         return {'block': False, 'why': f'removed via {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}'}
 
     what = claude_hook_gate_find_first_kind(data)
@@ -232,7 +235,9 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
         '   # a task of several actions',
         '',
         'Found — take the ready one (the docstring whole); not found — write your own, the gate will pass.',
-        f'The valve for an extreme case: {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1.',
+        f'The valve for an extreme case: {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1 — in the session '
+        'environment, or prefixed on the Bash command itself (a Write/Edit call has no command '
+        'to prefix).',
     ]
 
     return '\n'.join(lines)

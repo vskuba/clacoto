@@ -12,6 +12,7 @@ does not look at prod, does not go to the database.
 
      a command without a deploy sign → instant exit, silently
      a deploy, checks clean           → code 0, the agent noticed nothing
+     a deploy, the command valve on   → code 0, an `allow` answer naming the valve — the bypass is visible
      a deploy, there is a "stop" find → code 2, the command does not launch, a report in stderr
 
 ## 2. Signs are searched only in the command's position
@@ -29,6 +30,14 @@ it deploys nothing, and a gate at every commit is a gate that will be removed
 by lunchtime. A push to a remote repository — yes: in these projects `clacoto`
 is a submodule, and the push order matters (first the common layer, then the project).
 
+⚠⚠ Every sign lets the command's own options stand between the name and the act:
+`git -c push.default=current push` slipped past the former `git push` sign. The git mark
+recognizes any number of the global options git(1) documents (`-c`, `-C`, `--git-dir`,
+`--work-tree`, `--namespace`, `--no-pager`/`-P`, `--bare`, …) — and only those: a permissive
+"any dash token" would take `git checkout -b push` for a deploy. The make, docker and ssh
+signs read their commands' options the same way (`make -C sub deploy`,
+`docker --context prod compose up -d`, `ssh -p 2222 prod docker compose …`).
+
 ## 3. The checked repository is the one where the command will truly execute
 
 The hook receives the session's `cwd`; a `cd`/`pushd`/`-C` move into a submodule before the push is read from
@@ -38,11 +47,28 @@ not by looking for `.git` up the tree: a submodule's `.git` is a file with a ref
 search would have given the parent. Otherwise the very first push of the common layer would have stalled because of
 a foreign repository's debt. A relative directory is resolved against the hook's `cwd`.
 
+The push's own global options name the repository too, among any other options: several `-C`
+compose left to right as git chdirs through them; `--work-tree` names the tree the checks read;
+`--git-dir` without a work tree points at the repository itself — a `.git` directory means its
+parent is the tree, a bare `repo.git` is taken as it stands. A relative option value resolves
+against the directory the preceding `-C` established.
+
 ## 4. There is no nitpick memory — deliberately
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy
-unchecked from the second attempt". Only the valve works here:
-`CLAUDE_GATE_DEPLOY_PASS=1` (see `claude_hook_gate.md`).
+unchecked from the second attempt". Only the valve works here, in either of its two forms
+(see `claude_hook_gate.md`):
+
+    CLAUDE_GATE_DEPLOY_PASS=1 in the session environment        # the human's own setting
+    CLAUDE_GATE_DEPLOY_PASS=1 git push                          # the agent's one-pass prefix
+
+⚠⚠ The prefix form is the one an agent can actually reach: the hook process inherits the
+Claude Code process environment, not the command's, so the prefix never arrives through
+`os.environ` — the gate reads it from the command text, on the **same segment as the matched
+deploy** (`CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not release the push). A release by
+the command valve is reported in the hook's `allow` output (`hookSpecificOutput` with
+`permissionDecision: allow` and the valve named in the reason), so the transcript shows the
+bypass; the environment form keeps its former silent pass.
 
 ## Rakes
 

@@ -63,7 +63,8 @@ episode (`stop_hook_active` and the nit budget both release the turn), so the tu
 never held to the death. No baseline (the hook was registered mid-session) — take one
 and stay silent: holding what was not seen is a false stop.
 
-The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1`.
+The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the environment, or prefixed
+on the Bash command itself (`claude_hook_gate_off`).
 
 Search: stray files temp output bash redirects gate, untracked files stop reminder
 """
@@ -196,7 +197,7 @@ def claude_hook_gate_stray_file_verdict(command, cwd='.', seen_path=None, now=No
 
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_STRAY_FILE_SEEN)
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS):
+    if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, command=command):
         return {'block': False, 'found': [], 'why': f'released via {CLAUDE_HOOK_GATE_STRAY_FILE_PASS}'}
 
     items = claude_hook_gate_stray_file_targets(command, cwd)
@@ -289,7 +290,8 @@ def claude_hook_gate_stray_file_format(verdict) -> str:
               'Move the target to the temp dir (or the session scratch dir), or make it a legit',
               'project file (git add / .gitignore). Retrying the same command passes — the gate',
               'cancels once, it does not hold.',
-              f'The valve for an extreme case: {CLAUDE_HOOK_GATE_STRAY_FILE_PASS}=1.']
+              f'The valve for an extreme case: {CLAUDE_HOOK_GATE_STRAY_FILE_PASS}=1 — in the session '
+              'environment, or prefixed on the command itself.']
 
     return '\n'.join(lines)
 
