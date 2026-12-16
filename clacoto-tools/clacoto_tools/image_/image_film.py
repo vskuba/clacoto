@@ -1,5 +1,7 @@
 """A film from frames: what changed between them and a GIF in order.
 
+Search: film from screenshots, GIF from frames, did the frame change, perceptual frame comparison.
+
 A browser scenario takes dozens of steps, and half of them change nothing on
 screen — pauses, reading, computing. A shot after each gives a tape where
 identical frames run in piles: useless to watch, expensive to keep.
@@ -104,7 +106,7 @@ IMAGE_FILM_COLORS = 128
 IMAGE_FILM_TITLE = 'Start…'
 
 # The title in Latin — for systems with no Cyrillic font at all
-# (`font_pick` returns the built-in one, which knows only Latin). ⚠ Better
+# (`image_font_pick` returns the built-in one, which knows only Latin). ⚠ Better
 # than a row of empty boxes: those look like breakage, not a caption.
 IMAGE_FILM_TITLE_LATIN = 'Start...'
 
@@ -378,13 +380,13 @@ def _film_badge(shot, text: str) -> None:
     try:
         from PIL import ImageDraw
 
-        from clacoto.font_.font_pick import font_pick_covers, font_pick
+        from clacoto.image_.image_font_pick import image_font_pick_covers, image_font_pick
     except ImportError:
         return
 
     high = max(14, round(shot.width * IMAGE_FILM_BADGE_PART))
-    font = font_pick(max(9, round(high * IMAGE_FILM_BADGE_FIT)), text)
-    if not font_pick_covers(font, text):
+    font = image_font_pick(max(9, round(high * IMAGE_FILM_BADGE_FIT)), text)
+    if not image_font_pick_covers(font, text):
         return
 
     draw = ImageDraw.Draw(shot)
@@ -415,15 +417,15 @@ def _film_title(size: tuple, text: str):
     try:
         from PIL import ImageDraw
 
-        from clacoto.font_.font_pick import font_pick_covers, font_pick
+        from clacoto.image_.image_font_pick import image_font_pick_covers, image_font_pick
     except ImportError:
         return field
 
     say = str(text)
-    font = font_pick(max(16, wide // 10), say)
-    if not font_pick_covers(font, say):
+    font = image_font_pick(max(16, wide // 10), say)
+    if not image_font_pick_covers(font, say):
         say = IMAGE_FILM_TITLE_LATIN
-        font = font_pick(max(16, wide // 10), say)
+        font = image_font_pick(max(16, wide // 10), say)
 
     ImageDraw.Draw(field).text(
         (wide // 2, min(tall // 2, IMAGE_FILM_TITLE_Y_MAX)), say, font=font,
