@@ -87,8 +87,10 @@ _CLACOTO_ALIAS_ENV_WHERE = {
 }
 
 # The package-rename dates: the underscore drop (e341eee1) and the later tests_ move (6bfa8953).
+# The placement-audit module moves (2026-12-17) carry their own date.
 _CLACOTO_ALIAS_PATH_SINCE = '2026-12-14'
-_CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15'}
+_CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
+                                   'ai_.ai_thread': '2026-12-17'}
 
 
 class DeprecatedAlias(NamedTuple):
@@ -164,6 +166,10 @@ CLACOTO_ALIASES = (
                     'code_/code_def_order.py:43', '2026-12-15', '2027-01-15', ''),
     DeprecatedAlias('code_def_order_fix', 'code_lint_fix', 'function',
                     'code_/code_def_order.py:51', '2026-12-15', '2027-01-15', ''),
+    # — the placement-audit renames: ai_.ai_thread moved to ai_/framework —
+    DeprecatedAlias('ai_thread_framework_run', 'ai_framework_dispatch_run', 'function',
+                    'ai_/framework/ai_framework_dispatch.py:173', '2026-12-17', '',
+                    'RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers'),
     # — re-export shim modules —
     DeprecatedAlias('tool_.tool_cli', 'cli_.cli_argparse', 'module',
                     'tool_/tool_cli.py:1', '2026-12-16', '2027-01-15',
@@ -201,6 +207,12 @@ CLACOTO_ALIASES = (
                     'code_/code_def_order.py:24', '2026-12-15', '2027-01-15', ''),
     DeprecatedAlias('CODE_DEF_ORDER_STOP', 'CODE_LINT_STOP', 'constant',
                     'code_/code_def_order.py:25', '2026-12-15', '2027-01-15', ''),
+    DeprecatedAlias('AI_FRAMEWORK_QUEUE_TTL', 'AI_FRAMEWORK_DISPATCH_QUEUE_TTL', 'constant',
+                    'ai_/framework/ai_framework_dispatch.py:174', '2026-12-17', '',
+                    'RhapsodyAi test_llm_queue_ttl imports it via ai.ai_thread'),
+    DeprecatedAlias('async_task_running', 'AI_FRAMEWORK_DISPATCH_RUNNING', 'constant',
+                    'ai_/framework/ai_framework_dispatch.py:175', '2026-12-17', '',
+                    'the running-slots registry; no external reader found'),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
                     'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '',
@@ -594,11 +606,12 @@ def _clacoto_alias_path_rows() -> list:
     out = []
     for old, new in clacoto_path.CLACOTO_PATH_RENAMED.items():
         since = _CLACOTO_ALIAS_PATH_SINCE_EXTRA.get(old, _CLACOTO_ALIAS_PATH_SINCE)
-        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_path.py:91', since, '',
-                                   'package rename; the alias finder and cct dispatch fold it'))
+        note = ('module move; the alias finder and cct dispatch fold it' if '.' in old
+                else 'package rename; the alias finder and cct dispatch fold it')
+        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_path.py:92', since, '', note))
         if old == 'project_':
             out.append(DeprecatedAlias('project_.project_', 'project.project', 'module',
-                                       'clacoto_path.py:91', since, '',
+                                       'clacoto_path.py:92', since, '',
                                        'the namesake module folds with its package'))
     for old_parts, new_parts in clacoto_path._LEGACY_MODULE_PREFIXES.items():
         out.append(DeprecatedAlias('.'.join(old_parts), '.'.join(new_parts), 'module',

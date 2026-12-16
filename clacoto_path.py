@@ -80,14 +80,15 @@ CLACOTO_PATH_PLUGIN = 'harness'
 # Former plugins directory inside the layer — only for old-year addresses and old projects.
 CLACOTO_PATH_PLUGINS = 'plugins'
 
-# TRANSITION: packages whose name changed (docs/naming_rules.md). A consumer's old short name
-# still aliases the renamed package, in both directions: the underscore dropped
+# TRANSITION: packages and modules whose name changed (docs/naming_rules.md). A consumer's old
+# short name still aliases the renamed package, in both directions: the underscore dropped
 # (`project_.project_tools` → `clacoto.project.project_tools`) and the underscore added because
 # the bare name is taken on PyPI (`config.config` → `clacoto.config_.config_`). The namesake
 # module renames too (`project_.project_` → `clacoto.project.project`). A new name may be a
 # dotted path — a package that moved into another one (`tests_e2e.tests_e2e_run` →
-# `clacoto.tests_.e2e.tests_e2e_run`). Remove together with the alias finder once consumers
-# migrate.
+# `clacoto.tests_.e2e.tests_e2e_run`). An old key may itself be dotted — a module that moved or
+# was renamed inside its namespace (`ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`).
+# Remove together with the alias finder once consumers migrate.
 CLACOTO_PATH_RENAMED = {
     'browser_': 'browser', 'gnome_': 'gnome', 'gpu_': 'gpu',
     'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
@@ -96,7 +97,37 @@ CLACOTO_PATH_RENAMED = {
     'ai': 'ai_', 'config': 'config_', 'microphone': 'microphone_',
     'state': 'state_', 'translator': 'translator_',
     'tests_e2e': 'tests_.e2e',
+    'ai_.ai_thread': 'ai_.framework.ai_framework_dispatch',
 }
+
+
+def clacoto_path_fold_renamed(name: str) -> str:
+    """A module address with its registered renames folded — the one fold of the table above.
+
+    Search: fold a renamed module address, old name to new name fold, renamed package fold
+
+    The longest registered old prefix wins (a module's own move outranks the fold of the
+    namespace it sits in), and the folding repeats until saturation: a chained rename
+    (`translator.translator` → `translator_.translator_` → the new engine) arrives in one
+    call. A single-component package rename folds its namesake module too
+    (`project_.project_` → `project.project`). An address with no registered rename comes
+    back unchanged. The alias finder and the cct dispatch fold through this one function —
+    the table is the only place the renames are written.
+    """
+    parts = name.split('.')
+    while True:
+        best, best_len = '', 0
+        for old in CLACOTO_PATH_RENAMED:
+            old_parts = old.split('.')
+            if len(old_parts) > best_len and parts[:len(old_parts)] == old_parts:
+                best, best_len = old, len(old_parts)
+        if not best:
+            return '.'.join(parts)
+        new_parts = CLACOTO_PATH_RENAMED[best].split('.')
+        if '.' not in best and len(parts) > 1 and parts[1] == best:
+            parts = new_parts + new_parts + parts[2:]   # the namesake module folds with the package
+        else:
+            parts = new_parts + parts[best_len:]
 
 # Layer checkout markers: new — these files, old — the flat layout before the move.
 _MARKER_NEW = 'clacoto_path.py'
@@ -295,8 +326,9 @@ class _ClacotoAliasFinder:
 
     Only the layer's own top-level names are intercepted; everything else passes
     (`None`), so the usual import chain keeps its say. One extra pass: a `clacoto.`
-    address whose second part is an old name folds to the new one — the old full
-    spelling (`clacoto.tests_e2e.…`) reaches the moved package too.
+    address whose tail starts with a registered old name folds to the new one — the old
+    full spelling (`clacoto.tests_e2e.…`, `clacoto.ai_.ai_thread`) reaches the moved
+    package or module too.
     """
 
     _clacoto_alias_finder = True    # marker: the finder is installed once per process
@@ -307,17 +339,22 @@ class _ClacotoAliasFinder:
         self._names = frozenset(names)
         self._package_dir = os.path.realpath(package_dir)
         self._renamed = CLACOTO_PATH_RENAMED
+        # the heads a fold can start from: a package name, or the namespace of a moved module
+        self._renamed_heads = {old.split('.')[0] for old in self._renamed}
 
     def find_spec(self, fullname, path=None, target=None):
         parts = fullname.split('.')
         top = parts[0]
         if top == CLACOTO_PATH_PACKAGE:
-            # the old full address of a renamed package: `clacoto.tests_e2e.tests_e2e_run`
-            # reaches `clacoto.tests_.e2e.tests_e2e_run`, the short one's twin
-            if self._loading or len(parts) < 2 or parts[1] not in self._renamed:
+            # the old full address of a renamed package or module: `clacoto.tests_e2e.tests_e2e_run`
+            # reaches `clacoto.tests_.e2e.tests_e2e_run`, `clacoto.ai_.ai_thread` reaches
+            # `clacoto.ai_.framework.ai_framework_dispatch` — the short one's twin
+            if self._loading or len(parts) < 2 or parts[1] not in self._renamed_heads:
                 return None
-            return self._alias_spec(fullname, f'{CLACOTO_PATH_PACKAGE}.'
-                                             f'{self._canonical(".".join(parts[1:]))}')
+            folded = self._canonical('.'.join(parts[1:]))
+            if folded == '.'.join(parts[1:]):
+                return None
+            return self._alias_spec(fullname, f'{CLACOTO_PATH_PACKAGE}.{folded}')
         if top not in self._names or self._loading:
             return None
         if top in sys.builtin_module_names or top in getattr(sys, 'stdlib_module_names', ()):
@@ -348,17 +385,12 @@ class _ClacotoAliasFinder:
     def _canonical(self, fullname: str) -> str:
         """A short address with its renamed components folded to the new names.
 
-        `project_` → `project`, `project_.project_tools` → `project.project_tools`, and the
-        namesake module `project_.project_` → `project.project`. A name that did not rename
-        passes through unchanged.
+        `project_` → `project`, `project_.project_tools` → `project.project_tools`, the
+        namesake module `project_.project_` → `project.project`, and a moved module
+        `ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`. A name that did not
+        rename passes through unchanged. The fold itself is `clacoto_path_fold_renamed`.
         """
-        parts = fullname.split('.')
-        old = parts[0]
-        if old in self._renamed:
-            parts[0] = self._renamed[old]
-            if len(parts) > 1 and parts[1] == old:
-                parts[1] = self._renamed[old]
-        return '.'.join(parts)
+        return clacoto_path_fold_renamed(fullname)
 
     def _alias_spec(self, fullname: str, real: str = ''):
         import importlib.util
@@ -453,8 +485,10 @@ def clacoto_path_alias_install(core=None) -> bool:
         return False                    # an old flat checkout: nothing to alias
     # the old short names of the renamed packages stay intercepted, so a consumer that still
     # says `project_.project_tools` reaches `clacoto.project.project_tools`; a dotted new name
-    # is intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`)
-    names |= {old for old, new in CLACOTO_PATH_RENAMED.items() if new.split('.')[0] in names}
+    # is intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`), and a
+    # dotted old key by its head (`sqllite3.sqllite3_llm_short_memory` — by `sqllite3`)
+    names |= {old.split('.')[0] for old, new in CLACOTO_PATH_RENAMED.items()
+              if new.split('.')[0] in names}
     sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
     return True
 

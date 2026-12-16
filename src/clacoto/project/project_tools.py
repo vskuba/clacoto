@@ -3058,23 +3058,19 @@ def _project_tools_pkg_dirs(base) -> list:
 
 
 def _project_tools_fold_renamed(name: str) -> str:
-    """A run name with its dropped underscores folded: `project_.project_tools` → `project.project_tools`.
+    """A run name with its renames folded: `project_.project_tools` → `project.project_tools`.
 
     The packages that lost their trailing underscore (docs/naming_rules.md) keep answering to
-    the old short name; the namesake module folds too (`project_.project_` → `project.project`).
-    The map comes from the layout shim; a wheel without it leaves the name as it is.
+    the old short name; the namesake module folds too (`project_.project_` → `project.project`),
+    and a module that moved inside its namespace (`ai_.ai_thread` →
+    `ai_.framework.ai_framework_dispatch`). The fold is the layout shim's one function; a wheel
+    without it leaves the name as it is.
     """
     try:
-        from clacoto_path import CLACOTO_PATH_RENAMED
+        from clacoto_path import clacoto_path_fold_renamed
     except ImportError:
         return name
-    parts = name.split('.')
-    old = parts[0]
-    if old in CLACOTO_PATH_RENAMED:
-        parts[0] = CLACOTO_PATH_RENAMED[old]
-        if len(parts) > 1 and parts[1] == old:
-            parts[1] = CLACOTO_PATH_RENAMED[old]
-    return '.'.join(parts)
+    return clacoto_path_fold_renamed(name)
 
 
 def _project_tools_layer_full(name: str, root) -> str:

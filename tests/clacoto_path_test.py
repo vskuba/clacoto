@@ -638,6 +638,42 @@ def test_alias_old_names_of_a_moved_subpackage(tmp_path):
     assert done.stdout.split() == ['True', 'True', 'True']
 
 
+def test_alias_old_name_of_a_moved_module(tmp_path):
+    """A module that moved inside its namespace answers to the old address: the short
+    `ai_.ai_thread` and the old full `clacoto.ai_.ai_thread` alias
+    `clacoto.ai_.framework.ai_framework_dispatch` — the same module object."""
+    core = _layer(tmp_path)
+    pack = core / 'src' / 'clacoto' / 'ai_' / 'framework'
+    pack.mkdir(parents=True)
+    (pack.parent / '__init__.py').write_text('', encoding='utf-8')
+    (pack / '__init__.py').write_text('', encoding='utf-8')
+    (pack / 'ai_framework_dispatch.py').write_text('MARK = "dispatch"\n', encoding='utf-8')
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import ai_.ai_thread as short, clacoto.ai_.framework.ai_framework_dispatch as real\n'
+            'import clacoto.ai_.ai_thread as old_full\n'
+            'from ai_.ai_thread import MARK\n'
+            'print(short is real, old_full is real, MARK)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'True', 'dispatch']
+
+
+def test_fold_renamed_longest_prefix_and_saturation():
+    """The one fold: a module's own move outranks its namespace fold, and a chained rename
+    saturates in one call. Reads the live table, so it pins the real registered renames."""
+    import clacoto_path
+    fold = clacoto_path.clacoto_path_fold_renamed
+    # a moved module folds to its new home, not into a namespace fold of its head
+    assert fold('ai_.ai_thread') == 'ai_.framework.ai_framework_dispatch'
+    # the old bare package head chains through the underscore add, then the module move
+    assert fold('ai.ai_thread') == 'ai_.framework.ai_framework_dispatch'
+    # a namesake module still folds with its package
+    assert fold('project_.project_') == 'project.project'
+    assert fold('project_.project_tools') == 'project.project_tools'
+    # an unregistered address passes through unchanged
+    assert fold('mysql_.mysql_query') == 'mysql_.mysql_query'
+
+
 def test_alias_moved_package_falls_through_a_data_folder_of_the_same_name(tmp_path):
     """The project's yaml case folder named `tests_e2e` does not stop the harness: the folder
     stays a namespace portion, while `tests_e2e.tests_e2e_run` falls through to `tests_/e2e/`."""

@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 82 deprecated aliases. A row records the old name, its
+The layer answers to 86 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -16,6 +16,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|
+| `AI_FRAMEWORK_QUEUE_TTL` | `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` | constant | `ai_/framework/ai_framework_dispatch.py:174` | 2026-12-17 | — | RhapsodyAi test_llm_queue_ttl imports it via ai.ai_thread |
 | `CODE_DEF_ORDER_MAIN_LATE` | `CODE_LINT_MAIN_LATE` | constant | `code_/code_def_order.py:22` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_PUBLIC_LATE` | `CODE_LINT_PUBLIC_LATE` | constant | `code_/code_def_order.py:24` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_STOP` | `CODE_LINT_STOP` | constant | `code_/code_def_order.py:25` | 2026-12-15 | 2027-01-15 |  |
@@ -26,6 +27,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_LAYOUT_FILE` | `CONFIG_ROOT_LAYOUT_FILE` | constant | `project/project_layout.py:13` | 2026-12-16 | 2027-01-15 |  |
 | `PROJECT_TOOLS_ENTRY` | `CLACOTO_ENTRY` | constant | `project/project_tools.py:98` | 2026-12-10 | 2027-01-15 | zero callers — nothing reads it; immediate removal candidate |
 | `PROJECT_VENV_MODULES_DIR` | `CLACOTO_MODULES_DIR` | constant | `project/project_venv.py:40` | 2026-12-14 | — | internal convenience inside project_venv.py, not consumer-facing |
+| `async_task_running` | `AI_FRAMEWORK_DISPATCH_RUNNING` | constant | `ai_/framework/ai_framework_dispatch.py:175` | 2026-12-17 | — | the running-slots registry; no external reader found |
 | `.clacoto/bin/cct` | `cct` | entry-point | `config_/config_root.py:164` | 2026-12-12 | — | survives only as a non-migrated-layout marker (CLACOTO_ENTRY) |
 | `bin/project_ai` | `cct` | entry-point | `config_/config_root.py:166` | 2026-12-10 | — | migration marker (PROJECT_LEGACY_ENTRY); migrate removes it |
 | `project_ai/bin/project_ai` | `cct` | entry-point | `config_/config_root.py:165` | 2026-12-10 | — | migration marker (CLACOTO_LEGACY_ENTRY) |
@@ -36,6 +38,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_AI_NAME` | `CLACOTO_NAME` | env-var | `project/project_tools.py:3147` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `[A-Za-z]+\d+_*` | `LLM_*_API_URL` | env-var | `ai_/ai_local.py:72` | 2026-12-15 | — | machine-shape family fallback (ai_local_env), not a fixed rename; covers every LLM_* suffix, registered on the primary family |
+| `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers |
 | `code_def_order` | `code_lint` | function | `code_/code_def_order.py:35` | 2026-12-15 | 2027-01-15 | order findings only — the old scope; stale docs still teach it |
 | `code_def_order_fix` | `code_lint_fix` | function | `code_/code_def_order.py:51` | 2026-12-15 | 2027-01-15 |  |
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
@@ -71,30 +74,31 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `py_modules/` | `clacoto/` | layout | `config_/config_root.py:158` | 2026-12-10 | — | PROJECT_LEGACY_SUBMODULE_DIR; the submodule home before the rename |
 | `src/` | `.clacoto/tools/` | layout | `config_/config_root.py:146` | 2026-12-10 | — | PROJECT_LEGACY_TOOLS_DIR; the former project tools floor |
 | `tools/` | `src/clacoto/` | layout | `clacoto_path.py:72` | 2026-12-11 | — | the former flat layout floor; old checkouts keep it (_MARKER_OLD) |
-| `ai` | `ai_` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `browser_` | `browser` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `ai` | `ai_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `ai_.ai_thread` | `ai_.framework.ai_framework_dispatch` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
+| `browser_` | `browser` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `claude_.claude_ext` | `claude_plugin.claude_plugin_ext` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `claude_.hook` | `claude_hook` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `claude_.plugin` | `claude_plugin` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `code_.code_def_order` | `code_.code_lint` | module | `code_/code_def_order.py:1` | 2026-12-15 | 2027-01-15 | wrapper shim, emits DeprecationWarning at import; fix the stale docs first |
-| `config` | `config_` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `gnome_` | `gnome` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `gpu_` | `gpu` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `jetbrains_` | `jetbrains` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `microphone` | `microphone_` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `person_` | `person` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `config` | `config_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `gnome_` | `gnome` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `gpu_` | `gpu` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `jetbrains_` | `jetbrains` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `microphone` | `microphone_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `person_` | `person` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `project.project_layout` | `config_.config_root` | module | `project/project_layout.py:1` | 2026-12-16 | 2027-01-15 | re-export shim; only its own test imports it |
 | `project.project_worktree_php` | `php_.php_worktree` | module | `project/project_worktree_php.py:1` | 2026-12-16 | 2027-01-15 | re-export shim; no callers, core project_worktree imports php_ directly |
-| `project_` | `project` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `project_.project_` | `project.project` | module | `clacoto_path.py:91` | 2026-12-14 | — | the namesake module folds with its package |
-| `qdrant_` | `qdrant` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `state` | `state_` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `symfony_` | `symfony` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `tests_e2e` | `tests_.e2e` | module | `clacoto_path.py:91` | 2026-12-15 | — | package rename; the alias finder and cct dispatch fold it |
-| `tiktok_` | `tiktok` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `tmux_` | `tmux` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `project_` | `project` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `project_.project_` | `project.project` | module | `clacoto_path.py:92` | 2026-12-14 | — | the namesake module folds with its package |
+| `qdrant_` | `qdrant` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `state` | `state_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `symfony_` | `symfony` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `tests_e2e` | `tests_.e2e` | module | `clacoto_path.py:92` | 2026-12-15 | — | package rename; the alias finder and cct dispatch fold it |
+| `tiktok_` | `tiktok` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `tmux_` | `tmux` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `tool_.tool_cli` | `cli_.cli_argparse` | module | `tool_/tool_cli.py:1` | 2026-12-16 | 2027-01-15 | re-exports ToolArgumentParser and tool_cli_closest; docs/cli_argparse.md |
-| `translator` | `translator_` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `video_` | `video` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `whatsapp_` | `whatsapp` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
-| `x11_` | `x11` | module | `clacoto_path.py:91` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `translator` | `translator_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `video_` | `video` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `whatsapp_` | `whatsapp` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `x11_` | `x11` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
