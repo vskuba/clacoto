@@ -31,6 +31,34 @@ extension call (a big floor like `/tmp` made the per-call walk cost seconds of C
 | `agent_badge(agent) -> str` | a work badge in the table row | a gray plate with the motor's number/letter, "waiting for an answer" — an orange `?` on top of the plate |
 | `agent_tip(agent) -> str` | a hover tip, HTML | `<html><b>N</b> · …` blindly |
 
+An `agent_tip` implementation shortens its lines with the panel's public helper
+`claude_session_switch_short(text, limit)` (whitespace collapsed, at most `limit` characters,
+the cut tail marked with `…`; the old private name `_claude_session_switch_short` stays as an
+alias). The name is public on purpose: an extension must not reach for a private one (§4).
+The helper travels with the session machinery when it graduates into its plugin — the import
+address changes then, the name does not (`docs/ecosystem.md` §4.1).
+
+### 2.1 `table_columns` — extra table columns (declared, not implemented yet)
+
+| Function | contract | Without a contribution |
+|---------|----------|----------------|
+| `table_columns() -> list` | extra columns for the session table, in order; each a descriptor `{'key': str, 'title': str, 'width': int, 'align': 'left'\|'right', 'render': callable(row) -> str, 'tip': callable(row) -> str (optional), 'order': float}` | only the built-in columns |
+
+`render` returns one line (ANSI colors and OSC-8 links allowed); `tip` — the HTML hover over
+the column's cells; `order` places the column among the built-ins (the `tools` column included).
+Failure-soft as everywhere: a contributor that throws contributes nothing; the table never breaks.
+
+**Migration.** No base code walks `table_columns` today — the seam is declared for the session
+plugin the session machinery graduates into. Column contributions will be discovered through
+the plugin's **own entry-point group `clacoto_session_columns`** (the standard entry-point
+mechanism of `docs/ecosystem.md` §3.1): each entry point resolves to a `table_columns` callable,
+and the plugin's table builder merges the returned descriptors after the built-ins,
+version-checked via the registration `contract` field. This **replaces the base
+`claude_plugin_ext` walker for columns**: the six functions above keep the name-based walker
+until the session table moves into the plugin; a column contributor registers an entry point
+in `clacoto_session_columns`, not a `claude_session_ext_*` function. The base names no
+extension — the group belongs to the session plugin, and the base walker never learns it.
+
 ## 3. The `claude_hook_ext_*` family — hooks
 
 | Function | contract | Without an extension |

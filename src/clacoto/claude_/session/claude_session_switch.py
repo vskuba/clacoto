@@ -233,6 +233,8 @@ def claude_session_switch_new(cwd: str, tmux_session: str = '') -> str:
 def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
     """The table of sessions for the status line: the radio button and the name as switch links.
 
+    Search: session table for the status line, build the session links table, session switch table rows.
+
     The table is shared by all windows: the status line of a window marks the radio button of its own
     line (`○` → `◉`) itself — by the `sessionId` that is in the link of every line.
     """
@@ -281,10 +283,10 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
         # "Project: title" — the title is the one in the tab header; while there is none (a fresh
         # session) — "New session", not a service name like "myapp-61". The project is the folder name.
         # A long project name (acme-service-payment-gateway) would eat the title — shorter.
-        project = _claude_session_switch_short(os.path.basename(row['cwd'].rstrip('/')) or '—',
-                                               CLAUDE_SESSION_SWITCH_PROJECT)
-        name = _claude_session_switch_short(f"{project}: {row['title'] or CLAUDE_SESSION_SWITCH_UNTITLED}",
-                                            CLAUDE_SESSION_SWITCH_NAME)
+        project = claude_session_switch_short(os.path.basename(row['cwd'].rstrip('/')) or '—',
+                                              CLAUDE_SESSION_SWITCH_PROJECT)
+        name = claude_session_switch_short(f"{project}: {row['title'] or CLAUDE_SESSION_SWITCH_UNTITLED}",
+                                           CLAUDE_SESSION_SWITCH_NAME)
         padded = name + ' ' * (CLAUDE_SESSION_SWITCH_NAME - len(name))
         if state == _CLAUDE_SESSION_SWITCH_LOOK['shell'][1]:
             _claude_session_switch_tip_bg(tips, name, row)
@@ -333,7 +335,7 @@ def claude_session_switch_table(rows: int = CLAUDE_SESSION_SWITCH_ROWS) -> str:
     for orphan in claude_session_live_orphans(every):
         # The same grid as for a session line: there is no cross, radio button, IDE glyph or tokens —
         # empty cells of their width; "closed"/"hidden" goes in the state column.
-        name = _claude_session_switch_short(
+        name = claude_session_switch_short(
             f"{orphan['project'] or '—'}: {orphan['title'] or CLAUDE_SESSION_SWITCH_UNTITLED}",
             CLAUDE_SESSION_SWITCH_NAME)
         padded = f'{name:<{CLAUDE_SESSION_SWITCH_NAME}}'
@@ -398,6 +400,21 @@ def claude_session_switch_main(argv=None) -> int:
     return 1 if reason else 0
 
 
+def claude_session_switch_short(text: str, limit: int) -> str:
+    """One line of at most `limit` characters: whitespace collapsed, the cut tail marked with an ellipsis.
+
+    Search: shorten a text to a limit, truncate a session name with ellipsis, one-line cell text.
+
+    The public helper behind every truncated cell of the table (names, questions, agent tips).
+    A harness extension's `agent_tip` (`docs/claude_plugin_ext.md`) shortens its lines with it:
+    the name is part of the frozen session surface (`docs/ecosystem.md` §4.1) and travels with
+    the session machinery when it graduates into its plugin. The old private name
+    `_claude_session_switch_short` stays as an alias for the callers that imported it before.
+    """
+    text = ' '.join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
 def _claude_session_switch_tmux_of(session_id: str) -> str:
     # The tmux session where the session `session_id` is visible: its own pane or a window into a
     # background session (`job`). What is on screen comes first: there can be many windows into one background session.
@@ -457,7 +474,7 @@ def _claude_session_switch_question(question: str) -> str:
     # The question text — at the end of the line, in orange: its width is its own.
     if not question:
         return ''
-    return f"  \x1b[38;5;208m{_claude_session_switch_short(question, CLAUDE_SESSION_SWITCH_QUESTION)}\x1b[0m"
+    return f"  \x1b[38;5;208m{claude_session_switch_short(question, CLAUDE_SESSION_SWITCH_QUESTION)}\x1b[0m"
 
 
 def _claude_session_switch_cross(armed: bool) -> str:
@@ -587,8 +604,8 @@ def _claude_session_switch_tip_agents(tips: list, name: str, agents: list, start
         cell += width + 1
     queued = [agent for agent in agents or [] if agent.get('queued')]
     if queued:
-        items = [html.escape(_claude_session_switch_short(agent.get('name') or agent.get('session') or '',
-                                                          CLAUDE_SESSION_SWITCH_AGENT_TIP)) for agent in queued]
+        items = [html.escape(claude_session_switch_short(agent.get('name') or agent.get('session') or '',
+                                                         CLAUDE_SESSION_SWITCH_AGENT_TIP)) for agent in queued]
         tips.append({'shown': name, 'full': '<html><b>Queued:</b><br>' + '<br>'.join(items) + '</html>',
                      'from': cell, 'to': cell + len(f'+{len(queued)}')})
 
@@ -605,11 +622,11 @@ def _claude_session_switch_agent_tip(agent: dict) -> str:
     text = f'<html><b>{html.escape(caption)}</b>'
     if agent.get('session'):
         text += f" · {html.escape(agent['session'])}"
-    text += '<br>' + html.escape(_claude_session_switch_short(agent.get('name') or '',
-                                                              CLAUDE_SESSION_SWITCH_AGENT_TIP))
+    text += '<br>' + html.escape(claude_session_switch_short(agent.get('name') or '',
+                                                             CLAUDE_SESSION_SWITCH_AGENT_TIP))
     if agent.get('question'):
         text += ('<br><b><font color="#ff8700">Waits for an answer</font></b>: '
-                 + html.escape(_claude_session_switch_short(agent['question'], CLAUDE_SESSION_SWITCH_AGENT_TIP)))
+                 + html.escape(claude_session_switch_short(agent['question'], CLAUDE_SESSION_SWITCH_AGENT_TIP)))
     return text + '</html>'
 
 
@@ -723,9 +740,9 @@ def _claude_session_switch_titles_write(titles: list) -> None:
         pass
 
 
-def _claude_session_switch_short(text: str, limit: int) -> str:
-    text = ' '.join(str(text).split())
-    return text if len(text) <= limit else text[:limit - 1] + '…'
+# The old private name — an alias of the public helper above, kept for the callers that imported
+# it before the surface was frozen (the harness extension's `agent_tip`, docs/claude_plugin_ext.md).
+_claude_session_switch_short = claude_session_switch_short
 
 
 def _claude_session_switch_spent(tokens_in: int, tokens_out: int) -> str:

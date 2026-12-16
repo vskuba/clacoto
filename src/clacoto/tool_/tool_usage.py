@@ -61,6 +61,8 @@ from pathlib import Path
 from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
                                         TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
+# The default journal path — part of the frozen plugin-facing surface (docs/ecosystem.md §4.1):
+# an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 # A run within this window after a search counts as its outcome: the search "worked".
 TOOL_USAGE_WINDOW_MIN = 10

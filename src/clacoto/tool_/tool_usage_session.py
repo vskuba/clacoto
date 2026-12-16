@@ -59,6 +59,9 @@ def tool_usage_session_counts(path: str = '') -> dict:
     rewrite) changes one of them and the next call counts again. The cached dict is shared —
     the callers only read it.
 
+    Part of the frozen plugin-facing surface (`docs/ecosystem.md` §4.1): the session plugin
+    registers this function as the live table's counts provider instead of counting on its own.
+
     Returns:
         `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
         'projects': {'<project-name>': {'pkg.mod': N}, …, 'clacoto': {…}}}}` — in `projects` the shared

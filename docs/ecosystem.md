@@ -202,6 +202,47 @@ declare. See `docs/env_config_rules.md`.
 * Base public-surface stability follows `docs/clacoto.md`: extend with defaulted parameters,
   never rename/reorder/delete a public function an extension may call.
 
+### 4.1 The frozen plugin-facing surface (session machinery)
+
+The Claude-session machinery is the next domain to graduate: the `claude_/session` package
+(all of it except one module), the three session hooks and the panel's core entries travel
+into a session extension plugin. What the plugin and the harness extensions may import from
+the base is frozen here — the stability rule above applies to every name below.
+
+| Name | Address | What it guarantees |
+|---|---|---|
+| `tool_usage_session_counts(path='') -> dict` | `clacoto.tool_.tool_usage_session` | per-session tool counts from the usage journal — the counts provider the session plugin registers for the table's `tools` column (`claude_session_live_counts_provider`) instead of counting on its own |
+| `TOOL_USAGE_FILE` | `clacoto.tool_.tool_usage` | the default journal path `~/.cache/tool_usage/usage.jsonl`; the journal format is below |
+| `claude_session_transcript_path(session_id, cwd='')`, `claude_session_transcript_cwd(session_id)`, `claude_session_transcript_index()`, `claude_session_transcript_pass()` | `clacoto.claude_.session.claude_session_transcript` | where a session's transcript lies and which project folder it belongs to. **The module stays in the base** when the rest of `claude_/session/` graduates — the base package survives holding it, and the core readers (`tool_missing`, `tool_stats`) keep their addresses |
+
+The contracts in detail:
+
+* **Counts.** `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {name: N},
+  'projects': {project: {name: N}}}}`; a read error is an empty dict, never an exception. The
+  answer is cached while the journal keeps its mtime and size; the cached dict is shared —
+  callers only read it. The journal's other readers (`tool_usage_session_overall`, the tail
+  helpers) stay in the base too; the live-table part (`tool_usage_session_live`, `--live`)
+  travels with the plugin.
+* **The usage journal format** (the data contract behind `TOOL_USAGE_FILE`): append-only JSONL,
+  one JSON object per line, file mode 0600. The `TOOL_USAGE_FILE` environment variable overrides
+  the path, `TOOL_USAGE_OFF=1` turns writing off. Every record carries `t` (epoch seconds, int),
+  `kind` (`run` | `find` | `recipe`) and `project` (the project label); a record from an agent
+  console carries `session` (the session id), `find`/`run` records carry `cwd`, and a synthetic
+  probe/card record carries `synthetic: true` with an `origin` label. By kind: `run` — `name`
+  (the module address), `rc` (the return code; absent on hook records), `sec`; `find` — `query`,
+  `hits`, `n`, `best`, `weak`; `recipe` — `recipe`, `root`. The writers stay in the base
+  (`tool_usage_log`, the Bash hook, the `cct` entry); an extension reads the journal through
+  `tool_usage_session_counts` and never writes it.
+* **Transcript.** The constants `CLAUDE_SESSION_TRANSCRIPT_ROOT` and
+  `CLAUDE_SESSION_TRANSCRIPT_HOMES` (the latter fed by the environment variable of the same
+  name) keep their meaning. The module imports only the standard library — it holds no edge
+  to any module that moves, so nothing in it needs cutting before the graduation.
+
+The session table's truncation helper is public as well: `claude_session_switch_short(text, limit)`
+in `claude_.session.claude_session_switch` (the old private `_claude_session_switch_short` stays
+as an alias). It travels **with the session plugin**, not with the base — a harness extension's
+`agent_tip` imports it from the plugin after the move (`docs/claude_plugin_ext.md` §2).
+
 ## 5. Mechanical guards
 
 Two guards make the rule enforceable, not aspirational:

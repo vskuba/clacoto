@@ -310,7 +310,8 @@ What requires caution:
 
 - **Signatures and names.** Neighboring projects call them the old way and will break silently — their
   tests are not run in this project. Extending with defaulted parameters is safe, changing
-  the order and deleting — is not.
+  the order and deleting — is not. The names an extension may import are frozen in
+  `docs/ecosystem.md` §4.1 (the plugin-facing stable surface) — the same caution applies to them.
 - **Behavior defaults.** Changed the time format or the journal level — changed it
   everywhere.
 - **Project knowledge.** One project detail — and the module stopped being portable

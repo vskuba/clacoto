@@ -134,6 +134,41 @@ def test_main_to_reports_the_reason_and_the_exit_code(monkeypatch, capsys):
     assert capsys.readouterr().out == 'switched\n'
 
 
+# ————— the public short helper (the frozen session surface, docs/ecosystem.md §4.1) —————
+
+def test_switch_short_is_public_and_documented():
+    """The truncation helper is a public function with a docstring and a Search line — an extension may import it."""
+    assert callable(switch.claude_session_switch_short)
+    doc = switch.claude_session_switch_short.__doc__ or ''
+    assert doc.strip() and 'Search:' in doc
+
+
+def test_switch_short_old_private_name_is_the_same_object():
+    """The old private name stays as an alias: the callers that imported it before keep working."""
+    assert switch._claude_session_switch_short is switch.claude_session_switch_short
+
+
+def test_switch_short_collapses_whitespace_and_cuts_with_ellipsis():
+    """One line of at most `limit` characters: whitespace collapsed, exactly the limit — no cut, over it — an ellipsis."""
+    short = switch.claude_session_switch_short
+    assert short('  a   b\n c ', 10) == 'a b c'
+    assert short('abcdef', 6) == 'abcdef'
+    assert short('abcdefg', 6) == 'abcde…'
+    assert short('', 5) == ''
+
+
+def test_table_truncates_names_through_the_public_short(monkeypatch, tmp_path):
+    """The table's name cells go through the public name — the frozen name is the working one, not only the alias."""
+    monkeypatch.setattr(switch, 'claude_session_switch_short', lambda text, limit: 'SHORT')
+    monkeypatch.setattr(switch, 'claude_session_live_list', lambda: [_row()])
+    monkeypatch.setattr(switch, 'claude_session_live_orphans', lambda every: [])
+    monkeypatch.setattr(switch, 'claude_session_restore_snapshot', lambda every: None)
+    monkeypatch.setattr(switch, 'claude_session_close_armed', lambda: set())
+    monkeypatch.setattr(switch, 'CLAUDE_SESSION_SWITCH_TITLES', str(tmp_path / 'titles.json'))
+    line = strip_ansi(switch.claude_session_switch_table(1).split('\n')[0])
+    assert 'SHORT' in line and 'Sessions dashboard' not in line
+
+
 def _row(**over):
     """A session line with fixed values for checking the geometry of the columns."""
     row = {'pid': 42, 'sessionId': 's1', 'title': 'Sessions dashboard', 'cwd': '/home/user/clacoto',
