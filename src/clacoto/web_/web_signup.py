@@ -1,5 +1,7 @@
 """Registration on someone else's site: take the form apart, fill it with a person, deliver a verdict.
 
+Search: registration on someone else site, dissect the signup form and try it, does the platform stop automated signups
+
 The question the module answers: "does the platform let automated account creation through,
 and what exactly did it answer". The form is someone else's, the fields are unknown, and the
 answer must be parsed: done / confirmation mail / wall / duplicate / denial — and one must
@@ -69,6 +71,8 @@ WEB_SIGNUP_KEYS = (
 async def web_signup_form(url: str, proxy: str = '', timeout: float = 15) -> dict:
     """Take the registration form apart: fields, csrf, honeypot, required ones, a wall.
 
+    Search: dissect a registration form, fields csrf honeypot and required list, what does the signup ask for
+
     Args:
         url: the address of a page with a registration form.
         proxy: the exit's address (`http_proxy_url`) — the same run for the GET and all further.
@@ -99,6 +103,8 @@ async def web_signup_try(url: str, person: dict, password: str = '',
                          proxy: str = '', ledger: str = '', timeout: float = 20,
                          force: bool = False) -> dict:
     """One round of registration: form → filling → answer → verdict.
+
+    Search: one signup round with a person, form filling answer and verdict, does registration pass this attempt
 
     Args:
         url: the address of the registration page (the form will be found by itself).

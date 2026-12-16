@@ -1,5 +1,7 @@
 """A whole HackMD book in markdown: the table of contents → notes → index.md and all.md.
 
+Search: save a whole hackmd book as markdown, hackmd notes to index and all file, export a hackmd book
+
 A book's page (`https://hackmd.io/@user/bookname`) hands over only the table of contents,
 and by hand it is walked like this: you saved the contents, for each link you appended
 `/download`, got the note's raw markdown. A book has dozens of links, and bookmarks burn
@@ -58,6 +60,8 @@ def web_hackmd_book(url: str, out_dir: str, *, delay: float = WEB_HACKMD_DELAY,
                     timeout: float = WEB_HACKMD_TIMEOUT) -> list:
     """A HackMD book into a directory: each note's markdown + `index.md` + `all.md`.
 
+    Search: export a hackmd book to a directory, every hackmd note as markdown, save the book with index and all
+
     Args:
         url: the book's address (`https://hackmd.io/@user/bookname`); the `/download`
             to it the module appends itself — no need to append it.
@@ -115,6 +119,8 @@ def web_hackmd_book(url: str, out_dir: str, *, delay: float = WEB_HACKMD_DELAY,
 
 def web_hackmd_toc(md: str, host: str = 'hackmd.io') -> list:
     """The markup of a book's contents: [{'title', 'note_id'}] in the order they lie.
+
+    Search: hackmd book table of contents, titles and note ids in order, list the notes of a hackmd book
 
     The three shapes of a note's link (`/id`, `/id#anchor`, `https://host/.../%2Fid`) are
     folded into one id; the anchors are taken off, the repeats removed (the first entry and

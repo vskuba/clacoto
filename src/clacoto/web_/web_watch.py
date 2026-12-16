@@ -1,5 +1,7 @@
 """A journal of the page's changes: what the scripts changed and what of it is visible on screen.
 
+Search: journal of page changes by scripts, what changed after each step and is it visible, layout facts over time
+
 `web_probe`/`web_drive_page` give the node's attribute, and a person reads the `hidden`
 attribute as "hidden"… yet the attribute hides the node only when its `display` is not
 overridden by an author rule: `.ds-thumbs { display: grid }` is a fence for the attribute,
@@ -27,6 +29,8 @@ from clacoto.web_.web_drive_page import web_drive_page
 def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',
               size=()) -> dict:
     """What the page's scripts changed and what is visible after each step — the layout's fact.
+
+    Search: what the page scripts changed per step, visible layout changes of a live page, watch the page and log its facts
 
     Args:
         src: the URL of a live page (the shell of `web_drive_page`: login from `.env`,

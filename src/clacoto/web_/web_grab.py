@@ -1,5 +1,7 @@
 """A bundle of links → files on disk: the type by the head, not by the extension, UA like a browser's.
 
+Search: download a bundle of links as honest files, real type by head bytes not extension, browser like fetch of pictures
+
 The face was downloaded from a stock gallery — half of the ".jpg" turned out to be a
 Cloudflare page: `is_file()` is true for such scraps, and a trainer later silently learned on
 HTML. This module downloads the way sites serve: the contents are checked against the head
@@ -19,6 +21,8 @@ WEB_GRAB_UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
 
 def web_grab(urls, to='.', *, ua=WEB_GRAB_UA, path='') -> list:
     """Download a bundle of links as honest files: the type by the head, a page — a refusal.
+
+    Search: download links to files with real types, refuse a page when a jpg link serves html, bulk grab of gallery urls
 
     Args:
         urls: an address or a list of addresses.

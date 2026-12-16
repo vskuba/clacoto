@@ -103,6 +103,8 @@ async def web_fill_note(name: str, items, whole: bool = True,
                         when: datetime | None = None) -> dict:
     """Remember a slice of the storefront and report how it differs from memory.
 
+    Search: remember a slice of the storefront and diff it, fill memory of the page, what changed on the listing since last time
+
     Args:
         name: the marketplace's key (domain, shop — the same one as in reports).
         items: the items; each a dict `{'url'|'id', 'price'?, 'in_stock'?}`
@@ -189,6 +191,8 @@ async def web_fill_note(name: str, items, whole: bool = True,
 async def web_fill_report(name: str, days: int = 30) -> dict:
     """The marketplace's verdict by the fill memory over a window.
 
+    Search: marketplace verdict from the fill memory, is the storefront active over a window, listing health for the period
+
     Args:
         name: the same key the slices were laid under.
         days: the window's depth in days.
@@ -253,6 +257,8 @@ async def web_fill_report(name: str, days: int = 30) -> dict:
 async def web_fill_days(name: str, days: int = 14) -> dict:
     """The storefront's day-by-day activity over a window — the shop's viability raw.
 
+    Search: day by day storefront activity, per day listing activity, is the shop alive these days
+
     Args:
         name: the same key the slices were laid under.
         days: the window's depth in days.
@@ -287,6 +293,8 @@ async def web_fill_days(name: str, days: int = 14) -> dict:
 
 def web_fill_item_id(url_or_id: str) -> str:
     """The item's canonical identifier from an address.
+
+    Search: canonical item id from a marketplace url, which listing is this address, parse the item identifier
 
     Throws out the scheme, `www`, the trailing slash and **the parameters in full**: the
     same card with `?utm_source=…` and without is the same goods, and counting it as new

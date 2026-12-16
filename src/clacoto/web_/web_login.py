@@ -1,5 +1,7 @@
 """Logging in with a form on someone else's site: find the fields, try a pair, classify the answer.
 
+Search: log in to someone else site by form, find login fields and classify the answer, login pair sweep from own exits
+
 Unlike `tests_panel_login` (our panel, a cookie from `.env`), this is about **someone
 else's** site: the form is not ours, the fields are unknown, and the answer must be parsed —
 whether it is a success, a miss or an anti-brute-force lock — and one must not mistake one
@@ -28,6 +30,8 @@ LOGIN_LOCK = 'error_attempts'
 
 async def web_login_form(url: str, timeout: float = 15) -> dict:
     """Take apart the page's login form: action, fields (name→type), what it seeks for failure.
+
+    Search: dissect a login form, form action fields and failure signs, what does this login page ask for
 
     Args:
         url: the address of a page with a form (a login panel, an admin — anything with a <form>).
@@ -70,6 +74,8 @@ async def web_login_try(url: str, user: str, password: str, user_field: str = 'u
                         proxy: str = '', timeout: float = 15) -> dict:
     """One login with a pair, a fresh session; a verdict: success / miss / lock.
 
+    Search: one login attempt with a pair, success miss or lock verdict, try these credentials once
+
     Args:
         url: the form's address (usually the action from `web_login_form`).
         user, password: the pair.
@@ -108,6 +114,8 @@ async def web_login_sweep(pairs: list, url: str, pool: dict,
                          user_field: str = 'username', pass_field: str = 'password',
                          workers: int = 15, **kw) -> dict:
     """Go through the pairs in parallel (workers at a time), each from its own exit, until success.
+
+    Search: sweep credential pairs in parallel, each attempt from its own exit, pair list until the login works
 
     Args:
         pairs: [('login', 'password'), …] — already without the ones checked before.

@@ -1,5 +1,7 @@
 """Slide deck — acceptance in full: do the slides fit the viewport, does the navigation walk, a frame of each.
 
+Search: slide deck acceptance in a browser, slides fit the viewport and navigation works, every slide measured and shot
+
 The neighbor — `web_shot`: it takes one frame of one page. Decks, though, break
 silently: a slide with a table grows taller than the viewport and the bottom row is cut
 off without a single console error; the "next" button stops working after an edit, and
@@ -41,6 +43,8 @@ WEB_DECK_SETTLE = 80
 def web_deck_check(deck: str, size=WEB_DECK_SIZE, shots: bool = True,
                    out_dir: str = '', chrome: str = '') -> dict:
     """Check a deck: every slide opened, measured and shot; a verdict per row.
+
+    Search: check every slide of the deck, fit measure and shot per slide, deck acceptance verdicts
 
     Args:
         deck: the path to the deck's HTML file.

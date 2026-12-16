@@ -1,6 +1,8 @@
 """
 A JSON probe into a page: geometry and state — in numbers, without a shot and without CDP.
 
+Search: json probe into a page for geometry and state, numbers from the dom without a shot, click effect measured in the browser
+
 `web_shot` answers "how does it look", `web_unit` — "how does an inline script live in DOM
 stubs", and between them sits a hole: to check where the page actually placed its elements
 (after its own scripts, with its own fonts and layout), without raising a CDP session and
@@ -56,6 +58,8 @@ def web_probe(src, probe_js, seed_js='', size=WEB_SHOT_SIZE,
     """
     Execute JS on a page and return the result as a Python object.
 
+    Search: run js in the page as a python object, measure the page state without screenshots, dom values via probe
+
     Args:
         src: a path to a local HTML (served from its own directory, as in `web_shot` —
             the root links live). ⚠ A network address does not suit a probe: there is
@@ -101,6 +105,8 @@ def web_probe(src, probe_js, seed_js='', size=WEB_SHOT_SIZE,
 
 def web_probe_rects(src, selectors, **kw) -> dict:
     """A list of CSS selectors → their getBoundingClientRect (or null).
+
+    Search: rects of css selectors from the page, bounding boxes of elements, where and how big are these elements
 
     The named arguments of `web_probe`. A selector the page did not find — null, not an
     exception: a missing element is also an answer about it.

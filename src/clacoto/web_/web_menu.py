@@ -1,6 +1,8 @@
 """
 The site's sections from its navigation: a caption and an address, without a browser.
 
+Search: sections of a site from its navigation, menu captions and links without a browser, which sections does this site have
+
 The question "which sections does this site have" is asked constantly — a catalog walk,
 building a map, a check after publishing, — and each time it is answered afresh: they download
 the page, pull out the `<a>`, and separate the sections from the footer and the header by eye.
@@ -67,6 +69,8 @@ _SKIP_PREFIX = ('#', 'javascript:', 'mailto:', 'tel:', 'viber:', 'data:')
 def web_menu_links(html: str, base_url: str = '', text_max: int = 60) -> list:
     """The sections from the page's navigation: `[{'text': …, 'url': …}, …]`.
 
+    Search: sections from the page navigation, menu text and url pairs, site section list from html
+
     Args:
         html: the page's body as is — for example, from `web_peek(...)['text']`.
         base_url: the address relative to which the links are built up. Empty —
@@ -100,6 +104,8 @@ async def web_menu_fetch(url: str, text_max: int = 60, timeout: float = 15,
                          headers: dict | None = None,
                          proxy: str = '') -> list:
     """The same, but the page it downloads itself — one line for the whole question.
+
+    Search: download the page and list its menu, one line for the sections question, fetch and parse site menu
 
     Args:
         proxy: which exit to go through; empty — from the machine's address. ⚠ A request

@@ -1,6 +1,8 @@
 """
 Sites' private APIs under a managed browser's session: extracting secrets from stores, replaying RPC.
 
+Search: site private api replay from a browser session, tokens out of browser stores, call the rpc bypassing the browser
+
 "Logged in in the browser, but the agent cannot: a fetch from the browser's console is
 useless — CSP, and from Python — 403 (cf-mit, Cloudflare)" — the entry: a raw scan of
 leveldb .log and profile stores, and the same secret into one's own HTTP client. Logins in
@@ -42,6 +44,8 @@ def web_rpc_extract_secret(path: str, patterns: tuple = WEB_RPC_SECRET_PATTERNS,
                            value_prefix_len: int = 10, tmp_dir: str = WEB_RPC_TMP_DIR) -> tuple:
     """A raw scan of browser stores: find sessional tokens as raw bytes, without CSP/CORS.
 
+    Search: find session tokens in browser stores, raw scan for login cookies and tokens, where does the browser keep the session
+
     "The token in a BLOB's value lies as raw bytes, typeof() lies 'text' — JSON parsing
     does not read a Blob" — which is why the scan is bytewise, not JSON-y; path — a file
     (.log, data.sqlite), a leveldb directory or a persistent profile's root.
@@ -78,6 +82,8 @@ def web_rpc_extract_localstorage(profile_dir: str, origin: str = '', key_prefix:
                                   tmp_dir: str = WEB_RPC_TMP_DIR) -> tuple:
     """Pull kv out of a profile's localStorage (a raw scan of BLOB's; the data — in sqllite3_).
 
+    Search: pull kv out of localstorage, browser localstorage dump for the site, saved app state from the profile
+
     Args:
         profile_dir: the persistent profile's directory.
         origin: the site's host in the storage/default/https+++<host> path; '' — the first origin.
@@ -108,6 +114,8 @@ def web_rpc_extract_cookies(profile_dir: str, names: tuple = ('d', 'b', 'x', 'ss
                             tmp_dir: str = WEB_RPC_TMP_DIR) -> tuple:
     """Pull the profile's cookies (moz_cookies for Firefox, host_key for Chromium).
 
+    Search: pull cookies out of the browser profile, cookies of a logged in firefox or chrome, cookie dump for replay
+
     Args:
         profile_dir: the persistent profile's directory.
         names: the cookie names; empty — all.
@@ -127,6 +135,8 @@ def web_rpc_call(url: str, token: str = '', cookies: dict = None, params: dict =
                  origin: str = 'https://app.slack.com', referer: str = 'https://app.slack.com/',
                  timeout: int = 30) -> tuple:
     """Call someone else's RPC from one's own HTTP client, bypassing the browser: query+body+cookies.
+
+    Search: replay the site rpc from an http client, call the api with browser cookies, fetch from console as a python call
 
     "The other side's RPC parameters go into the query string + the token in the JSON body
     (otherwise `missing required field: channel`); a Content-Type without `charset=utf-8`

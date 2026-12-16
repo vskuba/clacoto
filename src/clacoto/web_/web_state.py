@@ -1,5 +1,7 @@
 """The panel's state at a point: an API handle → a field of the answer, without curl and json-parsing.
 
+Search: ask the running panel one api field, panel answer field without curl, state of the app at a point
+
 Between "what is in the DOM" (`web_drive_page`) and "what is in the database" (`state_watch`)
 — the middle: "what the handle answers". Earlier this was each time a one-liner
 `curl -s -b /tmp/cj … | python3 -c "json.load…"` with a jar file of cookies, a quarrel about
@@ -15,6 +17,8 @@ import httpx
 def web_state(url, *, params=None, method='GET', json_body=None,
               login=None, login_url='/auth/login', field='') -> object:
     """Ask a live panel and return a field of the answer (from under the `result` envelope).
+
+    Search: field of the panel api answer, ask the live panel under the result envelope, current value from the panel endpoint
 
     Args:
         url: the full address of the handle (usually `http://localhost:<port>/api/...`).

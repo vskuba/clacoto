@@ -2,6 +2,8 @@
 Running a web page with its head on: execute JS on a loaded page and read what came out —
 state, storage, console; with a picture, not only a snapshot.
 
+Search: execute js on a loaded page and read the result, state storage console of a live page, drive chrome headless with a script
+
 `web_shot` draws a page but answers only "how does it look". It is fundamentally unfit for
 the question "what does the handler do": you cannot feed a file input with a snapshot, a
 `FileReader` will not finish reading on a snapshot, and `localStorage` after events from a
@@ -76,6 +78,8 @@ def web_drive_eval(src, script, wait_ms=5000, storage=(), shot='',
     """
     Execute JS on a loaded page of headless Chrome; return the value, the storage keys,
     and everything the page said into the console.
+
+    Search: run js on the page and get the value, execute script in headless chrome, storage keys and console from the page
 
     Args:
         src: the path to a local HTML (its directory is served over HTTP by itself, as in

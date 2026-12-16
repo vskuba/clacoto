@@ -1,5 +1,7 @@
 """A wall or an answer: captcha, JS challenge, phone, verification, limit, block.
 
+Search: detect a wall in an answer, captcha js challenge or block, when automation must stop
+
 A wall is not a network error and not a password miss: past this point automation must not
 go. The module answers the question "what did the answer run into" and prescribes an action:
 `human` (stop, a manual pass is needed), `wait` (the rate-limit window will pass on its
@@ -61,6 +63,8 @@ WEB_WALL_PHONE_ASK = re.compile(r'подтвержд|вериф|подтверд
 def web_wall_scan(html: str = '', status=None, headers=None) -> dict:
     """What the answer ran into: a verdict with the wall, the action and the evidence.
 
+    Search: what wall did the answer hit, captcha challenge or block verdict, evidence of the wall in the response
+
     Args:
         html: the answer's body (for a JS-rendered page — the outerHTML from a browser).
         status: the HTTP code, if it is known.
@@ -112,6 +116,8 @@ def web_wall_scan(html: str = '', status=None, headers=None) -> dict:
 
 async def web_wall_probe(url: str, proxy: str = '', timeout: float = 15) -> dict:
     """Ask a live address and deliver a verdict about a wall — without a login and a browser.
+
+    Search: ask the address for a wall verdict, live wall check without a browser, is this site behind a wall
 
     The point for a watcher: "does the platform let anyone through at all" before any login.
     The answer — the fields of `web_wall_scan` plus `status` and the `url` of the final point.
