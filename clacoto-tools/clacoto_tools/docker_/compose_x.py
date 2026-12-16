@@ -1,5 +1,7 @@
 """A command in the stack container: the account from `.env` in the arguments, the output without noise.
 
+Search: run a command in the compose container, mysql password from env not in process list, docker compose exec without noise, utf8mb4 client in the stack
+
 When the panel's database lives in a container, the question «what is in the database line»
 turns into `docker compose exec -T <service> mysql -p"$(grep '^MYSQL_PASSWORD=' .env |
 cut -d= -f2-)" --default-character-set=utf8mb4 …`: the password is grepped by hand in
@@ -25,6 +27,8 @@ COMPOSE_X_TIMEOUT = 600.0
 def compose_x(service, cmd, *, args=None, quiet=('[Warning]',),
               timeout: float = COMPOSE_X_TIMEOUT) -> dict:
     """Run a command in a compose-stack service from the project root.
+
+    Search: run a command in a compose service, docker compose exec from python, substitute the password from the project env
 
     Args:
         service: the service name (`app_mysql`, `app_uvicorn`, …).
