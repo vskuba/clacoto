@@ -1,20 +1,23 @@
 """
 Rewrite AI-written text into lively, plain language — for reports and summaries.
 
+Search: rewrite AI text into plain lively language, remove officialese and padding, humanize a report.
+
 Model text is recognizable by officialese and padding: "is an important
 aspect", "carry out interaction", "it is worth noting that", "in conclusion",
 ladders of three identical bullets, an em-dash every other word. This module
 rewrites such text with a local model (`ai_local_bin()`) — in the same
 language, in short sentences, without padding, **without changing facts**. It
-is a style edit, not a translation: for translation there is
-`html_.html_translate`.
+is a style edit, not a translation: translating an HTML report is the job of
+`html_translate`, a tool that graduated into an extension plugin
+(`docs/ecosystem.md`).
 
 The guard is the same as in report translation: the rewrite is not taken on
 word. Text/markdown: code blocks, `inline` code and URLs go into placeholders
 and come back in place; a placeholder that did not come back, or numbers,
 PASS/FAIL, heading and bullet counts that disagree — one retry, then refusal.
-HTML: the same split by `<h2>` and the same tag check as in translation
-(`html_translate_html`, its own system prompt).
+HTML: the same split by `<h2>` and the same tag check as in report translation,
+with its own system prompt.
 
 The language is told by the script of the text (`TEXT_HUMANIZE_SCRIPTS`), and every
 language has a pack (`TEXT_HUMANIZE_PACKS`) of its own: the filler idioms that may be
@@ -212,8 +215,11 @@ def text_humanize_local(text: str, system: str, bin_path: str = TEXT_HUMANIZE_BI
                        tokens: int = 0) -> str:
     """One chunk through the local model: material on stdin, rules as the system prompt.
 
-    `instruction` and `tokens` — for other jobs on the same model (`code_map_describe`'s
-    code description: its own task and its own reply limit); by default — text rewriting.
+    Search: run one chunk through the local model, local model call with a rules prompt.
+
+    `instruction` and `tokens` — for other jobs on the same model (a code-description
+    job, for instance — each with its own task and its own reply limit); by default —
+    text rewriting.
     """
     try:
         proc = subprocess.run([bin_path, '-s', system, '-t', str(tokens or TEXT_HUMANIZE_TOKENS),

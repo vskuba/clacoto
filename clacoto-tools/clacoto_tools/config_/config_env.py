@@ -27,8 +27,21 @@ addresses and empties — never a real machine's value.
 This module is stdlib-only on purpose: `config_local` imports it, and a consumer venv without
 python-dotenv must still load the registry. The one callable default (`CLACOTO_NAME` — the
 project folder name) resolves lazily through `config_local` at call time, not at import.
+
+**Extensions contribute their own variables.** A graduated domain lives in an extension
+plugin, and its tools read variables the base never names (`docs/ecosystem.md`). An
+extension declares them through the standard entry-point group `clacoto_env`: one entry
+point resolving to a sequence of `ConfigEnvVar` records (or a callable returning one).
+`config_env_known` consults the base registry first and the discovered extension slice
+second, so the lint (`code_lint`, the precheck `env` gate) knows an extension's variables
+when it lints the extension's own repo — with **no extension name anywhere in the base**.
+Discovery is failure-soft (a missing, broken or throwing entry point just declares
+nothing), cached per process, and never feeds the docs page — the committed table is the
+base registry alone, identical on a machine with or without an extension installed.
 """
 import fnmatch
+import importlib.metadata
+import re
 from pathlib import Path
 from typing import Callable, NamedTuple, Union
 
@@ -238,9 +251,8 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_/tool_stats.py'),
 
     # --- code analysis ---
-    ConfigEnvVar('CODE_MAP_HOME', 'where the code-map pages go', default='~/code-maps', owner='code_/map.py'),
-    ConfigEnvVar('CODE_MAP_DESCRIBE_CACHE', 'the code-map describe cache file', owner='code_/map.py'),
-    ConfigEnvVar('CODE_PATTERN_HOME', 'the report catalog the code-pattern parse writes to', owner='code_/pattern.py'),
+    # (Variables owned by graduated domain tools are declared by the extension itself
+    # through the `clacoto_env` entry-point group — see the extension slice below.)
     ConfigEnvVar('CODE_OVERENGINEERING_PHP_VENDOR', 'the php vendor dir the overengineering check reads',
                  owner='code_/code_overengineering_php.py'),
 
@@ -321,16 +333,51 @@ CONFIG_ENV_VARS = (
 CONFIG_ENV_BY_NAME = {var.name: var for var in CONFIG_ENV_VARS if '*' not in var.name}
 CONFIG_ENV_FAMILIES = tuple(var for var in CONFIG_ENV_VARS if '*' in var.name)
 
+# The entry-point group through which an extension declares its own environment variables
+# (docs/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to
+# a callable returning one. Like `clacoto.extensions`, the base names the group, never an
+# extension. A declared name is an exact name or a family, the same two kinds as here.
+CONFIG_ENV_EXTENSION_GROUP = 'clacoto_env'
+
+# A variable name the shape of which the registry accepts: UPPER words, digits, and a
+# `*` family marker; anything else (spaces, lowercase, paths) is a broken record.
+_CONFIG_ENV_NAME_SHAPE = re.compile(r'[A-Z0-9_*]+')
+
+# The per-process discovery cache: entry-point scanning reads every distribution's
+# metadata, and the lint calls `config_env_known` per env read. The reset hook exists for
+# tests that swap the entry-point backend.
+_EXTENSION_VARS: Union[tuple, None] = None
+
 
 def config_env_known(name: str) -> bool:
-    """Whether a variable name is declared: an exact entry or a family it matches.
+    """Whether a variable name is declared: base exact, base family, or the extension slice.
 
     Search: is this env var declared, env registry lookup, does the registry know this variable.
     """
     name = name.upper()
     if name in CONFIG_ENV_BY_NAME:
         return True
-    return any(fnmatch.fnmatchcase(name, family.name) for family in CONFIG_ENV_FAMILIES)
+    if any(fnmatch.fnmatchcase(name, family.name) for family in CONFIG_ENV_FAMILIES):
+        return True
+    return any(name == var.name or ('*' in var.name and fnmatch.fnmatchcase(name, var.name))
+               for var in config_env_extension_vars())
+
+
+def config_env_extension_vars() -> tuple:
+    """The variables declared by installed extensions, via the `clacoto_env` entry points.
+
+    Search: extension env vars, declared variables of an installed plugin, lint env of an extension.
+
+    Returns:
+        tuple[ConfigEnvVar]: normalized records in discovery order, deduplicated by name
+        (the first declaration of a name wins; a name the base already declares is kept
+        once). Failure-soft: a missing, broken or throwing entry point declares nothing and
+        never raises. Cached per process — `_config_env_extension_reset()` clears the cache.
+    """
+    global _EXTENSION_VARS
+    if _EXTENSION_VARS is None:
+        _EXTENSION_VARS = _config_env_extension_discover()
+    return _EXTENSION_VARS
 
 
 def config_env_names() -> tuple:
@@ -388,6 +435,10 @@ def config_env_page() -> str:
         'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
         '`In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an\n'
         'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
+        'An installed extension plugin declares its own variables through the `clacoto_env`\n'
+        'entry-point group; the lint knows them at run time, but they are not listed here —\n'
+        'this page is the base registry alone, identical with or without an extension installed\n'
+        '(`docs/ecosystem.md`).\n\n'
     )
     return head + config_env_table() + '\n'
 
@@ -413,6 +464,71 @@ def config_env_page_drift(path: str) -> list:
     return []
 
 
+def _config_env_extension_discover() -> tuple:
+    """Load and normalize every `clacoto_env` entry point; a broken one declares nothing."""
+    try:
+        points = importlib.metadata.entry_points(group=CONFIG_ENV_EXTENSION_GROUP)
+    except Exception:  # noqa: BLE001 — no metadata backend / broken install: base-only registry
+        return ()
+    out, seen = [], set(CONFIG_ENV_BY_NAME)
+    for point in points:
+        for record in _config_env_extension_records(point):
+            var = _config_env_normalize(record)
+            if var is None or var.name in seen:
+                continue
+            seen.add(var.name)
+            out.append(var)
+    return tuple(out)
+
+
+def _config_env_extension_records(point) -> tuple:
+    """One entry point's declared records: a sequence of records, or a single record."""
+    try:
+        obj = point.load()
+        obj = obj() if callable(obj) else obj
+    except Exception:  # noqa: BLE001 — a broken extension declares nothing, never a crash
+        return ()
+    if isinstance(obj, dict) or hasattr(obj, '_asdict'):
+        return (obj,)                             # a single record, not a sequence of fields
+    if isinstance(obj, (list, tuple)):
+        if obj and all(_config_env_is_record(one) for one in obj):
+            return tuple(obj)                     # a declared sequence of records
+        return (obj,)                             # a bare field tuple — one record
+    return ()
+
+
+def _config_env_is_record(rec) -> bool:
+    """Whether one object is a record (not a bare field of a record)."""
+    if isinstance(rec, dict) or hasattr(rec, '_asdict'):
+        return True
+    return isinstance(rec, (tuple, list)) and bool(rec) and isinstance(rec[0], str)
+
+
+def _config_env_normalize(record) -> Union[ConfigEnvVar, None]:
+    """One declared record to a `ConfigEnvVar`; a wrong shape or name is dropped."""
+    if isinstance(record, dict):
+        fields = record
+    elif isinstance(record, (tuple, list)) and record and isinstance(record[0], str):
+        fields = dict(zip(ConfigEnvVar._fields, record))
+    else:
+        return None
+    name = str(fields.get('name') or '').upper()
+    if not _CONFIG_ENV_NAME_SHAPE.fullmatch(name):
+        return None
+    default = fields.get('default', '')
+    if not callable(default) and not isinstance(default, str):
+        default = str(default)
+    return ConfigEnvVar(name, str(fields.get('purpose') or ''), default,
+                        bool(fields.get('secret', False)),
+                        str(fields.get('owner') or ''), bool(fields.get('local', False)))
+
+
+def _config_env_extension_reset() -> None:
+    """Drop the per-process extension cache (tests swapping the entry-point backend)."""
+    global _EXTENSION_VARS
+    _EXTENSION_VARS = None
+
+
 def _config_env_folder_name(root: str) -> str:
     """The CLACOTO_NAME generic default — the project folder name; resolved lazily via config_local.
 
@@ -431,11 +547,17 @@ def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='config_env', description='The environment variable registry.')
     ap.add_argument('--docs', action='store_true', help='print the generated docs page')
     ap.add_argument('--names', action='store_true', help='print every exact variable name')
+    ap.add_argument('--extensions', action='store_true',
+                    help='print the variables declared by installed extensions')
     ap.add_argument('--check', metavar='PATH', default='', help='check a docs page for drift (exit 1 on drift)')
     ns = ap.parse_args(argv)
 
     if ns.names:
         print('\n'.join(config_env_names()))
+        return 0
+    if ns.extensions:
+        for var in config_env_extension_vars():
+            print(f'{var.name}\t{var.purpose}\t{var.owner}')
         return 0
     if ns.check:
         found = config_env_page_drift(ns.check)
