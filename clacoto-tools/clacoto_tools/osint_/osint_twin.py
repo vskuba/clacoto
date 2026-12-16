@@ -1,5 +1,7 @@
 """Byte-for-byte twins: which sites are one hand, even under different signboards.
 
+Search: sites that are one hand under different signboards, byte-for-byte site twins, which shops are owned by the same people
+
 `osint_flavor` answers "what kind of host", `web_fingerprint` — "what engine".
 Here is the third question — "whose": a network hides behind a dozen domains,
 but robots.txt, the favicon, the 404 page and the footer signature are generated
@@ -47,6 +49,8 @@ OSINT_TWIN_SCRIPT = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.I)
 
 def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) -> dict:
     """One site: the network layer and four byte-for-byte fingerprints.
+
+    Search: fingerprints of one site, byte fingerprints and network layer, is this site a twin of that one
 
     Args:
         target: a domain or URL (the scheme does not matter, the host is taken).
@@ -96,6 +100,8 @@ def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) 
 def osint_twin_group(targets, *, workers: int = 8, timeout: float = 12.0,
                      deep: bool = False) -> dict:
     """A batch of probes and byte-twin clusters.
+
+    Search: cluster sites into byte twins, group a batch of sites by fingerprints, twins among many sites in one run
 
     Args:
         targets: a list of domains/URLs (or one string).

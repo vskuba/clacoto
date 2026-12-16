@@ -1,5 +1,7 @@
 """Census of names by response flavor: who is live, who an empty slot, who's whose.
 
+Search: which domains are live and which are empty slots, response flavor of a host, parked domain or a real shop
+
 Hundreds of names from the CT census (`osint_ct`) are a suspect list, not
 evidence: most are empty generator slots that pulled a certificate and fell
 asleep. Viewing each in a browser is costly, curl without path guesses is cheap:
@@ -35,6 +37,8 @@ _FLAVOR_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 probe'
 
 def osint_flavor_probe(name: str, *, utm: bool = True, timeout: float = 10.0) -> dict:
     """One host: what it answers from the root and which cookies it hands out.
+
+    Search: what one host answers from the root, cookies and redirect of a name, is this site live or a parking slot
 
     Args:
         name: the host name (`auebox.shop`, `cooker.midorile.shop`).
@@ -79,6 +83,8 @@ def osint_flavor_probe(name: str, *, utm: bool = True, timeout: float = 10.0) ->
 def osint_flavor_sweep(names, *, workers: int = 12, utm: bool = True,
                        timeout: float = 10.0) -> list:
     """A batch of names in parallel; rows in names order, TSV-ready.
+
+    Search: batch probe of names in parallel, flavor rows for a ct name list, tsv sweep over candidate domains
 
     Args:
         names: a list of names (CT census, a list from logs).

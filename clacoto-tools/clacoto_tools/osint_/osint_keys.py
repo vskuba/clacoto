@@ -1,5 +1,7 @@
 """Keys outward: what a page hands the world in its scripts — pixels, captchas, maps, payments.
 
+Search: api keys inside a site's scripts, what keys does a page hand the world, third party trackers and payments found in js
+
 Web storefronts are interesting for more than their signboards: their JS holds
 captcha sitekeys, map keys, pixel ids, Tilda forms and payment gateway
 credentials. The same formskey feeds two roots, one pixel — two farms: a key
@@ -64,6 +66,8 @@ def osint_keys_harvest(url: str, *, deep: bool = False,
                        timeout: float = 20.0) -> dict:
     """One page: keys from the markup and, if `deep`, from its external scripts.
 
+    Search: keys from a page and its external scripts, harvest api keys from markup, which trackers and widgets does the page load
+
     Args:
         url: the page address.
         deep: pull the external `<script src>` (up to `OSINT_KEYS_DEEP_MAX`) and
@@ -114,6 +118,8 @@ def osint_keys_harvest(url: str, *, deep: bool = False,
 def osint_keys_sweep(urls: list, *, deep: bool = False,
                      timeout: float = 20.0) -> dict:
     """A batch of URLs — the hunt one by one; one row each, farming no bans.
+
+    Search: keys hunt over a batch of urls, one row per site of the key sweep, farm third party keys without bans
 
     Args:
         urls: the page addresses.

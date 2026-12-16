@@ -1,5 +1,7 @@
 """A shop's assortment through the sitemap: what it sells when the shelf is closed.
 
+Search: what a shop sells when the shelf is closed, product list through a sitemap, assortment of a shopify store without access
+
 Shopify's `/products.json` answers a script with 403, but
 `sitemap_products_1.xml` is open to all: inside are `<image:title>` entries with
 product names and `<loc>` with handles; other engines do the same — the sitemap
@@ -47,6 +49,8 @@ OSINT_SHOP_MODEL = re.compile(r'\b\d{3,6}(?:[-/]\d{2,4})?\b')
 def osint_shop_map(url: str, *, timeout: float = 20.0,
                    pages: int = 6) -> dict:
     """The assortment map: platform, sitemaps, product count, samples.
+
+    Search: assortment map of a shop, platform and product count and samples, what does this store sell
 
     Args:
         url: any shop address (a scheme is needed; a bare name gets http://).
@@ -127,6 +131,8 @@ def osint_shop_map(url: str, *, timeout: float = 20.0,
 
 def osint_shop_models(titles: list) -> dict:
     """SKU numbers from product titles: token -> how often it occurs.
+
+    Search: sku numbers from product titles, model numbers that repeat across listings, brand numbering tokens from titles
 
     Numbers like `156`, `14960-051`, `4179` are a brand's model numbering;
     repeating across storefronts, it ties them tighter than domains.

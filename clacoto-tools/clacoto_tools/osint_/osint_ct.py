@@ -1,5 +1,7 @@
 """The CT census: which names were ever issued for domain roots.
 
+Search: certificate transparency census, which names were ever issued for a domain, hidden subdomains from ct logs
+
 The CT log lies neither about resilience nor about silence: a name that ever
 had a certificate is either a live name or an empty generator slot — there is no
 cemetery. A `%.<root>` census over a root list is an index of every name ever
@@ -29,6 +31,8 @@ def osint_ct_names(roots, *, workers_hint: float = 1.5, attempts: int = 4,
                    timeout: float = 30.0, retries_wait: float = 6.0,
                    keep_www: bool = False) -> dict:
     """A CT-name census over a batch of roots; a ban on one root does not break the batch.
+
+    Search: ct name census over a batch of roots, all certificates ever issued for a domain, subdomains from transparency logs
 
     Args:
         roots: a string or a list of roots (`auebox.shop`, `trend-house.shop`).
