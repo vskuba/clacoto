@@ -1,5 +1,7 @@
 """Sign in to Telegram via MTProto: an authorized account session — without it subscribers are invisible.
 
+Search: sign in to telegram via mtproto, authorized telethon session, telegram login for subscribers
+
 The Bot API does not give a channel's subscriber list at all: "who is
 subscribed and what their number is" is visible only from MTProto (Telethon),
 and even there a number is visible only if the subscriber opened it to others
@@ -25,6 +27,8 @@ async def telegram_session_start(phone: str, api_id: int, api_hash: str,
                                 code_file: str = '', password: str = '',
                                 code_timeout: float = TELEGRAM_SESSION_CODE_TIMEOUT):
     """Sign in to Telegram under an account and return an already authorized Telethon client.
+
+    Search: sign in to a telegram account, telethon client with code and password, reuse the session if it is alive
 
     A session exists on disk and is alive — no code is needed at all; login with
     your own session passes silently. A code is needed on the first sign-in:
@@ -62,6 +66,8 @@ async def telegram_session_start(phone: str, api_id: int, api_hash: str,
 
 async def telegram_session_me(client) -> dict:
     """Whom the session belongs to: id, name, username and number of the account itself.
+
+    Search: whom the telegram session belongs to, my id username and phone, which account is logged in
 
     Returns:
         dict: {id, username, first_name, last_name, phone, bot} — about the

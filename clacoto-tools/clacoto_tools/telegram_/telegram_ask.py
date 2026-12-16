@@ -1,5 +1,7 @@
 """Exchange messages with a bot from a live account: ask, then wait for the reply.
 
+Search: talk to a bot from a live account, send a message to a bot and wait for the reply, telegram bot api cannot answer so ask as a user
+
 You cannot register a Bot API client for someone else's bot, and many bots
 (registries, search, service support) live only in a regular chat and answer
 text with text. This uses the same authorized Telethon client as
@@ -36,7 +38,10 @@ TELEGRAM_ASK_PAUSE = 3.0
 
 
 async def telegram_ask_start(client, bot: str) -> int:
-    """Return the "count from here" mark: id of the last message in the chat with the bot."""
+    """Return the "count from here" mark: id of the last message in the chat with the bot.
+
+    Search: mark where the chat with the bot ends now, last message id in the bot chat, count replies from here
+    """
     return await _telegram_ask_last_id(client, bot)
 
 
@@ -44,6 +49,8 @@ async def telegram_ask_send(client, bot: str, text: str, wait: float = TELEGRAM_
                             idle: float = TELEGRAM_ASK_IDLE, mark: int = 0,
                             cap: int = 40) -> dict:
     """Send `text` to the bot and collect its reply; returns `{ok, replies, error}`.
+
+    Search: send text to a bot and collect its replies, ask a telegram bot from the account, wait for the bot answer with idle cap
 
     `replies` — [{date, text}] strictly new ones (after `mark`; `mark` = 0 — count
     from the moment of the call). Silence of `idle` after the first new message =

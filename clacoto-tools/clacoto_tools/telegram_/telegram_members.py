@@ -1,5 +1,7 @@
 """Channel and chat subscribers with a visible phone number: rows for a phone database.
 
+Search: channel subscribers with visible phone numbers, phone rows from a telegram channel, who subscribes to the channel and shows a number
+
 Only collection here: signing in is in `telegram_session`, where to save is up
 to the caller, and what a number looks like canonically is in
 `phone_.phone_country`. Telegram does not open the subscriber list to everyone
@@ -18,6 +20,8 @@ from clacoto.phone_.phone_country import phone_parse
 
 async def telegram_members_phones(client, channels: list, limit: int = 0) -> dict:
     """Read channel subscribers and return rows of those whose phone number is visible.
+
+    Search: read channel members with a phone number, subscribers whose number is visible, phone database from a channel
 
     Args:
         client: authorized TelegramClient (see `telegram_session_start`).

@@ -1,5 +1,7 @@
 """Public Telegram previews: channels and their feed without a token or account.
 
+Search: public telegram channel without a token, telegram feed over plain http, t.me slash channel previews without an account
+
 A public channel serves its feed over plain HTTP — the `t.me/s/<channel>` page:
 posts with exact dates, links, mentions, a subscriber counter and the service
 plaque "Channel created" with the creation date. For reconnaissance this is
@@ -32,6 +34,8 @@ _UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ch
 def telegram_public_info(channel: str, *, timeout: float = 20.0) -> dict:
     """Header of a public channel from its own preview page.
 
+    Search: header of a public telegram channel, channel title and counters from the preview, what is this channel about
+
     Args:
         channel: channel name (`durov`) or a full link.
         timeout: seconds per request.
@@ -62,6 +66,8 @@ def telegram_public_info(channel: str, *, timeout: float = 20.0) -> dict:
 def telegram_public_posts(channel: str, *, pages: int = 1, before: int = 0,
                           timeout: float = 20.0) -> dict:
     """Feed of a public channel: posts into the past, from fresh to old.
+
+    Search: posts of a public channel into the past, telegram channel feed without login, read a public telegram channel history
 
     Args:
         channel: channel name or link.
