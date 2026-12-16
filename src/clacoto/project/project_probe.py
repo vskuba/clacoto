@@ -1,6 +1,8 @@
 """
 Domain code from outside the container: with the same environment of the task panel, but addresses reachable from the host.
 
+Search: domain code from outside the container, panel environment with host reachable addresses, run project code with panel settings
+
 Running a domain function by a one-off script needs the same environment as the panel has:
 `MYSQL_HOST`, `REDIS_URL`... Only, inside the container they point at service names
 (`app_mysql`), outside those names do not resolve, and the internal port is not the published
@@ -32,6 +34,8 @@ from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HO
 
 def project_probe_env(service: str = 'uvicorn', root=None) -> dict:
     """The environment of the panel container, but with addresses reachable from the host.
+
+    Search: panel container environment on the host, reachable addresses instead of container names, env for running domain code outside
 
     The compose service names in the values (hosts, URLs) change to `127.0.0.1`, the internal ports
     to the ones the same container published.
@@ -99,6 +103,8 @@ def project_probe_env(service: str = 'uvicorn', root=None) -> dict:
 def project_probe(code: str, service: str = 'uvicorn', root=None,
                   is_async: bool = None) -> str:
     """Run a piece of domain code with the panel environment (outside the container) and return the output.
+
+    Search: run domain code with the panel environment, one-off script in the project context, execute code as the panel would
 
     The body is written as if it were already inside a coroutine: an `await` in the code and the
     `asyncio.run` wrapper is added itself.

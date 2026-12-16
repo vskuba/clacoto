@@ -75,6 +75,8 @@ project_layout = config_root_layout
 def project_find_cmd() -> str:
     """The intent-search command — one you can run right here.
 
+    Search: intent search command runnable here, the cct find invocation to type, how to launch the tool search
+
     ⚠ We promise bare `python` nowhere: some systems don't have it at all. Inside
     a project and from the plugin — `cct find`: the plugin's binary on PATH finds
     the project via `.clacoto/core` itself and searches the project together with
@@ -87,13 +89,20 @@ def project_find_cmd() -> str:
 
 
 def project_entry_shown() -> str:
-    """The entry point shown in hints and run lines: `cct` — one name for all projects."""
+    """The entry point shown in hints and run lines: `cct` — one name for all projects.
+
+    Search: entry point name shown in hints, cct as the one run command, which command do hints print
+    """
     return 'cct'
 
 
 def project_exec(module: str, *args: str) -> str:
     """A layer module invocation as a string runnable right here (the same choice as
-    `project_find_cmd`: the project entry point or `PYTHONPATH=… python3 -m`)."""
+    `project_find_cmd`: the project entry point or `PYTHONPATH=… python3 -m`).
+
+    Search: layer module call as a runnable string, how to run a layer module from here, build the run line for a module
+
+    """
     tail = (' ' + ' '.join(args)) if args else ''
     if _project_in_plugin() or _project_in_consumer():
         return f'cct {module}{tail}'
@@ -102,6 +111,8 @@ def project_exec(module: str, *args: str) -> str:
 
 def clacoto_env_value(name: str) -> str:
     """Value of a `CLACOTO_*` environment variable, falling back to the former `PROJECT_AI_*`.
+
+    Search: clacoto env variable with the old fallback, project ai legacy name lookup, read a layer env setting
 
     Projects that wrote `.env` under the old name keep reading the layer the way
     they used to after a submodule update: the layer checks the new name first,
@@ -120,6 +131,8 @@ def clacoto_submodule_dirs(root=None) -> list:
     The layer folders under the given root that exist on disk: `.clacoto/core/`,
     `clacoto/`, `py_modules/` — in that order (fresh layout first).
 
+    Search: layer folders under a root that exist, which clacoto checkouts live here, find the core checkout directories
+
     A single place for everyone looking for the layer at someone else's root
     (interpreter probes, run statistics, submodule state): the order is set by
     `CLACOTO_SUBMODULE_DIRS`, and the function creates no directories.
@@ -136,6 +149,8 @@ def clacoto_submodule_dirs(root=None) -> list:
 
 def project_is_layer_dir(path) -> bool:
     """Whether `path` is the shared layer's checkout, not a project's tools folder.
+
+    Search: is this the shared layer checkout, a layer path not a project tools folder, is this directory clacoto itself
 
     Project-tool walks (`pytest .clacoto`, the inventory, `find`) cut
     `.clacoto/core/` off by this predicate: the layer is indexed once — as the
@@ -165,6 +180,8 @@ def project_layer_label() -> str:
     """The layer folder relative to the root, for hints: `.clacoto/core`, `clacoto`,
     `py_modules`; in Clacoto's own checkout — the folder's own name.
 
+    Search: layer folder name for hints, clacoto core relative label, how the layer is shown in a hint
+
     Bare `CLACOTO_MODULES_DIR.name` under the fresh layout would say "core" — a
     path nothing can be found by; here it is a path you can paste into a command.
     """
@@ -182,6 +199,8 @@ def clacoto_dir(root=None, part: str = '') -> Path:
     The `.clacoto/` layout folder at the project root: the `bin/` entry point, the
     `core/` layer, the project's own `src/` tools, and the layer's artifacts —
     reports, scripts and data the layer produced for this project.
+
+    Search: the dot clacoto layout folder at the root, where the entry point and config live, find the project layer directory
 
     Args:
         root: the project root; empty — `project_root()`.
@@ -203,6 +222,8 @@ def clacoto_tool_dirs(root=None) -> list:
     """
     The project's tool directories that exist on disk: `.clacoto/tools/`,
     `.clacoto/src/`, `.clacoto/`, `project_ai/`, `src/`.
+
+    Search: project tool directories that exist, which tools folders does this project have, list the tool roots on disk
 
     A single place for everyone in the layer that needs the project's namespaces:
     the dispatcher, search, the inventory and the gates. The order matters:
@@ -242,6 +263,8 @@ def clacoto_tool_dirs(root=None) -> list:
 def clacoto_src_leftovers(root=None) -> list:
     """Names of what sits in `.clacoto/` outside the layout: leftovers await the move to `tools/`.
 
+    Search: what sits in the layout outside its places, leftovers waiting for the tools move, stale files under dot clacoto
+
     The layout leaves only `core/`, `tools/`, artifact folders and dot-files
     (`.gitignore`) in `.clacoto/`; everything else is a remnant of earlier layouts:
     the retired `bin/` entry point, the intermediate `src/`, topics one by one —
@@ -271,6 +294,8 @@ project_ai_tool_dirs = clacoto_tool_dirs
 def project_layout_legacy_notice(root=None) -> str:
     """
     One line about a stale layout — for `setup` and the doctor; empty — the project is current.
+
+    Search: one line about a stale layout, layout reminder for setup and doctor, does the project still use the old layout
 
     A project lives the old way too (`project_ai/`, or tools in `src/` with the
     entry point at `bin/project_ai`), but the layer remembers where that moved to

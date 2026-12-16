@@ -171,6 +171,8 @@ PROJECT_TOOLS_FIND_GENERIC = frozenset((
 def project_tools_declaration(root, rel: str) -> Path:
     """The project's declaration file for a canonical path: where it actually lies.
 
+    Search: canonical path of the declaration file, where the project declaration actually lies, resolve the declaration location
+
     The `PROJECT_TOOLS_*_FILE` constants give the fresh path (`tools/clacoto_/` inside
     `.clacoto/`); in a project that has not moved its layout yet, the same file lies
     directly in `.clacoto/` or under an inherited root — and under the namespace's
@@ -199,6 +201,8 @@ def project_tools_declaration(root, rel: str) -> Path:
 def project_tools_legacy_notice(root) -> str:
     """A reminder line about a stale layout; empty — nothing to move.
 
+    Search: reminder line about a stale layout, nothing to move when empty, old tools layout notice
+
     The mechanics live in `project_.project_.project_layout_legacy_notice`; here it is
     only a shorter step for setup and the doctor: a project also lives the old way, but
     it must see the line exactly once per run.
@@ -208,6 +212,8 @@ def project_tools_legacy_notice(root) -> str:
 
 def project_tools_index(root) -> list[dict]:
     """Records for every `.py` in `.clacoto/tools/*/` — no imports, one `ast`; a root or the folder itself.
+
+    Search: index of every py in the tools folders, ast records without imports, build the inventory of project tools
 
     The inventory is built on the fly, so it never goes stale: a module added today
     shows up in `list` and in search the same day. Neither a missing key, nor an
@@ -248,6 +254,8 @@ def project_tools_project(root='.') -> str:
     """The project name for the journal and labels: `CLACOTO_NAME`, else the name in the
     project's own `.env` files, else the root folder's name.
 
+    Search: project name for journal and labels, clacoto name or folder name, what is this project called
+
     The order matters: the name is read from the environment **after** the
     `config_/config_.py` layers, which load the project's `.clacoto/.env`, `.env` and
     `.env.local` at import — writing the name into `.clacoto/.env` is enough, there is
@@ -274,21 +282,29 @@ def project_tools_journal_labels(project: str, root) -> set:
     """Every journal label this project may carry: the current name, the names in the project's
     own `.env` files and the root folder's name.
 
+    Search: journal labels this project may carry, every name the project logs under, which labels find this project
+
     The pip migration split one project's history between two labels — the `.env` name the
     reader wrote and the folder name the Bash hook's owner logic wrote — and a project without
     a `.env` carries only the folder name. The reader counts all of them; a label that never
-    appears simply matches nothing."""
+    appears simply matches nothing.
+    """
     labels = {str(project or '').strip(), *_project_tools_env_names(root), Path(root).resolve().name}
     return {label for label in labels if label}
 
 
 def project_tools_tools(root) -> list[dict]:
-    """The project's runnable modules — what `list` shows and `find` searches."""
+    """The project's runnable modules — what `list` shows and `find` searches.
+
+    Search: runnable modules of the project, what list shows and find searches, inventory of project tools
+    """
     return [r for r in project_tools_index(root) if r['runnable'] and not r['broken']]
 
 
 def project_tools_list_text(root) -> str:
     """The project's tool list: a heading per package, a summary and a run line per module.
+
+    Search: project tool list by packages, headings and summaries and run lines, render the tool list
 
     Equal stems in two packages are rare, but then the run line takes the full form
     (`pkg.mod`) — so that what is printed and what is runnable are the same thing. An
@@ -424,6 +440,8 @@ project_tools_find_local = project_tools_local_find
 def project_tools_resolve(name: str, root='.', records=None) -> dict:
     """What the entry point does with a run name: short → `pkg.mod`, unknown → hints.
 
+    Search: entry point mapping a run name, short name to package module, what runs when I type this name
+
     A layer module answers with its canonical address: `mysql_.mysql_query` →
     `clacoto.mysql_.mysql_query` when the project has no package of that name; the
     project's own modules keep their short addresses.
@@ -479,6 +497,8 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
                           records=None) -> list[str]:
     """Close names: what a typo in a run looks like (`difflib` over the live inventory).
 
+    Search: close names for a typo, what did you mean over the live inventory, suggest tool names near a misspelling
+
     Without `records` the corpus is the inventory of the project's tool directories
     plus the layer's full and short names (a typo in a layer name, full or short, is
     suggested too); with `records` — only the inventory passed in, nobody touches files.
@@ -502,6 +522,8 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
 
 def project_tools_run(module: str, argv: list, project: str) -> int:
     """Run a module and log the run: `rc`, seconds, session id — into `tool_usage`.
+
+    Search: run a module and log the run, rc seconds and session to usage, execute a project tool with logging
 
     A crash differs from a refusal (`tool_run`: an unhandled exception — 70), and the
     journal takes both; arguments are never written — they can hold keys. The entry
@@ -637,6 +659,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
 def project_tools_load(file, name: str):
     """A project module by path: a fixed name must not settle in `sys.modules` from a foreign root.
 
+    Search: load a project module by path, fresh module not from sys.modules, import a project file by path
+
     No file — None without noise (the file is optional). An error while executing — also
     None, but on stderr: a broken hook, search file or registry must not look like "the
     project did not create them".
@@ -665,6 +689,8 @@ def project_tools_load(file, name: str):
 
 def project_tools_find_class(root='.'):
     """The project's search class: a `ToolFindProject` descendant from `.clacoto/clacoto_/clacoto_find.py`, or the default one.
+
+    Search: project search class from the declaration, subclass of the find base, which search class does the project use
 
     The file is loaded by path, not imported by name: the name is fixed and identical in
     every project, and the `sys.modules` cache must not substitute a class from a foreign
@@ -727,6 +753,8 @@ PROJECT_TOOLS_NS_GLUE = "__path__ = __import__('pkgutil').extend_path(__path__, 
 
 def project_tools_init(root='.') -> list[tuple]:
     """Unfold the project tools: search, an example, the configs — leaving our own files alone.
+
+    Search: unfold project tools and configs, scaffold leaving own files alone, set up project tools for the first time
 
     No name is needed: everything laid out is found by shared paths (`.clacoto/tools/clacoto_/`),
     and the project name for the journal comes from `CLACOTO_NAME` or from the root directory.
@@ -812,6 +840,8 @@ def project_tools_init(root='.') -> list[tuple]:
 def project_tools_claude_update(root='.', append: bool = True) -> str:
     """The tools section in `CLAUDE.md`: append it, replace a stale one, or leave it alone.
 
+    Search: tools section in the claude md, append or replace or leave, update the tool section of claude md
+
     The layer's text lives between the `clacoto:begin`/`clacoto:end` markers; outside them is
     the project's text, which stays byte for byte. A section without markers (written before the
     markers existed) is found by its heading (`PROJECT_TOOLS_CLAUDE_MARK`) and runs to the next
@@ -858,6 +888,8 @@ def project_tools_claude_update(root='.', append: bool = True) -> str:
 def project_tools_claude_state(root='.') -> tuple:
     """The tools section in `CLAUDE.md`: (whether present, whether current) — for the doctor and setup.
 
+    Search: is the claude md tools section present and current, tools section state for the doctor, does claude md know the tools
+
     Args:
         root: the project root.
 
@@ -876,6 +908,8 @@ def project_tools_claude_state(root='.') -> tuple:
 
 def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
     """Stitch one namespace of the project and of the layer: `pkgutil.extend_path` in `<tools root>/<ns>/__init__.py`.
+
+    Search: stitch project and layer namespaces, extend path in the namespace init, one namespace over project and layer
 
     When a project has `.clacoto/tools/<ns>/` (in non-migrated ones — `.clacoto/<ns>/` or
     `src/<ns>/`) and clacoto has a `<ns>/` with the same name, `import ns_.anything` takes
@@ -929,6 +963,8 @@ def project_tools_init_namespace(root='.', ns: str = '') -> tuple:
 def project_tools_init_text(report: list) -> str:
     """The scaffold report as text: `+` created, `~` appended, `=` skipped — one line per file.
 
+    Search: scaffold report as text, created appended skipped lines, render the init results
+
     An action may carry a note after a colon (`updated: KEY, KEY`); the note goes to the
     line after `—`, so a re-run of setup says which keys it added to the machine file.
     """
@@ -941,6 +977,8 @@ def project_tools_init_text(report: list) -> str:
 def project_tools_migrate_plan(root, submodule: bool = True, layout: bool = True,
                                from_src: bool = False, compat_link: bool = False) -> list[tuple]:
     """The move plan: `[(part, job, shown, argument)]`; empty — nothing to move.
+
+    Search: the move plan of the layout migration, what moves where in the layout move, plan the tools layout move
 
     The parts are independent and both are on by default. `core` — the move of the
     submodule folder (`py_modules/` or `clacoto/`) into `.clacoto/core/`: `git mv`,
@@ -969,6 +1007,8 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                           layout: bool | None = None, from_src: bool = False,
                           compat_link: bool = False) -> tuple[str, int]:
     """Perform the move (or show the plan — by default): `(text, rc)`; 1 — something needs a manual edit.
+
+    Search: perform or show the layout move, migrate the old layout with rc, do the tools layout migration
 
     The parts are independent: `submodule=False` skips the submodule part, `layout=False`
     the layout one; both `None` — both are on. `apply=False` is a dry run: foreign files
@@ -1237,7 +1277,10 @@ _PYTEST_INI_FILES = ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini')
 
 
 def tests_rules(names) -> list:
-    """Topic test path rules: `tests/<topic>` → `.clacoto/tools/<topic>` — over the move's names."""
+    """Topic test path rules: `tests/<topic>` → `.clacoto/tools/<topic>` — over the move's names.
+
+    Search: test path rules by topic, tests folder to tools folder mapping over move names, where do tests of a topic live
+    """
     return [(re.compile(r'(?<![\w./-])' + re.escape(f'tests/{n}') + r'(?![\w-])'),
              f'{CLACOTO_TOOLS_DIR}/{n}') for n in sorted(names)]
 
@@ -1273,6 +1316,8 @@ _MIGRATE_TEMPLATES: dict = {}
 
 def project_tools_main(argv=None) -> int:
     """The CLI dispatcher: `--root` (the bin script adds it), then a command or a module name.
+
+    Search: tools cli dispatcher, run project tools from the command line, tool list find init as cli
 
     The dispatcher computes the project name itself (`project_tools_project`) and puts it in the
     environment: the search class and the runnable modules see the same journal signature as the dispatcher.

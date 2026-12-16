@@ -1,6 +1,8 @@
 """
 The release flow of a task: branch → PR → checks → merge → tag → deploy → verify over all services, one step at a time.
 
+Search: release flow of a task step by step, branch pr merge tag deploy verify, the path from worktree to production
+
 "Ship the task" is the same ladder in every service the task touches, and every step reaches
 outward: create a branch by the task key, open a PR, wait for green checks, merge, set a tag,
 deploy to an environment, make sure it lives. The git/GitHub mechanics here is shared (branches,
@@ -412,6 +414,8 @@ def project_release_text(steps: list, task: str, dry: bool) -> str:
     """
     The release table as text: one line per step, a dry-run is marked.
 
+    Search: release table as text, one line per release step, render the release plan
+
     Args:
         steps: a list of `ReleaseStep`.
         task: the task key — into the header.
@@ -430,6 +434,8 @@ def project_release_text(steps: list, task: str, dry: bool) -> str:
 def project_release_flow(root: str = '.'):
     """
     The release flow of the project from `.clacoto/clacoto_/clacoto_release.py`; none — None.
+
+    Search: release flow from the declaration file, read how this project releases, where the release steps are declared
 
     Args:
         root: the project root.

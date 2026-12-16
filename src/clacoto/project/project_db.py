@@ -1,6 +1,8 @@
 """
 A one-off query to the project database: the host and database come from the registries, the credentials from `.env`, prod is read only.
 
+Search: one-off query to the project database, hosts and db from registries prod read only, sql against the project db with env credentials
+
 "Throw a select into the stage database (orders)" used to be solved by digging through `docs` and
 `.env`: the host of one environment, the database of another service, the credentials of a third —
 three files per query. The tool takes the address from `EnvRegistry` and `ServiceRegistry` (the
@@ -93,6 +95,8 @@ def project_db_query(sql: str, env: str = '', service: str = '', params: tuple =
 def project_db_save(result: dict, sql: str, env: str, service: str, cmd: str = 'db') -> Path:
     """
     Save the trace of a query: its text, the address without credentials, the answer sizes — into an artifact.
+
+    Search: save the query trace to an artifact, store query text address and sizes, journal the db query
 
     Row values are never written — the file is metadata, not a dump; it lies in `runs`
     (`project_run_save`, mode 0600).

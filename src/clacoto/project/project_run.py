@@ -1,6 +1,8 @@
 """
 A one-off Python in the project environment — instead of `cd … && .venv/bin/python - <<'EOF'`.
 
+Search: one-off python in the project environment, run code with the project interpreter, stop hand building venv command lines
+
 The agent writes the incantation from the title ten times a session and gets it wrong in three
 ways: the wrong directory (the project import is not found), the system interpreter instead of
 `.venv` (the dependencies are not found), an empty `PYTHONPATH` (`clacoto` is not found). All three
@@ -43,6 +45,8 @@ def project_run_python(source: str = '', path: str = '', module: str = '',
                        timeout: float = 0, strip: tuple = ()) -> int:
     """
     Run code, a file or a module with the project interpreter from the project root.
+
+    Search: run code with the project interpreter, one-off python from the project root, execute a file or module in the venv
 
     Exactly one of `source`, `path`, `module` says what to run. The output is not captured: it goes
     to the same streams as the caller's, so a long script is visible as it runs.

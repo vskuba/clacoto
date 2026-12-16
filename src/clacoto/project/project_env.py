@@ -1,6 +1,8 @@
 """
 The environment registry of a project: where everything lives — hosts, databases, keys — in one dict, not in people's heads.
 
+Search: environment registry of a project, where hosts databases and keys live, one dict of the environment truth
+
 "Where is the stage database?", "what is the dev api host called?" — the answers are scattered over
 scripts, and every new tool either asks them again or, worse, guesses. `EnvRegistry` gathers the
 facts about environments in one place: the environment names, host templates by role, databases by
@@ -96,6 +98,8 @@ def project_env_database(reg: EnvRegistry, env: str, service: str) -> str:
     """
     The database name of a service in an environment from the registry; no such service — an error listing the known ones.
 
+    Search: database name of a service in an environment, which db does this service use here, service database from the registry
+
     Args:
         reg: the environment registry of the project.
         env: the environment; the check is cheap, staying silent about a wrong one is expensive.
@@ -141,6 +145,8 @@ def project_env_check(reg: EnvRegistry, env: str) -> dict:
     """
     The expanded view of an environment at one glance: hosts by role, databases by service, the prod flag.
 
+    Search: expanded view of one environment, hosts by role and databases by service, one glance at an environment
+
     It serves the display tools (`env map`, `doctor`) and a person: before sending a request to an
     "almost right" environment, one looks at it.
 
@@ -169,6 +175,8 @@ def project_env_is_prod(reg: EnvRegistry, env: str) -> bool:
     """
     Whether the environment is production: exactly `prod_name`, not "looks similar as a string".
 
+    Search: is this environment production, exact prod name compare not a guess, does this name mean prod
+
     The edit guardians need it: `prod_read_only` works only when prod is identified exactly.
 
     Raises:
@@ -181,6 +189,8 @@ def project_env_is_prod(reg: EnvRegistry, env: str) -> bool:
 def project_env_registry(root='.') -> EnvRegistry | None:
     """
     The environment registry of the project from `.clacoto/clacoto_/clacoto_env.py`; no file — None.
+
+    Search: environment registry from the declaration file, read the env registry of the project, where the environments are declared
 
     The file loads by path (`project_tools_load`), not by import: the name is fixed and the same
     in every project. The registry is the first `EnvRegistry` instance in the file namespaces.
@@ -205,6 +215,8 @@ def project_env_registry(root='.') -> EnvRegistry | None:
 
 def project_env_main(argv=None) -> int:
     """CLI `project_env [--root DIR]`: print the declared environment registry.
+
+    Search: print the environment registry as cli, env registry listing from the command line, show declared environments in the shell
 
     Silence is also a refusal: without this entry point `project_env --help` printed nothing, and
     it was unclear whether the registry lives in the project or is not declared at all.

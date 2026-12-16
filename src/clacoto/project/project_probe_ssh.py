@@ -1,6 +1,8 @@
 """
 Domain code **inside the container of prod**: with the same environment of the panel, on that machine.
 
+Search: domain code inside the prod container, run on that machine with the panel environment, prod probe from the outside
+
 The question "did the edit reach the live stack" was solved by an incantation: `ssh host 'cd
 ~/app && docker exec container python -c "from x import y; print(...)"'`. Its quotes get eaten
 twice (the ssh shell, then the sh of the container), multiline code does not fit into `-c` at all,
@@ -33,6 +35,8 @@ from clacoto.ssh_.ssh_x import ssh_x
 
 def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str:
     """Run a piece of domain code inside the container on that host.
+
+    Search: run domain code in the container on the host, exec one-off code on production, ssh probe into the panel container
 
     Args:
         code: the text of the program (usually an import + print); a body with `await` wraps into a

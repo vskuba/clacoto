@@ -103,6 +103,8 @@ def project_report_load(path: str) -> ReportSpec:
     """
     Read the report spec from a JSON file; tie relative shots to its directory.
 
+    Search: read the report spec from json, load a report file with shots tied, open the report spec
+
     Args:
         path: the path to spec.json.
 
@@ -135,6 +137,8 @@ def project_report_load(path: str) -> ReportSpec:
 def project_report_save(spec, path: str) -> Path:
     """
     Save the report spec as JSON without overwriting an existing file (O_EXCL).
+
+    Search: save the report spec without overwriting, json report under an exclusive create, write the report spec
 
     Args:
         spec: a `ReportSpec` or a dict in the JSON form.
@@ -219,6 +223,8 @@ def project_report_check(spec, rules=None) -> list[str]:
 def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
     """
     Assemble the report files: the shots (with arrows) into the shots/ subdirectory, markdown, and a PDF printed by `pdf_report`.
+
+    Search: assemble report files with shots and pdf, render the report markdown and pdf, build the final report package
 
     Args:
         spec: `ReportSpec`.
@@ -313,6 +319,8 @@ def project_report_publisher(root: str = '.'):
     """
     The report publisher of the project from `.clacoto/clacoto_/clacoto_report.py`; none — None.
 
+    Search: report publisher of the project, where reports get published from, read the publisher declaration
+
     Args:
         root: the project root.
 
@@ -327,6 +335,8 @@ def project_report_publisher(root: str = '.'):
 def project_report_rules(root: str = '.') -> dict:
     """
     The mandatory steps by report kind: {kind: [headings]} from the project declaration file.
+
+    Search: mandatory headings by report kind, required sections declared for a kind, what a report of this kind must contain
 
     Args:
         root: the project root.

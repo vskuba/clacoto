@@ -111,7 +111,10 @@ async def project_worktree_up(worktree: str = '', service: str = 'uvicorn_task',
 
 
 def project_worktree_down(service: str = 'uvicorn_task') -> str:
-    """Take the task service down: the container no longer hangs over a deleted directory."""
+    """Take the task service down: the container no longer hangs over a deleted directory.
+
+    Search: take the task service down, containers gone over a deleted directory, tear down the worktree services
+    """
     root = _main_of(Path.cwd())
     row = _found(_ps(root), service)
     name = _name(row) if row else service
@@ -126,6 +129,8 @@ def project_worktree_test(targets: list, worktree: str = '', service: str = 'uvi
                           pytest_args: list = None, timeout: float = 120,
                           test_timeout: float = 1800) -> dict:
     """Run the tests on the code of one's own copy of the repo: a one-off server of one's own, the suite against it, cleanup.
+
+    Search: run the suite against an isolated server copy, tests of this worktree with its own server, one-off test run for the copy
 
     The server is a container of the same image as `service` in the main checkout compose, with the
     same network, variables and command, but with the copy instead of `/app`, on a free loopback

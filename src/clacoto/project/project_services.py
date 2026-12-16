@@ -1,6 +1,8 @@
 """
 The service registry of a project: the repository, database, vhost, service logs — in one place, with one name.
 
+Search: service registry of a project, repository database vhost in one place, which services does this project have
+
 "Where is the code/the database of this service?" — a service is called in different ways: by the
 folder `shop-service-orders`, by the database `orders_db`, by the domain `api.shop.example`. A tool
 that matches these names against lists in three places drifts from reality at the first rename.
@@ -83,6 +85,8 @@ def project_service_field(reg: ServiceRegistry, name_or_alias: str, field_name: 
     """
     One field of a service: the database, the repository, the vhost — by any of its names.
 
+    Search: one field of a service by any name, database or repository or vhost of a service, what database does this service use
+
     Args:
         reg: the service registry of the project.
         name_or_alias: any of the names of the service (see `project_service`).
@@ -106,6 +110,8 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
     """
     The service registry of the project from `.clacoto/clacoto_/clacoto_services.py`; no file — None.
 
+    Search: service registry from the declaration file, read the services of the project, where services are declared
+
     Like the environment registry: the file loads by a fixed path, the registry is the first
     `ServiceRegistry` instance. An unfilled commented example is None as well.
 
@@ -128,6 +134,8 @@ def project_service_registry(root='.') -> ServiceRegistry | None:
 
 def project_services_main(argv=None) -> int:
     """CLI `project_services [--root DIR]`: print the declared service registry.
+
+    Search: print the service registry as cli, services listing from the command line, show declared services in the shell
 
     Silence is also a refusal: without this entry point `project_services --help` printed nothing,
     and it was unclear whether the registry lives in the project or is not declared at all.

@@ -277,6 +277,8 @@ def project_setup_settings_files(root='.') -> list:
     """
     The Claude Code settings files where hooks live: the project's and the user's.
 
+    Search: claude settings files where hooks live, project and user settings paths, which settings files matter for setup
+
     Args:
         root: the project root.
 
@@ -339,6 +341,8 @@ def project_setup_hook_state(root='.') -> dict:
 
 def project_setup_plugin_enabled(root='.') -> bool:
     """Whether the clacoto plugin is enabled in the Claude Code settings (`enabledPlugins: "clacoto@…": true`).
+
+    Search: is the clacoto plugin enabled in settings, enabledPlugins state of the plugin, does claude code load the plugin
 
     An enabled plugin brings the table's hooks with it — from `hooks/hooks.json` — and a copy of
     a plugin hook alongside a settings.json entry is not deduplicated: every gate would be
@@ -632,6 +636,8 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     """
     One command to "deploy and check": venv, init, then the readiness checklist.
 
+    Search: one command deploy and check, venv init and readiness checklist, bring the project to ready state
+
     Args:
         root: the project root.
         claude_hooks: '' — only check the hooks; 'project'/'user' — append them to the
@@ -695,7 +701,10 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
 
 
 def project_setup_main(root, argv=None) -> int:
-    """CLI `setup`: the readiness flags parsed on top of `project_setup_run`."""
+    """CLI `setup`: the readiness flags parsed on top of `project_setup_run`.
+
+    Search: setup cli with readiness flags, run setup and parse flags, project readiness from the command line
+    """
     ap = argparse.ArgumentParser(
         prog='project_tools setup',
         description='Deploy tools idempotently and show readiness: ✅/❌/➖ '

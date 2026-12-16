@@ -1,6 +1,8 @@
 """
 The quarrel of the `clacoto` pointer: what a bump brings and how to merge the lines without loss.
 
+Search: what a clacoto pointer bump brings, merge the submodule journal without loss, the quarrel of the layer pointer
+
 `clacoto` lives as two checkouts of one repository: a standalone one (where the shared layer is
 edited) and the submodule `<root>/clacoto` (where the panel reads it). The lines diverge in
 silence: the gitlink points at an old tip until a person remembers the pointer, while the edit

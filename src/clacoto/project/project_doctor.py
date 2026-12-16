@@ -1,6 +1,8 @@
 """
 The project doctor: whether every access is alive — a key, a host, a database, a command — with one command, before a release.
 
+Search: project doctor before a release, are keys hosts and databases alive, one command health check of the project
+
 "A run stopped on a 401/a tunnel/a broken key" is cheaper to check in advance than to discover on a
 release. The registries (environments, services, keys) already know *what* has to be alive; the doctor
 walks that list with cheap read-only probes and prints ✅/❌ with a hint. It never prints key values:
@@ -90,6 +92,8 @@ def project_doctor_text(results: list[dict]) -> str:
     """
     The doctor report as text: ✅/❌/➖ one line per check, the hint under everything that is not ✅.
 
+    Search: doctor report as text lines, checkmark table with hints, render the doctor findings
+
     Args:
         results: the report of `project_doctor_run`; `ok is None` — the third kind of line, ➖.
 
@@ -115,6 +119,8 @@ def project_doctor_text(results: list[dict]) -> str:
 def project_doctor_rc(results: list[dict]) -> int:
     """The return code: 1 if at least one check failed, otherwise 0 (an empty list — 0).
 
+    Search: doctor exit code, one if any check failed, rc of the doctor run
+
     The third state (`ok is None`, ➖ — an optional thing not done) is not in the code: there is
     nothing to fix there, otherwise every optional block would become a failure.
     """
@@ -126,6 +132,8 @@ def project_doctor_rc(results: list[dict]) -> int:
 def project_doctor_key(env_reg, env: str, field: str, root: str = '') -> DoctorCheck:
     """
     Whether the key `<PREFIX>_<ENV>_<FIELD>` is alive in the `.env`/`.env.local` of the main checkout.
+
+    Search: is this key alive in the env files, prefix env field key check, is the credential declared
 
     Args:
         env_reg: the environment registry — `key_prefix` comes from it.
@@ -154,6 +162,8 @@ def project_doctor_host(env_reg, env: str, role: str, port: int = 0,
     """
     Whether the host of a role is reachable: the name expands and resolves, with `port` also a connect.
 
+    Search: is the host of a role reachable, role host resolves and connects, can we reach the host of this role
+
     Args:
         env_reg: the environment registry.
         env: the environment.
@@ -181,6 +191,8 @@ def project_doctor_database(env_reg, services=None, env: str = '', service: str 
     """
     Whether the database of a service answers: `select 1` through `project_.project_db` (the address and the credentials come from there too).
 
+    Search: does the service database answer, select one through the project db, is this service db alive
+
     Args:
         env_reg: the environment registry.
         services: the service registry; empty — it loads from the project.
@@ -206,6 +218,8 @@ def project_doctor_command(name: str = '', command: str = '') -> DoctorCheck:
     """
     Whether a command is in PATH: `git`, `docker`, `mysqldump` — whatever the project uses.
 
+    Search: is a command in path, git docker mysqldump present, does the toolchain command exist
+
     Args:
         name: the name in the report; empty — `command` itself.
         command: the command; empty — `name`.
@@ -225,6 +239,8 @@ def project_doctor_command(name: str = '', command: str = '') -> DoctorCheck:
 def project_doctor_file(name: str = '', path: str = '') -> DoctorCheck:
     """
     Whether a file is in place: a config, a key, a mounted volume — "the file is there" as a fact.
+
+    Search: is a file in place, config or key or volume exists check, does the expected file exist
 
     Args:
         name: the name in the report; empty — the path.
@@ -247,6 +263,8 @@ PROJECT_DOCTOR_SHADOW_LINES = 8
 def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
     """
     Whether same-named packages of the project and the layer still hide content from each other.
+
+    Search: do same-named packages hide each other, project shadowing the layer package, name clash of project and layer modules
 
     Same-named packages merge automatically (`clacoto_path.clacoto_path_merge_install`), but two
     kinds of silent loss survive the merge: a same-named `.py` file in a same-named package — the
@@ -286,6 +304,8 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
     """
     The shared checks from the environment registry: hosts resolve, the mysql credentials are declared where there are databases.
 
+    Search: shared checks from the env registry, hosts resolve and credentials declared, generic environment doctor checks
+
     This is how the doctor of a project that has not declared its own checks runs.
 
     Args:
@@ -313,6 +333,8 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
 def project_doctor_local_env(root: str = '.') -> DoctorCheck:
     """
     The project's machine file `.clacoto/.env`: whether it is there, closed and out of git.
+
+    Search: machine file check of the project, dot clacoto env present gitignored and closed, is the local env file healthy
 
     The file carries the machine settings of the project (the loader is
     `config_.config_local`), so the doctor cares about the file itself, never about its
@@ -360,6 +382,8 @@ def project_doctor_load(root: str = '.', env: str = '') -> list | None:
     """
     The checks of the project from `.clacoto/clacoto_/clacoto_doctor.py` (for a non-migrated
     project — from `src/...`); no file — None.
+
+    Search: project doctor checks from the declaration file, load clacoto doctor additions, read the project specific checks
 
     The `clacoto_doctor_checks` function may take a named `env` — then the doctor hands it the
     environment from `--env`.

@@ -1,6 +1,8 @@
 """
 The project keys from one `.env` of the main checkout: names `<PREFIX>_<ENV>_<FIELD>`.
 
+Search: project keys from one env file, credentials by prefix env field, where the project keys lie
+
 The tools that reach into foreign systems (a database, OpenSearch, a broker) always stumble on the
 same question — *whose* key file to read. From the agent checkout (`.claude/worktrees/…`) it looks
 like a neighbouring directory without `.env.local`, and the answer "read it from here" leads to
@@ -30,6 +32,8 @@ def project_keys_root(root=None) -> Path:
     """
     The root where the `.env`/`.env.local` files with keys lie: the main checkout, not a worktree.
 
+    Search: root where the env files with keys lie, main checkout not the worktree for keys, where keys are read from
+
     A linked worktree (agent runs) holds no keys by design — they live in one place, and a second
     copy would rot after the first rotation. The path is taken from git
     (`project_.project_.project_main_root`); outside git — the same checkout Clacoto is attached
@@ -47,6 +51,8 @@ def project_keys_root(root=None) -> Path:
 def project_keys(root: str = '') -> dict:
     """
     The project keys from `.env` and `.env.local` (the overlay wins), `os.environ` untouched.
+
+    Search: project keys from env and env local files, key dict with overlay winning, read all project credentials
 
     The files only, without the process environment variables: a tool aimed at a neighbouring
     project or at a checkout must not answer with its own values. For the process environment

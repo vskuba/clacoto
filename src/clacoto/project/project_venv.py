@@ -1,6 +1,8 @@
 """
 The virtual environment of a project: setup creates `.venv` and installs the dependencies itself.
 
+Search: project virtual environment setup, venv with layer dependencies installed, one command to a working venv
+
 "Just run pip install -r requirements.txt" is a dead end: the core is thin, while the hooks, the
 doctor and half of the tools live on top of `requirements-tools.txt` (python-dotenv is there too).
 The instruction "install it yourself" works exactly for someone who already knows what to install;
@@ -144,6 +146,8 @@ def project_venv_ensure(root='.', no_venv=False, say=None) -> dict:
 
 def project_venv_probe(py: str, root='.'):
     """Whether the dependencies of the layer are alive in this interpreter: an import probe with the PYTHONPATH of an entry point.
+
+    Search: are the layer dependencies alive in this interpreter, import probe of the venv, is this venv ready for the layer
 
     Args:
         py: the path to python; empty — False for certain.

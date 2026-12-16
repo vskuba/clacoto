@@ -1,6 +1,8 @@
 """
 The project log search: LogSource decides where to look in an environment, the backends are foreign (opensearch_, files).
 
+Search: project log search over declared sources, logsource decides where to look, logs from opensearch or files
+
 "Find the order errors in the stage logs" used to have its answer in three places: the OpenSearch
 index in one script, the file path in another, the cookie in a third. `LogSource` describes a log
 source once in `.clacoto/clacoto_/clacoto_logs.py` (which environment, where it lies, how to
@@ -113,6 +115,8 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
 def project_logs_sources(root: str = '.') -> list[LogSource]:
     """
     The log sources from `.clacoto/clacoto_/clacoto_logs.py`, in declaration order; no file — [].
+
+    Search: log sources in declaration order, where to look for logs in this project, read the logs declaration
 
     Args:
         root: the project root.
