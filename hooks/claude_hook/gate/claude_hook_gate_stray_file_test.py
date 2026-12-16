@@ -615,6 +615,69 @@ class TestPlaceholderTemplates:
         assert _targets('sort <old>new') == []
 
 
+class TestJournalFacts:
+    """The gate's own facts to the unified journal: the cancel, the baseline, the reminder.
+
+    The dispatcher journals *that* this gate denied (kind `gate.decision`); these rows say
+    what only the gate can see — the targets themselves. Paths and counts: the command text
+    that produced them never lands here.
+    """
+
+    def test_the_cancel_names_its_targets(self, repo, tmp_path, no_import, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+        verdict = _check('echo x > err.txt && cat err.txt', repo, tmp_path)
+
+        assert verdict['block']
+        events = _journal_rows(journal)
+
+        assert len(events) == 1 and events[0]['kind'] == 'gate.stray_file'
+        assert events[0]['payload']['fact'] == 'cancel_once'
+        assert events[0]['payload']['files'] == [str(repo / 'err.txt')]
+        assert events[0]['payload']['n'] == 1
+        assert 'echo' not in journal.read_text(encoding='utf-8')     # the command stays out
+
+    def test_the_baseline_counts_the_unseen(self, repo, tmp_path, no_import, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        (repo / 'already.txt').write_text('x', encoding='utf-8')
+
+        claude_hook_gate_stray_file_snapshot(self._data(repo), seen_path=_seen(tmp_path), now=NOW)
+
+        events = _journal_rows(journal)
+
+        assert len(events) == 1 and events[0]['kind'] == 'gate.stray_file'
+        assert events[0]['payload']['fact'] == 'baseline'
+        assert events[0]['payload']['root'] == str(repo)
+        assert events[0]['payload']['n'] == 1                          # `already.txt` was not seen
+
+    def test_the_reminder_names_the_fresh_files(self, repo, tmp_path, no_import, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        claude_hook_gate_stray_file_snapshot(self._data(repo), seen_path=_seen(tmp_path), now=NOW)
+        (repo / 'err.txt').write_text('x', encoding='utf-8')
+
+        said = claude_hook_gate_stray_file_stop(self._data(repo, name='Stop'),
+                                                seen_path=_seen(tmp_path), now=NOW)
+
+        assert 'err.txt' in said
+        facts = [one for one in _journal_rows(journal) if one['payload']['fact'] == 'reminder']
+
+        assert len(facts) == 1
+        assert facts[0]['payload']['files'] == ['err.txt']           # the reminder names, the fact records
+        assert facts[0]['payload']['root'] == str(repo)
+
+        again = claude_hook_gate_stray_file_stop(self._data(repo, name='Stop'),
+                                                 seen_path=_seen(tmp_path), now=NOW)
+
+        assert again == ''                                             # the second stop adds no fact
+
+    @staticmethod
+    def _data(repo, name='UserPromptSubmit'):
+        return {'session_id': 's1', 'cwd': str(repo), 'hook_event_name': name}
+
+
 # ————— private fixtures and helpers: below all public ones (code_rules.md, §3) —————
 
 
@@ -640,6 +703,14 @@ def _seen(tmp_path) -> Path:
 
 def _check(command, cwd, tmp_path, now=NOW) -> dict:
     return claude_hook_gate_stray_file_verdict(command, str(cwd), seen_path=_seen(tmp_path), now=now)
+
+
+def _journal_rows(path) -> list:
+    """The journal file's events, in order; [] when nothing was written."""
+    if not path.is_file():
+        return []
+
+    return [json.loads(one) for one in path.read_text(encoding='utf-8').splitlines() if one]
 
 
 def _targets(command, cwd='/repo') -> list:

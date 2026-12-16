@@ -200,10 +200,37 @@ def test_tail_walks_segments_newest_first(tmp_path, monkeypatch):
 def test_kinds_returns_a_fresh_copy():
     """The base-owned kinds come back with their text policy; mutating the copy leaves the source."""
     kinds = clacoto_journal_kinds()
-    assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss'}
+    assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
+                          'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate'}
     assert kinds['find.miss']['human_fields'] == ('query', 'step', 'context')
     kinds['tool.run']['text_fields'] = ()
     assert clacoto_journal_kinds()['tool.run']['text_fields'] == ('name',)
+
+
+def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
+    """The step-2 kinds are appendable, and every string of their payload goes through redaction."""
+    _live(monkeypatch)
+    path = tmp_path / 'events.jsonl'
+
+    for kind, payload in (
+            ('hook.timing', {'event': 'PreToolUse:Bash', 'timings': {'a': 1.2}, 'total_ms': 3.4,
+                             'budget_ms': 300.0, 'skipped': {'b': 'valve X is open'}}),
+            ('gate.decision', {'gate': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
+                               'key': 'git', 'valve_used': ''}),
+            ('gate.stray_file', {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
+                                 'n': 1, 'files': ['/repo/x.txt']}),
+            ('deploy.integrate', {'repo': 'demo', 'step': 'test', 'result': 'fail',
+                                  'seconds': 2.5, 'ok': False, 'log': '/logs/demo-integrate.log'})):
+        assert clacoto_journal_append(kind, payload, path=str(path))
+
+    events = json.loads('[' + ','.join(
+        one for one in path.read_text(encoding='utf-8').splitlines()) + ']')
+    assert [one['kind'] for one in events] == ['hook.timing', 'gate.decision',
+                                               'gate.stray_file', 'deploy.integrate']
+
+    assert clacoto_journal_append('gate.decision', {'gate': 'x', 'key': '{"token": "sk-live-9"}'},
+                                  path=str(path))
+    assert 'sk-live-9' not in path.read_text(encoding='utf-8')      # the scrub reaches these kinds too
 
 
 def test_usage_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):

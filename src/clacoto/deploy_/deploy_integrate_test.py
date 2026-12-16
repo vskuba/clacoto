@@ -305,6 +305,51 @@ def test_failing_check_stops_the_run_and_saves_the_output(tmp_path):
     assert 'test' in names and 'smoke' not in names and 'land' not in names
 
 
+def test_the_journal_gets_one_event_per_step_row(tmp_path, monkeypatch):
+    """`deploy.integrate`: a row of the report is an event — step, result, seconds, repo name.
+
+    Search: deploy integrate journal events, one event per step row
+
+    What a step said in words — the detail, the log content — never lands: the event names
+    the repo and the log's path, the reader who wants the output opens the file.
+    """
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _profile(repo)
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+
+    assert [one['kind'] for one in events] == ['deploy.integrate'] * len(res['steps'])
+    assert [one['payload']['step'] for one in events] == [one['step'] for one in res['steps']]
+    assert all(one['payload']['repo'] == 'demo' and one['payload']['result'] in ('ok', 'skip')
+               and one['payload']['seconds'] >= 0 and one['payload']['log'] == ''
+               for one in events)
+
+
+def test_a_failing_check_journals_the_log_path_not_its_text(tmp_path, monkeypatch):
+    """The fail row carries the log's PATH; the output of the check never enters the journal."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _profile(repo, test='echo CHECKOUTPUTMARKER; false')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok'] and Path(res['log']).is_file()
+    text = journal.read_text(encoding='utf-8')
+
+    assert 'CHECKOUTPUTMARKER' not in text
+    failed = [one for one in (json.loads(one) for one in text.splitlines())
+              if one['payload']['result'] == 'fail']
+
+    assert len(failed) == 1 and failed[0]['payload']['step'] == 'test'
+    assert failed[0]['payload']['log'] == res['log'] and res['log'] in text
+
+
 def test_unknown_ref_fails_clearly(tmp_path):
     """A ref the repo does not know stops the pick with its name in the report."""
     repo = _repo(tmp_path)

@@ -84,7 +84,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once (env or a command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
-| `CLACOTO_HOOK_TIMING` | make the hook dispatcher answer with its own timing line on stderr | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
+| `CLACOTO_HOOK_TIMING` | make the hook dispatcher answer with its own timing line on stderr and journal the same numbers as a hook.timing event | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_RECORD_CAP_MS` | wall-time ceiling of one record check in ms, 0 — no ceiling: a record must never delay the tool it watches | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no | — |

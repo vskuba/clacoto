@@ -55,7 +55,13 @@ answer dropped, one line said in `stderr`. Gates keep waiting — a deny is wort
 * its own stumble is one line in `stderr`, the event goes on — as in any hook, a broken check
   must not silence the others, and must not forbid anything;
 * its time is measured; the answer is merged into one JSON (see below), and with
-  `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check milliseconds and the total.
+  `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check milliseconds and the total —
+  the same numbers also land in the unified event journal as one `hook.timing` event.
+* a check of the `gate` kind that **decided** — denied, allowed, asked, or was released by
+  its valve — is journaled as one `gate.decision` event here, in the dispatcher, which is
+  the one place seeing every check's raw answer: name, verdict, target (`key` — a written
+  path or a command's first token, never a command body or a prompt), valve used. A silent
+  pass is not a decision and writes nothing; the gate's reason text never rides along.
 
 ## One merged JSON object per call
 
@@ -98,7 +104,9 @@ from pathlib import Path
 # what it may take, by which valve it is released. `file` is the registration string the
 # wiring checks against; `tools` matter for tool-scoped events only (Pre/PostToolUse) —
 # an event without a tool calls every check of its row. `kind`: gate | record | show, and
-# `kind_by_event` — the events where this check wears another kind.
+# `kind_by_event` — the events where this check wears another kind. `cancel_once`: the gate's
+# deny is the one cancel of its episode (the next attempt passes) — the journal names such a
+# deny `cancel_once`, a plain stop stays `deny`.
 # Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
 CLACOTO_HOOK_CHECKS = {
     'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
@@ -108,7 +116,7 @@ CLACOTO_HOOK_CHECKS = {
                    # the pre-bash segment of the old route denied with it and ran it last —
                    # behind a deny it was never reached, so its one cancel question stayed
                    # unspent: as a gate here it is skipped the same way.
-                   'kind_by_event': {'PreToolUse': 'gate'},
+                   'kind_by_event': {'PreToolUse': 'gate'}, 'cancel_once': True,
                    'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'},
     'tool_stats': {'file': 'hooks/claude_hook/claude_hook_tool_stats.py',
                    'module': 'claude_hook.claude_hook_tool_stats',
@@ -125,17 +133,20 @@ CLACOTO_HOOK_CHECKS = {
                    'func': 'claude_hook_gate_find_first',
                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
                    'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'},
+                   # not `cancel_once`: this gate holds until the search happens, the second
+                   # attempt does not pass — its deny is a plain deny, every time
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'func': 'claude_hook_gate_tool_exists_check',
                     'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
-                    'kind': 'gate', 'budget_ms': 100,
+                    'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
                     'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'},
     'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
                     'func': 'claude_hook_gate_tool_shadow',
                     'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
-                    'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'},
+                    'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
+                    'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'},
     'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                'module': 'claude_hook.gate.claude_hook_gate_deploy',
                'func': 'claude_hook_gate_deploy',
@@ -173,8 +184,13 @@ CLACOTO_HOOK_TARGET_RE = re.compile(r'^(?P<event>[A-Za-z]+)(?::(?P<matcher>[^:]*
 # Events that carry a tool call: only they are filtered by the check's `tools`.
 CLACOTO_HOOK_TOOL_EVENTS = ('PreToolUse', 'PostToolUse')
 
-# The env that makes the dispatcher print its timing line to stderr.
+# The env that makes the dispatcher print its timing line to stderr and journal the same
+# numbers to the unified event journal as a `hook.timing` event.
 CLACOTO_HOOK_TIMING_ENV = 'CLACOTO_HOOK_TIMING'
+
+# A leading `NAME=value` assignment of a command line: the journal key of a Bash decision
+# is the command word, the assignments before it are not the command.
+_CLACOTO_HOOK_JOURNAL_ASSIGN = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=\S*\s+')
 
 # The wall-time ceiling of one record check, in ms, and the env that declares it: a record says
 # something *about* the call that already happened, so a slow one must not make the agent wait —
@@ -330,6 +346,9 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
         timings[name] = ms
         if why:
             skipped.setdefault(name, why)
+
+        _clacoto_hook_journal_gate(name, entry, event, kind, data, answer, why)
+
         if not answer:                                # {} — silent; None — its own crash, logged
             continue
         answers.append(answer)
@@ -351,6 +370,9 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
         timings[name] = ms
         if why:
             skipped.setdefault(name, why)
+
+        _clacoto_hook_journal_gate(name, entry, event, kind, data, answer, why)
+
         if not answer:
             continue
         answers.append(answer)
@@ -392,6 +414,7 @@ def clacoto_hook_main(argv=None) -> int:
             parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(outcome['timings'].items()))
             print(f'clacoto_hook {args[0]}: {parts} total={outcome["total_ms"]:.0f} '
                   f'budget={outcome["budget_ms"]:.0f} ms', file=sys.stderr)
+            _clacoto_hook_journal_timing(args[0], data, outcome)
         if outcome['answer']:
             print(json.dumps(outcome['answer'], ensure_ascii=False))
         return 0
@@ -462,6 +485,100 @@ def _clacoto_hook_check_one(entry: dict, event: str, kind: str, data: dict, gate
         return None, f'answered {type(answer).__name__}', (time.monotonic() - began) * 1000
 
     return answer, '', (time.monotonic() - began) * 1000
+
+
+def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
+                               data: dict, answer, why: str) -> None:
+    """One `gate.decision` journal event beside the merged answer — the verdict, never the body.
+
+    The dispatcher is the one place that sees every check's raw answer, so the journaling
+    lives here instead of in each gate. What lands: the check's name, the verdict
+    (`deny`; `cancel_once` for a row whose deny is the one cancel of the episode; `allow`;
+    `ask`), the event, the decision target (`key`: a written path, or a command reduced to
+    its first token — never a prompt, never the rest of a command), and the valve that
+    released the gate, if a valve decided. A silent pass and a check's own crash write
+    nothing — one is the absence of a decision, the other is on `stderr`. The gate's reason
+    text never rides along: the reason a call stopped is readable from the gate by name.
+
+    Failure-soft and import-lazy: the common no-decision path stays a few dict reads.
+    """
+    if kind != 'gate':                                      # records and shows speak, not decide
+        return
+
+    verdict, valve = '', ''
+    if answer is None:                                      # the check broke — not a verdict
+        return
+    if answer:
+        specific = answer.get('hookSpecificOutput')
+        specific = specific if isinstance(specific, dict) else {}
+        decision = str(answer.get('permissionDecision') or specific.get('permissionDecision') or '')
+        if answer.get('permissionDecision') == 'deny' or answer.get('decision') == 'block':
+            verdict = 'cancel_once' if entry.get('cancel_once') else 'deny'
+        elif decision in ('allow', 'ask'):
+            verdict = decision
+            if decision == 'allow' and entry.get('valve') and str(entry['valve']) in str(answer):
+                valve = str(entry['valve'])                 # the answer names its own release
+    elif why.startswith('valve '):                          # the valve decided in the gate's place
+        verdict, valve = 'allow', str(entry.get('valve') or '')
+    else:
+        return
+
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        clacoto_journal_append('gate.decision',
+                               {'gate': name, 'verdict': verdict, 'event': event,
+                                'key': _clacoto_hook_journal_key(data), 'valve_used': valve},
+                               session=str((data or {}).get('session_id') or ''))
+    except Exception:                                       # noqa: BLE001 — the journal must not break the event
+        pass
+
+
+def _clacoto_hook_journal_key(data: dict) -> str:
+    """What the decision was about: a written path, or a command's first token — its head only.
+
+    `NAME=value` leading an assignment is stripped first (`FOO=1 git push` → `git`); the
+    command contributes its first word and nothing else — no arguments, no bodies, no text
+    the prompt carried. A tool with neither a path nor a command gives an empty key.
+    """
+    tool_input = (data or {}).get('tool_input')
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+
+    for field in ('file_path', 'notebook_path', 'path'):
+        value = str(tool_input.get(field) or '')
+        if value:
+            return value
+
+    head = str(tool_input.get('command') or '').lstrip()
+    while True:
+        cut = _CLACOTO_HOOK_JOURNAL_ASSIGN.match(head)
+        if not cut:
+            break
+        head = head[cut.end():]
+
+    return re.split(r'[\s;&|(<>]+', head, maxsplit=1)[0]
+
+
+def _clacoto_hook_journal_timing(target: str, data: dict, outcome: dict) -> None:
+    """The run's timings as one `hook.timing` event, beside the `stderr` line of the same switch.
+
+    What lands: the event target, the per-check milliseconds, the total and the event's
+    budget, and who was skipped with why — the record-cap cuts among them. Opt-in under
+    `CLACOTO_HOOK_TIMING=1`, the same switch as the line; the journal's own kill switches
+    (`TOOL_USAGE_OFF`, the pytest guard) keep governing the write.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        clacoto_journal_append(
+            'hook.timing',
+            {'event': str(target),
+             'timings': {str(one): round(float(ms), 1)
+                         for one, ms in (outcome.get('timings') or {}).items()},
+             'total_ms': round(float(outcome.get('total_ms') or 0.0), 1),
+             'budget_ms': round(float(outcome.get('budget_ms') or 0.0), 1),
+             'skipped': {str(one): str(why) for one, why in (outcome.get('skipped') or {}).items()}},
+            session=str((data or {}).get('session_id') or ''))
+    except Exception:                                       # noqa: BLE001 — timings must not break the event
+        pass
 
 
 def _clacoto_hook_kind(entry: dict, event: str) -> str:

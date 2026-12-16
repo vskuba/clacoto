@@ -665,17 +665,150 @@ def test_live_valve_releases_the_whole_event(tmp_path):
     assert got.stdout.decode().strip() == '' and got.returncode == 0
 
 
+# ————— the journal: the dispatcher's own events (event journal, step 2) —————
+
+
+class TestJournaling:
+    """`gate.decision` beside every decision, `hook.timing` under the timing switch.
+
+    Without `CLACOTO_JOURNAL_FILE` the pytest guard keeps these tests silent about the real
+    `~/.cache/`; here the file is named, so the body can assert both what lands and what
+    must never land — a prompt, a command body beyond its first token, a credential.
+    """
+
+    def test_deny_and_cancel_once_land_as_the_verdicts_they_are(self, fake, tmp_path, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+        fake.add('stopper', cancel_once=True, tools=('Bash',),
+                 answers={'permissionDecision': 'deny',
+                          'permissionDecisionReason': 'the reason text with BODYTEXT never leaves'}) \
+            .event('PreToolUse', 'Bash', 'stopper')
+
+        ch.clacoto_hook_run('PreToolUse', 'Bash', {
+            'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'session_id': 'sess-1',
+            'tool_input': {'command': 'FOO=bar git push origin HEAD && echo BODYTEXT'}})
+
+        event = _journal_one(journal)
+        assert event['kind'] == 'gate.decision' and event['session'] == 'sess-1'
+        assert event['payload'] == {'gate': 'stopper', 'verdict': 'cancel_once',
+                                    'event': 'PreToolUse', 'key': 'git', 'valve_used': ''}
+        assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')   # not the rest, not the reason
+
+    def test_plain_deny_allow_and_a_valve_are_all_decisions(self, fake, tmp_path, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+        fake.add('write_gate', tools=('Write',),
+                 answers={'permissionDecision': 'deny', 'permissionDecisionReason': 'search first'}) \
+            .event('PreToolUse', 'Write', 'write_gate')
+        ch.clacoto_hook_run('PreToolUse', 'Write', {
+            'hook_event_name': 'PreToolUse', 'tool_name': 'Write', 'cwd': '/x',
+            'tool_input': {'file_path': '/x/y.py', 'content': 'the whole file BODYTEXT'}})
+
+        fake.add('open_gate', tools=('Bash',), valve='FAKE_OPEN_VALVE').event(
+            'PreToolUse', 'Bash', 'open_gate')
+        monkeypatch.setenv('FAKE_OPEN_VALVE', '1')
+        ch.clacoto_hook_run('PreToolUse', 'Bash', {
+            'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+            'tool_input': {'command': 'git push'}})
+
+        fake.add('yes_gate', tools=('Bash',), valve='FAKE_GATE_VALVE',
+                 answers={'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                                 'permissionDecision': 'allow',
+                                                 'permissionDecisionReason':
+                                                     'released by FAKE_GATE_VALVE'}}).event(
+            'PostToolUse', 'Bash', 'yes_gate')
+        ch.clacoto_hook_run('PostToolUse', 'Bash', {
+            'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+            'tool_input': {'command': 'git push'}})
+
+        got = [(one['payload']['gate'], one['payload']['verdict'], one['payload']['key'],
+                one['payload']['valve_used']) for one in _journal_rows(journal)]
+        assert got == [('write_gate', 'deny', '/x/y.py', ''),
+                       ('open_gate', 'allow', 'git', 'FAKE_OPEN_VALVE'),
+                       ('yes_gate', 'allow', 'git', 'FAKE_GATE_VALVE')]
+        assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')   # a file body is not a key
+
+    def test_silent_passes_crashes_and_speech_write_no_decision(self, fake, tmp_path, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+        fake.add('quiet', tools=('Bash',)).add('broken', tools=('Bash',),
+                                               raises=RuntimeError('BODYTEXT')) \
+            .add('murmur', kind='record', tools=('Bash',),
+                 answers={'systemMessage': 'a note BODYTEXT'}) \
+            .add('revealer', kind='show', tools=('Bash',),
+                 answers={'systemMessage': 'a report BODYTEXT'}) \
+            .event('PreToolUse', 'Bash', 'quiet', 'broken', 'murmur', 'revealer')
+
+        outcome = ch.clacoto_hook_run('PreToolUse', 'Bash', {
+            'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+            'tool_input': {'command': 'echo BODYTEXT'}})
+
+        assert outcome['answer']                                  # the answer goes on, unbothered
+        assert _journal_rows(journal) == []                       # nothing of this is a verdict
+
+    def test_the_timing_switch_journals_what_the_line_prints(self, fake, tmp_path, monkeypatch):
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '1')
+
+        fake.add('gatekeeper', answers={'permissionDecision': 'deny',
+                                        'permissionDecisionReason': 'no'}, tools=('Bash',)) \
+            .add('seconder', tools=('Bash',)) \
+            .add('whisperer', kind='record', tools=('Bash',)) \
+            .event('PreToolUse', 'Bash', 'gatekeeper', 'seconder', 'whisperer')
+        _feed(monkeypatch, {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                            'session_id': 'sess-2',
+                            'tool_input': {'command': 'echo BODYTEXT git'}})
+
+        assert ch.clacoto_hook_main(['PreToolUse:Bash']) == 0
+
+        timing = [one for one in _journal_rows(journal) if one['kind'] == 'hook.timing']
+
+        assert len(timing) == 1
+        payload = timing[0]['payload']
+        assert payload['event'] == 'PreToolUse:Bash' and timing[0]['session'] == 'sess-2'
+        assert set(payload['timings']) == {'gatekeeper', 'whisperer'}
+        assert all(one >= 0 for one in payload['timings'].values())
+        assert payload['total_ms'] >= 0 and payload['budget_ms'] == 300.0
+        assert payload['skipped'] == {'seconder': 'the event is already stopped'}
+        assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')
+
+    def test_the_live_timing_line_and_the_journal_agree(self, tmp_path):
+        """Through the whole route: the stderr line and the journal event are the same numbers."""
+        journal = tmp_path / 'events.jsonl'
+        got, _ = _live(tmp_path, 'PreToolUse:Bash',
+                       {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                        'session_id': 'live-1',
+                        'tool_input': {'command': 'git push https://user:S3CRET@host x && '
+                                                  'echo BODYTEXT'}},
+                       env={ch.CLACOTO_HOOK_TIMING_ENV: '1', 'CLACOTO_JOURNAL_FILE': str(journal)})
+
+        assert 'total=' in got.stderr.decode()
+        timing = [one for one in _journal_rows(journal) if one['kind'] == 'hook.timing']
+
+        assert len(timing) == 1 and timing[0]['session'] == 'live-1'
+        assert timing[0]['payload']['total_ms'] > 0
+        text = journal.read_text(encoding='utf-8')
+        assert 'S3CRET' not in text and 'BODYTEXT' not in text   # neither a credential nor a body
+
+
 class _Fake:
     def __init__(self, monkeypatch):
         self.calls = []
         self._monkeypatch = monkeypatch
 
-    def add(self, name, kind='gate', answers=None, raises=None, budget_ms=100, tools=(), valve=''):
+    def add(self, name, kind='gate', answers=None, raises=None, budget_ms=100, tools=(), valve='',
+            cancel_once=False):
         entry = {'file': f'hooks/claude_hook/fake/{name}.py', 'module': f'fake_check_{name}',
                  'func': f'check_{name}', 'tools': tuple(tools), 'kind': kind,
                  'budget_ms': budget_ms}
         if valve:
             entry['valve'] = valve
+        if cancel_once:
+            entry['cancel_once'] = True
         module = types.ModuleType(entry['module'])
 
         def run(data, name=name, answers=answers, raises=raises):
@@ -771,3 +904,19 @@ def _live(tmp_path, target, payload, env=None):
     assert b'Traceback' not in got.stderr, got.stderr
     assert got.returncode == 0, got.stderr
     return got, project
+
+
+def _journal_rows(path: Path) -> list:
+    """Every event of the journal file, in order; [] when nothing was written."""
+    if not path.is_file():
+        return []
+
+    return [json.loads(one) for one in path.read_text(encoding='utf-8').splitlines() if one]
+
+
+def _journal_one(path: Path) -> dict:
+    rows = _journal_rows(path)
+
+    assert len(rows) == 1, rows
+
+    return rows[0]

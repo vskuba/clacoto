@@ -108,6 +108,13 @@ CLACOTO_JOURNAL_KINDS = {
                   'human_fields': ('query', 'steps.*.text')},
     'find.miss': {'text_fields': ('query', 'step', 'context'),
                   'human_fields': ('query', 'step', 'context')},
+    # The observability kinds: the dispatcher's own timings, the gate verdicts, the stray
+    # gate's facts, the integration steps. None carries people's words — the payloads are
+    # machine facts (the gate's reason never rides along; the check's note is its own text).
+    'hook.timing': {'text_fields': ('skipped',), 'human_fields': ()},
+    'gate.decision': {'text_fields': ('key', 'valve_used'), 'human_fields': ()},
+    'gate.stray_file': {'text_fields': ('key', 'root', 'files'), 'human_fields': ()},
+    'deploy.integrate': {'text_fields': ('repo', 'step', 'log'), 'human_fields': ()},
 }
 
 

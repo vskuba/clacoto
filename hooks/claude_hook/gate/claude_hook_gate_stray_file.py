@@ -220,6 +220,9 @@ def claude_hook_gate_stray_file_verdict(command, cwd='.', seen_path=None, now=No
         found.append(item)
 
     if found:
+        _journal('cancel_once', found[0]['key'],
+                 [str(one.get('target') or one.get('cwd') or one['key']) for one in found])
+
         return {'block': True, 'found': found, 'why': 'stray output in a git work tree'}
 
     return {'block': False, 'found': [], 'why': 'targets are exempt or already shown'}
@@ -328,6 +331,7 @@ def claude_hook_gate_stray_file_snapshot(data: dict, seen_path=None, now=None) -
 
     if files is not None:
         claude_hook_gate_note(f'snap:{sid}', seen, {'root': root, 'files': sorted(files)}, now=now)
+        _journal('baseline', f'snap:{sid}', files, root=root)
 
 
 def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> str:
@@ -374,6 +378,7 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
         # No baseline (the hook arrived mid-session) or the session moved to another repo:
         # take one now and stay silent — holding what was not seen is a false stop.
         claude_hook_gate_note(f'snap:{sid}', seen, {'root': root, 'files': sorted(current)}, now=now)
+        _journal('baseline', f'snap:{sid}', current, root=root)
 
         return ''
 
@@ -389,6 +394,7 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
         return ''
 
     claude_hook_gate_remember(key, seen, now=now)
+    _journal('reminder', key, fresh, root=root)
 
     return _reminder(root, fresh)
 
@@ -820,6 +826,26 @@ def _import_is_imagemagick() -> bool:
         return False
 
     return 'imagemagick' in ((got.stdout or '') + (got.stderr or '')).lower()
+
+
+def _journal(fact: str, key: str, files=None, root: str = '') -> None:
+    """The gate's own facts to the unified journal, beside its memory writes: kind `gate.stray_file`.
+
+    The dispatcher's `gate.decision` says *that* this gate cancelled the call; this note says
+    what only the gate knows — the episode's targets (the output paths themselves), the size
+    of a baseline it had to take mid-session, the files a Stop reminder named. Paths and
+    counts only: the command whose redirect produced them never rides along (the dispatcher
+    journaled its first token already). Failure-soft, import-lazy — the journal must not
+    break the gate, and the common silent pass must not pay for the import.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        paths = sorted(str(one) for one in (files or ()))
+        clacoto_journal_append('gate.stray_file',
+                               {'fact': fact, 'key': str(key), 'root': root,
+                                'n': len(paths), 'files': paths[:CLAUDE_HOOK_GATE_STRAY_FILE_LIST]})
+    except Exception:                                       # noqa: BLE001 — the journal must not break the gate
+        pass
 
 
 def _git(directory, *args):

@@ -215,6 +215,9 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         res['ok'] = True
     except RuntimeError as err:
         res['error'] = str(err)
+
+    _journal_run(res)
+
     return res
 
 
@@ -690,6 +693,25 @@ def _row(res: dict, step: str, started: float, result: str, detail: str = '') ->
     """One step row of the report: the result and the seconds the step took."""
     res['steps'].append({'step': step, 'result': result,
                          'sec': round(time.monotonic() - started, 2), 'detail': detail})
+
+
+def _journal_run(res: dict) -> None:
+    """The run's step rows to the unified journal, one `deploy.integrate` event each.
+
+    What lands: the step, its result, its seconds, the repo's name and the PATH of the
+    failing check's log — never the log text, never the row's detail: a check output is
+    people's test talk, the journal stores where it is, not what it says. Failure-soft:
+    the journal must not break the integration report.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        for row in res['steps']:
+            clacoto_journal_append('deploy.integrate',
+                                   {'repo': res['repo'], 'step': row['step'],
+                                    'result': row['result'], 'seconds': row['sec'],
+                                    'ok': bool(res['ok']), 'log': res['log']})
+    except Exception:                                       # noqa: BLE001 — the journal must not break the report
+        pass
 
 
 if __name__ == '__main__':
