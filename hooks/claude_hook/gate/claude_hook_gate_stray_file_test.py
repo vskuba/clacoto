@@ -18,7 +18,7 @@ import pytest
 
 from claude_hook.gate import claude_hook_gate_stray_file as gate
 from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SEEN_FOR
-from claude_hook.gate.claude_hook_gate_stray_file import (claude_hook_gate_stray_file,
+from claude_hook.gate.claude_hook_gate_stray_file import (claude_hook_gate_stray_file_verdict,
                                                           claude_hook_gate_stray_file_format,
                                                           claude_hook_gate_stray_file_snapshot,
                                                           claude_hook_gate_stray_file_stop,
@@ -410,44 +410,48 @@ class TestStopBackstop:
 
 
 class TestHookView:
-    """`_look` and `main` — what the harness calls; the default memory is in tmp too."""
+    """The stem function — what the harness calls; the default memory is in tmp too."""
 
-    def test_look_warns_once_then_passes(self, repo, no_import):
-        data = {'tool_name': 'Bash', 'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo)}
+    def test_event_warns_once_then_passes(self, repo, no_import):
+        data = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo)}
+        answer = gate.claude_hook_gate_stray_file(data)
 
-        assert 'stray-file gate' in gate._look(data)
-        assert gate._look(data) == ''
+        assert answer['permissionDecision'] == 'deny'
+        assert 'stray-file gate' in answer['permissionDecisionReason']
+        assert gate.claude_hook_gate_stray_file(data) == {}
 
-    def test_main_bash_event_cancels_once(self, repo, monkeypatch, no_import, capsys):
-        payload = {'tool_name': 'Bash', 'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo)}
+    def test_broken_event_stays_silent(self):
+        """No command, no keys, not even a dict — the answer is empty, never a crash."""
+        assert gate.claude_hook_gate_stray_file({}) == {}
+        assert gate.claude_hook_gate_stray_file(None) == {}
 
-        assert self._run_main(monkeypatch, payload) == 2
-        assert 'stray-file gate' in capsys.readouterr().err
-        assert self._run_main(monkeypatch, payload) == 0
-
-    def test_main_prompt_event_takes_the_baseline(self, repo, monkeypatch, no_import):
+    def test_prompt_event_takes_the_baseline(self, repo, no_import):
         payload = {'hook_event_name': 'UserPromptSubmit', 'session_id': 's1', 'cwd': str(repo)}
 
-        assert self._run_main(monkeypatch, payload) == 0
+        assert gate.claude_hook_gate_stray_file(payload) == {}
         (repo / 'err.txt').write_text('x', encoding='utf-8')
 
         stop = {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(repo)}
-        assert self._run_main(monkeypatch, stop) == 2
-        assert self._run_main(monkeypatch, stop) == 0
+        answer = gate.claude_hook_gate_stray_file(stop)
+        assert answer['decision'] == 'block' and 'err.txt' in answer['reason']
+        assert gate.claude_hook_gate_stray_file(stop) == {}
 
-    def test_main_other_tool_passes(self, repo, monkeypatch, no_import):
+    def test_other_tool_passes(self, repo, no_import):
         payload = {'tool_name': 'Read', 'tool_input': {'file_path': 'x'}, 'cwd': str(repo)}
 
-        assert self._run_main(monkeypatch, payload) == 0
+        assert gate.claude_hook_gate_stray_file(payload) == {}
+
+    def test_the_card_says_what_the_wiring_says(self):
+        """The card must agree with hooks.json and the valve the gate reads."""
+        assert gate.HOOK['event'] == 'PreToolUse'
+        assert gate.HOOK['matcher'] == 'Bash'
+        assert gate.HOOK['kind'] == 'gate'
+        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_STRAY_FILE_PASS
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
         monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_STRAY_FILE_SEEN', _seen(tmp_path))
-
-    def _run_main(self, monkeypatch, payload):
-        monkeypatch.setattr('sys.stdin', io.StringIO(json.dumps(payload)))
-
-        return gate.main()
 
 
 class TestDynamicCwd:
@@ -628,7 +632,7 @@ def _seen(tmp_path) -> Path:
 
 
 def _check(command, cwd, tmp_path, now=NOW) -> dict:
-    return claude_hook_gate_stray_file(command, str(cwd), seen_path=_seen(tmp_path), now=now)
+    return claude_hook_gate_stray_file_verdict(command, str(cwd), seen_path=_seen(tmp_path), now=now)
 
 
 def _targets(command, cwd='/repo') -> list:

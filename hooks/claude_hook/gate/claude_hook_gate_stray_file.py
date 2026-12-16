@@ -64,26 +64,18 @@ never held to the death. No baseline (the hook was registered mid-session) — t
 and stay silent: holding what was not seen is a false stop.
 
 The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1`.
+
+Search: stray files temp output bash redirects gate, untracked files stop reminder
 """
 import os
 import re
 import shlex
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
-# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
-# onto the search path itself, while running the file by path does, via sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ onto the path itself
-from claude_hook.claude_hook import claude_hook_input, claude_hook_run, claude_hook_stop_run  # noqa: E402
-from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
-                                      claude_hook_gate_note, claude_hook_gate_noted,
-                                      claude_hook_gate_off, claude_hook_gate_remember,
-                                      claude_hook_gate_spot)
-from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,  # noqa: E402
-                               CLACOTO_LEGACY_DIR)
+HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
+        'budget_ms': 4000, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'}
 
 # The tools the PreToolUse check stands on.
 CLAUDE_HOOK_GATE_STRAY_FILE_TOOLS = ('Bash',)
@@ -145,7 +137,41 @@ _CLACOTO_STRAY_OUTPUT_FLAGS = {
 _CLACOTO_STRAY_SCRIPT_VALUE_FLAGS = frozenset({'-c', '--command', '--log-out', '--log-in', '--log-io'})
 
 
-def claude_hook_gate_stray_file(command, cwd='.', seen_path=None, now=None) -> dict:
+def claude_hook_gate_stray_file(event: dict) -> dict:
+    """The gate's answer on the event — one of three shapes by the event name.
+
+    Args:
+        event: the hook input: a `PreToolUse` Bash call, a `UserPromptSubmit` prompt,
+            or a `Stop` at the turn end.
+
+    Returns:
+        dict: a `deny` answer on a stray target (first time only), a `block` answer with
+        the one-time reminder on `Stop`, `{}` everywhere else.
+
+    Search: stray gate hook answer stop reminder prompt baseline
+    """
+    data = event or {}
+    name = str(data.get('hook_event_name') or '')
+
+    if name == 'Stop':
+        text = claude_hook_gate_stray_file_stop(data)
+
+        return {} if not text else {'decision': 'block', 'reason': text}
+
+    if name == 'UserPromptSubmit':
+        claude_hook_gate_stray_file_snapshot(data)
+
+        return {}
+
+    got = data.get('tool_input') or {}
+    verdict = claude_hook_gate_stray_file_verdict(got.get('command') or '', data.get('cwd') or '.')
+
+    return ({} if not verdict['block']
+            else {'permissionDecision': 'deny',
+                  'permissionDecisionReason': claude_hook_gate_stray_file_format(verdict)})
+
+
+def claude_hook_gate_stray_file_verdict(command, cwd='.', seen_path=None, now=None) -> dict:
     """Whether to let this bash command through.
 
     Args:
@@ -161,7 +187,13 @@ def claude_hook_gate_stray_file(command, cwd='.', seen_path=None, now=None) -> d
     ⚠⚠ The second identical attempt passes — the memory is written **right here**, not by
     the caller. A target that turned exempt (tracked, ignored, moved to /tmp) closes its
     episode: `forget`, so a later stray write of the same name is cancelled again.
+
+    Search: stray output target bash command verdict cancels once
     """
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          # the plumbing: at call time
+                                      claude_hook_gate_forget, claude_hook_gate_off,
+                                      claude_hook_gate_remember, claude_hook_gate_spot)
+
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_STRAY_FILE_SEEN)
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS):
@@ -269,7 +301,13 @@ def claude_hook_gate_stray_file_snapshot(data: dict, seen_path=None, now=None) -
     ⚠ Only the first prompt of a session: a later prompt must not move the baseline —
     files littered in the first turn would become "already there" and never be named.
     Not a git repo, no git answer — nothing is written, the Stop backstop stays silent.
+
+    Search: session baseline untracked snapshot first prompt
     """
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_note,          # the plumbing: at call time
+                                      claude_hook_gate_noted, claude_hook_gate_off,
+                                      claude_hook_gate_spot)
+
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS):
         return
 
@@ -299,10 +337,16 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
         any of: the valve, `stop_hook_active` (the reminder itself caused this stop), not a
         git repo, no baseline (take one and stay silent), nothing new, already reminded.
 
+    Search: stop backstop one-time reminder new untracked files
     ⚠ The artifact dirs are exempt here too: the layer's own reports are not litter.
     ⚠ Nothing new closes the episode (`forget`): litter that appears again later is named
     again, instead of staying silent by a yesterday's reminder.
     """
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_forget,         # the plumbing: at call time
+                                      claude_hook_gate_asked, claude_hook_gate_note,
+                                      claude_hook_gate_noted, claude_hook_gate_off,
+                                      claude_hook_gate_remember, claude_hook_gate_spot)
+
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS) or data.get('stop_hook_active'):
         return ''
 
@@ -341,45 +385,6 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     claude_hook_gate_remember(key, seen, now=now)
 
     return _reminder(root, fresh)
-
-
-def main() -> int:
-    """The hook entry for all three events: the event name routes, stdin is read once.
-
-    `PreToolUse` Bash — code 2 cancels the command; `Stop` — code 2 hands the reminder to
-    the agent once; `UserPromptSubmit` — the baseline, always code 0. Input parsing, codes
-    and "pass on its own breakage" — in `claude_hook`.
-    """
-    data = claude_hook_input()
-    event = str(data.get('hook_event_name') or '')
-
-    if event == 'Stop':
-        return claude_hook_stop_run(_stop_look, data=data)
-
-    if event == 'UserPromptSubmit':
-        return claude_hook_stop_run(_snapshot_look, data=data)
-
-    return claude_hook_run(CLAUDE_HOOK_GATE_STRAY_FILE_TOOLS, _look, data=data)
-
-
-def _look(data: dict) -> str:
-    """The remark on this command or empty. The check shape for `claude_hook_run`."""
-    got = data.get('tool_input') or {}
-
-    return claude_hook_gate_stray_file_format(
-        claude_hook_gate_stray_file(got.get('command') or '', data.get('cwd') or '.'))
-
-
-def _stop_look(data: dict) -> str:
-    """The reminder at turn end or empty. The check shape for `claude_hook_stop_run`."""
-    return claude_hook_gate_stray_file_stop(data)
-
-
-def _snapshot_look(data: dict) -> str:
-    """The baseline at the first prompt; never a remark. The check shape for the runner."""
-    claude_hook_gate_stray_file_snapshot(data)
-
-    return ''
 
 
 def _fresh_files(root: str, entries) -> set:
@@ -736,6 +741,9 @@ def _stray(item: dict) -> bool:
 
 def _artifact(rel: str) -> bool:
     """The path is under the layer's own artifact dirs (`.clacoto/report/`, the legacy twin)."""
+    from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS,     # the layer: at call time
+                                         CLACOTO_DIR, CLACOTO_LEGACY_DIR)
+
     parts = Path(rel).parts
 
     return (len(parts) > 1 and parts[0] in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)
@@ -818,4 +826,13 @@ def _git(directory, *args):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_stray_file, HOOK))

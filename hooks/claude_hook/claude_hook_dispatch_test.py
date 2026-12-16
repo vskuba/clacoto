@@ -96,7 +96,7 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
     monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check', _never)
     monkeypatch.setattr(tool_shadow, 'claude_hook_gate_tool_shadow', _never)
     monkeypatch.setattr(deploy, 'claude_hook_gate_deploy', _never)
-    monkeypatch.setattr(stray_file, '_look', _never)
+    monkeypatch.setattr(stray_file, 'claude_hook_gate_stray_file', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0
     assert dispatch.claude_hook_dispatch_run('pre-write', {'tool_name': 'Read'}) == 0
