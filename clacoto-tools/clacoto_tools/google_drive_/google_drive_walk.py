@@ -203,14 +203,6 @@ async def google_drive_walk_groups(folder_id: str, key_path: str = '',
     return groups
 
 
-def google_drive_walk_wait(folder_id: str, key_path: str = '') -> list[dict]:
-    """The synchronous entrance to `google_drive_walk` — for scripts, CLI and tests.
-
-    Search: synchronous drive tree walk, walk a drive folder for scripts and tests, wait for the whole drive listing
-    """
-    return asyncio.run(google_drive_walk(folder_id, key_path))
-
-
 async def _folder_alike(name: str, parent: str, key_path: str) -> list[dict]:
     """Folders whose name matches the given one, ignoring edge spaces.
 
