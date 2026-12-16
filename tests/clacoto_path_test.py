@@ -30,48 +30,6 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]    # the repo root: this file lives in `tests/`
 
 CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
-# ^ «like in a shell» environment: without PYTHONPATH and machine variables.
-
-
-def _layer(base: Path) -> Path:
-    """Toy layer of the src layout: the wrapper + a package on each floor and under src/clacoto."""
-    core = base / 'layer'
-    (core / 'hooks' / 'pkg_a').mkdir(parents=True)
-    (core / 'hooks' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
-    (core / 'scripts' / 'pkg_s').mkdir(parents=True)
-    (core / 'scripts' / 'pkg_s' / '__init__.py').write_text('MARK = "s"\n', encoding='utf-8')
-    pkg = core / 'src' / 'clacoto'
-    (pkg / 'pkg_b').mkdir(parents=True)
-    (pkg / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
-    (pkg / 'pkg_r').mkdir(parents=True)
-    (pkg / 'pkg_r' / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'pkg_r' / '__main__.py').write_text('print("ran-r")\n', encoding='utf-8')
-    (pkg / 'pkg_m').mkdir(parents=True)
-    (pkg / 'pkg_m' / '__init__.py').write_text('', encoding='utf-8')
-    (pkg / 'pkg_m' / 'mod.py').write_text('print("ran-m")\n', encoding='utf-8')
-    shutil.copyfile(REPO / 'clacoto_path.py', core / 'clacoto_path.py')
-    shutil.copyfile(REPO / 'sitecustomize.py', core / 'sitecustomize.py')
-    return core
-
-
-def _src_pkg(core: Path, name: str, files: dict) -> Path:
-    """A package under the toy layer's `src/clacoto/` with the given files."""
-    where = core / 'src' / 'clacoto' / name
-    where.mkdir(parents=True)
-    for one, text in files.items():
-        (where / one).write_text(text, encoding='utf-8')
-    return where
-
-
-def _run(code: str, env: dict, cwd=None) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, '-c', code], env=env, cwd=cwd,
-                          capture_output=True, text=True, timeout=60)
-
-
-def _py_code(snippet: str, code: str) -> str:
-    return 'import sys\n' + snippet + code
 
 
 # ————— (a) PYTHONPATH —————
@@ -741,17 +699,6 @@ def test_alias_never_shadows_an_installed_library(tmp_path):
     assert done.stdout.split() == ['True', 'False', 'False']
 
 
-# ————— the conflict report —————
-
-
-def _pkg(base: Path, name: str, files: dict) -> Path:
-    where = base / name
-    where.mkdir(parents=True)
-    for one, text in files.items():
-        (where / one).write_text(text, encoding='utf-8')
-    return where
-
-
 def test_conflicts_names_module_and_init_losses(tmp_path):
     """The report sees exactly the two silent losses and nothing else."""
     from clacoto_path import clacoto_path_conflicts
@@ -819,3 +766,58 @@ def test_shadowing_answers_about_a_file_being_created(tmp_path):
 
     assert clacoto_path_shadowing(proj / 'clean_' / 'new.py', [proj, lay]) == []
     assert clacoto_path_shadowing(proj / 'clean_' / 'notes.md', [proj, lay]) == []
+
+
+# ^ «like in a shell» environment: without PYTHONPATH and machine variables.
+
+
+def _layer(base: Path) -> Path:
+    """Toy layer of the src layout: the wrapper + a package on each floor and under src/clacoto."""
+    core = base / 'layer'
+    (core / 'hooks' / 'pkg_a').mkdir(parents=True)
+    (core / 'hooks' / 'pkg_a' / '__init__.py').write_text('MARK = "a"\n', encoding='utf-8')
+    (core / 'scripts' / 'pkg_s').mkdir(parents=True)
+    (core / 'scripts' / 'pkg_s' / '__init__.py').write_text('MARK = "s"\n', encoding='utf-8')
+    pkg = core / 'src' / 'clacoto'
+    (pkg / 'pkg_b').mkdir(parents=True)
+    (pkg / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_b' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_b' / 'mod.py').write_text('MARK = "b"\n', encoding='utf-8')
+    (pkg / 'pkg_r').mkdir(parents=True)
+    (pkg / 'pkg_r' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_r' / '__main__.py').write_text('print("ran-r")\n', encoding='utf-8')
+    (pkg / 'pkg_m').mkdir(parents=True)
+    (pkg / 'pkg_m' / '__init__.py').write_text('', encoding='utf-8')
+    (pkg / 'pkg_m' / 'mod.py').write_text('print("ran-m")\n', encoding='utf-8')
+    shutil.copyfile(REPO / 'clacoto_path.py', core / 'clacoto_path.py')
+    shutil.copyfile(REPO / 'sitecustomize.py', core / 'sitecustomize.py')
+    return core
+
+
+def _src_pkg(core: Path, name: str, files: dict) -> Path:
+    """A package under the toy layer's `src/clacoto/` with the given files."""
+    where = core / 'src' / 'clacoto' / name
+    where.mkdir(parents=True)
+    for one, text in files.items():
+        (where / one).write_text(text, encoding='utf-8')
+    return where
+
+
+def _run(code: str, env: dict, cwd=None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, '-c', code], env=env, cwd=cwd,
+                          capture_output=True, text=True, timeout=60)
+
+
+def _py_code(snippet: str, code: str) -> str:
+    return 'import sys\n' + snippet + code
+
+
+# ————— the conflict report —————
+
+
+def _pkg(base: Path, name: str, files: dict) -> Path:
+    where = base / name
+    where.mkdir(parents=True)
+    for one, text in files.items():
+        (where / one).write_text(text, encoding='utf-8')
+    return where
