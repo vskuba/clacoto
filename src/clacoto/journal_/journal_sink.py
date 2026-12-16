@@ -1,5 +1,7 @@
 """Journal write: synchronous, with its own connection, and never raises.
 
+Search: journal write that never raises, synchronous log row with its own connection, error record survives the closing event loop
+
 ## ⚠⚠ Why synchronous while everything around is asynchronous
 
 The logger is called from anywhere: from a request handler, from an `rq` thread, from
@@ -46,6 +48,8 @@ _conn: pymysql.Connection | None = None
 def journal_sink_write(sql: str, row: tuple, what: str = 'journal') -> bool:
     """Execute a journal query and commit. Failure — `False`, without an exception.
 
+    Search: execute the journal query and commit, write a journal row without exceptions, journal insert returns false on failure
+
     Args:
         sql: the project query — its table and its columns. The layer knows nothing
             about them and should not: what is universal here is the write discipline,
@@ -76,6 +80,8 @@ def journal_sink_write(sql: str, row: tuple, what: str = 'journal') -> bool:
 
 def journal_sink_close() -> None:
     """Close the journal connection. Needed by one-off scripts and tests.
+
+    Search: close the journal connection, drop the journal database connection in a test, finish one-off journal writing
 
     ⚠ The app does not need to call it: the connection lives as long as the process,
     and closing it on shutdown is pointless — the process ends anyway.

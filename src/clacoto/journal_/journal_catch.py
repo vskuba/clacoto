@@ -1,5 +1,7 @@
 """A gate on the root logger: everything written as an error lands in the journal.
 
+Search: errors into the journal automatically, every logged exception reaches the database, catch unhandled asyncio errors into the journal, forget to write the error and lose it
+
 The journal can be filled with ad-hoc calls — "caught an exception, wrote it down".
 That works only until the first forgotten branch: the writing code is busy with its
 own job, and the journal line in it has to be **remembered**. A reminder that depends
@@ -101,6 +103,8 @@ def journal_catch_install(source: str, write, *, skip: tuple = (),
                           level: int = JOURNAL_CATCH_LEVEL) -> JournalCatch | None:
     """Attach the journal to the process loggers. Called next to `logging_init()`.
 
+    Search: attach the journal to the loggers, route logged errors into the journal table, install the error journal next to logging init
+
     Args:
         source: whose process this is — "server", "worker", "cron job". It goes into
             the journal line as is: the journal is not the place for a vocabulary
@@ -142,7 +146,10 @@ def journal_catch_install(source: str, write, *, skip: tuple = (),
 
 
 def journal_catch_remove() -> None:
-    """Remove the handler — needed by tests and one-off scripts, not by the app."""
+    """Remove the handler — needed by tests and one-off scripts, not by the app.
+
+    Search: detach the journal handler, remove the error journal in a test, stop routing errors into the journal
+    """
     global _current
 
     if _current is None:
@@ -157,7 +164,10 @@ def journal_catch_remove() -> None:
 
 
 def journal_catch_traceback(record: logging.LogRecord) -> str:
-    """Traceback of the record: from the exception, or from the call stack if none."""
+    """Traceback of the record: from the exception, or from the call stack if none.
+
+    Search: traceback of a log record, stack from the exception or the call site, where did the logged error break
+    """
     if journal_catch_failed(record):
         return ''.join(traceback_module.format_exception(*record.exc_info))
 
@@ -166,6 +176,8 @@ def journal_catch_traceback(record: logging.LogRecord) -> str:
 
 def journal_catch_context(record: logging.LogRecord) -> dict:
     """Where it happened. Fields chosen so a file can be opened from them.
+
+    Search: file and line where the error happened, journal context fields from a record, open the file that failed
 
     ⚠⚠ **The location is taken from the traceback, not from the record fields**,
     when there is an exception. Record fields show who called the logger, and it is
@@ -198,6 +210,8 @@ def journal_catch_context(record: logging.LogRecord) -> dict:
 
 def journal_catch_failed(record: logging.LogRecord) -> bool:
     """Whether the record carries a real exception.
+
+    Search: is this a real exception or noise, does the record carry an exception, noneType none traceback check
 
     ⚠ Checking `record.exc_info` alone is not enough: `logger_exception` is called
     even outside `except`, and then logging puts `(None, None, None)` into the record —
