@@ -303,12 +303,14 @@ def test_docs_check_skips_without_registered_blocks(tmp_path):
 
 def test_docs_check_passes_after_regenerate(tmp_path):
     """A regenerated tree — every block matches its renderer, the check is empty."""
+    _docs_layer(tmp_path)
     db.docs_blocks_regenerate(tmp_path)
     assert pc._check_docs(tmp_path, []) == []
 
 
 def test_docs_check_reports_a_drifted_block(tmp_path):
     """A page added after the regenerate drifts the TOC block; the finding names the fix."""
+    _docs_layer(tmp_path)
     db.docs_blocks_regenerate(tmp_path)
     (tmp_path / 'docs' / 'extra.md').write_text('# An extra page\n', encoding='utf-8')
     found = pc._check_docs(tmp_path, [])
@@ -319,6 +321,7 @@ def test_docs_check_reports_a_drifted_block(tmp_path):
 
 def test_docs_check_reports_a_missing_marker(tmp_path):
     """A registered docs file without the block's markers stops the deploy."""
+    _docs_layer(tmp_path)
     (tmp_path / 'docs').mkdir()
     (tmp_path / 'docs' / 'readme.md').write_text('# Docs\n\nNo markers.\n', encoding='utf-8')
     found = pc._check_docs(tmp_path, [])
@@ -635,3 +638,10 @@ def _commit(repo, subject, body='', author='t@users.noreply.github.com', committ
     env = dict(os.environ, GIT_AUTHOR_NAME='T', GIT_AUTHOR_EMAIL=author,
                GIT_COMMITTER_NAME='T', GIT_COMMITTER_EMAIL=committer or author)
     _git(repo, 'commit', '-qm', message, env=env)
+
+
+def _docs_layer(root):
+    """Mark a temp tree as the layer itself, the only tree the registered docs blocks apply to."""
+    mark = root / db.DOCS_BLOCKS_LAYER_MARK
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text('', encoding='utf-8')

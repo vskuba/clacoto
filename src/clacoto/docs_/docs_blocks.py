@@ -36,6 +36,8 @@ DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
 # Strictness levels of a finding — the same words the precheck uses.
 DOCS_BLOCKS_LEVEL_STOP = 'stop'
 DOCS_BLOCKS_LEVEL_LOOK = 'look'
+# The file that marks a tree as the layer itself: only there do the registered blocks apply.
+DOCS_BLOCKS_LAYER_MARK = 'src/clacoto/docs_/docs_blocks.py'
 
 
 # --- The block contract ---
@@ -190,13 +192,15 @@ def docs_blocks_layer_dir(base):
     Search: locate the docs tree, submodule or checkout docs dir, find the registered docs root
 
     A consumer project has the blocks under `.clacoto/core/docs`; a layer checkout has them
-    under `docs/`. Returns `None` when neither holds a registered file — the caller then skips
-    with a note instead of failing.
+    under `docs/`. Only a tree that IS the layer qualifies (it carries this engine's own source):
+    an extension or a project with its own `docs/readme.md` is not held to the layer's blocks.
+    Returns `None` when no such tree exists — the caller then skips with a note instead of failing.
     """
     base = Path(base)
     for candidate in (base / '.clacoto' / 'core', base):
         docs = candidate / 'docs'
-        if docs.is_dir() and any((candidate / rel).is_file() for rel, _, _ in DOCS_BLOCKS):
+        if (docs.is_dir() and (candidate / DOCS_BLOCKS_LAYER_MARK).is_file()
+                and any((candidate / rel).is_file() for rel, _, _ in DOCS_BLOCKS)):
             return candidate
     return None
 
