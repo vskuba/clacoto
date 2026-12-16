@@ -66,6 +66,10 @@ class ConfigEnvVar(NamedTuple):
     secret: a credential — empty generic default, never printed, never committed.
     owner: the file (package/module.py) or package that reads it (the place to ask about it).
     local: whether it belongs in the per-project machine file `.clacoto/.env`.
+    replaces: the rename this entry registers — for a deprecated old-name entry, the new name
+        that supersedes it; for a new family with a shape fallback, the old shape it answers for.
+        The deprecated-alias registry (`clacoto.clacoto.clacoto_alias`) derives its env rows from
+        this field, so an env rename is registered here once, never copied.
     """
 
     name: str
@@ -74,6 +78,7 @@ class ConfigEnvVar(NamedTuple):
     secret: bool = False
     owner: str = ''
     local: bool = False
+    replaces: str = ''
 
 
 # The usage-journal console and marker names (owner `tool_/tool_usage.py`). These constants are
@@ -142,8 +147,10 @@ CONFIG_ENV_VARS = (
                  owner='deploy_/deploy_precheck.py'),
     ConfigEnvVar(TOOL_USAGE_PROBE_ENV, 'mark a search as a probe so it stays out of usage statistics',
                  owner='tool_/tool_usage.py'),
+    ConfigEnvVar('CLACOTO_ALIAS_WARN', 'let the deprecated-alias warning speak under pytest (a test that pins it)',
+                 owner='clacoto/clacoto_alias.py'),
     ConfigEnvVar('PROJECT_AI_NAME', 'legacy name of CLACOTO_NAME, still read as a fallback',
-                 owner='project/project_tools.py'),
+                 owner='project/project_tools.py', replaces='CLACOTO_NAME'),
     ConfigEnvVar('PROJECT_SETUP_VENV_REBOOT', 'setup re-creates the venv even when it exists',
                  owner='project/project_setup.py'),
     ConfigEnvVar('VIRTUAL_ENV', 'the active virtual environment the project detects', owner='project/project.py'),
@@ -209,13 +216,13 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLAUDE_PLUGIN_OPTION_PYTHON', 'the userConfig python the plugin runs tools on',
                  owner='project/project_setup.py'),
     ConfigEnvVar('CLACOTO_PLUGIN_PYTHON', 'deprecated interpreter env the plugin still reads',
-                 owner='scripts/claude_plugin.py'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON'),
     ConfigEnvVar('PROJECT_AI_PYTHON', 'legacy interpreter env the plugin still reads',
-                 owner='scripts/claude_plugin.py'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON'),
     ConfigEnvVar('CLAUDE_PLUGIN_OPTION_EVERYWHERE', 'the userConfig option: checkpoints on in all folders',
                  owner='scripts/claude_plugin.py'),
     ConfigEnvVar('CLACOTO_PLUGIN_EVERYWHERE', 'deprecated everywhere env the plugin still reads',
-                 owner='scripts/claude_plugin.py'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_EVERYWHERE'),
     ConfigEnvVar('CLAUDE_RECIPE_SHOW_COLOR', 'color the recipe-show hook output', default='1',
                  owner='hooks/claude_hook.py'),
     ConfigEnvVar('CLAUDE_SESSION_TRANSCRIPT_HOMES', 'the home globs whose transcripts the session reads',
@@ -338,7 +345,7 @@ CONFIG_ENV_VARS = (
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',
-                 owner='ai_/ai_local.py'),
+                 owner='ai_/ai_local.py', replaces=r'[A-Za-z]+\d+_*'),
     ConfigEnvVar('LLM_*_API_KEY', 'per-role local server key', secret=True, owner='ai_/ai_local.py'),
     ConfigEnvVar('LLM_*_MODEL', 'per-role served model name', owner='ai_/ai_local.py'),
     ConfigEnvVar('LLM_*_TIMEOUT', 'per-role request timeout', owner='ai_/ai_local.py'),
@@ -351,7 +358,8 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('MYSQL_*_DATABASE', 'a named database profile database', owner='mysql_/mysql_query.py'),
     ConfigEnvVar('MYSQL_*_SSL', 'a named database profile ssl flag', owner='mysql_/mysql_query.py'),
     ConfigEnvVar('MYSQL_*_WIREGUARD', 'a named database profile wireguard tunnel', owner='mysql_/mysql_query.py'),
-    ConfigEnvVar('PROJECT_AI_*', 'the legacy PROJECT_AI_* fallback of the CLACOTO_* names', owner='project/project.py'),
+    ConfigEnvVar('PROJECT_AI_*', 'the legacy PROJECT_AI_* fallback of the CLACOTO_* names', owner='project/project.py',
+                 replaces='CLACOTO_*'),
 )
 
 # Exact names only — the families (a `*` in the name) are matched separately by fnmatch.
@@ -472,15 +480,17 @@ def config_env_local() -> tuple:
 
 
 def config_env_table() -> str:
-    """The docs table: one row per entry — name, purpose, default, secret, owner, local.
+    """The docs table: one row per entry — name, purpose, default, secret, owner, local, replaces.
 
     Search: env registry table, the env var docs table, generate the env docs rows.
 
     A callable default renders as `(project folder name)`; an empty default as `(empty)`.
     No real value is ever read or printed — the table is built from the registry alone.
+    The `Replaces` column shows the rename the entry registers (`ConfigEnvVar.replaces`): the
+    new name a deprecated old-name entry answers to, or the old shape a new family answers for.
     """
-    lines = ['| Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` |',
-             '|------|---------|---------|--------|-------|--------------------|']
+    lines = ['| Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` | Replaces |',
+             '|------|---------|---------|--------|-------|--------------------|----------|']
     for var in CONFIG_ENV_VARS:
         if callable(var.default):
             default = '(project folder name)'
@@ -488,9 +498,10 @@ def config_env_table() -> str:
             default = var.default or '(empty)'
         default = default.replace('|', '\\|')
         purpose = var.purpose.replace('|', '\\|')
+        replaces = f'`{var.replaces}`' if var.replaces else '—'
         lines.append(f'| `{var.name}` | {purpose} | `{default}` | '
                      f'{"yes" if var.secret else "no"} | {var.owner} | '
-                     f'{"yes" if var.local else "no"} |')
+                     f'{"yes" if var.local else "no"} | {replaces} |')
     return '\n'.join(lines)
 
 

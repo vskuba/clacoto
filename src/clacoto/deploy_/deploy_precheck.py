@@ -26,6 +26,7 @@ every deploy, and it is needed exactly every time.
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
+| `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -101,7 +102,10 @@ from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
-from clacoto.config_.config_env import config_env_page_drift
+from clacoto.config_.config_env import CONFIG_ENV_VARS, config_env_page_drift
+from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
+                                           clacoto_alias_page_drift, clacoto_alias_rows,
+                                           clacoto_alias_sites)
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
@@ -113,7 +117,7 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'layers', 'js', 'migrations', 'collate',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'alias', 'layers', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin', 'hooks')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
@@ -405,6 +409,83 @@ def _check_env(base: Path, going) -> list[dict]:
     return [{'check': 'env', 'level': DEPLOY_PRECHECK_STOP,
              'where': _short(base, one['where']), 'what': one['what']}
             for one in config_env_page_drift(str(page))]
+
+
+def _check_alias(base: Path, going) -> list[dict]:
+    """The deprecated-alias registry held to the tree: a site without a row, a row without a place.
+
+    ⚠ Like `env`, applicability depends on the **repository**: the check runs where the layer's
+    `docs/alias_registry.md` lives and is skipped with a note elsewhere. Four properties, all
+    `stop` (deterministic, cheap, repository-wide — not change-scoped):
+
+    * the docs page drifted from `clacoto_alias.py` (regenerate with `--docs`);
+    * a row's `where` no longer exists (the file is gone, or the line is past its end);
+    * an alias site in the tree has no row (the AST scan `clacoto_alias_sites`: an `old = new`
+      rebind, a re-export shim, an `import … as old` in a deprecated module);
+    * a row's `remove_after` has passed (the alias may now be removed — the wall).
+
+    A deprecated env entry (its purpose names a legacy/deprecated name, env or fallback) must
+    carry `replaces` — the env rename is registered in `config_env` once, never left implicit.
+    """
+    page = base / 'docs' / 'alias_registry.md'
+    if not page.is_file():
+        return [_note('alias', 'no docs/alias_registry.md — skipped')]
+
+    out = [{'check': 'alias', 'level': DEPLOY_PRECHECK_STOP,
+            'where': _short(base, one['where']), 'what': one['what']}
+           for one in clacoto_alias_page_drift(str(page))]
+
+    for row in clacoto_alias_rows():
+        spot = _alias_where_path(base, row.where)
+        if spot is None:
+            out.append({'check': 'alias', 'level': DEPLOY_PRECHECK_STOP, 'where': row.where,
+                        'what': f'row `{row.old}` points at a place that does not exist'})
+
+    for row in clacoto_alias_expired():
+        out.append({'check': 'alias', 'level': DEPLOY_PRECHECK_STOP, 'where': row.where,
+                    'what': f'`{row.old}` is past its remove_after ({row.remove_after}) — '
+                            f'remove it or push the date'})
+
+    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS, 'scripts')
+             if (base / one).exists()]
+    root_py = base / 'clacoto_path.py'
+    files = [one for spot in spots for one in file_walk(spot, ('.py',))]
+    if root_py.is_file():
+        files.append(root_py)
+    for one in files:
+        for site in clacoto_alias_sites(one, base):
+            if clacoto_alias_of(site['old']) is None:
+                out.append({'check': 'alias', 'level': DEPLOY_PRECHECK_STOP,
+                            'where': f'{_short(base, one)}:{site["line"]}',
+                            'what': f'alias site `{site["old"]}` ({site["shape"]}) has no registry row'})
+
+    for var in CONFIG_ENV_VARS:
+        if re.search(r'(legacy|deprecated)\b.*\b(name|env|fallback)', var.purpose, re.I) \
+                and not var.replaces:
+            out.append({'check': 'alias', 'level': DEPLOY_PRECHECK_STOP, 'where': var.owner,
+                        'what': f'deprecated env `{var.name}` carries no `replaces` — '
+                                f'register the rename in config_env'})
+    return out
+
+
+def _alias_where_path(base: Path, where: str):
+    """Resolve a row's `where` (`package/module.py:line`) to a file: root-relative, then src/clacoto.
+
+    Returns the Path when the file exists and the line (if given) is within it; None otherwise.
+    """
+    found = re.match(r'^(.*?):(\d+)$', where)
+    rel, line = (found.group(1), int(found.group(2))) if found else (where, 0)
+    for spot in (base / rel, base / 'src' / 'clacoto' / rel):
+        if spot.is_file():
+            if line:
+                try:
+                    count = len(spot.read_text(encoding='utf-8').splitlines())
+                except OSError:
+                    return None
+                if line > count:
+                    return None
+            return spot
+    return None
 
 
 def _check_layers(base: Path, going) -> list[dict]:
@@ -968,7 +1049,7 @@ def _check_hooks(base: Path, going) -> list[dict]:
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
-           'layers': _check_layers,
+           'alias': _check_alias, 'layers': _check_layers,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,

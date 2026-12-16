@@ -69,6 +69,12 @@ def _option_env(*names: str) -> str:
     for name in names:
         value = os.environ.get(name, '').strip()
         if value:
+            try:
+                from clacoto.clacoto.clacoto_alias import clacoto_alias_env_warn
+            except ImportError:
+                pass
+            else:
+                clacoto_alias_env_warn(name)   # the old name supplied the value
             return value
     return ''
 

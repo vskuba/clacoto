@@ -268,8 +268,12 @@ def project_tools_project(root='.') -> str:
     name = ''
     try:
         from clacoto.config_.config_ import config_get  # the import is the layer itself: .env + .env.local
-        name = str(config_get(PROJECT_TOOLS_NAME_ENV) or config_get('PROJECT_AI_NAME')
-                    or '')                          # the former `.env` label — a name too
+        name = str(config_get(PROJECT_TOOLS_NAME_ENV) or '')
+        if not name:
+            name = str(config_get('PROJECT_AI_NAME') or '')   # the former `.env` label — a name too
+            if name:
+                from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+                clacoto_alias_warn('PROJECT_AI_NAME', PROJECT_TOOLS_NAME_ENV, 'env-var')
     except Exception:  # noqa: BLE001 — no config layer (or dotenv) — bare environment
         name = clacoto_env_value(PROJECT_TOOLS_NAME_ENV)
     if name.strip():
@@ -1358,6 +1362,10 @@ def project_tools_main(argv=None) -> int:
     if command == 'usage':
         return _project_tools_usage_cmd(project, root, rest)
 
+    folded = _project_tools_fold_renamed(command)
+    if folded != command:
+        from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+        clacoto_alias_warn(command, folded, 'module')   # an old package name at the dispatch
     got = project_tools_resolve(command, root)
     if not got['module']:
         renamed = _project_tools_renamed(command, root)
@@ -1531,10 +1539,14 @@ def _project_tools_renamed(name: str, root) -> str:
     """
     module = project_tools_load(project_tools_declaration(root, PROJECT_TOOLS_RESOLVE_FILE),
                                 f'{PROJECT_TOOLS_NS}clacoto_resolve')
-    hook = next((getattr(module, n) for n in ('clacoto_resolve', 'project_ai_resolve')
-                 if callable(getattr(module, n, None))), None) if module else None
+    hook_name = next((n for n in ('clacoto_resolve', 'project_ai_resolve')
+                      if callable(getattr(module, n, None))), None) if module else None
+    hook = getattr(module, hook_name) if hook_name else None
     if not callable(hook):
         return ''
+    if hook_name == 'project_ai_resolve':
+        from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+        clacoto_alias_warn('project_ai_resolve', 'clacoto_resolve', 'function')
     try:
         return str(hook(name) or '')
     except Exception as exc:  # noqa: BLE001 — a broken hook does not cancel the hint
@@ -3161,6 +3173,9 @@ def _project_tools_env_names(root) -> list:
         for value in found.get(key, []):
             if value not in names:
                 names.append(value)
+                if key != PROJECT_TOOLS_NAME_ENV:
+                    from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+                    clacoto_alias_warn(key, PROJECT_TOOLS_NAME_ENV, 'env-var')
     return names
 
 

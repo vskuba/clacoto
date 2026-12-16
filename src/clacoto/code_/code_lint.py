@@ -137,6 +137,7 @@ Usage:
 """
 import argparse
 import ast
+import datetime
 import difflib
 import io
 import json
@@ -145,6 +146,7 @@ import os
 import re
 import sys
 import tokenize
+from functools import lru_cache
 from pathlib import Path
 
 # The file is also run by path (`python3 clacoto/code_/code_lint.py`).
@@ -160,6 +162,8 @@ from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.config_.config_env import config_env_known
+from clacoto.clacoto.clacoto_alias import (clacoto_alias_of, clacoto_alias_rows,
+                                           clacoto_alias_sites_tree)
 
 # What counts as a violation. ⚠ The words are short: they go into `--json` and are read
 # by calling code, not only by a human. One `kind` word per rule, as `docs/tool_pattern.md`
@@ -177,6 +181,8 @@ CODE_LINT_PACKAGE_DIR = 'package_dir'
 CODE_LINT_TEST = 'test_file'
 CODE_LINT_CLI = 'cli_help'
 CODE_LINT_ENV = 'env_registry'
+CODE_LINT_ALIAS_USE = 'alias_use'                  # a reference to a registered deprecated old name
+CODE_LINT_ALIAS_REGISTRATION = 'alias_registration'  # an alias site with no registry row
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
@@ -309,6 +315,12 @@ CODE_LINT_HINTS = {
     CODE_LINT_ENV: 'the env variable is not declared in the registry — add it to '
                    'config_/config_env.py (name, purpose, default, secret, owner), or, for a '
                    'path-plugged extension repo, to its .clacoto/env.json (docs/ecosystem.md §3.4)',
+    CODE_LINT_ALIAS_USE: 'this names a deprecated alias — use the live name the registry points '
+                         'to (clacoto/clacoto_alias.py, `--of <old>`); a row past its '
+                         'remove_after is a wall',
+    CODE_LINT_ALIAS_REGISTRATION: 'an alias site (old = new rebind, re-export shim, import … as '
+                                  'old) has no registry row — register it in '
+                                  'clacoto/clacoto_alias.py (or config_env.replaces for an env)',
     CODE_LINT_TEST_SHAPE: 'a test file is `<module>_test.py` beside the module it tests, '
                           'or lives in a `tests/` suite dir',
     CODE_LINT_TEST_NAME: 'a public test is named `test_<what>` in Latin letters; a helper '
@@ -683,6 +695,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     else:
         out.extend(_runnable_checks(tree, path, text, change))
     out.extend(_env_checks(tree, path, change, str(root)))
+    out.extend(_alias_checks(tree, path, change, str(root)))
 
     return out
 
@@ -1153,7 +1166,11 @@ def _function_checks(tree, path: Path, change: dict, typo_lines: set) -> list:
         # The name rules judge the code: a docstring-only edit does not promote them.
         level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
 
-        if name not in (prefix, path.stem) and not name.startswith(prefix + '_'):
+        # `clacoto_` is the layer's own namespace: a core function carrying it is namespaced
+        # to the layer whatever module hosts it (clacoto_env_value, clacoto_tool_dirs), so it
+        # conforms without the host file's prefix.
+        if name not in (prefix, path.stem) and not name.startswith(prefix + '_') \
+                and not name.startswith('clacoto_'):
             out.append(_at(str(path), node.lineno, name, CODE_LINT_PREFIX, None,
                            f"{CODE_LINT_HINTS[CODE_LINT_PREFIX]}: `{prefix}_...`",
                            level))
@@ -1284,6 +1301,101 @@ def _env_checks(tree, path: Path, change: dict, root: str = '') -> list:
         out.append(_at(str(path), line, key, CODE_LINT_ENV, None,
                        CODE_LINT_HINTS[CODE_LINT_ENV], level))
     return out
+
+
+def _alias_checks(tree, path: Path, change: dict, root: str = '') -> list:
+    """The deprecated-alias rules on one module: a use of an old name, a site without a row.
+
+    `alias_use` — an import, call or attribute naming a registered old function or module, or a
+    run-line string (a direct call argument) naming an old module address. `alias_registration`
+    — an alias site (`clacoto_alias_sites_tree`, the same parsed tree) the registry has no row
+    for. The registry and the env registry hold the old names on purpose and are exempt; test
+    files are routed to the test profile before this. Level: `stop` on a new/changed line,
+    `look` on the debt; a row past its `remove_after` is a wall — `stop` whatever the change.
+    """
+    if path.name in ('clacoto_alias.py', 'config_env.py'):
+        return []
+
+    func_rows, mod_rows = _alias_index()
+    today = datetime.date.today().isoformat()
+    out = []
+    for line, old, row in _alias_uses(tree, func_rows, mod_rows):
+        wall = bool(row.remove_after) and row.remove_after < today
+        level = CODE_LINT_STOP if wall or code_change_stops(change, line) else CODE_LINT_LOOK
+        what = CODE_LINT_HINTS[CODE_LINT_ALIAS_USE]
+        if wall:
+            what = f'`{old}` is past its remove_after ({row.remove_after}) — {what}'
+        out.append(_at(str(path), line, old, CODE_LINT_ALIAS_USE, None, what, level))
+
+    for site in clacoto_alias_sites_tree(tree, path, root):
+        if clacoto_alias_of(site['old']) is None:
+            level = (CODE_LINT_STOP if code_change_stops(change, site['line'])
+                     else CODE_LINT_LOOK)
+            out.append(_at(str(path), site['line'], site['old'], CODE_LINT_ALIAS_REGISTRATION,
+                           None, CODE_LINT_HINTS[CODE_LINT_ALIAS_REGISTRATION], level))
+    return out
+
+
+@lru_cache(maxsize=1)
+def _alias_index() -> tuple:
+    """The function-old and module-old rows, indexed by old name — built once per process.
+
+    The registry derives its rows live, but a lint run reads a stable tree; the cache keeps the
+    per-file check a dict lookup instead of a registry rebuild. Only function and module kinds
+    name a code reference — an env or layout alias is not an import or a call.
+    """
+    rows = clacoto_alias_rows()
+    func_rows = {row.old: row for row in rows if row.kind == 'function'}
+    mod_rows = {row.old: row for row in rows if row.kind == 'module'}
+    return func_rows, mod_rows
+
+
+def _alias_uses(tree, func_rows: dict, mod_rows: dict):
+    """Yield `(line, old, row)` for every reference to a registered old function or module name.
+
+    Imports of an old module (whole or by its dotted head), an old function imported by name,
+    a load or attribute of an old function name, and an old module address handed to a call as
+    a literal (a run line / `import_module`). Bare data strings (a codemod rule table) are not
+    call arguments and are left alone — they name the old address to rewrite it, not to use it.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                row = mod_rows.get(alias.name)
+                if row:
+                    yield node.lineno, alias.name, row
+        elif isinstance(node, ast.ImportFrom):
+            row = _alias_module_row(node.module or '', mod_rows)
+            if row:
+                yield node.lineno, node.module, row
+            for alias in node.names:
+                frow = func_rows.get(alias.name)
+                if frow:
+                    yield node.lineno, alias.name, frow
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            row = func_rows.get(node.id)
+            if row:
+                yield node.lineno, node.id, row
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+            row = func_rows.get(node.attr)
+            if row:
+                yield node.lineno, node.attr, row
+        elif isinstance(node, ast.Call):
+            for arg in node.args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    row = mod_rows.get(arg.value)
+                    if row:
+                        yield node.lineno, arg.value, row
+
+
+def _alias_module_row(module: str, mod_rows: dict):
+    """The module-old row an import address names: exact, or by its dotted package head."""
+    if module in mod_rows:
+        return mod_rows[module]
+    for old, row in mod_rows.items():
+        if module.startswith(old + '.'):
+            return row
+    return None
 
 
 def _hook_checks(tree, path: Path, change: dict) -> list:

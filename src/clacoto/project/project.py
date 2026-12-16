@@ -122,7 +122,12 @@ def clacoto_env_value(name: str) -> str:
     if value:
         return value
     if name.startswith('CLACOTO_'):
-        return os.environ.get('PROJECT_AI_' + name[len('CLACOTO_'):], '')
+        old = 'PROJECT_AI_' + name[len('CLACOTO_'):]
+        value = os.environ.get(old, '')
+        if value:
+            from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+            clacoto_alias_warn(old, name, 'env-var')   # the old name supplied the value
+        return value
     return ''
 
 

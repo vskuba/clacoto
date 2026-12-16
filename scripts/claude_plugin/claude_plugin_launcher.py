@@ -93,6 +93,7 @@ def claude_plugin_launcher_everywhere() -> bool:
     """Whether the checkpoints are on in all folders: the userConfig answer or the deprecated env."""
     for name in CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS:
         if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
+            _launcher_alias_warn(name)
             return True
     return False
 
@@ -191,6 +192,7 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
     for name in CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV:
         value = os.environ.get(name, '').strip()
         if value and Path(value).is_file() and os.access(value, os.X_OK):
+            _launcher_alias_warn(name)
             return value
     bases = _launcher_bases(Path(root or Path.cwd()))
     for base in bases:
@@ -267,3 +269,16 @@ def _launcher_settings_text(cwd) -> list:
         except OSError:
             continue
     return texts
+
+
+def _launcher_alias_warn(name: str) -> None:
+    """Warn once if `name` is a registered deprecated env that just supplied a value.
+
+    Silent without the layer (the launcher may run under the system python before the
+    interpreter is chosen) and under a probe — the registry's own valve decides.
+    """
+    try:
+        from clacoto.clacoto.clacoto_alias import clacoto_alias_env_warn
+    except ImportError:
+        return
+    clacoto_alias_env_warn(name)

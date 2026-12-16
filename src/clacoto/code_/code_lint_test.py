@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
+from clacoto.code_.code_lint import (CODE_LINT_ALIAS_REGISTRATION, CODE_LINT_ALIAS_USE,
+                                     CODE_LINT_CLI, CODE_LINT_CYRILLIC,
                                      CODE_LINT_DOCSTRING, CODE_LINT_ENV,
                                      CODE_LINT_FILE_ACTION,
                                      CODE_LINT_FOLDER_WORD, CODE_LINT_GRAMMAR,
@@ -1847,6 +1848,119 @@ def test_env_family_from_the_repo_file_is_quiet(tmp_path):
     assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
 
 
+# ── the deprecated-alias rules ──
+
+# `alias_use` names a registered old function or module; `alias_registration` catches an alias
+# site the registry has no row for. Both stop on new/changed code and look on the debt; a row
+# past its remove_after is a wall. The registry and the env registry hold old names on purpose.
+
+def test_alias_use_stops_on_a_new_call_of_an_old_function(tmp_path):
+    """A new module calling a registered old function name is a stop."""
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        from project.project import project_root
+
+
+        def note_book_run(path):
+            """Use the old name."""
+            return project_root(path)
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert found and all(one['level'] == 'stop' for one in found)
+    assert any(one['name'] == 'project_root' for one in found)
+
+
+def test_alias_use_stops_on_a_new_import_of_an_old_module(tmp_path):
+    """A new module importing a registered old module address is a stop."""
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        import tool_.tool_cli
+
+
+        def note_book_run():
+            """Touch the shim."""
+            return tool_.tool_cli
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert found and all(one['level'] == 'stop' for one in found)
+
+
+def test_alias_use_debt_is_look_and_touch_makes_it_stop(tmp_path):
+    """An old call of a deprecated name is look; editing the function that holds it makes it stop."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        from project.project import project_root
+
+
+        def note_book_run(path):
+            """Use the old name."""
+            return project_root(path)
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    old = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert old and all(one['level'] == 'look' for one in old)
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace('return project_root(path)',
+                                                            'return project_root(path or ".")'),
+                    encoding='utf-8')
+    new = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert any(one['level'] == 'stop' and one['name'] == 'project_root' for one in new)
+
+
+def test_alias_use_wall_stops_past_remove_after(tmp_path, monkeypatch):
+    """A row past its remove_after is a wall: the use stops even on an untouched debt line."""
+    from clacoto.code_ import code_lint as cl
+    from clacoto.clacoto.clacoto_alias import DeprecatedAlias
+    row = DeprecatedAlias('note_book_old', 'note_book_new', 'function', 'x.py:1',
+                          '2020-01-01', '2020-01-02')
+    monkeypatch.setattr(cl, '_alias_index', lambda: ({'note_book_old': row}, {}))
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        def note_book_run():
+            """Use the past-due name."""
+            return note_book_old()
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert found and all(one['level'] == 'stop' for one in found)
+    assert any('remove_after' in one['what'] for one in found)
+
+
+def test_alias_registration_stops_on_a_new_unregistered_site(tmp_path):
+    """A new old = new rebind the registry has no row for is a stop."""
+    _file(tmp_path, 'note_book.py', '''
+        """A module."""
+        note_book_root = config_root_note_book_root
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_REGISTRATION]
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert found[0]['name'] == 'note_book_root'
+
+
+def test_alias_registration_quiet_on_a_registered_site(tmp_path):
+    """A rebind whose old name is registered gives no registration finding."""
+    _file(tmp_path, 'note_book.py', '''
+        """A module."""
+        project_root = config_root_project_root
+    ''')
+    assert [one for one in _alias_kinds(tmp_path)
+            if one['kind'] == CODE_LINT_ALIAS_REGISTRATION] == []
+
+
+def test_alias_rules_exempt_the_registry_and_the_env_registry():
+    """The registry and config_env hold the old names on purpose — no alias findings there."""
+    root = Path(__file__).resolve().parents[3]
+    for rel in ('src/clacoto/clacoto/clacoto_alias.py', 'src/clacoto/config_/config_env.py'):
+        assert [one for one in code_lint(root / rel)
+                if one['kind'] in (CODE_LINT_ALIAS_USE, CODE_LINT_ALIAS_REGISTRATION)] == []
+
+
 # ── the hook profile ──
 
 # The next step is one dispatcher per event importing every hook of that event, so these rules
@@ -2314,6 +2428,12 @@ def _order(root) -> list:
     """The order findings only: the fixtures live outside git, so the pattern rules
     there are noisy by design — the order half must stay provably unchanged."""
     return [one for one in code_lint(root) if one['kind'] in CODE_LINT_ORDER_KINDS]
+
+
+def _alias_kinds(root) -> list:
+    """The deprecated-alias findings only: a use of an old name, a site without a row."""
+    return [one for one in code_lint(root)
+            if one['kind'] in (CODE_LINT_ALIAS_USE, CODE_LINT_ALIAS_REGISTRATION)]
 
 
 def _file(root, name: str, code: str) -> None:

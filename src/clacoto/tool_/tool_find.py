@@ -73,6 +73,7 @@ from clacoto.tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_RO
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
+from clacoto.clacoto.clacoto_alias import clacoto_alias_rows, clacoto_alias_warn
 from clacoto.tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 TOOL_FIND_LIMIT = 12
@@ -106,6 +107,8 @@ TOOL_FIND_PROJECT = 1.15        # a small bonus for a project-root finding in th
                                 # tool is the most specific answer to the project's query — the same idea as
                                 # TOOL_FIND_STEPS_PROJECT in the chain walk, multiplicative so the printed weight
                                 # stays the ordering key
+TOOL_FIND_DEPRECATED = 0.5      # a registered deprecated alias ranks below its live twin: the same multiplicative
+                                # penalty idea, so the weight stays the ordering key and the live name wins a tie
 
 # English suffixes stripped before comparing Latin words — the same idea as
 # `TOOL_FIND_ENDINGS` for Russian: snapshots, capturing, captured normalise to a common
@@ -337,7 +340,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     # the third key — the path without floors: at equal weights the order is by words,
     # not by "who lives on which floor" (otherwise a package move reshuffles the tail of the output)
     tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
-    boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0) for i in score}
+    dep_funcs, dep_mods = _tool_find_deprecated_index()
+    deprecated = {i: _tool_find_deprecated(records[i], dep_funcs, dep_mods) for i in score}
+    boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
+             * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0) for i in score}
     ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
 
     out = []
@@ -348,6 +354,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
         # `weight` is the very ordering key; the same number is printed that the sort is by:
         # "67% third after 64%" reads by the agent as a broken output.
         record['weight'] = round(score[index] * coverage[index] * boost[index], 2)
+        new_name, remove_after = deprecated[index]
+        if new_name:
+            record['deprecated'] = new_name
+            record['remove_after'] = remove_after
         out.append(record)
 
     return out
@@ -512,6 +522,10 @@ def tool_find_text(found: list[dict]) -> str:
             lines.append(f"      run: {item['run']}")
         if item['summary']:
             lines.append(f"      {item['summary']}")
+        if item.get('deprecated'):
+            removal = f", removal {item['remove_after']}" if item.get('remove_after') else ''
+            lines.append(f"      deprecated alias — use {item['deprecated']}{removal}")
+            clacoto_alias_warn(item['name'], item['deprecated'])
 
     return '\n'.join(lines)
 
@@ -542,6 +556,9 @@ def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
         if item.get('run'):                      # a foreign root without a run line — not a hint
             line += f"  ({item['run']})"
         line += f" — {item['summary']}" if item['summary'] else ''
+        if item.get('deprecated'):
+            line += f"  [deprecated -> {item['deprecated']}]"
+            clacoto_alias_warn(item['name'], item['deprecated'])
         lines.append(line)
 
     rest = len(found) - len(lines)
@@ -1231,6 +1248,38 @@ def _drop_tests(records: list[dict], score: dict[int, float],
     for index in [i for i in score if _is_test(records[i])]:
         del score[index]
         covered.pop(index, None)
+
+
+def _tool_find_deprecated_index() -> tuple:
+    """The deprecated-alias lookup for one query: function olds and module-address olds, each → (new, remove_after).
+
+    Built once per query from the registry (the rows are derived live), so the per-record mark
+    is a dict lookup, not a registry rebuild. Only function and module kinds annotate a finding:
+    an env or layout alias is not a catalog record.
+    """
+    funcs: dict = {}
+    mods: dict = {}
+    for row in clacoto_alias_rows():
+        if row.kind == 'function':
+            funcs[row.old] = (row.new, row.remove_after)
+        elif row.kind == 'module':
+            mods[row.old] = (row.new, row.remove_after)
+    return funcs, mods
+
+
+def _tool_find_deprecated(record: dict, funcs: dict, mods: dict) -> tuple:
+    """(new name, remove_after) when the record is a registered deprecated alias, else ('', '').
+
+    A function record answers by its name; a module shim answers by its dotted address
+    (`code_/code_def_order.py` → `code_.code_def_order`).
+    """
+    hit = funcs.get(record.get('name', ''))
+    if hit:
+        return hit
+    where = record.get('where', '')
+    if where.endswith('.py'):
+        return mods.get(where[:-3].replace('/', '.'), ('', ''))
+    return ('', '')
 
 
 def _idf(df: int, total: int) -> float:

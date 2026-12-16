@@ -1,0 +1,270 @@
+"""Tests for `clacoto_alias`: the one deprecated-alias registry — rows, lookup, warn, docs, sites.
+
+The registry records every old name the layer still answers to, derives the env rows from
+`config_env.replaces` and the package renames from `clacoto_path` by reference, warns once at the
+reader seams, generates the docs page, and scans the tree for alias sites. These tests pin the
+record shape, the lookup folding, the warn-once valve, the docs drift, and the site scan.
+"""
+import datetime
+import re
+from pathlib import Path
+
+import clacoto_path
+from clacoto.clacoto import clacoto_alias as ca
+from clacoto.clacoto.clacoto_alias import (CLACOTO_ALIASES, CLACOTO_ALIAS_BY_OLD,
+                                           CLACOTO_ALIAS_KINDS, DeprecatedAlias,
+                                           clacoto_alias_expired, clacoto_alias_of,
+                                           clacoto_alias_page, clacoto_alias_page_drift,
+                                           clacoto_alias_rows, clacoto_alias_sites,
+                                           clacoto_alias_warn)
+
+_ISO = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def test_every_row_has_a_valid_shape():
+    """Each row names a kind, a place, an ISO since date, and an ISO-or-empty remove_after."""
+    for row in clacoto_alias_rows():
+        assert row.kind in CLACOTO_ALIAS_KINDS, row
+        assert row.old and row.new and row.where, row
+        assert _ISO.match(row.since), row
+        assert row.remove_after == '' or _ISO.match(row.remove_after), row
+
+
+def test_by_old_covers_the_static_tuple():
+    """The static index answers for every static row, once per old name."""
+    assert set(CLACOTO_ALIAS_BY_OLD) == {row.old for row in CLACOTO_ALIASES}
+    assert all(CLACOTO_ALIAS_BY_OLD[row.old] == row for row in CLACOTO_ALIASES)
+
+
+def test_of_finds_a_function_alias():
+    """A bare old function name answers with its row."""
+    row = clacoto_alias_of('project_root')
+    assert row is not None and row.new == 'config_root_project_root'
+    assert row.kind == 'function'
+
+
+def test_of_folds_a_module_address():
+    """A module address answers short or with the clacoto. prefix, whole or by its dotted head."""
+    assert clacoto_alias_of('tool_.tool_cli').new == 'cli_.cli_argparse'
+    assert clacoto_alias_of('clacoto.tool_.tool_cli').new == 'cli_.cli_argparse'
+    assert clacoto_alias_of('project_.project_tools').old == 'project_'      # package head
+    assert clacoto_alias_of('project_.project_').new == 'project.project'    # namesake module
+    assert clacoto_alias_of('claude_.hook.gate.x').old == 'claude_.hook'     # former address
+
+
+def test_of_matches_env_exact_family_and_shape():
+    """An env key answers exact, by its family, and by the machine shape."""
+    assert clacoto_alias_of('PROJECT_AI_NAME').new == 'CLACOTO_NAME'
+    assert clacoto_alias_of('PROJECT_AI_FOO').old == 'PROJECT_AI_*'
+    assert clacoto_alias_of('XX9_LARGE_API_URL').kind == 'env-var'
+    assert clacoto_alias_of('LLM_LARGE_API_URL') is None                     # a live name, not an alias
+
+
+def test_of_matches_a_hook_family():
+    """A gate stem under the old hook name answers the hook family row."""
+    row = clacoto_alias_of('claude_hook.gate.claude_gate_design_review')
+    assert row is not None and row.kind == 'hook'
+
+
+def test_of_returns_none_for_an_unknown_name():
+    """A name that is not a registered alias gives None."""
+    assert clacoto_alias_of('no_such_name_xyz') is None
+    assert clacoto_alias_of('config_root_project_root') is None              # the new name is live
+
+
+def test_of_kind_filter():
+    """The kind argument restricts the match to rows of that kind."""
+    assert clacoto_alias_of('project_root', kind='function') is not None
+    assert clacoto_alias_of('project_root', kind='module') is None
+
+
+def test_env_rows_are_derived_from_config_env_replaces():
+    """The env rows come from config_env.replaces — the rename is registered there, not copied."""
+    env = {row.old: row for row in clacoto_alias_rows(kind='env-var')}
+    assert 'PROJECT_AI_NAME' in env and env['PROJECT_AI_NAME'].new == 'CLACOTO_NAME'
+    assert 'PROJECT_AI_*' in env and env['PROJECT_AI_*'].new == 'CLACOTO_*'
+    assert 'CLACOTO_PLUGIN_PYTHON' in env
+    # the static tuple carries no env row — it is derived, never a second copy
+    assert all(row.kind != 'env-var' for row in CLACOTO_ALIASES)
+
+
+def test_path_rows_are_derived_by_reference(monkeypatch):
+    """The package rows follow the live CLACOTO_PATH_RENAMED table — a change there shows here."""
+    live = dict(clacoto_path.CLACOTO_PATH_RENAMED)
+    assert live, 'the bootstrap rename table is empty'
+    olds = {row.old for row in clacoto_alias_rows(kind='module')}
+    for old in live:
+        assert old in olds, old                                            # every live head derived
+    monkeypatch.setitem(clacoto_path.CLACOTO_PATH_RENAMED, 'demo_', 'demo')
+    after = {row.old for row in clacoto_alias_rows(kind='module')}
+    assert 'demo_' in after                                                  # derived, not copied
+    assert clacoto_alias_of('demo_.demo_x').old == 'demo_'
+
+
+def test_rows_kind_filter():
+    """rows(kind) returns only that kind; the full set is larger than any one kind."""
+    funcs = clacoto_alias_rows(kind='function')
+    assert funcs and all(row.kind == 'function' for row in funcs)
+    assert len(clacoto_alias_rows()) > len(funcs)
+
+
+def test_warn_speaks_once_per_old_name(monkeypatch, capsys):
+    """The warning is one stderr line per old name per process; a second call is silent."""
+    monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    ca._clacoto_alias_warn_reset()
+    clacoto_alias_warn('project_root', 'config_root_project_root', 'function')
+    clacoto_alias_warn('project_root', 'config_root_project_root', 'function')
+    err = capsys.readouterr().err
+    assert err.count('deprecated: project_root -> config_root_project_root') == 1
+    assert 'function' in err
+
+
+def test_warn_carries_the_removal_date(monkeypatch, capsys):
+    """A row with a remove_after speaks the date; the lookup supplies new and kind when omitted."""
+    monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    ca._clacoto_alias_warn_reset()
+    clacoto_alias_warn('project_root_of_checkout')
+    err = capsys.readouterr().err
+    assert 'config_root_of_checkout' in err and 'removal 2027-01-15' in err
+
+
+def test_warn_is_silent_under_a_probe(monkeypatch, capsys):
+    """CLACOTO_USAGE_PROBE silences the warning even when the pytest valve is open."""
+    monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    ca._clacoto_alias_warn_reset()
+    clacoto_alias_warn('project_root', 'config_root_project_root', 'function')
+    assert capsys.readouterr().err == ''
+
+
+def test_warn_is_silent_under_pytest_unless_asked(monkeypatch, capsys):
+    """Under pytest (PYTEST_CURRENT_TEST set) the warning stays silent without CLACOTO_ALIAS_WARN."""
+    monkeypatch.delenv('CLACOTO_ALIAS_WARN', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.setenv('PYTEST_CURRENT_TEST', 'x')
+    ca._clacoto_alias_warn_reset()
+    clacoto_alias_warn('project_root', 'config_root_project_root', 'function')
+    assert capsys.readouterr().err == ''
+
+
+def test_committed_docs_page_matches_the_registry():
+    """docs/alias_registry.md in the checkout is the generated page — the drift check stays green."""
+    page = Path(__file__).resolve().parents[3] / 'docs' / 'alias_registry.md'
+    assert clacoto_alias_page_drift(str(page)) == []
+
+
+def test_page_drift_flags_a_missing_or_edited_page(tmp_path):
+    """A missing page and a hand-edited page are both drift; the generated page is in sync."""
+    spot = tmp_path / 'alias_registry.md'
+    assert clacoto_alias_page_drift(str(spot))                               # missing
+    spot.write_text(clacoto_alias_page(), encoding='utf-8')
+    assert clacoto_alias_page_drift(str(spot)) == []                         # in sync
+    spot.write_text(clacoto_alias_page() + 'hand edit\n', encoding='utf-8')
+    assert len(clacoto_alias_page_drift(str(spot))) == 1                     # drifted
+
+
+def test_sites_finds_an_object_alias_rebind(tmp_path):
+    """A module-level old = new rebind of kin names is an alias site."""
+    spot = tmp_path / 'widget.py'
+    spot.write_text('"""A module."""\nwidget_root = config_root_widget_root\n', encoding='utf-8')
+    sites = clacoto_alias_sites(spot, tmp_path)
+    assert {'old': 'widget_root', 'line': 2, 'shape': 'assign'} in sites
+
+
+def test_sites_skips_a_non_alias_rebind_and_pytest_hook(tmp_path):
+    """An unrelated constant rebind and a pytest_* hook are not alias sites."""
+    spot = tmp_path / 'widget.py'
+    spot.write_text('"""A module."""\n'
+                    'TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP\n'
+                    'pytest_configure = tests_isolation_configure\n', encoding='utf-8')
+    assert clacoto_alias_sites(spot, tmp_path) == []
+
+
+def test_sites_finds_a_reexport_shim(tmp_path):
+    """A re-export-only shim module is a site at its module address."""
+    spot = tmp_path / 'widget_old.py'
+    spot.write_text('"""Deprecated alias of widget_new."""\n'
+                    'from widget_new import widget_run as widget_old_run\n', encoding='utf-8')
+    sites = clacoto_alias_sites(spot, tmp_path)
+    assert any(s['shape'] == 'shim' and s['old'] == 'widget_old' for s in sites)
+    assert any(s['shape'] == 'reexport' and s['old'] == 'widget_old_run' for s in sites)
+
+
+def test_sites_skips_a_test_file(tmp_path):
+    """A test file's local shorthand is not a consumer-facing alias site."""
+    spot = tmp_path / 'widget_test.py'
+    spot.write_text('"""Tests."""\nwidget_root = config_root_widget_root\n', encoding='utf-8')
+    assert clacoto_alias_sites(spot, tmp_path) == []
+
+
+def test_expired_reports_only_past_dates():
+    """A row strictly before today is expired; a future date and an empty date are not."""
+    today = datetime.date.today().isoformat()
+    past = DeprecatedAlias('old_past', 'new', 'function', 'x.py:1', '2020-01-01', '2020-01-02')
+    future = DeprecatedAlias('old_future', 'new', 'function', 'x.py:1', '2020-01-01', '2999-01-01')
+    undated = DeprecatedAlias('old_open', 'new', 'function', 'x.py:1', '2020-01-01', '')
+    rows = ca.CLACOTO_ALIASES + (past, future, undated)
+    saved = ca.CLACOTO_ALIASES
+    try:
+        ca.CLACOTO_ALIASES = rows
+        got = {row.old for row in clacoto_alias_expired(today)}
+        assert 'old_past' in got and 'old_future' not in got and 'old_open' not in got
+    finally:
+        ca.CLACOTO_ALIASES = saved
+
+
+def test_cli_of_lookup(capsys):
+    """--of prints the row for a known name (exit 0) and says so for an unknown one (exit 1)."""
+    assert ca._main(['--of', 'project_root']) == 0
+    assert 'config_root_project_root' in capsys.readouterr().out
+    assert ca._main(['--of', 'no_such_name_xyz']) == 1
+
+
+def test_cli_docs_and_check(tmp_path, capsys):
+    """--docs prints the page; --check reports drift (exit 1) and sync (exit 0)."""
+    assert ca._main(['--docs']) == 0
+    assert '# Deprecated alias registry' in capsys.readouterr().out
+    spot = tmp_path / 'alias_registry.md'
+    spot.write_text(clacoto_alias_page(), encoding='utf-8')
+    assert ca._main(['--check', str(spot)]) == 0
+    spot.write_text('drifted', encoding='utf-8')
+    assert ca._main(['--check', str(spot)]) == 1
+
+
+def test_env_reader_warns_when_the_old_name_supplies_the_value(monkeypatch, capsys):
+    """clacoto_env_value warns once when the PROJECT_AI_* fallback supplies the value."""
+    from project.project import clacoto_env_value
+    monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('CLACOTO_NAME', raising=False)
+    monkeypatch.setenv('PROJECT_AI_NAME', 'demo')
+    ca._clacoto_alias_warn_reset()
+    assert clacoto_env_value('CLACOTO_NAME') == 'demo'
+    assert 'deprecated: PROJECT_AI_NAME -> CLACOTO_NAME (env-var)' in capsys.readouterr().err
+
+
+def test_env_reader_is_silent_when_the_new_name_supplies_the_value(monkeypatch, capsys):
+    """No warning when the current CLACOTO_* name answers — the old name was not read."""
+    from project.project import clacoto_env_value
+    monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.setenv('CLACOTO_NAME', 'demo')
+    monkeypatch.setenv('PROJECT_AI_NAME', 'other')
+    ca._clacoto_alias_warn_reset()
+    assert clacoto_env_value('CLACOTO_NAME') == 'demo'
+    assert capsys.readouterr().err == ''
+
+
+def test_tool_find_marks_a_deprecated_alias():
+    """A deprecated function hit carries its live twin and removal date, and ranks below the twin."""
+    from tool_.tool_find import tool_find
+    hits = tool_find('code def order', limit=8)
+    marked = {h['name']: h for h in hits if h.get('deprecated')}
+    assert 'code_def_order' in marked
+    assert marked['code_def_order']['deprecated'] == 'code_lint'
+    assert marked['code_def_order']['remove_after'] == '2027-01-15'
+    names = [h['name'] for h in hits]
+    if 'code_lint' in names and 'code_def_order' in names:
+        assert names.index('code_lint') < names.index('code_def_order')   # live twin ranks above
