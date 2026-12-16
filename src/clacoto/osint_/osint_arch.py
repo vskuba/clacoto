@@ -1,5 +1,7 @@
 """Archive snapshots: what the site showed before, now that it is dead.
 
+Search: what the site showed before it died, wayback snapshot of a url, old version of a page in the archive
+
 Wayback is the one witness that neither argues nor switches off: a domain whose
 origin died behind a CDN (SSL 525 on every path), a storefront taken down by a
 conveyor, a landing that lived a week — all of them have a copy in the archive,
@@ -32,6 +34,8 @@ def osint_arch_snapshots(url: str, *, from_: str = '', to: str = '',
                          retries_wait: float = 10.0,
                          timeout: float = 30.0) -> dict:
     """Snapshot census of a URL; "Temporarily Offline" is waited out with backoff.
+
+    Search: snapshot census of a url, when was this page archived, wayback availability list of a site
 
     Args:
         url: the address (also understood without a scheme).
@@ -77,6 +81,8 @@ def osint_arch_snapshots(url: str, *, from_: str = '', to: str = '',
 
 def osint_arch_fetch(url: str, ts: str = '', *, timeout: float = 45.0) -> dict:
     """The raw copy of a version (`ts` — from `osint_arch_snapshots`); no archive chrome.
+
+    Search: raw copy of an archived version, wayback page without archive chrome, fetch a snapshot by timestamp
 
     Args:
         url: the address.

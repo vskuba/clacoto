@@ -1,5 +1,7 @@
 """The encyclopedia as a witness: Wikipedia where a plain request gets a 403.
 
+Search: wikipedia when a plain request gets a 403, encyclopedia as a witness for a brand, match a signboard with the real brand owner
+
 Match a signboard with the real owner of a brand (whose "Ariete" makes
 kettles, whose makes glasses), find a merger deal's date, catch trademark
 homonyms — almost all of this is already written in Wikipedia, but a fetch with
@@ -30,6 +32,8 @@ OSINT_WIKI_UA = {'User-Agent': 'research-script/1.0 (contact: intel@example.com)
 def osint_wiki_summary(lang: str, title: str, *, timeout: float = 15.0) -> dict:
     """The article extract: title, description, first paragraph, link.
 
+    Search: wikipedia article extract, first paragraph and description of an article, who makes this brand from wikipedia
+
     Args:
         lang: the language subdomain (`it`, `ru`, `en`, …).
         title: the article title (quotes and spaces are URL-encoded).
@@ -58,6 +62,8 @@ def osint_wiki_summary(lang: str, title: str, *, timeout: float = 15.0) -> dict:
 def osint_wiki_text(lang: str, title: str, *, intro: bool = True,
                     timeout: float = 20.0) -> dict:
     """The article text plain: the intro (`intro`) or the whole page.
+
+    Search: wikipedia article text plain, intro or whole page from the encyclopedia, clean wiki text without html
 
     Args:
         lang: the language subdomain.
