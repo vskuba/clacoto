@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
 import clacoto.redis_.redis_queue as mod
-from clacoto.redis_.redis_queue import redis_queue_get, redis_queue_get_all, redis_queue_init
+from clacoto.redis_.redis_queue import redis_queue_get, redis_queue_init
 
 
 # ————— creation by a list —————
@@ -43,9 +43,11 @@ def test_redis_queue_init_keeps_queue_created_earlier(monkeypatch):
 
 
 def test_redis_queue_init_returns_whole_cache_not_a_copy(monkeypatch):
-    """`init` returns the whole process cache — the very same dictionaries as `get_all`."""
+    """`init` returns the whole process cache — the very same dictionary every time."""
     _wire(monkeypatch)
-    assert redis_queue_init(['a']) is redis_queue_get_all() is redis_queue_get_all()
+    cache = redis_queue_init(['a'])
+    assert redis_queue_init(['b']) is cache
+    assert sorted(cache) == ['a', 'b']
 
 
 # ————— lazy creation by a single name —————
@@ -63,15 +65,6 @@ def test_redis_queue_get_creates_queue_on_first_demand_only(monkeypatch):
 
     redis_queue_get('sms')
     assert len(conns) == 2  # a new name — one new request for the connection
-
-
-def test_redis_queue_get_all_shows_what_init_missed(monkeypatch):
-    """Diagnostics sees what `init` did not create too: a queue simply asked for."""
-    _wire(monkeypatch)
-    redis_queue_init(['a'])
-    redis_queue_get('later')
-
-    assert sorted(redis_queue_get_all()) == ['a', 'later']
 
 
 def test_redis_queue_init_empty_list_keeps_cache(monkeypatch):

@@ -1,5 +1,4 @@
 from rq import Queue
-from typing import Dict
 
 from clacoto.redis_.redis_ import redis_conn_get
 
@@ -43,15 +42,3 @@ def redis_queue_get(name: str) -> Queue:
         _redis_queues_cache[name] = Queue(name, connection=conn)
 
     return _redis_queues_cache[name]
-
-
-def redis_queue_get_all() -> Dict[str, Queue]:
-    """The "name → queue" cache of this process — for walking and diagnostics.
-
-    Search: all rq queues this process asked for, rq queue registry for diagnostics, iterate known task queues
-
-    ⚠ Only what the process already asked for lies here: a queue existing in
-    Redis but never requested will not enter the cache. The dictionary itself is returned,
-    not a copy.
-    """
-    return _redis_queues_cache
