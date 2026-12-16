@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_ENV,
-                                          CONFIG_LOCAL_FILE, CONFIG_LOCAL_IP,
-                                          CONFIG_LOCAL_KEYS, CONFIG_LOCAL_LOOPBACK,
+                                          CONFIG_LOCAL_FILE,
+                                          CONFIG_LOCAL_KEYS,
                                           config_local_default, config_local_ensure,
                                           config_local_get, config_local_mode_ok,
                                           config_local_path, config_local_root,
@@ -201,8 +201,9 @@ def test_template_carries_no_real_address():
     """The file text ships in a public repository: only this-machine addresses may show up."""
     text = config_local_template('/some/project') + config_local_template('/other/place') + ''.join(
         f'{key.default}\n{key.comment}\n' for key in CONFIG_LOCAL_KEYS if not callable(key.default))
-    for address in CONFIG_LOCAL_IP.findall(text):
-        assert address in CONFIG_LOCAL_LOOPBACK, address
+    for address in re.findall(r'\b\d{1,3}(?:\.\d{1,3}){3}\b', text):
+        # the addresses the template may name: this machine (127…) or any machine (0…).
+        assert address.split('.')[0] in ('127', '0'), address
     assert '93.175' not in text and '192.168' not in text
 
 

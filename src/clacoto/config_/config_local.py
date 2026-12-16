@@ -85,11 +85,6 @@ CONFIG_LOCAL_KEYS = tuple(ConfigLocalKey(var.name, var.default, var.purpose, var
 
 CONFIG_LOCAL_BY_NAME = {key.name: key for key in CONFIG_LOCAL_KEYS}
 
-# An IPv4 literal, to keep real addresses out of the public template.
-CONFIG_LOCAL_IP = re.compile(r'\b\d{1,3}(?:\.\d{1,3}){3}\b')
-# Addresses the template may name: this machine, any machine — never a specific one.
-CONFIG_LOCAL_LOOPBACK = ('127.0.0.1', '0.0.0.0', 'localhost')
-
 
 def config_local_default(name: str, root: str = '') -> str:
     """The generic default of a key — the value the code falls back to; '' for an unknown key.
