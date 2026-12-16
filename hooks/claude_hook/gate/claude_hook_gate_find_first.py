@@ -39,24 +39,17 @@ search per hour, one and a half seconds. The valve — `CLAUDE_HOOK_GATE_FIND_FI
 `.venv/`, `node_modules/`): there is nothing to search there.
 ⚠ No transcript or it does not read — passes: a silent gate is better than broken
 work (`claude_hook_run`).
+
+Search: search first gate hook, transcript search window, foreign machine command gate
 """
 import os
 import re
-import sys
 import time
 from datetime import datetime
-from pathlib import Path
+from functools import lru_cache
 
-# ⚠ Loading via `spec_from_file_location` (as the suite does) does not put the layer root
-# on the search path itself, but running the file by path — does, via sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-from claude_hook.claude_hook import CLAUDE_HOOK_TAIL_BYTES, claude_hook_journal_path   # noqa: E402
-from claude_hook.claude_hook import claude_hook_run, claude_hook_tool_calls             # noqa: E402
-from claude_hook.claude_hook import claude_hook_transcript_rows                         # noqa: E402
-from claude_hook.gate.claude_hook_gate import claude_hook_gate_off                         # noqa: E402
-from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: E402
-                               project_exec, project_find_cmd)
+HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit|Bash', 'kind': 'gate',
+        'budget_ms': 600, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'}
 
 # The tools the gate is set on.
 CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS = ('Write', 'Edit', 'NotebookEdit', 'Bash')
@@ -89,9 +82,14 @@ CLAUDE_HOOK_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_mo
 # `find` — `bin/project_ai` or `.clacoto/bin/cct`, along with any old `bin/<name>`) and the skill.
 # The layout prefix — optional:
 # the old string is the end of the new one, and the view from the front does not let one call be counted twice.
-CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH = re.compile(
-    rf'tool_\.tool_find|\btool_find\b|(?<![\w.-])cct\s+find\b|'
-    rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
+@lru_cache(maxsize=1)
+def _search_rx() -> re.Pattern:
+    # The regex needs the layer's directory names — so it is built at call time, not at import.
+    from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR      # the layer: at call time
+
+    return re.compile(
+        rf'tool_\.tool_find|\btool_find\b|(?<![\w.-])cct\s+find\b|'
+        rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 CLAUDE_HOOK_GATE_FIND_FIRST_SKILLS = ('clacoto-first', 'py-modules-first')   # the second — the former skill name
 
 # Commands "to a foreign machine": picking a command is the same reason to ask, as code.
@@ -110,6 +108,24 @@ _WRITE_MARK = re.compile(r"""['"][wa]b?['"]|write_text\(|write_bytes\(|\bsed\s+(
                          + '|'.join(CLAUDE_HOOK_GATE_FIND_FIRST_SUFFIXES) + r')\b')
 
 
+def claude_hook_gate_find_first(event: dict) -> dict:
+    """The "search first" verdict on the tool call, as the hook answer.
+
+    Args:
+        event: the hook input — `tool_name`, `tool_input`, `transcript_path`, `session_id`.
+
+    Returns:
+        dict: a `deny` answer with the note for the agent when the session has not asked the
+        search within the hour; `{}` — pass.
+
+    Search: find first hook answer, deny until the search happened, valve lets the gate off
+    """
+    verdict = claude_hook_gate_find_first_check(event)
+
+    return ({} if not verdict['block']
+            else {'permissionDecision': 'deny', 'permissionDecisionReason': claude_hook_gate_find_first_format(verdict)})
+
+
 def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> dict:
     """Whether to pass this call.
 
@@ -120,13 +136,19 @@ def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> d
     Returns:
         dict: `{block, why, instead}` — whether to cancel the call, a line about the decision, and what
         to replace the command with, when the layer has a ready one for it (empty — nothing).
+
+    Search: whether to let the write or ssh call through, search gate verdict keys
     """
+    from claude_hook.gate.claude_hook_gate import claude_hook_gate_off    # the plumbing: at call time
+
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_FIND_FIRST_PASS):
         return {'block': False, 'why': f'removed via {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}'}
 
     what = claude_hook_gate_find_first_kind(data)
     if not what:
         return {'block': False, 'why': 'neither code nor a foreign machine'}
+
+    from claude_hook.claude_hook import claude_hook_journal_path          # the plumbing: at call time
 
     path = claude_hook_journal_path(data)
     if not path:
@@ -188,9 +210,14 @@ def claude_hook_gate_find_first_searched(calls: list, now: float | None = None) 
 
 
 def claude_hook_gate_find_first_format(verdict: dict) -> str:
-    """A note for the agent: what to do to pass."""
+    """A note for the agent: what to do to pass.
+
+    Search: search first gate note text, how to pass the search gate
+    """
     if not verdict.get('block'):
         return ''
+
+    from clacoto.project.project import project_exec, project_find_cmd    # the layer: at call time
 
     lines = [
         f'Cancelled by the "search first" gate: the move touches {verdict["why"]}, and in the last hour',
@@ -213,15 +240,6 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
     ]
 
     return '\n'.join(lines)
-
-
-def main() -> int:
-    """The `PreToolUse` hook: code 2 cancels the call, 0 — passes."""
-    return claude_hook_run(CLAUDE_HOOK_GATE_FIND_FIRST_TOOLS, _look)
-
-
-def _look(data: dict) -> str:
-    return claude_hook_gate_find_first_format(claude_hook_gate_find_first_check(data))
 
 
 def _instead(data: dict) -> str:
@@ -251,12 +269,22 @@ def _writes_code(command: str) -> bool:
     return bool(paths) and bool(_WRITE_MARK.search(command))
 
 
+@lru_cache(maxsize=1)
+def _search_rx() -> re.Pattern:
+    # The regex needs the layer's directory names — so it is built at call time, not at import.
+    from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR      # the layer: at call time
+
+    return re.compile(
+        rf'tool_\.tool_find|\btool_find\b|(?<![\w.-])cct\s+find\b|'
+        rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
+
+
 def _is_search(call: dict) -> bool:
     name = str(call.get('name') or '')
     got = call.get('input') or {}
 
     if name == 'Bash':
-        return bool(CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH.search(str(got.get('command') or '')))
+        return bool(_search_rx().search(str(got.get('command') or '')))
 
     if name == 'Skill':
         return str(got.get('skill') or '').split(':')[-1] in CLAUDE_HOOK_GATE_FIND_FIRST_SKILLS
@@ -270,6 +298,9 @@ def _since(now: float | None = None) -> float:
 
 
 def _calls(path: str, since: float) -> tuple:
+    from claude_hook.claude_hook import (CLAUDE_HOOK_TAIL_BYTES, claude_hook_tool_calls,
+                                         claude_hook_transcript_rows)               # the plumbing: at call time
+
     """The transcript calls and the mark that the time window is visible whole.
 
     Args:
@@ -324,4 +355,13 @@ def _epoch(stamp) -> float | None:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_find_first, HOOK))

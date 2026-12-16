@@ -2,7 +2,7 @@
 Tests for the hook dispatcher: one stdin per group, the order of checks, "first find
 takes", one stumble does not silence the group, and the table does not drift from the checkpoint.
 
-The real checkpoint modules, with only `_look` swapped: the wiring is checked —
+The real checkpoint modules, with only their answering function swapped: the wiring is checked —
 whom the dispatcher calls, in what order, and what it does with the answer — not the subject
 of each checkpoint; those have their own tests.
 """
@@ -52,7 +52,10 @@ def test_check_tools_match_their_own_gate():
 def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
     """The first find cancels the call; the rest of the checks are not called: Claude does not listen twice."""
     calls = []
-    monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or 'found before')
+    # `find_first` is of the new shape already — it answers with an object, not with a find.
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first',
+                        lambda data: calls.append('find') or
+                        {'permissionDecision': 'deny', 'permissionDecisionReason': 'found before'})
     monkeypatch.setattr(deploy, '_look', lambda data: calls.append('deploy') or '')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
@@ -62,7 +65,7 @@ def test_first_note_blocks_and_silences_the_rest(monkeypatch, capsys):
 
 def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
     """A silent first is no ground for the second to be silent: check after check, while the group lives."""
-    monkeypatch.setattr(find_first, '_look', lambda data: '')
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
     monkeypatch.setattr(deploy, '_look', lambda data: 'rollout stopped')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
@@ -72,7 +75,7 @@ def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
 def test_checks_run_in_table_order(monkeypatch):
     """The order of checks in a group — the table's order: "search first", "is there a ready one", then the twins."""
     calls = []
-    monkeypatch.setattr(find_first, '_look', lambda data: calls.append('find') or '')
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: calls.append('find') or {})
     monkeypatch.setattr(tool_exists, '_look', lambda data: calls.append('exists') or '')
     monkeypatch.setattr(tool_shadow, '_look', lambda data: calls.append('shadow') or '')
 
@@ -85,7 +88,8 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
     def _never(data):
         raise AssertionError('should not have been called')
 
-    for gate in (find_first, tool_exists, tool_shadow, deploy, stray_file):
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _never)
+    for gate in (tool_exists, tool_shadow, deploy, stray_file):
         monkeypatch.setattr(gate, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0
@@ -97,7 +101,7 @@ def test_broken_check_does_not_silence_the_group(monkeypatch, capsys):
     def _boom(data):
         raise RuntimeError('check broke down')
 
-    monkeypatch.setattr(find_first, '_look', _boom)
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _boom)
     monkeypatch.setattr(deploy, '_look', lambda data: 'the second spoke')
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 2
@@ -111,7 +115,7 @@ def test_broken_module_still_passes_group(monkeypatch, capsys):
     monkeypatch.setitem(dispatch.CLAUDE_HOOK_DISPATCH_CHECKS, 'deploy',
                         {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                          'module': 'no_such_module_zz9', 'look': '_look', 'tools': ('Bash',)})
-    monkeypatch.setattr(find_first, '_look', lambda data: '')
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', BASH) == 0
     assert 'gate "deploy" failed, call allowed' in capsys.readouterr().err
@@ -119,7 +123,7 @@ def test_broken_module_still_passes_group(monkeypatch, capsys):
 
 def test_post_bash_checks_never_block(monkeypatch):
     """The post group has nothing to cancel: neither show nor journal give finds and do not block."""
-    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show', lambda data: {})
     # The journal hook is of the new shape already — it answers with an object, not with a find.
     monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage', lambda data: {})
 
@@ -131,7 +135,7 @@ def test_a_hook_of_the_new_shape_blocks_by_its_answer(monkeypatch, capsys):
 
     Search: dispatch of both hook shapes, block keys of the answer object
     """
-    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show', lambda data: {})
     monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage',
                         lambda data: {'decision': 'block', 'reason': 'the journal says no'})
 
@@ -141,7 +145,7 @@ def test_a_hook_of_the_new_shape_blocks_by_its_answer(monkeypatch, capsys):
 
 def test_a_hook_of_the_new_shape_says_without_blocking(monkeypatch, capsys):
     """`systemMessage` of a show hook reaches stderr, and the call still goes through."""
-    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show_say', lambda data: 0)
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show', lambda data: {})
     monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage',
                         lambda data: {'systemMessage': 'a recipe would fit here'})
 
@@ -160,7 +164,7 @@ def test_main_reads_stdin_once(monkeypatch, capsys):
             return json.dumps(BASH)
 
     monkeypatch.setattr(sys, 'stdin', _Stdin())
-    monkeypatch.setattr(find_first, '_look', lambda data: '')
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: {})
     monkeypatch.setattr(deploy, '_look', lambda data: '')
 
     assert dispatch.main(['pre-bash']) == 0
