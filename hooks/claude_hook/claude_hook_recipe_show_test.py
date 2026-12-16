@@ -32,7 +32,7 @@ HOOK = os.path.join(os.path.dirname(os.path.abspath(gate.__file__)), 'claude_hoo
 
 def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     """Empty journal: not a line outward, not a cursor — the hook stands on every Bash and is silent."""
-    assert gate.claude_hook_recipe_show_text({}) == ''
+    assert _text({}) == ''
     assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
     assert not (tmp_path / RECIPES).exists()                # the read is enough, the file is not created
@@ -44,8 +44,8 @@ def test_only_this_session_records_are_shown(tmp_path):
     _add(_journal(tmp_path), 'query of the first session', when=1.0)
     _add(_journal(tmp_path), 'query of the second session', when=2.0, session='s-2')
 
-    said = gate.claude_hook_recipe_show_text({'session_id': SESSION})
-    other = gate.claude_hook_recipe_show_text({'session_id': 's-2'})
+    said = _text({'session_id': SESSION})
+    other = _text({'session_id': 's-2'})
 
     assert said.splitlines() == ['Recipe: "query of the first session"']
     assert other.splitlines() == ['Recipe: "query of the second session"']
@@ -67,7 +67,7 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
                                                      'Recipe: "second query"']
     assert rest['systemMessage'].splitlines()[1:] == ['Recipe: "third query"']
     assert _cursor(tmp_path, SESSION) == 3.0                # the cursor went further after the next show
-    assert gate.claude_hook_recipe_show_text({'session_id': SESSION}) == ''   # and there is nothing more
+    assert _text({'session_id': SESSION}) == ''   # and there is nothing more
     assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
 
@@ -80,8 +80,8 @@ def test_cursor_skips_older_and_survives_garbage(tmp_path):
     (tmp_path / f'cursor-{SESSION}').write_text('2.0\n', encoding='utf-8')
     (tmp_path / 'cursor-s-2').write_text('garbage\n', encoding='utf-8')
 
-    mine = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
-    other = gate.claude_hook_recipe_show_text({'session_id': 's-2'}).splitlines()
+    mine = _text({'session_id': SESSION}).splitlines()
+    other = _text({'session_id': 's-2'}).splitlines()
 
     assert mine == ['Recipe: "new query"']               # t=1.0 already shown by the cursor
     assert other == ['Recipe: "query of a foreign session"']       # the cursor does not read — we show everything
@@ -96,7 +96,7 @@ def test_chain_record_shows_header_steps_and_saved_recipe(tmp_path):
                 _step('write a comment in Jira', lexical='jira_api_comment', score=0.05, none=True)],
          saved={'title': 'check the rollout and write in Jira', 'similarity': 0.42})
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "check the rollout in prod, then look at errors in the logs"',
                      '1. "check the rollout in prod" → logs_rollout ✓',
@@ -112,7 +112,7 @@ def test_flat_record_is_one_line_without_header(tmp_path):
          steps=[_step('take a page screenshot', lexical='browser_capture_shot',
                       reranker='browser_capture_shot', score=0.95)])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Search: "take a page screenshot" → browser_capture_shot ✓ (0.95)']
 
@@ -122,7 +122,7 @@ def test_step_without_any_choice_says_not_found(tmp_path):
     _add(_journal(tmp_path), 'an unclear query', when=1.0,
          steps=[_step('an unclear query'), _step('second step', lexical='db_query')])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "an unclear query"', '1. "an unclear query" — nothing found',
                      '2. "second step" → db_query ✓']
@@ -135,7 +135,7 @@ def test_weak_step_shows_warning_instead_of_check(tmp_path):
          steps=[_step('resolve git merge conflict markers', lexical='confluence_apm',
                       reranker='confluence_apm', score=0.31, weak=True)])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ⚠ (0.31)']
 
@@ -146,7 +146,7 @@ def test_weak_chain_step_keeps_the_change_mark_and_warns_at_the_end(tmp_path):
          steps=[_step('parse the logs', lexical='logs_rollout', reranker='logs_count',
                       score=0.31, moved=True, weak=True)])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "parse the logs and file a task"',
                      '1. "parse the logs" → logs_rollout ↺ ✓ → logs_count ⚠ (0.31)']
@@ -158,7 +158,7 @@ def test_legacy_record_without_kind_renders_as_chain(tmp_path):
     _add(path, 'query of an old record', when=1.0, kind=None, steps=[_step('query of an old record')])
     _add(path, 'query without steps', when=2.0, steps=[])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "query of an old record"', '1. "query of an old record" — nothing found',
                      '', 'Recipe: "query without steps"']        # no steps — only the header
@@ -169,7 +169,7 @@ def test_long_recipe_is_cut_to_the_line_cap(tmp_path):
     _add(_journal(tmp_path), 'long query', when=1.0,
          steps=[_step(f'step number {n}', lexical=f'tool_{n}') for n in range(1, 21)])
 
-    lines = gate.claude_hook_recipe_show_text({'session_id': SESSION}).splitlines()
+    lines = _text({'session_id': SESSION}).splitlines()
 
     assert len(lines) == gate.MESSAGE_MAX_LINES
     assert lines[0] == 'Recipe: "long query"' and lines[1].startswith('1. "step number 1"')
@@ -182,7 +182,7 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
     for n in range(1, 11):
         _add(path, f'query number {n}', when=float(n))
 
-    blocks = gate.claude_hook_recipe_show_text({'session_id': SESSION}).split('\n\n')
+    blocks = _text({'session_id': SESSION}).split('\n\n')
 
     assert len(blocks) == gate.RECIPE_SHOW_MAX_RECIPES + 1  # the recipes plus the counter
     assert blocks[0] == 'Recipe: "query number 1"' and blocks[-1] == '… 2 more'
@@ -191,7 +191,7 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
     said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
     assert _cursor(tmp_path, SESSION) == float(gate.RECIPE_SHOW_MAX_RECIPES)   # beyond the show — they wait
     assert said['systemMessage'].split('\n\n')[-1] == '… 2 more'
-    rest = gate.claude_hook_recipe_show_text({'session_id': SESSION}).split('\n\n')
+    rest = _text({'session_id': SESSION}).split('\n\n')
 
     assert rest == ['Recipe: "query number 9"', 'Recipe: "query number 10"']
 
@@ -203,9 +203,9 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
                 _step('step changed reranker', lexical='logs_count', reranker='logs_errors',
                       score=0.88, moved=True)])
 
-    plain = gate.claude_hook_recipe_show_text({'session_id': SESSION})
+    plain = _text({'session_id': SESSION})
     monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
-    painted = gate.claude_hook_recipe_show_text({'session_id': SESSION})
+    painted = _text({'session_id': SESSION})
 
     assert '\x1b' not in plain and '→ logs_rollout ✓' in plain and '↺ ✓ → logs_errors ✓ (0.88)' in plain
     for mark in (*gate._MARKS, gate._TOOL_OPEN, gate._TOOL_CLOSE, gate._TOOL_REJECTED, gate._TOOL_FINAL):
@@ -338,4 +338,15 @@ def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False
     """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal)."""
     return {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
             'reranker_none': none, 'affinity_moved': moved, 'weak': weak}
+
+
+def _text(data: dict) -> str:
+    """The rendered message for these records: the hook's parse + paint, no cursor moved.
+
+    The show entry `claude_hook_recipe_show` is checked separately; the look of the message
+    is measured here straight through `_new_records` + `_message_text` + `_paint`.
+    """
+    shown, total = gate._new_records(data)
+
+    return gate._paint(gate._message_text(shown, total)) if shown else ''
 

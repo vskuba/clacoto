@@ -47,7 +47,7 @@ MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticke
 RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter
 
 # The show color: the recipe is highlighted in blue among the gray hook lines. `CLAUDE_RECIPE_SHOW_COLOR=0` —
-# without ANSI (a terminal that prints codes as letters); in `_text` the color does not get in.
+# without ANSI (a terminal that prints codes as letters); with the color off `_plain` keeps the signs plain.
 RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
@@ -66,24 +66,6 @@ _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
 RERANK_NONE_TEXT = 'no suitable tool'                  # the reranker believed none of the candidates
-
-
-def claude_hook_recipe_show_text(data: dict) -> str:
-    """The message about the new journal records of this session; empty — there is nothing to show.
-
-    Args:
-        data: the parsed hook input — `session_id` (empty — the session from the environment, the same law
-            as for the records journal).
-
-    Returns:
-        str: the message with colored signs, without a leading empty line; `''` — there are no
-        new records. Does not move the cursor: `_text` is a pure parse, the show is answered by
-        `claude_hook_recipe_show_say`.
-        Search: recipe hint text lines, format the recipe chain
-    """
-    shown, total = _new_records(data)
-
-    return _paint(_message_text(shown, total)) if shown else ''
 
 
 def claude_hook_recipe_show(event: dict) -> dict:
