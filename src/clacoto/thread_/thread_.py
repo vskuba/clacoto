@@ -7,6 +7,8 @@ from typing import Callable, Any
 def thread_with_callback(init_func: Callable, callback_func: Callable, context: Any = None):
     """Run a coroutine in a separate thread and deliver the result to the UI thread.
 
+    Search: run a coroutine in another thread, deliver an async result to the ui thread, background task with callback to tkinter
+
     Control returns immediately; the function does not wait for the result. The
     thread is daemonic: the process will not wait for it on exit.
 
