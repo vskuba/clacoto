@@ -1,5 +1,7 @@
 """A mail address from a person's name — the way people actually create them.
 
+Search: email address from a person's name, mail addresses that do not look generated, name shapes for mailbox local part
+
 The task looks like "glue a name to a domain", and in that form it is one line.
 The trouble is that one line gives **sameness**, and sameness shows at once: five
 hundred addresses like `ivan.petrov7@gmail.com` differ only in a digit and read
@@ -76,6 +78,8 @@ def email_make(first: str = '', last: str = '', domains=(), taken=(),
                rand: random.Random = None) -> str:
     """Build a mail address from a first and last name.
 
+    Search: build an email address from first and last name, address with a domain avoiding collisions, plausible mailbox for a person
+
     Args:
         first: the first name — Cyrillic or Latin, any case.
         last: the surname; when empty the address is built from the first name alone.
@@ -119,6 +123,8 @@ def email_make(first: str = '', last: str = '', domains=(), taken=(),
 def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
     """The left side of the address: a name shape plus, sometimes, digits.
 
+    Search: local part of an address from a name, name shape with digits without domain, mailbox left side only
+
     The name and surname are expected **already Latin** (`email_latin`): a
     separate function so the caller can take just the shape, without a domain.
 
@@ -161,6 +167,8 @@ def email_local(first: str, last: str = '', rand: random.Random = None) -> str:
 
 def email_latin(text: str) -> str:
     """The name fit for an address: lowercase Latin, nothing else.
+
+    Search: transliterate a name to latin for an address, lowercase latin name, drop emoji and cyrillic from name
 
     Cyrillic goes through the common-layer transliteration (`i18n_translit_cyr` —
     letter for letter, exactly what an identifier needs). Anything that is not a
