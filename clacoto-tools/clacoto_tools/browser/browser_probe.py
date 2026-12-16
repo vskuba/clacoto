@@ -1,5 +1,7 @@
 """Recon of a page for a scenario: what fields and buttons it has and what to call them by.
 
+Search: recon of a page for a scenario, what fields and buttons it has, discover page controls for a scenario
+
 Scenarios are written against a live page, not a guess from its HTML. The markup
 of online shops is half assembled by script: the quick-order form lies
 in a modal that is not in the source code at all, and the theme has its own class names.
@@ -46,6 +48,8 @@ async def browser_probe_page(url: str, steps: list | None = None,
                              roles: tuple = BROWSER_PROBE_ROLES,
                              proxy: str = '', selector: str = '') -> dict:
     """What is on the page: fields, buttons, and what to call them by in a scenario.
+
+    Search: fields buttons and what to call them, probe the page controls, what can a scenario act on
 
     Args:
         url: the page address.

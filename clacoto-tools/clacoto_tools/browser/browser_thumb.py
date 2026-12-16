@@ -1,5 +1,7 @@
 """A session page's thumbnail: one frame to recognize a tab by face.
 
+Search: session page thumbnail to recognize a tab by face, one frame preview of a session, tab thumbnail
+
 The session list answers "how many are there and where do they look", but not
 "what are they". The address `chrome-error://chromewebdata/` does not say what the
 page was before it broke, and two dozen lines with the same name are
@@ -66,6 +68,8 @@ _thumbs: dict[str, tuple[float, str]] = {}
 async def browser_thumb_get(session_id: str, fresh: bool = False) -> dict:
     """The session page's frame as a `data:image/jpeg;base64,…` string.
 
+    Search: session page frame as jpeg data string, get the session thumbnail, preview of the session page
+
     Args:
         session_id: a session from the pool.
         fresh: take anew without waiting out the hold. The card's button sets it.
@@ -110,6 +114,8 @@ async def browser_thumb_get(session_id: str, fresh: bool = False) -> dict:
 
 def browser_thumb_forget(session_id: str) -> None:
     """Forget a killed session's frame — otherwise they pile up until a restart.
+
+    Search: forget a killed session frame, drop the cached thumbnail, clear a dead session preview
 
     Session numbers do not repeat, so someone else's frame will not show by mistake; the trouble
     would only be memory, but over a day of work that is tens of megabytes wasted.

@@ -1,5 +1,7 @@
 """A live session window: page frames outward, input back in.
 
+Search: live session window frames out input back in, stream the page and take input, live view websocket
+
 The picture is given by a CDP screencast (`Page.startScreencast`): Chromium itself sends JPEG
 when something on the page changed, and keeps silent while it is still. A loop with
 screenshots would give the same picture, but would pay a full render per frame —
@@ -59,6 +61,8 @@ BROWSER_VIEW_ERROR_LIMIT = 200
 @router.websocket('/browser/view/{session_id}')
 async def browser_view_socket(websocket: WebSocket, session_id: str, token: str = ''):
     """The session's frame stream and the intake of input events.
+
+    Search: session frame stream and input intake, live view socket, stream frames and receive input
 
     The token is accepted both by the `X-Browser-Token` header and the `?token=` parameter:
     the header is set by a server-side client (the application's proxy), and a browser's

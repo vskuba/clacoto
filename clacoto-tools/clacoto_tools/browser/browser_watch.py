@@ -1,5 +1,7 @@
 """A DOM watcher: the page itself says what appeared on it.
 
+Search: dom watcher the page says what appeared, watch page mutations, observe dom changes
+
 ⚠ **This is what the browser is spun out into a separate process for and lives weeks on.**
 Everything else — snapshot, scenario, live window — works on request: we asked,
 the page answered. The watcher works the other way: it keeps silent for hours, then
@@ -200,6 +202,8 @@ async def browser_watch_start(entry: dict, selector: str = 'body', attributes: b
     """
     Starts watching a page's subtree across the whole session.
 
+    Search: start watching a page subtree across the session, begin dom watching, watch the page for changes
+
     Args:
         entry: a session entry from the pool.
         selector: the watching root. `body` — the whole page; narrowing is the main way
@@ -237,6 +241,8 @@ async def browser_watch_stop(entry: dict) -> list:
     """
     Kills the watching and hands over what accumulated.
 
+    Search: kill the watching and hand over accumulated, stop dom watching, end the watch and collect
+
     The records are returned, not thrown away: the watching is usually killed precisely because
     you waited out what you waited for — and the last batch is needed exactly at that moment.
     """
@@ -259,6 +265,8 @@ def browser_watch_take(entry: dict, clear: bool = True) -> list:
     """
     Takes what accumulated without killing the watching.
 
+    Search: take accumulated without killing the watch, read dom changes, peek at the watch batch
+
     `clear` defaults to **true**, and that is deliberate: they ask "what is new", not
     "what was there in total". Leaving taken things would mean handing out the same
     chat message on every poll, and telling it apart from a real repeat is
@@ -277,7 +285,10 @@ def browser_watch_take(entry: dict, clear: bool = True) -> list:
 
 
 def browser_watch_info(state: dict | None) -> dict:
-    """The summary: whether watching runs, over what, how many records and how many lost."""
+    """The summary: whether watching runs, over what, how many records and how many lost.
+
+    Search: watch summary running records and lost, dom watch status, is the watch running
+    """
     if not state:
         return {'live': False, 'rows': 0, 'dropped': 0, 'selector': '', 'uptime_sec': 0}
 

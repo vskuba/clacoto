@@ -1,5 +1,7 @@
 """Site variables for runs: `{{login}}`, `{{password}}`, the cabinet address.
 
+Search: site variables for runs login password cabinet, variables a scenario substitutes, manage site run variables
+
 Scenarios refer to variables by name, and the value is needed once per site, not
 in every scenario. Hence two words on the storage form: secret values are encrypted
 in the database (`browser_secret`), the key is in the project environment. In a list a secret is
@@ -27,6 +29,8 @@ BROWSER_SITE_VARIABLE_NAME_RE = re.compile(r'^[A-Za-z0-9_-]+$')
 
 async def browser_site_variable_list(site_id: int) -> list:
     """Site variables in display order; secret values — under a mask, always.
+
+    Search: site variables in display order secrets masked, list site variables, show variables with secrets hidden
 
     Nobody shows the raw value here: the list is drawn on every site switch, and
     handing passwords out in a batch into an answer that will settle in a proxy journal and in
@@ -58,6 +62,8 @@ async def browser_site_variable_list(site_id: int) -> list:
 async def browser_site_variable_values(site_id: int) -> tuple:
     """Site variables for a run: `(plain, secret)` — both decrypted.
 
+    Search: site variables for a run both decrypted, variable values for execution, plain and secret values
+
     Two bags, not one with a flag: the consumer must not get the chance to log
     everything in a heap. Plain ones land in the run journal as is, secret ones are smeared
     in the trace and in error text (`browser_scenario_mask`).
@@ -80,6 +86,8 @@ async def browser_site_variable_save(variable_id: int, site_id: int, name: str,
                                     value: str = '', is_secret: bool = False,
                                     description: str = '') -> int:
     """Create or rewrite a site variable; returns the row id.
+
+    Search: create or rewrite a site variable, save a site variable, upsert a run variable
 
     An empty `value` on an edit means "do not touch the value": the secret field on
     the page is shown masked, and if we sent it as is, a line of dots would become the
@@ -142,7 +150,10 @@ async def browser_site_variable_save(variable_id: int, site_id: int, name: str,
 
 
 async def browser_site_variable_remove(variable_id: int) -> None:
-    """Remove a variable. A nonexistent one — also success: the result is the same."""
+    """Remove a variable. A nonexistent one — also success: the result is the same.
+
+    Search: remove a variable idempotently, delete a site variable, drop a run variable
+    """
     async with mysql_get_db_async() as db:
         await db.execute('DELETE FROM browser_site_variable WHERE id = %s', (int(variable_id),))
 

@@ -48,6 +48,8 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
                                 device: str = 'any') -> int:
     """To start over or rewrite a scenario; returns its number.
 
+    Search: start over or rewrite a scenario return number, save a scenario, upsert a scenario
+
     The steps pass the container's schema check here, on saving: an error is better
     seen now, not in the first run. There are no secrets in `variables` — the values
     by default travel into the journal open; secrets live at the site
@@ -111,6 +113,8 @@ async def browser_scenario_save(name: str, steps: list, site_id: int = 0, goal: 
 async def browser_scenario_list(site_id: int = 0) -> list:
     """The site's scenarios, fresh ones on top; an empty site — all.
 
+    Search: site scenarios fresh on top, list scenarios of a site, show saved scenarios
+
     The steps and values come back parsed: the page edits them as an array and
     a dict, not as a JSON string, and the executor reads the same.
     """
@@ -136,6 +140,8 @@ async def browser_scenario_list(site_id: int = 0) -> list:
 async def browser_scenario_get(scenario_id: int) -> dict:
     """The scenario whole — the steps and the variable names it expects.
 
+    Search: scenario whole steps and variable names, get a scenario by id, read a saved scenario
+
     Raises:
         KeyError: there is no scenario with such number — otherwise editing a nonexistent
             one would silently do nothing.
@@ -149,6 +155,8 @@ async def browser_scenario_get(scenario_id: int) -> dict:
 
 async def browser_scenario_find(site_id: int, name: str) -> dict:
     """The site's scenario by name — the thing a card is tied to the handling by.
+
+    Search: site scenario by name, find a scenario by name, look up a scenario
 
     By name, not by number: a card remembers the name, as it remembers the site's address — and by
     it the scenario is called too from tasks and schedule. A foreign site — same as
@@ -175,7 +183,10 @@ async def browser_scenario_find(site_id: int, name: str) -> dict:
 
 
 def browser_scenario_forget(name: str = '') -> None:
-    """To forget the cache of found scenarios: the whole — without a name, one — by name."""
+    """To forget the cache of found scenarios: the whole — without a name, one — by name.
+
+    Search: forget the cache of found scenarios, clear scenario cache, invalidate scenario lookups
+    """
     if name:
         _CACHE.pop(str(name), None)
     else:
@@ -183,7 +194,10 @@ def browser_scenario_forget(name: str = '') -> None:
 
 
 async def browser_scenario_remove(scenario_id: int) -> None:
-    """To delete a scenario together with its journal (cascade by the foreign key)."""
+    """To delete a scenario together with its journal (cascade by the foreign key).
+
+    Search: delete a scenario with its journal cascade, remove a scenario, delete scenario and runs
+    """
     async with mysql_get_db_async() as db:
         await db.execute('SELECT name FROM browser_scenario WHERE id = %s', (int(scenario_id),))
         row = await db.fetchone()
@@ -196,6 +210,8 @@ async def browser_scenario_runs(scenario_id: int = 0, limit: int = 50,
                                 offset: int = 0, site_id: int = 0,
                                 with_film: bool = False) -> list:
     """The journal of runs, fresh ones on top: status, step, error, trace, film.
+
+    Search: journal of runs fresh on top, list scenario runs, run history of a scenario
 
     Args:
         scenario_id: whose runs; zero — of all scenarios.
@@ -288,6 +304,8 @@ async def browser_scenario_store_film_path(run_id: int) -> str:
 async def browser_scenario_history_clear(site_id: int = 0) -> dict:
     """To remove runs with films: the journal records and the GIF files themselves.
 
+    Search: remove runs with films and gif files, clear run history, delete runs and their films
+
     Args:
         site_id: whose runs we clean; `0` — all there are.
 
@@ -324,6 +342,8 @@ async def browser_scenario_film_save(run_id: int, frames: list,
                                      steps: list | None = None) -> dict:
     """To glue the frames into a run's film and write it next to the run.
 
+    Search: glue frames into a run film and write it, save the run film, make a gif of the run
+
     Args:
         run_id: the run the film belongs to. It is also the file name: the number
             is unique by construction, and there are no two films with one name.
@@ -348,6 +368,8 @@ async def browser_scenario_film_save(run_id: int, frames: list,
 
 async def browser_scenario_total(run_id: int, total_ms: int) -> None:
     """To mark how long the WORK WHOLE ran, of which this run was a part.
+
+    Search: mark how long the whole work ran, total work duration, record the overall run time
 
     Args:
         run_id: the run the work ended on — the film is hung onto it too.
@@ -381,6 +403,8 @@ async def browser_scenario_execute(scenario: dict, session_id: str = '', variabl
                                    extra_headers: dict | None = None,
                                    film: bool = False, base: str = '') -> dict:
     """One run of a saved scenario: hand it to the container, write the journal, fix the label.
+
+    Search: one run of a saved scenario hand to container, execute a saved scenario, run and journal a scenario
 
     Returns the container's answer as is: the request code is beside the point here, a scenario
     that fell on the third step is `status: "error"` with a trace, not an HTTP error.

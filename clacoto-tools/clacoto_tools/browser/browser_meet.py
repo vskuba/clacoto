@@ -1,5 +1,7 @@
 """Google Meet from your own Chrome: join silently, turn captions on, read them into a file, write into the chat.
 
+Search: google meet from your own chrome, join silently read captions write chat, drive a meet tab
+
 Ladder rung "step 1": microphone and camera off, no sound. We listen to Meet's captions —
 they arrive in the page as growing "speaker + text" blocks, and the same block
 repeats many times across snapshots while the phrase is being finished. `browser_meet_merge` folds
@@ -45,6 +47,8 @@ def browser_meet_merge(transcript: list, rows: list) -> list:
     """
     Fold a captions snapshot into the transcript.
 
+    Search: fold a captions snapshot into the transcript, merge meet captions, append captions to the transcript
+
     Args:
         transcript: what has accumulated, `[[speaker, text], …]`; changed in place.
         rows: the current snapshot, `[[speaker, text], …]` in on-screen order.
@@ -72,7 +76,10 @@ def browser_meet_merge(transcript: list, rows: list) -> list:
 
 
 def browser_meet_format(transcript: list) -> str:
-    """The transcript as text: one "Name: phrase" per line."""
+    """The transcript as text: one "Name: phrase" per line.
+
+    Search: transcript as name phrase lines, format the meet transcript, render captions as text
+    """
     return '\n'.join(f'{s or "?"}: {t}' for s, t in transcript) + '\n'
 
 
@@ -113,6 +120,8 @@ def browser_meet_off(page, device: str) -> bool:
     """
     Turn off the microphone (`'mic'`) or the camera (`'cam'`), only if they are on.
 
+    Search: turn off the microphone or camera, mute mic or cam in meet, switch off a meet device
+
     ⚠ Meet's keys (`Ctrl+D`, `Ctrl+E`) are toggles: `Ctrl+E` pressed blind on an
     off camera will turn it ON. So we look at the button label, which changes
     with the state («Вимкнути мікрофон» — on, «Увімкнути» — off).
@@ -131,7 +140,10 @@ def browser_meet_off(page, device: str) -> bool:
 
 
 def browser_meet_captions(page) -> bool:
-    """Turn captions on if the captions region is not visible yet. True — they are on screen."""
+    """Turn captions on if the captions region is not visible yet. True — they are on screen.
+
+    Search: turn captions on if not visible, enable meet captions, are captions on screen
+    """
     if page.evaluate(BROWSER_MEET_JS_ROWS) is not None:
         return True
     for label in ('Увімкнути субтитри', 'Turn on captions', 'Включить субтитры'):
@@ -167,7 +179,10 @@ def browser_meet_listen(page, out: str, minutes: float = 30, poll: float = 1.0) 
 
 
 def browser_meet_say(page, text: str) -> bool:
-    """Write into the meeting chat. False — the chat or its field were not found."""
+    """Write into the meeting chat. False — the chat or its field were not found.
+
+    Search: write into the meeting chat, send a meet chat message, say something in the meet
+    """
     box = page.locator('textarea[aria-label*="message" i], textarea[placeholder*="message" i]').first
     if not box.count():
         page.keyboard.press('Control+Alt+c')  # open the chat
@@ -180,6 +195,12 @@ def browser_meet_say(page, text: str) -> bool:
 
 
 def main(argv=None):
+    """CLI: python -m browser.browser_meet join|listen|say|dump URL — drive a Google
+    Meet tab from the command line.
+
+    Search: google meet from the command line, join listen or speak in a meet as cli, meet captions and chat in the shell
+
+    """
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('action', choices=['join', 'listen', 'say', 'dump'])
     ap.add_argument('url')

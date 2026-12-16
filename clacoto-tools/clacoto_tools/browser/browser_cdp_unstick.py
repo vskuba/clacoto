@@ -1,5 +1,7 @@
 """Live Chrome over CDP: find tabs that don't answer and close them before they hang the client.
 
+Search: close unresponsive chrome tabs over cdp, unstick a hung cdp client, find and kill dead tabs
+
 The symptom this module exists for: `playwright.connect_over_cdp` prints "ws connected" and
 **silently hangs** — until its own timeout or until the script is killed. The cause was measured by experience: on
 connect Playwright polls **every** tab (`Runtime.enable` and onward), and a tab

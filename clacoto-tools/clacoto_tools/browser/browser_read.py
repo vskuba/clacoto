@@ -1,5 +1,7 @@
 """Readable page text: what a person sees — in the form an LLM will understand.
 
+Search: readable page text for an llm, what a person sees in clean form, page text an llm understands
+
 Three ways to hand a page to the model, and two of them are bad. **HTML** is hundreds
 of kilobytes of markup of which a dozen and a half lines matter; it does not fit into a request,
 and if it fits — half of the model's attention goes to classes and `<div>`s. **The accessibility
@@ -188,6 +190,8 @@ async def browser_read_page(page, selector: str = 'body', links: bool = False,
 def browser_read_squeeze(text: str) -> str:
     """
     Brings the assembled text to a readable look: empty lines, indents, repeats.
+
+    Search: bring assembled text to a readable look, clean empty lines indents repeats, squeeze the page text
 
     The walk gives much emptiness: every `div` wrapper asks for a newline, and on a
     typical layout there are a dozen of them per paragraph. Separately thrown out are **consecutive

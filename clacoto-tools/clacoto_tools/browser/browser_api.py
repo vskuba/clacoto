@@ -1,5 +1,7 @@
 """HTTP-API of the browser container: open a session, point it at a URL, kill it.
 
+Search: http api of the browser container, open a session point it at a url kill it, browser container rest api
+
 Commands come over HTTP, not through a queue: they have an answer the caller waits
 for ("session open, here is its id"). Events the other way — DOM changes
 (`browser_watch`), the console journal — accumulate in the session and are taken by polling:
@@ -86,7 +88,10 @@ class BrowserSessionGoto(BaseModel):
 
 
 async def browser_api_token_check(x_browser_token: str = Header('')):
-    """The header check, if the token is set in the environment. Unset — no check."""
+    """The header check, if the token is set in the environment. Unset — no check.
+
+    Search: check the api token header, is the request token valid, container token guard
+    """
     if BROWSER_API_TOKEN and x_browser_token != BROWSER_API_TOKEN:
         raise HTTPException(status_code=401, detail='invalid token')
 
@@ -98,13 +103,19 @@ browser_api_auth = [Depends(browser_api_token_check)]
 
 @router.get('/browser/health')
 async def browser_api_health():
-    """Service liveness. No token — the container's healthcheck looks at this route."""
+    """Service liveness. No token — the container's healthcheck looks at this route.
+
+    Search: browser service liveness route, container healthcheck endpoint, is the browser service up
+    """
     return {'status': 'ok', 'pool': browser_pool_stat()}
 
 
 @router.get('/browser/session', dependencies=browser_api_auth)
 async def browser_api_session_list():
-    """The session list together with memory — the very reason the list gets looked at."""
+    """The session list together with memory — the very reason the list gets looked at.
+
+    Search: session list with memory, which browser sessions are open, list sessions and their memory
+    """
     sessions = browser_pool_session_list()
     return {
         'sessions': sessions,
@@ -117,6 +128,8 @@ async def browser_api_session_list():
 @router.post('/browser/session', status_code=201, dependencies=browser_api_auth)
 async def browser_api_session_create(data: BrowserSessionCreate):
     """Opens a session: an isolated context with one page in it.
+
+    Search: open a browser session, create an isolated context with a page, start a new session
 
     The login can be passed in the body (`storage_state`) or named
     (`state_name`) — then it is read from a file saved earlier. The second
@@ -163,7 +176,10 @@ async def browser_api_session_create(data: BrowserSessionCreate):
 
 @router.delete('/browser/session/{session_id}', dependencies=browser_api_auth)
 async def browser_api_session_delete(session_id: str):
-    """Kills a session. A repeat call is not an error: the result is the same — no session."""
+    """Kills a session. A repeat call is not an error: the result is the same — no session.
+
+    Search: kill a browser session, delete a session idempotently, close a session by id
+    """
     closed = await browser_pool_session_close(session_id)
     browser_thumb_forget(session_id)
     return {'session_id': session_id, 'closed': closed}
@@ -172,6 +188,8 @@ async def browser_api_session_delete(session_id: str):
 @router.get('/browser/session/{session_id}/thumb', dependencies=browser_api_auth)
 async def browser_api_session_thumb(session_id: str, fresh: bool = False):
     """The session's page thumbnail — to recognize a tab by sight.
+
+    Search: session page thumbnail, recognize a tab by sight, small preview of a session page
 
     The frame is taken on demand and cached: it costs a full page render, and
     a column holds up to two dozen cards.
@@ -188,7 +206,10 @@ async def browser_api_session_thumb(session_id: str, fresh: bool = False):
 
 @router.post('/browser/session/{session_id}/goto', dependencies=browser_api_auth)
 async def browser_api_session_goto(session_id: str, data: BrowserSessionGoto):
-    """Moves the session's page to a URL."""
+    """Moves the session's page to a URL.
+
+    Search: move a session page to a url, navigate the session, open a url in the session
+    """
     try:
         session = await browser_pool_session_goto(
             session_id, data.url, wait_until=data.wait_until, timeout_ms=data.timeout_ms)
@@ -206,7 +227,10 @@ async def browser_api_session_goto(session_id: str, data: BrowserSessionGoto):
 
 @router.get('/browser/session/{session_id}/storage_state', dependencies=browser_api_auth)
 async def browser_api_session_storage_state(session_id: str):
-    """Cookies and localStorage of the session — so the next one opens already authorized."""
+    """Cookies and localStorage of the session — so the next one opens already authorized.
+
+    Search: cookies and localstorage of a session, export the session login, save session auth state
+    """
     try:
         state = await browser_pool_storage_state(session_id)
     except KeyError:

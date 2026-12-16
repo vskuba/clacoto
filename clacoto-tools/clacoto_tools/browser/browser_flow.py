@@ -64,6 +64,8 @@ BROWSER_FLOW_BLANK = ('', 'about:blank')
 def browser_flow_steps(specs) -> list:
     """`(flag, value)` pairs from the command line → ordered steps; a bad step is ValueError.
 
+    Search: command line flags into ordered steps, parse flow steps from argv, build the flow step list
+
     Flags: `click` (a case-insensitive regex on text), `wait_url`
     (a substring of the address), `wait_ms` (a pause). The order is the order of
     the command's arguments, not groups by type: `--click A --wait-url B --click C` goes
@@ -95,12 +97,17 @@ def browser_flow_steps(specs) -> list:
 
 
 def browser_flow_url_matches(url: str, substring: str) -> bool:
-    """Whether an address has ripened: a substring in it (an empty substring means "already")."""
+    """Whether an address has ripened: a substring in it (an empty substring means "already").
+
+    Search: has the address ripened by substring, does the url contain the substring, url match check
+    """
     return not substring or substring in (url or '')
 
 
 def browser_flow_clean(data):
     """Everything the flow lets out: marks instead of secrets, `•••` instead of passwords.
+
+    Search: flow output with marks instead of secrets, scrub the flow output, mask secrets in the flow
 
     Key names (`cookie`, `authorization`, `password`, …) are masked by
     `http_shot_mask`, text — by `logging_secret_clean`: the second copy of the rules
@@ -111,6 +118,8 @@ def browser_flow_clean(data):
 
 def browser_flow_redirect_chain(events: list) -> list:
     """The chain of main-frame visits from the recorded events: `[{url, status, method}]`.
+
+    Search: chain of main frame visits from events, the redirect chain of a flow, url status method chain
 
     A visit comes from a navigational request (its `status`/`method` answer to the
     address itself) or, if there was no request for the address, from a `framenavigated` event —
@@ -146,7 +155,10 @@ def browser_flow_redirect_chain(events: list) -> list:
 
 
 def browser_flow_chain_table(chain: list) -> str:
-    """The chain as a compact table — the one people look at while shrugging."""
+    """The chain as a compact table — the one people look at while shrugging.
+
+    Search: redirect chain as a compact table, render the redirect chain, chain table for reading
+    """
     if not chain:
         return 'main frame went nowhere'
     lines = [f'  {i:>3}  {str(row.get("status") or "?"):<4} {str(row.get("method") or "?"):<6}{row["url"]}'
@@ -156,6 +168,8 @@ def browser_flow_chain_table(chain: list) -> str:
 
 def browser_flow_click_text(page, pattern: str, timeout_ms: int = BROWSER_FLOW_TIMEOUT_MS) -> dict:
     """A click on the first visible element whose text matches the regex (case-insensitive).
+
+    Search: click the first visible element matching text, click by text regex, click an element by its label
 
     Frames are walked from the outermost inward: on hosted pages the
     "Cancel" button lives in an iframe, and a selector on the main document never sees it.
@@ -178,7 +192,10 @@ def browser_flow_click_text(page, pattern: str, timeout_ms: int = BROWSER_FLOW_T
 
 def browser_flow_wait_url(page, substring: str, timeout_ms: int = BROWSER_FLOW_WAIT_TIMEOUT_MS,
                           poll_ms: int = BROWSER_FLOW_POLL_MS) -> None:
-    """Wait for a substring in the tab's address; past the ceiling — TimeoutError."""
+    """Wait for a substring in the tab's address; past the ceiling — TimeoutError.
+
+    Search: wait for a substring in the tab address, wait until the url matches, block for the url
+    """
     deadline = time.monotonic() + timeout_ms / 1000
     while not browser_flow_url_matches(page.url, substring):
         if time.monotonic() > deadline:

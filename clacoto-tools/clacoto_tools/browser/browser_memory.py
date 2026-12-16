@@ -1,5 +1,7 @@
 """Memory measurement of the browser container.
 
+Search: memory measurement of the browser container, container memory by chromium process, how much ram the browser uses
+
 It is needed not for monitoring but to answer the single question the whole
 endeavor depends on: what one live page actually costs. Design estimates
 (30-80 MB per page, up to 200 MB for a heavy SPA) are estimates; the session limit
@@ -27,7 +29,10 @@ BROWSER_MEMORY_PROCESS_NAMES = ('chrome', 'headless_shell')
 
 
 def browser_memory_stat() -> dict:
-    """The container's memory and the breakdown by Chromium processes."""
+    """The container's memory and the breakdown by Chromium processes.
+
+    Search: container memory and breakdown by process, chromium memory stats, browser memory usage
+    """
     usage, limit = _cgroup_memory()
     chromium_pss, chromium_rss, count = _chromium_memory()
 

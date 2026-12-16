@@ -1,5 +1,7 @@
 """Masking secrets in everything that leaves a run outward.
 
+Search: mask secrets in everything leaving a run, scrub secrets from output, hide secret values in traces
+
 **Every** line a run hands the caller passes through this: the step's trace,
 the error text, the collected data. The reason is one and it is not about neatness:
 Playwright quotes what was typed in its own messages (`fill("hunter2")` in the text
@@ -17,7 +19,10 @@ BROWSER_SCENARIO_MASK_MIN_LEN = 4
 
 
 def browser_scenario_mask(text: str, secrets: dict) -> str:
-    """Masks the secrets' values in a text — the journal and errors go through this."""
+    """Masks the secrets' values in a text — the journal and errors go through this.
+
+    Search: mask secret values in a text, scrub secrets from journal and errors, hide secrets in text
+    """
     if not text:
         return text
 
@@ -34,6 +39,8 @@ def browser_scenario_mask(text: str, secrets: dict) -> str:
 def browser_scenario_mask_data(data, secrets: dict):
     """
     The same masking, but over the tree of collected records.
+
+    Search: mask secrets over the tree of records, scrub secrets from collected data, hide secrets in records
 
     It is needed because data arrives not as a string but as a list of dicts (`extract_rows`,
     `net_dump`, `console_dump`), and a deep walk here is not over-caution: in the login request's

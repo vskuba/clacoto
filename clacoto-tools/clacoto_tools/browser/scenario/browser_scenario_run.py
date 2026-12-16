@@ -1,5 +1,7 @@
 """Running a scenario: the steps execute here, in the container, where the pages live.
 
+Search: run a scenario steps execute in the container, execute scenario steps where pages live, scenario execution
+
 The container does not store scenarios and does not write the journal — it answers with the run's trace
 to whoever asked. Storing and the journal are the caller's work, who already
 has a database: a second consumer of the database would have given the container coupling where
@@ -70,6 +72,8 @@ class BrowserScenarioRunRequest(BaseModel):
 async def browser_scenario_run_post(data: BrowserScenarioRunRequest):
     """Runs the scenario through and answers with the trace.
 
+    Search: run the scenario through and answer with trace, run scenario over the api, execute and return the trace
+
     The response code is about the request itself, not about the scenario's result: a wrong `session_id`
     is 404, a missing variable is 422, and a scenario that fell on the third step is 200
     with `status: error`. Otherwise the runs' journal would have to be assembled from HTTP codes.
@@ -101,6 +105,8 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
                                extra_headers: dict | None = None,
                                film: bool = True, site_id: int = 0) -> dict:
     """Executes the steps in order and returns the run's trace.
+
+    Search: execute steps in order and return the trace, run the scenario steps, execute a scenario
 
     `user_agent` and `extra_headers` — whom the temporary tab represents itself as.
     ⚠ A ready session (`session_id` given) already has them set on opening and here they

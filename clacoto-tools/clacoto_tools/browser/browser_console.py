@@ -1,5 +1,7 @@
 """The page's own journal: its console, its exceptions, its failed requests.
 
+Search: page console exceptions and failed requests, journal the page console, capture console and errors
+
 It answers the question a step trace cannot. A step failed on
 "element not found" — that's true, but not the reason: the element is missing because the
 page's own JavaScript did not fire. The trace shows the consequence, the
@@ -46,6 +48,8 @@ def browser_console_start(page, text_filter: str = '',
     """
     Starts journaling one page. Returns the state — that's what to store.
 
+    Search: start journaling one page console, begin console capture for a page, turn on page console recording
+
     The state goes outward rather than into a module dict on purpose: a journal is needed
     **for a scenario run** (its own record, dies with the run) and **for a session** (lives
     while a person watches the window). One shared registry would make these two share the same
@@ -64,6 +68,8 @@ def browser_console_session_start(entry: dict, text_filter: str = '',
                                   limit: int = BROWSER_CONSOLE_LIMIT) -> dict:
     """
     The same, but for the whole session: all its pages and ones that pop up later.
+
+    Search: journal the whole session console, record console across all pages, session wide console capture
 
     A session has more than one page — the site opens child windows — and the error
     happens in exactly the one that popped up: a login form, a payment window, a chat in
@@ -98,7 +104,10 @@ def browser_console_session_start(entry: dict, text_filter: str = '',
 
 
 def browser_console_session_stop(entry: dict) -> list:
-    """Kills the session journal and returns what accumulated. Never started — an empty list."""
+    """Kills the session journal and returns what accumulated. Never started — an empty list.
+
+    Search: stop the session journal and return it, end session console recording, collect session console
+    """
     state = entry.pop('console', None)
     if state is None:
         return []
@@ -109,7 +118,10 @@ def browser_console_session_stop(entry: dict) -> list:
 
 
 def browser_console_stop(state: dict | None) -> None:
-    """Removes all the state's listeners. Records stay — nobody has taken them yet."""
+    """Removes all the state's listeners. Records stay — nobody has taken them yet.
+
+    Search: remove console listeners keeping records, stop console capture, detach console listeners
+    """
     if not state:
         return
 
@@ -126,6 +138,8 @@ def browser_console_rows(state: dict | None, text_filter: str = '',
                          kinds: str = '') -> list:
     """
     The accumulated records. `text_filter` and `kinds` — a pick over the taken batch.
+
+    Search: accumulated console records filtered, read console rows by kind and text, the collected console batch
 
     The pick is exactly over the batch: write wide, read narrow — one run then
     answers both "what did the page print at all" and "were there errors?". The kinds list
@@ -146,7 +160,10 @@ def browser_console_rows(state: dict | None, text_filter: str = '',
 
 
 def browser_console_info(state: dict | None) -> dict:
-    """A summary for the session list: is it recording, how many rows, how many lost."""
+    """A summary for the session list: is it recording, how many rows, how many lost.
+
+    Search: console summary for the session list, is it recording and how many rows, console capture status
+    """
     if not state:
         return {'live': False, 'rows': 0, 'dropped': 0, 'uptime_sec': 0}
 

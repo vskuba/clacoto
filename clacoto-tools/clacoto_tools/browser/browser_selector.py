@@ -1,5 +1,7 @@
 """A stable element selector — one algorithm for three consumers.
 
+Search: stable element selector one algorithm for three consumers, build a durable css selector, reliable element locator
+
 Three different places compute a selector for a scenario step: the page snapshot for an LLM
 (`browser_snapshot`), action recording behind a human (`browser_record`), and the live
 window inspector (`browser_inspect`). Show a person one selector, write another

@@ -1,5 +1,7 @@
 """Live window input: a client message to a real event in the page.
 
+Search: live window input client message to real event, turn client messages into page actions, live view input handling
+
 Input goes through `page.mouse` / `page.keyboard`, not through `element.click()`:
 the page must not tell the observer apart from a person. That is how hover, focus,
 dragging, and handlers that watch `isTrusted` work.
@@ -26,7 +28,10 @@ BROWSER_VIEW_INPUT_GOTO_TIMEOUT_MS = 30000
 
 
 async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
-    """Parses a client message into an action upon the page."""
+    """Parses a client message into an action upon the page.
+
+    Search: parse a client message into a page action, apply live view input, turn a message into an event
+    """
     kind = message.get('type', '')
 
     if kind == 'mouse':
@@ -88,6 +93,8 @@ async def browser_view_input_apply(page, message: dict, metadata: dict) -> None:
 
 def browser_view_input_url(value: str) -> str:
     """An address from the window's bar. We append the scheme, not reject.
+
+    Search: address from the window bar with scheme appended, normalize the typed url, live view navigation url
 
     In the REST handlers (`browser_api`) an address without a scheme is a request error: there a program
     sends it, and a silently guessed `https://` would hide its typo. Here a person

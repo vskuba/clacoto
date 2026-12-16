@@ -1,6 +1,8 @@
 """
 Container browser from the shell: the same HTTP-API, but without asyncio and without fastapi.
 
+Search: container browser from the shell without asyncio, http api from synchronous code, drive the browser over http
+
 Adjacent to `browser_upstream`: the addresses, the token, and the answer-code pass-through are shared
 constants of that module, the difference is only in transport. `browser_upstream` is
 the panel's asynchronous entry point, where httpx and HTTPException are at hand; this one is for
@@ -46,6 +48,8 @@ def browser_http_call(method: str, path: str, payload: dict | None = None,
                       base: str = BROWSER_HTTP_URL) -> dict:
     """One request to the container; the body is a dict, a foreign answer code — an exception.
 
+    Search: one request to the browser container, call the container api, http call with dict body
+
     A code >= 400 arrives as `BrowserHttpError` with the container's `detail`: "no such
     session" must stay "no such session", not silently return an
     empty dict.
@@ -82,6 +86,8 @@ class BrowserHttpError(RuntimeError):
 def browser_http_open(name: str = 'cli', proxy: str = '', base: str = '') -> str:
     """Start a session and return its id; `proxy` is `http://host:port` or `socks5://…`.
 
+    Search: start a session and return its id, open a browser session with proxy, create a session over http
+
     `base` — the container's address when `.env` was not found (from under docker you see
     `http://browser:8000`, from the host — a forwarded port).
     """
@@ -94,7 +100,10 @@ def browser_http_open(name: str = 'cli', proxy: str = '', base: str = '') -> str
 
 
 def browser_http_close(sid: str) -> None:
-    """Kill a session; don't count a missing one as an error — it may have expired on its own."""
+    """Kill a session; don't count a missing one as an error — it may have expired on its own.
+
+    Search: kill a session tolerating a missing one, close a browser session, end the session over http
+    """
     try:
         browser_http_call('DELETE', f'/browser/session/{sid}', base=_base(sid))
     except BrowserHttpError as e:
@@ -108,6 +117,8 @@ def browser_http_goto(sid: str, url: str, wait_until: str = 'load',
                       timeout_ms: int = 60000) -> dict:
     """Open a page by URL in the HTTP service's browser; `wait_until` — `domcontentloaded` for slow ones.
 
+    Search: open a page by url in the container, navigate over http, goto a url in the browser
+
     For pages with heavy JS `load` may never come (counters,
     analytics hold the connection) — then `domcontentloaded` and a sign in `wait`.
     """
@@ -117,7 +128,10 @@ def browser_http_goto(sid: str, url: str, wait_until: str = 'load',
 
 
 def browser_http_read(sid: str, selector: str = '') -> dict:
-    """Read the page: `text`, `links` (`[{href, text}]`), `url`."""
+    """Read the page: `text`, `links` (`[{href, text}]`), `url`.
+
+    Search: read page text links and url, read the page over http, page text and links
+    """
     payload = {'selector': selector} if selector else {}
     return browser_http_call('POST', f'/browser/session/{sid}/read', payload, base=_base(sid))
 
@@ -125,6 +139,8 @@ def browser_http_read(sid: str, selector: str = '') -> dict:
 def browser_http_wait(sid: str, contains: str, tries: int = 10,
                       delay: float = 2.0) -> dict:
     """Read until `contains` appears in the text; exhausted — the last snapshot.
+
+    Search: read until text appears, wait for content over http, poll the page for a substring
 
     Returns like `browser_http_read`; no sign — the same dict, it's just that
     `contains` is absent from its `text`: the checker decides whether the page is empty
@@ -141,7 +157,10 @@ def browser_http_wait(sid: str, contains: str, tries: int = 10,
 
 
 def browser_http_capture(sid: str, out: str) -> str:
-    """A window frame into a file (the base64 from the container lands on disk as is)."""
+    """A window frame into a file (the base64 from the container lands on disk as is).
+
+    Search: window frame into a file, screenshot over http to disk, capture the page to a file
+    """
     shot = browser_http_call('POST', f'/browser/session/{sid}/capture', {},
                             timeout=90, base=_base(sid))
     Path(out).write_bytes(base64.b64decode(shot['image'].split(',', 1)[-1]))

@@ -1,5 +1,7 @@
 """Network capture on a run: what the page talks to the server with.
 
+Search: network capture on a run, what the page talks to the server with, record scenario network requests
+
 ⚠ **It exists so that a scenario can be replaced with an HTTP request.** A scenario can
 click a button, but cannot answer "and where does it post" — and this is exactly what is needed
 when a run wants to be retired: a chat page, sending a message, adding to
@@ -36,13 +38,18 @@ from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_NET_BODY
 
 
 def browser_scenario_net_new() -> dict:
-    """An empty capture state — the run keeps it for itself."""
+    """An empty capture state — the run keeps it for itself.
+
+    Search: empty capture state for the run, create a network capture state, fresh net capture
+    """
     return {'rows': [], 'filter': '', 'handler': None, 'answer': None}
 
 
 def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
     """
     Starts writing the page's requests. Returns a line for the step's trace.
+
+    Search: start writing the page requests, begin network capture, record page requests
 
     ⚠ **A repeated call is "watch anew", not "watch twice"**: the previous listener
     is removed, the list is zeroed. Otherwise the first watching's records would have got into
@@ -97,7 +104,11 @@ def browser_scenario_net_start(page, net: dict, url_filter: str = '') -> str:
 
 def browser_scenario_net_stop(page, net: dict | None) -> None:
     """Removes the listener if it stood. Silently: the listener is a run's trace, and
-    a failure to remove it must not drop the answer that is already collected."""
+    a failure to remove it must not drop the answer that is already collected.
+
+    Search: remove the request listener silently, stop network capture, end request recording
+
+    """
     if not net or not net.get('handler'):
         return
 
@@ -115,6 +126,8 @@ def browser_scenario_net_stop(page, net: dict | None) -> None:
 def browser_scenario_net_dump(net: dict | None, url_filter: str = '') -> list:
     """
     What was recorded — as a list. `url_filter` selects on top of the taken.
+
+    Search: what was recorded as a list filtered, dump captured requests, read the network capture
 
     On top, and not instead: one can watch wide and parse narrow — so one run
     answers both "what leaves at all" and "but where does this go".

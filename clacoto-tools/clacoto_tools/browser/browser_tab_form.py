@@ -1,5 +1,7 @@
 """Live Chrome forms: read the fields of an open tab and fill them without leaving the page.
 
+Search: live chrome forms read fields and fill them, fill an open tab without leaving, read and fill chrome form fields
+
 The case the module exists for: a person logged into Upwork / Toptal / Lemon.io / LinkedIn
 themselves (Chrome with `--remote-debugging-port`, profile `~/.app-chrome`), and one needs to look at
 or fill a form on a JS page. An ordinary `page.goto` is no good here: navigating resets

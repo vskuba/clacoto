@@ -1,5 +1,7 @@
 """The session login: save it, give it back, retell it to an ordinary HTTP client.
 
+Search: session login save give back retell to http client, cookies for an ordinary client, manage browser login state
+
 `storage_state` is the context's cookies and `localStorage`, that is **the very fact
 that we are logged in**. The pool can hand it out and take it back (`browser_pool_storage_state`,
 `browser_pool_session_open`), and the circle closes there: the next session
@@ -71,6 +73,8 @@ def browser_cookie_header(storage_state: dict, url: str) -> str:
     """
     The `Cookie:` string for an ordinary HTTP client — the cookies a browser would send to `url`.
 
+    Search: cookie header string for an http client, cookies a browser would send to a url, build the cookie header
+
     The pick is the browser's own, and every condition here is not for show:
     domain (otherwise someone else's cookie leaves, and with it someone else's session), path (a site
     can have its own cookie on `/admin`), the `secure` flag (over http such a cookie is not
@@ -108,6 +112,8 @@ def browser_cookie_netscape(storage_state: dict) -> str:
     """
     All cookies in `cookies.txt` format — the one `curl` and its kin understand.
 
+    Search: cookies in cookies txt format, netscape cookie file for curl, export cookies for curl
+
     Needed where the request is made not by our code: pull a file that only logs
     in to a logged-in client, check a server answer by hand from the console. The format is old, but it
     is the only one common to all those tools.
@@ -137,6 +143,8 @@ def browser_cookie_netscape(storage_state: dict) -> str:
 def browser_cookie_expiry(storage_state: dict) -> dict:
     """
     When the login dies: by the earliest dated cookie.
+
+    Search: when the login dies by earliest cookie, cookie expiry of the session, when do the cookies expire
 
     We count by the **earliest**, not the last: a session is usually held by one
     cookie, and its death means logging out, no matter how long the rest have to live.
@@ -182,6 +190,8 @@ def browser_cookie_state_save(storage_state: dict, name: str) -> str:
     """
     Puts the login state into a file. Returns the path.
 
+    Search: save the login state to a file, persist the session cookies, write the cookie state
+
     The write goes through a temporary file with a rename: rewriting in place
     leaves a half-file if the process was killed mid-write — and a half-file holding a login
     is indistinguishable from a corrupted one, and that shows up on the next run, when you
@@ -211,6 +221,8 @@ def browser_cookie_state_load(name: str) -> dict:
     """
     Reads the login state from a file. No file — an empty dict, not an exception.
 
+    Search: read the login state from a file, load saved cookies, restore the cookie state
+
     The empty dict because "there is no login" is a legitimate answer, the one
     every first session starts from: the caller will walk the login form and save the
     state itself. An exception here would force everyone to wrap the call in
@@ -233,7 +245,10 @@ def browser_cookie_state_load(name: str) -> dict:
 
 
 def browser_cookie_state_list() -> list[dict]:
-    """Which login states lie on the disk: name, size, when saved."""
+    """Which login states lie on the disk: name, size, when saved.
+
+    Search: which login states lie on disk, list saved cookie files, saved login states
+    """
     directory = BROWSER_COOKIE_DIR
     if not os.path.isdir(directory):
         return []
