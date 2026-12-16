@@ -101,6 +101,8 @@ from clacoto.code_.code_private import (code_private_allow, code_private_allowed
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
 from clacoto.config_.config_env import config_env_page_drift
+from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
+from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
@@ -761,20 +763,18 @@ def _check_commits(base: Path, going) -> list[dict]:
     repo are `stop` (a rule, not a guess); the message shape is `look`; a configured
     required trailer (`CLACOTO_COMMIT_TRAILER`) missing is `stop` — it was required.
     """
-    branch = (_git(base, 'symbolic-ref', '--short', '-q', 'HEAD') or '').strip()
+    branch = git_ref_branch(base)
     if not branch:
         return [_note('commits', 'no branch (detached HEAD) — skipped')]
 
     upstream = f'origin/{branch}'
-    if _git(base, 'rev-parse', '--verify', '--quiet', upstream) is None:
+    if not git_ref_exists(base, upstream):
         return [_note('commits', f'no upstream {upstream} — skipped')]
 
-    raw = _git(base, 'log', '--format=%H%x1f%ae%x1f%ce%x1f%B%x1e', f'{upstream}..HEAD')
-    if raw is None:
+    try:
+        commits = git_commit_ahead(base, upstream)
+    except RuntimeError:
         return [_note('commits', f'{upstream}..HEAD unreadable — skipped')]
-
-    # ⚠ git appends a newline after each record: strip it, or the next sha carries a `\n`.
-    commits = [one.strip().split('\x1f') for one in raw.split('\x1e') if one.strip()]
     if not commits:
         return []
 
@@ -783,7 +783,9 @@ def _check_commits(base: Path, going) -> list[dict]:
     trailer = os.environ.get(DEPLOY_PRECHECK_TRAILER_ENV, '').strip()
 
     out = []
-    for sha, author, committer, message in commits:
+    for one in commits:
+        sha, author, committer, message = (one['sha'], one['author_email'],
+                                           one['committer_email'], one['message'])
         ref = sha[:8]
         for role, address in (('author', author), ('committer', committer)):
             if public and not address.lower().endswith(DEPLOY_PRECHECK_NOREPLY):
@@ -808,18 +810,16 @@ def _commit_row(ref: str, level: str, what: str) -> dict:
 
 def _commit_shape(ref: str, message: str) -> list[dict]:
     """Message shape — `look`: an English subject, 72 chars, a blank line before the body."""
-    lines = message.splitlines()
-    subject = lines[0] if lines else ''
     out = []
-    if CODE_CYRILLIC_RE.search(subject):
-        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK, 'subject is not English (Cyrillic)'))
-    if len(subject) > DEPLOY_PRECHECK_SUBJECT_MAX:
-        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK,
-                               f'subject is {len(subject)} chars — '
-                               f'over {DEPLOY_PRECHECK_SUBJECT_MAX}'))
-    if len(lines) > 1 and lines[1].strip():
-        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK,
-                               'no blank line between subject and body'))
+    for one in git_commit_shape(message, subject_max=DEPLOY_PRECHECK_SUBJECT_MAX,
+                                non_latin=CODE_CYRILLIC_RE):
+        if one['kind'] == 'subject-non-latin':
+            what = 'subject is not English (Cyrillic)'
+        elif one['kind'] == 'subject-long':
+            what = f'subject is {one["length"]} chars — over {one["max"]}'
+        else:
+            what = 'no blank line between subject and body'
+        out.append(_commit_row(ref, DEPLOY_PRECHECK_LOOK, what))
     return out
 
 

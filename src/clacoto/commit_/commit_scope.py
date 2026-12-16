@@ -13,15 +13,20 @@ file edit — to see the foreign) and which staged modules go into the commit
 without their own line in the docs. File names come from git, it knows nothing about the project.
 """
 import argparse
-import subprocess
 from pathlib import Path
 
 from clacoto.config_.config_root import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
                                          CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
+from clacoto.git_.git_commit import (git_commit_last_touch, git_commit_staged,
+                                     git_commit_staged_diff)
+from clacoto.git_.git_worktree import git_worktree_status
 
 
 def commit_scope_changes(root='.') -> list[dict]:
     """What is changed in the tree by subsystems: file, status, last edit.
+
+    Search: what is changed by subsystem, git status by area, last touch of a changed file,
+    foreign changes in the tree, what to commit.
 
     Args:
         root: git tree root.
@@ -32,20 +37,21 @@ def commit_scope_changes(root='.') -> list[dict]:
         by it the foreign is visible: own edit here is the one not yet in history.
     """
     base = Path(root).resolve()
-    done = subprocess.run(['git', 'status', '--porcelain'], cwd=str(base),
-                          capture_output=True, text=True, timeout=10)
     out = []
-    for line in (done.stdout or '').splitlines():
-        status, where = line[:2], line[3:].split(' -> ')[-1].strip('"')
-        out.append({'file': where, 'status': status.strip() or '?',
+    for one in git_worktree_status(base):
+        where = one['file']
+        out.append({'file': where, 'status': one['status'],
                     'area': Path(where).parts[0] if Path(where).parts else '',
-                    'last': _last(base, where)})
+                    'last': git_commit_last_touch(base, where)})
     out.sort(key=lambda c: (c['area'], c['file']))
     return out
 
 
 def commit_scope_guard(root='.') -> list[dict]:
     """Staged modules without their own line in the also staged docs — a hole in the change.
+
+    Search: staged modules without a doc line, commit scope guard, staged code missing docs,
+    module change without a docstring line.
 
     Args:
         root: git tree root.
@@ -56,11 +62,9 @@ def commit_scope_guard(root='.') -> list[dict]:
         found in any staged `.md` — the doc does not go in this commit.
     """
     base = Path(root).resolve()
-    staged = subprocess.run(['git', 'diff', '--cached', '--name-only'],
-                            cwd=str(base), capture_output=True, text=True,
-                            timeout=10).stdout.splitlines()
+    staged = git_commit_staged(base)
     mods = {Path(s).stem for s in staged if s.endswith('.py') and _staged_code(Path(s))}
-    docs = '\n'.join(_diff_cached(base, s) for s in staged
+    docs = '\n'.join(git_commit_staged_diff(base, s) for s in staged
                      if s.endswith('.md'))
     return [{'module': m, 'docs_touched': False}
             for m in sorted(mods) if m not in docs]
@@ -72,21 +76,6 @@ def _staged_code(rel: Path) -> bool:
         return len(rel.parts) > 1
     return (rel.parts[0] in (CLACOTO_DIR, CLACOTO_LEGACY_DIR) and len(rel.parts) > 2
             and rel.parts[1] not in CLACOTO_ARTIFACT_DIRS)
-
-
-# ── implementation details ──
-
-def _last(base: Path, where: str) -> str:
-    """The last commit that touched the file: `name: subject` — the foreign is visible at once."""
-    done = subprocess.run(['git', 'log', '-1', '--format=%an: %s', '--', where],
-                          cwd=str(base), capture_output=True, text=True, timeout=10)
-    return (done.stdout or '').strip()[:120]
-
-
-def _diff_cached(base: Path, where: str) -> str:
-    done = subprocess.run(['git', 'diff', '--cached', '--', where], cwd=str(base),
-                          capture_output=True, text=True, timeout=10)
-    return done.stdout or ''
 
 
 if __name__ == '__main__':

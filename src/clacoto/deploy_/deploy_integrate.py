@@ -82,7 +82,13 @@ if __package__ in (None, ''):
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
-from clacoto.git_.git_conflict import git_conflict_format, git_conflict_resolve
+from clacoto.git_.git_command import git_command_ask, git_command_need
+from clacoto.git_.git_commit import git_commit_ahead
+from clacoto.git_.git_pick import git_pick_apply
+from clacoto.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_ref_branch,
+                                  git_ref_default_branch, git_ref_exists, git_ref_fast_forward,
+                                  git_ref_is_ancestor, git_ref_reset_hard, git_ref_rev_parse)
+from clacoto.git_.git_worktree import git_worktree_create, git_worktree_reuse
 from clacoto.project.project_setup import project_setup_python
 
 # The per-repo check profile: commands and the identity the new commits must carry.
@@ -152,14 +158,14 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='') -
            'branch': f'{name}-integrate', 'default': '', 'picked': [], 'ahead': [], 'head': '',
            'steps': [], 'error': '', 'log': ''}
     try:
-        res['default'] = _default_branch(main)
+        res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
         _phase(res, 'worktree', _worktree, res, main, base_tip)
         _phase(res, 'pick', _pick, res, main, refs, profile)
         # What a landing would bring: leftover picks of a failed run are no longer picked,
         # but they are still on the branch — the report must always show them.
-        res['ahead'] = _ahead(res['worktree'], res['default'])
+        res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
         _checks(res, main, profile, no_smoke, base)
         _phase(res, 'identity', _identity, res, profile)
         if land:
@@ -243,46 +249,22 @@ def _phase(res: dict, name: str, fn, *args) -> None:
         raise
 
 
-def _default_branch(main: Path) -> str:
-    """The repo's local default branch: origin/HEAD's target, else the first of master/main."""
-    head = config_root_git(main, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')
-    if head and '/' in head:
-        name = head.split('/', 1)[1]
-        if config_root_git(main, 'rev-parse', '--verify', f'refs/heads/{name}'):
-            return name
-    for name in ('master', 'main'):
-        if config_root_git(main, 'rev-parse', '--verify', f'refs/heads/{name}'):
-            return name
-    raise RuntimeError(f'no default branch found in {main} (no origin/HEAD, no master/main)')
-
-
 def _worktree(res: dict, main: Path, base_tip: str) -> None:
     """Reuse or create the stable integration worktree and align its branch to the default."""
     started = time.monotonic()
     wt = Path(res['worktree'])
     if wt.exists():
-        if config_root_main_root(wt) != main:
-            raise RuntimeError(f'{wt} exists but is not a worktree of {main} — move it away')
-        here = config_root_git(wt, 'symbolic-ref', '--short', 'HEAD')
-        if here != res['branch']:
-            raise RuntimeError(f'{wt} is on branch {here!r}, not {res["branch"]!r} — move it away')
-        if config_root_git(wt, 'status', '--porcelain'):
-            raise RuntimeError(f'the integration worktree {wt} is dirty — clean it first')
-        detail = 'reused'
+        detail = git_worktree_reuse(main, wt, res['branch'])
     else:
-        _git(main, 'worktree', 'prune')
-        if config_root_git(main, 'rev-parse', '--verify', f'refs/heads/{res["branch"]}'):
-            _git(main, 'worktree', 'add', str(wt), res['branch'])
-        else:
-            _git(main, 'worktree', 'add', '-b', res['branch'], str(wt), res['default'])
+        git_worktree_create(main, wt, res['branch'], res['default'])
         detail = 'created'
     if _git(wt, 'rev-parse', 'HEAD') != base_tip:
         try:
-            _git(wt, 'merge', '--ff-only', res['default'])
+            git_ref_fast_forward(wt, res['default'])
             detail += f', fast-forwarded to {res["default"]} {base_tip[:12]}'
         except RuntimeError:
             # The branch is scratch: leftover picks of a failed run must not block the next run.
-            _git(wt, 'reset', '--hard', res['default'])
+            git_ref_reset_hard(wt, res['default'])
             detail += f', reset to {res["default"]} {base_tip[:12]} (leftover picks discarded)'
     else:
         detail += f', at {res["default"]} {base_tip[:12]}'
@@ -296,91 +278,37 @@ def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
     wt = res['worktree']
     shas, notes = [], []
     for ref in refs:
-        if config_root_git(wt, 'rev-parse', '--verify', f'refs/heads/{ref}'):
-            ahead = _git(wt, 'rev-list', '--reverse', f'{res["default"]}..{ref}').split()
+        if git_ref_exists(wt, f'refs/heads/{ref}'):
+            ahead = git_ref_ahead_shas(wt, res['default'], ref)
             if not ahead:
                 notes.append(f'{ref}: nothing ahead of {res["default"]}')
             shas += ahead
         else:
-            sha = config_root_git(wt, 'rev-parse', '--verify', f'{ref}^{{commit}}')
+            sha = git_command_ask(wt, 'rev-parse', '--verify', f'{ref}^{{commit}}')
             if not sha:
                 raise RuntimeError(f'unknown ref {ref!r} in {main}')
             shas.append(sha)
     env = _pick_env(wt, profile)
     picked = []
     for sha in shas:
-        if _ancestor(wt, sha):
-            where = (f'already in {res["default"]}' if _ancestor(wt, sha, res['default'])
+        if git_ref_is_ancestor(wt, sha):
+            where = (f'already in {res["default"]}' if git_ref_is_ancestor(wt, sha, res['default'])
                      else f'already on {res["branch"]} (ahead of {res["default"]})')
             notes.append(f'{sha[:12]}: {where} — skipped')
             continue
-        try:
-            _git(wt, 'cherry-pick', sha, env=env)
-            picked.append(sha)
-        except RuntimeError as err:
-            if 'empty' in str(err):
-                # The same change under another sha (a rebased twin): nothing to apply.
-                _git(wt, 'cherry-pick', '--skip')
-                notes.append(f'{sha[:12]}: already applied — skipped')
-                continue
-            conflicts = _conflicts(wt)
-            resolution = _auto_resolve(wt, conflicts)
-            if resolution is not None and resolution['ok'] and resolution['files']:
-                _git(wt, 'add', '-u')
-                try:
-                    # GIT_EDITOR keeps the original message; the author stays the original's,
-                    # the committer comes from `env` (the profile identity when it is set).
-                    _git(wt, 'cherry-pick', '--continue', env={**env, 'GIT_EDITOR': 'true'})
-                except RuntimeError as bad:
-                    if 'empty' in str(bad):
-                        _git(wt, 'cherry-pick', '--skip')
-                        notes.append(f'{sha[:12]}: already applied — skipped (the union emptied the pick)')
-                        continue
-                    if config_root_git(wt, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD'):
-                        _git(wt, 'cherry-pick', '--abort')
-                    raise RuntimeError(f'cherry-pick {sha[:12]} continue failed after '
-                                       f'auto-resolve: {bad}') from bad
-                picked.append(sha)
-                notes.append(f'{sha[:12]}: auto-resolved {resolution["resolved_hunks"]} hunk(s)')
-                continue
-            if config_root_git(wt, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD'):
-                _git(wt, 'cherry-pick', '--abort')
-            if resolution is not None:
-                report = git_conflict_format(resolution)
-            else:
-                report = '\n'.join(f'  {file}: {hunks} hunk(s)' for file, hunks in conflicts)
-            raise RuntimeError(f'cherry-pick {sha[:12]} failed: {err}'
-                               + (f'\n{report}' if report else '')) from err
+        got = git_pick_apply(wt, sha, env=env)
+        if got['status'] == 'empty':
+            notes.append(f'{sha[:12]}: already applied — skipped')
+            continue
+        if got['status'] == 'emptied':
+            notes.append(f'{sha[:12]}: already applied — skipped (the union emptied the pick)')
+            continue
+        picked.append(sha)
+        if got['resolved_hunks']:
+            notes.append(f'{sha[:12]}: auto-resolved {got["resolved_hunks"]} hunk(s)')
     res['picked'] = picked
     _row(res, 'pick', started, 'ok',
          '; '.join([f'{len(picked)} commit(s) onto {res["branch"]}', *notes]))
-
-
-def _auto_resolve(wt: str, conflicts: list):
-    """The mechanical resolver on a conflicted pick; no conflicts or a resolver failure — None.
-
-    A resolver refusal must not replace the pick's own failure report: the caller aborts
-    and reports the conflicts it read before the attempt.
-    """
-    if not conflicts:
-        return None
-    try:
-        return git_conflict_resolve(wt)
-    except RuntimeError:
-        return None
-
-
-def _ancestor(wt: str, sha: str, ref: str = 'HEAD') -> bool:
-    """Whether the commit is already part of `ref`'s history (HEAD — the integration branch)."""
-    done = subprocess.run(['git', '-C', wt, 'merge-base', '--is-ancestor', sha, ref],
-                          capture_output=True, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
-    return done.returncode == 0
-
-
-def _ahead(wt: str, default: str) -> list:
-    """The commits the branch has ahead of the default, oldest first, as `'<sha> <subject>'`."""
-    out = _git(wt, 'log', '--reverse', '--format=%h %s', f'{default}..HEAD')
-    return out.splitlines() if out else []
 
 
 def _pick_env(wt: str, profile: dict) -> dict:
@@ -393,19 +321,6 @@ def _pick_env(wt: str, profile: dict) -> dict:
                                      or config_root_git(wt, 'config', 'user.name')
                                      or email.split('@')[0])
     return env
-
-
-def _conflicts(wt: str) -> list:
-    """The unmerged files with their conflict-hunk counts, read before the abort."""
-    out = []
-    for file in _git(wt, 'diff', '--name-only', '--diff-filter=U').splitlines():
-        path = Path(wt) / file
-        try:
-            text = path.read_text(encoding='utf-8', errors='replace')
-        except OSError:
-            text = ''
-        out.append((file, sum(1 for line in text.splitlines() if line.startswith('<<<<<<<'))))
-    return out
 
 
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path) -> None:
@@ -507,11 +422,12 @@ def _identity(res: dict, profile: dict) -> None:
         _row(res, 'identity', started, 'skip', 'no identity_email in the profile')
         return
     want_name = str(profile.get('identity_name') or '').strip()
-    new = _git(res['worktree'], 'rev-list', f'{res["default"]}..HEAD').split()
+    new = git_commit_ahead(res['worktree'], res['default'])
     bad = []
-    for sha in new:
-        ae, ce, an, cn = _git(res['worktree'], 'show', '-s', '--format=%ae%n%ce%n%an%n%cn',
-                              sha).split('\n')
+    for one in new:
+        sha = one['sha']
+        ae, ce = one['author_email'], one['committer_email']
+        an, cn = one['author_name'], one['committer_name']
         if ae.lower() != email.lower() or ce.lower() != email.lower():
             bad.append(f'{sha[:12]}: author {ae}, committer {ce} — expected {email}')
         elif want_name and (an != want_name or cn != want_name):
@@ -529,17 +445,17 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
     merge when an untracked file would be overwritten.
     """
     started = time.monotonic()
-    if config_root_git(main, 'status', '--porcelain', '--untracked-files=no'):
+    if git_command_ask(main, 'status', '--porcelain', '--untracked-files=no'):
         raise RuntimeError(f'the main checkout {main} is dirty (tracked changes) — refusing to land')
-    here = config_root_git(main, 'symbolic-ref', '--short', 'HEAD')
+    here = git_ref_branch(main)
     if here != res['default']:
         raise RuntimeError(f'the main checkout is on {here!r}, not {res["default"]!r} — refusing to land')
-    now = _git(main, 'rev-parse', res['default'])
+    now = git_ref_rev_parse(main, res['default'])
     if now != base_tip:
         raise RuntimeError(f'{res["default"]} moved during the run '
                            f'({base_tip[:12]} -> {now[:12]}) — refusing to land')
-    _git(main, 'merge', '--ff-only', res['branch'])
-    res['head'] = _git(main, 'rev-parse', 'HEAD')
+    git_ref_fast_forward(main, res['branch'])
+    res['head'] = git_ref_rev_parse(main, 'HEAD')
     ahead = res.get('ahead') or []
     detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
     _row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
@@ -547,15 +463,7 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
 
 def _git(repo, *args, env=None) -> str:
     """A git command whose answer is needed; a refusal raises with git's own words."""
-    try:
-        done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
-                              timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT, env=env)
-    except (OSError, subprocess.SubprocessError) as bad:
-        raise RuntimeError(f'git {" ".join(args[:3])}: {bad}') from bad
-    if done.returncode != 0:
-        raise RuntimeError(f'git {" ".join(args[:3])}: '
-                           f'{(done.stderr or done.stdout).strip()[:400]}')
-    return done.stdout.strip()
+    return git_command_need(repo, *args, env=env, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
 
 
 def _row(res: dict, step: str, started: float, result: str, detail: str = '') -> None:
