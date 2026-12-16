@@ -14,7 +14,6 @@ from clacoto.config_.config_ import config_get
 level = logging.INFO
 logger: logging.Logger = logging.getLogger()
 trace_id: str = str(uuid.uuid4())
-datetime_dict: dict[str, int] = {}
 
 
 def logger_info(msg: str, **kwargs):
