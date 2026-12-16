@@ -51,9 +51,6 @@ TESTS_E2E_CASE_WIDTHS = (360, 768, 1440)
 TESTS_E2E_CASE_HEIGHT = {360: 800, 768: 1024, 1440: 900}
 TESTS_E2E_CASE_HEIGHT_DEFAULT = 900
 
-# How long to wait for a `wait` step by default and how much — total for the probe.
-TESTS_E2E_CASE_WAIT = 1500
-
 
 def tests_e2e_case_load(path: str) -> dict:
     """Read one case from a YAML file.
