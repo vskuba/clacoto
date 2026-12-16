@@ -295,7 +295,8 @@ CODE_LINT_HINTS = {
     CODE_LINT_CLI: 'a runnable module needs argparse (so `--help` works) or a '
                    'documented argv contract',
     CODE_LINT_ENV: 'the env variable is not declared in the registry — add it to '
-                   'config_/config_env.py (name, purpose, default, secret, owner)',
+                   'config_/config_env.py (name, purpose, default, secret, owner), or, for a '
+                   'path-plugged extension repo, to its .clacoto/env.json (docs/ecosystem.md §3.4)',
     CODE_LINT_TEST_SHAPE: 'a test file is `<module>_test.py` beside the module it tests, '
                           'or lives in a `tests/` suite dir',
     CODE_LINT_TEST_NAME: 'a public test is named `test_<what>` in Latin letters; a helper '
@@ -660,7 +661,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
         out.extend(_hook_checks(tree, path, change))
     else:
         out.extend(_runnable_checks(tree, path, text, change))
-    out.extend(_env_checks(tree, path, change))
+    out.extend(_env_checks(tree, path, change, str(root)))
 
     return out
 
@@ -1036,14 +1037,17 @@ def _runnable_checks(tree, path: Path, text: str, change: dict) -> list:
     return out
 
 
-def _env_checks(tree, path: Path, change: dict) -> list:
+def _env_checks(tree, path: Path, change: dict, root: str = '') -> list:
     """Env reads whose name is not declared in the one registry (`config_.config_env`).
 
     Only a statically resolvable name is judged: a literal, a module constant, a tuple
     index, `str(const)`, a constant concatenation. A read whose key is a run-time variable
     (a generic reader, a `$NAME` pass-through, a provider/profile derivation) cannot be
     named here and is left to the registry's families; a resolved name carrying `*` is a
-    family and is skipped. The registry is the single source — `config_env_known` answers.
+    family and is skipped. The registry is the single source — `config_env_known` answers,
+    with the root being linted passed along: a path-plugged extension declares its own
+    variables in the repo file (`.clacoto/env.json`, docs/ecosystem.md §3.4), and the lint
+    of that repo must know them.
 
     The level follows the other rules: `stop` when the definition holding the read was added
     or changed (or the file is new), `look` for the accumulated debt.
@@ -1066,7 +1070,7 @@ def _env_checks(tree, path: Path, change: dict) -> list:
         if '*' in name:
             continue
         key = name.upper() if upper else name
-        if config_env_known(key):
+        if config_env_known(key, root):
             continue
         holder = next((node for node in defs
                        if node.lineno <= line <= (node.end_lineno or node.lineno)), None)

@@ -9,10 +9,11 @@ A `*` in a name is a family: an open set derived at run time, matched with `fnma
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
 
-An installed extension plugin declares its own variables through the `clacoto_env`
-entry-point group; the lint knows them at run time, but they are not listed here —
-this page is the base registry alone, identical with or without an extension installed
-(`docs/ecosystem.md`).
+An extension declares its own variables through the `clacoto_env` entry-point group
+or, when it plugs in by path and has no package metadata, through a committed
+`.clacoto/env.json` at its repo root; the lint knows them at run time, but they are
+not listed here — this page is the base registry alone, identical with or without an
+extension installed (`docs/ecosystem.md`).
 
 | Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` |
 |------|---------|---------|--------|-------|--------------------|

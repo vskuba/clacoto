@@ -1531,6 +1531,29 @@ def test_env_debt_is_look_and_touch_makes_it_stop(tmp_path):
     assert len(new) == 1 and new[0]['level'] == 'stop'
 
 
+def test_env_read_declared_in_the_repo_file_is_quiet(tmp_path):
+    """A path-plugged extension repo declares its vars in `.clacoto/env.json` — quiet."""
+    (tmp_path / '.clacoto').mkdir()
+    (tmp_path / '.clacoto' / 'env.json').write_text(json.dumps(
+        [{'name': 'BRAND_NEW_VAR_XYZ', 'purpose': 'a repo switch', 'default': '0',
+          'secret': False, 'owner': 'note_book.py'}]), encoding='utf-8')
+
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace('MYSQL_HOST', 'BRAND_NEW_VAR_XYZ'))
+
+    assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
+
+
+def test_env_family_from_the_repo_file_is_quiet(tmp_path):
+    """A family declared in the repo file covers a derived name, the fallback name too."""
+    (tmp_path / 'clacoto.env.json').write_text(json.dumps(
+        [{'name': 'NOTE_BOOK_*_DIR', 'purpose': 'a repo family', 'owner': 'note_book.py'}]),
+        encoding='utf-8')
+
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace('MYSQL_HOST', 'NOTE_BOOK_CACHE_DIR'))
+
+    assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
+
+
 # ── the hook profile ──
 
 # The next step is one dispatcher per event importing every hook of that event, so these rules

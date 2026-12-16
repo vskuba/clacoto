@@ -5,6 +5,7 @@ answer from; these tests pin that the slice `config_local` uses is exactly the `
 that a secret keeps an empty default, and that the docs page is generated from the registry alone
 (no real environment value is ever read).
 """
+import json
 from pathlib import Path
 
 from clacoto.config_ import config_env as ce
@@ -12,7 +13,7 @@ from clacoto.config_.config_env import (CONFIG_ENV_BY_NAME, CONFIG_ENV_FAMILIES,
                                         CONFIG_ENV_VARS, config_env_known,
                                         config_env_local, config_env_names,
                                         config_env_page, config_env_page_drift,
-                                        config_env_table)
+                                        config_env_repo_vars, config_env_table)
 from clacoto.config_.config_local import CONFIG_LOCAL_KEYS
 
 
@@ -149,6 +150,97 @@ def test_declarations_are_deduplicated_and_the_page_stays_base_only(monkeypatch)
     assert 'DEMO_HOME' not in config_env_names()
 
 
+# --- the repo route: a declaration file inside the repository being linted (no entry points) ---
+
+
+def test_a_repo_declaration_file_makes_its_vars_known(tmp_path):
+    """`.clacoto/env.json` at the linted root joins the known set — exact name and family."""
+    repo = _repo(tmp_path, '.clacoto/env.json',
+                 [{'name': 'DEMO_GATE_ALIVE', 'purpose': 'the switch', 'default': '0',
+                   'secret': False, 'owner': 'hooks/demo_gate.py'},
+                  {'name': 'DEMO_*_DIR', 'purpose': 'a demo family', 'owner': 'hooks'}])
+
+    assert config_env_known('DEMO_GATE_ALIVE', str(repo / 'hooks'))      # a file inside the repo
+    assert config_env_known('demo_gate_alive', str(repo))                # case does not matter
+    assert config_env_known('DEMO_CACHE_DIR', str(repo / 'hooks'))       # the family reaches
+    assert not config_env_known('DEMO_NOT_DECLARED', str(repo))
+    assert not config_env_known('DEMO_GATE_ALIVE')                       # no root — the base only
+    assert not config_env_known('DEMO_GATE_ALIVE', str(tmp_path / 'elsewhere'))
+
+
+def test_the_fallback_name_declares_at_the_tree_root(tmp_path):
+    """A repo that gitignores `.clacoto/` whole declares in `clacoto.env.json` at its root."""
+    repo = _repo(tmp_path, 'clacoto.env.json',
+                 [{'name': 'DEMO_FALLBACK', 'purpose': 'p', 'owner': 'hooks/demo.py'}])
+
+    assert config_env_known('DEMO_FALLBACK', str(repo / 'hooks'))
+
+
+def test_the_documented_path_wins_over_the_fallback(tmp_path):
+    """Both files in one folder: `.clacoto/env.json` is the declaration, the fallback is not read."""
+    repo = _repo(tmp_path, 'clacoto.env.json', [{'name': 'DEMO_LOSES', 'purpose': 'p'}])
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text(
+        json.dumps([{'name': 'DEMO_WINS', 'purpose': 'p'}]), encoding='utf-8')
+
+    assert config_env_known('DEMO_WINS', str(repo))
+    assert not config_env_known('DEMO_LOSES', str(repo))
+
+
+def test_a_broken_repo_file_declares_nothing_and_never_raises(tmp_path):
+    """Broken json, a foreign shape and an unreadable file all declare nothing."""
+    repo = _repo(tmp_path, '.clacoto/env.json', '{ not json')
+
+    assert config_env_repo_vars(str(repo)) == ()
+    assert not config_env_known('DEMO_ANY_X', str(repo))
+
+    _repo(tmp_path, '.clacoto/env.json', {'name': 'DEMO_NOT_A_LIST'})        # not a list at all
+    assert not config_env_known('DEMO_NOT_A_LIST', str(repo))
+
+
+def test_repo_records_are_normalized_shadowed_and_deduplicated(tmp_path):
+    """A base name shadows, a wrong-shaped row drops, `null` default means empty, first wins."""
+    repo = _repo(tmp_path, '.clacoto/env.json',
+                 [{'name': 'MYSQL_HOST', 'purpose': 'a base name shadowed', 'owner': 'x'},
+                  {'name': 'lower name', 'purpose': 'a bad name'},
+                  {'name': 'DEMO_ONE', 'purpose': 'the first says it', 'default': None},
+                  {'name': 'DEMO_ONE', 'purpose': 'the second repeats it'}])
+
+    declared = config_env_repo_vars(str(repo))
+    assert [one.name for one in declared] == ['DEMO_ONE']
+    assert declared[0].purpose == 'the first says it'
+    assert declared[0].default == ''                                        # an explicit null
+    assert config_env_known('MYSQL_HOST', str(repo))                        # known from the base
+
+
+def test_the_walk_up_stops_at_the_repository_boundary(tmp_path):
+    """From a nested folder the file is found above; a `.git` in between closes the walk."""
+    repo = _repo(tmp_path, '.clacoto/env.json', [{'name': 'DEMO_OUTER', 'purpose': 'p'}])
+
+    assert config_env_known('DEMO_OUTER', str(repo / 'hooks' / 'gate'))   # walks up to the root
+
+    inner = repo / 'inner'
+    (inner / 'src').mkdir(parents=True)
+    (inner / '.git').mkdir()                                              # a nested repo of its own
+
+    assert not config_env_known('DEMO_OUTER', str(inner / 'src'))
+
+
+def test_the_repo_file_is_read_once_per_root(tmp_path):
+    """The declaration is cached per root: an edit is heard only after a reset."""
+    repo = _repo(tmp_path, '.clacoto/env.json', [{'name': 'DEMO_BEFORE', 'purpose': 'p'}])
+
+    assert config_env_known('DEMO_BEFORE', str(repo))
+
+    (repo / '.clacoto' / 'env.json').write_text(
+        json.dumps([{'name': 'DEMO_AFTER', 'purpose': 'p'}]), encoding='utf-8')
+    assert not config_env_known('DEMO_AFTER', str(repo))                  # the cache stands
+
+    ce._config_env_repo_reset()
+    assert config_env_known('DEMO_AFTER', str(repo))
+    assert not config_env_known('DEMO_BEFORE', str(repo))
+
+
 class _Point:
     """A fake installed entry point: `load` hands out whatever an extension declared.
 
@@ -174,3 +266,19 @@ def _declared(monkeypatch, *points):
 def _boom(**kw):
     """A backend with no readable metadata at all: discovery must stay silent, not raise."""
     raise RuntimeError('the metadata backend is broken')
+
+
+def _repo(tmp_path, rel: str, records) -> Path:
+    """A synthetic repository under `tmp_path/repo`: the declaration file at `rel`, a floor.
+
+    The repo sits one level below `tmp_path` so a root outside it really has no file to find.
+    Writes drop the per-root cache, so each test reads the tree it just made.
+    """
+    repo = tmp_path / 'repo'
+    spot = repo / rel
+    spot.parent.mkdir(parents=True, exist_ok=True)
+    (repo / 'hooks' / 'gate').mkdir(parents=True, exist_ok=True)
+    spot.write_text(json.dumps(records) if not isinstance(records, str) else records,
+                    encoding='utf-8')
+    ce._config_env_repo_reset()
+    return repo

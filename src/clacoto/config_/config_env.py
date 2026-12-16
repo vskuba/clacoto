@@ -1,7 +1,8 @@
 """The one registry of every environment variable the layer reads: name, purpose, default, secret, owner.
 
 Search: environment variable registry, declared env vars, which env vars the layer reads,
-env var purpose and default, is this env var a secret, the .clacoto/.env keys, env docs table.
+env var purpose and default, is this env var a secret, the .clacoto/.env keys, env docs table,
+repo-local env declaration file, .clacoto/env.json.
 
 Variables used to sprawl: `CLACOTO_*`, `LLM_*`, `DSH_*`, `CLAUDE_GATE_*_PASS`, `TOOL_USAGE_*`,
 `CLAUDE_CODE_SESSION_ID`, `BROWSER_TAB_CHROME_PROFILE` and many more were read in dozens of
@@ -30,17 +31,27 @@ project folder name) resolves lazily through `config_local` at call time, not at
 
 **Extensions contribute their own variables.** A graduated domain lives in an extension
 plugin, and its tools read variables the base never names (`docs/ecosystem.md`). An
-extension declares them through the standard entry-point group `clacoto_env`: one entry
-point resolving to a sequence of `ConfigEnvVar` records (or a callable returning one).
-`config_env_known` consults the base registry first and the discovered extension slice
-second, so the lint (`code_lint`, the precheck `env` gate) knows an extension's variables
-when it lints the extension's own repo — with **no extension name anywhere in the base**.
-Discovery is failure-soft (a missing, broken or throwing entry point just declares
-nothing), cached per process, and never feeds the docs page — the committed table is the
-base registry alone, identical on a machine with or without an extension installed.
+extension declares them two ways:
+
+* the standard entry-point group `clacoto_env` — one entry point resolving to a sequence
+  of `ConfigEnvVar` records (or a callable returning one); a pip-installed plugin uses it;
+* a repo-local declaration file when the plugin has no package metadata to plug in by —
+  it is checked out by path, so it has no entry points to register. The lint passes the
+  root it lints to `config_env_known`, which reads `.clacoto/env.json` at that root (a
+  JSON list of `{name, purpose, default, secret, owner}` records, `*` families allowed;
+  `clacoto.env.json` at the tree root is the fallback for a repo whose `.gitignore` closes
+  off `.clacoto/` whole — the declaration must be committed, unlike the machine files).
+
+`config_env_known` consults the base registry first, then the extension slices, so the
+lint (`code_lint`, the precheck `env` gate) knows an extension's variables when it lints
+the extension's own repo — with **no extension name anywhere in the base**. Discovery is
+failure-soft (a missing, broken or throwing declaration just declares nothing), cached
+per process (the file route per root), and never feeds the docs page — the committed
+table is the base registry alone, identical on a machine with or without an extension.
 """
 import fnmatch
 import importlib.metadata
+import json
 import re
 from pathlib import Path
 from typing import Callable, NamedTuple, Union
@@ -339,6 +350,15 @@ CONFIG_ENV_FAMILIES = tuple(var for var in CONFIG_ENV_VARS if '*' in var.name)
 # extension. A declared name is an exact name or a family, the same two kinds as here.
 CONFIG_ENV_EXTENSION_GROUP = 'clacoto_env'
 
+# The repo-local declaration file for an extension that plugs in by path and so has no
+# entry points to register (docs/ecosystem.md §3.4). The lint passes the root it lints;
+# the lookup starts there and walks up to the repository boundary. `.clacoto/env.json` is
+# the documented home; `clacoto.env.json` at the tree root is the fallback for a repo
+# whose `.gitignore` closes off `.clacoto/` whole — the setup guards ignore exactly
+# `.clacoto/.env` and `.clacoto/dsh.json`, so the plain name commits; the folder-wide line
+# needs `!.clacoto/`, `.clacoto/*`, `!.clacoto/env.json` (in that order) to allow it.
+CONFIG_ENV_DECL_FILES = ('.clacoto/env.json', 'clacoto.env.json')
+
 # A variable name the shape of which the registry accepts: UPPER words, digits, and a
 # `*` family marker; anything else (spaces, lowercase, paths) is a broken record.
 _CONFIG_ENV_NAME_SHAPE = re.compile(r'[A-Z0-9_*]+')
@@ -348,19 +368,60 @@ _CONFIG_ENV_NAME_SHAPE = re.compile(r'[A-Z0-9_*]+')
 # tests that swap the entry-point backend.
 _EXTENSION_VARS: Union[tuple, None] = None
 
+# The per-root cache of the repo declaration file: the lint walks the same tree per env
+# read, and one read of one small json per root is all the tree ever deserves.
+_REPO_VARS: dict = {}
 
-def config_env_known(name: str) -> bool:
-    """Whether a variable name is declared: base exact, base family, or the extension slice.
+
+def config_env_known(name: str, root: str = '') -> bool:
+    """Whether a variable name is declared: base exact, base family, extension slices.
 
     Search: is this env var declared, env registry lookup, does the registry know this variable.
+
+    Args:
+        name: the variable name; case does not matter.
+        root: the tree the lint is checking (file or directory). Given, a repo declaration
+            file found at or above it (`CONFIG_ENV_DECL_FILES`) joins the known set — the
+            route of a path-plugged extension without entry points (docs/ecosystem.md §3.4).
+            Empty — the base registry and the installed entry points only.
     """
     name = name.upper()
     if name in CONFIG_ENV_BY_NAME:
         return True
     if any(fnmatch.fnmatchcase(name, family.name) for family in CONFIG_ENV_FAMILIES):
         return True
+    if any(name == var.name or ('*' in var.name and fnmatch.fnmatchcase(name, var.name))
+           for var in config_env_extension_vars()):
+        return True
     return any(name == var.name or ('*' in var.name and fnmatch.fnmatchcase(name, var.name))
-               for var in config_env_extension_vars())
+               for var in config_env_repo_vars(root))
+
+
+def config_env_repo_vars(root: str) -> tuple:
+    """The variables declared by the repo the root belongs to, via its declaration file.
+
+    Search: repo env declaration file, .clacoto/env.json, env vars of a path-plugged extension.
+
+    Args:
+        root: a file or directory inside the repository being linted; empty — nothing.
+
+    Returns:
+        tuple[ConfigEnvVar]: normalized records in file order, deduplicated by name (the
+        first declaration of a name wins; a name the base already declares is dropped — the
+        base registry shadows). The lookup walks from the root up to the repository
+        boundary (a folder holding `.git`), checking `CONFIG_ENV_DECL_FILES` at each step;
+        the first file found is the declaration. Failure-soft: a missing, unreadable or
+        malformed file declares nothing and never raises. Cached per root —
+        `_config_env_repo_reset()` clears the cache.
+    """
+    if not root:
+        return ()
+    start = Path(root)
+    start = start if start.is_dir() else start.parent
+    key = str(start)
+    if key not in _REPO_VARS:
+        _REPO_VARS[key] = _config_env_repo_discover(start)
+    return _REPO_VARS[key]
 
 
 def config_env_extension_vars() -> tuple:
@@ -435,10 +496,11 @@ def config_env_page() -> str:
         'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
         '`In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an\n'
         'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
-        'An installed extension plugin declares its own variables through the `clacoto_env`\n'
-        'entry-point group; the lint knows them at run time, but they are not listed here —\n'
-        'this page is the base registry alone, identical with or without an extension installed\n'
-        '(`docs/ecosystem.md`).\n\n'
+        'An extension declares its own variables through the `clacoto_env` entry-point group\n'
+        'or, when it plugs in by path and has no package metadata, through a committed\n'
+        '`.clacoto/env.json` at its repo root; the lint knows them at run time, but they are\n'
+        'not listed here — this page is the base registry alone, identical with or without an\n'
+        'extension installed (`docs/ecosystem.md`).\n\n'
     )
     return head + config_env_table() + '\n'
 
@@ -516,7 +578,9 @@ def _config_env_normalize(record) -> Union[ConfigEnvVar, None]:
     if not _CONFIG_ENV_NAME_SHAPE.fullmatch(name):
         return None
     default = fields.get('default', '')
-    if not callable(default) and not isinstance(default, str):
+    if default is None:
+        default = ''                              # an explicit json null means "no default"
+    elif not callable(default) and not isinstance(default, str):
         default = str(default)
     return ConfigEnvVar(name, str(fields.get('purpose') or ''), default,
                         bool(fields.get('secret', False)),
@@ -527,6 +591,48 @@ def _config_env_extension_reset() -> None:
     """Drop the per-process extension cache (tests swapping the entry-point backend)."""
     global _EXTENSION_VARS
     _EXTENSION_VARS = None
+
+
+def _config_env_repo_discover(start: Path) -> tuple:
+    """The repo file at or above the starting folder; the first candidate found declares.
+
+    The walk stops at a folder holding `.git` — the boundary of the repository the linted
+    tree belongs to — so a stray file in a parent of the checkout never declares this repo.
+    """
+    folder = start
+    while True:
+        for rel in CONFIG_ENV_DECL_FILES:
+            spot = folder / rel
+            if spot.is_file():
+                return _config_env_repo_records(spot)
+        if (folder / '.git').exists() or folder.parent == folder:
+            return ()
+        folder = folder.parent
+
+
+def _config_env_repo_records(spot: Path) -> tuple:
+    """One declaration file to records: a json list (or `{"vars": [...]}`); bad rows drop."""
+    try:
+        data = json.loads(spot.read_text(encoding='utf-8'))
+    except (OSError, ValueError):      # unreadable or broken json: the file declares nothing
+        return ()
+    if isinstance(data, dict):
+        data = data.get('vars', [])
+    if not isinstance(data, list):
+        return ()
+    out, seen = [], set(CONFIG_ENV_BY_NAME)
+    for record in data:
+        var = _config_env_normalize(record)
+        if var is None or var.name in seen:
+            continue
+        seen.add(var.name)
+        out.append(var)
+    return tuple(out)
+
+
+def _config_env_repo_reset() -> None:
+    """Drop the per-root declaration cache (tests over synthetic repos)."""
+    _REPO_VARS.clear()
 
 
 def _config_env_folder_name(root: str) -> str:
@@ -549,6 +655,8 @@ def _main(argv=None) -> int:
     ap.add_argument('--names', action='store_true', help='print every exact variable name')
     ap.add_argument('--extensions', action='store_true',
                     help='print the variables declared by installed extensions')
+    ap.add_argument('--repo', metavar='PATH', default='',
+                    help='print the variables declared by the repo file at or above PATH')
     ap.add_argument('--check', metavar='PATH', default='', help='check a docs page for drift (exit 1 on drift)')
     ns = ap.parse_args(argv)
 
@@ -557,6 +665,10 @@ def _main(argv=None) -> int:
         return 0
     if ns.extensions:
         for var in config_env_extension_vars():
+            print(f'{var.name}\t{var.purpose}\t{var.owner}')
+        return 0
+    if ns.repo:
+        for var in config_env_repo_vars(ns.repo):
             print(f'{var.name}\t{var.purpose}\t{var.owner}')
         return 0
     if ns.check:

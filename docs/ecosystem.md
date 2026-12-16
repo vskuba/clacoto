@@ -171,18 +171,32 @@ schema `{source, ts, session, project, kind, what, minutes, card, note, version}
 mismatch. The base folds all contributions into `cct usage --decisions`; an extension never
 reads or writes the base's decision state directly.
 
-### 3.4 Environment variables — entry-point declaration (implemented)
+### 3.4 Environment variables — entry-point or repo-file declaration (implemented)
 
 A graduated tool reads variables the base never names (its packages are gone). An extension
-declares them through the standard entry-point group `clacoto_env`: one entry point resolves
-to a sequence of `ConfigEnvVar` records (`clacoto/config_/config_env.py` — exact names and
-`*` families), or to a callable returning one. `config_env_known` consults the base registry
-first and the discovered extension slice second, so the env lint (`code_lint`, the precheck
-`env` gate) knows the extension's variables when linting the extension's own repo — with no
-extension name in the base. Discovery is failure-soft and cached per process, the same
-stance as §3.1. The committed docs page (`docs/env_registry.md`) stays the base registry
-alone; `python -m clacoto.config_.config_env --extensions` prints what the installed plugins
-declare. See `docs/env_config_rules.md`.
+declares them two ways. **Entry points:** through the standard entry-point group
+`clacoto_env` — one entry point resolves to a sequence of `ConfigEnvVar` records
+(`clacoto/config_/config_env.py` — exact names and `*` families), or to a callable returning
+one. **Repo file (a plugin plugged in by path):** an extension that is not a pip package —
+it is checked out by path and has no `pyproject.toml` — has no entry points to register, so
+it declares its variables in a committed **`.clacoto/env.json`** at its repository root: a
+JSON list of `{"name", "purpose", "default", "secret", "owner"}` records (`*` families
+allowed; a name is an exact name or a family, the same two kinds as in the base registry).
+The lint passes the root it lints to `config_env_known`; the lookup starts there, walks up
+to the repository boundary (a folder holding `.git`), and reads the first file it finds —
+`.clacoto/env.json`, falling back to `clacoto.env.json` at the tree root. The fallback exists
+because some repos gitignore `.clacoto/` whole (for `dsh.json`/`.env`): the *declaration*
+must travel in commits, unlike those machine files. A repo with a folder-wide ignore line
+allows just the declaration with `!.clacoto/`, then `.clacoto/*`, then `!.clacoto/env.json`
+(in that order — git cannot re-include a file under an excluded directory); with the setup
+guards (which ignore exactly `.clacoto/.env` and `.clacoto/dsh.json`) the file commits as
+is. A broken or malformed file, like a broken entry point, declares nothing — failure-soft,
+cached per root. `config_env_known` consults the base registry first and the extension
+slices after it, so the env lint (`code_lint`, the precheck `env` gate) knows the
+extension's variables when linting the extension's own repo — with no extension name in
+the base. The committed docs page (`docs/env_registry.md`) stays the base registry alone;
+`python -m clacoto.config_.config_env --extensions` prints what the installed plugins
+declare, `--repo PATH` what the repo at PATH declares. See `docs/env_config_rules.md`.
 
 ## 4. Versioning
 
@@ -339,7 +353,7 @@ one in: the base never depends on, imports or names the graduated extension.
 3. Split mixed packages internally first (a core package's domain subpackage, e.g.
    `code_/map` + `code_/pattern`, is kept unfolded by the graph and travels as a unit).
 4. Register the extension's tool root (§3.1), floors, skills and `usage_signals`; declare
-   `min_base_version` (§4).
+   `min_base_version` (§4) and the variables its tools read (§3.4).
 5. Run `cct code_deps . --domains` — the base → domain boundary must be clean; run the
    manifest guard (`tests/clacoto_ecosystem_test.py`).
 6. The domain's skills and hooks travel with it; the base keeps only its core skills.
