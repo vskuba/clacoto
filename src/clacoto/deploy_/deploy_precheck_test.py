@@ -12,9 +12,10 @@ import types
 from pathlib import Path
 
 import clacoto.deploy_.deploy_precheck as pc
+import clacoto.docs_.docs_blocks as db
 from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_STOP,
                                      deploy_precheck, deploy_precheck_format,
-                                     deploy_precheck_stopped, main)
+                                     deploy_precheck_stopped, deploy_precheck_main)
 
 
 
@@ -223,12 +224,12 @@ def test_cli_exit_code_follows_stop_findings(tmp_path, monkeypatch, capsys):
         {'check': 'js', 'level': DEPLOY_PRECHECK_STOP, 'where': 'a.js', 'what': 'broken'}])
     monkeypatch.setattr(sys, 'argv', ['deploy_precheck', str(tmp_path), '--skip', 'dead'])
 
-    assert main() == 1
+    assert deploy_precheck_main() == 1
     out = capsys.readouterr().out
     assert '✗ Deploy is held' in out and 'broken' in out
 
     monkeypatch.setattr(pc, 'deploy_precheck', lambda *a, **kw: [])
-    assert main() == 0
+    assert deploy_precheck_main() == 0
     assert 'Pre-deploy checks passed' in capsys.readouterr().out
 
 
@@ -282,6 +283,45 @@ def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
 
     assert any(one['check'] == 'lint' and one['level'] == 'stop'
                and 'test_docstring' in one['what'] for one in found)
+
+
+# ————— the docs blocks check —————
+
+def test_docs_check_is_registered_and_ordered():
+    """`docs` is a check of the set: right after `env` in the order and in the registry."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('docs') == pc.DEPLOY_PRECHECK_ORDER.index('env') + 1
+    assert pc._CHECKS['docs'] is pc._check_docs
+
+
+def test_docs_check_skips_without_registered_blocks(tmp_path):
+    """A tree with no registered docs file — a note, not a finding and not a crash."""
+    found = pc._check_docs(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == ''
+    assert 'skipped' in found[0]['what']
+
+
+def test_docs_check_passes_after_regenerate(tmp_path):
+    """A regenerated tree — every block matches its renderer, the check is empty."""
+    db.docs_blocks_regenerate(tmp_path)
+    assert pc._check_docs(tmp_path, []) == []
+
+
+def test_docs_check_reports_a_drifted_block(tmp_path):
+    """A page added after the regenerate drifts the TOC block; the finding names the fix."""
+    db.docs_blocks_regenerate(tmp_path)
+    (tmp_path / 'docs' / 'extra.md').write_text('# An extra page\n', encoding='utf-8')
+    found = pc._check_docs(tmp_path, [])
+    assert [one['where'] for one in found] == ['docs/readme.md']
+    assert found[0]['check'] == 'docs' and found[0]['level'] == 'stop'
+    assert 'python -m clacoto.docs_.docs_blocks --docs' in found[0]['what']
+
+
+def test_docs_check_reports_a_missing_marker(tmp_path):
+    """A registered docs file without the block's markers stops the deploy."""
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs' / 'readme.md').write_text('# Docs\n\nNo markers.\n', encoding='utf-8')
+    found = pc._check_docs(tmp_path, [])
+    assert any(one['level'] == 'stop' and one['where'] == 'docs/readme.md' for one in found)
 
 
 def test_cyrillic_check_a_moved_line_keeps_its_debt_advisory(tmp_path, monkeypatch):
