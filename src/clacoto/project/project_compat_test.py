@@ -99,12 +99,12 @@ class TestDotFolderIsVisible:
         code = 'def grab():\n    """Grabs a page through playwright."""\n'
         for path in ('clacoto/tool_/x.py', 'py_modules/tool_/x.py',
                      str(tmp_path / 'checkout/py_modules/tool_/x.py')):
-            assert gate.claude_hook_gate_tool_exists_check(path, code,
+            assert gate.claude_hook_gate_tool_exists_check_verdict(path, code,
                                                       seen_path=tmp_path / 'seen.json',
                                                       now=1.0)['block'] is False, path
         for path in (f'{CLACOTO_DIR}/grab_/grab_page.py',
                      f'{CLACOTO_LEGACY_DIR}/grab_/grab_page.py'):
-            got = gate.claude_hook_gate_tool_exists_check(path, code,
+            got = gate.claude_hook_gate_tool_exists_check_verdict(path, code,
                                                      seen_path=tmp_path / 'seen2.json', now=1.0)
             assert got['block'] is True and got['found'], path
 

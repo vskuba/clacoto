@@ -275,6 +275,20 @@ def _search_rx() -> re.Pattern:
         rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 
 
+def __getattr__(name: str):
+    """A trace of the old contract: the compiled search regex under its former public name.
+
+    The regex is built at call time — the module top must stay free of layer imports —
+    and `lru_cache` keeps the one copy. The compatibility test reads it directly.
+
+    Search: lazy compiled search regex, old public name of the hook pattern
+    """
+    if name == 'CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH':
+        return _search_rx()
+
+    raise AttributeError(f'module {__name__} has no attribute {name!r}')
+
+
 def _is_search(call: dict) -> bool:
     name = str(call.get('name') or '')
     got = call.get('input') or {}

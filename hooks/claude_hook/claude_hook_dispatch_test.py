@@ -152,13 +152,17 @@ def test_a_hook_of_the_new_shape_blocks_by_its_answer(monkeypatch, capsys):
 
 
 def test_a_hook_of_the_new_shape_says_without_blocking(monkeypatch, capsys):
-    """`systemMessage` of a show hook reaches stderr, and the call still goes through."""
+    """`systemMessage` of a show hook reaches stdout as JSON, and the call still goes through."""
     monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show', lambda data: {})
     monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage',
                         lambda data: {'systemMessage': 'a recipe would fit here'})
 
     assert dispatch.claude_hook_dispatch_run('post-bash', BASH) == 0
-    assert 'a recipe would fit here' in capsys.readouterr().err
+
+    got = capsys.readouterr()
+
+    assert got.err == ''
+    assert json.loads(got.out)['systemMessage'] == 'a recipe would fit here'
 
 
 def test_main_reads_stdin_once(monkeypatch, capsys):

@@ -127,7 +127,6 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
     from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
                                                    claude_hook_gate_off, claude_hook_gate_remember,
                                                    claude_hook_gate_spot)         # the plumbing: at call time
-    from clacoto.tool_.tool_instead import tool_instead                            # the layer: at call time
 
     where = str(path or '')
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
@@ -141,7 +140,7 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
     if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
         return {'block': False, 'found': [], 'why': 'a blind path'}
 
-    found = tool_instead(code)
+    found = (globals().get('tool_instead') or _tool_instead)(code)   # the seam: a test may have rewritten the name
 
     if not found:
         # ⚠ The episode is closed: there are no more marks in the file. If they come back tomorrow — the checkpoint will cancel
@@ -183,6 +182,17 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
 
 
 @lru_cache(maxsize=1)
+
+def _tool_instead(code: str, root=None) -> list:
+    """The inventory of candidates, imported at call time — the pattern keeps the top of the module clean.
+
+    Search: candidate inventory of the duplication gate, lazy layer import
+    """
+    from clacoto.tool_.tool_instead import tool_instead as core            # the layer: at call time
+
+    return core(code, root=root)
+
+
 def _blind() -> tuple:
     # Paths the checkpoint does not look at, with its own home last. The home — from the layer
     # root that serves this process: the checkpoint must be blind to itself wherever it stands;
@@ -219,6 +229,20 @@ def _written(data: dict) -> tuple:
     code = got.get('content') or got.get('new_string') or got.get('new_source') or ''
 
     return where, code
+
+
+def __getattr__(name: str):
+    """A trace of the old contract: the name `tool_instead` answers the seam, until a test rewrites it.
+
+    Until the first appeal the name lives nowhere — and `monkeypatch` takes the old value
+    through the same door, so the compatibility test sees the swap and the undo.
+
+    Search: module attribute fallback, compatibility seam of the duplication gate
+    """
+    if name == 'tool_instead':
+        return _tool_instead
+
+    raise AttributeError(f'module {__name__} has no attribute {name!r}')
 
 
 if __name__ == '__main__':
