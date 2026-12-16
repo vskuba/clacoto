@@ -1,5 +1,7 @@
 """A Ukrainian first and last name — the way people write them in orders.
 
+Search: plausible ukrainian first and last name, generate a name agreeing in gender, order needs a real looking name
+
 Lists gathered from other people's sources (Telegram, dumps, parsing) are half-filled
 with names: there are nicknames (`A.V.PRTT`), initials (`S·Z`), foreign alphabets and
 plain `@`. An order to a Ukrainian shop never looks like that — there it is
@@ -99,6 +101,8 @@ PERSON_UA_FEMALE_RULES = (
 def person_ua_name(gender: str = '', rand: random.Random = None) -> dict:
     """A first name, a surname and a gender: `{'first': …, 'last': …, 'gender': 'm'|'f'}`.
 
+    Search: random ukrainian name for an order, first name and surname by gender, plausible person name generator
+
     Args:
         gender: `'m'`, `'f'` or empty — then the gender is decided by a coin flip.
         rand: the source of randomness; tests need their own (see the header).
@@ -120,6 +124,8 @@ def person_ua_name(gender: str = '', rand: random.Random = None) -> dict:
 
 def person_ua_surname_female(last: str) -> str:
     """The female form of a surname; one that does not decline by gender returns as is.
+
+    Search: female form of a ukrainian surname, decline a surname for a woman, surnames that do not decline
 
     «Коваленко», «Ковальчук», «Мороз» are the same for a man and a woman — that is a
     property of the language, not a shortfall. Only adjective forms change:
