@@ -1,17 +1,20 @@
-"""The commits of a repository: their identity, their message shape, the staged and the last touch.
+"""The commits of a repository: their identity, their patch, their message shape, the touches.
 
 Search: identity of commits ahead of upstream, commit author and committer e-mail,
 commit message shape, commits ahead with identity, commit identity environment variables,
-last commit that touched a file, staged file names.
+last commit that touched a file, staged file names, git patch-id of a commit, the same change
+under another sha.
 
 A commit is judged whole, not by the files it touched: `git_commit_ahead` reads exactly what a
 base..head range carries — sha, author and committer identity, the full message — so a deploy
 check can judge the author of what leaves, and an integration loop can verify the identity of
-what it picked. The message shape is the git convention (a short subject, a blank line before
-the body); a language rule a project adds (a subject must be English) is passed in as a regex,
-not baked in here. Nothing is committed or amended — these are readings.
+what it picked. `git_commit_patch_ids` answers the same-change question through `git patch-id`:
+a cherry-pick of a commit carries the patch-id of its original, whatever the sha. The message
+shape is the git convention (a short subject, a blank line before the body); a language rule a
+project adds (a subject must be English) is passed in as a regex, not baked in here. Nothing is
+committed or amended — these are readings.
 """
-from clacoto.git_.git_command import git_command_ask, git_command_need
+from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
 
 # The four environment variables that stamp a commit's author and committer.
 GIT_COMMIT_IDENTITY_ENV = ('GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL',
@@ -53,6 +56,36 @@ def git_commit_ahead(repo, base, head='HEAD', reverse=False) -> list:
         commits.append({'sha': sha, 'author_email': ae, 'committer_email': ce,
                         'author_name': an, 'committer_name': cn, 'message': message})
     return commits
+
+
+def git_commit_patch_id(repo, sha) -> str:
+    """The stable patch-id of a commit — the same change under another sha carries the same id.
+
+    Search: git patch-id of a commit, the same change under another sha, cherry-pick twin by
+    patch, compare two commits by content.
+
+    `git show <sha> | git patch-id --stable`: the stable algorithm, so a clean cherry-pick and
+    its original answer the same id. A commit whose diff git shows empty — a merge, an empty
+    commit — has no patch to name: empty string.
+
+    Raises:
+        RuntimeError: git cannot show the commit (its own words).
+    """
+    rc, got, err = git_command_run(repo, 'patch-id', '--stable',
+                                   input=git_command_need(repo, 'show', '--no-color', sha))
+    if rc != 0:
+        raise RuntimeError(f'git patch-id: {(err or got).strip()[:400]}')
+    fields = got.split()
+    return fields[0] if fields else ''
+
+
+def git_commit_patch_ids(repo, shas) -> dict:
+    """`{sha: patch_id}` for the commits; a commit with no patch (a merge) maps to ''.
+
+    Search: patch-id of several commits at once, cherry-pick twins by patch, compare commits
+    by content.
+    """
+    return {one: git_commit_patch_id(repo, one) for one in shas}
 
 
 def git_commit_identity_env(repo) -> dict:
