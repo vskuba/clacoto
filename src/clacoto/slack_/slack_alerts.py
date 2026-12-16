@@ -1,6 +1,8 @@
 """
 Summary of a Slack alert channel: which alert, over what, when it first fired and how often it repeated.
 
+Search: summary of a slack alert channel, which alert fired when and how often, firings and resolutions of alerts from chat
+
 Born during a DLQ investigation (2026-11): the time a message landed in the DLQ was found
 only from the first `FIRING` in the channel history, and everything after it — daily
 Alertmanager repeats of the very same state. Reading this by eye in the channel is
@@ -72,6 +74,8 @@ SLACK_ALERTS_UTC_HEADER = 'UTC time'  # output header: times are not shifted, th
 def slack_alerts_bot_token(env_file: str, now: float | None = None) -> str:
     """Live bot token from the env file; when stale — refresh and write back into the file.
 
+    Search: live slack bot token from the env file, refresh a stale slack token, token for reading the alert channel
+
     Args:
         env_file: path to the env file with SLACK_* keys (see the module docstring).
         now: current epoch time (for tests); None — time.time().
@@ -103,6 +107,8 @@ def slack_alerts_bot_token(env_file: str, now: float | None = None) -> str:
 def slack_alerts_history(token: str, channel: str, oldest: float = 0, limit: int = 1000) -> list:
     """Channel messages (fresh on top) page by page, up to `limit` of them.
 
+    Search: slack channel messages page by page, history of an alert channel, pull the alert feed up to a limit
+
     Args:
         token: bot token.
         channel: channel id (`C0123456789`).
@@ -129,6 +135,8 @@ def slack_alerts_history(token: str, channel: str, oldest: float = 0, limit: int
 def slack_alerts_events(messages: list) -> list:
     """Channel posts → events [{'ts','state','name','subject','text','sender'}] in time order up.
 
+    Search: channel posts to alert events, firings and resolved split by alert blocks, parse slack alert posts into events
+
     A `[FIRING:2] Name` with two `*Alert:*` blocks gives two events; state is FIRING/RESOLVED
     or '' (not Alertmanager). Only bot posts are taken: human replies and `channel_join`
     service messages are not alerts, and their text does not get out. Each event carries
@@ -149,7 +157,10 @@ def slack_alerts_events(messages: list) -> list:
 
 
 def slack_alerts_summary(events: list) -> list:
-    """Events → [{'name','subject','first','last','fired','resolved','state'}], fresh on top."""
+    """Events → [{'name','subject','first','last','fired','resolved','state'}], fresh on top.
+
+    Search: alert summary per name and subject, first and last firing of each alert, what is firing in the channel
+    """
     groups: dict = {}
     for ev in events:
         row = groups.setdefault((ev['name'], ev['subject']), {
@@ -165,13 +176,18 @@ def slack_alerts_summary(events: list) -> list:
 
 
 def slack_alerts_format_ts(ts: float) -> str:
-    """epoch → 'MM-DD HH:MM' UTC."""
+    """epoch → 'MM-DD HH:MM' UTC.
+
+    Search: epoch to readable utc time, message timestamp as day and hour, format a slack timestamp
+    """
     return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%m-%d %H:%M')
 
 
 def slack_alerts_event_lines(events: list, brief: bool = False) -> list:
     """Events → feed lines: per event one "time state name subject" line,
     and with `brief=False` also up to three indented lines with the sender and alert body.
+
+    Search: alert events as feed lines, one line per firing with sender on demand, alert feed for the report
 
     Args:
         events: events from slack_alerts_events (in time order up).

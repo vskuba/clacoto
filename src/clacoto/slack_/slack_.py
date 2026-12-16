@@ -1,6 +1,8 @@
 """
 Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.
 
+Search: slack web api without the browser, replay slack rpc with the session token, slack cookies from a managed profile
+
 "The login happened in the managed Firefox, but the agent visits the site with its own HTTP
 client: a fetch from the browser console is useless (CSP makes `fetch` in console-eval never
 resolve, and from Python it is 403 cf-mit — Cloudflare)" — the way in: pull the session tokens
@@ -51,7 +53,10 @@ SLACK_SECRET_VALUE_RE = re.compile(
 
 
 def slack_token_prefix(token: str, length: int = SLACK_TOKEN_PREFIX_LEN) -> str:
-    """Secret prefix for prints/dumps: at most the first `length` characters."""
+    """Secret prefix for prints/dumps: at most the first `length` characters.
+
+    Search: secret prefix for prints and dumps, at most the first characters of a token, show a token without showing it
+    """
     if not isinstance(token, str):
         return ''
     return token[:length]
@@ -61,6 +66,8 @@ def slack_extract_tokens(profile_dir: str, host: str = 'app.slack.com',
                          cookie_names: 'tuple | list' = SLACK_COOKIE_NAMES,
                          tmp_dir: str = SLACK_TMP_DIR) -> tuple:
     """Extract the managed browser's session tokens from a persistent profile.
+
+    Search: extract slack session tokens from a browser profile, get slack cookies from the managed firefox, token extraction from a logged in profile
 
     "Logins are not written to bookmarks and `auth-cookie` is not in bookmarks either, and
     `xoxc-…` is a BLOB «data» (type 2) in `storage/default/https+++app.slack.com/ls/data.sqlite`,
@@ -115,6 +122,8 @@ def slack_extract_cookie(profile_dir: str, name: str, host: str = 'app.slack.com
                          tmp_dir: str = SLACK_TMP_DIR) -> tuple:
     """Read a session cookie `d`/`b`/`x`/`ss` (value as raw bytes in moz_cookies/cookies).
 
+    Search: read one slack cookie value, d b x ss cookie from moz cookies, raw session cookie of the browser profile
+
     Args:
         profile_dir: persistent-profile directory.
         name: cookie name (`d`, `b`, `x`, `ss`).
@@ -156,6 +165,8 @@ def slack_token_save(tokens: dict, directory: str = SLACK_TOKEN_DIR,
                      force: bool = False) -> tuple:
     """Save tokens as a 0600 file (directory 0700) — "passwords/API keys do not go into a dump".
 
+    Search: save slack tokens to a private file, tokens with owner only permissions, keep session tokens off the dump
+
     Args:
         tokens: {'xoxc': 'xoxc-…', 'd': '…'} — full values (secrets).
         directory: token box directory.
@@ -188,6 +199,8 @@ def slack_token_save(tokens: dict, directory: str = SLACK_TOKEN_DIR,
 def slack_token_load(directory: str = SLACK_TOKEN_DIR) -> tuple:
     """Read the saved tokens (0600 file): {prefix key: full token}.
 
+    Search: read saved slack tokens, token file to a dictionary, load the stored session tokens
+
     Returns full values: into a print/dump — only slack_token_prefix().
 
     Args:
@@ -217,6 +230,8 @@ def slack_api_call(method: str, token: str = '', params: dict = None,
                     ss_cookie: str = '', base: str = SLACK_API_BASE, token_in_body: str = 'token',
                     timeout: int = 30) -> tuple:
     """Call a Slack RPC with our own HTTP client (the browser is useless: CSP fetch + Cloudflare 403).
+
+    Search: call a slack rpc with our own http client, slack method with token and cookies, slack api without the browser fetch
 
     "Slack parameters in the query string + the token in the JSON body (otherwise
     `missing required field: channel`); Content-Type without `;charset=utf-8` gives
