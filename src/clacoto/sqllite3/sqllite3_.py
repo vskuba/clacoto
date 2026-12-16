@@ -1,6 +1,8 @@
 """
 Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.
 
+Search: read a sqlite file another app has open, sqlite locked database read only, scan a foreign app blob for a string, firefox profile localstorage
+
 SQLite does not let you read a DB file that an application keeps open for writing, and
 `file:...?mode=ro` on such a file gives "attempt to write a readonly database":
 the engine still requires write rights even for read-only mode. There is one way in: take
@@ -26,6 +28,8 @@ SQLLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # directory of read-only copies; not 
 def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
     """Open a foreign DB read-only: a copy in tmp, opened with `mode=ro`.
 
+    Search: open a locked sqlite read only, copy the db to tmp and open mode ro, connect to a foreign app database without unlocking
+
     Args:
         db_path: path to the DB file of a foreign application.
         tmp_dir: directory for the copies; created when needed.
@@ -45,6 +49,8 @@ def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> 
 
 def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
     """Assemble a read-only copy of the DB in tmp and return its path.
+
+    Search: read only copy of a sqlite file in tmp, snapshot of a foreign db for safe reads, copy the locked database aside
 
     The copy is taken once and serves all subsequent reads: the DB file of a foreign
     application is locked for writing, and `mode=ro` with the direct file does not save you.
@@ -84,6 +90,8 @@ def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tup
 def sqllite3_kv_extract(blob) -> tuple:
     """Extract "key → value" pairs from a localStorage BLOB (Firefox v10 format).
 
+    Search: key value pairs from a localstorage blob, decode firefox v10 blob records, unpack localStorage entries from bytes
+
     Record format: `\\x01 key \\x00 value \\x00 expiration:f64le lastAccess:f64le`
     in a row, where `key` is raw bytes at the start of the Blob, and `typeof(value)` lies
     'text'/'blob' from build to build — hence the scan over raw bytes.
@@ -117,6 +125,8 @@ def sqllite3_kv_extract(blob) -> tuple:
 
 def sqllite3_read_localstorage(db_path: str) -> tuple:
     """Read localStorage from `storage/default/*/ls/data.sqlite` of a Firefox profile.
+
+    Search: read localstorage of a firefox profile, browser saved values from data sqlite, cookies siblings in the firefox profile
 
     Keys in the "data" BLOB lie as raw bytes at the start of the Blob; `typeof()` lies,
     so strings with blob and text types are parsed the same way — with the v10 parser.
@@ -154,6 +164,8 @@ def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
                        table: str = '', limit: int = 20,
                        tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
     """Find a substring in table BLOBS without decoding the format: raw scan with `instr()`.
+
+    Search: find a substring in sqlite blobs, raw instr scan of a blob column, where does this value hide in the db blobs
 
     "The key in the Blob lies as raw bytes at the start of the Blob, typeof(value) lies 'text'"
     — `LIKE` on a BLOB column drifts from build to build, `instr(BLOB, x'..')` does not:

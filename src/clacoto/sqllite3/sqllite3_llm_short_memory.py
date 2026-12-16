@@ -17,6 +17,8 @@ conn = sqlite3.connect(db_path, check_same_thread=False)
 def sqllite3_llm_short_memory_init():
     """Create the short-messages table if it does not exist yet.
 
+    Search: create the short memory table, prepare the messages table of the bot, sqlite schema for recent replies
+
     No need to call it separately: writing and reading start from it on their own.
 
     ⚠ The connection opens **at module import**, with `check_same_thread=False` —
@@ -40,6 +42,8 @@ def sqllite3_llm_short_memory_init():
 def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
     """Append a reply to the agent's short memory.
 
+    Search: append a reply to short memory, save the last messages of the agent, store a dialog turn by user
+
     Args:
         user_id: who the conversation is with.
         role: whose reply — the role in the model's terms.
@@ -60,6 +64,8 @@ def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
 
 def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
     """The agent's latest replies — from old to new, ready to be substituted into a prompt.
+
+    Search: the agent last replies for a prompt, short memory of a user in order, recent dialog messages from sqlite
 
     Args:
         user_id: who the conversation is with.
