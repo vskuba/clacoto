@@ -94,6 +94,7 @@ from clacoto.code_.code_dead import CODE_DEAD_GONE, code_dead
 from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE, CODE_CYRILLIC_SKIP, code_cyrillic
+from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
@@ -319,12 +320,19 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     if not spots:
         return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
-    out = [{'check': 'cyrillic', 'level': DEPLOY_PRECHECK_STOP,
-            'where': f"{_short(base, one['file'])}:{one['line']}",
-            'what': f"name `{one['name']}`"}
-           for spot in spots
-           for one in code_cyrillic(str(spot), skip=_check_cyrillic_skip(spot))
-           if _going(base, one['file'], going)]
+    moved = code_change_map(base, DEPLOY_PRECHECK_BASE) or {}
+
+    out = []
+
+    for spot in spots:
+        for one in code_cyrillic(str(spot), skip=_check_cyrillic_skip(spot)):
+            if not _going(base, one['file'], going):
+                continue
+
+            out.append({'check': 'cyrillic',
+                        'level': _cyrillic_level(base, moved, one['file'], one['line']),
+                        'where': f"{_short(base, one['file'])}:{one['line']}",
+                        'what': f"name `{one['name']}`"})
 
     for spot in spots:
         for one in tool_typo_cyrillic(str(spot)):
@@ -335,11 +343,23 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
             if not _going(base, where, going):
                 continue
 
-            out.append({'check': 'cyrillic', 'level': DEPLOY_PRECHECK_STOP,
+            out.append({'check': 'cyrillic',
+                        'level': _cyrillic_level(base, moved, where, one['line']),
                         'where': f"{_short(base, where)}:{one['line']}",
                         'what': f"{one['hint']}: `{one['word']}`"})
 
     return out
+
+
+def _cyrillic_level(base: Path, moved: dict, where: str, line: int) -> str:
+    """The level of one Cyrillic finding: `stop` on a line the change really touched.
+
+    A line that only moved keeps its old debt at `look`; a new file owes the whole —
+    the same move-aware reading `code_lint` gives its own findings.
+    """
+    change = moved.get(str((base / where).resolve()), {'new': True, 'ranges': []})
+
+    return DEPLOY_PRECHECK_STOP if code_change_stops(change, line) else DEPLOY_PRECHECK_LOOK
 
 
 def _check_cyrillic_skip(spot: Path) -> tuple:

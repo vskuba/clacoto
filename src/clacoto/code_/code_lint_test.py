@@ -542,6 +542,116 @@ def test_without_git_everything_is_fresh(tmp_path):
     assert found and all(one['level'] == 'stop' for one in found)
 
 
+def test_a_moved_definition_keeps_its_old_debt_advisory(tmp_path):
+    """A definition that only changed place is not a change: the move-aware map says so,
+    and its old pattern debt stays `look` instead of being promoted by the move alone."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """Notebook: keeps notes.
+
+        Search: notebook save.
+        """
+
+
+        def note_book_save(note: str) -> None:
+            """Puts one note into the notebook."""
+            _note_book_write(note)
+
+
+        def note_book_load() -> str:
+            """Reads the notebook back."""
+            return ''
+
+
+        def _note_book_write(note: str) -> None:
+            """Writes one note."""
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text('''"""Notebook: keeps notes.
+
+Search: notebook save.
+"""
+
+
+def note_book_load() -> str:
+    """Reads the notebook back."""
+    return ''
+
+
+def note_book_save(note: str) -> None:
+    """Puts one note into the notebook."""
+    _note_book_write(note)
+
+
+def _note_book_write(note: str) -> None:
+    """Writes one note."""
+''', encoding='utf-8')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_SEARCH]
+
+    levels = {one['name']: one['level'] for one in found}
+
+    assert levels == {'note_book_save': 'look', 'note_book_load': 'look'}
+
+
+def test_an_edited_and_moved_definition_still_stops(tmp_path):
+    """The move-aware reading is not a blind spot: a definition whose body was edited
+    owes its own rule as `stop` even when it also changed place."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """Notebook: keeps notes.
+
+        Search: notebook save.
+        """
+
+
+        def note_book_save(note: str) -> None:
+            """Puts one note into the notebook."""
+            _note_book_write(note)
+
+
+        def note_book_load() -> str:
+            """Reads the notebook back."""
+            return ''
+
+
+        def _note_book_write(note: str) -> None:
+            """Writes one note."""
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text('''"""Notebook: keeps notes.
+
+Search: notebook save.
+"""
+
+
+def note_book_load() -> str:
+    """Reads the notebook back."""
+    return ''
+
+
+def note_book_save(note: str) -> None:
+    """Puts one note into the notebook and tags it."""
+    _note_book_write(note)
+
+
+def _note_book_write(note: str) -> None:
+    """Writes one note."""
+''', encoding='utf-8')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_SEARCH]
+
+    levels = {one['name']: one['level'] for one in found}
+
+    assert levels == {'note_book_save': 'stop', 'note_book_load': 'look'}
+
+
 # ————— the fix engine, inherited untouched —————
 
 def test_fix_moves_private_below_last_public(tmp_path):
@@ -1138,6 +1248,16 @@ def test_test_shape_blesses_a_suite_dir(tmp_path):
 
     assert [one for one in code_lint(tmp_path)
             if one['kind'] == CODE_LINT_TEST_SHAPE] == []
+
+
+def test_test_shape_blesses_a_qualified_name(tmp_path):
+    """T1: a qualified test name (`<module>_<extra>_test.py`) beside a module is advice."""
+    _file(tmp_path, 'widget.py', '"""A widget."""\n')
+    _file(tmp_path, 'widget_perf_test.py', TEST_GOOD)
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_SHAPE]
+
+    assert len(found) == 1 and found[0]['level'] == 'look'
 
 
 def test_a_public_helper_in_a_test_file_is_flagged(tmp_path):

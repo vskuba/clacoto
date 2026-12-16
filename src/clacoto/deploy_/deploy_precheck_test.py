@@ -284,6 +284,44 @@ def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
                and 'test_docstring' in one['what'] for one in found)
 
 
+def test_cyrillic_check_a_moved_line_keeps_its_debt_advisory(tmp_path, monkeypatch):
+    """A Cyrillic key on a line that only moved — the two functions swapped, the key line
+    carried over untouched — keeps its old debt at `look`, the move-aware reading the
+    `lint` check gives its own findings."""
+    src = tmp_path / 'src'
+    src.mkdir()
+    (src / 'notes.py').write_text(_notes_module('keep'), encoding='utf-8')
+
+    _git(tmp_path, 'init', '-q')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    (src / 'notes.py').write_text(_notes_module('load'), encoding='utf-8')
+
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
+
+    found = pc._check_cyrillic(tmp_path, ['src/notes.py'])
+
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK
+    assert 'текст' in found[0]['what']  # cyrillic-key: the detector's test word
+
+
+def test_cyrillic_check_a_new_file_owes_the_whole(tmp_path, monkeypatch):
+    """A file git has never seen owes every line: its Cyrillic key stops the deploy."""
+    src = tmp_path / 'src'
+    src.mkdir()
+    (src / 'fresh.py').write_text(_notes_module('keep'), encoding='utf-8')
+
+    _git(tmp_path, 'init', '-q')
+
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
+
+    found = pc._check_cyrillic(tmp_path, ['src/fresh.py'])
+
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_STOP
+    assert 'текст' in found[0]['what']  # cyrillic-key: the detector's test word
+
+
 def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
     """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
     spot = tmp_path / 'listed.txt'
@@ -508,6 +546,23 @@ def _git(cwd, *args, env=None):
                            '-c', 'init.defaultBranch=main', *args],
                           cwd=cwd, capture_output=True, text=True, env=env)
     assert proc.returncode == 0, proc.stderr
+
+
+def _notes_module(lead: str) -> str:
+    """The notes module with `lead` first: the same two functions, the order swapped —
+    the key line rides along untouched."""
+    blocks = {
+        'keep': '''def notes_keep() -> dict:
+    """Keeps the notes."""
+    return {'текст': ''}''',  # cyrillic-key: the detector's test word in the fixture
+        'load': '''def notes_load() -> dict:
+    """Loads the notes."""
+    return {}''',
+    }
+    other = 'load' if lead == 'keep' else 'keep'
+
+    return ('"""Notes: keeps them.\n\nSearch: notes keep.\n"""\n\n\n'
+            f'{blocks[lead]}\n\n\n{blocks[other]}\n')
 
 
 def _words_absent(tmp_path, monkeypatch):

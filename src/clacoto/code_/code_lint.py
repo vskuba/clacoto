@@ -134,7 +134,6 @@ import difflib
 import io
 import keyword
 import re
-import subprocess
 import sys
 import tokenize
 from pathlib import Path
@@ -148,6 +147,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
 
+from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.config_.config_env import config_env_known
@@ -327,10 +327,6 @@ CODE_LINT_HINTS = {
                            '`HOOK` card with a `budget_why` key (docs/hook_pattern.md)',
 }
 
-# A `git diff` hunk header: `@@ -old,len +new,len @@` — we need the `+` side.
-_DIFF_ADDED = re.compile(r'^@@ [^+]*\+(\d+)(?:,(\d+))?')
-
-
 def code_lint(root: str, profile: str = None, cyrillic: bool = True,
               base: str = None) -> list:
     """
@@ -367,7 +363,7 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
     """
     spot = Path(root)
     prof = profile or _profile_of(spot)
-    changes = _git_changes(spot, base)
+    changes = code_change_map(spot, base)
 
     out = []
 
@@ -617,14 +613,17 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
         return []
 
     out = _text_check(text, str(path))
+    change = _change_of(path, changes)
 
     if cyrillic:
+        # A Cyrillic word on a line that only moved is not a new change: it keeps its old
+        # debt at `look`; a new file owes the whole, an edited line owes its own.
         out.extend({'file': str(path), 'line': one['line'], 'name': one['word'],
-                    'kind': CODE_LINT_CYRILLIC, 'level': CODE_LINT_STOP,
+                    'kind': CODE_LINT_CYRILLIC,
+                    'level': (CODE_LINT_STOP if code_change_stops(change, one['line'])
+                              else CODE_LINT_LOOK),
                     'scope': 'module', 'what': one['hint']}
                    for one in tool_typo_cyrillic(str(path)))
-
-    change = _change_of(path, changes)
 
     if _is_test(path):
         # ⚠ In a test file the order rule reads the same (public tests above, private
@@ -805,6 +804,8 @@ def _test_shape_check(path: Path, change: dict) -> list:
 
     A name finding stops only when the file itself is new — an old misplaced test is
     debt, renamed when someone makes it a new file on purpose (as the tool name rule).
+    A qualified test name (`<module>_<extra>_test.py` beside an existing `<module>.py`)
+    is an accepted variant: it owes the exact-module rule as advice, never as a stop.
     """
     if any(part == 'tests' for part in path.parts):
         return []                          # a suite dir is a blessed placement
@@ -821,9 +822,26 @@ def _test_shape_check(path: Path, change: dict) -> list:
     if (path.parent / f'{module}.py').exists():
         return []
 
+    if _qualified_test_variant(path.parent, module):
+        level = CODE_LINT_LOOK             # a qualified variant is accepted, not a stop
+
     return [_at(str(path), 1, stem, CODE_LINT_TEST_SHAPE, None,
                 CODE_LINT_HINTS[CODE_LINT_TEST_SHAPE] + f' — no `{module}.py` beside it',
                 level)]
+
+
+def _qualified_test_variant(folder: Path, module: str) -> bool:
+    """True when `module` extends a module beside it — a qualified test name `<base>_<extra>`.
+
+    The codebase names variant tests after the module they extend (`..._panel_perf_test.py`
+    beside `..._panel.py`): an accepted placement, so it owes the exact-module rule as advice.
+    """
+    for sibling in folder.glob('*.py'):
+        if sibling.stem.endswith('_test'):
+            continue
+        if module.startswith(sibling.stem + '_'):
+            return True
+    return False
 
 
 def _test_network_check(tree, path: Path, text: str) -> list:
@@ -1546,7 +1564,11 @@ def _at(file: str, line: int, name: str, kind: str, changes, what: str,
 
 
 def _changed_uses(change: dict, node=None) -> bool:
-    """Was this definition (or, without a node, this file) added or changed."""
+    """Was this definition (or, without a node, this file) added or changed.
+
+    The ranges are move-aware (`code_change_map`): a line that only moved is not in them,
+    so a definition that changed place alone owes nothing as new.
+    """
     if change['new']:
         return True
 
@@ -1557,77 +1579,17 @@ def _changed_uses(change: dict, node=None) -> bool:
                for start, last in change['ranges'])
 
 
+def _level_of(change: dict) -> str:
+    """The level of a file-level finding: `stop` when the file has changed lines, else `look`."""
+    return CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
+
+
 def _change_of(path, changes) -> dict:
     """How git sees this file: new, touched with added line ranges, or untouched."""
     if changes is None:
         return {'new': True, 'ranges': []}
 
     return changes.get(str(Path(path).resolve()), {'new': False, 'ranges': []})
-
-
-def _git_changes(root: Path, base: str) -> dict:
-    """Added-line ranges per file against HEAD (and the base branch): the stop/look source.
-
-    ⚠ The same trio of `git diff` calls `deploy_precheck` uses to pick departing
-    files, so the two answers cannot disagree about what "changed" means. Outside a
-    repository the answer is None: with no history to compare, everything is fresh
-    code — `stop`.
-    """
-    spot = root if root.is_dir() else root.parent
-    got = subprocess.run(['git', '-C', str(spot), 'rev-parse', '--show-toplevel'],
-                         capture_output=True, text=True, check=False)
-
-    if got.returncode != 0:
-        return None
-
-    top = Path(got.stdout.strip())
-    out = {}
-    calls = [['diff', '-U0', 'HEAD'], ['diff', '-U0', '--cached']]
-
-    if base:
-        calls.insert(0, ['diff', '-U0', f'{base}...HEAD'])
-
-    for args in calls:
-        run = subprocess.run(['git', '-C', str(top), *args],
-                             capture_output=True, text=True, check=False)
-
-        if run.returncode == 0:
-            _parse_diff(run.stdout, top, out)
-
-    run = subprocess.run(['git', '-C', str(top), 'ls-files', '--others',
-                          '--exclude-standard'],
-                         capture_output=True, text=True, check=False)
-
-    if run.returncode == 0:
-        for one in run.stdout.splitlines():
-            if one.strip():
-                out[str((top / one).resolve())] = {'new': True, 'ranges': []}
-
-    return out
-
-
-def _parse_diff(text: str, top: Path, out: dict) -> None:
-    """Collect the `+`-side ranges of a `-U0` diff: which new line numbers appeared."""
-    current = None
-
-    for line in text.splitlines():
-        if line.startswith('+++ b/'):
-            current = str((top / line[6:]).resolve())
-            out.setdefault(current, {'new': False, 'ranges': []})
-        elif line.startswith('--- /dev/null'):
-            if current is not None:
-                out[current] = {'new': True, 'ranges': []}
-        elif line.startswith('+++ ') or line.startswith('diff --git '):
-            current = None
-        elif line.startswith('@@') and current is not None:
-            got = _DIFF_ADDED.match(line)
-
-            if got:
-                start = int(got[1])
-                count = int(got[2] or 1)
-
-                if count:
-                    out[current]['ranges'].append((start, start + count - 1))
 
 
 def _file_check(path: Path) -> list:
