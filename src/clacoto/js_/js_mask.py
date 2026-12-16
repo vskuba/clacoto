@@ -1,5 +1,7 @@
 """JS text without noise: strings, comments and regexes are dimmed, positions stay intact.
 
+    Search: js text without strings and comments, mask a js keeping positions, search signs in code not in prose
+
     PYTHONPATH=.clacoto/core python -c "from js_.js_mask import js_mask_text; \\
         print(js_mask_text(open('a.spec.js').read())[0])"
 
@@ -40,6 +42,8 @@ JS_MASK_BEFORE_REGEX = frozenset('(,=:[!&|?{};+-*%<>~^')
 
 def js_mask_text(text: str) -> tuple:
     """Dim strings, comments and regexes; positions and text length stay intact.
+
+    Search: dim strings comments and regexes in js, masked js with positions intact, js skeleton for scanning
 
     Args:
         text: the contents of a JS file.

@@ -1,5 +1,7 @@
 """Running a page's module on node the way the browser sees it.
 
+Search: run a page module on node the browser way, js imports absolute static paths, call a frontend js function from python
+
 Pages include shared modules by an absolute path — `/static/js/notification.js`.
 That is enough for the browser: the panel's serving finds the file in two
 directories (its own and the shared submodule), and the path resolves into a URL.
@@ -71,6 +73,8 @@ export function resolve(spec, ctx, next) {
 def js_static_run(script: str, roots, prefix: str = JS_STATIC_PREFIX,
                   timeout: float = JS_STATIC_TIMEOUT) -> subprocess.CompletedProcess:
     """Run an ESM script on node, resolving `/static/…` through the serving directories.
+
+    Search: run an esm script on node resolving static paths, node run of a browser module, call a page js function from python
 
     Args:
         script: the module's body — the same that would go to `node --input-type=module -e`.

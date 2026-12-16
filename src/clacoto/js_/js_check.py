@@ -1,5 +1,7 @@
 """JS of a page as code: does it parse the way the browser parses it (ESM), and where does it break.
 
+Search: does the javascript parse like the browser parses it, esm syntax check of page scripts, broken js in a page before opening it
+
 The closest neighbor is `file_check`, but that one is about bytes (empty stub, stub
 tail, header), while this module is about the browser runtime. The point of a separate
 tool is that `node --check` on a `.js` stays silent where the browser has already died:
@@ -46,6 +48,8 @@ JS_CHECK_ERR = re.compile(r'^(SyntaxError|TypeError|ReferenceError): (.*)$', re.
 
 def js_check(path) -> dict:
     """Does the JS parse the way the browser parses it; where the breakage is and who imports whom.
+
+    Search: parse a js file the way the browser does, where the page script breaks and who imports whom, syntax check of scripts inside html
 
     `.js`/`.mjs` are parsed whole; from `.html`/`.htm` all body-bearing `<script>`
     blocks (without `src`) are lifted and parsed by their kind's parser: a

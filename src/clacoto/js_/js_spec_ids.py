@@ -1,5 +1,7 @@
 """A map of test-case ids in JS specs (mocha/wdio/playwright): titles, levels, anomalies.
 
+Search: map of test case ids in js specs, duplicate or missing case ids in describe titles, spec ids found against the expected list
+
 A suite writes the case id into the `describe`/`it` title (`describe('C1411 Check ...')`),
 and live repositories share one set of ailments: an id at the wrong nesting level, one id
 in two files, a Cyrillic Es (U+0421) in place of the Latin `C` before digits —
@@ -124,6 +126,8 @@ def js_spec_ids_titles(text: str, file: str = '',
                        calls: dict = JS_SPEC_IDS_CALLS) -> list:
     """Parse the text of a JS spec: every describe/it with its level, nesting and line.
 
+    Search: parse describe and it titles with levels, test titles with nesting and lines, every it in a js spec with its level
+
     Literal titles only; nesting is counted by overlap of call spans, comments,
     strings and code bodies do not match.
 
@@ -151,7 +155,10 @@ def js_spec_ids_titles(text: str, file: str = '',
 
 
 def js_spec_ids_files(target, globs=JS_SPEC_IDS_GLOBS) -> list:
-    """Find spec files in a directory (or a single file) by names, without node_modules and .git."""
+    """Find spec files in a directory (or a single file) by names, without node_modules and .git.
+
+    Search: find spec files in a directory, glob e2e spec files without node modules, list of spec js files
+    """
     root = Path(target)
     if root.is_file():
         return [str(root)]
@@ -169,6 +176,8 @@ def js_spec_ids_map(target, pattern: str = JS_SPEC_IDS_PATTERN,
                     expected_level: str = 'it',
                     lookalikes=JS_SPEC_IDS_LOOKALIKES) -> CaseMap:
     """Build the id map over specs: occurrences, duplicates, Cyrillic, levels, empty files.
+
+    Search: build the id map over specs, duplicate ids and cyrillic and empty files, anomalies in test case ids of a suite
 
     Args:
         target: a directory with specs or a single file.
@@ -206,7 +215,10 @@ def js_spec_ids_map(target, pattern: str = JS_SPEC_IDS_PATTERN,
 
 
 def js_spec_ids_compare(found, expected) -> dict:
-    """Reconcile what was found with an external id list: what is missing on each side."""
+    """Reconcile what was found with an external id list: what is missing on each side.
+
+    Search: found ids against the expected list, which cases are missing on each side, reconcile spec ids with an external list
+    """
     found_ids = found.ids() if isinstance(found, CaseMap) else \
         {e.case_id for e in found} if found and isinstance(found[0], CaseEntry) else set(found)
     exp = {str(x) for x in expected}
@@ -215,6 +227,8 @@ def js_spec_ids_compare(found, expected) -> dict:
 
 def js_spec_ids_expected_read(path) -> list:
     """Read the expected id list: JSON (an array, {'ids': …}, an array of objects) or line by line.
+
+    Search: read the expected id list from json, list of ids line by line or json, load the case ids to check against
 
     In an array of objects the id is looked up by the case_id/id/test_id keys.
     """
@@ -240,6 +254,8 @@ def js_spec_ids_expected_read(path) -> list:
 
 def main(argv=None) -> int:
     """CLI: python -m js_.js_spec_ids <directory|file> [--json] [--pattern …] [--expected-level …].
+
+    Search: spec ids check from the command line, js spec ids map from the cli, run the spec ids report as a tool
 
     Exit code 1 if there is at least one anomaly (or a difference from --against).
     """
@@ -269,7 +285,10 @@ def main(argv=None) -> int:
 
 
 def js_spec_ids_digest(report: CaseMap, diff=None) -> str:
-    """A short human-readable summary of a pass — a few lines with numbers."""
+    """A short human-readable summary of a pass — a few lines with numbers.
+
+    Search: short summary of the spec ids pass, a few lines with the anomaly numbers, readable digest of the ids report
+    """
     ids = report.ids()
     lines = [f"files: {len(report.files)}, titles with id: {len(report.entries)}, "
              f"unique ids: {len(ids)}"]
