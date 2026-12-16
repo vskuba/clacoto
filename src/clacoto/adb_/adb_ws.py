@@ -1,6 +1,8 @@
 """
 A minimal WebSocket client on sockets: the handshake, the frames, the messages.
 
+Search: minimal websocket client on sockets, handshake frames and messages, talk websocket without a library
+
 The transport layer that knows nothing about the protocol above it (`adb_cdp`
 calls it and talks with JSON calls). Written on the stdlib deliberately: the core
 of the package is lean (`clacoto/requirements.txt`), and a WebSocket library is not
@@ -31,6 +33,8 @@ _WS_BACKLOG: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 def adb_ws_open(url: str, timeout: float = 5.0) -> socket.socket:
     """
     Open a WebSocket connection (`ws://host:port/path`).
+
+    Search: open a websocket connection, ws handshake to host port path, connect a websocket
 
     Args:
         url: the target address — for DevTools targets it is given by `adb_cdp_pages`.
@@ -76,6 +80,8 @@ def adb_ws_send(sock: socket.socket, payload: str) -> None:
     """
     Send a text message in one frame.
 
+    Search: send a text message in one frame, websocket send text, write a ws message
+
     Args:
         sock: the socket from `adb_ws_open`.
         payload: the message text; the masking is the function's care.
@@ -86,6 +92,8 @@ def adb_ws_send(sock: socket.socket, payload: str) -> None:
 def adb_ws_recv(sock: socket.socket) -> str:
     """
     Read one text message, assembling the fragments up to FIN.
+
+    Search: read one text message assembling fragments, websocket receive until fin, read a ws message
 
     The service frames are handled on the spot: ping — a reply pong, close —
     an error. The binary fragments are put together silently: the DevTools server answers

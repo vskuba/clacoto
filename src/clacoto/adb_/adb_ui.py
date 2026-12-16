@@ -1,6 +1,8 @@
 """
 Screen map: the element tree from uiautomator and the search for a target in it.
 
+Search: screen element map from uiautomator, find a target in the ui tree, read the android ui hierarchy
+
 Vision (`adb_screen_describe`) answers «what is drawn» but gives no coordinates —
 the model does not know them, and guessing from the picture means hitting the neighbouring button.
 The uiautomator dump knows the exact bounds of every element, costs one command and does not
@@ -31,6 +33,8 @@ def adb_ui_dump(serial: str = '', tries: int = ADB_UI_TRIES) -> str:
     """
     The raw XML of the element tree of the current screen.
 
+    Search: raw xml of the element tree, dump the uiautomator hierarchy, ui tree xml of the screen
+
     Args:
         serial: the device; empty — the only connected one.
         tries: tries until the screen freezes.
@@ -58,6 +62,8 @@ def adb_ui_nodes(serial: str = '', xml: str = '') -> list[dict]:
     """
     The screen elements as a list: text, class, bounds and the tap point.
 
+    Search: screen elements as a list, text class bounds and tap point, ui nodes of the screen
+
     Args:
         serial: the device; empty — the only connected one.
         xml: a ready dump from `adb_ui_dump`; empty — take your own.
@@ -82,6 +88,8 @@ def adb_ui_find(query: str, serial: str = '', nodes: list = None,
                 exact: bool = False) -> dict:
     """
     Find an element by its label — and at the same time the point where to tap it.
+
+    Search: find an element by label and its tap point, locate a ui target, where to tap this label
 
     Searches in the text, in the accessibility caption (`content-desc`) and in the `resource-id`,
     case-insensitive. A full match is older than an occurrence, the text is older than the caption;
@@ -115,6 +123,8 @@ def adb_ui_wait(query: str, serial: str = '', timeout: float = ADB_UI_WAIT_TIMEO
     """
     Wait for the element on the screen and return it.
 
+    Search: wait for an element on the screen, block until the element appears, wait for a ui target
+
     The screen after a tap is redrawn not instantly: without waiting the next step
     looks for the target on the old screen and does not find it.
 
@@ -144,6 +154,8 @@ def adb_ui_text(serial: str = '', nodes: list = None) -> str:
     """
     The screen as text: the application in the first line, then one line per target —
     the tap coordinate, the label and what can be done with the target.
+
+    Search: screen as text one line per target, read the screen as text, ui tree as readable lines
 
     Lines with the same tap point are glued: one button lives in the tree as three
     nodes (icon, label, arrow), and separately they only clog the map.

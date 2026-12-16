@@ -2,6 +2,8 @@
 The phone screen as a video recording: `screenrecord` with an action in the
 middle of the recording and the finished mp4 broken into frames.
 
+Search: record the phone screen as video, screenrecord with an action in the middle, mp4 broken into frames
+
 A screenshot catches a single moment, while the transitions between pages (a
 tap on a tab, the keyboard rising, a popup appearing) live in the movement: to
 see what flashes between the frames, an mp4 and its frames are needed.
@@ -68,6 +70,8 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
                    seconds: int = 10, serial: str = '') -> dict:
     """
     Record the device screen as mp4 and pull it onto the machine.
+
+    Search: record the device screen to mp4, screenrecord and pull the video, capture a screen recording
 
     Args:
         out: where to put the mp4.
@@ -139,6 +143,8 @@ def adb_rec_frames(mp4: str, out_dir: str = '/tmp/adb_rec_frames',
     """
     Break the mp4 into PNG frames; return the list of paths.
 
+    Search: break an mp4 into png frames, extract frames from a recording, video to frame list
+
     The frame at the given time is found by exact search (`-ss` after `-i`): screenrecord
     has key frames ~once a second, a fast search before `-i` would pull the frame to the
     nearest key one and the «tap moment» would arrive neighbouring.
@@ -181,6 +187,8 @@ def adb_rec_sheet(mp4: str, out: str = '/tmp/adb_rec_sheet.png',
                   width: int = ADB_REC_SHEET_WIDTH) -> str:
     """
     The overview grid of frames: the whole recording is read by one image.
+
+    Search: overview grid of recording frames, read the whole recording in one image, contact sheet of a video
 
     A dozen of single frames, opened one by one, lose the sequence;
     the grid shows the movement timeline in one glance — where the transition began,
@@ -241,6 +249,8 @@ def adb_rec_compare(mp4_a: str, mp4_b: str, times,
                     labels=('A', 'B'), cell_width: int = ADB_REC_SHEET_WIDTH) -> str:
     """
     Two recordings side by side at the same moments: the comparison of the original and the clone.
+
+    Search: two recordings side by side at the same moments, compare original and clone video, side by side recordings
 
     The frames are taken by exact search (`adb_rec_frames`) from both files at the same
     times and glued in pairs: the row is a moment, the columns are the recordings,

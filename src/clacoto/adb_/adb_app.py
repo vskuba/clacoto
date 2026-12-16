@@ -1,6 +1,8 @@
 """
 Applications on the device: what is open, what is installed, start and stop.
 
+Search: apps on the android device, start stop and install applications, what is open on the phone
+
 The question «did the needed screen open at all?» is solved here with one command and without
 a shot: `adb_app_current()` names the package and the activity. Vision and the screen map
 (`adb_ui`) answer what is drawn on the screen — but will not tell a foreign application
@@ -34,6 +36,8 @@ def adb_app_current(serial: str = '') -> dict:
     """
     What is on the foreground now.
 
+    Search: which app is in the foreground, what is open on the phone now, current foreground application
+
     Args:
         serial: the device; empty — the only connected one.
 
@@ -59,6 +63,8 @@ def adb_app_list(serial: str = '', query: str = '', system: bool = False) -> lis
     """
     Names of the installed packages.
 
+    Search: list installed packages on the device, which apps are installed, package names on the phone
+
     Args:
         serial: the device; empty — the only connected one.
         query: keep only the packages containing this substring.
@@ -76,6 +82,8 @@ def adb_app_list(serial: str = '', query: str = '', system: bool = False) -> lis
 def adb_app_start(package: str, serial: str = '', activity: str = '') -> str:
     """
     Start the application (or its concrete screen) and return what was started.
+
+    Search: launch an app on the phone, start an application or its screen, open an app by package
 
     An already open application is brought to the foreground, not started anew.
 
@@ -108,6 +116,8 @@ def adb_app_stop(package: str, serial: str = '') -> None:
     """
     Stop the application whole (`force-stop`).
 
+    Search: force stop an application, kill the app on the device, stop an app completely
+
     The data and the settings stay in place — only the unsaved in the current session
     is lost, like when closing from the recents list. The person's open applications
     are not put out by this: the screen they were looking at will disappear.
@@ -122,6 +132,8 @@ def adb_app_stop(package: str, serial: str = '') -> None:
 def adb_app_clear(package: str, serial: str = '', confirm: bool = False) -> str:
     """
     Reset the application data (`pm clear`) — irrecoverably, to the state of a fresh installer.
+
+    Search: reset app data to fresh install, clear application data irrecoverably, pm clear the app
 
     Needed rarely and in one place: the WebView HTTP cache survives `install -r`, and
     after reinstalling the APK the page keeps showing the old webp — the tone of the
@@ -157,6 +169,8 @@ def adb_app_wait(package: str, serial: str = '', timeout: float = ADB_APP_WAIT_T
     """
     Wait until the application turns up on the foreground.
 
+    Search: wait until an app reaches the foreground, wait for the app to open, block until the app is up
+
     Put right after `adb_app_start`: the start command returns instantly, and the first
     screen is drawn for seconds — a tap in this gap goes into the void.
 
@@ -186,6 +200,8 @@ def adb_app_version(package: str, serial: str = '') -> dict:
     """
     The version of an installed application and the install dates.
 
+    Search: version and install dates of an app, what version is installed, app version on the device
+
     Args:
         package: the package name.
         serial: the device; empty — the only connected one.
@@ -211,6 +227,8 @@ def adb_app_install(apk: str, serial: str = '', downgrade: bool = False,
                     timeout: float = ADB_APP_INSTALL_TIMEOUT) -> str:
     """
     Install the APK on the device.
+
+    Search: install an apk on the device, push and install an app, sideload an apk
 
     `adb install` writes the failure to the ordinary output and returns a nonzero code;
     `adb_run` on nonzero throws its own error without parsing — here the output
@@ -249,6 +267,8 @@ def adb_app_install(apk: str, serial: str = '', downgrade: bool = False,
 def adb_app_pull_apk(package: str, out_dir: str = '/tmp/apk', serial: str = '') -> list:
     """
     Pull the APKs of an installed application from the device to the machine.
+
+    Search: pull installed apks off the device, extract the apk of an app, download the app package from the phone
 
     `pm path` lists all the files of the package: a modern application comes with a base.apk
     with a tail of `split_config.*.apk`, and the resources — icons, screen-density drawable —

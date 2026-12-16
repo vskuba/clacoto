@@ -1,6 +1,8 @@
 """
 A series of screen frames at equal intervals — raw material for speed measurements.
 
+Search: burst of screen frames for speed measurement, measure app launch speed by frames, timed screenshot series
+
 A single `adb_capture` answers «what is on the screen now», but on questions like
 «at what speed does the ticker run» it stumbles: at least two frames with a
 known gap are needed, and a manual loop over `screencap` forgets three things this
@@ -51,6 +53,8 @@ def adb_burst_capture(n=10, interval=3.0, outdir='/tmp/adb_burst',
                       serial='', during='') -> dict:
     """
     Take `n` screen frames at an interval; return the list of frames with the marks.
+
+    Search: capture n frames at an interval, burst of screenshots with marks, timed frame series of the screen
 
     The pause between the shots is exactly `interval` seconds, but the frame itself takes
     up to a second — the actual gap is taken from `t`, not from `interval`.
@@ -117,6 +121,8 @@ def adb_burst_launch(package: str, n: int = 10, interval: float = 0.3,
     A cold application launch as a series of frames: stop → «before» frame → start →
     launch frames every ~`interval`.
 
+    Search: cold app launch as a frame series, measure startup from stop to first frame, launch speed burst
+
     What to measure the splash and the first screens with when `screenrecord` is unavailable or
     limited (HyperOS after a USB reconnection writes ~0.3 s). The frequency
     ~0.3 s/frame is the ceiling of `exec-out screencap`, it is enough to catch windows of
@@ -154,6 +160,8 @@ def adb_burst_timeline(frames, band=None, probes=(), luma_max: float = 60.0,
     """
     Lay the series of frames into a table of metrics: where the dark object is and what
     color it is — per frame, with a change marked `shift`.
+
+    Search: frames into a metrics table, where the dark object is per frame, timeline of a burst
 
     The raw material — the question «how long the plaque/splash held and what replaced it»:
     by eye over 20 PNG the answer cannot be gathered, but the numbers come together in one line.
@@ -207,6 +215,9 @@ def adb_burst_timeline_text(rows) -> str:
     The `adb_burst_timeline` table as text: `+t` from the first frame, the bbox, the colors
     of the probes, `SHIFT` on the frame-change rows. For the CLI and for answering the user
     with numbers without retelling every PNG.
+
+    Search: burst timeline as text, frame table with time bbox colors, render the launch timeline
+
     """
     t0 = next((r['t'] for r in rows if r['t'] is not None), None)
     lines = []

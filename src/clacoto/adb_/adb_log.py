@@ -1,6 +1,8 @@
 """
 The device log: logcat in pieces, not a stream.
 
+Search: device logcat in pieces, read the android log and crashes, logcat tail and crash buffer
+
 The screen says the application «does not work», the log says why. Here it is
 taken by the tail and with filters, not a river into the terminal: `-d` is in
 every command, because logcat without it never finishes and hangs the caller
@@ -26,6 +28,8 @@ def adb_log_read(serial: str = '', package: str = '', lines: int = ADB_LOG_LINES
                  level: str = '', tag: str = '') -> str:
     """
     The tail of the device log.
+
+    Search: tail of the device log, read recent logcat, last lines of the android log
 
     Args:
         serial: the device; empty — the only connected one.
@@ -60,6 +64,8 @@ def adb_log_crash(serial: str = '', lines: int = ADB_LOG_LINES) -> str:
     """
     The crash buffer: exception traces and process deaths.
 
+    Search: crash buffer exception traces, read app crashes and process deaths, logcat crash buffer
+
     A separate device buffer, not a filtered general one, — only what made the
     application close lies in it. Empty — there were no crashes (the buffer lives until
     the reboot), and this is the fastest answer to «did it fall or just close».
@@ -76,6 +82,8 @@ def adb_log_clear(serial: str = '') -> None:
     """
     Clear the log buffers.
 
+    Search: clear the log buffers, wipe logcat, reset the device log
+
     It is placed **before** the checked action: after it only what caused the action
     itself remains in the log — otherwise the cause is sought among thousands of
     unrelated lines.
@@ -89,6 +97,8 @@ def adb_log_clear(serial: str = '') -> None:
 def adb_log_pid(package: str, serial: str = '') -> int:
     """
     The process number of the application.
+
+    Search: process id of an application, pid of the app on the device, find the app process number
 
     Args:
         package: the package name.

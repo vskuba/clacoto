@@ -1,6 +1,8 @@
 """
 A full-size crop from the screen — read the small stuff and do not recount the coordinates.
 
+Search: full size crop of the phone screen, read small text without recounting coordinates, zoom into a screen region
+
 The whole shot is downscaled by the reader under its limit: a 1080×2400 screen arrives as
 922×2048. Two troubles follow at once — the small text stops being readable, and everything
 noticed on such a shot lives in a foreign scale: the coordinate has to be multiplied by eye,
@@ -43,6 +45,8 @@ def adb_crop_box(box, serial: str = '', path: str = '', source: str = '') -> dic
     """
     Cut a rectangle of the screen at full size.
 
+    Search: cut a rectangle of the screen at full size, crop a screen region, full resolution crop
+
     Args:
         box: `(left, top, right, bottom)` in the screen pixels; what sticks out
             of the edge is trimmed.
@@ -64,6 +68,8 @@ def adb_crop_on(query: str, serial: str = '', pad: int = ADB_CROP_PAD,
                 path: str = '', exact: bool = False) -> dict:
     """
     Cut an element by its label — with a pad around.
+
+    Search: crop an element by its label with padding, cut around a named element, crop by text
 
     The bounds are taken from the dump, not by eye: `adb_ui` knows them exactly.
 
@@ -97,6 +103,8 @@ def adb_crop_part(name: str = 'top', serial: str = '', path: str = '',
     """
     Cut a named area of the screen — without counting pixels.
 
+    Search: crop a named area of the screen, cut a region without counting pixels, named screen crop
+
     Args:
         name: `top`, `bottom`, `left`, `right` or `center`.
         serial: the device; empty — the only connected one.
@@ -121,6 +129,8 @@ def adb_crop_point(crop: dict, x: int, y: int, seen: tuple = ()) -> tuple:
     """
     A point on the crop — into the screen coordinates.
 
+    Search: map a crop point back to screen coordinates, crop point to screen, translate crop coordinates
+
     Args:
         crop: the crop dict.
         x: the horizontal coordinate on the crop.
@@ -140,6 +150,8 @@ def adb_crop_point(crop: dict, x: int, y: int, seen: tuple = ()) -> tuple:
 def adb_crop_describe(crop: dict, prompt: str = '', model_name: str = '') -> str:
     """
     Show the crop to a vision model.
+
+    Search: show a screen crop to a vision model, describe the cropped region, read the crop with vision
 
     The small stuff on the crop is readable where it was not on the whole screen: the model also
     downscales the picture under its limit, and the small text is eaten by it, not by the model.

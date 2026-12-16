@@ -1,6 +1,8 @@
 """
 The «Зберегти» button in the system save dialog — documentsui.
 
+Search: press save in the system save dialog, handle the documentsui save button, confirm a file save on android
+
 PDF printing from a WebView (`createPrintDocumentAdapter`) finishes not in our
 window but in the system «Save as PDF» choice: CDP does not reach there (it is
 not our page), vision gives approximate coordinates, and a tap on the dialog
@@ -43,6 +45,8 @@ def adb_doc_save(save_dir: str = 'Download', serial: str = '',
                  timeout: float = ADB_DOC_TIMEOUT) -> str:
     """
     Wait for the save dialog, press «Зберегти» and wait for the file.
+
+    Search: wait for the save dialog and press save, confirm the documentsui save, wait for the saved file
 
     The order in which each step checks itself: the documents focus was picked
     up by documentsui (is it not our screen after all?), the «Зберегти» button
