@@ -38,7 +38,7 @@ Search: tool shadow checkpoint write gate, same-named package floors hidden twin
 from functools import lru_cache
 from pathlib import Path
 
-HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit', 'kind': 'gate',
+HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
         'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
@@ -48,7 +48,7 @@ CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_t
 CLAUDE_HOOK_GATE_TOOL_SHADOW_ASKS = 1
 
 # The tools the checkpoint is placed on.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS = ('Write', 'Edit', 'NotebookEdit')
+CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long —
 # the same law as in the siblings.

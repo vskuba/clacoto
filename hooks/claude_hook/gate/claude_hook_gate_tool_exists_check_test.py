@@ -159,6 +159,10 @@ class TestWrittenFields:
          '/p/a.py', 'fixed'),
         ({'notebook_path': '/p/n.ipynb', 'new_source': 'import playwright'},
          '/p/n.ipynb', 'import playwright'),
+        # `MultiEdit` writes a batch to one file: the pieces of `edits` go as the written text.
+        ({'file_path': '/p/a.py', 'edits': [{'old_string': 'x', 'new_string': 'a'},
+                                            {'old_string': 'y', 'new_string': 'b'}]},
+         '/p/a.py', 'a\nb'),
         ({}, '', ''),
         ({'file_path': '/p/a.py'}, '/p/a.py', ''),
     ])

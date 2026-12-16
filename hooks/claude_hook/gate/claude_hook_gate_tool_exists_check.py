@@ -50,7 +50,7 @@ Search: tool exists checkpoint write gate, layer candidates before writing code,
 from functools import lru_cache
 from pathlib import Path
 
-HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit', 'kind': 'gate',
+HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
         'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
@@ -60,7 +60,7 @@ CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_
 CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS = 1
 
 # The tools the checkpoint is placed on.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'NotebookEdit')
+CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long: the valve is
 # a deal with the human, it is written in the documentation and is needed at three in the morning. A foreign
@@ -219,7 +219,7 @@ def _blind_dirs() -> tuple:
 
 
 def _written(data: dict) -> tuple:
-    """Where and what is written — from the fields of `Write`, `Edit`, and `NotebookEdit`.
+    """Where and what is written — from the fields of `Write`, `Edit`, `MultiEdit`, `NotebookEdit`.
 
     ⚠ For `Edit` we look at the **new** piece, not the whole file: a mark from the old code
     would cancel an edit of any line in a file written long ago.
@@ -227,6 +227,8 @@ def _written(data: dict) -> tuple:
     got = data.get('tool_input') or {}
     where = got.get('file_path') or got.get('notebook_path') or ''
     code = got.get('content') or got.get('new_string') or got.get('new_source') or ''
+    if not code and isinstance(got.get('edits'), list):    # MultiEdit: every piece of the batch
+        code = '\n'.join(str(one.get('new_string') or '') for one in got['edits'] if isinstance(one, dict))
 
     return where, code
 

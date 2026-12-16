@@ -120,7 +120,7 @@ PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
 # `group` — the dispatcher group's name: such hooks are written as one command
 # `claude_hook_dispatch.py <group>`; an empty string — the hook goes as its own command
 # (its own events, its own reading of the input).
-PROJECT_SETUP_HOOKS = (
+PROJECT_SETUP_HOOKS_GROUPS = (
     {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py', 'label': 'the "search first" gate',
      'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'required': True,
      'group': 'pre-write'},
@@ -140,16 +140,47 @@ PROJECT_SETUP_HOOKS = (
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'hooks/claude_hook/claude_hook_tool_usage.py', 'label': 'the tool_usage journal',
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py', 'label': 'the code-review gate',
-     'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'the tool statistics command',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    # the same file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file baseline',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file reminder',
-     'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
 )
+
+# The core dispatcher module: where the migrated events are registered now — one row of its
+# `CLACOTO_HOOK_EVENTS` is one spec below, and `target` is the argument the dispatcher answers to.
+PROJECT_SETUP_CORE_DISPATCH_FILE = 'src/clacoto/clacoto/clacoto_hook.py'
+
+# Human labels for the dispatcher specs — the table gives names, the checklist gives sentences.
+# A row added to the table without a label here still wires itself, under the generated one.
+PROJECT_SETUP_CORE_LABELS = {
+    # the same stray_file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
+    'UserPromptSubmit': 'the stray-file baseline and the tool statistics at the prompt',
+    'PostToolUse:Write|Edit|MultiEdit': 'the code-review gate on written code',
+    'Stop': 'the stray-file reminder at the turn end',
+}
+
+
+def project_setup_dispatcher_specs() -> tuple:
+    """One wiring spec per core-dispatcher target: the checks' table is the registration.
+
+    Returns:
+        tuple: one spec dict per migrated target — file, target, label, event, matcher, checks.
+
+    Search: which events the core dispatcher answers for; derive hook specs from the checks table
+    """
+    from clacoto.clacoto.clacoto_hook import (CLACOTO_HOOK_CHECKS,                     # noqa: PLC0415
+                                             CLACOTO_HOOK_EVENTS)
+    out = []
+    for (event, matcher), names in sorted(CLACOTO_HOOK_EVENTS.items()):
+        target = f'{event}:{matcher}' if matcher else event
+        out.append({'file': PROJECT_SETUP_CORE_DISPATCH_FILE, 'target': target,
+                    'label': PROJECT_SETUP_CORE_LABELS.get(
+                        target) or f'the {event} checks of the core dispatcher ({", ".join(names)})',
+                    'event': event, 'matcher': matcher, 'required': False, 'group': '',
+                    'checks': [str(CLACOTO_HOOK_CHECKS[name].get('file') or '')
+                               for name in names if name in CLACOTO_HOOK_CHECKS]})
+    return tuple(out)
+
+
+# The full table the hooks machinery walks: group rows of the old dispatcher, then the
+# derived rows of the core one; an event moves from the first to the second by a table edit.
+PROJECT_SETUP_HOOKS = PROJECT_SETUP_HOOKS_GROUPS + project_setup_dispatcher_specs()
 
 # The project's declaration files: a path, a label, what proves "declared", whether it is required.
 # `probe` gets the loaded module; instance markers are compared by the class name —
@@ -259,7 +290,7 @@ def project_setup_settings_files(root='.') -> list:
 
 def project_setup_hook_state(root='.') -> dict:
     """
-    Which of the table's hooks are already registered: per file — in which settings.json or in the plugin.
+    Which of the table's hooks are already registered: per spec — in which settings.json or in the plugin.
 
     Search: check a project's hooks; whether a hook is registered in settings.json.
 
@@ -267,11 +298,13 @@ def project_setup_hook_state(root='.') -> dict:
         root: the project root.
 
     Returns:
-        dict: {'where': {the hook's file: 'project local'|'project'|'user'|''|PROJECT_SETUP_PLUGIN_LABEL},
+        dict: {'where': {the spec's key — its dispatcher target or its file:
+                             'project local'|'project'|'user'|''|PROJECT_SETUP_PLUGIN_LABEL},
                'files': {a path: 'no such file' | '' | 'not JSON'},
-               'commands': {the hook's file: the command found},} — matched by the
+               'commands': {the spec's key: the command found},} — matched by the
         hook path as a substring of commands (for grouped ones — by the dispatcher command with the group
-        name), the order of registration and foreign hooks change nothing; hooks found
+        name, for migrated ones — by the core dispatcher command with the target), the order of
+        registration and foreign hooks change nothing; hooks found
         in no settings.json yet enabled together with the clacoto plugin get the plugin
         label.
     """
@@ -287,20 +320,20 @@ def project_setup_hook_state(root='.') -> dict:
             continue
         files[str(file)] = ''
         for spec in PROJECT_SETUP_HOOKS:
-            if not where.get(spec['file']):
-                hit = next((cmd for cmd in found_commands if spec['file'] in cmd
-                            or _project_setup_dispatch_hit(spec, cmd)), '')
+            key = _project_setup_spec_key(spec)
+            if not where.get(key):
+                hit = next((cmd for cmd in found_commands if _project_setup_spec_hit(spec, cmd)), '')
                 if hit:
-                    where[spec['file']] = label
-                    commands.setdefault(spec['file'], hit)
+                    where[key] = label
+                    commands.setdefault(key, hit)
     for spec in PROJECT_SETUP_HOOKS:
-        where.setdefault(spec['file'], '')
+        where.setdefault(_project_setup_spec_key(spec), '')
     if project_setup_plugin_enabled(root):
         # The plugin enables the same hooks from its own hooks.json — for the checklist that is
         # "registered" too, and a command in settings.json is not needed for it.
         for spec in PROJECT_SETUP_HOOKS:
-            if not where.get(spec['file']):
-                where[spec['file']] = PROJECT_SETUP_PLUGIN_LABEL
+            if not where.get(_project_setup_spec_key(spec)):
+                where[_project_setup_spec_key(spec)] = PROJECT_SETUP_PLUGIN_LABEL
     return {'where': where, 'files': files, 'commands': commands}
 
 
@@ -525,6 +558,32 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             entries.append({'type': 'command',
                             'command': f'{shlex.quote(python)} {shlex.quote(str(dispatch))} {group_name}'})
             registered.add(group_name)
+            added.append(spec['label'])
+            continue
+
+        if spec.get('target'):
+            # A migrated event: one command calls the core dispatcher with the target; the
+            # event's older per-file entries are swept then — the dispatcher runs them itself.
+            target = spec['target']
+            own = [one for one in spec.get('checks') or [] if one]
+            stale = [e for e in entries if isinstance(e, dict)
+                     and PROJECT_SETUP_CORE_DISPATCH_FILE not in str(e.get('command', ''))
+                     and any(one in str(e.get('command', '')) for one in own)]
+            for one in stale:
+                entries.remove(one)
+            if stale:
+                replaced.append(target)
+            if any(_project_setup_target_hit(spec, cmd)
+                   for cmd in _project_setup_event_commands(groups)):
+                skipped.append(spec['label'])
+                continue
+            hook_path = modules / spec['file']
+            if not hook_path.is_file():
+                skipped.append(spec['label'])      # this checkout has no core dispatcher — nothing to write
+                continue
+            entries.append({'type': 'command',
+                            'command': f'{shlex.quote(python)} {shlex.quote(str(hook_path))} '
+                                       f'{shlex.quote(target)}'})
             added.append(spec['label'])
             continue
 
@@ -1002,11 +1061,12 @@ def _project_setup_hook_checks(root: Path) -> list:
 def _project_setup_hook_check(spec, state) -> DoctorCheck:
     """One hook: ✅ where it was found, ❌ a required one is missing, ➖ an optional one is missing."""
     def run():
-        found = state['where'].get(spec['file'], '')
+        key = _project_setup_spec_key(spec)
+        found = state['where'].get(key, '')
         if found == PROJECT_SETUP_PLUGIN_LABEL:
             return True, 'from the clacoto plugin (enabledPlugins)'
         if found:
-            if spec['file'] in state.get('stale', ()):
+            if key in state.get('stale', ()):
                 return None, (f'in the {found} settings.json, the interpreter in the command is stale — '
                               'setup --claude-hooks rewrites it')
             return True, f'in the {found} settings.json'
@@ -1169,6 +1229,34 @@ def _project_setup_dispatch_hit(spec, cmd: str) -> bool:
         return False
     # the dispatcher's former location — the same own hook (older project installs).
     return PROJECT_SETUP_DISPATCH_FILE in cmd or 'claude_/hook/claude_hook_dispatch.py' in cmd
+
+
+def _project_setup_spec_key(spec) -> str:
+    """The key a spec is tracked by: the dispatcher target for the migrated events, the file else."""
+    return spec.get('target') or spec['file']
+
+
+def _project_setup_target_hit(spec, cmd: str) -> bool:
+    """Whether a command line is our own dispatcher call of this exact target.
+
+    The registration line is `python .../clacoto_hook.py <target>`; the target is the last word:
+    one dispatcher command must not cover events the table does not list under it.
+    """
+    target = str(spec.get('target') or '')
+    if not target or PROJECT_SETUP_CORE_DISPATCH_FILE not in cmd:
+        return False
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        return tokens and tokens[-1] in (target, f'"{target}"', f"'{target}'")
+    return len(tokens) >= 2 and tokens[-1] == target
+
+
+def _project_setup_spec_hit(spec, cmd: str) -> bool:
+    """One command, one spec: the hook file, a dispatcher group, or a dispatcher target."""
+    if spec.get('target'):
+        return _project_setup_target_hit(spec, cmd)
+    return spec['file'] in cmd or _project_setup_dispatch_hit(spec, cmd)
 
 
 def _project_setup_event_commands(groups) -> list:

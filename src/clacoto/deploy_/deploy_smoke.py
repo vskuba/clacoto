@@ -371,7 +371,11 @@ def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) ->
 
 
 def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
-    """`hooks/hook.sh` for a PreToolUse Bash and Write event: JSON on stdin, a sane answer out.
+    """`hooks/hook.sh` for every kind of argument: JSON on stdin, a sane answer out.
+
+    The old groups (`pre-bash`, `pre-write`) and the migrated event targets (the core
+    dispatcher's `UserPromptSubmit`, `Stop`, `PostToolUse:…`) are probed the same way: an
+    event per kind of wiring.
 
     The exit is 0 (a pass, including "we could not manage it") or 2 (a real block — the
     documented cancellation code); anything else means the hook chain broke. A Python traceback
@@ -383,6 +387,18 @@ def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
         ('hooks_pre_write', 'pre-write',
          {'tool_name': 'Write', 'tool_input': {'file_path': str(tmp / 'hooks_note.txt'),
                                                'content': 'smoke'}, 'cwd': str(base)}),
+        # The migrated events answer through the core dispatcher: a wrong table row or a
+        # check that falls over lands here as a code outside 0 and 2, or a traceback.
+        ('hooks_prompt_submit', 'UserPromptSubmit',
+         {'hook_event_name': 'UserPromptSubmit', 'prompt': 'smoke', 'session_id': 'smoke',
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
+        ('hooks_post_write', 'PostToolUse:Write|Edit|MultiEdit',
+         {'hook_event_name': 'PostToolUse', 'tool_name': 'Write', 'session_id': 'smoke',
+          'tool_input': {'file_path': str(tmp / 'hooks_note.py'), 'content': 'print(1)\n'},
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
+        ('hooks_stop', 'Stop',
+         {'hook_event_name': 'Stop', 'stop_hook_active': False, 'session_id': 'smoke',
+          'transcript_path': str(tmp / 'smoke.jsonl'), 'cwd': str(base)}),
     )
     env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
     found = []

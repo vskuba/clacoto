@@ -765,15 +765,17 @@ def _hook_wired_files(base: Path) -> frozenset:
 
     The same resolution the two prechecks use, reused not copied: the `plugin` check's command
     tokens (`_deploy_plugin_command_tokens` — `${CLAUDE_PLUGIN_ROOT}` substituted, command and
-    args alike) and the `hooks` check's dispatch groups (`_groups_of` — a group argument stands
-    for the files the dispatcher lists). A registry that does not read references nothing: the
-    card side of `_is_hook_file` still answers for the files themselves.
+    args alike), the `hooks` check's dispatch groups (`_groups_of` — a group argument stands
+    for the files the dispatcher lists) and its core dispatcher targets (`_dispatcher_of` — an
+    event argument stands for the files its table lists). A registry that does not read
+    references nothing: the card side of `_is_hook_file` still answers for the files themselves.
 
-    Search: hooks.json referenced files, plugin root resolution, dispatch group hook files
+    Search: hooks.json referenced files, plugin root resolution, dispatch group hook files,
+    event target hook files
     """
     # ⚠ Local imports: `deploy_hooks` imports this module at its top — the resolution is borrowed
     # at call time, when both modules are whole, not at import time in a circle.
-    from clacoto.deploy_.deploy_hooks import _groups_of                    # noqa: PLC0415
+    from clacoto.deploy_.deploy_hooks import _dispatcher_of, _groups_of   # noqa: PLC0415
     from clacoto.deploy_.deploy_plugin import _deploy_plugin_command_tokens  # noqa: PLC0415
 
     registry = base / 'hooks' / 'hooks.json'
@@ -792,6 +794,7 @@ def _hook_wired_files(base: Path) -> frozenset:
         return frozenset()
 
     groups = _groups_of(base)
+    dispatch = _dispatcher_of(base)
     out = set()
 
     def add(token: str) -> None:
@@ -822,6 +825,9 @@ def _hook_wired_files(base: Path) -> frozenset:
 
                     if arg in groups:
                         for rel in groups[arg]:
+                            add(rel)
+                    elif arg in dispatch:
+                        for rel in dispatch[arg]['files']:
                             add(rel)
                     else:
                         for token in _deploy_plugin_command_tokens(arg):

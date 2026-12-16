@@ -24,12 +24,13 @@ registered event, and every registered hook **run** on a sample event under a te
 
 A turn of an agent with the hooks switched on costs about **30 interpreter starts** and ~2.4 s
 (measured, `docs/claude/hook/readme.md`). Every registered command is a fresh `python` that
-imports the layer, parses its own copy of one JSON object, and dies. The next step is already
-designed: **one dispatcher process per event** that imports every hook of that event and calls
-it (`hooks/claude_hook/claude_hook_dispatch.py` is the first half of it, for three groups).
-A function is the only shape that survives that step — a module that reads stdin cannot be
-imported twice into one process. So the shape is fixed now, and the dispatcher that uses it
-comes later.
+imports the layer, parses its own copy of one JSON object, and dies. The answer is **one
+dispatcher process per event**: `src/clacoto/clacoto/clacoto_hook.py` imports every hook of
+its event and calls it; the migrated events (`UserPromptSubmit`, `Stop`, the `PostToolUse`
+write matcher) already run there, one process instead of two or three. The three old groups
+still go through `hooks/claude_hook/claude_hook_dispatch.py` and move in the next step. A
+function is the only shape that survives this — a module that reads stdin cannot be imported
+twice into one process. So the shape is fixed, and the dispatcher is here.
 
 ## The module
 
@@ -102,6 +103,28 @@ The card must agree with `hooks.json`: the same event, the same matcher. Where t
 the hook runs at an event its author did not write — the `hooks` line of `deploy_precheck` says
 so, and the `hook_registry` rule says so statically.
 
+## The dispatcher (`src/clacoto/clacoto/clacoto_hook.py`)
+
+One process per event, addressed by a target argument: `Event`, or `Event:matcher` for a tool
+event (`python -m clacoto.clacoto.clacoto_hook 'PostToolUse:Write|Edit|MultiEdit'`). Two tables
+decide everything, and they are the **one** registration of the migrated events — `hooks.json`,
+the setup's `PROJECT_SETUP_HOOKS` and the live check all derive from them:
+
+* `CLACOTO_HOOK_CHECKS` — the checks: file, module, function (the stem), the tools, a `kind`,
+  a `budget_ms`, a `valve`. The kind there adds one to the card's two: `record` — a journaling
+  show that is **never** skipped, so the journals stay complete even on a stopped or overspent
+  event.
+* `CLACOTO_HOOK_EVENTS` — the wiring: `(event, matcher)` → the checks, in order. A row here is
+  a migrated event; the matcher lives in this table only, the checks keep their own tool tuples.
+
+The loop: records and gates go first in the table's order, shows last. The **first deny wins** —
+the gates and shows after it are skipped, the records still run. A check whose `valve` is open
+is skipped **before its module is imported**; a check that falls over prints one line to
+`stderr` and the event goes on; `CLACOTO_HOOK_TIMING=1` adds the dispatcher's own timing line.
+Whatever the checks said, the process prints **one merged JSON** — contexts and messages
+joined, `PreToolUse` carrying its deny inside `hookSpecificOutput`, the rest top-level — and
+exits 0; the dispatcher's own breakage is silence and 0 too.
+
 ## How to pick `budget_ms`
 
 A hook is paid on **every tool call**, so its budget is not a safety cushion — it is the ruler
@@ -151,8 +174,11 @@ Old hooks are debt, not a wall — 22 files still stand outside the shape (11 in
    name in the hook module — the hook holds no core name any more.
 7. `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .` — the live check is green.
 
-A migrated hook keeps its registration untouched: the launcher runs the same file, the shim keeps
-the same stdin/stdout contract. `hooks.json` is not rewritten by a migration.
+A migrated hook keeps its file untouched: the same function, the same answer object. What moves
+is the registration: the event's row lands in `CLACOTO_HOOK_EVENTS`, and `hooks.json` — a
+generated file — is regenerated to the dispatcher's target for that event, one command instead
+of several. Until an event's row exists, its checks keep answering through the old group
+dispatchers beside this one.
 
 ## What the validator reports
 

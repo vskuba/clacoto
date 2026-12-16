@@ -76,7 +76,7 @@ On a file write failure the hook still prints the report: a file is an addition,
 
 | Place | What it does |
 |-------|------------|
-| `PROJECT_SETUP_HOOKS` in `src/clacoto/project/project_setup.py` | the record of `hooks/claude_hook/claude_hook_tool_stats.py`, the `UserPromptSubmit` event, optional |
+| `PROJECT_SETUP_HOOKS` in `src/clacoto/project/project_setup.py` | the `UserPromptSubmit` target of the hook dispatcher `src/clacoto/clacoto/clacoto_hook.py` — its `CLACOTO_HOOK_EVENTS` row lists `tool_stats` next to the stray-file baseline; optional |
 | `project_.project_setup setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates, with a copy of the file |
 | `~/.claude/settings.json` | a manual global registration: the command — an absolute path to the hook; ⚠ outside the repository, moved only together with the host |
 

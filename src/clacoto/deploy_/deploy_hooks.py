@@ -48,6 +48,12 @@ the median is what the card's `budget_ms` is measured against, in both direction
 budget, a budget over five times the hook). The whole check lives in 60 seconds, like the smoke; a
 hook left without time is a note, not a finding.
 
+A registered command may name a dispatcher rather than a hook file: a group argument expands
+through the group table of `claude_hook_dispatch.py`, an event target (`Stop`,
+`PostToolUse:Write|Edit|MultiEdit`) through the tables of the core dispatcher — in both cases
+the checks behind the argument are the ones run against samples, and the timing is measured
+per dispatcher process, as the agent pays for it: one line, not one per check.
+
 Search: check the hook wiring before a layer push; run every registered hook live; hooks.json
 against the hook files; is a hook registered and missing.
 """
@@ -75,6 +81,10 @@ DEPLOY_HOOKS_LOOK = 'look'
 DEPLOY_HOOKS_REGISTRY = ('hooks', 'hooks.json')
 # The dispatcher a group argument expands through; a repository without it has no groups.
 DEPLOY_HOOKS_DISPATCH = ('hooks', 'claude_hook', 'claude_hook_dispatch.py')
+# The core dispatcher module: its tables are the registration of the migrated events, read the
+# same AST way as the group table above — a registry argument like `Stop` names the dispatcher.
+DEPLOY_HOOKS_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
+DEPLOY_HOOKS_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 # `hook.sh` arguments that are not hooks: the launcher routes them itself (`claude_plugin_hook.py`).
 DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
 
@@ -162,14 +172,19 @@ def deploy_hooks(root='.') -> list:
         return [_note(f'the registry does not read: {bad}')]
 
     groups = _groups_of(base)
+    dispatch = _dispatcher_of(base)
     wired: dict = {}
+    targets: dict = {}
 
     for one in wiring:
-        for rel, note in _of_argument(one, groups):
+        for rel, note in _of_argument(one, groups, dispatch):
             if note:
                 out.append(note)
                 continue
             wired.setdefault(rel, []).append((one['event'], one['matcher']))
+        if one['arg'] in dispatch:
+            # The dispatcher answers for this argument itself — its process is timed as one.
+            targets[one['arg']] = (one['event'], one['matcher'])
 
     on_disk = {str(one.relative_to(base)).replace(os.sep, '/') for one in _hook_files(base)}
     out += _wiring_findings(wired, on_disk, base)
@@ -227,6 +242,48 @@ def deploy_hooks(root='.') -> list:
 
             if not broken:
                 out += _timing_of(rel, event, budget, samples)
+
+        # The dispatcher processes, one per registered target: the checks above ran alone, this
+        # loop asks the merged process — its cost is the sum of its checks' budgets, one line.
+        core = base.joinpath(*DEPLOY_HOOKS_CORE_DISPATCH)
+        for arg in sorted(targets):
+            left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
+            if left <= 0:
+                out.append(_note(f'time budget spent — dispatcher `{arg}` not run'))
+                break
+            if not core.is_file():
+                out.append(_stop(arg, 'the core dispatcher module is not there — the target runs nowhere'))
+                continue
+
+            row = dispatch.get(arg) or {}
+            budget = float(row.get('budget_ms') or 0)
+            ceiling = max(DEPLOY_HOOKS_TIMEOUT_FLOOR, DEPLOY_HOOKS_HANG * budget / 1000)
+            event, matcher = targets[arg]
+            samples, broken = [], False
+
+            for _ in range(DEPLOY_HOOKS_RUNS):
+                left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
+                if left <= 0:
+                    break                                 # the note belongs to the next target
+
+                began = time.monotonic()
+                result = deploy_smoke_probe(f'{core.name} {arg}',
+                                            [sys.executable, str(core), arg], spot, env=env,
+                                            timeout=min(left, ceiling),
+                                            stdin=json.dumps(_event_of(event, matcher, spot),
+                                                            ensure_ascii=False))
+                took_ms = (time.monotonic() - began) * 1000
+                wrong = _dispatcher_answer_of(arg, result, event, ceiling)
+
+                if wrong:
+                    out += wrong
+                    broken = True
+                    break                                 # it dies the same way on every run
+
+                samples.append(took_ms)
+
+            if not broken:
+                out += _timing_of(arg, event, budget, samples)
 
     if quiet:
         out.append(_look('', f'{len(quiet)} registered hook files carry no HOOK card — '
@@ -334,7 +391,62 @@ def _groups_of(base: Path) -> dict:
     return out
 
 
-def _of_argument(one: dict, groups: dict) -> list:
+def _dispatcher_of(base: Path) -> dict:
+    """The core dispatcher's wiring: target `Event[:matcher]` → its checks' files, kinds, budgets.
+
+    Read through `ast`, not imported — the same right the group table above has: registration is
+    data, and the check must not hand its trust (nor its interpreter) to the module under check.
+
+    Search: core dispatcher tables, event target registration, CLACOTO_HOOK_EVENTS
+    """
+    spot = base.joinpath(*DEPLOY_HOOKS_CORE_DISPATCH)
+    if not spot.is_file():
+        return {}
+
+    try:
+        tree = ast.parse(spot.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return {}
+
+    tables = {}
+    for one in tree.body:
+        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
+                 if isinstance(one, ast.Assign) else [])
+        for name in names:
+            tables[name] = one.value
+
+    checks = tables.get('CLACOTO_HOOK_CHECKS')
+    events = tables.get('CLACOTO_HOOK_EVENTS')
+
+    if not (isinstance(checks, ast.Dict) and isinstance(events, ast.Dict)):
+        return {}
+
+    try:
+        rows = {ast.literal_eval(key): ast.literal_eval(val)
+                for key, val in zip(checks.keys, checks.values)}
+    except ValueError:
+        return {}
+
+    out = {}
+    for key, val in zip(events.keys, events.values):
+        try:
+            event, matcher = ast.literal_eval(key)
+            names = ast.literal_eval(val)
+        except ValueError:
+            continue
+        entries = [rows[name] for name in names if isinstance(rows.get(name), dict)]
+        if len(entries) != len(names):
+            continue                          # a name the checks table does not know — said below
+        out[f'{event}:{matcher}' if matcher else str(event)] = {
+            'event': str(event), 'matcher': str(matcher),
+            'files': [str(one.get('file') or '') for one in entries],
+            'kinds': tuple(str(one.get('kind') or '') for one in entries),
+            'budget_ms': sum(float(one.get('budget_ms') or 0) for one in entries)}
+
+    return out
+
+
+def _of_argument(one: dict, groups: dict, dispatch: dict) -> list:
     """The hook files one registry argument stands for: `(path, None)` per file, or a finding."""
     arg = one['arg']
 
@@ -345,9 +457,16 @@ def _of_argument(one: dict, groups: dict) -> list:
         return [(rel, None) for rel in groups[arg]] or [
             ('', _look(arg, 'a dispatch group the dispatcher does not list — nothing runs for it'))]
 
+    if arg in dispatch:
+        # An event target of the core dispatcher: the table names the checks it runs.
+        return [(rel, None) for rel in dispatch[arg]['files'] if rel] or [
+            ('', _look(arg, 'an event target whose checks have no files — nothing runs for it'))]
+
     if not arg.endswith('.py'):
-        return [('', _look(arg, f'the argument is neither a dispatch group nor a hook file '
-                                f'(`{arg}`) — nothing in the registry names what runs'))]
+        why = ('the core dispatcher lists no such target' if DEPLOY_HOOKS_TARGET_RE.match(arg)
+               else 'neither a dispatch group nor a hook file')
+        return [('', _look(arg, f'the argument is {why} (`{arg}`) — nothing in the registry '
+                                f'names what runs'))]
 
     return [(arg, None)]
 
@@ -459,6 +578,39 @@ def _answer_of(rel: str, result: dict, event: str, kind: str, ceiling: float) ->
             json.loads(said)
         except json.JSONDecodeError:
             return [_stop(where, f'answered to stdout what is not JSON: {_tail(said)}')]
+
+    return []
+
+
+def _dispatcher_answer_of(arg: str, result: dict, event: str, ceiling: float) -> list:
+    """What one run of the merged dispatcher process says: the dispatcher always exits 0.
+
+    A stop travels in JSON (`decision`/`permissionDecision`), never in the exit code — so the
+    `2` a single-file gate answers with is, here, a broken wiring: the launcher sent the event
+    somewhere else. A check of the row that broke on its own is one quiet stderr line by design,
+    which is why only a traceback indicts the process.
+    """
+    where = f'{arg} @ {event}'
+
+    if result['rc'] is None:
+        why = (f'took longer than {ceiling:g} s' if result['timed_out'] else result['err'])
+        return [_stop(where, f'{why} — the dispatcher does not answer')]
+
+    if DEPLOY_HOOKS_TRACEBACK in result['err']:
+        return [_stop(where, f'raised on a {event} event: {_tail(result["err"])}')]
+
+    if result['rc'] != 0:
+        return [_stop(where, f'exited {result["rc"]} — a dispatcher carries its answer in JSON, '
+                             f'not in the code: {_tail(result["err"] or result["out"])}')]
+
+    said = (result['out'] or '').strip()
+    if said:
+        try:
+            answer = json.loads(said)
+        except json.JSONDecodeError:
+            return [_stop(where, f'answered to stdout what is not JSON: {_tail(said)}')]
+        if not isinstance(answer, dict):
+            return [_stop(where, f'answered a {type(answer).__name__}, the protocol wants one object')]
 
     return []
 

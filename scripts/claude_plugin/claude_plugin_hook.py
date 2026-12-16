@@ -8,6 +8,7 @@ by `hooks/hook.sh`, which reaches this file. Then — a single pass:
     not a Clacoto project  → silently 0 (the checkpoints must not make noise in foreign projects)
     the same hook in settings → silently 0 (the plugin is not deduplicated with settings.json)
     group                  → `claude_hook_dispatch.py <group>` with the project/plugin venv
+    event target           → `clacoto.clacoto.clacoto_hook <Event[:matcher]>`, the core dispatcher
     hook file              → the file itself, any interpreter (the hook is stdlib)
     `session`              → `claude_plugin_session` (SessionStart)
 
@@ -27,6 +28,7 @@ from pathlib import Path
 
 from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_everywhere,
+                                                   claude_plugin_launcher_hook_target,
                                                    claude_plugin_launcher_project,
                                                    claude_plugin_launcher_python,
                                                    claude_plugin_launcher_registered)
@@ -90,15 +92,18 @@ def _route(arg: str, payload: bytes) -> int:
         return 0
 
     group = arg if arg in _GROUP_TARGETS else ''
+    # An event target — the core dispatcher's turn: its table, not this file, knows the checks.
+    event = arg if claude_plugin_launcher_hook_target(arg) else ''
     target = str(CLAUDE_PLUGIN_ROOT / (_GROUP_TARGETS[arg] if group else arg))
     # A checkpoint without dependencies has nothing to do: the layer import and dotenv are the launch condition.
     own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
     py = own if own and os.access(own, os.X_OK) else \
-        claude_plugin_launcher_python(root, need_deps=bool(group))
+        claude_plugin_launcher_python(root, need_deps=bool(group or event))
     if not py:                                          # no venv — the checkpoint has no way to work
         return 0
-    code = subprocess.run([py, *([target, arg] if group else [target])],
-                          input=payload).returncode
+    argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event
+            else [py, *([target, arg] if group else [target])])
+    code = subprocess.run(argv, input=payload).returncode
     if code == 2:
         return 2                                      # a real block — pass as is
     if code:

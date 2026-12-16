@@ -9,7 +9,8 @@ byte for byte. Edit the table — regenerate the file (`python3 -m claude_plugin
 
 The format difference is the command: instead of this machine's absolute paths (as in settings.json)
 `${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is
-either the dispatcher's group name, or the hook path from the table, or `session`. The paths in the plugin
+either the dispatcher's group name, the core dispatcher's event target (`Stop`,
+`PostToolUse:Write|Edit|MultiEdit`), the hook path from the table, or `session`. The paths in the plugin
 change with every update — the path in the command lives only in this variable.
 
 The entry form is exec (`args`), not shell: the hooks documentation recommends `args`
@@ -53,7 +54,8 @@ def claude_plugin_hooks_build() -> dict:
                      else {'hooks': []})
             groups.append(group)
         # Exec form: `command` — the launcher path (placeholder), the argument — in `args`.
-        target = spec.get('group') or spec.get('arg') or spec['file']
+        # A migrated spec is wired by its dispatcher target, not by a hook file path.
+        target = spec.get('group') or spec.get('target') or spec.get('arg') or spec['file']
         hook = {'type': 'command',
                 'command': '${CLAUDE_PLUGIN_ROOT}/' + CLAUDE_PLUGIN_HOOKS_LAUNCHER,
                 'args': [target]}

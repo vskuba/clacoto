@@ -31,6 +31,7 @@ the directory is searched by the name pattern `clacoto*`; for tests and exotics 
 import fnmatch
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +67,13 @@ CLAUDE_PLUGIN_LAUNCHER_SETTINGS = ('.claude/settings.local.json', '.claude/setti
 # The dispatcher command in settings.json: by it and the group name a group entry is recognized.
 CLAUDE_PLUGIN_LAUNCHER_DISPATCH = 'claude_hook_dispatch.py'
 
+# The core dispatcher (`clacoto.clacoto.clacoto_hook`) answers to event targets, `Event` or
+# `Event:matcher`. The shape is checked here, the table inside the module is the truth of which
+# targets are wired (an unknown one exits 0 in silence). The check is hand-written on purpose —
+# the launcher must not import the core on every hook call, same reason as `LAUNCHER_GROUPS`.
+CLAUDE_PLUGIN_LAUNCHER_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
+CLAUDE_PLUGIN_LAUNCHER_CORE_DISPATCH = 'clacoto_hook.py'
+
 # Environment variables with an explicit interpreter — the userConfig `python` answer first,
 # then the deprecated envs (both are read, the order is from new to old).
 CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV = ('CLAUDE_PLUGIN_OPTION_PYTHON', 'CLACOTO_PLUGIN_PYTHON',
@@ -87,6 +95,16 @@ def claude_plugin_launcher_everywhere() -> bool:
         if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
             return True
     return False
+
+
+def claude_plugin_launcher_hook_target(arg: str) -> bool:
+    """Whether the launcher argument is a core-dispatcher event target, not a path or a group.
+
+    Search: launcher event target shape, Event matcher argument, core dispatcher routing
+    """
+    return (bool(CLAUDE_PLUGIN_LAUNCHER_TARGET_RE.match(str(arg or '')))
+            and arg != 'session' and arg not in CLAUDE_PLUGIN_LAUNCHER_GROUPS
+            and not str(arg).endswith('.py'))
 
 
 def claude_plugin_launcher_project(cwd=None) -> Path:
@@ -134,6 +152,11 @@ def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
             if CLAUDE_PLUGIN_LAUNCHER_DISPATCH in text and f' {arg}' in text:
                 return True
         return False
+    if claude_plugin_launcher_hook_target(arg):
+        # A settings entry of the core dispatcher: its command names the module and carries
+        # this very target (quoted or not) — the checks behind it belong to the dispatcher.
+        return any(CLAUDE_PLUGIN_LAUNCHER_CORE_DISPATCH in text
+                   and (f' {arg}' in text or f" '{arg}'" in text) for text in texts)
     return any(Path(arg).name in text for text in texts)
 
 

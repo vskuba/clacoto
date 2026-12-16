@@ -1,0 +1,428 @@
+"""
+The hook dispatcher: one process per event, the checks of that event inside one parsed stdin.
+
+    echo '<event json>' | PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook UserPromptSubmit
+    echo '<event json>' | PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook 'PostToolUse:Write|Edit|MultiEdit'
+
+This is the core side of the hook pattern (`docs/hook_pattern.md`): `hooks/hook.sh` and its
+launcher reach this module with the **event target** as the argument — `Event` or
+`Event:matcher`, the same strings that stand in `hooks/hooks.json`. One interpreter start,
+one stdin read, one JSON object on stdout — instead of a list of commands whose processes
+each parse the same pipe and each answer separately.
+
+## The tables are the only registration
+
+* `CLACOTO_HOOK_CHECKS` — every check: its file, module, entry function, the tools it answers
+  for, its kind and its time budget.
+* `CLACOTO_HOOK_EVENTS` — `(event, matcher) → the checks of the event, in their order`.
+
+⚠ The matcher of an event lives **only** in `CLACOTO_HOOK_EVENTS`: `hooks/hooks.json` is
+generated from it, `project_setup` writes its settings entries from it, `deploy_hooks` checks
+the wiring against it, `code_lint` counts registered files through it. A row here is a
+migration: adding a row wires the event, removing one hands it back to the old route.
+The old group dispatcher (`hooks/claude_hook/claude_hook_dispatch.py`) stays for the events
+still on the group route until M3.
+
+## Three kinds of checks
+
+| kind | may | skipped? |
+|------|-----|----------|
+| `gate` | deny/block the call | after the first deny — a stopped call has no second audience |
+| `record` | nothing — writes a journal or a snapshot | **never**: bookkeeping must not depend on the luck of another check (`tool_usage`, the `stray_file` snapshots) |
+| `show` | speak (context, `systemMessage`) | when the event's budget is spent, or after a deny — an explanation is not worth the turn when the call is already stopped |
+
+Order: records and gates run in the table's order, shows last — a show speaks about what the
+checks before it decided, not about half of them. **The first deny wins**: gates and shows
+after it do not run, but *records registered before it have already run, and records after it
+still run* — their side effects are the event's bookkeeping, they are cheap, and losing them
+would silently corrupt the journals. `deny` from a later check is ignored, as is the second one.
+
+## The per-check contract
+
+* its valve is checked **before its module is imported** (`claude_hook_gate_off`, the command
+  form included) — a released check costs nothing, not even an import;
+* its own stumble is one line in `stderr`, the event goes on — as in any hook, a broken check
+  must not silence the others, and must not forbid anything;
+* its time is measured; the answer is merged into one JSON (see below), and with
+  `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check milliseconds and the total.
+
+## One merged JSON object per call
+
+One process, so one answer: `additionalContext` pieces joined with `\n`, `systemMessage`
+pieces joined with `\n`, the first deny/block reason kept. The output keeps **one form** —
+event-specific fields go inside `hookSpecificOutput` with `hookEventName`: a flat
+`additionalContext` next to a `hookSpecificOutput` in the same session makes each drop the
+other's context (anthropics/claude-code#31658), so this module never emits the flat form.
+`PreToolUse` carries its decision as `permissionDecision` inside `hookSpecificOutput`;
+`UserPromptSubmit`, `PostToolUse` and `Stop` keep the top-level `decision`/`reason` the docs
+make current for those events. The exit code is always `0`: every decision rides in the JSON,
+and a dispatcher that crashed itself exits `0` in silence — the session is never broken by it.
+
+## The direction rule
+
+The core may import tools; universal tools never import the core. The checks live on the
+`hooks/claude_hook` floor, which is core where it stands (`code_deps`), so the floor is
+importable from here; the floor imports the core, never the other way at module top. Heavy
+floor imports go inside the run, the module top is stdlib only — `project_setup` and
+`deploy_hooks` read these tables without dragging the hook floors in.
+
+Search: one dispatcher process per event, checks table events matcher, hook answer merge one JSON
+
+    PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook                    # the tables
+"""
+import importlib
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+# The checks: name → what to import and call, what tools it answers for, which kind it is,
+# what it may take, by which valve it is released. `file` is the registration string the
+# wiring checks against; `tools` matter for tool-scoped events only (Pre/PostToolUse) —
+# an event without a tool calls every check of its row. `kind`: gate | record | show.
+# Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
+CLACOTO_HOOK_CHECKS = {
+    'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
+                   'module': 'claude_hook.gate.claude_hook_gate_stray_file',
+                   'func': 'claude_hook_gate_stray_file',
+                   'tools': ('Bash',), 'kind': 'record', 'budget_ms': 100,
+                   'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'},
+    'tool_stats': {'file': 'hooks/claude_hook/claude_hook_tool_stats.py',
+                   'module': 'claude_hook.claude_hook_tool_stats',
+                   'func': 'claude_hook_tool_stats',
+                   'tools': (), 'kind': 'gate', 'budget_ms': 100},
+    'code_review': {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py',
+                    'module': 'claude_hook.gate.claude_hook_gate_code_review',
+                    'func': 'claude_hook_gate_code_review',
+                    'tools': ('Write', 'Edit', 'MultiEdit'), 'kind': 'gate', 'budget_ms': 100,
+                    'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'},
+    # Registered for M3, no event row yet — a row in CLACOTO_HOOK_EVENTS wires them:
+    'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
+                   'module': 'claude_hook.gate.claude_hook_gate_find_first',
+                   'func': 'claude_hook_gate_find_first',
+                   'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
+                   'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'},
+    'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
+                    'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
+                    'func': 'claude_hook_gate_tool_exists_check',
+                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
+                    'kind': 'gate', 'budget_ms': 100,
+                    'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'},
+    'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
+                    'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
+                    'func': 'claude_hook_gate_tool_shadow',
+                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
+                    'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'},
+    'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
+               'module': 'claude_hook.gate.claude_hook_gate_deploy',
+               'func': 'claude_hook_gate_deploy',
+               'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
+               'valve': 'CLAUDE_GATE_DEPLOY_PASS'},
+    'recipe_show': {'file': 'hooks/claude_hook/claude_hook_recipe_show.py',
+                    'module': 'claude_hook.claude_hook_recipe_show',
+                    'func': 'claude_hook_recipe_show',
+                    'tools': ('Bash',), 'kind': 'show', 'budget_ms': 100},
+    'tool_usage': {'file': 'hooks/claude_hook/claude_hook_tool_usage.py',
+                   'module': 'claude_hook.claude_hook_tool_usage',
+                   'func': 'claude_hook_tool_usage',
+                   'tools': ('Bash',), 'kind': 'record', 'budget_ms': 400},
+}
+
+# The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated
+# event; everything hooks.json writes for these events is generated from here. An empty
+# matcher is the event without a tool filter. The matcher of PostToolUse says `MultiEdit`
+# explicitly: the check answers for it, so the check's `tools` say it too.
+CLACOTO_HOOK_EVENTS = {
+    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats'),
+    ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
+    ('Stop', ''): ('stray_file',),
+}
+
+# The event target of the launcher argument: `Event`, or `Event:matcher`.
+CLACOTO_HOOK_TARGET_RE = re.compile(r'^(?P<event>[A-Za-z]+)(?::(?P<matcher>[^:]*))?$')
+
+# Events that carry a tool call: only they are filtered by the check's `tools`.
+CLACOTO_HOOK_TOOL_EVENTS = ('PreToolUse', 'PostToolUse')
+
+# The env that makes the dispatcher print its timing line to stderr.
+CLACOTO_HOOK_TIMING_ENV = 'CLACOTO_HOOK_TIMING'
+
+
+def clacoto_hook_parse_target(arg: str):
+    """The event target `Event[:matcher]` as `(event, matcher)`; a foreign argument — None.
+
+    Search: dispatcher target parse, Event:matcher argument split
+
+    Returns:
+        tuple|None: ('UserPromptSubmit', '') for `UserPromptSubmit`,
+            ('PostToolUse', 'Write|Edit|MultiEdit') for the argument with a matcher.
+    """
+    match = CLACOTO_HOOK_TARGET_RE.match(str(arg or ''))
+    if not match or (match.group('event') or '').lower() in ('pre-write', 'pre-bash', 'post-bash'):
+        return None
+    return match.group('event'), (match.group('matcher') or '')
+
+
+def clacoto_hook_is_target(arg: str) -> bool:
+    """Whether a wiring argument names this dispatcher: a registered `(event, matcher)` row.
+
+    The one predicate hooks.json readers (`deploy_hooks`, `deploy_plugin`, `code_lint`) use to
+    tell a dispatcher event target from a group name or a hook path.
+
+    Search: dispatcher event target wiring argument check
+    """
+    parsed = clacoto_hook_parse_target(arg)
+    return bool(parsed and parsed in CLACOTO_HOOK_EVENTS)
+
+
+def clacoto_hook_target_checks(arg: str) -> tuple:
+    """The check names of a wiring argument's event target, in the table's order; none — ().
+
+    Search: dispatcher target expand check files
+    """
+    parsed = clacoto_hook_parse_target(arg)
+    return CLACOTO_HOOK_EVENTS.get(parsed, ()) if parsed else ()
+
+
+def clacoto_hook_target_names() -> tuple:
+    """The wiring strings of every migrated event — `Event` or `Event:matcher`.
+
+    Search: migrated events list hooks.json generation
+    """
+    return tuple(f'{event}:{matcher}' if matcher else event
+                 for event, matcher in CLACOTO_HOOK_EVENTS)
+
+
+def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
+    """The one answer object of one dispatcher call, out of the answers of its checks.
+
+    One output form: event-specific fields ride inside `hookSpecificOutput` with
+    `hookEventName` (a flat `additionalContext` and a `hookSpecificOutput` in one session
+    drop each other — anthropics/claude-code#31658), `systemMessage` stays top-level, and
+    the first stop keeps its reason: `permissionDecision: deny` inside `hookSpecificOutput`
+    for `PreToolUse`, top-level `decision: block` for the events whose docs keep the
+    top-level form (`UserPromptSubmit`, `PostToolUse`, `Stop`).
+
+    Args:
+        event: the event name the answers belong to.
+        answers: the check answers, in the order the checks ran.
+
+    Returns:
+        dict: the merged object; {} — nothing to say.
+        Search: hook answers merge one JSON, hookSpecificOutput one form, first deny wins
+
+    The first deny wins: a later deny or block is dropped with its reason.
+    """
+    context, messages, said = [], [], ''
+
+    for answer in answers or []:
+        if not isinstance(answer, dict):
+            continue
+        specific = answer.get('hookSpecificOutput')
+        specific = specific if isinstance(specific, dict) else {}
+        for piece in (specific.get('additionalContext'), answer.get('additionalContext')):
+            if piece:
+                context.append(str(piece))
+        if answer.get('systemMessage'):
+            messages.append(str(answer['systemMessage']))
+        if not said and (answer.get('permissionDecision') == 'deny'
+                         or answer.get('decision') == 'block'):
+            said = str(answer.get('permissionDecisionReason') or answer.get('reason') or '')
+
+    out: dict = {}
+    specific: dict = {}
+    if event == 'PreToolUse':
+        if said:
+            specific['permissionDecision'] = 'deny'
+            specific['permissionDecisionReason'] = said
+    elif said:
+        out['decision'] = 'block'
+        out['reason'] = said
+    if context:
+        specific['additionalContext'] = '\n'.join(context)
+    if specific:
+        specific = {'hookEventName': event, **specific}
+        out['hookSpecificOutput'] = specific
+    if messages:
+        out['systemMessage'] = '\n'.join(messages)
+    return out
+
+
+def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
+    """The checks of `(event, matcher)` over one parsed event; the merged answer, no printing.
+
+    The contract of the loop — order, the kinds' skipping, valves before import, crash
+    isolation, timing — is described in the module docstring; nothing here prints or exits,
+    `clacoto_hook_main` turns the returned dict into one JSON on stdout and the codes.
+
+    Args:
+        event: the event name from the target argument (and checked against `data`).
+        matcher: the matcher from the table; '' — the event without a tool filter.
+        data: the parsed hook input.
+
+    Returns:
+        dict: {'answer': the merged object, 'ran': [check names that spoke],
+               'timings': {check: ms}, 'skipped': {check: why},
+               'budget_ms': ..., 'total_ms': ...}.
+        Search: dispatcher run checks order skip budget crash
+
+    An event whose name disagrees with the target passes in silence: the row is a wiring
+    statement, and a wrong stdin means the wiring is not about this call.
+    """
+    began = time.monotonic()
+    ran, timings, skipped, answers = [], {}, {}, []
+
+    if str((data or {}).get('hook_event_name') or event) != event:
+        return {'answer': {}, 'ran': ran, 'timings': timings, 'skipped': skipped,
+                'budget_ms': 0.0, 'total_ms': (time.monotonic() - began) * 1000}
+
+    pairs = [(name, CLACOTO_HOOK_CHECKS[name]) for name
+             in CLACOTO_HOOK_EVENTS.get((event, matcher), ()) if name in CLACOTO_HOOK_CHECKS]
+    budget_ms = sum(float(entry.get('budget_ms') or 0) for _, entry in pairs)
+    gate_off = _clacoto_hook_gate_off()
+    wanted = _clacoto_hook_wanted()
+    denied = ''
+
+    for name, entry in pairs:                           # records and gates, the table's order
+        if entry.get('kind') == 'show':
+            continue
+        if denied and entry.get('kind') != 'record':   # gate: a stopped call has no audience
+            skipped.setdefault(name, 'the event is already stopped')
+            continue                                  # record: never skipped, it runs anyway
+        answer, why, ms = _clacoto_hook_check_one(entry, event, data, gate_off, wanted)
+        timings[name] = ms
+        if why:
+            skipped.setdefault(name, why)
+        if not answer:                                # {} — silent; None — its own crash, logged
+            continue
+        answers.append(answer)
+        ran.append(name)
+        if not denied and (answer.get('permissionDecision') == 'deny'
+                           or answer.get('decision') == 'block'):
+            denied = 'the event is already stopped'
+
+    budget_spent = (time.monotonic() - began) * 1000 > budget_ms
+
+    for name, entry in pairs:                                       # shows, table order, last
+        if entry.get('kind') != 'show':
+            continue
+        if denied or budget_spent:            # an explanation is not worth the turn now
+            skipped.setdefault(name, denied or 'the event budget is spent')
+            continue
+        answer, why, ms = _clacoto_hook_check_one(entry, event, data, gate_off, wanted)
+        timings[name] = ms
+        if why:
+            skipped.setdefault(name, why)
+        if not answer:
+            continue
+        answers.append(answer)
+        ran.append(name)
+
+    return {'answer': clacoto_hook_answer_merge(event, answers), 'ran': ran,
+            'timings': timings, 'skipped': skipped, 'budget_ms': budget_ms,
+            'total_ms': (time.monotonic() - began) * 1000}
+
+
+def clacoto_hook_main(argv=None) -> int:
+    """The CLI: `clacoto_hook <Event>[:<matcher>]`, the hook JSON on stdin. Always a silent 0.
+
+    A row of the table prints its one merged JSON on stdout; an unknown target, unparsable
+    input, a check that crashed, this module's own crash — all of them exit `0`: the
+    dispatcher has no right to break the session (every check's crash is the single
+    exception: one line in `stderr`, the event goes on).
+
+    Search: dispatcher cli main exit code stdin one json
+    """
+    args = [one for one in (sys.argv[1:] if argv is None else list(argv))
+            if not one.startswith('-')]
+    if argv is None and ('-h' in sys.argv[1:] or not args):
+        print('usage: clacoto_hook <' + '|'.join(sorted(clacoto_hook_target_names()))
+              + '>  — the event JSON on stdin', file=sys.stderr)
+        return 0
+    try:
+        parsed = clacoto_hook_parse_target(args[0])
+        if not parsed:
+            return 0                                              # not our target — silent pass
+        try:
+            data = json.loads(sys.stdin.buffer.read().decode('utf-8', 'replace') or '{}')
+        except (ValueError, TypeError):
+            return 0                                              # a broken pipe is not a suspicion
+        if not isinstance(data, dict):
+            return 0
+        outcome = clacoto_hook_run(*parsed, data)
+        if os.environ.get(CLACOTO_HOOK_TIMING_ENV):
+            parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(outcome['timings'].items()))
+            print(f'clacoto_hook {args[0]}: {parts} total={outcome["total_ms"]:.0f} '
+                  f'budget={outcome["budget_ms"]:.0f} ms', file=sys.stderr)
+        if outcome['answer']:
+            print(json.dumps(outcome['answer'], ensure_ascii=False))
+        return 0
+    except Exception:                                             # noqa: BLE001 — the session stands
+        return 0                                                  # ⚠ silent on purpose, per the design
+
+
+# ————— internals —————
+# The floor helpers come at call time, not at import: `project_setup` and `deploy_hooks`
+# import these tables on their own startup.
+
+def _clacoto_hook_gate_off():
+    """The floor's valve reader, or None where the floor is unreachable (a wheel install)."""
+    try:
+        from claude_hook.gate.claude_hook_gate import claude_hook_gate_off      # noqa: PLC0415
+        return claude_hook_gate_off
+    except ImportError:
+        return None
+
+
+def _clacoto_hook_wanted():
+    """The floor's tool matcher, or None: without it the dispatcher trusts the event's matcher."""
+    try:
+        from claude_hook.claude_hook import claude_hook_wanted                  # noqa: PLC0415
+        return claude_hook_wanted
+    except ImportError:
+        return None
+
+
+def _clacoto_hook_check_one(entry: dict, event: str, data: dict, gate_off, wanted):
+    """One check: valve, tool, import, call, timing — (answer|None, why, ms).
+
+    `answer` {} means "ran, silent"; {} with a `why` — "skipped, the reason is this";
+    None — the check stumbled or answered a wrong shape: its one `stderr` line is printed
+    here, the event goes on. The valve is read before the module is imported, so a released
+    check costs nothing, not even an import.
+    """
+    began = time.monotonic()
+    command = str(((data or {}).get('tool_input') or {}).get('command') or '')
+
+    if entry.get('valve') and gate_off is not None and gate_off(entry['valve'], command=command):
+        return {}, f'valve {entry["valve"]} is open', (time.monotonic() - began) * 1000
+
+    if event in CLACOTO_HOOK_TOOL_EVENTS and wanted is not None and not wanted(data, entry['tools']):
+        return {}, 'not its tool', (time.monotonic() - began) * 1000
+
+    try:
+        func = getattr(importlib.import_module(entry['module']), entry['func'])
+        answer = func(data)
+    except Exception as bad:                                      # noqa: BLE001 — the group goes on
+        print(f'clacoto hook {entry["func"]} skipped due to its own breakage: {bad}',
+              file=sys.stderr)
+        return None, f'{type(bad).__name__}: {bad}', (time.monotonic() - began) * 1000
+
+    if not isinstance(answer, dict):                              # a scalar answer is not the shape
+        print(f'clacoto hook {entry["func"]} answered a {type(answer).__name__}, not an object '
+              '— the answer is ignored', file=sys.stderr)
+        return None, f'answered {type(answer).__name__}', (time.monotonic() - began) * 1000
+
+    return answer, '', (time.monotonic() - began) * 1000
+
+
+if __package__ in (None, ''):
+    _here = str(Path(__file__).resolve().parent)
+    sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
+
+if __name__ == '__main__':
+    sys.exit(clacoto_hook_main())

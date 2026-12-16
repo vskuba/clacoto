@@ -74,6 +74,42 @@ def test_second_check_speaks_when_first_is_silent(monkeypatch, capsys):
     assert 'rollout stopped' in capsys.readouterr().err
 
 
+MULTI = {'tool_name': 'MultiEdit',
+         'tool_input': {'file_path': 'a.py', 'edits': [{'old_string': 'x', 'new_string': 'y'}]},
+         'cwd': '.'}
+
+
+def test_multiedit_reaches_every_pre_write_gate(monkeypatch):
+    """`MultiEdit` in the matcher is no decoration: the gates read its `file_path`, the checkpoint also its `edits`.
+
+    Search: multiedit handled as edit-like input by gates
+    """
+    calls = []
+    monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: calls.append('find') or {})
+    monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check',
+                        lambda data: calls.append('exists') or {})
+    monkeypatch.setattr(tool_shadow, 'claude_hook_gate_tool_shadow', lambda data: calls.append('shadow') or {})
+
+    assert dispatch.claude_hook_dispatch_run('pre-write', MULTI) == 0
+    assert calls == ['find', 'exists', 'shadow']
+
+
+def test_two_shows_answer_with_one_json(monkeypatch, capsys):
+    """One process — one JSON on stdout: the remarks of both shows come merged into a single object.
+
+    Search: one merged json per hook call, dispatch shows joined
+    """
+    monkeypatch.setattr(recipe_show, 'claude_hook_recipe_show', lambda data: {'systemMessage': 'first hint'})
+    monkeypatch.setattr(tool_usage, 'claude_hook_tool_usage', lambda data: {'systemMessage': 'second hint'})
+
+    assert dispatch.claude_hook_dispatch_run('post-bash', BASH) == 0
+
+    out = capsys.readouterr().out
+
+    assert out.count('\n') == 1, 'one answer object per call'
+    assert json.loads(out)['systemMessage'] == 'first hint\nsecond hint'
+
+
 def test_checks_run_in_table_order(monkeypatch):
     """The order of checks in a group — the table's order: "search first", "is there a ready one", then the twins."""
     calls = []

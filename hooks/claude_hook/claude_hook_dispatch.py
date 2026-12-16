@@ -58,21 +58,30 @@ import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src
 clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 from claude_hook.claude_hook import (CLAUDE_HOOK_BLOCK, CLAUDE_HOOK_PASS,   # noqa: E402
                                       claude_hook_input, claude_hook_said, claude_hook_wanted)
+# One merged JSON per call is the core dispatcher's rule (docs/hook_pattern.md) — the same
+# merge, so the two dispatchers never diverge in the shape they print (#31658: one output form).
+from clacoto.clacoto.clacoto_hook import clacoto_hook_answer_merge          # noqa: E402
 
 # Checks: the group name calls by the `file` string — by the same string the registration finds
 # and replaces the old separate commands. `look` — the check of the old shape, the string answer,
 # the same `_look` that `main()` of its own module uses; `func` — the hook of the new shape,
 # named as its file's stem and answering with a dict (`docs/hook_pattern.md`).
 CLAUDE_HOOK_DISPATCH_CHECKS = {
+    # The `tools` mirror the matcher the group is registered under: the pre-write matcher says
+    # `MultiEdit`, and all three gates answer it — they read `tool_input.file_path`, and
+    # `tool_exists` reads the batch pieces of `edits` too.
     'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                    'module': 'claude_hook.gate.claude_hook_gate_find_first',
-                   'func': 'claude_hook_gate_find_first', 'tools': ('Write', 'Edit', 'NotebookEdit', 'Bash')},
+                   'func': 'claude_hook_gate_find_first',
+                   'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')},
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
-                    'func': 'claude_hook_gate_tool_exists_check', 'tools': ('Write', 'Edit', 'NotebookEdit')},
+                    'func': 'claude_hook_gate_tool_exists_check',
+                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')},
     'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
-                    'func': 'claude_hook_gate_tool_shadow', 'tools': ('Write', 'Edit', 'NotebookEdit')},
+                    'func': 'claude_hook_gate_tool_shadow',
+                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')},
     'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                'module': 'claude_hook.gate.claude_hook_gate_deploy',
                'func': 'claude_hook_gate_deploy', 'tools': ('Bash',)},
@@ -114,6 +123,8 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
         print(f'hook group "{group}" is unknown, call allowed', file=sys.stderr)
         return CLAUDE_HOOK_PASS
 
+    hints = []                                  # what the group's shows have to say, in order
+
     for name in CLAUDE_HOOK_DISPATCH_GROUPS[group]:
         entry = CLAUDE_HOOK_DISPATCH_CHECKS[name]
 
@@ -132,17 +143,32 @@ def claude_hook_dispatch_run(group: str, data: dict) -> int:
             print(f'gate "{name}" failed, call allowed: {bad}', file=sys.stderr)
             continue
 
-        if hint:
-            # a show hook's remark: said, but nothing stopped — `systemMessage` to stdout, as
-            # the show itself printed it before the migration.
-            print(json.dumps({'systemMessage': hint}, ensure_ascii=False))
+        if hint:                                    # a show's remark: said, but nothing stopped
+            hints.append(hint)
 
         if said:
+            _print_hints(hints)                     # one JSON on stdout, then the stop line
             print(said, file=sys.stderr)
 
             return CLAUDE_HOOK_BLOCK
 
+    _print_hints(hints)
+
     return CLAUDE_HOOK_PASS
+
+
+def _print_hints(hints: list) -> None:
+    """The shows' remarks of one call as ONE JSON on stdout.
+
+    A separate JSON line per show is what separate processes do; one process owes one
+    answer — the merge is the core dispatcher's, so both print the same shape (#31658).
+
+    Search: one merged json per hook call, systemMessage joined
+    """
+    merged = clacoto_hook_answer_merge('', [{'systemMessage': one} for one in hints])
+
+    if merged:
+        print(json.dumps(merged, ensure_ascii=False))
 
 
 def _main(argv=None) -> int:
