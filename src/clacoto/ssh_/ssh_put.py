@@ -1,5 +1,7 @@
 """A file to another host: transferred whole, permissions in place, no secrets in `ps`.
 
+Search: a file to another host whole, scp the wrapper with permissions, no secrets visible in ps
+
 Hands kept reaching to copy something ready-made: a service wrapper, a config,
 a check script. `ssh_x` can carry a **script** but not a file: its stdin is busy
 with the command body, and this layer had no `scp` trip at all until now — it
@@ -25,6 +27,8 @@ SSH_PUT_MODE = re.compile(r'^[0-7]{3,4}$')
 def ssh_put(src: str, target: str, dest: str, *, mode: str = '',
             timeout: float = SSH_PUT_TIMEOUT) -> dict:
     """Transfer a local file to a remote host and, if requested, set permissions.
+
+    Search: transfer a file to a remote host, put the config on the server with mode, copy a local file to the farm
 
     Args:
         src: local file.
