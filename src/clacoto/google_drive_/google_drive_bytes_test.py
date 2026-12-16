@@ -125,12 +125,6 @@ def test_missing_content_type_yields_empty_kind(monkeypatch):
     assert _run('FILEID', width=200) == (b'X', '')
 
 
-def test_bytes_wait_runs_coroutine(monkeypatch):
-    """The synchronous entrance — the same as the asynchronous one (for CLI and scripts)."""
-    _http(monkeypatch, _Resp(200, content=b'W', content_type='image/webp'))
-    assert gb.google_drive_bytes_wait('FILEID', width=200) == (b'W', 'image/webp')
-
-
 # ————— stand-ins —————
 
 

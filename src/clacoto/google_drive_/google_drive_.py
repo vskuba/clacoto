@@ -233,14 +233,6 @@ async def google_drive_list(query: str, fields: str = '', key_path: str = '',
     return out
 
 
-def google_drive_list_wait(query: str, fields: str = '', key_path: str = '') -> list[dict]:
-    """The synchronous entrance to `google_drive_list` — for scripts, CLI and tests.
-
-    Search: synchronous drive file list, drive query for scripts and tests, wait for the drive list
-    """
-    return asyncio.run(google_drive_list(query, fields, key_path))
-
-
 async def _token_fetch(key_path: str, scope: str) -> tuple[str, int]:
     """Sign a JWT with the account key and exchange it for an access token.
 

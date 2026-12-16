@@ -104,15 +104,6 @@ async def google_drive_bytes(file: dict | str, width: int = 0,
     return response.content, response.headers.get('Content-Type', '')
 
 
-def google_drive_bytes_wait(file: dict | str, width: int = 0,
-                            key_path: str = '') -> tuple[bytes, str]:
-    """The synchronous entrance to `google_drive_bytes` — for scripts, CLI and tests.
-
-    Search: synchronous drive file download, drive bytes for scripts and tests, wait for the drive content
-    """
-    return asyncio.run(google_drive_bytes(file, width, key_path))
-
-
 def _thumb_url(file: dict | str, width: int) -> str:
     """The thumbnail address of the wanted size — from a Drive entry or from an id alone.
 
