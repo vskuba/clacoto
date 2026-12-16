@@ -1,5 +1,7 @@
 """A worker shift: one job per installation, and it does not double.
 
+Search: a worker shift that does not double, one rq job per installation, recurring background job with a redis lock, keep the shift running and revive it
+
 The namespace is `worker_`, i.e. the domain: the `rq` queue, the job, the lock
 and the keeper over it. The rounds a shift spins **inside** itself are the
 neighbouring `round_`: the skeleton "once every N seconds while the shift runs"
@@ -90,6 +92,8 @@ WORKER_SHIFT_KEEP_STEP = 30
 def worker_shift_lock(key: str, ttl: float = WORKER_SHIFT_LOCK_TTL) -> bool:
     """Take the shift lock. `False` — it is already running or waiting in the queue.
 
+    Search: take the shift lock, is another copy of this job already running, redis lock against a double worker shift
+
     Args:
         key: the lock key in Redis, its own per installation.
         ttl: the key term in seconds.
@@ -102,12 +106,18 @@ def worker_shift_lock(key: str, ttl: float = WORKER_SHIFT_LOCK_TTL) -> bool:
 
 
 def worker_shift_unlock(key: str) -> None:
-    """Release the lock. A repeated call is harmless."""
+    """Release the lock. A repeated call is harmless.
+
+    Search: release the shift lock, let go of the worker job lock, free the shift for the next run
+    """
     redis_conn_get().delete(key)
 
 
 def worker_shift_busy(key: str) -> bool:
-    """Whether a shift is running right now — this is how you see if a new one is needed."""
+    """Whether a shift is running right now — this is how you see if a new one is needed.
+
+    Search: is the shift running right now, does the job already run or wait, check if a new shift is needed
+    """
     return bool(redis_conn_get().exists(key))
 
 
@@ -116,6 +126,8 @@ def worker_shift_enqueue(job, *, queue: str, key: str, what: str,
                   ttl: float = WORKER_SHIFT_LOCK_TTL,
                   result_ttl: float = WORKER_SHIFT_RESULT_TTL) -> str | None:
     """Queue a shift. `None` — a shift is already running.
+
+    Search: queue the shift once without duplicating, enqueue an rq job guarded by a lock, reschedule a running job once
 
     Args:
         job: the entry-point function. ⚠ Must be importable by its full module
@@ -162,6 +174,8 @@ async def worker_shift_run(work, *, key: str, what: str, again=None,
                     beat: float = WORKER_SHIFT_BEAT) -> str:
     """One whole shift: lock renewal, work, cleanup, the next shift.
 
+    Search: one whole shift with lock renewal, the shift cycle of work and cleanup, run again after a hold
+
     Args:
         work: `await work(hold)` — the work itself; whatever it returns goes into
             the job outcome. As a string: a human reads it in the `rq` journal.
@@ -206,6 +220,8 @@ async def worker_shift_beat(key: str, what: str, ttl: float = WORKER_SHIFT_LOCK_
                      every: float = WORKER_SHIFT_BEAT) -> None:
     """Extend the lock while the shift is alive. Infinite — removed by cancelling the task.
 
+    Search: extend the lock while the shift lives, renew the job lock heartbeat, keep the shift key from expiring
+
     ⚠ A Redis failure does not drop the work: it runs even without the key, and an
     extra shift will not be worse than its absence.
     """
@@ -221,6 +237,8 @@ async def worker_shift_beat(key: str, what: str, ttl: float = WORKER_SHIFT_LOCK_
 def worker_shift_keep(enqueue, what: str,
                      step: float = WORKER_SHIFT_KEEP_STEP) -> asyncio.Future:
     """Start a keeper: brings the shift back when it is gone.
+
+    Search: keeper that revives the lost shift, watchdog for a vanished job, bring the shift back when it is gone
 
     Args:
         enqueue: how to queue the shift — called blind, the lock will sort it out.
@@ -241,7 +259,10 @@ def worker_shift_keep(enqueue, what: str,
 
 
 def worker_shift_keep_stop(task) -> None:
-    """Dismiss the keeper. Call on server shutdown — it is infinite."""
+    """Dismiss the keeper. Call on server shutdown — it is infinite.
+
+    Search: stop the keeper task, dismiss the shift watchdog on shutdown, stop reviving the shift
+    """
     if task is not None and not task.done():
         task.cancel()
 
