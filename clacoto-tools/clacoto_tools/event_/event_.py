@@ -20,6 +20,8 @@ class Event:
 def event_subscribe(event_type: str, handler: EventHandler):
     """Subscribe a coroutine handler to an event type.
 
+    Search: subscribe a handler to an event type, register a coroutine on an event name, in-process pub sub subscribe
+
     Args:
         event_type: event name — an arbitrary string, there is no type registry.
         handler: coroutine function, takes an `Event`.
@@ -33,6 +35,8 @@ def event_subscribe(event_type: str, handler: EventHandler):
 
 def event_emit(event_type: str, payload: dict[str, Any] | None = None):
     """Broadcast an event to subscribers without waiting for them to finish.
+
+    Search: broadcast an event to subscribers, emit an event without waiting, fire an event by name
 
     Args:
         event_type: event name; without subscribers the call is a no-op.
