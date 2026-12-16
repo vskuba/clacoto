@@ -264,6 +264,17 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_RECIPE_DIR', 'the directory recipes are stored in', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_/tool_stats.py'),
 
+    # --- the unified event journal (clacoto/clacoto_journal.py) ---
+    ConfigEnvVar('CLACOTO_JOURNAL_DIR', 'the event journal directory', default='~/.cache/clacoto/journal',
+                 owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_FILE', 'the live event journal segment file', owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_KEEP', 'rotated event journal segments to keep', default='8',
+                 owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_MAX_BYTES', 'the live segment size that triggers rotation', default='8388608',
+                 owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_DAYS', 'the age cap in days for rotated event journal segments', default='90',
+                 owner='clacoto/clacoto_journal.py'),
+
     # --- code analysis ---
     # (Variables owned by graduated domain tools are declared by the extension itself
     # through the `clacoto_env` entry-point group — see the extension slice below.)
