@@ -1,5 +1,7 @@
 """Cronicle REST API: schedule, event switch and run history.
 
+Search: cronicle scheduler api, see what is scheduled and switch an event off, cronicle run history
+
 We already have a scheduler — it comes to us (`POST /cronjob`), but until now
 we did not go to it: viewing what is scheduled and switching an event off was
 possible only in its own panel, on another port and under another login. This
@@ -52,17 +54,25 @@ CRONICLE_API_HISTORY = 100
 
 
 def cronicle_api_base() -> str:
-    """Cronicle address: `CRONICLE_URL` from the environment or the service name."""
+    """Cronicle address: `CRONICLE_URL` from the environment or the service name.
+
+    Search: cronicle address from the environment, where does the cronicle server live, cronicle url of the service
+    """
     return str(config_get('CRONICLE_URL') or CRONICLE_API_URL).rstrip('/')
 
 
 def cronicle_api_key() -> str:
-    """API key from the environment; empty — no key and no reason to go."""
+    """API key from the environment; empty — no key and no reason to go.
+
+    Search: cronicle api key from the environment, is there a key to go to cronicle, key presence before the first request
+    """
     return str(config_get('CRONICLE_API_KEY') or '')
 
 
 async def cronicle_api_schedule(limit: int = 100) -> list:
     """Schedule: scheduler events with their own switch state.
+
+    Search: cronicle schedule events with enabled state, list of scheduler events, what does cronicle run
 
     Args:
         limit: how many events to return.
@@ -81,6 +91,8 @@ async def cronicle_api_schedule(limit: int = 100) -> list:
 async def cronicle_api_enable(event_id: str, enabled: bool) -> dict:
     """Switch an event on or off.
 
+    Search: switch a cronicle event on or off, disable a scheduled job, enable an event in the scheduler
+
     Args:
         event_id: Cronicle event identifier.
         enabled: True — switch on, False — switch off.
@@ -98,6 +110,8 @@ async def cronicle_api_enable(event_id: str, enabled: bool) -> dict:
 
 async def cronicle_api_timing(event_id: str, timing: dict) -> dict:
     """Rewrite an event's schedule — when it should run.
+
+    Search: rewrite an event schedule in cronicle, change when a job runs, set the timing of a cronicle event
 
     Args:
         event_id: Cronicle event identifier.
@@ -136,6 +150,8 @@ async def cronicle_api_timing(event_id: str, timing: dict) -> dict:
 async def cronicle_api_create(title: str, params: dict, timing: dict,
                               like: dict = None, **extra) -> str:
     """Create an event in the schedule; return its identifier.
+
+    Search: create a cronicle event, new scheduled job with params and timing, add an event to the schedule
 
     Args:
         title: event name — it is searched by it in the feed and in history.
@@ -196,6 +212,8 @@ async def cronicle_api_create(title: str, params: dict, timing: dict,
 async def cronicle_api_history(limit: int = CRONICLE_API_HISTORY) -> list:
     """Completed runs, freshest on top.
 
+    Search: cronicle completed runs, run history freshest first, did the job run and with what result
+
     Args:
         limit: how many runs to return.
 
@@ -209,6 +227,8 @@ async def cronicle_api_history(limit: int = CRONICLE_API_HISTORY) -> list:
 
 def cronicle_api_last_ok_today(history: list, offset_minutes: int = 0) -> dict:
     """Last successful run **today** per event.
+
+    Search: last successful run of each event today, did the job pass today, which events succeeded today
 
     Args:
         history: what `cronicle_api_history` returned.
