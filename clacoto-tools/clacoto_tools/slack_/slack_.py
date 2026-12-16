@@ -40,9 +40,6 @@ SLACK_TOKEN_MODE = 0o600
 SLACK_TOKEN_PREFIX_LEN = 10  # "truncate a value to <=10 characters"
 SLACK_TMP_DIR = '/tmp/.clacoto-slack-profile'  # read-only copies of the stores
 SLACK_TOKEN_KEYS = ('xoxc', 'xoxb', 'xoxp', 'xoxa', 'xoxe', 'xoxd', 'd', 'b', 'x', 'ss')
-# "channel with >100k messages → list=2000+ messages do not fit into one
-#  tool_execute — replay with oldest+latest=true,inclusive=true until it stops"
-SLACK_HISTORY_LIMIT = 2000
 SLACK_LS_DB_PATH = 'storage/default/https+++app.slack.com/ls/data.sqlite'
 SLACK_COOKIE_NAMES = ('d', 'b', 'x', 'ss')  # session cookie names in cookies.sqlite
 SLACK_SECRET_VALUE_RE = re.compile(
