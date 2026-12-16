@@ -21,9 +21,6 @@ import socket
 import struct
 import weakref
 
-# The WebSocket handshake magic (RFC 6455), a protocol constant.
-ADB_WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-
 # The bytes that arrived in the same packet as the 101 answer: socket does not take
 # arbitrary attributes, so the handshake tail lies here and `adb_ws_recv`
 # reads it. Weak keys — the dict cleans dead sockets itself.
