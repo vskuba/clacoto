@@ -223,41 +223,6 @@ def rabbitmq_queue_purge(host: str = 'rabbitmq', vhost: str = '', queue: str = '
     return (err is None), err
 
 
-def rabbitmq_queue_delete(host: str = 'rabbitmq', vhost: str = '', queue: str = '',
-                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
-                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
-                          scheme: str = 'http', if_unused: bool = True) -> tuple:
-    """Delete a queue entirely (with bindings and messages): DELETE /api/queues/{vhost}/{queue}.
-
-    Search: delete a queue entirely, remove the queue with bindings, drop a rabbit queue
-
-    "An orphan queue without a consumer piles up messages and wakes the alert every night" — a purge
-    treats it until the next fill, the exchange binding stays; the delete removes it too.
-    ⚠ Irreversible: the messages are lost — take a copy (`rabbit_ peek`) before the call.
-
-    Args:
-        host: the management API host.
-        vhost: the virtual host.
-        queue: the queue name.
-        user, password: credentials.
-        port: the management API port.
-        timeout: connect timeout, sec.
-        scheme: 'http' (docker broker) | 'https' (cloud consoles, port 443).
-        if_unused: True — the broker refuses if the queue has a consumer (protection against
-            deleting a live queue); False — delete in any case.
-
-    Returns:
-        (True, None) or (False, 'error text').
-    """
-    if not queue:
-        return False, 'need a queue (the queue name)'
-    path = f'queues/{urllib.parse.quote(vhost or "/", safe="")}/{urllib.parse.quote(queue, safe="")}'
-    if if_unused:
-        path += '?if-unused=true'
-    _, err = rabbitmq_mgmt_request('DELETE', host, path, user, password, port, timeout, scheme=scheme)
-    return (err is None), err
-
-
 def rabbitmq_queue_depth(host: str = 'rabbitmq', vhost: str = '', queue: str = '',
                          user: str = RABBITMQ_MGMT_AUTH[0], password: str = RABBITMQ_MGMT_AUTH[1],
                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
