@@ -1,5 +1,7 @@
 """Cloudflare Turnstile: the widget on a live page — find, click, wait for the token.
 
+Search: cloudflare turnstile challenge, turnstile widget in iframe and shadow root, click turnstile checkbox get token, why turnstile token never arrived
+
 The challenge lives in a foreign iframe and often also in a shadow root: an
 ordinary selector does not see it, and `querySelectorAll('iframe')` over the
 document answers empty even when a person sees a checkbox right in front of
@@ -72,6 +74,8 @@ CLOUDFLARE_WIDGET_JS = """
 async def cloudflare_widget_box(page) -> dict | None:
     """Find the challenge iframe on the page through the shadow; no widget — None.
 
+    Search: find the turnstile widget on the page, challenge iframe coordinates, locate cloudflare checkbox through shadow dom
+
     Args:
         page: a Playwright page (async API).
 
@@ -83,6 +87,8 @@ async def cloudflare_widget_box(page) -> dict | None:
 
 async def cloudflare_widget_click(page) -> bool:
     """Click the challenge checkbox center with the mouse; False — no widget.
+
+    Search: click the turnstile checkbox, trusted mouse click on challenge, click turnstile center of the box
 
     Exactly `mouse.click`: the trusted event the protection wants. An element
     `.click()` stays synthetic and on a managed round ends in a spinner with no
@@ -97,6 +103,8 @@ async def cloudflare_widget_click(page) -> bool:
 
 async def cloudflare_widget_state(page) -> str:
     """The visible widget's state in words: 'checkbox' | 'ok' | 'error' | 'pending'.
+
+    Search: what state is the turnstile widget, is the challenge passed or pending, turnstile says error
 
     Reads the challenge iframe's text straight through `page.frames`: for JS a
     cross-origin is a wall here, but Playwright sits above that policy.
@@ -120,7 +128,10 @@ async def cloudflare_widget_state(page) -> str:
 
 
 async def cloudflare_token_read(page) -> str:
-    """Read the challenge's response field on the page; empty — no field or it is empty."""
+    """Read the challenge's response field on the page; empty — no field or it is empty.
+
+    Search: read the turnstile response field, current cf token on the page, check if token appeared
+    """
     return await page.evaluate(
         "(s) => { const i = document.querySelector(s);"
         " return i ? (i.value || '') : ''; }", CLOUDFLARE_TOKEN_INPUT)
@@ -129,6 +140,8 @@ async def cloudflare_token_read(page) -> str:
 async def cloudflare_token_wait(page, timeout_ms: int = CLOUDFLARE_TOKEN_TIMEOUT_MS,
                                 poll_ms: int = CLOUDFLARE_TOKEN_POLL_MS) -> str:
     """Wait for a non-empty token after the click; gave up — an empty string.
+
+    Search: wait for the turnstile token after the click, poll the challenge response field, token never came timeout
 
     Polls the field, not an event: the challenge has no success event, only the
     moment the engine writes the answer into the form.
@@ -145,6 +158,8 @@ async def cloudflare_token_wait(page, timeout_ms: int = CLOUDFLARE_TOKEN_TIMEOUT
 
 def cloudflare_watch(page) -> dict:
     """Start collecting the page's challenge responses; return the state with the listener.
+
+    Search: collect the challenge network responses, watch cloudflare protocol calls of the page, see challenge requests and statuses
 
     `state['events']` holds `{'url', 'status'}` rows without request tokens and
     bodies: enough for parsing, and the challenge protocol is not worth storing.
@@ -168,6 +183,8 @@ def cloudflare_watch(page) -> dict:
 
 def cloudflare_challenge_diagnose(events: list, token: str = '') -> dict:
     """Explain, from the collected responses, why the challenge gave no token.
+
+    Search: why turnstile gave no token, challenge failed with 401 on pat, diagnose turnstile from network events
 
     Args:
         events: rows from `cloudflare_watch(page)['events']`.
