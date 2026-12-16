@@ -220,7 +220,7 @@ def test_registry_covers_every_key_the_code_reads():
         unknown |= {name for name in found
                     if name not in _NAMES and not role.match(name)}
     assert not unknown, sorted(unknown)
-    for shared in ('CLACOTO_NAME', 'BROWSER_TAB_CHROME_PROFILE', 'CLAUDE_SESSION_WRAPPER'):
+    for shared in ('CLACOTO_NAME', 'BROWSER_TAB_CHROME_PROFILE'):
         assert shared in _NAMES                                  # the non-LLM keys readers use
 
 

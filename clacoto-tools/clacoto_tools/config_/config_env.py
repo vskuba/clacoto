@@ -87,9 +87,11 @@ TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
 TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
 
 
-# The registry. Exact names first (grouped by owner), then the open families. The ten
+# The registry. Exact names first (grouped by owner), then the open families. The nine
 # `local=True` entries are the machine-file keys: their purpose is the comment the template
 # writes, their default is the generic fallback, so `config_local` reproduces the file as before.
+# Variables only a graduated extension reads are declared by the extension itself (the
+# `clacoto_env` entry point or its repo file, `docs/ecosystem.md` §3.4) — not listed here.
 CONFIG_ENV_VARS = (
     # --- the per-project machine file (.clacoto/.env), owned by config_.config_local ---
     ConfigEnvVar('CLACOTO_NAME',
@@ -99,10 +101,6 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('BROWSER_TAB_CHROME_PROFILE',
                  'the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` '
                  'folder, else `~/.chrome`', owner='browser/browser_tab.py', local=True),
-    ConfigEnvVar('CLAUDE_SESSION_WRAPPER',
-                 'the shell wrapper over `claude` for the session switch '
-                 '(docs/claude_session_switch.md); empty — the wrapper with the newest request '
-                 'folder, else plain `claude`', owner='claude_/session.py', local=True),
     ConfigEnvVar('LLM_LOCAL_BIN',
                  'the local model binary, an absolute path to the wrapper over the server; empty — '
                  'the newest machine-shaped wrapper in `~/.claude/bin`', owner='ai_/ai_local.py', local=True),
@@ -220,10 +218,9 @@ CONFIG_ENV_VARS = (
                  owner='scripts/claude_plugin.py'),
     ConfigEnvVar('CLAUDE_RECIPE_SHOW_COLOR', 'color the recipe-show hook output', default='1',
                  owner='hooks/claude_hook.py'),
-    ConfigEnvVar('CLAUDE_SESSION_GOAL_PYPATH', 'the checkout the session-goal hooks import from; '
-                 'default — the checkout holding the module', owner='claude_/session.py'),
     ConfigEnvVar('CLAUDE_SESSION_TRANSCRIPT_HOMES', 'the home globs whose transcripts the session reads',
-                 default='~/projects/*,/srv/www/*,~/*', owner='claude_/session.py'),
+                 default='~/projects/*,/srv/www/*,~/*',
+                 owner='claude_/session/claude_session_transcript.py'),
     ConfigEnvVar('CLAUDE_SESSION_SCRATCH_DIR', 'the scratch dir the stray-file gate blesses',
                  owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('CLAUDE_GATE_SPOT_DIR', 'where the gate keeps its checkpoint spots', owner='hooks/claude_hook/gate/'),
