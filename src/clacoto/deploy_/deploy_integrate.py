@@ -495,8 +495,11 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
+    # The directory holding the running `clacoto` package (for PYTHONPATH): one floor up
+    # is the package itself in both layouts, its parent is the holder — no constant climb
+    # of two floors, which lands in `lib/pythonX` and sweeps site-packages in a wheel.
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
-            'layer_src': str(Path(__file__).resolve().parents[2])}
+            'layer_src': str(Path(__file__).resolve().parents[1].parent)}
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
