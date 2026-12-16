@@ -1,7 +1,7 @@
 """
 Log in through a form and shoot PNGs of several pages — with one command.
 
-Search: log in through a form and shoot several pages, login and screenshot in one command, capture pages after login
+Search: shoot several pages after logging in through a form, screenshot pages behind a login in one command, capture the pages after the form
 
 Born on the task "attach dashboard screenshots to the ticket": login, a context
 switcher (brand, project, tenant), and three or four pages. By hand this is a
@@ -112,7 +112,7 @@ async def browser_login_shots(base: str, fields: dict, secrets: dict, pages: lis
                               blur_radius: int = BROWSER_LOGIN_SHOTS_BLUR_RADIUS) -> list:
     """Log in by form, do the clicks, shoot the pages; return the PNG paths.
 
-    Search: log in by form do clicks shoot pages, login and capture pngs, screenshot pages after logging in
+    Search: shoot the pages after the form login, capture pngs of pages behind the login, screenshot several pages after logging in
 
     Args:
         base: the site root without a trailing `/`.
