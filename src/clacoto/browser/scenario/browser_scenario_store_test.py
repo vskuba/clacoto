@@ -222,26 +222,6 @@ def test_film_label_names_the_step_it_answers_for():
     assert store._film_label([1], 5) == ''
 
 
-def test_film_path_accepts_only_our_own_name_shape(monkeypatch, tmp_path):
-    """By a string from the database they hand out a file: a name of not our shape — an empty path, a foreign file whole."""
-    monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))
-    films = tmp_path / store.BROWSER_SCENARIO_FILM_DIR
-    films.mkdir(parents=True)
-    (films / '42.gif').write_bytes(b'gif')
-
-    db = _wire(monkeypatch, _Db([[{'film': '42.gif'}]]))
-    assert _call(store.browser_scenario_store_film_path(1)) == str(films / '42.gif')
-
-    _wire(monkeypatch, _Db([[{'film': '../../etc/passwd'}]]))
-    assert _call(store.browser_scenario_store_film_path(2)) == ''
-
-    _wire(monkeypatch, _Db([[{'film': '43.gif'}]]))
-    assert _call(store.browser_scenario_store_film_path(3)) == '', 'no file — no film'
-
-    _wire(monkeypatch, _Db([[]]))
-    assert _call(store.browser_scenario_store_film_path(4)) == ''
-
-
 def test_film_save_glues_valid_frames_and_marks_the_run(monkeypatch, tmp_path):
     """The frames are glued, the file name — the run's number, the signature — the step's number, the journal marked."""
     monkeypatch.setattr(store, 'config_root_project_root', lambda: str(tmp_path))

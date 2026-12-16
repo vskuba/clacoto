@@ -41,21 +41,6 @@ def browser_upstream_headers() -> dict:
     return {'X-Browser-Token': BROWSER_UPSTREAM_TOKEN} if BROWSER_UPSTREAM_TOKEN else {}
 
 
-def browser_upstream_ws_url(path: str) -> str:
-    """`http://browser:8000` → `ws://browser:8000` — a websocket has its own scheme.
-
-    Search: http container url to websocket scheme, ws url of the container, websocket address of the browser
-    """
-    base = BROWSER_UPSTREAM_URL
-
-    if base.startswith('https://'):
-        return 'wss://' + base[len('https://'):] + path
-    if base.startswith('http://'):
-        return 'ws://' + base[len('http://'):] + path
-
-    return base + path
-
-
 async def browser_upstream_request(method: str, path: str, payload: dict | None = None,
                                    timeout: float = BROWSER_UPSTREAM_TIMEOUT,
                                    base: str = '') -> dict:

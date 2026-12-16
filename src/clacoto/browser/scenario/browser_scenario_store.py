@@ -279,28 +279,6 @@ BROWSER_SCENARIO_FILM_OK = re.compile(r'^\d+\.gif$')
 BROWSER_SCENARIO_FILM_LABEL = 'Step {no}'
 
 
-async def browser_scenario_store_film_path(run_id: int) -> str:
-    """The run's film file; no film — an empty string.
-
-    Search: run film path, scenario film file, gif path for run, film file location.
-
-    ⚠ The path is assembled HERE, not stored whole in the database: the database keeps the name
-    (`<number>.gif`), and moving the catalog does not require rewriting the journal.
-    """
-    async with mysql_get_db_async() as db:
-        await db.execute('SELECT `film` FROM `browser_scenario_run`'
-                         ' WHERE `id` = %s', (int(run_id),))
-        row = await db.fetchone()
-
-    name = str((row or {}).get('film') or '')
-    if not BROWSER_SCENARIO_FILM_OK.match(name):
-        return ''
-
-    whole = pathlib.Path(config_root_project_root()) / BROWSER_SCENARIO_FILM_DIR / name
-
-    return str(whole) if whole.is_file() else ''
-
-
 async def browser_scenario_history_clear(site_id: int = 0) -> dict:
     """To remove runs with films: the journal records and the GIF files themselves.
 
