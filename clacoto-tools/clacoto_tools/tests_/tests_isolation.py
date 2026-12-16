@@ -42,7 +42,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.tool_.tool_usage import (  # the names come from the reader, not copied here
+from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV)
 
@@ -225,7 +225,7 @@ def _clacoto_console_env_guard(monkeypatch, request):
     """The launching console's markers are dropped: a suite run is a probe, not a person's session.
 
     Every session-id name `tool_usage_session_id` reads is dropped (the names come from the
-    reader — a new console name is covered without a second copy), so a test's journal records
+    env registry — a new console name is covered without a second copy), so a test's journal records
     are not attributed to the human's session; `CLACOTO_USAGE_PROBE=1` marks the run a probe at
     the source. A test that needs a console sets the names itself — a fixture only drops what
     the console happened to carry. A test marked `clacoto_real_env` keeps the console as it is.
