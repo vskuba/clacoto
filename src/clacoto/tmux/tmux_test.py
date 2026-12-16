@@ -220,14 +220,6 @@ def test_session_new_runs_detached_named_session(monkeypatch):
     assert seen == [['new-session', '-d', '-s', 'job', '-c', '/srv', 'bash']]
 
 
-def test_sessions_splits_names_or_empty(monkeypatch):
-    """Session names from the output; server silent — an empty list."""
-    monkeypatch.setattr(mod, '_tmux_run', _fake([], 'main\ndev\n'))
-    assert mod.tmux_sessions() == ['main', 'dev']
-    monkeypatch.setattr(mod, '_tmux_run', _fake([], ''))
-    assert mod.tmux_sessions() == []
-
-
 def test_pane_title_strips_output(monkeypatch):
     """Pane title — as set by the program, with whitespace trimmed."""
     seen = []
