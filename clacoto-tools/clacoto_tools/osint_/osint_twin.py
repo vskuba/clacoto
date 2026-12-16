@@ -2,8 +2,8 @@
 
 Search: sites that are one hand under different signboards, byte-for-byte site twins, which shops are owned by the same people
 
-`osint_flavor` answers "what kind of host", `web_fingerprint` — "what engine".
-Here is the third question — "whose": a network hides behind a dozen domains,
+`osint_flavor` answers "what kind of host".
+Here is the second question — "whose": a network hides behind a dozen domains,
 but robots.txt, the favicon, the 404 page and the footer signature are generated
 by one template, and they match byte for byte. Inspecting N sites by hand means
 curl + md5 per layer every time, a half-screen table and the risk of comparing
