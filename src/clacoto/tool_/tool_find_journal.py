@@ -52,6 +52,9 @@ TOOL_FIND_JOURNAL_ROUND = 3
 def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None) -> bool:
     """Append one search record to the journal; never throws.
 
+    The record is also dual-written to the unified event journal (`clacoto_journal_append`,
+    kind `find.show`) — failure-soft, and the legacy record here stays byte-identical.
+
     Args:
         query: the human's query — what they asked; for a chain the query whole, for a flat
             search the same query (it is also the text of the single step).
@@ -95,6 +98,7 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
               'saved_recipe': _saved_of(saved_recipe)}
     if not _write(target, record):
         return False
+    _journal_note(record)                            # the unified journal's half of the dual-write
     if any(step['reranker_none'] for step in record['steps']):
         _missing_note(record)                        # the miss also lives in the miss registry
     return True
@@ -228,6 +232,22 @@ def _missing_note(record: dict) -> None:
         from clacoto.tool_.tool_missing import tool_missing_add        # late: without a miss the import is not needed
         tool_missing_add(record)
     except Exception:                                          # noqa: BLE001 — the search has no right to stall
+        pass
+
+
+def _journal_note(record: dict) -> None:
+    """The unified-journal half of the dual-write: a `find.show` event beside the legacy record.
+
+    Failure-soft: the legacy `recipes.jsonl` line stays byte-identical and the hook's show
+    keeps working whatever the unified journal does. The record's float `t` rides along
+    unchanged (the cursor compares floats — rounding would lose a record in the same moment).
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe')}
+        clacoto_journal_append('find.show', payload, session=str(record.get('session') or ''),
+                               ts=record.get('t'))
+    except Exception:                                          # noqa: BLE001 — the dual-write must not break the show
         pass
 
 

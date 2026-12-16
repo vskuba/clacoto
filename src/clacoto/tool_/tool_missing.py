@@ -62,6 +62,10 @@ TOOL_MISSING_ELLIPSIS = '…'
 def tool_missing_add(record, path=None) -> int:
     """Record the search misses from one journal record: a line per step with `reranker_none`.
 
+    Each written line is also dual-written to the unified event journal
+    (`clacoto_journal_append`, kind `find.miss`) — failure-soft, the legacy line stays
+    byte-identical, and the journal's copy of `context` gains the secret scrub.
+
     Search: record search misses from a journal record, log a step with no reranker pick, add a search miss
 
     Args:
@@ -93,8 +97,10 @@ def tool_missing_add(record, path=None) -> int:
     context = _context_of(session, cwd)
     written = 0
     for step in steps:
-        if _write(target, _row_of(record, step, session, cwd, project, context)):
+        row = _row_of(record, step, session, cwd, project, context)
+        if _write(target, row):
             written += 1
+            _journal_note(row)                       # the unified journal's half of the dual-write
     return written
 
 
@@ -269,6 +275,23 @@ def _write(target: Path, row: dict) -> bool:
         return True
     except (OSError, TypeError, ValueError):
         return False
+
+
+def _journal_note(row: dict) -> None:
+    """The unified-journal half of the dual-write: a `find.miss` event beside the legacy line.
+
+    Failure-soft: the legacy `missing.jsonl` line stays byte-identical. In the unified
+    journal the `context` (the last human remark) gains the secret scrub it does not have
+    in the legacy registry — the one API scrubs every payload string.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        payload = {key: value for key, value in row.items()
+                   if key not in ('t', 'session', 'project', 'cwd')}
+        clacoto_journal_append('find.miss', payload, session=str(row.get('session') or ''),
+                               project=str(row.get('project') or ''), ts=row.get('t'))
+    except Exception:                                # noqa: BLE001 — the dual-write must not break the registry
+        pass
 
 
 def _row_of(record, step, session, cwd, project, context) -> dict:

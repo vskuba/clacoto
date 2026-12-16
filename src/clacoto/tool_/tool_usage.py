@@ -365,6 +365,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     """
     Append an event to the journal; never throws.
 
+    The event is also dual-written to the unified event journal (`clacoto_journal_append`,
+    kind `tool.<kind>`) — failure-soft, and the legacy record here stays byte-identical
+    (the frozen plugin surface, `docs/ecosystem.md` §4.1).
+
     Args:
         kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words, `weak` —
             below the search's trust threshold), `run` (run: `name`, `rc`, `sec`) or `recipe`
@@ -421,6 +425,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, 'a', encoding='utf-8') as out:
             out.write(line + '\n')
+        _usage_journal_note(kind, project, fields, session)   # the unified journal's half of the dual-write
         return True
     except (OSError, TypeError, ValueError):
         return False
@@ -634,6 +639,25 @@ def _synthetic_origin_env() -> str:
             and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
         return 'dsh-subagent'
     return ''
+
+
+def _usage_journal_note(kind: str, project: str, fields: dict, session: str) -> None:
+    """The unified-journal half of the dual-write: a `tool.<kind>` event beside the legacy record.
+
+    The legacy line stays byte-identical (the frozen plugin surface, `docs/ecosystem.md`
+    §4.1); this note is failure-soft — the unified journal must not change the legacy
+    writer's answer. The payload keeps the caller's fields (a later reader cutover projects
+    them back into the legacy shape); the envelope's session is the effective one — the
+    caller's `session` field outranks the environment, exactly as in the legacy record.
+    `tool_` is core-side during the transition, so the import of the core journal is legal
+    (`code_deps`); it is lazy so the module top stays light and no import cycle forms.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        clacoto_journal_append('tool.' + str(kind), dict(fields),
+                               session=str(fields.get('session') or session), project=project)
+    except Exception:                    # noqa: BLE001 — the dual-write must not break the legacy journal
+        pass
 
 
 def _main(argv=None) -> int:

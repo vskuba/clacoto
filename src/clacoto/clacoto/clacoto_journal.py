@@ -1,0 +1,460 @@
+"""One event journal for the layer: append-only facts about work, one stream, bounded disk.
+
+Search: append an event to the unified journal, read journal events by kind and session,
+rotate journal segments, the event envelope, journal kinds and their text fields.
+
+The layer kept three append-only JSONL streams (usage, search-show, search-miss) with one
+discipline but accidental differences, and nothing ever rotated. This module is the substrate
+of the unified event journal (`docs` recon: one stream, cross-kind correlation by session and
+time, real retention). The legacy streams keep their own files and readers during the
+transition: their writers dual-write here (`tool.<kind>`, `find.show`, `find.miss`), the
+legacy records stay byte-identical, and the reader cutover is a later step.
+
+    ~/.cache/clacoto/journal/            0700
+      events.jsonl                       the live segment, 0600, O_APPEND
+      events-20261216-214500.jsonl       rotated segments, oldest-first by name
+      events.lock                      the flock sidecar rotation holds
+
+One call, one fact — the envelope is the only validated part, the payload is kind-specific
+and opaque to the transport:
+
+    clacoto_journal_append('tool.run', {'name': 'web_.web_shot', 'rc': 0, 'sec': 1.2},
+                           project='clacoto')      # session/cwd/synthetic filled by the API
+
+    {"v": 1, "t": 1765900000.123, "kind": "tool.run", "session": "…", "project": "clacoto",
+     "cwd": "/home/vasyl/projects/app", "payload": {"name": "web_.web_shot", "rc": 0, "sec": 1.2}}
+
+Discipline copied from the proven writers (`tool_usage_log`, `tool_find_journal_add`):
+a write never throws — the journal must not break the tool; `TOOL_USAGE_OFF=1` is the one
+kill switch; under pytest without an explicit path or `CLACOTO_JOURNAL_FILE` nothing is
+written or read; files are 0600, the directory 0700; one `json.dumps(ensure_ascii=False)`
+line per event, `O_WRONLY|O_APPEND|O_CREAT`. The session id comes from the command
+environment exactly as `tool_usage_session_id` (the caller's `session` outranks it), and the
+synthetic/probe marking reuses the `tool_usage` rules so decisions keep filtering correctly.
+
+Privacy is enforced here, in the one API, not per writer: every payload string passes
+`logging_.logging_secret.logging_secret_clean` (secret JSON pairs, URL passwords, auth
+headers → `•••`) and a length cap; `prompt`/`answer`/`transcript`/run-argument fields are
+refused by policy (the envelope lists them under `refused`); a line over the size cap is
+replaced by a truncation marker. The journal stores facts about work, not the work's text.
+
+Rotation: when the live segment exceeds `CLACOTO_JOURNAL_MAX_BYTES` (default 8 MiB — above
+the session reader's 4 MiB tail), the next appender renames it under the flock and starts a
+fresh one; the same lock keeps the newest `CLACOTO_JOURNAL_KEEP` rotated segments (default 8)
+and drops segments older than `CLACOTO_JOURNAL_DAYS` (default 90). Append itself needs no
+lock — a single bounded O_APPEND write. Readers glob the segments oldest→newest and tolerate
+a segment disappearing mid-read.
+
+The dependency direction (`code_deps`, `docs/ecosystem.md`): this is core — it builds on the
+universal libraries (`logging_`, `config_`) and on the transition-core `tool_` helpers; a
+universal package never imports it. Extensions own their kind namespaces and register them
+through the discovery mechanisms (a later step); unknown kinds are appendable — registration
+adds policy and docs, never gates writes. `CLACOTO_JOURNAL_VERSION` is the envelope handshake.
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_journal --kinds    # the base-owned kinds
+    PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_journal --rotate   # rotate + gc now
+"""
+import json
+import os
+import time
+from pathlib import Path
+
+# The envelope schema version — the handshake a contributor checks before feeding
+# (the `TOOL_USAGE_SIGNALS_VERSION` pattern).
+CLACOTO_JOURNAL_VERSION = 1
+# The documented default layout. Resolution re-reads the home at call time (`_target`), so a
+# temporary home (the test isolation plugin) redirects the journal without a re-import.
+CLACOTO_JOURNAL_DIR = Path.home() / '.cache' / 'clacoto' / 'journal'
+CLACOTO_JOURNAL_FILE = CLACOTO_JOURNAL_DIR / 'events.jsonl'
+# Rotation defaults: 8 MiB live segment (above the session reader's 4 MiB tail, so live
+# sessions never lose their records), 8 rotated segments kept (≈64 MiB), a 90-day age cap.
+CLACOTO_JOURNAL_MAX_BYTES = 8 * 1024 * 1024
+CLACOTO_JOURNAL_KEEP = 8
+CLACOTO_JOURNAL_DAYS = 90
+# One event line is bounded: a bigger payload is replaced by a truncation marker, so an
+# O_APPEND write stays atomic-ish and one event cannot bloat the file.
+CLACOTO_JOURNAL_LINE_BYTES = 16 * 1024
+# The prose cap for payload strings — the `TOOL_MISSING_CONTEXT_CHARS` precedent.
+CLACOTO_JOURNAL_TEXT_CHARS = 400
+CLACOTO_JOURNAL_ELLIPSIS = '…'
+# The tail reader's default budget — the session counts reader's 4 MiB tail semantics.
+CLACOTO_JOURNAL_TAIL_BYTES = 4 * 1024 * 1024
+# Envelope identifier caps: junk does not bloat the journal (the session cap comes from
+# `tool_usage` at call time — one source).
+CLACOTO_JOURNAL_KIND_CHARS = 128
+CLACOTO_JOURNAL_PROJECT_CHARS = 128
+CLACOTO_JOURNAL_CWD_CHARS = 1024
+# Payload fields refused by policy: the work's text never enters the journal — prompts,
+# answers, transcripts and run arguments (the existing `tool_usage` rule, now in one place).
+CLACOTO_JOURNAL_REFUSED_FIELDS = ('prompt', 'answer', 'transcript', 'args', 'arguments')
+# The env names — declared in `config_.config_env`, the one registry.
+CLACOTO_JOURNAL_DIR_ENV = 'CLACOTO_JOURNAL_DIR'
+CLACOTO_JOURNAL_FILE_ENV = 'CLACOTO_JOURNAL_FILE'
+CLACOTO_JOURNAL_KEEP_ENV = 'CLACOTO_JOURNAL_KEEP'
+CLACOTO_JOURNAL_MAX_BYTES_ENV = 'CLACOTO_JOURNAL_MAX_BYTES'
+CLACOTO_JOURNAL_DAYS_ENV = 'CLACOTO_JOURNAL_DAYS'
+# The one kill switch — the same as the legacy streams.
+CLACOTO_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
+# The base-owned kinds and their policy: `text_fields` are prose-bearing fields (redaction
+# and report-quoting rules), `human_fields` are people's words — a report must not quote them
+# outside the project (`docs/project_tools.md` §13.2/13.3). `*` walks a list of dicts.
+# Extension namespaces (`dsh.*`, `session.*`, …) register through the discovery mechanisms
+# (a later step); the base never names them here.
+CLACOTO_JOURNAL_KINDS = {
+    'tool.run': {'text_fields': ('name',), 'human_fields': ()},
+    'tool.find': {'text_fields': ('query',), 'human_fields': ('query',)},
+    'tool.recipe': {'text_fields': ('recipe', 'root'), 'human_fields': ()},
+    'find.show': {'text_fields': ('query', 'steps.*.text', 'saved_recipe.title'),
+                  'human_fields': ('query', 'steps.*.text')},
+    'find.miss': {'text_fields': ('query', 'step', 'context'),
+                  'human_fields': ('query', 'step', 'context')},
+}
+
+
+def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', project: str = '',
+                           ts: float | None = None, path: str = '') -> bool:
+    """Append one event to the unified journal; never throws.
+
+    Search: append a journal event, log a fact to the event journal, write the unified journal.
+
+    The envelope (`v`, float `t`, `kind`, `session`, `project`, `cwd`, `payload`) is filled
+    by the API: the session from the caller or the command environment, the synthetic/probe
+    marking by the `tool_usage` rules (`synthetic: true` + `origin` when decidable). Every
+    payload string is secret-scrubbed and capped; refused fields (prompt/answer/transcript/
+    run arguments) are dropped and listed under the envelope's `refused`; an over-cap line
+    becomes a truncation marker. When the live segment grows past the rotation threshold,
+    the append rotates it under the flock (failure-soft — the event is already written).
+
+    Args:
+        kind: the namespaced event kind (`tool.run`, `find.show`, …); unknown kinds land too.
+        payload: the kind-specific fact, a dict; opaque to the transport.
+        session: the session id; empty — the command environment (`tool_usage_session_id`).
+        project: the project label the stats filter by.
+        ts: the event time (float epoch); empty — now.
+        path: the live segment file; empty — `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`
+            from the environment or the default layout.
+
+    Returns:
+        bool: True — written; False — turned off (`TOOL_USAGE_OFF`, or pytest without an
+        explicit path), a bad kind/payload, or a write failure.
+    """
+    if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
+        return False
+    target = _target(path)
+    if target is None:
+        return False                     # under pytest without a path the home journal is not written
+    try:
+        from clacoto.tool_.tool_usage import (TOOL_USAGE_SESSION_MAX, _synthetic_origin_env,
+                                              tool_usage_session_id, tool_usage_synthetic_origin)
+        kind = str(kind or '').strip()[:CLACOTO_JOURNAL_KIND_CHARS]
+        if not kind or not isinstance(payload, dict):
+            return False
+        session = str(session or tool_usage_session_id())[:TOOL_USAGE_SESSION_MAX]
+        try:
+            cwd = os.getcwd()
+        except OSError:
+            cwd = ''
+        origin = _synthetic_origin_env() or tool_usage_synthetic_origin(session, cwd)
+        clean, refused = _payload_clean(payload)
+        event = {'v': CLACOTO_JOURNAL_VERSION, 't': float(time.time() if ts is None else ts),
+                 'kind': kind, 'session': session, 'project': str(project or '')[:CLACOTO_JOURNAL_PROJECT_CHARS],
+                 'cwd': cwd[:CLACOTO_JOURNAL_CWD_CHARS], 'payload': clean}
+        if origin:
+            event['synthetic'] = True    # a bench / probe / card run, not a person's live work
+            event['origin'] = origin
+        if refused:
+            event['refused'] = refused
+        line = json.dumps(event, ensure_ascii=False)
+        size = len(line.encode('utf-8'))
+        if size > CLACOTO_JOURNAL_LINE_BYTES:
+            event['payload'] = {'truncated': True, 'bytes': size}
+            line = json.dumps(event, ensure_ascii=False)
+        created = not target.parent.exists()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if created:
+            os.chmod(target.parent, 0o700)
+        fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, 'a', encoding='utf-8') as out:
+            out.write(line + '\n')
+        _maybe_rotate(target)
+        return True
+    except Exception:                    # noqa: BLE001 — a journal write must not break the tool
+        return False
+
+
+def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
+                         session: str = '', project: str = '') -> list:
+    """Journal events in time order across all segments; broken lines pass by.
+
+    Search: load journal events, read the event journal by kind and session, journal events with filters.
+
+    Args:
+        path: the live segment file; empty — environment or default.
+        days: window in days from now; 0 — all time.
+        kind: only this event kind; empty — all kinds.
+        session: only this session id; empty — all sessions.
+        project: only this project label; empty — all projects.
+
+    Returns:
+        list: the envelope dicts, oldest first; no file or a read failure — an empty list.
+        Under pytest without an explicit path — an empty list: the home journal is not read.
+    """
+    target = _target(path)
+    if target is None:
+        return []
+    since = time.time() - days * 86400 if days else 0
+    events = []
+    for spot in _segments(target):
+        try:
+            text = spot.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue                     # a segment can disappear mid-glob (rotation gc)
+        for line in text.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or event.get('t', 0) < since:
+                continue
+            if kind and event.get('kind') != kind:
+                continue
+            if session and event.get('session') != session:
+                continue
+            if project and event.get('project') != project:
+                continue
+            events.append(event)
+    return sorted(events, key=lambda e: e.get('t', 0))
+
+
+def clacoto_journal_tail(path: str = '', nbytes: int = CLACOTO_JOURNAL_TAIL_BYTES) -> list:
+    """The newest events within a byte budget, walking the segments from the newest.
+
+    Search: tail the journal, the newest journal events, read the journal tail by bytes.
+
+    The session counts reader's semantics: only the last `nbytes` of the stream are read
+    (across segments), a partial first line of a mid-file chunk is dropped. Events come
+    back in time order, oldest first.
+
+    Args:
+        path: the live segment file; empty — environment or default.
+        nbytes: the byte budget; 0 — nothing.
+
+    Returns:
+        list: the envelope dicts; under pytest without an explicit path — an empty list.
+    """
+    target = _target(path)
+    if target is None:
+        return []
+    budget = max(0, int(nbytes))
+    parts = []
+    for spot in reversed(_segments(target)):
+        if budget <= 0:
+            break
+        try:
+            size = spot.stat().st_size
+            take = min(size, budget)
+            with open(spot, 'rb') as fh:
+                fh.seek(size - take)
+                chunk = fh.read(take)
+        except OSError:
+            continue
+        budget -= take
+        rows = chunk.decode('utf-8', errors='replace').splitlines()
+        if take < size and rows:
+            rows = rows[1:]              # the chunk started mid-line: the first row is partial
+        parts.append(rows)
+    events = []
+    for rows in reversed(parts):
+        for line in rows:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict):
+                events.append(event)
+    return sorted(events, key=lambda e: e.get('t', 0))
+
+
+def clacoto_journal_rotate(path: str = '', keep: int | None = None,
+                           max_bytes: int | None = None, days: int | None = None) -> dict:
+    """Rotate the live segment when over the size cap, then gc — all under the flock.
+
+    Search: rotate the journal, journal segment retention, drop old journal segments.
+
+    The live segment is renamed to `<stem>-<stamp>.jsonl` only when it exceeds `max_bytes`;
+    a concurrent appender that already rotated is seen under the lock and not doubled. The
+    gc keeps the newest `keep` rotated segments and drops segments older than `days` (the
+    live segment is never dropped). No separate cron: every rotation is also the gc.
+
+    Args:
+        path: the live segment file; empty — environment or default.
+        keep: rotated segments to keep; empty — `CLACOTO_JOURNAL_KEEP` or 8; 0 — keep none.
+        max_bytes: the live size that triggers rotation; empty — `CLACOTO_JOURNAL_MAX_BYTES`
+            or 8 MiB; 0 — rotate whatever is there.
+        days: the age cap; empty — `CLACOTO_JOURNAL_DAYS` or 90; 0 — no age cap.
+
+    Returns:
+        dict: `{'rotated': the new segment path or '', 'dropped': [removed paths],
+        'kept': how many rotated segments remain}`; a failure leaves the empty shape.
+    """
+    result = {'rotated': '', 'dropped': [], 'kept': 0}
+    target = _target(path)
+    if target is None:
+        return result
+    keep = _knob(keep, CLACOTO_JOURNAL_KEEP_ENV, CLACOTO_JOURNAL_KEEP)
+    max_bytes = _knob(max_bytes, CLACOTO_JOURNAL_MAX_BYTES_ENV, CLACOTO_JOURNAL_MAX_BYTES)
+    days = _knob(days, CLACOTO_JOURNAL_DAYS_ENV, CLACOTO_JOURNAL_DAYS)
+    try:
+        import fcntl
+        target.parent.mkdir(parents=True, exist_ok=True)
+        lock = target.with_name(target.stem + '.lock')
+        with open(lock, 'a+', encoding='utf-8') as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                if target.is_file() and target.stat().st_size > max_bytes:
+                    stamp = time.strftime('%Y%m%d-%H%M%S')
+                    dest = target.with_name(f'{target.stem}-{stamp}.jsonl')
+                    bump = 1
+                    while dest.exists():         # two rotations in one second do not collide
+                        bump += 1
+                        dest = target.with_name(f'{target.stem}-{stamp}-{bump}.jsonl')
+                    os.rename(target, dest)
+                    result['rotated'] = str(dest)
+                rotated = sorted(target.parent.glob(target.stem + '-*.jsonl'),
+                                 key=lambda p: p.name)
+                newest = set(rotated[-keep:]) if keep > 0 else set()
+                now = time.time()
+                for spot in rotated:
+                    try:
+                        aged = days > 0 and spot.stat().st_mtime < now - days * 86400
+                        if spot in newest and not aged:
+                            continue
+                        spot.unlink()
+                        result['dropped'].append(str(spot))
+                    except OSError:
+                        continue         # a concurrent gc already took it
+                result['kept'] = len(rotated) - len(result['dropped'])
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+    except Exception:                    # noqa: BLE001 — rotation is housekeeping, never a crash
+        pass
+    return result
+
+
+def clacoto_journal_kinds() -> dict:
+    """The base-owned event kinds and their text policy; a fresh copy, safe to mutate.
+
+    Search: journal kinds, the base event kinds, which fields are people's words.
+
+    Each kind maps to `{'text_fields': …, 'human_fields': …}` — the prose-bearing fields
+    and the subset that is people's words (a report must not quote those outside the
+    project). Extension namespaces register through the discovery mechanisms (a later
+    step); an unknown kind is appendable regardless — registration is policy, not permission.
+    """
+    return {kind: dict(policy) for kind, policy in CLACOTO_JOURNAL_KINDS.items()}
+
+
+# ── implementation details ──
+
+def _target(path):
+    """The live segment file: explicit path, else `CLACOTO_JOURNAL_FILE`, else the layout.
+
+    None — under pytest without an explicit path and without a path in the environment:
+    the tests do not write into the home `~/.cache` (the `tool_usage_log` rule). The home
+    is re-read at call time so a temporary home redirects the journal.
+    """
+    if path:
+        return Path(path)
+    override = os.environ.get(CLACOTO_JOURNAL_FILE_ENV)
+    if override:
+        return Path(override)
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None
+    folder = os.environ.get(CLACOTO_JOURNAL_DIR_ENV)
+    base = Path(folder) if folder else Path.home() / '.cache' / 'clacoto' / 'journal'
+    return base / 'events.jsonl'
+
+
+def _segments(target: Path) -> list:
+    """The live segment and its rotated siblings, oldest first by name (the stamp sorts)."""
+    spots = [target] if target.is_file() else []
+    try:
+        spots += list(target.parent.glob(target.stem + '-*.jsonl'))
+    except OSError:
+        return sorted(spots, key=lambda p: p.name)
+    return sorted(spots, key=lambda p: p.name)
+
+
+def _payload_clean(payload: dict):
+    """The payload scrubbed for the journal: (cleaned copy, refused field names).
+
+    Refused fields (the work's text) are dropped at the top level and named in the envelope;
+    every remaining string passes the one universal redactor and the prose cap.
+    """
+    refused = sorted(key for key in payload
+                     if str(key).lower() in CLACOTO_JOURNAL_REFUSED_FIELDS)
+    dropped = {key for key in payload if str(key).lower() in CLACOTO_JOURNAL_REFUSED_FIELDS}
+    clean = {key: _clean_value(value) for key, value in payload.items() if key not in dropped}
+    return clean, refused
+
+
+def _clean_value(value):
+    """One payload value: strings secret-scrubbed and capped, containers walked, the rest as is."""
+    from clacoto.logging_.logging_secret import logging_secret_clean
+    if isinstance(value, str):
+        text = logging_secret_clean(value)
+        if len(text) > CLACOTO_JOURNAL_TEXT_CHARS:
+            text = text[:CLACOTO_JOURNAL_TEXT_CHARS].rstrip() + CLACOTO_JOURNAL_ELLIPSIS
+        return text
+    if isinstance(value, dict):
+        return {str(key): _clean_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_clean_value(item) for item in value]
+    return value
+
+
+def _maybe_rotate(target: Path) -> None:
+    """Rotate after an append when the live segment outgrew the cap; failure-soft."""
+    try:
+        cap = _knob(None, CLACOTO_JOURNAL_MAX_BYTES_ENV, CLACOTO_JOURNAL_MAX_BYTES)
+        if target.is_file() and target.stat().st_size > cap:
+            clacoto_journal_rotate(path=str(target))
+    except Exception:                    # noqa: BLE001 — the event is written; rotation waits
+        pass
+
+
+def _knob(value, env: str, default: int) -> int:
+    """A rotation knob: the explicit value, else the environment, else the default; never negative."""
+    if value is None:
+        try:
+            value = int(os.environ.get(env) or default)
+        except (TypeError, ValueError):
+            value = default
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def _main(argv=None) -> int:
+    """CLI: `python -m clacoto.clacoto.clacoto_journal [--kinds] [--rotate] [--path FILE]`."""
+    import argparse
+    ap = argparse.ArgumentParser(prog='clacoto_journal', description='The unified event journal.')
+    ap.add_argument('--kinds', action='store_true', help='list the base-owned event kinds')
+    ap.add_argument('--rotate', action='store_true', help='rotate the live segment if over the cap, then gc')
+    ap.add_argument('--path', default='', help='the live segment file; empty — environment or default')
+    ns = ap.parse_args(argv)
+    if ns.kinds:
+        for kind, policy in clacoto_journal_kinds().items():
+            human = ', '.join(policy['human_fields']) or '—'
+            print(f'{kind:12} human fields: {human}')
+        return 0
+    if ns.rotate:
+        print(json.dumps(clacoto_journal_rotate(path=ns.path), ensure_ascii=False))
+        return 0
+    ap.print_help()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main())
