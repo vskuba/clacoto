@@ -1,5 +1,7 @@
 """Database row watcher: current column value plus a ready-made watch probe.
 
+Search: has the long job finished yet, watch a database column value, probe line for a sentinel watch, row status of a training job
+
 While a worker trains a model for hours, the human (and the agent) lives on
 "has it arrived yet" questions. That question is one column of one row, yet
 each time it begged for the same shell: mysql client in a container, password
@@ -20,6 +22,8 @@ _IDENT = re.compile(r'^[A-Za-z0-9_]+$')
 
 def state_watch(table, where: dict, column) -> dict:
     """Current column value of a row + a ready-made probe line for a sentinel watch.
+
+    Search: current value of a row column, watch a mysql row for a change, ready-made probe for a database watch
 
     Args:
         table: table name (`photo_model`).
