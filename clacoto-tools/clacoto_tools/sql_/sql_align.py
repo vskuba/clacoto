@@ -1,5 +1,7 @@
 """Cross-check INSERT/SELECT columns scattered across code: lists in one voice.
 
+Search: column lists of inserts and selects in one voice, sql columns mismatch across code, added a column and missed a place
+
 The living ritual "add a column to a snapshot" leaves three places where columns are
 listed by hand: the `INSERT INTO t (…)` list in the saver, the `SELECT …` list in the
 reader and the `%s` count in `VALUES`. Forget one — and a test reading the tuple by
@@ -53,6 +55,8 @@ SQL_ALIGN_BARE = re.compile(r'^\w+$')
 
 def sql_align(root: str = '.', table: str = '') -> list[dict]:
     """Find column and placeholder mismatches between queries of one file.
+
+    Search: find column and placeholder mismatches in sql, check insert select column lists of a file, scattered sql column lists check
 
     Args:
         root: root directory; `.py` files are judged.

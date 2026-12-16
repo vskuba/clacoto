@@ -1,6 +1,8 @@
 """
 SQL text with long values: build it so nothing sticks together.
 
+Search: sql for rows with long text, move rows between databases as sql, insert with base64 for long values
+
 Moving rows between databases with `%s` substitution is impossible: it is not a query
 to a live connection, but a **file** someone will run later — a migration, a one-off
 script, a template for production. Values have to go right into the text, and there
@@ -50,6 +52,8 @@ def sql_build_value(value, collate: str = '') -> str:
     """
     A value as an SQL piece: literal, `NULL` or `FROM_BASE64(…)`.
 
+    Search: a value as an sql piece, null literal or from base64 chunk, long text safely in an sql statement
+
     Args:
         value: what to store. `None` gives `NULL`.
         collate: collation name — to append `COLLATE`. ⚠ Only needed where the value
@@ -88,6 +92,8 @@ def sql_build_update(table: str, values: dict, where: dict,
     """
     Build an UPDATE: one assignment per field, long text safely.
 
+    Search: build an update with one assignment per field, safe update sql for long text values, update statement for a row with a where
+
     Args:
         table: the table.
         values: what to write; `None` is stored as `NULL`.
@@ -121,6 +127,8 @@ def sql_build_update(table: str, values: dict, where: dict,
 def sql_build_insert(table: str, rows: list, ignore: bool = False) -> list:
     """
     An `INSERT` per row to write.
+
+    Search: an insert statement per row, insert ignore sql built from rows, dump rows as insert queries
 
     Args:
         table: the table.
