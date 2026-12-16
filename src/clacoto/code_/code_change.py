@@ -20,6 +20,7 @@ A definition that was edited *and* moved fails both readings on its edited lines
 is a change, and a finding on it owes the rule as `stop`.
 """
 import ast
+import copy
 import difflib
 import re
 from collections import Counter
@@ -34,7 +35,7 @@ CODE_CHANGE_DEF_KINDS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 CODE_CHANGE_DIFF_ADDED = re.compile(r'^@@ [^+]*\+(\d+)(?:,(\d+))?')
 
 
-def code_change_ranges(base_text: str, now_text: str) -> list:
+def code_change_ranges(base_text: str, now_text: str, strip_docstrings: bool = False) -> list:
     """The line ranges of `now_text` that are really added or edited — moves are out.
 
     Search: changed line ranges after a move, moved lines not counted as changed.
@@ -47,6 +48,10 @@ def code_change_ranges(base_text: str, now_text: str) -> list:
     Args:
         base_text: the file before the change.
         now_text: the file after the change.
+        strip_docstrings: also drop docstring-only edits — a definition whose sole change
+            is its leading docstring reads as unchanged, and every leading docstring span
+            (module/class/function) is taken out. The code rules judge by this reading;
+            the docstring rules keep the full one.
 
     Returns:
         `(start, end)` pairs of changed line numbers; empty when the file only moved.
@@ -72,15 +77,19 @@ def code_change_ranges(base_text: str, now_text: str) -> list:
                 else:
                     touched.add(j)
 
-    touched -= _moved_definition_lines(base_text, now_text)
+    touched -= _moved_definition_lines(base_text, now_text, strip_docstrings)
 
     return _merge_ranges(touched)
 
 
 def code_change_map(repo, base=None) -> dict:
-    """`{absolute file path: {'new', 'ranges'}}` — the move-aware change map.
+    """`{absolute file path: {'new', 'ranges', 'code_ranges'}}` — the move-aware change map.
 
     Search: changed files map, move-aware diff ranges per file, which files depart.
+
+    Two readings per file: `ranges` keeps every edited line (the docstring rules judge by
+    it), `code_ranges` also drops docstring-only edits — a definition whose sole change is
+    its leading docstring reads as unchanged there (the code rules judge by it).
 
     The same trio of `git diff` calls the departing-file selection uses — `base...HEAD`,
     `HEAD`, and the index — so the two answers cannot disagree about what "changed"
@@ -130,22 +139,28 @@ def code_change_map(repo, base=None) -> dict:
             file = str((top / rel).resolve())
 
             if info['new']:
-                out.setdefault(file, {'new': True, 'ranges': []})
+                out.setdefault(file, {'new': True, 'ranges': [], 'code_ranges': []})
                 continue
 
             before = _blob(top, blobs, before_ref, rel)
             after = _blob(top, blobs, after_kind, rel) if after_kind else _worktree(top, rel)
-            ranges = (code_change_ranges(before, after)
-                      if before is not None and after is not None else info['ranges'])
 
-            out.setdefault(file, {'new': False, 'ranges': []})['ranges'].extend(ranges)
+            if before is not None and after is not None:
+                ranges = code_change_ranges(before, after)
+                code_ranges = code_change_ranges(before, after, strip_docstrings=True)
+            else:
+                ranges = code_ranges = info['ranges']
+
+            entry = out.setdefault(file, {'new': False, 'ranges': [], 'code_ranges': []})
+            entry['ranges'].extend(ranges)
+            entry['code_ranges'].extend(code_ranges)
 
     rc, listed, _err = git_command_run(top, 'ls-files', '--others', '--exclude-standard')
 
     if rc == 0:
         for one in listed.splitlines():
             if one.strip():
-                out[str((top / one).resolve())] = {'new': True, 'ranges': []}
+                out[str((top / one).resolve())] = {'new': True, 'ranges': [], 'code_ranges': []}
 
     if not has_head:
         # No commit yet — nothing to compare against, so the whole index is fresh code.
@@ -154,7 +169,8 @@ def code_change_map(repo, base=None) -> dict:
         if rc == 0:
             for one in listed.splitlines():
                 if one.strip():
-                    out.setdefault(str((top / one).resolve()), {'new': True, 'ranges': []})
+                    out.setdefault(str((top / one).resolve()),
+                                   {'new': True, 'ranges': [], 'code_ranges': []})
 
     return out
 
@@ -179,27 +195,74 @@ def code_change_stops(change: dict, line: int = 0) -> bool:
     return any(start <= line <= end for start, end in change.get('ranges', ()))
 
 
-def _moved_definition_lines(base_text: str, now_text: str) -> set:
+def _docstring_span(node):
+    """The 1-based line span of a module/class/function's leading docstring, or None.
+
+    The leading `Expr` holding a string constant is the docstring (`ast.get_docstring`'s
+    own reading); its span is what a docstring-only edit touches.
+    """
+    body = getattr(node, 'body', None)
+
+    if body and isinstance(body[0], ast.Expr) \
+            and isinstance(getattr(body[0], 'value', None), ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        return body[0].lineno, body[0].end_lineno or body[0].lineno
+
+    return None
+
+
+def _stripped_dump(node) -> str:
+    """`ast.dump` of a definition with its leading docstring dropped — the code alone.
+
+    A definition whose only edit is its docstring has the same stripped dump as the base:
+    the code rules read it as unchanged, while the docstring rules still see the edit.
+    """
+    if _docstring_span(node) is None:
+        return ast.dump(node)
+
+    clone = copy.copy(node)
+    clone.body = node.body[1:]
+
+    return ast.dump(clone)
+
+
+def _moved_definition_lines(base_text: str, now_text: str,
+                            strip_docstrings: bool = False) -> set:
     """Now-side 0-based lines of definitions whose body is identical to a same-named
-    definition of the base: a move even when the text shifted (a re-indent, a new seam)."""
+    definition of the base: a move even when the text shifted (a re-indent, a new seam).
+
+    With `strip_docstrings`, the comparison drops the leading docstring of every body, so
+    a definition whose sole change is its docstring reads as moved too — and every leading
+    docstring span (module/class/function) is taken out outright: a docstring edit is not
+    a code change. The docstring rules keep the full reading (`strip_docstrings` false).
+    """
     try:
         base_tree = ast.parse(base_text)
         now_tree = ast.parse(now_text)
     except SyntaxError:
         return set()
 
+    dump = _stripped_dump if strip_docstrings else ast.dump
     base_bodies = {}
 
     for node in ast.walk(base_tree):
         if isinstance(node, CODE_CHANGE_DEF_KINDS):
-            base_bodies.setdefault(node.name, set()).add(ast.dump(node))
+            base_bodies.setdefault(node.name, set()).add(dump(node))
 
     out = set()
 
     for node in ast.walk(now_tree):
         if isinstance(node, CODE_CHANGE_DEF_KINDS):
-            if ast.dump(node) in base_bodies.get(node.name, ()):
+            if dump(node) in base_bodies.get(node.name, ()):
                 out.update(range(node.lineno - 1, node.end_lineno or node.lineno))
+
+    if strip_docstrings:
+        for node in ast.walk(now_tree):
+            if isinstance(node, (ast.Module, *CODE_CHANGE_DEF_KINDS)):
+                span = _docstring_span(node)
+
+                if span:
+                    out.update(range(span[0] - 1, span[1]))
 
     return out
 

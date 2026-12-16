@@ -387,7 +387,8 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
         typos.setdefault(str(Path(file).resolve()), set()).add(one['line'])
         out.append(_at(file, one['line'], one['text'][:40], CODE_LINT_SEARCH, changes,
                        CODE_LINT_HINTS[CODE_LINT_SEARCH]
-                       + ' — the marker is misspelled, the search will not index it'))
+                       + ' — the marker is misspelled, the search will not index it',
+                       docstring=True))
 
     for one in _files_of(spot):
         out.extend(_lint_file(one, spot, changes, cyrillic,
@@ -659,6 +660,13 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     if not _is_tool(path):
         return out
 
+    # The order rules block by inheritance, yet a docstring-only edit must not drag the
+    # old private-above-public debt into a stop: such a change reads as `look`, while an
+    # untouched file and a real code edit keep the inherited `stop` (code_change map).
+    for one in out:
+        if one['kind'] in (CODE_LINT_PUBLIC_LATE, CODE_LINT_MAIN_LATE):
+            one['level'] = CODE_LINT_LOOK if _docstring_only(change) else CODE_LINT_STOP
+
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -879,13 +887,15 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
     """
     out = []
     glue = path.name == 'conftest.py'
-    level_file = CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
 
     # T3 — the module docstring says what is covered. No Search line: a test is not a tool
-    # the catalog indexes, so only the summary is asked of it.
+    # the catalog indexes, so only the summary is asked of it. A docstring rule: it judges
+    # the head of the file, not a test function's docstring edit elsewhere.
     lit = _docstring_literal(tree)
 
     if lit is None or not lit.value.strip():
+        level_file = (CODE_LINT_STOP if _docstring_region_changed(change, 1, 1)
+                      else CODE_LINT_LOOK)
         out.append(_at(str(path), 1, path.name, CODE_LINT_DOCSTRING, None,
                        CODE_LINT_HINTS[CODE_LINT_DOCSTRING], level_file))
 
@@ -924,12 +934,16 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
                            CODE_LINT_HINTS[CODE_LINT_TEST_NAME], level))
             continue
 
-        # T4 — the test says what it catches.
+        # T4 — the test says what it catches. A docstring rule: it judges this test's own
+        # docstring region, not a code edit elsewhere in the file.
         lit = _docstring_literal(node)
 
         if lit is None or not lit.value.strip():
+            doc_level = (CODE_LINT_STOP
+                         if _docstring_region_changed(change, node.lineno, node.lineno)
+                         else CODE_LINT_LOOK)
             out.append(_at(str(path), node.lineno, name, CODE_LINT_TEST_DOCSTRING, None,
-                           CODE_LINT_HINTS[CODE_LINT_TEST_DOCSTRING], level))
+                           CODE_LINT_HINTS[CODE_LINT_TEST_DOCSTRING], doc_level))
 
         # T8 — the test asserts or raises, unless it documents itself as a no-raise test.
         doc = ast.get_docstring(node) or ''
@@ -1102,11 +1116,18 @@ def _test_duplicate_checks(spot: Path) -> list:
 def _docstring_checks(tree, path: Path, change: dict, typo_lines: set) -> list:
     """The module docstring exists, its first line is a summary, and it carries Search."""
     lit = _docstring_literal(tree)
-    level = CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
 
     if lit is None or not lit.value.strip():
+        # A missing module docstring is judged at the head of the file: a function's
+        # Search line elsewhere does not promote it — only a change right here does.
+        level = (CODE_LINT_STOP if _docstring_region_changed(change, 1, 1)
+                 else CODE_LINT_LOOK)
         return [_at(str(path), 1, path.name, CODE_LINT_DOCSTRING, None,
                     CODE_LINT_HINTS[CODE_LINT_DOCSTRING], level)]
+
+    level = (CODE_LINT_STOP
+             if _docstring_region_changed(change, lit.lineno, lit.end_lineno or lit.lineno)
+             else CODE_LINT_LOOK)
 
     if not _has_search(lit.value) and not _typos_inside(typo_lines, lit):
         return [_at(str(path), 1, path.name, CODE_LINT_SEARCH, None,
@@ -1129,6 +1150,7 @@ def _function_checks(tree, path: Path, change: dict, typo_lines: set) -> list:
         if name.startswith('_'):
             continue
 
+        # The name rules judge the code: a docstring-only edit does not promote them.
         level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
 
         if name not in (prefix, path.stem) and not name.startswith(prefix + '_'):
@@ -1142,14 +1164,22 @@ def _function_checks(tree, path: Path, change: dict, typo_lines: set) -> list:
 
         lit = _docstring_literal(node)
 
+        # The Search rule judges the docstring itself: its own region's change decides.
         if lit is None or not lit.value.strip():
+            doc_level = (CODE_LINT_STOP
+                         if _docstring_region_changed(change, node.lineno, node.lineno)
+                         else CODE_LINT_LOOK)
             out.append(_at(str(path), node.lineno, name, CODE_LINT_SEARCH, None,
                            f'a public function has no docstring; '
-                           f'{CODE_LINT_HINTS[CODE_LINT_SEARCH]}', level))
+                           f'{CODE_LINT_HINTS[CODE_LINT_SEARCH]}', doc_level))
         elif not _has_search(lit.value) and not _typos_inside(typo_lines, lit):
+            doc_level = (CODE_LINT_STOP
+                         if _docstring_region_changed(change, lit.lineno,
+                                                      lit.end_lineno or lit.lineno)
+                         else CODE_LINT_LOOK)
             out.append(_at(str(path), node.lineno, name, CODE_LINT_SEARCH, None,
                            f'{CODE_LINT_HINTS[CODE_LINT_SEARCH]} of function `{name}`',
-                           level))
+                           doc_level))
 
     return out
 
@@ -1710,40 +1740,71 @@ def _profile_of(path: Path) -> str:
 
 
 def _at(file: str, line: int, name: str, kind: str, changes, what: str,
-        level: str = None) -> dict:
+        level: str = None, docstring: bool = False) -> dict:
     """A finding row — the same shape for every rule, so callers never special-case.
 
     A caller that already resolved the level (a definition-level rule, checked against
     the node's own lines) passes it; a line-level caller passes `changes` and the file's
-    changedness decides.
+    changedness decides. A docstring rule passes `docstring=True` to judge by the full
+    ranges (the edited docstring counts), not the docstring-stripped code reading.
     """
     if level is None:
-        level = (_level_of(_change_of(Path(file), changes)) if changes is not None
-                 else CODE_LINT_STOP)
+        level = (_level_of(_change_of(Path(file), changes), docstring=docstring)
+                 if changes is not None else CODE_LINT_STOP)
 
     return {'file': file, 'line': line, 'name': name, 'kind': kind, 'level': level,
             'what': what, 'scope': 'module'}
 
 
-def _changed_uses(change: dict, node=None) -> bool:
+def _changed_uses(change: dict, node=None, docstring: bool = False) -> bool:
     """Was this definition (or, without a node, this file) added or changed.
 
     The ranges are move-aware (`code_change_map`): a line that only moved is not in them,
-    so a definition that changed place alone owes nothing as new.
+    so a definition that changed place alone owes nothing as new. The code rules read
+    `code_ranges` — a docstring-only edit is not a code change, so a definition whose sole
+    edit is its docstring owes nothing here. The docstring rules pass `docstring=True` to
+    judge by the full `ranges`, where the edited docstring still counts.
     """
-    if change['new']:
+    if change.get('new'):
         return True
 
+    ranges = change.get('ranges', ()) if docstring else change.get(
+        'code_ranges', change.get('ranges', ()))
+
     if node is None:
-        return bool(change['ranges'])
+        return bool(ranges)
 
     return any(node.lineno <= last and start <= (node.end_lineno or node.lineno)
-               for start, last in change['ranges'])
+               for start, last in ranges)
 
 
-def _level_of(change: dict) -> str:
+def _docstring_only(change: dict) -> bool:
+    """Did the file change, but only in its docstrings — code lines untouched.
+
+    The order rules block by inheritance, yet a docstring edit must not drag the old
+    private-above-public debt into a stop: such a change reads as `look`, while an
+    untouched file (no change at all) and a real code edit keep the inherited `stop`.
+    """
+    return (bool(change.get('ranges')) and not change.get('new')
+            and not bool(change.get('code_ranges', change.get('ranges'))))
+
+
+def _docstring_region_changed(change: dict, lo: int, hi: int) -> bool:
+    """Did the change touch the docstring region `[lo, hi]` — the docstring rules' reading.
+
+    A new file owes its docstring whole; otherwise the full (docstring-keeping) ranges
+    must overlap the region. A docstring edit elsewhere in the file does not promote this
+    one: the module docstring is not changed by a function's Search line.
+    """
+    if change.get('new'):
+        return True
+
+    return any(start <= hi and lo <= last for start, last in change.get('ranges', ()))
+
+
+def _level_of(change: dict, docstring: bool = False) -> str:
     """The level of a file-level finding: `stop` when the file has changed lines, else `look`."""
-    return CODE_LINT_STOP if _changed_uses(change) else CODE_LINT_LOOK
+    return CODE_LINT_STOP if _changed_uses(change, docstring=docstring) else CODE_LINT_LOOK
 
 
 def _change_of(path, changes) -> dict:

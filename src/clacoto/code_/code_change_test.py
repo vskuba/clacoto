@@ -114,6 +114,47 @@ def test_ranges_a_pure_addition_owes_every_added_line():
     assert code_change_ranges(base, now) == [(4, 8)]
 
 
+def test_ranges_a_docstring_only_edit_is_not_a_code_change():
+    """A function whose sole edit is its docstring: the full reading owes the lines, the
+    docstring-stripped reading owes nothing — the code rules must not stop on it."""
+    base = 'def go():\n    """Goes."""\n    return 1\n'
+    now = 'def go():\n    """Goes.\n\n    Search: go the thing.\n    """\n    return 1\n'
+
+    assert code_change_ranges(base, now) == [(2, 5)]
+    assert code_change_ranges(base, now, strip_docstrings=True) == []
+
+
+def test_ranges_a_module_docstring_edit_is_not_a_code_change():
+    """The module's own docstring edited: the code reading drops it too — a module Search
+    line is not a code change."""
+    base = '"""Mod: goes.\n\nSearch: old go.\n"""\n\n\ndef go():\n    """Goes."""\n    return 1\n'
+    now = base.replace('Search: old go.', 'Search: old go, go the thing.')
+
+    assert code_change_ranges(base, now) == [(3, 3)]
+    assert code_change_ranges(base, now, strip_docstrings=True) == []
+
+
+def test_ranges_a_code_edit_survives_docstring_stripping():
+    """A real code edit still owes its line under the stripped reading — stripping the
+    docstrings does not blind the code rules to a body change."""
+    base = 'def go():\n    """Goes."""\n    return 1\n'
+    now = 'def go():\n    """Goes."""\n    return 2\n'
+
+    assert code_change_ranges(base, now, strip_docstrings=True) == [(3, 3)]
+
+
+def test_ranges_a_docstring_and_code_edit_keeps_only_the_code():
+    """Both a docstring and a body line edited: the stripped reading keeps the body line
+    and drops the docstring lines."""
+    base = 'def go():\n    """Goes."""\n    return 1\n'
+    now = 'def go():\n    """Goes far.\n\n    Search: go.\n    """\n    return 2\n'
+
+    ranges = code_change_ranges(base, now, strip_docstrings=True)
+
+    # The body edit lands on the last line of `now` (line 6); no docstring line remains.
+    assert ranges == [(6, 6)]
+
+
 # ————— code_change_map —————
 
 def test_map_a_moved_file_reads_clean(tmp_path):
@@ -127,7 +168,7 @@ def test_map_a_moved_file_reads_clean(tmp_path):
 
     moved = code_change_map(repo)
 
-    assert moved[str((repo / 'note_book.py').resolve())] == {'new': False, 'ranges': []}
+    assert moved[str((repo / 'note_book.py').resolve())] == {'new': False, 'ranges': [], 'code_ranges': []}
 
 
 def test_map_a_staged_move_reads_clean(tmp_path):
@@ -153,7 +194,7 @@ def test_map_an_untracked_file_is_new(tmp_path):
 
     moved = code_change_map(repo)
 
-    assert moved[str((repo / 'brand_new.py').resolve())] == {'new': True, 'ranges': []}
+    assert moved[str((repo / 'brand_new.py').resolve())] == {'new': True, 'ranges': [], 'code_ranges': []}
 
 
 def test_map_a_staged_new_file_is_new(tmp_path):
@@ -164,7 +205,7 @@ def test_map_a_staged_new_file_is_new(tmp_path):
 
     moved = code_change_map(repo)
 
-    assert moved[str((repo / 'brand_new.py').resolve())] == {'new': True, 'ranges': []}
+    assert moved[str((repo / 'brand_new.py').resolve())] == {'new': True, 'ranges': [], 'code_ranges': []}
 
 
 def test_map_a_pure_rename_leaves_the_content_alone(tmp_path):
@@ -179,7 +220,7 @@ def test_map_a_pure_rename_leaves_the_content_alone(tmp_path):
 
     moved = code_change_map(repo)
 
-    assert moved[str((repo / 'notepad.py').resolve())] == {'new': False, 'ranges': []}
+    assert moved[str((repo / 'notepad.py').resolve())] == {'new': False, 'ranges': [], 'code_ranges': []}
 
 
 def test_map_outside_a_repository_is_none(tmp_path):

@@ -653,6 +653,178 @@ def _note_book_write(note: str) -> None:
     assert levels == {'note_book_save': 'stop', 'note_book_load': 'look'}
 
 
+# ————— a docstring-only edit is not a code change (the code rules) —————
+
+def test_a_docstring_only_edit_does_not_stop_the_name_rules(tmp_path):
+    """A public function with a wrong prefix and no Search line: editing only its docstring
+    keeps the prefix debt advisory (the code did not change), while the Search rule — a
+    docstring rule — still stops on the edited docstring that lacks the line."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """Notebook: keeps notes.
+
+        Search: notebook save.
+        """
+
+
+        def wrong_name(note: str) -> None:
+            """Puts one note."""
+            return None
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        '"""Puts one note."""',
+        '"""Puts one note into the book.\n\n    More words.\n    """'), encoding='utf-8')
+
+    found = code_lint(tmp_path)
+    prefix = [one for one in found if one['kind'] == CODE_LINT_PREFIX]
+    search = [one for one in found
+              if one['kind'] == CODE_LINT_SEARCH and one['name'] == 'wrong_name']
+
+    assert prefix and all(one['level'] == 'look' for one in prefix)
+    assert search and all(one['level'] == 'stop' for one in search)
+
+
+def test_a_docstring_only_edit_keeps_order_debt_advisory(tmp_path):
+    """The order rule blocks by inheritance, but a docstring-only edit must not promote the
+    old private-above-public debt: it reads as look, not stop."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """Notebook: keeps notes.
+
+        Search: notebook save.
+        """
+
+
+        def _note_book_write(note: str) -> None:
+            return None
+
+
+        def note_book_save(note: str) -> None:
+            """Puts one note.
+
+            Search: notebook save note.
+            """
+            _note_book_write(note)
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        '"""Puts one note.', '"""Puts one note into the book.'), encoding='utf-8')
+
+    found = _order(tmp_path)
+
+    assert found and all(one['level'] == 'look' for one in found)
+
+
+def test_a_code_edit_keeps_order_debt_blocking(tmp_path):
+    """The other side: a real code edit in the same file keeps the inherited order debt a
+    stop — stripping docstrings does not dilute the rule for a code change."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """Notebook: keeps notes.
+
+        Search: notebook save.
+        """
+
+
+        def _note_book_write(note: str) -> None:
+            return None
+
+
+        def note_book_save(note: str) -> None:
+            """Puts one note.
+
+            Search: notebook save note.
+            """
+            _note_book_write(note)
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        'return None', 'return 1'), encoding='utf-8')
+
+    found = _order(tmp_path)
+
+    assert found and all(one['level'] == 'stop' for one in found)
+
+
+def test_a_docstring_only_edit_does_not_stop_the_test_file_rule(tmp_path):
+    """A runnable tool missing its test file: a docstring-only edit keeps the missing-test
+    debt advisory; a code edit makes it stop."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_take.py', '''
+        """Takes a note.
+
+        Search: take a note.
+
+        Run: python -m note_take --text x
+        """
+        import argparse
+
+
+        def note_take_run(text: str) -> int:
+            """Take one note.
+
+            Search: take a note run.
+            """
+            return 0
+
+
+        if __name__ == '__main__':
+            note_take_run('')
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_take.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        '"""Take one note.', '"""Take one note quickly.'), encoding='utf-8')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST]
+
+    assert found and all(one['level'] == 'look' for one in found)
+
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        'return 0', 'return 1'), encoding='utf-8')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST]
+
+    assert found and all(one['level'] == 'stop' for one in found)
+
+
+def test_a_missing_module_docstring_is_not_promoted_by_a_function_search_line(tmp_path):
+    """The module-docstring rule judges its own region: a Search line added to a function
+    does not promote the missing module docstring — only a change at the head does."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        def note_book_save(note: str) -> None:
+            """Puts one note.
+
+            Search: notebook save note.
+            """
+            return None
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        'Search: notebook save note.', 'Search: notebook save note, save the note.'),
+        encoding='utf-8')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_DOCSTRING]
+
+    assert found and all(one['level'] == 'look' for one in found)
+
+
 # ————— the fix engine, inherited untouched —————
 
 def test_fix_moves_private_below_last_public(tmp_path):
