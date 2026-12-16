@@ -18,7 +18,9 @@ cct = "clacoto.cct:cct_main"
 # pip-installed; a project that runs from a checkout declares it instead with
 # `pytest_plugins = ["clacoto.tests_.tests_isolation"]` in its conftest.
 [project.entry-points.pytest11]
-clacoto_tests_isolation = "clacoto.tests_.tests_isolation"
+# Named by the module path on purpose: a conftest that also lists it in pytest_plugins then
+# registers the same name and pytest skips the duplicate instead of refusing to start.
+"clacoto.tests_.tests_isolation" = "clacoto.tests_.tests_isolation"
 
 # Standard src layout: the 93 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
