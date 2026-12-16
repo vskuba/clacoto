@@ -48,6 +48,8 @@ from clacoto.config_.config_env import (  # the names come from the env registry
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
+# Env prefixes of plugin options a console carries — dropped for every test (the console guard).
+CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
 # The watched set of the real home: a test that changes one of these files fails the run.
 CLACOTO_HOME_GUARD_FILES = (
@@ -213,9 +215,6 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch, request):
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path(os.environ.get('HOME') or home)))
     return home
 
-
-# Env prefixes of plugin options a console carries — dropped for every test (the console guard).
-CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
 @pytest.fixture(autouse=True)
 def _clacoto_console_env_guard(monkeypatch, request):
