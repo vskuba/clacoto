@@ -1,5 +1,7 @@
 """Field-validation errors — in human language.
 
+Search: field validation errors in human language, pydantic error list to one phrase, readable message for bad input
+
 FastAPI answers bad input with a list of objects: `[{"type": "string_too_short",
 "loc": ["body", "password"], "msg": "String should have at least 1 character", …}]`.
 For a client that is exhaustive, for a human it is not: the page honestly printed this
@@ -61,7 +63,10 @@ UVICORN_VALIDATION_MAX = 3
 
 
 def uvicorn_validation_message(errors: list) -> str:
-    """A list of pydantic errors → one phrase for a human."""
+    """A list of pydantic errors → one phrase for a human.
+
+    Search: pydantic errors to one phrase for a human, bad input explained in words, which field is wrong and how
+    """
     parts = []
     for error in (errors or [])[:UVICORN_VALIDATION_MAX]:
         text = _error_text(error)
@@ -79,7 +84,10 @@ def uvicorn_validation_message(errors: list) -> str:
 
 
 async def uvicorn_validation_handler(request: Request, exc: RequestValidationError):
-    """The answer to bad input: the same `detail` as the other refusals have."""
+    """The answer to bad input: the same `detail` as the other refusals have.
+
+    Search: answer to bad input like other refusals, detail shaped validation error, unify validation response
+    """
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                         content={'detail': uvicorn_validation_message(exc.errors())})
 

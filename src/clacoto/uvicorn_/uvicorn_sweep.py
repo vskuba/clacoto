@@ -1,5 +1,7 @@
 """Walk the panel's pages and say which of them are dead.
 
+Search: walk the panel pages and say which are dead, will a human see this page, green suite yet broken pages
+
 The suite checks the domain and the handlers, but does not answer the question "will a
 human see this?". Between a green suite and a working page lies a layer where the most
 unpleasant defects live: a JS error tears the module mid-way (the markup is already drawn
@@ -134,6 +136,8 @@ def uvicorn_sweep(pages: list, base: str = '', user: str = '',
                   skip: tuple = ()) -> dict:
     """Walk the panel's pages; return which of them are dead.
 
+    Search: walk all panel pages for dead ones, which pages of the admin are broken, sweep the panel for errors
+
     Args:
         pages: the page paths (`['/admin/orders', '/']`).
         base: the panel's address; empty — from `.env`.
@@ -162,6 +166,8 @@ def uvicorn_sweep_page(page: str, base: str = '', user: str = '',
                        password: str = '', size: tuple = (1700, 900),
                        skip: tuple = ()) -> list:
     """Walk one page and its tabs; return the findings in words.
+
+    Search: walk one page and its tabs, findings in words for a single page, check a panel page and its tabs
 
     Returns:
         A list of findings (`['stat: STUCK on "Загрузка…"']`); empty — intact.

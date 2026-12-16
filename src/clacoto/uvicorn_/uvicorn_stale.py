@@ -1,6 +1,8 @@
 """
 Whether the panel runs the edit or still old code: the container's start against changed files.
 
+Search: does the panel run the edit or old code, container start against changed files, pyc newer than the module check
+
 The panel's container has no `--reload`: a file on disk is changed, but the process inside
 the container loaded the module at its own start — tests and requests go to the old code,
 and the edit "does not work" although it does. Plus dead `.pyc`: a removed module's
@@ -20,6 +22,8 @@ UVICORN_STALE_SKIP = ('.venv', '.git', 'node_modules')
 
 def uvicorn_stale_check(root='.', service='uvicorn') -> dict:
     """Whether the running panel's code is older, and which .pyc outlived their modules.
+
+    Search: is the running panel code older, which pyc outlived their modules, did the container pick up the edit
 
     Args:
         root: the project root (a git tree with changed files).

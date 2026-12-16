@@ -1,6 +1,8 @@
 """
 A copy of the panel's page as a full-fledged origin: the body — from the proxy, everything else — to the panel.
 
+Search: copy of the panel page as a full origin, body from the proxy everything else to the panel, browser page that behaves like the real one
+
 `uvicorn_page_capture` rewrites root links to the panel's address — fine for measuring the
 geometry of saved HTML, but the page on the copy lives incompletely: its own `fetch`
 (`${base}/api/...`) go off to a foreign temp origin and stall without the panel's cookies.
@@ -45,6 +47,8 @@ import httpx
 def uvicorn_mirror(page: str, base: str = '', user: str = '',
                    password: str = '') -> contextlib.AbstractContextManager:
     """The panel's page as a full-fledged origin; a contextmanager yielding the copy's URL.
+
+    Search: serve the panel page as its own origin, mirrored page url for browser tests, full copy of a panel page
 
     The page's body is taken fresh and served by its own path; `/static/`, `/api/` and
     everything else is proxied to the panel by a logged-in client.

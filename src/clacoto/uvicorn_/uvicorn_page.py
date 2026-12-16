@@ -1,6 +1,8 @@
 """
 The panel's live page — in full, for measurements and comparing what is served.
 
+Search: panel live page in full for measurements, complete html of a served page, page that the trimming log hides
+
 `uvicorn_panel` goes to the panel under credentials but prints the answer trimmed by the
 log: a 30+ KB page barely reaches part of the way out of the console, and a probe with an
 incomplete body "under-writes" itself. Hence two functions:
@@ -39,6 +41,8 @@ async def uvicorn_page_capture(path, out='', method='GET', body=None,
                                base='') -> str:
     """The full HTML of a live page — into a file; root links rewritten to the panel.
 
+    Search: full html of a live page into a file, capture a panel page with links rewritten, save the served page for geometry checks
+
     Args:
         path: the page's/resource's path on the panel ('/admin/photo/search').
         out: where to put the file; empty — a temp directory, the name — path's own.
@@ -71,6 +75,8 @@ async def uvicorn_page_capture(path, out='', method='GET', body=None,
 
 async def uvicorn_page_serves(marker, path='/', base='') -> dict:
     """Whether the edit reached what is served: the marker is looked for in the panel's answer by path.
+
+    Search: did the edit reach what is served, marker looked for in the panel answer, does the served page contain the change
 
     Args:
         marker: what we look for (a class, a template line — whatever was edited).

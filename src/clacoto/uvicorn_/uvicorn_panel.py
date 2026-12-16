@@ -105,6 +105,8 @@ async def uvicorn_panel_client(base: str = '', user: str = '',
                                password: str = '', root: str = '') -> UvicornPanelClient:
     """A logged-in panel client: the cookies are right, 401 — a re-login by itself.
 
+    Search: logged in panel client, cookies right and re-login on forty one, a client for the admin panel
+
     Args:
         base: the address; empty — `uvicorn_panel_base()`.
         user, password: credentials; empty — ADMIN_USERNAME/ADMIN_PASSWORD from `.env`.
@@ -126,6 +128,8 @@ async def uvicorn_panel_client(base: str = '', user: str = '',
 
 async def uvicorn_panel_login(base: str, user: str, password: str) -> httpx.Cookies:
     """Login by the panel's contract: **a JSON body, not a form** (to a form it answers 422).
+
+    Search: login to the panel with a json body, form gives four twenty two, sign in under panel credentials
 
     A separate public function, because the panel has one login but it has two users: a
     one-off live check (here) and the suite's wrapper (`tests_/tests_panel.py`). Their
