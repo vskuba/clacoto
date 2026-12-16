@@ -7,6 +7,8 @@ from clacoto.logging_.logging_ import logger_info
 def json_from_string(string: str, raise_on_error: bool = False) -> dict:
     """Extract a JSON object from an LLM response without trusting its cleanliness.
 
+    Search: extract json from an llm answer, parse a model response with chatter, cut an object out of markdown fences
+
     The model precedes the object with chatter ("Done, blah-blah. {…}"), wraps it
     in ```json and appends text after the closing brace. The function cuts everything
     before the first `{` and drops the tail by brace balance.
