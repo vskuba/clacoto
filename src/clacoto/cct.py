@@ -1,6 +1,8 @@
 """
 The pip `cct`: the console_scripts twin of the plugin's `bin/cct`.
 
+Search: pip console entry cct, run clacoto tools from command line, cct command dispatcher
+
 `bin/cct` walks cwd for the project, puts the project's tools and the layer on
 `PYTHONPATH` and runs `clacoto.project.project_tools --root <project>`. A console script has
 no `PYTHONPATH` step and — measured — no cwd on `sys.path` at all: the layer's
@@ -25,6 +27,8 @@ import sys
 
 def cct_main(argv=None) -> int:
     """The `cct` console entry: find the project, put it first, dispatch to project_tools.
+
+    Search: start the cct console command, dispatch a tool by module name, put the project first on sys.path
 
     Args:
         argv: the arguments after the command name; empty — `sys.argv[1:]`.
