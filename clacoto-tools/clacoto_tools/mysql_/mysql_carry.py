@@ -1,6 +1,8 @@
 """
 Carry rows from one database to another, translating links by a natural key.
 
+Search: carry rows between databases by natural key, copy a table from prod to yours, links translated not ids
+
 The task sounds simple — "copy `companion` from production to yours" — yet by hand it is a
 long and dangerous job: databases number rows their own way, so an `INSERT` with someone else's `id` either
 bumps into a taken number or (worse) glues the row to **someone else's** record.
@@ -79,6 +81,8 @@ def mysql_carry(table, source, target, key, translate=(), where='',
                 chunk=MYSQL_CARRY_CHUNK) -> dict:
     """Carry a table's rows between databases: links are translated by a key, id does not travel.
 
+    Search: carry a table between databases, copy rows translating foreign keys, move data with ids not travelling
+
     Args:
         table: the table — the same one at the source and the recipient.
         source: the source database command (SQL on input, rows as the answer).
@@ -141,6 +145,8 @@ def mysql_carry(table, source, target, key, translate=(), where='',
 def mysql_carry_apply(plan, target) -> dict:
     """Apply the built carry to the recipient database.
 
+    Search: apply the built carry to the receiving db, write the carried rows, execute the carry plan
+
     Args:
         plan: what `mysql_carry` returned.
         target: the recipient database command.
@@ -160,7 +166,10 @@ def mysql_carry_apply(plan, target) -> dict:
 
 
 def mysql_carry_format(plan) -> str:
-    """The report in words: how many will go, what will not and why."""
+    """The report in words: how many will go, what will not and why.
+
+    Search: carry report in words, how many rows go and what stays, render the carry plan
+    """
     out = [f"Rows to go: {plan['carried']}. "
            f"Columns: {len(plan['columns'])} (without `id`)."]
 
@@ -176,7 +185,10 @@ def mysql_carry_format(plan) -> str:
 
 
 def main() -> int:
-    """CLI: by default prints the SQL; `--apply` writes."""
+    """CLI: by default prints the SQL; `--apply` writes.
+
+    Search: carry rows between databases from the command line, carry as cli printing sql or applying, copy a table between dbs from the shell
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

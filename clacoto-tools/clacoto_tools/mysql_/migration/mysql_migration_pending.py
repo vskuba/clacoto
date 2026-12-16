@@ -1,6 +1,8 @@
 """
 What will actually go out to this database: the unapplied migrations and what they will do to it.
 
+Search: what will really apply to this database, unapplied migrations before deploy, dangerous spots in the going-out set
+
 Before a deploy one needs the answer not "how many files are in the directory" but
 "which of them will apply **to that** database and what will they change there". That
 answer is assembled by hand anew every time — a file list, a list of `migration_id` from
@@ -83,6 +85,8 @@ _COMMENT_BLOCK = re.compile(r'/\*.*?\*/', re.S)
 def mysql_migration_pending(migrations_dir, applied=(), source='') -> list[dict]:
     """The migrations that will apply to the database, and what they will do to it.
 
+    Search: migrations that will apply to this database, unapplied migrations with their effect, what deploys to this db next
+
     Args:
         migrations_dir: the directory with `*.sql`.
         applied: the applied `migration_id`; empty — no check against the database happened.
@@ -128,6 +132,8 @@ def mysql_migration_pending(migrations_dir, applied=(), source='') -> list[dict]
 def mysql_migration_pending_applied(source) -> list[str]:
     """The applied `migration_id` from the database one asks about.
 
+    Search: applied migration ids from the database, what yoyo already ran here, applied set of migrations
+
     Args:
         source: a command that takes SQL on stdin and prints the answer in lines.
 
@@ -152,7 +158,10 @@ def mysql_migration_pending_applied(source) -> list[str]:
 
 
 def mysql_migration_pending_format(rows, checked=True) -> str:
-    """The report in words: what goes out, what does not, and where the dangerous spots are."""
+    """The report in words: what goes out, what does not, and where the dangerous spots are.
+
+    Search: report of the going-out migrations, what applies and what is dangerous in words, render the pending list
+    """
     runs = [one for one in rows if one['runs']]
     held = [one for one in rows if not one['runs']]
     out = [f'Migrations going out: {len(runs)} of {len(rows)}.']
@@ -184,7 +193,10 @@ def mysql_migration_pending_format(rows, checked=True) -> str:
 
 
 def main() -> int:
-    """CLI: exit code 1 — the going-out set has dangerous spots; 0 — clean."""
+    """CLI: exit code 1 — the going-out set has dangerous spots; 0 — clean.
+
+    Search: pending migrations from the command line, dangerous spots check as cli with exit code, run the migration pending report
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

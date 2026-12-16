@@ -1,6 +1,8 @@
 """
 The database being asked is described by **the operator's command** — the skill of asking it lives here.
 
+Search: ask a database described by an operator command, the asking skill over any db command, run the db command the project gave
+
 One's own database is reachable via `.env` (`mysql_query`), someone else's is not: production sits behind ssh, a copy
 lives in another container, a rehearsal database is spun up for a while. For them one
 convention has settled: a database is described by **a command that takes SQL on input and prints the answer**.
@@ -68,6 +70,8 @@ MYSQL_SOURCE_NOISE = ('[Warning] Using a password',)
 def mysql_source_ask(source, sql='', timeout=MYSQL_SOURCE_TIMEOUT) -> dict:
     """Ask the database with its own command; the decision about failure is the caller's.
 
+    Search: ask the database with its own command, run the db command keeping the answer, one database question via the command
+
     Args:
         source: a command that takes SQL on input and prints the answer.
         sql: the query; empty — the command runs as it is (it is its own query).
@@ -102,6 +106,8 @@ def mysql_source_ask(source, sql='', timeout=MYSQL_SOURCE_TIMEOUT) -> dict:
 def mysql_source_rows(source, sql, what='', timeout=MYSQL_SOURCE_TIMEOUT) -> list:
     """Answer rows as a table: a list of tuples over the columns.
 
+    Search: db answer rows as tuples, table of rows from a command answer, parse command output into rows
+
     Args:
         source: the database command.
         sql: the query.
@@ -128,6 +134,8 @@ def mysql_source_rows(source, sql, what='', timeout=MYSQL_SOURCE_TIMEOUT) -> lis
 
 def mysql_source_json(source, sql, what='', timeout=MYSQL_SOURCE_TIMEOUT):
     """The answer as JSON, not broken by batch-mode escaping.
+
+    Search: db answer as json unbroken by escaping, batch mode safe json from the db, json rows from the command
 
     Args:
         source: the database command.

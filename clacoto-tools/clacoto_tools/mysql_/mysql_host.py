@@ -76,6 +76,8 @@ def mysql_host_container(root: str = '') -> str:
     """
     The name of the container holding the database — for what only works inside it (a dump, a console).
 
+    Search: which container holds the database, name of the mysql container, enter the db container name
+
     Args:
         root: path to a neighbouring checkout; empty — this project.
 
@@ -88,7 +90,10 @@ def mysql_host_container(root: str = '') -> str:
 
 
 def mysql_host_reachable(host: str, port: int, timeout: float = 2.0) -> bool:
-    """Whether a TCP port answers: the database is alive and the network (VPN, compose) reaches it."""
+    """Whether a TCP port answers: the database is alive and the network (VPN, compose) reaches it.
+
+    Search: is the database port answering, db alive and reachable through the vpn, tcp check of the database host
+    """
     return not net_port_free(port, host=host, timeout=timeout)
 
 

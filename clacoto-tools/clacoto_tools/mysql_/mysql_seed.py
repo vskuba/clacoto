@@ -44,6 +44,8 @@ def mysql_seed_up(probe_table: str, seeds_dir: str = '') -> dict:
     """
     Apply the latest seed file if the database is empty.
 
+    Search: apply the newest seed to an empty database, seed the dev database from a file, fill an empty db with seed data
+
     Args:
         probe_table: the table emptiness is measured against (see the module
             docstring — it has no default and cannot have one).
@@ -94,6 +96,8 @@ def mysql_seed_up(probe_table: str, seeds_dir: str = '') -> dict:
 def mysql_seed_split(sql: str) -> list[str]:
     """
     Split an SQL dump into separate statements on `;`.
+
+    Search: split an sql dump into statements, cut a dump on semicolons, statements list from a dump text
 
     ⚠ The parsing lives in `sql_/sql_split.py` — one implementation for dumps and for migrations. Here
     a door under the old name remains: two projects call it, and renaming

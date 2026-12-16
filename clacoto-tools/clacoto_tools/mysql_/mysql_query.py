@@ -1,6 +1,8 @@
 """
 A one-off query to the project database — with a ready address, without a password in the command line.
 
+Search: one-off query to the project database, sql from the command line without a password, query with the address from registries
+
 The living habit looks like this: `docker exec <container> mysql -uroot -p<password> -e '…'`.
 Everything about it is bad at once — the container name is guessed, the password is visible in `ps` and stays
 in the history, the answer arrives as an ASCII-art picture, and an access or syntax error
@@ -81,6 +83,8 @@ def mysql_query_run(sql: str, params: tuple = (), limit: int = 0, root: str = ''
     """
     Run one query and return the result.
 
+    Search: run one sql query and return rows, one-off query against the project db, quick select from the code
+
     They ask in words: throw a select into the application database; the credentials pull themselves from .env.
 
     Args:
@@ -107,6 +111,8 @@ def mysql_query_run(sql: str, params: tuple = (), limit: int = 0, root: str = ''
 def mysql_query_exec(sql: str, target: dict, params: tuple = (), limit: int = 0) -> dict:
     """
     Run a query by an explicit address: host, database and credentials arrive as a ready dict.
+
+    Search: query with an explicit address dict, run sql on host port user passed in, query a named database directly
 
     It serves tools whose address sits not in a profile but in the project registry: they assembled
     `target` (`host`, `port`, `user`, `password`, `database`, `ssl`, `wireguard`) —
@@ -147,6 +153,8 @@ def mysql_query_target(root: str = '', profile: str = '') -> dict:
     Where the connection goes and with which credentials: `host`, `port`, `user`, `password`,
     `database`, `ssl`, `wireguard` (a tunnel config or empty).
 
+    Search: where the connection goes and how, target host port user password resolved, the resolved db target
+
     Without `profile` — the project database (`MYSQL_*` and the container search, `mysql_host_address`).
     With `profile` — the `MYSQL_<PROFILE>_*` keys as they are, no containers; without `root`
     they are read from `.env`/`.env.local` of the current directory.
@@ -183,6 +191,8 @@ def mysql_query_route(target: dict):
     """
     The address from which the `target` database is actually reachable — for the duration of the block.
 
+    Search: reachable address of the target database, route to the db for the block, tunnel or host fix for the query
+
     The tunnel (`target['wireguard']`) is raised only if the system `wg0`
     is down: with it up we go directly — the same key twice would tear both tunnels.
     Without a tunnel the address is checked beforehand, so the error says "VPN?", not
@@ -208,6 +218,8 @@ def mysql_query_read_only(sql: str) -> bool:
     """
     Whether the query reads — and only reads.
 
+    Search: does this query only read, read only check of sql text, is this select only
+
     The first word of each statement is checked: comments and empty statements
     are skipped. The point is to keep an edit out of a place where a look was asked for.
 
@@ -230,6 +242,8 @@ def mysql_query_read_only(sql: str) -> bool:
 def mysql_query_format(result: dict, style: str = 'table') -> str:
     """
     Show the result: `table` — for a human, `json` — for parsing, `csv` — for transfer.
+
+    Search: print query result as table json or csv, result rendering for a human or parsing, format the db answer
 
     Args:
         result: what `mysql_query_run` returned.
@@ -263,6 +277,8 @@ def mysql_query_await(sql: str, after: str = '', timeout: float = 90.0,
                       database: str = '') -> dict:
     """
     Wait until a query's answer changes — instead of sleeping and repeating by hand.
+
+    Search: wait until a query answer changes, poll a db value instead of sleeping, wait for the database state to move
 
     Args:
         sql: a read-only query; judged by the same `mysql_query_read_only` as `sql`.

@@ -1,6 +1,8 @@
 """
 Column collations: where the databases diverged and which query will fall over on it.
 
+Search: column collations that diverged between databases, which query falls over on collation, collation drift of columns
+
 A collation is set when the database is created and outlives it by years. Production,
 born on MySQL 8, gets `utf8mb4_0900_ai_ci`; a database raised from an old
 dump or on MariaDB — `utf8mb4_general_ci`. The data is identical, yet a query
@@ -57,6 +59,8 @@ def mysql_collate_of(table: str, column: str = '', source: str = '') -> dict:
     """
     The collations of a table's columns.
 
+    Search: collations of a table columns, what collation does this column have, column collation listing
+
     Args:
         table: the table.
         column: a single column; empty — all text ones.
@@ -105,6 +109,8 @@ def mysql_collate_diff(left: dict, right: dict) -> list:
     """
     Columns whose collations diverged.
 
+    Search: columns whose collations diverged, collation differences between databases, where collations stopped matching
+
     Returns:
         List of `(column, left, right)`; empty — no divergences.
     """
@@ -116,6 +122,8 @@ def mysql_collate_diff(left: dict, right: dict) -> list:
 def mysql_collate_risks(sql_text: str) -> list:
     """
     Spots in the migration text that fall over on differing collations.
+
+    Search: migration spots that fall on collations, queries that break on collation drift, collation risk lines of a migration
 
     Args:
         sql_text: the migration text.
@@ -138,7 +146,10 @@ def mysql_collate_risks(sql_text: str) -> list:
 
 def mysql_collate_format(diff: list, risks: list, left: str = 'left',
                          right: str = 'right') -> str:
-    """The report in words: how the databases diverged and what will fall over on it."""
+    """The report in words: how the databases diverged and what will fall over on it.
+
+    Search: collation divergence report in words, what will fall over and where, render the collation diff
+    """
     lines = []
 
     if diff:
