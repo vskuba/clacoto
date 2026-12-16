@@ -366,6 +366,9 @@ def config_root_git(cwd, *args: str) -> str:
 
     ⚠ A 10 s ceiling: `git` hangs in a directory on a network share or with a
     broken index, and the project root is asked from every entry point.
+
+    ⚠ This module ships self-contained in the wheel (stdlib only, no layer import), so the
+    runner stays here; `git_.git_command` is the full-layer mirror of the same call.
     """
     try:
         done = subprocess.run(['git', *args], cwd=str(cwd), capture_output=True,
