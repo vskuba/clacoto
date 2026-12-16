@@ -1,5 +1,7 @@
 """List page: offset, limit and page count — in one answer.
 
+Search: pagination of a list page, offset limit and page count in one answer, page arithmetic for a panel
+
 Page arithmetic looks like three lines and gets rewritten in every list:
 `offset = (page - 1) * per_page`, `pages = max(1, -(-total // per_page))`. By
 the time this module appeared it sat **in six places across three projects** —
@@ -44,6 +46,8 @@ def page_slice(page: int = 1, per_page: int = PAGE_SLICE_PER_PAGE,
                total: int = None) -> dict:
     """Page bounds: `{'page', 'per_page', 'offset', 'limit', 'pages'}`.
 
+    Search: page bounds offset and limit, current page window for a query, page and per page to offset
+
     Args:
         page: number starting at one; below one or not a number — the first page.
         per_page: rows per page; clamped by `PAGE_SLICE_PER_PAGE_MAX`.
@@ -75,6 +79,8 @@ def page_slice(page: int = 1, per_page: int = PAGE_SLICE_PER_PAGE,
 def page_count(total: int, per_page: int = PAGE_SLICE_PER_PAGE) -> int:
     """How many pages a list has; an empty list has one.
 
+    Search: how many pages a list has, page count of a total, empty list has one page
+
     ⚠ Round-up division without `math.ceil`: it converts to float, and on large
     lists (millions of rows) the last page would be lost to rounding.
     `-(-a // b)` stays integral and is always exact.
@@ -87,6 +93,8 @@ def page_count(total: int, per_page: int = PAGE_SLICE_PER_PAGE) -> int:
 def page_answer(rows: list, total: int, page: int = 1,
                 per_page: int = PAGE_SLICE_PER_PAGE, **extra) -> dict:
     """The page envelope — the one the panel's shared pager expects.
+
+    Search: the page envelope for the panel pager, list response with rows and total and pages, paged json for the frontend
 
     Args:
         rows: the rows of this page.

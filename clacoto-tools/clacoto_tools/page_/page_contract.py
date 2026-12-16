@@ -1,6 +1,8 @@
 """
 Handler response keys against the keys the JS reads: dead fields and unfetched ones.
 
+Search: response keys the page reads, dead fields and unfetched keys, router answer versus js expectations
+
 Between the router and the page lives a contract of string keys: the server puts
 something into `result`, the page reads something from `result`. Divergence rots
 silently: a field stays in the response and nobody reads it (a dead contract), or
@@ -23,6 +25,8 @@ _PAGE_CONTRACT_READ = re.compile(r'''\[\s*['"]([\wа-яёА-ЯЁ]+)['"]\s*\]''')
 
 def page_contract(router, js) -> dict:
     """What the router returns and what its JS reads: dead fields and unfetched keys.
+
+    Search: compare router response keys with the js, which fields the page never reads, which keys the page awaits but the router omits
 
     Args:
         router: the router file (or list) — keys are put into response dicts.
