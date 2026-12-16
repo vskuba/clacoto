@@ -1,6 +1,8 @@
 """
 Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.
 
+Search: bin/console from python, symfony console in the php-fpm container, console command of a docker symfony project
+
 "bin/console from the host shell is unusable: the container's config cache is built
 at `compose up`, and a one-off `docker run` without memory_limit/xdebug gives
 `Allowed memory exhausted` or xdebug.start_with_request" — the entry point is the
@@ -30,6 +32,8 @@ SYMFONY_PHP84_INI = ('memory_limit=2048M', 'error_reporting=2437', 'xdebug.mode=
 def symfony_project_root(cwd: str = None, max_up: int = 8) -> tuple:
     """Find a Symfony project root: the directory with `bin/console`, walking up.
 
+    Search: find the symfony project root, walk up to the bin/console directory, where is this symfony project on disk
+
     Args:
         cwd: start directory (os.getcwd() by default).
         max_up: how many directories up to walk.
@@ -52,6 +56,8 @@ def symfony_console_run(args: str, cwd: str = None, timeout: int = 180,
                         container: str = SYMFONY_PHP_CONTAINER,
                         console_bin: str = SYMFONY_CONSOLE_BIN, env: dict = None) -> tuple:
     """Run a console command in the php-fpm container (compose exec, v2 preferred).
+
+    Search: run a symfony console command, bin console in the live container, doctrine command without memory exhausted
 
     "php-fpm from docker-compose exec: the container's config cache is built at
     `up`, while a one-off `docker run` without memory_limit/xdebug.mode=debug
@@ -89,6 +95,8 @@ def symfony_console_php84_run(args: str, cwd: str = None, timeout: int = 300,
                               ini: tuple = SYMFONY_PHP84_INI, memory_limit: str = '2048M',
                               image: str = '', env: dict = None) -> tuple:
     """One-off console run outside the container: `docker run --rm -i` with php84 ini (pass-through).
+
+    Search: one-off console run without bringing the stack up, docker run symfony console, console in a fresh checkout or ci
 
     When the container is not up (fresh checkout, CI) — `docker compose up` is
     expensive, while `docker run --rm -i php -d memory_limit=2048M,... bin/console`
@@ -131,6 +139,8 @@ def symfony_console_php84_run(args: str, cwd: str = None, timeout: int = 300,
 
 def symfony_compose_run(argv: str, cwd: str = None, timeout: int = 180, env: dict = None) -> tuple:
     """Run an arbitrary command inside the php-fpm service (`compose run`/`exec`).
+
+    Search: run an arbitrary command in php-fpm, compose exec in the symfony service, composer command inside the container
 
     Args:
         argv: argument string after `exec -T php-fpm`.
