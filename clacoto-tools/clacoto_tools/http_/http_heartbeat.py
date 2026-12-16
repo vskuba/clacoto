@@ -1,5 +1,7 @@
 """HTTP heartbeat: keeping someone else's web session alive with a timed request, without a browser.
 
+Search: keep a web session alive with timed requests, stay online on someone else site without a browser, http heartbeat of a session
+
 Many sites count a person as "online" while their open page sends them a periodic
 request. The request goes — the person is in the online list; it stopped — in a minute
 or two they are gone from it. There is no need to keep a browser tab up for this: the
@@ -88,6 +90,8 @@ HTTP_HEARTBEAT_PARALLEL = 20
 def http_heartbeat_ready(config: dict) -> bool:
     """Whether this site has a heartbeat configured.
 
+    Search: is a heartbeat configured for the site, does this site have a beat, heartbeat config present
+
     Without a setting it is fairer to stay silent than to show "not online": these are
     different things, and the second would lie about a site we simply have not yet told
     where to go.
@@ -99,6 +103,8 @@ def http_heartbeat_ready(config: dict) -> bool:
 
 def http_heartbeat_client(proxy: str = '') -> httpx.AsyncClient:
     """A shared client for all sessions of **one exit**. Closing is the caller's.
+
+    Search: shared http client for one exit, client for heartbeat sessions, reuse the connection for beats
 
     Args:
         proxy: the proxy address (`http_proxy.py`). Empty — a direct exit, as before.
@@ -123,6 +129,8 @@ def http_heartbeat_client(proxy: str = '') -> httpx.AsyncClient:
 async def http_heartbeat_send(client: httpx.AsyncClient, cookies: dict,
                          config: dict, values: dict = None) -> bool:
     """One beat — "I am on the site". It checks nothing and reads nothing.
+
+    Search: send one heartbeat beat, tell the site i am here, single beat without checks
 
     Separate from `http_heartbeat_check` because the price differs: here one request per
     session, there up to three. A thousand sessions every half minute — 33 requests a
@@ -154,6 +162,8 @@ async def http_heartbeat_send(client: httpx.AsyncClient, cookies: dict,
 async def http_heartbeat_send_many(client: httpx.AsyncClient, sessions: dict,
                                    config: dict, values_map: dict = None) -> dict:
     """A beat over many sessions at once: `{key: cookie}` → `{key: whether it got through}`.
+
+    Search: beat many sessions at once, batch heartbeats by cookie, which sessions got through
 
     ⚠ **With one client and watching out for the site.** The module was written for
     this: a thousand sessions pass through one connection pool, but not in one volley —
@@ -194,6 +204,8 @@ async def http_heartbeat_check(client: httpx.AsyncClient, cookies: dict,
                           config: dict, values: dict = None) -> dict:
     """A full check: mark in, make sure the login is alive, take the counter.
 
+    Search: full heartbeat check login alive counter, log in and beat and read the counter, one clean heartbeat cycle
+
     Args:
         values: what the caller uses to tell sessions apart in the address (the steps'
             `{markers}`).
@@ -232,6 +244,8 @@ async def http_heartbeat_check(client: httpx.AsyncClient, cookies: dict,
 
 def http_heartbeat_cookies(storage_state, base: str) -> dict:
     """The needed host's cookies from the browser's `storage_state` — "name → value".
+
+    Search: cookies for the host from storage state, cookie name to value of a saved session, take the session cookie for beating
 
     ⚠ Selecting by domain is mandatory. The state also holds foreign cookies
     (analytics, CDN), and leaving for the site in a lump gives away a client that

@@ -1,5 +1,7 @@
 """One heartbeat config step: assemble the request, send it, read the answer.
 
+Search: one heartbeat config step, assemble send and read one beat, step executor of the heartbeat engine
+
 Separate from `http_heartbeat.py`, because the responsibility is different: there —
 what "the session is alive" means, here — how to talk per the config's description. A
 step is described by a dictionary:
@@ -38,6 +40,8 @@ HTTP_HEARTBEAT_TOKEN = re.compile(r'\{([A-Za-z0-9_.]+(?::[A-Za-z0-9_.]+)?)\}')
 async def http_heartbeat_step_call(client: httpx.AsyncClient, config: dict, step,
                                    cookies: dict, values: dict = None):
     """A config step: assemble the address, send, return the answer. `None` — no step.
+
+    Search: call one heartbeat step, build the url send and answer, execute a config step
 
     ⚠ **Cookies and headers go as request parameters, not as client state.** The client
     is shared across all sessions (see `http_heartbeat.py`), and writing into it would
@@ -81,6 +85,8 @@ async def http_heartbeat_step_call(client: httpx.AsyncClient, config: dict, step
 def http_heartbeat_step_ok(step: dict, response) -> bool:
     """Whether the site acknowledged the login in this answer.
 
+    Search: did the site acknowledge the beat, login alive in this answer, heartbeat step verdict
+
     Three signs, because there are three kinds of answers:
 
       `auth_field` — a field in the JSON: the site says straight who came;
@@ -108,6 +114,8 @@ def http_heartbeat_step_ok(step: dict, response) -> bool:
 
 def http_heartbeat_step_json(response) -> dict:
     """The answer's body as a dictionary. Not JSON or not an object — an empty dictionary.
+
+    Search: body as a dict or empty, parse the heartbeat answer json, safe body parse of a step
 
     Empty, not `None`: the caller then has one parse for all cases, and `.get()` does not
     have to be wrapped in a check.

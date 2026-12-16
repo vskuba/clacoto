@@ -1,6 +1,8 @@
 """
 A GraphQL document: parse a query's text into a structure without graphql-core.
 
+Search: parse a graphql document without graphql core, graphql query text into a structure, operations and fragments from query text
+
 A query can be checked against a schema only once the tree is pulled out of the text:
 fields, aliases, arguments, fragments and variables — with positions, so the report can
 name the line. Pulling `graphql-core` in for this is too heavy a dependency for what is
@@ -117,6 +119,8 @@ def http_graphql_document_parse(text: str) -> tuple[list, list]:
     """
     Parse the document's text into (operations, fragments) — nodes with positions in the text.
 
+    Search: parse graphql text into operations and fragments, graphql query to nodes with positions, build a graphql ast from text
+
     Args:
         text: the content of `query X { ... }` (several definitions in a row are fine).
 
@@ -129,7 +133,10 @@ def http_graphql_document_parse(text: str) -> tuple[list, list]:
 
 
 def http_graphql_document_line(text: str, pos: int) -> int:
-    """The line number (1-based) for the offset pos in text."""
+    """The line number (1-based) for the offset pos in text.
+
+    Search: line number for an offset in text, where in the file is this graphql position, offset to line for reports
+    """
     return text.count('\n', 0, pos) + 1
 
 

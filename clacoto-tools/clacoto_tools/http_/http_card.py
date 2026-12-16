@@ -1,6 +1,8 @@
 """
 A "request → response" HTTP call card from a spec file: with marks by JSON path.
 
+Search: request and response http call card, api call screenshot with json path marks, render an api exchange to png
+
 Differs from `http_shot` by its input and its marks: instead of a scatter of flags —
 one JSON file (`--spec`), and every important field is circled with a red frame and
 an arrow: the mark is given by a JSON path (`$.fiat_data.amount`,
@@ -78,6 +80,8 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
                      forbid=(), mask=()) -> dict:
     """The "request → response" card from a spec into PNG with marks by JSON path; return {'out','marks'}.
 
+    Search: render an api call card to png, request response card with marks, json path marks on a response picture
+
     The secrets are masked before the render; with `forbid` (a list of real values) the
     assembled HTML goes through `data_mask_sweep_text` — a leak raises RuntimeError, the
     file is not written. The marks are looked for by `data-m` anchors, not by DOM order;
@@ -124,6 +128,8 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
 def http_card_html(spec: dict, mask=()) -> str:
     """The card's HTML from a spec: no secrets, the marks stand as `data-m` anchors by JSON path.
 
+    Search: html of a request response card, api call card with data anchors, response card markup for screenshot
+
     The anchor — a `<span data-m="number">` on the found line: two marks in one body do
     not mix up, because the mark's number is part of the markup, not a position in the DOM.
     """
@@ -168,7 +174,10 @@ def http_card_html(spec: dict, mask=()) -> str:
 
 
 def http_card_mask(value, mask=()):
-    """A value (dict/list/str) without secrets: the key — case-insensitively, query and PAN — in strings."""
+    """A value (dict/list/str) without secrets: the key — case-insensitively, query and PAN — in strings.
+
+    Search: mask secrets before showing json, hide password token and pan in a value, secrets scrubbed dict for display
+    """
     return _mask_value(value, HTTP_CARD_SECRET_KEYS | {k.lower() for k in mask})
 
 

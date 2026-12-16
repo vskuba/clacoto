@@ -1,5 +1,7 @@
 """Redirect chains in bulk: the build's canonical seam is visible as a matrix.
 
+Search: redirect chains of domains, where does this url really lead after redirects, canonical hops as a matrix
+
 The question "where does the domain actually lead" is solved by hand with `curl -IL` per
 URL — and every batch of domains is assembled anew, with the output glued from http_code
 and url_effective. Here is the same — a walk without `follow_redirects`, hop after hop,
@@ -28,6 +30,8 @@ UA = {'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) hops-probe/1.0'}
 def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
                     timeout: float = 12.0) -> dict:
     """One URL's redirect chain, stopped honestly.
+
+    Search: trace one urls redirect chain, follow the redirects honestly, hops of a single url
 
     Args:
         url: the starting address.
@@ -65,6 +69,8 @@ def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
 def http_hops_matrix(urls, *, method: str = 'GET', workers: int = 12,
                      timeout: float = 12.0) -> dict:
     """A batch of URLs — a redirect matrix and a summary of canonical behavior.
+
+    Search: redirect matrix of a batch of urls, canonical behaviour summary of domains, where a hundred domains lead
 
     Args:
         urls: a list of addresses.

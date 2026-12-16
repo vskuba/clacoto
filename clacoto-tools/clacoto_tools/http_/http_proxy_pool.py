@@ -1,5 +1,7 @@
 """A proxy pool: download a batch, check a batch, hand out a clean IP for every attempt.
 
+Search: proxy pool fetch check rotate, clean ip for every attempt, free public proxies from list apis
+
 `http_proxy.py` can parse a provider's line and check one address. Here — the next
 step: when proxies are taken from **free lists** (there are dozens of them, fewer than
 half are alive) and when every request must leave from its own address, because the
@@ -63,6 +65,8 @@ HTTP_PROXY_POOL_COUNTRY_SOURCES = (
 def http_proxy_pool_country_sources(country: str) -> tuple:
     """The list-apis that give proxies of **this** country.
 
+    Search: list apis of proxies for a country, where to fetch proxies of a country, free proxy list urls by country
+
     Args:
         country: the ISO-3166 alpha-2 code ("UA").
 
@@ -84,6 +88,8 @@ def http_proxy_pool_country_sources(country: str) -> tuple:
 async def http_proxy_pool_fetch(sources: tuple = HTTP_PROXY_POOL_SOURCES,
                                 limit: int = 0) -> dict:
     """Collect `ip:port` from public list-apis (JSON arrays and text lists).
+
+    Search: collect free proxies from list apis, ip and port pairs from public lists, gather a proxy batch
 
     Args:
         sources: the list-apis' addresses; both a JSON with an ip/port field and plain
@@ -123,6 +129,8 @@ async def http_proxy_pool_alive(proxies: list, probe: str, workers: int = 40,
                                timeout: float = 6.0) -> dict:
     """Keep the proxies that are alive **up to a concrete target** (GET probe, its own client).
 
+    Search: keep proxies alive to a target, probe the proxy pool against one host, which proxies still work
+
     Args:
         proxies: a list of `ip:port`.
         probe: where we go (usually the target's main page; a GET — POST-login counters
@@ -160,6 +168,8 @@ async def http_proxy_pool_alive(proxies: list, probe: str, workers: int = 40,
 
 def http_proxy_pool_rotate(proxies: list, per_ip: int = 2) -> dict:
     """An attempt counter: `next()` gives the next live proxy, `burn()` burns a burnt one.
+
+    Search: rotate a live proxy per attempt, next proxy and burn a dead one, attempt counter over the pool
 
     Returns {'next': call -> 'http://ip:port' or '' (all burnt),
     'burn': call with an address — the proxy is struck out, 'left': how many are alive}.

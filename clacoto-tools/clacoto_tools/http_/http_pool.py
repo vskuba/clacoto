@@ -1,5 +1,7 @@
 """httpx connection reuse: the transport is shared, the client is per call.
 
+Search: httpx connection reuse with a fresh client, one transport shared per loop, one shot clients cheap connections
+
 For those places where the client **must** be one-shot, and its connections — need not.
 A one-shot client is needed where each call has its own cookies: one shared client for
 all would be a single bag, and one account's login would leak into another's requests.
@@ -63,6 +65,8 @@ _transports: dict[tuple[int, str], httpx.AsyncHTTPTransport] = {}
 def http_pool_transport(proxy: str = '') -> httpx.AsyncHTTPTransport:
     """The shared transport of the current event loop; httpx itself reuses the connections.
 
+    Search: shared httpx transport of the loop, reuse connections across clients, the pool behind one shot clients
+
     Args:
         proxy: the proxy address (`http_proxy_url`) — then the transport is this exit's
             own. Empty — a direct exit, as before.
@@ -95,6 +99,8 @@ def http_pool_transport(proxy: str = '') -> httpx.AsyncHTTPTransport:
 async def http_pool_client(*, timeout: float = 10, proxy: str = '',
                            **kw: Any) -> AsyncIterator[httpx.AsyncClient]:
     """A one-shot client over the shared pool — assembled here, not at the caller's.
+
+    Search: one shot client over the shared pool, fresh httpx client cheap connections, build the client with the pool
 
     Args:
         timeout: how long to wait for an answer, as in `httpx.AsyncClient`.

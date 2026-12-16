@@ -1,5 +1,7 @@
 """Network proxy: assemble an address, check it, learn the external IP.
 
+Search: proxy address assembly and check, what is my external ip through the proxy, is this proxy anonymous
+
 ⚠ **Why in the common layer, not in a project.** The proxy is needed by both ends of
 one job: OtherAi drives Chromium through it, ExampleAi knocks on the site's API
 through the very same one, keeps presence and the websocket. Had we spread this across
@@ -139,6 +141,8 @@ HTTP_PROXY_ANONYMITY = ('transparent', 'anonymous', 'elite')
 def http_proxy_parse(text: str, scheme: str = 'http') -> dict:
     """A provider's line → parts: `{scheme, host, port, username, password}`.
 
+    Search: parse a provider proxy line, proxy host port login password parts, read a socks5 or http proxy string
+
     Understands the three notations that are exactly what gets met:
 
     * `socks5://user:pass@host:1080` — with the scheme named;
@@ -213,6 +217,8 @@ def http_proxy_url(scheme: str, host: str, port: int,
                    username: str = '', password: str = '') -> str:
     """The proxy address in one line: `socks5://user:pass@host:1080`.
 
+    Search: proxy address in one line, socks five url with login and port, build the proxy string
+
     Args:
         scheme: `http`, `https`, `socks5` or `socks5h`.
         host: the proxy's name or address.
@@ -244,6 +250,8 @@ def http_proxy_url(scheme: str, host: str, port: int,
 def http_proxy_hide(url: str) -> str:
     """The same address, but without the password: `socks5://user:•••@host:1080`.
 
+    Search: proxy address without the password, masked proxy for logs, printable proxy url
+
     For the log, the outward answer and the page. ⚠ The rule is simple: **the proxy
     password leaves its storage in exactly one direction** — into the client that will
     go through it. Everything else shows this line.
@@ -261,6 +269,8 @@ def http_proxy_hide(url: str) -> str:
 
 def http_proxy_ws_url(url: str) -> str:
     """The same address, but with the login and password decoded — for `websockets`.
+
+    Search: proxy url decoded for websockets, percent decoded proxy for the ws library, proxy form for websockets
 
     ⚠ **Not cosmetics, a fix of a real failure.** `websockets` sends userinfo in
     `Proxy-Authorization` as is, without decoding: the password `p%40ss%3Aword` leaves
@@ -298,6 +308,8 @@ HTTP_PROXY_DIRECT_FRESH_SEC = 30 * 60
 async def http_proxy_direct_ip(force: bool = False) -> dict:
     """From what address the machine goes outward **without** a proxy.
 
+    Search: my external ip without a proxy, direct exit address of the machine, what ip does the site see without the proxy
+
     Args:
         force: ask again, ignoring the cache.
 
@@ -327,6 +339,8 @@ async def http_proxy_direct_ip(force: bool = False) -> dict:
 async def http_proxy_check(url: str = '', check_url: str = HTTP_PROXY_CHECK_URL,
                            timeout: float = HTTP_PROXY_CHECK_TIMEOUT) -> dict:
     """Goes outward through the proxy and returns the address it saw.
+
+    Search: external ip through the proxy, does the proxy work and what ip shows, check a proxy by opening the ip api
 
     Args:
         url: the proxy address (`http_proxy_url`). **Empty — we go directly**: with the
@@ -391,6 +405,8 @@ async def http_proxy_anonymity(url: str, direct_ip: str = '',
                                check_url: str = HTTP_PROXY_HEADERS_URL,
                                timeout: float = HTTP_PROXY_CHECK_TIMEOUT) -> dict:
     """Whether the proxy really hides us: the address, the headers, the verdict.
+
+    Search: is the proxy anonymous, does the proxy leak the real ip, proxy honesty verdict with evidence
 
     Args:
         url: the proxy address (`http_proxy_url`). Empty — a refusal: the question
@@ -463,6 +479,8 @@ async def http_proxy_reach(url: str, target: str,
                            timeout: float = HTTP_PROXY_REACH_TIMEOUT) -> dict:
     """Whether the proxy reaches **this** address; the answer is the code and the trip length.
 
+    Search: does the proxy reach this address, proxy to host probe with code and trip, can the proxy open this url
+
     Args:
         url: the proxy address (`http_proxy_url`). Empty — we go directly, with the
             same code: "and does this open at all without a proxy".
@@ -514,6 +532,8 @@ async def http_proxy_reach(url: str, target: str,
 async def http_proxy_country(ips: list,
                              timeout: float = HTTP_PROXY_COUNTRY_TIMEOUT) -> dict:
     """The country and provider for a batch of addresses: `{ip: {'country', 'isp'}}`.
+
+    Search: country and provider of ips, geo of a batch of proxies, which country is this ip from
 
     Args:
         ips: the addresses (without ports). Repeats and junk are filtered out by
