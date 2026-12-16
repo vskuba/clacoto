@@ -1,6 +1,8 @@
 """
 Files on the device: put, take, look at the directory.
 
+Search: files on the android device, push pull and list device files, transfer files to and from the phone
+
 Manual session work — `adb push`, `adb pull`, `adb shell ls -t` with the
 output parsed on the knee. Here the same is shorter: `latest` answers the
 question «which file is fresh» (did the PDF download and what is it called —
@@ -32,6 +34,8 @@ def adb_file_push(local_path: str, remote_path: str, serial: str = '',
     """
     Put a file from the machine onto the device.
 
+    Search: put a file onto the device, push a file to the phone, upload a file to android
+
     Args:
         local_path: the file on the host.
         remote_path: the full path on the device (the directory must exist).
@@ -56,6 +60,8 @@ def adb_file_pull(remote_path: str, local_dir: str = '.', serial: str = '',
     """
     Take a file from the device into a directory on the machine.
 
+    Search: take a file off the device, pull a file from the phone, download a device file
+
     Args:
         remote_path: the full path on the device.
         local_dir: the directory on the host, created if it is not there.
@@ -79,6 +85,8 @@ def adb_file_pull(remote_path: str, local_dir: str = '.', serial: str = '',
 def adb_file_ls(remote_dir: str, pattern: str = '', serial: str = '') -> list:
     """
     The directory listing on the device.
+
+    Search: list a directory on the device, ls the phone folder, what files are in this device directory
 
     Args:
         remote_dir: the directory on the device.
@@ -105,6 +113,8 @@ def adb_file_ls(remote_dir: str, pattern: str = '', serial: str = '') -> list:
 def adb_file_latest(remote_dir: str, pattern: str = '*', serial: str = '') -> dict:
     """
     The freshest file in the directory — the answer to «did it download and what is it called».
+
+    Search: freshest file in a device directory, did it download and what is it called, newest file on the phone
 
     Args:
         remote_dir: the directory on the device.

@@ -1,6 +1,8 @@
 """
 DevTools inside WebView: read and move the content of the application page.
 
+Search: devtools inside an android webview, drive the app page over cdp, inspect webview content on the phone
+
 The third channel to the device when the other two are not enough. `uiautomator` sees
 WebView as one node — the page text and buttons are not in it; vision
 (`adb_screen_describe`) can describe such a screen but can neither compute nor
@@ -72,6 +74,8 @@ def adb_cdp_connect(package: str, serial: str = '', port: int = ADB_CDP_PORT) ->
     """
     Connect the DevTools of a running application: pid → forward → page list.
 
+    Search: connect devtools of a running app, forward to the webview page list, attach cdp to the app
+
     Args:
         package: the package of the application with the WebView (a debuggable build).
         serial: the device; empty — the only connected one.
@@ -103,6 +107,8 @@ def adb_cdp_restart(package: str, serial: str = '', activity: str = '',
                     timeout: float = ADB_CDP_RESTART_TIMEOUT) -> dict:
     """
     Restart the application and wait for a live DevTools — the whole ritual at once.
+
+    Search: restart the app and wait for live devtools, relaunch until cdp is up, the restart ritual
 
     Needed after an APK reinstall or `pm clear`: the WebView HTTP cache `install -r`
     does not reset (the old webp survives the update, and the tone measurements compare
@@ -147,6 +153,8 @@ def adb_cdp_pages(port: int = ADB_CDP_PORT) -> list[dict]:
     """
     The pages (`type == 'page'`) of the current DevTools list.
 
+    Search: list devtools pages of the app, which webview pages are open, cdp page targets
+
     Args:
         port: the local port connected by `adb_cdp_connect`.
 
@@ -166,6 +174,8 @@ def adb_cdp_eval(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
                  timeout: float = ADB_CDP_TIMEOUT):
     """
     Compute JS in the page and return the value.
+
+    Search: run javascript in the webview page, evaluate js in the app page, compute a value in the page
 
     Args:
         expr: the expression; the result must serialize to JSON — that is what
@@ -195,6 +205,8 @@ def adb_cdp_storage(items: dict, url_part: str = '', reload: bool = False,
                     port: int = ADB_CDP_PORT) -> dict:
     """
     Pour `items` into the localStorage of the target page and read back.
+
+    Search: pour items into page localstorage, set and read webview storage, seed the page localstorage
 
     The verification scenarios start with the bus: the persona in `diaData`, the modes, the flags.
     Configuring them step by step through the secret editor is longer and less
@@ -248,6 +260,8 @@ def adb_cdp_waitfor(expr: str, port: int = ADB_CDP_PORT, url_part: str = '',
     """
     Poll `expr` until the value becomes truthy and return it.
 
+    Search: poll a js expression until truthy, wait for a page value, wait until the expression holds
+
     A replacement for the blind pause-then-check: the condition — any JS expression,
     the truthiness — by the JS rules (`''`, `0`, `null`, `undefined` are falsy),
     the waited-for value is returned so the result can be verified
@@ -288,6 +302,8 @@ def adb_cdp_navigate(url: str, port: int = ADB_CDP_PORT, url_part: str = '',
                      timeout: float = ADB_CDP_NAV_TIMEOUT, waitfor: str = '') -> str:
     """
     Open the address in the page and wait for it to load.
+
+    Search: open a url in the webview page, navigate the app page and wait, load an address in the page
 
     The navigation is asynchronous: `Page.navigate` answers right away, before the page
     has changed. Without waiting the next step would go into the old page and take it
@@ -351,6 +367,8 @@ def adb_cdp_capture_all(package: str, urls: list, out_dir: str, serial: str = ''
     """
     Open each address in turn and take a screen shot; put the frames into a directory.
 
+    Search: screenshot each address in turn, capture a list of urls to a directory, batch page screenshots
+
     A batch of «how each page looks» in one call: navigation, waiting
     for the drawing, the shot and the file name without a manual per-page loop. The shot —
     a bare PNG without JPEG normalization: the frames are taken for measurements, and the compression
@@ -392,6 +410,8 @@ def adb_cdp_target_pick(url_part: str, port: int = ADB_CDP_PORT) -> dict:
     """
     Pick the DevTools target by the address part — the one and exactly the named one.
 
+    Search: pick the devtools target by url part, choose the exact named page, select a cdp target
+
     `adb_cdp_pages` with several open pages gives a list, and
     «the first page» with a live offscreen WebView (its own `report.html` plus
     the visible `bank.html`) is a lottery: the eval goes to the wrong place and is silent
@@ -415,6 +435,8 @@ def adb_cdp_viewport(url_part: str = '', serial: str = '',
                      port: int = ADB_CDP_PORT) -> dict:
     """
     The page geometry through the eyes of the WebView itself: dpr, CSS size and the frame shifts.
+
+    Search: page geometry from the webview, dpr css size and frame shifts, viewport of the app page
 
     The application page does not see the whole screen frame: the status bar eats the top,
     the navigation panel the bottom, and both bands must be counted. The CSS pixels
@@ -445,6 +467,8 @@ def adb_cdp_tap(selector: str, url_part: str = '', serial: str = '',
                 port: int = ADB_CDP_PORT) -> tuple:
     """
     Tap an element of the page — the coordinates are counted by the WebView itself.
+
+    Search: tap a page element by its own coordinates, click inside the webview, tap computed by the page
 
     `uiautomator` does not see the nodes of the WebView, and a tap at a guessed
     screen point misses on the status bar and the scale. Here the centre of the element is taken from
@@ -486,6 +510,8 @@ def adb_cdp_element_at(x: float, y: float, port: int = ADB_CDP_PORT,
     """
     Say what element is under the screen coordinates — the answer to «what is here».
 
+    Search: what element is under these screen coordinates, hit test the webview, what is at this point
+
     The coordinates come from the screen shot (the device pixels): the difference between
     them and the CSS pixels of the page is divided here, on the devicePixelRatio.
     Without it the element is searched at (x/3, y/3) from the place being looked at.
@@ -511,6 +537,8 @@ def adb_cdp_element_rect(selector: str, port: int = ADB_CDP_PORT,
     The rectangles of the elements by a CSS selector — both in CSS pixels and in the screen
     shot pixels. The reverse move of `adb_cdp_element_at`: that one searches the element
     under a screen pixel, this one says where the element lies in the shot.
+
+    Search: element rects by css selector, bounding boxes in css and screen pixels, where is this element
 
     Needed to check the picture by address: «measure the background under this text cover»
     without the manual vw→px arithmetic and without guessing where the cover settled
@@ -550,6 +578,8 @@ def adb_cdp_element_shot(selector: str, out: str, port: int = ADB_CDP_PORT,
                          url_part: str = '', serial: str = '') -> dict:
     """
     Shot an element by the selector into a separate png — a frame exactly along the element bounds.
+
+    Search: screenshot one element by selector, crop a png along element bounds, shot of a single element
 
     It is a pattern for `image_seam`/`image_rect_seams`/`image_audit`: in the full
     shot every time you must not spoil the subtraction of the status bar, and here

@@ -1,6 +1,8 @@
 """
 The emulator: bring up an AVD, keep it from sleeping, switch it off.
 
+Search: android emulator lifecycle, bring up an avd and keep it awake, start and stop the emulator
+
 When there is no physical phone, the device is brought up here: `adb_emu_up()`
 launches the AVD headless and waits for a real boot (`sys.boot_completed`), not
 only the transport — `adb wait-for-device` returns long before the screen is
@@ -49,6 +51,8 @@ def adb_emu_up(name: str, headless: bool = True,
     """
     Launch the AVD and wait for a real boot (not only the transport).
 
+    Search: launch an avd and wait for real boot, start the emulator until booted, bring up the android emulator
+
     An already running emulator with this name is not a second instance but the same one:
     the function returns its serial.
 
@@ -96,6 +100,8 @@ def adb_emu_ready(serial: str = '') -> None:
     """
     Wake the screen, turn off sleep, and lift the keyguard.
 
+    Search: wake the screen and lift the keyguard, keep the emulator awake, disable sleep on the emulator
+
     For long shoots and runs: a screen that fell asleep between shots gives a
     darkened frame, and the check takes a broken shot for a real one.
     `svc power stayon` keeps the screen on, `wm dismiss-keyguard` lifts what
@@ -113,6 +119,8 @@ def adb_emu_sleep(serial: str = '') -> None:
     """
     Return power management to the system (undo `stayon`).
 
+    Search: return power management to the system, undo stayon on the emulator, let the emulator sleep again
+
     Sleep turned off on a live device is a screen left unattended and drained;
     after the checks it is returned.
 
@@ -125,6 +133,8 @@ def adb_emu_sleep(serial: str = '') -> None:
 def adb_emu_kill(name: str = '', serial: str = '') -> None:
     """
     Switch the emulator off and wait until it disappears from `adb devices`.
+
+    Search: switch off the emulator and wait, kill the avd until it disappears, shut down the emulator
 
     Args:
         name: the AVD name — the emulator will be found among the ones running on it.

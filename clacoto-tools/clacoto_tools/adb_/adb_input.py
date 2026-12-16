@@ -1,6 +1,8 @@
 """
 Hands: taps, gestures, text input and hardware keys.
 
+Search: hands on the phone, taps gestures text and keys, input events on the android device
+
 The coordinates come here from `adb_ui` — guessing them from the screen shot is not allowed,
 a miss into the neighbouring button is outwardly indistinguishable from a hit. Hence the main entrance
 of the package: `adb_input_tap_on('label')` — find, wait and tap.
@@ -30,6 +32,8 @@ def adb_input_tap(x: int, y: int, serial: str = '') -> None:
     """
     Tap at a point of the screen.
 
+    Search: tap a point on the screen, touch a screen coordinate, tap at x y
+
     Args:
         x: the horizontal coordinate, pixels.
         y: the vertical coordinate, pixels.
@@ -42,6 +46,8 @@ def adb_input_tap_on(query: str, serial: str = '', exact: bool = False,
                      timeout: float = ADB_UI_WAIT_TIMEOUT) -> dict:
     """
     Tap an element by its label — waiting for it to appear.
+
+    Search: tap an element by its label, wait for the element then tap, tap by text
 
     Args:
         query: the element label or its part.
@@ -66,6 +72,8 @@ def adb_input_swipe(x1: int, y1: int, x2: int, y2: int, ms: int = ADB_INPUT_SWIP
     """
     Drag a finger from point to point.
 
+    Search: drag a finger from point to point, swipe between coordinates, gesture drag on the screen
+
     Args:
         x1: the start horizontally.
         y1: the start vertically.
@@ -83,6 +91,8 @@ def adb_input_scroll(direction: str = 'down', serial: str = '',
                      part: float = ADB_INPUT_SCROLL_PART, ms: int = ADB_INPUT_SWIPE_MS) -> None:
     """
     Scroll the screen by a fraction of its height (or width).
+
+    Search: scroll the screen by a fraction, scroll down or up by height, swipe to scroll
 
     Args:
         direction: where the content goes in the reader's eyes — `down` (look lower),
@@ -111,6 +121,8 @@ def adb_input_text(value: str, serial: str = '') -> None:
     """
     Type text into the field that is now in focus.
 
+    Search: type text into the focused field, input text on the phone, enter text into the field
+
     The field must be selected beforehand (`adb_input_tap_on`) — the command types there,
     where the cursor stands, and silently loses the text if the cursor is nowhere.
 
@@ -135,6 +147,8 @@ def adb_input_text(value: str, serial: str = '') -> None:
 def adb_input_key(name: str, serial: str = '') -> None:
     """
     Press a hardware or system key.
+
+    Search: press a hardware or system key, send a keycode, press back or home
 
     Args:
         name: the key name — `BACK`, `HOME`, `ENTER`, `TAB`, `DEL`, `APP_SWITCH`,
@@ -164,6 +178,8 @@ def adb_input_stayon(on: bool = True, serial: str = '') -> None:
     """
     Do not turn the screen off while the device is charging (`svc power stayon`).
 
+    Search: keep the screen on while charging, svc power stayon, do not let the screen sleep
+
     For series and measurements: without this the screen goes to sleep between actions, and
     half the series takes the lock screen. When done — `on=False`: a phone with
     a forever burning screen drains and heats up by itself, and with it
@@ -185,6 +201,8 @@ def adb_input_wake_full(unlock: bool = True, home: bool = True,
     a focus check. `adb_input_wake` wakes only the screen; this one brings it to
     the «can tap and take» state on HyperOS/MIUI, where the ritual by hand
     repeats three times per session.
+
+    Search: full wake ritual to the home screen, wake unlock and go home, bring the phone to home
 
     Three HyperOS whims for which one command does not work. The first —
     the AOD (`Dozing`) does not react to a single signal: we press `POWER` in a loop,

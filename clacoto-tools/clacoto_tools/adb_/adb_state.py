@@ -2,6 +2,8 @@
 The screen measurement: what is visible now, is this a measurement of rest, and what
 changed since the last time.
 
+Search: screen measurement and rest detection, what is visible and what changed, measure the phone screen state
+
 An action on the phone returns instantly, while the screen is drawn for seconds — hence
 the rule «first measure, then the next step». Three things were missing for it.
 
@@ -40,6 +42,8 @@ def adb_state_read(serial: str = '', nodes: list = None) -> dict:
     """
     Take the state of the screen: the application, the map of targets, and the fingerprint.
 
+    Search: take the state of the screen, app targets and fingerprint, read the current screen state
+
     Args:
         serial: the device; empty — the only connected one.
         nodes: a ready list from `adb_ui_nodes`; empty — take your own. Worth passing
@@ -73,6 +77,8 @@ def adb_state_settle(serial: str = '', timeout: float = ADB_STATE_SETTLE_TIMEOUT
                      step: float = ADB_STATE_SETTLE_STEP) -> dict:
     """
     Wait until the screen freezes and return its state.
+
+    Search: wait until the screen freezes, wait for the screen to settle, block until rest
 
     A measurement is considered rest when two in a row give the same fingerprint. The screen never
     froze (the spinner spins, the video plays) — the last one is returned with the mark
@@ -112,6 +118,8 @@ def adb_state_diff(before: dict, after: dict) -> dict:
     """
     Compare two measurements: what became of the screen between them.
 
+    Search: compare two screen measurements, what changed between states, diff of screen states
+
     Args:
         before: the measurement before the action; empty — there is nothing to compare with.
         after: the measurement after the action.
@@ -141,6 +149,8 @@ def adb_state_diff_text(diff: dict) -> str:
     """
     The comparison in words — the lines for a report about the step.
 
+    Search: screen comparison in words, report lines about the step, render the state diff
+
     Args:
         diff: the dict from `adb_state_diff`.
 
@@ -166,6 +176,8 @@ def adb_state_save(state: dict, serial: str = '') -> str:
     """
     Remember the measurement on disk — so the next process has something to compare with.
 
+    Search: remember a measurement on disk, save the screen state for the next process, persist the state
+
     Args:
         state: the state dict.
         serial: the device; every one has its own file.
@@ -182,6 +194,8 @@ def adb_state_save(state: dict, serial: str = '') -> str:
 def adb_state_last(serial: str = '') -> dict:
     """
     Read the last remembered measurement.
+
+    Search: read the last remembered measurement, load the previous screen state, last saved state
 
     Args:
         serial: the device; empty — the only connected one.

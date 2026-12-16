@@ -1,6 +1,8 @@
 """
 An Android device over adb: screen shots and their reading.
 
+Search: android device over adb, screenshot the phone and read it, control a phone from python
+
 The module is deliberately separate from `ai/vision/ai_vision`: adb is about the device, not
 about models. The connection is one and it is also the reason the shot cannot be handed over «as
 is»: `screencap` returns RGBA-PNG, which local vision servers
@@ -42,6 +44,8 @@ ADB_INFO_SHELL = ('getprop ro.product.model; echo -n "<|>";'
 def adb_devices() -> list[str]:
     """
     Serials of the connected devices, without the offline lines.
+
+    Search: list connected android devices, which phones are attached by adb, serials of online devices
 
     An empty list — adb is alive, but there are no phones (or USB-debug is not on).
 
@@ -87,6 +91,8 @@ def adb_capture_save(path: str, serial: str = '') -> str:
     """
     Take the screen of the device and save it to a file; return the file path.
 
+    Search: take a screenshot of the phone, save the device screen to a file, capture the android screen
+
     Args:
         path: where to write (`.jpg` by meaning; the extension is not checked).
         serial: the device; empty — the only connected one.
@@ -99,6 +105,8 @@ def adb_capture_save(path: str, serial: str = '') -> str:
 def adb_screen_describe(prompt: str = '', serial: str = '', model_name: str = '') -> str:
     """
     See the screen of the device: describe with a vision model what is on it now.
+
+    Search: describe what is on the phone screen, vision model reads the device screen, what does the phone show now
 
     The shortest path to the model's eyes: frame -> JPEG -> answer. Reading the interface
     with the model's eyes — not the same as getting the frame itself (`adb_capture`).
@@ -121,6 +129,8 @@ def adb_screen_size(serial: str = '') -> tuple[int, int]:
     """
     The screen size in pixels — `(width, height)`.
 
+    Search: screen size in pixels of the device, width and height of the phone screen, resolution of the android screen
+
     Needed by everyone who counts coordinates as fractions of the screen: phones differ,
     and hardcoded numbers mean a gesture to the wrong place on the very first other device.
 
@@ -139,6 +149,8 @@ def adb_screen_size(serial: str = '') -> tuple[int, int]:
 def adb_device_info(serial: str = '') -> dict:
     """
     The device passport: model, Android version, resolution, density.
+
+    Search: device model and android version, phone passport resolution density, what device is this
 
     Taken live before any dp/px computation and hardcoded nowhere: the numbers
     of the previous session or a foreign phone silently become a lie, and the resolution override
@@ -180,6 +192,8 @@ def adb_run(*args: str, serial: str = '', timeout: float = ADB_TIMEOUT) -> str:
     """
     Call adb and return the stdout as text — the common entrance for the whole package.
 
+    Search: run an adb command and get text, call adb from python, common adb entrance
+
     Args:
         *args: the arguments after `adb` — `('shell', 'input', 'tap', '10', '20')`.
         serial: the device; empty — the only connected one.
@@ -204,6 +218,8 @@ def adb_run(*args: str, serial: str = '', timeout: float = ADB_TIMEOUT) -> str:
 def adb_run_bytes(*args: str, serial: str = '', timeout: float = ADB_TIMEOUT) -> bytes:
     """
     The same as `adb_run`, but the stdout is returned as bytes.
+
+    Search: run adb and get raw bytes, binary stdout of an adb call, adb output as bytes
 
     For binary output (`exec-out screencap`, `exec-out tar`): in text
     mode the re-encoding spoils the bytes irreversibly.

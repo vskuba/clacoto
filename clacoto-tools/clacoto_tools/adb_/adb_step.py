@@ -2,6 +2,8 @@
 The step as a whole: the action, the waiting for rest, and the report about what
 changed because of it.
 
+Search: a step as action wait and report, do something and report what changed, phone step with a report
+
 One check «what is on the screen now» consists of four calls in a row — tap,
 wait, take the dump, read the map. Apart they add up into long one-liners, and a
 forgotten waiting turns the next measurement into a measurement of the past
@@ -30,6 +32,8 @@ def adb_step_tap(target, serial: str = '', exact: bool = False, shot: str = '') 
     """
     Tap the target and return the report about the step.
 
+    Search: tap a target and report the step, tap with a change report, tap and describe the result
+
     Args:
         target: the label of the element (or its part) or a coordinate — a tuple
             `(x, y)` or a string `'540 1200'`.
@@ -57,6 +61,8 @@ def adb_step_scroll(direction: str = 'down', serial: str = '', shot: str = '') -
     """
     Scroll the screen and return the report about the step.
 
+    Search: scroll and report the step, scroll with a change report, scroll and describe the result
+
     A gesture with a side effect: a long drag scrolls not the list but the whole screen,
     and this is visible only by comparison. `moved` in the comparison means the end of the list —
     the labels are the same, the coordinates are different.
@@ -78,6 +84,8 @@ def adb_step_key(name: str, serial: str = '', shot: str = '') -> dict:
     """
     Press a system key and return the report about the step.
 
+    Search: press a key and report the step, key press with a change report, press and describe the result
+
     Args:
         name: the key name — `BACK`, `HOME`, `ENTER`, `APP_SWITCH`.
         serial: the device; empty — the only connected one.
@@ -94,6 +102,8 @@ def adb_step_key(name: str, serial: str = '', shot: str = '') -> dict:
 def adb_step_text(value: str, serial: str = '', shot: str = '') -> dict:
     """
     Type text into the field under the cursor and return the report about the step.
+
+    Search: type text and report the step, input text with a change report, type and describe the result
 
     The field is chosen beforehand (`adb_step_tap`) — without a cursor the text goes nowhere, and
     the comparison will show it: the screen did not change.
@@ -115,6 +125,8 @@ def adb_step_look(serial: str = '', shot: str = '') -> dict:
     """
     Just look: wait for rest and compare with the previous measurement.
 
+    Search: just look wait for rest and compare, observe without acting, look at the screen change
+
     A step without an action — by it work is started and by it the same thing is checked,
     what ended what was done by hand or by another program.
 
@@ -135,6 +147,8 @@ def adb_step_look(serial: str = '', shot: str = '') -> dict:
 def adb_step_report(step: dict) -> str:
     """
     The report about the step in words: what was done, what changed, and what is on the screen now.
+
+    Search: step report in words, what was done and what changed, render the step report
 
     Args:
         step: the step dict.
