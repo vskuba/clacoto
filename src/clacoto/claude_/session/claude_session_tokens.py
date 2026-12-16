@@ -1,5 +1,7 @@
 """Claude Code session summary from its transcript, read incrementally: tokens, title, background commands.
 
+Search: session tokens from transcript, session title and background commands, generation speed tok/s, subscription window buckets.
+
 The transcript is located by `claude_session_transcript_path`; every model reply carries
 `message.usage`. Counted separately: "input" — uncached input + cache writes, "output" —
 what the model wrote. On top of that — the weighted session cost (`units`, price weights
@@ -35,6 +37,11 @@ with the built-in `read`, without a process.
 
 ⚠ Transcripts are long (tens of MB) and the status line calls the count once a second: the file is
 read on from where the last pass stopped; the state lives in `CLAUDE_SESSION_TOKENS_CACHE`.
+A cached path that no longer exists (the project folder was renamed and the transcript moved) is
+resolved again every pass, never frozen: the same file moved keeps the offset — its identity
+(device + inode, remembered at the last read) matches; a different file, or an old record without
+the identity, is recounted from zero — one full pass, correct counts and speed instead of a wrong
+offset on foreign content.
 """
 import json
 import os
@@ -53,7 +60,9 @@ try:
 except ImportError:
     claude_plugin_ext = None
 
-# Incremental-read state: {sessionId: {path, offset, tin, tout, units, buckets, ids_tail, ai, custom}}.
+# Incremental-read state: {sessionId: {path, offset, tin, tout, units, buckets, ids_tail, ai, custom,
+# dev, ino}} — `dev`/`ino` are the transcript's device and inode at the last read: they tell a moved
+# file (offset stays valid) from a different one (recount from zero).
 
 # Anthropic prices per token relative to input (cache — fractions of the price): the base of the
 # weighted basket `units`. The harness extension adds its own — see `_weights` below.
@@ -78,6 +87,8 @@ CLAUDE_SESSION_TOKENS_PENDING = 32
 def claude_session_tokens(sessions: list) -> dict:
     """Tokens, title and background commands of sessions: `{sessionId: {tokens_in, tokens_out, units, title, shells}}`.
 
+    Search: session token summary, tokens in out by session, session speed and title.
+
     `units` — the weighted cost in input tokens (including cache reads), over the whole life of the session;
     `buckets`, `buckets_in`, `buckets_out` — cost, input and output in 10-minute buckets
     (`{bucket start: number}`, the last 6 h) — for the **current** 5-hour window
@@ -98,7 +109,14 @@ def claude_session_tokens(sessions: list) -> dict:
         if not sid:
             continue
         state = cache.get(sid) or {}
-        path = state.get('path') or claude_session_transcript_path(sid, row.get('cwd') or '')
+        path = state.get('path') or ''
+        if not path or not os.path.exists(path):
+            # The cached path is dead (a renamed project folder moved the transcript): resolve
+            # again instead of freezing the state on the OSError branch forever.
+            found = claude_session_transcript_path(sid, row.get('cwd') or '')
+            if found and found != path:
+                state = _claude_session_tokens_relocate(state, found)
+            path = found or path
         if not path:
             result[sid] = {'tokens_in': 0, 'tokens_out': 0, 'units': 0.0, 'buckets': {},
                            'buckets_in': {}, 'buckets_out': {}, 'title': '', 'shells': {}, 'wakeup': {},
@@ -140,6 +158,20 @@ def _claude_session_tokens_weights() -> dict:
                                        default=CLAUDE_SESSION_TOKENS_WEIGHTS)
 
 
+def _claude_session_tokens_relocate(state: dict, path: str) -> dict:
+    # The transcript was found at a new path. The same file moved (device and inode match the ones
+    # remembered at the last read) keeps the offset and the counts; a different file — or an old
+    # record without the identity — starts over from zero: a full re-read is one pass, while a
+    # wrong offset on foreign content would corrupt the counts silently.
+    try:
+        info = os.stat(path)
+    except OSError:
+        return state
+    if state.get('dev') == info.st_dev and state.get('ino') == info.st_ino:
+        return dict(state, path=path)
+    return {'path': path}
+
+
 def _claude_session_tokens_read(path: str, state: dict) -> dict:
     offset, tin, tout = int(state.get('offset') or 0), int(state.get('tin') or 0), int(state.get('tout') or 0)
     units = float(state.get('units') or 0)
@@ -152,11 +184,14 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
     # Speed measurement: {gen: seconds of replies, out: their output, start: request sent, mid, last, ok}.
     speed = dict(state.get('speed') or {})
     try:
-        size = os.path.getsize(path)
+        info = os.stat(path)
+        size = info.st_size
         # The file was rewritten, or the cache record predates the split counts and background commands — start over.
         # A `wakeup` record without `delay` predates the round frequency: start over too.
+        # A different inode at the same path — the transcript was replaced in place: start over as well.
         stale = 'wakeup' not in state or (state['wakeup'] and 'delay' not in state['wakeup'])
-        if size < offset or 'buckets_out' not in state or 'speed' not in state or stale:
+        replaced = state.get('ino') is not None and (info.st_dev, info.st_ino) != (state.get('dev'), state.get('ino'))
+        if size < offset or replaced or 'buckets_out' not in state or 'speed' not in state or stale:
             offset, tin, tout, units, seen, titles = 0, 0, 0, 0.0, [], {'ai': '', 'custom': ''}
             buckets, buckets_in, buckets_out = {}, {}, {}
             shells, pending, wakeup, speed = {}, {}, {}, {}
@@ -167,7 +202,7 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
         return {'path': path, 'offset': offset, 'tin': tin, 'tout': tout, 'units': units,
                 'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
                 'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup,
-                'speed': speed, **titles}
+                'speed': speed, 'dev': state.get('dev'), 'ino': state.get('ino'), **titles}
     end = chunk.rfind(b'\n') + 1  # leave an unfinished line for the next pass
     weights = _claude_session_tokens_weights()  # call the extension once per read, not per line
     for line in chunk[:end].splitlines():
@@ -221,7 +256,7 @@ def _claude_session_tokens_read(path: str, state: dict) -> dict:
     return {'path': path, 'offset': offset + end, 'tin': tin, 'tout': tout, 'units': units,
             'buckets': buckets, 'buckets_in': buckets_in, 'buckets_out': buckets_out,
             'ids_tail': seen, 'shells': shells, 'pending': pending, 'wakeup': wakeup,
-            'speed': speed, **titles}
+            'speed': speed, 'dev': info.st_dev, 'ino': info.st_ino, **titles}
 
 
 def _claude_session_tokens_speed_add(speed: dict, mid: str, stamp, out: int) -> None:

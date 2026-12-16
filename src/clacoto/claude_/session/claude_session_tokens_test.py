@@ -381,6 +381,102 @@ def test_session_without_measured_replies_has_zero_speed_and_empty_file(tmp_path
     assert _summary()['speed'] == 0 and (tmp_path / 'speed' / SID).read_text() == ''
 
 
+# ————— a moved transcript (the project folder was renamed) —————
+
+def test_moved_transcript_keeps_offset_and_counts(tmp_path, monkeypatch):
+    """A rename moves the transcript with its inode: the dead cached path is resolved again and
+    the read goes on from the remembered offset — the counts are not doubled, the speed stays."""
+    _transcript(_request(NOW), _reply('a', input_tokens=50, output=100, at=NOW + 1))
+    assert _summary()['speed'] == pytest.approx(100)
+    new = _move_transcript(tmp_path, monkeypatch)
+
+    summary = _summary()
+
+    assert summary['tokens_in'] == 50 and summary['tokens_out'] == 100
+    assert summary['speed'] == pytest.approx(100)
+    assert _cache_state()['path'] == str(new)
+
+
+def test_moved_transcript_reads_on_appended_lines(tmp_path, monkeypatch):
+    """After the move the incremental read goes on: only the lines appended at the new place are added."""
+    _transcript(_request(NOW), _reply('a', input_tokens=50, output=100, at=NOW + 1))
+    _summary()
+    new = _move_transcript(tmp_path, monkeypatch)
+    with open(new, 'a', encoding='utf-8') as handle:
+        handle.write(json.dumps(_request(NOW + 10), separators=(',', ':')) + '\n')
+        handle.write(json.dumps(_reply('b', input_tokens=20, output=300, at=NOW + 13), separators=(',', ':')) + '\n')
+
+    summary = _summary()
+
+    assert summary['tokens_in'] == 70 and summary['tokens_out'] == 400
+    assert summary['speed'] == pytest.approx(100)  # 400 tokens in 4 s over both replies
+
+
+def test_moved_transcript_without_remembered_identity_is_recounted_from_zero(tmp_path, monkeypatch):
+    """An old cache record carries no device/inode: the moved file cannot be proven the same, so
+    the count starts over — one full pass gives correct totals and speed instead of a frozen state."""
+    _transcript(_request(NOW), _reply('a', input_tokens=50, output=100, at=NOW + 1))
+    _summary()
+    state = _cache_state()
+    del state['dev'], state['ino']  # as a record written before the identity was remembered
+    _seed_cache(state)
+    _move_transcript(tmp_path, monkeypatch)
+
+    summary = _summary()
+
+    assert summary['tokens_in'] == 50 and summary['tokens_out'] == 100  # recounted, not doubled
+    assert summary['speed'] == pytest.approx(100)
+
+
+def test_resolved_path_holding_a_different_file_recounts_it(tmp_path, monkeypatch):
+    """The resolver found another file (a different inode, larger than the remembered offset):
+    the counts restart from zero on its own content, not on a foreign offset."""
+    _transcript(_reply('a', input_tokens=50, output=5))
+    _summary()
+    other = tmp_path / 'other.jsonl'
+    with open(other, 'w', encoding='utf-8') as handle:
+        for number in range(3):
+            handle.write(json.dumps(_reply(f'other-{number}', input_tokens=7, output=1), separators=(',', ':')) + '\n')
+    assert other.stat().st_size > _cache_state()['offset']
+    _transcript_path().unlink()
+    monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': str(other))
+
+    summary = _summary()
+
+    assert summary['tokens_in'] == 21 and summary['tokens_out'] == 3
+    assert _cache_state()['path'] == str(other)
+
+
+def test_dead_cached_path_is_resolved_again_on_the_next_round(tmp_path, monkeypatch):
+    """The regression: the OSError branch used to freeze the state forever. Nothing found this
+    round — the next round resolves again and recovers as soon as the transcript appears."""
+    _transcript(_reply('a', input_tokens=50, output=5))
+    _summary()
+    _transcript_path().unlink()
+    monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': '')
+    assert _summary()['tokens_in'] == 50  # nothing found — the last known totals wait
+    moved = tmp_path / 'moved.jsonl'
+    with open(moved, 'w', encoding='utf-8') as handle:
+        handle.write(json.dumps(_reply('a', input_tokens=50, output=5), separators=(',', ':')) + '\n')
+    monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': str(moved))
+
+    assert _summary()['tokens_in'] == 50  # a new file of the same content — recounted, not doubled
+    assert _cache_state()['path'] == str(moved)
+
+
+def test_transcript_replaced_in_place_is_recounted(tmp_path):
+    """A new file at the same path (another inode, even larger than the offset) is a different
+    transcript: the counts start over on its content."""
+    _transcript(_reply('a', input_tokens=50, output=5))
+    _summary()
+    _transcript_path().unlink()
+    _transcript(*[_reply(f'b-{number}', input_tokens=7, output=1) for number in range(3)])
+
+    summary = _summary()
+
+    assert summary['tokens_in'] == 21 and summary['tokens_out'] == 3
+
+
 # ————— recount after a state-format upgrade —————
 
 def test_cache_written_before_the_split_counts_is_recounted_not_doubled():
@@ -420,6 +516,16 @@ def test_ids_tail_forgets_old_ids_after_the_window_of_memory(monkeypatch):
 
 
 # ————— helpers —————
+
+def _move_transcript(tmp_path, monkeypatch) -> Path:
+    """Move the transcript into another folder (a rename keeps the inode) and point the resolver at it."""
+    old = _transcript_path()
+    new = tmp_path / 'moved' / old.name
+    new.parent.mkdir()
+    os.rename(old, new)
+    monkeypatch.setattr(tokens, 'claude_session_transcript_path', lambda session_id, cwd='': str(new))
+    return new
+
 
 def _reply(mid='msg-1', input_tokens=0, cache_write=0, cache_read=0, output=0, at=NOW) -> dict:
     """A model reply line with `usage` — as the transcript writes it."""
