@@ -4,7 +4,7 @@ Search: seed empty database, initial data sql, fresh install seed, apply seed on
 
 The third and final way to deliver SQL to a database, and all three answer
 different questions. `mysql_migration_up` moves the **schema** and remembers what is already applied.
-`backup_engine` captures and restores the **entire** state. A seed is
+`mysql_backup` captures and restores the **entire** state. A seed is
 **starting data**: dictionaries, roles and settings without which a fresh install
 would not come up at all.
 

@@ -2,12 +2,12 @@
 
 Search: python values into sql literals, tables into a dump text, sql serialization without a client
 
-`sql_export_value` turns a Python value into a SQL literal, `sql_export_tables`
+`mysql_export_value` turns a Python value into a SQL literal, `mysql_export_tables`
 builds the dump text (DDL and rows, table after table). The driver escapes
 (`pymysql.converters.escape_string`), not us: our own escaping will sooner or later
 miss some character, and the file tears down the middle.
 
-No connection comes here — the caller creates it itself (see `backup_engine`)
+No connection comes here — the caller creates it itself (see `mysql_backup`)
 and compresses the result itself: the function returns text, not a file.
 """
 
@@ -18,7 +18,7 @@ import pymysql
 import pymysql.converters
 
 
-def sql_export_value(value) -> str:
+def mysql_export_value(value) -> str:
     """A value into a SQL literal: NULL, bool into 1/0, bytes and strings through the driver.
 
     Search: value to a sql literal, null bool bytes as sql text, escape a python value into sql
@@ -35,7 +35,7 @@ def sql_export_value(value) -> str:
     return "'" + pymysql.converters.escape_string(str(value)) + "'"
 
 
-def sql_export_tables(connection, tables, database='') -> str:
+def mysql_export_tables(connection, tables, database='') -> str:
     """The dump text of a table list: DDL and rows, table after table.
 
     Search: dump text of chosen tables, ddl plus rows for a list of tables, sql dump of selected tables
@@ -54,14 +54,20 @@ def sql_export_tables(connection, tables, database='') -> str:
     buffer.write('SET FOREIGN_KEY_CHECKS = 0;\n\n')
 
     for table in tables:
-        buffer.write(_sql_export_table(connection, table))
+        buffer.write(_mysql_export_table(connection, table))
 
     buffer.write('SET FOREIGN_KEY_CHECKS = 1;\n')
 
     return buffer.getvalue()
 
 
-def _sql_export_table(connection, table: str) -> str:
+# Deprecated aliases of the `sql_export` names — the module moved to mysql_export and the
+# names followed the file; the old ones keep answering (registry: clacoto/clacoto_alias.py).
+sql_export_value = mysql_export_value
+sql_export_tables = mysql_export_tables
+
+
+def _mysql_export_table(connection, table: str) -> str:
     """One table: DROP, CREATE and all rows in a single INSERT. An empty one — the DDL only."""
     with connection.cursor() as cursor:
         cursor.execute(f'SHOW CREATE TABLE `{table}`')
@@ -77,7 +83,7 @@ def _sql_export_table(connection, table: str) -> str:
         return '\n'.join(lines)
 
     columns = list(rows[0].keys())
-    values = ['  (' + ', '.join(sql_export_value(row[c]) for c in columns) + ')' for row in rows]
+    values = ['  (' + ', '.join(mysql_export_value(row[c]) for c in columns) + ')' for row in rows]
     lines.append(f'INSERT INTO `{table}` ({", ".join(f"`{c}`" for c in columns)}) VALUES\n')
     lines.append(',\n'.join(values) + ';\n\n')
 

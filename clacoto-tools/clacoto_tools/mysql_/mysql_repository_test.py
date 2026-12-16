@@ -1,4 +1,4 @@
-"""`abstract_repository_test`: the base repository — SQL assembly and decisions offline.
+"""`mysql_repository_test`: the base repository — SQL assembly and decisions offline.
 
 Strategy: the database is stood in for by doubles (`mysql_get_db_async`/`mysql_get_db`),
 and we check our own part — how `WHERE`/`SET`/`ORDER BY` are cut, in what order the
@@ -13,13 +13,13 @@ from pathlib import Path
 # way the layer modules do — the repository root first.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
 
 import pytest
 
-import clacoto.mysql_.repository.abstract_repository as mod
-from clacoto.mysql_.repository.abstract_repository import AbstractRepository
+import clacoto.mysql_.mysql_repository as mod
+from clacoto.mysql_.mysql_repository import MysqlRepository
 
 
 # ————— the table name —————
@@ -264,7 +264,7 @@ def test_empty_truncates_by_delete_and_returns_rowcount(monkeypatch):
     assert db.calls == [('DELETE FROM `users`', None)]
 
 
-class _UsersRepo(AbstractRepository):
+class _UsersRepo(MysqlRepository):
     def table_name_get(self) -> str:
         return 'users'
 

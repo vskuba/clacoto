@@ -1,4 +1,4 @@
-"""`sql_export_test`: the dump of tables by literals — the connection is substituted, we check the whole text.
+"""`mysql_export_test`: the dump of tables by literals — the connection is substituted, we check the whole text.
 
 Offline strategy: `connection` arrives from outside and is not needed here — we substitute
 a cursor that hands out dicts. Value literals (NULL, bool into 1/0, quotes through the
@@ -17,7 +17,7 @@ import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src
 
 import pytest
 
-import clacoto.mysql_.sql_export as mod
+import clacoto.mysql_.mysql_export as mod
 
 
 # ————— value literal —————
@@ -34,14 +34,14 @@ import clacoto.mysql_.sql_export as mod
     (b'\xff\xfe', "'\ufffd\ufffd'"),              # bytes — through utf-8 with replacement
 ])
 def test_value_literals(value, want):
-    assert mod.sql_export_value(value) == want
+    assert mod.mysql_export_value(value) == want
 
 
 # ————— dump —————
 
 
 def test_dump_carries_header_and_fk_guard():
-    text = mod.sql_export_tables(_Conn({'users': []}), ['users'], database='app')
+    text = mod.mysql_export_tables(_Conn({'users': []}), ['users'], database='app')
 
     assert text.startswith('-- Backup (pymysql fallback)\n')
     assert '-- Database: app\n' in text
@@ -52,7 +52,7 @@ def test_dump_carries_header_and_fk_guard():
 
 def test_dump_table_is_ddl_then_one_insert():
     rows = [{'id': 1, 'name': "o'ne"}, {'id': None, 'name': True}]
-    text = mod.sql_export_tables(_Conn({'users': rows}), ['users'])
+    text = mod.mysql_export_tables(_Conn({'users': rows}), ['users'])
 
     assert 'DROP TABLE IF EXISTS `users`;' in text
     assert 'CREATE TABLE `users` (`id` int)' in text      # the DDL comes from the database, not invented
@@ -61,14 +61,14 @@ def test_dump_table_is_ddl_then_one_insert():
 
 
 def test_dump_empty_table_is_ddl_only():
-    text = mod.sql_export_tables(_Conn({'users': []}), ['users'])
+    text = mod.mysql_export_tables(_Conn({'users': []}), ['users'])
 
     assert 'INSERT INTO' not in text
     assert 'DROP TABLE IF EXISTS `users`;' in text
 
 
 def test_dump_tables_follow_given_order():
-    text = mod.sql_export_tables(_Conn({'b': [], 'a': []}), ['b', 'a'])
+    text = mod.mysql_export_tables(_Conn({'b': [], 'a': []}), ['b', 'a'])
 
     assert text.index('TABLE: b') < text.index('TABLE: a')
 

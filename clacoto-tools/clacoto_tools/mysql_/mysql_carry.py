@@ -67,7 +67,7 @@ if __package__ in (None, ''):
 
 from clacoto.mysql_.mysql_source import (mysql_source_ask, mysql_source_json,
                                  mysql_source_rows)
-from clacoto.mysql_.sql_export import sql_export_value
+from clacoto.mysql_.mysql_export import mysql_export_value
 
 # Columns that are never carried. ⚠ `id` — see ⚠⚠ in the module docstring.
 MYSQL_CARRY_SKIP = ('id',)
@@ -334,8 +334,8 @@ def _insert(table: str, columns: list, row: dict, key: str) -> str:
     `You can't specify target table`.
     """
     said = ', '.join(f'`{one}`' for one in columns)
-    values = ', '.join(sql_export_value(row.get(one)) for one in columns)
-    same = sql_export_value(row.get(key))
+    values = ', '.join(mysql_export_value(row.get(one)) for one in columns)
+    same = mysql_export_value(row.get(key))
 
     return (f'INSERT INTO `{table}` ({said})\nSELECT {values}\n'
             f' WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM `{table}`) x'
