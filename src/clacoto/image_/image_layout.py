@@ -2,6 +2,8 @@
 Frame geometry: where the background is, where the content block's border
 lies, where the indicator dots are, the rounded-rectangle cutout.
 
+Search: frame geometry, background field content border dots and cutout, measure layout of a frame
+
 It answers questions that do not reduce to tone and seams: half the screen is
 covered by a card yet it is the background one must know — "what color is the
 wallpaper under the content" (`image_layout_bgfield`: the background field is
@@ -75,6 +77,8 @@ def image_layout_bgfield(src, left=None, right=None, top_rows=None,
                          blend_top=None, blend_bot=None):
     """The frame's background field: float32 (h, w, 3) — "what color the background would be here".
 
+    Search: background field of the frame, what color the background would be here, float background field
+
     The side bands (4% of width at the edges by default) are untouched by
     content, their per-row medians interpolate horizontally across the whole
     width; at the top and bottom the field is pulled to the anchor zones'
@@ -115,6 +119,8 @@ def image_layout_edge(src, ref=None, band=None, axis='y', search=None,
                       smooth=IMAGE_LAYOUT_EDGE_SMOOTH):
     """The content block's border by the steepest step of |frame − field|.
 
+    Search: content block border by steepest step, find the content edge, border of the content block
+
     Returns rise_at (content starts — the response's steep rise) and fall_at
     (content ends — the steep fall) along the axis. A threshold does not apply
     here: bright trivia (a dot row, a caption) holds |frame − field| above the
@@ -150,6 +156,8 @@ def image_layout_edge(src, ref=None, band=None, axis='y', search=None,
 def image_layout_dots(src, band, ref=None, tol=IMAGE_LAYOUT_DOTS_TOL,
                       min_width=IMAGE_LAYOUT_DOTS_MIN_W):
     """The indicator-dot row: centers, widths, peaks and the active slot.
+
+    Search: indicator dot row centers and active slot, find the pagination dots, dot row geometry
 
     band = (y0, y1) — the horizontal band the dots lie in. For each column
     the maximum |frame − field| over the band is taken: a dot is thin (20 px
@@ -190,6 +198,8 @@ def image_layout_dots(src, band, ref=None, tol=IMAGE_LAYOUT_DOTS_TOL,
 def image_layout_alpha(h, w, rect, radius, feather=IMAGE_LAYOUT_CUT_FEATHER):
     """The alpha (uint8 h×w) of a rounded rectangle rect=(x0, y0, x1, y1).
 
+    Search: alpha of a rounded rectangle, uint8 alpha mask of a rect, rounded rect alpha
+
     Signed distance to the rounded rectangle: 255 inside, 0 outside, the edge
     fades out over feather px — JPEG shifts the border by ±1 px and without
     the fade a thread shows over the live background under the cutout.
@@ -210,6 +220,8 @@ def image_layout_cutout(src, out, rect, radius,
                         feather=IMAGE_LAYOUT_CUT_FEATHER, quality=90,
                         zero_hidden=True):
     """The rounded-rectangle cutout: RGBA into out, the format by extension.
+
+    Search: rounded rectangle cutout to rgba, cut out a rounded region, rounded cutout image
 
     A picture over a "live" CSS background: the cutout keeps only what must be
     opaque. zero_hidden zeroes RGB under full transparency — invisible pixels
@@ -234,7 +246,10 @@ def image_layout_cutout(src, out, rect, radius,
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_layout bgfield|edge|dots|cutout …`."""
+    """CLI: `python -m image_.image_layout bgfield|edge|dots|cutout …`.
+
+    Search: layout tools from the command line, bgfield edge dots cutout as cli, run layout measurement in the shell
+    """
     ap = argparse.ArgumentParser(description='Layout geometry in the frame')
     ap.add_argument('command', choices=['bgfield', 'edge', 'dots', 'cutout'])
     ap.add_argument('files', nargs='+')

@@ -1,6 +1,8 @@
 """
 A glass tile: a transparent webp with a translucent plate and a rim.
 
+Search: glass tile as transparent webp, translucent plate with a rim, bake a glass panel image
+
 For interface clones where glass lies over a live background: the card is
 translucent and its color follows the wallpaper — an opaque baked image cannot
 do that and shows as a blot on the dark phase. We print RGBA: fully
@@ -41,6 +43,8 @@ def image_glass_rounded_mask(size, rects, radius, ss=IMAGE_GLASS_SS) -> np.ndarr
     """
     A rounded-rectangle mask, float 0..1, antialiased at the edges.
 
+    Search: rounded rectangle mask antialiased, float mask of a rounded rect, rounded corner mask
+
     Drawn at ss-fold resolution and shrunk with BOX: Pillow draws the radius
     as a hard arc while the live glass edge is soft, and a hard mask on a
     translucent plate reads as stairs along the rounding.
@@ -73,6 +77,8 @@ def image_glass_rim_mask(size, rects, radius, rim_w=2, ss=IMAGE_GLASS_SS) -> np.
     """
     A contour mask of width `rim_w`: the outer mask minus the inner one.
 
+    Search: contour mask of a given rim width, outer minus inner mask, rim ring mask
+
     The inner rectangle is shifted rim_w toward the center and has radius
     radius - rim_w (rounded-inset arithmetic); where the radius is below twice
     the rim width the inner one takes zero radius, otherwise the arc would
@@ -89,6 +95,8 @@ def image_glass_plate(size, rects, fill, radius=0, rim=None, rim_w=2,
                       ss=IMAGE_GLASS_SS) -> Image.Image:
     """
     The RGBA glass base: translucent plates with a rim, a transparent background.
+
+    Search: rgba glass base with translucent plates, glass plate with rim on transparent background, build the glass base
 
     Args:
         size: the canvas's (w, h).
@@ -130,6 +138,8 @@ def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=Tru
                      ink_offset=IMAGE_GLASS_INK_OFFSET, ink_slope=IMAGE_GLASS_INK_SLOPE,
                      crop=None, ss=IMAGE_GLASS_SS) -> dict:
     """Bake the tile: the base plus (optionally) the dump's glyphs — and save webp.
+
+    Search: bake the tile with optional glyphs and save webp, bake glass tile to webp, render and save the glass tile
 
     The source gives the canvas size, the crop and (with ink=True) the glyph
     layer: inside each plate, pixels darker than its background by
@@ -185,7 +195,10 @@ def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=Tru
 
 
 def main() -> None:
-    """CLI: `python -m image_.image_glass <src> <out> --rects --fill …` — no subcommands."""
+    """CLI: `python -m image_.image_glass <src> <out> --rects --fill …` — no subcommands.
+
+    Search: glass tile from the command line, bake a glass tile as cli, run glass baking in the shell
+    """
     import argparse
 
     ap = argparse.ArgumentParser(

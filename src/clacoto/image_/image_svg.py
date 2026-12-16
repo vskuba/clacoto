@@ -1,6 +1,8 @@
 """
 SVG to a PNG of an exact size: rasterizing with ImageMagick plus supersampling.
 
+Search: svg to png of exact size, rasterize with supersampling, render an svg to a transparent png
+
 SVG rasterizers are fussy not about sameness of the result but about details:
 some draw glyph counters — the holes of letters B, R, A — to the wrong side of
 the stroke, and the letter grows over. ImageMagick prints counters correctly
@@ -31,6 +33,8 @@ IMAGE_SVG_NUM_RE = re.compile(r'\b(width|height)\s*=\s*"(\d+(?:\.\d+)?)"')
 
 def image_svg_render(svg, out: str = '', size=512, supersample: int = 3) -> str:
     """Raster an SVG (a file or a markup string) into a transparent PNG of a given size.
+
+    Search: raster an svg into a transparent png, svg file or markup to png of given size, render svg at exact size
 
     The size is set as an attribute on the svg root, so all content scales: if
     the markup has no viewBox, it is synthesized from the original's numeric

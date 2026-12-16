@@ -1,6 +1,8 @@
 """
 Reverse image search: "where else is this picture online" without accounts.
 
+Search: reverse image search without accounts, where else is this picture online, search a photo by image
+
 Reverse-search engines have no API for anonymous users but have mousetraps for
 everyone: every search link accepts **an image by URL**, not only a form
 upload — which is the mousetrap we use. The file first flies to a file host
@@ -57,6 +59,8 @@ IMAGE_SBI_SITES = ('facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com'
 def image_sbi_host(src) -> str:
     """The file on a file host, a link outward (or '' — the host is silent).
 
+    Search: upload the file to a host and get a link, host the image for search, public link of a picture
+
     A link is exactly what is needed: every anonymous reverse-search handle
     takes the image **by URL**. Form upload is unavailable in the container —
     a multipart conspiracy is the only way here. The cat (catbox) keeps files
@@ -81,6 +85,8 @@ def image_sbi_host(src) -> str:
 def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '') -> dict:
     """The picture into each engine: `{engine: {status, note, links}}`.
 
+    Search: search the picture in each engine, reverse image search across engines, where does this image appear
+
     `src` — a file (it will fly to the host) or already a link. `status`: `ok`
     — results present, `nothing` — the engine said "empty", `blocked` — a
     captcha (change the exit address, not the direction), `error` — never
@@ -96,6 +102,12 @@ def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '')
 
 
 def image_sbi_main(argv: list[str] | None = None) -> int:
+    """CLI: python -m image_.image_sbi SRC [--engines …] [--browser …] [--host-only] —
+    reverse image search from the command line.
+
+    Search: reverse image search from the command line, find where a picture appears online as cli, search a photo by image in the shell
+
+    """
     parser = argparse.ArgumentParser(description='reverse image search')
     parser.add_argument('src', help='a file or a link to the picture')
     parser.add_argument('--engines', default=','.join(IMAGE_SBI_ENGINES))

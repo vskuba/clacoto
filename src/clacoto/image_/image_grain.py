@@ -1,6 +1,8 @@
 """
 Grain and focus: why a patch looks "drawn" even when the face is right.
 
+Search: grain and focus of a patch, why a patch looks drawn, match texture to real skin
+
 The generator hands over a sterile pixel. The tone is fitted, the geometry is
 right, the seam is invisible — yet the eye still says "drawn", because next to
 it lies real skin with sensor noise, JPEG traces and pores, while the patch is
@@ -54,6 +56,8 @@ IMAGE_GRAIN_SEED = 20260915
 
 def image_grain_measure(path, box=None, mask='', scale_to=0):
     """The texture measure of an area; {'sigma','sharp','luma','n','box','scale'}.
+
+    Search: texture measure of an area, sigma sharp luma of a region, measure the grain of a patch
 
     `sigma` — the Immerkaer noise estimate (over BGR channels), `sharp` — the
     Laplacian variance of gray, `luma` — the median luma, `n` — how many pixels
@@ -132,6 +136,8 @@ def image_grain_measure(path, box=None, mask='', scale_to=0):
 def image_grain_match(patch, out, want, ref='', ref_box=None, strength=1.0):
     """Bring the patch texture up to the reference; {'before','after','added','blurred'}.
 
+    Search: bring patch texture up to the reference, add grain to match real texture, match the grain of a patch
+
     `want` — the reference measure dict (`image_grain_measure` of the frame's
     real skin). If the patch is smoother, grain cut from `ref` (the frame) by
     `ref_box` is laid on it: the residual of that area after a light blur
@@ -184,6 +190,8 @@ def image_grain_match(patch, out, want, ref='', ref_box=None, strength=1.0):
 
 def image_grain_ref(photo, box, skin=None):
     """Find a window of REAL skin next to the face; {'box','skin_part','sharp'}.
+
+    Search: find a window of real skin next to the face, reference skin window for grain, real skin near the face
 
     The grain reference cannot be taken at random: under the chin is hair, on
     the chest a chain, behind the shoulder water — the sigma there is about

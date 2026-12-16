@@ -1,6 +1,8 @@
 """
 A one-off round of searching for similar figures: sources → Instagram → a candidate rank.
 
+Search: search for similar figures, find frames whose figure resembles the source, one round of body search
+
 No corpus: the passport of the source is computed once, each source hands out
 posts (web_insta), posts are downloaded into a catalog, each candidate frame
 gets its own passport and is checked against the source; a post with several
@@ -27,6 +29,8 @@ async def body_find(photos: list[str], sources: list[str], out: str = '',
                     limit: int = 10, model_name: str = '',
                     concurrency: int = 6) -> dict:
     """Find frames in the sources whose figure resembles the sources' figure.
+
+    Search: find frames with a resembling figure, search candidates by body similarity, rank frames by figure
 
     Args:
         photos: photo source files (the source passport is built from them);

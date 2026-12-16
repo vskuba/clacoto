@@ -1,5 +1,7 @@
 """An image as a `data:` string — both ways, in one place for the whole layer.
 
+Search: image as a data string both ways, bytes to data uri and back, embed an image as a data url
+
 The browser container hands frames out as `data:image/jpeg;base64,…` strings:
 bytes cannot go over HTTP yet an image must be returned. Everyone working with
 them wrote their own two lines for encode and parse — and they drifted apart.
@@ -38,6 +40,8 @@ IMAGE_URI_JPEG = 'data:image/jpeg;base64,'
 def image_uri_make(raw: bytes, head: str = IMAGE_URI_JPEG) -> str:
     """The image bytes as a `data:` string; empty bytes give an empty string.
 
+    Search: image bytes as a data string, bytes to data uri, encode an image as data url
+
     Args:
         raw: the image content.
         head: the string header; JPEG by default.
@@ -51,6 +55,8 @@ def image_uri_make(raw: bytes, head: str = IMAGE_URI_JPEG) -> str:
 
 def image_uri_bytes(uri: str) -> bytes:
     """The image from a `data:` string as bytes; unparsable — empty.
+
+    Search: image from a data string as bytes, data uri to bytes, decode a data url to image
 
     Accepts both a headed string and bare base64 (see the module header).
 
