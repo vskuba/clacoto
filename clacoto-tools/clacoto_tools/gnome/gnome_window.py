@@ -1,5 +1,7 @@
 """Bring a window forward by title in GNOME on Wayland — via the ClaudeWindow GNOME extension.
 
+Search: raise a window by title on wayland, bring a gnome window to front, focus stealing protection workaround
+
 On Wayland a program can raise neither its own window nor someone else's (focus-stealing protection),
 `xdotool` sees only X11 windows. The shell has the right: the extension
 of the shell wrapper (`gnome/claude-window@local`) gives over D-Bus `Activate(title, class)` and `List()`.
@@ -26,6 +28,8 @@ GNOME_WINDOW_IFACE = 'org.gnome.Shell.Extensions.ClaudeWindow'
 def gnome_window_activate(title: str, wmclass: str = '') -> bool:
     """Bring forward the window whose title contains `title` (and whose class — `wmclass`).
 
+    Search: bring a window forward by title, activate a gnome window on wayland, raise a window by wmclass
+
     Returns:
         True — the window was found and raised; False — no window or no extension.
     """
@@ -33,7 +37,10 @@ def gnome_window_activate(title: str, wmclass: str = '') -> bool:
 
 
 def gnome_window_list() -> list:
-    """The session windows: `[{title, wmclass}]`; no extension — empty."""
+    """The session windows: `[{title, wmclass}]`; no extension — empty.
+
+    Search: list windows of the gnome session, window titles and classes on wayland, which windows are open in gnome
+    """
     out = _gnome_window_call('List').strip()
     if not out.startswith("('"):
         return []
