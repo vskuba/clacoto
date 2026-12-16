@@ -215,6 +215,7 @@ class TestHookView:
         assert gate.claude_hook_gate_tool_exists_check(None) == {}
 
     def test_the_card_says_what_the_wiring_says(self):
+        """The card must agree with hooks.json and the valve the gate reads."""
         assert gate.HOOK['event'] == 'PreToolUse'
         assert gate.HOOK['kind'] == 'gate'
         assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS

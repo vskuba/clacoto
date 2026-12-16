@@ -82,14 +82,6 @@ CLAUDE_HOOK_GATE_FIND_FIRST_BLIND = ('scratchpad/', '/tmp/', '/.venv/', 'node_mo
 # `find` — `bin/project_ai` or `.clacoto/bin/cct`, along with any old `bin/<name>`) and the skill.
 # The layout prefix — optional:
 # the old string is the end of the new one, and the view from the front does not let one call be counted twice.
-@lru_cache(maxsize=1)
-def _search_rx() -> re.Pattern:
-    # The regex needs the layer's directory names — so it is built at call time, not at import.
-    from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR      # the layer: at call time
-
-    return re.compile(
-        rf'tool_\.tool_find|\btool_find\b|(?<![\w.-])cct\s+find\b|'
-        rf'(?<![\w/-])(?:{re.escape(CLACOTO_DIR)}/|{re.escape(CLACOTO_LEGACY_DIR)}/)?bin/[\w.+-]+\s+find\b')
 CLAUDE_HOOK_GATE_FIND_FIRST_SKILLS = ('clacoto-first', 'py-modules-first')   # the second — the former skill name
 
 # Commands "to a foreign machine": picking a command is the same reason to ask, as code.

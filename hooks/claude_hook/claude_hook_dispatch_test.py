@@ -78,7 +78,8 @@ def test_checks_run_in_table_order(monkeypatch):
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: calls.append('find') or {})
     monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check',
                         lambda data: calls.append('exists') or {})
-    monkeypatch.setattr(tool_shadow, '_look', lambda data: calls.append('shadow') or '')
+    monkeypatch.setattr(tool_shadow, 'claude_hook_gate_tool_shadow',
+                        lambda data: calls.append('shadow') or {})
 
     assert dispatch.claude_hook_dispatch_run('pre-write', WRITE) == 0
     assert calls == ['find', 'exists', 'shadow']
@@ -91,7 +92,8 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
 
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _never)
     monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check', _never)
-    for gate in (tool_shadow, deploy, stray_file):
+    monkeypatch.setattr(tool_shadow, 'claude_hook_gate_tool_shadow', _never)
+    for gate in (deploy, stray_file):
         monkeypatch.setattr(gate, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0

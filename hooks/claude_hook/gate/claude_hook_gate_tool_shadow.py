@@ -32,20 +32,14 @@ blind — this is exactly where the checkpoint is meant to stand.
 ⚠ It does not look at the file's content — the fact is the file tree, not the text: a write of
 one line into a twin's package already hides the twin. `Edit` of an existing twin is not asked
 about either: only the moment of creation matters.
+
+Search: tool shadow checkpoint write gate, same-named package floors hidden twin
 """
-import sys
+from functools import lru_cache
 from pathlib import Path
 
-# ⚠ Loading via `spec_from_file_location` (what the dispatcher does) does not put the layer's root
-# onto the search path itself, while running the file by path does, via sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and src/ onto the path itself
-from claude_hook.claude_hook import claude_hook_run                    # noqa: E402
-from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
-                                               claude_hook_gate_off, claude_hook_gate_remember,
-                                               claude_hook_gate_spot)
-from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,  # noqa: E402
-                               PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs)
+HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit', 'kind': 'gate',
+        'budget_ms': 1500, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
 CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'
@@ -65,13 +59,29 @@ CLAUDE_HOOK_GATE_TOOL_SHADOW_SUFFIXES = ('.py',)
 
 # Paths the checkpoint does not look at — the same blindness as in `claude_hook_gate_tool_exists_check`:
 # there the merge is the design, and the gate on every layer edit is noise.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
-CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND = ('scratchpad/', '/.venv/', 'node_modules/',
-                                      f'{CLACOTO_SUBMODULE_HOME}/',
-                                      f'{Path(__file__).resolve().parent}/')
+CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND = ('scratchpad/', '/.venv/', 'node_modules/')
 
 
-def claude_hook_gate_tool_shadow(path, roots=None, seen_path=None, now=None) -> dict:
+def claude_hook_gate_tool_shadow(event: dict) -> dict:
+    """The checkpoint's answer on the write about to happen.
+
+    Args:
+        event: the hook input — `tool_input` with where the write goes.
+
+    Returns:
+        dict: a `deny` answer with the shadowing twins shown for the first time; `{}` — pass.
+
+    Search: shadow checkpoint hook answer, deny the write with twins
+    """
+    got = (event or {}).get('tool_input') or {}
+    verdict = claude_hook_gate_tool_shadow_verdict(got.get('file_path') or got.get('notebook_path') or '')
+
+    return ({} if not verdict['block']
+            else {'permissionDecision': 'deny',
+                  'permissionDecisionReason': claude_hook_gate_tool_shadow_format(verdict)})
+
+
+def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) -> dict:
     """Whether to let this write through.
 
     Args:
@@ -89,7 +99,14 @@ def claude_hook_gate_tool_shadow(path, roots=None, seen_path=None, now=None) -> 
 
     ⚠⚠ The second call on the same file passes; the memory is written **right here** — see the
     module docstring and `claude_hook_gate`.
+
+    Search: cancel write twin once, checkpoint memory of shown twins
     """
+    import clacoto_path                                                          # the layer: at call time
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
+                                                   claude_hook_gate_off, claude_hook_gate_remember,
+                                                   claude_hook_gate_spot)         # the plumbing: at call time
+
     where = str(path or '')
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN)
 
@@ -99,8 +116,7 @@ def claude_hook_gate_tool_shadow(path, roots=None, seen_path=None, now=None) -> 
     if not where.endswith(CLAUDE_HOOK_GATE_TOOL_SHADOW_SUFFIXES):
         return {'block': False, 'rows': [], 'why': 'not a package file'}
 
-    if any(one in where for one in CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND) or (
-            set(where.split('/')) & set(CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND_DIRS)):
+    if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
         return {'block': False, 'rows': [], 'why': 'a blind path'}
 
     rows = clacoto_path.clacoto_path_shadowing(where, _shadow_roots(where, roots))
@@ -120,7 +136,10 @@ def claude_hook_gate_tool_shadow(path, roots=None, seen_path=None, now=None) -> 
 
 
 def claude_hook_gate_tool_shadow_format(verdict) -> str:
-    """The remark for the agent: where the twin lives and what to do now."""
+    """The remark for the agent: where the twin lives and what to do now.
+
+    Search: twin note never imported, hidden copy what to do
+    """
     if not verdict.get('block'):
         return ''
 
@@ -139,26 +158,36 @@ def claude_hook_gate_tool_shadow_format(verdict) -> str:
     return '\n'.join(lines)
 
 
-def main() -> int:
-    """The `PreToolUse` hook on `Write`/`Edit`: code 2 cancels the write, 0 lets it through.
+@lru_cache(maxsize=1)
+def _blind() -> tuple:
+    # Paths the checkpoint does not look at, with its own home last — from the layer root that
+    # serves this process; a wheel install has no `hooks/` at all.
+    from clacoto.config_.config_root import config_root_layer_checkout            # the layer: at call time
+    from clacoto.project.project import CLACOTO_SUBMODULE_HOME                    # the layer: at call time
 
-    ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
-    the valve, the budget, and the memory — in `claude_hook_gate`. Here only the question:
-    does this file have a same-named twin on another floor.
-    """
-    return claude_hook_run(CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS, _look)
+    blind = list(CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND) + [f'{CLACOTO_SUBMODULE_HOME}/']
+
+    root = config_root_layer_checkout()
+
+    if root:
+        blind.append(f'{root / "hooks" / "claude_hook" / "gate"}/')
+
+    return tuple(blind)
 
 
-def _look(data: dict) -> str:
-    """The remark for this write or empty. The check shape for `claude_hook_run`."""
-    got = data.get('tool_input') or {}
-    where = got.get('file_path') or got.get('notebook_path') or ''
+@lru_cache(maxsize=1)
+def _blind_dirs() -> tuple:
+    # The common layer's directories of the layout: the merge there is by design.
+    from clacoto.project.project import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
-    return claude_hook_gate_tool_shadow_format(claude_hook_gate_tool_shadow(where))
+    return CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 
 def _shadow_roots(where: str, roots) -> list:
     """Path directories in priority order: the project's floors first, the layer's after."""
+    import clacoto_path                                                           # the layer: at call time
+    from clacoto.project.project import clacoto_tool_dirs                         # the layer: at call time
+
     if roots:
         return [str(one) for one in roots]
     got = [str(one) for one in clacoto_tool_dirs(Path.cwd())]
@@ -168,4 +197,13 @@ def _shadow_roots(where: str, roots) -> list:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_tool_shadow, HOOK))
