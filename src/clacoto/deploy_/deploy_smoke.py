@@ -62,11 +62,10 @@ from pathlib import Path
 
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_stale
 
-# The check name and the two strictness levels — the same shape the precheck findings use, so the
+# The check name and the strictness level — the same shape the precheck findings use, so the
 # report of the gate and of the standalone CLI are the same text.
 DEPLOY_SMOKE_CHECK = 'smoke'
 DEPLOY_SMOKE_STOP = 'stop'
-DEPLOY_SMOKE_LOOK = 'look'
 
 # The whole smoke fits in a minute: the gate stands before the deploy of the layer itself.
 DEPLOY_SMOKE_BUDGET = 60.0
