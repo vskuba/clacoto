@@ -1,5 +1,7 @@
 """Pass mark in shared memory: whether it is time for this unit, and "already visited".
 
+Search: pass mark in shared memory, whether it is time for this unit, already visited flag in redis for a round
+
 A round wakes up often, but the thing is done rarely: the tick is a minute, while
 a unit must be walked once every half hour. The gap between "how often we wake up"
 and "how often we go" is kept by a mark with its own term: set — meaning visited,
@@ -79,6 +81,8 @@ ROUND_SLOT_EVERY_MIN = 1
 def round_slot_key(key: str, unit=None) -> str:
     """Ready mark key: template plus walked unit.
 
+    Search: ready mark key for a unit, redis key of a round slot, template plus the walked unit
+
     Args:
         key: the key whole, or a template with the `{id}` mark.
         unit: the walked unit (site number, account, device). `None` — the key is
@@ -99,6 +103,8 @@ def round_slot_key(key: str, unit=None) -> str:
 def round_slot_due(key: str, unit=None, what: str = '',
                    unknown: bool = False, every: float | None = None) -> bool:
     """Whether it is time to go for this unit; no mark yet — time to go.
+
+    Search: is it time to go for this unit, no mark yet means time to go, slot due check of a round
 
     Args:
         key: the key or a template with `{id}`.
@@ -159,6 +165,8 @@ def round_slot_left(key: str, unit=None, what: str = '',
                     every: float | None = None) -> int:
     """How many seconds until the next pass of this unit. `0` — may go now.
 
+    Search: seconds until the next pass of this unit, how long the slot is held, wait time to the next walk
+
     Args:
         key: the key or a template with `{id}`.
         unit: the walked unit; `None` — the key is ready.
@@ -214,6 +222,8 @@ def round_slot_mark(key: str, unit=None, every: float = 0,
                     what: str = '') -> None:
     """Marks the pass: for the next `every` seconds nothing may come here.
 
+    Search: mark the pass in shared memory, hold the slot for the next N seconds, remember that this unit was walked
+
     Args:
         key: the key or a template with `{id}`.
         unit: the walked unit; `None` — the key is ready.
@@ -235,6 +245,8 @@ def round_slot_mark(key: str, unit=None, every: float = 0,
 
 def round_slot_release(key: str, unit=None, what: str = '') -> None:
     """Releases the mark: the pass did not happen — and there is nothing to hold the slot for.
+
+    Search: release the slot mark, the pass did not happen let it go, free the round slot after a failure
 
     Args:
         key: the key or a template with `{id}`.

@@ -1,5 +1,7 @@
 """Round: do the thing once every N seconds while the shift runs.
 
+Search: do the thing once every N seconds, round loop until the shift ends, sleep until the boundary and work
+
 A round is "wake up every N seconds and do the work until the shift ends".
 Written by hand, it is always the same four lines: sleep measured down to the end
 of the shift; work; a failure to the log; sleep again. Copies of those four lines
@@ -68,6 +70,8 @@ ROUND_SLEEP_MIN_SEC = 1.0
 def round_prefix(name: str = '') -> str:
     """Log word: read it when no argument, set and return it when there is one.
 
+    Search: prefix of the round metric names, where do the round counters live, name of the round
+
     Args:
         name: the new word. Empty — read only.
 
@@ -84,6 +88,8 @@ def round_prefix(name: str = '') -> str:
 
 def round_prefix_set(name: str) -> str:
     """Name the installation in the log: `[app]`, `[shop]`, `[site]`.
+
+    Search: set the round name prefix, name this round process, override the round prefix at start
 
     Args:
         name: the word without brackets.
@@ -104,6 +110,8 @@ def round_prefix_set(name: str) -> str:
 def round_deadline(hold_sec: float) -> float:
     """Moment the shift ends for `round_loop`: monotonic clock plus the hold.
 
+    Search: deadline of the current shift, end time of the shift round, until when the round may work
+
     Args:
         hold_sec: how many seconds the shift is held.
 
@@ -121,6 +129,8 @@ def round_deadline(hold_sec: float) -> float:
 async def round_loop(deadline: float, tick_sec: float, name: str,
                      body: Callable[[], Awaitable[None]]) -> None:
     """Runs `body` until `deadline` with tick `tick_sec`; a round failure goes to the log.
+
+    Search: loop every N seconds until the deadline, wake up and do the work each tick, round cycle with a body callback
 
     Args:
         deadline: moment on `time.monotonic()` after which the round ends
@@ -153,6 +163,8 @@ async def round_offset_loop(deadline: float, tick_sec: float, name: str,
                             body: Callable[[int], Awaitable[None]],
                             setting: str = '') -> None:
     """Same, but `body` gets the hour offset — re-read by every round.
+
+    Search: round loop with a spread by setting, stagger the wake up so pods do not align, round with a jitter offset
 
     Args:
         deadline: moment on `time.monotonic()` after which the round ends.
