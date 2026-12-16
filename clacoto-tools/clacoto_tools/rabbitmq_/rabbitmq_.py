@@ -1,6 +1,8 @@
 """
 Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).
 
+Search: rabbitmq management api without a client, publish declare and purge queues over http, rabbit diagnostics on port 15672
+
 Two entrances into RabbitMQ, both without pip packages:
 - `rabbitmq_mgmt_get` / `rabbitmq_mgmt_request` — the HTTP management API :15672
   (`guest/guest`) for queue diagnostics (`messages_ready`, `consumer_details`)
@@ -35,6 +37,8 @@ def rabbitmq_mgmt_request(method: str, host: str = 'rabbitmq', path: str = 'over
                           port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                           body: dict = None, scheme: str = 'http') -> tuple:
     """HTTP request to the management API :15672 (basic-auth `guest/guest`, stdlib urllib).
+
+    Search: http request to the rabbitmq management api, basic auth call to 15672, raw rabbit management endpoint call
 
     "Vhost payment_gateway/payment_gateway_test, yml rabbitmq/payment_gateway_vhost.yml,
     `vhost:mapping:create -Hrabbitmq -uguest -pguest`" — credentials default to guests,
@@ -91,6 +95,8 @@ def rabbitmq_mgmt_get(host: str = 'rabbitmq', path: str = 'overview',
                       scheme: str = 'http') -> tuple:
     """GET the management API :15672 for queue diagnostics (wrapper around rabbitmq_mgmt_request).
 
+    Search: get from the rabbitmq management api, rabbit queue diagnostics over http, read a rabbit api path
+
     Args:
         host: the management API host.
         path: the path after /api/ (`overview`, `queues`, `aliveness/test/%2F/pay`, ...).
@@ -112,6 +118,8 @@ def rabbitmq_queue_publish(host: str = 'rabbitmq', vhost: str = '', routing_key:
                            port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                            message_properties: dict = None) -> tuple:
     """Publish a message to a queue via the management API: POST /api/queues/{vhost}/{rout}/publish.
+
+    Search: publish a message to a queue via http, send a rabbit message from the api, inject a message into a queue
 
     "Publish to a queue when the consumer service (swarrot) is not up" — the same
     publish as `swarrot:publish`, but from Python without the PHP console; `delivery_mode=2`
@@ -155,6 +163,8 @@ def rabbitmq_queue_declare(host: str = 'rabbitmq', vhost: str = '', queue: str =
                            auto_delete: bool = False) -> tuple:
     """Create/check a queue: PUT /api/queues/{vhost}/{queue}/{args} (durable=x).
 
+    Search: create a queue in rabbitmq, check queue exists and create it, declare a durable queue over the api
+
     "The queue `payment_gateway.delayed-payment` with x-delayed-* arguments
     is created by `swarrot:exchange:create`/`vhost:mapping:create`" — the same path
     through the management API when the PHP console is unavailable (the container is not up).
@@ -191,6 +201,8 @@ def rabbitmq_queue_purge(host: str = 'rabbitmq', vhost: str = '', queue: str = '
                          scheme: str = 'http') -> tuple:
     """Full drain of a queue: DELETE /api/queues/{vhost}/{queue}/contents.
 
+    Search: purge the whole queue in rabbitmq, erase all messages of a queue, delete queue contents wholesale
+
     Args:
         host: the management API host.
         vhost: the virtual host.
@@ -216,6 +228,8 @@ def rabbitmq_queue_delete(host: str = 'rabbitmq', vhost: str = '', queue: str = 
                           port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT,
                           scheme: str = 'http', if_unused: bool = True) -> tuple:
     """Delete a queue entirely (with bindings and messages): DELETE /api/queues/{vhost}/{queue}.
+
+    Search: delete a queue entirely, remove the queue with bindings, drop a rabbit queue
 
     "An orphan queue without a consumer piles up messages and wakes the alert every night" — a purge
     treats it until the next fill, the exchange binding stays; the delete removes it too.
@@ -249,6 +263,8 @@ def rabbitmq_queue_depth(host: str = 'rabbitmq', vhost: str = '', queue: str = '
                          port: int = RABBITMQ_MGMT_PORT, timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
     """Queue counters: GET /api/queues/{vhost}/{queue} — messages_ready, consumers.
 
+    Search: queue counters ready and consumers, how deep is this rabbit queue, messages ready in a queue
+
     Args:
         host: the management API host.
         vhost: the virtual host.
@@ -278,6 +294,8 @@ def rabbitmq_vhost_create(host: str = 'rabbitmq', vhost: str = '', user: str = R
                           password: str = RABBITMQ_MGMT_AUTH[1], port: int = RABBITMQ_MGMT_PORT,
                           timeout: int = RABBITMQ_MGMT_TIMEOUT) -> tuple:
     """Create a vhost and give the user full control: PUT /api/vhosts + /api/permissions.
+
+    Search: create a rabbit vhost and permissions, new vhost with full user control, provision a rabbit virtual host
 
     "Vhost payment_gateway/payment_gateway_test; `vhost:mapping:create -Hrabbitmq
     -uguest -pguest`" — the same path without the PHP console.
