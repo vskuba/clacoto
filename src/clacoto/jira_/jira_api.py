@@ -122,6 +122,8 @@ _GATEWAY_CACHE: dict = {}
 def jira_api_env(root: str = '.') -> dict:
     """Jira access: `url`, `email`, `token`, `aliases`, `forward` — the process environment, else `.env.local`.
 
+    Search: jira credentials from the environment, jira url token and aliases, where does the jira token come from
+
     `aliases` — from `JIRA_KEY_ALIASES` (`CORE:CORE2,…`), an empty dict if not set.
     `forward` — from `JIRA_FORWARD_STATUSES` (`Code Review,Developer Verification,…`): the order
     «forward» for `jira_api_issue_move` when the workflow edges are unreadable; an empty list if not set.
@@ -146,6 +148,8 @@ def jira_api_env(root: str = '.') -> dict:
 def jira_api_key(text: str, aliases: dict | None = None) -> str:
     """An issue key from a string: `CORE-1635`, `fix/CORE-1635-foo`, `/browse/…` links.
 
+    Search: extract a jira issue key from a string, issue key from a branch name or browse link, translate a key prefix alias
+
     Prefixes from `aliases` are translated (`{'CORE': 'CORE2'}`: `CORE-1635` → `CORE2-1635`).
 
     Raises:
@@ -163,6 +167,8 @@ def jira_api_request(method: str, path: str, body: dict | None = None,
                      timeout: float = 20, product: str = 'jira',
                      raw: bytes | None = None, headers: dict | None = None):
     """A request to the Jira REST; returns parsed JSON (or None on an empty answer).
+
+    Search: a raw request to the jira rest api, atlassian gateway with a scoped token, jira rest json call
 
     First the direct `JIRA_URL`, on 401 — the `api.atlassian.com` gateway (a scoped token);
     the successful variant is remembered for the process.
@@ -197,14 +203,20 @@ def jira_api_request(method: str, path: str, body: dict | None = None,
 
 
 def jira_api_issue(key: str, env: dict | None = None) -> dict:
-    """The issue as raw JSON with the `ISSUE_FIELDS` fields (the key goes through `jira_api_key`)."""
+    """The issue as raw JSON with the `ISSUE_FIELDS` fields (the key goes through `jira_api_key`).
+
+    Search: read a jira issue as json, the issue fields of a ticket, fetch an issue by key
+    """
     env = env or jira_api_env()
     return jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                             params={'fields': ','.join(ISSUE_FIELDS)}, env=env)
 
 
 def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
-    """The issue as readable text: header, description, comments by time."""
+    """The issue as readable text: header, description, comments by time.
+
+    Search: a jira issue as readable text, ticket description and comments in order, issue header and story in words
+    """
     f = issue.get('fields', {})
     name = lambda user: (user or {}).get('displayName', '—')
     lines = [
@@ -230,6 +242,8 @@ def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
 
 def jira_api_issue_branches(key: str, env: dict | None = None) -> list:
     """Branches and PRs linked to the issue (the «Development» panel) — across all repositories at once.
+
+    Search: branches and pull requests linked to an issue, the development panel of a jira ticket, which repos have branches for this issue
 
     A line per (repository, issue branch) pair, sorted by repo and
     branch:
@@ -264,6 +278,8 @@ def jira_api_release_gaps(rows: list, base: str = 'master',
                           from_: tuple = ('dev', 'staging')) -> list:
     """Branch rows that reached `from_` (merged there) but not `base` — «not yet released».
 
+    Search: branches merged to dev but not to master, not yet released work, what reached staging but not production
+
     Branches merged into `base`, and those never merged into `from_` (e.g. DECLINED
     everywhere), do not get into the list.
     """
@@ -275,7 +291,11 @@ def jira_api_release_gaps(rows: list, base: str = 'master',
 def jira_api_branches_table(rows: list, owner: str = '', prefix: str = '') -> str:
     """A readable table `repo | branch | dev | staging | master`; other target branches —
     as columns to the right. Repositories outside `owner`/`prefix` are foreign, marked `*` and
-    stay visible: foreign branches are legitimately linked to an issue (ng-* of another team)."""
+    stay visible: foreign branches are legitimately linked to an issue (ng-* of another team).
+
+    Search: readable table of issue branches per repo, repo branch dev staging master matrix, foreign repos marked in the branch table
+
+    """
     if not rows:
         return 'no linked branches or PRs'
     cols = list(RELEASE_TARGETS) + sorted({t for r in rows for t in r['targets']}
@@ -300,6 +320,8 @@ def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
     """Whom to mention at a Prod deployment — `{accountId, displayName}` or None: the author
     of the last move of the issue to «QA Verified», else the reporter — both only if it is not
     the token owner.
+
+    Search: whom to mention at a prod deployment, who verified the issue in qa, qa verifier of a ticket from history
 
     ⚠ The token owner is skipped in the history too: the owner moves the statuses of his own issues
     (2026-12-02 APP-2210 was moved to «QA Verified» by him), and mentioning oneself is not QA.
@@ -327,6 +349,8 @@ def jira_api_issue_qa(key: str, env: dict | None = None) -> dict | None:
 
 def jira_api_issue_transitions(key: str, env: dict | None = None, detailed: bool = False) -> list:
     """The statuses the issue can move to right now (`…/transitions`).
+
+    Search: statuses the issue can move to now, available jira transitions of a ticket, can this issue move to done
 
     By default — target-status strings (`to.name`); `detailed=True` — full
     transition objects of `_jira_transitions`: `{id, name, to, category, screen}`.
@@ -567,7 +591,10 @@ def jira_api_issue_describe(key: str, text: str, env: dict | None = None) -> dic
 
 
 def jira_api_attachments_media(key: str, env: dict | None = None) -> dict:
-    """{file name: media-uuid} for all issue attachments — to insert them into text again."""
+    """{file name: media-uuid} for all issue attachments — to insert them into text again.
+
+    Search: media uuid of jira attachments, insert issue pictures back into text, attachment file names to uuids
+    """
     env = env or jira_api_env()
     issue = jira_api_request('GET', f"rest/api/3/issue/{jira_api_key(key, env['aliases'])}",
                              params={'fields': 'attachment'}, env=env)
