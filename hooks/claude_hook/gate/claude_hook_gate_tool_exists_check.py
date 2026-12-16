@@ -44,22 +44,14 @@ text means nothing, and the noise it gives is just as much.
 
 ⚠ It does not decide whether it is a duplication. `tool_instead` returns **candidates**; the one who looks
 is the human or the agent. The checkpoint only ensures that someone looks.
+
+Search: tool exists checkpoint write gate, layer candidates before writing code, one time cancel write
 """
-import sys
+from functools import lru_cache
 from pathlib import Path
 
-# ⚠ Loading via `spec_from_file_location` (what the suite does) does not put the layer's root
-# onto the search path itself, while running the file by path does, via sys.path[0].
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/, and src/ onto the path itself
-from claude_hook.claude_hook import claude_hook_run                               # noqa: E402
-from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,  # noqa: E402
-                                      claude_hook_gate_off, claude_hook_gate_remember,
-                                      claude_hook_gate_spot)
-from clacoto.tool_.tool_instead import tool_instead, tool_instead_format              # noqa: E402
-from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
-                               PROJECT_LEGACY_SUBMODULE_DIR,  # noqa: E402
-                               project_exec, project_find_cmd)
+HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|NotebookEdit', 'kind': 'gate',
+        'budget_ms': 1500, 'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
 CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
@@ -85,14 +77,30 @@ CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 # to itself, wherever it is put.
 # The common layer's directories: blind by path SEGMENT — the substring 'clacoto/' would also blind
 # the project's working folder '.clacoto/'.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
 CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
-                          'node_modules/', 'migrations/',
-                          f'{CLACOTO_SUBMODULE_HOME}/',   # the layer in the container of the layout
-                          f'{Path(__file__).resolve().parent}/')
+                          'node_modules/', 'migrations/')
 
 
-def claude_hook_gate_tool_exists_check(path, code, seen_path=None, now=None) -> dict:
+def claude_hook_gate_tool_exists_check(event: dict) -> dict:
+    """The checkpoint's answer on the write about to happen.
+
+    Args:
+        event: the hook input — `tool_name`, `tool_input` with where and what is written.
+
+    Returns:
+        dict: a `deny` answer with the candidates on the first find for the file; `{}` — pass.
+
+    Search: write checkpoint hook answer, deny the write with candidates
+    """
+    where, code = _written(event or {})
+    verdict = claude_hook_gate_tool_exists_check_verdict(where, code)
+
+    return ({} if not verdict['block']
+            else {'permissionDecision': 'deny',
+                  'permissionDecisionReason': claude_hook_gate_tool_exists_check_format(verdict)})
+
+
+def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=None) -> dict:
     """Whether to let this write through.
 
     Args:
@@ -113,7 +121,14 @@ def claude_hook_gate_tool_exists_check(path, code, seen_path=None, now=None) -> 
     ⚠ The memory path is taken at the moment of the call, not at the moment of the declaration: a file
     bound by argument cannot be replaced in a test, and the check would bump into the owner's live
     memory.
+
+    Search: cancel write first time only, checkpoint memory of shown candidates
     """
+    from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
+                                                   claude_hook_gate_off, claude_hook_gate_remember,
+                                                   claude_hook_gate_spot)         # the plumbing: at call time
+    from clacoto.tool_.tool_instead import tool_instead                            # the layer: at call time
+
     where = str(path or '')
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
 
@@ -123,8 +138,7 @@ def claude_hook_gate_tool_exists_check(path, code, seen_path=None, now=None) -> 
     if not where.endswith(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES):
         return {'block': False, 'found': [], 'why': 'not code'}
 
-    if any(one in where for one in CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND) or (
-            set(where.split('/')) & set(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND_DIRS)):
+    if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
         return {'block': False, 'found': [], 'why': 'a blind path'}
 
     found = tool_instead(code)
@@ -145,9 +159,15 @@ def claude_hook_gate_tool_exists_check(path, code, seen_path=None, now=None) -> 
 
 
 def claude_hook_gate_tool_exists_check_format(verdict) -> str:
-    """The remark for the agent: what the layer already knows and what to do now."""
+    """The remark for the agent: what the layer already knows and what to do now.
+
+    Search: checkpoint note with candidates, what the layer already knows note
+    """
     if not verdict.get('block'):
         return ''
+
+    from clacoto.tool_.tool_instead import tool_instead_format                    # the layer: at call time
+    from clacoto.project.project import project_exec, project_find_cmd            # the layer: at call time
 
     return '\n'.join((
         'The write is cancelled by the checkpoint of the common layer — one time only.',
@@ -162,21 +182,30 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
     ))
 
 
-def main() -> int:
-    """The `PreToolUse` hook on `Write`/`Edit`: code 2 cancels the write, 0 lets it through.
+@lru_cache(maxsize=1)
+def _blind() -> tuple:
+    # Paths the checkpoint does not look at, with its own home last. The home — from the layer
+    # root that serves this process: the checkpoint must be blind to itself wherever it stands;
+    # a wheel install has no `hooks/` at all.
+    from clacoto.config_.config_root import config_root_layer_checkout             # the layer: at call time
 
-    ⚠ Input parsing, return codes, and "pass on its own breakage" — in `claude_hook`;
-    the valve, the budget, and the memory — in `claude_hook_gate`. Here only the question: what write it is and
-    whether to hold it.
-    """
-    return claude_hook_run(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS, _look)
+    blind = list(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND)
+
+    root = config_root_layer_checkout()
+
+    if root:
+        blind.append(f'{root / "hooks" / "claude_hook" / "gate"}/')
+
+    return tuple(blind)
 
 
-def _look(data: dict) -> str:
-    """The remark for this write or empty. The check shape for `claude_hook_run`."""
-    where, code = _written(data)
+@lru_cache(maxsize=1)
+def _blind_dirs() -> tuple:
+    # The common layer's directories of the layout: blind by path SEGMENT — the substring
+    # 'clacoto/' would also blind the project's working folder '.clacoto/'.
+    from clacoto.project.project import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
-    return claude_hook_gate_tool_exists_check_format(claude_hook_gate_tool_exists_check(where, code))
+    return CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 
 def _written(data: dict) -> tuple:
@@ -193,4 +222,13 @@ def _written(data: dict) -> tuple:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_tool_exists_check, HOOK))

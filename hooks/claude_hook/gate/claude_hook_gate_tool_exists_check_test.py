@@ -14,8 +14,9 @@ import pytest
 
 from claude_hook.gate import claude_hook_gate_tool_exists_check as gate
 from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SEEN_FOR
-from claude_hook.gate.claude_hook_gate_tool_exists_check import (claude_hook_gate_tool_exists_check,
+from claude_hook.gate.claude_hook_gate_tool_exists_check import (claude_hook_gate_tool_exists_check_verdict,
                                                              claude_hook_gate_tool_exists_check_format)
+from clacoto.tool_ import tool_instead as instead_core
 
 NOW = 1_800_000_000.0
 
@@ -49,7 +50,7 @@ def stub_marks(monkeypatch):
 
         return CANDIDATES if 'playwright' in str(code) else []
 
-    monkeypatch.setattr(gate, 'tool_instead', fake)
+    monkeypatch.setattr(instead_core, 'tool_instead', fake)     # the core: the hook holds no core name
 
     return calls
 
@@ -59,7 +60,7 @@ def _seen(tmp_path) -> Path:
 
 
 def _check(tmp_path, path=FILE, code=CODE_WITH_MARK, now=NOW) -> dict:
-    return claude_hook_gate_tool_exists_check(path, code, seen_path=_seen(tmp_path), now=now)
+    return claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=_seen(tmp_path), now=now)
 
 
 def _memory(tmp_path) -> dict:
@@ -188,23 +189,35 @@ class TestWrittenFields:
 
 
 class TestHookView:
-    """`_look` — what is handed to `claude_hook_run`: the default memory is in tmp too."""
+    """The hook function on the event: the default memory is in tmp too."""
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
         monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
 
-    def test_first_write_warned_second_allowed(self, stub_marks):
-        data = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}
+    def test_first_write_denied_second_allowed(self, stub_marks):
+        event = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}
 
-        assert 'write is cancelled' in gate._look(data)
-        assert gate._look(data) == ''
+        answer = gate.claude_hook_gate_tool_exists_check(event)
+        assert answer['permissionDecision'] == 'deny'
+        assert 'write is cancelled' in answer['permissionDecisionReason']
+        assert gate.claude_hook_gate_tool_exists_check(event) == {}
 
     def test_prose_silent(self, stub_marks):
-        data = {'tool_name': 'Write', 'tool_input': {'file_path': '/p/README.md',
-                                                     'content': CODE_WITH_MARK}}
+        event = {'tool_name': 'Write', 'tool_input': {'file_path': '/p/README.md',
+                                                      'content': CODE_WITH_MARK}}
 
-        assert gate._look(data) == ''
+        assert gate.claude_hook_gate_tool_exists_check(event) == {}
+
+    def test_broken_event_answers_silently(self, stub_marks):
+        """The shape's contract: an event without the keys is an answer, never a traceback."""
+        assert gate.claude_hook_gate_tool_exists_check({}) == {}
+        assert gate.claude_hook_gate_tool_exists_check(None) == {}
+
+    def test_the_card_says_what_the_wiring_says(self):
+        assert gate.HOOK['event'] == 'PreToolUse'
+        assert gate.HOOK['kind'] == 'gate'
+        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS
 
 
 class TestRealMarks:

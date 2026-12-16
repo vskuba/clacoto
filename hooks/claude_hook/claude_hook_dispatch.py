@@ -68,7 +68,7 @@ CLAUDE_HOOK_DISPATCH_CHECKS = {
                    'func': 'claude_hook_gate_find_first', 'tools': ('Write', 'Edit', 'NotebookEdit', 'Bash')},
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
-                    'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},
+                    'func': 'claude_hook_gate_tool_exists_check', 'tools': ('Write', 'Edit', 'NotebookEdit')},
     'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
                     'look': '_look', 'tools': ('Write', 'Edit', 'NotebookEdit')},

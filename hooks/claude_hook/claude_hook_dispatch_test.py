@@ -76,7 +76,8 @@ def test_checks_run_in_table_order(monkeypatch):
     """The order of checks in a group — the table's order: "search first", "is there a ready one", then the twins."""
     calls = []
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', lambda data: calls.append('find') or {})
-    monkeypatch.setattr(tool_exists, '_look', lambda data: calls.append('exists') or '')
+    monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check',
+                        lambda data: calls.append('exists') or {})
     monkeypatch.setattr(tool_shadow, '_look', lambda data: calls.append('shadow') or '')
 
     assert dispatch.claude_hook_dispatch_run('pre-write', WRITE) == 0
@@ -89,7 +90,8 @@ def test_other_tool_passes_without_touching_checks(monkeypatch):
         raise AssertionError('should not have been called')
 
     monkeypatch.setattr(find_first, 'claude_hook_gate_find_first', _never)
-    for gate in (tool_exists, tool_shadow, deploy, stray_file):
+    monkeypatch.setattr(tool_exists, 'claude_hook_gate_tool_exists_check', _never)
+    for gate in (tool_shadow, deploy, stray_file):
         monkeypatch.setattr(gate, '_look', _never)
 
     assert dispatch.claude_hook_dispatch_run('pre-bash', {'tool_name': 'Read'}) == 0
