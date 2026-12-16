@@ -1,5 +1,7 @@
 """A Ukrainian city's postcode — a reference, not an invention.
 
+Search: ukrainian city postcode table, postal code by city name, form asks for a postcode and the address has none
+
 The question is narrow: the shop form demands a postcode, and the address has none. The
 map has it for not every house (`addr:postcode` is set on one in thirty in OSM), and
 asking there is useless — it answers rarely.
@@ -58,6 +60,8 @@ PERSON_UA_POSTCODE_NOISE = re.compile(
 
 def person_ua_postcode(city: str) -> str:
     """The city postcode; an unknown city — an empty string.
+
+    Search: postcode of a ukrainian city, five digit postal code by city, unknown city postcode empty
 
     Args:
         city: the name in any shape: «Київ», «м. Київ», «київ», «Київ (центр)».
