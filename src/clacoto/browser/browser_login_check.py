@@ -1,6 +1,6 @@
 """Login check on third-party sites in a live Chrome: login cookie expiry and "does the page let you in".
 
-Search: login check on third party sites in live chrome, cookie expiry and does the page let you in, verify a saved login
+Search: log in to a site and check the login holds, login check on third party sites in live chrome, cookie expiry and does the page let you in, verify a saved login on a site
 
 A person logged in by hand in an ordinary Chrome with a separate profile and a debug port
 (`google-chrome --user-data-dir=… --remote-debugging-port=9223`). Two things need to be known,
@@ -138,8 +138,9 @@ def browser_login_check(names: list = None, *, force: bool = False, sites: dict 
     """
     Check the logins on sites: cookie expiry and the outcome of visiting a closed page.
 
-    Search: log in to the sites; check login on linkedin and upwork; did the login fly off
-    on the sites; check login pages; login cookie lifetime.
+    Search: log in to a site; stay logged in to a site; log in to the sites; check login
+    on linkedin and upwork; did the login fly off on the sites; check login pages;
+    login cookie lifetime; does the login hold on a site; verify a saved login on a site.
 
     Args:
         names: which sites from the dict; empty — all of them.

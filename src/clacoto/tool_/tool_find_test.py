@@ -29,7 +29,11 @@ def project(tmp_path):
     base = tmp_path / 'proj'
     _write(base / 'src/ci_/acme_ci_which.py', '''
         def acme_ci_which(repo):
-            """Показать, какой CI собирает этот репозиторий."""
+            """Показать, какой CI собирает этот репозиторий.
+
+            Search: which repository CI builds this repo, which CI runs the repository,
+            какой репозиторий собирает CI, найти репозиторий по CI.
+            """
     ''')
     _write(base / 'src/db_/db_query.py', '''
         def db_query(sql):
