@@ -20,6 +20,8 @@ datetime_dict: dict[str, int] = {}
 def logger_info(msg: str, **kwargs):
     """Write a line to the log — the main way to speak from code.
 
+    Search: write a line to the log, log a message with extra json fields, the main way to speak from code
+
     Args:
         msg: the message; longer than 50 000 characters it is cut.
         **kwargs: extra fields of the JSON record (request body, headers, status) —
@@ -37,6 +39,8 @@ def logger_info(msg: str, **kwargs):
 def logger_exception(msg: str, exc: BaseException | None = None, **kwargs):
     """Writes the exception with a traceback. Called from under an `except`.
 
+    Search: log an exception with a traceback, write the error from an except block, log an exception from gather results
+
     `logger_info` keeps only the text, and the text does not let you dig to the cause:
     «'NoneType' object has no attribute 'get'» does not show exactly where.
     The exception can also be passed explicitly in `exc=` — when the handling is not
@@ -51,6 +55,8 @@ def logger_exception(msg: str, exc: BaseException | None = None, **kwargs):
 
 def logging_init():
     """Turn on the application log — a file with rotation plus a flat duplicate in stdout.
+
+    Search: turn on the application log, json log file with rotation and stdout copy, log setup at startup
 
     Called once at startup. The file — `data/log/app.log`, JSON lines, 10 MB each
     with seven backups in reserve; the same stream goes to stdout as flat text, so
@@ -125,6 +131,8 @@ def logging_init():
 async def log_request_body(request: httpx.Request):
     """httpx hook: write the outgoing request whole — method, address, headers, body.
 
+    Search: log the outgoing http request whole, httpx hook that writes request headers and body, what did we send to the api
+
     Hung on the client as `event_hooks={'request': [log_request_body]}`.
 
     Args:
@@ -148,6 +156,8 @@ async def log_request_body(request: httpx.Request):
 
 async def log_response_body(response: httpx.Response):
     """httpx hook: write the response — status, duration, body, and for an LLM also the dialog.
+
+    Search: log the http response with duration, httpx hook writing status and body, what did the llm answer in the dialog
 
     Hung as `event_hooks={'response': [log_response_body]}`. A pydantic-ai request
     is recognized by `user-agent`: then the correspondence by roles is additionally
@@ -222,6 +232,8 @@ async def log_response_body(response: httpx.Response):
 
 def logger_reset_trace_id():
     """Start a new end-to-end `trace_id` label — usually at the beginning of request handling.
+
+    Search: start a new trace id, fresh end-to-end log label per request, reset the trace id for the next request
 
     ⚠ The label lives in the module variable, one per process: the reset is seen by **all**
     tasks, not only the one that made it. Parallel handlers in one process
