@@ -1,5 +1,7 @@
 """A «key→value» table snapshot and the diff against the previous visit.
 
+Search: key value table snapshot with diff, compare against the previous visit, what changed since yesterday
+
 Network watching lives on comparisons: the SOA serial yesterday and today, a set of PTR
 names at the front, page hashes. By hand it is the same every time: take a snapshot,
 read the old one, break «what moved / appeared / disappeared» apart by hand —
@@ -25,6 +27,8 @@ from datetime import datetime, timezone
 
 def file_snap_save(path: str, table: dict) -> dict:
     """Lay the table down as a snapshot: atomically, the previous copy — beside it as .bak.
+
+    Search: save the table as a snapshot atomically, keep the previous copy as bak, lay down today's snapshot
 
     Args:
         path: the snapshot file (JSON).
@@ -59,6 +63,8 @@ def file_snap_save(path: str, table: dict) -> dict:
 
 def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
     """Take the table and answer with the diff against the last snapshot.
+
+    Search: diff the table against the last snapshot, what appeared and disappeared since last time, added removed keys of a snapshot
 
     Args:
         path: the snapshot file; no file — the first snapshot, an empty diff.
@@ -95,6 +101,8 @@ def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
 
 def file_snap_load(path: str) -> dict:
     """The last snapshot: {'table': dict|None, 'saved_at': ISO|'', 'error'}.
+
+    Search: read the last snapshot, saved at and table from the file, previous snapshot contents
 
     No file — table None without an error (the first visit is not a breakage).
     """

@@ -1,5 +1,7 @@
 """Tree files without the service branches: a walk that does not enter `.venv`.
 
+Search: tree files without service branches, walk that does not enter venv git node modules, source files of the whole repository
+
 Four tools at once need a walk over a repository for sources — the inventories
 (`tool_catalog`), the proofreading (`tool_typo`), the name search by layers (`code_impact`),
 the layout check (`page_wire`), — and all four wrote this the same way:
@@ -36,6 +38,8 @@ FILE_WALK_DOT_KEEP = ('.clacoto',)
 
 def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:
     """Tree files, bypassing `.venv`, `.git`, `node_modules` and the rest of the service stuff.
+
+    Search: walk project files skipping venv, tree sources bypassing service dirs, which files belong to the code
 
     Args:
         root: the walk root; a file at the input is returned as itself (a single

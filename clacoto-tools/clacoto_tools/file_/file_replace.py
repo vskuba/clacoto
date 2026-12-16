@@ -1,5 +1,7 @@
 """Exact literal text replacement in a file — safe for hand-edited configs and shell scripts.
 
+Search: exact literal text replacement in a file, swap substrings in a shell script safely, no regex surprises in hand edited configs
+
 The case that motivated it: swapping three exact substrings inside one long sed
 line of ~/.claude/statusline.sh — an ANSI escape written as \\x1b[33m, a shell
 expansion ${VAR} and a Cyrillic label. sed/perl would demand a fragile second
@@ -80,7 +82,10 @@ def file_replace(path: str, pairs: list, *, count: int = 1,
 
 
 def main() -> None:
-    """CLI: python -m file_.file_replace <path> --old TEXT --new TEXT … [--pairs-json FILE]."""
+    """CLI: python -m file_.file_replace <path> --old TEXT --new TEXT … [--pairs-json FILE].
+
+    Search: literal replace from the command line, file replace old new as cli pairs, swap exact substrings in a file from the shell
+    """
     ap = argparse.ArgumentParser(
         description='Replace exact literal substrings in a file, all pairs or nothing.')
     ap.add_argument('path')

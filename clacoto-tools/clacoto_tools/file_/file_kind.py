@@ -1,5 +1,7 @@
 """The real file format by the first bytes: the extension can lie, the signature cannot.
 
+Search: real file format by first bytes, the extension lies the signature does not, png named file holding a jpeg
+
 A run frame lies in `data/.../shot/…/1525.png`, and inside it a JPEG: `read_image`
 rejects such a thing, PIL demands a true name, and a checking eye sees «the file does not
 open» where the picture is whole. The extension — is a label, put there by whoever
@@ -45,6 +47,8 @@ _MIME = {'jpg': 'image/jpeg', 'png': 'image/png', 'gif': 'image/gif',
 
 def file_kind(path: str) -> dict:
     """What this file actually is and whether the extension lies.
+
+    Search: what this file actually is, format detected from magic bytes, does the extension lie about the file
 
     Args:
         path: the file on disk.
