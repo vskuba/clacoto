@@ -1,5 +1,7 @@
 """One command to several hosts at once: the fleet answers as a dict keyed by aliases.
 
+Search: one command to several hosts, poll the farm as a dict by aliases, two servers answered at once
+
 A farm is not one host but two or more, and polling them is always pairwise:
 "what's up on example.net and gpu-4". Without this module every poll was written
 as a shell loop, the loop swallowed errors of a machine that stalled out of
