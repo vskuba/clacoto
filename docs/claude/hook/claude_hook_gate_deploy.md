@@ -2,8 +2,8 @@
 
 > There is no `pre_deploy` event in Claude Code: for hooks a deploy is an ordinary `Bash`
 > launch, indistinguishable from `ls`. The gate stands at every `Bash`, looks at **the command's text**
-> and wakes up only on deploy signs; the checks are run by `deploy_precheck` (see
-> `docs/deploy_precheck.md`).
+> and wakes up only on deploy signs; the checks are the `deploy_precheck` set (see
+> `docs/deploy_precheck.md`), run by the repo's own code when it has any (§ 4).
 
 ## 1. The order, not a list of functions
 
@@ -53,7 +53,39 @@ compose left to right as git chdirs through them; `--work-tree` names the tree t
 parent is the tree, a bare `repo.git` is taken as it stands. A relative option value resolves
 against the directory the preceding `-C` established.
 
-## 4. There is no nitpick memory — deliberately
+## 4. Who judges: the repo's own code first, the plugin cache last
+
+The precheck used to be imported from the **installed** clacoto — the plugin cache
+`~/.claude/plugins/cache/clacoto/clacoto/<ver>`. When a push changes the checks themselves
+(the lint rules, the env registry drift check, the precheck checks), the old cached code
+judged the new code: a valid push was held by findings the new code no longer reports, the
+plugin only updates **after** the push, and the only way out was a bypass — a stale-gate
+loop. The order now:
+
+1. **The profile command.** The checked repo's machine-local profile `<root>/.clacoto/dsh.json`,
+   key `precheck` — the same profile `deploy_integrate` and the board's task kinds read
+   (the reader `deploy_integrate_profile` is reused, not rewritten). The command runs with
+   cwd = the repo root, under a timeout (`CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT`, 120 s — a hang
+   guard, not the budget), output captured. The exit code and the stop count in the output
+   (`N stop findings`) decide; a failed exit holds even without a count, a timeout holds
+   with its partial output.
+2. **The repo's own code.** No profile, but the checked repo IS the clacoto layer itself
+   (the structural markers of `deploy_smoke`): the gate runs
+   `python -m clacoto.deploy_.deploy_precheck` with `PYTHONPATH=<root>/src:<root>` — the
+   new code judges itself, the cache stays out.
+3. **The fallback.** Neither — the former in-process path: the precheck of the installed
+   clacoto, as before.
+
+The held note names **which code judged** (profile command / repo's own code / plugin cache
+`<ver>`) and the seconds the check took: the gate already spends seconds on a deploy, and
+the price is visible in the report, not guessed. A held deploy whose judge is the stale
+cache is a different problem than a real finding — the note tells them apart.
+
+⚠ Security: the profile is gitignored and machine-local, so it is trusted like the user's
+own shell. A precheck command is **never** read from a tracked file — a `dsh.json` lying in
+the tracked tree is not a profile.
+
+## 5. There is no nitpick memory — deliberately
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy
 unchecked from the second attempt". Only the valve works here, in either of its two forms

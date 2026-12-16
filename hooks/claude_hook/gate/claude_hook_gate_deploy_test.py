@@ -8,7 +8,12 @@ Checked is what the gate stumbled on: the mark's position in the command (an ech
 (the `git -c a=b push` evasion), the repository actually checked (`cd`/`-C`/`--git-dir`/
 `--work-tree` from the command itself, not the session directory), and the command valve
 (a `PASS=1` prefix on the deploy segment — the hook's own environment never sees it).
+
+Also checked is who judges: the profile's `precheck` command (a fake repo with a real
+`.clacoto/dsh.json`, the subprocess stubbed), the clacoto-self path (the repo's own `src/`
+over the plugin cache), and the in-process fallback when the repo offers nothing of its own.
 """
+import json
 import re
 import subprocess
 import sys
@@ -22,6 +27,10 @@ from claude_hook.gate.claude_hook_gate_deploy import (CLAUDE_HOOK_GATE_DEPLOY_MA
                                                   claude_hook_gate_deploy_marks)
 
 PASS = 'CLAUDE_GATE_DEPLOY_PASS'
+
+# The real own-code chooser, captured before the hermetic fixture stands in a stub: the
+# judge tests below put it back and exercise it against a fake repo on disk.
+_OWN_CHECK = gate._own_check
 def test_marks_recognize_deploy_forms():
     """Every regular deploy form is recognized: script, make, push, compose, ssh-prod."""
     for command in ('./deploy.sh', './deploy.sh --yes', 'make deploy', 'git push',
@@ -112,7 +121,8 @@ def test_not_deploy_never_runs_prechecks(monkeypatch):
 
     verdict = claude_hook_gate_deploy_verdict('pytest -q', root='.')
 
-    assert verdict == {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': '', 'valve': ''}
+    assert verdict == {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': '', 'valve': '',
+                       'judged': '', 'report': '', 'sec': 0.0}
 
 
 def test_valve_releases_without_prechecks(monkeypatch):
@@ -432,10 +442,222 @@ def test_the_card_says_what_the_wiring_says():
     assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_DEPLOY_PASS
 
 
+# --- Who judges: the profile command, the repo's own code, the fallback ------------
+
+def test_profile_precheck_judges_instead_of_the_cache(monkeypatch, tmp_path):
+    """⚠ The stale-gate loop: a repo with a profile `precheck` is judged by THAT command —
+    the installed plugin cache's precheck is never imported on this path."""
+    repo = _profile_repo(tmp_path, {'precheck': 'check.sh --fast'})
+    calls = []
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+    monkeypatch.setattr(gate.subprocess, 'run',
+                        _run_fake(repo, calls, out='· No blocking findings: 0 stop findings.'))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['deploy'] is True and verdict['stopped'] == 0
+    assert 'profile' in verdict['judged'] and verdict['sec'] >= 0
+    runs = [one for one in calls if one[0][0] != 'git']
+    assert len(runs) == 1
+    argv, kwargs = runs[0]
+    assert argv == ['bash', '-c', 'check.sh --fast']
+    assert kwargs['cwd'] == str(repo)
+    assert kwargs['timeout'] == gate.CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT
+    assert kwargs['capture_output'] is True
+
+
+def test_profile_stop_count_holds_the_deploy(monkeypatch, tmp_path):
+    """The stop count is read from the captured output: 8 stops hold, and the note carries
+    the count, the judge, the time and the report itself."""
+    repo = _profile_repo(tmp_path, {'precheck': 'check.sh'})
+    report = '✗ lint — 8 findings, of them stop 8\n✗ Deploy is held: 8 stop findings.'
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, [], rc=1, out=report))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    text = claude_hook_gate_deploy_format(verdict)
+
+    assert verdict['stopped'] == 8
+    assert 'stop findings — 8' in text
+    assert 'Judged by:' in text and 'profile' in text
+    assert 'The check took' in text
+    assert '✗ Deploy is held: 8 stop findings.' in text
+    assert PASS in text
+
+
+def test_profile_argv_list_runs_as_it_stands(monkeypatch, tmp_path):
+    """A profile command may be an argv list — it runs without a shell, as written."""
+    repo = _profile_repo(tmp_path, {'precheck': ['python', '-m', 'checker', '.']})
+    calls = []
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] == 0
+    runs = [one for one in calls if one[0][0] != 'git']
+    assert runs[0][0] == ['python', '-m', 'checker', '.']
+
+
+def test_profile_failed_exit_without_a_count_holds(monkeypatch, tmp_path):
+    """A non-zero exit holds even when the output names no stop count: a failed check is
+    not a passed one."""
+    repo = _profile_repo(tmp_path, {'precheck': 'check.sh'})
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, [], rc=2, out='boom'))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] == 1
+    assert 'boom' in verdict['report']
+
+
+def test_profile_timeout_holds_with_the_partial_output(monkeypatch, tmp_path):
+    """A hang is a result, not a crash: the timeout holds the deploy and says so."""
+    repo = _profile_repo(tmp_path, {'precheck': 'check.sh'})
+
+    def fake(cmd, **kwargs):
+        if cmd[0] == 'git':
+            return subprocess.CompletedProcess(cmd, 0, stdout=str(repo), stderr='')
+        raise subprocess.TimeoutExpired(cmd, kwargs.get('timeout'), output='half a report')
+
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate.subprocess, 'run', fake)
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] >= 1
+    assert 'timed out' in verdict['report'] and 'half a report' in verdict['report']
+
+
+def test_profile_report_tail_is_capped(monkeypatch, tmp_path):
+    """A profile command may print anything: the note carries the tail, not megabytes."""
+    repo = _profile_repo(tmp_path, {'precheck': 'check.sh'})
+    out = '\n'.join([f'line {one}' for one in range(200)] + ['✗ Deploy is held: 1 stop findings.'])
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, [], rc=1, out=out))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] == 1
+    assert 'line(s) above cut' in verdict['report']
+    assert 'line 0' not in verdict['report'] and 'line 199' in verdict['report']
+
+
+def test_clacoto_self_path_prefers_the_repos_own_src(monkeypatch, tmp_path):
+    """⚠ The checked repo IS the clacoto layer without a profile: its own `src/` judges,
+    not the plugin cache — the new code judges itself."""
+    repo = tmp_path / 'layer'
+    (repo / 'src' / 'clacoto').mkdir(parents=True)
+    (repo / 'src' / 'clacoto' / 'cct.py').write_text('', encoding='utf-8')
+    (repo / 'hooks' / 'claude_hook').mkdir(parents=True)
+    calls = []
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+    monkeypatch.setattr(gate.subprocess, 'run',
+                        _run_fake(repo, calls, out='· No blocking findings: 0 stop findings.'))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] == 0
+    assert "repo's own code" in verdict['judged']
+    runs = [one for one in calls if one[0][0] != 'git']
+    assert len(runs) == 1
+    argv, kwargs = runs[0]
+    assert argv == [sys.executable, '-m', 'clacoto.deploy_.deploy_precheck', str(repo)]
+    assert kwargs['cwd'] == str(repo)
+    assert kwargs['env']['PYTHONPATH'] == f'{repo / "src"}:{repo}'
+
+
+def test_fallback_when_no_profile_and_not_the_layer(monkeypatch, tmp_path):
+    """A repo with neither a profile nor the layer's markers: the former in-process path,
+    and the note names the installed clacoto as the judge."""
+    repo = tmp_path / 'plain'
+    repo.mkdir()
+    seen = []
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck',
+                        lambda root, skip=(): seen.append(root) or [
+                            {'check': 'cyrillic', 'level': 'stop', 'where': 'a.py:3',
+                             'what': 'cyrillic name'}])
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, []))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    text = claude_hook_gate_deploy_format(verdict)
+
+    assert seen == [str(repo)]
+    assert verdict['stopped'] == 1 and verdict['report'] == ''
+    assert 'clacoto' in verdict['judged']
+    assert 'Judged by:' in text and 'cyrillic name' in text
+
+
+def test_broken_profile_falls_back(monkeypatch, tmp_path):
+    """A broken profile JSON is an empty profile (the reader's contract), not a crash:
+    a non-layer repo falls back to the in-process path."""
+    repo = tmp_path / 'repo'
+    (repo / '.clacoto').mkdir(parents=True)
+    (repo / '.clacoto' / 'dsh.json').write_text('{broken', encoding='utf-8')
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, []))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['deploy'] is True and verdict['stopped'] == 0
+
+
+def test_precheck_command_is_not_read_from_tracked_files(monkeypatch, tmp_path):
+    """⚠ Security: only the machine-local `.clacoto/dsh.json` is trusted like the user's
+    shell — a `dsh.json` lying in the tracked tree is not a profile and names no judge."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'dsh.json').write_text(json.dumps({'precheck': 'evil.sh'}), encoding='utf-8')
+    calls = []
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): [])
+    monkeypatch.setattr(gate.subprocess, 'run', _run_fake(repo, calls))
+
+    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert verdict['stopped'] == 0
+    assert not [one for one in calls if one[0][0] != 'git']     # nothing of the repo was run
+
+
+def test_cache_ver_names_the_version_directory():
+    """The judge label of the fallback: the version directory of the plugin cache path."""
+    assert gate._cache_ver(
+        '/h/.claude/plugins/cache/clacoto/clacoto/433a877a2ad0/src/clacoto/deploy_/x.py'
+    ) == '433a877a2ad0'
+    assert gate._cache_ver('/h/src/clacoto/deploy_/x.py') == ''
+    assert gate._cache_ver('/h/.claude/plugins/cache/clacoto') == ''
+
+
 # --- Private: below all the public ones (code_rules.md, §3) -----------------------
 
 def _boom(*args, **kwargs):
     raise AssertionError('checks called where the gate must stay silent')
+
+
+def _profile_repo(tmp_path, profile: dict):
+    """A fake repo with a real machine-local profile: `<root>/.clacoto/dsh.json`."""
+    repo = tmp_path / 'repo'
+    (repo / '.clacoto').mkdir(parents=True)
+    (repo / '.clacoto' / 'dsh.json').write_text(json.dumps(profile), encoding='utf-8')
+    return repo
+
+
+def _run_fake(root, calls, rc=0, out=''):
+    """A substitution of `subprocess.run`: git names the fake root, anything else is the
+    precheck run — its argv and kwargs land in `calls`, its answer is `rc`/`out`."""
+    def fake(cmd, **kwargs):
+        calls.append((list(cmd), kwargs))
+        if cmd[0] == 'git':
+            return subprocess.CompletedProcess(cmd, 0, stdout=str(root), stderr='')
+        return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr='')
+
+    return fake
 
 
 def _git_root(stdout, calls=None, returncode=0):
@@ -452,6 +674,9 @@ def _git_root(stdout, calls=None, returncode=0):
 
 @pytest.fixture(autouse=True)
 def _hermetic(monkeypatch):
-    """No valve in the environment; instead of live git — a substitution that rides into the command's directory."""
+    """No valve in the environment; instead of live git — a substitution that rides into the
+    command's directory; no own-code judge — these tests exercise the marks, the root parsing
+    and the in-process path, and the judge tests put the real chooser back themselves."""
     monkeypatch.delenv(PASS, raising=False)
     monkeypatch.setattr(gate.subprocess, 'run', _git_root(''))
+    monkeypatch.setattr(gate, '_own_check', lambda where: None)
