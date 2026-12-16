@@ -1,6 +1,8 @@
 """
 Mask sensitive data (PAN/CVV/tokens) in log dumps and HTTP dumps.
 
+Search: mask card numbers and tokens in dumps, pan and cvv never in a ticket, bearer tokens out of the llm dump
+
 "Tickets and log dumps show PAN and CVV in plain text (`card_cvv2=145`,
 `"cardExpireDate":"3024"`)" and "Bearer tokens leak to the LLM provider" —
 before publishing a dump (to a ticket, a chat, an LLM) run the text through
@@ -65,6 +67,8 @@ _DATA_MASK_SECRET_KEYS_LOWER = frozenset(key.lower() for key in DATA_MASK_SECRET
 def data_mask_find(text: 'str | bytes', value_prefix_len: int = DATA_MASK_MAX_VALUE) -> tuple:
     """Find PAN/CVV/tokens in a dump; return values truncated (≤10 characters).
 
+    Search: find pan cvv and tokens in a dump, card data present in the text, truncated secrets found
+
     Args:
         text: dump text (str) or raw bytes (bytes — for `curl -v` dumps).
         value_prefix_len: how many value characters to keep in the fingerprint.
@@ -95,6 +99,8 @@ def data_mask_find(text: 'str | bytes', value_prefix_len: int = DATA_MASK_MAX_VA
 def data_mask_text(text: 'str | bytes') -> tuple:
     """Replace PAN/CVV/tokens in a dump with "first characters" (mask, not deletion).
 
+    Search: mask pan cvv and tokens in text, first characters stay the rest hidden, secret values replaced not deleted
+
     Value → 4-character prefix + `*` × the remainder + 4-character tail; shorter
     than 8 characters — the whole mask. Key names (`x-api-key:`, `Authorization:`)
     stay clean, only the value is cut.
@@ -117,6 +123,8 @@ def data_mask_text(text: 'str | bytes') -> tuple:
 
 def data_mask_json(obj: 'dict | list | tuple') -> tuple:
     """Walk a dict/list dump (JSON parse) and mask secret fields and token strings.
+
+    Search: mask secret fields in a json dump, walk dict and list masking tokens, clean a parsed payload before sharing
 
     For strings it applies data_mask_text; for keys from DATA_MASK_SECRET_KEYS
     it replaces the value with `***` (a "cvv2"/"x-api-key" key is already a secret marker).
@@ -153,6 +161,8 @@ def data_mask_json(obj: 'dict | list | tuple') -> tuple:
 def data_mask_values(source) -> tuple:
     """List of forbidden values: from a file (JSON array or line by line) or from a ready list.
 
+    Search: forbidden values from a file or list, the secret value blocklist, load values that must never appear
+
     Args:
         source: path to a values file or the values iterable itself.
 
@@ -175,6 +185,8 @@ def data_mask_values(source) -> tuple:
 
 def data_mask_sweep_text(text: str, values) -> tuple:
     """Are forbidden values present in the text; return them truncated (≤10 characters).
+
+    Search: are forbidden values in this text, leak check of a single text, which secrets appear truncated
 
     A safety net after the masker: the masker fixes values by key NAME, while
     here the values themselves from settings are passed in (stage-environment
@@ -202,6 +214,8 @@ def data_mask_sweep_text(text: str, values) -> tuple:
 
 def data_mask_sweep(paths, values) -> tuple:
     """Are forbidden values present in artifacts: files and trees, PDF — via its text layer.
+
+    Search: forbidden values across files and trees, secret leak sweep of artifacts, pdf text layer checked for secrets
 
     A shared safety net for builders (the `http_.http_card` card, the
     `pdf_.pdf_report` report) and a "manual run before publishing": PNG is not
