@@ -16,8 +16,12 @@ Memory discipline for the suite (the full run must fit a small container):
 * heavy optional stacks (the bge-m3 encoder, qdrant, pydantic_ai, cv2, playwright) are
   imported by test files at run time, not at collection — every xdist worker collects
   everything, so a collection-time import lands in all workers at once;
-* the real semantic encoder is forbidden in tests: a session guard replaces it with a
-  raiser, and the per-test reset fails a test that warmed the real model anyway;
+* the real semantic encoder never loads in tests: the isolation plugin's temporary home
+  has no model cache, and the test that exercises the encoder slot requests the
+  `no_real_semantic_model` fixture beside the semantic tests (`tool_find_semantic_test.py`)
+  — a raiser in the slot. The guard stays out of this conftest on purpose: a conftest
+  import of `tool_find_semantic`, even lazy, pulls its whole dependency chain into every
+  test's closure and forces a full run for any change along it (`code_deps_tests`);
 * process-lifetime caches keyed by paths (`tool_find._ROOTS_SCAN`, the semantic indexes,
   the project scan) are cleared after every test — a `tmp_path` root must not accumulate;
 * with xdist, whole files go to one worker (`--dist loadfile`) so a heavy import is paid
@@ -158,23 +162,3 @@ def _clacoto_test_memory_guard(request):
     yield request.node.nodeid
     clacoto_test_cache_reset()
     _clacoto_malloc_trim()
-
-
-@pytest.fixture(autouse=True, scope='session')
-def _clacoto_no_real_semantic_model():
-    """The real bge-m3 encoder never loads in tests: the top-up is exercised with fakes.
-
-    `tool_find_semantic_hits` swallows encoder errors by design (the lexical search must
-    survive a broken top-up), so an accidental call returns no hits instead of eating a
-    gigabyte; a test that asserts semantic output must provide its own fake encoder.
-    """
-    import clacoto.tool_.tool_find_semantic as sem
-
-    def _forbidden(texts):
-        raise AssertionError('the real bge-m3 encoder must not load in tests; '
-                             'pass a fake encoder or stub tool_find_semantic_hits')
-
-    saved = sem._SEMANTIC_ENCODER
-    sem._SEMANTIC_ENCODER = _forbidden
-    yield
-    sem._SEMANTIC_ENCODER = saved

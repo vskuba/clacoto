@@ -8,7 +8,6 @@ behind run-time imports. These tests pin the rule:
 * importing every `clacoto` package (and the browser pool) loads no forbidden heavy
   library — torch, diffusers, cv2, playwright, qdrant_client, pydantic_ai and the rest;
 * the root conftest's cache reset really clears the path-keyed process caches;
-* the real bge-m3 encoder is forbidden for the whole test session;
 * OpenCV's OpenCL runtime stays disabled: on a GPU machine the first ORB call otherwise
   loads libcuda and keeps ~100 MB RSS in every worker that touches cv2.
 """
@@ -84,14 +83,6 @@ def test_cache_reset_clears_the_path_keyed_caches():
     cleared = conftest.clacoto_test_cache_reset()
     assert '/nonexistent/mem-hunt-root' not in tf._ROOTS_SCAN
     assert 'clacoto.tool_.tool_find._ROOTS_SCAN' in cleared
-
-
-def test_real_semantic_encoder_is_forbidden_in_tests():
-    """The session guard holds: the encoder slot raises instead of loading bge-m3 (~1 GB)."""
-    import clacoto.tool_.tool_find_semantic as sem
-
-    with pytest.raises(AssertionError, match='must not load in tests'):
-        sem._SEMANTIC_ENCODER(['a query'])
 
 
 def test_opencv_opencl_stays_disabled_in_tests():

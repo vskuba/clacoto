@@ -4,6 +4,8 @@ The fixtures are a small project tree with two namespaces: the screen family (`u
 database (`db_`). The encoder is fake: vectors by keywords, so the tests check the ranking, the
 `shown` exclusion, the limit and the block rendering without bge-m3 and without the network. The
 cache is a file in `tmp_path`: the tests check that only changed docstrings are re-encoded.
+The `no_real_semantic_model` fixture guards the encoder slot on demand — a raiser instead of
+the ~1 GB model; the regression test below pins it.
 """
 import textwrap
 from pathlib import Path
@@ -243,6 +245,33 @@ def test_vendor_copy_is_not_separate_root():
     single = sem._semantic_roots(['/a/clacoto'])
     assert single[0].name == 'clacoto' and sem.TOOL_CATALOG_ROOT.resolve() in single
     assert sem._semantic_roots(None) == [sem.TOOL_CATALOG_ROOT.resolve()]
+
+
+@pytest.fixture
+def no_real_semantic_model(_clean_state):
+    """The encoder guard on demand: the slot raises instead of loading bge-m3 (~1 GB).
+
+    Requested by the test that exercises the encoder slot itself; the module's fake
+    encoder (`_clean_state` runs first) is replaced by a raiser and restored after.
+    The always-on protection is the isolation plugin's temporary home: no model cache
+    there, so an accidental top-up in any other test is skipped silently. The guard
+    stays out of the root conftest on purpose — a conftest import of this module, even
+    lazy, forces a full test run for any change along its dependency chain.
+    """
+    def _forbidden(texts):
+        raise AssertionError('the real bge-m3 encoder must not load in tests; '
+                             'pass a fake encoder or stub tool_find_semantic_hits')
+
+    saved = sem._SEMANTIC_ENCODER
+    sem._SEMANTIC_ENCODER = _forbidden
+    yield
+    sem._SEMANTIC_ENCODER = saved
+
+
+def test_real_semantic_encoder_is_forbidden_in_tests(no_real_semantic_model):
+    """The guard fixture holds: the encoder slot raises instead of loading bge-m3 (~1 GB)."""
+    with pytest.raises(AssertionError, match='must not load in tests'):
+        sem._SEMANTIC_ENCODER(['a query'])
 
 
 @pytest.fixture(autouse=True)
