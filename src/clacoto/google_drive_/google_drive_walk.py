@@ -1,5 +1,7 @@
 """Walking the Google Drive tree: the folder by name and everything under it.
 
+Search: walking the google drive tree, the folder by name and everything under it, list files of a shared drive folder
+
 Separate from the door (`google_drive_.py`) because it answers a different question.
 The door knows "ask Drive"; the walk — "go deep and collect leaves with paths".
 
@@ -46,6 +48,8 @@ async def google_drive_find(name: str, parent: str = '', key_path: str = '',
                             folders_only: bool = False) -> list[dict]:
     """Find a Drive entry by its exact name — the shared project folder, for instance.
 
+    Search: find a drive entry by exact name, the shared project folder lookup, locate a file or folder in drive
+
     Args:
         name: the name as it looks for the human in Drive.
         parent: search only inside this folder (its `id`); empty — everywhere the
@@ -78,6 +82,8 @@ async def google_drive_find(name: str, parent: str = '', key_path: str = '',
 
 async def google_drive_folder(ref: str, parent: str = '', key_path: str = '') -> list[dict]:
     """The folder from whatever the human wrote: an id, a link to it, or a name.
+
+    Search: drive folder from id link or name, resolve what the human pasted as a folder, entry point for a folder setting
 
     The entry point for a setting like "this shared folder". A human brings it three
     ways — a copied id, a link from the address bar, or the name the folder is
@@ -133,6 +139,8 @@ async def google_drive_folder(ref: str, parent: str = '', key_path: str = '') ->
 def google_drive_id_of(ref: str) -> str:
     """The Drive id out of whatever the human copied: from a link, or it is one itself.
 
+    Search: drive id from a link or a bare id, extract the folder identifier the human copied, what is the id of this drive url
+
     Args:
         ref: an id, a link to a folder or file, or a name — anything from the
             clipboard.
@@ -153,6 +161,8 @@ def google_drive_id_of(ref: str) -> str:
 async def google_drive_walk(folder_id: str, key_path: str = '',
                             depth_max: int = GOOGLE_DRIVE_WALK_DEPTH) -> list[dict]:
     """All files under a folder, at any depth, each with its own path.
+
+    Search: all files under a drive folder at any depth, recursive drive listing with paths, everything inside a folder
 
     Args:
         folder_id: the `id` of the folder to start from.
@@ -178,6 +188,8 @@ async def google_drive_walk_groups(folder_id: str, key_path: str = '',
                                    depth_max: int = GOOGLE_DRIVE_WALK_DEPTH) -> dict[str, list]:
     """The same tree, but laid out by folders at once — the dict key is the path.
 
+    Search: drive tree grouped by folders, files laid out by folder paths, dictionary keyed by folder of a drive tree
+
     Needed where things are shown in groups: a human laid files out into folders,
     and the display order must repeat their layout, not a flat list.
 
@@ -192,7 +204,10 @@ async def google_drive_walk_groups(folder_id: str, key_path: str = '',
 
 
 def google_drive_walk_wait(folder_id: str, key_path: str = '') -> list[dict]:
-    """The synchronous entrance to `google_drive_walk` — for scripts, CLI and tests."""
+    """The synchronous entrance to `google_drive_walk` — for scripts, CLI and tests.
+
+    Search: synchronous drive tree walk, walk a drive folder for scripts and tests, wait for the whole drive listing
+    """
     return asyncio.run(google_drive_walk(folder_id, key_path))
 
 

@@ -84,6 +84,8 @@ _tokens: dict[str | tuple, tuple[str, float]] = {}
 async def google_drive_token(key_path: str = '', scope: str = '') -> str:
     """A Drive access token via the service account key — no browser, no consent.
 
+    Search: drive access token from a service account key, google token without browser consent, jwt signed with the service json
+
     Signs a JWT with the private key from the Google Cloud Console JSON file and
     exchanges it for an access token. The token is cached in process memory until
     it expires, so calling the function before every request is cheap and right.
@@ -124,6 +126,8 @@ async def google_drive_get(path: str, params: dict | None = None, key_path: str 
                            absent_ok: bool = False) -> dict:
     """A request to Drive API v3 with the service account token; the answer is parsed JSON.
 
+    Search: a request to drive api v3, google drive http call with the service token, drive api json answer
+
     Args:
         path: the path inside the API without a leading slash — `files` for example.
         params: the query-string parameters.
@@ -151,6 +155,8 @@ async def google_drive_get(path: str, params: dict | None = None, key_path: str 
 
 async def google_drive_file(file_id: str, fields: str = '', key_path: str = '') -> dict:
     """A Drive entry by its id — or an empty dict when the account cannot see it.
+
+    Search: drive entry by its id, file metadata by drive id, eternal id after renaming and moving
 
     The Drive id is eternal: it survives both renaming and moving to another
     folder, so the "this very folder" setting is stored by id, not by name.
@@ -185,6 +191,8 @@ async def google_drive_list(query: str, fields: str = '', key_path: str = '',
                             order_by: str = 'name_natural',
                             pages_max: int = GOOGLE_DRIVE_PAGES_MAX) -> list[dict]:
     """Files matching a Drive query — all pages in one list.
+
+    Search: files matching a drive query, all pages of a drive search in one list, query files name contains a folder
 
     Args:
         query: the Drive condition (`q`), e.g. `'<id>' in parents and trashed = false`.
@@ -226,7 +234,10 @@ async def google_drive_list(query: str, fields: str = '', key_path: str = '',
 
 
 def google_drive_list_wait(query: str, fields: str = '', key_path: str = '') -> list[dict]:
-    """The synchronous entrance to `google_drive_list` — for scripts, CLI and tests."""
+    """The synchronous entrance to `google_drive_list` — for scripts, CLI and tests.
+
+    Search: synchronous drive file list, drive query for scripts and tests, wait for the drive list
+    """
     return asyncio.run(google_drive_list(query, fields, key_path))
 
 
