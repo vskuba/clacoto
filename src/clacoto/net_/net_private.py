@@ -1,5 +1,7 @@
 """Whether the request came from inside: the address is private, and the proxy chain has no public hop.
 
+Search: did the request come from inside, private address without a public hop, internal endpoint guard
+
 An internal endpoint (a login for the scheduler, a service webhook) is usually closed
 at the proxy: the public entrance answers 403, the internal port is not forwarded
 outward. But an application that trusts the network wholly opens up with one mistake in
@@ -21,6 +23,8 @@ import ipaddress
 def net_private_address(address: str) -> bool:
     """The address is from the loop, a private network, or link-local; a host name and junk — no.
 
+    Search: is this ip private or loopback, address from an internal network, is the host internal
+
     Args:
         address: an IPv4/IPv6 string (IPv4 inside IPv6 `::ffff:10.0.0.1` is unfolded).
 
@@ -38,6 +42,8 @@ def net_private_address(address: str) -> bool:
 
 def net_private_request(client_host: str, forwarded_for: str = None) -> bool:
     """Whether the request came from inside: the client itself is internal and the proxy chain has no public hops.
+
+    Search: request from inside the network, client internal and no public proxy hop, guard an internal webhook
 
     Args:
         client_host: the address of whoever connected (`request.client.host`).

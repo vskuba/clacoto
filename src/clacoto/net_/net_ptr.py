@@ -1,5 +1,7 @@
 """PTR sweep of address blocks: a hoster's reverse zone as a map of machines.
 
+Search: reverse dns of an address, names over a pool of addresses, ptr records as pools
+
 `net_who_dns` looks at a domain; here — the other way round, at an address: who is
 signed on it. A hoster's reverse zone (default-host.net, contaboserver.net, etc.)
 gives out its machine nomenclature cheaper than a CT log: sweep the block
@@ -31,6 +33,8 @@ DOH = 'https://dns.google/resolve'
 def net_ptr_get(ip: str, *, timeout: float = 8.0) -> str:
     """The name by the reverse of one address; '' if there is no reverse.
 
+    Search: reverse dns of one address, the name behind an ip, ptr record for an address
+
     Args:
         ip: IPv4 or IPv6.
         timeout: seconds per request.
@@ -41,6 +45,8 @@ def net_ptr_get(ip: str, *, timeout: float = 8.0) -> str:
 def net_ptr_sweep(targets, *, workers: int = 24, timeout: float = 8.0,
                   cap: int = 4096) -> dict:
     """A sweep of reverses over a batch of addresses/CIDRs; names grouped into pools.
+
+    Search: reverse dns sweep over addresses, ptr names grouped into pools, which names live on this subnet
 
     Args:
         targets: a string or a list; an element is an address or a CIDR

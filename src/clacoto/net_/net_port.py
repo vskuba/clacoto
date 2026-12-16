@@ -1,5 +1,7 @@
 """The port as a subject: whether it is free right now, and waiting until it gets taken or released.
 
+Search: is the port free right now, wait until the port opens or closes, readiness of a service by its port
+
 Bringing a service up and saying "ready" are different claims, and the second one is
 always about the port: the process is still alive yet already dead; the process is still
 loading weights while the person asks why the interface will not open. `nc -z` and a
@@ -28,6 +30,8 @@ def net_port_free(port: int, *, host: str = '127.0.0.1',
                   timeout: float = NET_PORT_PROBE) -> bool:
     """Is the port free right now: nobody to connect to means free.
 
+    Search: port free right now, can I bind this port, nobody listening on the port
+
     Args:
         port: the TCP port number.
         host: where to look from; the loop is the default — the side where this
@@ -47,6 +51,8 @@ def net_port_free(port: int, *, host: str = '127.0.0.1',
 def net_port_wait(port: int, *, up: bool = True, host: str = '127.0.0.1',
                   timeout: float = 30.0, step: float = NET_PORT_STEP) -> bool:
     """Wait until the port gets taken (`up=True`) or released (`up=False`).
+
+    Search: wait for the port to open or close, block until the service is up, wait for the port to be released
 
     Returns **a sign**, not an exception: not waiting it out is the watchdog's
     ordinary answer, not the caller's accident.

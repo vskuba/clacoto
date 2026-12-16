@@ -1,5 +1,7 @@
 """Who hosts it and where the address lives: DNS records and the IP owner, without keys.
 
+Search: who hosts the domain and where the ip lives, dns records and asn without keys, site ownership reconnaissance
+
 In site reconnaissance the third question after "what engine" is "who runs it": the NS
 servers and AS numbers give away the hosting, the hosting hints at where the control
 cabinet and the mail entrance are, and you reach for the port already knowing where.
@@ -35,6 +37,8 @@ RDAP = 'https://rdap.org'
 async def net_who_dns(domain: str, types=('A', 'AAAA', 'NS', 'MX', 'TXT')) -> dict:
     """The domain's records via DoH (dns.google), without a key and without a local resolver.
 
+    Search: domain records over dns over https, dig without a local resolver, a ns mx txt records via doh
+
     Args:
         domain: the domain name.
         types: which records to take (A/AAAA/NS/MX/TXT/CNAME).
@@ -68,6 +72,8 @@ AA_DIG = ('dig', '+noall', '+comments', '+answer', '+time=4', '+tries=1')
 async def net_who_aa(domain: str, servers: list = (),
                      types=('A', 'AAAA')) -> dict:
     """What the zone's authoritative NS hand out directly — and whether it diverges from the common DNS.
+
+    Search: authoritative nameservers answer, zone answers direct from the ns, dns divergence between ns and resolvers
 
     Args:
         domain: the domain name.
@@ -113,6 +119,8 @@ async def net_who_aa(domain: str, servers: list = (),
 
 async def net_who_ip(ip: str) -> dict:
     """The address's owner: ASN, organization name, country (rdap bootstrap → registry).
+
+    Search: who owns this ip address, asn organization and country of an ip, rdap lookup of an address
 
     Args:
         ip: IPv4/IPv6.
@@ -174,6 +182,8 @@ WHOIS_REGISTRAR = re.compile(r'(?i)^registrar\s*:\s*(.+)$', re.M)
 async def net_who_reg(domain: str) -> dict:
     """The domain's registration date and registrar: RDAP, and where RDAP is silent — whois-43.
 
+    Search: domain registration date and registrar, whois without the whois binary, rdap registration record
+
     Args:
         domain: the domain name.
 
@@ -222,6 +232,8 @@ async def net_who_reg(domain: str) -> dict:
 async def net_who_sweep(domains: list,
                         types=('A', 'AAAA', 'NS', 'MX', 'TXT')) -> dict:
     """For a batch of domains — one table of layers: addresses, NS, MX, SPF, registration dates.
+
+    Search: table of layers for many domains, batch recon of addresses ns mx spf and registration, domain portfolio overview
 
     A network-watch fan in one run: the domains go in parallel, each domain asks
     both the DNS and the registry; a domain that died — a row with `error`, the fan
