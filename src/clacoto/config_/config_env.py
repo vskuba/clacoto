@@ -52,6 +52,17 @@ class ConfigEnvVar(NamedTuple):
     local: bool = False
 
 
+# The usage-journal console and marker names (owner `tool_/tool_usage.py`). These constants are
+# the single source of the names: the registry entries below are built from them, and the core
+# reader (`tool_.tool_usage`) and the tool-side pytest isolation plugin (`tests_.tests_isolation`)
+# import them from here. The names belong to the env registry, so a tool never reaches into the
+# core reader to learn them — the boundary rule (`code_deps`) stays satisfied.
+TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
+TOOL_USAGE_PROBE_ENV = 'CLACOTO_USAGE_PROBE'
+TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
+TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
+
+
 # The registry. Exact names first (grouped by owner), then the open families. The ten
 # `local=True` entries are the machine-file keys: their purpose is the comment the template
 # writes, their default is the generic fallback, so `config_local` reproduces the file as before.
@@ -107,7 +118,7 @@ CONFIG_ENV_VARS = (
                  owner='code_/code_private.py'),
     ConfigEnvVar('CLACOTO_COMMIT_TRAILER', 'the trailer a project requires on every departing commit',
                  owner='deploy_/deploy_precheck.py'),
-    ConfigEnvVar('CLACOTO_USAGE_PROBE', 'mark a search as a probe so it stays out of usage statistics',
+    ConfigEnvVar(TOOL_USAGE_PROBE_ENV, 'mark a search as a probe so it stays out of usage statistics',
                  owner='tool_/tool_usage.py'),
     ConfigEnvVar('PROJECT_AI_NAME', 'legacy name of CLACOTO_NAME, still read as a fallback',
                  owner='project/project_tools.py'),
@@ -165,10 +176,11 @@ CONFIG_ENV_VARS = (
                  default='~/.cache/browser_login_check.json', owner='browser/browser_login_check.py'),
 
     # --- claude / session / hooks ---
-    ConfigEnvVar('CLAUDE_CODE_SESSION_ID', 'the Claude Code console session id the usage journal records',
+    ConfigEnvVar(TOOL_USAGE_SESSION_ENV[0], 'the Claude Code console session id the usage journal records',
                  owner='tool_/tool_usage.py'),
-    ConfigEnvVar('DSH_SESSION_ID', 'the subagent console session id (the DSH counterpart)', owner='tool_/tool_usage.py'),
-    ConfigEnvVar('DSH_SHELL', 'mark the shell as a DSH subagent console', owner='tool_/tool_usage.py'),
+    ConfigEnvVar(TOOL_USAGE_SESSION_ENV[1], 'the subagent console session id (the DSH counterpart)',
+                 owner='tool_/tool_usage.py'),
+    ConfigEnvVar(TOOL_USAGE_DSH_SHELL_ENV, 'mark the shell as a DSH subagent console', owner='tool_/tool_usage.py'),
     ConfigEnvVar('CLAUDE_CONFIG_DIR', 'the Claude config directory the plugin deploy reads', owner='deploy_/deploy_plugin.py'),
     ConfigEnvVar('CLAUDE_PLUGIN_DATA', 'the plugin data directory handed to hook processes',
                  owner='scripts/claude_plugin.py'),
@@ -206,7 +218,7 @@ CONFIG_ENV_VARS = (
     # --- tool search / usage / catalog ---
     ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_/tool_usage.py'),
     ConfigEnvVar('TOOL_USAGE_OFF', 'switch the usage journal off', owner='tool_/tool_usage.py'),
-    ConfigEnvVar('TOOL_USAGE_SYNTHETIC', 'mark a run as synthetic so it is not attributed to a person',
+    ConfigEnvVar(TOOL_USAGE_SYNTHETIC_ENV, 'mark a run as synthetic so it is not attributed to a person',
                  owner='tool_/tool_usage.py'),
     ConfigEnvVar('TOOL_USAGE_DECISIONS_PENDING', 'the pending tool-decisions file', owner='tool_/tool_usage_decisions.py'),
     ConfigEnvVar('TOOL_USAGE_DECISIONS_STATE', 'the tool-decisions state file', owner='tool_/tool_usage_decisions.py'),

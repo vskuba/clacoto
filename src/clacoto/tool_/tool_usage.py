@@ -55,6 +55,12 @@ import time
 from collections import Counter
 from pathlib import Path
 
+# The console/marker env names live in the env registry (`config_.config_env`) — the single
+# source. Imported here (core → tool is the legal direction) so existing `tool_usage.<NAME>`
+# importers keep the very same objects; the semantic notes below describe each marker.
+from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
+                                        TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
+
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 # A run within this window after a search counts as its outcome: the search "worked".
 TOOL_USAGE_WINDOW_MIN = 10
@@ -87,15 +93,12 @@ TOOL_USAGE_SIGNAL_RC_MIN = 128
 # also applied to old unmarked records at read time); `--with-synthetic` shows them. A
 # session-less event is not synthetic by itself — the junk filter and the topic gate remove the
 # probe-like ones.
-TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
 # The explicit opt-out for a verification query: `CLACOTO_USAGE_PROBE=1` (or `cct find --probe`)
 # marks the search synthetic at the source (`origin: probe`) — an agent runs a probe to check
 # that a tool works, the query is not a person's intent, and the record must not feed the
 # decisions. Intent is never guessed from the query text: a real session keeps its searches real.
-TOOL_USAGE_PROBE_ENV = 'CLACOTO_USAGE_PROBE'
 # The DSH agent-shell marker: every shell tool execution of a DSH session carries it. Without a
 # Claude Code console session beside it the shell is a DSH card worker, not the person's console.
-TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
 # A DSH board card session id starts with this prefix (`continuous-<uuid>`); a Claude Code
 # session id is a bare uuid. Decidable from the journal record alone — also at read time.
 TOOL_USAGE_DSH_SESSION_PREFIX = 'continuous-'
@@ -110,7 +113,6 @@ TOOL_USAGE_SMOKE_DIR_PREFIX = 'deploy_smoke_'
 # `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
 # the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
 # environment. A manual terminal gives no number.
-TOOL_USAGE_SESSION_ENV = ('CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID')
 TOOL_USAGE_SESSION_MAX = 64         # the number length cap: a uuid with a prefix; junk does not bloat the journal
 # The project name in the journal records: the dispatcher `project_tools_main` writes it (from
 # `CLACOTO_NAME` or the root directory name). Without its value the label is the entry name.
