@@ -12,7 +12,7 @@
 | Step | What happens | On failure |
 |------|--------------|------------|
 | `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first | conflict: the pick is aborted, the report names the conflicting files with their hunk counts |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)` | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope) | the same |
@@ -67,7 +67,9 @@ run — it is **reset** to it. Otherwise one failed run would block every next o
 integration worktree is never reset: that may be human work, the run stops and says so.
 
 A commit already in the default branch (or already applied under another sha — a rebased
-twin) is skipped with a note: re-running the same command after `--land` is a green no-op.
+twin) is skipped with a note saying where it really is: the default branch, or the
+integration branch ahead of it (a leftover pick). Re-running the same command after `--land`
+is a green no-op.
 
 When the default branch has **not** moved since a failed run, the leftover picks stay on
 the integration branch (it still fast-forwards onto the default, so no reset happens). The
@@ -93,5 +95,9 @@ the default branch is ever written.
 
 A failing check prints the tail of its output (20 lines) and saves the whole output to
 `/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
-error text. A conflict names the files and their hunk counts before the abort, so the
-report survives the cleanup.
+error text. A conflict is first tried by `git_.git_conflict` (the mechanical kinds: identical
+sides, one-sided changes, additive unions — registry tails, table rows, imports); a fully
+resolved pick is staged and continued with the original author and the profile committer
+identity, and the checks after it are the safety net. Anything unresolved names the files,
+their hunk counts and every unresolved hunk with its base/ours/theirs excerpts before the
+abort, so the report survives the cleanup.

@@ -47,11 +47,17 @@ collect the wrong modules. A command that needs one of them sets it explicitly i
 layer defaults do: `PYTHONPATH=src:.`). The suite command carries its own memory scope
 (`systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0`), and the DBus session
 address is supplied when the environment lacks it.
-⚠ On a conflict the pick is aborted and the report names the conflicting files with their hunk
-counts; the default branch stays untouched. A commit already in the default branch (or already
-applied under another sha) is skipped with a note — re-running the same command after `--land`
-is a green no-op, not a failure. On a failing check the tail of its output is printed and the
-full output saved under `/tmp` (the base directory of the worktrees).
+⚠ On a conflict the mechanical hunks are tried first (`git_.git_conflict`: identical sides,
+one-sided changes, additive unions — registry tails, table rows, imports). A fully resolved
+pick is staged and continued — the author stays the original's, the committer is the profile
+identity when set, else the current one — and the pick row says `auto-resolved N hunk(s)`;
+the checks after it are the safety net. Anything unresolved aborts the pick as before: the
+report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs
+excerpts; the default branch stays untouched. A commit already in the default branch (or
+already applied under another sha) is skipped with a note saying where it really is — the
+default branch, or the integration branch ahead of it; re-running the same command after
+`--land` is a green no-op, not a failure. On a failing check the tail of its output is printed
+and the full output saved under `/tmp` (the base directory of the worktrees).
 ⚠ `--land` refuses a main checkout with tracked changes (`git status --porcelain
 --untracked-files=no`), a checkout on another branch, and a default branch that moved during
 the run. Untracked files do not block the landing: an ff-only merge does not touch them, and
@@ -76,6 +82,7 @@ if __package__ in (None, ''):
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
+from clacoto.git_.git_conflict import git_conflict_format, git_conflict_resolve
 from clacoto.project.project_setup import project_setup_python
 
 # The per-repo check profile: commands and the identity the new commits must carry.
@@ -283,7 +290,8 @@ def _worktree(res: dict, main: Path, base_tip: str) -> None:
 
 
 def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
-    """Cherry-pick the refs onto the integration branch; a conflict aborts and is reported."""
+    """Cherry-pick the refs onto the integration branch; mechanical conflicts are auto-resolved,
+    the rest abort and are reported."""
     started = time.monotonic()
     wt = res['worktree']
     shas, notes = [], []
@@ -302,7 +310,9 @@ def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
     picked = []
     for sha in shas:
         if _ancestor(wt, sha):
-            notes.append(f'{sha[:12]}: already in {res["default"]} — skipped')
+            where = (f'already in {res["default"]}' if _ancestor(wt, sha, res['default'])
+                     else f'already on {res["branch"]} (ahead of {res["default"]})')
+            notes.append(f'{sha[:12]}: {where} — skipped')
             continue
         try:
             _git(wt, 'cherry-pick', sha, env=env)
@@ -314,19 +324,55 @@ def _pick(res: dict, main: Path, refs: list, profile: dict) -> None:
                 notes.append(f'{sha[:12]}: already applied — skipped')
                 continue
             conflicts = _conflicts(wt)
+            resolution = _auto_resolve(wt, conflicts)
+            if resolution is not None and resolution['ok'] and resolution['files']:
+                _git(wt, 'add', '-u')
+                try:
+                    # GIT_EDITOR keeps the original message; the author stays the original's,
+                    # the committer comes from `env` (the profile identity when it is set).
+                    _git(wt, 'cherry-pick', '--continue', env={**env, 'GIT_EDITOR': 'true'})
+                except RuntimeError as bad:
+                    if 'empty' in str(bad):
+                        _git(wt, 'cherry-pick', '--skip')
+                        notes.append(f'{sha[:12]}: already applied — skipped (the union emptied the pick)')
+                        continue
+                    if config_root_git(wt, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD'):
+                        _git(wt, 'cherry-pick', '--abort')
+                    raise RuntimeError(f'cherry-pick {sha[:12]} continue failed after '
+                                       f'auto-resolve: {bad}') from bad
+                picked.append(sha)
+                notes.append(f'{sha[:12]}: auto-resolved {resolution["resolved_hunks"]} hunk(s)')
+                continue
             if config_root_git(wt, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD'):
                 _git(wt, 'cherry-pick', '--abort')
-            report = '\n'.join(f'  {file}: {hunks} hunk(s)' for file, hunks in conflicts)
+            if resolution is not None:
+                report = git_conflict_format(resolution)
+            else:
+                report = '\n'.join(f'  {file}: {hunks} hunk(s)' for file, hunks in conflicts)
             raise RuntimeError(f'cherry-pick {sha[:12]} failed: {err}'
-                               + (f'\nconflicting files:\n{report}' if report else '')) from err
+                               + (f'\n{report}' if report else '')) from err
     res['picked'] = picked
     _row(res, 'pick', started, 'ok',
          '; '.join([f'{len(picked)} commit(s) onto {res["branch"]}', *notes]))
 
 
-def _ancestor(wt: str, sha: str) -> bool:
-    """Whether the commit is already part of the integration branch's history."""
-    done = subprocess.run(['git', '-C', wt, 'merge-base', '--is-ancestor', sha, 'HEAD'],
+def _auto_resolve(wt: str, conflicts: list):
+    """The mechanical resolver on a conflicted pick; no conflicts or a resolver failure — None.
+
+    A resolver refusal must not replace the pick's own failure report: the caller aborts
+    and reports the conflicts it read before the attempt.
+    """
+    if not conflicts:
+        return None
+    try:
+        return git_conflict_resolve(wt)
+    except RuntimeError:
+        return None
+
+
+def _ancestor(wt: str, sha: str, ref: str = 'HEAD') -> bool:
+    """Whether the commit is already part of `ref`'s history (HEAD — the integration branch)."""
+    done = subprocess.run(['git', '-C', wt, 'merge-base', '--is-ancestor', sha, ref],
                           capture_output=True, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
     return done.returncode == 0
 

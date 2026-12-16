@@ -186,11 +186,102 @@ def test_conflict_aborts_and_reports_files_and_hunks(tmp_path):
 
     assert not res['ok']
     assert 'file.txt' in res['error'] and 'hunk' in res['error']
+    assert 'UNRESOLVED' in res['error'] and 'both sides' in res['error']
+    assert 'ours: left' in res['error'] and 'theirs: right' in res['error']
     pick = next(one for one in res['steps'] if one['step'] == 'pick')
     assert pick['result'] == 'fail'
     assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
     assert config_root_git(res['worktree'], 'rev-parse', '--verify', 'CHERRY_PICK_HEAD') == ''
     assert config_root_git(repo, 'rev-parse', 'master') == tip
+
+
+# ————— mechanical conflicts, auto-resolved —————
+
+def test_pick_auto_resolves_a_registry_tail_conflict(tmp_path):
+    """Both sides appended a registry entry: the pick continues with the union, row says so."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b')\n", 'registry base')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'd')\n", 'theirs entry')
+    _git(repo, 'checkout', '-q', 'master')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'c')\n", 'ours entry')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert len(res['picked']) == 1
+    pick = next(one for one in res['steps'] if one['step'] == 'pick')
+    assert 'auto-resolved 1 hunk(s)' in pick['detail']
+    text = (Path(res['worktree']) / 'reg.py').read_text(encoding='utf-8')
+    assert text == "ORDER = ('a', 'b', 'c', 'd')\n"
+    assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
+    assert config_root_git(res['worktree'], 'rev-parse', '--verify', 'CHERRY_PICK_HEAD') == ''
+
+
+def test_auto_resolved_pick_keeps_author_and_takes_the_profile_committer(tmp_path, monkeypatch):
+    """The continued pick keeps the original author; the profile identity outranks the machine's."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b')\n", 'registry base')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'd')\n", 'theirs entry')
+    _git(repo, 'checkout', '-q', 'master')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'c')\n", 'ours entry')
+    _profile(repo, identity_email='author@example.com')
+    monkeypatch.setenv('GIT_COMMITTER_NAME', 'Machine')
+    monkeypatch.setenv('GIT_COMMITTER_EMAIL', 'machine@example.com')
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    roles = _git(res['worktree'], 'log', '--format=%ae %ce', 'master..HEAD').splitlines()
+    assert roles == ['author@example.com author@example.com']
+
+
+def test_auto_resolved_pick_committer_defaults_to_the_current_identity(tmp_path, monkeypatch):
+    """Without a profile identity the committer stays the current one; the author is kept."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b')\n", 'registry base')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'd')\n", 'theirs entry')
+    _git(repo, 'checkout', '-q', 'master')
+    _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'c')\n", 'ours entry')
+    _profile(repo)
+    monkeypatch.setenv('GIT_COMMITTER_NAME', 'Machine')
+    monkeypatch.setenv('GIT_COMMITTER_EMAIL', 'machine@example.com')
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    roles = _git(res['worktree'], 'log', '--format=%ae %ce', 'master..HEAD').splitlines()
+    assert roles == ['author@example.com machine@example.com']
+
+
+def test_already_picked_commit_says_where_it_really_is(tmp_path):
+    """A leftover pick is 'already on' the integration branch; after a landing, 'already in' master."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'leftover')
+    _git(repo, 'checkout', '-q', 'master')
+    gate = tmp_path / 'gate'
+    _profile(repo, test=f'test -f {gate}')
+    failed = _run(repo, ['feature'], tmp_path)
+    assert not failed['ok']
+    leftover = failed['ahead'][0].split(' ', 1)[0]      # the pick's own sha on the branch
+    gate.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
+
+    mid = _run(repo, [leftover], tmp_path)
+    assert mid['ok'], mid['error']
+    pick = next(one for one in mid['steps'] if one['step'] == 'pick')
+    assert 'already on demo-integrate (ahead of master)' in pick['detail']
+    assert 'already in master' not in pick['detail']
+
+    landed = _run(repo, [leftover], tmp_path, land=True)
+    assert landed['ok'], landed['error']
+    again = _run(repo, [leftover], tmp_path)
+    assert again['ok'], again['error']
+    pick = next(one for one in again['steps'] if one['step'] == 'pick')
+    assert 'already in master' in pick['detail']
 
 
 def test_failing_check_stops_the_run_and_saves_the_output(tmp_path):
