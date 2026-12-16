@@ -53,6 +53,8 @@ TIKTOK_ROW = re.compile(
 def tiktok_exists(handles: list) -> dict:
     """Whether the handles are alive: `{handle: True/False}` via oembed, one request each.
 
+    Search: are these tiktok handles alive, does this tiktok account exist, handle check via oembed
+
     400 means the handle does not exist; any other answer (461, timeout) is not
     "no" but "not asked": such handles are absent from the dict, telling
     absence from unknown.
@@ -76,6 +78,8 @@ def tiktok_exists(handles: list) -> dict:
 
 def tiktok_search(query: str, proxy: str = '', browser: str = '') -> list:
     """Candidates by name/city: `[{handle, text}]` from the `search/user` page.
+
+    Search: tiktok accounts by name and city, find a tiktok handle by name, search user candidates
 
     The card row is read from the text (the page gives no href links):
     `{handle, name, followers, likes}`. The result feed is noisy: names close
@@ -102,6 +106,8 @@ def tiktok_search(query: str, proxy: str = '', browser: str = '') -> list:
 def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
     """The profile card: `{handle, found, name, bio, followers, following, videos}`.
 
+    Search: tiktok profile card with followers, bio and counters of a tiktok account, read someone's tiktok page
+
     Goes straight to `/@handle`; if that trips the slider captcha (it happens on
     an address TikTok already knows), the second attempt runs through
     `search/user?q=` — search never hands out the captcha. `following` — who it
@@ -125,6 +131,10 @@ def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
 
 
 def tiktok_main(argv: list[str] | None = None) -> int:
+    """CLI: python -m tiktok.tiktok_ exists|search|profile — handles and pages without login.
+
+    Search: tiktok from the command line, check tiktok handles as cli, read a tiktok profile from the shell
+    """
     parser = ToolArgumentParser(description='tiktok without login')
     sub = parser.add_subparsers(dest='command', required=True)
 
