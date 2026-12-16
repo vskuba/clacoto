@@ -239,6 +239,8 @@ CONFIG_ENV_VARS = (
                  owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('CLAUDE_GATE_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow gate once',
                  owner='hooks/claude_hook/gate/'),
+    ConfigEnvVar('CLACOTO_HOOK_TIMING', 'make the hook dispatcher answer with its own timing line on stderr',
+                 owner='clacoto/clacoto_hook.py'),
 
     # --- tool search / usage / catalog ---
     ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_/tool_usage.py'),
