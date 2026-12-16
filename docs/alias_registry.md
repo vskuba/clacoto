@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 86 deprecated aliases. A row records the old name, its
+The layer answers to 96 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -17,6 +17,8 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|
 | `AI_FRAMEWORK_QUEUE_TTL` | `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` | constant | `ai_/framework/ai_framework_dispatch.py:174` | 2026-12-17 | — | RhapsodyAi test_llm_queue_ttl imports it via ai.ai_thread |
+| `BACKUP_ENGINE_DUMP_TIMEOUT` | `MYSQL_BACKUP_DUMP_TIMEOUT` | constant | `mysql_/mysql_backup.py:75` | 2026-12-17 | — |  |
+| `BACKUP_ENGINE_RESTORE_TIMEOUT` | `MYSQL_BACKUP_RESTORE_TIMEOUT` | constant | `mysql_/mysql_backup.py:76` | 2026-12-17 | — |  |
 | `CODE_DEF_ORDER_MAIN_LATE` | `CODE_LINT_MAIN_LATE` | constant | `code_/code_def_order.py:22` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_PUBLIC_LATE` | `CODE_LINT_PUBLIC_LATE` | constant | `code_/code_def_order.py:24` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_STOP` | `CODE_LINT_STOP` | constant | `code_/code_def_order.py:25` | 2026-12-15 | 2027-01-15 |  |
@@ -38,7 +40,10 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_AI_NAME` | `CLACOTO_NAME` | env-var | `project/project_tools.py:3147` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `[A-Za-z]+\d+_*` | `LLM_*_API_URL` | env-var | `ai_/ai_local.py:72` | 2026-12-15 | — | machine-shape family fallback (ai_local_env), not a fixed rename; covers every LLM_* suffix, registered on the primary family |
+| `AbstractRepository` | `MysqlRepository` | function | `mysql_/mysql_repository.py:221` | 2026-12-17 | — | DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository |
 | `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers |
+| `backup_engine_dump` | `mysql_backup_dump` | function | `mysql_/mysql_backup.py:73` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
+| `backup_engine_restore` | `mysql_backup_restore` | function | `mysql_/mysql_backup.py:74` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
 | `code_def_order` | `code_lint` | function | `code_/code_def_order.py:35` | 2026-12-15 | 2027-01-15 | order findings only — the old scope; stale docs still teach it |
 | `code_def_order_fix` | `code_lint_fix` | function | `code_/code_def_order.py:51` | 2026-12-15 | 2027-01-15 |  |
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
@@ -55,6 +60,8 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_worktree_php_run` | `php_worktree_run` | function | `project/project_worktree_php.py:12` | 2026-12-16 | 2027-01-15 |  |
 | `project_worktree_php_test` | `php_worktree_test` | function | `project/project_worktree_php.py:13` | 2026-12-16 | 2027-01-15 |  |
 | `project_worktree_php_up` | `php_worktree_up` | function | `project/project_worktree_php.py:14` | 2026-12-16 | 2027-01-15 |  |
+| `sql_export_tables` | `mysql_export_tables` | function | `mysql_/mysql_export.py:67` | 2026-12-17 | — | the pymysql dump fallback calls it; external callers via mysql_.sql_export |
+| `sql_export_value` | `mysql_export_value` | function | `mysql_/mysql_export.py:66` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_seed_api and mysql_carry import it via mysql_.sql_export |
 | `tool_cli_closest` | `cli_argparse_closest` | function | `tool_/tool_cli.py:19` | 2026-12-16 | 2027-01-15 | no callers; everyone uses cli_.cli_argparse |
 | `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | — | a door with root-aiming of its own, not a pure alias; docs and tests call it |
 | `claude_gate_*_seen.json` | `claude_hook_gate_*_seen.json` | hook | `hooks/claude_hook/gate/claude_hook_gate.py:266` | 2026-12-13 | — | one release read-old-write-new (_seen_legacy) |
@@ -86,6 +93,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `gpu_` | `gpu` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `jetbrains_` | `jetbrains` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `microphone` | `microphone_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `mysql_.backup_engine` | `mysql_.mysql_backup` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
+| `mysql_.repository.abstract_repository` | `mysql_.mysql_repository` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
+| `mysql_.sql_export` | `mysql_.mysql_export` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `person_` | `person` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `project.project_layout` | `config_.config_root` | module | `project/project_layout.py:1` | 2026-12-16 | 2027-01-15 | re-export shim; only its own test imports it |
 | `project.project_worktree_php` | `php_.php_worktree` | module | `project/project_worktree_php.py:1` | 2026-12-16 | 2027-01-15 | re-export shim; no callers, core project_worktree imports php_ directly |

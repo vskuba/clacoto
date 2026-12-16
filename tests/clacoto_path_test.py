@@ -658,6 +658,33 @@ def test_alias_old_name_of_a_moved_module(tmp_path):
     assert done.stdout.split() == ['True', 'True', 'dispatch']
 
 
+def test_alias_moved_module_falls_through_a_project_repository_package(tmp_path):
+    """A consumer's own `mysql_/repository/` package wins, but its missing
+    `abstract_repository` falls back to the layer's moved `mysql_.mysql_repository` —
+    the DatingAi/RhapsodyAi shape: their repositories subclass the layer base."""
+    core = _layer(tmp_path)
+    pack = core / 'src' / 'clacoto' / 'mysql_'
+    (pack / 'repository').mkdir(parents=True)
+    (pack / '__init__.py').write_text('', encoding='utf-8')
+    (pack / 'repository' / '__init__.py').write_text('', encoding='utf-8')
+    (pack / 'mysql_repository.py').write_text('MARK = "repo"\n', encoding='utf-8')
+    proj = tmp_path / 'proj'
+    own = proj / 'mysql_' / 'repository'
+    own.mkdir(parents=True)
+    (proj / 'mysql_' / '__init__.py').write_text('', encoding='utf-8')
+    (own / '__init__.py').write_text('', encoding='utf-8')
+    (own / 'profile_repository.py').write_text(
+        'from mysql_.repository.abstract_repository import MARK\n', encoding='utf-8')
+    env = {**CLEAN, 'PYTHONPATH': str(proj) + os.pathsep + str(core)}
+    code = ('from mysql_.repository.profile_repository import MARK\n'
+            'import clacoto.mysql_.mysql_repository as real\n'
+            'import mysql_.repository.abstract_repository as old\n'
+            'print(MARK, old is real)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['repo', 'True']
+
+
 def test_fold_renamed_longest_prefix_and_saturation():
     """The one fold: a module's own move outranks its namespace fold, and a chained rename
     saturates in one call. Reads the live table, so it pins the real registered renames."""

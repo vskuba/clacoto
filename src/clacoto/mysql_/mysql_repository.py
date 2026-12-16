@@ -1,9 +1,18 @@
+"""The base MySQL repository: find, add, update and delete rows of one table by criteria.
+
+Search: repository base find rows by criteria, mysql table repository find_one_by find_by, base class for a mysql table
+
+A subclass names its table (`table_name_get`) and inherits the row operations: `find`,
+`find_one_by`, `find_by`, `count_by`, `add`, `add_many`, `update`, `delete`, `delete_by`,
+`empty` — each with an async and a plain variant where it reads. Formerly
+`mysql_.repository.abstract_repository.AbstractRepository`.
+"""
 from abc import ABC, abstractmethod
 
 from clacoto.mysql_.mysql_ import mysql_get_db, mysql_get_db_async
 
 
-class AbstractRepository(ABC):
+class MysqlRepository(ABC):
     def __init__(self):
         self.table_name = self.table_name_get()
 
@@ -205,3 +214,8 @@ class AbstractRepository(ABC):
         async with mysql_get_db_async() as db:
             await db.execute(sql)
             return db.rowcount
+
+
+# Deprecated alias of the `abstract_repository` class — the module moved to mysql_repository
+# and the class took the mysql_ name; the old one keeps answering (registry: clacoto/clacoto_alias.py).
+AbstractRepository = MysqlRepository

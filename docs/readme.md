@@ -152,6 +152,7 @@ month that was two different documents with one name.
 | `mobile_rec.md` | Phone video screen: `screenrecord` with an action in the middle of the recording and frame dissection |
 | `mobile_steps.md` | Mobile steps — a step with a check instead of an action by feel |
 | `mysql_remote.md` | Mysql remote — a one-off query to the production database |
+| `mysql_repository.md` | Mysql repository — base class to find one or many table rows by criteria |
 | `naming_rules.md` | Naming rules: the trailing underscore on layer packages |
 | `net_port.md` | The port as a subject: is it free, and wait until it is taken |
 | `net_ptr.md` | PTR census: the neighborhood's reverse zone as the hoster's machine map |

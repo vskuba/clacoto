@@ -90,7 +90,10 @@ _CLACOTO_ALIAS_ENV_WHERE = {
 # The placement-audit module moves (2026-12-17) carry their own date.
 _CLACOTO_ALIAS_PATH_SINCE = '2026-12-14'
 _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
-                                   'ai_.ai_thread': '2026-12-17'}
+                                   'ai_.ai_thread': '2026-12-17',
+                                   'mysql_.backup_engine': '2026-12-17',
+                                   'mysql_.sql_export': '2026-12-17',
+                                   'mysql_.repository.abstract_repository': '2026-12-17'}
 
 
 class DeprecatedAlias(NamedTuple):
@@ -170,6 +173,21 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('ai_thread_framework_run', 'ai_framework_dispatch_run', 'function',
                     'ai_/framework/ai_framework_dispatch.py:173', '2026-12-17', '',
                     'RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers'),
+    DeprecatedAlias('backup_engine_dump', 'mysql_backup_dump', 'function',
+                    'mysql_/mysql_backup.py:73', '2026-12-17', '',
+                    'DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine'),
+    DeprecatedAlias('backup_engine_restore', 'mysql_backup_restore', 'function',
+                    'mysql_/mysql_backup.py:74', '2026-12-17', '',
+                    'DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine'),
+    DeprecatedAlias('sql_export_value', 'mysql_export_value', 'function',
+                    'mysql_/mysql_export.py:66', '2026-12-17', '',
+                    'DatingAi/RhapsodyAi panel_seed_api and mysql_carry import it via mysql_.sql_export'),
+    DeprecatedAlias('sql_export_tables', 'mysql_export_tables', 'function',
+                    'mysql_/mysql_export.py:67', '2026-12-17', '',
+                    'the pymysql dump fallback calls it; external callers via mysql_.sql_export'),
+    DeprecatedAlias('AbstractRepository', 'MysqlRepository', 'function',
+                    'mysql_/mysql_repository.py:221', '2026-12-17', '',
+                    'DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository'),
     # — re-export shim modules —
     DeprecatedAlias('tool_.tool_cli', 'cli_.cli_argparse', 'module',
                     'tool_/tool_cli.py:1', '2026-12-16', '2027-01-15',
@@ -213,6 +231,10 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('async_task_running', 'AI_FRAMEWORK_DISPATCH_RUNNING', 'constant',
                     'ai_/framework/ai_framework_dispatch.py:175', '2026-12-17', '',
                     'the running-slots registry; no external reader found'),
+    DeprecatedAlias('BACKUP_ENGINE_DUMP_TIMEOUT', 'MYSQL_BACKUP_DUMP_TIMEOUT', 'constant',
+                    'mysql_/mysql_backup.py:75', '2026-12-17', '', ''),
+    DeprecatedAlias('BACKUP_ENGINE_RESTORE_TIMEOUT', 'MYSQL_BACKUP_RESTORE_TIMEOUT', 'constant',
+                    'mysql_/mysql_backup.py:76', '2026-12-17', '', ''),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
                     'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '',

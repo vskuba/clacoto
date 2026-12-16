@@ -1,4 +1,4 @@
-"""`backup_engine_test`: dump and restore — the utilities are stood in for, the file is real.
+"""`mysql_backup_test`: dump and restore — the utilities are stood in for, the file is real.
 
 Offline strategy: `mysqldump`/`mysql` is `subprocess.run`, we substitute it and check
 that the right command went out; the dump file itself (gzip) we write and read for
@@ -20,7 +20,7 @@ import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src
 
 import pytest
 
-import clacoto.mysql_.backup_engine as mod
+import clacoto.mysql_.mysql_backup as mod
 
 _ARGS = dict(host='db.local', port=3307, user='developer', password='super-secret',
              db='project')
@@ -33,7 +33,7 @@ def test_dump_writes_gz_and_hides_password(tmp_path, monkeypatch):
     seen = _stub_run(monkeypatch, stdout=b'-- MySQL dump 10.13\n')
     path = str(tmp_path / 'dump.gz')
 
-    mod.backup_engine_dump(path, **_ARGS)
+    mod.mysql_backup_dump(path, **_ARGS)
 
     with gzip.open(path, 'rb') as archive:
         assert archive.read() == b'-- MySQL dump 10.13\n'
@@ -49,7 +49,7 @@ def test_dump_failure_raises_stderr_and_writes_nothing(tmp_path, monkeypatch):
     path = str(tmp_path / 'dump.gz')
 
     with pytest.raises(RuntimeError, match='Access denied'):
-        mod.backup_engine_dump(path, **_ARGS)
+        mod.mysql_backup_dump(path, **_ARGS)
     assert not Path(path).exists()
 
 
@@ -74,11 +74,11 @@ def test_dump_falls_back_to_pymysql(tmp_path, monkeypatch):
 
     monkeypatch.setattr(mod, 'pymysql', SimpleNamespace(
         connect=connect, cursors=SimpleNamespace(DictCursor=object)))
-    monkeypatch.setattr(mod, 'sql_export_tables',
+    monkeypatch.setattr(mod, 'mysql_export_tables',
                         lambda conn, tables, db='': 'EXPORT:' + ','.join(tables))
     path = str(tmp_path / 'dump.gz')
 
-    mod.backup_engine_dump(path, **_ARGS)
+    mod.mysql_backup_dump(path, **_ARGS)
 
     with gzip.open(path, 'rb') as archive:
         assert archive.read() == b'EXPORT:users,logs'
@@ -95,10 +95,10 @@ def test_pymysql_path_closes_connection_on_failure(tmp_path, monkeypatch):
     def boom(*a, **kw):
         raise RuntimeError('failure')
 
-    monkeypatch.setattr(mod, 'sql_export_tables', boom)
+    monkeypatch.setattr(mod, 'mysql_export_tables', boom)
 
     with pytest.raises(RuntimeError, match='failure'):
-        mod._backup_engine_dump_pymysql(str(tmp_path / 'd.gz'), **_ARGS)
+        mod._mysql_backup_dump_pymysql(str(tmp_path / 'd.gz'), **_ARGS)
     assert closed == ['closed']
 
 
@@ -111,7 +111,7 @@ def test_restore_feeds_client_and_hides_password(tmp_path, monkeypatch):
         archive.write(b'INSERT 1;\nINSERT 2;\n')
 
     seen = _stub_run(monkeypatch)
-    mod.backup_engine_restore(path, **_ARGS)
+    mod.mysql_backup_restore(path, **_ARGS)
 
     assert seen['input'] == b'INSERT 1;\nINSERT 2;\n'
     assert seen['env']['MYSQL_PWD'] == 'super-secret'
@@ -129,7 +129,7 @@ def test_restore_without_client_says_it_plainly(tmp_path, monkeypatch):
         archive.write(b'X')
 
     with pytest.raises(RuntimeError, match='the mysql client is not in the image'):
-        mod.backup_engine_restore(path, **_ARGS)
+        mod.mysql_backup_restore(path, **_ARGS)
 
 
 def test_restore_error_carries_stderr(tmp_path, monkeypatch):
@@ -139,7 +139,7 @@ def test_restore_error_carries_stderr(tmp_path, monkeypatch):
         archive.write(b'X')
 
     with pytest.raises(RuntimeError, match='Duplicate entry'):
-        mod.backup_engine_restore(path, **_ARGS)
+        mod.mysql_backup_restore(path, **_ARGS)
 
 
 # ————— helpers —————

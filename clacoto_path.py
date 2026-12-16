@@ -98,6 +98,9 @@ CLACOTO_PATH_RENAMED = {
     'state': 'state_', 'translator': 'translator_',
     'tests_e2e': 'tests_.e2e',
     'ai_.ai_thread': 'ai_.framework.ai_framework_dispatch',
+    'mysql_.backup_engine': 'mysql_.mysql_backup',
+    'mysql_.sql_export': 'mysql_.mysql_export',
+    'mysql_.repository.abstract_repository': 'mysql_.mysql_repository',
 }
 
 
