@@ -11,151 +11,151 @@ empty default and are never printed. Defaults are the generic fallbacks, never a
 
 | Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` |
 |------|---------|---------|--------|-------|--------------------|
-| `CLACOTO_NAME` | the label journals and tools answer with; default — the project folder name | `(project folder name)` | no | config_.config_local | yes |
-| `BROWSER_TAB_CHROME_PROFILE` | the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` folder, else `~/.chrome` | `(empty)` | no | browser.browser_tab | yes |
-| `CLAUDE_SESSION_WRAPPER` | the shell wrapper over `claude` for the session switch (docs/claude_session_switch.md); empty — the wrapper with the newest request folder, else plain `claude` | `(empty)` | no | claude_.session | yes |
-| `LLM_LOCAL_BIN` | the local model binary, an absolute path to the wrapper over the server; empty — the newest machine-shaped wrapper in `~/.claude/bin` | `(empty)` | no | ai_.ai_local | yes |
-| `LLM_MODEL` | the served model name the local server knows; empty — the registry name as is | `(empty)` | no | ai_.ai_local | yes |
-| `LLM_LARGE_API_URL` | the address of the large local model, with the /v1 tail — the local server port by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL | `http://127.0.0.1:8000/v1` | no | ai_.ai_local | yes |
-| `LLM_VISION_API_URL` | the vision server address, with the /v1 tail — one card answers all roles (docs/vision_llm.md) | `http://127.0.0.1:8000/v1` | no | ai_.vision | yes |
-| `LLM_VISION_API_URL_FALLBACK` | the spare vision machine, asked when the first goes silent mid-story; empty — no spare | `(empty)` | no | ai_.vision | yes |
-| `LLM_RERANK_API_URL` | the reranker address for the word search, with the /v1 tail, a local reranker running on http://127.0.0.1:8080/v1 by default; empty — the search goes without reranking | `(empty)` | no | ai_.ai_llm_rerank | yes |
-| `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_.ai_local | yes |
-| `CLACOTO_PROJECT_ROOT` | explicit claim of the project root the machine file and app layers resolve against | `(empty)` | no | config_.config_root | no |
-| `CLACOTO_LOCAL_ENV` | explicit path override of the machine file itself | `(empty)` | no | config_.config_local | no |
-| `CLACOTO_PYTHON` | the interpreter the project tools run on | `(empty)` | no | project.project_venv | no |
-| `CLACOTO_PLUGIN_BIN` | the plugin bin directory placed on PATH | `(empty)` | no | project.project_setup | no |
-| `CLACOTO_HOME_LINK_ALLOW` | allow the setup to link the layer into the home dir | `(empty)` | no | project.project_setup | no |
-| `CLACOTO_PRIVATE_WORDS_FILE` | the denylist words file code_private reads | `(empty)` | no | code_.code_private | no |
-| `CLACOTO_COMMIT_TRAILER` | the trailer a project requires on every departing commit | `(empty)` | no | deploy_.deploy_precheck | no |
-| `CLACOTO_USAGE_PROBE` | mark a search as a probe so it stays out of usage statistics | `(empty)` | no | tool_.tool_usage | no |
-| `PROJECT_AI_NAME` | legacy name of CLACOTO_NAME, still read as a fallback | `(empty)` | no | project.project_tools | no |
-| `PROJECT_SETUP_VENV_REBOOT` | setup re-creates the venv even when it exists | `(empty)` | no | project.project_setup | no |
-| `VIRTUAL_ENV` | the active virtual environment the project detects | `(empty)` | no | project.project | no |
-| `PYTHONPATH` | the module search path the project and plugin lay out | `(empty)` | no | project.project | no |
-| `DATA_DIR` | the app data directory (config_get data_dir) | `(empty)` | no | logging_.logging_ | no |
-| `LOG_DIR` | the log subdirectory under DATA_DIR (config_get log_dir) | `(empty)` | no | logging_.logging_ | no |
-| `LLM` | the default model name of the ai framework (config_get llm) | `(empty)` | no | ai_.framework | no |
-| `MCP_DIR` | the mcp config subdirectory under DATA_DIR (config_get mcp_dir) | `(empty)` | no | mcp_.mcp_ | no |
-| `SQLLITE3_DIR` | the sqlite subdirectory under DATA_DIR (config_get sqllite3_dir) | `(empty)` | no | sqllite3.sqllite3_llm_short_memory | no |
-| `BASE_PATH` | the base path the uvicorn panel mounts under | `(empty)` | no | uvicorn_.uvicorn_base | no |
-| `BASE_URL` | the base url the panel and tests answer at | `http://localhost:8000` | no | uvicorn_.uvicorn_panel | no |
-| `ADMIN_USERNAME` | the panel admin login | `admin` | no | uvicorn_.uvicorn_panel | no |
-| `ADMIN_PASSWORD` | the panel admin password | `change-me` | yes | uvicorn_.uvicorn_panel | no |
-| `AI_VISION_MODEL_NAME` | the model the vision call uses when none is passed | `(empty)` | no | ai_.vision | no |
-| `LLM_FAKE_API_URL` | the fake provider base url used by the thinking-ban tests | `(empty)` | no | ai_.provider | no |
-| `LLM_FAKE_API_KEY` | the fake provider key (the literal substitute, not a credential) | `fake` | no | ai_.provider | no |
-| `LLM_RERANK_API_KEY` | the key of the reranker server | `(empty)` | yes | ai_.ai_llm_rerank | no |
-| `LLM_RERANK_TIMEOUT` | the reranker request timeout in seconds | `3.0` | no | ai_.ai_llm_rerank | no |
-| `BROWSER_URL` | the browser service address | `http://browser:8000` | no | browser.browser_http | no |
-| `BROWSER_API_TOKEN` | the token the browser service asks for | `(empty)` | yes | browser.browser_api | no |
-| `BROWSER_SECRET_KEY` | the key that encrypts stored browser secrets | `(empty)` | yes | browser.browser_secret | no |
-| `BROWSER_DOWNLOAD_DIR` | where browser downloads land | `/tmp/browser_download` | no | browser.browser_file | no |
-| `BROWSER_STATE_DIR` | where browser storage state is kept | `/tmp/browser_state` | no | browser.browser_cookie | no |
-| `BROWSER_POOL_HEADLESS` | run the pooled browser headless | `1` | no | browser.browser_pool | no |
-| `BROWSER_SESSION_LIMIT` | the most browser sessions the pool keeps | `25` | no | browser.browser_pool | no |
-| `BROWSER_SESSION_IDLE_MIN` | minutes an idle browser session lives | `60` | no | browser.browser_pool | no |
-| `BROWSER_LOGIN_CHECK_CDP` | the CDP address the login check attaches to | `http://127.0.0.1:9223` | no | browser.browser_login_check | no |
-| `BROWSER_LOGIN_CHECK_MIN_SEC` | seconds between login checks | `3600` | no | browser.browser_login_check | no |
-| `BROWSER_LOGIN_CHECK_STATE` | the login-check state file | `~/.cache/browser_login_check.json` | no | browser.browser_login_check | no |
-| `CLAUDE_CODE_SESSION_ID` | the Claude Code console session id the usage journal records | `(empty)` | no | tool_.tool_usage | no |
-| `DSH_SESSION_ID` | the subagent console session id (the DSH counterpart) | `(empty)` | no | tool_.tool_usage | no |
-| `DSH_SHELL` | mark the shell as a DSH subagent console | `(empty)` | no | tool_.tool_usage | no |
-| `CLAUDE_CONFIG_DIR` | the Claude config directory the plugin deploy reads | `(empty)` | no | deploy_.deploy_plugin | no |
-| `CLAUDE_PLUGIN_DATA` | the plugin data directory handed to hook processes | `(empty)` | no | scripts.claude_plugin | no |
-| `CLAUDE_PLUGIN_OPTION_PYTHON` | the userConfig python the plugin runs tools on | `(empty)` | no | project.project_setup | no |
-| `CLACOTO_PLUGIN_PYTHON` | deprecated interpreter env the plugin still reads | `(empty)` | no | scripts.claude_plugin | no |
-| `PROJECT_AI_PYTHON` | legacy interpreter env the plugin still reads | `(empty)` | no | scripts.claude_plugin | no |
-| `CLAUDE_PLUGIN_OPTION_EVERYWHERE` | the userConfig option: checkpoints on in all folders | `(empty)` | no | scripts.claude_plugin | no |
-| `CLACOTO_PLUGIN_EVERYWHERE` | deprecated everywhere env the plugin still reads | `(empty)` | no | scripts.claude_plugin | no |
-| `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | hooks.claude_hook | no |
-| `CLAUDE_SESSION_GOAL_PYPATH` | the checkout the session-goal hooks import from; default — the checkout holding the module | `(empty)` | no | claude_.session | no |
-| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/var/www/*,~/*` | no | claude_.session | no |
-| `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_DEPLOY_PASS` | release valve: skip the deploy gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_FIND_FIRST_PASS` | release valve: skip the find-first gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks.claude_hook.gate | no |
-| `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_.tool_usage | no |
-| `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_.tool_usage | no |
-| `TOOL_USAGE_SYNTHETIC` | mark a run as synthetic so it is not attributed to a person | `(empty)` | no | tool_.tool_usage | no |
-| `TOOL_USAGE_DECISIONS_PENDING` | the pending tool-decisions file | `(empty)` | no | tool_.tool_usage_decisions | no |
-| `TOOL_USAGE_DECISIONS_STATE` | the tool-decisions state file | `(empty)` | no | tool_.tool_usage_decisions | no |
-| `TOOL_CATALOG_CACHE` | the tool-catalog cache file; empty or 0 — cache off | `(empty)` | no | tool_.tool_catalog | no |
-| `TOOL_CATALOG_CACHE_DIR` | the directory the tool-catalog cache file lives in | `(empty)` | no | tool_.tool_catalog | no |
-| `TOOL_FIND_ROOTS` | extra roots the tool search walks | `(empty)` | no | tool_.tool_find | no |
-| `TOOL_FIND_RERANK` | rerank the word-search results | `1` | no | tool_.tool_find_rerank | no |
-| `TOOL_FIND_SEMANTIC` | the semantic top-up block of the tool search | `1` | no | tool_.tool_find_semantic | no |
-| `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_.tool_find_journal | no |
-| `TOOL_FIND_MEASURE_DEV` | the blind-dev measure file of the search | `~/.cache/tool-find/blind-dev.json` | no | tool_.tool_find_semantic_measure | no |
-| `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_.tool_find_semantic_measure | no |
-| `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_.tool_missing | no |
-| `TOOL_RECIPE` | the recipe search block | `1` | no | tool_.recipe | no |
-| `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_.recipe | no |
-| `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_.tool_stats | no |
-| `CODE_MAP_HOME` | where the code-map pages go | `~/code-maps` | no | code_.map | no |
-| `CODE_MAP_DESCRIBE_CACHE` | the code-map describe cache file | `(empty)` | no | code_.map | no |
-| `CODE_PATTERN_HOME` | the report catalog the code-pattern parse writes to | `(empty)` | no | code_.pattern | no |
-| `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_.code_overengineering_php | no |
-| `MYSQL_HOST` | the project database host | `mysql` | no | mysql_.mysql_ | no |
-| `MYSQL_PORT` | the project database port | `3306` | no | mysql_.mysql_ | no |
-| `MYSQL_PORT_HOST` | the host-side port the test database maps to | `(empty)` | no | tests_.tests_db | no |
-| `MYSQL_USER` | the project database user | `developer` | no | mysql_.mysql_ | no |
-| `MYSQL_PASSWORD` | the project database password | `password` | yes | mysql_.mysql_ | no |
-| `MYSQL_DATABASE` | the project database name | `project` | no | mysql_.mysql_ | no |
-| `MYSQL_LOG_QUERIES` | log every query | `1` | no | mysql_.mysql_ | no |
-| `MYSQL_LOG_POOL` | log the connection pool | `1` | no | mysql_.mysql_ | no |
-| `REDIS_URL` | the redis address | `redis://redis:6379` | no | redis_.redis_ | no |
-| `OPENSEARCH_STRATEGY` | the opensearch index strategy | `(empty)` | no | opensearch_.opensearch_ | no |
-| `OPENSEARCH_INDEX_FMT` | the opensearch index name format | `(empty)` | no | opensearch_.opensearch_logwatch | no |
-| `OPENSEARCH_LOGWATCH_KNOWN` | the known-issues file of the log watch | `(empty)` | no | opensearch_.opensearch_logwatch | no |
-| `CIRCLE_TOKEN` | the CircleCI api token | `(empty)` | yes | circleci_.circleci_api | no |
-| `CIRCLECI_BOARD_PREFIX` | the board prefix the circleci board reads | `gh/AcmeCorp/` | no | circleci_.circleci_board | no |
-| `CRONICLE_URL` | the Cronicle server address | `(empty)` | no | cronicle_.cronicle_api | no |
-| `CRONICLE_API_KEY` | the Cronicle api key | `(empty)` | yes | cronicle_.cronicle_api | no |
+| `CLACOTO_NAME` | the label journals and tools answer with; default — the project folder name | `(project folder name)` | no | config_/config_local.py | yes |
+| `BROWSER_TAB_CHROME_PROFILE` | the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` folder, else `~/.chrome` | `(empty)` | no | browser/browser_tab.py | yes |
+| `CLAUDE_SESSION_WRAPPER` | the shell wrapper over `claude` for the session switch (docs/claude_session_switch.md); empty — the wrapper with the newest request folder, else plain `claude` | `(empty)` | no | claude_/session.py | yes |
+| `LLM_LOCAL_BIN` | the local model binary, an absolute path to the wrapper over the server; empty — the newest machine-shaped wrapper in `~/.claude/bin` | `(empty)` | no | ai_/ai_local.py | yes |
+| `LLM_MODEL` | the served model name the local server knows; empty — the registry name as is | `(empty)` | no | ai_/ai_local.py | yes |
+| `LLM_LARGE_API_URL` | the address of the large local model, with the /v1 tail — the local server port by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL | `http://127.0.0.1:8000/v1` | no | ai_/ai_local.py | yes |
+| `LLM_VISION_API_URL` | the vision server address, with the /v1 tail — one card answers all roles (docs/vision_llm.md) | `http://127.0.0.1:8000/v1` | no | ai_/vision.py | yes |
+| `LLM_VISION_API_URL_FALLBACK` | the spare vision machine, asked when the first goes silent mid-story; empty — no spare | `(empty)` | no | ai_/vision.py | yes |
+| `LLM_RERANK_API_URL` | the reranker address for the word search, with the /v1 tail, a local reranker running on http://127.0.0.1:8080/v1 by default; empty — the search goes without reranking | `(empty)` | no | ai_/ai_llm_rerank.py | yes |
+| `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_/ai_local.py | yes |
+| `CLACOTO_PROJECT_ROOT` | explicit claim of the project root the machine file and app layers resolve against | `(empty)` | no | config_/config_root.py | no |
+| `CLACOTO_LOCAL_ENV` | explicit path override of the machine file itself | `(empty)` | no | config_/config_local.py | no |
+| `CLACOTO_PYTHON` | the interpreter the project tools run on | `(empty)` | no | project/project_venv.py | no |
+| `CLACOTO_PLUGIN_BIN` | the plugin bin directory placed on PATH | `(empty)` | no | project/project_setup.py | no |
+| `CLACOTO_HOME_LINK_ALLOW` | allow the setup to link the layer into the home dir | `(empty)` | no | project/project_setup.py | no |
+| `CLACOTO_PRIVATE_WORDS_FILE` | the denylist words file code_private reads | `(empty)` | no | code_/code_private.py | no |
+| `CLACOTO_COMMIT_TRAILER` | the trailer a project requires on every departing commit | `(empty)` | no | deploy_/deploy_precheck.py | no |
+| `CLACOTO_USAGE_PROBE` | mark a search as a probe so it stays out of usage statistics | `(empty)` | no | tool_/tool_usage.py | no |
+| `PROJECT_AI_NAME` | legacy name of CLACOTO_NAME, still read as a fallback | `(empty)` | no | project/project_tools.py | no |
+| `PROJECT_SETUP_VENV_REBOOT` | setup re-creates the venv even when it exists | `(empty)` | no | project/project_setup.py | no |
+| `VIRTUAL_ENV` | the active virtual environment the project detects | `(empty)` | no | project/project.py | no |
+| `PYTHONPATH` | the module search path the project and plugin lay out | `(empty)` | no | project/project.py | no |
+| `DATA_DIR` | the app data directory (config_get data_dir) | `(empty)` | no | logging_/logging_.py | no |
+| `LOG_DIR` | the log subdirectory under DATA_DIR (config_get log_dir) | `(empty)` | no | logging_/logging_.py | no |
+| `LLM` | the default model name of the ai framework (config_get llm) | `(empty)` | no | ai_/framework.py | no |
+| `MCP_DIR` | the mcp config subdirectory under DATA_DIR (config_get mcp_dir) | `(empty)` | no | mcp_/mcp_.py | no |
+| `SQLLITE3_DIR` | the sqlite subdirectory under DATA_DIR (config_get sqllite3_dir) | `(empty)` | no | sqllite3/sqllite3_llm_short_memory.py | no |
+| `BASE_PATH` | the base path the uvicorn panel mounts under | `(empty)` | no | uvicorn_/uvicorn_base.py | no |
+| `BASE_URL` | the base url the panel and tests answer at | `http://localhost:8000` | no | uvicorn_/uvicorn_panel.py | no |
+| `ADMIN_USERNAME` | the panel admin login | `admin` | no | uvicorn_/uvicorn_panel.py | no |
+| `ADMIN_PASSWORD` | the panel admin password | `change-me` | yes | uvicorn_/uvicorn_panel.py | no |
+| `AI_VISION_MODEL_NAME` | the model the vision call uses when none is passed | `(empty)` | no | ai_/vision.py | no |
+| `LLM_FAKE_API_URL` | the fake provider base url used by the thinking-ban tests | `(empty)` | no | ai_/provider.py | no |
+| `LLM_FAKE_API_KEY` | the fake provider key (the literal substitute, not a credential) | `fake` | no | ai_/provider.py | no |
+| `LLM_RERANK_API_KEY` | the key of the reranker server | `(empty)` | yes | ai_/ai_llm_rerank.py | no |
+| `LLM_RERANK_TIMEOUT` | the reranker request timeout in seconds | `3.0` | no | ai_/ai_llm_rerank.py | no |
+| `BROWSER_URL` | the browser service address | `http://browser:8000` | no | browser/browser_http.py | no |
+| `BROWSER_API_TOKEN` | the token the browser service asks for | `(empty)` | yes | browser/browser_api.py | no |
+| `BROWSER_SECRET_KEY` | the key that encrypts stored browser secrets | `(empty)` | yes | browser/browser_secret.py | no |
+| `BROWSER_DOWNLOAD_DIR` | where browser downloads land | `/tmp/browser_download` | no | browser/browser_file.py | no |
+| `BROWSER_STATE_DIR` | where browser storage state is kept | `/tmp/browser_state` | no | browser/browser_cookie.py | no |
+| `BROWSER_POOL_HEADLESS` | run the pooled browser headless | `1` | no | browser/browser_pool.py | no |
+| `BROWSER_SESSION_LIMIT` | the most browser sessions the pool keeps | `25` | no | browser/browser_pool.py | no |
+| `BROWSER_SESSION_IDLE_MIN` | minutes an idle browser session lives | `60` | no | browser/browser_pool.py | no |
+| `BROWSER_LOGIN_CHECK_CDP` | the CDP address the login check attaches to | `http://127.0.0.1:9223` | no | browser/browser_login_check.py | no |
+| `BROWSER_LOGIN_CHECK_MIN_SEC` | seconds between login checks | `3600` | no | browser/browser_login_check.py | no |
+| `BROWSER_LOGIN_CHECK_STATE` | the login-check state file | `~/.cache/browser_login_check.json` | no | browser/browser_login_check.py | no |
+| `CLAUDE_CODE_SESSION_ID` | the Claude Code console session id the usage journal records | `(empty)` | no | tool_/tool_usage.py | no |
+| `DSH_SESSION_ID` | the subagent console session id (the DSH counterpart) | `(empty)` | no | tool_/tool_usage.py | no |
+| `DSH_SHELL` | mark the shell as a DSH subagent console | `(empty)` | no | tool_/tool_usage.py | no |
+| `CLAUDE_CONFIG_DIR` | the Claude config directory the plugin deploy reads | `(empty)` | no | deploy_/deploy_plugin.py | no |
+| `CLAUDE_PLUGIN_DATA` | the plugin data directory handed to hook processes | `(empty)` | no | scripts/claude_plugin.py | no |
+| `CLAUDE_PLUGIN_OPTION_PYTHON` | the userConfig python the plugin runs tools on | `(empty)` | no | project/project_setup.py | no |
+| `CLACOTO_PLUGIN_PYTHON` | deprecated interpreter env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no |
+| `PROJECT_AI_PYTHON` | legacy interpreter env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no |
+| `CLAUDE_PLUGIN_OPTION_EVERYWHERE` | the userConfig option: checkpoints on in all folders | `(empty)` | no | scripts/claude_plugin.py | no |
+| `CLACOTO_PLUGIN_EVERYWHERE` | deprecated everywhere env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no |
+| `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | hooks/claude_hook.py | no |
+| `CLAUDE_SESSION_GOAL_PYPATH` | the checkout the session-goal hooks import from; default — the checkout holding the module | `(empty)` | no | claude_/session.py | no |
+| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/var/www/*,~/*` | no | claude_/session.py | no |
+| `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_DEPLOY_PASS` | release valve: skip the deploy gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_FIND_FIRST_PASS` | release valve: skip the find-first gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no |
+| `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no |
+| `TOOL_USAGE_SYNTHETIC` | mark a run as synthetic so it is not attributed to a person | `(empty)` | no | tool_/tool_usage.py | no |
+| `TOOL_USAGE_DECISIONS_PENDING` | the pending tool-decisions file | `(empty)` | no | tool_/tool_usage_decisions.py | no |
+| `TOOL_USAGE_DECISIONS_STATE` | the tool-decisions state file | `(empty)` | no | tool_/tool_usage_decisions.py | no |
+| `TOOL_CATALOG_CACHE` | the tool-catalog cache file; empty or 0 — cache off | `(empty)` | no | tool_/tool_catalog.py | no |
+| `TOOL_CATALOG_CACHE_DIR` | the directory the tool-catalog cache file lives in | `(empty)` | no | tool_/tool_catalog.py | no |
+| `TOOL_FIND_ROOTS` | extra roots the tool search walks | `(empty)` | no | tool_/tool_find.py | no |
+| `TOOL_FIND_RERANK` | rerank the word-search results | `1` | no | tool_/tool_find_rerank.py | no |
+| `TOOL_FIND_SEMANTIC` | the semantic top-up block of the tool search | `1` | no | tool_/tool_find_semantic.py | no |
+| `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_/tool_find_journal.py | no |
+| `TOOL_FIND_MEASURE_DEV` | the blind-dev measure file of the search | `~/.cache/tool-find/blind-dev.json` | no | tool_/tool_find_semantic_measure.py | no |
+| `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_/tool_find_semantic_measure.py | no |
+| `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_/tool_missing.py | no |
+| `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no |
+| `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_/recipe.py | no |
+| `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_/tool_stats.py | no |
+| `CODE_MAP_HOME` | where the code-map pages go | `~/code-maps` | no | code_/map.py | no |
+| `CODE_MAP_DESCRIBE_CACHE` | the code-map describe cache file | `(empty)` | no | code_/map.py | no |
+| `CODE_PATTERN_HOME` | the report catalog the code-pattern parse writes to | `(empty)` | no | code_/pattern.py | no |
+| `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_/code_overengineering_php.py | no |
+| `MYSQL_HOST` | the project database host | `mysql` | no | mysql_/mysql_.py | no |
+| `MYSQL_PORT` | the project database port | `3306` | no | mysql_/mysql_.py | no |
+| `MYSQL_PORT_HOST` | the host-side port the test database maps to | `(empty)` | no | tests_/tests_db.py | no |
+| `MYSQL_USER` | the project database user | `developer` | no | mysql_/mysql_.py | no |
+| `MYSQL_PASSWORD` | the project database password | `password` | yes | mysql_/mysql_.py | no |
+| `MYSQL_DATABASE` | the project database name | `project` | no | mysql_/mysql_.py | no |
+| `MYSQL_LOG_QUERIES` | log every query | `1` | no | mysql_/mysql_.py | no |
+| `MYSQL_LOG_POOL` | log the connection pool | `1` | no | mysql_/mysql_.py | no |
+| `REDIS_URL` | the redis address | `redis://redis:6379` | no | redis_/redis_.py | no |
+| `OPENSEARCH_STRATEGY` | the opensearch index strategy | `(empty)` | no | opensearch_/opensearch_.py | no |
+| `OPENSEARCH_INDEX_FMT` | the opensearch index name format | `(empty)` | no | opensearch_/opensearch_logwatch.py | no |
+| `OPENSEARCH_LOGWATCH_KNOWN` | the known-issues file of the log watch | `(empty)` | no | opensearch_/opensearch_logwatch.py | no |
+| `CIRCLE_TOKEN` | the CircleCI api token | `(empty)` | yes | circleci_/circleci_api.py | no |
+| `CIRCLECI_BOARD_PREFIX` | the board prefix the circleci board reads | `gh/AcmeCorp/` | no | circleci_/circleci_board.py | no |
+| `CRONICLE_URL` | the Cronicle server address | `(empty)` | no | cronicle_/cronicle_api.py | no |
+| `CRONICLE_API_KEY` | the Cronicle api key | `(empty)` | yes | cronicle_/cronicle_api.py | no |
 | `GOOGLE_DRIVE_KEY` | the google drive service-account key path | `(empty)` | yes | google_drive_ | no |
-| `JIRA_URL` | the Jira base url | `(empty)` | no | jira_.jira_api | no |
-| `JIRA_EMAIL` | the Jira account email | `(empty)` | no | jira_.jira_api | no |
-| `JIRA_API_TOKEN` | the Jira api token | `(empty)` | yes | jira_.jira_api | no |
-| `JIRA_KEY_ALIASES` | the Jira custom-field key aliases | `(empty)` | no | jira_.jira_api | no |
-| `JIRA_FORWARD_STATUSES` | the Jira statuses a forward moves through | `(empty)` | no | jira_.jira_api | no |
-| `SENTRY_API_TOKEN` | the Sentry api token | `(empty)` | yes | sentry_.sentry_api | no |
-| `TELEGRAM_API_ID` | the Telegram api id | `(empty)` | yes | telegram_.telegram_ask | no |
-| `TELEGRAM_API_HASH` | the Telegram api hash | `(empty)` | yes | telegram_.telegram_ask | no |
-| `TELEGRAM_PHONE` | the Telegram account phone | `(empty)` | yes | telegram_.telegram_ask | no |
-| `TELEGRAM_SESSION` | the Telegram session string | `(empty)` | yes | telegram_.telegram_ask | no |
-| `TELEGRAM_BOT_TOKEN` | the Telegram bot token | `(empty)` | yes | telegram_.telegram_stars | no |
-| `LANGUAGETOOL_URL` | the LanguageTool grammar server address | `http://localhost:8010` | no | text_.text_grammar | no |
-| `DISPLAY` | the X display the desktop tools drive | `(empty)` | no | x11.x11 | no |
-| `XAUTHORITY` | the X authority file the desktop tools read | `(empty)` | no | x11.x11 | no |
-| `USER` | the current user name the desktop tools answer with | `(empty)` | no | x11.x11 | no |
-| `SHELL` | the login shell the session switch invokes | `(empty)` | no | claude_.session | no |
+| `JIRA_URL` | the Jira base url | `(empty)` | no | jira_/jira_api.py | no |
+| `JIRA_EMAIL` | the Jira account email | `(empty)` | no | jira_/jira_api.py | no |
+| `JIRA_API_TOKEN` | the Jira api token | `(empty)` | yes | jira_/jira_api.py | no |
+| `JIRA_KEY_ALIASES` | the Jira custom-field key aliases | `(empty)` | no | jira_/jira_api.py | no |
+| `JIRA_FORWARD_STATUSES` | the Jira statuses a forward moves through | `(empty)` | no | jira_/jira_api.py | no |
+| `SENTRY_API_TOKEN` | the Sentry api token | `(empty)` | yes | sentry_/sentry_api.py | no |
+| `TELEGRAM_API_ID` | the Telegram api id | `(empty)` | yes | telegram_/telegram_ask.py | no |
+| `TELEGRAM_API_HASH` | the Telegram api hash | `(empty)` | yes | telegram_/telegram_ask.py | no |
+| `TELEGRAM_PHONE` | the Telegram account phone | `(empty)` | yes | telegram_/telegram_ask.py | no |
+| `TELEGRAM_SESSION` | the Telegram session string | `(empty)` | yes | telegram_/telegram_ask.py | no |
+| `TELEGRAM_BOT_TOKEN` | the Telegram bot token | `(empty)` | yes | telegram_/telegram_stars.py | no |
+| `LANGUAGETOOL_URL` | the LanguageTool grammar server address | `http://localhost:8010` | no | text_/text_grammar.py | no |
+| `DISPLAY` | the X display the desktop tools drive | `(empty)` | no | x11/x11.py | no |
+| `XAUTHORITY` | the X authority file the desktop tools read | `(empty)` | no | x11/x11.py | no |
+| `USER` | the current user name the desktop tools answer with | `(empty)` | no | x11/x11.py | no |
+| `SHELL` | the login shell the session switch invokes | `(empty)` | no | claude_/session.py | no |
 | `HOME` | the home directory (the OS variable expanduser resolves) | `(empty)` | no | (os) | no |
 | `PATH` | the executable search path (the OS variable) | `(empty)` | no | (os) | no |
-| `TMPDIR` | the temporary directory the stray-file gate blesses | `(empty)` | no | hooks.claude_hook.gate | no |
-| `ANDROID_HOME` | the Android SDK home the emulator search reads | `(empty)` | no | adb_.adb_emu | no |
-| `ANDROID_SDK_ROOT` | the Android SDK root the emulator search reads | `(empty)` | no | adb_.adb_emu | no |
-| `PLAYWRIGHT_BROWSERS_PATH` | where the playwright browsers are installed | `(empty)` | no | web_.web_shot | no |
-| `WIREPROXY_BIN` | the wireproxy binary the wireguard net tool runs | `(empty)` | no | net_.net_wireguard | no |
+| `TMPDIR` | the temporary directory the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no |
+| `ANDROID_HOME` | the Android SDK home the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no |
+| `ANDROID_SDK_ROOT` | the Android SDK root the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no |
+| `PLAYWRIGHT_BROWSERS_PATH` | where the playwright browsers are installed | `(empty)` | no | web_/web_shot.py | no |
+| `WIREPROXY_BIN` | the wireproxy binary the wireguard net tool runs | `(empty)` | no | net_/net_wireguard.py | no |
 | `WHATSAPP_HOME` | the whatsapp data home | `~/.local/share/clacoto` | no | whatsapp | no |
 | `WHATSAPP_DATA_DIR` | the whatsapp drafts directory | `~/.local/share/clacoto/whatsapp_drafts` | no | whatsapp | no |
 | `HF_HUB_OFFLINE` | the huggingface hub offline switch the qdrant tests set | `(empty)` | no | qdrant | no |
 | `HF_HUB_DISABLE_SYMLINKS_WARNING` | silence the huggingface symlinks warning | `(empty)` | no | qdrant | no |
-| `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_.tool_catalog | no |
-| `LLM_*_API_URL` | per-role local server address (the role word stands for <SIZE>) | `(empty)` | no | ai_.ai_local | no |
-| `LLM_*_API_KEY` | per-role local server key | `(empty)` | yes | ai_.ai_local | no |
-| `LLM_*_MODEL` | per-role served model name | `(empty)` | no | ai_.ai_local | no |
-| `LLM_*_TIMEOUT` | per-role request timeout | `(empty)` | no | ai_.ai_local | no |
-| `*_API_URL` | a model provider base url (the provider name uppercased) | `(empty)` | no | ai_.provider | no |
-| `*_API_KEY` | a model provider key (the provider name uppercased) | `(empty)` | yes | ai_.provider | no |
-| `MYSQL_*_HOST` | a named database profile host | `(empty)` | no | mysql_.mysql_query | no |
-| `MYSQL_*_PORT` | a named database profile port | `(empty)` | no | mysql_.mysql_query | no |
-| `MYSQL_*_USER` | a named database profile user | `(empty)` | no | mysql_.mysql_query | no |
-| `MYSQL_*_PASSWORD` | a named database profile password | `(empty)` | yes | mysql_.mysql_query | no |
-| `MYSQL_*_DATABASE` | a named database profile database | `(empty)` | no | mysql_.mysql_query | no |
-| `MYSQL_*_SSL` | a named database profile ssl flag | `(empty)` | no | mysql_.mysql_query | no |
-| `MYSQL_*_WIREGUARD` | a named database profile wireguard tunnel | `(empty)` | no | mysql_.mysql_query | no |
-| `PROJECT_AI_*` | the legacy PROJECT_AI_* fallback of the CLACOTO_* names | `(empty)` | no | project.project | no |
+| `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_/tool_catalog.py | no |
+| `LLM_*_API_URL` | per-role local server address (the role word stands for <SIZE>) | `(empty)` | no | ai_/ai_local.py | no |
+| `LLM_*_API_KEY` | per-role local server key | `(empty)` | yes | ai_/ai_local.py | no |
+| `LLM_*_MODEL` | per-role served model name | `(empty)` | no | ai_/ai_local.py | no |
+| `LLM_*_TIMEOUT` | per-role request timeout | `(empty)` | no | ai_/ai_local.py | no |
+| `*_API_URL` | a model provider base url (the provider name uppercased) | `(empty)` | no | ai_/provider.py | no |
+| `*_API_KEY` | a model provider key (the provider name uppercased) | `(empty)` | yes | ai_/provider.py | no |
+| `MYSQL_*_HOST` | a named database profile host | `(empty)` | no | mysql_/mysql_query.py | no |
+| `MYSQL_*_PORT` | a named database profile port | `(empty)` | no | mysql_/mysql_query.py | no |
+| `MYSQL_*_USER` | a named database profile user | `(empty)` | no | mysql_/mysql_query.py | no |
+| `MYSQL_*_PASSWORD` | a named database profile password | `(empty)` | yes | mysql_/mysql_query.py | no |
+| `MYSQL_*_DATABASE` | a named database profile database | `(empty)` | no | mysql_/mysql_query.py | no |
+| `MYSQL_*_SSL` | a named database profile ssl flag | `(empty)` | no | mysql_/mysql_query.py | no |
+| `MYSQL_*_WIREGUARD` | a named database profile wireguard tunnel | `(empty)` | no | mysql_/mysql_query.py | no |
+| `PROJECT_AI_*` | the legacy PROJECT_AI_* fallback of the CLACOTO_* names | `(empty)` | no | project/project.py | no |
