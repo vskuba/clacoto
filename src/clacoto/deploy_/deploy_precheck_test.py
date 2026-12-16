@@ -288,8 +288,9 @@ def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
 # ————— the docs blocks check —————
 
 def test_docs_check_is_registered_and_ordered():
-    """`docs` is a check of the set: right after `env` in the order and in the registry."""
-    assert pc.DEPLOY_PRECHECK_ORDER.index('docs') == pc.DEPLOY_PRECHECK_ORDER.index('env') + 1
+    """`docs` is a check of the set: after `env` and `alias` in the order and in the registry."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('docs') == pc.DEPLOY_PRECHECK_ORDER.index('alias') + 1
+    assert pc.DEPLOY_PRECHECK_ORDER.index('alias') == pc.DEPLOY_PRECHECK_ORDER.index('env') + 1
     assert pc._CHECKS['docs'] is pc._check_docs
 
 
