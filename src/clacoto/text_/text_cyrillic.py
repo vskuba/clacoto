@@ -1,5 +1,7 @@
 """Cyrillic in a string: at least one character — True, none — False.
 
+Search: cyrillic in a string, at least one cyrillic character means wrong language, is this text in cyrillic
+
 A Cyrillic character in text is a marker that the string ended up in the wrong
 language: an English answer was requested, a Russian one came back, say. There
 is no other cheap way to tell the two apart, and the tell itself — the presence
@@ -43,6 +45,8 @@ TEXT_CYRILLIC_RE = re.compile('[\u0400-\u04FF]')
 
 def text_cyrillic_has(text) -> bool:
     """Whether the string contains Cyrillic: even one character — True.
+
+    Search: does the string contain cyrillic, even one cyrillic character is enough, language check of a string
 
     Args:
         text: any string. A non-string (`None`, `bytes`, number) — False: the

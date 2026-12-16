@@ -106,7 +106,10 @@ ATTR = re.compile(r"""([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')""")
 
 
 def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
-    """Start LanguageTool if it is not answering: docker container `languagetool` on :8010; return the address."""
+    """Start LanguageTool if it is not answering: docker container `languagetool` on :8010; return the address.
+
+    Search: start languagetool if it is not answering, docker container for the grammar checker, grammar server on the local port
+    """
     url = url or LT_URL_DEFAULT
     if _lt_alive(url):
         return url
@@ -135,7 +138,10 @@ def text_grammar_server(url: str | None = None, wait_s: int = 120) -> str:
 
 def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
                        disabled: tuple[str, ...] = ()) -> list[dict]:
-    """Check text with LanguageTool; return findings: offset, length, word, message, rule, category, replacements."""
+    """Check text with LanguageTool; return findings: offset, length, word, message, rule, category, replacements.
+
+    Search: check text grammar with languagetool, spelling and grammar findings with offsets, is this sentence grammatically clean
+    """
     url = url or LT_URL_DEFAULT
     out: list[dict] = []
     # Cut on paragraph boundaries so offsets stay exact.
@@ -162,7 +168,10 @@ def text_grammar_check(text: str, lang: str = "uk", url: str | None = None,
 
 
 def text_grammar_regions(raw: str) -> list[dict]:
-    """Visible-text places in HTML: [{kind: text|attr|js, start, end, block}] — offsets in the raw file."""
+    """Visible-text places in HTML: [{kind: text|attr|js, start, end, block}] — offsets in the raw file.
+
+    Search: visible text regions of an html file, text attribute and js offsets in the raw file, where is the readable text in html
+    """
     regions: list[dict] = []
     skip = 0
     block = 0
@@ -203,7 +212,10 @@ def text_grammar_regions(raw: str) -> list[dict]:
 
 
 def text_grammar_blocks(raw: str) -> list[dict]:
-    """Visible HTML text as phrase blocks: [{text, line, kind}] — inline tags do not break a phrase."""
+    """Visible HTML text as phrase blocks: [{text, line, kind}] — inline tags do not break a phrase.
+
+    Search: visible html text as phrase blocks, inline tags do not break a phrase, readable phrases of a page with lines
+    """
     out: list[dict] = []
     cur = None
     for r in text_grammar_regions(raw):
@@ -218,7 +230,10 @@ def text_grammar_blocks(raw: str) -> list[dict]:
 
 def text_grammar_file(path: str, lang: str = "uk", url: str | None = None,
                       disabled: tuple[str, ...] = ()) -> list[dict]:
-    """Check a file (.html — visible text only); return findings with line, kind and context."""
+    """Check a file (.html — visible text only); return findings with line, kind and context.
+
+    Search: check a file grammar visible text only, grammar findings with line and context, proofread an html file
+    """
     raw = open(path, encoding="utf-8").read()
     if path.endswith((".html", ".htm")):
         blocks = text_grammar_blocks(raw)
@@ -247,11 +262,18 @@ def text_grammar_file(path: str, lang: str = "uk", url: str | None = None,
 
 
 def path_is_html(region: dict) -> bool:
+    """Whether the region came from an HTML file: the region's `html` flag, true by default.
+
+    Search: is this region from an html file, plain text or markup region check, does the fix land in html text
+    """
     return region.get("html", True)
 
 
 def text_grammar_apply(path: str, fixes: list[dict], dry_run: bool = False) -> list[dict]:
-    """Replace from→to only in visible HTML text (nodes, attributes, JS literals); return hit counts per fix."""
+    """Replace from→to only in visible HTML text (nodes, attributes, JS literals); return hit counts per fix.
+
+    Search: apply grammar fixes to visible html text, replace from to only in readable places, grammar correction counts per fix
+    """
     raw = open(path, encoding="utf-8").read()
     regions = text_grammar_regions(raw) if path.endswith((".html", ".htm")) else \
         [{"kind": "text", "start": 0, "end": len(raw), "html": False}]
@@ -283,6 +305,10 @@ def text_grammar_apply(path: str, fixes: list[dict], dry_run: bool = False) -> l
 # --- CLI ------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI: python -m text_.text_grammar server|check|apply — files or --text through LanguageTool.
+
+    Search: grammar check from the command line, proofread a file with languagetool as cli, apply grammar fixes from the tool
+    """
     ap = ToolArgumentParser(prog="python -m text_.text_grammar", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sv = sub.add_parser("server", help="bring up LanguageTool and print its address")

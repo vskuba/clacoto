@@ -1,5 +1,7 @@
 """Trimming text to a limit — by whole lines, not by character.
 
+Search: trim text to a limit by whole lines, drop the tail not the middle of a line, bounded text for the language model
+
 Text sent to a language model has to be bounded: not to save tokens but to
 protect its attention — fifteen hundred characters is already a wall of text in
 which the actual question drowns.
@@ -25,6 +27,8 @@ parameters block**, leaving the first-person prose untouched.
 
 def text_trim_lines(text, limit: int) -> str:
     """Text no longer than the limit: whole lines from the start, tail dropped.
+
+    Search: text no longer than the limit, whole lines from the start with the tail dropped, cut text on a line boundary
 
     Args:
         text: source text; `None` and empty are legal input.
