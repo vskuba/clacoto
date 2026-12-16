@@ -1,5 +1,7 @@
 """Ed25519 keys and signatures as raw bytes: DID registrations, Solana, EdDSA.
 
+Search: ed25519 keys and signatures as raw bytes, sign a challenge with a private key, verify a signature by public key, signing key for did registration
+
 Keys and signatures are returned as raw bytes — the caller picks the encoding
 (base58 for Solana, base64url for DID services, hex everywhere): each platform has
 its own requirements and guessing them for the caller is not allowed.
@@ -10,6 +12,8 @@ from __future__ import annotations
 
 def crypto_ed25519_pair(seed: bytes | None = None) -> tuple[bytes, bytes]:
     """Generate an Ed25519 (priv, pub) pair; seed=None — a random key.
+
+    Search: generate an ed25519 key pair, public and private key from a seed, random signing key
 
     ⚠ seed is exactly 32 bytes, not "a favorite string": a string is hashed first
     (sha256), otherwise the key depends on the text encoding and does not reproduce.
@@ -28,6 +32,8 @@ def crypto_ed25519_pair(seed: bytes | None = None) -> tuple[bytes, bytes]:
 def crypto_ed25519_sign(priv: bytes | Ed25519PrivateKey, message: str | bytes) -> bytes:
     """Sign a message (a string means utf-8) with the private key, return the signature.
 
+    Search: sign a message with an ed25519 private key, signature over the exact challenge string, produce an eddsa signature from bytes
+
     ⚠ message is the "exact challenge string" as given: no strip, no newlines from
     JSON dumping; the service compares the signature byte by byte.
     """
@@ -36,7 +42,10 @@ def crypto_ed25519_sign(priv: bytes | Ed25519PrivateKey, message: str | bytes) -
 
 
 def crypto_ed25519_verify(pub: bytes, message: str | bytes, signature: bytes) -> bool:
-    """Verify a signature with the public key; True/False instead of an exception."""
+    """Verify a signature with the public key; True/False instead of an exception.
+
+    Search: verify an ed25519 signature, check a signature with the public key, signature check true or false without exception
+    """
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     try:
