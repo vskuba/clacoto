@@ -57,6 +57,8 @@ _FIELD_RE = re.compile(r'<w:instrText[^>]*>([^<]*)</w:instrText>|w:instr="([^"]*
 def docx_unpack(src: str, dest_dir: str) -> str:
     """Unpack a .docx into a directory to edit the XML as text — the entry of any "foreign" paper.
 
+    Search: unpack a docx to edit the xml as text, open a word package on disk, unzip the document for surgery
+
     Args:
         src: a path to the .docx.
         dest_dir: the destination directory, created if absent.
@@ -84,6 +86,8 @@ def docx_unpack(src: str, dest_dir: str) -> str:
 def docx_pack(src_dir: str, out_path: str) -> str:
     """Pack the directory back into a .docx — a package Word, LibreOffice and pandoc read.
 
+    Search: pack the directory back into a docx, zip a word package that word reads, save the edited package
+
     Args:
         src_dir: the unpacked and already fixed package.
         out_path: where to write the .docx; the directory must exist.
@@ -103,24 +107,36 @@ def docx_pack(src_dir: str, out_path: str) -> str:
 
 
 def docx_load(dir: str):
-    """Read the document body (`word/document.xml`) as a minidom DOM — the entry of any edit."""
+    """Read the document body (`word/document.xml`) as a minidom DOM — the entry of any edit.
+
+    Search: read the document body as a dom, load word document xml, parse the body of a docx
+    """
     return minidom.parse(os.path.join(dir, DOCX_MAIN))
 
 
 def docx_save(dom, dir: str) -> None:
-    """Write the body DOM back into the package; called once at the end of an edit, not in a loop."""
+    """Write the body DOM back into the package; called once at the end of an edit, not in a loop.
+
+    Search: write the body dom back into the package, save the docx after editing once, flush document edits to disk
+    """
     with open(os.path.join(dir, DOCX_MAIN), 'wb') as fh:
         fh.write(dom.toxml(encoding='UTF-8'))
 
 
 def docx_part(dir: str, name: str) -> str:
-    """A package part as text (`word/footer1.xml`, `[Content_Types].xml`); no file — an empty string."""
+    """A package part as text (`word/footer1.xml`, `[Content_Types].xml`); no file — an empty string.
+
+    Search: a package part as text, read a footer or content types xml, get a docx part by name
+    """
     path = os.path.join(dir, name)
     return Path(path).read_text(encoding='utf-8') if os.path.exists(path) else ''
 
 
 def docx_part_put(dir: str, name: str, text: str) -> str:
-    """Write a package part (creating the `word/…` directory at the first header); returns the path."""
+    """Write a package part (creating the `word/…` directory at the first header); returns the path.
+
+    Search: write a package part creating directories, put a header or footer xml into the package, save a docx part as text
+    """
     path = os.path.join(dir, name)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding='utf-8')
@@ -128,13 +144,18 @@ def docx_part_put(dir: str, name: str, text: str) -> str:
 
 
 def docx_rels_map(xml: str) -> dict:
-    """Links `r:id -> target` from a `.rels` file; the target is relative to the part, not the package root."""
+    """Links `r:id -> target` from a `.rels` file; the target is relative to the part, not the package root.
+
+    Search: relationship id to target map, read the rels file targets, where does this r id point
+    """
     return {m.group(1): m.group(2)
             for m in re.finditer(r'<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"', xml)}
 
 
 def docx_children(node, tag: str | None = None) -> list:
     """The node's child elements (text and comments pass by), optionally only with the `tag`.
+
+    Search: child elements of a node, direct children skipping text and comments, children of a tag under a node
 
     No node — an empty list, not an exception: the chain
     `docx_children(docx_child(a, 'w:tblGrid'), 'w:gridCol')` must answer "there is no such
@@ -148,6 +169,8 @@ def docx_children(node, tag: str | None = None) -> list:
 
 def docx_element(dom, xml: str):
     """Build an element from an XML string and stitch it onto the document dom — one place for all edits.
+
+    Search: build an element from an xml string, stitch new xml into the document dom, parse a fragment for insertion
 
     ⚠ minidom carries along only the element's own name declarations: a declaration on the
     "wrapper" under which the fragment is parsed is lost at `importNode`. Prefixes absent
@@ -167,7 +190,10 @@ def docx_element(dom, xml: str):
 
 
 def docx_children_sort(node, order: list) -> list:
-    """Rearrange the node's children by the `order` schema; unknowns move to the end, the order of equals holds."""
+    """Rearrange the node's children by the `order` schema; unknowns move to the end, the order of equals holds.
+
+    Search: reorder children by schema order, fix the order of elements in a node, unknown children to the end
+    """
     have = docx_children(node)
     rank = {tag: i for i, tag in enumerate(order)}
     for child in have:
@@ -180,6 +206,8 @@ def docx_children_sort(node, order: list) -> list:
 def docx_child(node, tag: str):
     """The first child element with the `tag` or None — "does the section have w:pgMar".
 
+    Search: first child with the tag, does the node contain this element, find one child element by tag
+
     No node — answers None: the chain `docx_child(docx_child(a, 'w:pPr'), 'w:jc')` must
     answer "there is no such thing", not fall over parsing a foreign package.
     """
@@ -188,7 +216,10 @@ def docx_child(node, tag: str):
 
 
 def docx_attr_num(node, name: str) -> int:
-    """The element's numeric attribute as zero when absent: minidom's `getAttribute` gives an empty string."""
+    """The element's numeric attribute as zero when absent: minidom's `getAttribute` gives an empty string.
+
+    Search: numeric attribute with zero default, read an int xml attribute safely, missing number attribute as zero
+    """
     if node is None:
         return 0
     raw = node.getAttribute(name)
@@ -196,13 +227,19 @@ def docx_attr_num(node, name: str) -> int:
 
 
 def docx_body_blocks(dom) -> list:
-    """Body blocks in order — top-level w:p and w:tbl only, none nested in tables."""
+    """Body blocks in order — top-level w:p and w:tbl only, none nested in tables.
+
+    Search: top-level paragraphs and tables in order, body blocks not nested in tables, walk the document structure
+    """
     return [c for c in docx_children(dom.getElementsByTagName('w:body')[0])
             if c.tagName in ('w:p', 'w:tbl')]
 
 
 def docx_text(node) -> str:
-    """What the node says in words: text from w:t and from m:t of formulas, fields as their result."""
+    """What the node says in words: text from w:t and from m:t of formulas, fields as their result.
+
+    Search: what the node says in words, extract text from w t and math and fields, readable text of a docx node
+    """
     out = []
     for child in node.childNodes:
         if child.nodeType != child.ELEMENT_NODE:

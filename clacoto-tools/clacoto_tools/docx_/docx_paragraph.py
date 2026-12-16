@@ -1,6 +1,8 @@
 """
 The paragraph and the runs of a finished .docx: properties in schema order, text across runs.
 
+Search: paragraph and runs of a finished docx, properties in schema order, text spread across runs
+
 Formatting in a Word paragraph lives in two places: `w:pPr` (the paragraph itself) and
 `w:rPr` (each run). The order of children in both is fixed by the schema, and an edit
 with naive minidom does not know it: a `w:jc` added "anywhere" opens the file with an
@@ -53,6 +55,8 @@ RPR_ORDER = ['w:rStyle', 'w:rFonts', 'w:b', 'w:bCs', 'w:i', 'w:iCs', 'w:caps', '
 def docx_paragraph_set(p, **props) -> list:
     """Set or clear paragraph properties, rebuilding `pPr` in schema order.
 
+    Search: set or clear paragraph properties, rebuild pPr in schema order, alignment and spacing of a paragraph
+
     The key is the element name without `w:`, the value — an XML string of the node or None (clear):
 
         docx_paragraph_set(p, spacing='<w:spacing w:line="360" w:lineRule="auto"/>',
@@ -90,6 +94,8 @@ def docx_paragraph_set(p, **props) -> list:
 
 def docx_paragraph_runs(p, bold=None, italic=None, caps=False) -> int:
     """Format all runs of a paragraph at once — heading, bold, caps — and lay `rPr` per schema.
+
+    Search: format all runs of a paragraph at once, make runs bold or heading style, rPr of every run in schema order
 
     Args:
         bold, italic: True — turn on, False — clear, None — leave alone.
@@ -161,6 +167,8 @@ def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
                   align: str | None = None, font: str = DOCX_DEFAULT_FONT):
     """Build a paragraph from scratch in the document dom — insert new text into a foreign paper.
 
+    Search: build a new paragraph in the document, insert new text into a foreign docx, fresh paragraph in dom
+
     Args:
         text: the content; special chars are escaped, markup is not parsed.
         bold: boldface.
@@ -180,7 +188,10 @@ def docx_paragraph_new(dom, text: str, bold: bool = False, size_pt: float = 14,
 
 
 def docx_paragraph_insert_after(anchor, nodes: list) -> list:
-    """Insert blocks right after the anchor, keeping the list order (handy after a heading)."""
+    """Insert blocks right after the anchor, keeping the list order (handy after a heading).
+
+    Search: insert blocks right after the anchor, add paragraphs after a heading, keep list order when inserting blocks
+    """
     ref = anchor.nextSibling
     for node in nodes:
         anchor.parentNode.insertBefore(node, ref)

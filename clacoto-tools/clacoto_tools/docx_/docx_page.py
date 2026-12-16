@@ -54,6 +54,8 @@ _REL_ID_RE = re.compile(r'\bId="rId(\d+)"')
 def docx_page_setup(dom, size: str = 'A4', margins_mm=(20, 15, 20, 25)) -> int:
     """Set every section's page size and margins — "make it A4 with margins 20/15/20/25".
 
+    Search: set page size and margins of all sections, make the docx a4 with margins, change page geometry of a document
+
     Args:
         size: a `DOCX_PAGE_SIZES` key ('A4' by default).
         margins_mm: (top, right, bottom, left) in millimeters.
@@ -90,6 +92,8 @@ def docx_page_number(dir: str, position: str = 'bottom-right', from_section: int
                      start: int | None = None, hide_first: bool = False,
                      font: str = 'Times New Roman', size_pt: float = 14) -> dict:
     """Put page numbers into the header starting at the wanted section — "numbering from the third page".
+
+    Search: page numbers from a chosen section, numbering from the third page, put page numbers into headers
 
     Works in the unpacked package `dir`: edits the header part, `.rels`,
     `[Content_Types].xml` and the section links, saves the body itself; zipping up is
