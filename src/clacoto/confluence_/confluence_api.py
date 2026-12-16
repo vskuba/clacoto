@@ -70,6 +70,8 @@ from clacoto.cli_.cli_argparse import ToolArgumentParser
 def confluence_api_page_id(text: str) -> str:
     """A page id from a link `…/pages/<id>/…`, `?pageId=<id>`, or a bare number.
 
+    Search: page id from a confluence link, pageId parameter or bare number, which page is this url
+
     Raises:
         ValueError: the string holds no number.
     """
@@ -83,6 +85,8 @@ def confluence_api_page_id(text: str) -> str:
 def confluence_api_space(key: str, env: dict | None = None) -> dict:
     """The space by key (`ABC`): `id`, `key`, `name`, `homepageId`.
 
+    Search: confluence space by key, space id name and homepage, what is this space
+
     Raises:
         RuntimeError: no such space or no permission.
     """
@@ -93,7 +97,10 @@ def confluence_api_space(key: str, env: dict | None = None) -> dict:
 
 
 def confluence_api_pages(space_key: str, env: dict | None = None) -> list:
-    """All current pages of the space: `id`, `title`, `parentId`, `version`, `updated`."""
+    """All current pages of the space: `id`, `title`, `parentId`, `version`, `updated`.
+
+    Search: all pages of a confluence space, page list with parents and versions, space page inventory
+    """
     space = confluence_api_space(space_key, env)
     pages, path, params = [], f"wiki/api/v2/spaces/{space['id']}/pages", {'limit': 250, 'status': 'current'}
     while path:
@@ -107,13 +114,19 @@ def confluence_api_pages(space_key: str, env: dict | None = None) -> list:
 
 
 def confluence_api_page(page: str, env: dict | None = None) -> dict:
-    """A page as raw JSON with the body in storage format; `page` — an id or a link."""
+    """A page as raw JSON with the body in storage format; `page` — an id or a link.
+
+    Search: confluence page raw json, page body in storage format, fetch a page by id or link
+    """
     return _confluence_get(f'wiki/api/v2/pages/{confluence_api_page_id(page)}',
                            {'body-format': 'storage'}, env)
 
 
 def confluence_api_page_text(page: dict, base_url: str = '') -> str:
-    """A page as text: title, version, link, body."""
+    """A page as text: title, version, link, body.
+
+    Search: confluence page as readable text, page title version and body in words, read a wiki page
+    """
     head = [f"# {page['title']}",
             f"id {page['id']} · version {page.get('version', {}).get('number')} · "
             f"{page.get('version', {}).get('createdAt', '')[:10]}"]
@@ -124,7 +137,10 @@ def confluence_api_page_text(page: dict, base_url: str = '') -> str:
 
 
 def confluence_api_tree(pages: list) -> str:
-    """The page tree by indentation (over `parentId`); orphans hang from the root."""
+    """The page tree by indentation (over `parentId`); orphans hang from the root.
+
+    Search: confluence page tree by indentation, hierarchy of space pages from parent ids, orphan pages of a space
+    """
     ids = {p['id'] for p in pages}
     children: dict = {}
     for p in pages:
@@ -143,6 +159,8 @@ def confluence_api_tree(pages: list) -> str:
 
 def confluence_api_export(space_key: str, out_dir: str, env: dict | None = None) -> list:
     """The whole space into a directory: `<id>.md` per page, `index.tsv` (id, parent, version, date, title path).
+
+    Search: export a confluence space to markdown files, whole wiki to a directory with index, backup a space to disk
 
     Returns the page list (as `confluence_api_pages`) with a `path` field.
     """
@@ -166,7 +184,10 @@ def confluence_api_export(space_key: str, out_dir: str, env: dict | None = None)
 
 
 def confluence_api_search(cql: str, limit: int = 50, env: dict | None = None) -> list:
-    """CQL search (v1 `rest/api/search`): `id`, `title`, `space`, `excerpt`, `url`."""
+    """CQL search (v1 `rest/api/search`): `id`, `title`, `space`, `excerpt`, `url`.
+
+    Search: cql search on confluence, find a page by text in the wiki, confluence search query
+    """
     found = _confluence_get('wiki/rest/api/search', {'cql': cql, 'limit': limit}, env)
     out = []
     for r in found.get('results', []):
@@ -181,6 +202,8 @@ def confluence_api_search(cql: str, limit: int = 50, env: dict | None = None) ->
 def confluence_api_page_create(space_key: str, parent_id: str, title: str, storage: str,
                                env: dict | None = None, appearance: str = '') -> dict:
     """Create a page under `parent_id`; the body is storage XHTML. Returns the page JSON (`id`, `_links`).
+
+    Search: create a confluence page under a parent, publish a page to a space, new wiki page with storage body
 
     ⚠ Publishing: everyone who sees the space sees the page — call only on request.
     An attached picture in the body is `<ac:image><ri:attachment ri:filename="x.png"/></ac:image>`;
@@ -204,6 +227,8 @@ def confluence_api_page_update(page_id: str, storage: str, title: str = '', mess
                                env: dict | None = None) -> dict:
     """Replace the page body (storage XHTML) with a new version; the title stays unless given.
 
+    Search: replace a confluence page body, update a wiki page with a new version, edit page storage content
+
     ⚠ Publishing, like creation. The version number comes from the current page (+1):
     v2 answers 409 without it. Attachments are untouched — pictures by name keep working.
     """
@@ -219,6 +244,8 @@ def confluence_api_page_update(page_id: str, storage: str, title: str = '', mess
 def confluence_api_page_appearance(page_id: str, appearance: str = 'full-width',
                                    env: dict | None = None) -> dict:
     """Set the page width (`full-width` / `fixed-width`) — idempotently, for both properties.
+
+    Search: confluence page full width, set page width property, wide or fixed page layout
 
     Width is not markup but the `content-appearance-draft` and `content-appearance-published`
     properties; without them the page is narrow, centered. An existing different value gets a
@@ -246,6 +273,8 @@ def confluence_api_page_appearance(page_id: str, appearance: str = 'full-width',
 def confluence_api_attach(page_id: str, paths: list, env: dict | None = None) -> list:
     """Attach files to a page; returns the attachments (`id`, `title`).
 
+    Search: attach files to a confluence page, upload attachments to a wiki page, add files to page children
+
     ⚠ Publishing, like the page. v2 has no upload — v1 `rest/api/content/{id}/child/attachment`
     with the same multipart as Jira (`jira_api_multipart`).
     """
@@ -258,6 +287,8 @@ def confluence_api_attach(page_id: str, paths: list, env: dict | None = None) ->
 
 def confluence_api_markdown_storage(md: str) -> str:
     """Markdown → Confluence storage XHTML: tables, fenced code, nested lists.
+
+    Search: markdown to confluence storage xhtml, convert tables and code fences for confluence, markdown body for wiki publish
 
     The engine is python-markdown (`markdown` is imported inside the function — it is
     needed only for publishing), extensions `tables`, `fenced_code`, `sane_lists`,
@@ -275,6 +306,8 @@ def confluence_api_markdown_storage(md: str) -> str:
 
 def confluence_api_markdown_title(md: str) -> tuple[str, str]:
     """The title from the first non-empty `# Title` line and markdown without it (left-shifted).
+
+    Search: title from the first markdown heading, h1 line as page title, markdown without its title line
 
     Without a leading H1 line — `('', md)`: the title is then taken as a parameter.
     """
@@ -294,6 +327,8 @@ def confluence_api_markdown_publish(source: str, space_key: str = '', parent_id:
                                     appearance: str = 'full-width', message: str = '',
                                     env: dict | None = None) -> dict:
     """Publish a Markdown file (or markdown itself) as a page: create or update.
+
+    Search: publish a markdown file to confluence, markdown to wiki page create or update, push a document into the space
 
     ⚠ Publishing: everyone who sees the space will see the page — call only on request.
     The default width is `full-width` — narrow centered pages are not wanted;
@@ -335,7 +370,10 @@ def confluence_api_markdown_publish(source: str, space_key: str = '', parent_id:
 
 
 def confluence_api_storage_text(storage: str) -> str:
-    """Storage XHTML of Confluence → markdown-like text."""
+    """Storage XHTML of Confluence → markdown-like text.
+
+    Search: confluence storage to markdown like text, read storage xhtml as plain text, wiki body to readable text
+    """
     soup = BeautifulSoup(storage or '', 'html.parser')
     text = _confluence_node(soup)
     return re.sub(r'\n{3,}', '\n\n', text).strip()
