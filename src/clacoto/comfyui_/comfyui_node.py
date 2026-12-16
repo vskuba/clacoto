@@ -1,5 +1,7 @@
 """The farm's node contracts: what a node requires, returns and which files it sees.
 
+Search: farm node contracts, what a node requires and returns, which files the loader sees
+
 A graph made for one base silently rides into the queue with a cond from another:
 for flux an empty cond worked, SDXL demands a pooled tensor — and the run dies
 after two mounted tries with the words `KSampler: 'pooled_output'`, not before
@@ -22,6 +24,8 @@ COMFYUI_NODE_BASE = 'http://127.0.0.1:8188'
 
 def comfyui_node_info(name: str, base: str = '') -> dict:
     """The node's contract from the farm: inputs with types and enumerate files, outputs.
+
+    Search: contract of a comfyui node, node inputs types and enumerate files, what a node takes and outputs
 
     Args:
         name: the class name (`SUPIRApply`, `CheckpointLoaderSimple`, …).
@@ -58,6 +62,8 @@ def comfyui_node_info(name: str, base: str = '') -> dict:
 
 def comfyui_node_sees(name: str, file: str, base: str = '') -> dict:
     """Whether the loader sees this file (the name in the enumerate of its inputs) — without a run.
+
+    Search: does the loader see this file, file in the enumerate of node inputs, can the node pick this checkpoint without a run
 
     Args:
         name: the loader node's class name.

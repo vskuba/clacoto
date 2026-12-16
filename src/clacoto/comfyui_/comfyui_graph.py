@@ -1,5 +1,7 @@
 """The graph before the queue: whether the farm takes it as is and whether the persona's copy is fresh.
 
+Search: graph check before the queue, will the farm take this workflow, persona graph copy fresh against template
+
 Each of the two questions cost a run-shift: a graph made for flux rode with an
 empty cond to an SDXL base and died after two tries; the persona's graph copy was
 recreated from a half-fixed template — and rerunning the run healed not it, it
@@ -21,6 +23,8 @@ import json
 
 def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
     """Whether the farm takes the graph as is; in words about each node that is wrong.
+
+    Search: will the farm take the graph as is, graph node mismatches in words, validate a workflow against the farm
 
     Args:
         graph: dict (project markup `_cls`/`inputs` or API `class_type`) or a
@@ -97,6 +101,8 @@ def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
 
 def comfyui_graph_stale(template: dict | str, copy: dict | str) -> dict:
     """Whether the persona's graph copy is fresh: how exactly it differs from the template.
+
+    Search: is the graph copy stale, how the persona graph differs from the template, drifted workflow detection
 
     Args:
         template, copy: dict or a path to json.

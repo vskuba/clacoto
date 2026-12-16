@@ -2,6 +2,8 @@
 Persona lora via training on the farm: trainer config from parameters → run on
 the farm → lora pulled into the project.
 
+Search: lora training run on the farm, is the trainer alive and what step is it on, lora training progress in steps and time
+
 The driver knows nothing about girls: it gets a frames folder on the farm
 (next to the frames — .txt sidecars with the persona's name), the path to the
 base, paths to the vae and text encoders, and the training parameters. The
@@ -42,6 +44,8 @@ def comfyui_trainer_lora(name, dataset, *, base, vae, rank, alpha,
                          buckets=(512, 768, 1024), quantize=True, checkpointing=True,
                          on_step=None):
     """One run of training a lora; returns the path in the project.
+
+    Search: one run of training a lora, start lora training on the farm, finished lora path in the project
 
     name — the lora's name (folder/file at the trainer and file in --out),
     dataset — the frames folder with sidecars ON THE FARM, base — the path to
@@ -174,6 +178,8 @@ def comfyui_trainer_lora_alive(name: str, farm_ssh: str, farm_container: str = '
                                tries: int = 5, pause: float = 30.0) -> bool:
     """Whether the lora trainer `name` is alive on the farm; an ssh failure is a retry, not "no".
 
+    Search: is the lora trainer alive on the farm, ssh trouble retried not a no, check the trainer process
+
     ⚠⚠ "Could not get through" ≠ "not alive". A "no" answer on an ssh failure
     led to the worst: the caller re-uploaded the dataset (`rm -rf`) from under a
     live training or declared it a failure. A slow farm breaks ssh with code 255
@@ -196,6 +202,8 @@ def comfyui_trainer_lora_alive(name: str, farm_ssh: str, farm_container: str = '
 
 def comfyui_trainer_lora_progress(text: str) -> dict | None:
     """The ai-toolkit progress line (tqdm) → `{'step', 'total', 'passed', 'left'}`.
+
+    Search: lora training progress in steps and time left, parse the tqdm line of the trainer, how far is the training
 
     `1212/1500 [3:03:00<38:10,  7.95s/it, …]` → step 1212 of 1500, 10980 s
     passed, 2290 s left. No line or unparsable — None.

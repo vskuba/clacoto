@@ -1,5 +1,7 @@
 """The trainer's diffusers base from a monolith: one safetensors → a base folder on the farm.
 
+Search: assembling the base for training, diffusers folder from the monolith, run the trainer inside the container or on host
+
 ai-toolkit reads the base as a diffusers folder (transformer/ text_encoder/
 text_encoder_2/ vae/ tokenizer/ tokenizer_2/ scheduler/), while ComfyUI's
 checkpoints are single files with comfy key names (qkv fused, indices
@@ -189,6 +191,8 @@ print('done:', DST)
 def comfyui_trainer_wrap(container: str, cmd: str, stdin: bool = False) -> str:
     """The command for the farm: inside the container or straight on the host.
 
+    Search: command for the farm wrapped for container, run trainer inside or on the host, wrap a command for the training farm
+
     ⚠ An empty `container` means "the tool sits ON THE HOST". It happens:
     ai-toolkit is a separate `run.py` with its own venv, it needs no ComfyUI, and
     spinning a container just for it is pointless. Earlier an empty name gave
@@ -208,6 +212,8 @@ def comfyui_trainer_base(src, dst, *, farm_ssh, farm_container,
                         python='/opt/ComfyUI/tools/aitk/bin/python',
                         repo=COMFYUI_TRAINER_BASE_REPO):
     """Assemble the base's diffusers folder from the monolith; return the assembled catalog.
+
+    Search: assemble the base diffusers folder, unpack the monolith into diffusers, assembled base catalog for training
 
     src — a single safetensors on the farm (comfy key names), dst — the base
     catalog on the same farm (created; an already ready part is not rewritten),

@@ -1,5 +1,7 @@
 """What a weight file asks from HF: size and sha256 from the repo API — before downloading.
 
+Search: what a weight file expects from hugging face, expected size and sha256 before download, hf repo file metadata without fetching
+
 `comfyui_model_get` matches the downloaded against the expectation, but for two
 evenings running the expectation came from curl: the repo tree-API, `lfs.oid`,
 plus "Invalid username or password" from someone else's machine — so they
@@ -20,6 +22,8 @@ HF_API = 'https://huggingface.co/api'
 def comfyui_model_hf_expect(repo: str, file: str, *, ref: str = 'main',
                           token: str = '') -> dict:
     """The expectation of a file from an HF repo: download url, size, sha256 (lfs oid).
+
+    Search: expected url size and sha of a hf file, hugging face lfs oid of a weight, verify a checkpoint against the repo
 
     Args:
         repo: the HF repository (`Comfy-Org/stable-diffusion-v1-5-archive`, …).

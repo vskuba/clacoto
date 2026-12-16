@@ -1,5 +1,7 @@
 """Collection state: from the manifest journal — a verdict on what is closed and what to finish.
 
+Search: collection state from the manifest journal, which persona frames are closed, what to finish in the batch
+
 comfyui_gen writes the manifest as a journal of lines (one line per frame), while
 the question about the collection is a state question: how many scenes are
 already closed, which are scored and with what score, which frames are missing
@@ -12,6 +14,8 @@ from pathlib import Path
 
 def comfyui_collection_status(persona_dir):
     """A line verdict on the persona's collection: closed, weak, no frames.
+
+    Search: is the persona collection closed, collection verdict in one line, weak or missing frames of the batch
 
     persona_dir — the persona's catalog: scenes.dataset.json lies nearby, the
     lines in collection/manifest.json are placed by comfyui_gen. A scene with a
