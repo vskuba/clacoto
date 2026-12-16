@@ -22,7 +22,9 @@ recipes or prose only.
 * `file_action` — a file's name carries objects only, never an action (§1 rule 4);
 * `package_dir` — the trailing underscore by `docs/naming_rules.md`;
 * `test_file` — a runnable tool has `<module>_test.py` next to it;
-* `cli_help` — a runnable tool has argparse/`--help` or a documented argv contract.
+* `cli_help` — a runnable tool has argparse/`--help` or a documented argv contract;
+* `env_registry` — an env read names a variable the one registry (`config_.config_env`)
+  does not declare (a resolvable name only; run-time keys and `*` families are left alone).
 
 ## The test profile
 
@@ -126,6 +128,7 @@ if __package__ in (None, ''):
 
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
+from clacoto.config_.config_env import config_env_known
 
 # What counts as a violation. ⚠ The words are short: they go into `--json` and are read
 # by calling code, not only by a human. One `kind` word per rule, as `docs/tool_pattern.md`
@@ -142,6 +145,7 @@ CODE_LINT_FILE_ACTION = 'file_action'
 CODE_LINT_PACKAGE_DIR = 'package_dir'
 CODE_LINT_TEST = 'test_file'
 CODE_LINT_CLI = 'cli_help'
+CODE_LINT_ENV = 'env_registry'
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
@@ -218,6 +222,8 @@ CODE_LINT_HINTS = {
     CODE_LINT_TEST: 'no `<module>_test.py` next to the tool',
     CODE_LINT_CLI: 'a runnable module needs argparse (so `--help` works) or a '
                    'documented argv contract',
+    CODE_LINT_ENV: 'the env variable is not declared in the registry — add it to '
+                   'config_/config_env.py (name, purpose, default, secret, owner)',
     CODE_LINT_TEST_SHAPE: 'a test file is `<module>_test.py` beside the module it tests, '
                           'or lives in a `tests/` suite dir',
     CODE_LINT_TEST_NAME: 'a public test is named `test_<what>` in Latin letters; a helper '
@@ -531,6 +537,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
     out.extend(_function_checks(tree, path, change, typo_lines))
     out.extend(_name_checks(path, root, change))
     out.extend(_runnable_checks(tree, path, text, change))
+    out.extend(_env_checks(tree, path, change))
 
     return out
 
@@ -885,6 +892,129 @@ def _runnable_checks(tree, path: Path, text: str, change: dict) -> list:
                        CODE_LINT_HINTS[CODE_LINT_CLI], level))
 
     return out
+
+
+def _env_checks(tree, path: Path, change: dict) -> list:
+    """Env reads whose name is not declared in the one registry (`config_.config_env`).
+
+    Only a statically resolvable name is judged: a literal, a module constant, a tuple
+    index, `str(const)`, a constant concatenation. A read whose key is a run-time variable
+    (a generic reader, a `$NAME` pass-through, a provider/profile derivation) cannot be
+    named here and is left to the registry's families; a resolved name carrying `*` is a
+    family and is skipped. The registry is the single source — `config_env_known` answers.
+
+    The level follows the other rules: `stop` when the definition holding the read was added
+    or changed (or the file is new), `look` for the accumulated debt.
+    """
+    consts = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name):
+                try:
+                    consts[target.id] = ast.literal_eval(node.value)
+                except (ValueError, SyntaxError, TypeError):
+                    pass
+
+    defs = [node for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+
+    out = []
+    for name, line, upper in _env_reads(tree, consts):
+        if '*' in name:
+            continue
+        key = name.upper() if upper else name
+        if config_env_known(key):
+            continue
+        holder = next((node for node in defs
+                       if node.lineno <= line <= (node.end_lineno or node.lineno)), None)
+        level = CODE_LINT_STOP if _changed_uses(change, holder) else CODE_LINT_LOOK
+        out.append(_at(str(path), line, key, CODE_LINT_ENV, None,
+                       CODE_LINT_HINTS[CODE_LINT_ENV], level))
+
+    return out
+
+
+def _env_reads(tree, consts):
+    """Yield `(name, line, upper)` for every env read with a resolvable name.
+
+    `upper` marks the readers that uppercase the key (`config_get`, `config_setting`,
+    `config_local_get`), so the name is judged as the environment actually sees it.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            reader, upper = False, False
+            if isinstance(func, ast.Attribute):
+                base = ast.unparse(func.value)
+                if base in ('os.environ', 'environ') and func.attr in ('get', 'setdefault', 'pop'):
+                    reader = True
+                elif base == 'os' and func.attr == 'getenv':
+                    reader = True
+            elif isinstance(func, ast.Name):
+                if func.id == 'getenv':
+                    reader = True
+                elif func.id in ('config_local_get', 'config_get', 'config_setting'):
+                    reader, upper = True, True
+            if reader and node.args:
+                name = _env_const(node.args[0], consts)
+                if isinstance(name, str):
+                    yield name, node.lineno, upper
+                continue
+
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+            value = node.value
+            if (isinstance(value, ast.Attribute) and ast.unparse(value) == 'os.environ') \
+                    or (isinstance(value, ast.Name) and value.id == 'environ'):
+                name = _env_const(node.slice, consts)
+                if isinstance(name, str):
+                    yield name, node.lineno, False
+
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 \
+                and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+            right = node.comparators[0]
+            if (isinstance(right, ast.Attribute) and ast.unparse(right) == 'os.environ') \
+                    or (isinstance(right, ast.Name) and right.id == 'environ'):
+                name = _env_const(node.left, consts)
+                if isinstance(name, str):
+                    yield name, node.lineno, False
+
+
+def _env_const(node, consts):
+    """Resolve a read's key to a string (or a `*`-pattern for an f-string); None — run-time.
+
+    A module constant may hold a tuple (`TOOL_USAGE_SESSION_ENV`), so a subscript of it
+    resolves too; a bare non-string constant is returned as-is and the caller skips it.
+    """
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return consts.get(node.id)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+            and node.func.id == 'str' and node.args:
+        return _env_const(node.args[0], consts)
+    if isinstance(node, ast.Subscript):
+        base = _env_const(node.value, consts)
+        idx = _env_const(node.slice, consts)
+        if isinstance(base, (tuple, list)) and isinstance(idx, int) \
+                and -len(base) <= idx < len(base):
+            return base[idx]
+        return None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _env_const(node.left, consts), _env_const(node.right, consts)
+        return left + right if isinstance(left, str) and isinstance(right, str) else None
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for piece in node.values:
+            if isinstance(piece, ast.Constant):
+                parts.append(str(piece.value))
+            elif isinstance(piece, ast.FormattedValue):
+                inner = _env_const(piece.value, consts)
+                parts.append(inner if isinstance(inner, str) else '*')
+            else:
+                parts.append('*')
+        return ''.join(parts)
+    return None
 
 
 def _package_checks(root: Path, profile: str, changes) -> list:

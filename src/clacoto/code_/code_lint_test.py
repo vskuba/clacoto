@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 
 from clacoto.code_.code_lint import (CODE_LINT_CLI, CODE_LINT_CYRILLIC,
-                                     CODE_LINT_DOCSTRING, CODE_LINT_FILE_ACTION,
+                                     CODE_LINT_DOCSTRING, CODE_LINT_ENV,
+                                     CODE_LINT_FILE_ACTION,
                                      CODE_LINT_FOLDER_WORD, CODE_LINT_GRAMMAR,
                                      CODE_LINT_MAIN_LATE, CODE_LINT_PACKAGE_DIR,
                                      CODE_LINT_PREFIX, CODE_LINT_PUBLIC_LATE,
@@ -1440,6 +1441,89 @@ def test_e2e_harness_files_are_not_test_profile(tmp_path):
     found = code_lint(tmp_path / 'tests_' / 'e2e' / 'tests_e2e_probe.py')
 
     assert CODE_LINT_TEST_NAME not in {one['kind'] for one in found}
+
+
+# ── the env registry rule ──
+
+# A clean tool that reads one declared variable: only the env rule could ring on it.
+ENV_TOOL = '''
+    """A notebook reader: reads its settings from the environment.
+
+    Search: notebook env read.
+    """
+    import os
+
+
+    def note_book_read() -> str:
+        """Read the database host setting.
+
+        Search: notebook read host.
+        """
+        return os.environ.get('MYSQL_HOST', 'mysql')
+'''
+
+
+def test_env_read_of_a_declared_var_is_quiet(tmp_path):
+    """A variable the registry declares passes without a finding."""
+    _file(tmp_path, 'note_book.py', ENV_TOOL)
+
+    assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
+
+
+def test_env_read_of_an_undeclared_var_is_flagged(tmp_path):
+    """A variable absent from the registry is a finding, stop in a new file."""
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace('MYSQL_HOST', 'BRAND_NEW_VAR_XYZ'))
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV]
+
+    assert len(found) == 1 and found[0]['name'] == 'BRAND_NEW_VAR_XYZ'
+    assert found[0]['level'] == 'stop'
+
+
+def test_env_family_name_is_not_flagged(tmp_path):
+    """A provider key matches the open `*_API_KEY` family — declared, so quiet."""
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace('MYSQL_HOST', 'OPENAI_API_KEY'))
+
+    assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
+
+
+def test_env_config_get_key_is_judged_uppercased(tmp_path):
+    """config_get uppercases its key: a lowercase call reads the uppercase variable."""
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace(
+        "import os", "from clacoto.config_.config_ import config_get").replace(
+        "os.environ.get('MYSQL_HOST', 'mysql')", "config_get('brand_new_key')"))
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV]
+
+    assert len(found) == 1 and found[0]['name'] == 'BRAND_NEW_KEY'
+
+
+def test_env_runtime_key_is_left_alone(tmp_path):
+    """A read whose key is a run-time variable cannot be named — no finding."""
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace(
+        "os.environ.get('MYSQL_HOST', 'mysql')", "os.environ.get(name)"))
+
+    assert [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV] == []
+
+
+def test_env_debt_is_look_and_touch_makes_it_stop(tmp_path):
+    """An old undeclared read is look; changing the function that holds it makes it stop."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', ENV_TOOL.replace('MYSQL_HOST', 'BRAND_NEW_VAR_XYZ'))
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    old = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV]
+
+    assert len(old) == 1 and old[0]['level'] == 'look'
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace("'mysql'", "'mysql2'"),
+                    encoding='utf-8')
+
+    new = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV]
+
+    assert len(new) == 1 and new[0]['level'] == 'stop'
 
 
 # ── implementation details ──

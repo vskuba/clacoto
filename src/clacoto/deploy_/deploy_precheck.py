@@ -25,6 +25,7 @@ every deploy, and it is needed exactly every time.
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
+| `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -97,6 +98,7 @@ from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
+from clacoto.config_.config_env import config_env_page_drift
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
@@ -106,7 +108,7 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'layers', 'js', 'migrations', 'collate',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'layers', 'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
@@ -358,6 +360,24 @@ def _check_lint(base: Path, going) -> list[dict]:
             for spot in spots
             for one in code_lint(str(spot), cyrillic=False, base=DEPLOY_PRECHECK_BASE)
             if _going(base, one['file'], going)]
+
+
+def _check_env(base: Path, going) -> list[dict]:
+    """The env registry docs page held to the registry: a drifted table misnames a variable.
+
+    ⚠ Like `smoke` and `plugin`, applicability depends on the **repository**, not the change:
+    the check runs where the layer's `docs/env_registry.md` lives and is skipped with a note
+    elsewhere. The page is generated from `config_.config_env`; a hand edit or a registry
+    change without a regenerate leaves the two out of sync, and the table then lies about a
+    variable's default or owner. Deterministic and cheap, so a drift is `stop`.
+    """
+    page = base / 'docs' / 'env_registry.md'
+    if not page.is_file():
+        return [_note('env', 'no docs/env_registry.md — skipped')]
+
+    return [{'check': 'env', 'level': DEPLOY_PRECHECK_STOP,
+             'where': _short(base, one['where']), 'what': one['what']}
+            for one in config_env_page_drift(str(page))]
 
 
 def _check_layers(base: Path, going) -> list[dict]:
@@ -912,7 +932,8 @@ def _check_plugin(base: Path, going) -> list[dict]:
 
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
-_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'layers': _check_layers,
+_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
+           'layers': _check_layers,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
