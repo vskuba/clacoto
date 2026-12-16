@@ -1,6 +1,8 @@
 """
 Turn the WhatsApp listener on and off: without it inbound messages go unread.
 
+Search: whatsapp listener on and off, inbound messages unread without the listener, background listener of the bridge
+
 WhatsApp does not hand out correspondence on request — messages arrive as events
 while the number is connected. The listener (`bridge/listen.mjs`) hangs in the
 background, writes inbound messages to the journal (`whatsapp_inbox`) and keeps
@@ -22,7 +24,10 @@ WHATSAPP_LISTEN_WAIT = 25   # seconds to wait for the listener to connect and op
 
 
 def whatsapp_listen_start() -> dict:
-    """Start the listener in the background; return {'ok', 'pid'} or {'ok': False, 'error'}. Already alive — no duplicate."""
+    """Start the listener in the background; return {'ok', 'pid'} or {'ok': False, 'error'}. Already alive — no duplicate.
+
+    Search: start the whatsapp listener in background, no duplicate listener, bring the message listener up
+    """
     pid = _pid()
     if pid:
         return {'ok': True, 'pid': pid, 'already': True}
@@ -42,7 +47,10 @@ def whatsapp_listen_start() -> dict:
 
 
 def whatsapp_listen_stop() -> dict:
-    """Stop the listener; return {'ok', 'stopped': pid|None}. Not running — ok without an error."""
+    """Stop the listener; return {'ok', 'stopped': pid|None}. Not running — ok without an error.
+
+    Search: stop the whatsapp listener, listener not running is ok, shut the message listener down
+    """
     pid = _pid()
     if pid:
         os.kill(pid, signal.SIGTERM)
@@ -50,7 +58,10 @@ def whatsapp_listen_stop() -> dict:
 
 
 def whatsapp_listen_alive() -> bool:
-    """Whether the listener is alive right now."""
+    """Whether the listener is alive right now.
+
+    Search: is the whatsapp listener alive now, check the listener process, listener health before reading the journal
+    """
     return _pid() is not None
 
 

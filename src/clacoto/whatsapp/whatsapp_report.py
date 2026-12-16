@@ -1,6 +1,8 @@
 """
 A report to the client in one command: HTML → plain-language text → PDF → WhatsApp draft.
 
+Search: client report in one command, html to plain text to pdf to whatsapp draft, report ready for the client without sending
+
 Gluing three ready parts: `text_humanize` (bureaucratese and filler removed, numbers and
 markup verified), `pdf_print_html` (the HTML report into a PDF — a phone opens PDF more
 reliably) and `whatsapp_draft`. The command **stops at the draft**: sending to the client
@@ -29,6 +31,8 @@ WHATSAPP_REPORT_FILE_STEM_MAX = 60
 def whatsapp_report_prepare(src_html: str, to: str, text: str = '', caption: str = '', out_dir: str = '',
                             humanize: bool = True, lang: str = 'ru', workers: int = 4, call=None) -> dict:
     """Build the client report and file the draft; return {'draft', 'pdf', 'html', 'diff', 'changed'}.
+
+    Search: build the client report and file the draft, humanize print and stage the whatsapp message, pdf and plain text report for the client
 
     Sends nothing: the human is shown `draft` (number, text, PDF name) and `diff`; after "ok" —
     `whatsapp_approve(draft['id'])` and `whatsapp_send(draft['id'])`.

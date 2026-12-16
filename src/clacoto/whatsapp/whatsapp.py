@@ -50,17 +50,25 @@ WHATSAPP_MAX_FILE = 64 * 1024 * 1024   # WhatsApp caps documents at ~100 MB; roo
 
 
 def whatsapp_status() -> dict:
-    """Whether the WhatsApp link is alive: {'ok', 'me'} or {'ok': False, 'error'}; sends no messages."""
+    """Whether the WhatsApp link is alive: {'ok', 'me'} or {'ok': False, 'error'}; sends no messages.
+
+    Search: is the whatsapp link alive, bridge connected to the number, whatsapp session check without sending
+    """
     return _bridge(['status'])
 
 
 def whatsapp_login() -> int:
-    """Pair the number by QR (interactive): the QR goes to the terminal, the exit code — the bridge's."""
+    """Pair the number by QR (interactive): the QR goes to the terminal, the exit code — the bridge's.
+
+    Search: pair the whatsapp number by qr, qr in the terminal to connect the phone, whatsapp bridge login
+    """
     return subprocess.run(['node', str(WHATSAPP_BRIDGE), 'login'], cwd=WHATSAPP_BRIDGE.parent).returncode
 
 
 def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict:
     """Prepare a message to the client without sending anything; return a draft with an `id` to show the human.
+
+    Search: prepare a whatsapp message without sending, draft for the client message with files, stage a message for review
 
     `to` — the number in digits, international format (`380501234567`, plus and spaces allowed).
     Files are checked at once: missing, empty, or heavier than `WHATSAPP_MAX_FILE` — ValueError.
@@ -86,12 +94,17 @@ def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict
 
 
 def whatsapp_show(draft_id: str) -> dict:
-    """Read a draft by `id` (recipient, text, files, whether approved, whether sent)."""
+    """Read a draft by `id` (recipient, text, files, whether approved, whether sent).
+
+    Search: read a whatsapp draft by id, recipient text and files of the draft, show the staged message
+    """
     return _load(draft_id)
 
 
 def whatsapp_approve(draft_id: str) -> dict:
     """Approve a draft for sending.
+
+    Search: approve a whatsapp draft for sending, mark the draft ok after the human, release the message to send
 
     ⚠ Call only after the human's explicit "ok" for exactly this text, recipient and files.
     The call itself sends nothing; `whatsapp_send` sends.
@@ -104,6 +117,8 @@ def whatsapp_approve(draft_id: str) -> dict:
 
 def whatsapp_send(draft_id: str) -> dict:
     """Send an approved draft; return {'ok', 'to', 'ids'} or {'ok': False, 'error'}.
+
+    Search: send the approved whatsapp draft, dispatch after approval only, deliver the staged message now
 
     An unapproved or already-sent draft is refused without touching WhatsApp.
     Success marks the draft sent, so repeating the same `id` cannot duplicate.
