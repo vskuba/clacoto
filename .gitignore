@@ -20,3 +20,6 @@ dist/
 # The project machine file of this checkout itself (the layer is a project too): secrets,
 # never a commit — the same guard setup writes into every project's .gitignore.
 .clacoto/.env
+
+# machine-local check profile (absolute venv paths), read by deploy_integrate and dsh-board --kind
+.clacoto/dsh.json
