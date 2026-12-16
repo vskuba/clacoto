@@ -214,6 +214,9 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch, request):
     return home
 
 
+# Env prefixes of plugin options a console carries — dropped for every test (the console guard).
+CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
+
 @pytest.fixture(autouse=True)
 def _clacoto_console_env_guard(monkeypatch, request):
     """The launching console's markers are dropped: a suite run is a probe, not a person's session.
@@ -222,7 +225,10 @@ def _clacoto_console_env_guard(monkeypatch, request):
     env registry — a new console name is covered without a second copy), so a test's journal records
     are not attributed to the human's session; `CLACOTO_USAGE_PROBE=1` marks the run a probe at
     the source. A test that needs a console sets the names itself — a fixture only drops what
-    the console happened to carry. A test marked `clacoto_real_env` keeps the console as it is.
+    the console happened to carry. The plugin options the console carries (`CLAUDE_PLUGIN_OPTION_*`
+    from the plugin's userConfig, the legacy `CLACOTO_PLUGIN_*` names) are dropped too: they pick
+    the interpreter and the gates' reach, and a test of that choice must see only what it set.
+    A test marked `clacoto_real_env` keeps the console as it is.
     """
     if _clacoto_isolation_off(request):
         return
@@ -230,6 +236,8 @@ def _clacoto_console_env_guard(monkeypatch, request):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv(TOOL_USAGE_SYNTHETIC_ENV, raising=False)
     monkeypatch.delenv(TOOL_USAGE_DSH_SHELL_ENV, raising=False)
+    for name in [key for key in os.environ if key.startswith(CLACOTO_CONSOLE_PLUGIN_PREFIXES)]:
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(TOOL_USAGE_PROBE_ENV, '1')
 
 
