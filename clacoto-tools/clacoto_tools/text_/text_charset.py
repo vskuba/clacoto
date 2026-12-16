@@ -1,5 +1,7 @@
 """Project alphabet: Cyrillic only in comments, no CJK characters anywhere.
 
+Search: project alphabet check, cyrillic only in comments, foreign characters where they should not be
+
 Everyone in the project knows the language rule, but no single `re` can check
 it: in these repositories comments are Russian, strings are English, HTML must
 be entirely clean, and once a CJK character slipped into a comment — on a
@@ -76,6 +78,8 @@ TEXT_CHARSET_ALL = TEXT_CHARSET_PY + TEXT_CHARSET_HTML + TEXT_CHARSET_SQL + TEXT
 
 def text_charset(root: str = '.', strings_ascii: bool = True) -> list[dict]:
     """Find foreign alphabets where they should not be.
+
+    Search: find foreign alphabets in a project, cjk and stray cyrillic scan, which files carry the wrong alphabet
 
     Args:
         root: root directory; traversal with `file_walk` skips.

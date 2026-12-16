@@ -1,6 +1,8 @@
 """
 A "before / after" page for a rewritten report: original on the left, edit on the right, words highlighted.
 
+Search: before and after page for a rewritten report, original on the left edit on the right, what exactly did humanize change
+
 Shows what exactly `text_humanize` did to an HTML report: only the changed
 paragraphs, items and cells, grouped by the source's sections, with word-level
 highlighting (red — gone, green — arrived). The page is self-contained: one
@@ -35,6 +37,8 @@ ins{background:var(--ins);color:var(--instx);text-decoration:none;border-radius:
 
 def text_humanize_diff_html(src_html: str, new_html: str, title: str = '') -> dict:
     """Build the "original on the left, edit on the right" page; return {'html', 'changed', 'total'}.
+
+    Search: build the side by side diff page, changed paragraphs highlighted in two columns, html diff of the humanized report
 
     ⚠ The markup of both texts must be identical (that is what `text_humanize`
     produces): elements are matched by index, not by text. Counts disagree — ValueError.

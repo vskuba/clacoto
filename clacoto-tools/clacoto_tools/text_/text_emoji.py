@@ -1,5 +1,7 @@
 """Emoji to one canonical form: fixing characters mis-parsed by foreign code.
 
+Search: emoji to one canonical form, emoji broken by foreign parsing fixed, smiley back from a mangled pair
+
 ## ⚠⚠ What gets fixed
 
 Emoji live above the Basic Multilingual Plane (`U+1F300`–`U+1FAFF`), and in
@@ -55,6 +57,8 @@ TEXT_EMOJI_TAIL = '0123456789abcdefABCDEF'
 def text_emoji_fix(text: str) -> str:
     """Fix emoji mis-parsed by foreign code: `ὠ9` becomes 😉 again.
 
+    Search: fix emoji mis parsed by foreign code, mangled emoji pair back to the character, repair the broken smiley
+
     Args:
         text: any string. A non-string and an empty one come back as they are.
 
@@ -102,6 +106,8 @@ def text_emoji_fix(text: str) -> str:
 
 def text_emoji_same(text: str) -> str:
     """Text canonicalized to one form: emoji as real characters.
+
+    Search: text canonicalized to one form, emoji as real characters before comparing, compare text ignoring emoji corruption
 
     One door for the caller: today behind it is the repair of corrupted pairs,
     tomorrow — whatever else turns up. Call sites stay put either way.
