@@ -1,3 +1,12 @@
+"""The agent-request dispatcher: deals queued framework requests into free LLM slots.
+
+Search: dispatcher loop for agent requests, parse the queue into agent slots, run the ai frameworks dispatcher
+
+Requests (`AiFrameworkModel`) wait in the `ai_framework_model` queue; the loop picks the
+engine by class name and gives each free slot an LLM not busy in neighbouring ones. An
+agent has its own ceiling of simultaneous runs (`llm_parallel_per_agent_max`). Launched as
+a task in the application lifespan — control never returns. Formerly `ai_.ai_thread`.
+"""
 import asyncio
 import copy
 import inspect
@@ -10,7 +19,7 @@ from clacoto.logging_.logging_ import logger_info
 from clacoto.queue_.queue_ import queue_get
 
 # (agent_name) → list of (asyncio.Task, llm_id) — active slots per agent
-async_task_running: dict[str, list[tuple[asyncio.Task, int]]] = {}
+AI_FRAMEWORK_DISPATCH_RUNNING: dict[str, list[tuple[asyncio.Task, int]]] = {}
 
 # How many seconds a request may wait for a busy agent to free up, **when the project
 # set no own deadline**.
@@ -22,10 +31,10 @@ async_task_running: dict[str, list[tuple[asyncio.Task, int]]] = {}
 # (`llm_workflow_queue_ttl`), and the project sets it by a setting: for a chat with a human
 # waiting longer than a minute is truly pointless, while a run that itself spins a cycle of
 # a dozen calls to one agent never waits a minute in the queue.
-AI_FRAMEWORK_QUEUE_TTL = 60.0
+AI_FRAMEWORK_DISPATCH_QUEUE_TTL = 60.0
 
 
-async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
+async def ai_framework_dispatch_run(ai_frameworks: list[AbstractAiFramework]):
     """Eternal dispatcher loop: parses the queue of requests to agents and deals them into slots.
 
     Search: dispatcher loop for agent requests, parse the queue into agent slots, run the ai frameworks dispatcher
@@ -41,7 +50,7 @@ async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
     ⚠ Control never returns: launched as a task in the application lifespan.
 
     ⚠ Having waited longer than its deadline (the request's `llm_workflow_queue_ttl`, by default
-    `AI_FRAMEWORK_QUEUE_TTL` — 60 s), the request is **dropped silently**, without an answer
+    `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` — 60 s), the request is **dropped silently**, without an answer
     to the interlocutor: the chat has already fallen off by its own timeout by then, and
     a late answer would expose the bot. `on_complete` is still called necessarily —
     otherwise the waiting task would hang forever.
@@ -73,11 +82,11 @@ async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
                 parallel_max = getattr(framework_model, 'llm_parallel_per_agent_max', 1)
 
                 # Remove finished slots (the callback might not have managed to clean up)
-                running = [(t, lid) for t, lid in async_task_running.get(name, []) if not t.done()]
+                running = [(t, lid) for t, lid in AI_FRAMEWORK_DISPATCH_RUNNING.get(name, []) if not t.done()]
                 if running:
-                    async_task_running[name] = running
-                elif name in async_task_running:
-                    del async_task_running[name]
+                    AI_FRAMEWORK_DISPATCH_RUNNING[name] = running
+                elif name in AI_FRAMEWORK_DISPATCH_RUNNING:
+                    del AI_FRAMEWORK_DISPATCH_RUNNING[name]
                     running = []
 
                 if len(running) >= parallel_max:
@@ -97,7 +106,7 @@ async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
                     # ⚠ The deadline — from the request itself: a chat and a batch run have
                     # different ones, and a common constant would measure them with one measure.
                     ttl = float(getattr(framework_model, 'llm_workflow_queue_ttl', 0)
-                                or AI_FRAMEWORK_QUEUE_TTL)
+                                or AI_FRAMEWORK_DISPATCH_QUEUE_TTL)
 
                     if time.monotonic() - queued_at < ttl:
                         queue_get('ai_framework_model').put(framework_model)
@@ -143,12 +152,12 @@ async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
 
                 async_task = asyncio.create_task(ai_framework.framework_run(model_copy))
 
-                if name not in async_task_running:
-                    async_task_running[name] = []
-                async_task_running[name].append((async_task, next_llm.get('id') or 0))
+                if name not in AI_FRAMEWORK_DISPATCH_RUNNING:
+                    AI_FRAMEWORK_DISPATCH_RUNNING[name] = []
+                AI_FRAMEWORK_DISPATCH_RUNNING[name].append((async_task, next_llm.get('id') or 0))
 
                 async_task.add_done_callback(
-                    lambda t, n=name: _async_task_done_callback(t, n)
+                    lambda t, n=name: _ai_framework_dispatch_done_callback(t, n)
                 )
 
         except Exception as e:
@@ -159,7 +168,14 @@ async def ai_thread_framework_run(ai_frameworks: list[AbstractAiFramework]):
             )
 
 
-def _async_task_done_callback(task, name):
+# Deprecated aliases of the `ai_.ai_thread` names — the module moved here and the names
+# followed the file; the old ones keep answering (registry: clacoto/clacoto_alias.py).
+ai_thread_framework_run = ai_framework_dispatch_run
+AI_FRAMEWORK_QUEUE_TTL = AI_FRAMEWORK_DISPATCH_QUEUE_TTL
+async_task_running = AI_FRAMEWORK_DISPATCH_RUNNING
+
+
+def _ai_framework_dispatch_done_callback(task, name):
     try:
         task.result()
     except asyncio.CancelledError:
@@ -167,9 +183,9 @@ def _async_task_done_callback(task, name):
     except Exception as e:
         logger_info(f"❌ Async task '{name}' finished with an error: {e}\n{traceback.format_exc()}")
 
-    if name in async_task_running:
-        async_task_running[name] = [(t, lid) for t, lid in async_task_running[name] if t is not task]
-        if not async_task_running[name]:
-            del async_task_running[name]
+    if name in AI_FRAMEWORK_DISPATCH_RUNNING:
+        AI_FRAMEWORK_DISPATCH_RUNNING[name] = [(t, lid) for t, lid in AI_FRAMEWORK_DISPATCH_RUNNING[name] if t is not task]
+        if not AI_FRAMEWORK_DISPATCH_RUNNING[name]:
+            del AI_FRAMEWORK_DISPATCH_RUNNING[name]
 
     logger_info(f"✅ Async task '{name}' completed")
