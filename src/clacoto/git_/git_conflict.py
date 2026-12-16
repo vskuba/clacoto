@@ -37,12 +37,19 @@ import argparse
 import ast
 import difflib
 import re
-import subprocess
 import sys
 import tempfile
 import textwrap
 
 from pathlib import Path
+
+if __package__ in (None, ''):
+    _here = str(Path(__file__).resolve().parent)
+    sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+
+from clacoto.git_.git_command import git_command_run
 
 # Git questions are local and fast; a hang must not hold the integration loop.
 GIT_CONFLICT_TIMEOUT = 60.0
@@ -421,12 +428,7 @@ def _unmerged_stages(root: Path) -> dict:
 
 def _git(root: Path, *args, text=True):
     """A git call that keeps the return code and the raw answer: (rc, stdout, stderr)."""
-    try:
-        done = subprocess.run(['git', '-C', str(root), *args], capture_output=True,
-                              text=text, timeout=GIT_CONFLICT_TIMEOUT)
-    except (OSError, subprocess.SubprocessError) as bad:
-        raise RuntimeError(f'git {" ".join(args[:2])}: {bad}') from bad
-    return done.returncode, done.stdout, done.stderr
+    return git_command_run(root, *args, text=text, timeout=GIT_CONFLICT_TIMEOUT)
 
 
 if __name__ == '__main__':
