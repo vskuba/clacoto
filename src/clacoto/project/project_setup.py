@@ -79,8 +79,6 @@ PROJECT_SETUP_WORKTREE_MARK = ('.claude', 'worktrees')
 # disposable: a test's layer in a temporary directory. Declared by the caller, never by a
 # machine — a person's environment does not carry it, so the refusal stands where it matters.
 PROJECT_SETUP_HOME_LINK_ALLOW = 'CLACOTO_HOME_LINK_ALLOW'
-# The environment variable the session-goal hooks read: a machine setting, not a secret.
-PROJECT_SETUP_SESSION_PYPATH = 'CLAUDE_SESSION_GOAL_PYPATH'
 # The plugin's name in `enabledPlugins` and the label of its hooks in the checklist: an enabled
 # plugin brings the hooks with it (`hooks/hooks.json`), and setup writes no lines of its own.
 PROJECT_SETUP_PLUGIN_NAME = 'clacoto'
@@ -117,7 +115,8 @@ PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
 
 # The hooks a project needs on top of Clacoto: the template is docs/getting_started.md, §9.
 # required — without them the layer loses its point (search first, the recipe hint, the journal);
-# optional ones are marked ➖ while they are not registered.
+# optional ones are marked ➖ while they are not registered. The session hooks (name, goal,
+# goal stop) graduated with the session machinery — an extension plugin registers its own.
 # `group` — the dispatcher group's name: such hooks are written as one command
 # `claude_hook_dispatch.py <group>`; an empty string — the hook goes as its own command
 # (its own events, its own reading of the input).
@@ -143,18 +142,8 @@ PROJECT_SETUP_HOOKS = (
      'event': 'PostToolUse', 'matcher': 'Bash', 'required': True, 'group': 'post-bash'},
     {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py', 'label': 'the code-review gate',
      'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_name.py', 'label': 'the session name',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'the session goal',
-     'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    # the same file as insurance: on AskUserQuestion its own `prompt` has none — the hook only damps the alarm.
-    {'file': 'hooks/claude_hook/claude_hook_session_goal.py', 'label': 'the session goal',
-     'event': 'PostToolUse', 'matcher': 'AskUserQuestion', 'required': False, 'group': '',
-     'timeout': 10},
     {'file': 'hooks/claude_hook/claude_hook_tool_stats.py', 'label': 'the tool statistics command',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
-    {'file': 'hooks/claude_hook/claude_hook_session_goal_stop.py', 'label': 'the session goal',
-     'event': 'Stop', 'matcher': '', 'required': False, 'group': ''},
     # the same file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
     {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py', 'label': 'the stray-file baseline',
      'event': 'UserPromptSubmit', 'matcher': '', 'required': False, 'group': ''},
@@ -422,9 +411,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     dispatcher command with the group name). Grouped hooks (the `group` field) are written as one
     command `claude_hook_dispatch.py <group>` per event, and our own previous separate entries of
     the same group are swept away — the migration of the old format; foreign commands are left
-    alone. If, after the merge, the session-goal hook is active, `CLAUDE_SESSION_GOAL_PYPATH` —
-    the path to this project's clacoto — is appended to the `env` block (only when the file has
-    no such key yet). Hook commands are absolute: the project's python (CLACOTO_PYTHON, else
+    alone. Hook commands are absolute: the project's python (CLACOTO_PYTHON, else
     `.venv/bin/python`, else the current one) and this clacoto checkout; our own entries with a
     stale interpreter are rewritten in place.
 
@@ -438,7 +425,8 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     Returns:
         dict: {'file', 'added': [labels of what was appended], 'skipped': [labels of what already was],
                'updated': how many of our own entries were rewritten with the new interpreter,
-               'backup': the copy file or '', 'env': the variable added or '',
+               'backup': the copy file or '', 'env': always '' (setup adds no environment
+               variables; the session hooks' variable travelled with the session machinery),
                'permissions': [the read-permission commands appended now]} — or
         {'plugin': True, 'skipped': every label}: the clacoto plugin is enabled, the file untouched.
         The file does not change when there is nothing to append — a repeated call creates
@@ -554,14 +542,6 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
         entries.append(entry)
         added.append(spec['label'])
 
-    env_added = ''
-    if any(spec['file'] in cmd for spec in PROJECT_SETUP_HOOKS if 'session_goal' in spec['file']
-           for cmd in _project_setup_settings_commands(data)):
-        env = data.setdefault('env', {})
-        if isinstance(env, dict) and PROJECT_SETUP_SESSION_PYPATH not in env:
-            env[PROJECT_SETUP_SESSION_PYPATH] = str(modules)
-            env_added = PROJECT_SETUP_SESSION_PYPATH
-
     # The right to `find`/`list` without asking goes to permissions.allow of the same file;
     # foreign entries stay, duplicates never happen. The structure is different (a hand-made
     # file) — hands off.
@@ -580,12 +560,12 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
             perms_added = []
 
     written = {}
-    if added or env_added or replaced or refreshed or perms_added:
+    if added or replaced or refreshed or perms_added:
         # One write path for every settings file: a merge over what is already there, a copy
         # before the edit, an atomic move in place (project_setup_settings_write).
         written = project_setup_settings_write(file, data)
     return {'file': str(file), 'added': added, 'skipped': skipped, 'updated': refreshed,
-            'backup': written.get('backup', ''), 'env': env_added, 'permissions': perms_added}
+            'backup': written.get('backup', ''), 'env': '', 'permissions': perms_added}
 
 
 def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=False,

@@ -691,7 +691,8 @@ there is no parsing of someone else's output by regularities at all; the hook re
   `→ no suitable tool (score)`. The show is one-shot: after the show the cursor at the time of the
   last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
   skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
-  journal. Details — `docs/claude_session_switch.md`.
+  journal. The session table that shows the recipes graduated with the session machinery —
+  `docs/ecosystem.md`.
 
 ⚠ Records are written only by the points that print the result to the human: the `tool_recipe_show`
 library (it is called from the library and from the CLI) and the `--map` branch — the journal does

@@ -7,14 +7,14 @@ The smoke check of the layer's live entry points: the layer is called the way th
 ## ⚠⚠ Why this check exists when a suite exists
 
 The suite imports modules one by one — it proves each piece imports, not that the layer is
-**called from outside**: `bin/cct` from a synthetic project, the status line's
-`python3 -m claude_.session.claude_session_switch table` with `PYTHONPATH=<checkout>`, the
-plugin hooks with a JSON event on stdin. Two regressions passed the full suite and were pushed
-precisely in the way the layer is called, not in the modules: `bin/cct` on the old `tools/`
-layout asked for `project.project_tools` (a rename away from the real package name), and a
-module-level `__getattr__` shim in the session table never served the module's own global
-lookups. A smoke check runs the entry points the way outside callers run them — in a
-subprocess, with a clean environment and a timeout.
+**called from outside**: `bin/cct` from a synthetic project, the plugin hooks with a JSON
+event on stdin. Two regressions passed the full suite and were pushed precisely in the way
+the layer is called, not in the modules: `bin/cct` on the old `tools/` layout asked for
+`project.project_tools` (a rename away from the real package name), and a module-level
+`__getattr__` shim in a table module never served the module's own global lookups (that
+table graduated into an extension plugin, which ships its own smoke probe). A smoke check
+runs the entry points the way outside callers run them — in a subprocess, with a clean
+environment and a timeout.
 
 ## What runs, and where
 
@@ -30,14 +30,12 @@ human's session), inside a total budget of 60 seconds:
 | `cct_no_project`     | `bin/cct find` from a dir with no markers — straight, and via a `~/.local/bin/cct` symlink |
 | `cct_pip_entry`      | `bin/cct` in a pip project execs its `.venv/bin/cct`, args and cwd through |
 | `cct_pip_nested`     | a pip project under a submodule checkout — no climb to the outer one |
-| `session_table_*`    | the status line's call, both module names, from a temp cwd            |
 | `hooks_*`            | `hooks/hook.sh` for a PreToolUse Bash and Write event, JSON on stdin  |
 | `imports`            | every `src/clacoto/<pkg>` imports — one subprocess, failures collected |
 | `plugin_installed`   | the copy installed under the Claude home is not a stale commit of this repo (a plugin repo only) |
 
 ⚠ Interpreter: the probes run under the interpreter of the process that calls the check
-(`sys.executable` — the gate's own), except the session table: that one mimics the external
-caller and takes `python3` from `PATH`, the way the status line does.
+(`sys.executable` — the gate's own).
 
 ## How it answers
 
@@ -50,7 +48,7 @@ checks skip what is missing. Each failing probe is one `stop` finding with the c
 last lines of its stderr — the layer does not leave with a broken entry point. A probe left
 without time is a `look` note: the budget is a promise to the caller, not a layer failure.
 
-Search: smoke check entry points; live entry points before a layer push; smoke the cct, session table and hook call sites.
+Search: smoke check entry points; live entry points before a layer push; smoke the cct and hook call sites.
 """
 import json
 import os
@@ -372,34 +370,6 @@ def _deploy_smoke_probe_cct_pip_nested(base: Path, tmp: Path, timeout: float) ->
     return []
 
 
-def _deploy_smoke_probe_session_table(base: Path, tmp: Path, timeout: float) -> list:
-    """The session table exactly as the status line calls it — the short name, the full one, and
-    the core panel entry (`tool_.tool_usage_session_panel`, the documented start with the tools
-    column wired — the systemd unit's ExecStart).
-
-    ⚠ The one probe that does not use the gate's interpreter: it mimics the external caller and
-    takes `python3` from `PATH`, with `PYTHONPATH` set the way the status line sets it — from a
-    temp cwd, like any other caller outside the checkout.
-    """
-    calls = (('session_table_short', 'claude_.session.claude_session_switch', str(base)),
-             ('session_table_full', 'clacoto.claude_.session.claude_session_switch',
-              ':'.join([str(base / 'src'), str(base / 'scripts'), str(base)])),
-             ('session_table_core', 'tool_.tool_usage_session_panel', str(base)))
-    found = []
-    for name, module, pythonpath in calls:
-        root = tmp / name
-        root.mkdir()
-        result = deploy_smoke_probe(
-            name, ['python3', '-m', module, 'table', '--rows', '5'], root,
-            env=deploy_smoke_env_clean({'PYTHONPATH': pythonpath}), timeout=timeout)
-        if result['rc'] != 0:
-            found.append(_deploy_smoke_verdict(
-                result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish'))
-        elif DEPLOY_SMOKE_TRACEBACK in result['err']:
-            found.append(_deploy_smoke_verdict(result, 'a Python traceback in stderr'))
-    return found
-
-
 def _deploy_smoke_probe_hooks(base: Path, tmp: Path, timeout: float) -> list:
     """`hooks/hook.sh` for a PreToolUse Bash and Write event: JSON on stdin, a sane answer out.
 
@@ -494,7 +464,7 @@ def _deploy_smoke_probe_plugin_installed(base: Path, tmp: Path, timeout: float) 
 # ⚠ Below the functions — they are referenced by name; the order is the run order of the probes.
 _DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_old_layout,
                         _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_cct_pip_entry,
-                        _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_probe_session_table,
+                        _deploy_smoke_probe_cct_pip_nested,
                         _deploy_smoke_probe_hooks, _deploy_smoke_probe_imports)
 
 # A plugin repo gets the machine half only: the static half belongs to `deploy_precheck`'s `plugin` check.

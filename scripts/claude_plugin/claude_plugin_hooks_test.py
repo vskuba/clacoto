@@ -157,7 +157,7 @@ def test_hook_standalone_error_is_not_a_block(tmp_path, monkeypatch):
     root = _project(tmp_path)
     _spawner(monkeypatch, code=1)
     assert claude_plugin_hook.claude_plugin_hook_main(
-        'claude_/hook/claude_hook_session_goal.py', stdin=_payload(root)) == 0
+        'claude_/hook/claude_hook_tool_usage.py', stdin=_payload(root)) == 0
 
 
 def test_hook_broken_input_is_silent(tmp_path, monkeypatch):

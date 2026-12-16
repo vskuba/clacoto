@@ -50,38 +50,11 @@
             ]
           }
         ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "hooks/claude_hook/claude_hook_session_goal.py"
-            ],
-            "timeout": 10
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "hooks/claude_hook/claude_hook_session_name.py"
-            ]
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "hooks/claude_hook/claude_hook_session_goal.py"
-            ]
-          },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
@@ -102,13 +75,6 @@
     "Stop": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "hooks/claude_hook/claude_hook_session_goal_stop.py"
-            ]
-          },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",

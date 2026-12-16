@@ -119,6 +119,11 @@ class TestWalkCost:
     def test_result_memoized_while_path_stays(self, tmp_path, monkeypatch):
         """Within the TTL and an unchanged `sys.path` the floors are walked once, not per call."""
         _floor(tmp_path, monkeypatch, alpha='FLAG = 1\n')
+        # A machine plugin floor may carry an extension that mutates `sys.path` on import
+        # (a harness lays its own floor there): the insert would invalidate the memo between
+        # the two calls and the measurement would count a second walk. Measure on a path of
+        # this test's own floor alone — the memo mechanics, not the machine's plugins.
+        monkeypatch.setattr(sys, 'path', [str(tmp_path / 'floor')])
         walks = []
         real_names = claude_plugin_ext._claude_plugin_ext_floor_names
         monkeypatch.setattr(claude_plugin_ext, '_claude_plugin_ext_floor_names',

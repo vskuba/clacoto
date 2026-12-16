@@ -1,4 +1,4 @@
-"""tool_usage_session_test: the journal tally by session, the overall split, and the live view with the tools column."""
+"""tool_usage_session_test: the journal tally by session and the overall split."""
 from clacoto.tool_.tool_usage import TOOL_USAGE_SESSION_ENV, tool_usage_log
 from clacoto.tool_.tool_usage_session import tool_usage_session_counts
 
@@ -78,26 +78,6 @@ def test_recipe_records_without_session_are_nobody(tmp_path):
     journal.write_text(_json.dumps({'t': 1, 'kind': 'recipe', 'project': 'app',
                                     'recipe': 'x', 'root': '/'}) + '\n')
     assert tool_usage_session_counts(str(journal)) == {}
-
-
-def test_live_hands_the_counts_provider_to_the_live_table(monkeypatch):
-    """The core side of the `tools` column: the live view registers the session counts and returns the table rows."""
-    from clacoto.tool_.tool_usage_session import tool_usage_session_counts, tool_usage_session_live
-    seen = {}
-    rows = [{'sessionId': 's1', 'name': 'x', 'status': 'busy', 'tools': {}}]
-
-    def fake_provider(provider=None):
-        seen['provider'] = provider
-        return provider
-
-    def fake_list():
-        seen['listed'] = True
-        return rows
-
-    monkeypatch.setattr('clacoto.tool_.tool_usage_session.claude_session_live_counts_provider', fake_provider)
-    monkeypatch.setattr('clacoto.tool_.tool_usage_session.claude_session_live_list', fake_list)
-    assert tool_usage_session_live() == rows
-    assert seen['provider'] is tool_usage_session_counts and seen['listed']
 
 
 def test_service_modules_are_not_runs(tmp_path):

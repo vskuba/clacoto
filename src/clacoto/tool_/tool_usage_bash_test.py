@@ -1,3 +1,4 @@
+"""tool_usage_bash_test: which Bash commands count as tool runs, and how the journal records them."""
 import json
 from pathlib import Path
 
@@ -72,9 +73,10 @@ def test_heredoc_written_to_a_file_is_not_a_run():
 
 
 def test_from_package_import_module_names_the_module():
-    command = "python3 - <<EOF\nfrom claude_.session import claude_session_switch as switch\nEOF"
+    """`from <package> import <module>` names the module itself, not the package."""
+    command = "python3 - <<EOF\nfrom claude_.session import claude_session_transcript as transcript\nEOF"
     assert _keys(tool_usage_bash_runs(command, [ROOT])) == [
-        ('clacoto.claude_.session.claude_session_switch', '', 'import')]
+        ('clacoto.claude_.session.claude_session_transcript', '', 'import')]
 
 
 def test_same_tool_twice_in_one_command_counts_once():

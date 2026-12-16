@@ -15,8 +15,6 @@
 # A new file with Russian prose is NOT allowed: translate it, do not add it here.
 
 # ── hooks/claude_hook ──
-hooks/claude_hook/claude_hook_session_goal.py:*стоп*  # the 'стоп' trigger word and its comment — data
-hooks/claude_hook/claude_hook_session_goal_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
 hooks/claude_hook/claude_hook_tool_stats.py:*  # the 'статистика инструментов' live trigger, its regex and docstring references
 hooks/claude_hook/claude_hook_tool_stats_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
 
@@ -27,8 +25,6 @@ src/clacoto/mysql_/migration/mysql_migration_check_test.py:*  # Cyrillic passthr
 src/clacoto/mysql_/mysql_rehearse_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
 
 # ── src/clacoto ──
-src/clacoto/claude_/session/claude_session_goal_memory.py:*а-яёіїєґ*  # the Cyrillic-detection regex range
-src/clacoto/claude_/session/claude_session_goal_memory_test.py:*  # Cyrillic-detection fixtures
 src/clacoto/code_/code_cyrillic.py:*  # the Cyrillic-identifier detector: range data and quoted examples
 src/clacoto/code_/code_cyrillic_test.py:*  # Cyrillic-detection fixtures
 src/clacoto/commit_/commit_style.py:*правка*  # Russian commit-subject stop-words (_STOP set)

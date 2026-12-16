@@ -166,6 +166,7 @@ def test_json_shape(tmp_path):
 
 
 def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
+    """The hooks merge keeps foreign entries, adds no env variables, and a second pass changes not a byte."""
     root = _project(tmp_path)
     settings = root / '.claude' / 'settings.local.json'
     _write(settings, '''
@@ -175,8 +176,8 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     ''')
     report = project_setup_claude_hooks(root, 'project')
     data = json.loads(settings.read_text(encoding='utf-8'))
-    assert report['added'] and report['env'] == 'CLAUDE_SESSION_GOAL_PYPATH'
-    assert data['env'] == {'MINE': '1', 'CLAUDE_SESSION_GOAL_PYPATH': str(REPO)}
+    assert report['added'] and report['env'] == ''
+    assert data['env'] == {'MINE': '1'}                  # setup adds no environment variables
     foreign = [entry for group in data['hooks']['PreToolUse'] if group['matcher'] == 'Bash'
                for entry in group['hooks'] if '/foreign/x.py' in entry['command']]
     assert foreign, 'a foreign hook must survive the merge'
@@ -184,13 +185,10 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert sorted(cmd.split()[-1] for cmd in _glob_commands(data, 'claude_hook_dispatch.py')) == \
         ['post-bash', 'pre-bash', 'pre-write']
     assert _glob_commands(data, 'claude_hook_gate_deploy.py') == []
-    # outside groups — still a separate command; the goal hook now appears twice: on the prompt
-    # and as insurance after AskUserQuestion (there it only damps the alarm, hence the timeout)
-    goal = [entry for event in ('UserPromptSubmit', 'PostToolUse')
-            for group in data['hooks'].get(event, [])
-            for entry in group['hooks'] if 'claude_hook_session_goal.py' in entry['command']]
-    assert len(goal) == 2
-    assert [one.get('timeout') for one in goal] == [None, 10]
+    # the session hooks graduated with the session machinery: setup writes none of them
+    assert not [cmd for event in data['hooks'].values() for group in event
+                for entry in group['hooks'] for cmd in [entry['command']]
+                if 'claude_hook_session' in cmd]
     assert report['backup'] and Path(report['backup']).is_file()
     before = settings.read_bytes()
     again = project_setup_claude_hooks(root, 'project')

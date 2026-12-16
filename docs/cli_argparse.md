@@ -55,5 +55,5 @@ In clacoto the class stands in all CLIs with subparsers and in circleci_ (for th
 subcommands, at least the `unrecognized arguments` over flags is fixed): `src/clacoto/jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser_`, `pdf_`, `font_`, `video_`, `tiktok_`,
 `whatsapp_`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,
-`opensearch_`, `image_manifest`, `text_grammar`, `translate_*`, `claude_session_switch`.
+`opensearch_`, `image_manifest`, `text_grammar`, `translate_*`.
 A new CLI with subcommands is written on it right away.

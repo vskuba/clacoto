@@ -93,12 +93,11 @@ listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` s
 reached — the entry point once asked for a package that does not exist there), `bin/cct` with no
 project around, `bin/cct` in a synthetic pip project (its `.venv/bin/cct` stub must be exec'd,
 args and cwd through), the same pip project nested under a checkout with the submodule layout
-(the walk must stop at the nearest `.clacoto/`, not climb to the outer project), the session
-table exactly as the status line calls it (`python3 -m
-claude_.session.claude_session_switch table` from a temp cwd — a module-level `__getattr__` shim
-once died here with a `NameError` while every unit test passed), `hooks/hook.sh` for a PreToolUse
-Bash and Write event, and one subprocess importing every `src/clacoto/<pkg>`. Each failing probe
-is one `stop` finding with the command and the last lines of its stderr.
+(the walk must stop at the nearest `.clacoto/`, not climb to the outer project),
+`hooks/hook.sh` for a PreToolUse Bash and Write event, and one subprocess importing every
+`src/clacoto/<pkg>`. Each failing probe is one `stop` finding with the command and the last
+lines of its stderr. (The session-table probe graduated with the session machinery — the
+session extension plugin ships its own panel smoke probe.)
 
 Run it standalone: `python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
 

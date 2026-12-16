@@ -259,10 +259,11 @@ it — through such a value an old machine's config still answers, a real edit w
 added `.clacoto/.env` line in the project's `.gitignore` keeps the file out of the
 public history; a re-run of setup never edits a value — it appends only the missing
 keys and names them in the report. The keys: `CLACOTO_NAME`,
-`BROWSER_TAB_CHROME_PROFILE`, `CLAUDE_SESSION_WRAPPER`, `LLM_LOCAL_BIN`, `LLM_MODEL`,
+`BROWSER_TAB_CHROME_PROFILE`, `LLM_LOCAL_BIN`, `LLM_MODEL`,
 `LLM_LARGE_API_URL`, `LLM_VISION_API_URL`, `LLM_VISION_API_URL_FALLBACK`,
 `LLM_RERANK_API_URL`, `LLM_API_KEY` (per-role variants keep the role word:
-`LLM_<SIZE>_API_URL`).
+`LLM_<SIZE>_API_URL`). A variable only an extension reads is declared by the
+extension itself (`docs/ecosystem.md` §3.4), not by this registry.
 
 Precedence is the same for every reader: the real environment > `.clacoto/.env` >
 the deprecated fallbacks — the project's own `.env`/`.env.local` (for `CLACOTO_NAME`)

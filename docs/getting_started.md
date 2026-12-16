@@ -374,10 +374,6 @@ a hook calls project modules, that project's venv is more reliable:
         "matcher": "",
         "hooks": [
           {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_name.py"},
-          {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal.py"},
-          {"type": "command",
            "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
       }
     ],
@@ -385,8 +381,6 @@ a hook calls project modules, that project's venv is more reliable:
       {
         "matcher": "",
         "hooks": [
-          {"type": "command",
-           "command": "python3 .clacoto/core/hooks/claude_hook/claude_hook_session_goal_stop.py"},
           {"type": "command",
            "command": "python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_stray_file.py"}]
       }
@@ -428,8 +422,9 @@ writes the dispatcher, replacing its own former separate records along the way.
   search (from the journal §8, a cursor over sessions).
 - `claude_hook_tool_usage.py` (`post-bash`) — tool launches from agent commands —
   into the journal §8.
-- `claude_hook_session_name.py` / `..._goal.py` / `..._goal_stop.py` — the
-  `t `/`g `/`l ` prefixes in a message: a session name and session goals (the status line).
+- The session hooks (the `t `/`g `/`l ` prefixes in a message: a session name and session
+  goals) graduated with the session machinery — the session extension plugin registers
+  its own (`docs/ecosystem.md`); setup writes none of them.
 
 The gates are only those apt without knowing your project; the rest (recon by
 background subagents, layout acceptance by a frame) — optional plugin groups,

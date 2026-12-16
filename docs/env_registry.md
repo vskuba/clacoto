@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 131 exact variables and 14 open families.
+The layer declares 129 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -19,7 +19,6 @@ extension installed (`docs/ecosystem.md`).
 |------|---------|---------|--------|-------|--------------------|
 | `CLACOTO_NAME` | the label journals and tools answer with; default — the project folder name | `(project folder name)` | no | config_/config_local.py | yes |
 | `BROWSER_TAB_CHROME_PROFILE` | the chrome profile folder browser tabs open; empty — the newest home `.*-chrome` folder, else `~/.chrome` | `(empty)` | no | browser/browser_tab.py | yes |
-| `CLAUDE_SESSION_WRAPPER` | the shell wrapper over `claude` for the session switch (docs/claude_session_switch.md); empty — the wrapper with the newest request folder, else plain `claude` | `(empty)` | no | claude_/session.py | yes |
 | `LLM_LOCAL_BIN` | the local model binary, an absolute path to the wrapper over the server; empty — the newest machine-shaped wrapper in `~/.claude/bin` | `(empty)` | no | ai_/ai_local.py | yes |
 | `LLM_MODEL` | the served model name the local server knows; empty — the registry name as is | `(empty)` | no | ai_/ai_local.py | yes |
 | `LLM_LARGE_API_URL` | the address of the large local model, with the /v1 tail — the local server port by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL | `http://127.0.0.1:8000/v1` | no | ai_/ai_local.py | yes |
@@ -75,8 +74,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_PLUGIN_OPTION_EVERYWHERE` | the userConfig option: checkpoints on in all folders | `(empty)` | no | scripts/claude_plugin.py | no |
 | `CLACOTO_PLUGIN_EVERYWHERE` | deprecated everywhere env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no |
 | `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | hooks/claude_hook.py | no |
-| `CLAUDE_SESSION_GOAL_PYPATH` | the checkout the session-goal hooks import from; default — the checkout holding the module | `(empty)` | no | claude_/session.py | no |
-| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/var/www/*,~/*` | no | claude_/session.py | no |
+| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/var/www/*,~/*` | no | claude_/session/claude_session_transcript.py | no |
 | `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | hooks/claude_hook/gate/ | no |
 | `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | hooks/claude_hook/gate/ | no |

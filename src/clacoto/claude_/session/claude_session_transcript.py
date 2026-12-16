@@ -3,15 +3,16 @@
 The transcript is `~/.claude/projects/<folder as a slug>/<sessionId>.jsonl`; the slug is the project path
 where everything but latin letters and digits is replaced with `-`.
 
-What is in it — the tokens and the title — is read on by `claude_session_tokens`.
+What is in it — the tokens and the title — is read on by the session machinery
+(the extension plugin the rest of `claude_/session/` graduated into).
 
 A pass that resolves dead cached paths of many sessions (`claude_session_transcript_pass`) shares
 one index of the projects tree: the scan is built once per pass, not once per session — a glob per
 session walked every project folder for each of them on every table build.
 
 This module is the frozen plugin-facing surface of the session machinery (`docs/ecosystem.md` §4.1):
-it stays in the base when the rest of `claude_/session/` graduates into the session plugin, and it
-imports only the standard library — no edge to any module that moves.
+it stayed in the base when the rest of `claude_/session/` graduated into the session plugin, and it
+imports only the standard library — no edge to any module that moved.
 
 Search: where is the session transcript, the transcript of a Claude session, the project folder of a session.
 """
@@ -103,6 +104,8 @@ def claude_session_transcript_path(session_id: str, cwd: str = '') -> str:
 
 def claude_session_transcript_cwd(session_id: str) -> str:
     """The project folder of a session by its transcript — when the process is gone already and there is nobody to ask.
+
+    Search: the project folder of a session, session cwd by transcript, which project a session ran in.
 
     The transcript catalogue is a slug of the project path (everything but latin letters and digits is `-`);
     it does not expand back unambiguously, so it is compared with the slugs of real folders taken from

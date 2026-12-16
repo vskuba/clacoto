@@ -1,7 +1,7 @@
 """
 How many tools a Claude Code session ran and how many recipes it was shown — a count from the `tool_usage` journal by its number.
 
-Search: tools used per session, tool usage journal counts, session runs and finds summary, live sessions with tool counts.
+Search: tools used per session, tool usage journal counts, session runs and finds summary.
 
 The session number is written by `tool_usage_log` itself: the agent console puts it into the environment of commands
 (Claude Code — `CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`), and records from the session
@@ -13,14 +13,11 @@ diagnostics and search are not work done with tools, and the find itself is alre
 The change also cleans old journal records — the tail counts, not a snapshot at the moment of the change.
 
     python3 -m tool_.tool_usage_session <sessionId>    # session summary and overall for 7 days
-    python3 -m tool_.tool_usage_session --live         # the live sessions table with the tools column
 
-`--live` is the core side of the live table's `tools` column: `tool_usage_session_live` hands
-`tool_usage_session_counts` to `claude_session_live_list` as the counts provider and prints one
-line per live session (name, status, runs, finds, failed). The table itself is the tool
-`claude_.session.claude_session_live`; its own CLI prints it without the column. The panel
-(click server and status-line table) is started through the sibling core entry
-`tool_.tool_usage_session_panel`, which registers the same provider for `claude_session_switch`.
+`tool_usage_session_counts` is part of the frozen plugin-facing surface (`docs/ecosystem.md`
+§4.1): the session extension plugin registers it as the live table's counts provider. The
+live table itself and the panel graduated with the session machinery — the base keeps the
+journal tally only.
 """
 import argparse
 import json
@@ -29,7 +26,6 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from clacoto.claude_.session.claude_session_live import claude_session_live_counts_provider, claude_session_live_list
 from clacoto.tool_.tool_usage import TOOL_USAGE_FILE, TOOL_USAGE_SERVICE_PREFIXES
 
 # How many bytes of the journal tail to read: the session table calls the count once per ~2 s,
@@ -107,25 +103,6 @@ def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DA
     return dict(_tool_usage_session_sorted(item), days=days)
 
 
-def tool_usage_session_live() -> list:
-    """
-    The live Claude Code sessions with their tool counts — the core side of the live table's `tools` column.
-
-    Search: live sessions with tool counts, session table tools column, live view of tool usage.
-
-    Hands `tool_usage_session_counts` to `claude_session_live_list` as the counts provider
-    (registering it in `claude_session_live_counts_provider`, so a later bare call of the tool
-    carries the column too) and returns the rows: each carries `sessionId`, `name`, `status`
-    and `tools` — `{runs, finds, failed, recipes, tools, projects}` of the session's journal
-    records (empty dict — no counted runs yet).
-
-    Returns:
-        The rows of `claude_session_live_list`, fresh on top.
-    """
-    claude_session_live_counts_provider(tool_usage_session_counts)
-    return claude_session_live_list()
-
-
 def _tool_usage_session_target(path: str) -> Path:
     # The journal file: the argument, the environment, then the default — one rule for every reader.
     return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
@@ -193,17 +170,10 @@ def _tool_usage_session_sorted(item: dict) -> dict:
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(
         prog='python3 -m tool_.tool_usage_session',
-        description='Tool counts by Claude Code session: the JSON summary by session ids, or the live table with the tools column.')
+        description='Tool counts by Claude Code session: the JSON summary by session ids.')
     ap.add_argument('sessions', nargs='*', help='session ids to print; empty — every session in the journal')
-    ap.add_argument('--live', action='store_true', help='the live sessions table with the tools column')
     ns = ap.parse_args()
-    if ns.live:
-        for row in tool_usage_session_live():
-            tools = row.get('tools') or {}
-            print(f"{'●' if row['status'] == 'busy' else '○'} {row['name'][:34]:<34} {row['status']:<6} "
-                  f"runs {tools.get('runs', 0):>3}  finds {tools.get('finds', 0):>3}  failed {tools.get('failed', 0):>2}")
-    else:
-        counts = tool_usage_session_counts()
-        wanted = ns.sessions or list(counts)
-        print(json.dumps({'overall': tool_usage_session_overall(),
-                          **{sid: counts.get(sid, {}) for sid in wanted}}, ensure_ascii=False, indent=1))
+    counts = tool_usage_session_counts()
+    wanted = ns.sessions or list(counts)
+    print(json.dumps({'overall': tool_usage_session_overall(),
+                      **{sid: counts.get(sid, {}) for sid in wanted}}, ensure_ascii=False, indent=1))
