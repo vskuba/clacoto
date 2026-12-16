@@ -11,18 +11,6 @@ import pytest
 import clacoto.project.project_probe_ssh as mod
 
 
-def _ssh(monkeypatch, rc=0, out='ok\n', err=''):
-    """`ssh_x` is a double that records the calls; the return value is the list (target, script, args)."""
-    seen = []
-
-    def ssh_x(target, script, *, container='', args=None, **kw):
-        seen.append((target, script, args))
-        return {'code': rc, 'output': out, 'error': err}
-
-    monkeypatch.setattr(mod, 'ssh_x', ssh_x)
-    return seen
-
-
 # ————— packing and delivering the code —————
 
 def test_plain_code_delivered_as_value_not_in_script(tmp_path, monkeypatch):
@@ -93,3 +81,15 @@ def test_error_falls_back_to_output_when_stderr_empty(tmp_path, monkeypatch):
     _ssh(monkeypatch, rc=7, out='something on stdout', err='')
     with pytest.raises(RuntimeError, match='something on stdout'):
         mod.project_probe_ssh('print(1)', 'host')
+
+
+def _ssh(monkeypatch, rc=0, out='ok\n', err=''):
+    """`ssh_x` is a double that records the calls; the return value is the list (target, script, args)."""
+    seen = []
+
+    def ssh_x(target, script, *, container='', args=None, **kw):
+        seen.append((target, script, args))
+        return {'code': rc, 'output': out, 'error': err}
+
+    monkeypatch.setattr(mod, 'ssh_x', ssh_x)
+    return seen

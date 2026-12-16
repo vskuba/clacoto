@@ -19,11 +19,6 @@ from clacoto.browser.browser_secret import (
 )
 
 
-def _key(seed: int) -> str:
-    """A working Fernet key — 32 bytes in base64, as the format requires."""
-    return base64.urlsafe_b64encode(bytes((seed * 7 + i) % 256 for i in range(32))).decode()
-
-
 @pytest.fixture
 def key1(monkeypatch):
     monkeypatch.setenv(BROWSER_SECRET_ENV_KEY, _key(1))
@@ -149,3 +144,8 @@ def test_working_key_is_reported(monkeypatch):
 
     assert browser_secret_ready() is True
     assert secret._fernet() is not None
+
+
+def _key(seed: int) -> str:
+    """A working Fernet key — 32 bytes in base64, as the format requires."""
+    return base64.urlsafe_b64encode(bytes((seed * 7 + i) % 256 for i in range(32))).decode()

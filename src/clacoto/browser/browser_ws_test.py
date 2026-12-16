@@ -14,62 +14,6 @@ import clacoto.browser.browser_ws as ws
 _REAL_SLEEP = asyncio.sleep
 
 
-class _Socket:
-    def __init__(self, url):
-        self.url = url
-
-
-class _Page:
-    def __init__(self, url='https://other.test/home'):
-        self.url = url
-        self.gotos = []
-        self.clicks = []
-        self.handlers = {}
-
-    def on(self, event, handler):
-        self.handlers[event] = handler
-
-    async def goto(self, url, **kwargs):
-        self.gotos.append((url, kwargs))
-
-    async def click(self, selector, **kwargs):
-        self.clicks.append(selector)
-
-
-def _wire(monkeypatch, page, opened=None, closed=None, get_result='auto'):
-    """Puts the pool's substitutes; returns the journals of opens and closes."""
-    opened = opened if opened is not None else []
-    closed = closed if closed is not None else []
-    entry = {'session_id': 's9', 'page': page}
-
-    async def session_open(**kwargs):
-        opened.append(kwargs)
-        return {'session_id': 's-own', 'page': page}
-
-    async def session_close(session_id):
-        closed.append(session_id)
-
-    monkeypatch.setattr(ws, 'browser_pool_session_open', session_open)
-    monkeypatch.setattr(ws, 'browser_pool_session_close', session_close)
-    monkeypatch.setattr(ws, 'browser_pool_session_get',
-                        lambda sid: entry if get_result == 'auto' else None)
-    return opened, closed
-
-
-def _fast_sleep(monkeypatch, fire_at=None, page=None, socket_url='wss://chat.test/ws'):
-    """Instant sleep; at the `fire_at` step the page supposedly raises the socket."""
-    calls = []
-
-    async def fake_sleep(seconds):
-        calls.append(seconds)
-        if fire_at is not None and len(calls) == fire_at:
-            page.handlers['websocket'](_Socket(socket_url))
-        await _REAL_SLEEP(0)
-
-    monkeypatch.setattr(asyncio, 'sleep', fake_sleep)
-    return calls
-
-
 # ————— "the same page" —————
 
 @pytest.mark.parametrize('current,target,same', [
@@ -234,3 +178,59 @@ def test_model_bounds_waiting():
     assert ws.BrowserWsCapture(url='https://a.test').wait_sec == ws.BROWSER_WS_WAIT_SEC
     with pytest.raises(Exception):
         ws.BrowserWsCapture(url='https://a.test', wait_sec=0)
+
+
+class _Socket:
+    def __init__(self, url):
+        self.url = url
+
+
+class _Page:
+    def __init__(self, url='https://other.test/home'):
+        self.url = url
+        self.gotos = []
+        self.clicks = []
+        self.handlers = {}
+
+    def on(self, event, handler):
+        self.handlers[event] = handler
+
+    async def goto(self, url, **kwargs):
+        self.gotos.append((url, kwargs))
+
+    async def click(self, selector, **kwargs):
+        self.clicks.append(selector)
+
+
+def _wire(monkeypatch, page, opened=None, closed=None, get_result='auto'):
+    """Puts the pool's substitutes; returns the journals of opens and closes."""
+    opened = opened if opened is not None else []
+    closed = closed if closed is not None else []
+    entry = {'session_id': 's9', 'page': page}
+
+    async def session_open(**kwargs):
+        opened.append(kwargs)
+        return {'session_id': 's-own', 'page': page}
+
+    async def session_close(session_id):
+        closed.append(session_id)
+
+    monkeypatch.setattr(ws, 'browser_pool_session_open', session_open)
+    monkeypatch.setattr(ws, 'browser_pool_session_close', session_close)
+    monkeypatch.setattr(ws, 'browser_pool_session_get',
+                        lambda sid: entry if get_result == 'auto' else None)
+    return opened, closed
+
+
+def _fast_sleep(monkeypatch, fire_at=None, page=None, socket_url='wss://chat.test/ws'):
+    """Instant sleep; at the `fire_at` step the page supposedly raises the socket."""
+    calls = []
+
+    async def fake_sleep(seconds):
+        calls.append(seconds)
+        if fire_at is not None and len(calls) == fire_at:
+            page.handlers['websocket'](_Socket(socket_url))
+        await _REAL_SLEEP(0)
+
+    monkeypatch.setattr(asyncio, 'sleep', fake_sleep)
+    return calls

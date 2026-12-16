@@ -29,29 +29,6 @@ CONTAINER_ENV = ['MYSQL_HOST=mysql', 'MYSQL_PORT=3306',
                  'PYTHONPATH=/app:/app/clacoto', 'PATH=/usr/local/bin']
 
 
-def _fake_docker(monkeypatch, rows=SERVICES, containers='app-uvicorn-1\n',
-                 env_rows=CONTAINER_ENV, compose_rc=0, garbage=False):
-    """Every `docker` call goes into `calls`; an unknown docker call is a loud error."""
-    calls = []
-
-    def run(argv, *args, **kwargs):
-        argv = [str(item) for item in argv]
-        calls.append((argv, kwargs))
-        if argv[:3] == ['docker', 'compose', 'ps']:
-            text = '\n'.join(json.dumps(row) for row in rows)
-            if garbage:
-                text = 'not json\n' + text      # a header/noise in the NDJSON stream
-            return subprocess.CompletedProcess(argv, compose_rc, text, '')
-        if argv[:2] == ['docker', 'ps']:
-            return subprocess.CompletedProcess(argv, 0, containers, '')
-        if argv[:2] == ['docker', 'inspect']:
-            return subprocess.CompletedProcess(argv, 0, json.dumps(env_rows), '')
-        raise AssertionError(f'an unknown call: {argv}')
-
-    monkeypatch.setattr(pp.subprocess, 'run', run)
-    return calls
-
-
 # ————— project_probe_env: the parse and the address substitution —————
 
 def test_service_names_and_ports_become_host_addresses(tmp_path, monkeypatch):
@@ -99,33 +76,6 @@ def test_service_not_running_is_explained(tmp_path, monkeypatch):
         pp.project_probe_env('uvicorn', root=tmp_path)
 
 
-# ————— project_probe: the wrapper, the environment, a foreign return code —————
-
-def _scene(tmp_path, monkeypatch, out='ok\n', rc=0, err=''):
-    """A double for both docker and the python launch; the return value is the records of the python calls."""
-    calls = []
-    python = tmp_path / '.venv' / 'bin' / 'python'
-    python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_text('#!/bin/sh\n', encoding='utf-8')
-
-    def run(argv, *args, **kwargs):
-        argv = [str(item) for item in argv]
-        if argv[0] == str(python):
-            calls.append((argv, kwargs))
-            return subprocess.CompletedProcess(argv, rc, out, err)
-        if argv[:3] == ['docker', 'compose', 'ps']:
-            return subprocess.CompletedProcess(argv, 0,
-                                               '\n'.join(json.dumps(r) for r in SERVICES), '')
-        if argv[:2] == ['docker', 'ps']:
-            return subprocess.CompletedProcess(argv, 0, 'app-uvicorn-1\n', '')
-        if argv[:2] == ['docker', 'inspect']:
-            return subprocess.CompletedProcess(argv, 0, json.dumps(['MYSQL_HOST=mysql']), '')
-        raise AssertionError(f'an unknown call: {argv}')
-
-    monkeypatch.setattr(pp.subprocess, 'run', run)
-    return calls, python
-
-
 def test_probe_wraps_code_with_await(tmp_path, monkeypatch):
     calls, _ = _scene(tmp_path, monkeypatch)
     assert pp.project_probe('x = await f()\nprint(x)', root=tmp_path) == 'ok\n'
@@ -169,3 +119,53 @@ def test_probe_failure_raises_with_stderr_tail(tmp_path, monkeypatch):
         pp.project_probe('boom()', root=tmp_path)
     assert 'exited with 2' in str(err.value)
     assert 'X' * 500 in str(err.value) and 'X' * 501 not in str(err.value)
+
+
+def _fake_docker(monkeypatch, rows=SERVICES, containers='app-uvicorn-1\n',
+                 env_rows=CONTAINER_ENV, compose_rc=0, garbage=False):
+    """Every `docker` call goes into `calls`; an unknown docker call is a loud error."""
+    calls = []
+
+    def run(argv, *args, **kwargs):
+        argv = [str(item) for item in argv]
+        calls.append((argv, kwargs))
+        if argv[:3] == ['docker', 'compose', 'ps']:
+            text = '\n'.join(json.dumps(row) for row in rows)
+            if garbage:
+                text = 'not json\n' + text      # a header/noise in the NDJSON stream
+            return subprocess.CompletedProcess(argv, compose_rc, text, '')
+        if argv[:2] == ['docker', 'ps']:
+            return subprocess.CompletedProcess(argv, 0, containers, '')
+        if argv[:2] == ['docker', 'inspect']:
+            return subprocess.CompletedProcess(argv, 0, json.dumps(env_rows), '')
+        raise AssertionError(f'an unknown call: {argv}')
+
+    monkeypatch.setattr(pp.subprocess, 'run', run)
+    return calls
+
+
+# ————— project_probe: the wrapper, the environment, a foreign return code —————
+
+def _scene(tmp_path, monkeypatch, out='ok\n', rc=0, err=''):
+    """A double for both docker and the python launch; the return value is the records of the python calls."""
+    calls = []
+    python = tmp_path / '.venv' / 'bin' / 'python'
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text('#!/bin/sh\n', encoding='utf-8')
+
+    def run(argv, *args, **kwargs):
+        argv = [str(item) for item in argv]
+        if argv[0] == str(python):
+            calls.append((argv, kwargs))
+            return subprocess.CompletedProcess(argv, rc, out, err)
+        if argv[:3] == ['docker', 'compose', 'ps']:
+            return subprocess.CompletedProcess(argv, 0,
+                                               '\n'.join(json.dumps(r) for r in SERVICES), '')
+        if argv[:2] == ['docker', 'ps']:
+            return subprocess.CompletedProcess(argv, 0, 'app-uvicorn-1\n', '')
+        if argv[:2] == ['docker', 'inspect']:
+            return subprocess.CompletedProcess(argv, 0, json.dumps(['MYSQL_HOST=mysql']), '')
+        raise AssertionError(f'an unknown call: {argv}')
+
+    monkeypatch.setattr(pp.subprocess, 'run', run)
+    return calls, python

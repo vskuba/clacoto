@@ -158,16 +158,6 @@ def test_check_passes_lang_url_and_disabled(monkeypatch):
     assert seen == {'lang': 'uk', 'url': 'http://lt:9', 'disabled': ('R1', 'R2')}
 
 
-class _Resp(io.StringIO):
-    """The urlopen answer: a context manager + a readable JSON body."""
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
 def test_lt_request_builds_form_and_sends_to_v2_check(monkeypatch):
     """The `text`/`language`/`disabledRules` form to `/v2/check` — the LanguageTool API contract."""
     sent = {}
@@ -229,12 +219,6 @@ def test_lt_request_network_error_retries_three_times(monkeypatch):
     monkeypatch.setattr(g.urllib.request, 'urlopen', fake)
     assert _lt_request('t', 'uk', 'http://x', ()) == ['ok']
     assert sleeps == [3, 3, 3]
-
-
-# ————— server: whether to bring it up —————
-
-def _boom_run(*a, **k):
-    raise AssertionError('do not touch docker')
 
 
 def test_server_alive_answers_are_enough(monkeypatch):
@@ -416,3 +400,19 @@ def test_cli_check_text_prints_findings(monkeypatch, capsys):
     assert main(['check', '--text', 'кликни тут']) == 0
     out = capsys.readouterr().out
     assert 'кликни' in out and '1 findings' in out and 'R:' in out
+
+
+class _Resp(io.StringIO):
+    """The urlopen answer: a context manager + a readable JSON body."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+# ————— server: whether to bring it up —————
+
+def _boom_run(*a, **k):
+    raise AssertionError('do not touch docker')

@@ -8,21 +8,6 @@ import pytest
 from clacoto.commit_.commit_pr_env import commit_pr_env_markers, commit_pr_env_sync
 
 
-def _run(cwd, *argv):
-    subprocess.run(argv, cwd=cwd, check=True, capture_output=True, text=True)
-
-
-def _commit(work, files: dict, msg: str):
-    for name, text in files.items():
-        (work / name).write_text(text)
-    _run(work, 'git', 'add', '-A')
-    _run(work, 'git', 'commit', '-qm', msg)
-
-
-def _lock(hash_: str, extra: str = '') -> str:
-    return json.dumps({'content-hash': hash_, 'packages': [{'name': 'a', 'v': '1'}], 'x': extra}, indent=1) + '\n'
-
-
 @pytest.fixture
 def repo(tmp_path):
     """origin with master and dev diverged in composer.lock; the working copy is a clone."""
@@ -75,3 +60,18 @@ def test_markers_found(tmp_path):
     (tmp_path / 'b.md').write_text('title\n=======\ntext with ======= inside\n')
     found = commit_pr_env_markers(str(tmp_path), ['a.lock', 'b.md', 'missing.txt'])
     assert [(p, n) for p, n, _ in found] == [('a.lock', 2), ('a.lock', 4), ('a.lock', 6)]
+
+
+def _run(cwd, *argv):
+    subprocess.run(argv, cwd=cwd, check=True, capture_output=True, text=True)
+
+
+def _commit(work, files: dict, msg: str):
+    for name, text in files.items():
+        (work / name).write_text(text)
+    _run(work, 'git', 'add', '-A')
+    _run(work, 'git', 'commit', '-qm', msg)
+
+
+def _lock(hash_: str, extra: str = '') -> str:
+    return json.dumps({'content-hash': hash_, 'packages': [{'name': 'a', 'v': '1'}], 'x': extra}, indent=1) + '\n'

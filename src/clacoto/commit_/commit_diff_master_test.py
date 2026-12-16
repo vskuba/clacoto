@@ -11,21 +11,6 @@ import pytest
 from clacoto.commit_ import commit_diff_master as m
 
 
-def _git(cwd, *argv):
-    got = subprocess.run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
-    assert got.returncode == 0, (argv, got.stderr)
-    return got.stdout
-
-
-def _commit(work, files: dict, msg: str):
-    for name, blob in files.items():
-        path = work / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(blob if isinstance(blob, bytes) else blob.encode())
-    _git(work, 'add', '-A')
-    _git(work, 'commit', '-qm', msg)
-
-
 @pytest.fixture
 def repo(tmp_path):
     """origin + clone: `master` with the base, `feature` with a change of text, binary,
@@ -169,3 +154,18 @@ def test_matches_plain_and_broken_regex():
     assert m._matches('migrations/', 'a/migrations/b.py') is True
     assert m._matches('migrations/', 'a/b.py') is False
     assert m._matches('([', 'x') is False
+
+
+def _git(cwd, *argv):
+    got = subprocess.run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
+    assert got.returncode == 0, (argv, got.stderr)
+    return got.stdout
+
+
+def _commit(work, files: dict, msg: str):
+    for name, blob in files.items():
+        path = work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(blob if isinstance(blob, bytes) else blob.encode())
+    _git(work, 'add', '-A')
+    _git(work, 'commit', '-qm', msg)

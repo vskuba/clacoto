@@ -21,23 +21,6 @@ _MASTER_PIPE = {'id': 'pipe-686', 'number': 686, 'state': 'executed',
                 'vcs': {'branch': 'master', 'revision': 'b' * 40}}
 
 
-class _Get:
-    """`circleci_api_get` from an answer queue by path: calls are logged, past the end — empty."""
-
-    def __init__(self, **responses):
-        self.responses = {path: list(items) for path, items in responses.items()}
-        self.calls = []
-
-    def __call__(self, path, params=None, **over):
-        self.calls.append({**(params or {}), '_path': path})
-        queue = self.responses.get(path, [])
-        return queue.pop(0) if queue else {'items': []}
-
-    def branches(self) -> list:
-        """Which `branch` values went into pipeline-list requests — in order."""
-        return [c.get('branch') for c in self.calls if c['_path'] == _PIPE_URL]
-
-
 def test_pipeline_by_tag_repeats_request_without_filter(monkeypatch):
     """With the tag filter the API served foreign pipelines — a second pass without the filter."""
     got = _Get(**{_PIPE_URL: [{'items': [_MASTER_PIPE]}, {'items': [_TAG_PIPE]}]})
@@ -202,3 +185,20 @@ def test_cli_wrong_command_says_did_you_mean(capsys):
     assert gone.value.code == 2
     err = capsys.readouterr().err
     assert 'invalid choice' in err and 'did you mean: job-log' in err
+
+
+class _Get:
+    """`circleci_api_get` from an answer queue by path: calls are logged, past the end — empty."""
+
+    def __init__(self, **responses):
+        self.responses = {path: list(items) for path, items in responses.items()}
+        self.calls = []
+
+    def __call__(self, path, params=None, **over):
+        self.calls.append({**(params or {}), '_path': path})
+        queue = self.responses.get(path, [])
+        return queue.pop(0) if queue else {'items': []}
+
+    def branches(self) -> list:
+        """Which `branch` values went into pipeline-list requests — in order."""
+        return [c.get('branch') for c in self.calls if c['_path'] == _PIPE_URL]

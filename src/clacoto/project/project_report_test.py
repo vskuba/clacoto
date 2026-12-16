@@ -27,15 +27,6 @@ def shots(tmp_path):
     return folder
 
 
-def _spec(tmp_path, shots):
-    return ReportSpec(title='Checkout works', task='SHOP-42', author='dev', kind='feature',
-                      steps=[ReportStep(title='Login', text='logged in',
-                                        shots=[str(shots / 'login.png')]),
-                             ReportStep(title='Paid', text='receipt ok',
-                                        shots=[str(shots / 'receipt.png')])],
-                      base=str(tmp_path))
-
-
 # --------------------------------------------------------------- the json circle
 
 def test_save_load_roundtrip_and_extra_keys(tmp_path, shots):
@@ -171,18 +162,6 @@ def test_folder_publisher_copies_and_never_collides(tmp_path, shots):
     assert (tmp_path / 'site').glob('SHOP-42-*')
 
 
-def _declare(root, publish_body, rules_body=''):
-    folder = root / 'src/clacoto_'
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / '__init__.py').write_text('', encoding='utf-8')
-    (folder / 'clacoto_report.py').write_text(
-        'from project_.project_report import ReportPublisher\n'
-        'class _Shop(ReportPublisher):\n'
-        '    def publish(self, spec, rendered):\n' + publish_body + '\n'
-        'def clacoto_report_publisher():\n    return _Shop()\n' + rules_body,
-        encoding='utf-8')
-
-
 def test_publisher_and_rules_from_project_file(tmp_path):
     _declare(tmp_path, "        return 'https://issues.shop.example/' + spec.task",
              "def clacoto_report_rules():\n    return {'bugfix': ['Repro']}\n")
@@ -238,6 +217,27 @@ def test_cli_publish_folder_publisher_runs_artifact_saved(tmp_path, shots, monke
     assert _main(['publish', str(spec_path), '--folder', str(tmp_path / 'site'), '--yes',
                   '--formats', 'md']) == 0
     assert saved['task'] == 'SHOP-42' and saved['url'].startswith('file://')
+
+
+def _spec(tmp_path, shots):
+    return ReportSpec(title='Checkout works', task='SHOP-42', author='dev', kind='feature',
+                      steps=[ReportStep(title='Login', text='logged in',
+                                        shots=[str(shots / 'login.png')]),
+                             ReportStep(title='Paid', text='receipt ok',
+                                        shots=[str(shots / 'receipt.png')])],
+                      base=str(tmp_path))
+
+
+def _declare(root, publish_body, rules_body=''):
+    folder = root / 'src/clacoto_'
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / '__init__.py').write_text('', encoding='utf-8')
+    (folder / 'clacoto_report.py').write_text(
+        'from project_.project_report import ReportPublisher\n'
+        'class _Shop(ReportPublisher):\n'
+        '    def publish(self, spec, rendered):\n' + publish_body + '\n'
+        'def clacoto_report_publisher():\n    return _Shop()\n' + rules_body,
+        encoding='utf-8')
 
 
 if __name__ == '__main__':

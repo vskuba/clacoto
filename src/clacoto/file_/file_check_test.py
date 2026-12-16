@@ -21,12 +21,6 @@ HEADS = {'png': b'\x89PNG\r\n\x1a\n', 'jpg': b'\xff\xd8\xff\xe0',
          'gz': b'\x1f\x8b\x08\x00', 'webp': b'RIFF\x10\x00\x00\x00WEBP'}
 
 
-def _put(tmp_path, name, body):
-    p = tmp_path / name
-    p.write_bytes(body)
-    return p
-
-
 # ————— the absence and the placeholder —————
 
 def test_file_check_missing_path_reports_no_file(tmp_path):
@@ -173,3 +167,9 @@ def test_file_check_cli_json_rows_have_shape(tmp_path):
     assert proc.returncode == 1
     assert row['path'] == str(p) and row['intact'] is False and row['bytes'] == 10
     assert row['why'].startswith('size')
+
+
+def _put(tmp_path, name, body):
+    p = tmp_path / name
+    p.write_bytes(body)
+    return p

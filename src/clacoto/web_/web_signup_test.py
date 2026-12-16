@@ -27,39 +27,6 @@ FORM_OK = """<html><body><form action="/do-register" method="post">
 PERSON = {'email': 'a@b.test', 'login': 'tester', 'first': 'Ada', 'last': 'Lovelace'}
 
 
-class _Resp:
-    def __init__(self, text='', status=200, url='https://site.test/registratura'):
-        self.text, self.status_code, self.url, self.headers = text, status, url, {}
-
-
-def _net(monkeypatch, *responses):
-    """A client fake: a queue of answers for GET/POST and a record of what was sent."""
-    class _Client:
-        calls = []
-
-        def __init__(self, queue):
-            self.queue = queue
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-        async def get(self, url, params=None):
-            _Client.calls.append(('GET', url, params))
-            return self.queue.pop(0)
-
-        async def post(self, url, data=None):
-            _Client.calls.append(('POST', url, data))
-            return self.queue.pop(0)
-
-    _Client.calls = []
-    client = _Client(list(responses))
-    monkeypatch.setattr(signup, 'http_pool_client', lambda **kw: client)
-    return client
-
-
 # ————— picking the form and parsing the fields —————
 
 def test_form_with_password_is_the_registration():
@@ -230,3 +197,36 @@ def test_form_parses_action_method_fields_and_wall(monkeypatch):
     out = asyncio.run(web_signup_form('https://site.test/registratura'))
     assert out['ok'] and out['action'] == 'https://site.test/do-register'
     assert out['method'] == 'POST' and 'csrf_token' in out['fields'] and out['wall']['wall'] == ''
+
+
+class _Resp:
+    def __init__(self, text='', status=200, url='https://site.test/registratura'):
+        self.text, self.status_code, self.url, self.headers = text, status, url, {}
+
+
+def _net(monkeypatch, *responses):
+    """A client fake: a queue of answers for GET/POST and a record of what was sent."""
+    class _Client:
+        calls = []
+
+        def __init__(self, queue):
+            self.queue = queue
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, url, params=None):
+            _Client.calls.append(('GET', url, params))
+            return self.queue.pop(0)
+
+        async def post(self, url, data=None):
+            _Client.calls.append(('POST', url, data))
+            return self.queue.pop(0)
+
+    _Client.calls = []
+    client = _Client(list(responses))
+    monkeypatch.setattr(signup, 'http_pool_client', lambda **kw: client)
+    return client

@@ -18,82 +18,8 @@ from starlette.responses import Response
 import clacoto.x402_.x402_serve as serve
 
 
-# ————— fake x402 SDK —————
-
-def _install_fake_x402(monkeypatch, middleware=None):
-    """Replace every x402 module: the return value is a call log in stack-build order.
-
-    `middleware` — what payment_middleware returns instead of the live implementation (a stub
-    marker by default); if None, the test checks only the wiring, not the pipeline behaviour.
-    """
-    log = []
-
-    def facilitator_client(*args, **kwargs):
-        client = types.SimpleNamespace(kind='facilitator')
-        log.append(('client', client))
-        return client
-
-    def resource_server(client):
-        server = types.SimpleNamespace(kind='server', client=client)
-        log.append(('server', server))
-        return server
-
-    def register_exact(srv):
-        log.append(('register', srv))
-
-    def payment_middleware(routes, srv):
-        log.append(('mw', routes, srv))
-        return middleware if middleware is not None else _marker_middleware
-
-    def _marker_middleware(request, call_next):
-        return 'not-a-real-response'
-
-    mods = {
-        'x402': types.ModuleType('x402'),
-        'x402.server': types.ModuleType('x402.server'),
-        'x402.http': types.ModuleType('x402.http'),
-        'x402.http.middleware': types.ModuleType('x402.http.middleware'),
-        'x402.http.middleware.fastapi': types.ModuleType('x402.http.middleware.fastapi'),
-        'x402.mechanisms': types.ModuleType('x402.mechanisms'),
-        'x402.mechanisms.evm': types.ModuleType('x402.mechanisms.evm'),
-        'x402.mechanisms.evm.exact': types.ModuleType('x402.mechanisms.evm.exact'),
-        'x402.mechanisms.evm.exact.register': types.ModuleType('x402.mechanisms.evm.exact.register'),
-    }
-    mods['x402.server'].x402ResourceServer = resource_server
-    mods['x402.http'].HTTPFacilitatorClient = facilitator_client
-    mods['x402.http.middleware.fastapi'].payment_middleware = payment_middleware
-    mods['x402.mechanisms.evm.exact.register'].register_exact_evm_server = register_exact
-    for name in ('server', 'http', 'mechanisms'):
-        setattr(mods['x402'], name, mods[f'x402.{name}'])
-    mods['x402.http'].middleware = mods['x402.http.middleware']
-    mods['x402.http.middleware'].fastapi = mods['x402.http.middleware.fastapi']
-    for name in ('evm',):
-        setattr(mods['x402.mechanisms'], name, mods[f'x402.mechanisms.{name}'])
-    mods['x402.mechanisms.evm'].exact = mods['x402.mechanisms.evm.exact']
-    mods['x402.mechanisms.evm.exact'].register = mods['x402.mechanisms.evm.exact.register']
-    for name, mod in mods.items():
-        monkeypatch.setitem(sys.modules, name, mod)
-    return log
-
-
 ROUTES = {'GET /data': {'accepts': {'scheme': 'exact', 'payTo': '0xdead',
                                     'price': '$0.01', 'network': 'eip155:84532'}}}
-
-
-def _paywalled_app(monkeypatch, middleware):
-    """A real FastAPI app with one route, wrapped in a paywall over the fake SDK."""
-    _install_fake_x402(monkeypatch, middleware=middleware)
-    hit = []
-    app = FastAPI()
-
-    @app.get('/data')
-    async def data():
-        hit.append(1)
-        return {'downloads': 42}
-
-    wrapped = serve.x402_serve_wrap(app, ROUTES)
-    assert wrapped is app, 'wrap must return the same app'
-    return app, hit
 
 
 # ————— wrap wiring —————
@@ -183,27 +109,6 @@ def test_paid_request_passes_through_to_handler(monkeypatch):
     assert hit == [1]
 
 
-# ————— demo and CLI —————
-
-def _stub_uvicorn(monkeypatch):
-    captured = {}
-
-    def fake_run(app, host=None, port=None, log_level=None):
-        captured.update(app=app, host=host, port=port, log_level=log_level)
-
-    import uvicorn
-    monkeypatch.setattr(uvicorn, 'run', fake_run)
-    return captured
-
-
-def _run_cli(monkeypatch, argv):
-    """`python -m x402_.x402_serve ...` inside the process: the __main__ branch runs afresh,
-    the live SDK is untouched — it is replaced in sys.modules."""
-    monkeypatch.delitem(sys.modules, 'clacoto.x402_.x402_serve', raising=False)
-    monkeypatch.setattr(sys, 'argv', argv)
-    runpy.run_module('clacoto.x402_.x402_serve', run_name='__main__')
-
-
 def test_demo_listens_on_loopback_with_custom_port(monkeypatch):
     """Demo: uvicorn is called on 127.0.0.1 with the given port, the app already has the paywall."""
     _install_fake_x402(monkeypatch)
@@ -227,3 +132,98 @@ def test_cli_rejects_unknown_command(monkeypatch):
     """The only command is demo; anything else makes argparse exit with an error."""
     with pytest.raises(SystemExit):
         _run_cli(monkeypatch, ['x402_serve', 'charge'])
+
+
+# ————— fake x402 SDK —————
+
+def _install_fake_x402(monkeypatch, middleware=None):
+    """Replace every x402 module: the return value is a call log in stack-build order.
+
+    `middleware` — what payment_middleware returns instead of the live implementation (a stub
+    marker by default); if None, the test checks only the wiring, not the pipeline behaviour.
+    """
+    log = []
+
+    def facilitator_client(*args, **kwargs):
+        client = types.SimpleNamespace(kind='facilitator')
+        log.append(('client', client))
+        return client
+
+    def resource_server(client):
+        server = types.SimpleNamespace(kind='server', client=client)
+        log.append(('server', server))
+        return server
+
+    def register_exact(srv):
+        log.append(('register', srv))
+
+    def payment_middleware(routes, srv):
+        log.append(('mw', routes, srv))
+        return middleware if middleware is not None else _marker_middleware
+
+    def _marker_middleware(request, call_next):
+        return 'not-a-real-response'
+
+    mods = {
+        'x402': types.ModuleType('x402'),
+        'x402.server': types.ModuleType('x402.server'),
+        'x402.http': types.ModuleType('x402.http'),
+        'x402.http.middleware': types.ModuleType('x402.http.middleware'),
+        'x402.http.middleware.fastapi': types.ModuleType('x402.http.middleware.fastapi'),
+        'x402.mechanisms': types.ModuleType('x402.mechanisms'),
+        'x402.mechanisms.evm': types.ModuleType('x402.mechanisms.evm'),
+        'x402.mechanisms.evm.exact': types.ModuleType('x402.mechanisms.evm.exact'),
+        'x402.mechanisms.evm.exact.register': types.ModuleType('x402.mechanisms.evm.exact.register'),
+    }
+    mods['x402.server'].x402ResourceServer = resource_server
+    mods['x402.http'].HTTPFacilitatorClient = facilitator_client
+    mods['x402.http.middleware.fastapi'].payment_middleware = payment_middleware
+    mods['x402.mechanisms.evm.exact.register'].register_exact_evm_server = register_exact
+    for name in ('server', 'http', 'mechanisms'):
+        setattr(mods['x402'], name, mods[f'x402.{name}'])
+    mods['x402.http'].middleware = mods['x402.http.middleware']
+    mods['x402.http.middleware'].fastapi = mods['x402.http.middleware.fastapi']
+    for name in ('evm',):
+        setattr(mods['x402.mechanisms'], name, mods[f'x402.mechanisms.{name}'])
+    mods['x402.mechanisms.evm'].exact = mods['x402.mechanisms.evm.exact']
+    mods['x402.mechanisms.evm.exact'].register = mods['x402.mechanisms.evm.exact.register']
+    for name, mod in mods.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    return log
+
+
+def _paywalled_app(monkeypatch, middleware):
+    """A real FastAPI app with one route, wrapped in a paywall over the fake SDK."""
+    _install_fake_x402(monkeypatch, middleware=middleware)
+    hit = []
+    app = FastAPI()
+
+    @app.get('/data')
+    async def data():
+        hit.append(1)
+        return {'downloads': 42}
+
+    wrapped = serve.x402_serve_wrap(app, ROUTES)
+    assert wrapped is app, 'wrap must return the same app'
+    return app, hit
+
+
+# ————— demo and CLI —————
+
+def _stub_uvicorn(monkeypatch):
+    captured = {}
+
+    def fake_run(app, host=None, port=None, log_level=None):
+        captured.update(app=app, host=host, port=port, log_level=log_level)
+
+    import uvicorn
+    monkeypatch.setattr(uvicorn, 'run', fake_run)
+    return captured
+
+
+def _run_cli(monkeypatch, argv):
+    """`python -m x402_.x402_serve ...` inside the process: the __main__ branch runs afresh,
+    the live SDK is untouched — it is replaced in sys.modules."""
+    monkeypatch.delitem(sys.modules, 'clacoto.x402_.x402_serve', raising=False)
+    monkeypatch.setattr(sys, 'argv', argv)
+    runpy.run_module('clacoto.x402_.x402_serve', run_name='__main__')

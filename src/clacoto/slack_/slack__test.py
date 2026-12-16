@@ -90,53 +90,6 @@ def test_token_load_missing_file_and_empty_file(tmp_path):
     assert 'no "<key>=<value>"' in slack_token_load(str(box))[1]
 
 
-# ————— transport: no parsing — builds the request and smells of error —————
-
-class _Headers:
-    def __init__(self, d):
-        self._d = d
-
-    def get(self, key, default=''):
-        return self._d.get(key, default)
-
-
-class _Response:
-    """Response of the urllib stub: body as on the wire, headers as in curl -v."""
-
-    def __init__(self, payload, hdrs):
-        self._payload = payload
-        self.headers = _Headers(hdrs)
-
-    def read(self):
-        return self._payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-
-class _Opener:
-    """opener.open sends nothing: the Request and timeout are written to seen, exc — when set."""
-
-    def __init__(self, seen, payload, hdrs, exc):
-        self._seen, self._payload, self._hdrs, self._exc = seen, payload, hdrs, exc
-
-    def open(self, request, timeout=None):
-        self._seen.append((request, timeout))
-        if self._exc:
-            raise self._exc
-        return _Response(self._payload, self._hdrs)
-
-
-def _stub_transport(monkeypatch, payload=b'{"ok": true}', headers=None, exc=None):
-    seen = []
-    monkeypatch.setattr(urllib.request, 'build_opener',
-                        lambda *a, **k: _Opener(seen, payload, dict(headers or {}), exc))
-    return seen
-
-
 def test_api_call_rejects_url_or_empty_method(monkeypatch):
     seen = _stub_transport(monkeypatch)
     for bad in ('', 'https://api.slack.com/api/auth.test'):
@@ -233,25 +186,6 @@ def test_decode_body_deflate_and_passthrough():
     assert _slack_decode_body(b'{"ok": true}', 'identity') == '{"ok": true}'
 
 
-# ————— browser profile: localStorage and cookies —————
-
-def _profile_with_ls(tmp_path, host_dir='https+++app.slack.com', with_table=True, value=None):
-    """Fake profile: storage/default/<host_dir>/ls/data.sqlite (a real sqlite)."""
-    ls_dir = tmp_path / 'profile' / 'storage' / 'default' / host_dir / 'ls'
-    ls_dir.mkdir(parents=True)
-    db = ls_dir / 'data.sqlite'
-    conn = sqlite3.connect(db)
-    if with_table:
-        conn.execute('CREATE TABLE data (key TEXT PRIMARY KEY, value BLOB)')
-        if value is not None:
-            conn.execute('INSERT INTO data VALUES (?, ?)', ('slack-session', sqlite3.Binary(value)))
-    else:
-        conn.execute('CREATE TABLE other (key TEXT)')
-    conn.commit()
-    conn.close()
-    return str(tmp_path / 'profile'), str(db)
-
-
 def test_ls_db_path_finds_dir_when_host_named_with_scheme(tmp_path):
     prof, db = _profile_with_ls(tmp_path)
     path, err = _slack_ls_db_path(prof, 'https://app.slack.com')
@@ -271,13 +205,6 @@ def test_ls_db_path_reports_missing_storage(tmp_path):
     assert path is None and 'no localStorage store' in err
 
 
-def _readonly_in_tmp(monkeypatch, tmp_path):
-    """sqllite3_ read-only copies — in tmp_path: the default /tmp/.clacoto-sqlite must not be written."""
-    monkeypatch.setattr(slack, 'sqllite3_connect_readonly',
-                        lambda db, tmp_dir=None: sqllite3_mod.sqllite3_connect_readonly(
-                            db, str(tmp_path / 'ro')))
-
-
 def test_scan_blob_reports_missing_data_table(tmp_path, monkeypatch):
     _readonly_in_tmp(monkeypatch, tmp_path)
     _prof, db = _profile_with_ls(tmp_path, with_table=False)
@@ -293,41 +220,6 @@ def test_scan_blob_extracts_tokens_from_json_envelopes(tmp_path, monkeypatch):
     rows, err = _slack_scan_blob(db)
     assert err is None
     assert dict(rows) == {'xoxc': XOX}
-
-
-def _fake_conn(monkeypatch, db_returned, row=None, fail=None):
-    """sqllite3_connect_readonly -> (conn, None) with a stub cursor; returns the SQL log."""
-    calls = []
-    conn = _FakeConn(_Cursor(calls, row, fail))
-    monkeypatch.setattr(slack, 'sqllite3_connect_readonly', lambda db, tmp=None: (conn, None))
-    monkeypatch.setattr(slack, 'browser_profile_cookies_db', lambda prof: db_returned)
-    return calls, conn
-
-
-class _Cursor:
-    def __init__(self, calls, row, fail):
-        self._calls, self._row, self._fail = calls, row, fail
-
-    def execute(self, sql, params=()):
-        self._calls.append((sql, params))
-        if self._fail:
-            raise self._fail
-
-    def fetchone(self):
-        return self._row
-
-
-class _FakeConn:
-    closed = False
-
-    def __init__(self, cursor):
-        self._cursor = cursor
-
-    def cursor(self):
-        return self._cursor
-
-    def close(self):
-        self.closed = True
 
 
 def test_extract_cookie_firefox_moz_cookies_bytes_decoded(tmp_path, monkeypatch):
@@ -368,12 +260,6 @@ def test_extract_cookie_errors_are_named(tmp_path, monkeypatch):
     parsed, err = slack_extract_cookie(str(prof), 'd')
     assert parsed is None and 'cannot be read' in err and 'locked' in err
     assert conn.closed
-
-
-# ————— slack_extract_tokens: the whole flow, stores are stubs —————
-
-def _no_network_storage(monkeypatch, scan_rows):
-    monkeypatch.setattr(slack, '_slack_scan_blob', lambda tmp: scan_rows)
 
 
 def test_extract_tokens_needs_existing_profile(tmp_path, monkeypatch):
@@ -425,3 +311,117 @@ def test_extract_tokens_blob_error_propagates(tmp_path, monkeypatch):
     assert slack_extract_tokens(str(tmp_path / 'profile'), host='https://app.slack.com',
                                 cookie_names=(), tmp_dir=str(tmp_path / 'ro')) == \
         ({}, 'copy not made')
+
+
+# ————— transport: no parsing — builds the request and smells of error —————
+
+class _Headers:
+    def __init__(self, d):
+        self._d = d
+
+    def get(self, key, default=''):
+        return self._d.get(key, default)
+
+
+class _Response:
+    """Response of the urllib stub: body as on the wire, headers as in curl -v."""
+
+    def __init__(self, payload, hdrs):
+        self._payload = payload
+        self.headers = _Headers(hdrs)
+
+    def read(self):
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
+class _Opener:
+    """opener.open sends nothing: the Request and timeout are written to seen, exc — when set."""
+
+    def __init__(self, seen, payload, hdrs, exc):
+        self._seen, self._payload, self._hdrs, self._exc = seen, payload, hdrs, exc
+
+    def open(self, request, timeout=None):
+        self._seen.append((request, timeout))
+        if self._exc:
+            raise self._exc
+        return _Response(self._payload, self._hdrs)
+
+
+def _stub_transport(monkeypatch, payload=b'{"ok": true}', headers=None, exc=None):
+    seen = []
+    monkeypatch.setattr(urllib.request, 'build_opener',
+                        lambda *a, **k: _Opener(seen, payload, dict(headers or {}), exc))
+    return seen
+
+
+# ————— browser profile: localStorage and cookies —————
+
+def _profile_with_ls(tmp_path, host_dir='https+++app.slack.com', with_table=True, value=None):
+    """Fake profile: storage/default/<host_dir>/ls/data.sqlite (a real sqlite)."""
+    ls_dir = tmp_path / 'profile' / 'storage' / 'default' / host_dir / 'ls'
+    ls_dir.mkdir(parents=True)
+    db = ls_dir / 'data.sqlite'
+    conn = sqlite3.connect(db)
+    if with_table:
+        conn.execute('CREATE TABLE data (key TEXT PRIMARY KEY, value BLOB)')
+        if value is not None:
+            conn.execute('INSERT INTO data VALUES (?, ?)', ('slack-session', sqlite3.Binary(value)))
+    else:
+        conn.execute('CREATE TABLE other (key TEXT)')
+    conn.commit()
+    conn.close()
+    return str(tmp_path / 'profile'), str(db)
+
+
+def _readonly_in_tmp(monkeypatch, tmp_path):
+    """sqllite3_ read-only copies — in tmp_path: the default /tmp/.clacoto-sqlite must not be written."""
+    monkeypatch.setattr(slack, 'sqllite3_connect_readonly',
+                        lambda db, tmp_dir=None: sqllite3_mod.sqllite3_connect_readonly(
+                            db, str(tmp_path / 'ro')))
+
+
+def _fake_conn(monkeypatch, db_returned, row=None, fail=None):
+    """sqllite3_connect_readonly -> (conn, None) with a stub cursor; returns the SQL log."""
+    calls = []
+    conn = _FakeConn(_Cursor(calls, row, fail))
+    monkeypatch.setattr(slack, 'sqllite3_connect_readonly', lambda db, tmp=None: (conn, None))
+    monkeypatch.setattr(slack, 'browser_profile_cookies_db', lambda prof: db_returned)
+    return calls, conn
+
+
+class _Cursor:
+    def __init__(self, calls, row, fail):
+        self._calls, self._row, self._fail = calls, row, fail
+
+    def execute(self, sql, params=()):
+        self._calls.append((sql, params))
+        if self._fail:
+            raise self._fail
+
+    def fetchone(self):
+        return self._row
+
+
+class _FakeConn:
+    closed = False
+
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def cursor(self):
+        return self._cursor
+
+    def close(self):
+        self.closed = True
+
+
+# ————— slack_extract_tokens: the whole flow, stores are stubs —————
+
+def _no_network_storage(monkeypatch, scan_rows):
+    monkeypatch.setattr(slack, '_slack_scan_blob', lambda tmp: scan_rows)

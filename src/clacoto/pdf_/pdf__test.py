@@ -23,68 +23,6 @@ from clacoto.pdf_.pdf_ import (
     pdf_seed_page, pdf_text, pdf_whiteout, main,
 )
 
-# ————— construction helpers —————
-
-def _page_stream(data: bytes, writer: PdfWriter):
-    stream = DecodedStreamObject()
-    stream.set_data(data)
-    return writer._add_object(stream)  # the private registry: pdfium does not see inline streams
-
-
-def _doc(tmp_path, pages, name='doc.pdf'):
-    """A PDF: `pages` — a list of `(width, height, content_bytes|None)`."""
-    writer = PdfWriter()
-    for width, height, content in pages:
-        page = writer.add_blank_page(width=width, height=height)
-        if content is not None:
-            page[NameObject('/Contents')] = _page_stream(content, writer)
-    path = tmp_path / name
-    with open(path, 'wb') as fh:
-        writer.write(fh)
-    return str(path)
-
-
-def _fill(color: str, w=40, h=60):
-    """A fill of the whole page with color rg (the origin is at the bottom left)."""
-    return f'{color} rg 0 0 {w} {h} re f'.encode()
-
-
-def _font(base='Helvetica', subtype='Type1', file_key=None,
-          stream_subtype=None, type0=False):
-    desc = DictionaryObject()
-    if file_key:
-        stream = DecodedStreamObject()
-        stream.set_data(b'FONTBYTES')
-        if stream_subtype:
-            stream[NameObject('/Subtype')] = NameObject(stream_subtype)
-        desc[NameObject(file_key)] = stream
-    body = DictionaryObject({
-        NameObject('/Type'): NameObject('/Font'),
-        NameObject('/BaseFont'): NameObject('/' + base)})
-    if type0:
-        body[NameObject('/Subtype')] = NameObject('/Type0')
-        kid = DictionaryObject({
-            NameObject('/Type'): NameObject('/Font'),
-            NameObject('/Subtype'): NameObject('/CIDFontType0')})
-        if file_key:
-            kid[NameObject('/FontDescriptor')] = desc
-        body[NameObject('/DescendantFonts')] = ArrayObject([kid])
-    else:
-        body[NameObject('/Subtype')] = NameObject('/' + subtype)
-        if file_key:
-            body[NameObject('/FontDescriptor')] = desc
-    return body
-
-
-def _with_font(writer, font_key, font_obj):
-    page = writer.pages[0]
-    resources = page.get('/Resources') or DictionaryObject()
-    fonts = resources.get('/Font') or DictionaryObject()
-    fonts[NameObject('/' + font_key)] = font_obj
-    resources[NameObject('/Font')] = fonts
-    page[NameObject('/Resources')] = resources
-    return writer
-
 
 # ————— the document passport —————
 
@@ -466,13 +404,6 @@ def test_seed_page_stays_ascii_and_escapes_script_close():
     assert 'location.href' in page and 'setItem' in page
 
 
-# ————— CLI parsing —————
-
-def _main(monkeypatch, *argv):
-    monkeypatch.setattr(sys, 'argv', ['clacoto.pdf_.pdf_', *argv])
-    main()
-
-
 def test_cli_whiteout_parses_boxes(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(mod, 'pdf_whiteout',
@@ -514,3 +445,73 @@ def test_cli_extract_summarizes_without_bytes(tmp_path, monkeypatch, capsys):
     [entry] = json.loads(capsys.readouterr().out)
     assert entry == {'basefont': 'F', 'format': 'TrueType', 'subset': False,
                      'file': None, 'size': 4}
+
+
+# ————— construction helpers —————
+
+def _page_stream(data: bytes, writer: PdfWriter):
+    stream = DecodedStreamObject()
+    stream.set_data(data)
+    return writer._add_object(stream)  # the private registry: pdfium does not see inline streams
+
+
+def _doc(tmp_path, pages, name='doc.pdf'):
+    """A PDF: `pages` — a list of `(width, height, content_bytes|None)`."""
+    writer = PdfWriter()
+    for width, height, content in pages:
+        page = writer.add_blank_page(width=width, height=height)
+        if content is not None:
+            page[NameObject('/Contents')] = _page_stream(content, writer)
+    path = tmp_path / name
+    with open(path, 'wb') as fh:
+        writer.write(fh)
+    return str(path)
+
+
+def _fill(color: str, w=40, h=60):
+    """A fill of the whole page with color rg (the origin is at the bottom left)."""
+    return f'{color} rg 0 0 {w} {h} re f'.encode()
+
+
+def _font(base='Helvetica', subtype='Type1', file_key=None,
+          stream_subtype=None, type0=False):
+    desc = DictionaryObject()
+    if file_key:
+        stream = DecodedStreamObject()
+        stream.set_data(b'FONTBYTES')
+        if stream_subtype:
+            stream[NameObject('/Subtype')] = NameObject(stream_subtype)
+        desc[NameObject(file_key)] = stream
+    body = DictionaryObject({
+        NameObject('/Type'): NameObject('/Font'),
+        NameObject('/BaseFont'): NameObject('/' + base)})
+    if type0:
+        body[NameObject('/Subtype')] = NameObject('/Type0')
+        kid = DictionaryObject({
+            NameObject('/Type'): NameObject('/Font'),
+            NameObject('/Subtype'): NameObject('/CIDFontType0')})
+        if file_key:
+            kid[NameObject('/FontDescriptor')] = desc
+        body[NameObject('/DescendantFonts')] = ArrayObject([kid])
+    else:
+        body[NameObject('/Subtype')] = NameObject('/' + subtype)
+        if file_key:
+            body[NameObject('/FontDescriptor')] = desc
+    return body
+
+
+def _with_font(writer, font_key, font_obj):
+    page = writer.pages[0]
+    resources = page.get('/Resources') or DictionaryObject()
+    fonts = resources.get('/Font') or DictionaryObject()
+    fonts[NameObject('/' + font_key)] = font_obj
+    resources[NameObject('/Font')] = fonts
+    page[NameObject('/Resources')] = resources
+    return writer
+
+
+# ————— CLI parsing —————
+
+def _main(monkeypatch, *argv):
+    monkeypatch.setattr(sys, 'argv', ['clacoto.pdf_.pdf_', *argv])
+    main()

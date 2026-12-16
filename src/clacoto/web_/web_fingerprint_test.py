@@ -11,38 +11,6 @@ import pytest
 from clacoto.web_ import web_fingerprint
 
 
-class _Resp:
-    def __init__(self, status=200, text='', headers=None):
-        self.status_code = status
-        self.text = text
-        self.headers = headers or {}
-
-
-def _client(routes, record=None, raises=None):
-    """A fake AsyncClient: the answer by path from `routes`; a path in `raises` — an exception."""
-    def factory(**kw):
-        class C:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *a):
-                return False
-
-            async def get(self, url, headers=None):
-                path = url.split('site.example', 1)[-1] or '/'
-                if record is not None:
-                    record.append((url, (headers or {}).get('User-Agent')))
-                if raises and path in raises:
-                    raise raises[path]
-                return routes[path]
-        return C()
-    return factory
-
-
-def _run(url='https://site.example', **kw):
-    return asyncio.run(web_fingerprint.web_fingerprint(url, **kw))
-
-
 def test_wordpress_markers_build_stack_and_leaks(monkeypatch):
     """wp-json in the body and wp-content in robots: a WordPress stack, leaks — not the main page."""
     routes = {'/': _Resp(200, 'see /wp-json/ for api'),
@@ -112,3 +80,35 @@ def test_url_trailing_slash_stripped_before_probing(monkeypatch):
                         _client(routes, record=seen))
     _run(url='https://site.example/')
     assert all('//' not in u.split('site.example', 1)[-1] for u, _ in seen)
+
+
+class _Resp:
+    def __init__(self, status=200, text='', headers=None):
+        self.status_code = status
+        self.text = text
+        self.headers = headers or {}
+
+
+def _client(routes, record=None, raises=None):
+    """A fake AsyncClient: the answer by path from `routes`; a path in `raises` — an exception."""
+    def factory(**kw):
+        class C:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def get(self, url, headers=None):
+                path = url.split('site.example', 1)[-1] or '/'
+                if record is not None:
+                    record.append((url, (headers or {}).get('User-Agent')))
+                if raises and path in raises:
+                    raise raises[path]
+                return routes[path]
+        return C()
+    return factory
+
+
+def _run(url='https://site.example', **kw):
+    return asyncio.run(web_fingerprint.web_fingerprint(url, **kw))

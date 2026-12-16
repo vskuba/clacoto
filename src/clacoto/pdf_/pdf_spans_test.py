@@ -16,26 +16,6 @@ RES = DictionaryObject({NameObject('/Font'): DictionaryObject({NameObject('/F1')
     NameObject('/BaseFont'): NameObject('/Helvetica')})})})
 
 
-def _pdf(tmp_path, content: bytes, size=(595, 842)):
-    """One page with the `content` stream. An indirect `/Contents` is required:
-    on an inline stream pdfium hands back an empty text page."""
-    writer = PdfWriter()
-    page = writer.add_blank_page(width=size[0], height=size[1])
-    stream = DecodedStreamObject()
-    stream.set_data(content)
-    page[NameObject('/Contents')] = writer._add_object(stream)  # the private registry
-    page[NameObject('/Resources')] = RES
-    path = tmp_path / 'doc.pdf'
-    with open(path, 'wb') as fh:
-        writer.write(fh)
-    return str(path)
-
-
-def _current(text='WORD', font='Helvetica', size=20.0, baseline=700.0, right=100.0):
-    return {"text": text, "font": font, "size_pt": size,
-            "_baseline": baseline, "_right": right}
-
-
 # ————— the break conditions: pure geometry —————
 
 def test_starts_span_without_current():
@@ -119,3 +99,23 @@ def test_spans_second_line_lands_lower(tmp_path):
 
 def test_spans_blank_page_is_empty(tmp_path):
     assert pdf_spans_get(_pdf(tmp_path, b'')) == []
+
+
+def _pdf(tmp_path, content: bytes, size=(595, 842)):
+    """One page with the `content` stream. An indirect `/Contents` is required:
+    on an inline stream pdfium hands back an empty text page."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=size[0], height=size[1])
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    page[NameObject('/Contents')] = writer._add_object(stream)  # the private registry
+    page[NameObject('/Resources')] = RES
+    path = tmp_path / 'doc.pdf'
+    with open(path, 'wb') as fh:
+        writer.write(fh)
+    return str(path)
+
+
+def _current(text='WORD', font='Helvetica', size=20.0, baseline=700.0, right=100.0):
+    return {"text": text, "font": font, "size_pt": size,
+            "_baseline": baseline, "_right": right}

@@ -11,35 +11,6 @@ import re
 from clacoto.web_ import web_deck
 
 
-def _probe(states, n=2, extra=None):
-    """A fake probe: by the slide number from the measuring JS it yields a scripted state."""
-    def fake(deck, js, **kw):
-        k = int(re.search(r'k: (\d+)', js).group(1))
-        st = states(k) if callable(states) else states[k]
-        if isinstance(st, Exception):
-            raise st
-        return {'k': k, 'n': n, 'vis': st.get('vis', k), 'cb': st.get('cb', 500),
-                'sh': st.get('sh', 720), 'sw': st.get('sw', 1280),
-                'ih': st.get('ih', 720), 'iw': 1280}
-    return fake
-
-
-def _capture(store):
-    """A fake shooter: writes a dummy PNG at the given path."""
-    def fake(src, out, **kw):
-        store.append(out)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, 'wb') as fh:
-            fh.write(b'PNG' + out.encode())
-    return fake
-
-
-def _deck(tmp_path):
-    d = tmp_path / 'deck.html'
-    d.write_text('<html><body></body></html>', encoding='utf-8')
-    return str(d)
-
-
 # ————— the refusal paths —————
 
 def test_missing_deck_file_is_named_not_raised(tmp_path):
@@ -150,3 +121,32 @@ def test_measure_returns_all_geometry_keys():
     js = web_deck._deck_measure(1)
     for key in ('vis', 'cb', 'sh', 'sw', 'ih', 'iw', 'n: S.length'):
         assert key in js
+
+
+def _probe(states, n=2, extra=None):
+    """A fake probe: by the slide number from the measuring JS it yields a scripted state."""
+    def fake(deck, js, **kw):
+        k = int(re.search(r'k: (\d+)', js).group(1))
+        st = states(k) if callable(states) else states[k]
+        if isinstance(st, Exception):
+            raise st
+        return {'k': k, 'n': n, 'vis': st.get('vis', k), 'cb': st.get('cb', 500),
+                'sh': st.get('sh', 720), 'sw': st.get('sw', 1280),
+                'ih': st.get('ih', 720), 'iw': 1280}
+    return fake
+
+
+def _capture(store):
+    """A fake shooter: writes a dummy PNG at the given path."""
+    def fake(src, out, **kw):
+        store.append(out)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, 'wb') as fh:
+            fh.write(b'PNG' + out.encode())
+    return fake
+
+
+def _deck(tmp_path):
+    d = tmp_path / 'deck.html'
+    d.write_text('<html><body></body></html>', encoding='utf-8')
+    return str(d)

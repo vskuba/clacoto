@@ -12,52 +12,6 @@ import pytest
 from clacoto.web_ import web_fill
 
 
-class _DB:
-    """A kukl DB: execute records the query, fetchall/fetchone yield scripted rows."""
-
-    def __init__(self, results):
-        self.results = list(results)
-        self.executed, self.many = [], []
-        self._res = None
-
-    async def execute(self, sql, params=()):
-        self.executed.append((sql, params))
-        self._res = self.results.pop(0) if self.results else None
-
-    async def executemany(self, sql, rows):
-        self.many.append((sql, list(rows)))
-
-    async def fetchall(self):
-        return self._res
-
-    async def fetchone(self):
-        return self._res
-
-    def log_row(self):
-        """The parameters of the last insert into web_fill_log."""
-        for sql, params in reversed(self.executed):
-            if 'INSERT INTO `web_fill_log`' in sql:
-                return params
-        raise AssertionError('the log was not written')
-
-
-class _Ctx:
-    def __init__(self, db):
-        self.db = db
-
-    async def __aenter__(self):
-        return self.db
-
-    async def __aexit__(self, *a):
-        return False
-
-
-def _patch(monkeypatch, db):
-    monkeypatch.setattr(web_fill, 'mysql_get_db_async', lambda: _Ctx(db))
-    monkeypatch.setattr(web_fill, 'logger_info', lambda *a, **kw: None)
-    return db
-
-
 # ————— the item key —————
 
 def test_item_id_normalizes_url_but_keeps_plain_id():
@@ -200,3 +154,49 @@ def test_days_rows_cast_types_and_keep_order(monkeypatch):
                               'new': 1, 'changed': 0, 'gone': 0}
     assert res['rows'][1] == {'day': '2026-01-08', 'notes': 1, 'views': 0,
                               'new': 0, 'changed': 3, 'gone': 4}
+
+
+class _DB:
+    """A kukl DB: execute records the query, fetchall/fetchone yield scripted rows."""
+
+    def __init__(self, results):
+        self.results = list(results)
+        self.executed, self.many = [], []
+        self._res = None
+
+    async def execute(self, sql, params=()):
+        self.executed.append((sql, params))
+        self._res = self.results.pop(0) if self.results else None
+
+    async def executemany(self, sql, rows):
+        self.many.append((sql, list(rows)))
+
+    async def fetchall(self):
+        return self._res
+
+    async def fetchone(self):
+        return self._res
+
+    def log_row(self):
+        """The parameters of the last insert into web_fill_log."""
+        for sql, params in reversed(self.executed):
+            if 'INSERT INTO `web_fill_log`' in sql:
+                return params
+        raise AssertionError('the log was not written')
+
+
+class _Ctx:
+    def __init__(self, db):
+        self.db = db
+
+    async def __aenter__(self):
+        return self.db
+
+    async def __aexit__(self, *a):
+        return False
+
+
+def _patch(monkeypatch, db):
+    monkeypatch.setattr(web_fill, 'mysql_get_db_async', lambda: _Ctx(db))
+    monkeypatch.setattr(web_fill, 'logger_info', lambda *a, **kw: None)
+    return db

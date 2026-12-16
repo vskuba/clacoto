@@ -15,48 +15,6 @@ import pytest
 from clacoto.http_.http_watch import HTTP_WATCH_TIMEOUT, _dig, _probe, http_watch
 
 
-# ————— network stub —————
-
-class _Resp:
-    """A faked answer: content as bytes, a context manager like urlopen's."""
-
-    def __init__(self, payload: bytes):
-        self._payload = payload
-
-    def read(self) -> bytes:
-        return self._payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _fake_urlopen(payload=b'{}', exc=None, capture=None):
-    """An urlopen stub: gives `payload` or raises `exc`; into `capture` it puts (req, timeout)."""
-    def fake(req, timeout=None):
-        if capture is not None:
-            capture.append((req, timeout))
-        if exc is not None:
-            raise exc
-        return _Resp(payload)
-    return fake
-
-
-def _run_cli(monkeypatch, capsys, argv, payload=b'{}', exc=None):
-    """The module's CLI in this process: argv, a mock network; returns (exit code, stdout)."""
-    capture = []
-    monkeypatch.setattr(sys, 'argv', ['clacoto.http_.http_watch', *argv])
-    # the module is already imported in the file header — remove it from sys.modules,
-    # otherwise runpy warns
-    monkeypatch.delitem(sys.modules, 'clacoto.http_.http_watch', raising=False)
-    monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(payload, exc, capture))
-    with pytest.raises(SystemExit) as ei:
-        runpy.run_module('clacoto.http_.http_watch', run_name='__main__')
-    return ei.value.code, capsys.readouterr().out, capture
-
-
 # ————— the path dot (_dig) —————
 
 def test_dig_nested_dict_path():
@@ -238,3 +196,45 @@ def test_cli_header_flag_reaches_request(monkeypatch, capsys):
     [(req, timeout)] = capture
     assert req.headers['X-api-key'] == 'k-1'
     assert timeout == 3.0
+
+
+# ————— network stub —————
+
+class _Resp:
+    """A faked answer: content as bytes, a context manager like urlopen's."""
+
+    def __init__(self, payload: bytes):
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _fake_urlopen(payload=b'{}', exc=None, capture=None):
+    """An urlopen stub: gives `payload` or raises `exc`; into `capture` it puts (req, timeout)."""
+    def fake(req, timeout=None):
+        if capture is not None:
+            capture.append((req, timeout))
+        if exc is not None:
+            raise exc
+        return _Resp(payload)
+    return fake
+
+
+def _run_cli(monkeypatch, capsys, argv, payload=b'{}', exc=None):
+    """The module's CLI in this process: argv, a mock network; returns (exit code, stdout)."""
+    capture = []
+    monkeypatch.setattr(sys, 'argv', ['clacoto.http_.http_watch', *argv])
+    # the module is already imported in the file header — remove it from sys.modules,
+    # otherwise runpy warns
+    monkeypatch.delitem(sys.modules, 'clacoto.http_.http_watch', raising=False)
+    monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(payload, exc, capture))
+    with pytest.raises(SystemExit) as ei:
+        runpy.run_module('clacoto.http_.http_watch', run_name='__main__')
+    return ei.value.code, capsys.readouterr().out, capture

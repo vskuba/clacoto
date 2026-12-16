@@ -10,23 +10,6 @@ import pytest
 from clacoto.web_ import web_links
 
 
-def _patch(monkeypatch, answers, sleeps=None):
-    """httpx.get by a table url → code | exception | scenario-list; sleep into the pocket."""
-    calls = []
-
-    def fake_get(url, **kw):
-        calls.append((url, kw.get('headers', {}).get('User-Agent')))
-        a = answers[url]
-        a = a.pop(0) if isinstance(a, list) else a
-        if isinstance(a, Exception):
-            raise a
-        return type('R', (), {'status_code': a})
-    monkeypatch.setattr(web_links.httpx, 'get', fake_get)
-    monkeypatch.setattr(web_links.time, 'sleep',
-                        lambda s: None if sleeps is None else sleeps.append(s))
-    return calls
-
-
 # ————— the link extract from the text —————
 
 def test_prose_punctuaction_and_wiki_parens_recovered(tmp_path, monkeypatch):
@@ -63,15 +46,6 @@ def test_unreadable_file_skipped_quietly(monkeypatch):
     _patch(monkeypatch, {})
     res = web_links.web_links_check(['/nonexistent/nope.md'], workers=1)
     assert res == {'ok': True, 'checked': 0, 'rows': [], 'dead': [], 'ask': []}
-
-
-# ————— the answer classification —————
-
-def _one(tmp_path, monkeypatch, url, answers, sleeps=None):
-    doc = tmp_path / 'd.md'
-    doc.write_text(f'link {url}\n', encoding='utf-8')
-    calls = _patch(monkeypatch, {url: answers}, sleeps)
-    return web_links.web_links_check([str(doc)], workers=1), calls
 
 
 @pytest.mark.parametrize('status,kind,note', [
@@ -117,3 +91,29 @@ def test_honest_ua_travels_with_every_request(tmp_path, monkeypatch):
     """Registries count a browser UA as a bot — we send a script one with a contact."""
     res, calls = _one(tmp_path, monkeypatch, 'https://r.example/x', 200)
     assert all(h == web_links.WEB_LINKS_UA for _, h in calls)
+
+
+def _patch(monkeypatch, answers, sleeps=None):
+    """httpx.get by a table url → code | exception | scenario-list; sleep into the pocket."""
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append((url, kw.get('headers', {}).get('User-Agent')))
+        a = answers[url]
+        a = a.pop(0) if isinstance(a, list) else a
+        if isinstance(a, Exception):
+            raise a
+        return type('R', (), {'status_code': a})
+    monkeypatch.setattr(web_links.httpx, 'get', fake_get)
+    monkeypatch.setattr(web_links.time, 'sleep',
+                        lambda s: None if sleeps is None else sleeps.append(s))
+    return calls
+
+
+# ————— the answer classification —————
+
+def _one(tmp_path, monkeypatch, url, answers, sleeps=None):
+    doc = tmp_path / 'd.md'
+    doc.write_text(f'link {url}\n', encoding='utf-8')
+    calls = _patch(monkeypatch, {url: answers}, sleeps)
+    return web_links.web_links_check([str(doc)], workers=1), calls

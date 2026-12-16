@@ -29,91 +29,6 @@ import clacoto.ai_.ai_llm_rerank as rr
 RERANK_URL = 'http://mock/v1'
 
 
-class _StubHttpx:
-    """httpx stub: records every call and answers with ready `results` or an error.
-
-    `TransportError` — the base class of network troubles in the stub; the test throws
-    an instance of it, and the module must turn this into `None` plus a down marker.
-    """
-
-    class TransportError(Exception):
-        pass
-
-    def __init__(self, results, error=None):
-        self.results = results
-        self.error = error
-        self.calls = []
-
-    def Timeout(self, total, connect=None):  # noqa: N802 — name as in httpx.Timeout
-        return ('Timeout', total, connect)
-
-    def Client(self, **kwargs):  # noqa: N802 — name as in httpx.Client
-        return _StubClient(self, kwargs)
-
-    def AsyncClient(self, **kwargs):  # noqa: N802 — name as in httpx.AsyncClient
-        return _StubAsyncClient(self, kwargs)
-
-
-class _StubClient:
-    """Synchronous stub client: one `post` per call, a context manager."""
-
-    def __init__(self, httpx, kwargs):
-        self.httpx = httpx
-        self.kwargs = kwargs
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def post(self, url, json=None):
-        self.httpx.calls.append({'url': url, 'json': json, **self.kwargs})
-
-        if self.httpx.error is not None:
-            raise self.httpx.error
-
-        return types.SimpleNamespace(
-            raise_for_status=lambda: None,
-            json=lambda: {'results': self.httpx.results},
-        )
-
-
-class _StubAsyncClient(_StubClient):
-    """Asynchronous variant of the same: `async with` and `await client.post(...)`."""
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        return False
-
-    async def post(self, url, json=None):
-        return _StubClient.post(self, url, json=json)
-
-
-@pytest.fixture(autouse=True)
-def _offline(monkeypatch, tmp_path):
-    """Silence the log, move the marker cache to tmp_path and set the reranker address."""
-    monkeypatch.setattr(rr, 'logger_info', lambda msg, **kw: None)
-    monkeypatch.setattr(rr, 'logger_exception', lambda msg, exc=None, **kw: None)
-    monkeypatch.setattr(rr, 'AI_LLM_RERANK_CACHE_DIR', tmp_path)
-    monkeypatch.setenv(rr.AI_LLM_RERANK_URL_ENV, RERANK_URL)
-
-
-def _stub(monkeypatch, results, error=None) -> _StubHttpx:
-    """Transport substitution: `httpx` in the module — a stub with a ready answer."""
-    stub = _StubHttpx(results, error)
-    monkeypatch.setattr(rr, 'httpx', stub)
-    return stub
-
-
-def _marker(tmp_path) -> Path:
-    """The current address marker (own per URL) in the substituted cache folder."""
-    url = os.environ.get('LLM_RERANK_API_URL', '')
-    return rr._ai_llm_rerank_marker_path(url)
-
-
 def test_rerank_orders_by_relevance(monkeypatch):
     """`(index, score)` pairs go by score descending; the request — in llama.cpp format."""
     stub = _stub(monkeypatch, [
@@ -270,3 +185,88 @@ def test_marker_is_per_url(monkeypatch, tmp_path):
     assert rr._ai_llm_rerank_down_active('http://farm-a/v1')
     assert not rr._ai_llm_rerank_down_active('http://farm-b/v1')
     assert rr._ai_llm_rerank_down_active('http://farm-a/v1/')  # trailing slash — the same address
+
+
+class _StubHttpx:
+    """httpx stub: records every call and answers with ready `results` or an error.
+
+    `TransportError` — the base class of network troubles in the stub; the test throws
+    an instance of it, and the module must turn this into `None` plus a down marker.
+    """
+
+    class TransportError(Exception):
+        pass
+
+    def __init__(self, results, error=None):
+        self.results = results
+        self.error = error
+        self.calls = []
+
+    def Timeout(self, total, connect=None):  # noqa: N802 — name as in httpx.Timeout
+        return ('Timeout', total, connect)
+
+    def Client(self, **kwargs):  # noqa: N802 — name as in httpx.Client
+        return _StubClient(self, kwargs)
+
+    def AsyncClient(self, **kwargs):  # noqa: N802 — name as in httpx.AsyncClient
+        return _StubAsyncClient(self, kwargs)
+
+
+class _StubClient:
+    """Synchronous stub client: one `post` per call, a context manager."""
+
+    def __init__(self, httpx, kwargs):
+        self.httpx = httpx
+        self.kwargs = kwargs
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def post(self, url, json=None):
+        self.httpx.calls.append({'url': url, 'json': json, **self.kwargs})
+
+        if self.httpx.error is not None:
+            raise self.httpx.error
+
+        return types.SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {'results': self.httpx.results},
+        )
+
+
+class _StubAsyncClient(_StubClient):
+    """Asynchronous variant of the same: `async with` and `await client.post(...)`."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def post(self, url, json=None):
+        return _StubClient.post(self, url, json=json)
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch, tmp_path):
+    """Silence the log, move the marker cache to tmp_path and set the reranker address."""
+    monkeypatch.setattr(rr, 'logger_info', lambda msg, **kw: None)
+    monkeypatch.setattr(rr, 'logger_exception', lambda msg, exc=None, **kw: None)
+    monkeypatch.setattr(rr, 'AI_LLM_RERANK_CACHE_DIR', tmp_path)
+    monkeypatch.setenv(rr.AI_LLM_RERANK_URL_ENV, RERANK_URL)
+
+
+def _stub(monkeypatch, results, error=None) -> _StubHttpx:
+    """Transport substitution: `httpx` in the module — a stub with a ready answer."""
+    stub = _StubHttpx(results, error)
+    monkeypatch.setattr(rr, 'httpx', stub)
+    return stub
+
+
+def _marker(tmp_path) -> Path:
+    """The current address marker (own per URL) in the substituted cache folder."""
+    url = os.environ.get('LLM_RERANK_API_URL', '')
+    return rr._ai_llm_rerank_marker_path(url)

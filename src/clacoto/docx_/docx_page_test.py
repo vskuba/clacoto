@@ -22,28 +22,6 @@ _MAR = ('<w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="1417" w:heade
         'w:footer="708" w:gutter="0"/>')
 
 
-def _sect(extra: str = '') -> str:
-    """A paragraph with a section break — the letter `sectPr` inside `w:pPr`.
-
-    The second and third sections deliberately lack `w:pgSz`: it is inherited, and the
-    edit must add it itself, not count on a ready one.
-    """
-    return f'<w:p><w:pPr><w:sectPr>{_LETTER}{_MAR}{extra}</w:sectPr></w:pPr></w:p>'
-
-
-def _pkg(tmp_path, sections: int = 3) -> str:
-    body = '<w:p><w:r><w:t>one</w:t></w:r></w:p>'
-    if sections:
-        body += _sect() + _sect('<w:type w:val="continuous"/>') * (sections - 1)
-    with zipfile.ZipFile(str(tmp_path / 'src.docx'), 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr(DOCX_TYPES, _CT)
-        z.writestr('_rels/.rels', _RELS)
-        z.writestr(DOCX_RELS, _RELS.replace('rId1', 'rId0'))
-        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
-                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
-    return docx_unpack(str(tmp_path / 'src.docx'), str(tmp_path / 'pkg'))
-
-
 def test_docx_page_setup_sets_size_and_halves_header_distance(tmp_path):
     dom = docx_load(_pkg(tmp_path))
     assert docx_page_setup(dom, 'A4', (20, 15, 20, 25)) == 3
@@ -119,3 +97,25 @@ def test_docx_page_number_refuses_junk_arguments(tmp_path):
         docx_page_number(pkg, 'bottom-right', from_section=9)
     docx_pack(pkg, str(tmp_path / 'out.docx'))
     assert zipfile.ZipFile(str(tmp_path / 'out.docx')).namelist()[0] == DOCX_TYPES
+
+
+def _sect(extra: str = '') -> str:
+    """A paragraph with a section break — the letter `sectPr` inside `w:pPr`.
+
+    The second and third sections deliberately lack `w:pgSz`: it is inherited, and the
+    edit must add it itself, not count on a ready one.
+    """
+    return f'<w:p><w:pPr><w:sectPr>{_LETTER}{_MAR}{extra}</w:sectPr></w:pPr></w:p>'
+
+
+def _pkg(tmp_path, sections: int = 3) -> str:
+    body = '<w:p><w:r><w:t>one</w:t></w:r></w:p>'
+    if sections:
+        body += _sect() + _sect('<w:type w:val="continuous"/>') * (sections - 1)
+    with zipfile.ZipFile(str(tmp_path / 'src.docx'), 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(DOCX_TYPES, _CT)
+        z.writestr('_rels/.rels', _RELS)
+        z.writestr(DOCX_RELS, _RELS.replace('rId1', 'rId0'))
+        z.writestr(DOCX_MAIN, f'<?xml version="1.0" encoding="UTF-8"?>'
+                              f'<w:document {_NS}><w:body>{body}</w:body></w:document>')
+    return docx_unpack(str(tmp_path / 'src.docx'), str(tmp_path / 'pkg'))

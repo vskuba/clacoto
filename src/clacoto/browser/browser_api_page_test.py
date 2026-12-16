@@ -13,22 +13,6 @@ from pydantic import ValidationError
 import clacoto.browser.browser_api_page as page_api
 
 
-class _Page:
-    def __init__(self, closed=False):
-        self._closed = closed
-
-    def is_closed(self):
-        return self._closed
-
-
-def _entry(closed=False, **extra):
-    return {'session_id': 's1', 'page': _Page(closed), **extra}
-
-
-def _patch_entry(monkeypatch, entry):
-    monkeypatch.setattr(page_api, 'browser_pool_session_get', lambda sid: entry)
-
-
 # ————— session picking —————
 
 def test_entry_missing_is_404(monkeypatch):
@@ -286,3 +270,19 @@ def test_pdf_landscape_flag_reaches_capture(monkeypatch):
     asyncio.run(page_api.browser_api_page_pdf('s1', landscape=True))
 
     assert seen['landscape'] is True
+
+
+class _Page:
+    def __init__(self, closed=False):
+        self._closed = closed
+
+    def is_closed(self):
+        return self._closed
+
+
+def _entry(closed=False, **extra):
+    return {'session_id': 's1', 'page': _Page(closed), **extra}
+
+
+def _patch_entry(monkeypatch, entry):
+    monkeypatch.setattr(page_api, 'browser_pool_session_get', lambda sid: entry)

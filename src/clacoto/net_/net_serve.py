@@ -46,30 +46,6 @@ NET_SERVE_BOOT = 10.0
 NET_SERVE_MARK = 'clacoto.net_.net_serve'
 
 
-def _net_serve_key(directory: str) -> str:
-    """The state key from the directory's absolute path."""
-    return hashlib.sha1(os.path.abspath(directory).encode()).hexdigest()[:12]
-
-
-def _net_serve_state_read(directory: str) -> dict:
-    """The state of the directory's server; {} if the file is absent or broken."""
-    try:
-        with open(NET_SERVE_STATE % _net_serve_key(directory), encoding='utf-8') as fh:
-            state = json.load(fh)
-        return state if isinstance(state, dict) and 'port' in state else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _net_serve_alive(pid: int) -> bool:
-    """Whether the pid is alive (signal 0 sends nothing, but asks)."""
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
-
-
 def net_serve_up(directory: str, port: int = 0) -> dict:
     """Raise an HTTP server of the directory on 127.0.0.1; a repeat call returns the live one.
 
@@ -195,6 +171,30 @@ def net_serve_status(directory: str = '', port: int = 0) -> dict:
         return {'ok': False, 'url': '', 'port': 0, 'alive': False}
     return {'ok': True, 'url': f'http://127.0.0.1:{port}', 'port': port,
             'alive': not net_port_free(port)}
+
+
+def _net_serve_key(directory: str) -> str:
+    """The state key from the directory's absolute path."""
+    return hashlib.sha1(os.path.abspath(directory).encode()).hexdigest()[:12]
+
+
+def _net_serve_state_read(directory: str) -> dict:
+    """The state of the directory's server; {} if the file is absent or broken."""
+    try:
+        with open(NET_SERVE_STATE % _net_serve_key(directory), encoding='utf-8') as fh:
+            state = json.load(fh)
+        return state if isinstance(state, dict) and 'port' in state else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _net_serve_alive(pid: int) -> bool:
+    """Whether the pid is alive (signal 0 sends nothing, but asks)."""
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
 
 
 def _net_serve_child(directory: str, port: int, state_path: str) -> None:

@@ -12,32 +12,6 @@ import pytest
 from clacoto.web_ import web_gallery
 
 
-class _Resp:
-    def __init__(self, status=200, text='', content=b''):
-        self.status_code = status
-        self.text = text
-        self.content = content
-
-    def raise_for_status(self):
-        if self.status_code != 200:
-            raise RuntimeError(f'HTTP {self.status_code}')
-
-
-def _client(routes):
-    def factory(**kw):
-        class C:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *a):
-                return False
-
-            async def get(self, url):
-                return routes[url]
-        return C()
-    return factory
-
-
 # ————— squeezing the suffix —————
 
 @pytest.mark.parametrize('thumb,base', [
@@ -63,13 +37,6 @@ def test_original_url_without_file_extension_survives():
     """A file without an extension is no reason to drop the parsing of the whole page."""
     orig, guess = web_gallery._original('https://x/v1.2/photo')
     assert orig == 'https://x/v1.2/photo'
-
-
-# ————— selection from the HTML —————
-
-def _gallery(monkeypatch, html, url='https://site.example/g/page'):
-    monkeypatch.setattr(httpx, 'AsyncClient', _client({url: _Resp(200, html)}))
-    return asyncio.run(web_gallery.web_gallery(url))
 
 
 def test_gallery_prefers_dumped_original_over_guess(monkeypatch):
@@ -160,3 +127,36 @@ def test_download_reports_error_when_both_variants_dead(monkeypatch, tmp_path):
           'fallback': 'https://site.example/z-s.jpg'}], str(tmp_path)))
     assert rows == [{'err': 'z.jpg'}]
     assert not (tmp_path / 'z.jpg').exists()
+
+
+class _Resp:
+    def __init__(self, status=200, text='', content=b''):
+        self.status_code = status
+        self.text = text
+        self.content = content
+
+    def raise_for_status(self):
+        if self.status_code != 200:
+            raise RuntimeError(f'HTTP {self.status_code}')
+
+
+def _client(routes):
+    def factory(**kw):
+        class C:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def get(self, url):
+                return routes[url]
+        return C()
+    return factory
+
+
+# ————— selection from the HTML —————
+
+def _gallery(monkeypatch, html, url='https://site.example/g/page'):
+    monkeypatch.setattr(httpx, 'AsyncClient', _client({url: _Resp(200, html)}))
+    return asyncio.run(web_gallery.web_gallery(url))

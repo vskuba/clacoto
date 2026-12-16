@@ -26,43 +26,6 @@ from clacoto.browser.browser_read import (
 NODE = shutil.which('node')
 
 
-# ── Python layer: answer packaging ─────────────────────────────────────────
-
-
-class _Page:
-    """A Playwright page: only evaluate, title, and the address — the rest is not needed."""
-
-    def __init__(self, result=None, url='https://site.test/a', title='Page', boom=''):
-        self._result = result if result is not None else {'text': 'Hello', 'links': []}
-        self._title = title
-        self._boom = boom
-        self._url = url
-        self.calls = []
-
-    @property
-    def url(self):
-        return self._url
-
-    async def evaluate(self, script, args):
-        self.calls.append((script, args))
-        if self._boom:
-            raise RuntimeError(self._boom)
-        return self._result
-
-    async def title(self):
-        if self._title is None:
-            raise RuntimeError('page context destroyed')
-        return self._title
-
-
-class _UrlOnlyBrokenPage(_Page):
-    """A page whose address can no longer be read — it is closed."""
-
-    @property
-    def url(self):
-        raise RuntimeError('page is closed')
-
-
 def test_read_page_returns_the_declared_shape():
     page = _Page(result={'text': 'First\n\n\nsecond', 'links': [{'text': 'Next', 'href': '/x'}]})
 
@@ -81,6 +44,7 @@ def test_read_page_args_go_to_the_page_script():
     script, args = page.calls[0]
     assert script is BROWSER_READ_JS
     assert args == ['body', 500, True, BROWSER_READ_LINK_LIMIT, BROWSER_READ_LINK_TEXT_LIMIT]
+
 
 def test_read_page_selector_and_flags_pass_through():
     page = _Page()
@@ -277,22 +241,6 @@ console.log(JSON.stringify(read(JSON.parse(process.argv[3]))));
 """
 
 
-def _run_js(tmp_path, args):
-    """Assemble the walk module verbatim from `BROWSER_READ_JS` and run it on a stand-in DOM."""
-    if not NODE:
-        pytest.skip('node is needed to check the DOM walk')
-    module = tmp_path / 'read.js'
-    module.write_text('module.exports = ' + BROWSER_READ_JS + ';\n', encoding='utf-8')
-    harness = tmp_path / 'harness.js'
-    harness.write_text(HARNESS, encoding='utf-8')
-
-    proc = subprocess.run([NODE, str(harness), str(module), json.dumps(list(args))],
-                          capture_output=True, text=True, timeout=30)
-
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
-
-
 def test_js_is_valid_javascript(tmp_path):
     if not NODE:
         pytest.skip('node is needed to check the walk syntax')
@@ -371,3 +319,56 @@ def test_js_of_unknown_selector_falls_back_to_body(tmp_path):
     out = _run_js(tmp_path, ['.no-such-class', 20000, False, 200, 120])
 
     assert '# Quarter Report' in out['text']
+
+
+# ── Python layer: answer packaging ─────────────────────────────────────────
+
+
+class _Page:
+    """A Playwright page: only evaluate, title, and the address — the rest is not needed."""
+
+    def __init__(self, result=None, url='https://site.test/a', title='Page', boom=''):
+        self._result = result if result is not None else {'text': 'Hello', 'links': []}
+        self._title = title
+        self._boom = boom
+        self._url = url
+        self.calls = []
+
+    @property
+    def url(self):
+        return self._url
+
+    async def evaluate(self, script, args):
+        self.calls.append((script, args))
+        if self._boom:
+            raise RuntimeError(self._boom)
+        return self._result
+
+    async def title(self):
+        if self._title is None:
+            raise RuntimeError('page context destroyed')
+        return self._title
+
+
+class _UrlOnlyBrokenPage(_Page):
+    """A page whose address can no longer be read — it is closed."""
+
+    @property
+    def url(self):
+        raise RuntimeError('page is closed')
+
+
+def _run_js(tmp_path, args):
+    """Assemble the walk module verbatim from `BROWSER_READ_JS` and run it on a stand-in DOM."""
+    if not NODE:
+        pytest.skip('node is needed to check the DOM walk')
+    module = tmp_path / 'read.js'
+    module.write_text('module.exports = ' + BROWSER_READ_JS + ';\n', encoding='utf-8')
+    harness = tmp_path / 'harness.js'
+    harness.write_text(HARNESS, encoding='utf-8')
+
+    proc = subprocess.run([NODE, str(harness), str(module), json.dumps(list(args))],
+                          capture_output=True, text=True, timeout=30)
+
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)

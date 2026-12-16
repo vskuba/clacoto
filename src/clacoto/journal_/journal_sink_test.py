@@ -22,58 +22,6 @@ import clacoto.journal_.journal_sink as mod
 from clacoto.journal_.journal_sink import journal_sink_close, journal_sink_write
 
 
-class _FakeConn:
-    """A fake pymysql connection: context cursor, counters, failures by flag."""
-
-    def __init__(self, fail_execute=False, fail_commit=False, fail_ping=False,
-                 fail_close=False, gate=None, order=None, tag=''):
-        self.fail_execute, self.fail_commit = fail_execute, fail_commit
-        self.fail_ping, self.fail_close = fail_ping, fail_close
-        self.gate, self.order, self.tag = gate, order, tag
-        self.executed = []
-        self.commits = 0
-        self.pings = 0
-        self.closes = 0
-
-    def cursor(self):
-        conn = self
-
-        class _Cursor:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def execute(self, sql, row):
-                conn.executed.append((sql, row))
-                if conn.order is not None:
-                    tag = threading.current_thread().name
-                    conn.order.append(f'in-{tag}')
-                    if conn.gate is not None:
-                        conn.gate.wait(5)
-                    conn.order.append(f'out-{tag}')
-                if conn.fail_execute:
-                    raise RuntimeError('Lost connection to MySQL server')
-
-        return _Cursor()
-
-    def commit(self):
-        if self.fail_commit:
-            raise RuntimeError('commit failed')
-        self.commits += 1
-
-    def ping(self, reconnect=True):
-        self.pings += 1
-        if self.fail_ping:
-            raise RuntimeError('MySQL server has gone away')
-
-    def close(self):
-        self.closes += 1
-        if self.fail_close:
-            raise RuntimeError('close on dead socket')
-
-
 @pytest.fixture
 def fake_db(monkeypatch):
     """External replacements: connection from a queue of fakes, complaint into a list."""
@@ -224,3 +172,55 @@ def test_writes_from_two_threads_are_serialized(fake_db):
 
     assert results == {'1': True, '2': True}
     assert order == ['in-1', 'out-1', 'in-2', 'out-2']
+
+
+class _FakeConn:
+    """A fake pymysql connection: context cursor, counters, failures by flag."""
+
+    def __init__(self, fail_execute=False, fail_commit=False, fail_ping=False,
+                 fail_close=False, gate=None, order=None, tag=''):
+        self.fail_execute, self.fail_commit = fail_execute, fail_commit
+        self.fail_ping, self.fail_close = fail_ping, fail_close
+        self.gate, self.order, self.tag = gate, order, tag
+        self.executed = []
+        self.commits = 0
+        self.pings = 0
+        self.closes = 0
+
+    def cursor(self):
+        conn = self
+
+        class _Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql, row):
+                conn.executed.append((sql, row))
+                if conn.order is not None:
+                    tag = threading.current_thread().name
+                    conn.order.append(f'in-{tag}')
+                    if conn.gate is not None:
+                        conn.gate.wait(5)
+                    conn.order.append(f'out-{tag}')
+                if conn.fail_execute:
+                    raise RuntimeError('Lost connection to MySQL server')
+
+        return _Cursor()
+
+    def commit(self):
+        if self.fail_commit:
+            raise RuntimeError('commit failed')
+        self.commits += 1
+
+    def ping(self, reconnect=True):
+        self.pings += 1
+        if self.fail_ping:
+            raise RuntimeError('MySQL server has gone away')
+
+    def close(self):
+        self.closes += 1
+        if self.fail_close:
+            raise RuntimeError('close on dead socket')

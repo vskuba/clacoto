@@ -12,27 +12,6 @@ import pytest
 import clacoto.project.project_run as mod
 
 
-def _fake(monkeypatch, tmp_path, rc=0, raises=None):
-    """`subprocess.run`, `project_root`, `project_python`, `project_env` are stand-ins; the return value is `calls`."""
-    calls, strips = [], []
-
-    def run(argv, *args, **kwargs):
-        if raises is not None:
-            raise raises
-        calls.append(([str(item) for item in argv], kwargs))
-        return subprocess.CompletedProcess(argv, rc, '', '')
-
-    def project_env(extra=None, strip=()):
-        strips.append(strip)
-        return {'X': '1'}
-
-    monkeypatch.setattr(mod.subprocess, 'run', run)
-    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
-    monkeypatch.setattr(mod, 'project_python', lambda: Path('/proj/python'))
-    monkeypatch.setattr(mod, 'project_env', project_env)
-    return calls, strips
-
-
 # ————— the source of code —————
 
 def test_requires_exactly_one_source(tmp_path, monkeypatch):
@@ -111,3 +90,24 @@ def test_strip_reaches_the_environment(tmp_path, monkeypatch):
     _, strips = _fake(monkeypatch, tmp_path)
     mod.project_run_python(source='pass', strip=('AGENT_*',))
     assert strips == [('AGENT_*',)]
+
+
+def _fake(monkeypatch, tmp_path, rc=0, raises=None):
+    """`subprocess.run`, `project_root`, `project_python`, `project_env` are stand-ins; the return value is `calls`."""
+    calls, strips = [], []
+
+    def run(argv, *args, **kwargs):
+        if raises is not None:
+            raise raises
+        calls.append(([str(item) for item in argv], kwargs))
+        return subprocess.CompletedProcess(argv, rc, '', '')
+
+    def project_env(extra=None, strip=()):
+        strips.append(strip)
+        return {'X': '1'}
+
+    monkeypatch.setattr(mod.subprocess, 'run', run)
+    monkeypatch.setattr(mod, 'project_root', lambda: tmp_path)
+    monkeypatch.setattr(mod, 'project_python', lambda: Path('/proj/python'))
+    monkeypatch.setattr(mod, 'project_env', project_env)
+    return calls, strips

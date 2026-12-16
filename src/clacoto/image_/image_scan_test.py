@@ -13,29 +13,6 @@ from clacoto.image_.image_scan import (_merge_gaps, _offset, _rect, _windows,
                                image_scan_windows, image_scan_windows_diff)
 
 
-def _save(tmp_path, img, name='shot.png'):
-    path = str(tmp_path / name)
-    img.save(path)
-    return path
-
-
-def _panel(tmp_path, w=120, h=200, band=(40, 140)):
-    """A gray frame with a white horizontal panel y ∈ [band0, band1)."""
-    img = Image.new('RGB', (w, h), (128, 128, 128))
-    img.paste('white', (0, band[0], w, band[1]))
-    return _save(tmp_path, img)
-
-
-def _text_rows(tmp_path, gaps=(), bands=((20, 28), (40, 48))):
-    """A white frame with dark horizontal "row" bands."""
-    img = Image.new('RGB', (100, 200), 'white')
-    for y0, y1 in bands:
-        img.paste('black', (10, y0, 90, y1))
-    for y in gaps:
-        img.paste((200, 200, 200), (10, y, 90, y + 1))
-    return _save(tmp_path, img)
-
-
 # ————— runs —————
 
 def test_runs_axis_must_be_x_or_y():
@@ -173,17 +150,6 @@ def test_windows_window_over_edge_is_clipped_silently(tmp_path):
     assert (box['x0'], box['y0'], box['x1'], box['y1']) == (0, 0, 9, 9)
 
 
-# ————— windows_diff —————
-
-def _pair_shifted(tmp_path, dx=10):
-    """A frame pair: the same dark block, but shifted by dx along x in b."""
-    a = Image.new('RGB', (120, 60), 'white')
-    a.paste('black', (20, 20, 40, 30))
-    b = Image.new('RGB', (120, 60), 'white')
-    b.paste('black', (20 + dx, 20, 40 + dx, 30))
-    return _save(tmp_path, a, 'a.png'), _save(tmp_path, b, 'b.png')
-
-
 def test_diff_identical_frames_agree_with_zero_offset(tmp_path):
     a = _save(tmp_path, Image.new('RGB', (120, 60), 'white'), 'a.png')
     got = image_scan_windows_diff(a, a, {'void': (0, 0, 50, 50)})
@@ -250,3 +216,37 @@ def test_offset_accepts_auto_none_and_pair():
     assert _offset('3,4') == (3, 4)
     with pytest.raises(SystemExit):
         _offset('3,4,5')
+
+
+def _save(tmp_path, img, name='shot.png'):
+    path = str(tmp_path / name)
+    img.save(path)
+    return path
+
+
+def _panel(tmp_path, w=120, h=200, band=(40, 140)):
+    """A gray frame with a white horizontal panel y ∈ [band0, band1)."""
+    img = Image.new('RGB', (w, h), (128, 128, 128))
+    img.paste('white', (0, band[0], w, band[1]))
+    return _save(tmp_path, img)
+
+
+def _text_rows(tmp_path, gaps=(), bands=((20, 28), (40, 48))):
+    """A white frame with dark horizontal "row" bands."""
+    img = Image.new('RGB', (100, 200), 'white')
+    for y0, y1 in bands:
+        img.paste('black', (10, y0, 90, y1))
+    for y in gaps:
+        img.paste((200, 200, 200), (10, y, 90, y + 1))
+    return _save(tmp_path, img)
+
+
+# ————— windows_diff —————
+
+def _pair_shifted(tmp_path, dx=10):
+    """A frame pair: the same dark block, but shifted by dx along x in b."""
+    a = Image.new('RGB', (120, 60), 'white')
+    a.paste('black', (20, 20, 40, 30))
+    b = Image.new('RGB', (120, 60), 'white')
+    b.paste('black', (20 + dx, 20, 40 + dx, 30))
+    return _save(tmp_path, a, 'a.png'), _save(tmp_path, b, 'b.png')

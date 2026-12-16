@@ -54,17 +54,6 @@ def test_url_matches():
     assert browser_flow_url_matches('https://any', '')       # empty means "already"
 
 
-class _Page:
-    """A stand-in tab: the address changes with the pause counter, like a live redirect."""
-
-    def __init__(self, urls):
-        self._urls, self.url, self.pauses = urls, urls[0], 0
-
-    def wait_for_timeout(self, ms):
-        self.pauses += 1
-        self.url = self._urls[min(self.pauses, len(self._urls) - 1)]
-
-
 def test_wait_url_polls_until_substring_appears():
     page = _Page(['https://provider/pay', 'https://provider/wait', 'https://shop/return'])
     browser_flow_wait_url(page, '/return', timeout_ms=5000)
@@ -75,47 +64,6 @@ def test_wait_url_times_out():
     page = _Page(['https://provider/stuck'])
     with pytest.raises(TimeoutError):
         browser_flow_wait_url(page, '/return', timeout_ms=0)
-
-
-# ————— a click by text —————
-
-class _Loc:
-    def __init__(self, frame):
-        self.frame = frame
-
-    def or_(self, other):
-        return self                      # a fake page needs no role merging
-
-    def filter(self, **kw):
-        self.frame.filters.append(kw)
-        return self
-
-    @property
-    def first(self):
-        return self
-
-    def click(self, timeout=None):
-        if not self.frame.clickable:
-            raise TimeoutError('no such element')
-        self.frame.clicked = timeout
-
-
-class _Frame:
-    def __init__(self, url, clickable=False):
-        self.url, self.clickable, self.roles, self.clicked = url, clickable, [], None
-        self.filters = []
-
-    def get_by_role(self, role, name=None):
-        self.roles.append((role, name))
-        return _Loc(self)
-
-    def locator(self, selector):
-        return _Loc(self)
-
-
-class _Pages:
-    def __init__(self, frames):
-        self.frames = frames
 
 
 def test_click_takes_first_clickable_frame():
@@ -133,16 +81,6 @@ def test_click_takes_first_clickable_frame():
 def test_click_without_match_raises():
     with pytest.raises(LookupError):
         browser_flow_click_text(_Pages([_Frame('https://provider')]), 'leave')
-
-
-# ————— the redirect chain —————
-
-def _req(url, status, location=None, nav=True, method='GET'):
-    return {'ev': 'request', 'method': method, 'url': url, 'status': status, 'location': location, 'nav': nav}
-
-
-def _nav(url):
-    return {'ev': 'nav', 'url': url}
 
 
 def test_chain_plain_landing():
@@ -212,3 +150,65 @@ def test_clean_masks_headers_urls_and_bodies():
 def test_clean_keeps_plain_fields():
     row = {'method': 'POST', 'url': 'https://p/x', 'status': 302, 'type': 'document', 'nav': True}
     assert browser_flow_clean(row) == row
+
+
+class _Page:
+    """A stand-in tab: the address changes with the pause counter, like a live redirect."""
+
+    def __init__(self, urls):
+        self._urls, self.url, self.pauses = urls, urls[0], 0
+
+    def wait_for_timeout(self, ms):
+        self.pauses += 1
+        self.url = self._urls[min(self.pauses, len(self._urls) - 1)]
+
+
+# ————— a click by text —————
+
+class _Loc:
+    def __init__(self, frame):
+        self.frame = frame
+
+    def or_(self, other):
+        return self                      # a fake page needs no role merging
+
+    def filter(self, **kw):
+        self.frame.filters.append(kw)
+        return self
+
+    @property
+    def first(self):
+        return self
+
+    def click(self, timeout=None):
+        if not self.frame.clickable:
+            raise TimeoutError('no such element')
+        self.frame.clicked = timeout
+
+
+class _Frame:
+    def __init__(self, url, clickable=False):
+        self.url, self.clickable, self.roles, self.clicked = url, clickable, [], None
+        self.filters = []
+
+    def get_by_role(self, role, name=None):
+        self.roles.append((role, name))
+        return _Loc(self)
+
+    def locator(self, selector):
+        return _Loc(self)
+
+
+class _Pages:
+    def __init__(self, frames):
+        self.frames = frames
+
+
+# ————— the redirect chain —————
+
+def _req(url, status, location=None, nav=True, method='GET'):
+    return {'ev': 'request', 'method': method, 'url': url, 'status': status, 'location': location, 'nav': nav}
+
+
+def _nav(url):
+    return {'ev': 'nav', 'url': url}

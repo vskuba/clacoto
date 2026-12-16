@@ -15,26 +15,6 @@ NOW = datetime(2026, 5, 1, 12, 0)
 COLORS = {'old.png': (200, 0, 0), 'mid.png': (0, 200, 0), 'new.png': (0, 0, 200)}
 
 
-def _frames(tmp_path, names=('old.png', 'mid.png', 'new.png'), age_h=(2.0, 1.0, 0.0),
-            size=(40, 40), color=None):
-    """Solid square frames with a given mtime age."""
-    paths = []
-    for name, age in zip(names, age_h):
-        img = Image.new('RGB', size, color or COLORS[name])
-        path = tmp_path / name
-        img.save(path)
-        ts = (NOW - timedelta(hours=age)).timestamp()
-        os.utime(path, (ts, ts))
-        paths.append(str(path))
-    return paths
-
-
-def _cell_px(sheet, col, row=0, thumb=30):
-    """The center pixel of the (i,j) cell preview of the sheet."""
-    return sheet.getpixel((col * thumb + thumb // 2,
-                           row * (thumb + IMAGE_SHEET_BAR) + IMAGE_SHEET_BAR + thumb // 2))
-
-
 def test_sheet_orders_cells_by_mtime_and_sizes_grid(tmp_path):
     """Left to right — from old to new; the sheet size = the grid with caption margins."""
     files = _frames(tmp_path)
@@ -113,3 +93,23 @@ def test_crops_skip_unreadable_frame(tmp_path):
                             box=(0, 0, 40, 40), cols=2, thumb=30)
     assert got['n'] == 1
     assert _cell_px(Image.open(got['out']), 0) == (7, 7, 7)
+
+
+def _frames(tmp_path, names=('old.png', 'mid.png', 'new.png'), age_h=(2.0, 1.0, 0.0),
+            size=(40, 40), color=None):
+    """Solid square frames with a given mtime age."""
+    paths = []
+    for name, age in zip(names, age_h):
+        img = Image.new('RGB', size, color or COLORS[name])
+        path = tmp_path / name
+        img.save(path)
+        ts = (NOW - timedelta(hours=age)).timestamp()
+        os.utime(path, (ts, ts))
+        paths.append(str(path))
+    return paths
+
+
+def _cell_px(sheet, col, row=0, thumb=30):
+    """The center pixel of the (i,j) cell preview of the sheet."""
+    return sheet.getpixel((col * thumb + thumb // 2,
+                           row * (thumb + IMAGE_SHEET_BAR) + IMAGE_SHEET_BAR + thumb // 2))

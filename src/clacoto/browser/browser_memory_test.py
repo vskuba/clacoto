@@ -9,39 +9,6 @@ import clacoto.browser.browser_memory as memory
 from clacoto.browser.browser_memory import _chromium_memory, _cgroup_memory, _mb
 
 
-def _files(**content):
-    """Substitution for file reading: path → contents; an unavailable path — an empty string, like the original."""
-    def read(path):
-        return content.get(path, '')
-
-    return read
-
-
-def _patch_files(monkeypatch, **content):
-    monkeypatch.setattr(memory, '_file_str', _files(**content))
-
-
-class _Process:
-    """One process: name and memory readout; `boom` imitates death between the sweep and the readout."""
-
-    def __init__(self, name, rss=0, pss=None, boom=None):
-        self.info = {'name': name}
-        self._values = {'rss': rss} if pss is None else {'rss': rss, 'pss': pss}
-        self._boom = boom
-
-    def memory_full_info(self):
-        if self._boom:
-            raise self._boom
-        return type('_Info', (), self._values)()
-
-
-def _patch_processes(monkeypatch, processes):
-    fake = type('_Ps', (), {'process_iter': staticmethod(lambda attrs=None: iter(processes)),
-                            'NoSuchProcess': psutil.NoSuchProcess,
-                            'AccessDenied': psutil.AccessDenied})()
-    monkeypatch.setattr(memory, 'psutil', fake)
-
-
 # ── bytes into megabytes ───────────────────────────────────────────────────────
 
 
@@ -189,3 +156,36 @@ def test_stat_reports_every_number_in_megabytes(monkeypatch):
         'chromium_rss_mb': 64.0,
         'chromium_processes': 1,
     }
+
+
+def _files(**content):
+    """Substitution for file reading: path → contents; an unavailable path — an empty string, like the original."""
+    def read(path):
+        return content.get(path, '')
+
+    return read
+
+
+def _patch_files(monkeypatch, **content):
+    monkeypatch.setattr(memory, '_file_str', _files(**content))
+
+
+class _Process:
+    """One process: name and memory readout; `boom` imitates death between the sweep and the readout."""
+
+    def __init__(self, name, rss=0, pss=None, boom=None):
+        self.info = {'name': name}
+        self._values = {'rss': rss} if pss is None else {'rss': rss, 'pss': pss}
+        self._boom = boom
+
+    def memory_full_info(self):
+        if self._boom:
+            raise self._boom
+        return type('_Info', (), self._values)()
+
+
+def _patch_processes(monkeypatch, processes):
+    fake = type('_Ps', (), {'process_iter': staticmethod(lambda attrs=None: iter(processes)),
+                            'NoSuchProcess': psutil.NoSuchProcess,
+                            'AccessDenied': psutil.AccessDenied})()
+    monkeypatch.setattr(memory, 'psutil', fake)

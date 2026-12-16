@@ -184,28 +184,6 @@ def image_glass_bake(src, out, rects, fill, radius=0, rim=None, rim_w=2, ink=Tru
             'alpha_share': round(float((a > 0).mean()), 4), 'rects': list(rects)}
 
 
-def _fill_under_alpha(img: Image.Image, fill) -> Image.Image:
-    """Under full transparency — the fill color, not black: premultiply insurance."""
-    a = np.array(img.convert('RGBA'))  # not asarray: PIL's buffer is read-only, edits need a copy
-    a[a[:, :, 3] == 0, :3] = _color(fill, 'fill')[:3]
-    return Image.fromarray(a, 'RGBA')
-
-
-def _color(value, name) -> tuple:
-    """The color (r, g, b, a) from a triple or a quadruple; without alpha — 255."""
-    parts = tuple(int(v) for v in value)
-    if len(parts) not in (3, 4):
-        raise ValueError(f'{name} — (r, g, b) or (r, g, b, a), got {value!r}')
-    return parts if len(parts) == 4 else parts + (255,)
-
-
-def _rects(raw) -> list:
-    """The plate list from a string 'x0,y0,x1,y1;x0,y0,x1,y1' or from a list of tuples."""
-    if isinstance(raw, str):
-        raw = [tuple(int(v) for v in part.split(',')) for part in raw.split(';') if part.strip()]
-    return [tuple(int(v) for v in rect) for rect in raw]
-
-
 def main() -> None:
     """CLI: `python -m image_.image_glass <src> <out> --rects --fill …` — no subcommands."""
     import argparse
@@ -242,6 +220,28 @@ def main() -> None:
               f'{res["alpha_share"]:.3f}, {res["bytes"]} B')
     except (OSError, ValueError) as err:
         raise SystemExit(f'error: {err}')
+
+
+def _fill_under_alpha(img: Image.Image, fill) -> Image.Image:
+    """Under full transparency — the fill color, not black: premultiply insurance."""
+    a = np.array(img.convert('RGBA'))  # not asarray: PIL's buffer is read-only, edits need a copy
+    a[a[:, :, 3] == 0, :3] = _color(fill, 'fill')[:3]
+    return Image.fromarray(a, 'RGBA')
+
+
+def _color(value, name) -> tuple:
+    """The color (r, g, b, a) from a triple or a quadruple; without alpha — 255."""
+    parts = tuple(int(v) for v in value)
+    if len(parts) not in (3, 4):
+        raise ValueError(f'{name} — (r, g, b) or (r, g, b, a), got {value!r}')
+    return parts if len(parts) == 4 else parts + (255,)
+
+
+def _rects(raw) -> list:
+    """The plate list from a string 'x0,y0,x1,y1;x0,y0,x1,y1' or from a list of tuples."""
+    if isinstance(raw, str):
+        raw = [tuple(int(v) for v in part.split(',')) for part in raw.split(';') if part.strip()]
+    return [tuple(int(v) for v in rect) for rect in raw]
 
 
 if __name__ == '__main__':

@@ -12,21 +12,6 @@ from clacoto.image_.image_tone import (image_tone_band, image_tone_edge,
                                image_tone_row_delta, image_tone_rows)
 
 
-def _save(tmp_path, img, name='shot.png'):
-    path = str(tmp_path / name)
-    img.save(path)
-    return path
-
-
-def _stepped(tmp_path, h=40, split=20, step_grad=0):
-    """g-b = 0 on top, = 12 at the bottom; step_grad>0 gives a smooth gradient instead of a step."""
-    img = Image.new('RGB', (100, h), (150, 150, 150))
-    for y in range(h):
-        tone = (y // 10) if step_grad else (12 if y >= split else 0)
-        img.paste((150, 150 + tone, 150), (0, y, 100, y + 1))
-    return _save(tmp_path, img)
-
-
 # ————— rows —————
 
 def test_rows_profile_is_signed_median_per_line(tmp_path):
@@ -79,14 +64,6 @@ def test_band_single_measured_line_has_no_verdict(tmp_path):
     img.paste((200, 200, 200), (0, 3, 100, 4))
     got = image_tone_band(_save(tmp_path, img), step=1)
     assert got['band'] is False and got['jump'] is None and got['band_y'] is None
-
-
-# ————— row_delta / edge —————
-
-def _card_in_row(tmp_path):
-    img = Image.new('RGB', (200, 50), (128, 130, 132))
-    img.paste((150, 140, 130), (40, 0, 80, 50))          # the "card" x 40..79
-    return _save(tmp_path, img)
 
 
 def test_row_delta_same_line_is_honest(tmp_path):
@@ -168,20 +145,6 @@ def test_solve_delta_must_be_three():
         image_tone_glass_solve(BG, (1.0, 2.0), ALPHA)
 
 
-# ————— verify with a live frame —————
-
-def _pasted_glass(tmp_path, exact=True):
-    """Frame: background 100,100,100; the "card" x 20..39 — plate F over the background."""
-    a = ALPHA / 255
-    img = Image.new('RGB', (100, 20), (100, 100, 100))
-    if exact:
-        card = tuple(round(b + a * (f - b)) for b, f in zip((100, 100, 100), FILL))
-    else:
-        card = FILL                                       # error: poured too thick
-    img.paste(card, (20, 0, 40, 20))
-    return _save(tmp_path, img)
-
-
 def test_verify_accepts_contract_exact_fill(tmp_path):
     got = image_tone_glass_verify(_pasted_glass(tmp_path), 5, (0, 10), (20, 40),
                                   FILL, ALPHA)
@@ -194,3 +157,40 @@ def test_verify_rejects_opaque_paste(tmp_path):
     got = image_tone_glass_verify(_pasted_glass(tmp_path, exact=False), 5,
                                   (0, 10), (20, 40), FILL, ALPHA)
     assert got['ok'] is False and got['measured'] == (50, 20, -10)
+
+
+def _save(tmp_path, img, name='shot.png'):
+    path = str(tmp_path / name)
+    img.save(path)
+    return path
+
+
+def _stepped(tmp_path, h=40, split=20, step_grad=0):
+    """g-b = 0 on top, = 12 at the bottom; step_grad>0 gives a smooth gradient instead of a step."""
+    img = Image.new('RGB', (100, h), (150, 150, 150))
+    for y in range(h):
+        tone = (y // 10) if step_grad else (12 if y >= split else 0)
+        img.paste((150, 150 + tone, 150), (0, y, 100, y + 1))
+    return _save(tmp_path, img)
+
+
+# ————— row_delta / edge —————
+
+def _card_in_row(tmp_path):
+    img = Image.new('RGB', (200, 50), (128, 130, 132))
+    img.paste((150, 140, 130), (40, 0, 80, 50))          # the "card" x 40..79
+    return _save(tmp_path, img)
+
+
+# ————— verify with a live frame —————
+
+def _pasted_glass(tmp_path, exact=True):
+    """Frame: background 100,100,100; the "card" x 20..39 — plate F over the background."""
+    a = ALPHA / 255
+    img = Image.new('RGB', (100, 20), (100, 100, 100))
+    if exact:
+        card = tuple(round(b + a * (f - b)) for b, f in zip((100, 100, 100), FILL))
+    else:
+        card = FILL                                       # error: poured too thick
+    img.paste(card, (20, 0, 40, 20))
+    return _save(tmp_path, img)

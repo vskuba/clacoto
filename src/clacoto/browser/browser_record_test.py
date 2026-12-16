@@ -29,23 +29,6 @@ from clacoto.browser.scenario.browser_scenario import BROWSER_SCENARIO_STEP_LIMI
 NODE = shutil.which('node')
 
 
-def _record(steps=None, start_url='https://site.test/a', name='walkthrough', started_at=None):
-    """The recording in the form the pool session keeps it in."""
-    return {'name': name,
-            'started_at': time.time() if started_at is None else started_at,
-            'start_url': start_url,
-            'steps': [] if steps is None else steps,
-            'limit_hit': False}
-
-
-def _clicks(count, selector='#x'):
-    return [{'action': 'click', 'selector': selector} for _ in range(count)]
-
-
-def _fill(selector, value):
-    return {'action': 'fill', 'selector': selector, 'value': value}
-
-
 # ── step cleaning ───────────────────────────────────────────────────────────
 
 
@@ -255,24 +238,6 @@ def test_goto_from_address_bar_recorded_only_while_recording(monkeypatch):
     assert record['steps'] == [{'action': 'goto', 'url': 'https://site.test/b'}]
 
 
-# ── endpoints ───────────────────────────────────────────────────────────────
-
-
-class _Page:
-    url = 'https://site.test/start'
-
-
-def _entry(entry, monkeypatch):
-    """Substitution of the pool session and of installing listeners — recording without a browser."""
-    monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: entry)
-
-    async def _install(target):
-        target['installed'] = target.get('installed', 0) + 1
-
-    monkeypatch.setattr(record_mod, '_listeners_install', _install)
-    return entry
-
-
 def test_start_requires_known_session(monkeypatch):
     _entry(None, monkeypatch)
     data = record_mod.BrowserRecordStart(name='walkthrough')
@@ -357,3 +322,38 @@ def test_record_js_parses(tmp_path):
     done = subprocess.run([NODE, '--check', str(script)], capture_output=True, text=True)
 
     assert done.returncode == 0, done.stderr
+
+
+def _record(steps=None, start_url='https://site.test/a', name='walkthrough', started_at=None):
+    """The recording in the form the pool session keeps it in."""
+    return {'name': name,
+            'started_at': time.time() if started_at is None else started_at,
+            'start_url': start_url,
+            'steps': [] if steps is None else steps,
+            'limit_hit': False}
+
+
+def _clicks(count, selector='#x'):
+    return [{'action': 'click', 'selector': selector} for _ in range(count)]
+
+
+def _fill(selector, value):
+    return {'action': 'fill', 'selector': selector, 'value': value}
+
+
+# ── endpoints ───────────────────────────────────────────────────────────────
+
+
+class _Page:
+    url = 'https://site.test/start'
+
+
+def _entry(entry, monkeypatch):
+    """Substitution of the pool session and of installing listeners — recording without a browser."""
+    monkeypatch.setattr(record_mod, 'browser_pool_session_get', lambda sid: entry)
+
+    async def _install(target):
+        target['installed'] = target.get('installed', 0) + 1
+
+    monkeypatch.setattr(record_mod, '_listeners_install', _install)
+    return entry

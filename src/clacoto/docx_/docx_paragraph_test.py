@@ -11,19 +11,6 @@ _W = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
 
 
-def _dom(body: str):
-    """A document with the `body` body — enough for the paragraph edits."""
-    return minidom.parseString(f'<w:document {_W}><w:body>{body}</w:body></w:document>')
-
-
-def _para(dom, index: int = 0):
-    return dom.getElementsByTagName('w:p')[index]
-
-
-def _runs(*texts):
-    return ''.join(f'<w:r><w:t>{t}</w:t></w:r>' for t in texts)
-
-
 def test_docx_paragraph_set_puts_props_in_schema_order():
     dom = _dom('<w:p>' + _runs('text') + '</w:p>')
     p = _para(dom)
@@ -106,3 +93,16 @@ def test_docx_paragraph_new_and_insert_after():
         == '28'
     assert docx_children(blocks[1], 'w:pPr')[0].getElementsByTagName('w:jc')[0] \
         .getAttribute('w:val') == 'center'
+
+
+def _dom(body: str):
+    """A document with the `body` body — enough for the paragraph edits."""
+    return minidom.parseString(f'<w:document {_W}><w:body>{body}</w:body></w:document>')
+
+
+def _para(dom, index: int = 0):
+    return dom.getElementsByTagName('w:p')[index]
+
+
+def _runs(*texts):
+    return ''.join(f'<w:r><w:t>{t}</w:t></w:r>' for t in texts)

@@ -10,40 +10,6 @@ import clacoto.adb_.adb_step as step
 from clacoto.adb_.adb_state import adb_state_diff, adb_state_diff_text
 
 
-def _node(text='', desc='', id_='x', bounds=(0, 0, 20, 20), tap=(10, 10)):
-    """An element of the `adb_ui_nodes` kind — only the fields the search and the tap need."""
-    return {'text': text, 'desc': desc, 'id': id_, 'bounds': bounds, 'tap': tap}
-
-
-def _state(labels, settled=True, map_='M'):
-    """A screen measurement of the `adb_state_read` kind: the fingerprint is a glue of the labels, as in the live one."""
-    return {'package': 'com.app', 'activity': 'Main', 'map': map_, 'settled': settled,
-            'labels': list(labels), 'fingerprint': '~'.join(labels)}
-
-
-def _wire(monkeypatch, nodes=(), before=None, after=None, capture=None):
-    """Replace the whole device side; return the journal of calls."""
-    rec = {'tap': [], 'scroll': [], 'key': [], 'text': [], 'save': [], 'shot': []}
-    monkeypatch.setattr(step, 'adb_ui_nodes', lambda serial='': list(nodes))
-    monkeypatch.setattr(step, 'adb_state_read', lambda serial='', nodes=None: before)
-    monkeypatch.setattr(step, 'adb_state_last', lambda serial='': before)
-    monkeypatch.setattr(step, 'adb_state_settle', lambda serial='': after)
-    monkeypatch.setattr(step, 'adb_state_save', lambda state, serial='': rec['save'].append(state))
-
-    def shot(path, serial=''):
-        rec['shot'].append(path)
-        if isinstance(capture, Exception):
-            raise capture
-        return capture or path
-
-    monkeypatch.setattr(step, 'adb_capture_save', shot)
-    monkeypatch.setattr(step, 'adb_input_tap', lambda x, y, serial='': rec['tap'].append((x, y)))
-    monkeypatch.setattr(step, 'adb_input_scroll', lambda d, serial='': rec['scroll'].append(d))
-    monkeypatch.setattr(step, 'adb_input_key', lambda n, serial='': rec['key'].append(n))
-    monkeypatch.setattr(step, 'adb_input_text', lambda v, serial='': rec['text'].append(v))
-    return rec
-
-
 # ————— the tap target —————
 
 def test_point_parse_accepts_coordinate_forms():
@@ -194,3 +160,37 @@ def test_report_lists_changes_shot_note_and_map():
     assert 'appeared: B' in text and 'shot: s.png' in text and 'a note' in text
     assert text.splitlines()[-1] == 'MAP'
     assert adb_state_diff_text(adb_state_diff(before, after)) in text
+
+
+def _node(text='', desc='', id_='x', bounds=(0, 0, 20, 20), tap=(10, 10)):
+    """An element of the `adb_ui_nodes` kind — only the fields the search and the tap need."""
+    return {'text': text, 'desc': desc, 'id': id_, 'bounds': bounds, 'tap': tap}
+
+
+def _state(labels, settled=True, map_='M'):
+    """A screen measurement of the `adb_state_read` kind: the fingerprint is a glue of the labels, as in the live one."""
+    return {'package': 'com.app', 'activity': 'Main', 'map': map_, 'settled': settled,
+            'labels': list(labels), 'fingerprint': '~'.join(labels)}
+
+
+def _wire(monkeypatch, nodes=(), before=None, after=None, capture=None):
+    """Replace the whole device side; return the journal of calls."""
+    rec = {'tap': [], 'scroll': [], 'key': [], 'text': [], 'save': [], 'shot': []}
+    monkeypatch.setattr(step, 'adb_ui_nodes', lambda serial='': list(nodes))
+    monkeypatch.setattr(step, 'adb_state_read', lambda serial='', nodes=None: before)
+    monkeypatch.setattr(step, 'adb_state_last', lambda serial='': before)
+    monkeypatch.setattr(step, 'adb_state_settle', lambda serial='': after)
+    monkeypatch.setattr(step, 'adb_state_save', lambda state, serial='': rec['save'].append(state))
+
+    def shot(path, serial=''):
+        rec['shot'].append(path)
+        if isinstance(capture, Exception):
+            raise capture
+        return capture or path
+
+    monkeypatch.setattr(step, 'adb_capture_save', shot)
+    monkeypatch.setattr(step, 'adb_input_tap', lambda x, y, serial='': rec['tap'].append((x, y)))
+    monkeypatch.setattr(step, 'adb_input_scroll', lambda d, serial='': rec['scroll'].append(d))
+    monkeypatch.setattr(step, 'adb_input_key', lambda n, serial='': rec['key'].append(n))
+    monkeypatch.setattr(step, 'adb_input_text', lambda v, serial='': rec['text'].append(v))
+    return rec

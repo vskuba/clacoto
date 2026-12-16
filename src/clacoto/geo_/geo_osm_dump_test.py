@@ -18,6 +18,139 @@ from clacoto.geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING
 from clacoto.geo_.geo_osm_dump import geo_osm_dump_addresses, geo_osm_dump_fetch
 
 
+# ————— address parsing —————
+
+def test_dump_rows_split_kinds_and_normalize_street(monkeypatch):
+    """`live`/`point`/`other` are tellable by tags, the street — in order form as with Overpass."""
+    rows, _ = _run_addresses(monkeypatch, _objects())
+    assert [one['kind'] for one in rows] == ['live', 'point', 'other'], rows
+    assert rows[0]['street'] == 'вул. Теремська' and rows[0]['house'] == '12'
+    assert rows[0]['city'] == 'Київ' and rows[0]['postcode'] == '01001'
+    assert rows[1]['street'] == 'вул. Кармелюка'
+    assert rows[2]['street'] == 'вул. Шкільна', 'the school is marked other, not lost'
+
+
+def test_dump_requires_locations_and_housenumber_filter(monkeypatch):
+    """`with_locations` is mandatory for outline centers, the filter — by house number."""
+    _, box = _run_addresses(monkeypatch, _objects())
+    assert box[0][:2] == ('path', '/tmp/fake.osm.pbf')
+    assert box[0][2] == 3, 'NODE|WAY declared — without nodes an outline cannot be computed'
+    assert ('locations',) in box, 'without with_locations an outline has no node coordinates'
+    assert ('filter', ('keyfilter', 'addr:housenumber')) in box
+
+
+def test_dump_skips_rows_without_street_or_house_or_spot(monkeypatch):
+    """No number, no street, no usable nodes — the object is not in the output."""
+    rows, _ = _run_addresses(monkeypatch, _objects())
+    assert len(rows) == 3
+    assert all(one['house'] and one['street'] for one in rows)
+
+
+def test_dump_way_center_is_nodes_average(monkeypatch):
+    """The outline center — the node average, not the first corner: a long house will not shift."""
+    rows, _ = _run_addresses(monkeypatch, _objects())
+    other = [one for one in rows if one['kind'] == 'other'][0]
+    assert other['lat'] == pytest.approx(50.0005)
+    assert other['lon'] == pytest.approx(30.0005)
+
+
+def test_dump_kind_filter_selects_family(monkeypatch):
+    """kinds=('live',) — housing only: the \"other\" school and a point without a building cannot be mixed in."""
+    rows, _ = _run_addresses(monkeypatch, _objects(), kinds=('live',))
+    assert [one['kind'] for one in rows] == ['live']
+    rows, _ = _run_addresses(monkeypatch, _objects(), kinds=('live', 'point'))
+    assert [one['kind'] for one in rows] == ['live', 'point']
+
+
+def test_dump_every_living_type_counts_as_live(monkeypatch):
+    """Every type from the residential list — `live`; next to it `building=yes` — not."""
+    objects = [_Obj({'addr:street': 'вулиця Х', 'addr:housenumber': '1',
+                     'building': kind}, node=_Loc(50.0, 30.0))
+               for kind in GEO_OSM_ADDRESS_LIVING]
+    rows, _ = _run_addresses(monkeypatch, objects)
+    assert all(one['kind'] == 'live' for one in rows) and len(rows) == len(GEO_OSM_ADDRESS_LIVING)
+
+
+def test_dump_says_which_package_is_missing(monkeypatch):
+    """Without `osmium` — not an ImportError outward but "pip install osmium" in words."""
+    monkeypatch.setitem(sys.modules, 'osmium', None)   # import osmium → ImportError
+    with pytest.raises(RuntimeError, match='osmium'):
+        list(geo_osm_dump_addresses('/tmp/any.osm.pbf'))
+
+
+def test_fetch_uses_fresh_local_file_without_network(tmp_path, monkeypatch):
+    """A fresh dump sits nearby — 880 MB is not re-pulled, no connect happens."""
+    path = tmp_path / 'ukraine-latest.osm.pbf'
+    path.write_bytes(b'x' * 10)
+    _patch_fetch(monkeypatch, [], forbid=True)
+    got = asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
+    assert got == str(path) and path.read_bytes() == b'x' * 10
+
+
+def test_fetch_redownloads_stale_file_and_builds_url(tmp_path, monkeypatch):
+    """A file older than `fresh_days` — download again, the region name in the URL and the path."""
+    path = tmp_path / 'ukraine-latest.osm.pbf'
+    path.write_bytes(b'old')
+    week_ago = time.time() - (mod.GEO_OSM_DUMP_FRESH_DAYS + 1) * 86400
+    os.utime(path, (week_ago, week_ago))
+
+    calls = _patch_fetch(monkeypatch, [_Answer(200, [b'new-', b'body'])])
+    got = asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
+    assert got == str(path) and path.read_bytes() == b'new-body'
+    assert ('GET', f'{mod.GEO_OSM_DUMP_BASE}/europe/ukraine-latest.osm.pbf') in calls
+    assert calls[0][1]['follow_redirects'] is True        # Geofabrik throws a 301
+    assert not path.with_suffix(path.suffix + '.part').exists(), 'the .part stub is removed'
+
+
+def test_fetch_default_path_follows_region_name(tmp_path, monkeypatch):
+    """Without `to` — the name of the region's last segment next to cwd; slashes do not matter."""
+    monkeypatch.chdir(tmp_path)
+    _patch_fetch(monkeypatch, [_Answer(200, [b'data'])])
+    got = asyncio.run(geo_osm_dump_fetch('europe/andorra/'))
+    assert got == 'andorra-latest.osm.pbf'
+    assert (tmp_path / 'andorra-latest.osm.pbf').read_bytes() == b'data'
+
+
+def test_fetch_zero_size_file_is_not_fresh(tmp_path, monkeypatch):
+    """A break of a past download leaves a zero-size file — it is not "fresh", download again."""
+    path = tmp_path / 'poland-latest.osm.pbf'
+    path.write_bytes(b'')
+    _patch_fetch(monkeypatch, [_Answer(200, [b'full'])])
+    asyncio.run(geo_osm_dump_fetch('europe/poland', to=str(path), fresh_days=7))
+    assert path.read_bytes() == b'full'
+
+
+def test_fetch_names_source_answer_on_wrong_code(tmp_path, monkeypatch):
+    """Non-200 from Geofabrik — a RuntimeError with the code, and no file is left."""
+    path = tmp_path / 'nowhere-latest.osm.pbf'
+    _patch_fetch(monkeypatch, [_Answer(404)])
+    with pytest.raises(RuntimeError, match='404'):
+        asyncio.run(geo_osm_dump_fetch('europe/nowhere', to=str(path)))
+    assert not path.exists()
+    assert not path.with_suffix(path.suffix + '.part').exists()
+
+
+def test_fetch_broken_stream_leaves_no_half_file(tmp_path, monkeypatch):
+    """A break before the first chunk: neither a .pt stub nor a finished file — no decoy."""
+    path = tmp_path / 'ua-latest.osm.pbf'
+    dead = httpx.ReadError('cut', request=httpx.Request('GET', 'http://x/'))
+    _patch_fetch(monkeypatch, [dead])
+    with pytest.raises(RuntimeError, match='did not download'):
+        asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
+    assert not path.exists()
+    assert not path.with_suffix(path.suffix + '.part').exists()
+
+
+def test_fetch_cut_mid_stream_removes_written_draft(tmp_path, monkeypatch):
+    """A break mid-body: half a country on disk is more dangerous than emptiness — the draft is erased."""
+    path = tmp_path / 'ua-latest.osm.pbf'
+    cut = httpx.ReadError('mid', request=httpx.Request('GET', 'http://x/'))
+    _patch_fetch(monkeypatch, [_Answer(200, [b'half of the country'], fault=cut)])
+    with pytest.raises(RuntimeError, match='did not download'):
+        asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
+    assert not path.exists() and not path.with_suffix(path.suffix + '.part').exists()
+
+
 # ————— osmium parsing fakes —————
 
 class _Loc:
@@ -112,66 +245,6 @@ def _run_addresses(monkeypatch, objects, kinds=()):
     return rows, box
 
 
-# ————— address parsing —————
-
-def test_dump_rows_split_kinds_and_normalize_street(monkeypatch):
-    """`live`/`point`/`other` are tellable by tags, the street — in order form as with Overpass."""
-    rows, _ = _run_addresses(monkeypatch, _objects())
-    assert [one['kind'] for one in rows] == ['live', 'point', 'other'], rows
-    assert rows[0]['street'] == 'вул. Теремська' and rows[0]['house'] == '12'
-    assert rows[0]['city'] == 'Київ' and rows[0]['postcode'] == '01001'
-    assert rows[1]['street'] == 'вул. Кармелюка'
-    assert rows[2]['street'] == 'вул. Шкільна', 'the school is marked other, not lost'
-
-
-def test_dump_requires_locations_and_housenumber_filter(monkeypatch):
-    """`with_locations` is mandatory for outline centers, the filter — by house number."""
-    _, box = _run_addresses(monkeypatch, _objects())
-    assert box[0][:2] == ('path', '/tmp/fake.osm.pbf')
-    assert box[0][2] == 3, 'NODE|WAY declared — without nodes an outline cannot be computed'
-    assert ('locations',) in box, 'without with_locations an outline has no node coordinates'
-    assert ('filter', ('keyfilter', 'addr:housenumber')) in box
-
-
-def test_dump_skips_rows_without_street_or_house_or_spot(monkeypatch):
-    """No number, no street, no usable nodes — the object is not in the output."""
-    rows, _ = _run_addresses(monkeypatch, _objects())
-    assert len(rows) == 3
-    assert all(one['house'] and one['street'] for one in rows)
-
-
-def test_dump_way_center_is_nodes_average(monkeypatch):
-    """The outline center — the node average, not the first corner: a long house will not shift."""
-    rows, _ = _run_addresses(monkeypatch, _objects())
-    other = [one for one in rows if one['kind'] == 'other'][0]
-    assert other['lat'] == pytest.approx(50.0005)
-    assert other['lon'] == pytest.approx(30.0005)
-
-
-def test_dump_kind_filter_selects_family(monkeypatch):
-    """kinds=('live',) — housing only: the \"other\" school and a point without a building cannot be mixed in."""
-    rows, _ = _run_addresses(monkeypatch, _objects(), kinds=('live',))
-    assert [one['kind'] for one in rows] == ['live']
-    rows, _ = _run_addresses(monkeypatch, _objects(), kinds=('live', 'point'))
-    assert [one['kind'] for one in rows] == ['live', 'point']
-
-
-def test_dump_every_living_type_counts_as_live(monkeypatch):
-    """Every type from the residential list — `live`; next to it `building=yes` — not."""
-    objects = [_Obj({'addr:street': 'вулиця Х', 'addr:housenumber': '1',
-                     'building': kind}, node=_Loc(50.0, 30.0))
-               for kind in GEO_OSM_ADDRESS_LIVING]
-    rows, _ = _run_addresses(monkeypatch, objects)
-    assert all(one['kind'] == 'live' for one in rows) and len(rows) == len(GEO_OSM_ADDRESS_LIVING)
-
-
-def test_dump_says_which_package_is_missing(monkeypatch):
-    """Without `osmium` — not an ImportError outward but "pip install osmium" in words."""
-    monkeypatch.setitem(sys.modules, 'osmium', None)   # import osmium → ImportError
-    with pytest.raises(RuntimeError, match='osmium'):
-        list(geo_osm_dump_addresses('/tmp/any.osm.pbf'))
-
-
 # ————— downloading from Geofabrik (httpx faked) —————
 
 class _Answer:
@@ -223,76 +296,3 @@ def _patch_fetch(monkeypatch, replies, forbid=False):
     monkeypatch.setattr(mod, 'httpx', types.SimpleNamespace(
         AsyncClient=_fake_http(replies, calls, forbid), HTTPError=httpx.HTTPError))
     return calls
-
-
-def test_fetch_uses_fresh_local_file_without_network(tmp_path, monkeypatch):
-    """A fresh dump sits nearby — 880 MB is not re-pulled, no connect happens."""
-    path = tmp_path / 'ukraine-latest.osm.pbf'
-    path.write_bytes(b'x' * 10)
-    _patch_fetch(monkeypatch, [], forbid=True)
-    got = asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
-    assert got == str(path) and path.read_bytes() == b'x' * 10
-
-
-def test_fetch_redownloads_stale_file_and_builds_url(tmp_path, monkeypatch):
-    """A file older than `fresh_days` — download again, the region name in the URL and the path."""
-    path = tmp_path / 'ukraine-latest.osm.pbf'
-    path.write_bytes(b'old')
-    week_ago = time.time() - (mod.GEO_OSM_DUMP_FRESH_DAYS + 1) * 86400
-    os.utime(path, (week_ago, week_ago))
-
-    calls = _patch_fetch(monkeypatch, [_Answer(200, [b'new-', b'body'])])
-    got = asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
-    assert got == str(path) and path.read_bytes() == b'new-body'
-    assert ('GET', f'{mod.GEO_OSM_DUMP_BASE}/europe/ukraine-latest.osm.pbf') in calls
-    assert calls[0][1]['follow_redirects'] is True        # Geofabrik throws a 301
-    assert not path.with_suffix(path.suffix + '.part').exists(), 'the .part stub is removed'
-
-
-def test_fetch_default_path_follows_region_name(tmp_path, monkeypatch):
-    """Without `to` — the name of the region's last segment next to cwd; slashes do not matter."""
-    monkeypatch.chdir(tmp_path)
-    _patch_fetch(monkeypatch, [_Answer(200, [b'data'])])
-    got = asyncio.run(geo_osm_dump_fetch('europe/andorra/'))
-    assert got == 'andorra-latest.osm.pbf'
-    assert (tmp_path / 'andorra-latest.osm.pbf').read_bytes() == b'data'
-
-
-def test_fetch_zero_size_file_is_not_fresh(tmp_path, monkeypatch):
-    """A break of a past download leaves a zero-size file — it is not "fresh", download again."""
-    path = tmp_path / 'poland-latest.osm.pbf'
-    path.write_bytes(b'')
-    _patch_fetch(monkeypatch, [_Answer(200, [b'full'])])
-    asyncio.run(geo_osm_dump_fetch('europe/poland', to=str(path), fresh_days=7))
-    assert path.read_bytes() == b'full'
-
-
-def test_fetch_names_source_answer_on_wrong_code(tmp_path, monkeypatch):
-    """Non-200 from Geofabrik — a RuntimeError with the code, and no file is left."""
-    path = tmp_path / 'nowhere-latest.osm.pbf'
-    _patch_fetch(monkeypatch, [_Answer(404)])
-    with pytest.raises(RuntimeError, match='404'):
-        asyncio.run(geo_osm_dump_fetch('europe/nowhere', to=str(path)))
-    assert not path.exists()
-    assert not path.with_suffix(path.suffix + '.part').exists()
-
-
-def test_fetch_broken_stream_leaves_no_half_file(tmp_path, monkeypatch):
-    """A break before the first chunk: neither a .pt stub nor a finished file — no decoy."""
-    path = tmp_path / 'ua-latest.osm.pbf'
-    dead = httpx.ReadError('cut', request=httpx.Request('GET', 'http://x/'))
-    _patch_fetch(monkeypatch, [dead])
-    with pytest.raises(RuntimeError, match='did not download'):
-        asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
-    assert not path.exists()
-    assert not path.with_suffix(path.suffix + '.part').exists()
-
-
-def test_fetch_cut_mid_stream_removes_written_draft(tmp_path, monkeypatch):
-    """A break mid-body: half a country on disk is more dangerous than emptiness — the draft is erased."""
-    path = tmp_path / 'ua-latest.osm.pbf'
-    cut = httpx.ReadError('mid', request=httpx.Request('GET', 'http://x/'))
-    _patch_fetch(monkeypatch, [_Answer(200, [b'half of the country'], fault=cut)])
-    with pytest.raises(RuntimeError, match='did not download'):
-        asyncio.run(geo_osm_dump_fetch('europe/ukraine', to=str(path)))
-    assert not path.exists() and not path.with_suffix(path.suffix + '.part').exists()

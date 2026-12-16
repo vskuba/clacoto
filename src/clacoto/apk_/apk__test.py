@@ -17,46 +17,6 @@ import pytest
 import clacoto.apk_.apk_ as mod
 
 
-# ————— common blanks —————
-
-def _make_apk(tmp_path, names, root='app.apk'):
-    """A real zip «APK» with the given entries; returns the file path."""
-    apk = tmp_path / root
-    with zipfile.ZipFile(apk, 'w') as zf:
-        for name in names:
-            zf.writestr(name, b'payload-' + name.encode())
-    return str(apk)
-
-
-def _fake_aapt2_run(monkeypatch, out='', args_box=None):
-    """The aapt2 launch substitute: fixed output, the argument calls — into box."""
-    def fake(args):
-        if args_box is not None:
-            args_box.append(list(args))
-        return out
-    monkeypatch.setattr(mod, '_aapt2_run', fake)
-
-
-def _fake_pil(monkeypatch, calls):
-    """The PIL fake: `open(...).convert(...).save(path)` writes a stub and remembers the path."""
-    pil = ModuleType('PIL')
-
-    class _Image:
-        def __init__(self, src):
-            self._src = src
-
-        def convert(self, mode):
-            return self
-
-        def save(self, path):
-            calls.append((self._src, path))
-            with open(path, 'wb') as f:
-                f.write(b'PNG')
-
-    pil.Image = SimpleNamespace(open=lambda path: _Image(path))
-    monkeypatch.setitem(sys.modules, 'PIL', pil)
-
-
 # ————— apk_entries: the list and filters —————
 
 def test_apk_entries_sorted_whole_list(tmp_path):
@@ -111,11 +71,6 @@ package com.example id=0x7f
       (default) config=default: (string8) "Hello"
       (ua) config=ua: (string8) "Pryvit"
 """
-
-
-def _dump(monkeypatch, grep, config='default'):
-    _fake_aapt2_run(monkeypatch, out=DUMP)
-    return mod.apk_dump('app.apk', grep, config=config)
 
 
 def test_apk_dump_without_grep_returns_all_lines(monkeypatch):
@@ -201,15 +156,6 @@ def test_apk_xml_absent_without_lookalikes_says_none(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='no similar ones'):
         mod.apk_xml(apk, 'res/drawable/ghost.xml')
     assert box == []
-
-
-# ————— apk_pathdata: parsing the xmltree —————
-
-def _pathdata(tmp_path, monkeypatch, tree, entry='res/drawable/ic.xml'):
-    """A zip with the wanted entry + a fixed xmltree; apk_pathdata on this pair."""
-    apk = _make_apk(tmp_path, [entry])
-    _fake_aapt2_run(monkeypatch, out=tree)
-    return mod.apk_pathdata(apk, entry)
 
 
 def test_apk_pathdata_keeps_only_elements_with_pathdata(tmp_path, monkeypatch):
@@ -362,3 +308,57 @@ def test_apk_aapt2_run_failure_falls_back_to_stdout(monkeypatch):
     monkeypatch.setattr(subprocess, 'run', fake_run)
     with pytest.raises(RuntimeError, match='boom: bad apk'):
         mod._aapt2_run(['dump', 'xmltree', '--file', 'x', 'a.apk'])
+
+
+# ————— common blanks —————
+
+def _make_apk(tmp_path, names, root='app.apk'):
+    """A real zip «APK» with the given entries; returns the file path."""
+    apk = tmp_path / root
+    with zipfile.ZipFile(apk, 'w') as zf:
+        for name in names:
+            zf.writestr(name, b'payload-' + name.encode())
+    return str(apk)
+
+
+def _fake_aapt2_run(monkeypatch, out='', args_box=None):
+    """The aapt2 launch substitute: fixed output, the argument calls — into box."""
+    def fake(args):
+        if args_box is not None:
+            args_box.append(list(args))
+        return out
+    monkeypatch.setattr(mod, '_aapt2_run', fake)
+
+
+def _fake_pil(monkeypatch, calls):
+    """The PIL fake: `open(...).convert(...).save(path)` writes a stub and remembers the path."""
+    pil = ModuleType('PIL')
+
+    class _Image:
+        def __init__(self, src):
+            self._src = src
+
+        def convert(self, mode):
+            return self
+
+        def save(self, path):
+            calls.append((self._src, path))
+            with open(path, 'wb') as f:
+                f.write(b'PNG')
+
+    pil.Image = SimpleNamespace(open=lambda path: _Image(path))
+    monkeypatch.setitem(sys.modules, 'PIL', pil)
+
+
+def _dump(monkeypatch, grep, config='default'):
+    _fake_aapt2_run(monkeypatch, out=DUMP)
+    return mod.apk_dump('app.apk', grep, config=config)
+
+
+# ————— apk_pathdata: parsing the xmltree —————
+
+def _pathdata(tmp_path, monkeypatch, tree, entry='res/drawable/ic.xml'):
+    """A zip with the wanted entry + a fixed xmltree; apk_pathdata on this pair."""
+    apk = _make_apk(tmp_path, [entry])
+    _fake_aapt2_run(monkeypatch, out=tree)
+    return mod.apk_pathdata(apk, entry)

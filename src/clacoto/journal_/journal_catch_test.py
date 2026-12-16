@@ -28,31 +28,6 @@ PROJECT_FILE = '/home/proj/shop/services/sync.py'              # project code
 LIB_FILE = '/usr/lib/python3.11/site-packages/pymysql/err.py'  # foreign library
 
 
-@pytest.fixture(autouse=True)
-def _no_handler_left():
-    """The process handler is global: we install in the test and remove it after."""
-    journal_catch_remove()
-    yield
-    journal_catch_remove()
-
-
-def _rec(msg='boom', name='app.module', exc_info=None, sinfo=None,
-         level=logging.ERROR, pathname='/srv/project/app/module.py'):
-    return logging.LogRecord(name, level, pathname, 11, msg, None, exc_info,
-                             func='do_work', sinfo=sinfo)
-
-
-def _raise_here():
-    raise ValueError('inner boom')
-
-
-def _exc_info():
-    try:
-        _raise_here()
-    except ValueError:
-        return sys.exc_info()
-
-
 # ————— what counts as an exception —————
 
 def test_placeholder_exc_info_is_not_a_failure():
@@ -260,3 +235,28 @@ def test_end_to_end_error_lands_in_journal_once():
     assert [one['message'] for one in rows] == ['boom end']
     assert rows[0]['level'] == 'ERROR'
     assert rows[0]['source'] == 'test'
+
+
+@pytest.fixture(autouse=True)
+def _no_handler_left():
+    """The process handler is global: we install in the test and remove it after."""
+    journal_catch_remove()
+    yield
+    journal_catch_remove()
+
+
+def _rec(msg='boom', name='app.module', exc_info=None, sinfo=None,
+         level=logging.ERROR, pathname='/srv/project/app/module.py'):
+    return logging.LogRecord(name, level, pathname, 11, msg, None, exc_info,
+                             func='do_work', sinfo=sinfo)
+
+
+def _raise_here():
+    raise ValueError('inner boom')
+
+
+def _exc_info():
+    try:
+        _raise_here()
+    except ValueError:
+        return sys.exc_info()

@@ -22,25 +22,6 @@ import json
 import subprocess
 
 
-def _gh(path: str) -> dict:
-    try:
-        out = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True)
-    except FileNotFoundError:
-        raise RuntimeError('gh not installed')
-    except subprocess.CalledProcessError as err:
-        raise RuntimeError(f'gh api {path}: {err.stderr.strip()[:200]}')
-    return json.loads(out.stdout)
-
-
-def _repo_path(repo_dir: str = '.') -> str:
-    url = subprocess.run(['git', '-C', repo_dir, 'remote', 'get-url', 'origin'],
-                         capture_output=True, text=True, check=True).stdout.strip()
-    for sep in ('github.com:', 'github.com/'):
-        if sep in url:
-            return '/' + url.split(sep, 1)[1].removesuffix('.git').strip('/')
-    raise RuntimeError(f'no github.com in remote: {url}')
-
-
 def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
     """All status checks and check-runs of a commit.
 
@@ -80,6 +61,25 @@ def commit_status_is_head(sha: str, branch: str, repo_dir: str = '.') -> bool:
     except subprocess.CalledProcessError:
         raise RuntimeError(f'ls-remote {branch} failed')
     return bool(head) and head[0].startswith(sha)
+
+
+def _gh(path: str) -> dict:
+    try:
+        out = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True)
+    except FileNotFoundError:
+        raise RuntimeError('gh not installed')
+    except subprocess.CalledProcessError as err:
+        raise RuntimeError(f'gh api {path}: {err.stderr.strip()[:200]}')
+    return json.loads(out.stdout)
+
+
+def _repo_path(repo_dir: str = '.') -> str:
+    url = subprocess.run(['git', '-C', repo_dir, 'remote', 'get-url', 'origin'],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    for sep in ('github.com:', 'github.com/'):
+        if sep in url:
+            return '/' + url.split(sep, 1)[1].removesuffix('.git').strip('/')
+    raise RuntimeError(f'no github.com in remote: {url}')
 
 
 def _cli(argv=None):

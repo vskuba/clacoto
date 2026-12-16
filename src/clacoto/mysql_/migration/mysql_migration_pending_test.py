@@ -61,19 +61,6 @@ def test_danger_deduped():
     assert _danger_of('DELETE FROM a;\nDELETE FROM a;') == ['DELETE FROM a']
 
 
-# ————— what goes out —————
-
-
-def _catalog(tmp_path):
-    """The root with two migrations and a local/ subdirectory with a one-off load."""
-    (tmp_path / '20240101_a.sql').write_text('SELECT 1;\n', encoding='utf-8')
-    (tmp_path / '20240102_b.sql').write_text('DELETE FROM t;\n', encoding='utf-8')
-    (tmp_path / 'local').mkdir()
-    (tmp_path / 'local' / '20240103_seed.sql').write_text('INSERT INTO t VALUES (1);\n',
-                                                          encoding='utf-8')
-    return tmp_path
-
-
 def test_applied_and_subdir_do_not_run(tmp_path):
     """Applied and subdirectory — runs=False with a clear why; the rest goes out."""
     rows = mysql_migration_pending(_catalog(tmp_path), applied=['20240101_a'])
@@ -153,3 +140,16 @@ def test_main_exit_codes(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['prog', str(quiet)])
     capsys.readouterr()
     assert main() == 0
+
+
+# ————— what goes out —————
+
+
+def _catalog(tmp_path):
+    """The root with two migrations and a local/ subdirectory with a one-off load."""
+    (tmp_path / '20240101_a.sql').write_text('SELECT 1;\n', encoding='utf-8')
+    (tmp_path / '20240102_b.sql').write_text('DELETE FROM t;\n', encoding='utf-8')
+    (tmp_path / 'local').mkdir()
+    (tmp_path / 'local' / '20240103_seed.sql').write_text('INSERT INTO t VALUES (1);\n',
+                                                          encoding='utf-8')
+    return tmp_path

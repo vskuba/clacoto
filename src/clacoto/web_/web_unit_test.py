@@ -30,12 +30,6 @@ document.getElementById('qty').addEventListener('change', recalc);
 </body></html>"""
 
 
-def _page(tmp_path, html=PAGE, name='p.html'):
-    f = tmp_path / name
-    f.write_text(html, encoding='utf-8')
-    return str(f)
-
-
 # ————— assembling the program (without node) —————
 
 def test_last_inline_script_is_the_page(tmp_path, monkeypatch):
@@ -156,3 +150,9 @@ def test_js_file_source_taken_whole(tmp_path):
     res = web_unit_run(_page(tmp_path, 'localStorage.setItem("k", "v");', name='s.js'),
                        "await tick(); t('storage kept', storage('k') === 'v');")
     assert res['passed'] == 1 and res['failed'] == 0
+
+
+def _page(tmp_path, html=PAGE, name='p.html'):
+    f = tmp_path / name
+    f.write_text(html, encoding='utf-8')
+    return str(f)

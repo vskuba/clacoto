@@ -24,65 +24,6 @@ import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ o
 from clacoto.thread_.thread_ import thread_with_callback
 
 
-class _Ctx:
-    """Fake Tk window: records after() calls but does not run them — timing is up to the test."""
-
-    def __init__(self):
-        self.calls = []
-
-    def after(self, delay, func):
-        self.calls.append((delay, func))
-
-
-def _events():
-    return {'started': threading.Event(), 'gate': threading.Event()}
-
-
-async def _await_event(event):
-    while not event.is_set():
-        await asyncio.sleep(0.002)
-
-
-def _gated_coro(events, result='payload', error=None):
-    """Coroutine: report the start, sit on the gate, return `result` or raise `error`."""
-
-    async def init_func():
-        events['started'].set()
-        await _await_event(events['gate'])
-        if error is not None:
-            raise error
-        return result
-
-    return init_func
-
-
-def _worker_since(before):
-    """Worker thread that appeared after the snapshot (must be alive: the coroutine sits on the gate)."""
-    deadline = time.monotonic() + 5.0
-    while time.monotonic() < deadline:
-        for t in threading.enumerate():
-            if t.ident not in before and t.name.startswith('Thread-'):
-                return t
-        time.sleep(0.002)
-    raise AssertionError('worker thread is not visible in threading.enumerate')
-
-
-def _finish(events, before):
-    """Open the gate and wait for the end: after this the worker's finally has certainly run."""
-    events['gate'].set()
-    worker = _worker_since(before)
-    worker.join(5.0)
-    assert not worker.is_alive(), 'worker did not finish'
-
-
-def _delivered(ctx, got):
-    """Callback arrived exactly once with delay 100; run it by hand — return what it received."""
-    assert [(d, callable(f)) for d, f in ctx.calls] == [(100, True)]
-    ctx.calls[0][1]()
-    assert len(got) == 1
-    return got[0]
-
-
 # ————— success —————
 
 
@@ -209,3 +150,62 @@ def test_worker_thread_is_daemon():
     assert worker.daemon is True
     _finish(events, before)
     assert _delivered(ctx, got) == 'payload'
+
+
+class _Ctx:
+    """Fake Tk window: records after() calls but does not run them — timing is up to the test."""
+
+    def __init__(self):
+        self.calls = []
+
+    def after(self, delay, func):
+        self.calls.append((delay, func))
+
+
+def _events():
+    return {'started': threading.Event(), 'gate': threading.Event()}
+
+
+async def _await_event(event):
+    while not event.is_set():
+        await asyncio.sleep(0.002)
+
+
+def _gated_coro(events, result='payload', error=None):
+    """Coroutine: report the start, sit on the gate, return `result` or raise `error`."""
+
+    async def init_func():
+        events['started'].set()
+        await _await_event(events['gate'])
+        if error is not None:
+            raise error
+        return result
+
+    return init_func
+
+
+def _worker_since(before):
+    """Worker thread that appeared after the snapshot (must be alive: the coroutine sits on the gate)."""
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        for t in threading.enumerate():
+            if t.ident not in before and t.name.startswith('Thread-'):
+                return t
+        time.sleep(0.002)
+    raise AssertionError('worker thread is not visible in threading.enumerate')
+
+
+def _finish(events, before):
+    """Open the gate and wait for the end: after this the worker's finally has certainly run."""
+    events['gate'].set()
+    worker = _worker_since(before)
+    worker.join(5.0)
+    assert not worker.is_alive(), 'worker did not finish'
+
+
+def _delivered(ctx, got):
+    """Callback arrived exactly once with delay 100; run it by hand — return what it received."""
+    assert [(d, callable(f)) for d, f in ctx.calls] == [(100, True)]
+    ctx.calls[0][1]()
+    assert len(got) == 1
+    return got[0]

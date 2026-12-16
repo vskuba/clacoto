@@ -14,13 +14,6 @@ from clacoto.commit_ import commit_status as m
 Done = namedtuple('Done', 'returncode stdout stderr')
 
 
-def _fake(monkeypatch, stdout=''):
-    """Command stub: any command prints the prepared stdout."""
-    def run(argv, **kw):
-        return Done(0, stdout, '')
-    monkeypatch.setattr(m.subprocess, 'run', run)
-
-
 def test_repo_path_forms(monkeypatch):
     """`org/repo` from ssh- and https-remote github.com; a foreign host — RuntimeError."""
     for url, want in [('git@github.com:org/repo.git', '/org/repo'),
@@ -49,12 +42,6 @@ def test_gh_error_wrapped_with_stderr(monkeypatch):
     monkeypatch.setattr(m.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='HTTP 422'):
         m.commit_status_checks('abc', repo='o/r')
-
-
-def _status_payload(state='failure'):
-    return {'sha': 'full_sha', 'state': state,
-            'statuses': [{'context': 'ci/legacy', 'state': 'success',
-                         'target_url': 'u1'}]}
 
 
 def test_checks_merges_status_and_check_runs(monkeypatch):
@@ -102,15 +89,6 @@ def test_check_runs_absence_is_tolerated(monkeypatch):
     assert got['checks'] == {'ci': {'state': 'pending', 'target_url': ''}}
 
 
-def _ls(monkeypatch, out='', fail=False):
-    def run(argv, **kw):
-        assert argv[:2] == ['git', '-C'] and 'ls-remote' in argv
-        if fail:
-            raise subprocess.CalledProcessError(128, argv, stderr=b'nope')
-        return Done(0, out, '')
-    monkeypatch.setattr(m.subprocess, 'run', run)
-
-
 def test_is_head_prefix_and_mismatch(monkeypatch):
     """Run freshness: full sha and prefix — yes, another sha and empty answer — no."""
     _ls(monkeypatch, 'a' * 40 + '\trefs/heads/main\n')
@@ -152,3 +130,25 @@ def test_cli_head_resolves_through_git(monkeypatch, capsys):
         m._cli([])
     assert bad.value.code == 0
     assert 'fffffff: success' in capsys.readouterr().out
+
+
+def _fake(monkeypatch, stdout=''):
+    """Command stub: any command prints the prepared stdout."""
+    def run(argv, **kw):
+        return Done(0, stdout, '')
+    monkeypatch.setattr(m.subprocess, 'run', run)
+
+
+def _status_payload(state='failure'):
+    return {'sha': 'full_sha', 'state': state,
+            'statuses': [{'context': 'ci/legacy', 'state': 'success',
+                         'target_url': 'u1'}]}
+
+
+def _ls(monkeypatch, out='', fail=False):
+    def run(argv, **kw):
+        assert argv[:2] == ['git', '-C'] and 'ls-remote' in argv
+        if fail:
+            raise subprocess.CalledProcessError(128, argv, stderr=b'nope')
+        return Done(0, out, '')
+    monkeypatch.setattr(m.subprocess, 'run', run)

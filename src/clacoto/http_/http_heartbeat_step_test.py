@@ -8,37 +8,6 @@ from clacoto.http_.http_heartbeat_step import (http_heartbeat_step_call, http_he
                                        http_heartbeat_step_ok)
 
 
-class _Resp:
-    def __init__(self, status=200, text='', payload=None):
-        self.status_code = status
-        self.text = text
-        self._payload = payload
-
-    def json(self):
-        if self._payload is None:
-            raise ValueError('not JSON')
-        return self._payload
-
-
-class _Client:
-    """A recorder: instead of the network — a list of the requests that went out."""
-
-    def __init__(self):
-        self.calls = []
-
-    async def get(self, url, **kw):
-        self.calls.append(('GET', url, None, kw))
-        return 'resp'
-
-    async def request(self, method, url, content=None, **kw):
-        self.calls.append((method, url, content, kw))
-        return 'resp'
-
-
-def _call(client, config, step, cookies=None, values=None):
-    return asyncio.run(http_heartbeat_step_call(client, config, step, cookies, values))
-
-
 # ————— marks in the address and the body —————
 
 def test_fill_replaces_cookie_and_value_tokens():
@@ -159,3 +128,34 @@ def test_call_no_redirect_key_switches_follow():
     assert client.calls[0][3].get('follow_redirects') is False
     _call(client, {'base': 'https://site.test'}, {'path': '/beat'}, {})
     assert 'follow_redirects' not in client.calls[1][3]
+
+
+class _Resp:
+    def __init__(self, status=200, text='', payload=None):
+        self.status_code = status
+        self.text = text
+        self._payload = payload
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError('not JSON')
+        return self._payload
+
+
+class _Client:
+    """A recorder: instead of the network — a list of the requests that went out."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def get(self, url, **kw):
+        self.calls.append(('GET', url, None, kw))
+        return 'resp'
+
+    async def request(self, method, url, content=None, **kw):
+        self.calls.append((method, url, content, kw))
+        return 'resp'
+
+
+def _call(client, config, step, cookies=None, values=None):
+    return asyncio.run(http_heartbeat_step_call(client, config, step, cookies, values))

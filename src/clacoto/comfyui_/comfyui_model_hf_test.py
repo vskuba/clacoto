@@ -10,33 +10,6 @@ import clacoto.comfyui_.comfyui_model_hf as hf_mod
 from clacoto.comfyui_.comfyui_model_hf import comfyui_model_hf_expect
 
 
-def _api(monkeypatch, listing=None, raises=None):
-    """The `urlopen` substitute: returns `listing` as the HF tree (or throws `raises`).
-
-    Returns the list of Request objects the network was called with.
-    """
-    seen = []
-
-    class _Resp:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def read(self):
-            return json.dumps(listing).encode()
-
-    def fake(req, timeout=None):
-        seen.append(req)
-        if raises:
-            raise raises
-        return _Resp()
-
-    monkeypatch.setattr(hf_mod.urllib.request, 'urlopen', fake)
-    return seen
-
-
 def test_lfs_file_gives_url_size_and_sha(monkeypatch):
     """An lfs file: exact path, size and sha from lfs.oid, the resolve link assembled."""
     _api(monkeypatch, [{'path': 'sd_xl.safetensors', 'size': 6938000000,
@@ -104,3 +77,30 @@ def test_ref_and_quoted_path_in_api_and_urls(monkeypatch):
     got = comfyui_model_hf_expect('org/r', 'a b/f.bin', ref='rev%42')
     assert '/tree/rev%42?recursive=true' in seen[0].full_url
     assert got['url'].endswith('a%20b/f.bin')
+
+
+def _api(monkeypatch, listing=None, raises=None):
+    """The `urlopen` substitute: returns `listing` as the HF tree (or throws `raises`).
+
+    Returns the list of Request objects the network was called with.
+    """
+    seen = []
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps(listing).encode()
+
+    def fake(req, timeout=None):
+        seen.append(req)
+        if raises:
+            raise raises
+        return _Resp()
+
+    monkeypatch.setattr(hf_mod.urllib.request, 'urlopen', fake)
+    return seen

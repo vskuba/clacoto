@@ -16,12 +16,6 @@ import clacoto.rabbitmq_.rabbitmq_fleet as fleet
 CONF = {'prod': {'host': 'rb.example.com', 'user': 'u', 'password': 'p', 'port': 443}}
 
 
-def _conf_file(tmp_path, text):
-    path = tmp_path / 'rabbitmq_mgmt.json'
-    path.write_text(text, encoding='utf-8')
-    return str(path)
-
-
 # ————— config —————
 
 
@@ -122,26 +116,6 @@ def test_broken_pattern_raises_before_any_request(monkeypatch):
 
     with pytest.raises(RuntimeError, match='pattern does not compile'):
         fleet.rabbitmq_fleet_scan('prod', 'v', '[z', False, CONF)
-
-
-# ————— scan —————
-
-
-def _wire_scan(monkeypatch, by_vhost, vhosts_lookup=None):
-    """A stand-in for the queue walk: tables['vhost'] → rows; lookup — what to answer the vhost list with."""
-    seen = {'queues': [], 'vhosts': []}
-
-    def queues(env, vhost, conf=None):
-        seen['queues'].append((env, vhost))
-        return by_vhost.get(vhost, [])
-
-    def vhosts(env, conf=None):
-        seen['vhosts'].append(env)
-        return vhosts_lookup if vhosts_lookup is not None else pytest.fail('lookup was not expected')
-
-    monkeypatch.setattr(fleet, 'rabbitmq_fleet_queues', queues)
-    monkeypatch.setattr(fleet, 'rabbitmq_fleet_vhosts', vhosts)
-    return seen
 
 
 def test_scan_pattern_filters_and_marks_match(monkeypatch):
@@ -269,6 +243,32 @@ def test_cli_missing_config_reports_and_exits_1(tmp_path, monkeypatch):
         runpy.run_module('clacoto.rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert 'no config' in str(exc.value.args[0])
+
+
+def _conf_file(tmp_path, text):
+    path = tmp_path / 'rabbitmq_mgmt.json'
+    path.write_text(text, encoding='utf-8')
+    return str(path)
+
+
+# ————— scan —————
+
+
+def _wire_scan(monkeypatch, by_vhost, vhosts_lookup=None):
+    """A stand-in for the queue walk: tables['vhost'] → rows; lookup — what to answer the vhost list with."""
+    seen = {'queues': [], 'vhosts': []}
+
+    def queues(env, vhost, conf=None):
+        seen['queues'].append((env, vhost))
+        return by_vhost.get(vhost, [])
+
+    def vhosts(env, conf=None):
+        seen['vhosts'].append(env)
+        return vhosts_lookup if vhosts_lookup is not None else pytest.fail('lookup was not expected')
+
+    monkeypatch.setattr(fleet, 'rabbitmq_fleet_queues', queues)
+    monkeypatch.setattr(fleet, 'rabbitmq_fleet_vhosts', vhosts)
+    return seen
 
 
 # ————— stand-ins —————

@@ -19,36 +19,6 @@ from clacoto.web_.web_rpc import (web_rpc_call, web_rpc_extract_cookies, web_rpc
 TOKEN = 'xoxc-1234567890-abcdef-SECRET'
 
 
-# ————— the RPC replay (the network — a request recorder) —————
-
-class _Answer:
-    def __init__(self, payload: bytes):
-        self._payload = payload
-
-    def read(self):
-        return self._payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _net(monkeypatch, payload=b'{"ok": true}', raises=None):
-    """An `urlopen` fake: returns the payload (or raises) and shows the assembled request."""
-    seen = {}
-
-    def fake(request, timeout=None):
-        seen['request'] = request
-        seen['timeout'] = timeout
-        if raises:
-            raise raises
-        return _Answer(payload)
-    monkeypatch.setattr(rpc.urllib.request, 'urlopen', fake)
-    return seen
-
-
 def test_get_puts_token_first_in_query(monkeypatch):
     """GET: the token and the parameters — in the query string, no body; the token first ("params in query string")."""
     seen = _net(monkeypatch)
@@ -191,16 +161,6 @@ def test_missing_path_and_empty_patterns(tmp_path):
     assert web_rpc_extract_secret(str(f), patterns=()) == ([], None)
 
 
-# ————— localStorage and the profile's cookies (the path — real, the reader — substituted) —————
-
-def _profile(tmp_path, *origins):
-    for o in origins:
-        ls = tmp_path / 'storage' / 'default' / o / 'ls'
-        ls.mkdir(parents=True)
-        (ls / 'data.sqlite').write_bytes(b'')
-    return str(tmp_path)
-
-
 def test_localstorage_origin_path_and_prefix_filter(tmp_path, monkeypatch):
     """An origin unfolds into the path storage/default/https+++host; key_prefix cuts the extra."""
     _profile(tmp_path, 'https+++app.slack.test')
@@ -239,3 +199,43 @@ def test_cookies_db_search_delegates(tmp_path, monkeypatch):
                                                   'value_prefix': 'AB'}], None))
     rows, err = web_rpc_extract_cookies(str(tmp_path))
     assert err is None and rows[0]['name'] == 'd'
+
+
+# ————— the RPC replay (the network — a request recorder) —————
+
+class _Answer:
+    def __init__(self, payload: bytes):
+        self._payload = payload
+
+    def read(self):
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _net(monkeypatch, payload=b'{"ok": true}', raises=None):
+    """An `urlopen` fake: returns the payload (or raises) and shows the assembled request."""
+    seen = {}
+
+    def fake(request, timeout=None):
+        seen['request'] = request
+        seen['timeout'] = timeout
+        if raises:
+            raise raises
+        return _Answer(payload)
+    monkeypatch.setattr(rpc.urllib.request, 'urlopen', fake)
+    return seen
+
+
+# ————— localStorage and the profile's cookies (the path — real, the reader — substituted) —————
+
+def _profile(tmp_path, *origins):
+    for o in origins:
+        ls = tmp_path / 'storage' / 'default' / o / 'ls'
+        ls.mkdir(parents=True)
+        (ls / 'data.sqlite').write_bytes(b'')
+    return str(tmp_path)

@@ -93,6 +93,17 @@ def code_import_format(found: list) -> str:
     return '\n'.join(out)
 
 
+def main() -> int:
+    """CLI: the exit code — the number of candidates."""
+    ap = argparse.ArgumentParser(
+        description='Imports that nobody in the file reads.')
+    ap.add_argument('root', nargs='?', default='.', help='file or root')
+    ns = ap.parse_args()
+    found = code_import(ns.root)
+    print(code_import_format(found))
+    return len(found)
+
+
 def _file_imports(path: Path) -> list:
     """The file's imports without those whose name is read in the same file.
 
@@ -160,17 +171,6 @@ def _dunder_all(tree) -> set:
                     if isinstance(one, ast.Constant)
                     and isinstance(one.value, str)}
     return out
-
-
-def main() -> int:
-    """CLI: the exit code — the number of candidates."""
-    ap = argparse.ArgumentParser(
-        description='Imports that nobody in the file reads.')
-    ap.add_argument('root', nargs='?', default='.', help='file or root')
-    ns = ap.parse_args()
-    found = code_import(ns.root)
-    print(code_import_format(found))
-    return len(found)
 
 
 if __name__ == '__main__':

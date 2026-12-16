@@ -20,14 +20,6 @@ import pytest
 import clacoto.mysql_.mysql_watch as mod
 
 
-@pytest.fixture(autouse=True)
-def _clean():
-    """The counter is the process's shared memory: each test starts clean."""
-    mod.mysql_watch_off()
-    yield
-    mod.mysql_watch_off()
-
-
 # ————— query kind —————
 
 
@@ -169,3 +161,11 @@ def test_long_bytes_marked_by_length():
 
     assert head.startswith(b'y' * 10)
     assert 'bytes]'.encode() in head and len(head) < 50_000    # marked, not silently shortened
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    """The counter is the process's shared memory: each test starts clean."""
+    mod.mysql_watch_off()
+    yield
+    mod.mysql_watch_off()

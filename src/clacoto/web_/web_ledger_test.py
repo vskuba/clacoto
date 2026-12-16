@@ -9,14 +9,6 @@ import re
 from clacoto.web_ import web_ledger
 
 
-def _lines(path):
-    return path.read_text(encoding='utf-8').splitlines()
-
-
-def _faces(path):
-    return [json.loads(x) for x in _lines(path)]
-
-
 # ————— the write —————
 
 def test_put_creates_first_face_with_seq_one_and_utc_stamp(tmp_path):
@@ -100,3 +92,11 @@ def test_get_on_directory_reports_not_raises(tmp_path):
     d.mkdir()
     res = web_ledger.web_ledger_get(str(d))
     assert res['ok'] is False and res['rows'] == [] and res['error']
+
+
+def _lines(path):
+    return path.read_text(encoding='utf-8').splitlines()
+
+
+def _faces(path):
+    return [json.loads(x) for x in _lines(path)]

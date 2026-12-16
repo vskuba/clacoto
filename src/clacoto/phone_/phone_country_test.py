@@ -116,20 +116,6 @@ def test_make_without_rand_is_valid_ua_number():
         assert phone_parse(phone_ua_make())['valid'] is True
 
 
-# ————— CLI —————
-
-def _cli(monkeypatch, capsys, argv):
-    """Running the module as `__main__` (like the project wrapper via runpy); stdout — JSON out.
-
-    `phone_country`'s main does not call `sys.exit` — a successful run just returns,
-    so SystemExit is not expected here: its absence is the exit code 0.
-    """
-    sys.modules.pop('clacoto.phone_.phone_country', None)
-    monkeypatch.setattr(sys, 'argv', ['phone_country', *argv])
-    runpy.run_module('clacoto.phone_.phone_country', run_name='__main__')
-    return json.loads(capsys.readouterr().out)
-
-
 def test_cli_parse_mode_prints_canonical_json(monkeypatch, capsys):
     """CLI parsing: a canon object per input, garbage — an empty canon."""
     out = _cli(monkeypatch, capsys, ['+380671234567', '050 123 45 67', 'hello'])
@@ -155,3 +141,17 @@ def test_module_keeps_one_country_and_full_mobile_table():
     assert len(PHONE_UA_OPERATORS) == 18
     assert all(re.fullmatch(r'0\d{2}', c) for c in PHONE_UA_OPERATORS)
     assert len(set(PHONE_UA_OPERATORS)) == 18
+
+
+# ————— CLI —————
+
+def _cli(monkeypatch, capsys, argv):
+    """Running the module as `__main__` (like the project wrapper via runpy); stdout — JSON out.
+
+    `phone_country`'s main does not call `sys.exit` — a successful run just returns,
+    so SystemExit is not expected here: its absence is the exit code 0.
+    """
+    sys.modules.pop('clacoto.phone_.phone_country', None)
+    monkeypatch.setattr(sys, 'argv', ['phone_country', *argv])
+    runpy.run_module('clacoto.phone_.phone_country', run_name='__main__')
+    return json.loads(capsys.readouterr().out)

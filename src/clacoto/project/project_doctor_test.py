@@ -148,27 +148,6 @@ def test_cli_without_anything_is_usage_error(tmp_path):
     assert _main(['--root', str(tmp_path)]) == 2
 
 
-# --------------------------------------------------------------- shadowing check
-
-def _shadow_floors(tmp_path):
-    """Project and layer floors with one colliding file: the layer's copy is the loser."""
-    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
-    (proj / 'jira_').mkdir(parents=True)
-    (lay / 'jira_').mkdir(parents=True)
-    (proj / 'jira_' / 'jira_branches.py').write_text('A = 1\n', encoding='utf-8')
-    (lay / 'jira_' / 'jira_branches.py').write_text('A = 2\n', encoding='utf-8')
-    return proj, lay
-
-
-def _stub_roots(monkeypatch, lay):
-    """The layer in the check's eyes — one floor, the tmp one: no live repository is scanned."""
-    import clacoto_path
-    import clacoto.project.project_doctor as project_doctor
-    monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [])
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [str(lay)])
-
-
 def test_shadowing_check_names_the_hidden_file(tmp_path, monkeypatch):
     """The layout check sees the merge's silent losses: names, directions, and the way it went quiet."""
     from clacoto.project.project_doctor import project_doctor_shadowing
@@ -198,3 +177,24 @@ def test_cli_runs_shadow_check_even_declared(project, tmp_path, monkeypatch, cap
     (lay / 'jira_' / 'jira_branches.py').unlink()
     assert _main(['--root', str(project), '--only', 'shadow']) == 0
     assert 'tool shadowing' in capsys.readouterr().out
+
+
+# --------------------------------------------------------------- shadowing check
+
+def _shadow_floors(tmp_path):
+    """Project and layer floors with one colliding file: the layer's copy is the loser."""
+    proj, lay = tmp_path / 'proj', tmp_path / 'lay'
+    (proj / 'jira_').mkdir(parents=True)
+    (lay / 'jira_').mkdir(parents=True)
+    (proj / 'jira_' / 'jira_branches.py').write_text('A = 1\n', encoding='utf-8')
+    (lay / 'jira_' / 'jira_branches.py').write_text('A = 2\n', encoding='utf-8')
+    return proj, lay
+
+
+def _stub_roots(monkeypatch, lay):
+    """The layer in the check's eyes — one floor, the tmp one: no live repository is scanned."""
+    import clacoto_path
+    import clacoto.project.project_doctor as project_doctor
+    monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [])
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
+    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [str(lay)])

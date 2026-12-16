@@ -9,17 +9,6 @@ import json
 from clacoto.web_ import web_drive_page
 
 
-def _capture(monkeypatch, creds=None):
-    """Catches web_drive_eval's arguments; config_get yields a test account."""
-    calls = []
-    monkeypatch.setattr(web_drive_page, 'web_drive_eval',
-                        lambda src, script, **kw: calls.append((src, script, kw)))
-    env = creds or {'ADMIN_USERNAME': 'admin', 'ADMIN_PASSWORD': 's3cret'}
-    monkeypatch.setattr(web_drive_page, 'config_get',
-                        lambda key, default='': env.get(key, default))
-    return calls
-
-
 def test_login_credentials_read_at_call_time(monkeypatch):
     """The password is taken from config at call time and lands in the login body as JSON."""
     calls = _capture(monkeypatch)
@@ -94,3 +83,14 @@ def test_user_script_is_appended_after_boot(monkeypatch):
     body = 'return document.title;'
     web_drive_page.web_drive_page('https://panel.example/admin', body)
     assert calls[0][1].endswith(body)
+
+
+def _capture(monkeypatch, creds=None):
+    """Catches web_drive_eval's arguments; config_get yields a test account."""
+    calls = []
+    monkeypatch.setattr(web_drive_page, 'web_drive_eval',
+                        lambda src, script, **kw: calls.append((src, script, kw)))
+    env = creds or {'ADMIN_USERNAME': 'admin', 'ADMIN_PASSWORD': 's3cret'}
+    monkeypatch.setattr(web_drive_page, 'config_get',
+                        lambda key, default='': env.get(key, default))
+    return calls

@@ -25,71 +25,6 @@ from clacoto.browser.browser_profile import (
 )
 
 
-# ── assembling the profile ──────────────────────────────────────────────────
-
-
-def _v10(pairs: dict) -> bytes:
-    """localStorage in the v10 format: `\\x01 key \\x00 value \\x00` + two f64 per entry."""
-    out = b''
-    for key, value in pairs.items():
-        out += b'\x01' + key.encode('utf-8') + b'\x00' + value.encode('utf-8') + b'\x00' + bytes(16)
-    return out
-
-
-def _run(path: str, statements):
-    conn = sqlite3.connect(path)
-    try:
-        for sql, rows in statements:
-            if rows is None:
-                conn.execute(sql)
-            else:
-                conn.executemany(sql, rows)
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def _ls_db(path: str, pairs: dict, blob: bytes = None):
-    """`ls/data.sqlite`: one v10 entry with a BLOB, the way Firefox writes it."""
-    if os.path.isfile(path):
-        os.remove(path)  # the file is redrawn in full: in a profile it is always new
-    _run(path, [('CREATE TABLE data (key TEXT PRIMARY KEY, value BLOB, expirity INTEGER)', None),
-                ('INSERT INTO data VALUES (?, ?, ?)',
-                 [('v10', blob if blob is not None else _v10(pairs), 0)])])
-
-
-def _cookie_db(path: str, table: str, host_column: str, rows):
-    """The cookie file: `moz_cookies(host, ...)` for Firefox, `cookies(host_key, ...)` for Chromium."""
-    _run(path, [(f'CREATE TABLE {table} ({host_column} TEXT, name TEXT, value TEXT)', None),
-                (f'INSERT INTO {table} VALUES (?, ?, ?)', [tuple(r) for r in rows])])
-
-
-def _profile(tmp_path, ls: dict = None, cookies: str = 'none'):
-    """The persistent-profile directory: ls — {origin directory name: {key: value}}."""
-    root = tmp_path / 'profile'
-    root.mkdir(parents=True, exist_ok=True)
-
-    for origin, pairs in (ls or {}).items():
-        folder = root / 'storage' / 'default' / origin / 'ls'
-        folder.mkdir(parents=True, exist_ok=True)
-        _ls_db(str(folder / 'data.sqlite'), pairs)
-
-    if cookies == 'firefox':
-        folder = root / 'storage' / 'default'
-        folder.mkdir(parents=True, exist_ok=True)
-        _cookie_db(str(folder / 'cookies.sqlite'), 'moz_cookies', 'host',
-                   [('app.slack.com', 'd', 'xoxd-superlongvalue'),
-                    ('app.slack.com', 'ss', 'ss-secret-value'),
-                    ('slack.com', 'other', 'noise')])
-    elif cookies == 'chromium':
-        folder = root / 'Default' / 'Network'
-        folder.mkdir(parents=True, exist_ok=True)
-        _cookie_db(str(folder / 'Cookies'), 'cookies', 'host_key',
-                   [('app.slack.com', 'd', 'xoxd-superlongvalue')])
-
-    return str(root)
-
-
 @pytest.fixture
 def copies_in_tmp(monkeypatch, tmp_path):
     """Read-only copies of foreign DBs go to tmp_path; the shared `/tmp/.clacoto-*` is left alone by tests."""
@@ -377,3 +312,68 @@ def test_copy_readonly_of_missing_file_is_error(tmp_path, copies_in_tmp):
                                               tmp_dir=copies_in_tmp)
 
     assert copy is None and 'no DB file' in err
+
+
+# ── assembling the profile ──────────────────────────────────────────────────
+
+
+def _v10(pairs: dict) -> bytes:
+    """localStorage in the v10 format: `\\x01 key \\x00 value \\x00` + two f64 per entry."""
+    out = b''
+    for key, value in pairs.items():
+        out += b'\x01' + key.encode('utf-8') + b'\x00' + value.encode('utf-8') + b'\x00' + bytes(16)
+    return out
+
+
+def _run(path: str, statements):
+    conn = sqlite3.connect(path)
+    try:
+        for sql, rows in statements:
+            if rows is None:
+                conn.execute(sql)
+            else:
+                conn.executemany(sql, rows)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _ls_db(path: str, pairs: dict, blob: bytes = None):
+    """`ls/data.sqlite`: one v10 entry with a BLOB, the way Firefox writes it."""
+    if os.path.isfile(path):
+        os.remove(path)  # the file is redrawn in full: in a profile it is always new
+    _run(path, [('CREATE TABLE data (key TEXT PRIMARY KEY, value BLOB, expirity INTEGER)', None),
+                ('INSERT INTO data VALUES (?, ?, ?)',
+                 [('v10', blob if blob is not None else _v10(pairs), 0)])])
+
+
+def _cookie_db(path: str, table: str, host_column: str, rows):
+    """The cookie file: `moz_cookies(host, ...)` for Firefox, `cookies(host_key, ...)` for Chromium."""
+    _run(path, [(f'CREATE TABLE {table} ({host_column} TEXT, name TEXT, value TEXT)', None),
+                (f'INSERT INTO {table} VALUES (?, ?, ?)', [tuple(r) for r in rows])])
+
+
+def _profile(tmp_path, ls: dict = None, cookies: str = 'none'):
+    """The persistent-profile directory: ls — {origin directory name: {key: value}}."""
+    root = tmp_path / 'profile'
+    root.mkdir(parents=True, exist_ok=True)
+
+    for origin, pairs in (ls or {}).items():
+        folder = root / 'storage' / 'default' / origin / 'ls'
+        folder.mkdir(parents=True, exist_ok=True)
+        _ls_db(str(folder / 'data.sqlite'), pairs)
+
+    if cookies == 'firefox':
+        folder = root / 'storage' / 'default'
+        folder.mkdir(parents=True, exist_ok=True)
+        _cookie_db(str(folder / 'cookies.sqlite'), 'moz_cookies', 'host',
+                   [('app.slack.com', 'd', 'xoxd-superlongvalue'),
+                    ('app.slack.com', 'ss', 'ss-secret-value'),
+                    ('slack.com', 'other', 'noise')])
+    elif cookies == 'chromium':
+        folder = root / 'Default' / 'Network'
+        folder.mkdir(parents=True, exist_ok=True)
+        _cookie_db(str(folder / 'Cookies'), 'cookies', 'host_key',
+                   [('app.slack.com', 'd', 'xoxd-superlongvalue')])
+
+    return str(root)

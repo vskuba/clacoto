@@ -12,15 +12,6 @@ from clacoto.text_.text_charset import text_charset
 CJK = '\u6f22'          # an ordinary CJK ideograph (U+6F22)
 
 
-def _write(root, name, text):
-    (root / name).parent.mkdir(parents=True, exist_ok=True)
-    (root / name).write_text(text, encoding='utf-8')
-
-
-def _kinds(findings):
-    return sorted(f['kind'] for f in findings)
-
-
 # ————— .py: strings judged, comments and docstrings — by CJK only —————
 
 def test_text_charset_py_flags_cyrillic_string_outside_docstring(tmp_path):
@@ -160,3 +151,12 @@ def test_text_charset_single_line_file_without_newline(tmp_path):
     """A one-line html without `\n` is judged the same way: a list of findings, not a crash."""
     _write(tmp_path, 'one.html', '<p>' + CJK + ' ok</p>')
     assert isinstance(text_charset(str(tmp_path)), list)
+
+
+def _write(root, name, text):
+    (root / name).parent.mkdir(parents=True, exist_ok=True)
+    (root / name).write_text(text, encoding='utf-8')
+
+
+def _kinds(findings):
+    return sorted(f['kind'] for f in findings)

@@ -8,23 +8,6 @@ from PIL import Image
 from clacoto.image_.image_pair import image_pair_diff_rows, image_pair_splice, main
 
 
-def _png(tmp_path, name, arr, mode=None):
-    im = Image.fromarray(arr)
-    if mode:
-        im = im.convert(mode)
-    path = str(tmp_path / name)
-    im.save(path)
-    return path
-
-
-def _pair(tmp_path):
-    """A 30x40 pair: in the second frame the block cols 25..29, rows 5..9 is inverted."""
-    a = np.full((30, 40, 3), 200, np.uint8)
-    b = a.copy()
-    b[5:10, 25:30] = 40
-    return _png(tmp_path, 'a.png', a), _png(tmp_path, 'b.png', b)
-
-
 # ---------------------------------------------------------------- diff_rows
 
 def test_diff_rows_groups_and_bbox(tmp_path):
@@ -151,3 +134,20 @@ def test_cli_diff_rows_needs_two(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['prog', 'diff-rows', a, a, a])
     with pytest.raises(SystemExit, match='need exactly two frames'):
         main()
+
+
+def _png(tmp_path, name, arr, mode=None):
+    im = Image.fromarray(arr)
+    if mode:
+        im = im.convert(mode)
+    path = str(tmp_path / name)
+    im.save(path)
+    return path
+
+
+def _pair(tmp_path):
+    """A 30x40 pair: in the second frame the block cols 25..29, rows 5..9 is inverted."""
+    a = np.full((30, 40, 3), 200, np.uint8)
+    b = a.copy()
+    b[5:10, 25:30] = 40
+    return _png(tmp_path, 'a.png', a), _png(tmp_path, 'b.png', b)

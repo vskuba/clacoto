@@ -9,63 +9,6 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Na
 from clacoto.pdf_ import pdf_report as m
 from clacoto.pdf_.pdf_report import _md_html, pdf_report_build, pdf_report_check
 
-# The stream must move into an indirect object: otherwise pypdf writes the stream
-# inside the page dictionary — pypdf reads such a thing, pdfium (`pdf_render` raster) does not.
-
-
-def _stream(writer, data):
-    s = DecodedStreamObject()
-    s.set_data(data)
-    return writer._add_object(s)
-
-
-def _page(writer, dense=True):
-    """A dense page — a gray square over the whole field; a sparse one — a dot in a corner."""
-    p = writer.add_blank_page(width=842, height=595)
-    box = b'0.5 0.5 0.5 rg 0 0 842 595 re f' if dense else b'0 0 0 rg 10 10 6 6 re f'
-    p[NameObject('/Contents')] = _stream(writer, box)
-    return p
-
-
-def _page_with_image(writer, tall=False, base_dense=True, tone=b'\x80', wide=800):
-    """A page with an Image XObject: tall — a 500pt (176 mm) figure, above the landscape body;
-    wide — the frame width in pt (a narrow figure barely affects the coverage)."""
-    p = _page(writer, dense=base_dense)
-    img = DecodedStreamObject()
-    img.set_data(tone * 64)
-    img.update({NameObject('/Type'): NameObject('/XObject'), NameObject('/Subtype'): NameObject('/Image'),
-                NameObject('/Width'): NumberObject(8), NameObject('/Height'): NumberObject(8),
-                NameObject('/ColorSpace'): NameObject('/DeviceGray'),
-                NameObject('/BitsPerComponent'): NumberObject(8)})
-    xres = DictionaryObject()
-    xres[NameObject('/Im0')] = writer._add_object(img)
-    res = DictionaryObject()
-    res[NameObject('/XObject')] = xres
-    p[NameObject('/Resources')] = res
-    h = 500 if tall else 100
-    p[NameObject('/Contents')] = ArrayObject([
-        _stream(writer, b'0.5 0.5 0.5 rg 0 0 842 595 re f' if base_dense else b'0 0 0 rg 10 10 6 6 re f'),
-        _stream(writer, f'q {wide} 0 0 {h} 20 20 cm /Im0 Do Q'.encode())])
-    return p
-
-
-def _printer(*makers):
-    def print_fn(html_path, out_pdf):
-        w = PdfWriter()
-        for make in makers:
-            make(w)
-        with open(out_pdf, 'wb') as fh:
-            w.write(fh)
-    return print_fn
-
-
-def _report_md(tmp_path, body='Run data.\n\n![Deposit](pic.png)\n'):
-    from PIL import Image
-    Image.new('RGB', (600, 300), 'white').save(str(tmp_path / 'pic.png'))
-    md = tmp_path / 'report.md'
-    md.write_text(f'# Report 11.27\n\n{body}', encoding='utf-8')
-    return md
-
 
 def test_build_from_markdown_is_clean(tmp_path):
     _report_md(tmp_path)
@@ -255,3 +198,61 @@ def test_missing_image_is_named_by_file(tmp_path):
     found = _missing_images(str(html))
     assert [issue['kind'] for issue in found] == ['missing-image']
     assert 'gone.png' in found[0]['detail'] and found[0]['page'] == 0
+
+
+# The stream must move into an indirect object: otherwise pypdf writes the stream
+# inside the page dictionary — pypdf reads such a thing, pdfium (`pdf_render` raster) does not.
+
+
+def _stream(writer, data):
+    s = DecodedStreamObject()
+    s.set_data(data)
+    return writer._add_object(s)
+
+
+def _page(writer, dense=True):
+    """A dense page — a gray square over the whole field; a sparse one — a dot in a corner."""
+    p = writer.add_blank_page(width=842, height=595)
+    box = b'0.5 0.5 0.5 rg 0 0 842 595 re f' if dense else b'0 0 0 rg 10 10 6 6 re f'
+    p[NameObject('/Contents')] = _stream(writer, box)
+    return p
+
+
+def _page_with_image(writer, tall=False, base_dense=True, tone=b'\x80', wide=800):
+    """A page with an Image XObject: tall — a 500pt (176 mm) figure, above the landscape body;
+    wide — the frame width in pt (a narrow figure barely affects the coverage)."""
+    p = _page(writer, dense=base_dense)
+    img = DecodedStreamObject()
+    img.set_data(tone * 64)
+    img.update({NameObject('/Type'): NameObject('/XObject'), NameObject('/Subtype'): NameObject('/Image'),
+                NameObject('/Width'): NumberObject(8), NameObject('/Height'): NumberObject(8),
+                NameObject('/ColorSpace'): NameObject('/DeviceGray'),
+                NameObject('/BitsPerComponent'): NumberObject(8)})
+    xres = DictionaryObject()
+    xres[NameObject('/Im0')] = writer._add_object(img)
+    res = DictionaryObject()
+    res[NameObject('/XObject')] = xres
+    p[NameObject('/Resources')] = res
+    h = 500 if tall else 100
+    p[NameObject('/Contents')] = ArrayObject([
+        _stream(writer, b'0.5 0.5 0.5 rg 0 0 842 595 re f' if base_dense else b'0 0 0 rg 10 10 6 6 re f'),
+        _stream(writer, f'q {wide} 0 0 {h} 20 20 cm /Im0 Do Q'.encode())])
+    return p
+
+
+def _printer(*makers):
+    def print_fn(html_path, out_pdf):
+        w = PdfWriter()
+        for make in makers:
+            make(w)
+        with open(out_pdf, 'wb') as fh:
+            w.write(fh)
+    return print_fn
+
+
+def _report_md(tmp_path, body='Run data.\n\n![Deposit](pic.png)\n'):
+    from PIL import Image
+    Image.new('RGB', (600, 300), 'white').save(str(tmp_path / 'pic.png'))
+    md = tmp_path / 'report.md'
+    md.write_text(f'# Report 11.27\n\n{body}', encoding='utf-8')
+    return md

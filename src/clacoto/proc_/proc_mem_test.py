@@ -16,24 +16,6 @@ from clacoto.proc_.proc_mem import proc_mem_stat
 REPO = Path(__file__).resolve().parents[3]
 
 
-def _stub_meminfo(monkeypatch, tmp_path, text=None, missing=False):
-    """A stub file in place of `/proc/meminfo`: text, or `missing` — the file is absent (not Linux)."""
-    path = tmp_path / 'meminfo'
-    if not missing:
-        path.write_text(text, encoding='utf-8')
-    real_open = open
-
-    def fake_open(file, *args, **kwargs):
-        if str(file) == '/proc/meminfo':
-            if missing:
-                raise FileNotFoundError(2, 'No such file or directory', '/proc/meminfo')
-            file = str(path)
-        return real_open(file, *args, **kwargs)
-
-    monkeypatch.setattr('builtins.open', fake_open)
-    return path
-
-
 MEMINFO = (
     'MemTotal:        1000000 kB\n'
     'MemFree:            5000 kB\n'
@@ -116,3 +98,21 @@ def test_cli_prints_json_summary_and_exits_zero():
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout)
     assert out['mem_used'] == out['mem_total'] - out['mem_available'] > 0
+
+
+def _stub_meminfo(monkeypatch, tmp_path, text=None, missing=False):
+    """A stub file in place of `/proc/meminfo`: text, or `missing` — the file is absent (not Linux)."""
+    path = tmp_path / 'meminfo'
+    if not missing:
+        path.write_text(text, encoding='utf-8')
+    real_open = open
+
+    def fake_open(file, *args, **kwargs):
+        if str(file) == '/proc/meminfo':
+            if missing:
+                raise FileNotFoundError(2, 'No such file or directory', '/proc/meminfo')
+            file = str(path)
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr('builtins.open', fake_open)
+    return path

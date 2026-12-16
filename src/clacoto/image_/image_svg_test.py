@@ -66,22 +66,6 @@ def test_is_file_distinguishes_markup_from_path(tmp_path):
     assert _is_file(str(tmp_path / 'none.svg')) is False
 
 
-# ————— _magick: finding the binary with a version check —————
-
-def _fake_env(monkeypatch, versions):
-    """versions: {name: stdout for -version}; a name outside the dict — no such binary in PATH."""
-    monkeypatch.setattr(image_svg.shutil, 'which',
-                        lambda name: f'/usr/bin/{name}' if name in versions else None)
-
-    def fake_run(cmd, **kw):
-        class R:
-            returncode = 0
-            stdout = versions[cmd[0].rsplit('/', 1)[-1]]
-            stderr = ''
-        return R()
-    monkeypatch.setattr(image_svg.subprocess, 'run', fake_run)
-
-
 def test_magick_prefers_v7_over_v6(monkeypatch):
     _fake_env(monkeypatch, {'magick': 'Version: ImageMagick 7.x',
                             'convert': 'Version: ImageMagick 6.x'})
@@ -104,23 +88,6 @@ def test_magick_raises_when_nothing_in_path(monkeypatch):
     monkeypatch.setattr(image_svg.shutil, 'which', lambda name: None)
     with pytest.raises(FileNotFoundError):
         _magick()
-
-
-# ————— image_svg_render: the cascade with a swapped raster engine —————
-
-def _fake_rasterizer(monkeypatch, big=96, status=0, seen=None):
-    """subprocess.run writes big.png of size big instead of ImageMagick; seen catches the svg."""
-    def fake_run(cmd, **kw):
-        if seen is not None:
-            seen.update(svg=open(cmd[3], encoding='utf-8').read(), cmd=list(cmd))
-        Image.new('RGBA', (big, big), (255, 0, 0, 128)).save(cmd[-1])
-        class R:
-            returncode = status
-            stdout = ''
-            stderr = 'boom' if status else ''
-        return R()
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-    monkeypatch.setattr(image_svg, '_magick', lambda: '/usr/bin/magick')
 
 
 def test_render_downsamples_to_exact_size_with_alpha(tmp_path, monkeypatch):
@@ -175,3 +142,36 @@ def test_render_size_error_propagates_before_spawn(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='nothing to scale'):
         image_svg_render('<svg width="100%"/>', out=str(tmp_path / 'x.png'))
     assert calls == []
+
+
+# ————— _magick: finding the binary with a version check —————
+
+def _fake_env(monkeypatch, versions):
+    """versions: {name: stdout for -version}; a name outside the dict — no such binary in PATH."""
+    monkeypatch.setattr(image_svg.shutil, 'which',
+                        lambda name: f'/usr/bin/{name}' if name in versions else None)
+
+    def fake_run(cmd, **kw):
+        class R:
+            returncode = 0
+            stdout = versions[cmd[0].rsplit('/', 1)[-1]]
+            stderr = ''
+        return R()
+    monkeypatch.setattr(image_svg.subprocess, 'run', fake_run)
+
+
+# ————— image_svg_render: the cascade with a swapped raster engine —————
+
+def _fake_rasterizer(monkeypatch, big=96, status=0, seen=None):
+    """subprocess.run writes big.png of size big instead of ImageMagick; seen catches the svg."""
+    def fake_run(cmd, **kw):
+        if seen is not None:
+            seen.update(svg=open(cmd[3], encoding='utf-8').read(), cmd=list(cmd))
+        Image.new('RGBA', (big, big), (255, 0, 0, 128)).save(cmd[-1])
+        class R:
+            returncode = status
+            stdout = ''
+            stderr = 'boom' if status else ''
+        return R()
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(image_svg, '_magick', lambda: '/usr/bin/magick')

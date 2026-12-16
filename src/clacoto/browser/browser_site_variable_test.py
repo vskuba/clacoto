@@ -14,31 +14,6 @@ import clacoto.browser.browser_site_variable as sv
 import clacoto.browser.browser_secret as secret
 
 
-class _Db:
-    """A connect substitute: queries are written to a log, fetchone takes answers from a queue."""
-
-    def __init__(self, rows=None, fetchone=None):
-        self.rows = rows if rows is not None else []
-        self._fetchone = list(fetchone or [])
-        self.queries = []
-        self.lastrowid = 7
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def execute(self, sql, params=None):
-        self.queries.append((sql, params))
-
-    async def fetchall(self):
-        return self.rows
-
-    async def fetchone(self):
-        return self._fetchone.pop(0) if self._fetchone else None
-
-
 @pytest.fixture
 def key(monkeypatch):
     """A working secrets key: encryption is real, but the key lives only in the test."""
@@ -48,18 +23,6 @@ def key(monkeypatch):
 @pytest.fixture
 def no_key(monkeypatch):
     monkeypatch.delenv(secret.BROWSER_SECRET_ENV_KEY, raising=False)
-
-
-def _db(monkeypatch, **kwargs):
-    db = _Db(**kwargs)
-    monkeypatch.setattr(sv, 'mysql_get_db_async', lambda: db)
-    return db
-
-
-def _row(id_=1, name='login', value='user', is_secret=0, position=0):
-    return {'id': id_, 'site_id': 5, 'name': name, 'value': value,
-            'is_secret': is_secret, 'description': '', 'position': position,
-            'updated_at': None}
 
 
 # ————— the list —————
@@ -189,3 +152,40 @@ def test_remove_deletes_by_int_id(monkeypatch):
     db = _db(monkeypatch)
     assert asyncio.run(sv.browser_site_variable_remove('42')) is None
     assert 'DELETE' in db.queries[0][0] and db.queries[0][1] == (42,)
+
+
+class _Db:
+    """A connect substitute: queries are written to a log, fetchone takes answers from a queue."""
+
+    def __init__(self, rows=None, fetchone=None):
+        self.rows = rows if rows is not None else []
+        self._fetchone = list(fetchone or [])
+        self.queries = []
+        self.lastrowid = 7
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, sql, params=None):
+        self.queries.append((sql, params))
+
+    async def fetchall(self):
+        return self.rows
+
+    async def fetchone(self):
+        return self._fetchone.pop(0) if self._fetchone else None
+
+
+def _db(monkeypatch, **kwargs):
+    db = _Db(**kwargs)
+    monkeypatch.setattr(sv, 'mysql_get_db_async', lambda: db)
+    return db
+
+
+def _row(id_=1, name='login', value='user', is_secret=0, position=0):
+    return {'id': id_, 'site_id': 5, 'name': name, 'value': value,
+            'is_secret': is_secret, 'description': '', 'position': position,
+            'updated_at': None}

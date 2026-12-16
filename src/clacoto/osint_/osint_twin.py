@@ -42,33 +42,7 @@ OSINT_TWIN_SIGN = re.compile(
     r'[^<]{0,50}', re.I)
 
 
-def _sha(data: bytes) -> str:
-    return hashlib.sha1(data).hexdigest()[:12] if data else ''
-
-
-def _get(client: httpx.Client, url: str) -> tuple:
-    """GET falling back to http://; returns (status, bytes) or (None, b'')."""
-    for candidate in (url, url.replace('https://', 'http://', 1)):
-        try:
-            r = client.get(candidate, follow_redirects=True)
-            return r.status_code, r.content
-        except httpx.HTTPError:
-            continue
-    return None, b''
-
-
 OSINT_TWIN_SCRIPT = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.I)
-
-
-def _scripts(html: bytes, base: str, limit: int = 6) -> list:
-    """Same-host scripts from the markup: external CDNs are not the author's signature."""
-    found, seen = [], set()
-    for src in OSINT_TWIN_SCRIPT.findall(html.decode('utf-8', 'replace')):
-        url = urljoin(base + '/', src)
-        if urlparse(url).netloc == urlparse(base).netloc and url not in seen:
-            seen.add(url)
-            found.append(url)
-    return found[:limit]
 
 
 def osint_twin_probe(target: str, *, timeout: float = 12.0, deep: bool = False) -> dict:
@@ -176,6 +150,32 @@ def osint_twin_group(targets, *, workers: int = 8, timeout: float = 12.0,
             clusters.append({'members': sorted(members), 'via': layer_of})
     return {'ok': True, 'probes': probes, 'shares': shares,
             'clusters': sorted(clusters, key=lambda c: -len(c['members']))}
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()[:12] if data else ''
+
+
+def _get(client: httpx.Client, url: str) -> tuple:
+    """GET falling back to http://; returns (status, bytes) or (None, b'')."""
+    for candidate in (url, url.replace('https://', 'http://', 1)):
+        try:
+            r = client.get(candidate, follow_redirects=True)
+            return r.status_code, r.content
+        except httpx.HTTPError:
+            continue
+    return None, b''
+
+
+def _scripts(html: bytes, base: str, limit: int = 6) -> list:
+    """Same-host scripts from the markup: external CDNs are not the author's signature."""
+    found, seen = [], set()
+    for src in OSINT_TWIN_SCRIPT.findall(html.decode('utf-8', 'replace')):
+        url = urljoin(base + '/', src)
+        if urlparse(url).netloc == urlparse(base).netloc and url not in seen:
+            seen.add(url)
+            found.append(url)
+    return found[:limit]
 
 
 if __name__ == '__main__':

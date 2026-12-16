@@ -22,19 +22,6 @@ import clacoto.datetime_.datetime_ as mod
 BASE = datetime(2026, 5, 1, 7, 24)
 
 
-def _frozen_clock(monkeypatch, moment=BASE):
-    """The clock stands: `datetime_utc_now` gives a fixed moment."""
-    monkeypatch.setattr(mod, 'datetime_utc_now', lambda: moment)
-
-
-def _setting(monkeypatch, value, box):
-    """The setting fake: answers `value` and remembers how it was called."""
-    async def fake(key, default=None, user_id=None, node_id=None):
-        box.append((key, default, user_id, node_id))
-        return value
-    monkeypatch.setattr(mod, 'setting_get', fake)
-
-
 # ————— parsing the offset —————
 
 
@@ -187,3 +174,16 @@ def test_local_none_passes_through_without_fabricating_now(monkeypatch):
     _setting(monkeypatch, '+3', [])
 
     assert asyncio.run(mod.datetime_local(None)) is None
+
+
+def _frozen_clock(monkeypatch, moment=BASE):
+    """The clock stands: `datetime_utc_now` gives a fixed moment."""
+    monkeypatch.setattr(mod, 'datetime_utc_now', lambda: moment)
+
+
+def _setting(monkeypatch, value, box):
+    """The setting fake: answers `value` and remembers how it was called."""
+    async def fake(key, default=None, user_id=None, node_id=None):
+        box.append((key, default, user_id, node_id))
+        return value
+    monkeypatch.setattr(mod, 'setting_get', fake)

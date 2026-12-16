@@ -22,87 +22,6 @@ SNAPSHOT = """\
 """
 
 
-class _Handle:
-    def __init__(self, ref):
-        self.ref = ref
-
-    async def dispose(self):
-        pass
-
-
-class _Locator:
-    def __init__(self, page, selector):
-        self.page = page
-        self.selector = selector
-
-    async def element_handle(self, timeout=None):
-        ref = self.selector.removeprefix('aria-ref=')
-        if ref in self.page.dead_refs:
-            raise RuntimeError('link is stale')
-        return _Handle(ref)
-
-    async def aria_snapshot(self, mode=None, depth=None):
-        if self.page.snapshot_error:
-            raise ValueError(self.page.snapshot_error)
-        return self.page.snapshot_text
-
-    async def count(self):
-        return self.page.counts.get(self.selector, 1)
-
-
-class _Page:
-    def __init__(self, snapshot_text=SNAPSHOT, selectors=None, counts=None, dead_refs=(),
-                 closed=False, goto_error='', snapshot_error='', evaluate_error=''):
-        self.url = 'https://shop.test/orders'
-        self.snapshot_text = snapshot_text
-        self.selectors = selectors or {}
-        self.counts = counts or {}
-        self.dead_refs = set(dead_refs)
-        self.goto_error = goto_error
-        self.snapshot_error = snapshot_error
-        self.evaluate_error = evaluate_error
-        self.gotos = []
-        self.evaluate_payloads = []
-        self.closed = closed
-
-    def is_closed(self):
-        return self.closed
-
-    async def goto(self, url, **kwargs):
-        self.gotos.append(url)
-        if self.goto_error:
-            raise ConnectionError(self.goto_error)
-
-    async def title(self):
-        return 'Orders'
-
-    async def aria_snapshot(self, mode=None, depth=None):
-        if self.snapshot_error:
-            raise ValueError(self.snapshot_error)
-        return self.snapshot_text
-
-    def locator(self, selector):
-        return _Locator(self, selector)
-
-    async def evaluate(self, js, arg=None):
-        if self.evaluate_error:
-            raise RuntimeError(self.evaluate_error)
-        self.evaluate_payloads.append([handle.ref for handle in arg])
-        return [self.selectors.get(handle.ref, '') for handle in arg]
-
-
-async def _noop(*args, **kwargs):
-    return None
-
-
-def _patch_session(monkeypatch, page, session_id='s9', pool_get=True):
-    """The session is already opened by a person: the pool is substituted, nobody starts or closes it."""
-    entry = {'session_id': session_id, 'page': page}
-    if pool_get:
-        monkeypatch.setattr(snapshot, 'browser_pool_session_get', lambda sid: entry)
-    return entry
-
-
 # ————— parsing tree lines —————
 
 def test_lines_parse_keeps_document_order_and_roles():
@@ -303,3 +222,84 @@ def test_post_maps_errors_to_status_codes(monkeypatch, error, code):
         asyncio.run(snapshot.browser_snapshot_post(
             snapshot.BrowserSnapshotRequest(session_id='s')))
     assert exc.value.status_code == code
+
+
+class _Handle:
+    def __init__(self, ref):
+        self.ref = ref
+
+    async def dispose(self):
+        pass
+
+
+class _Locator:
+    def __init__(self, page, selector):
+        self.page = page
+        self.selector = selector
+
+    async def element_handle(self, timeout=None):
+        ref = self.selector.removeprefix('aria-ref=')
+        if ref in self.page.dead_refs:
+            raise RuntimeError('link is stale')
+        return _Handle(ref)
+
+    async def aria_snapshot(self, mode=None, depth=None):
+        if self.page.snapshot_error:
+            raise ValueError(self.page.snapshot_error)
+        return self.page.snapshot_text
+
+    async def count(self):
+        return self.page.counts.get(self.selector, 1)
+
+
+class _Page:
+    def __init__(self, snapshot_text=SNAPSHOT, selectors=None, counts=None, dead_refs=(),
+                 closed=False, goto_error='', snapshot_error='', evaluate_error=''):
+        self.url = 'https://shop.test/orders'
+        self.snapshot_text = snapshot_text
+        self.selectors = selectors or {}
+        self.counts = counts or {}
+        self.dead_refs = set(dead_refs)
+        self.goto_error = goto_error
+        self.snapshot_error = snapshot_error
+        self.evaluate_error = evaluate_error
+        self.gotos = []
+        self.evaluate_payloads = []
+        self.closed = closed
+
+    def is_closed(self):
+        return self.closed
+
+    async def goto(self, url, **kwargs):
+        self.gotos.append(url)
+        if self.goto_error:
+            raise ConnectionError(self.goto_error)
+
+    async def title(self):
+        return 'Orders'
+
+    async def aria_snapshot(self, mode=None, depth=None):
+        if self.snapshot_error:
+            raise ValueError(self.snapshot_error)
+        return self.snapshot_text
+
+    def locator(self, selector):
+        return _Locator(self, selector)
+
+    async def evaluate(self, js, arg=None):
+        if self.evaluate_error:
+            raise RuntimeError(self.evaluate_error)
+        self.evaluate_payloads.append([handle.ref for handle in arg])
+        return [self.selectors.get(handle.ref, '') for handle in arg]
+
+
+async def _noop(*args, **kwargs):
+    return None
+
+
+def _patch_session(monkeypatch, page, session_id='s9', pool_get=True):
+    """The session is already opened by a person: the pool is substituted, nobody starts or closes it."""
+    entry = {'session_id': session_id, 'page': page}
+    if pool_get:
+        monkeypatch.setattr(snapshot, 'browser_pool_session_get', lambda sid: entry)
+    return entry

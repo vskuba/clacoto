@@ -15,19 +15,6 @@ Done = namedtuple('Done', 'returncode stdout stderr')
 _real_run = subprocess.run
 
 
-def _git(cwd, *argv):
-    got = _real_run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
-    assert got.returncode == 0, (argv, got.stderr)
-    return got.stdout.strip()
-
-
-def _commit(work, name: str, msg: str) -> str:
-    (work / name).write_text(f'{name} content\n')
-    _git(work, 'add', '-A')
-    _git(work, 'commit', '-qm', msg)
-    return _git(work, 'rev-parse', 'HEAD')
-
-
 @pytest.fixture
 def repo(tmp_path):
     """origin + clone: `master` with the base, `dev` with two commits; both branches pushed."""
@@ -43,24 +30,6 @@ def repo(tmp_path):
     sha2 = _commit(work, 'b.txt', 'dev_: second fix too')
     _git(work, 'push', '-qu', 'origin', 'dev')
     return {'work': work, 'sha1': sha1, 'sha2': sha2}
-
-
-def _gh(monkeypatch, prs=None, fail=False, junk=False):
-    """gh stub: git commands go for real, gh answers with a prepared response."""
-    def run(argv, **kw):
-        if argv[0] == 'gh':
-            if fail:
-                return Done(1, '', 'gh: auth needed')
-            if junk:
-                return Done(0, 'boom, not json', '')
-            return Done(0, json.dumps(prs if prs is not None else []), '')
-        return _real_run(argv, **kw)
-    monkeypatch.setattr(m.subprocess, 'run', run)
-
-
-def _pr(number=7, state='OPEN', head='', branch='dev', merged=None):
-    return {'number': number, 'title': 'Branch dev', 'state': state,
-            'headRefName': branch, 'headRefOid': head, 'mergedAt': merged}
 
 
 def test_commits_in_open_pr(repo, monkeypatch):
@@ -149,14 +118,6 @@ def test_create_without_orphans_raises():
         m.commit_pr_create(view, root='.')
 
 
-def _orphans():
-    return {'branch': 'dev', 'base': 'origin/master',
-            'commits': [{'sha': 'new1111', 'subject': 'dev_: new',
-                         'where': 'in no PR of the branch — ORPHANED'},
-                        {'sha': 'old2222', 'subject': 'dev_: old',
-                         'where': 'in no PR of the branch — ORPHANED'}]}
-
-
 def test_create_builds_pr_from_orphans(monkeypatch):
     """Second PR: body — the orphan list with their message bodies, base without origin/."""
     calls = []
@@ -195,3 +156,42 @@ def test_create_title_is_clean_subject(monkeypatch):
     m.commit_pr_create(_orphans(), root='.')
     gh = next(c for c in calls if c[0] == 'gh')
     assert gh[gh.index('--title') + 1] == 'dev_: old fix'
+
+
+def _git(cwd, *argv):
+    got = _real_run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
+    assert got.returncode == 0, (argv, got.stderr)
+    return got.stdout.strip()
+
+
+def _commit(work, name: str, msg: str) -> str:
+    (work / name).write_text(f'{name} content\n')
+    _git(work, 'add', '-A')
+    _git(work, 'commit', '-qm', msg)
+    return _git(work, 'rev-parse', 'HEAD')
+
+
+def _gh(monkeypatch, prs=None, fail=False, junk=False):
+    """gh stub: git commands go for real, gh answers with a prepared response."""
+    def run(argv, **kw):
+        if argv[0] == 'gh':
+            if fail:
+                return Done(1, '', 'gh: auth needed')
+            if junk:
+                return Done(0, 'boom, not json', '')
+            return Done(0, json.dumps(prs if prs is not None else []), '')
+        return _real_run(argv, **kw)
+    monkeypatch.setattr(m.subprocess, 'run', run)
+
+
+def _pr(number=7, state='OPEN', head='', branch='dev', merged=None):
+    return {'number': number, 'title': 'Branch dev', 'state': state,
+            'headRefName': branch, 'headRefOid': head, 'mergedAt': merged}
+
+
+def _orphans():
+    return {'branch': 'dev', 'base': 'origin/master',
+            'commits': [{'sha': 'new1111', 'subject': 'dev_: new',
+                         'where': 'in no PR of the branch — ORPHANED'},
+                        {'sha': 'old2222', 'subject': 'dev_: old',
+                         'where': 'in no PR of the branch — ORPHANED'}]}

@@ -13,19 +13,6 @@ from clacoto.commit_ import commit_style as m
 Done = namedtuple('Done', 'returncode stdout stderr')
 
 
-def _git_out(monkeypatch, subjects, files):
-    """run stub: log gives the first n subjects, ls-files — a path list."""
-    def run(argv, capture_output=False, text=False):
-        argv = list(argv)
-        if 'ls-files' in argv:
-            return Done(0, ''.join(p + '\n' for p in files), '')
-        assert 'log' in argv, argv
-        # the module calls `git log -N`: take the number from the argument, minus separately.
-        n = int(next(a[1:] for a in argv if a[1:].isdigit()))
-        return Done(0, ''.join(s + '\n' for s in subjects[:n]), '')
-    monkeypatch.setattr(m, 'run', run)
-
-
 def test_good_subject_is_clean(monkeypatch):
     """A module file in the repo, text longer than 12 chars — no findings."""
     _git_out(monkeypatch, ['abc1234 commit_: add branch check against master'],
@@ -108,3 +95,16 @@ def test_real_repo_history(tmp_path):
     found = m.commit_style_lint(2, 'HEAD', str(repo))
     assert [(f['subject'], f['why']) for f in found] == \
         [('wip', 'no `<module>: <what and why>` format')]
+
+
+def _git_out(monkeypatch, subjects, files):
+    """run stub: log gives the first n subjects, ls-files — a path list."""
+    def run(argv, capture_output=False, text=False):
+        argv = list(argv)
+        if 'ls-files' in argv:
+            return Done(0, ''.join(p + '\n' for p in files), '')
+        assert 'log' in argv, argv
+        # the module calls `git log -N`: take the number from the argument, minus separately.
+        n = int(next(a[1:] for a in argv if a[1:].isdigit()))
+        return Done(0, ''.join(s + '\n' for s in subjects[:n]), '')
+    monkeypatch.setattr(m, 'run', run)

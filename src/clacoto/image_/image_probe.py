@@ -14,13 +14,6 @@ import argparse
 import json
 
 
-def _core(px):
-    import numpy as np
-    y = px @ np.array([0.114, 0.587, 0.299], 'float32')
-    lo, hi = np.percentile(y, [25, 75])
-    return px[(y >= lo) & (y <= hi)] if len(px) >= 8 else px
-
-
 def image_probe_zones(box, kps=None, body=0.45):
     """{'zone name': (x0,y0,x1,y1)} from the box and points — the mask's same fractions."""
     x0, y0, x1, y1 = (int(v) for v in box)
@@ -83,6 +76,13 @@ def image_probe_diff(composite, source, box=None, kps=None):
             src[by0:by0 + 2, bx0:bx1].astype('int16')) if by0 else []
     out['seam'] = int(np.abs(band).max()) if len(band) else 0
     return out
+
+
+def _core(px):
+    import numpy as np
+    y = px @ np.array([0.114, 0.587, 0.299], 'float32')
+    lo, hi = np.percentile(y, [25, 75])
+    return px[(y >= lo) & (y <= hi)] if len(px) >= 8 else px
 
 
 if __name__ == '__main__':

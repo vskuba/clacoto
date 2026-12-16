@@ -9,65 +9,6 @@ import pytest
 import clacoto.browser.browser_console as con
 
 
-class _Message:
-    def __init__(self, type_='log', text='hi', location=None, raises=False):
-        self.type = type_
-        self.text = text
-        self._loc = location if location is not None else {'url': 'a.js', 'lineNumber': 7}
-        self.raises = raises
-
-    @property
-    def location(self):
-        if self.raises:
-            raise RuntimeError('no access')
-        return self._loc
-
-
-class _Error:
-    def __init__(self, message):
-        self.message = message
-
-    def __str__(self):
-        return self.message
-
-
-class _Request:
-    def __init__(self, url='https://a/api', method='GET', failure='net::ERR_FAILED'):
-        self.url = url
-        self.method = method
-        self.failure = failure
-
-
-class _Page:
-    def __init__(self, detach_raises=False):
-        self.handlers = {}
-        self.removed = []
-        self.detach_raises = detach_raises
-
-    def on(self, event, handler):
-        self.handlers.setdefault(event, []).append(handler)
-
-    def remove_listener(self, event, handler):
-        if self.detach_raises:
-            raise RuntimeError('page is dead')
-        if handler not in self.handlers.get(event, []):
-            raise RuntimeError('no such listener')
-        self.handlers[event].remove(handler)
-        self.removed.append(event)
-
-    def fire(self, event, arg):
-        for handler in list(self.handlers.get(event, [])):
-            handler(arg)
-
-
-def _fire_console(page, type_='log', text='hi', location=None):
-    page.fire('console', _Message(type_, text, location))
-
-
-def _events(state):
-    return sorted(h[1] for h in state['handlers'])
-
-
 # ————— subscription —————
 
 def test_start_subscribes_three_streams():
@@ -239,27 +180,6 @@ def test_stop_survives_undeletachable_handler():
     assert con.browser_console_info(state)['live'] is False
 
 
-# ————— session mode —————
-
-class _Context:
-    def __init__(self):
-        self.handlers = {}
-
-    def on(self, event, handler):
-        self.handlers.setdefault(event, []).append(handler)
-
-    def remove_listener(self, event, handler):
-        self.handlers[event].remove(handler)
-
-    def fire(self, event, arg):
-        for handler in list(self.handlers.get(event, [])):
-            handler(arg)
-
-
-def _session(pages):
-    return {'session_id': 's1', 'context': _Context(), '_pages': pages}
-
-
 @pytest.fixture
 def pool_targets(monkeypatch):
     monkeypatch.setattr(con, 'browser_pool_pages', lambda entry: entry['_pages'])
@@ -330,3 +250,83 @@ def test_session_stop_without_start_is_empty():
 ])
 def test_location_formatting(location, expected):
     assert con._location(_Message(location=location)) == expected
+
+
+class _Message:
+    def __init__(self, type_='log', text='hi', location=None, raises=False):
+        self.type = type_
+        self.text = text
+        self._loc = location if location is not None else {'url': 'a.js', 'lineNumber': 7}
+        self.raises = raises
+
+    @property
+    def location(self):
+        if self.raises:
+            raise RuntimeError('no access')
+        return self._loc
+
+
+class _Error:
+    def __init__(self, message):
+        self.message = message
+
+    def __str__(self):
+        return self.message
+
+
+class _Request:
+    def __init__(self, url='https://a/api', method='GET', failure='net::ERR_FAILED'):
+        self.url = url
+        self.method = method
+        self.failure = failure
+
+
+class _Page:
+    def __init__(self, detach_raises=False):
+        self.handlers = {}
+        self.removed = []
+        self.detach_raises = detach_raises
+
+    def on(self, event, handler):
+        self.handlers.setdefault(event, []).append(handler)
+
+    def remove_listener(self, event, handler):
+        if self.detach_raises:
+            raise RuntimeError('page is dead')
+        if handler not in self.handlers.get(event, []):
+            raise RuntimeError('no such listener')
+        self.handlers[event].remove(handler)
+        self.removed.append(event)
+
+    def fire(self, event, arg):
+        for handler in list(self.handlers.get(event, [])):
+            handler(arg)
+
+
+def _fire_console(page, type_='log', text='hi', location=None):
+    page.fire('console', _Message(type_, text, location))
+
+
+def _events(state):
+    return sorted(h[1] for h in state['handlers'])
+
+
+# ————— session mode —————
+
+class _Context:
+    def __init__(self):
+        self.handlers = {}
+
+    def on(self, event, handler):
+        self.handlers.setdefault(event, []).append(handler)
+
+    def remove_listener(self, event, handler):
+        self.handlers[event].remove(handler)
+
+    def fire(self, event, arg):
+        for handler in list(self.handlers.get(event, [])):
+            handler(arg)
+
+
+def _session(pages):
+    return {'session_id': 's1', 'context': _Context(), '_pages': pages}

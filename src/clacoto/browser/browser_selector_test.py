@@ -191,29 +191,6 @@ console.log(JSON.stringify(out, null, 1));
 """
 
 
-def _node():
-    node = shutil.which('node')
-    if not node:
-        pytest.skip('node is needed to check the selector computation')
-    return node
-
-
-def _selectors(tmp_path, cases, script):
-    """Run `script` — the verbatim algorithm text — over the stand-in DOM for all cases."""
-    spec = tmp_path / 'cases.json'
-    spec.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
-    module = tmp_path / 'selector.js'
-    module.write_text('module.exports = ' + script + ';\n', encoding='utf-8')
-    harness = tmp_path / 'harness.js'
-    harness.write_text(HARNESS, encoding='utf-8')
-
-    proc = subprocess.run([_node(), str(harness), str(module), str(spec)],
-                          capture_output=True, text=True, timeout=30)
-
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
-
-
 def test_scripts_are_valid_javascript(tmp_path):
     for name, script in {'one': BROWSER_SELECTOR_ONE_JS, 'all': BROWSER_SELECTOR_ALL_JS}.items():
         script_file = tmp_path / f'{name}.js'
@@ -317,3 +294,26 @@ def test_all_js_is_the_same_algorithm_applied_to_a_list(tmp_path):
 def test_all_js_wraps_the_single_element_one(tmp_path):
     assert BROWSER_SELECTOR_ONE_JS in BROWSER_SELECTOR_ALL_JS
     assert 'elements.map' in BROWSER_SELECTOR_ALL_JS
+
+
+def _node():
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node is needed to check the selector computation')
+    return node
+
+
+def _selectors(tmp_path, cases, script):
+    """Run `script` — the verbatim algorithm text — over the stand-in DOM for all cases."""
+    spec = tmp_path / 'cases.json'
+    spec.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
+    module = tmp_path / 'selector.js'
+    module.write_text('module.exports = ' + script + ';\n', encoding='utf-8')
+    harness = tmp_path / 'harness.js'
+    harness.write_text(HARNESS, encoding='utf-8')
+
+    proc = subprocess.run([_node(), str(harness), str(module), str(spec)],
+                          capture_output=True, text=True, timeout=30)
+
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)

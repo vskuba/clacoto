@@ -15,41 +15,6 @@ from clacoto.uvicorn_.uvicorn_page import uvicorn_page_capture, uvicorn_page_ser
 ORIGIN = 'http://127.0.0.1:8011'
 
 
-class _Resp:
-    def __init__(self, text='', status_code=200):
-        self.text = text
-        self.status_code = status_code
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise httpx.HTTPStatusError(f'{self.status_code}', request=None, response=None)
-
-
-class _Client:
-    def __init__(self, resp):
-        self.base_url = ORIGIN + '/'
-        self.resp = resp
-        self.closed = False
-        self.calls = []
-
-    async def request(self, method, path, **kw):
-        self.calls.append((method, path, kw))
-        return self.resp
-
-    async def aclose(self):
-        self.closed = True
-
-
-def _client_for(monkeypatch, resp):
-    made = []
-    async def fake_client(base=''):
-        client = _Client(resp)
-        made.append(client)
-        return client
-    monkeypatch.setattr(page_mod, 'uvicorn_panel_client', fake_client)
-    return made
-
-
 # ————— capture: rewriting links —————
 
 def test_uvicorn_page_capture_rewrites_root_links(tmp_path, monkeypatch):
@@ -166,3 +131,38 @@ def test_uvicorn_page_serves_strips_line(monkeypatch):
     _client_for(monkeypatch, _Resp('   \t  MARK   \n'))
     got = asyncio.run(uvicorn_page_serves('MARK', '/p'))
     assert got['text'] == 'MARK'
+
+
+class _Resp:
+    def __init__(self, text='', status_code=200):
+        self.text = text
+        self.status_code = status_code
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError(f'{self.status_code}', request=None, response=None)
+
+
+class _Client:
+    def __init__(self, resp):
+        self.base_url = ORIGIN + '/'
+        self.resp = resp
+        self.closed = False
+        self.calls = []
+
+    async def request(self, method, path, **kw):
+        self.calls.append((method, path, kw))
+        return self.resp
+
+    async def aclose(self):
+        self.closed = True
+
+
+def _client_for(monkeypatch, resp):
+    made = []
+    async def fake_client(base=''):
+        client = _Client(resp)
+        made.append(client)
+        return client
+    monkeypatch.setattr(page_mod, 'uvicorn_panel_client', fake_client)
+    return made

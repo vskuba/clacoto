@@ -95,6 +95,28 @@ def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '')
     return {e: _engine(e, url, browser) for e in engines}
 
 
+def image_sbi_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description='reverse image search')
+    parser.add_argument('src', help='a file or a link to the picture')
+    parser.add_argument('--engines', default=','.join(IMAGE_SBI_ENGINES))
+    parser.add_argument('--browser', default='', help='the container address')
+    parser.add_argument('--host-only', action='store_true',
+                        help='only upload to the host')
+    args = parser.parse_args(argv)
+
+    if args.host_only:
+        print(image_sbi_host(args.src) or 'the host is silent')
+        return 0
+
+    for eng, r in image_sbi_search(args.src, tuple(args.engines.split(',')),
+                             args.browser).items():
+        print(f'{eng:8} {r["status"]:8} {r["note"]}')
+        for l in r['links']:
+            print(f'         {l}')
+
+    return 0
+
+
 def _engine(engine: str, url: str, browser: str) -> dict:
     addr = {'bing': f'https://www.bing.com/images/search?view=detailv2&iss=sbi'
                     f'&form=SBIVSP&sbisrc=UrlPasteBox&q=imgurl:{url}',
@@ -137,28 +159,6 @@ def _engine(engine: str, url: str, browser: str) -> dict:
 
     return {'status': 'ok', 'note': (topic or empty or 'results present')[:100],
             'links': sites}
-
-
-def image_sbi_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description='reverse image search')
-    parser.add_argument('src', help='a file or a link to the picture')
-    parser.add_argument('--engines', default=','.join(IMAGE_SBI_ENGINES))
-    parser.add_argument('--browser', default='', help='the container address')
-    parser.add_argument('--host-only', action='store_true',
-                        help='only upload to the host')
-    args = parser.parse_args(argv)
-
-    if args.host_only:
-        print(image_sbi_host(args.src) or 'the host is silent')
-        return 0
-
-    for eng, r in image_sbi_search(args.src, tuple(args.engines.split(',')),
-                             args.browser).items():
-        print(f'{eng:8} {r["status"]:8} {r["note"]}')
-        for l in r['links']:
-            print(f'         {l}')
-
-    return 0
 
 
 if __name__ == '__main__':

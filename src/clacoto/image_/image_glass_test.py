@@ -12,15 +12,6 @@ from clacoto.image_.image_glass import (image_glass_bake, image_glass_plate,
 RECT = [(4, 4, 36, 26)]                                # a plate in a 40x30 canvas
 
 
-def _source(tmp_path, name='src.png', w=60, h=40):
-    """A screen dump: a light field 180 and dark glyphs 30 as a rectangle."""
-    img = np.full((h, w, 3), 180, np.uint8)
-    img[15:25, 20:30] = 30
-    path = str(tmp_path / name)
-    Image.fromarray(img).save(path)
-    return path
-
-
 # ---------------------------------------------------------------- masks
 
 def test_rounded_mask_values(tmp_path):
@@ -126,3 +117,12 @@ def test_cli_bake_bad_fill_exits(tmp_path, monkeypatch):
                          '0,0,60,40', '--fill', '200,180,160,300'])
     with pytest.raises(SystemExit, match='error:'):
         main()
+
+
+def _source(tmp_path, name='src.png', w=60, h=40):
+    """A screen dump: a light field 180 and dark glyphs 30 as a rectangle."""
+    img = np.full((h, w, 3), 180, np.uint8)
+    img[15:25, 20:30] = 30
+    path = str(tmp_path / name)
+    Image.fromarray(img).save(path)
+    return path

@@ -12,29 +12,6 @@ from clacoto.image_.image_frames import (image_frames_cycle, image_frames_delta,
 DOC_ROWS, DOC_COLS = 1120, 200
 
 
-def _doc(rows=DOC_ROWS):
-    """A "document" for stitching: each row has its own constant value.
-
-    The sum of two sines plus the remainder of 7: no local periodicity, so that
-    the delta search has a single null at the right shift.
-    """
-    i = np.arange(rows, dtype=np.float64)
-    f = (60 + 40 * np.sin(i / 9.0) + 30 * np.sin(i / 71.0 + 1.7) + (i % 7)).clip(0, 255)
-    return np.repeat(np.round(f)[:, None], DOC_COLS, axis=1).astype(np.uint8)
-
-
-def _png(tmp_path, name, arr):
-    path = str(tmp_path / name)
-    Image.fromarray(arr).save(path)
-    return path
-
-
-def _canvas(res):
-    """A canvas from the result: stitch writes RGB, we compare on the zero channel."""
-    arr = np.asarray(Image.open(res['file']))
-    return arr[..., 0] if arr.ndim == 3 else arr
-
-
 # --------------------------------------------------------------------- delta
 
 def test_delta_finds_scroll_shift(tmp_path):
@@ -150,19 +127,6 @@ def test_drift_rejects_ragged_pair(tmp_path):
         image_frames_drift(a, b)
 
 
-# --------------------------------------------------------------------- shift
-
-def _ticker(width=240, height=60, x_shift=0):
-    """A ticker line: the column pattern moves off, the row pattern stands still."""
-    x = np.arange(width)
-    y = np.arange(height)
-    cols = (128 + 12 * np.sin(2 * np.pi * x / 23)
-            + 8 * np.sin(2 * np.pi * x / 57 + 2))
-    rows = 10 * np.sin(2 * np.pi * y / 31)
-    gray = np.clip(np.round(cols[None, :] + rows[:, None]), 0, 255)
-    return np.repeat(gray[..., None], 3, axis=2).astype(np.uint8)
-
-
 def test_shift_reports_right_shift_and_speed():
     a = _ticker()
     b = np.roll(a, 5, axis=1)                           # the content moved right
@@ -184,13 +148,6 @@ def test_shift_rejects_band_outside_frame():
     a = _ticker()
     with pytest.raises(ValueError, match='does not lie in the frame'):
         image_frames_shift(a, a.copy(), band=(0, 0, 300, 60))
-
-
-# --------------------------------------------------------------------- cycle
-
-def _grays(tmp_path, names):
-    return [_png(tmp_path, f'{n}.png', np.full((20, 20, 3), v, np.uint8))
-            for n, v in names]
 
 
 def test_cycle_finds_period_of_gray_levels(tmp_path):
@@ -332,3 +289,46 @@ def test_cli_error_wrapped_in_systemexit(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['prog', 'drift', a, b])
     with pytest.raises(SystemExit, match='error:'):
         main()
+
+
+def _doc(rows=DOC_ROWS):
+    """A "document" for stitching: each row has its own constant value.
+
+    The sum of two sines plus the remainder of 7: no local periodicity, so that
+    the delta search has a single null at the right shift.
+    """
+    i = np.arange(rows, dtype=np.float64)
+    f = (60 + 40 * np.sin(i / 9.0) + 30 * np.sin(i / 71.0 + 1.7) + (i % 7)).clip(0, 255)
+    return np.repeat(np.round(f)[:, None], DOC_COLS, axis=1).astype(np.uint8)
+
+
+def _png(tmp_path, name, arr):
+    path = str(tmp_path / name)
+    Image.fromarray(arr).save(path)
+    return path
+
+
+def _canvas(res):
+    """A canvas from the result: stitch writes RGB, we compare on the zero channel."""
+    arr = np.asarray(Image.open(res['file']))
+    return arr[..., 0] if arr.ndim == 3 else arr
+
+
+# --------------------------------------------------------------------- shift
+
+def _ticker(width=240, height=60, x_shift=0):
+    """A ticker line: the column pattern moves off, the row pattern stands still."""
+    x = np.arange(width)
+    y = np.arange(height)
+    cols = (128 + 12 * np.sin(2 * np.pi * x / 23)
+            + 8 * np.sin(2 * np.pi * x / 57 + 2))
+    rows = 10 * np.sin(2 * np.pi * y / 31)
+    gray = np.clip(np.round(cols[None, :] + rows[:, None]), 0, 255)
+    return np.repeat(gray[..., None], 3, axis=2).astype(np.uint8)
+
+
+# --------------------------------------------------------------------- cycle
+
+def _grays(tmp_path, names):
+    return [_png(tmp_path, f'{n}.png', np.full((20, 20, 3), v, np.uint8))
+            for n, v in names]

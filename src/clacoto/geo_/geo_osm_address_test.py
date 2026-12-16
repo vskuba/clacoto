@@ -99,32 +99,6 @@ def test_box_pole_guard_stays_finite():
         assert (lon_max - lon_min) == pytest.approx(5 * (lat_max - lat_min))  # 1/0.2
 
 
-# ————— the query and the Around walk (network faked) —————
-
-def _rows():
-    """Two usable houses (a way with center and a node), three broken OSM rows."""
-    return [
-        {'type': 'way', 'center': {'lat': 50.4561, 'lon': 30.5234},
-         'tags': {'addr:housenumber': '5', 'addr:street': 'Теремська вулиця',
-                  'addr:postcode': '01001', 'addr:city': 'Київ'}},
-        {'type': 'node', 'lat': 50.4505, 'lon': 30.5234,
-         'tags': {'addr:housenumber': 7, 'addr:street': 'вулиця Кармелюка'}},
-        {'type': 'node', 'lat': 50.4501, 'lon': 30.5234,
-         'tags': {'addr:street': 'вулиця БезНомера'}},          # no house — skipped
-        {'type': 'node', 'lat': 50.4501, 'lon': 30.5234,
-         'tags': {'addr:housenumber': '9'}},                    # no street — skipped
-        {'type': 'way', 'center': {'lat': None},
-         'tags': {'addr:housenumber': '3', 'addr:street': 'вулиця Садова'}},  # no coords
-    ]
-
-
-def _ask_with(rows, sink):
-    async def fake_ask(query):
-        sink.append(query)
-        return rows
-    return fake_ask
-
-
 def test_around_builds_overpass_query_with_living_types(monkeypatch):
     """The query: residential types listed, around with radius and point, limit in out."""
     sink = []
@@ -158,6 +132,69 @@ def test_around_numberless_house_row_skipped(monkeypatch):
              'tags': {'addr:housenumber': '  ', 'addr:street': 'вулиця Садова'}}]
     monkeypatch.setattr(mod, '_osm_ask', _ask_with(rows, []))
     assert asyncio.run(geo_osm_address_around(50.45, 30.52)) == []
+
+
+def test_osm_ask_tries_next_mirror_on_bad_code(monkeypatch):
+    """A 500 on the first mirror is not a refusal: ask the second; header and body in place."""
+    calls, inits = _patch_http(monkeypatch,
+                               [_Answer(500), _Answer(200, _loaded([{'id': 7}]))])
+    found = asyncio.run(mod._osm_ask('Q'))
+    assert found == [{'id': 7}]
+    assert [url for url, _ in calls] == list(mod.GEO_OSM_ADDRESS_SERVERS[:2])
+    assert calls[0][1] == {'data': 'Q'}
+    assert inits[0]['headers']['User-Agent'] == GEO_OSM_ADDRESS_AGENT   # without it, 406
+    assert inits[0]['timeout'].connect == mod.GEO_OSM_ADDRESS_CONNECT   # a dead one drops out fast
+
+
+def test_osm_ask_skips_alive_but_empty_mirror(monkeypatch):
+    """A mirror alive (200) and empty (timestamp — a counter) is not an answer but a fake."""
+    empty = {'osm3s': {'timestamp_osm_base': '117758'}, 'elements': []}
+    calls, _ = _patch_http(monkeypatch, [_Answer(200, empty), _Answer(200, _loaded())])
+    assert asyncio.run(mod._osm_ask('Q')) == [{'id': 1}]
+    assert len(calls) == 2
+
+
+def test_osm_ask_survives_dead_and_broken_mirrors(monkeypatch):
+    """Silence, non-200 and broken json do not raise outward: move to the next mirror."""
+    dead = httpx.ConnectError('dead', request=httpx.Request('POST', 'http://x/'))
+    replies = [dead, _Answer(502), _Answer(200, json_fault=ValueError('no json')),
+               _Answer(200, _loaded([{'id': 3}]))]
+    _patch_http(monkeypatch, replies)
+    assert asyncio.run(mod._osm_ask('Q')) == [{'id': 3}]
+
+
+def test_osm_ask_says_so_when_all_mirrors_are_silent(monkeypatch):
+    """All mirrors silent — a RuntimeError with the list of reasons, not an empty list."""
+    _patch_http(monkeypatch, [_Answer(504)] * len(mod.GEO_OSM_ADDRESS_SERVERS))
+    with pytest.raises(RuntimeError) as bad:
+        asyncio.run(mod._osm_ask('Q'))
+    assert 'did not answer' in str(bad.value) and '504' in str(bad.value)
+
+
+# ————— the query and the Around walk (network faked) —————
+
+def _rows():
+    """Two usable houses (a way with center and a node), three broken OSM rows."""
+    return [
+        {'type': 'way', 'center': {'lat': 50.4561, 'lon': 30.5234},
+         'tags': {'addr:housenumber': '5', 'addr:street': 'Теремська вулиця',
+                  'addr:postcode': '01001', 'addr:city': 'Київ'}},
+        {'type': 'node', 'lat': 50.4505, 'lon': 30.5234,
+         'tags': {'addr:housenumber': 7, 'addr:street': 'вулиця Кармелюка'}},
+        {'type': 'node', 'lat': 50.4501, 'lon': 30.5234,
+         'tags': {'addr:street': 'вулиця БезНомера'}},          # no house — skipped
+        {'type': 'node', 'lat': 50.4501, 'lon': 30.5234,
+         'tags': {'addr:housenumber': '9'}},                    # no street — skipped
+        {'type': 'way', 'center': {'lat': None},
+         'tags': {'addr:housenumber': '3', 'addr:street': 'вулиця Садова'}},  # no coords
+    ]
+
+
+def _ask_with(rows, sink):
+    async def fake_ask(query):
+        sink.append(query)
+        return rows
+    return fake_ask
 
 
 # ————— the Overpass mirror walk (httpx faked) —————
@@ -210,40 +247,3 @@ def _patch_http(monkeypatch, replies):
         AsyncClient=_fake_http(replies, calls, inits), Timeout=httpx.Timeout,
         HTTPError=httpx.HTTPError))
     return calls, inits
-
-
-def test_osm_ask_tries_next_mirror_on_bad_code(monkeypatch):
-    """A 500 on the first mirror is not a refusal: ask the second; header and body in place."""
-    calls, inits = _patch_http(monkeypatch,
-                               [_Answer(500), _Answer(200, _loaded([{'id': 7}]))])
-    found = asyncio.run(mod._osm_ask('Q'))
-    assert found == [{'id': 7}]
-    assert [url for url, _ in calls] == list(mod.GEO_OSM_ADDRESS_SERVERS[:2])
-    assert calls[0][1] == {'data': 'Q'}
-    assert inits[0]['headers']['User-Agent'] == GEO_OSM_ADDRESS_AGENT   # without it, 406
-    assert inits[0]['timeout'].connect == mod.GEO_OSM_ADDRESS_CONNECT   # a dead one drops out fast
-
-
-def test_osm_ask_skips_alive_but_empty_mirror(monkeypatch):
-    """A mirror alive (200) and empty (timestamp — a counter) is not an answer but a fake."""
-    empty = {'osm3s': {'timestamp_osm_base': '117758'}, 'elements': []}
-    calls, _ = _patch_http(monkeypatch, [_Answer(200, empty), _Answer(200, _loaded())])
-    assert asyncio.run(mod._osm_ask('Q')) == [{'id': 1}]
-    assert len(calls) == 2
-
-
-def test_osm_ask_survives_dead_and_broken_mirrors(monkeypatch):
-    """Silence, non-200 and broken json do not raise outward: move to the next mirror."""
-    dead = httpx.ConnectError('dead', request=httpx.Request('POST', 'http://x/'))
-    replies = [dead, _Answer(502), _Answer(200, json_fault=ValueError('no json')),
-               _Answer(200, _loaded([{'id': 3}]))]
-    _patch_http(monkeypatch, replies)
-    assert asyncio.run(mod._osm_ask('Q')) == [{'id': 3}]
-
-
-def test_osm_ask_says_so_when_all_mirrors_are_silent(monkeypatch):
-    """All mirrors silent — a RuntimeError with the list of reasons, not an empty list."""
-    _patch_http(monkeypatch, [_Answer(504)] * len(mod.GEO_OSM_ADDRESS_SERVERS))
-    with pytest.raises(RuntimeError) as bad:
-        asyncio.run(mod._osm_ask('Q'))
-    assert 'did not answer' in str(bad.value) and '504' in str(bad.value)

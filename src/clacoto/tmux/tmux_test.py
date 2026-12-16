@@ -11,28 +11,6 @@ from types import SimpleNamespace
 import clacoto.tmux.tmux as mod
 
 
-def _fake(seen, result=''):
-    """Stand-in for `_tmux_run`/`_tmux_ok`: records the call in `seen`, returns `result` (or per call)."""
-    def call(*args):
-        seen.append(list(args))
-        return result(*args) if callable(result) else result
-    return call
-
-
-def _pane_row(pid='100', session='main', window='0', pane='1', name='zsh',
-              attached='1', title='top', active='11', label=''):
-    """A `tmux list-panes -a -F …` line in the same field order the module requests."""
-    return '\t'.join([pid, session, window, pane, name, attached, title, active, label])
-
-
-def _client_row(pid='10', name='tty5', session='dev', activity='9'):
-    return '\t'.join([pid, name, session, activity])
-
-
-def _patch_tmux_present(monkeypatch):
-    monkeypatch.setattr(mod, 'shutil', SimpleNamespace(which=lambda _: '/usr/bin/tmux'))
-
-
 # ————— pane list —————
 
 def test_panes_parse_row_fields(monkeypatch):
@@ -349,3 +327,25 @@ def test_ok_follows_exit_code_run_returns_stdout(monkeypatch):
     assert mod._tmux_ok('tmux-probe', 'fail') is False
     assert mod._tmux_run('list-sessions') == 'out\n'
     assert calls[0] == ['tmux', 'tmux-probe', 'ok']
+
+
+def _fake(seen, result=''):
+    """Stand-in for `_tmux_run`/`_tmux_ok`: records the call in `seen`, returns `result` (or per call)."""
+    def call(*args):
+        seen.append(list(args))
+        return result(*args) if callable(result) else result
+    return call
+
+
+def _pane_row(pid='100', session='main', window='0', pane='1', name='zsh',
+              attached='1', title='top', active='11', label=''):
+    """A `tmux list-panes -a -F …` line in the same field order the module requests."""
+    return '\t'.join([pid, session, window, pane, name, attached, title, active, label])
+
+
+def _client_row(pid='10', name='tty5', session='dev', activity='9'):
+    return '\t'.join([pid, name, session, activity])
+
+
+def _patch_tmux_present(monkeypatch):
+    monkeypatch.setattr(mod, 'shutil', SimpleNamespace(which=lambda _: '/usr/bin/tmux'))

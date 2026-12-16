@@ -22,11 +22,6 @@ import clacoto.mysql_.repository.abstract_repository as mod
 from clacoto.mysql_.repository.abstract_repository import AbstractRepository
 
 
-class _UsersRepo(AbstractRepository):
-    def table_name_get(self) -> str:
-        return 'users'
-
-
 # ————— the table name —————
 
 
@@ -267,6 +262,11 @@ def test_empty_truncates_by_delete_and_returns_rowcount(monkeypatch):
 
     assert asyncio.run(_UsersRepo().empty()) == 10
     assert db.calls == [('DELETE FROM `users`', None)]
+
+
+class _UsersRepo(AbstractRepository):
+    def table_name_get(self) -> str:
+        return 'users'
 
 
 # ————— database doubles —————

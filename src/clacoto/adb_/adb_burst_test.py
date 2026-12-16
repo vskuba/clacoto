@@ -18,65 +18,6 @@ from clacoto.adb_.adb_burst import (adb_burst_capture, adb_burst_launch,
                             adb_burst_timeline, adb_burst_timeline_text)
 
 
-def _png_bytes(size=(16, 16), colour=0):
-    """The bytes of a whole PNG frame: solid or from `_pattern_png`."""
-    buf = io.BytesIO()
-    Image.new('RGB', size, colour).save(buf, format='PNG')
-    return buf.getvalue()
-
-
-def _speckled_png(size=(32, 32), base=8, mark=60, stride=5):
-    """A dark theme: the mean tone below the threshold, but the pixels differ — this is not a screen sleep."""
-    img = Image.new('RGB', size, base)
-    px = img.load()
-    for y in range(0, size[1], stride):
-        for x in range(0, size[0], stride):
-            px[x, y] = (mark, mark, mark)
-    buf = io.BytesIO()
-    img.save(buf, format='PNG')
-    return buf.getvalue()
-
-
-def _square_png(size=(200, 200), box=(10, 10, 70, 70)):
-    """A light frame with a dark rectangle (y0, x0, y1, x1) — the object of the timeline."""
-    img = Image.new('RGB', size, (200, 200, 200))
-    img.paste(Image.new('RGB', (box[2] - box[0], box[3] - box[1]), 0), (box[1], box[0]))
-    buf = io.BytesIO()
-    img.save(buf, format='PNG')
-    return buf.getvalue()
-
-
-def _write_frames(tmp_path, blobs):
-    paths = []
-    for i, blob in enumerate(blobs):
-        path = tmp_path / f'f{i}.png'
-        path.write_bytes(blob)
-        paths.append(str(path))
-    return paths
-
-
-class _Clock:
-    """The clock: sleep moves monotonic and wall-time; the tests do not wait real seconds."""
-
-    def __init__(self, step=0.0):
-        self.now = 1000.0
-        self.step = step
-
-    def monotonic(self):
-        return self.now
-
-    def time(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.now += seconds
-
-    def patch(self, monkeypatch):
-        monkeypatch.setattr(time, 'monotonic', self.monotonic)
-        monkeypatch.setattr(time, 'time', self.time)
-        monkeypatch.setattr(time, 'sleep', self.sleep)
-
-
 # ————— the capture series —————
 
 def test_capture_needs_at_least_two_frames(tmp_path):
@@ -213,15 +154,6 @@ def test_timeline_dict_frames_keep_time(tmp_path):
     assert rows[0]['file'] == os.path.basename(paths[0])
 
 
-# ————— printing the table —————
-
-def _row(**kw):
-    base = {'file': 'frame.png', 't': 1.0, 'box': {'w': 60, 'h': 60, 'cx': 40, 'cy': 40},
-            'colors': [], 'shift': False}
-    base.update(kw)
-    return base
-
-
 def test_text_relative_time_box_and_colors():
     rows = [_row(t=10.0), _row(t=10.5, file='next.png', colors=[(1, 2, 3)], shift=True),
             _row(t=None, box=None)]
@@ -234,3 +166,71 @@ def test_text_relative_time_box_and_colors():
 def test_text_without_times_at_all():
     assert all('   ?   ' in line for line in
                adb_burst_timeline_text([_row(t=None), _row(t=None)]).splitlines())
+
+
+def _png_bytes(size=(16, 16), colour=0):
+    """The bytes of a whole PNG frame: solid or from `_pattern_png`."""
+    buf = io.BytesIO()
+    Image.new('RGB', size, colour).save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def _speckled_png(size=(32, 32), base=8, mark=60, stride=5):
+    """A dark theme: the mean tone below the threshold, but the pixels differ — this is not a screen sleep."""
+    img = Image.new('RGB', size, base)
+    px = img.load()
+    for y in range(0, size[1], stride):
+        for x in range(0, size[0], stride):
+            px[x, y] = (mark, mark, mark)
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def _square_png(size=(200, 200), box=(10, 10, 70, 70)):
+    """A light frame with a dark rectangle (y0, x0, y1, x1) — the object of the timeline."""
+    img = Image.new('RGB', size, (200, 200, 200))
+    img.paste(Image.new('RGB', (box[2] - box[0], box[3] - box[1]), 0), (box[1], box[0]))
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def _write_frames(tmp_path, blobs):
+    paths = []
+    for i, blob in enumerate(blobs):
+        path = tmp_path / f'f{i}.png'
+        path.write_bytes(blob)
+        paths.append(str(path))
+    return paths
+
+
+class _Clock:
+    """The clock: sleep moves monotonic and wall-time; the tests do not wait real seconds."""
+
+    def __init__(self, step=0.0):
+        self.now = 1000.0
+        self.step = step
+
+    def monotonic(self):
+        return self.now
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def patch(self, monkeypatch):
+        monkeypatch.setattr(time, 'monotonic', self.monotonic)
+        monkeypatch.setattr(time, 'time', self.time)
+        monkeypatch.setattr(time, 'sleep', self.sleep)
+
+
+# ————— printing the table —————
+
+def _row(**kw):
+    base = {'file': 'frame.png', 't': 1.0, 'box': {'w': 60, 'h': 60, 'cx': 40, 'cy': 40},
+            'colors': [], 'shift': False}
+    base.update(kw)
+    return base

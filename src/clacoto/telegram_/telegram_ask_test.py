@@ -13,83 +13,6 @@ import clacoto.telegram_.telegram_ask as m
 import clacoto.telegram_.telegram_session as session_mod
 
 
-class _FakeAsyncio:
-    """The module's `asyncio`: sleep advances time, `time()` is the same counter."""
-
-    def __init__(self):
-        self.now = 0.0
-
-    def get_running_loop(self):
-        return self
-
-    def time(self):
-        return self.now
-
-    async def sleep(self, seconds):
-        self.now += seconds
-
-
-class _Msg:
-    def __init__(self, id, text='bot reply', date='2026-01-01 10:00:00'):
-        self.id, self.text, self.date = id, text, date
-
-
-class _Client:
-    """Fake Telethon client.
-
-    `older` — what was in the chat before the query; `bot` — replies: id → from
-    which poll they are visible; `answers` — for `_run`: query text → how many
-    replies the bot will give.
-    """
-
-    def __init__(self, older=(), bot=None, answers=None):
-        self.msgs = {i: _Msg(i, 'before query') for i in older}
-        self.bot = dict(bot or {})
-        for i in self.bot:
-            self.msgs[i] = _Msg(i)
-        self.answers = answers or {}
-        self._last = max(older, default=0)   # ids of real messages; bot replies come after them
-        self.polls = 0
-        self.since_seen = []
-        self.limits = []
-        self.sent = None
-        self.disconnected = False
-
-    async def get_entity(self, bot):
-        return 'chat:' + bot
-
-    async def send_message(self, chat, text):
-        self._last += 1
-        self.sent = _Msg(self._last, text)
-        self.msgs[self.sent.id] = self.sent
-        for _ in range(self.answers.get(text, 0)):
-            self._last += 1
-            self.msgs[self._last] = _Msg(self._last)
-            self.bot[self._last] = self.polls + 1
-        return self.sent
-
-    def iter_messages(self, chat, limit=None, min_id=0, ids=None):
-        if ids is None:
-            self.polls += 1                # count passes: the second pass for text is not a new poll
-            live = [msg for i, msg in self.msgs.items()
-                    if i not in self.bot or self.polls >= self.bot[i]]
-            self.since_seen.append(min_id)
-            self.limits.append(limit)
-            picked = sorted((msg for msg in live if msg.id > min_id),
-                            key=lambda msg: msg.id, reverse=True)[:limit]
-        else:
-            picked = [self.msgs[i] for i in sorted(ids)]
-
-        async def _gen():
-            for msg in picked:
-                yield msg
-
-        return _gen()
-
-    async def disconnect(self):
-        self.disconnected = True
-
-
 # ————— the "count from here" mark —————
 
 def test_start_returns_last_message_id(monkeypatch):
@@ -221,6 +144,83 @@ def test_run_truncates_file_name_to_sixty(monkeypatch, tmp_path):
     asyncio.run(m._run('botX', [long_query], str(tmp_path), pause=0))
 
     assert (tmp_path / ('q' * 60 + '.json')).is_file()
+
+
+class _FakeAsyncio:
+    """The module's `asyncio`: sleep advances time, `time()` is the same counter."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def get_running_loop(self):
+        return self
+
+    def time(self):
+        return self.now
+
+    async def sleep(self, seconds):
+        self.now += seconds
+
+
+class _Msg:
+    def __init__(self, id, text='bot reply', date='2026-01-01 10:00:00'):
+        self.id, self.text, self.date = id, text, date
+
+
+class _Client:
+    """Fake Telethon client.
+
+    `older` — what was in the chat before the query; `bot` — replies: id → from
+    which poll they are visible; `answers` — for `_run`: query text → how many
+    replies the bot will give.
+    """
+
+    def __init__(self, older=(), bot=None, answers=None):
+        self.msgs = {i: _Msg(i, 'before query') for i in older}
+        self.bot = dict(bot or {})
+        for i in self.bot:
+            self.msgs[i] = _Msg(i)
+        self.answers = answers or {}
+        self._last = max(older, default=0)   # ids of real messages; bot replies come after them
+        self.polls = 0
+        self.since_seen = []
+        self.limits = []
+        self.sent = None
+        self.disconnected = False
+
+    async def get_entity(self, bot):
+        return 'chat:' + bot
+
+    async def send_message(self, chat, text):
+        self._last += 1
+        self.sent = _Msg(self._last, text)
+        self.msgs[self.sent.id] = self.sent
+        for _ in range(self.answers.get(text, 0)):
+            self._last += 1
+            self.msgs[self._last] = _Msg(self._last)
+            self.bot[self._last] = self.polls + 1
+        return self.sent
+
+    def iter_messages(self, chat, limit=None, min_id=0, ids=None):
+        if ids is None:
+            self.polls += 1                # count passes: the second pass for text is not a new poll
+            live = [msg for i, msg in self.msgs.items()
+                    if i not in self.bot or self.polls >= self.bot[i]]
+            self.since_seen.append(min_id)
+            self.limits.append(limit)
+            picked = sorted((msg for msg in live if msg.id > min_id),
+                            key=lambda msg: msg.id, reverse=True)[:limit]
+        else:
+            picked = [self.msgs[i] for i in sorted(ids)]
+
+        async def _gen():
+            for msg in picked:
+                yield msg
+
+        return _gen()
+
+    async def disconnect(self):
+        self.disconnected = True
 
 
 # ————— fakes —————

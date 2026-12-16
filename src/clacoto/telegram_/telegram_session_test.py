@@ -13,21 +13,6 @@ import pytest
 import clacoto.telegram_.telegram_session as m
 
 
-class _Client:
-    """Record of `TelegramClient` and `start()` arguments: the layer puts path and callbacks here."""
-
-    instances = []
-
-    def __init__(self, session, api_id, api_hash):
-        self.session, self.api_id, self.api_hash = session, api_id, api_hash
-        self.started = None
-        _Client.instances.append(self)
-
-    async def start(self, **kwargs):
-        self.started = kwargs
-        return True
-
-
 @pytest.fixture
 def fake_telethon(monkeypatch):
     _Client.instances = []
@@ -83,16 +68,6 @@ def test_started_client_is_returned(fake_telethon):
     client = asyncio.run(m.telegram_session_start('+380670000000', 1, 'h', 's'))
 
     assert client is fake_telethon.instances[0] and client.started is not None
-
-
-# ————— who am I —————
-
-def _client_of(me):
-    class _Client:
-        async def get_me(self):
-            return me
-
-    return _Client()
 
 
 def test_me_maps_account_fields_with_fallbacks():
@@ -183,3 +158,28 @@ def test_missing_file_is_not_a_code_source_yet(monkeypatch, tmp_path):
 
     with pytest.raises(TimeoutError):
         m._telegram_session_code('', str(tmp_path / 'ghost.txt'), 2)
+
+
+class _Client:
+    """Record of `TelegramClient` and `start()` arguments: the layer puts path and callbacks here."""
+
+    instances = []
+
+    def __init__(self, session, api_id, api_hash):
+        self.session, self.api_id, self.api_hash = session, api_id, api_hash
+        self.started = None
+        _Client.instances.append(self)
+
+    async def start(self, **kwargs):
+        self.started = kwargs
+        return True
+
+
+# ————— who am I —————
+
+def _client_of(me):
+    class _Client:
+        async def get_me(self):
+            return me
+
+    return _Client()

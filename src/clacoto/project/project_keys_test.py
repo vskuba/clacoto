@@ -12,23 +12,6 @@ import pytest
 from clacoto.project.project_keys import project_key, project_keys, project_keys_root
 
 
-def _git(cwd, *args):
-    done = subprocess.run(['git', *args], cwd=str(cwd), capture_output=True, text=True)
-    assert done.returncode == 0, done.stdout + done.stderr
-
-
-def _checkout(tmp_path):
-    """A repository with one commit and `.env` in the working copy."""
-    (tmp_path / 'pyproject.toml').write_text('[project]\nname="x"\n', encoding='utf-8')
-    (tmp_path / '.env').write_text('SHOP_PROD_MYSQL_USER=root\n', encoding='utf-8')
-    _git(tmp_path, 'init', '-q', '-b', 'main')
-    _git(tmp_path, 'config', 'user.email', 't@t')
-    _git(tmp_path, 'config', 'user.name', 't')
-    _git(tmp_path, 'add', '-A')
-    _git(tmp_path, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init')
-    return tmp_path
-
-
 def test_keys_root_from_linked_worktree_is_main_checkout(tmp_path):
     _checkout(tmp_path)
     worktree = tmp_path / 'wt'
@@ -71,3 +54,20 @@ def test_project_key_default_root_hits_project_keys_root(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, 'project_keys_root', lambda root=None: tmp_path)
     (tmp_path / '.env').write_text('SHOP_PROD_TOKEN=v\n', encoding='utf-8')
     assert project_key('shop', 'prod', 'token') == 'v'
+
+
+def _git(cwd, *args):
+    done = subprocess.run(['git', *args], cwd=str(cwd), capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def _checkout(tmp_path):
+    """A repository with one commit and `.env` in the working copy."""
+    (tmp_path / 'pyproject.toml').write_text('[project]\nname="x"\n', encoding='utf-8')
+    (tmp_path / '.env').write_text('SHOP_PROD_MYSQL_USER=root\n', encoding='utf-8')
+    _git(tmp_path, 'init', '-q', '-b', 'main')
+    _git(tmp_path, 'config', 'user.email', 't@t')
+    _git(tmp_path, 'config', 'user.name', 't')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init')
+    return tmp_path

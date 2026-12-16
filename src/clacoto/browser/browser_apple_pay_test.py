@@ -31,6 +31,12 @@ def test_script_carries_token_and_no_placeholders():
     assert '__TOKEN__' not in script and '__MARK__' not in script
 
 
+def test_button_is_searched_in_nested_frames():
+    page = type('P', (), {'frames': [_Frame(None), _Frame(0), _Frame(2)]})()
+    assert ap.browser_apple_pay_button(page) == 'button-2'
+    assert ap.browser_apple_pay_button(type('P', (), {'frames': [_Frame(0)]})()) is None
+
+
 class _Found:
     def __init__(self, n): self.n, self.last = n, f'button-{n}'
     def filter(self, visible): return self
@@ -43,9 +49,3 @@ class _Frame:
         if self.n is None:
             raise RuntimeError('frame detached')
         return _Found(self.n)
-
-
-def test_button_is_searched_in_nested_frames():
-    page = type('P', (), {'frames': [_Frame(None), _Frame(0), _Frame(2)]})()
-    assert ap.browser_apple_pay_button(page) == 'button-2'
-    assert ap.browser_apple_pay_button(type('P', (), {'frames': [_Frame(0)]})()) is None

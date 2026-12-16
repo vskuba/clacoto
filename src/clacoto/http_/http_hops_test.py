@@ -6,33 +6,6 @@ import clacoto.http_.http_hops as hops
 from clacoto.http_.http_hops import _hops_cross, _hops_form, http_hops_matrix, http_hops_trace
 
 
-class _Resp:
-    def __init__(self, status, location=None):
-        self.status_code = status
-        self.headers = {'location': location} if location else {}
-
-
-class _Client:
-    """A stand-in for httpx.Client: over a list of answers, each next hop — the next answer."""
-
-    script, seen_kwargs = [], []
-
-    def __init__(self, **kwargs):
-        _Client.seen_kwargs.append(kwargs)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def request(self, method, url):
-        item = _Client.script.pop(0)
-        if isinstance(item, Exception):
-            raise item
-        return _Resp(*item)
-
-
 @pytest.fixture
 def client_script(monkeypatch):
     def start(script):
@@ -95,13 +68,6 @@ def test_cross_domain_wins_over_scheme():
     assert _hops_cross('https://a.test', 'https://a.test/x') == ''
 
 
-# ————— matrix —————
-
-def _row(start, final, code=200, ok=True, cross='', error=''):
-    return {'ok': ok, 'start': start, 'hops': [{'url': start, 'code': code}],
-            'code': code, 'final': final, 'cross': cross, 'error': error}
-
-
 def test_matrix_rows_keep_order_and_summary_counts(monkeypatch):
     rows = {
         'https://a.test': _row('https://a.test', 'https://a.test/x'),
@@ -133,3 +99,37 @@ def test_matrix_bad_final_code_counts_as_dead(monkeypatch):
     got = http_hops_matrix(['https://e.test'])
     assert got['summary']['dead'] == 1                       # in the summary — dead
     assert got['ok']                                         # but the walk did take place
+
+
+class _Resp:
+    def __init__(self, status, location=None):
+        self.status_code = status
+        self.headers = {'location': location} if location else {}
+
+
+class _Client:
+    """A stand-in for httpx.Client: over a list of answers, each next hop — the next answer."""
+
+    script, seen_kwargs = [], []
+
+    def __init__(self, **kwargs):
+        _Client.seen_kwargs.append(kwargs)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def request(self, method, url):
+        item = _Client.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return _Resp(*item)
+
+
+# ————— matrix —————
+
+def _row(start, final, code=200, ok=True, cross='', error=''):
+    return {'ok': ok, 'start': start, 'hops': [{'url': start, 'code': code}],
+            'code': code, 'final': final, 'cross': cross, 'error': error}

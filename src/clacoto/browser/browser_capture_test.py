@@ -12,71 +12,6 @@ import pytest
 import clacoto.browser.browser_capture as cap
 
 
-class _Locator:
-    def __init__(self, page, raises=None):
-        self.page = page
-        self.raises = raises
-
-    @property
-    def first(self):
-        return self
-
-    async def wait_for(self, state='', timeout=0):
-        self.page.calls.append(('locator_wait', state))
-        if self.raises:
-            raise self.raises
-
-    async def screenshot(self, **kwargs):
-        self.page.calls.append(('locator_shot', kwargs))
-        return self.page.raw
-
-
-class _Page:
-    """Frame `raw`; `raises` — what screenshot/evaluate answers with; viewport sizes — tall/wide."""
-
-    def __init__(self, raw=b'AB', raises=None, tall=0, wide=0, locator_raises=None,
-                 eval_raises=None):
-        self.raw = raw
-        self.raises = raises
-        self.eval_raises = eval_raises
-        self.tall = tall
-        self.wide = wide
-        self.locator_raises = locator_raises
-        self.calls = []
-
-    async def screenshot(self, **kwargs):
-        self.calls.append(('screenshot', kwargs))
-        if self.raises:
-            raise self.raises
-        return self.raw
-
-    async def pdf(self, **kwargs):
-        self.calls.append(('pdf', kwargs))
-        if self.raises:
-            raise self.raises
-        return self.raw
-
-    async def evaluate(self, script):
-        self.calls.append(('evaluate', script))
-        if self.eval_raises:
-            raise self.eval_raises
-        if self.raises and 'scrollHeight' in script:
-            raise self.raises
-        if 'Height' in script:
-            return self.tall
-        if 'Width' in script:
-            return self.wide
-# ————— the ordinary frame —————
-
-    def locator(self, selector):
-        self.calls.append(('locator', selector))
-        return _Locator(self, self.locator_raises)
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
 # ————— element and whole page —————
 
 def test_shot_returns_data_uri_and_weight():
@@ -140,6 +75,7 @@ def test_selector_and_full_flag_prefer_selector():
 
 
     """The shot failed — the tamers must still come off: the next step will click on the header."""
+
 
 def test_full_flag_tames_sticky_before_and_restores_after():
     page = _Page()
@@ -235,3 +171,68 @@ def test_flat_js_rules_keep_dialogs_and_hide_small_fixed():
     # tamed nodes are remembered and returned — the page is live
     assert '__browserShotTouched' in js
     assert 'cssText' in cap.BROWSER_CAPTURE_UNFLAT_JS
+
+
+class _Locator:
+    def __init__(self, page, raises=None):
+        self.page = page
+        self.raises = raises
+
+    @property
+    def first(self):
+        return self
+
+    async def wait_for(self, state='', timeout=0):
+        self.page.calls.append(('locator_wait', state))
+        if self.raises:
+            raise self.raises
+
+    async def screenshot(self, **kwargs):
+        self.page.calls.append(('locator_shot', kwargs))
+        return self.page.raw
+
+
+class _Page:
+    """Frame `raw`; `raises` — what screenshot/evaluate answers with; viewport sizes — tall/wide."""
+
+    def __init__(self, raw=b'AB', raises=None, tall=0, wide=0, locator_raises=None,
+                 eval_raises=None):
+        self.raw = raw
+        self.raises = raises
+        self.eval_raises = eval_raises
+        self.tall = tall
+        self.wide = wide
+        self.locator_raises = locator_raises
+        self.calls = []
+
+    async def screenshot(self, **kwargs):
+        self.calls.append(('screenshot', kwargs))
+        if self.raises:
+            raise self.raises
+        return self.raw
+
+    async def pdf(self, **kwargs):
+        self.calls.append(('pdf', kwargs))
+        if self.raises:
+            raise self.raises
+        return self.raw
+
+    async def evaluate(self, script):
+        self.calls.append(('evaluate', script))
+        if self.eval_raises:
+            raise self.eval_raises
+        if self.raises and 'scrollHeight' in script:
+            raise self.raises
+        if 'Height' in script:
+            return self.tall
+        if 'Width' in script:
+            return self.wide
+# ————— the ordinary frame —————
+
+    def locator(self, selector):
+        self.calls.append(('locator', selector))
+        return _Locator(self, self.locator_raises)
+
+
+def _run(coro):
+    return asyncio.run(coro)

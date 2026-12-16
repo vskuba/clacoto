@@ -68,13 +68,6 @@ class FakeGithub(GithubOps):
         return bool(sha) and self.head_sha(repo, 'heads/master') == sha
 
 
-def _flow(github=None, **kw):
-    reg = ServiceRegistry(services={'orders': {'path': '/r/orders'},
-                                    'pay': {'path': '/r/pay'}})
-    envs = EnvRegistry(envs=('stage', 'prod'), key_prefix='shop')
-    return ReleaseFlow(services=reg, env_reg=envs, github=github or FakeGithub(), **kw)
-
-
 class ShopFlow(ReleaseFlow):
     """The project flow: only it knows deploy/verify."""
 
@@ -280,10 +273,6 @@ def test_cli_plan_status_and_gates(tmp_path, monkeypatch, capsys):
     assert _main(['run', 'SHOP-1', '--until', 'nope']) == 1                # there is no such step
 
 
-if __name__ == '__main__':
-    sys.exit(pytest.main([__file__, '-q']))
-
-
 def test_unknown_env_is_refused_not_treated_as_non_prod():
     """A typo in `--env` while an environment registry exists — a refusal before the first action, not a deploy without --yes-prod."""
     from clacoto.project.project_env import EnvRegistry
@@ -293,3 +282,14 @@ def test_unknown_env_is_refused_not_treated_as_non_prod():
     with pytest.raises(ValueError):
         flow._is_prod('production')
     assert flow._is_prod('prod') is True and flow._is_prod('stage') is False
+
+
+def _flow(github=None, **kw):
+    reg = ServiceRegistry(services={'orders': {'path': '/r/orders'},
+                                    'pay': {'path': '/r/pay'}})
+    envs = EnvRegistry(envs=('stage', 'prod'), key_prefix='shop')
+    return ReleaseFlow(services=reg, env_reg=envs, github=github or FakeGithub(), **kw)
+
+
+if __name__ == '__main__':
+    sys.exit(pytest.main([__file__, '-q']))

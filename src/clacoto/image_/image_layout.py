@@ -233,56 +233,6 @@ def image_layout_cutout(src, out, rect, radius,
             'bytes': Path(out).stat().st_size}
 
 
-def _to_float(src) -> np.ndarray:
-    """The frame as float32 (h, w, 3): a path, a PIL image or an array."""
-    if isinstance(src, np.ndarray):
-        return src.astype(np.float32)
-    if isinstance(src, Image.Image):
-        return np.asarray(src.convert('RGB'), dtype=np.float32)
-    return np.asarray(Image.open(src).convert('RGB'), dtype=np.float32)
-
-
-def _to_uint8(src) -> np.ndarray:
-    """The frame as uint8 (h, w, 3): a path, a PIL image or an array."""
-    if isinstance(src, np.ndarray):
-        return src.astype(np.uint8)
-    if isinstance(src, Image.Image):
-        return np.asarray(src.convert('RGB'), dtype=np.uint8)
-    return np.asarray(Image.open(src).convert('RGB'), dtype=np.uint8)
-
-
-def _px(value, frac_default, extent):
-    """A parameter in pixels or fractions: value of two numbers; float ≤ 1 — a
-    share of extent, else pixels. None — the fractional default."""
-    if value is None:
-        v0, v1 = frac_default
-        return int(round(v0 * extent)), int(round(v1 * extent))
-    out = []
-    for v, d in zip(value, frac_default):
-        v = d if v is None else v
-        out.append(int(round(v * extent)) if v <= 1.0 else int(v))
-    return tuple(out)
-
-
-def _px1(value, frac_default, extent):
-    """The same for a single number (anchor, blend-zone border)."""
-    if value is None:
-        value = frac_default
-    return int(round(value * extent)) if value <= 1.0 else int(value)
-
-
-def _moving_avg(p, k):
-    """A moving average with constant edges (the window does not mix in
-    neighboring profile regions at the borders)."""
-    if k <= 1:
-        return p
-    kernel = np.ones(k, dtype=np.float32) / k
-    pad = k // 2
-    q = np.concatenate([np.full(pad, p[0], dtype=np.float32), p,
-                        np.full(pad, p[-1], dtype=np.float32)])
-    return np.convolve(q, kernel, mode='valid')[: p.shape[0]]
-
-
 def main() -> None:
     """CLI: `python -m image_.image_layout bgfield|edge|dots|cutout …`."""
     ap = argparse.ArgumentParser(description='Layout geometry in the frame')
@@ -341,6 +291,56 @@ def main() -> None:
                   f'opaque {r["opaque_pct"]}%, {r["bytes"] // 1024} KB')
     except (OSError, ValueError) as err:
         raise SystemExit(f'error: {err}')
+
+
+def _to_float(src) -> np.ndarray:
+    """The frame as float32 (h, w, 3): a path, a PIL image or an array."""
+    if isinstance(src, np.ndarray):
+        return src.astype(np.float32)
+    if isinstance(src, Image.Image):
+        return np.asarray(src.convert('RGB'), dtype=np.float32)
+    return np.asarray(Image.open(src).convert('RGB'), dtype=np.float32)
+
+
+def _to_uint8(src) -> np.ndarray:
+    """The frame as uint8 (h, w, 3): a path, a PIL image or an array."""
+    if isinstance(src, np.ndarray):
+        return src.astype(np.uint8)
+    if isinstance(src, Image.Image):
+        return np.asarray(src.convert('RGB'), dtype=np.uint8)
+    return np.asarray(Image.open(src).convert('RGB'), dtype=np.uint8)
+
+
+def _px(value, frac_default, extent):
+    """A parameter in pixels or fractions: value of two numbers; float ≤ 1 — a
+    share of extent, else pixels. None — the fractional default."""
+    if value is None:
+        v0, v1 = frac_default
+        return int(round(v0 * extent)), int(round(v1 * extent))
+    out = []
+    for v, d in zip(value, frac_default):
+        v = d if v is None else v
+        out.append(int(round(v * extent)) if v <= 1.0 else int(v))
+    return tuple(out)
+
+
+def _px1(value, frac_default, extent):
+    """The same for a single number (anchor, blend-zone border)."""
+    if value is None:
+        value = frac_default
+    return int(round(value * extent)) if value <= 1.0 else int(value)
+
+
+def _moving_avg(p, k):
+    """A moving average with constant edges (the window does not mix in
+    neighboring profile regions at the borders)."""
+    if k <= 1:
+        return p
+    kernel = np.ones(k, dtype=np.float32) / k
+    pad = k // 2
+    q = np.concatenate([np.full(pad, p[0], dtype=np.float32), p,
+                        np.full(pad, p[-1], dtype=np.float32)])
+    return np.convolve(q, kernel, mode='valid')[: p.shape[0]]
 
 
 if __name__ == '__main__':

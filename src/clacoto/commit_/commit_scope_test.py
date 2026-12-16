@@ -10,12 +10,6 @@ import pytest
 from clacoto.commit_ import commit_scope as m
 
 
-def _git(cwd, *argv):
-    got = subprocess.run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
-    assert got.returncode == 0, (argv, got.stderr)
-    return got.stdout
-
-
 @pytest.fixture
 def repo(tmp_path):
     """Tree after shared history: a/one.py changed, c/ rename staged, b/new.py dropped
@@ -112,3 +106,9 @@ def test_guard_clean_repo_is_empty(tmp_path):
     _git(work, 'add', '-A')
     _git(work, 'commit', '-qm', 'init')
     assert m.commit_scope_guard(str(work)) == []
+
+
+def _git(cwd, *argv):
+    got = subprocess.run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
+    assert got.returncode == 0, (argv, got.stderr)
+    return got.stdout

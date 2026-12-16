@@ -13,57 +13,6 @@ import pytest
 from clacoto.project import project_venv
 
 
-@pytest.fixture(autouse=True)
-def _quiet_machine(tmp_path, monkeypatch):
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
-    monkeypatch.setattr(project_venv.shutil, 'which', lambda name: None)
-
-
-class _FakeRun:
-    """A stand-in `subprocess.run`: the import probe and the venv/pip commands differ by their makeup."""
-
-    def __init__(self, probe_ok=True, create_ok=True, install_ok=True):
-        self.probe_ok, self.create_ok, self.install_ok = probe_ok, create_ok, install_ok
-        self.calls = []
-
-    def __call__(self, cmd, **kwargs):
-        cmd = [str(c) for c in cmd]
-        self.calls.append(cmd)
-
-        class Done:
-            returncode = 0
-            stdout, stderr = '', ''
-
-        done = Done()
-        if '-c' in cmd:                                   # the import probe
-            if not self.probe_ok:
-                done.returncode, done.stderr = 1, "dotenv: No module named 'dotenv'"
-        elif 'venv' in cmd:                               # `python3 -m venv` / `uv venv`
-            if not self.create_ok:
-                done.returncode, done.stderr = 1, 'ensurepip is not available'
-        elif 'pip' in cmd:                                # pip install / uv pip install
-            if not self.install_ok:
-                done.returncode, done.stderr = 1, 'no matching distribution'
-        return done
-
-
-def _venv_project(tmp_path, executable=True):
-    """A root with a ready `.venv/bin/python`: an imaginary file, but executable — as the parse requires."""
-    root = tmp_path / 'shop'
-    (root / '.venv' / 'bin').mkdir(parents=True)
-    py = root / '.venv' / 'bin' / 'python'
-    py.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
-    py.chmod(0o755 if executable else 0o644)
-    return root
-
-
-def _kinds(fake):
-    """Which commands actually ran: probe / create / install."""
-    return ['probe' if '-c' in c else 'create' if 'venv' in c else
-            'install' if 'pip' in c else 'other' for c in fake.calls]
-
-
 def test_missing_venv_is_created_and_reboot_is_requested(tmp_path, monkeypatch):
     fake = _FakeRun()
     monkeypatch.setattr(project_venv.subprocess, 'run', fake)
@@ -173,3 +122,54 @@ def test_every_action_is_said_before_it_is_done(tmp_path, monkeypatch):
     got = project_venv.project_venv_ensure(root, say=heard.append)
     assert heard and any('I create' in line for line in heard)
     assert len(heard) == len(got['lines'])                # exactly what was printed was said
+
+
+@pytest.fixture(autouse=True)
+def _quiet_machine(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('CLACOTO_PYTHON', raising=False)
+    monkeypatch.setattr(project_venv.shutil, 'which', lambda name: None)
+
+
+class _FakeRun:
+    """A stand-in `subprocess.run`: the import probe and the venv/pip commands differ by their makeup."""
+
+    def __init__(self, probe_ok=True, create_ok=True, install_ok=True):
+        self.probe_ok, self.create_ok, self.install_ok = probe_ok, create_ok, install_ok
+        self.calls = []
+
+    def __call__(self, cmd, **kwargs):
+        cmd = [str(c) for c in cmd]
+        self.calls.append(cmd)
+
+        class Done:
+            returncode = 0
+            stdout, stderr = '', ''
+
+        done = Done()
+        if '-c' in cmd:                                   # the import probe
+            if not self.probe_ok:
+                done.returncode, done.stderr = 1, "dotenv: No module named 'dotenv'"
+        elif 'venv' in cmd:                               # `python3 -m venv` / `uv venv`
+            if not self.create_ok:
+                done.returncode, done.stderr = 1, 'ensurepip is not available'
+        elif 'pip' in cmd:                                # pip install / uv pip install
+            if not self.install_ok:
+                done.returncode, done.stderr = 1, 'no matching distribution'
+        return done
+
+
+def _venv_project(tmp_path, executable=True):
+    """A root with a ready `.venv/bin/python`: an imaginary file, but executable — as the parse requires."""
+    root = tmp_path / 'shop'
+    (root / '.venv' / 'bin').mkdir(parents=True)
+    py = root / '.venv' / 'bin' / 'python'
+    py.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    py.chmod(0o755 if executable else 0o644)
+    return root
+
+
+def _kinds(fake):
+    """Which commands actually ran: probe / create / install."""
+    return ['probe' if '-c' in c else 'create' if 'venv' in c else
+            'install' if 'pip' in c else 'other' for c in fake.calls]

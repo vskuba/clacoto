@@ -185,6 +185,36 @@ def code_cyrillic_taken(path, func: str, want: str) -> bool:
                                                             decls=True))
 
 
+def main() -> int:
+    """CLI: `python -m code_.code_cyrillic <path> [--decls]`; 1 — there are findings."""
+    parser = argparse.ArgumentParser(
+        description='Cyrillic in code names (comments and strings do not count).')
+    parser.add_argument('root', nargs='?', default='.', help='file or tree')
+    parser.add_argument('--decls', action='store_true',
+                        help='count declarations too (def, class, import, global, '
+                             'except as, case as)')
+    args = parser.parse_args()
+
+    found = code_cyrillic(args.root, decls=args.decls)
+    seen = set()
+    for row in found:
+        if row.get('why'):
+            print(f"  ⚠ {row['file']}:{row['line']} — {row['why']}", file=sys.stderr)
+            continue
+
+        key = (row['file'], row['func'], row['name'])
+        if key in seen:
+            continue
+        seen.add(key)
+        kind = ('' if row['kind'] in ('name', 'arg', '')
+                else f" — {CODE_CYRILLIC_KINDS.get(row['kind'], row['kind'])}")
+        print(f"  ⚠ {row['file']}:{row['line']} [{row['func']}] \"{row['name']}\"{kind}")
+
+    print(f'cyrillic names: {len(seen)} (places: {len(found)})'
+          + ('' if args.decls else '; with --decls declarations are visible too'))
+    return 1 if found else 0
+
+
 # ── Private ───────────────────────────────────────────────────────────────────
 
 
@@ -261,36 +291,6 @@ def _owner(tree, want) -> str:
             best, best_line = node.name, node.lineno
 
     return best or '<module>'
-
-
-def main() -> int:
-    """CLI: `python -m code_.code_cyrillic <path> [--decls]`; 1 — there are findings."""
-    parser = argparse.ArgumentParser(
-        description='Cyrillic in code names (comments and strings do not count).')
-    parser.add_argument('root', nargs='?', default='.', help='file or tree')
-    parser.add_argument('--decls', action='store_true',
-                        help='count declarations too (def, class, import, global, '
-                             'except as, case as)')
-    args = parser.parse_args()
-
-    found = code_cyrillic(args.root, decls=args.decls)
-    seen = set()
-    for row in found:
-        if row.get('why'):
-            print(f"  ⚠ {row['file']}:{row['line']} — {row['why']}", file=sys.stderr)
-            continue
-
-        key = (row['file'], row['func'], row['name'])
-        if key in seen:
-            continue
-        seen.add(key)
-        kind = ('' if row['kind'] in ('name', 'arg', '')
-                else f" — {CODE_CYRILLIC_KINDS.get(row['kind'], row['kind'])}")
-        print(f"  ⚠ {row['file']}:{row['line']} [{row['func']}] \"{row['name']}\"{kind}")
-
-    print(f'cyrillic names: {len(seen)} (places: {len(found)})'
-          + ('' if args.decls else '; with --decls declarations are visible too'))
-    return 1 if found else 0
 
 
 if __name__ == '__main__':

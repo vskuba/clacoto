@@ -7,18 +7,6 @@ from clacoto.docx_.docx_table import docx_table_center
 _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
-def _table(pr: str, grid: str, inside: str = '') -> str:
-    """A table with `w:tblPr`, a column grid and, if ordered, a nested table inside a cell."""
-    return (f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc>{inside}</w:tc></w:tr></w:tbl>'
-            if inside else f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc><w:p/></w:tc>'
-                           f'</w:tr></w:tbl>')
-
-
-def _tbl(body: str):
-    return minidom.parseString(f'<w:document {_W}><w:body>{body}</w:body></w:document>'
-                               ).getElementsByTagName('w:tbl')[0]
-
-
 _GRID = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="3609"/>' \
         '</w:tblGrid>'
 
@@ -51,3 +39,15 @@ def test_docx_table_center_counts_only_own_grid():
                     '<w:tblGrid><w:gridCol w:w="999"/><w:gridCol w:w="999"/></w:tblGrid>')
     tbl = _tbl(_table('<w:tblW w:w="0" w:type="auto"/>', _GRID, nested))
     assert docx_table_center(tbl) == 9609                      # the foreign 1998 is not in the sum
+
+
+def _table(pr: str, grid: str, inside: str = '') -> str:
+    """A table with `w:tblPr`, a column grid and, if ordered, a nested table inside a cell."""
+    return (f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc>{inside}</w:tc></w:tr></w:tbl>'
+            if inside else f'<w:tbl><w:tblPr>{pr}</w:tblPr>{grid}<w:tr><w:tc><w:p/></w:tc>'
+                           f'</w:tr></w:tbl>')
+
+
+def _tbl(body: str):
+    return minidom.parseString(f'<w:document {_W}><w:body>{body}</w:body></w:document>'
+                               ).getElementsByTagName('w:tbl')[0]

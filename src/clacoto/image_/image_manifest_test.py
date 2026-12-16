@@ -9,16 +9,6 @@ import pytest
 from clacoto.image_.image_manifest import MANIFEST, image_manifest_find, image_manifest_save
 
 
-def _file(tmp_path, name, blob=b'aa'):
-    path = tmp_path / name
-    path.write_bytes(blob)
-    return str(path)
-
-
-def _rows(tmp_path):
-    return json.loads((tmp_path / MANIFEST).read_text())
-
-
 # --------------------------------------------------------------------- save
 
 def test_save_writes_rows_with_sha(tmp_path):
@@ -88,3 +78,13 @@ def test_find_reads_dict_form(tmp_path):
     # a name in dict form is not the line's key — such lines are not found by name
     assert image_manifest_find(man, name='f1.png') == []
     assert image_manifest_find(man) != []                # the file path is accepted too
+
+
+def _file(tmp_path, name, blob=b'aa'):
+    path = tmp_path / name
+    path.write_bytes(blob)
+    return str(path)
+
+
+def _rows(tmp_path):
+    return json.loads((tmp_path / MANIFEST).read_text())

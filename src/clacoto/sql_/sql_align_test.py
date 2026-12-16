@@ -10,12 +10,6 @@ import pytest
 from clacoto.sql_.sql_align import sql_align
 
 
-def _scan(tmp_path, src, **kwargs):
-    """Fake module with queries — and the check over a one-file directory."""
-    (tmp_path / 'mod.py').write_text(src, encoding='utf-8')
-    return sql_align(str(tmp_path), **kwargs)
-
-
 # ————— consistent cases: the check must stay silent —————
 
 def test_consistent_lists_report_nothing(tmp_path):
@@ -154,3 +148,9 @@ BAD = 'INSERT INTO t2 (a, b) VALUES (%s)'
 """
     hits = _scan(tmp_path, src, table='t1')
     assert [hit['table'] for hit in hits] == []
+
+
+def _scan(tmp_path, src, **kwargs):
+    """Fake module with queries — and the check over a one-file directory."""
+    (tmp_path / 'mod.py').write_text(src, encoding='utf-8')
+    return sql_align(str(tmp_path), **kwargs)
