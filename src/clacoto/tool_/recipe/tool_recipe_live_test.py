@@ -49,14 +49,15 @@ def test_renamed_function_is_dead(tree):
         _recipe('web_/web_shot.py:web_shot_capture', 'web_/web_shot.py:web_shot_crop'),
         roots=[tree])
     assert [step['dead'] for step in annotated['steps']] == [False, True]
-    assert live.tool_recipe_dead_steps(annotated) == ['web_/web_shot.py:web_shot_crop']
+    assert [step['fn'] for step in annotated['steps'] if step['dead']] == \
+        ['web_/web_shot.py:web_shot_crop']
 
 
 def test_missing_file_is_dead(tree):
     """The step file vanished — the step is dead for sure, no catalog needed."""
     annotated = live.tool_recipe_live(_recipe('no_/gone.py:gone_fn'), roots=[tree])
     assert annotated['steps'][0]['dead'] is True
-    assert live.tool_recipe_dead_steps(annotated) == ['no_/gone.py:gone_fn']
+    assert [step['fn'] for step in annotated['steps'] if step['dead']] == ['no_/gone.py:gone_fn']
 
 
 def test_step_alive_under_any_root(tmp_path):

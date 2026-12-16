@@ -61,17 +61,6 @@ def tool_recipe_live(recipe: dict, roots=None) -> dict:
     return {**recipe, 'steps': steps}
 
 
-def tool_recipe_dead_steps(recipe: dict) -> list[str]:
-    """The dead step references of the recipe (`path.py:name`); an empty list — the recipe is intact.
-
-    Search: dead step references of a recipe, which recipe steps point at missing functions, broken steps of a recipe
-
-    A help for printing and tests: one line about the fallen-away steps is shorter than an
-    `steps` walk for every reader of the block.
-    """
-    return [step['fn'] for step in recipe.get('steps', []) if step.get('dead')]
-
-
 # ── implementation details ──
 
 # The names declared in the file (def/class/async def) are cached per process: the recipe is

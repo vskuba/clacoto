@@ -70,11 +70,6 @@ TOOL_USAGE_WINDOW_MIN = 10
 TOOL_USAGE_HITS = 5
 # How many top findings to look at in the probe: the same cap as the search output.
 TOOL_USAGE_PROBE_LIMIT = 8
-# The "working refusal" codes most tools use: the tool answered "no" (not found, must not
-# publish) or did not understand the arguments. Kept for callers that name the common pair;
-# the crash/refusal split itself is `tool_usage_is_crash` — a refusal is ANY non-zero code
-# that is not a crash, not only 1/2 (a tool may document 3/4/5/6 as its refusals).
-TOOL_USAGE_DECLINE_RC = (1, 2)
 # The sure-crash code: `tool_run` exits `TOOL_RUN_CRASH` (EX_SOFTWARE) on an unhandled
 # exception / traceback. A signal-killed process is a crash too (negative rc, or the shell
 # 128+N convention). Every other non-zero code is a working refusal unless the tool's
