@@ -40,6 +40,8 @@ CIRCLECI_BLAME_MARKS = (
 def circleci_blame_latest(slug: str = '', branch: str = 'dev') -> dict:
     """The breakdown of the branch's last pipeline.
 
+    Search: who broke the build on the branch, breakdown of the last pipeline, blame for the failing ci of a branch
+
     Args:
         slug: `gh/org/repo`; empty — from git-remote.
         branch: the branch.

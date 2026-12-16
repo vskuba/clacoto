@@ -105,6 +105,8 @@ class CircleCiNotFound(CircleCiError):
 def circleci_api_token() -> str:
     """The CircleCI token: the `CIRCLE_TOKEN` environment, else `~/.config/circleci_token`.
 
+    Search: where the circleci token comes from, circle token from env or home file, circleci credentials
+
     Raises:
         RuntimeError: no token in either place.
     """
@@ -144,6 +146,8 @@ def circleci_api_get(path: str, params: dict | None = None,
                      base: str = BASE):
     """A GET to the API (v2 by default); returns parsed JSON.
 
+    Search: a get request to the circleci api, circleci rest json call, circleci api v2 request
+
     Args:
         path: the path after the version, e.g. `project/gh/org/repo/pipeline`.
         params: query parameters, empty ones dropped.
@@ -170,6 +174,8 @@ def circleci_api_pipelines(slug: str, branch: str = '', page_size: int = 20,
                            page_token: str = '') -> dict:
     """The project pipelines, freshest on top.
 
+    Search: list of pipelines of the project, latest circleci pipelines for a branch, pipeline history of a repo
+
     Args:
         slug: `gh/org/repo`.
         branch: a branch filter; empty — all.
@@ -187,6 +193,8 @@ def circleci_api_pipelines(slug: str, branch: str = '', page_size: int = 20,
 
 def circleci_api_pipeline(slug: str, branch: str = '', number: int = 0, pages: int = 3) -> dict:
     """One pipeline card — by branch (by tag for a tag pipeline) or by number.
+
+    Search: one pipeline card by branch or number, the latest pipeline of a branch, circleci pipeline by number or tag
 
     Args:
         slug: `gh/org/repo`.
@@ -218,6 +226,8 @@ def circleci_api_pipeline(slug: str, branch: str = '', number: int = 0, pages: i
 def circleci_api_workflows(pipeline_id: str) -> list:
     """The workflows of a pipeline: `name`, `status`, `id` (the uuid for `circleci_api_jobs`).
 
+    Search: workflows of a pipeline, pipeline workflow names and statuses, workflow uuids of a pipeline
+
     Raises:
         RuntimeError: a pipeline number was passed instead of the uuid ("Invalid pipeline ID").
     """
@@ -225,18 +235,26 @@ def circleci_api_workflows(pipeline_id: str) -> list:
 
 
 def circleci_api_jobs(workflow_id: str) -> list:
-    """The workflow jobs: `name`, `job_number`, `status`, `id` (the uuid for `circleci_api_job`)."""
+    """The workflow jobs: `name`, `job_number`, `status`, `id` (the uuid for `circleci_api_job`).
+
+    Search: jobs of a workflow, workflow job names and statuses, job uuids to fetch a job
+    """
     return circleci_api_get(f'workflow/{workflow_id}/job')['items']
 
 
 def circleci_api_job(job_id: str) -> dict:
-    """The job detail by uuid: `started_at`/`stopped_at` times, status. No log here."""
+    """The job detail by uuid: `started_at`/`stopped_at` times, status. No log here.
+
+    Search: circleci job details by uuid, job start and stop times, job status detail
+    """
     return circleci_api_get(f'jobs/{job_id}')
 
 
 def circleci_api_job_log(slug: str, job_number: int, step: str = '',
                          all_steps: bool = False) -> str:
     """The full console log of a job, cleaned of ANSI codes and `\\r`.
+
+    Search: the console log of a circleci job, full job log without ansi codes, which step of the job failed
 
     The path: the v1.1 card (`project/{slug}/{number}`) → steps → the actions'
     `output_url` → JSON chunks `{"message": ...}`. By default the failed step is
@@ -283,6 +301,8 @@ def circleci_api_job_log(slug: str, job_number: int, step: str = '',
 
 def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
     """The jobs of the branch's last pipeline at once — the whole chain in one call.
+
+    Search: all jobs of the last pipeline of a branch, whole ci chain of the branch at once, latest pipeline jobs per repo branch
 
     Returns:
         `{'number', 'state', 'revision', 'workflows': {name: {'status',

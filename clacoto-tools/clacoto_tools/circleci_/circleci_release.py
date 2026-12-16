@@ -104,6 +104,8 @@ _NONE = '-'
 def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
     """The next tag from origin tags: max semver + 1 to the patch.
 
+    Search: the next release tag number, max semver plus one patch, next version from origin tags
+
     Args:
         repo_dir: the repository directory.
         prefix: the required prefix (`v`); tags without it do not take part.
@@ -127,6 +129,8 @@ def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
 def circleci_release_tag(repo_dir: str = '.', tag: str = '', message: str = '',
                         ref: str = 'refs/heads/master') -> dict:
     """Put an annotated tag on the branch head (origin/master by default) and push.
+
+    Search: put an annotated tag and push, tag the branch head for release, push a version tag to origin
 
     Args:
         repo_dir: the repository directory.
@@ -164,6 +168,8 @@ def circleci_release_tag(repo_dir: str = '.', tag: str = '', message: str = '',
 def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
                           interval: int = _WAIT, until: str = 'hold') -> dict:
     """Wait for the tag's pipeline.
+
+    Search: wait for the tag pipeline to finish, did the release build pass, poll the pipeline of a version tag
 
     Args:
         slug: `gh/org/repo`.
@@ -215,6 +221,8 @@ def circleci_release_wait(slug: str, tag: str, timeout: int = 1800,
 def circleci_release_timeline(slug: str, pipeline_number) -> list:
     """The pipeline job trace: who ran when — by start time, in UTC.
 
+    Search: pipeline job trace by start time, who ran when in the pipeline, jobs of a release in utc order
+
     Args:
         slug: `gh/org/repo`.
         pipeline_number: the pipeline number (not the uuid).
@@ -250,7 +258,10 @@ def circleci_release_timeline(slug: str, pipeline_number) -> list:
 
 
 def circleci_release_timeline_line(row: dict) -> str:
-    """The trace line of one job: `name status started_at..stopped_at (duration)`."""
+    """The trace line of one job: `name status started_at..stopped_at (duration)`.
+
+    Search: one job trace line, name status start and stop with duration, a single timeline row of a ci job
+    """
     return (f"{row['name']} {row['status']} "
             f"{row['started_at'] or _NONE}..{row['stopped_at'] or _NONE} "
             f"({_dur_text(row['seconds'])})")

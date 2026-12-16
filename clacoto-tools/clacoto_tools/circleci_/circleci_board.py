@@ -112,6 +112,8 @@ CIRCLECI_BOARD_GH_STATE = {'success': 'success', 'failure': 'failed',
 def circleci_board_targets(args=(), repos: str = '', branches: str = '') -> list:
     """Targets `(slug, branch)`: from `slug:branch` arguments and from the repo×branch product.
 
+    Search: targets repo by branch for the ci board, slug and branch pairs from arguments, expand repos times branches into targets
+
     Args:
         args: CLI positions like `gh/org/repo:dev`, in order.
         repos: comma separated; without a slash — with the `gh/AcmeCorp/` prefix.
@@ -144,7 +146,10 @@ def circleci_board_targets(args=(), repos: str = '', branches: str = '') -> list
 
 
 def circleci_board_state(workflows: dict) -> str:
-    """The verdict from the target's workflow statuses: `success` / `failed` / `hold` / `running` / `empty`."""
+    """The verdict from the target's workflow statuses: `success` / `failed` / `hold` / `running` / `empty`.
+
+    Search: verdict from workflow statuses, is the ci success failed or on hold, running or empty pipeline verdict
+    """
     statuses = list(workflows.values())
     if not statuses:
         return 'empty'
@@ -172,13 +177,18 @@ def circleci_board_line(row: dict, width: int = 0) -> str:
 
 
 def circleci_board_table(rows: list) -> str:
-    """The board table: target lines, headers aligned into a column."""
+    """The board table: target lines, headers aligned into a column.
+
+    Search: the ci board table, aligned ci status rows per target, ci statuses as a readable table
+    """
     width = max((len(f"{r['slug']} {r['branch']}") for r in rows), default=0)
     return '\n'.join(circleci_board_line(r, width) for r in rows)
 
 
 def circleci_board_gh_jobs(slug: str, revision: str) -> dict:
     """The fallback status source: the GitHub statuses of the pipeline's revision commit.
+
+    Search: github statuses as ci fallback, check runs of a commit when circleci is silent, ci status from the api fallback
 
     CircleCI reports each job into `gh api
     repos/<org>/<repo>/commits/<sha>/status` under the `ci/circleci: <job>` context;
@@ -209,6 +219,8 @@ def circleci_board_gh_jobs(slug: str, revision: str) -> dict:
 
 def circleci_board_snapshot(targets: list, lag: set | None = None) -> list:
     """One snapshot of all targets, without waiting: one row per target.
+
+    Search: one snapshot of ci across repos and branches, ci board in one row per target, no waiting ci statuses
 
     Args:
         targets: targets from `circleci_board_targets`.
@@ -267,6 +279,8 @@ def circleci_board_wait(targets: list, timeout: int = CIRCLECI_BOARD_TIMEOUT,
                         interval: int = CIRCLECI_BOARD_INTERVAL, emit=None) -> tuple:
     """Poll the targets until each verdict becomes final; return `(rows, timed_out)`.
 
+    Search: wait until every ci verdict is final, poll pipelines until success or failed, ci board wait for the whole fleet
+
     `success`, `failed` and `hold` count as final: hold waits for a human, not for
     a timer; `running`, `empty` (the pipeline has not come up after the push yet)
     and `pending (CircleCI API lag)` (the pipeline exists, the API does not
@@ -313,6 +327,8 @@ def circleci_board_wait(targets: list, timeout: int = CIRCLECI_BOARD_TIMEOUT,
 
 def circleci_board_exit(rows: list) -> int:
     """The exit code: 0 — all success, 4 — a failure, 5 — someone on approvals, 3 — still running.
+
+    Search: ci board exit code, exit code for all success or failure or hold, probe exit code ranking ci results
 
     Ranked like `circleci_watch --probe`: a failure outweighs waiting; staying on
     approvals earns a 5, like `RESULT=HOLD_WAITING_APPROVAL` in
