@@ -1,0 +1,82 @@
+# Deploy Integrate — the integration loop in one command
+
+> `deploy_integrate` is the orchestrator's loop, done by hand dozens of times a day:
+> a scratch worktree, cherry-picks, the repo's checks, the commit identity, and only then
+> the landing. The first failure stops the run with a clear report; the default branch is
+> never touched before `--land`, and nothing is ever pushed.
+
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke]
+
+## 1. The steps
+
+| Step | What happens | On failure |
+|------|--------------|------------|
+| `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch | a dirty worktree or a foreign directory at the stable path stops the run |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first | conflict: the pick is aborted, the report names the conflicting files with their hunk counts |
+| `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
+| `lint` | the profile's `lint` command, when set | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope) | the same |
+| `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
+| `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
+| `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout | refused when the checkout is dirty, on another branch, or the default branch moved during the run |
+
+The answer is a short table — step, result, time — and the new HEAD on success. The default
+branch is found from `origin/HEAD`, else the first of `master`/`main`.
+
+## 2. The per-repo profile
+
+`<repo>/.clacoto/dsh.json` — the same profile the DSH cards read:
+
+```json
+{
+  "precheck": "PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_precheck .",
+  "lint":     "{python} -m clacoto.code_.code_lint src",
+  "test":     "systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 {python} -m pytest -q -p no:cacheprovider -n 8",
+  "smoke":    "PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_smoke .",
+  "identity_email": "owner@users.noreply.github.com",
+  "identity_name": "owner"
+}
+```
+
+* A value is a shell string (runs through `bash -c`, so env assignments work) or an argv list.
+* `{python}`, `{repo}`, `{worktree}` are substituted: the main checkout's interpreter
+  (`project_setup_python`), the main checkout, the integration worktree. Other braces stay
+  as they are — an `awk '{print $1}'` in a command survives.
+* The checks run **in the integration worktree**, under the main checkout's interpreter;
+  the DBus session address is supplied when the environment lacks it (the systemd scope
+  needs it).
+* `identity_email`, when set, is also the committer identity of the cherry-picks: the
+  author stays as it was, the committer becomes the profile's. The identity step then
+  verifies both roles of every new commit.
+* No profile — defaults for a clacoto-layer checkout (the structural signs of
+  `deploy_smoke_applies`): the precheck, the suite under the memory scope, the smoke.
+  A repo that is neither a layer checkout nor carries a profile stops with a clear report:
+  there is nothing to verify.
+
+## 3. ⚠⚠ The integration branch is scratch
+
+When the branch cannot fast-forward to the default branch — leftover picks of a failed
+run — it is **reset** to it. Otherwise one failed run would block every next one. A dirty
+integration worktree is never reset: that may be human work, the run stops and says so.
+
+A commit already in the default branch (or already applied under another sha — a rebased
+twin) is skipped with a note: re-running the same command after `--land` is a green no-op.
+
+## 4. ⚠ The landing guards
+
+`--land` writes the default branch of the **main** checkout only when all three hold:
+
+1. the checkout is clean (`git status --porcelain` is empty);
+2. it stands on the default branch itself;
+3. the default branch did not move since the run started (the tip is recorded up front).
+
+Any refusal leaves everything as it was. The merge is `--ff-only` — no merge commits, no
+rewrites. Nothing is pushed; no ref other than the integration branch and (with `--land`)
+the default branch is ever written.
+
+## 5. The failure report
+
+A failing check prints the tail of its output (20 lines) and saves the whole output to
+`/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
+error text. A conflict names the files and their hunk counts before the abort, so the
+report survives the cleanup.

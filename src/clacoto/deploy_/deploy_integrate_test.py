@@ -1,0 +1,427 @@
+"""Tests for `deploy_integrate`: the loop on synthetic repos with fake check commands.
+
+Every repository is a throwaway one in `tmp_path`; the checks are `true`/`false` from a
+written `.clacoto/dsh.json`, so no real suite, systemd scope or network is touched. The
+worktree base is passed explicitly, so the stable `/tmp/<user>` path of a live run is never
+written by a test. Git identity comes from the environment, never from `git config`.
+"""
+import json
+import os
+import shutil
+import subprocess
+import types
+
+from pathlib import Path
+
+import pytest
+
+import clacoto.deploy_.deploy_integrate as di
+from clacoto.config_.config_root import config_root_git
+from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
+                                              deploy_integrate_profile)
+
+
+# ————— the loop, green paths —————
+
+def test_branch_expands_to_commits_ahead_in_order(tmp_path):
+    """A branch ref becomes its commits ahead of the default, oldest first; master stays put."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'first')
+    _commit(repo, 'b.txt', 'two\n', 'second')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    tip = config_root_git(repo, 'rev-parse', 'master')
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert len(res['picked']) == 2
+    subjects = _git(res['worktree'], 'log', '--format=%s', 'master..HEAD').splitlines()
+    assert subjects == ['second', 'first']
+    assert config_root_git(repo, 'rev-parse', 'master') == tip
+    assert res['worktree'] == str(tmp_path / 'base' / 'demo-integrate')
+    assert res['branch'] == 'demo-integrate'
+    steps = {one['step']: one['result'] for one in res['steps']}
+    assert steps['worktree'] == steps['pick'] == steps['test'] == 'ok'
+    assert steps['identity'] == steps['land'] == 'skip'
+
+
+def test_single_commit_sha_is_picked(tmp_path):
+    """A bare sha ref picks exactly that commit."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'only')
+    sha = config_root_git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, [sha], tmp_path)
+
+    assert res['ok'], res['error']
+    assert res['picked'] == [sha]
+
+
+def test_branch_with_nothing_ahead_is_a_note_not_a_failure(tmp_path):
+    """A branch already merged into the default picks nothing and the checks still run."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+
+    res = _run(repo, ['flat'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert res['picked'] == []
+    pick = next(one for one in res['steps'] if one['step'] == 'pick')
+    assert 'nothing ahead' in pick['detail']
+
+
+def test_worktree_is_reused_and_fast_forwarded(tmp_path):
+    """The second run reuses the stable path and fast-forwards the branch to the moved default."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+    first = _run(repo, ['flat'], tmp_path)
+    assert first['ok'], first['error']
+    _commit(repo, 'base.txt', 'moved\n', 'default moves')
+
+    second = _run(repo, ['flat'], tmp_path)
+
+    assert second['ok'], second['error']
+    assert second['worktree'] == first['worktree']
+    row = next(one for one in second['steps'] if one['step'] == 'worktree')
+    assert 'reused' in row['detail'] and 'fast-forwarded' in row['detail']
+    assert _git(second['worktree'], 'rev-parse', 'HEAD') == config_root_git(repo, 'rev-parse', 'master')
+
+
+def test_leftover_picks_are_reset_when_the_branch_diverged(tmp_path):
+    """A failed run leaves picks on the scratch branch; the next run resets it to the default."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'picked once')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo, test='false')
+    failed = _run(repo, ['feature'], tmp_path)
+    assert not failed['ok']
+    _profile(repo)                                    # the checks are fixed
+    _commit(repo, 'base.txt', 'moved\n', 'default moves')
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'worktree')
+    assert 'reset' in row['detail']
+
+
+def test_no_smoke_skips_the_smoke_step(tmp_path):
+    """`--no-smoke` leaves the other checks in place and marks smoke skipped."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+
+    res = _run(repo, ['HEAD'], tmp_path, no_smoke=True)
+
+    assert res['ok'], res['error']
+    smoke = next(one for one in res['steps'] if one['step'] == 'smoke')
+    assert smoke['result'] == 'skip' and '--no-smoke' in smoke['detail']
+
+
+def test_profile_command_placeholders_are_substituted(tmp_path):
+    """`{python}` becomes a working interpreter; foreign braces in a command survive."""
+    repo = _repo(tmp_path)
+    _profile(repo, test="{python} -c \"print('ok')\"")
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+
+
+# ————— conflicts and failures —————
+
+def test_conflict_aborts_and_reports_files_and_hunks(tmp_path):
+    """Two branches touching one line: the pick aborts, the report names the file and hunks."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'left')
+    _commit(repo, 'file.txt', 'left\n', 'left edit')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'right')
+    _commit(repo, 'file.txt', 'right\n', 'right edit')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    tip = config_root_git(repo, 'rev-parse', 'master')
+
+    res = _run(repo, ['left', 'right'], tmp_path)
+
+    assert not res['ok']
+    assert 'file.txt' in res['error'] and 'hunk' in res['error']
+    pick = next(one for one in res['steps'] if one['step'] == 'pick')
+    assert pick['result'] == 'fail'
+    assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
+    assert config_root_git(res['worktree'], 'rev-parse', '--verify', 'CHERRY_PICK_HEAD') == ''
+    assert config_root_git(repo, 'rev-parse', 'master') == tip
+
+
+def test_failing_check_stops_the_run_and_saves_the_output(tmp_path):
+    """A `false` test command fails the run; the full output lands in a log under the base."""
+    repo = _repo(tmp_path)
+    _profile(repo, test='false')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    assert 'test failed' in res['error'] and 'tail:' in res['error']
+    assert Path(res['log']).is_file()
+    assert str(tmp_path / 'base') in res['log']
+    names = [one['step'] for one in res['steps']]
+    assert 'test' in names and 'smoke' not in names and 'land' not in names
+
+
+def test_unknown_ref_fails_clearly(tmp_path):
+    """A ref the repo does not know stops the pick with its name in the report."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+
+    res = _run(repo, ['no-such-thing'], tmp_path)
+
+    assert not res['ok']
+    assert 'unknown ref' in res['error'] and 'no-such-thing' in res['error']
+
+
+def test_no_profile_and_not_a_layer_stops_with_a_clear_report(tmp_path):
+    """A repo that is neither a layer checkout nor carries a profile has nothing to verify."""
+    repo = _repo(tmp_path)
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    assert '.clacoto/dsh.json' in res['error']
+
+
+def test_dirty_integration_worktree_is_never_reset(tmp_path):
+    """Human edits in the integration worktree stop the run instead of being discarded."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    first = _run(repo, ['HEAD'], tmp_path)
+    assert first['ok'], first['error']
+    (Path(first['worktree']) / 'stray.txt').write_text('human work\n', encoding='utf-8')
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    assert 'dirty' in res['error']
+
+
+def test_foreign_directory_at_the_stable_path_is_refused(tmp_path):
+    """A same-named worktree of another repo at the stable path is not taken over."""
+    one = _repo(tmp_path / 'a', name='demo')
+    two = _repo(tmp_path / 'b', name='demo')
+    _profile(one)
+    _profile(two)
+    first = _run(one, ['HEAD'], tmp_path)
+    assert first['ok'], first['error']
+
+    res = _run(two, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    assert 'not a worktree' in res['error']
+
+
+# ————— identity —————
+
+def test_identity_match_passes_and_sets_the_committer(tmp_path):
+    """With identity_email set the picked commits carry it as author and committer."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'authored')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo, identity_email='author@example.com')
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    emails = _git(res['worktree'], 'log', '--format=%ae %ce', 'master..HEAD').splitlines()
+    assert emails == ['author@example.com author@example.com']
+
+
+def test_identity_mismatch_fails_the_run(tmp_path):
+    """A commit whose author e-mail differs from the profile is reported, not landed."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'authored')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo, identity_email='other@example.com')
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert not res['ok']
+    assert 'identity mismatch' in res['error']
+    assert next(one for one in res['steps'] if one['step'] == 'identity')['result'] == 'fail'
+
+
+# ————— landing —————
+
+def test_land_fast_forwards_the_clean_main_checkout(tmp_path):
+    """With --land the default branch of the main checkout fast-forwards to the result."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    assert res['head'] == config_root_git(repo, 'rev-parse', 'master')
+    assert _git(res['worktree'], 'rev-parse', 'HEAD') == res['head']
+    assert next(one for one in res['steps'] if one['step'] == 'land')['result'] == 'ok'
+
+
+def test_rerun_after_land_is_a_green_noop(tmp_path):
+    """The same command after a landing picks nothing new and stays green."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'landed once')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    first = _run(repo, ['feature'], tmp_path, land=True)
+    assert first['ok'], first['error']
+
+    again = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert again['ok'], again['error']
+    assert again['picked'] == []
+    assert again['head'] == first['head']
+
+
+def test_land_refuses_a_dirty_main_checkout(tmp_path):
+    """An untracked file in the main checkout is enough to refuse the landing."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    (repo / 'stray.txt').write_text('untracked\n', encoding='utf-8')
+    tip = config_root_git(repo, 'rev-parse', 'master')
+
+    res = _run(repo, ['HEAD'], tmp_path, land=True)
+
+    assert not res['ok']
+    assert 'dirty' in res['error']
+    assert config_root_git(repo, 'rev-parse', 'master') == tip
+
+
+def test_land_refuses_a_checkout_on_another_branch(tmp_path):
+    """The main checkout must stand on the default branch itself."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    _git(repo, 'checkout', '-qb', 'elsewhere')
+
+    res = _run(repo, ['HEAD'], tmp_path, land=True)
+
+    assert not res['ok']
+    assert 'elsewhere' in res['error']
+
+
+def test_land_refuses_a_default_branch_that_moved(tmp_path):
+    """A default tip different from the one recorded at the start refuses the landing."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    res = _run(repo, ['HEAD'], tmp_path)
+    assert res['ok'], res['error']
+    stale = config_root_git(repo, 'rev-parse', 'master')
+    _commit(repo, 'base.txt', 'moved\n', 'meanwhile')
+
+    moved = {'default': 'master', 'branch': res['branch'], 'steps': [], 'head': ''}
+    with pytest.raises(RuntimeError, match='moved during the run'):
+        di._land(moved, repo, stale)
+    assert config_root_git(repo, 'rev-parse', 'master') != stale
+
+
+# ————— profile, report, CLI —————
+
+def test_profile_reads_json_and_missing_or_broken_is_empty(tmp_path):
+    """The profile reader returns the dict; a missing or broken file is an empty profile."""
+    repo = _repo(tmp_path)
+    assert deploy_integrate_profile(repo) == {}
+    _profile(repo, test='true', identity_email='author@example.com')
+    assert deploy_integrate_profile(repo)['test'] == 'true'
+    (repo / di.DEPLOY_INTEGRATE_PROFILE).write_text('{broken', encoding='utf-8')
+    assert deploy_integrate_profile(repo) == {}
+
+
+def test_format_is_a_table_and_names_the_failure(tmp_path):
+    """The report carries the step table; a failed run ends with FAILED and the error."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    good = deploy_integrate_format(_run(repo, ['HEAD'], tmp_path))
+    assert 'step' in good and 'worktree' in good and 'ok: HEAD' in good
+    _profile(repo, test='false')
+    bad = deploy_integrate_format(_run(repo, ['HEAD'], tmp_path))
+    assert 'FAILED:' in bad and 'test failed' in bad
+
+
+def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monkeypatch):
+    """The CLI entry prints the table and passes the verdict as the exit code."""
+    user = f'pytest-{tmp_path.name}'
+    monkeypatch.setattr(di, 'getpass', types.SimpleNamespace(getuser=lambda: user))
+    repo = _repo(tmp_path)
+    _profile(repo)
+    try:
+        assert di._main([str(repo), 'HEAD', '--no-smoke']) == 0
+        assert 'ok: HEAD' in capsys.readouterr().out
+        _profile(repo, test='false')
+        assert di._main([str(repo), 'HEAD']) == 1
+        assert 'FAILED:' in capsys.readouterr().out
+    finally:
+        shutil.rmtree(Path('/tmp') / user, ignore_errors=True)
+
+
+# ————— helpers —————
+
+_IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',
+             'GIT_COMMITTER_NAME': 'Test Author', 'GIT_COMMITTER_EMAIL': 'author@example.com'}
+
+
+@pytest.fixture(autouse=True)
+def _git_identity(monkeypatch):
+    """Every commit and cherry-pick of a test carries the test identity from the environment."""
+    for key, value in _IDENTITY.items():
+        monkeypatch.setenv(key, value)
+
+
+def _repo(tmp_path, name='demo') -> Path:
+    """A synthetic repo on `master` with one base commit."""
+    repo = tmp_path / name
+    repo.mkdir(parents=True)
+    _git(repo, 'init', '-q', '-b', 'master')
+    _commit(repo, 'file.txt', 'base\n', 'base')
+    return repo
+
+
+def _commit(repo, file, text, message) -> None:
+    """Write one file and commit it under the test identity."""
+    (repo / file).write_text(text, encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', message)
+
+
+def _profile(repo, **overrides) -> None:
+    """Write the check profile and commit it: an untracked file would make the checkout dirty."""
+    commands = {'precheck': 'true', 'lint': 'true', 'test': 'true', 'smoke': 'true'}
+    commands.update(overrides)
+    (repo / '.clacoto').mkdir(exist_ok=True)
+    (repo / di.DEPLOY_INTEGRATE_PROFILE).write_text(json.dumps(commands), encoding='utf-8')
+    _git(repo, 'add', di.DEPLOY_INTEGRATE_PROFILE)
+    staged = subprocess.run(['git', '-C', str(repo), 'diff', '--cached', '--quiet'],
+                            capture_output=True, timeout=60)
+    if staged.returncode != 0:
+        _git(repo, 'commit', '-qm', 'check profile')
+
+
+def _run(repo, refs, tmp_path, **kwargs) -> dict:
+    """The loop with the worktree base under the test's own tmp directory."""
+    return deploy_integrate(repo, refs, worktree_root=str(tmp_path / 'base'), **kwargs)
+
+
+def _git(repo, *args) -> str:
+    """A git call that must succeed; the test identity rides in the environment."""
+    done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
+                          env={**os.environ, **_IDENTITY}, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
