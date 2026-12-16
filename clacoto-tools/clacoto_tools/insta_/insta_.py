@@ -1,5 +1,7 @@
 """An Instagram profile as a travel subject: study first, download only what hooked you.
 
+Search: instagram profile without login, study an instagram profile first download later, who is this account on instagram
+
 Travel without a browser and without login: since 2024 Instagram gives an anonymous
 crawler only the polaris dump of the **profile page** under a search-engine UA — the
 card (name, bio, follower/following counters, is_private) and media with post captions. The dump parser and downloading
@@ -27,6 +29,8 @@ from clacoto.web_.web_insta import WEB_INSTA_UA, web_insta_download, web_insta_p
 
 async def insta_profile(url: str, proxy: str = '') -> dict:
     """The profile card from the page dump: name, bio, counters, whether private.
+
+    Search: instagram profile card name and bio, is the profile private, counters of an instagram account
 
     Returns:
         dict: {username, full_name, biography, follower_count, following_count,
@@ -60,14 +64,20 @@ async def insta_profile(url: str, proxy: str = '') -> dict:
 
 
 async def insta_followers(url: str, proxy: str = '') -> dict:
-    """How many followers the profile has; the name list is not given (the wall)."""
+    """How many followers the profile has; the name list is not given (the wall).
+
+    Search: how many followers does the profile have, instagram followers count without the names, subscriber count of an account behind the wall
+    """
     card = await insta_profile(url, proxy)
     return {'username': card['username'], 'count': card['follower_count'],
             'users': [], 'wall': True}
 
 
 async def insta_following(url: str, proxy: str = '') -> dict:
-    """How many profiles it follows; the following names are behind the wall too."""
+    """How many profiles it follows; the following names are behind the wall too.
+
+    Search: how many profiles it follows, instagram following count, subscriptions count of an account
+    """
     card = await insta_profile(url, proxy)
     return {'username': card['username'], 'count': card['following_count'],
             'users': [], 'wall': True}
@@ -75,6 +85,8 @@ async def insta_following(url: str, proxy: str = '') -> dict:
 
 async def insta_look(url: str, proxy: str = '', limit: int = 0) -> dict:
     """A one-move profile look: the card plus what it posts.
+
+    Search: one move look at an instagram profile, profile card plus its posts, what does this account post
 
     limit — the first N media to taste (0 — all). Carry media by import from
     `web_insta`, do not re-parse here: a second dump parser would diverge
@@ -87,7 +99,10 @@ async def insta_look(url: str, proxy: str = '', limit: int = 0) -> dict:
 
 
 async def insta_pull(url: str, out: str, proxy: str = '', limit: int = 0) -> list[dict]:
-    """What hooked you — take it: the profile media into the out directory (as web_insta)."""
+    """What hooked you — take it: the profile media into the out directory (as web_insta).
+
+    Search: download instagram profile media, pull the photos that hooked you, save an account's media to a directory
+    """
     media = await web_insta_posts(url)
     return await web_insta_download(media[:limit or None], out)
 
