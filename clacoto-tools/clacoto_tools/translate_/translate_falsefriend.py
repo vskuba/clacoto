@@ -54,7 +54,10 @@ TRANSLATE_FALSEFRIEND_RULES = os.path.join(os.path.dirname(__file__), 'translate
 
 
 def translate_falsefriend_rules(path: str = TRANSLATE_FALSEFRIEND_RULES) -> list[dict]:
-    """Read the rule dictionary and compile the regexes; a broken rule refuses with its number."""
+    """Read the rule dictionary and compile the regexes; a broken rule refuses with its number.
+
+    Search: load false friend rules with compiled regexes, the dictionary of translation traps, rule file check with number of the broken rule
+    """
     rules = json.load(open(path, encoding='utf-8'))
     for i, r in enumerate(rules):
         try:
@@ -66,7 +69,10 @@ def translate_falsefriend_rules(path: str = TRANSLATE_FALSEFRIEND_RULES) -> list
 
 def translate_falsefriend_scan_text(text: str, rules: list[dict], line: int = 1,
                                     file: str = '<text>') -> list[dict]:
-    """Find rule hits in one text: [{file, line, word, why, to, hint, context}]."""
+    """Find rule hits in one text: [{file, line, word, why, to, hint, context}].
+
+    Search: false friend hits in one text, why this word is a translation trap, find mistranslated words in text
+    """
     out = []
     for r in rules:
         for m in r['_re'].finditer(text):
@@ -78,7 +84,10 @@ def translate_falsefriend_scan_text(text: str, rules: list[dict], line: int = 1,
 
 
 def translate_falsefriend_scan(path: str, rules: list[dict] | None = None) -> list[dict]:
-    """Run the file's visible text (.html — nodes, attributes, JS literals) through the rule dictionary."""
+    """Run the file's visible text (.html — nodes, attributes, JS literals) through the rule dictionary.
+
+    Search: scan a file for false friends, visible html text through the rule dictionary, which words in the file are wrong translations
+    """
     rules = rules or translate_falsefriend_rules()
     raw = open(path, encoding='utf-8').read()
     blocks = text_grammar_blocks(raw) if path.endswith(('.html', '.htm')) else \
@@ -90,7 +99,10 @@ def translate_falsefriend_scan(path: str, rules: list[dict] | None = None) -> li
 
 
 def translate_falsefriend_fixes(found: list[dict]) -> list[dict]:
-    """Unambiguous fixes (the rule sets `to`) — in `text_grammar apply` format."""
+    """Unambiguous fixes (the rule sets `to`) — in `text_grammar apply` format.
+
+    Search: unambiguous false friend fixes, rules with to as apply candidates, translation corrections ready for apply
+    """
     seen, out = set(), []
     for f in found:
         if f['to'] and f['word'] not in seen:
@@ -107,6 +119,10 @@ def translate_falsefriend_fixes(found: list[dict]) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI: python -m translate_.translate_falsefriend scan — files or --text through the rule dictionary.
+
+    Search: false friend scan from the command line, find mistranslations in files as cli, run the translation trap check
+    """
     ap = ToolArgumentParser(prog='python -m translate_.translate_falsefriend',
                                  description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)

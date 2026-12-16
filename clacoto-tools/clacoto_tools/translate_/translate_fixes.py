@@ -43,7 +43,10 @@ _FACT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")
 
 
 def translate_fixes_guard(fix: dict) -> str:
-    """The refusal reason for a fix ('' — usable): empty, no change, or it touches digits/latin."""
+    """The refusal reason for a fix ('' — usable): empty, no change, or it touches digits/latin.
+
+    Search: refusal reason for a fix, the fix touching digits or latin is dropped, is this translation fix safe
+    """
     a, b = fix.get('from', ''), fix.get('to', '')
     # an empty replacement is not a fix but deleting `from` from the text; the same reason catches it
     if not a.strip() or not isinstance(b, str) or not b.strip():
@@ -62,7 +65,10 @@ def translate_fixes_guard(fix: dict) -> str:
 
 
 def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> tuple[list[dict], list[dict]]:
-    """Merge fix lists: (usable ones — long to short, dropped ones — with a `reason`)."""
+    """Merge fix lists: (usable ones — long to short, dropped ones — with a `reason`).
+
+    Search: merge fix lists usable and dropped, sort fixes long to short with reasons, combine candidate fixes from passes
+    """
     kept: dict[str, dict] = {}
     dropped: list[dict] = []
     for fixes in lists:
@@ -97,6 +103,10 @@ def translate_fixes_merge(lists: list[list[dict]], file: str | None = None) -> t
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI: python -m translate_.translate_fixes merge — fix lists in, one usable list out.
+
+    Search: merge translation fix lists from the command line, combine grammar fixes as cli, drop unsafe fixes with reasons
+    """
     ap = ToolArgumentParser(prog='python -m translate_.translate_fixes', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     mg = sub.add_parser('merge', help='merge fix lists')

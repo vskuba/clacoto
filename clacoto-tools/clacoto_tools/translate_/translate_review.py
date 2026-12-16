@@ -1,5 +1,7 @@
 """Semantic proofreading of a translation by a model: fix candidates {from, to, why}, not rewritten text.
 
+Search: semantic proofreading of a translation, fix candidates by meaning not by dictionary, the model reads the translation for sense errors
+
 The dictionary (`translate_falsefriend`) catches known errors, LanguageTool —
 spelling. What remains is visible only by meaning: «студія названа ім’ям
 господині» about a man, «зібрані одним канатом тим», «Кожна працює без
@@ -70,7 +72,10 @@ TEXT (each block starts with its line number):
 
 def translate_review_chunk(chunk: dict, model: str = TRANSLATE_REVIEW_MODEL, src: str = 'Russian',
                            dst: str = 'Ukrainian', timeout: float = 600) -> tuple[list[dict], list[dict]]:
-    """One chunk — one request: (accepted candidates, dropped ones with a `reason`)."""
+    """One chunk — one request: (accepted candidates, dropped ones with a `reason`).
+
+    Search: one chunk one model request, accepted and dropped translation candidates, model proofread of a text chunk
+    """
     prompt = TRANSLATE_REVIEW_PROMPT.format(src=src, dst=dst, text=chunk['text'])
     ok, bad = [], []
     for c in _parse(_ask(model, prompt, timeout)):
@@ -91,7 +96,10 @@ def translate_review_chunk(chunk: dict, model: str = TRANSLATE_REVIEW_MODEL, src
 def translate_review_file(path: str, model: str = TRANSLATE_REVIEW_MODEL, lines: tuple[int, int] | None = None,
                           workers: int = 2, src: str = 'Russian', dst: str = 'Ukrainian',
                           size: int = TRANSLATE_REVIEW_CHUNK, progress=None) -> tuple[list[dict], list[dict]]:
-    """Proofread the file's visible text with the model: (fix candidates, ones dropped by the guard)."""
+    """Proofread the file's visible text with the model: (fix candidates, ones dropped by the guard).
+
+    Search: proofread a file translation with the model, visible text sense check candidates, semantic review of the translated file
+    """
     raw = open(path, encoding='utf-8').read()
     blocks = text_grammar_blocks(raw) if path.endswith(('.html', '.htm')) else [{'text': p, 'line': i + 1}
                                                                    for i, p in enumerate(raw.split('\n\n'))]
@@ -117,6 +125,10 @@ def translate_review_file(path: str, model: str = TRANSLATE_REVIEW_MODEL, lines:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI: python -m translate_.translate_review <file> --out — model proofread of the translation.
+
+    Search: semantic translation review from the command line, proofread translation by model as cli, fix candidates for translated text from the shell
+    """
     ap = argparse.ArgumentParser(prog='python -m translate_.translate_review', description=__doc__.split('\n')[0])
     ap.add_argument('file')
     ap.add_argument('--out', required=True, help='fix candidates JSON')
