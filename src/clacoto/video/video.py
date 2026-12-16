@@ -33,7 +33,6 @@ import urllib.request
 from pathlib import Path
 from clacoto.cli_.cli_argparse import ToolArgumentParser
 
-VIDEO_FRAMES_DIR = ''  # where frames go by default; '' — next to the video
 VIDEO_FACES_SIZE = 256  # the crop side; upscaling a small face more is self-deceit
 VIDEO_FACES_SCORE = 0.6  # the YuNet detector threshold; lower is half garbage
 VIDEO_FACES_MARGIN = 0.55  # the box margin as a share of the face side (forehead+neck)
