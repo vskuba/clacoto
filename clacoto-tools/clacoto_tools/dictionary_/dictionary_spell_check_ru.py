@@ -149,6 +149,8 @@ def dictionary_spell_check_ru(root=None, rare: int = DICTIONARY_SPELL_CHECK_RU_R
                               near: int = DICTIONARY_SPELL_CHECK_RU_NEAR) -> list[dict]:
     """Find typos in the repository's Russian prose via the system dictionary.
 
+    Search: check russian prose spelling, find typos with a system dictionary, unknown russian words with suggestions
+
     Looks at the same prose as `tool_typo`: `*.py` docstrings and comments, the
     js family's comments and `*.md`; backticked code, fences and addresses are
     already cut from it.
@@ -212,6 +214,8 @@ def dictionary_spell_check_ru(root=None, rare: int = DICTIONARY_SPELL_CHECK_RU_R
 def dictionary_spell_check_ru_ready() -> str:
     """Which dictionary we check with. Empty string — no Russian dictionary on the system.
 
+    Search: which russian dictionary is installed, aspell or hunspell availability, is the spell checker usable
+
     Returns:
         str: `aspell` or `hunspell`; empty — neither works.
 
@@ -236,6 +240,8 @@ def dictionary_spell_check_ru_ready() -> str:
 
 def main() -> int:
     """CLI: `python -m dictionary_.dictionary_spell_check_ru [--root .] [--rare N]`.
+
+    Search: run the russian spell checker from the command line, spelling check exit code for a hook, check prose spelling as a cli
 
     The exit code is the number of findings (0 — clean, capped at 125), like
     `tool_typo`: the check is hung as a hook, and a hook reads the code rather
