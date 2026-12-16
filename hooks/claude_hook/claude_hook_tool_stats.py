@@ -16,19 +16,11 @@ Any failure inside — a silent exit 0: the hook has no right to drop the human'
 after the report the orchestrator appends the line "Original prompt: …" with the message text —
 that is its part, not the hook's. The prompt itself stays in the session history files.
 """
-import json
 import os
 import re
-import sys
 import time
 
-# The hook lives in `hooks/claude_hook/` inside Clacoto: the layer root is three levels above the file.
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[2]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
-
-from clacoto.tool_.tool_stats import (  # noqa: E402  (the path is added above)
-    tool_stats_collect, tool_stats_html, tool_stats_report, tool_stats_reports_dir)
+HOOK = {'event': 'UserPromptSubmit', 'kind': 'show', 'budget_ms': 4000}
 
 
 def claude_hook_tool_stats_command(prompt: str) -> dict | None:
@@ -56,26 +48,39 @@ def claude_hook_tool_stats_command(prompt: str) -> dict | None:
     return {'days': days, 'fmt': fmt}
 
 
-def main() -> int:
-    try:
-        data = json.load(sys.stdin)
-        command = claude_hook_tool_stats_command(str((data or {}).get('prompt') or ''))
-        if not command:
-            return 0  # not our command: exit without reading journals
-        cwd = str((data or {}).get('cwd') or os.getcwd())
-        stats = tool_stats_collect(days=command['days'], root=cwd)
-        report = tool_stats_report(stats)
-        path = _claude_hook_tool_stats_save(stats, command['fmt'])
-        if path:
-            report += f'\nReport saved: {path}'
-        sys.stderr.write(report + '\n')
-        return 2  # prompt consumed: the report is shown to the human, the model is not called
-    except Exception:
-        return 0  # any failure — a silent exit: the human's input is not dropped
+def claude_hook_tool_stats(event: dict) -> dict:
+    """The statistics command as the hook answer: the report is shown to the human, the model is not called.
+
+    Args:
+        event: the hook input — `prompt`, `cwd`. An ordinary message — an empty answer,
+            the journals are not even read.
+
+    Returns:
+        dict: `{'decision': 'block', 'reason': ...}` — the report text; the plumbing carries it
+        to stderr with code 2, which is exactly what the old `main()` did itself.
+
+    Search: tool stats report to the human, prompt consumed without tokens, report saved file path
+    """
+    from clacoto.tool_.tool_stats import tool_stats_collect, tool_stats_report    # the layer: at call time
+
+    command = claude_hook_tool_stats_command(str((event or {}).get('prompt') or ''))
+    if not command:
+        return {}                                                 # not our command: nothing is read
+
+    cwd = str((event or {}).get('cwd') or os.getcwd())
+    stats = tool_stats_collect(days=command['days'], root=cwd)
+    report = tool_stats_report(stats)
+    path = _claude_hook_tool_stats_save(stats, command['fmt'])
+    if path:
+        report += f'\nReport saved: {path}'
+
+    return {'decision': 'block', 'reason': report}
 
 
 def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
     """Write the report to `<project root>/.clacoto/report/` in the asked format; the path — the last line.
+
+    A stumble here — an empty line: the text report is shown without the file anyway.
 
     Args:
         stats: the `tool_stats_collect` dict — HTML and PDF are built from it.
@@ -87,6 +92,8 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
     """
     if not fmt:
         return ''
+    from clacoto.tool_.tool_stats import tool_stats_html, tool_stats_reports_dir    # the layer: at call time
+
     try:
         target = tool_stats_reports_dir()
         os.makedirs(target, exist_ok=True)
@@ -95,6 +102,7 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
         if fmt == 'pdf':
             import tempfile
             from clacoto.tool_.tool_stats import _tool_stats_pdf
+
             with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as tmp:
                 tmp.write(tool_stats_html(stats))
                 tmp_name = tmp.name
@@ -111,4 +119,13 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_tool_stats, HOOK))

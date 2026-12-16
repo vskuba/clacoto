@@ -1,14 +1,14 @@
-"""Tests for the stats hook command: a command — a report in stderr and exit 2; anything else — exit 0 quietly."""
-import io
+"""Tests for the stats hook command: a command — a report through the block channel; anything else — silence.
+
+The hook itself is a function of the event; the pipe, the printed answer and the exit code are
+the plumbing's business — `claude_hook_test.py`. The report core stands in: real journals and
+report builders are not touched.
+"""
 import json
-import sys
 
 import claude_hook.claude_hook_tool_stats as hook
-
-
-def _run_main(monkeypatch, capsys, stdin_text):
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin_text))
-    return hook.main()
+from claude_hook.claude_hook import claude_hook_cli
+from clacoto.tool_ import tool_stats as core
 
 
 def _fake_stats(**kw):
@@ -25,9 +25,13 @@ def _fake_html(stats):
 
 
 def _stub(monkeypatch, collect=None, report=None, html=None):
-    monkeypatch.setattr(hook, 'tool_stats_collect', collect or _fake_stats)
-    monkeypatch.setattr(hook, 'tool_stats_report', report or _fake_report)
-    monkeypatch.setattr(hook, 'tool_stats_html', html or _fake_html)
+    monkeypatch.setattr(core, 'tool_stats_collect', collect or _fake_stats)
+    monkeypatch.setattr(core, 'tool_stats_report', report or _fake_report)
+    monkeypatch.setattr(core, 'tool_stats_html', html or _fake_html)
+
+
+def _say(prompt, cwd='/demo'):
+    return hook.claude_hook_tool_stats({'prompt': prompt, 'cwd': cwd})
 
 
 def test_command_parsing():
@@ -39,65 +43,74 @@ def test_command_parsing():
     assert hook.claude_hook_tool_stats_command('show me the stats') is None  # not at the start — not a command
 
 
-def test_trigger_prints_report_exit_2(monkeypatch, capsys, tmp_path):
+def test_trigger_reports_through_the_block_channel(monkeypatch, capsys, tmp_path):
     _stub(monkeypatch)
-    rc = _run_main(monkeypatch, capsys,
-                   json.dumps({'prompt': '/tool-stats 30', 'cwd': str(tmp_path)}))
-    assert rc == 2
-    out = capsys.readouterr()
-    assert '# Tools' in out.err and '30 d' in out.err and out.out == ''
+    answer = _say('/tool-stats 30', cwd=str(tmp_path))
+    assert answer['decision'] == 'block'
+    assert '# Tools' in answer['reason'] and '30 d' in answer['reason']
+
+    assert claude_hook_cli(hook.claude_hook_tool_stats, hook.HOOK,
+                           {'prompt': '/tool-stats 30', 'cwd': str(tmp_path)}) == 2
+    caught = capsys.readouterr()
+    assert '# Tools' in caught.err and caught.out == ''
 
 
-def test_non_trigger_exit_0_silent(monkeypatch, capsys):
+def test_non_trigger_reads_nothing(monkeypatch):
     calls = []
     _stub(monkeypatch, collect=lambda **kw: calls.append(kw) or {})
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': 'hello', 'cwd': '/demo'}))
-    assert rc == 0 and calls == []  # journals are not read at all
-    assert capsys.readouterr().err == ''
+    assert _say('hello') == {}                                    # journals are not read at all
 
 
-def test_broken_input_exit_0_silent(monkeypatch, capsys):
-    _stub(monkeypatch)
-    rc = _run_main(monkeypatch, capsys, 'not json at all')
-    assert rc == 0 and capsys.readouterr().err == ''
+def test_broken_event_answers_silently(capsys):
+    assert claude_hook_cli(hook.claude_hook_tool_stats, hook.HOOK, {}) == 0
+    caught = capsys.readouterr()
+    assert (caught.out, caught.err) == ('', '')
 
 
-def test_broken_journal_exit_0_silent(monkeypatch, capsys):
+def test_own_breakage_lets_the_prompt_through(monkeypatch, capsys):
+    """A broken report builder is no reason to drop the human's input: the pass with a line in stderr."""
     def boom(**kw):
         raise ValueError('broken journal')
 
     _stub(monkeypatch, collect=boom)
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': 'stats', 'cwd': '/demo'}))
-    assert rc == 0 and capsys.readouterr().err == ''  # the failure is swallowed, a human input is not crashed
+
+    assert claude_hook_cli(hook.claude_hook_tool_stats, hook.HOOK,
+                           {'prompt': 'stats', 'cwd': '/demo'}) == 0
+    assert 'hook failed, call allowed' in capsys.readouterr().err
 
 
-def test_html_file_written(monkeypatch, capsys, tmp_path):
+def test_html_file_written(monkeypatch, tmp_path):
     _stub(monkeypatch)
-    monkeypatch.setattr('clacoto.tool_.tool_stats.TOOL_STATS_REPORTS_DIR',str(tmp_path / 'reports'))
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
-    out = capsys.readouterr()
-    assert rc == 2 and 'Report saved:' in out.err
-    path = out.err.strip().splitlines()[-1].split(': ', 1)[1]
+    monkeypatch.setattr(core, 'TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+
+    reason = _say('/tool-stats html')['reason']
+    assert 'Report saved:' in reason
+    path = reason.strip().splitlines()[-1].split(': ', 1)[1]
     assert path.endswith('.html') and '<!doctype html>' in open(path, encoding='utf-8').read()
 
 
-def test_pdf_file_written(monkeypatch, capsys, tmp_path):
+def test_pdf_file_written(monkeypatch, tmp_path):
     _stub(monkeypatch)
-    monkeypatch.setattr('clacoto.tool_.tool_stats.TOOL_STATS_REPORTS_DIR',str(tmp_path / 'reports'))
-    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_pdf',
+    monkeypatch.setattr(core, 'TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    monkeypatch.setattr(core, '_tool_stats_pdf',
                         lambda html_path, out_pdf, chrome=None, timeout_s=30:
                         open(out_pdf, 'w').write('%PDF-1.4 fake'))
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats 7 pdf', 'cwd': '/demo'}))
-    out = capsys.readouterr()
-    assert rc == 2 and 'Report saved:' in out.err
-    path = out.err.strip().splitlines()[-1].split(': ', 1)[1]
+
+    reason = _say('/tool-stats 7 pdf')['reason']
+    assert 'Report saved:' in reason
+    path = reason.strip().splitlines()[-1].split(': ', 1)[1]
     assert path.endswith('.pdf') and open(path).read().startswith('%PDF')
 
 
-def test_write_failure_degrades_gracefully(monkeypatch, capsys):
-    # an unwritable home: the file is not written, but the report is still printed
+def test_write_failure_degrades_gracefully(monkeypatch):
+    # an unwritable home: the file is not written, but the report is shown anyway
     _stub(monkeypatch)
-    monkeypatch.setattr('clacoto.tool_.tool_stats.TOOL_STATS_REPORTS_DIR','/proc/definitely-not-writable/reports')
-    rc = _run_main(monkeypatch, capsys, json.dumps({'prompt': '/tool-stats html', 'cwd': '/demo'}))
-    out = capsys.readouterr()
-    assert rc == 2 and '# Tools' in out.err and 'Report saved:' not in out.err
+    monkeypatch.setattr(core, 'TOOL_STATS_REPORTS_DIR', '/proc/definitely-not-writable/reports')
+
+    reason = _say('/tool-stats html')['reason']
+    assert '# Tools' in reason and 'Report saved:' not in reason
+
+
+def test_the_card_says_what_the_wiring_says():
+    assert hook.HOOK['event'] == 'UserPromptSubmit'
+    assert hook.HOOK['kind'] == 'show'
