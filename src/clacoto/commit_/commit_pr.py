@@ -1,6 +1,8 @@
 """
 Where the branch commits went: base, PRs, orphaned commits — at a glance.
 
+Search: did my branch commits land in the base, orphaned commits of a branch, where did the branch commits go, commits missing from a pr
+
 A commit made into a branch lives in anxiety until it lands in the base. Between
 `git push` and `master` stands a PR, and it may merge **before** the next ones
 arrive into the branch: a push into a dead PR goes nowhere, commits hang in a closed
@@ -34,6 +36,8 @@ _COMMIT_PR_FIELDS = ('number,title,state,headRefName,headRefOid,mergedAt')
 
 def commit_pr_view(branch: str = '', base: str = '', root: str = '.') -> dict:
     """Where the current branch commits went.
+
+    Search: where the branch commits went, base prs and orphaned commits at a glance, which commits did not land anywhere
 
     Args:
         branch: branch; empty — current.
@@ -80,6 +84,8 @@ def commit_pr_view(branch: str = '', base: str = '', root: str = '.') -> dict:
 def commit_pr_create(view: dict, root: str = '.') -> dict:
     """Open a second PR for orphaned commits: title and body — from the commits themselves.
 
+    Search: open a pr for the orphaned commits, pr from commits that missed the merge, second pr for lost commits
+
     ⚠ The body is the messages of the commits that did not arrive: they were already written
     by the style (`commit_style`), retelling them by hand a second time is the path
     to words diverging from deeds.
@@ -100,7 +106,10 @@ def commit_pr_create(view: dict, root: str = '.') -> dict:
 
 
 def commit_pr_format(view: dict) -> str:
-    """Outcome in words: where each branch commit is and what to do about it."""
+    """Outcome in words: where each branch commit is and what to do about it.
+
+    Search: commit journey in words, what to do about each branch commit, readable pr check outcome
+    """
     lines = [f"branch `{view['branch']}` against `{view['base']}`: "
              f"commits not arrived {len(view['commits'])}, "
              f"branch PRs: {len(view['prs']) or 'none'}"]

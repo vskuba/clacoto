@@ -1,6 +1,8 @@
 """
 Commit against the history style: `<module>: <what and why>`.
 
+Search: commit message against the history style, module colon what and why in a subject, is my commit message in house style
+
 The commit here is read by someone who in half a year asks "why was this". The style
 is one for all the person's repositories: prefix — the module that was edited (such
 a file/directory exists in the repo), then — what and why, not "fix". Before `git commit`
@@ -23,6 +25,8 @@ _STOP = {'fix', 'правка', 'правки', 'wip', 'update', 'обновле
 
 def commit_style_lint(n=1, ref='HEAD', root='.') -> list[dict]:
     """Last n history messages against the style; a list of findings {ref, subject, why}.
+
+    Search: lint last commit messages against the style, findings of bad subjects in history, check commit subjects for module prefix
 
     Args:
         n: how many last messages to look at.

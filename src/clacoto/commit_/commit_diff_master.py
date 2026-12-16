@@ -1,6 +1,8 @@
 """
 Branch check against master before shipping: what will go — commits, files, risks.
 
+Search: what will go to master when i push, branch against master before shipping, commits and files and risks of the branch, is this branch safe to merge
+
 `git push` to master is not "sent the texts", it is **launching the ship**: CI on
 the trigger carries HEAD to the server, `bluegreen.sh` switches the slot. Looking at
 `git log --oneline` then means seeing only the first half of the change: commits
@@ -40,6 +42,8 @@ _COMMIT_DIFF_MASTER_FLAGS = {
 
 def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dict:
     """What will go to the ship: commits, files, risks.
+
+    Search: what will go to the ship from the branch, commits files and risks against master, pre push branch check against the base
 
     Args:
         branch: branch; empty — current.
@@ -121,6 +125,8 @@ def commit_diff_master_link(merge_base: str, head: str,
                             root: str = '.') -> str:
     """Comparison link in the web interface: the same diff, but for human eyes.
 
+    Search: comparison link in the web interface for the branch diff, same diff for human eyes, github compare url base and head
+
     ⚠ The pair is mandatory: base and head must be **on the server** — before push
     the unpushed head is not there and GitHub will answer 404. For a not yet sent
     slice only the local `--diff` is valid; the link becomes alive together
@@ -145,7 +151,10 @@ def commit_diff_master_link(merge_base: str, head: str,
 
 def commit_diff_master_report(view: dict, patch: bool = False,
                               root: str = '.') -> str:
-    """Outcome in words: commits, files, totals, flags; with `patch` — the whole diff too."""
+    """Outcome in words: commits, files, totals, flags; with `patch` — the whole diff too.
+
+    Search: branch diff outcome in words, commits files totals and flags of the diff, readable report of what will ship
+    """
     lines = [f"`{view['branch']}` against `{view['base']}` "
              f"(base {view['merge_base']}): ahead {view['ahead']}, "
              f"behind {view['behind']}"]

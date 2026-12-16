@@ -1,6 +1,8 @@
 """
 Commit status checks: whether the CI run of this code is alive and where it is now.
 
+Search: what did the ci answer after the push, is the ci of this commit alive, status checks of a commit
+
 A cheap oracle for the "pushed — what answered" moment. The expensive path is the CI API itself
 (`circleci_`, Jenkins logs, …): authorization, uuid, call chains. The cheap one —
 GitHub, which CI itself reports to along the way: `gh api
@@ -24,6 +26,8 @@ import subprocess
 
 def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
     """All status checks and check-runs of a commit.
+
+    Search: all status checks of a commit, check runs of a sha on github, ci checks where the commit is now
 
     Args:
         sha: full or short hash — GitHub will accept.
@@ -54,7 +58,10 @@ def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
 
 
 def commit_status_is_head(sha: str, branch: str, repo_dir: str = '.') -> bool:
-    """Whether the commit lies at the branch head (just in case via ls-remote, without gh)."""
+    """Whether the commit lies at the branch head (just in case via ls-remote, without gh).
+
+    Search: is the commit at the branch head, does origin head equal this sha, ls remote check without gh
+    """
     try:
         head = subprocess.run(['git', '-C', repo_dir, 'ls-remote', 'origin', f'refs/heads/{branch}'],
                               capture_output=True, text=True, check=True).stdout.split()

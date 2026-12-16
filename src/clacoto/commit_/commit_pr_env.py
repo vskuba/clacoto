@@ -2,6 +2,8 @@
 A feature into environments before master — one command: PRs of the branch into `dev` and `staging`, merge, and on
 conflict — a base sync into the environment with lock-file resolution.
 
+Search: ship a feature to dev and staging before master, one command environment deploy by pr, merge feature into environments with lock resolution
+
 The order of checking a change on Acme services: the feature first goes to `dev` and
 `staging` (checked there), and only then — to `master` (`commit_pr_ship`).
 By hand that is two PRs per repository, `gh` retries on network misses and — when
@@ -66,6 +68,8 @@ def commit_pr_env(root: str = '.', envs=('dev', 'staging'), base: str = 'master'
                   dry: bool = False) -> dict:
     """Feature branch — by PRs into each environment.
 
+    Search: feature branch into each environment by prs, open prs into dev and staging at once, ship to environments before master
+
     Args:
         root: repository directory, current branch — the feature one.
         envs: environments in order.
@@ -104,6 +108,8 @@ def commit_pr_env(root: str = '.', envs=('dev', 'staging'), base: str = 'master'
 def commit_pr_env_sync(root: str, base: str, env: str, dry: bool = False) -> dict:
     """Base sync into the environment with lock-file resolution.
 
+    Search: sync the base into an environment, merge master into dev with lock file resolution, resolve environment branch conflicts
+
     Returns:
         `{'pr', 'state': 'merged'|'already'|'dry', 'resolved': [lock files taken from the base]}`.
 
@@ -140,7 +146,10 @@ def commit_pr_env_sync(root: str, base: str, env: str, dry: bool = False) -> dic
 
 
 def commit_pr_env_markers(root: str, paths) -> list:
-    """Conflict markers: `[(path, line number, line)]` over existing files."""
+    """Conflict markers: `[(path, line number, line)]` over existing files.
+
+    Search: conflict markers with line numbers, which files are still conflicted, list of merge conflict lines
+    """
     found = []
     for rel in paths:
         path = Path(root) / rel

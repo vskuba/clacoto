@@ -1,6 +1,8 @@
 """
 Feature into the base and dev/staging syncs — one command instead of "five moves".
 
+Search: feature into the base and environment syncs in one command, the whole ship chain instead of five moves, pr to master then sync dev and staging
+
 The order for every prod repository is the same every time: a PR of the feature branch
 into `master`, merge, and two more sync PRs `master → dev` and `master → staging`,
 otherwise the environments lag behind and the next deploy carries someone else's. By hand that is ten
@@ -49,6 +51,8 @@ def commit_pr_ship(root: str = '.', title: str = '', body: str = '',
                    dry: bool = False) -> dict:
     """Walk the whole chain: feature → base → syncs into environments.
 
+    Search: walk the whole ship chain, feature to base to environment syncs, one command release for prod repos
+
     Args:
         root: repository directory.
         title: PR title; empty — the last commit of the branch.
@@ -89,7 +93,10 @@ def commit_pr_ship(root: str = '.', title: str = '', body: str = '',
 
 
 def commit_pr_ship_pr_ensure(root: str, head: str, base: str, title: str, body: str) -> int:
-    """Number of the open PR head→base; none — create one. A repeated create is no trouble."""
+    """Number of the open PR head→base; none — create one. A repeated create is no trouble.
+
+    Search: open pr head to base or take the existing one, ensure an open pull request, create a pr only if none exists
+    """
     got = subprocess.run(['gh', 'pr', 'list', '--head', head, '--base', base,
                           '--state', 'open', '--json', 'number'],
                          cwd=root, capture_output=True, text=True)
@@ -113,6 +120,8 @@ def commit_pr_ship_pr_ensure(root: str, head: str, base: str, title: str, body: 
 
 def commit_pr_ship_retry(argv: list, cwd: str, attempts: int = _RETRY) -> str:
     """gh/git with retry: i/o timeout to api.github.com is a routine occurrence here.
+
+    Search: gh command with retry on timeouts, github api i o timeout retry, push or gh call that retries itself
 
     Raises:
         RuntimeError: `attempts` in a row the command returned a nonzero code; the text carries
