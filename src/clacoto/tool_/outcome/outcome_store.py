@@ -253,36 +253,52 @@ def outcome_store_local_ignore(root) -> bool:
         return False
 
 
+def outcome_store_record_from_recipe(recipe) -> OutcomeRecord | None:
+    """A legacy recipe as an OUTCOME record — the one recipe→record translation.
+
+    Search: recipe to outcome record, recipe as outcome, translate a recipe to the pattern.
+
+    A recipe's task becomes the Outcome phrase (`outcome_phrase`); each step's `path.py:name`
+    reference becomes a Do line (`cct pkg.module name`); its phrases plus the task are the query
+    keys. None when the recipe has no task or no resolvable step. Shared by the migrate-read
+    (`outcome_store_migrate`) and the recipe writer (`tool_recipe_store_save`) so the translation
+    lives in one place — the record is the pattern, nothing of the legacy shape rides into it.
+    """
+    recipe = recipe if isinstance(recipe, dict) else {}
+    task = str(recipe.get('task') or '').strip()
+    if not task:
+        return None
+    do = []
+    for step in recipe.get('steps') or []:
+        parsed = tool_recipe_split_fn(step.get('fn', '') if isinstance(step, dict) else '')
+        if not parsed:
+            continue
+        where, name = parsed
+        module = where[:-3].replace('/', '.') if where.endswith('.py') else where.replace('/', '.')
+        do.append(f'cct {module} {name}')
+    if not do:
+        return None
+    queries = list(dict.fromkeys([task] + [str(p) for p in recipe.get('phrases') or []]))
+    return OutcomeRecord(outcome=outcome_phrase(task), kind='tool', do=do,
+                         queries=queries[:OUTCOME_QUERIES_MAX])
+
+
 def outcome_store_migrate(root) -> dict:
     """Read the old `.recipe/*.jsonl` recipes as outcome records — no rewrite (migrate-read).
 
     Search: migrate-read recipes, old recipe as outcome, recipe to outcome record.
 
-    A recipe's task becomes the Outcome phrase; each step's `path.py:name` reference becomes a
-    Do line (`cct pkg.module name`); its phrases plus the task are the query keys. The intent id
-    comes from the task. Recipes with no resolvable step are skipped. The trusted store is
-    untouched — this only reads (through the recipes' own read-only folder loader).
+    Each recipe translates through `outcome_store_record_from_recipe` (the shared translation);
+    the intent id comes from the task. Recipes with no resolvable step are skipped. The trusted
+    store is untouched — this only reads (through the recipes' own read-only folder loader).
     """
     folder = Path(root) / TOOL_RECIPE_FOLDER
     out = {}
     for recipe in tool_recipe_store_dir_load(folder, owner=str(root)):
-        task = str(recipe.get('task') or '').strip()
-        if not task:
+        record = outcome_store_record_from_recipe(recipe)
+        if record is None:
             continue
-        do = []
-        for step in recipe.get('steps') or []:
-            parsed = tool_recipe_split_fn(step.get('fn', ''))
-            if not parsed:
-                continue
-            where, name = parsed
-            module = where[:-3].replace('/', '.') if where.endswith('.py') else where.replace('/', '.')
-            do.append(f'cct {module} {name}')
-        if not do:
-            continue
-        queries = list(dict.fromkeys([task] + [str(p) for p in recipe.get('phrases') or []]))
-        record = OutcomeRecord(outcome=outcome_phrase(task), kind='tool', do=do,
-                               queries=queries[:OUTCOME_QUERIES_MAX])
-        out[outcome_intent_id(task)] = record.to_dict()
+        out[outcome_intent_id(str(recipe.get('task') or ''))] = record.to_dict()
     return out
 
 

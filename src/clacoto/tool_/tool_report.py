@@ -142,6 +142,34 @@ def tool_report_html(data: dict, layout: str = '') -> str:
     return _tool_report_page(_tool_report_model_from_cards(data or {}), layout)
 
 
+# Self-containment of a report page: it renders offline from a file:// page — no CDN, no fonts,
+# no libraries from the net. The one address the page may name is the session server on this
+# machine: the candidate buttons act through it, and while the server is down the page degrades
+# to the manual command and still works offline. A URL whose host is not this machine is the
+# violation the check below reports.
+TOOL_REPORT_LOCAL_HOSTS = ('127.0.0.1', 'localhost', '[::1]')
+
+
+def tool_report_external_urls(page: str) -> list:
+    """The addresses of the page that live off this machine — the self-containment check.
+
+    Search: report is self contained, no external links in report html, forbid cdn in report page
+
+    Args:
+        page: the rendered report text.
+
+    Returns:
+        list: every `http(s)://…` URL whose host is not this machine; empty — the page opens
+        and works with the network unplugged.
+    """
+    def host_of(url: str) -> str:
+        rest = url.split('://', 1)[1]
+        return rest.split('/', 1)[0].split(':', 1)[0]
+
+    return [url for url in re.findall(r'https?://[^\s"\'<>()]+', page)
+            if host_of(url) not in TOOL_REPORT_LOCAL_HOSTS]
+
+
 def tool_report_fill(page: str, tokens: dict) -> str:
     """
     Substitute values into the `{{NAME}}` token of an HTML page — the shared mechanism of the layout and the report.

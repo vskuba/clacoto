@@ -1,12 +1,25 @@
 """
-Recipe save CLI: `python3 -m tool_.recipe.tool_recipe_save --task … --step …`.
+Recipe save CLI: `python3 -m tool_.recipe.tool_recipe_save --task … --step …`,
+or by candidate id: `python3 -m tool_.recipe.tool_recipe_save --candidate <id>`.
+
+The candidate modes are what the report's [Save]/[Not needed] buttons drive (through the
+session switch server) — one click instead of a command line nobody runs:
+`--candidate <id>` reads the cached report (`stats.json`), builds the task phrase, the
+resolved steps and the `order` why-text with its evidence itself, runs the same checks the
+manual save runs and writes a trusted outcome record into the chain project's outcome store
+`.clacoto/memory/` (`--project <root>` overrides the project); `--dismiss <id>` records "not
+needed" as a forget mark in the same store (the machine-local half), which the report and
+`--auto` skip; `--auto` saves every candidate executed `TOOL_RECIPE_CANDIDATE_AUTO_MIN`+ times
+that resolves and is not dismissed. These three print one JSON line `{"ok": …, "message": …,
+"path": …}` for the server to forward, and kick off the detached report refresh so the
+candidate leaves the list right away.
 
 The command builds a recipe from the arguments, checks it (`tool_recipe_check`), cross-checks
 it against the current search (if the search already finds the chain the save is noise: a
-refusal, override — `--force`) and writes a line into `<project root>/.recipe/<area>.jsonl`
-— the personal recipes folder of the project where the command ran (recipes are personal
-and never go into git, whatever functions the chain is made of). It prints where the recipe
-was written — the path and the area are visible to the saver without reading the code.
+refusal, override — `--force`) and saves it as a TRUSTED outcome record (2+ Do steps) through
+`outcome_store` into `<project root>/.clacoto/memory/<intent>.json` — the project's search
+memory, one store for the saved recipe and its forget mark. It prints where the recipe was
+written — the path is visible to the saver without reading the code.
 
     python3 -m tool_.recipe.tool_recipe_save \
         --task 'take a screenshot of a page and send it to telegram' \
@@ -21,15 +34,19 @@ Without it the recipe is not saved: a chain the search finds anyway is not worth
 the cross-check against the search runs before the write.
 
 Exit codes: 0 — written; 1 — the recipe is not savable (the search already finds the chain
-without `--force`, a duplicate `id`); 2 — the arguments did not parse (an empty task, a broken
-`--step`, no `--why`/`--why-text`) or a step reference leads to no file in any root (a spare
-prefix like `.clacoto/`, `src/` is fixed by itself, the rest goes here; the check — by `--root`).
+without `--force`, a task already trusted, fewer than 2 tool steps, no `.clacoto/` project);
+2 — the arguments did not parse (an empty task, a broken `--step`, no `--why`/`--why-text`) or a
+step reference leads to no file in any root (a spare prefix like `.clacoto/`, `src/` is fixed by
+itself, the rest goes here; the check — by `--root`).
 
 Search: save a recipe; store a tool chain CLI; recipe save command; recipe from arguments.
 """
 import argparse
+import json
+import os
 import re
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -44,13 +61,23 @@ if __package__ in (None, ''):
 
 from clacoto.project.project import CLACOTO_DIR, PROJECT_LEGACY_TOOLS_DIR
 from clacoto.tool_.tool_find import _kinship, _tokens
+from clacoto.tool_.recipe.tool_recipe_candidates import (
+    TOOL_RECIPE_CANDIDATE_AUTO_MIN,
+    tool_recipe_candidates_dismiss,
+    tool_recipe_candidates_from_cache,
+    tool_recipe_candidates_resolve_refs,
+    tool_recipe_candidates_task,
+    tool_recipe_candidates_why_text,
+    tool_recipe_candidates_auto,
+    tool_recipe_candidates_scan,
+)
 from clacoto.tool_.recipe.tool_recipe_live import tool_recipe_live
+from clacoto.tool_.recipe import tool_recipe_store
 from clacoto.tool_.recipe.tool_recipe_store import (
     TOOL_RECIPE_WHYS,
-    tool_recipe_area,
     tool_recipe_check,
-    tool_recipe_save,
     tool_recipe_split_fn,
+    tool_recipe_store_save,
 )
 
 TOOL_RECIPE_SAVE_SLUG_SPLIT = re.compile(r'[^0-9a-zа-яё_-]+', re.UNICODE)
@@ -67,6 +94,12 @@ def tool_recipe_save_main(argv=None) -> int:
     ns = _tool_recipe_parse(argv)
     if ns is None:
         return 2
+    if ns.candidate is not None:
+        return _tool_recipe_candidates_cli(ns.candidate, ns.project)
+    if ns.dismiss is not None:
+        return _tool_recipe_dismiss_cli(ns.dismiss, ns.project)
+    if ns.auto:
+        return _tool_recipe_auto_cli(ns.project)
 
     recipe = _tool_recipe_build(ns)
     problems = tool_recipe_check(recipe)
@@ -97,19 +130,196 @@ def tool_recipe_save_main(argv=None) -> int:
         return 1
 
     try:
-        path = tool_recipe_save(recipe)
+        path = tool_recipe_store_save(recipe)
     except ValueError as exc:
         print(f'⚠ Not written: {exc}', file=sys.stderr)
         return 1
 
     print(f'Saved: {path}')
-    print(f'  where: the personal recipes folder of the project (never goes into git);'
-          f' area "{tool_recipe_area(recipe["steps"])}" — the namespace of the first step;'
-          f' the id is unique in the area file')
+    print('  where: the project outcome store (.clacoto/memory/) — a trusted outcome record,'
+          ' one per task intent; the pattern is committed, the machine-local evidence is not')
     return 0
 
 
 # ── implementation details ──
+
+# A candidate id: 12 hex of `tool_recipe_candidates_id`; the tolerant range fits future lengths.
+TOOL_RECIPE_CANDIDATE_CLI_ID = re.compile(r'[0-9a-f]{4,64}')
+
+
+def _tool_recipe_candidates_cli(cid: str, project: str | None) -> int:
+    """`--candidate <id>`: save the cached report candidate; one JSON line, the report refresh after.
+
+    Search: save recipe candidate by id, one click save from report, candidate recipe save json
+
+    Returns:
+        int: 0 — saved; 1 — not savable (no such candidate, a dead cache, unresolvable refs,
+        the search already finds the chain, a duplicate id) — the JSON line carries the reason.
+    """
+    if not TOOL_RECIPE_CANDIDATE_CLI_ID.fullmatch(str(cid or '').strip().lower()):
+        _tool_recipe_json({'ok': False, 'message': f'not a candidate id: {cid!r}'})
+        return 2
+    row = _tool_recipe_candidates_row(cid)
+    if row.get('error'):
+        code, out = 1, {'ok': False, 'message': f'{row["error"]} — refresh with cct stats --refresh'}
+    else:
+        code, out = _tool_recipe_candidates_store(row, project or '')  # refreshes on success
+    _tool_recipe_json(out)
+    return code
+
+
+def _tool_recipe_dismiss_cli(cid: str, project: str | None) -> int:
+    """`--dismiss <id>`: record the candidate as not needed; the report and `--auto` skip it."""
+    cid = str(cid or '').strip().lower()
+    if not TOOL_RECIPE_CANDIDATE_CLI_ID.fullmatch(cid):
+        _tool_recipe_json({'ok': False, 'message': f'not a candidate id: {cid!r}'})
+        return 2
+    row = _tool_recipe_candidates_row(cid)
+    if row.get('error'):
+        _tool_recipe_json({'ok': False, 'message': f'{row["error"]} — refresh with cct stats --refresh'})
+        return 1
+    path = tool_recipe_candidates_dismiss(
+        cid, key=row.get('key', ''), task=row.get('task', ''),
+        project=row.get('project') or _tool_recipe_project_label(project or ''),
+        now=time.time(), root=row.get('root') or project or '')
+    if not path:
+        _tool_recipe_json({'ok': False, 'message': 'no .clacoto/ project to record the forget mark in'})
+        return 1
+    _tool_recipe_json({'ok': True, 'message': 'dismissed', 'path': str(path)})
+    _tool_recipe_refresh()
+    return 0
+
+
+def _tool_recipe_auto_cli(project: str | None) -> int:
+    """`--auto`: save every mature candidate; prints what it saved, then one JSON summary line."""
+    scan = tool_recipe_candidates_scan()
+    if scan.get('error'):
+        _tool_recipe_json({'ok': False,
+                           'message': f'the cached report is unusable: {scan["error"]}'
+                                      ' — refresh it with cct stats --refresh'})
+        return 1
+    saved, skipped = [], []
+    for row in tool_recipe_candidates_auto(scan):
+        code, out = _tool_recipe_candidates_store(row, project or '', spawn=False)
+        print(f'{"saved" if code == 0 else "skipped"} candidate {row["id"]}: '
+              f'{(str(out.get("message") or "") + " " + str(out.get("path") or "")).rstrip()}')
+        (saved if code == 0 else skipped).append(row['id'])
+    if saved:
+        _tool_recipe_refresh()
+    _tool_recipe_json({'ok': True,
+                       'message': f'saved {len(saved)}, skipped {len(skipped)}'
+                       if (saved or skipped) else 'nothing to save — no candidate matured',
+                       'saved': saved, 'skipped': skipped})
+    return 0
+
+
+def _tool_recipe_candidates_store(row: dict, project: str, spawn: bool = True) -> tuple:
+    """Build the recipe of one candidate row and save it through the ordinary manual path.
+
+    The recipe is the candidate itself: id `cand-<candidate id>` (greppable, one per chain),
+    the task phrase of the cache, the steps resolved NOW (the cache may be older than the
+    code), why `order` with the execution evidence as its text. The write lands in the
+    chain's project: the process steps into it first, so the auto-roots and the outcome store
+    are exactly the ones a manual save in that project would use. The store's one writer seam
+    (`_tool_recipe_write_record`) turns the recipe into a trusted outcome record (2+ Do steps)
+    and writes it ONLY through `outcome_store` into `.clacoto/memory/<intent>.json`.
+
+    Returns:
+        tuple: `(exit code, the JSON result dict)` — `spawn` False lets `--auto` refresh once.
+    """
+    tools = list(row.get('tools') or [])
+    cid = str(row.get('id') or '')
+    if not tools or not cid:
+        return 1, {'ok': False, 'message': 'the cached candidate row is empty'}
+    root = str(project or row.get('root') or '')
+    if root and not os.path.isdir(root):
+        return 1, {'ok': False, 'message': f'the chain project is gone: {root}'}
+    refs, resolved = tool_recipe_candidates_resolve_refs(tools, root)
+    if not resolved:
+        return 1, {'ok': False, 'message': 'a step ref does not resolve to a real file:function —'
+                                           ' save it by hand ("how to save by hand" in the report)'}
+    recipe = {
+        'id': f'cand-{cid}',
+        'task': str(row.get('task') or '') or tool_recipe_candidates_task(tools),
+        'phrases': [],
+        'steps': [{'text': _tool_recipe_step_label(ref), 'fn': ref} for ref in refs],
+        'why': 'order',
+        'why_text': tool_recipe_candidates_why_text(row.get('count') or 0,
+                                                   str(row.get('project') or '')),
+        'added': date.today().isoformat(),
+    }
+    problems = tool_recipe_check(recipe)
+    if problems:
+        return 1, {'ok': False, 'message': '; '.join(problems)}
+    home = os.getcwd()
+    try:
+        if root:
+            os.chdir(root)
+            # The project root is cached per process for the run's cwd; stepping into the
+            # chain's project changes the run's context, and the cache contract says: on a
+            # cwd change the cache is dropped. Without this, an `--auto` run that saves chains
+            # of two projects writes the second chain into the first project's outcome store.
+            tool_recipe_store._ROOT_CACHE = None
+        # Auto-roots from the chain project's own cwd — exactly what a manual save run there
+        # would use: the refs are relative to the project's tool dirs, not to the project root.
+        roots = _tool_recipe_roots([])
+        recipe, dead_steps, _fixed = _tool_recipe_verify_steps(recipe, roots)
+        if dead_steps:
+            return 1, {'ok': False, 'message': '; '.join(dead_steps)}
+        if _tool_recipe_search_finds(recipe['task'], recipe['steps'], roots):
+            return 1, {'ok': False,
+                       'message': 'the search already finds this chain — no recipe needed'}
+        try:
+            path = tool_recipe_store_save(recipe)
+        except ValueError as exc:
+            return 1, {'ok': False, 'message': f'not written: {exc}'}
+    finally:
+        os.chdir(home)
+        tool_recipe_store._ROOT_CACHE = None    # back home — the cache again knows nothing
+    if spawn:
+        _tool_recipe_refresh()
+    return 0, {'ok': True, 'message': 'saved', 'path': str(path)}
+
+
+def _tool_recipe_candidates_row(cid: str) -> dict:
+    """The candidate row by id from the cached report; `{'error': …}` when the cache cannot answer.
+
+    A row found without the id meta (an older cache) still works: the id is recomputed from
+    the steps, so a stale cache maps — unless the id lands on another chain, which the
+    recomputed id would not be; then the cache simply answers "not in it".
+    """
+    cid = str(cid or '').strip().lower()
+    if not TOOL_RECIPE_CANDIDATE_CLI_ID.fullmatch(cid):
+        return {'error': f'not a candidate id: {cid!r}'}
+    found = tool_recipe_candidates_from_cache(cid)
+    if found is None:
+        return {'error': f'candidate {cid} is not in the cached report'}
+    return found
+
+
+def _tool_recipe_project_label(path: str) -> str:
+    """The project label of a path for the dismissed store: the folder basename."""
+    return os.path.basename(str(path or '').rstrip(os.sep))
+
+
+def _tool_recipe_step_label(ref: str) -> str:
+    """The step text of a resolved ref: the function name, readable."""
+    return str(ref.rpartition(':')[2] or ref).replace('_', ' ').strip()
+
+
+def _tool_recipe_json(out: dict) -> None:
+    """The one JSON line the session server parses off stdout — last line, single object."""
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def _tool_recipe_refresh() -> None:
+    """Kick the detached report refresh so the acted-on candidate leaves the list at once."""
+    try:
+        from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_spawn  # noqa: PLC0415
+        clacoto_stats_cache_spawn()
+    except Exception:  # noqa: BLE001 — the refresh is courtesy; the save itself already happened
+        pass
+
 
 def _tool_recipe_parse(argv) -> argparse.Namespace | None:
     """Parse the CLI arguments; unfit arguments — `None` (exit code 2).
@@ -118,16 +328,27 @@ def _tool_recipe_parse(argv) -> argparse.Namespace | None:
     returned, and the caller exits with code 2.
     """
     ap = argparse.ArgumentParser(
-        description='Save a recipe: a task in words and a chain of functions that covers it.')
-    ap.add_argument('--task', required=True, help='the task in human words')
+        description='Save a recipe: a task in words and a chain of functions that covers it,'
+                    ' or a report candidate by its id.')
+    ap.add_argument('--candidate', default=None, metavar='ID',
+                    help='save the report candidate with this id, built from the cached report;'
+                         ' prints one JSON line')
+    ap.add_argument('--dismiss', default=None, metavar='ID',
+                    help='record the candidate with this id as not needed; the report hides it')
+    ap.add_argument('--auto', action='store_true',
+                    help=f'save every candidate executed {TOOL_RECIPE_CANDIDATE_AUTO_MIN}+'
+                         ' times that resolves and is not dismissed; prints what it saved')
+    ap.add_argument('--project', default=None, metavar='DIR',
+                    help='the chain project for --candidate/--auto (whose outcome store is written);'
+                         ' defaults to the project the candidate was executed in')
+    ap.add_argument('--task', help='the task in human words')
     ap.add_argument('--phrase', action='append', default=[], metavar='TEXT',
                     help='another wording of the same task; repeatable, optional')
-    ap.add_argument('--step', action='append', default=[], required=True,
-                    metavar='TEXT=path.py:fn',
+    ap.add_argument('--step', action='append', default=[], metavar='TEXT=path.py:fn',
                     help='a chain step: the step text and the function reference joined by `=`; repeatable')
-    ap.add_argument('--why', required=True, choices=sorted(TOOL_RECIPE_WHYS), metavar='CATEGORY',
+    ap.add_argument('--why', choices=sorted(TOOL_RECIPE_WHYS), metavar='CATEGORY',
                     help='storage reason: hidden_step, context_choice, order or split')
-    ap.add_argument('--why-text', required=True, metavar='TEXT',
+    ap.add_argument('--why-text', metavar='TEXT',
                     help='the reason in words: what the recipe adds beyond a search hit')
     ap.add_argument('--note', default=None, help='an optional note to the recipe')
     ap.add_argument('--id', default=None, help='the recipe slug; defaults to the task')
@@ -137,6 +358,23 @@ def _tool_recipe_parse(argv) -> argparse.Namespace | None:
                     help='save even if the search already finds the chain; the record gets force: true')
     ns = ap.parse_args(argv)
 
+    if ns.candidate is not None or ns.dismiss is not None or ns.auto:
+        # A candidate mode builds the recipe from the cached report itself: the manual
+        # authoring arguments do not belong next to it.
+        if ns.task or ns.step or ns.why or ns.why_text:
+            print('⚠ --candidate/--dismiss/--auto build the recipe from the cached report;'
+                  ' --task/--step/--why do not go with them', file=sys.stderr)
+            return None
+        ns.steps = []
+        return ns
+
+    missing = [name for name, given in (('--task', ns.task), ('--step', ns.step),
+                                        ('--why', ns.why), ('--why-text', ns.why_text))
+               if not given]
+    if missing:
+        print(f'⚠ {", ".join(missing)} required for a manual save'
+              ' (or address a report candidate by --candidate/--dismiss/--auto)', file=sys.stderr)
+        return None
     if not ns.task.strip():
         print('⚠ --task is empty: a recipe without a task is not saved', file=sys.stderr)
         return None

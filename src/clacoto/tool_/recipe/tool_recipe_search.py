@@ -126,14 +126,19 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 # ── implementation details ──
 
 def _tool_recipe_has_data() -> bool:
-    """Whether there is at least one recipe file (`*.jsonl`) in the current project `.recipe/` folder.
+    """Whether the current project has at least one saved recipe — a trusted outcome record in
+    `.clacoto/memory/` or a legacy `*.jsonl` in `.recipe/` (migrate-read).
 
-    The check is cheap (listing one folder), and the empty-case exit comes before any
+    The check is cheap (listing the folders), and the empty-case exit comes before any
     reading and before the encoder: the block pays not a second where there is nothing
     to show.
     """
+    from clacoto.tool_.outcome.outcome_store import outcome_store_dirs  # noqa: PLC0415
     folder = tool_recipe_dir()
-    return folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT))
+    if folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
+        return True
+    dirs = outcome_store_dirs()
+    return dirs is not None and dirs[1].is_dir() and any(dirs[1].glob('*.json'))
 
 
 def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:

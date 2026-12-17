@@ -561,21 +561,22 @@ recipes (reranker):
 (Illustration of the format: function names are conditional. The base starts empty — recipes are
 added along the way, when the search erred not because of the description.)
 
-The storage is **personal**, not in git: `<project root>/.recipe/<area>.jsonl`, one file per area —
-the namespace of the first step (`web_` → `web_.jsonl`). Every human and agent has its own
-formulations and its own search failures: a shared base would have turned into another's ranking
-with reviews and backups, so recipes are not committed and have no backups — born in `.recipe/`,
-there they live. Creating the folder, the code writes into it a `.gitignore` with `'*'`: the folder
-ignores itself in any repository, the project's `.gitignore` is never edited. The project root —
-the main root of the repository of the launch directory: agent worktrees see the same ones; inside
-a submodule the root is taken at the superproject (a project with the `clacoto` submodule — it is
-a project, not `clacoto`). The walk bypass is `TOOL_RECIPE_DIR` (the path of the folder itself).
-
-The fields of a recipe: `id` (slug, unique in the area file), `task`, `phrases` (other formulations
-of the task), `steps` (`{text, fn}`, where `fn` is `relative/path.py:function`), the required pair
-`why` (the reason category to store: `hidden_step`, `context_choice`, `order`, or `split`) and
-`why_text` (how the recipe differs from what the search would find anyway), optional `note`, `added`,
-and `force` (the recipe is saved despite the check with the search — set by `--force`).
+The storage is the project's **search memory**: a saved recipe IS a trusted OUTCOME record
+(`docs/outcome_pattern.md`, `docs/search_memory.md`) in `<project root>/.clacoto/memory/<intent>.json`,
+written ONLY through `outcome_store` — one store for the recipe and its forget mark, no second recipe
+store. The intent id is the stable hash of the task (`outcome_intent_id`), one record per task. The
+trusted record holds the **pattern only** — `Outcome` (the English phrase), `Kind` (`tool`), `Do`
+(2+ `cct pkg.module name` command lines, a recipe is a chain of 2+ tools), `Look`/`Avoid`/`Guard`, and
+the `queries` match keys (the task plus its other formulations). It is committable knowledge — one
+project's shared memory. The recipe's legacy view (`id`, `task`, `phrases`, `steps` with the exact
+`path.py:function` refs, the `why`/`why_text` storage reason, `added`, `force`) rides as machine-local
+evidence in `.clacoto/memory/local/<intent>.json`, which ignores itself in git (a `.gitignore` of
+`'*'`); the readers present that view, reconstructing the step refs from the `Do` lines through the
+catalog when the evidence is absent (a fresh clone). The project root — the main root of the repository
+of the launch directory: agent worktrees see the same ones; inside a submodule the root is taken at the
+superproject (a project with the `clacoto` submodule — it is a project, not `clacoto`). The old
+`.recipe/*.jsonl` files are still **migrate-read** (never rewritten); `TOOL_RECIPE_DIR` overrides the
+legacy folder read directly (tests).
 
 **Storage rule**: a recipe is needed where the search itself will not give it.
 
@@ -593,9 +594,10 @@ recipe counts in the usage journal (`kind: recipe`, `project: tool_find`) — it
 block really answers.
 
 The placement rule: a recipe lives in the project of whoever saved it — whatever functions (project
-or shared) the chain is made of, it is written into the `.recipe/` of the current project. The
-liveness of the step functions at output time is checked by the search roots as before (§2): the
-step file is searched under each root; the step is marked dead when it is found nowhere.
+or shared) the chain is made of, it is written into the outcome store (`.clacoto/memory/`) of the
+current project; a directory with no `.clacoto/` learns nothing (the save is refused). The liveness of
+the step functions at output time is checked by the search roots as before (§2): the step file is
+searched under each root; the step is marked dead when it is found nowhere.
 
 The search — the union of two lists (deduplication by `id`): lexical — by the task, phrases, and
 step texts (the same tokenizer, IDF, and synonyms as `tool_find`); semantic — `bge-m3` embeddings
@@ -605,7 +607,7 @@ otherwise RRF-merge of the two lists (k=60). The top-3 go into the output (`TOOL
 a threshold: rerank ≥ 0.2; for RRF — presence in the top-5 of any of the lists. The header honestly
 names the order: "recipes (reranker):" or "recipes (without a reranker):".
 
-Writing — through the CLI; it prints the path of the area file and its name:
+Writing — through the CLI; it prints the path of the trusted record in the memory store:
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.recipe.tool_recipe_save \
@@ -625,8 +627,8 @@ the recipe does not disappear silently — a broken link is visible and honest. 
 check — one AST parse of the file per shown recipe, with a cache per process; the full catalog of
 the root is not built for liveness. Turn off the block entirely: `TOOL_RECIPE=0`. Any failure
 inside the block (liveness, embeddings, reranker) — the block is silently skipped, one line in
-stderr; the search works as before. The project has no `.recipe/` folder — the block costs nothing:
-no code, no model, no walk.
+stderr; the search works as before. The project has no saved recipe (no `.clacoto/memory/` record and
+no legacy `.recipe/` file) — the block costs nothing: no code, no model, no walk.
 
 ## 6.5. Reranker line: "best (reranker):"
 

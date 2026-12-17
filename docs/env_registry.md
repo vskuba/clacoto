@@ -104,7 +104,7 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_FIND_MEMORY` | the search-memory read side (0 — no learned block, no result cache) | `1` | no | tool_/tool_find_memory.py | no | — |
 | `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_/tool_missing.py | no | — |
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
-| `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_/recipe.py | no | — |
+| `TOOL_RECIPE_DIR` | override the legacy .recipe folder read (tests); saved recipes live in the project outcome store | `(empty)` | no | tool_/recipe.py | no | — |
 | `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_/tool_stats.py | no | — |
 | `CLACOTO_STATS_REFRESH` | the stats report self-refresh spawn: 0 — off (the age check stays readable); unset — on, a stale report refreshes itself in a detached low-priority child on the next prompt | `(empty)` | no | clacoto/clacoto_stats_cache.py | no | — |
 | `CLACOTO_JOURNAL_DIR` | the event journal directory | `~/.cache/clacoto/journal` | no | clacoto/clacoto_journal.py | no | — |

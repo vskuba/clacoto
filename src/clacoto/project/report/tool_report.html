@@ -12,7 +12,8 @@
   slot. `chart-left-stack-right` draws one compact chart left, a stack right and full-width
   widgets below on wide content (a container query), falling back to one column in DOM order on
   narrow content; widgets the layout does not name render full width after the grid.
-  The file is self-sufficient: inline CSS/JS/SVG, no external addresses; light and dark
+  The file is self-sufficient: inline CSS/JS/SVG, no addresses beyond this machine's own
+  session server (127.0.0.1), which the recipe-candidate buttons act through; light and dark
   theme tokens by prefers-color-scheme plus a manual toggle; the print rules — for the
   HTML→PDF path in pdf_ (all sections print, controls stay out).
 -->
@@ -208,17 +209,23 @@
   .rlog-area,.rlog-why{color:var(--muted);margin-left:8px;font-size:.9em}
   .rlog-empty{color:var(--muted);font-size:.9em;line-height:1.7}
   .rlog-empty code{font-size:.95em}
-  /* Recipe candidates: an executed chain the search does not assemble, with a copyable save command. */
+  .rlog-path{color:var(--muted);font-size:.76em;overflow-wrap:anywhere;margin:1px 0 4px 14px}
+  /* Recipe candidates: an executed chain the search does not assemble, saved by one button. */
   .cand{padding:6px 0;border-bottom:1px solid var(--line)}
   .cand:last-child{border-bottom:0}
-  .cand-cmd{display:flex;align-items:flex-start;gap:8px;margin-top:4px}
-  .cand-cmd code{flex:1;min-width:0;display:block;white-space:pre-wrap;word-break:break-word;
-        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82em;line-height:1.5;
-        background:var(--head);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-  .copy{flex:none;font:inherit;font-size:.78em;font-weight:600;color:var(--accent);cursor:pointer;
+  .cand-act{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .ract{font:inherit;font-size:.78em;font-weight:600;color:var(--accent);cursor:pointer;
         background:var(--menu-bg);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
-  .copy:hover,.copy:focus-visible{background:var(--menu-bg-hover)}
-  .copy[data-done="1"]{color:var(--ok);border-color:var(--ok)}
+  .ract:hover,.ract:focus-visible{background:var(--menu-bg-hover)}
+  .ract[disabled]{color:var(--muted);cursor:default;opacity:.6}
+  .ract-msg{color:var(--muted);font-size:.82em;overflow-wrap:anywhere}
+  .ract-msg[data-ok="1"]{color:var(--ok)}
+  .ract-msg[data-bad="1"]{color:var(--warn)}
+  .cand-how{margin-top:4px;color:var(--muted);font-size:.78em}
+  .cand-how summary{cursor:pointer}
+  .cand-how code{display:block;white-space:pre-wrap;word-break:break-word;
+        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em;line-height:1.5;
+        background:var(--head);border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-top:4px}
   .cand-note{color:var(--muted);font-size:.78em;margin-top:8px}
   .cand-chain{overflow-wrap:anywhere}
   .cand-manual{color:var(--warn);font-size:.82em;margin-top:4px;overflow-wrap:anywhere}
@@ -403,6 +410,9 @@ function consoleColor(k) { return CONSOLE_COLOR[k] || 'var(--ink)'; }
 /* A recipe candidate: an executed sequence seen at least this many times in the interval that
    the search does not assemble. The Python TOOL_STATS_RECIPE_CANDIDATE_MIN mirrors this. */
 const CAND_MIN = 3;
+/* The session panel's action endpoint: the buttons forward save/dismiss of a candidate by id.
+   The server only runs the base saver command and answers JSON; the report never writes. */
+const RECIPE_ACTION = 'http://127.0.0.1:8797/action/recipe';
 
 function esc(value) {
   return String(value === null || value === undefined ? '' : value)
@@ -586,7 +596,8 @@ function kpiCompute(w, secId, days, project) {
   if (w.agg === 'candidates') {
     const m = agg.items[w.items] || {};
     const metas = (BY_ID[source].items || {})[w.items] || {};
-    return Object.keys(m).filter(k => (m[k][0] || 0) >= CAND_MIN && !(metas[k] || {}).assembled).length;
+    return Object.keys(m).filter(k => { const mt = metas[k] || {};
+      return (m[k][0] || 0) >= CAND_MIN && !mt.assembled && !mt.dismissed && !mt.saved; }).length;
   }
   if (w.agg === 'new') {
     const sec = BY_ID[source] || {};
@@ -1101,14 +1112,16 @@ function renderExeclog(w, sec, days) {
 }
 function renderCandidates(w, sec, days) {
   /* Executed sequences seen CAND_MIN+ times in the interval that the search does not assemble,
-     each with a suggested, copyable tool_recipe_save command line. */
+     each with a stable id and [save]/[not needed] buttons; the full command sits under
+     "how to save by hand". */
   const mapName = w.items || 'executed';
   const agg = aggregate(w.source || sec.id, days, state.project);
   const merged = agg.items[mapName] || {};
   const metas = (sec.items || {})[mapName] || {};
   const ready = k => { const m = metas[k] || {}; return (m.command && !m.needs_manual) ? 1 : 0; };
   let keys = Object.keys(merged)
-    .filter(k => (merged[k][0] || 0) >= CAND_MIN && !(metas[k] || {}).assembled)
+    .filter(k => { const m = metas[k] || {};
+      return (merged[k][0] || 0) >= CAND_MIN && !m.assembled && !m.dismissed; })
     .sort((a, b) => (ready(b) - ready(a)) || (merged[b][0] || 0) - (merged[a][0] || 0));
   if (!keys.length) {
     return card(w.title, '<div class="rlog-empty"><div>No candidates in this interval — a candidate '
@@ -1132,21 +1145,39 @@ function renderCandidates(w, sec, days) {
     const chain = labels.map(t => '<span class="tool-g">' + esc(t) + '</span>')
       .join('<span class="arw"> → </span>');
     const cmd = meta.command || '';
+    const cid = meta.id || '';
+    const proj = meta.project && meta.project !== '(unknown)'
+      ? '<span class="slog-proj">' + esc(meta.project) + '</span>' : '';
     const head = '<div class="slog-line slog-wrap"><span class="slog-word">Candidate:</span> '
       + chain + '<span class="slog-count" title="' + esc(exactText(count)) + ' occurrences">×'
-      + esc(fmt(count)) + '</span></div>';
-    if (meta.needs_manual || !cmd) {
-      return '<div class="cand">' + head
-        + '<div class="cand-manual">needs manual refs — a step could not be resolved to an existing '
-        + 'file:function in the chain\'s project; open the tools and fill the --step references.</div></div>';
-    }
+      + esc(fmt(count)) + '</span>' + proj + '</div>';
+    const save = meta.saved
+      ? '<span class="ract-msg" data-ok="1">saved ✓ ' + esc(meta.saved) + '</span>'
+      : !cid
+      ? '<button class="ract" disabled title="this report predates candidate ids — refresh it">save</button>'
+      : meta.needs_manual
+      ? '<button class="ract" disabled title="a step does not resolve to an existing file:function'
+        + ' — save it by hand, see below">save</button>'
+      : '<button class="ract" data-rsave="' + esc(cid) + '" title="save this chain as a trusted outcome'
+        + ' record in its project memory store — the refs resolve now, the reason is order">save</button>';
+    const dismiss = cid
+      ? '<button class="ract" data-rdismiss="' + esc(cid) + '" title="record a forget mark in the project'
+        + ' memory store — hides this candidate from the report and from auto-save">not needed</button>'
+      : '';
+    const manual = meta.needs_manual
+      ? '<div class="cand-manual">needs manual refs — a step could not be resolved to an existing '
+        + 'file:function in the chain\'s project; open the tools and fill the --step references.</div>'
+      : '';
+    const how = cmd ? '<details class="cand-how"><summary>how to save by hand</summary>'
+      + '<code>' + esc(cmd) + '</code></details>' : '';
     return '<div class="cand">' + head
-      + '<div class="cand-cmd"><code>' + esc(cmd) + '</code>'
-      + '<button class="copy" data-copy="' + esc(cmd) + '" title="Copy the save command">copy</button></div></div>';
+      + '<div class="cand-act">' + save + dismiss + '<span class="ract-msg"></span></div>'
+      + manual + how + '</div>';
   }).join('');
-  const note = '<p class="cand-note">Run a command in the chain\'s project; adjust --why / --why-text '
-    + 'to the real storage reason (hidden_step / context_choice / order / split). Candidates with a '
-    + 'ready command come first.</p>';
+  const note = '<p class="cand-note">[save] writes a trusted outcome record into the chain\'s project '
+    + 'memory store (.clacoto/memory/) — the session panel runs tool_recipe_save --candidate and resolves '
+    + 'the refs now; [not needed] records a forget mark in the same store and hides the candidate from the '
+    + 'report and from auto-save. Candidates with resolved steps come first.</p>';
   return card(w.title, blocks + capNote + note);
 }
 function renderRecipelog(w, sec, days) {
@@ -1169,8 +1200,11 @@ function renderRecipelog(w, sec, days) {
       .join('<span class="arw"> → </span>');
     const area = meta.area ? '<span class="rlog-area">' + esc(meta.area) + '</span>' : '';
     const why = meta.why ? '<span class="rlog-why">' + esc(meta.why) + '</span>' : '';
+    const proj = meta.project && meta.project !== '(unknown)'
+      ? '<span class="slog-proj">' + esc(meta.project) + '</span>' : '';
+    const path = meta.path ? '<div class="rlog-path">' + esc(meta.path) + '</div>' : '';
     return '<div class="rlog-line"><span class="rlog-task">"' + esc(meta.task || key) + '"</span>'
-      + (tools ? '<span class="arw"> → </span>' + tools : '') + area + why + '</div>';
+      + (tools ? '<span class="arw"> → </span>' + tools : '') + proj + area + why + '</div>' + path;
   }).join('');
   return card(w.title, '<div class="rlog">' + lines + '</div>');
 }
@@ -1416,34 +1450,47 @@ function applyTheme(mode) {
   try { localStorage.setItem('clacoto-report-theme', mode || ''); } catch (e) { /* file:// may refuse */ }
   syncAboutTheme();
 }
-function copyCommand(btn) {
-  /* Copy a candidate's save command to the clipboard; file:// may refuse the async API, so fall
-     back to a temporary textarea + execCommand, and finally select the code so a manual copy works. */
-  const text = btn.getAttribute('data-copy') || '';
-  const done = ok => {
-    btn.dataset.done = ok ? '1' : '';
-    btn.textContent = ok ? 'copied' : 'select';
-    setTimeout(() => { btn.textContent = 'copy'; delete btn.dataset.done; }, 1500);
-  };
-  const fallback = () => {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.focus(); ta.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (ok) { done(true); return; }
-    } catch (e) { /* fall through to select */ }
-    const code = btn.parentElement && btn.parentElement.querySelector('code');
-    if (code && window.getSelection) {
-      const range = document.createRange(); range.selectNodeContents(code);
-      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
-    }
-    done(false);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => done(true)).catch(fallback);
-  } else { fallback(); }
+function recipeAction(op, cid, btn) {
+  /* Forward save/dismiss of a candidate by id to the session panel's server; the answer comes
+     back inline. With the panel closed nothing can be saved silently — the hint points there. */
+  const box = btn.parentElement;
+  const msg = box ? box.querySelector('.ract-msg') : null;
+  const fail = text => { if (msg) { msg.dataset.ok = ''; msg.dataset.bad = '1'; msg.textContent = text; } };
+  if (msg) { msg.dataset.ok = ''; msg.dataset.bad = ''; msg.textContent = '…'; }
+  const link = new URL(RECIPE_ACTION);
+  link.searchParams.set('op', op); link.searchParams.set('id', String(cid || ''));
+  fetch(link.href)
+    .then(r => r.json())
+    .then(out => {
+      if (op === 'dismiss') {
+        if (out && out.ok) { hideCandidate(cid); return; }   // the re-render drops the card
+        fail((out && out.message) || 'not recorded');
+        return;
+      }
+      if (out && out.ok) { markSaved(cid, out.path || ''); return; }  // card stays, buttons go
+      fail((out && out.message) || 'the save failed');
+    })
+    .catch(() => fail('the session server is offline — open the Clacoto session panel to'
+                      + ' enable saving'));
+}
+function markSaved(cid, path) {
+  /* Mark the candidate saved in the loaded model and re-render: the card keeps its place and
+     carries "saved ✓ path" instead of the buttons, the KPI drops it — it is a recipe now. Without
+     the mark a later re-render (a sibling dismissed) would grow the buttons back. */
+  const metas = ((BY_ID.recipes || {}).items || {}).executed || {};
+  for (const key of Object.keys(metas)) {
+    if ((metas[key] || {}).id === cid) { metas[key].saved = path; }
+  }
+  render();
+}
+function hideCandidate(cid) {
+  /* Mark the candidate dismissed in the loaded model and re-render: the card and the KPI drop
+     it at once; the durable record belongs to the saver (`--dismiss`), not to the page. */
+  const metas = ((BY_ID.recipes || {}).items || {}).executed || {};
+  for (const key of Object.keys(metas)) {
+    if ((metas[key] || {}).id === cid) metas[key].dismissed = true;
+  }
+  render();
 }
 function init() {
   const hash = location.hash.slice(1);
@@ -1479,8 +1526,10 @@ function init() {
   });
   select.addEventListener('change', e => { state.project = e.target.value; render(); });
   document.getElementById('content').addEventListener('click', e => {
-    const copy = e.target.closest('button[data-copy]');
-    if (copy) { copyCommand(copy); return; }
+    const save = e.target.closest('button[data-rsave]');
+    if (save) { recipeAction('save', save.dataset.rsave, save); return; }
+    const dismiss = e.target.closest('button[data-rdismiss]');
+    if (dismiss) { recipeAction('dismiss', dismiss.dataset.rdismiss, dismiss); return; }
     const showall = e.target.closest('button[data-showall]');
     if (showall) {
       const wid = showall.dataset.showall;

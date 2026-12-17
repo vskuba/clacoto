@@ -261,7 +261,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                         root=root, origin=origin, aliases=aliases, outcome_map=outcome_map)
     # The Recipes section shows the chains that really happen: chains the search assembled (the
     # find show journal), chains actually executed (the same usage runs the Tools section counts)
-    # and the real .recipe stores plus save candidates — read-only, not the find show impressions alone.
+    # and the saved recipes (the project outcome stores) plus save candidates — read-only, not the
+    # find show impressions alone.
     data['recipes'], items['recipes'] = tool_stats_recipes_collect(
         events, recipes, root, now, show_queries, journal=journal, catalog=catalog, origin=origin)
     _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases)
@@ -785,13 +786,15 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
         return sum(1 for row in merged.values()
                    if (row[0] if isinstance(row, list) else row) > 0)
     if w.get('agg') == 'candidates':
-        # executed sequences whose interval count reaches the threshold and that the search
-        # does not assemble (the static `assembled` flag) — the JS kpiCompute mirrors this.
+        # executed sequences whose interval count reaches the threshold, that the search does not
+        # assemble (the static `assembled` flag) and that the person has not marked "not needed"
+        # (the dismissed store) — the JS kpiCompute mirrors this.
         merged = agg['items'].get(w.get('items'), {})
         metas = (sec.get('items') or {}).get(w.get('items'), {})
         return sum(1 for key, row in merged.items()
                    if (row[0] if isinstance(row, list) else row) >= TOOL_STATS_RECIPE_CANDIDATE_MIN
-                   and not (metas.get(key) or {}).get('assembled'))
+                   and not (metas.get(key) or {}).get('assembled')
+                   and not (metas.get(key) or {}).get('dismissed'))
     if w.get('agg') == 'new':
         metas = (sec.get('items') or {}).get(w.get('items'), {})
         if not days:
@@ -1404,19 +1407,25 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'weak or unknown, pale-pink nothing for a miss; "saved ✓" when a saved recipe '
                 'matched), chains actually executed (the same usage runs the Tools section counts, '
                 'one session within 10 min, cut at a gap or a new find, consecutive repeats '
-                'collapsed; extension machinery — the session-loop driver, subagent orchestration — '
-                'is dropped before chaining), and the saved .recipe stores.',
+                'collapsed; extension machinery and nested pipeline runs — a tool launched by '
+                'another tool inside its window — are dropped before chaining), and the saved '
+                'recipes (the project outcome stores).',
                 'Executed chains show the count, the projects and whether a chain search '
                 'preceded them ("after search ✓"). Most frequent first.',
                 'A candidate is an executed sequence seen 3+ times in the interval that the '
                 'search does not assemble (not a contiguous part of any assembled chain). Each '
-                'carries a suggested, copyable tool_recipe_save command whose step refs resolve to '
-                'an existing file:function — run it in the chain\'s project and adjust '
-                '--why/--why-text to the real storage reason. A step that resolves to no existing '
-                'file:function is marked "needs manual refs" instead of a broken command. '
-                'Top 10 by count with a "show all" toggle; candidates with a ready command come first.',
+                'carries a stable id: [Save] writes it in one click — the session server runs '
+                'tool_recipe_save --candidate <id>, which resolves the steps to existing '
+                'file:function now and saves a trusted outcome record into the chain\'s project '
+                'memory store (.clacoto/memory/); [Not needed] records a forget mark in the same '
+                'store and hides it from the report and from --auto everywhere. The full command for '
+                'saving by hand sits under "how to save by hand". A step that resolves to no '
+                'existing file:function is marked "needs manual refs" — [Save] is off there, '
+                '[Not needed] still works. Top 10 by count with a "show all" toggle; candidates '
+                'with resolved steps come first.',
                 'Sources: the find show journal (recipes.jsonl, historical name), the usage runs '
-                '(the Tools source, deduped with the unified journal) and the real .recipe stores '
+                '(the Tools source, deduped with the unified journal) and the project outcome '
+                'stores (.clacoto/memory/) with the migrate-read of the old .recipe stores '
                 '(read-only); live events only.']},
         ]},
         {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
@@ -1894,7 +1903,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     # Search-card impressions (the find show journal — search cards shown to the agent; the file name
     # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
-    # a recipe in Clacoto is a saved chain of 2+ steps, read from the .recipe stores by the collector.
+    # a recipe in Clacoto is a saved chain of 2+ steps, read from the project outcome stores by the
+    # collector (with the migrate-read of the old .recipe stores).
     for rec in recipes:
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')

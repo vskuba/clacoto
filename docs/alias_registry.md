@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 126 deprecated aliases. A row records the old name, its
+The layer answers to 129 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -87,6 +87,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `sqllite3_read_localstorage` | `sqlite3_localstorage_read` | function | `sqlite3_/sqlite3_.py:225` | 2026-12-17 | — |  |
 | `sqllite3_scan_blob` | `sqlite3_blob_scan` | function | `sqlite3_/sqlite3_.py:226` | 2026-12-17 | — |  |
 | `tool_cli_closest` | `cli_argparse_closest` | function | `tool_/tool_cli.py:19` | 2026-12-16 | 2027-01-15 | no callers; everyone uses cli_.cli_argparse |
+| `tool_recipe_dir` | `tool_recipe_store_dir` | function | `tool_/recipe/tool_recipe_store.py:315` | 2026-12-17 | — | the legacy recipes folder resolver; external consumers may still import it |
+| `tool_recipe_load` | `tool_recipe_store_load` | function | `tool_/recipe/tool_recipe_store.py:313` | 2026-12-17 | — | the store reader; internal callers migrated, external consumers may still import it |
+| `tool_recipe_save` | `tool_recipe_store_save` | function | `tool_/recipe/tool_recipe_store.py:314` | 2026-12-17 | — | the store writer; external consumers may still import it |
 | `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | — | a door with root-aiming of its own, not a pure alias; docs and tests call it |
 | `claude_gate_*_seen.json` | `claude_hook_gate_*_seen.json` | hook | `hooks/claude_hook/gate/claude_hook_gate.py:266` | 2026-12-13 | — | one release read-old-write-new (_seen_legacy) |
 | `claude_hook.gate.claude_gate_*` | `claude_hook.gate.claude_hook_gate_*` | hook | `clacoto_path.py:845` | 2026-12-13 | — | the gates moved once; folded to saturation in statistics |

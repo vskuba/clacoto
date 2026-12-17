@@ -161,6 +161,16 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('tool_typo_prose', 'text_prose_lines', 'function',
                     'tool_/tool_typo.py:117', '2026-12-16', '',
                     'a door with root-aiming of its own, not a pure alias; docs and tests call it'),
+    # — the recipe store reader/writer (the file-prefix rule: tool_recipe_store_*) —
+    DeprecatedAlias('tool_recipe_load', 'tool_recipe_store_load', 'function',
+                    'tool_/recipe/tool_recipe_store.py:313', '2026-12-17', '',
+                    'the store reader; internal callers migrated, external consumers may still import it'),
+    DeprecatedAlias('tool_recipe_save', 'tool_recipe_store_save', 'function',
+                    'tool_/recipe/tool_recipe_store.py:314', '2026-12-17', '',
+                    'the store writer; external consumers may still import it'),
+    DeprecatedAlias('tool_recipe_dir', 'tool_recipe_store_dir', 'function',
+                    'tool_/recipe/tool_recipe_store.py:315', '2026-12-17', '',
+                    'the legacy recipes folder resolver; external consumers may still import it'),
     # — the PHP suite re-exports (the php_ move) —
     DeprecatedAlias('project_worktree_php_run', 'php_worktree_run', 'function',
                     'project/project_worktree_php.py:12', '2026-12-16', '2027-01-15', ''),

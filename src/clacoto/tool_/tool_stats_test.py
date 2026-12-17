@@ -68,9 +68,10 @@ def test_report_headers(tmp_path):
 
 
 def test_html_selfcontained(tmp_path):
+    from clacoto.tool_.tool_report import tool_report_external_urls
     page = tool_stats_html(_collect(tmp_path))
     assert page.startswith('<!doctype html>') and 'prefers-color-scheme: dark' in page
-    assert 'http://' not in page and 'https://' not in page  # no external libraries and CDN
+    assert tool_report_external_urls(page) == []  # no external libraries and CDN; local server is fine
     assert 'clacoto.tool_.tool_stats' in page
 
 

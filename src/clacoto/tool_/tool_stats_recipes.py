@@ -21,8 +21,12 @@ day. This collector rebuilds Recipes around three honest sources, read-only:
    and whether a chain search preceded them.
 3. **Saved recipes** — the real `.recipe` stores (as before), plus **candidates**: executed
    sequences seen `TOOL_STATS_RECIPE_CANDIDATE_MIN`+ times that the search does NOT assemble
-   (not a contiguous part of any assembled chain) — each with a suggested, copyable
-   `cct tool_.recipe.tool_recipe_save …` command line so saving becomes one step.
+   (not a contiguous part of any assembled chain). Each carries a **stable id** (the
+   `tool_recipe_candidates_id` hash of its step refs) so the report's [Save] button and
+   `tool_recipe_save --candidate <id>` act in one click, a step-resolved manual command in the
+   "how to save by hand" fold, and the [Not needed] mark (the dismissed store under the machine
+   cache) hides it everywhere. Runs launched BY another tool (nested pipeline runs,
+   `_nested_run_ids`) are not chain steps and never form a candidate of their own.
 
 The buckets are per-day×project like every section: assembled chains land on the search day,
 executed chains on the chain's first-run day, the saved snapshot on the collection day, "new"
@@ -35,8 +39,12 @@ import os
 from collections import Counter
 from datetime import datetime
 
+from clacoto.tool_.recipe.tool_recipe_candidates import (tool_recipe_candidates_forgotten,
+                                                          tool_recipe_candidates_id,
+                                                          tool_recipe_candidates_resolve_refs,
+                                                          tool_recipe_candidates_task)
 from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_recipe_split_fn,
-                                                    tool_recipe_store_dir_load,
+                                                    tool_recipe_store_saved,
                                                     tool_recipe_store_root_of)
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
@@ -45,6 +53,9 @@ from clacoto.tool_.tool_usage import tool_usage_name_key
 TOOL_STATS_RECIPE_CHAIN_GAP_MIN = 10
 # A candidate: an executed sequence seen at least this many times that the search does not assemble.
 TOOL_STATS_RECIPE_CANDIDATE_MIN = 3
+# A nested pipeline run is a child only of a parent that ran at least this long — a one-second
+# `db_query` cannot be the parent of a parallel run that happened to finish in the same second.
+TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S = 30
 
 # The honest empty state of the saved-recipes list: no recipes stored yet — say so, show how to save.
 TOOL_STATS_RECIPES_EMPTY = [
@@ -160,27 +171,38 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     exec_count = sum(g['count'] for g in exec_groups.values())
 
     # Finalize the executed item metadata: the assembled flag (the search does not assemble it →
-    # a candidate) and, for a non-assembled sequence, the suggested save command whose step refs
-    # are resolved through the layer + the chain project's tool roots to an existing file:function.
+    # a candidate), the stable candidate id (the report buttons and `tool_recipe_save --candidate`
+    # act by it), the dismissed flag (the [Not needed] forget mark in the chain project's outcome
+    # store), and — for a non-assembled sequence — the suggested save command whose step refs are
+    # resolved through the layer + the chain project's tool roots (subcommand rules included) to an
+    # existing file:function (else "needs manual refs").
     for key, group in exec_groups.items():
         tools = group['tools']
         assembled = any(_contains_subseq(chain, tuple(tools)) for chain in assembled_seqs)
         project = group['projects'].most_common(1)[0][0] if group['projects'] else '(unknown)'
         task_query = group['tasks'].most_common(1)[0][0] if group['tasks'] else ''
-        task = label_of(task_query) if task_query else _synth_task(tools)
+        task = label_of(task_query) if task_query else tool_recipe_candidates_task(tools)
+        cid = tool_recipe_candidates_id(tools)
         command, needs_manual = '', False
         if not assembled:
-            refs, resolved = _candidate_refs(tools, group.get('root') or '', catalog)
+            refs, resolved = tool_recipe_candidates_resolve_refs(
+                tools, group.get('root') or '', catalog)
             if resolved:
                 command = _candidate_command(refs, task, group['count'], project)
             else:
-                needs_manual = True       # a step is no existing file:function — no broken command
+                # a step is no existing file:function — no broken --step line; the runnable
+                # by-hand command is the one by id, the saver itself lists the dead refs
+                needs_manual = True
+                command = f'cct tool_.recipe.tool_recipe_save --candidate {cid}'
         items['executed'][key] = {'tools': tools,
                                   'labels': [_tool_stats_tool_label(x) for x in tools],
                                   'assembled': assembled, 'command': command,
-                                  'needs_manual': needs_manual, 'task': task, 'project': project}
+                                  'needs_manual': needs_manual, 'task': task, 'project': project,
+                                  'id': cid, 'root': str(group.get('root') or ''),
+                                  'dismissed': tool_recipe_candidates_forgotten(
+                                      group.get('root') or '', task)}
 
-    # ── Source 3: saved recipes (the real .recipe stores, read-only) ──
+    # ── Source 3: saved recipes (the project outcome stores + migrate-read of .recipe, read-only) ──
     cwds = {str(e.get('cwd')) for e in events if e.get('cwd')}
     cwds |= {str(r.get('cwd')) for r in impressions if r.get('cwd')}
     if root:
@@ -197,7 +219,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     for owner in sorted(roots):
         proj = os.path.basename(owner.rstrip(os.sep)) or '(unknown)'
         folder = os.path.join(owner, TOOL_RECIPE_FOLDER)
-        for rec in tool_recipe_store_dir_load(folder, owner=owner):
+        for rec in tool_recipe_store_saved(owner):
             steps = rec.get('steps') or []
             nsteps = len(steps)
             area = str(rec.get('_area') or '')
@@ -221,7 +243,9 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             items['reasons'].setdefault(why, {'short': why})
             snap.setdefault('recipes', {})[key] = [1]
             items['recipes'][key] = {'task': label, 'area': area, 'why': why, 'tools': tools,
-                                     'added': str(rec.get('added') or ''), 'project': proj}
+                                     'added': str(rec.get('added') or ''), 'project': proj,
+                                     'path': str(rec.get('_path')
+                                                 or os.path.join(folder, f'{area}.jsonl'))}
             total += 1
             steps_sum += nsteps
             added = str(rec.get('added') or '')
@@ -284,6 +308,57 @@ def _chain_step_verdict(step: dict) -> str:
     return 'unknown'
 
 
+def _nested_run_ids(events: list) -> set:
+    """The run events launched BY another tool — a nested pipeline run, not a chain step.
+
+    Search: nested pipeline runs drop, tool launched by another tool, deploy_integrate runs
+    deploy_precheck inside, child run inside parent window
+
+    The usage record carries no ppid/parent marker (checked on the real journals — no argv, no
+    parent field), so the only honest signal is time: a run whose completion lands inside
+    ANOTHER run's own [t − sec, t] window in the SAME session is the other tool's child — a
+    `deploy_integrate` that runs `deploy_precheck`/`deploy_smoke` inside itself, a `code_map`
+    that renders trees through `code_map_render_tree`. Two guards keep parallel runs out of the
+    list: a parent must have a measured duration of `TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S`+
+    (a one-second burst cannot parent a run that finished in the same second), and a same-named
+    pair never nests (a tool run twice in one session is not its own child). A measured child
+    must also fit the parent's span (start no earlier than the parent's); a durationless child
+    (no `sec`) drops only on a strictly earlier finish. A step the person ran after the parent
+    finished completes outside the window and stays.
+
+    Returns:
+        set: the `id()`s of the run event dicts to drop; identity-safe, equal rows are distinct.
+    """
+    by_session: dict = {}
+    for event in events:
+        if event.get('kind') != 'run':
+            continue
+        session = str(event.get('session') or '')
+        if not session:
+            continue                      # an unattributed run proves no session nesting either way
+        try:
+            by_session.setdefault(session, []).append(
+                (float(event.get('t') or 0), float(event.get('sec') or 0),
+                 _norm_tool(str(event.get('name') or '')), event))
+        except (TypeError, ValueError):
+            continue
+    nested: set = set()
+    for rows in by_session.values():
+        parents = [(t, s, n, e) for t, s, n, e in rows if s >= TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S]
+        for t, sec, name, event in rows:
+            for tp, sp, pname, parent in parents:
+                if parent is event or pname == name or not (tp - sp <= t <= tp):
+                    continue              # a burst of the same tool run twice is not its own child
+                if sec > 0:               # measured child: it must fit the parent's span
+                    if t - sec >= tp - sp and (t < tp or sec < sp):
+                        nested.add(id(event))
+                        break
+                elif t < tp:              # duration unknown: only a strictly earlier end says inside
+                    nested.add(id(event))
+                    break
+    return nested
+
+
 def _collapse(seq: list) -> list:
     """Collapse consecutive repeats of one tool: a→a→b→b→b → a→b (the normalized sequence)."""
     out: list = []
@@ -311,8 +386,9 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
     """Group the Tools run source into executed chains per session; bucket them.
 
     The runs are the usage journal's `kind == 'run'` events — the same deduped source the Tools
-    section counts (usage file merged with the unified journal's `tool.run`). An extension-origin
-    run (the session-loop driver, subagent orchestration — machinery, not a task step) is dropped
+    section counts (usage file merged with the unified journal's `tool.run`). A nested pipeline
+    run (launched BY another tool, `_nested_run_ids`) and an extension-origin
+    run (the session-loop driver, subagent orchestration — machinery, not a task step) are dropped
     from the sequence BEFORE chaining, so `a → [extension] → b` becomes `a → b`. A chain is 2+
     different tools run within `gap` seconds of each other in one session, cut at a gap or a new
     find (a usage `find` or a find show impression), consecutive repeats collapsed. A chain search
@@ -321,6 +397,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
     (like Tools). Returns the per-sequence groups (tools, count, followed, projects, tasks, root,
     last_t) for the metadata finalize; the per-day buckets are filled here.
     """
+    nested = _nested_run_ids(events)
     timeline_by_session: dict = {}
     for event in events:
         kind = str(event.get('kind') or '')
@@ -328,6 +405,8 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
         t = float(event.get('t') or 0)
         cwd = str(event.get('cwd') or '')
         if kind == 'run':
+            if id(event) in nested:
+                continue                  # launched BY another tool: not a step of a person's chain
             raw = str(event.get('name') or '')
             name = _norm_tool(raw)
             if not name:
@@ -409,100 +488,9 @@ def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, prece
         group['tasks'][preceding[1]] += 1
 
 
-# The search bases + run-key→ref map per project root, cached: resolving candidate refs walks the
-# project's tool roots and the layer once, not once per executed sequence.
-_CANDIDATE_RESOLVER_CACHE: dict = {}
-
-
-def _candidate_resolver(root_path: str, catalog: list | None) -> tuple:
-    """`(roots, keymap)` for resolving candidate step refs under a project root.
-
-    The bases are the chain project's own tool roots (`.clacoto/tools/…`), the installed
-    extensions and the shared layer — the same roots `tool_find`/`tool_recipe_save` see when run
-    in that project. `keymap` maps a run key `<parent folder>.<fn>` to the real `path.py:fn`
-    (the record's path relative to its base). The passed layer catalog fills any key the bases
-    missed. Cached per root path.
-    """
-    key = str(root_path or '')
-    if key in _CANDIDATE_RESOLVER_CACHE:
-        return _CANDIDATE_RESOLVER_CACHE[key]
-    from clacoto.project.project import clacoto_tool_dirs  # noqa: PLC0415
-    from clacoto.tool_.tool_catalog import tool_catalog_module_name  # noqa: PLC0415
-    from clacoto.tool_.tool_find import _roots  # noqa: PLC0415
-    extra = [str(d) for d in clacoto_tool_dirs(key)] if key else []
-    try:
-        bases, _skipped = _roots(extra=extra)
-    except Exception:  # noqa: BLE001 — an unresolvable root degrades to no bases, never a crash
-        bases = []
-    roots = [b['base'] for b in bases]
-    keymap: dict = {}
-
-    def feed(records) -> None:
-        for row in records or []:
-            if row.get('kind') != 'func':
-                continue
-            where = str(row.get('where') or '')
-            name = str(row.get('name') or '')
-            if not where or not name:
-                continue
-            ref = where + ':' + name
-            parent = os.path.basename(os.path.dirname(where))
-            # `<pkg>.<fn>` — a function of a multi-function module (`tool_/tool_.py:tool_stats`)
-            # or a module named after its function (`deploy_/deploy_precheck.py:deploy_precheck`).
-            keymap.setdefault(parent + '.' + name, ref)
-            # A nested module named after its function (`code_/map/code_map.py:code_map`): the
-            # run key is the full dotted module path. Only when the function IS the module stem —
-            # a multi-function CLI module (`rabbit_dlq.py`) has no function of the module's name,
-            # so its module-CLI run key stays unresolved ("needs manual refs"), never a guess.
-            stem = os.path.basename(where)[:-3] if where.endswith('.py') else ''
-            if name == stem:
-                modkey = tool_usage_name_key(tool_catalog_module_name(where))
-                if modkey:
-                    keymap.setdefault(modkey, ref)
-
-    for b in bases:
-        feed(b.get('records'))
-    feed(catalog)
-    _CANDIDATE_RESOLVER_CACHE[key] = (roots, keymap)
-    return roots, keymap
-
-
-def _candidate_refs(tools: list, root_path: str, catalog: list | None) -> tuple:
-    """Resolve every tool key to an existing `file:function` ref: `(refs, all_resolved)`.
-
-    A run key `<pkg>.<fn>` matches a catalog func record keyed `<parent>.<fn>`; the ref is the
-    record's real path plus the function name, verified alive by `tool_recipe_live` against the
-    project + layer roots. A key with no matching live record — e.g. a CLI-only module with no
-    public function of that name — is NOT resolved: the caller marks the candidate "needs manual
-    refs" rather than print a broken command. No guessing of a substitute function.
-    """
-    from clacoto.tool_.recipe.tool_recipe_live import tool_recipe_live  # noqa: PLC0415
-    roots, keymap = _candidate_resolver(root_path, catalog)
-    refs, steps = [], []
-    for tool in tools:
-        ref = keymap.get(tool)
-        if not ref:
-            return [], False
-        refs.append(ref)
-        steps.append({'text': tool, 'fn': ref})
-    if not steps:
-        return [], False
-    if roots:
-        live = tool_recipe_live({'steps': steps}, roots)
-        if any(s['dead'] for s in live['steps']):
-            return [], False
-    return refs, True
-
-
 def _humanize(fn: str) -> str:
     """A readable step label from a function name: underscores become spaces."""
     return str(fn or '').replace('_', ' ').strip()
-
-
-def _synth_task(tools: list) -> str:
-    """A task phrase for a candidate with no preceding search: the readable tool chain."""
-    labels = [_humanize(t.rpartition('.')[2] or t) for t in tools]
-    return ' then '.join(labels)
 
 
 def _candidate_command(refs: list, task: str, count: int, project: str) -> str:

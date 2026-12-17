@@ -11,7 +11,8 @@ import pytest
 
 from clacoto.tool_.tool_report import (TOOL_REPORT_EXAMPLE, TOOL_REPORT_LAYOUT,
                                TOOL_REPORT_MODEL_EXAMPLE, _main, _tool_report_model_from_cards,
-                               tool_report_fill, tool_report_html, tool_report_model_html)
+                               tool_report_external_urls, tool_report_fill, tool_report_html,
+                               tool_report_model_html)
 
 # Mini layout: the same tokens the engine knows, and nothing extra.
 MINI_LAYOUT = ('<html><body><h1>{{PROJECT}}: {{DAYS}}</h1><p>{{ROOT}} · {{GENERATED}}</p>'
@@ -33,7 +34,7 @@ def test_html_renders_repo_layout():
     assert '{{' not in page and 'acme' in page and '/srv/acme' in page
     assert 'prefers-color-scheme: dark' in page and '@media print' in page
     assert 'class="kpi"' in page and 'const MODEL =' in page  # the renderers and the embedded model
-    assert 'http://' not in page and 'https://' not in page  # the page is self-contained
+    assert tool_report_external_urls(page) == []  # self-contained: only the local server may be named
 
 
 def test_html_embeds_the_model_as_json():
@@ -123,7 +124,7 @@ def test_model_html_embeds_and_renders():
     """The live model page carries the interval controls, the embedded section and the renderers."""
     page = tool_report_model_html(TOOL_REPORT_MODEL_EXAMPLE)
     assert page.lstrip().startswith('<!doctype html>') and '{{' not in page
-    assert 'http://' not in page and 'https://' not in page
+    assert tool_report_external_urls(page) == []
     assert 'data-interval="30d"' in page and 'id="compare"' in page and 'id="project"' in page
     assert '"id":"overview"' in page and 'function renderTimeseries' in page
 

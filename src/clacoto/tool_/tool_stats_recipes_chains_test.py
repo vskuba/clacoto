@@ -172,8 +172,8 @@ def test_candidate_command_resolves_and_passes_save_validator(tmp_path):
 
 
 def test_candidate_unresolved_step_marks_needs_manual():
-    """A step that resolves to no existing file:function marks the candidate 'needs manual refs'
-    instead of printing a broken command."""
+    """A step that resolves to no existing file:function marks the candidate 'needs manual refs';
+    its command is the id-only one — the save builder re-resolves the refs from the cache itself."""
     events = []
     for sess in ('s1', 's2', 's3'):
         events += [_run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
@@ -181,7 +181,7 @@ def test_candidate_unresolved_step_marks_needs_manual():
     meta = next(iter(items['executed'].values()))
     assert meta['assembled'] is False
     assert meta['needs_manual'] is True
-    assert meta['command'] == ''
+    assert meta['command'] == 'cct tool_.recipe.tool_recipe_save --candidate ' + meta['id']
 
 
 def test_no_candidate_when_search_assembles_the_chain():

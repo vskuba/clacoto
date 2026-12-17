@@ -280,7 +280,8 @@ CONFIG_ENV_VARS = (
                  default='1', owner='tool_/tool_find_memory.py'),
     ConfigEnvVar('TOOL_MISSING_FILE', 'the missing-tools report file', owner='tool_/tool_missing.py'),
     ConfigEnvVar('TOOL_RECIPE', 'the recipe search block', default='1', owner='tool_/recipe.py'),
-    ConfigEnvVar('TOOL_RECIPE_DIR', 'the directory recipes are stored in', owner='tool_/recipe.py'),
+    ConfigEnvVar('TOOL_RECIPE_DIR', 'override the legacy .recipe folder read (tests); saved recipes '
+                 'live in the project outcome store', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_/tool_stats.py'),
 
     # --- the cached stats report's self-refresh (clacoto/clacoto_stats_cache.py) ---
@@ -417,7 +418,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
     'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',
-    'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR', 'TOOL_STATS_REPORTS_DIR')
+    'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR',
+    'TOOL_STATS_REPORTS_DIR')
 
 # The entry-point group through which an extension declares its own environment variables
 # (docs/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to
