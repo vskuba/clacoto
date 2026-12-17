@@ -32,6 +32,52 @@ DOCS_ABOUT_EXT_MODULE = 'src/clacoto/clacoto/clacoto_extensions.py'
 DOCS_ABOUT_PLUGIN_EXT_MODULE = 'scripts/claude_plugin/claude_plugin_ext.py'
 DOCS_ABOUT_DISPATCHER = 'src/clacoto/project/project_tools.py'
 
+# The subject families the namespace map groups chips into, in display order. This is a
+# presentation grouping of the real namespaces (which come from the tree), not a code fact.
+DOCS_ABOUT_FAMILIES = (
+    'core & runtime', 'data & storage', 'web & browser', 'media & documents',
+    'messaging & services', 'AI & agents', 'system & infra', 'dev tooling',
+)
+
+# Which family each namespace reads as. A namespace not listed falls into `other`, so a new
+# package still shows up on the map without a code change here.
+DOCS_ABOUT_FAMILY_OF = {
+    'clacoto': 'core & runtime', 'project': 'core & runtime', 'config_': 'core & runtime',
+    'cli_': 'core & runtime', 'journal_': 'core & runtime', 'logging_': 'core & runtime',
+    'event_': 'core & runtime', 'state_': 'core & runtime', 'setting_': 'core & runtime',
+    'async_': 'core & runtime', 'thread_': 'core & runtime', 'worker_': 'core & runtime',
+    'queue_': 'core & runtime', 'round_': 'core & runtime', 'function_': 'core & runtime',
+    'data_': 'core & runtime', 'json_': 'core & runtime', 'file_': 'core & runtime',
+    'text_': 'core & runtime', 'datetime_': 'core & runtime', 'i18n_': 'core & runtime',
+    'dictionary_': 'core & runtime', 'translate_': 'core & runtime',
+    'mysql_': 'data & storage', 'sql_': 'data & storage', 'sqlite3_': 'data & storage',
+    'redis_': 'data & storage', 'qdrant': 'data & storage', 'opensearch_': 'data & storage',
+    'rabbitmq_': 'data & storage', 'google_drive_': 'data & storage', 'geo_': 'data & storage',
+    'browser': 'web & browser', 'web_': 'web & browser', 'http_': 'web & browser',
+    'page_': 'web & browser', 'useragent_': 'web & browser', 'uvicorn_': 'web & browser',
+    'socketio_': 'web & browser', 'js_': 'web & browser', 'php_': 'web & browser',
+    'symfony': 'web & browser', 'cloudflare_': 'web & browser', 'auth_': 'web & browser',
+    'net_': 'web & browser', 'evm_': 'web & browser', 'x402_': 'web & browser',
+    'image_': 'media & documents', 'video': 'media & documents', 'pdf_': 'media & documents',
+    'docx_': 'media & documents', 'microphone_': 'media & documents',
+    'telegram_': 'messaging & services', 'whatsapp': 'messaging & services',
+    'slack_': 'messaging & services', 'insta_': 'messaging & services',
+    'tiktok': 'messaging & services', 'email_': 'messaging & services',
+    'mail_': 'messaging & services', 'phone_': 'messaging & services',
+    'confluence_': 'messaging & services',
+    'ai_': 'AI & agents', 'claude_': 'AI & agents', 'mcp_': 'AI & agents',
+    'comfyui_': 'AI & agents', 'person': 'AI & agents', 'osint_': 'AI & agents',
+    'docker_': 'system & infra', 'systemd_': 'system & infra', 'ssh_': 'system & infra',
+    'tmux': 'system & infra', 'x11': 'system & infra', 'gnome': 'system & infra',
+    'adb_': 'system & infra', 'apk_': 'system & infra', 'gpu': 'system & infra',
+    'proc_': 'system & infra', 'crypto_': 'system & infra',
+    'code_': 'dev tooling', 'tool_': 'dev tooling', 'deploy_': 'dev tooling',
+    'docs_': 'dev tooling', 'tests_': 'dev tooling', 'git_': 'dev tooling',
+    'github_': 'dev tooling', 'commit_': 'dev tooling', 'jira_': 'dev tooling',
+    'sentry_': 'dev tooling', 'cronicle_': 'dev tooling', 'circleci_': 'dev tooling',
+    'jetbrains': 'dev tooling',
+}
+
 
 # --- The public renderers (one per registered block) ---
 
@@ -67,28 +113,40 @@ def docs_about_glance(root) -> str:
 
 
 def docs_about_namespaces(root) -> str:
-    """The namespace catalog: one row per namespace, subject from its own docstring.
+    """The namespace map: chips grouped into subject families, subject on hover/tap.
 
-    Search: namespace catalog table, layer namespaces inventory, subject line per package
+    Search: namespace family map, namespace chips grouped by subject, layer namespaces visual inventory
 
-    Each row is a directory under `src/clacoto`; the subject is the first line of the first
-    docstring line of a representative module — the module named after the namespace when one
-    exists, otherwise the first module in alphabetical order. Tests are skipped as sources.
+    Every directory under `src/clacoto` is a chip, grouped into a handful of subject families
+    (a presentation grouping, `DOCS_ABOUT_FAMILY_OF`). A chip's subject is the first docstring
+    line of the package's `__init__.py`, else of the module named after the namespace; where
+    neither exists the chip shows only its name — never a guessed line. The full alphabetical
+    list sits behind a `show all` toggle.
     """
     namespaces = _about_namespaces(root)
     if not namespaces:
-        return _note('no namespaces under `src/clacoto` — nothing to catalog')
-    rows = []
-    for name, path in namespaces:
-        subject = _about_subject(_about_representative(path))
-        rows.append(f'<tr><td><code>{_esc(name)}</code></td>'
-                    f'<td>{_code(subject) if subject else _em()}</td></tr>')
-    caption = (f'{len(namespaces)} namespaces under `src/clacoto` — the subject is the first '
-               'docstring line of a representative module')
-    return (_about_caption(caption)
-            + '<div class="tablewrap"><table class="fact"><thead><tr>'
-              '<th>Namespace</th><th>Subject</th></tr></thead><tbody>'
-              + ''.join(rows) + '</tbody></table></div>')
+        return _note('no namespaces under `src/clacoto` — nothing to map')
+    subjects = {name: _about_ns_subject(path) for name, path in namespaces}
+    grouped = {}
+    for name, _path in namespaces:
+        family = DOCS_ABOUT_FAMILY_OF.get(name, 'other')
+        grouped.setdefault(family, []).append(name)
+    families = [f for f in DOCS_ABOUT_FAMILIES if grouped.get(f)]
+    if grouped.get('other'):
+        families.append('other')
+    blocks = []
+    for family in families:
+        members = grouped[family]
+        chips = ''.join(_about_ns_chip(name, subjects.get(name)) for name in members)
+        blocks.append(f'<div class="fam"><div class="fam-head">{_esc(family)}'
+                      f'<span class="fam-n">{len(members)}</span></div>'
+                      f'<div class="fam-chips">{chips}</div></div>')
+    caption = (f'{len(namespaces)} namespaces under `src/clacoto`, grouped by subject — '
+               'hover or tap a chip for its subject line')
+    all_chips = ''.join(_about_ns_chip(name, subjects.get(name)) for name, _ in namespaces)
+    show_all = (f'<details class="showall"><summary>Show all {len(namespaces)} namespaces '
+                f'(alphabetical)</summary><div class="fam-chips">{all_chips}</div></details>')
+    return (_about_caption(caption) + '<div class="fammap">' + ''.join(blocks) + '</div>' + show_all)
 
 
 def docs_about_hooks(root) -> str:
@@ -119,12 +177,14 @@ def docs_about_hooks(root) -> str:
                                       for ev, k in sorted(by_event.items()))
         if spec.get('cancel_once'):
             kind += ' (cancel once)'
-        tools = ', '.join(spec.get('tools') or ()) or _em()
+        tools = ', '.join(spec.get('tools') or ()) or '—'
         where = ', '.join(runs.get(name) or ['—'])
-        valve = spec.get('valve') or '—'
+        valve = spec.get('valve')
+        valve_cell = (f'<code class="valve" title="{_esc(valve)}">{_esc(_about_valve_short(valve))}</code>'
+                      if valve else '—')
         rows.append(f'<tr><td><code>{_esc(name)}</code></td><td>{_esc(kind)}</td>'
                     f'<td>{spec.get("budget_ms", "?")} ms</td><td>{_esc(tools)}</td>'
-                    f'<td>{_esc(where)}</td><td><code>{_esc(valve)}</code></td></tr>')
+                    f'<td>{_esc(where)}</td><td>{valve_cell}</td></tr>')
     caption = (f'{len(checks)} checks · {len(events)} event rows — rendered from '
                '`CLACOTO_HOOK_CHECKS` and `CLACOTO_HOOK_EVENTS` in `clacoto_hook.py`')
     return (_about_caption(caption)
@@ -246,15 +306,33 @@ def _about_namespaces(root):
     return sorted(found, key=lambda pair: pair[0])
 
 
-def _about_representative(namespace_dir):
-    """The module a namespace is described by: the one named after it, else the first."""
-    preferred = namespace_dir / f'{namespace_dir.name}.py'
-    if preferred.is_file():
-        return preferred
-    for path in sorted(namespace_dir.glob('*.py')):
-        if not path.name.endswith('_test.py') and path.name != '__init__.py':
-            return path
-    return preferred
+def _about_ns_subject(namespace_dir):
+    """A namespace's subject: its `__init__.py` docstring, else the eponymous module's.
+
+    Only these two reliable sources are read; when neither carries a docstring the answer is
+    None and the chip shows just its name — never a guess from an arbitrary module.
+    """
+    for candidate in (namespace_dir / '__init__.py',
+                      namespace_dir / f'{namespace_dir.name}.py'):
+        subject = _about_subject(candidate)
+        if subject:
+            return subject
+    return None
+
+
+def _about_ns_chip(name, subject):
+    """One namespace chip: the name, with the subject on hover (title) and tap (data)."""
+    if subject:
+        return (f'<button class="nschip" type="button" title="{_esc(subject)}" '
+                f'data-subject="{_esc(subject)}">{_esc(name)}</button>')
+    return f'<button class="nschip" type="button">{_esc(name)}</button>'
+
+
+def _about_valve_short(valve):
+    """The distinctive part of a `CLAUDE_GATE_<NAME>_PASS` valve; the full name stays on hover."""
+    if valve.startswith('CLAUDE_GATE_') and valve.endswith('_PASS'):
+        return valve[len('CLAUDE_GATE_'):-len('_PASS')]
+    return valve
 
 
 def _about_subject(module_path):
@@ -443,7 +521,8 @@ def _em():
 
 
 def _esc(text):
-    return (str(text).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;'))
+    return (str(text).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+            .replace('"', '&quot;'))
 
 
 def _code(text):

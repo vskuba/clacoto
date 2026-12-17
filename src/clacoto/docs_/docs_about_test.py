@@ -16,7 +16,7 @@ def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
     out = da.docs_about_glance(_fake_tree(tmp_path))
     assert '<div class="stats">' in out
     assert '<b>5</b><span>namespaces</span>' in out
-    assert '<b>8</b><span>modules</span>' in out
+    assert '<b>9</b><span>modules</span>' in out
     assert '<b>1</b><span>tests</span>' in out
     assert '<b>2</b><span>hook checks</span>' in out
     assert '<b>3</b><span>event rows</span>' in out
@@ -29,17 +29,30 @@ def test_glance_without_src_is_a_note(tmp_path):
     assert 'fact-note' in out and 'src/clacoto' in out
 
 
-def test_namespaces_rows_carry_subjects_and_escape_html(tmp_path):
-    """One row per namespace; the subject is a docstring line, HTML-escaped, backticks become code."""
+def test_namespaces_map_chips_carry_reliable_subjects_and_escape(tmp_path):
+    """Chips group by family; subjects come from __init__/eponymous only, escaped for attributes."""
     out = da.docs_about_namespaces(_fake_tree(tmp_path))
-    assert '<code>demo_</code>' in out
-    assert 'The demo namespace itself.' in out  # the module named after the namespace wins
-    assert '<code>other_</code>' in out
-    assert 'Another <code>subject</code> line.' in out
-    assert '<code>weird_</code>' in out
-    assert 'A &lt;b&gt;bold&lt;/b&gt; &amp; subject.' in out
-    assert '<em>—</em>' in out  # the clacoto namespace has no docstring to quote
+    assert 'class="fammap"' in out and 'nschip' in out
+    assert 'The demo namespace itself.' in out  # the eponymous module is a reliable source
+    # the __init__.py subject wins and its quotes/HTML are escaped for the title attribute
+    assert 'Another &quot;quoted&quot; &lt;b&gt;subject&lt;/b&gt; &amp; line.' in out
+    # a namespace with no reliable source shows only its name — never a guessed subject
+    assert '>weird_</button>' in out
+    assert 'Another `subject` line.' not in out  # the arbitrary module is not read
     assert '5 namespaces' in out
+    assert 'Show all 5 namespaces' in out
+
+
+def test_namespaces_group_mapped_namespaces_into_families(tmp_path):
+    """A namespace listed in the family map lands under its family heading, not under other."""
+    root = _fake_tree(tmp_path)
+    redis = root / 'src' / 'clacoto' / 'redis_'
+    redis.mkdir(parents=True)
+    (redis / 'redis_.py').write_text('"""Redis as a resource."""\n', encoding='utf-8')
+    out = da.docs_about_namespaces(root)
+    assert 'data &amp; storage' in out
+    assert 'other' in out  # the unmapped fake namespaces still group under other
+    assert '>redis_</button>' in out
 
 
 def test_namespaces_without_src_is_a_note(tmp_path):
@@ -54,10 +67,24 @@ def test_hooks_table_rows_come_from_both_tables(tmp_path):
     assert 'gate (cancel once)' in out
     assert '100 ms' in out and 'Write, Edit' in out
     assert 'PreToolUse:Write|Edit' in out
-    assert '<code>CLAUDE_GATE_DEMO_PASS</code>' in out
+    # the valve is abbreviated for the cell, the full name kept on hover
+    assert '<code class="valve" title="CLAUDE_GATE_DEMO_PASS">DEMO</code>' in out
     assert 'record · gate on PreToolUse' in out
     assert 'PostToolUse:Bash, UserPromptSubmit' in out
     assert '2 checks · 3 event rows' in out
+    assert '&lt;em&gt;' not in out  # an empty cell is a dash, never an escaped <em> tag
+
+
+def test_hooks_empty_tools_and_missing_valve_render_a_dash(tmp_path):
+    """A check with no tools and no valve shows plain dashes, not a literal em tag."""
+    hook = tmp_path / 'src' / 'clacoto' / 'clacoto'
+    hook.mkdir(parents=True)
+    (hook / 'clacoto_hook.py').write_text(
+        "CLACOTO_HOOK_CHECKS = {'quiet': {'kind': 'gate', 'tools': (), 'budget_ms': 100}}\n"
+        "CLACOTO_HOOK_EVENTS = {('Stop', ''): ('quiet',)}\n", encoding='utf-8')
+    out = da.docs_about_hooks(tmp_path)
+    assert '<td>—</td>' in out
+    assert '&lt;em&gt;' not in out and '<em>—</em>' not in out
 
 
 def test_hooks_without_both_tables_is_a_note(tmp_path):
@@ -149,6 +176,8 @@ def _fake_tree(root: Path) -> Path:
     (demo / 'demo_demo_test.py').write_text('"""Tests for the demo tool."""\n', encoding='utf-8')
     other = root / 'src' / 'clacoto' / 'other_'
     other.mkdir(parents=True)
+    (other / '__init__.py').write_text('"""Another "quoted" <b>subject</b> & line."""\n',
+                                     encoding='utf-8')
     (other / 'other_mod.py').write_text('"""Another `subject` line."""\n', encoding='utf-8')
     weird = root / 'src' / 'clacoto' / 'weird_'
     weird.mkdir(parents=True)

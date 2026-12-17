@@ -39,12 +39,10 @@
   code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;
        background:var(--chip);padding:1px 5px;border-radius:5px}
 
-  /* ---- Layout ---------------------------------------------------------- */
+  /* ---- Layout: the menu column runs the full page height -------------- */
   .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
-  .menu{
-    background:var(--panel);border-right:1px solid var(--border);
-    padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;
-  }
+  .menu{background:var(--panel);border-right:1px solid var(--border)}
+  .menu-inner{position:sticky;top:0;padding:18px 12px;max-height:100vh;overflow-y:auto}
   .brand{font-weight:700;font-size:18px;padding:2px 10px 14px;letter-spacing:.2px}
   .brand small{display:block;font-weight:500;color:var(--muted);font-size:12px;margin-top:2px}
   .menu ol{list-style:none;margin:0;padding:0}
@@ -70,11 +68,9 @@
   section.slide.on{display:block}
   @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
   h1{font-size:26px;margin:6px 0 2px;line-height:1.2}
-  h2{font-size:21px;margin:0 0 4px}
   .kicker{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
   .lede{color:var(--muted);font-size:15px;margin:6px 0 14px;max-width:64ch}
   .lede b{color:var(--ink)}
-  p.note{color:var(--muted);font-size:14px;margin:8px 0}
 
   figure{margin:14px 0}
   figure svg{width:100%;max-width:600px;height:auto;display:block}
@@ -102,14 +98,44 @@
   .fact-caption{color:var(--muted);font-size:13px;margin:14px 0 6px}
   .fact-note{color:var(--muted);font-size:13px;margin:8px 0}
   .tablewrap{overflow-x:auto;margin:8px 0;border:1px solid var(--border);border-radius:10px}
-  table.fact{border-collapse:collapse;width:100%;font-size:13px;min-width:520px}
+  table.fact{border-collapse:collapse;width:100%;font-size:13px;min-width:480px}
   table.fact th,table.fact td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
   table.fact th{background:var(--chip);font-weight:600;white-space:nowrap}
   table.fact tr:last-child td{border-bottom:none}
-  table.fact td code{white-space:nowrap}
+  table.fact td{overflow-wrap:anywhere}
+  table.fact td code{white-space:normal}
+  code.valve{white-space:normal;overflow-wrap:anywhere}
   h4{margin:18px 0 6px;font-size:15px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
   .chip{background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:13px}
+
+  /* ---- Folded fact tables: the diagram leads, the roster is one tap away */
+  .factfold{margin:14px 0;border:1px solid var(--border);border-radius:10px;
+            padding:8px 14px;background:var(--panel);box-shadow:var(--shadow)}
+  .factfold summary,.showall summary{cursor:pointer;color:var(--accent);font-size:13.5px;
+            font-weight:600;padding:6px 0;list-style-position:inside}
+  .factfold[open] summary{margin-bottom:4px}
+
+  /* ---- Namespace family map (chips) ----------------------------------- */
+  .fammap{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+  .fam{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+       padding:10px 12px;box-shadow:var(--shadow)}
+  .fam-head{font-weight:600;font-size:13px;color:var(--ink);margin-bottom:8px;
+            display:flex;align-items:center;gap:8px}
+  .fam-n{color:var(--muted);font-weight:500;font-size:12px;background:var(--chip);
+         border-radius:999px;padding:1px 8px}
+  .fam-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .nschip{background:var(--chip);border:1px solid var(--border);color:var(--ink);
+          border-radius:999px;padding:4px 11px;font-size:12.5px;line-height:1.3;cursor:pointer;
+          font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .nschip:hover{border-color:var(--accent);color:var(--accent)}
+  .nschip[data-subject]{border-color:var(--core-stroke)}
+  .showall{margin:10px 0}
+  .showall .fam-chips{margin-top:8px}
+  #nstip{position:fixed;display:none;max-width:280px;background:var(--ink);color:var(--bg);
+         padding:8px 10px;border-radius:8px;font-size:12.5px;line-height:1.4;z-index:50;
+         box-shadow:var(--shadow);pointer-events:none}
+  #nstip.on{display:block}
 
   /* ---- Code card (tool anatomy) --------------------------------------- */
   pre.code{background:var(--code-bg);color:var(--code-ink);border:1px solid var(--border);
@@ -143,8 +169,9 @@
   /* ---- Phone width: menu becomes scrollable tabs ---------------------- */
   @media (max-width:720px){
     .app{grid-template-columns:minmax(0,1fr)}
-    .menu{position:sticky;top:0;height:auto;border-right:none;border-bottom:1px solid var(--border);
-          padding:10px 12px;z-index:5;display:flex;align-items:center;gap:10px;overflow-x:auto}
+    .menu{position:sticky;top:0;z-index:5;border-right:none;border-bottom:1px solid var(--border)}
+    .menu-inner{position:static;max-height:none;display:flex;align-items:center;gap:10px;
+                padding:10px 12px;overflow-x:auto;overflow-y:hidden}
     .brand{padding:0 6px 0 0;font-size:15px;flex:0 0 auto}
     .brand small{display:none}
     .menu ol{display:flex;gap:6px;flex:0 0 auto}
@@ -171,21 +198,23 @@
 
 <div class="app">
   <nav class="menu" aria-label="Sections">
-    <div class="brand">Clacoto<small>about the layer</small></div>
-    <ol>
-      <li><a href="#glance"><span class="n">1</span>At a glance</a></li>
-      <li><a href="#layers"><span class="n">2</span>Layers</a></li>
-      <li><a href="#core"><span class="n">3</span>Inside the core</a></li>
-      <li><a href="#hook-run"><span class="n">4</span>How a hook runs</a></li>
-      <li><a href="#extensions"><span class="n">5</span>Extensions</a></li>
-      <li><a href="#entry-points"><span class="n">6</span>Entry points</a></li>
-      <li><a href="#tool-pattern"><span class="n">7</span>Tool pattern</a></li>
-      <li><a href="#namespaces"><span class="n">8</span>Namespaces</a></li>
-      <li><a href="#test-pattern"><span class="n">9</span>Test pattern</a></li>
-      <li><a href="#change-path"><span class="n">10</span>Change path</a></li>
-      <li><a href="#old-names"><span class="n">11</span>Life of an old name</a></li>
-      <li><a href="#journal"><span class="n">12</span>Journal &amp; stats</a></li>
-    </ol>
+    <div class="menu-inner">
+      <div class="brand">Clacoto<small>about the layer</small></div>
+      <ol>
+        <li><a href="#glance"><span class="n">1</span>At a glance</a></li>
+        <li><a href="#layers"><span class="n">2</span>Layers</a></li>
+        <li><a href="#core"><span class="n">3</span>Inside the core</a></li>
+        <li><a href="#hook-run"><span class="n">4</span>How a hook runs</a></li>
+        <li><a href="#extensions"><span class="n">5</span>Extensions</a></li>
+        <li><a href="#entry-points"><span class="n">6</span>Entry points</a></li>
+        <li><a href="#tool-pattern"><span class="n">7</span>Tool pattern</a></li>
+        <li><a href="#namespaces"><span class="n">8</span>Namespaces</a></li>
+        <li><a href="#test-pattern"><span class="n">9</span>Test pattern</a></li>
+        <li><a href="#change-path"><span class="n">10</span>Change path</a></li>
+        <li><a href="#old-names"><span class="n">11</span>Life of an old name</a></li>
+        <li><a href="#journal"><span class="n">12</span>Journal &amp; stats</a></li>
+      </ol>
+    </div>
   </nav>
 
   <main class="stage">
@@ -199,15 +228,15 @@
       <span class="kicker">01 · Overview</span>
       <h1>At a glance</h1>
       <p class="lede">Clacoto is a <b>shared Python layer</b> wired into every project as the submodule
-        <code>.clacoto/core/</code>. It knows nothing about any concrete project; projects plug their own
-        tools into it, and extensions grow on top of it.</p>
+        <code>.clacoto/core/</code>. It knows nothing about any concrete project; projects plug in their own
+        tools, and extensions grow on top.</p>
       <figure>
         <svg viewBox="0 0 360 300" role="img" aria-label="Projects use the layer; extensions extend it">
           <rect class="box fill-proj" x="80" y="12" width="200" height="52" rx="9"/>
           <text class="lbl" x="180" y="34" text-anchor="middle">Your project</text>
           <text class="sub mono" x="180" y="52" text-anchor="middle">.clacoto/tools/</text>
           <line class="edge" x1="180" y1="64" x2="180" y2="90" marker-end="url(#arr)"/>
-          <text class="sub-s" x="188" y="81">uses</text>
+          <text class="sub-s" x="190" y="81">uses</text>
           <rect class="box fill-panel" x="40" y="92" width="280" height="80" rx="9"/>
           <text class="sub-s" x="180" y="108" text-anchor="middle">the Clacoto layer</text>
           <rect class="box fill-core" x="56" y="118" width="118" height="40" rx="7"/>
@@ -215,7 +244,7 @@
           <rect class="box fill-tools" x="186" y="118" width="118" height="40" rx="7"/>
           <text class="lbl-s" x="245" y="143" text-anchor="middle">tools</text>
           <line class="edge" x1="180" y1="172" x2="180" y2="198" marker-end="url(#arr)"/>
-          <text class="sub-s" x="188" y="189">extended by</text>
+          <text class="sub-s" x="190" y="189">extended by</text>
           <rect class="box fill-ext" x="60" y="200" width="240" height="52" rx="9"/>
           <text class="lbl" x="180" y="222" text-anchor="middle">Extensions</text>
           <text class="sub" x="180" y="240" text-anchor="middle">dsh · session · patterns</text>
@@ -232,35 +261,35 @@
     <section class="slide" id="layers">
       <span class="kicker">02 · Structure</span>
       <h1>Layers &amp; the dependency rule</h1>
-      <p class="lede">Three bands: <b>core</b> (the layer's own machinery), <b>tools</b> (universal namespaces),
-        <b>projects</b> (your app's tools). The rule <code>code_deps</code> enforces:
-        <b>a tool must not reach into the core</b>. Core may import tools; the reverse is a stop.</p>
+      <p class="lede">Three bands: <b>core</b> (the layer's machinery), <b>tools</b> (universal namespaces),
+        <b>projects</b> (your app's tools). <code>code_deps</code> enforces one rule — a tool must not reach into
+        the core. Existing crossings are <b>look</b> (debt); new ones <b>stop</b>.</p>
       <figure>
-        <svg viewBox="0 0 360 320" role="img" aria-label="Dependency direction between core, tools and projects">
-          <rect class="box fill-core" x="30" y="14" width="240" height="54" rx="9"/>
-          <text class="lbl" x="150" y="36" text-anchor="middle">core</text>
-          <text class="sub-s mono" x="150" y="54" text-anchor="middle">clacoto.clacoto.* + CODE_DEPS_CORE</text>
-          <rect class="box fill-tools" x="30" y="118" width="240" height="54" rx="9"/>
-          <text class="lbl" x="150" y="140" text-anchor="middle">tools</text>
-          <text class="sub-s" x="150" y="158" text-anchor="middle">universal namespaces</text>
-          <rect class="box fill-proj" x="30" y="222" width="240" height="54" rx="9"/>
-          <text class="lbl" x="150" y="244" text-anchor="middle">projects</text>
-          <text class="sub-s mono" x="150" y="262" text-anchor="middle">.clacoto/tools/ + clacoto_ adapter</text>
-          <!-- core -> tools : legal -->
-          <line class="edge" x1="120" y1="68" x2="120" y2="116" marker-end="url(#arr)"/>
-          <text class="ok-t" x="128" y="96">may import</text>
-          <!-- tools -> core : forbidden -->
-          <line class="edge-deny" x1="200" y1="118" x2="200" y2="70" marker-end="url(#arr-deny)"/>
-          <text class="deny-t" x="208" y="96">✗ stop</text>
+        <svg viewBox="0 0 360 330" role="img" aria-label="Dependency direction between core, tools and projects">
+          <rect class="box fill-core" x="20" y="14" width="320" height="66" rx="9"/>
+          <text class="lbl" x="180" y="38" text-anchor="middle">core</text>
+          <text class="sub-s mono" x="180" y="56" text-anchor="middle">clacoto.clacoto.*</text>
+          <text class="sub-s" x="180" y="72" text-anchor="middle">+ CODE_DEPS_CORE transition</text>
+          <rect class="box fill-tools" x="20" y="130" width="320" height="52" rx="9"/>
+          <text class="lbl" x="180" y="152" text-anchor="middle">tools</text>
+          <text class="sub-s" x="180" y="170" text-anchor="middle">universal namespaces</text>
+          <rect class="box fill-proj" x="20" y="236" width="320" height="66" rx="9"/>
+          <text class="lbl" x="180" y="260" text-anchor="middle">projects</text>
+          <text class="sub-s mono" x="180" y="278" text-anchor="middle">.clacoto/tools/</text>
+          <text class="sub-s" x="180" y="294" text-anchor="middle">+ clacoto_ adapter doorway</text>
+          <!-- core -> tools : legal; label beside the arrow -->
+          <line class="edge" x1="95" y1="80" x2="95" y2="128" marker-end="url(#arr)"/>
+          <text class="ok-t" x="104" y="108">may import</text>
+          <!-- tools -> core : forbidden; label beside the arrow -->
+          <line class="edge-deny" x1="265" y1="130" x2="265" y2="82" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="274" y="108">✗ stop</text>
           <!-- projects -> layer -->
-          <line class="edge" x1="150" y1="222" x2="150" y2="174" marker-end="url(#arr)"/>
-          <text class="sub-s" x="158" y="200">uses</text>
-          <text class="sub-s" x="180" y="300" text-anchor="middle">allowlist covers only extension seams</text>
+          <line class="edge" x1="180" y1="236" x2="180" y2="184" marker-end="url(#arr)"/>
+          <text class="sub-s" x="190" y="212">uses</text>
+          <text class="sub-s" x="180" y="322" text-anchor="middle">allowlist covers only extension seams</text>
         </svg>
         <figcaption>Green arrow is legal; the dashed red arrow is the boundary <code>code_deps</code> stops on new lines.</figcaption>
       </figure>
-      <p class="note">Existing crossings are <b>look</b> (debt), new ones are <b>stop</b>. In a project, the
-        <code>clacoto_</code> adapter is the doorway that may read core; every other package is a tool.</p>
     </section>
 
     <!-- 3 · Inside the core -->
@@ -268,27 +297,27 @@
       <span class="kicker">03 · The machinery</span>
       <h1>Inside the core</h1>
       <p class="lede">The core is small and named: a hook dispatcher, a journal, an alias registry, an extension
-        loader, and the <code>code_/</code> governance suite. Transition packages still sit outside
+        loader, and the <code>code_/</code> governance suite. Transition packages sit outside
         <code>clacoto.clacoto.*</code> until they graduate.</p>
       <figure>
         <svg viewBox="0 0 360 300" role="img" aria-label="Core components">
           <rect class="box fill-panel" x="14" y="12" width="332" height="200" rx="10"/>
           <text class="sub-s mono" x="180" y="30" text-anchor="middle">clacoto.clacoto.*</text>
-          <rect class="box fill-core" x="28" y="42" width="146" height="46" rx="7"/>
-          <text class="lbl-s mono" x="101" y="62" text-anchor="middle">clacoto_hook</text>
-          <text class="sub-s" x="101" y="78" text-anchor="middle">dispatcher</text>
-          <rect class="box fill-core" x="186" y="42" width="146" height="46" rx="7"/>
+          <rect class="box fill-core" x="26" y="42" width="146" height="46" rx="7"/>
+          <text class="lbl-s mono" x="99" y="62" text-anchor="middle">clacoto_hook</text>
+          <text class="sub-s" x="99" y="78" text-anchor="middle">dispatcher</text>
+          <rect class="box fill-core" x="182" y="42" width="154" height="46" rx="7"/>
           <text class="lbl-s mono" x="259" y="62" text-anchor="middle">clacoto_journal</text>
           <text class="sub-s" x="259" y="78" text-anchor="middle">event log</text>
-          <rect class="box fill-core" x="28" y="98" width="146" height="46" rx="7"/>
-          <text class="lbl-s mono" x="101" y="118" text-anchor="middle">clacoto_alias</text>
-          <text class="sub-s" x="101" y="134" text-anchor="middle">rename registry</text>
-          <rect class="box fill-core" x="186" y="98" width="146" height="46" rx="7"/>
+          <rect class="box fill-core" x="26" y="98" width="146" height="46" rx="7"/>
+          <text class="lbl-s mono" x="99" y="118" text-anchor="middle">clacoto_alias</text>
+          <text class="sub-s" x="99" y="134" text-anchor="middle">rename registry</text>
+          <rect class="box fill-core" x="182" y="98" width="154" height="46" rx="7"/>
           <text class="lbl-s mono" x="259" y="118" text-anchor="middle">clacoto_extensions</text>
           <text class="sub-s" x="259" y="134" text-anchor="middle">loader</text>
-          <rect class="box fill-core" x="28" y="154" width="304" height="46" rx="7"/>
-          <text class="lbl-s mono" x="180" y="174" text-anchor="middle">code_/ governance</text>
-          <text class="sub-s" x="180" y="190" text-anchor="middle">code_deps · code_lint · code_domain</text>
+          <rect class="box fill-core" x="26" y="154" width="310" height="46" rx="7"/>
+          <text class="lbl-s mono" x="181" y="174" text-anchor="middle">code_/ governance</text>
+          <text class="sub-s" x="181" y="190" text-anchor="middle">code_deps · code_lint · code_domain</text>
           <rect class="box fill-tools" x="14" y="228" width="332" height="52" rx="9"/>
           <text class="lbl-s" x="180" y="250" text-anchor="middle">CODE_DEPS_CORE — graduating into core</text>
           <text class="sub-s mono" x="180" y="268" text-anchor="middle">tool_ · project · code_ · deploy_ · cct</text>
@@ -301,44 +330,47 @@
     <section class="slide" id="hook-run">
       <span class="kicker">04 · The hook path</span>
       <h1>How a hook runs</h1>
-      <p class="lede">One event enters, the dispatcher walks its checks in order, and the <b>first deny wins</b>.
-        Answers merge into a single JSON written to stdout. Records are capped so a slow check never stalls the agent.</p>
+      <p class="lede">One event enters; the dispatcher walks its checks in order and the <b>first deny wins</b>.
+        Answers merge into one JSON on stdout; a crashing check is logged and skipped, never fatal.</p>
       <figure>
         <svg viewBox="0 0 360 330" role="img" aria-label="Hook execution flow">
-          <rect class="box fill-panel" x="70" y="10" width="220" height="38" rx="8"/>
+          <rect class="box fill-panel" x="60" y="10" width="240" height="38" rx="8"/>
           <text class="lbl-s" x="180" y="34" text-anchor="middle">event (stdin JSON)</text>
           <line class="edge" x1="180" y1="48" x2="180" y2="66" marker-end="url(#arr)"/>
-          <rect class="box fill-panel" x="70" y="68" width="220" height="38" rx="8"/>
+          <rect class="box fill-panel" x="60" y="68" width="240" height="38" rx="8"/>
           <text class="lbl-s mono" x="180" y="92" text-anchor="middle">hooks.json → hook.sh</text>
           <line class="edge" x1="180" y1="106" x2="180" y2="124" marker-end="url(#arr)"/>
-          <rect class="box fill-core" x="70" y="126" width="220" height="38" rx="8"/>
+          <rect class="box fill-core" x="60" y="126" width="240" height="38" rx="8"/>
           <text class="lbl-s mono" x="180" y="150" text-anchor="middle">clacoto_hook dispatcher</text>
           <line class="edge" x1="180" y1="164" x2="180" y2="182" marker-end="url(#arr)"/>
-          <rect class="box fill-panel" x="70" y="184" width="220" height="38" rx="8"/>
+          <rect class="box fill-panel" x="60" y="184" width="240" height="38" rx="8"/>
           <text class="lbl-s" x="180" y="208" text-anchor="middle">checks, in table order</text>
           <line class="edge" x1="180" y1="222" x2="180" y2="240" marker-end="url(#arr)"/>
-          <rect class="box fill-ext" x="70" y="242" width="220" height="38" rx="8"/>
+          <rect class="box fill-ext" x="60" y="242" width="240" height="38" rx="8"/>
           <text class="lbl-s" x="180" y="266" text-anchor="middle">first deny wins → merged JSON</text>
           <line class="edge" x1="180" y1="280" x2="180" y2="298" marker-end="url(#arr)"/>
-          <text class="sub" x="180" y="318" text-anchor="middle">stdout · record cap 500 ms · crash-isolated</text>
+          <text class="sub" x="180" y="318" text-anchor="middle">stdout · one merged JSON · crash-isolated</text>
         </svg>
-        <figcaption>The launcher picks the event's checks; a crashing check is logged and skipped, never fatal.</figcaption>
+        <figcaption>The launcher picks the event's checks; the table below is rendered from the dispatcher itself.</figcaption>
       </figure>
-      <!-- generated:about-hooks -->
-<p class="fact-caption">9 checks · 6 event rows — rendered from <code>CLACOTO_HOOK_CHECKS</code> and <code>CLACOTO_HOOK_EVENTS</code> in <code>clacoto_hook.py</code></p><div class="tablewrap"><table class="fact"><thead><tr><th>Check</th><th>Kind</th><th>Budget</th><th>Answers for</th><th>Runs on</th><th>Valve</th></tr></thead><tbody><tr><td><code>code_review</code></td><td>gate</td><td>100 ms</td><td>Write, Edit, MultiEdit</td><td>PostToolUse:Write|Edit|MultiEdit</td><td><code>CLAUDE_GATE_CODE_REVIEW_PASS</code></td></tr><tr><td><code>deploy</code></td><td>gate</td><td>100 ms</td><td>Bash</td><td>PreToolUse:Bash</td><td><code>CLAUDE_GATE_DEPLOY_PASS</code></td></tr><tr><td><code>find_first</code></td><td>gate</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit, Bash</td><td>PreToolUse:Bash, PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code>CLAUDE_GATE_FIND_FIRST_PASS</code></td></tr><tr><td><code>recipe_show</code></td><td>show</td><td>100 ms</td><td>Bash</td><td>PostToolUse:Bash</td><td><code>—</code></td></tr><tr><td><code>stray_file</code></td><td>record · gate on PreToolUse (cancel once)</td><td>100 ms</td><td>Bash</td><td>PreToolUse:Bash, Stop, UserPromptSubmit</td><td><code>CLAUDE_GATE_STRAY_FILE_PASS</code></td></tr><tr><td><code>tool_exists</code></td><td>gate (cancel once)</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit</td><td>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code>CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS</code></td></tr><tr><td><code>tool_shadow</code></td><td>gate (cancel once)</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit</td><td>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code>CLAUDE_GATE_TOOL_SHADOW_PASS</code></td></tr><tr><td><code>tool_stats</code></td><td>gate</td><td>100 ms</td><td>&lt;em&gt;—&lt;/em&gt;</td><td>UserPromptSubmit</td><td><code>—</code></td></tr><tr><td><code>tool_usage</code></td><td>record</td><td>400 ms</td><td>Bash</td><td>PostToolUse:Bash</td><td><code>—</code></td></tr></tbody></table></div>
+      <details class="factfold">
+        <summary>Show the hook checks (from the dispatcher tables)</summary>
+        <!-- generated:about-hooks -->
+<p class="fact-caption">9 checks · 6 event rows — rendered from <code>CLACOTO_HOOK_CHECKS</code> and <code>CLACOTO_HOOK_EVENTS</code> in <code>clacoto_hook.py</code></p><div class="tablewrap"><table class="fact"><thead><tr><th>Check</th><th>Kind</th><th>Budget</th><th>Answers for</th><th>Runs on</th><th>Valve</th></tr></thead><tbody><tr><td><code>code_review</code></td><td>gate</td><td>100 ms</td><td>Write, Edit, MultiEdit</td><td>PostToolUse:Write|Edit|MultiEdit</td><td><code class="valve" title="CLAUDE_GATE_CODE_REVIEW_PASS">CODE_REVIEW</code></td></tr><tr><td><code>deploy</code></td><td>gate</td><td>100 ms</td><td>Bash</td><td>PreToolUse:Bash</td><td><code class="valve" title="CLAUDE_GATE_DEPLOY_PASS">DEPLOY</code></td></tr><tr><td><code>find_first</code></td><td>gate</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit, Bash</td><td>PreToolUse:Bash, PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code class="valve" title="CLAUDE_GATE_FIND_FIRST_PASS">FIND_FIRST</code></td></tr><tr><td><code>recipe_show</code></td><td>show</td><td>100 ms</td><td>Bash</td><td>PostToolUse:Bash</td><td>—</td></tr><tr><td><code>stray_file</code></td><td>record · gate on PreToolUse (cancel once)</td><td>100 ms</td><td>Bash</td><td>PreToolUse:Bash, Stop, UserPromptSubmit</td><td><code class="valve" title="CLAUDE_GATE_STRAY_FILE_PASS">STRAY_FILE</code></td></tr><tr><td><code>tool_exists</code></td><td>gate (cancel once)</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit</td><td>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code class="valve" title="CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS">TOOL_EXISTS_CHECK</code></td></tr><tr><td><code>tool_shadow</code></td><td>gate (cancel once)</td><td>100 ms</td><td>Write, Edit, MultiEdit, NotebookEdit</td><td>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</td><td><code class="valve" title="CLAUDE_GATE_TOOL_SHADOW_PASS">TOOL_SHADOW</code></td></tr><tr><td><code>tool_stats</code></td><td>gate</td><td>100 ms</td><td>—</td><td>UserPromptSubmit</td><td>—</td></tr><tr><td><code>tool_usage</code></td><td>record</td><td>400 ms</td><td>Bash</td><td>PostToolUse:Bash</td><td>—</td></tr></tbody></table></div>
 <!-- /generated:about-hooks -->
+      </details>
     </section>
 
     <!-- 5 · Extensions -->
     <section class="slide" id="extensions">
       <span class="kicker">05 · Growing the rim</span>
-      <h1>Extensions &amp; entry points</h1>
+      <h1>Extensions</h1>
       <p class="lede">Extensions are separate repositories that build on the base through the
-        <code>clacoto.extensions</code> entry-point group. Each runs its own dispatcher on the shared engine
-        <code>clacoto_hook_main</code>. The base never names an extension — the no-knowledge rule.</p>
+        <code>clacoto.extensions</code> entry-point group, each running its own dispatcher on the shared engine.
+        The base never names an extension — the no-knowledge rule.</p>
       <figure>
         <svg viewBox="0 0 360 280" role="img" aria-label="Base hub with three extension leaves">
-          <rect class="box fill-core" x="110" y="110" width="140" height="60" rx="10"/>
+          <rect class="box fill-core" x="95" y="110" width="170" height="60" rx="10"/>
           <text class="lbl" x="180" y="136" text-anchor="middle">base</text>
           <text class="sub-s mono" x="180" y="154" text-anchor="middle">clacoto.extensions</text>
           <rect class="box fill-ext" x="20" y="16" width="150" height="46" rx="8"/>
@@ -349,16 +381,19 @@
           <text class="sub-s" x="265" y="52" text-anchor="middle">session machinery</text>
           <rect class="box fill-ext" x="105" y="218" width="150" height="46" rx="8"/>
           <text class="lbl-s mono" x="180" y="238" text-anchor="middle">clacoto-patterns</text>
-          <text class="sub-s" x="180" y="254" text-anchor="middle">first graduated domain</text>
-          <line class="edge" x1="120" y1="62" x2="150" y2="108" marker-end="url(#arr)"/>
-          <line class="edge" x1="240" y1="62" x2="212" y2="108" marker-end="url(#arr)"/>
+          <text class="sub-s" x="180" y="254" text-anchor="middle">graduated domain</text>
+          <line class="edge" x1="95" y1="62" x2="130" y2="108" marker-end="url(#arr)"/>
+          <line class="edge" x1="265" y1="62" x2="230" y2="108" marker-end="url(#arr)"/>
           <line class="edge" x1="180" y1="218" x2="180" y2="172" marker-end="url(#arr)"/>
         </svg>
         <figcaption>Arrows point inward: extensions depend on the base, never the other way round.</figcaption>
       </figure>
-      <!-- generated:about-extensions -->
+      <details class="factfold">
+        <summary>Show the extension seams</summary>
+        <!-- generated:about-extensions -->
 <div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th><th>Declared as</th><th>What it carries</th></tr></thead><tbody><tr><td>Entry-point group</td><td><code>clacoto.extensions</code></td><td>an extension declares its tool roots and registration; discovered by <code>clacoto.clacoto.clacoto_extensions</code></td></tr><tr><td>Contract</td><td><code>1</code></td><td>the registration contract number an extension must carry</td></tr><tr><td>Base version</td><td><code>0.1.0</code></td><td>what an extension's <code>min_base_version</code> is checked against</td></tr><tr><td>Session family</td><td><code>claude_session_ext_</code></td><td>session panels and tables — modules named <code>claude_session_ext_&lt;name&gt;</code> on any floor</td></tr><tr><td>Hook family</td><td><code>claude_hook_ext_</code></td><td>hooks and usage signals — modules named <code>claude_hook_ext_&lt;name&gt;</code> on any floor</td></tr></tbody></table></div><p class="fact-note">None declared in this tree — extensions live in their own repositories (clacoto-dsh, clacoto-session, clacoto-patterns) and join through the group above.</p>
 <!-- /generated:about-extensions -->
+      </details>
     </section>
 
     <!-- 6 · Entry points -->
@@ -390,9 +425,12 @@
         </svg>
         <figcaption>The dispatcher computes the project name itself, so search and runnable tools share one signature.</figcaption>
       </figure>
-      <!-- generated:about-entry-points -->
-<h4>Console scripts</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Command</th><th>Entry</th></tr></thead><tbody><tr><td><code>cct</code></td><td><code>clacoto.cct:cct_main</code></td></tr></tbody></table></div><h4>cct commands</h4><p class="chips"><span class="chip"><code>find</code></span><span class="chip"><code>init</code></span><span class="chip"><code>list</code></span><span class="chip"><code>migrate</code></span><span class="chip"><code>setup</code></span><span class="chip"><code>stats</code></span><span class="chip"><code>usage</code></span></p><p class="fact-note">Anything else is a module name: <code>cct &lt;module&gt; [args…]</code> runs it directly.</p><h4>Skills (slash commands)</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Slash command</th><th>What it says</th></tr></thead><tbody><tr><td><code>/clacoto:clacoto-first</code></td><td>Ask the Clacoto shared layer whether something ready exists — before writing any new function, helper, wrapper, script, utility, or namespace, and before reaching for grep. Also for tasks about screenshots, adb and phones, images and video, mysql, http and retries, browser, pdf, ssh, docker, comfyui, config and .env, telegram: almost all of this already exists in the layer.</td></tr><tr><td><code>/clacoto:find</code></td><td>Find a ready-made tool in the Clacoto shared layer before writing your own code — "find a tool", "is there something ready", "how to send a telegram/screenshot/a query to a database", any idea for which you would want to write or google something. Also when a new helper, script, or wrapper appears in a project.</td></tr><tr><td><code>/clacoto:setup</code></td><td>Spread the shared Clacoto layer into this project — "connect clacoto", "install the layer into the project", "make cct find available here", "set up the Claude Code checkpoints in the project". One cct_setup command with an explanation of the steps and a readiness check.</td></tr><tr><td><code>/clacoto:tool-new</code></td><td>Create a new tool in the shared layer — "create a tool", "add a function to the layer", "make this available in other projects", after /clacoto:find found nothing and the thing is needed for the long run. Project vs universal decision, names, a test, a check that it is found.</td></tr></tbody></table></div><h4>Hook entries</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Event</th><th>Matcher</th><th>Target</th></tr></thead><tbody><tr><td><code>PostToolUse</code></td><td>Bash</td><td><code>PostToolUse:Bash</code></td></tr><tr><td><code>PostToolUse</code></td><td>Write|Edit|MultiEdit</td><td><code>PostToolUse:Write|Edit|MultiEdit</code></td></tr><tr><td><code>PreToolUse</code></td><td>Bash</td><td><code>PreToolUse:Bash</code></td></tr><tr><td><code>PreToolUse</code></td><td>Write|Edit|MultiEdit|NotebookEdit</td><td><code>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</code></td></tr><tr><td><code>SessionStart</code></td><td>—</td><td><code>session</code></td></tr><tr><td><code>Stop</code></td><td>—</td><td><code>Stop</code></td></tr><tr><td><code>UserPromptSubmit</code></td><td>—</td><td><code>UserPromptSubmit</code></td></tr></tbody></table></div><p class="fact-note">Generated from the two registration tables of <code>clacoto_hook.py</code> — <code>hooks/hooks.json</code> is never edited by hand.</p>
+      <details class="factfold">
+        <summary>Show the full roster: scripts, cct commands, skills, hook targets</summary>
+        <!-- generated:about-entry-points -->
+<h4>Console scripts</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Command</th><th>Entry</th></tr></thead><tbody><tr><td><code>cct</code></td><td><code>clacoto.cct:cct_main</code></td></tr></tbody></table></div><h4>cct commands</h4><p class="chips"><span class="chip"><code>find</code></span><span class="chip"><code>init</code></span><span class="chip"><code>list</code></span><span class="chip"><code>migrate</code></span><span class="chip"><code>setup</code></span><span class="chip"><code>stats</code></span><span class="chip"><code>usage</code></span></p><p class="fact-note">Anything else is a module name: <code>cct &lt;module&gt; [args…]</code> runs it directly.</p><h4>Skills (slash commands)</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Slash command</th><th>What it says</th></tr></thead><tbody><tr><td><code>/clacoto:clacoto-first</code></td><td>Ask the Clacoto shared layer whether something ready exists — before writing any new function, helper, wrapper, script, utility, or namespace, and before reaching for grep. Also for tasks about screenshots, adb and phones, images and video, mysql, http and retries, browser, pdf, ssh, docker, comfyui, config and .env, telegram: almost all of this already exists in the layer.</td></tr><tr><td><code>/clacoto:find</code></td><td>Find a ready-made tool in the Clacoto shared layer before writing your own code — &quot;find a tool&quot;, &quot;is there something ready&quot;, &quot;how to send a telegram/screenshot/a query to a database&quot;, any idea for which you would want to write or google something. Also when a new helper, script, or wrapper appears in a project.</td></tr><tr><td><code>/clacoto:setup</code></td><td>Spread the shared Clacoto layer into this project — &quot;connect clacoto&quot;, &quot;install the layer into the project&quot;, &quot;make cct find available here&quot;, &quot;set up the Claude Code checkpoints in the project&quot;. One cct_setup command with an explanation of the steps and a readiness check.</td></tr><tr><td><code>/clacoto:tool-new</code></td><td>Create a new tool in the shared layer — &quot;create a tool&quot;, &quot;add a function to the layer&quot;, &quot;make this available in other projects&quot;, after /clacoto:find found nothing and the thing is needed for the long run. Project vs universal decision, names, a test, a check that it is found.</td></tr></tbody></table></div><h4>Hook entries</h4><div class="tablewrap"><table class="fact"><thead><tr><th>Event</th><th>Matcher</th><th>Target</th></tr></thead><tbody><tr><td><code>PostToolUse</code></td><td>Bash</td><td><code>PostToolUse:Bash</code></td></tr><tr><td><code>PostToolUse</code></td><td>Write|Edit|MultiEdit</td><td><code>PostToolUse:Write|Edit|MultiEdit</code></td></tr><tr><td><code>PreToolUse</code></td><td>Bash</td><td><code>PreToolUse:Bash</code></td></tr><tr><td><code>PreToolUse</code></td><td>Write|Edit|MultiEdit|NotebookEdit</td><td><code>PreToolUse:Write|Edit|MultiEdit|NotebookEdit</code></td></tr><tr><td><code>SessionStart</code></td><td>—</td><td><code>session</code></td></tr><tr><td><code>Stop</code></td><td>—</td><td><code>Stop</code></td></tr><tr><td><code>UserPromptSubmit</code></td><td>—</td><td><code>UserPromptSubmit</code></td></tr></tbody></table></div><p class="fact-note">Generated from the two registration tables of <code>clacoto_hook.py</code> — <code>hooks/hooks.json</code> is never edited by hand.</p>
 <!-- /generated:about-entry-points -->
+      </details>
     </section>
 
     <!-- 7 · Tool pattern -->
@@ -400,8 +438,7 @@
       <span class="kicker">07 · Shape of a tool</span>
       <h1>The tool pattern</h1>
       <p class="lede">A file name carries the <b>object, not the action</b>: <code>&lt;ns&gt;_&lt;matter&gt;.py</code>.
-        The docstring's first line says what it is; a <code>Search:</code> line makes it findable; the test sits next door.
-        Public names are the file stem minus a trailing underscore.</p>
+        The docstring's first line says what it is; a <code>Search:</code> line makes it findable; the test sits next door.</p>
       <pre class="code"><span class="c"># mysql_mysql.py — the object is "mysql", not "query"</span>
 <span class="s">"""MySQL queries and schema helpers."""</span>
 
@@ -438,26 +475,32 @@
         name would collide.</p>
       <figure>
         <svg viewBox="0 0 360 250" role="img" aria-label="Placement decision tree">
-          <rect class="box fill-panel" x="90" y="12" width="180" height="42" rx="8"/>
-          <text class="lbl-s" x="180" y="38" text-anchor="middle">new code — where?</text>
-          <line class="edge" x1="140" y1="54" x2="90" y2="86" marker-end="url(#arr)"/>
-          <line class="edge" x1="220" y1="54" x2="270" y2="86" marker-end="url(#arr)"/>
-          <text class="sub-s" x="96" y="72">domain?</text>
-          <text class="sub-s" x="238" y="72">universal?</text>
-          <rect class="box fill-ext" x="20" y="88" width="150" height="52" rx="8"/>
-          <text class="lbl-s" x="95" y="110" text-anchor="middle">domain namespace</text>
-          <text class="sub-s" x="95" y="128" text-anchor="middle">graduates to a domain</text>
-          <rect class="box fill-tools" x="190" y="88" width="150" height="52" rx="8"/>
-          <text class="lbl-s" x="265" y="110" text-anchor="middle">tool namespace</text>
-          <text class="sub-s" x="265" y="128" text-anchor="middle">stays universal</text>
-          <rect class="box fill-panel" x="40" y="170" width="280" height="56" rx="8"/>
+          <rect class="box fill-panel" x="100" y="10" width="160" height="38" rx="8"/>
+          <text class="lbl-s" x="180" y="34" text-anchor="middle">new code — where?</text>
+          <line class="edge" x1="180" y1="48" x2="180" y2="62"/>
+          <line class="edge" x1="95" y1="62" x2="265" y2="62"/>
+          <line class="edge" x1="95" y1="62" x2="95" y2="84" marker-end="url(#arr)"/>
+          <line class="edge" x1="265" y1="62" x2="265" y2="84" marker-end="url(#arr)"/>
+          <!-- branch labels sit beside the drops, in the gap between them -->
+          <text class="sub-s" x="103" y="78">domain?</text>
+          <text class="sub-s" x="257" y="78" text-anchor="end">universal?</text>
+          <rect class="box fill-ext" x="20" y="84" width="150" height="62" rx="8"/>
+          <text class="lbl-s" x="95" y="106" text-anchor="middle">domain namespace</text>
+          <text class="sub-s" x="95" y="124" text-anchor="middle">knows a product</text>
+          <text class="sub-s" x="95" y="140" text-anchor="middle">→ an extension</text>
+          <rect class="box fill-tools" x="190" y="84" width="150" height="62" rx="8"/>
+          <text class="lbl-s" x="265" y="106" text-anchor="middle">tool namespace</text>
+          <text class="sub-s" x="265" y="124" text-anchor="middle">universal helper</text>
+          <text class="sub-s" x="265" y="140" text-anchor="middle">stays in the layer</text>
+          <rect class="box fill-panel" x="20" y="170" width="320" height="64" rx="8"/>
           <text class="lbl-s" x="180" y="192" text-anchor="middle">bare name collides?</text>
-          <text class="sub" x="180" y="212" text-anchor="middle">keep the trailing underscore — browser_, gnome_…</text>
+          <text class="sub" x="180" y="210" text-anchor="middle">keep the trailing underscore</text>
+          <text class="sub" x="180" y="226" text-anchor="middle">browser_ · gnome_ · project_ …</text>
         </svg>
         <figcaption>Underscore rule: 13 layer packages keep it; project packages in <code>.clacoto/tools/</code> always do.</figcaption>
       </figure>
       <!-- generated:about-namespaces -->
-<p class="fact-caption">91 namespaces under <code>src/clacoto</code> — the subject is the first docstring line of a representative module</p><div class="tablewrap"><table class="fact"><thead><tr><th>Namespace</th><th>Subject</th></tr></thead><tbody><tr><td><code>adb_</code></td><td>An Android device over adb: screen shots and their reading.</td></tr><tr><td><code>ai_</code></td><td>Face finishing to details: crop → upscale → sharpen to the frame → back with a feather.</td></tr><tr><td><code>apk_</code></td><td>An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out.</td></tr><tr><td><code>async_</code></td><td><em>—</em></td></tr><tr><td><code>auth_</code></td><td>Auth primitives shared across all projects.</td></tr><tr><td><code>browser</code></td><td>Drive the browser by hand: open a page and pull whatever you need from it with one command.</td></tr><tr><td><code>circleci_</code></td><td>CircleCI API v2: pipelines, workflows, jobs — no poking at endpoints by hand.</td></tr><tr><td><code>clacoto</code></td><td>The one registry of every deprecated alias the layer still answers to: old name, new name, place, dates.</td></tr><tr><td><code>claude_</code></td><td><em>—</em></td></tr><tr><td><code>cli_</code></td><td>A "did you mean" hint for CLIs: an argparse subclass where a typo in a subcommand or</td></tr><tr><td><code>cloudflare_</code></td><td>Cloudflare Turnstile: the widget on a live page — find, click, wait for the token.</td></tr><tr><td><code>code_</code></td><td>What actually changed in a file — and what only moved.</td></tr><tr><td><code>comfyui_</code></td><td>Collection state: from the manifest journal — a verdict on what is closed and what to finish.</td></tr><tr><td><code>commit_</code></td><td>Branch check against master before shipping: what will go — commits, files, risks.</td></tr><tr><td><code>config_</code></td><td>Reading the environment: the base <code>.env</code> layer and the machine overlay <code>.env.local</code> on top of it.</td></tr><tr><td><code>confluence_</code></td><td>Confluence Cloud (REST v2): page as text, space tree, export, CQL search.</td></tr><tr><td><code>cronicle_</code></td><td>Cronicle REST API: schedule, event switch and run history.</td></tr><tr><td><code>crypto_</code></td><td>Ed25519 keys and signatures as raw bytes: DID registrations, Solana, EdDSA.</td></tr><tr><td><code>data_</code></td><td>Mask sensitive data (PAN/CVV/tokens) in log dumps and HTTP dumps.</td></tr><tr><td><code>datetime_</code></td><td><em>—</em></td></tr><tr><td><code>deploy_</code></td><td>The live check of the hook wiring: every registered hook is run, on a made-up event, three times.</td></tr><tr><td><code>dictionary_</code></td><td>Spelling of the repository's Russian prose — what <code>tool_typo</code> does not catch and cannot.</td></tr><tr><td><code>docker_</code></td><td>A command in the stack container: the account from <code>.env</code> in the arguments, the output without noise.</td></tr><tr><td><code>docs_</code></td><td>The generated fact blocks of <code>docs/about/clacoto.html</code> — the About page's numbers come from code.</td></tr><tr><td><code>docx_</code></td><td>.docx is edited with the standard library: zip + minidom, no lxml, no python-docx.</td></tr><tr><td><code>email_</code></td><td>A mail address from a person's name — the way people actually create them.</td></tr><tr><td><code>event_</code></td><td><em>—</em></td></tr><tr><td><code>evm_</code></td><td>EIP-3009 FiatToken (USDC/EURC) authorizations: signature + calldata + self-check.</td></tr><tr><td><code>file_</code></td><td>Is the file intact: not a placeholder, not a stump, the head matches the extension.</td></tr><tr><td><code>function_</code></td><td>A batch that does not love the limit: run everything and not catch a ban midway.</td></tr><tr><td><code>geo_</code></td><td>An address in one line — the way a person writes it in an order form.</td></tr><tr><td><code>git_</code></td><td>Shared glue for the git_ tests: every commit and cherry-pick carries a test identity.</td></tr><tr><td><code>github_</code></td><td>Publish a local HTML page as a public GitHub Pages page.</td></tr><tr><td><code>gnome</code></td><td>Bring a window forward by title in GNOME on Wayland — via the ClaudeWindow GNOME extension.</td></tr><tr><td><code>google_drive_</code></td><td>Reading Google Drive with a service account: token, request, file list.</td></tr><tr><td><code>gpu</code></td><td>The video memory right now: how much is taken, how much is free, by whom it is taken.</td></tr><tr><td><code>http_</code></td><td>A "request → response" HTTP call card from a spec file: with marks by JSON path.</td></tr><tr><td><code>i18n_</code></td><td>Transliteration and multilingual text values.</td></tr><tr><td><code>image_</code></td><td>Images: background measurement, tone matching against a reference, window audit, seam checking.</td></tr><tr><td><code>insta_</code></td><td>An Instagram profile as a travel subject: study first, download only what hooked you.</td></tr><tr><td><code>jetbrains</code></td><td>A JetBrains IDE terminal tab by title — bring it to the screen from any process.</td></tr><tr><td><code>jira_</code></td><td>Jira Cloud REST v3: issue by key, JQL search, comment — from the terminal.</td></tr><tr><td><code>journal_</code></td><td>A gate on the root logger: everything written as an error lands in the journal.</td></tr><tr><td><code>js_</code></td><td>JS of a page as code: does it parse the way the browser parses it (ESM), and where does it break.</td></tr><tr><td><code>json_</code></td><td><em>—</em></td></tr><tr><td><code>logging_</code></td><td><em>—</em></td></tr><tr><td><code>mail_</code></td><td>Disposable mailbox: create it, read the letter, pull out the link/token.</td></tr><tr><td><code>mcp_</code></td><td><em>—</em></td></tr><tr><td><code>microphone_</code></td><td><em>—</em></td></tr><tr><td><code>mysql_</code></td><td><em>—</em></td></tr><tr><td><code>net_</code></td><td>The port as a subject: whether it is free right now, and waiting until it gets taken or released.</td></tr><tr><td><code>opensearch_</code></td><td>OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials.</td></tr><tr><td><code>osint_</code></td><td>Archive snapshots: what the site showed before, now that it is dead.</td></tr><tr><td><code>page_</code></td><td>Handler response keys against the keys the JS reads: dead fields and unfetched ones.</td></tr><tr><td><code>pdf_</code></td><td>PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.</td></tr><tr><td><code>person</code></td><td>A Ukrainian first and last name — the way people write them in orders.</td></tr><tr><td><code>phone_</code></td><td>Country number: a canon like +380XXXXXXXXX, the operator code in one place,</td></tr><tr><td><code>php_</code></td><td>The PHP suite (phpunit / behat / phpcs / psalm) on worktree code: a php-fpm container with the copy instead of the main checkout.</td></tr><tr><td><code>proc_</code></td><td>The machine's memory as a whole: how much there is, how much is left, what is taken.</td></tr><tr><td><code>project</code></td><td>Which Python runs in the project, with what environment, and which entry point to name.</td></tr><tr><td><code>qdrant</code></td><td><em>—</em></td></tr><tr><td><code>queue_</code></td><td><em>—</em></td></tr><tr><td><code>rabbitmq_</code></td><td>Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).</td></tr><tr><td><code>redis_</code></td><td><em>—</em></td></tr><tr><td><code>round_</code></td><td>Round: do the thing once every N seconds while the shift runs.</td></tr><tr><td><code>sentry_</code></td><td>Sentry HTTP API (v0): org region, issues, tags, events — no poking at endpoints by hand.</td></tr><tr><td><code>setting_</code></td><td><em>—</em></td></tr><tr><td><code>slack_</code></td><td>Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.</td></tr><tr><td><code>socketio_</code></td><td>Second-generation socket.io client (Engine.IO 3) over <code>websockets</code>, no browser.</td></tr><tr><td><code>sql_</code></td><td>Cross-check INSERT/SELECT columns scattered across code: lists in one voice.</td></tr><tr><td><code>sqlite3_</code></td><td>Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.</td></tr><tr><td><code>ssh_</code></td><td>One command to several hosts at once: the fleet answers as a dict keyed by aliases.</td></tr><tr><td><code>state_</code></td><td>Process state: a dict that survives calls but not a restart.</td></tr><tr><td><code>symfony</code></td><td>Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.</td></tr><tr><td><code>systemd_</code></td><td>Tail of a systemd unit's journal: the last log lines, locally and on the farm.</td></tr><tr><td><code>telegram_</code></td><td>Exchange messages with a bot from a live account: ask, then wait for the reply.</td></tr><tr><td><code>tests_</code></td><td>Database in a suite: where to call it from and how not to drag it into a closed event loop.</td></tr><tr><td><code>text_</code></td><td>Project alphabet: Cyrillic only in comments, no CJK characters anywhere.</td></tr><tr><td><code>thread_</code></td><td><em>—</em></td></tr><tr><td><code>tiktok</code></td><td>TikTok without login: whether a handle exists, the profile card, people search.</td></tr><tr><td><code>tmux</code></td><td>tmux from the outside: which panes exist, which one holds a process, bring a pane on screen.</td></tr><tr><td><code>tool_</code></td><td>The shared-layer inventory: what is here at all — public functions and documentation topics.</td></tr><tr><td><code>translate_</code></td><td>The machine-translation engine of the <code>translate_</code> namespace: <code>translate_text</code> over Google.</td></tr><tr><td><code>useragent_</code></td><td>Browser profiles: <code>User-Agent</code> and the headers consistent with it.</td></tr><tr><td><code>uvicorn_</code></td><td>The base path: under which URI the panel is visible from outside.</td></tr><tr><td><code>video</code></td><td>Video as material: frames on a schedule and faces out of them.</td></tr><tr><td><code>web_</code></td><td>Slide deck — acceptance in full: do the slides fit the viewport, does the navigation walk, a frame of each.</td></tr><tr><td><code>whatsapp</code></td><td>Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.</td></tr><tr><td><code>worker_</code></td><td>A worker shift: one job per installation, and it does not double.</td></tr><tr><td><code>x11</code></td><td>The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment.</td></tr><tr><td><code>x402_</code></td><td>x402: a paid 402 challenge on FastAPI routes — selling data to agents.</td></tr></tbody></table></div>
+<p class="fact-caption">91 namespaces under <code>src/clacoto</code>, grouped by subject — hover or tap a chip for its subject line</p><div class="fammap"><div class="fam"><div class="fam-head">core &amp; runtime<span class="fam-n">23</span></div><div class="fam-chips"><button class="nschip" type="button">async_</button><button class="nschip" type="button" title="Clacoto core: the layer's own machinery, the first inhabitant of the nested namespace." data-subject="Clacoto core: the layer's own machinery, the first inhabitant of the nested namespace.">clacoto</button><button class="nschip" type="button" title="CLI construction helpers: the argparse subclass with a &quot;did you mean&quot; hint." data-subject="CLI construction helpers: the argparse subclass with a &quot;did you mean&quot; hint.">cli_</button><button class="nschip" type="button" title="Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it." data-subject="Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it.">config_</button><button class="nschip" type="button">data_</button><button class="nschip" type="button">datetime_</button><button class="nschip" type="button">dictionary_</button><button class="nschip" type="button">event_</button><button class="nschip" type="button">file_</button><button class="nschip" type="button">function_</button><button class="nschip" type="button" title="Transliteration and multilingual text values." data-subject="Transliteration and multilingual text values.">i18n_</button><button class="nschip" type="button">journal_</button><button class="nschip" type="button">json_</button><button class="nschip" type="button">logging_</button><button class="nschip" type="button" title="Which Python runs in the project, with what environment, and which entry point to name." data-subject="Which Python runs in the project, with what environment, and which entry point to name.">project</button><button class="nschip" type="button">queue_</button><button class="nschip" type="button" title="Round: do the thing once every N seconds while the shift runs." data-subject="Round: do the thing once every N seconds while the shift runs.">round_</button><button class="nschip" type="button">setting_</button><button class="nschip" type="button" title="Process state: a dict that survives calls but not a restart." data-subject="Process state: a dict that survives calls but not a restart.">state_</button><button class="nschip" type="button">text_</button><button class="nschip" type="button">thread_</button><button class="nschip" type="button">translate_</button><button class="nschip" type="button">worker_</button></div></div><div class="fam"><div class="fam-head">data &amp; storage<span class="fam-n">9</span></div><div class="fam-chips"><button class="nschip" type="button">geo_</button><button class="nschip" type="button" title="Reading Google Drive with a service account: token, request, file list." data-subject="Reading Google Drive with a service account: token, request, file list.">google_drive_</button><button class="nschip" type="button">mysql_</button><button class="nschip" type="button" title="OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials." data-subject="OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials.">opensearch_</button><button class="nschip" type="button">qdrant</button><button class="nschip" type="button" title="Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib)." data-subject="Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).">rabbitmq_</button><button class="nschip" type="button">redis_</button><button class="nschip" type="button">sql_</button><button class="nschip" type="button" title="Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan." data-subject="Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.">sqlite3_</button></div></div><div class="fam"><div class="fam-head">web &amp; browser<span class="fam-n">15</span></div><div class="fam-chips"><button class="nschip" type="button">auth_</button><button class="nschip" type="button" title="Drive the browser by hand: open a page and pull whatever you need from it with one command." data-subject="Drive the browser by hand: open a page and pull whatever you need from it with one command.">browser</button><button class="nschip" type="button">cloudflare_</button><button class="nschip" type="button" title="EVM cryptography without eth libraries: key, address, EIP-712, EIP-3009." data-subject="EVM cryptography without eth libraries: key, address, EIP-712, EIP-3009.">evm_</button><button class="nschip" type="button">http_</button><button class="nschip" type="button">js_</button><button class="nschip" type="button">net_</button><button class="nschip" type="button">page_</button><button class="nschip" type="button">php_</button><button class="nschip" type="button">socketio_</button><button class="nschip" type="button" title="Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run." data-subject="Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.">symfony</button><button class="nschip" type="button" title="Browser profiles: `User-Agent` and the headers consistent with it." data-subject="Browser profiles: `User-Agent` and the headers consistent with it.">useragent_</button><button class="nschip" type="button">uvicorn_</button><button class="nschip" type="button">web_</button><button class="nschip" type="button">x402_</button></div></div><div class="fam"><div class="fam-head">media &amp; documents<span class="fam-n">5</span></div><div class="fam-chips"><button class="nschip" type="button" title=".docx is edited with the standard library: zip + minidom, no lxml, no python-docx." data-subject=".docx is edited with the standard library: zip + minidom, no lxml, no python-docx.">docx_</button><button class="nschip" type="button" title="Images: background measurement, tone matching against a reference, window audit, seam checking." data-subject="Images: background measurement, tone matching against a reference, window audit, seam checking.">image_</button><button class="nschip" type="button">microphone_</button><button class="nschip" type="button" title="PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing." data-subject="PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.">pdf_</button><button class="nschip" type="button" title="Video as material: frames on a schedule and faces out of them." data-subject="Video as material: frames on a schedule and faces out of them.">video</button></div></div><div class="fam"><div class="fam-head">messaging &amp; services<span class="fam-n">9</span></div><div class="fam-chips"><button class="nschip" type="button">confluence_</button><button class="nschip" type="button">email_</button><button class="nschip" type="button" title="An Instagram profile as a travel subject: study first, download only what hooked you." data-subject="An Instagram profile as a travel subject: study first, download only what hooked you.">insta_</button><button class="nschip" type="button">mail_</button><button class="nschip" type="button" title="A phone number as a resource: parsing to canon and the operator code — one pair of hands for all projects." data-subject="A phone number as a resource: parsing to canon and the operator code — one pair of hands for all projects.">phone_</button><button class="nschip" type="button" title="Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay." data-subject="Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.">slack_</button><button class="nschip" type="button" title="Telegram: sign in to an account via MTProto, public channel previews, bot payments with Stars." data-subject="Telegram: sign in to an account via MTProto, public channel previews, bot payments with Stars.">telegram_</button><button class="nschip" type="button" title="TikTok without login: whether a handle exists, the profile card, people search." data-subject="TikTok without login: whether a handle exists, the profile card, people search.">tiktok</button><button class="nschip" type="button" title="Write to a client on WhatsApp as the number owner: text, reports, files — via a draft." data-subject="Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.">whatsapp</button></div></div><div class="fam"><div class="fam-head">AI &amp; agents<span class="fam-n">6</span></div><div class="fam-chips"><button class="nschip" type="button">ai_</button><button class="nschip" type="button">claude_</button><button class="nschip" type="button">comfyui_</button><button class="nschip" type="button">mcp_</button><button class="nschip" type="button" title="OSINT censuses: where the network glowed and what it shows without keys." data-subject="OSINT censuses: where the network glowed and what it shows without keys.">osint_</button><button class="nschip" type="button">person</button></div></div><div class="fam"><div class="fam-head">system &amp; infra<span class="fam-n">11</span></div><div class="fam-chips"><button class="nschip" type="button" title="An Android device over adb: screen shots and their reading." data-subject="An Android device over adb: screen shots and their reading.">adb_</button><button class="nschip" type="button" title="An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out." data-subject="An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out.">apk_</button><button class="nschip" type="button" title="Cryptographic primitives outside any specific protocol: Ed25519, proof-of-work." data-subject="Cryptographic primitives outside any specific protocol: Ed25519, proof-of-work.">crypto_</button><button class="nschip" type="button">docker_</button><button class="nschip" type="button">gnome</button><button class="nschip" type="button">gpu</button><button class="nschip" type="button">proc_</button><button class="nschip" type="button">ssh_</button><button class="nschip" type="button">systemd_</button><button class="nschip" type="button" title="tmux from the outside: which panes exist, which one holds a process, bring a pane on screen." data-subject="tmux from the outside: which panes exist, which one holds a process, bring a pane on screen.">tmux</button><button class="nschip" type="button" title="The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment." data-subject="The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment.">x11</button></div></div><div class="fam"><div class="fam-head">dev tooling<span class="fam-n">13</span></div><div class="fam-chips"><button class="nschip" type="button">circleci_</button><button class="nschip" type="button">code_</button><button class="nschip" type="button">commit_</button><button class="nschip" type="button">cronicle_</button><button class="nschip" type="button">deploy_</button><button class="nschip" type="button">docs_</button><button class="nschip" type="button">git_</button><button class="nschip" type="button">github_</button><button class="nschip" type="button">jetbrains</button><button class="nschip" type="button">jira_</button><button class="nschip" type="button">sentry_</button><button class="nschip" type="button">tests_</button><button class="nschip" type="button">tool_</button></div></div></div><details class="showall"><summary>Show all 91 namespaces (alphabetical)</summary><div class="fam-chips"><button class="nschip" type="button" title="An Android device over adb: screen shots and their reading." data-subject="An Android device over adb: screen shots and their reading.">adb_</button><button class="nschip" type="button">ai_</button><button class="nschip" type="button" title="An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out." data-subject="An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out.">apk_</button><button class="nschip" type="button">async_</button><button class="nschip" type="button">auth_</button><button class="nschip" type="button" title="Drive the browser by hand: open a page and pull whatever you need from it with one command." data-subject="Drive the browser by hand: open a page and pull whatever you need from it with one command.">browser</button><button class="nschip" type="button">circleci_</button><button class="nschip" type="button" title="Clacoto core: the layer's own machinery, the first inhabitant of the nested namespace." data-subject="Clacoto core: the layer's own machinery, the first inhabitant of the nested namespace.">clacoto</button><button class="nschip" type="button">claude_</button><button class="nschip" type="button" title="CLI construction helpers: the argparse subclass with a &quot;did you mean&quot; hint." data-subject="CLI construction helpers: the argparse subclass with a &quot;did you mean&quot; hint.">cli_</button><button class="nschip" type="button">cloudflare_</button><button class="nschip" type="button">code_</button><button class="nschip" type="button">comfyui_</button><button class="nschip" type="button">commit_</button><button class="nschip" type="button" title="Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it." data-subject="Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it.">config_</button><button class="nschip" type="button">confluence_</button><button class="nschip" type="button">cronicle_</button><button class="nschip" type="button" title="Cryptographic primitives outside any specific protocol: Ed25519, proof-of-work." data-subject="Cryptographic primitives outside any specific protocol: Ed25519, proof-of-work.">crypto_</button><button class="nschip" type="button">data_</button><button class="nschip" type="button">datetime_</button><button class="nschip" type="button">deploy_</button><button class="nschip" type="button">dictionary_</button><button class="nschip" type="button">docker_</button><button class="nschip" type="button">docs_</button><button class="nschip" type="button" title=".docx is edited with the standard library: zip + minidom, no lxml, no python-docx." data-subject=".docx is edited with the standard library: zip + minidom, no lxml, no python-docx.">docx_</button><button class="nschip" type="button">email_</button><button class="nschip" type="button">event_</button><button class="nschip" type="button" title="EVM cryptography without eth libraries: key, address, EIP-712, EIP-3009." data-subject="EVM cryptography without eth libraries: key, address, EIP-712, EIP-3009.">evm_</button><button class="nschip" type="button">file_</button><button class="nschip" type="button">function_</button><button class="nschip" type="button">geo_</button><button class="nschip" type="button">git_</button><button class="nschip" type="button">github_</button><button class="nschip" type="button">gnome</button><button class="nschip" type="button" title="Reading Google Drive with a service account: token, request, file list." data-subject="Reading Google Drive with a service account: token, request, file list.">google_drive_</button><button class="nschip" type="button">gpu</button><button class="nschip" type="button">http_</button><button class="nschip" type="button" title="Transliteration and multilingual text values." data-subject="Transliteration and multilingual text values.">i18n_</button><button class="nschip" type="button" title="Images: background measurement, tone matching against a reference, window audit, seam checking." data-subject="Images: background measurement, tone matching against a reference, window audit, seam checking.">image_</button><button class="nschip" type="button" title="An Instagram profile as a travel subject: study first, download only what hooked you." data-subject="An Instagram profile as a travel subject: study first, download only what hooked you.">insta_</button><button class="nschip" type="button">jetbrains</button><button class="nschip" type="button">jira_</button><button class="nschip" type="button">journal_</button><button class="nschip" type="button">js_</button><button class="nschip" type="button">json_</button><button class="nschip" type="button">logging_</button><button class="nschip" type="button">mail_</button><button class="nschip" type="button">mcp_</button><button class="nschip" type="button">microphone_</button><button class="nschip" type="button">mysql_</button><button class="nschip" type="button">net_</button><button class="nschip" type="button" title="OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials." data-subject="OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials.">opensearch_</button><button class="nschip" type="button" title="OSINT censuses: where the network glowed and what it shows without keys." data-subject="OSINT censuses: where the network glowed and what it shows without keys.">osint_</button><button class="nschip" type="button">page_</button><button class="nschip" type="button" title="PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing." data-subject="PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.">pdf_</button><button class="nschip" type="button">person</button><button class="nschip" type="button" title="A phone number as a resource: parsing to canon and the operator code — one pair of hands for all projects." data-subject="A phone number as a resource: parsing to canon and the operator code — one pair of hands for all projects.">phone_</button><button class="nschip" type="button">php_</button><button class="nschip" type="button">proc_</button><button class="nschip" type="button" title="Which Python runs in the project, with what environment, and which entry point to name." data-subject="Which Python runs in the project, with what environment, and which entry point to name.">project</button><button class="nschip" type="button">qdrant</button><button class="nschip" type="button">queue_</button><button class="nschip" type="button" title="Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib)." data-subject="Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).">rabbitmq_</button><button class="nschip" type="button">redis_</button><button class="nschip" type="button" title="Round: do the thing once every N seconds while the shift runs." data-subject="Round: do the thing once every N seconds while the shift runs.">round_</button><button class="nschip" type="button">sentry_</button><button class="nschip" type="button">setting_</button><button class="nschip" type="button" title="Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay." data-subject="Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.">slack_</button><button class="nschip" type="button">socketio_</button><button class="nschip" type="button">sql_</button><button class="nschip" type="button" title="Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan." data-subject="Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.">sqlite3_</button><button class="nschip" type="button">ssh_</button><button class="nschip" type="button" title="Process state: a dict that survives calls but not a restart." data-subject="Process state: a dict that survives calls but not a restart.">state_</button><button class="nschip" type="button" title="Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run." data-subject="Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.">symfony</button><button class="nschip" type="button">systemd_</button><button class="nschip" type="button" title="Telegram: sign in to an account via MTProto, public channel previews, bot payments with Stars." data-subject="Telegram: sign in to an account via MTProto, public channel previews, bot payments with Stars.">telegram_</button><button class="nschip" type="button">tests_</button><button class="nschip" type="button">text_</button><button class="nschip" type="button">thread_</button><button class="nschip" type="button" title="TikTok without login: whether a handle exists, the profile card, people search." data-subject="TikTok without login: whether a handle exists, the profile card, people search.">tiktok</button><button class="nschip" type="button" title="tmux from the outside: which panes exist, which one holds a process, bring a pane on screen." data-subject="tmux from the outside: which panes exist, which one holds a process, bring a pane on screen.">tmux</button><button class="nschip" type="button">tool_</button><button class="nschip" type="button">translate_</button><button class="nschip" type="button" title="Browser profiles: `User-Agent` and the headers consistent with it." data-subject="Browser profiles: `User-Agent` and the headers consistent with it.">useragent_</button><button class="nschip" type="button">uvicorn_</button><button class="nschip" type="button" title="Video as material: frames on a schedule and faces out of them." data-subject="Video as material: frames on a schedule and faces out of them.">video</button><button class="nschip" type="button">web_</button><button class="nschip" type="button" title="Write to a client on WhatsApp as the number owner: text, reports, files — via a draft." data-subject="Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.">whatsapp</button><button class="nschip" type="button">worker_</button><button class="nschip" type="button" title="The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment." data-subject="The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment.">x11</button><button class="nschip" type="button">x402_</button></div></details>
 <!-- /generated:about-namespaces -->
     </section>
 
@@ -465,9 +508,9 @@
     <section class="slide" id="test-pattern">
       <span class="kicker">09 · Proving it</span>
       <h1>The test pattern</h1>
-      <p class="lede">Every module has a <code>&lt;module&gt;_test.py</code> beside it. A shared pytest plugin isolates
-        each test — a temporary <code>HOME</code>, redirected cache/config dirs, a guarded console env. The integrate
-        step runs a fast selection or the full suite.</p>
+      <p class="lede">Every module has a <code>&lt;module&gt;_test.py</code> beside it. One shared pytest plugin isolates
+        each test — temp <code>HOME</code>, redirected cache/config, a guarded console env. Integrate runs a fast
+        selection or the full suite.</p>
       <figure>
         <svg viewBox="0 0 360 280" role="img" aria-label="Module and test pair, isolation, fast or full">
           <rect class="box fill-tools" x="30" y="14" width="140" height="44" rx="8"/>
@@ -500,23 +543,23 @@
         test, smoke, identity, land. Push and the plugin / session-venv updates follow the landing.</p>
       <figure>
         <svg viewBox="0 0 360 320" role="img" aria-label="Integration pipeline">
-          <rect class="box fill-panel" x="60" y="10" width="240" height="34" rx="7"/>
+          <rect class="box fill-panel" x="50" y="10" width="260" height="34" rx="7"/>
           <text class="lbl-s" x="180" y="32" text-anchor="middle">worktree → pick (cherry-pick)</text>
           <line class="edge" x1="180" y1="44" x2="180" y2="60" marker-end="url(#arr)"/>
-          <rect class="box fill-core" x="60" y="62" width="240" height="34" rx="7"/>
+          <rect class="box fill-core" x="50" y="62" width="260" height="34" rx="7"/>
           <text class="lbl-s" x="180" y="84" text-anchor="middle">precheck → lint</text>
           <line class="edge" x1="180" y1="96" x2="180" y2="112" marker-end="url(#arr)"/>
-          <rect class="box fill-core" x="60" y="114" width="240" height="34" rx="7"/>
+          <rect class="box fill-core" x="50" y="114" width="260" height="34" rx="7"/>
           <text class="lbl-s" x="180" y="136" text-anchor="middle">test (fast / full) → smoke</text>
           <line class="edge" x1="180" y1="148" x2="180" y2="164" marker-end="url(#arr)"/>
-          <rect class="box fill-core" x="60" y="166" width="240" height="34" rx="7"/>
+          <rect class="box fill-core" x="50" y="166" width="260" height="34" rx="7"/>
           <text class="lbl-s" x="180" y="188" text-anchor="middle">identity → land (--land, ff-only)</text>
           <line class="edge" x1="180" y1="200" x2="180" y2="216" marker-end="url(#arr)"/>
-          <rect class="box fill-ext" x="60" y="218" width="240" height="34" rx="7"/>
+          <rect class="box fill-ext" x="50" y="218" width="260" height="34" rx="7"/>
           <text class="lbl-s" x="180" y="240" text-anchor="middle">push *</text>
           <line class="edge" x1="180" y1="252" x2="180" y2="268" marker-end="url(#arr)"/>
-          <rect class="box fill-ext" x="60" y="270" width="240" height="34" rx="7"/>
-          <text class="lbl-s" x="180" y="292" text-anchor="middle">plugin update * · session venv update *</text>
+          <rect class="box fill-ext" x="50" y="270" width="260" height="34" rx="7"/>
+          <text class="lbl-s" x="180" y="292" text-anchor="middle">plugin + session venv updates *</text>
         </svg>
         <figcaption>* after landing. A per-repo profile <code>.clacoto/dsh.json</code> supplies the step commands.</figcaption>
       </figure>
@@ -530,19 +573,19 @@
         by lint if unregistered. Each row carries a <code>remove_after</code> date; when it passes, the old name is removed.</p>
       <figure>
         <svg viewBox="0 0 360 320" role="img" aria-label="Lifecycle of a renamed tool">
-          <rect class="box fill-panel" x="70" y="10" width="220" height="36" rx="8"/>
+          <rect class="box fill-panel" x="60" y="10" width="240" height="36" rx="8"/>
           <text class="lbl-s" x="180" y="33" text-anchor="middle">rename</text>
           <line class="edge" x1="180" y1="46" x2="180" y2="62" marker-end="url(#arr)"/>
-          <rect class="box fill-core" x="70" y="64" width="220" height="36" rx="8"/>
+          <rect class="box fill-core" x="60" y="64" width="240" height="36" rx="8"/>
           <text class="lbl-s" x="180" y="87" text-anchor="middle">alias registry row</text>
           <line class="edge" x1="180" y1="100" x2="180" y2="116" marker-end="url(#arr)"/>
-          <rect class="box fill-panel" x="70" y="118" width="220" height="36" rx="8"/>
+          <rect class="box fill-panel" x="60" y="118" width="240" height="36" rx="8"/>
           <text class="lbl-s" x="180" y="141" text-anchor="middle">warn-once on use</text>
           <line class="edge" x1="180" y1="154" x2="180" y2="170" marker-end="url(#arr)"/>
-          <rect class="box fill-panel" x="70" y="172" width="220" height="36" rx="8"/>
+          <rect class="box fill-panel" x="60" y="172" width="240" height="36" rx="8"/>
           <text class="lbl-s" x="180" y="195" text-anchor="middle">lint STOP if unregistered</text>
           <line class="edge" x1="180" y1="208" x2="180" y2="224" marker-end="url(#arr)"/>
-          <rect class="box fill-ext" x="70" y="226" width="220" height="36" rx="8"/>
+          <rect class="box fill-ext" x="60" y="226" width="240" height="36" rx="8"/>
           <text class="lbl-s" x="180" y="249" text-anchor="middle">remove_after passes → removal</text>
           <text class="sub-s" x="180" y="292" text-anchor="middle">readers: clacoto_alias_of / _rows / _warn / _expired</text>
         </svg>
@@ -587,13 +630,13 @@
   </main>
 </div>
 
+<div id="nstip" role="tooltip"></div>
+
 <script>
 (function(){
   "use strict";
   var slides = Array.prototype.slice.call(document.querySelectorAll('section.slide'));
   var links = Array.prototype.slice.call(document.querySelectorAll('.menu a'));
-  var byId = {};
-  slides.forEach(function(s){ byId[s.id] = s; });
   var prev = document.getElementById('prev');
   var next = document.getElementById('next');
   var count = document.getElementById('count');
@@ -617,6 +660,7 @@
     if (push && location.hash!=='#'+id){ history.replaceState(null,'','#'+id); }
     var active = document.querySelector('.menu a.active');
     if (active && active.scrollIntoView) { active.scrollIntoView({block:'nearest',inline:'nearest'}); }
+    hideTip();
     window.scrollTo(0,0);
   }
   function fromHash(){
@@ -648,6 +692,33 @@
     apply(now);
     try { localStorage.setItem('clacoto-about-theme', now); } catch(e){}
   });
+
+  // Namespace chips: the subject shows on hover (title) and on tap (a floating tip).
+  var tip = document.getElementById('nstip');
+  var tipFor = null;
+  function hideTip(){ tip.classList.remove('on'); tipFor = null; }
+  function showTip(chip){
+    var subject = chip.getAttribute('data-subject');
+    if (!subject){ hideTip(); return; }
+    tip.textContent = subject;
+    tip.classList.add('on');
+    var r = chip.getBoundingClientRect();
+    var left = Math.max(8, Math.min(r.left, window.innerWidth - tip.offsetWidth - 8));
+    var top = r.bottom + 6;
+    if (top + tip.offsetHeight > window.innerHeight - 8){ top = r.top - tip.offsetHeight - 6; }
+    tip.style.left = left + 'px';
+    tip.style.top = Math.max(8, top) + 'px';
+    tipFor = chip;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.nschip'), function(chip){
+    chip.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (tipFor === chip){ hideTip(); } else { showTip(chip); }
+    });
+  });
+  document.addEventListener('click', hideTip);
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
 
   fromHash();
 })();
