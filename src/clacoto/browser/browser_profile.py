@@ -5,7 +5,7 @@ Search: forensics of an on disk browser profile, sessions cookies localstorage f
 
 "A human logged in in the managed browser → the agent pulls the session out of
 the profile and keeps visiting the site as an API client" — this entry is not covered by
-`browser_/browser_api.py` (that one goes into the Playwright API, while here the profile
+`browser/browser_api.py` (that one goes into the Playwright API, while here the profile
 is read from disk when the context is already closed or raised outside the pool via
 `launchPersistentContext`).
 
@@ -16,8 +16,8 @@ in the "data" BLOBs of `storage/default/<origin>/ls/data.sqlite`.
 import os
 import sqlite3
 
-from clacoto.sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_read_localstorage, \
-    sqllite3_copy_readonly, sqllite3_scan_blob
+from clacoto.sqlite3_.sqlite3_ import sqlite3_connect_readonly, sqlite3_localstorage_read, \
+    sqlite3_readonly_copy, sqlite3_blob_scan
 
 # ── constants ──
 
@@ -74,7 +74,7 @@ def browser_profile_origins(profile_dir: str) -> tuple:
     return rows, None
 
 
-def browser_profile_read_localstorage(ls_db_path: str, key_prefix: str = '') -> tuple:
+def browser_profile_localstorage_read(ls_db_path: str, key_prefix: str = '') -> tuple:
     """Read the localStorage kv map from `ls/data.sqlite` (v10-BLOB or JSON map).
 
     Search: read localstorage kv from the profile, localstorage from disk, profile localstorage map
@@ -86,7 +86,7 @@ def browser_profile_read_localstorage(ls_db_path: str, key_prefix: str = '') -> 
     Returns:
         ({key: value}, None) or (None, 'error text').
     """
-    kv, err = sqllite3_read_localstorage(ls_db_path)
+    kv, err = sqlite3_localstorage_read(ls_db_path)
     if err:
         return None, err
     if key_prefix:
@@ -94,7 +94,7 @@ def browser_profile_read_localstorage(ls_db_path: str, key_prefix: str = '') -> 
     return kv, None
 
 
-def browser_profile_read_cookies(db_path: str, names: tuple = ('d', 'b', 'x', 'ss'),
+def browser_profile_cookies_read(db_path: str, names: tuple = ('d', 'b', 'x', 'ss'),
                                  tmp_dir: str = BROWSER_PROFILE_TMP_DIR) -> tuple:
     """Pull cookies out of `cookies.sqlite` (moz_cookies) or Chromium's "Cookies".
 
@@ -109,7 +109,7 @@ def browser_profile_read_cookies(db_path: str, names: tuple = ('d', 'b', 'x', 's
         ([{'name', 'host', 'value_prefix'}], None) — `value_prefix` cut to
         10 characters; or (None, 'error text').
     """
-    conn, err = sqllite3_connect_readonly(db_path, tmp_dir)
+    conn, err = sqlite3_connect_readonly(db_path, tmp_dir)
     if err:
         return None, err
     try:
@@ -161,7 +161,7 @@ def browser_profile_extract(profile_dir: str, host: str = 'app.slack.com',
             continue
         seen.add(path)
         for prefix in prefixes:
-            rows, serr = sqllite3_scan_blob(path, prefix.encode('utf-8'), tmp_dir=BROWSER_PROFILE_TMP_DIR)
+            rows, serr = sqlite3_blob_scan(path, prefix.encode('utf-8'), tmp_dir=BROWSER_PROFILE_TMP_DIR)
             if serr:
                 return None, serr
             for row in rows:
@@ -171,8 +171,8 @@ def browser_profile_extract(profile_dir: str, host: str = 'app.slack.com',
     return found, None
 
 
-def browser_profile_copy_readonly(db_path: str, tmp_dir: str = BROWSER_PROFILE_TMP_DIR) -> tuple:
-    """Assemble a read-only copy of a foreign app's DB (threads tmp through; a bridge to sqllite3_).
+def browser_profile_readonly_copy(db_path: str, tmp_dir: str = BROWSER_PROFILE_TMP_DIR) -> tuple:
+    """Assemble a read-only copy of a foreign app's DB (threads tmp through; a bridge to sqlite3_).
 
     Search: read only copy of a foreign app db, copy the profile db safely, readonly bridge to the profile database
 
@@ -183,8 +183,14 @@ def browser_profile_copy_readonly(db_path: str, tmp_dir: str = BROWSER_PROFILE_T
     Returns:
         (copy path, None) or (None, 'error text').
     """
-    return sqllite3_copy_readonly(db_path, tmp_dir)
+    return sqlite3_readonly_copy(db_path, tmp_dir)
 
+
+# Deprecated aliases of the former names — the action stood before the object
+# (docs/naming_rules.md); the old ones keep answering (registry: clacoto/clacoto_alias.py).
+browser_profile_read_localstorage = browser_profile_localstorage_read
+browser_profile_read_cookies = browser_profile_cookies_read
+browser_profile_copy_readonly = browser_profile_readonly_copy
 
 
 # ── implementation details ──

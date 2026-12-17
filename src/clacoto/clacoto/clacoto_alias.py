@@ -197,7 +197,8 @@ CLACOTO_ALIASES = (
                     'DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository'),
     DeprecatedAlias('sqllite3_connect_readonly', 'sqlite3_connect_readonly', 'function',
                     'sqlite3_/sqlite3_.py:222', '2026-12-17', '',
-                    'browser_profile/slack_/web_rpc import it via sqllite3.sqllite3_'),
+                    'the layer callers migrated to sqlite3_; consumers may still import it '
+                    'via sqllite3.sqllite3_'),
     DeprecatedAlias('sqllite3_copy_readonly', 'sqlite3_readonly_copy', 'function',
                     'sqlite3_/sqlite3_.py:223', '2026-12-17', '', ''),
     DeprecatedAlias('sqllite3_kv_extract', 'sqlite3_kv_extract', 'function',
@@ -220,6 +221,19 @@ CLACOTO_ALIASES = (
                     'email_/email_address.py:193', '2026-12-17', '', ''),
     DeprecatedAlias('email_latin', 'email_address_latin', 'function',
                     'email_/email_address.py:194', '2026-12-17', '', ''),
+    # — the browser_profile grammar renames: the action moves to the end —
+    DeprecatedAlias('browser_profile_read_localstorage', 'browser_profile_localstorage_read',
+                    'function', 'browser/browser_profile.py:191', '2026-12-17', '',
+                    'the action stood before the object; in-tree callers migrated, '
+                    'the old name answers for consumers'),
+    DeprecatedAlias('browser_profile_read_cookies', 'browser_profile_cookies_read', 'function',
+                    'browser/browser_profile.py:192', '2026-12-17', '',
+                    'the action stood before the object; in-tree callers migrated, '
+                    'the old name answers for consumers'),
+    DeprecatedAlias('browser_profile_copy_readonly', 'browser_profile_readonly_copy', 'function',
+                    'browser/browser_profile.py:193', '2026-12-17', '',
+                    'the action stood before the object; in-tree callers migrated, '
+                    'the old name answers for consumers'),
     # — re-export shim modules —
     DeprecatedAlias('tool_.tool_cli', 'cli_.cli_argparse', 'module',
                     'tool_/tool_cli.py:1', '2026-12-16', '2027-01-15',

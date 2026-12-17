@@ -51,7 +51,7 @@ import sys
 import time
 
 from clacoto.browser.browser_cdp_unstick import browser_cdp_unstick
-from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_copy_readonly
+from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_readonly_copy
 from clacoto.config_.config_ import config_get
 
 BROWSER_LOGIN_CHECK_CDP = config_get('BROWSER_LOGIN_CHECK_CDP', 'http://127.0.0.1:9223')
@@ -216,7 +216,7 @@ def browser_login_check_profile(profile_dir: str, names: list = None, *,
     """
     table = sites or BROWSER_LOGIN_CHECK_SITES
     path = browser_profile_cookies_db(profile_dir)
-    copy, error = browser_profile_copy_readonly(path) if path else (None, 'no Cookies file')
+    copy, error = browser_profile_readonly_copy(path) if path else (None, 'no Cookies file')
     if error:
         raise RuntimeError(f'profile {profile_dir}: {error}')
 

@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+# COMPAT: the old short addresses are imported on purpose — this suite proves they still answer.
 from file_.file_walk import FILE_WALK_DOT_KEEP, file_walk
 from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
                                CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,

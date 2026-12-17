@@ -1885,6 +1885,57 @@ def test_alias_use_stops_on_a_new_import_of_an_old_module(tmp_path):
     assert found and all(one['level'] == 'stop' for one in found)
 
 
+def test_alias_use_stops_on_a_prefixed_import_of_a_path_renamed_module(tmp_path):
+    """A `clacoto.`-prefixed import of a path-renamed module is a stop, not a blind spot.
+
+    The path-rename rows are registered by reference as bare addresses
+    (`sqllite3.sqllite3_`), while layer code imports the prefixed spelling
+    (`clacoto.sqllite3.sqllite3_`); a match on the written form alone let such an
+    import slip past the rule — the wheel crash the renamed-imports guard caught.
+    """
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly
+
+
+        def note_book_run(path):
+            """Use the old address."""
+            return sqllite3_copy_readonly(path)
+    ''')
+    found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert found and all(one['level'] == 'stop' for one in found)
+    assert any(one['name'] == 'clacoto.sqllite3.sqllite3_' for one in found)
+
+
+def test_alias_use_prefixed_module_import_debt_is_look_and_touch_makes_it_stop(tmp_path):
+    """The prefixed old module import is look on committed debt; editing its line makes it stop."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'note_book.py', '''
+        """A consumer."""
+        from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly
+
+
+        def note_book_run(path):
+            """Use the old address."""
+            return sqllite3_copy_readonly(path)
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    old = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert old and all(one['level'] == 'look' for one in old)
+    assert any(one['name'] == 'clacoto.sqllite3.sqllite3_' for one in old)
+
+    spot = tmp_path / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace(
+        'from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly',
+        'from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly  # touched'),
+        encoding='utf-8')
+    new = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
+    assert any(one['level'] == 'stop' and one['name'] == 'clacoto.sqllite3.sqllite3_'
+               for one in new)
+
+
 def test_alias_use_reads_a_call_string_only_as_a_dotted_address(tmp_path, monkeypatch):
     """A string in a call hits a module row only when it is dotted: `git config` is data.
 

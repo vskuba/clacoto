@@ -140,7 +140,7 @@ def test_store_goes_through_readonly_copy(tmp_path, monkeypatch):
     def fake_copy(path, tmp_dir):
         seen['path'] = path
         return path, None
-    monkeypatch.setattr(rpc, 'sqllite3_copy_readonly', fake_copy)
+    monkeypatch.setattr(rpc, 'sqlite3_readonly_copy', fake_copy)
 
     rows, err = web_rpc_extract_secret(str(db), tmp_dir=str(tmp_path / 'copies'))
     assert err is None and seen['path'] == str(db)
@@ -149,7 +149,7 @@ def test_store_goes_through_readonly_copy(tmp_path, monkeypatch):
 
 def test_copy_failure_is_error_not_empty(tmp_path, monkeypatch):
     """The copy did not come off — (None, error), not "there are no secrets"."""
-    monkeypatch.setattr(rpc, 'sqllite3_copy_readonly', lambda p, t: (None, 'disk full'))
+    monkeypatch.setattr(rpc, 'sqlite3_readonly_copy', lambda p, t: (None, 'disk full'))
     (tmp_path / 'data.sqlite').write_bytes(b'xoxb-abcdefghijklmnopqrst')
     assert web_rpc_extract_secret(str(tmp_path / 'data.sqlite')) == (None, 'disk full')
 
@@ -169,7 +169,7 @@ def test_localstorage_origin_path_and_prefix_filter(tmp_path, monkeypatch):
     def fake_read(db):
         seen['db'] = db
         return {TOKEN: 'v', 'plain': 'w'}, None
-    monkeypatch.setattr(rpc, 'sqllite3_read_localstorage', fake_read)
+    monkeypatch.setattr(rpc, 'sqlite3_localstorage_read', fake_read)
 
     kv, err = web_rpc_extract_localstorage(str(tmp_path), origin='https://app.slack.test',
                                            key_prefix='xoxc-')
@@ -180,7 +180,7 @@ def test_localstorage_origin_path_and_prefix_filter(tmp_path, monkeypatch):
 def test_localstorage_first_origin_and_absent_origin(tmp_path, monkeypatch):
     """Without an origin — the first by sorting; a named origin without storage — an error in words."""
     _profile(tmp_path, 'https+++b.site', 'https+++a.site')
-    monkeypatch.setattr(rpc, 'sqllite3_read_localstorage', lambda db: ({'db': db}, None))
+    monkeypatch.setattr(rpc, 'sqlite3_localstorage_read', lambda db: ({'db': db}, None))
     kv, _ = web_rpc_extract_localstorage(str(tmp_path))
     assert 'https+++a.site' in kv['db']
 
@@ -189,12 +189,12 @@ def test_localstorage_first_origin_and_absent_origin(tmp_path, monkeypatch):
 
 
 def test_cookies_db_search_delegates(tmp_path, monkeypatch):
-    """No cookies file — in words; there is one — the parsing is handed to `browser_profile_read_cookies`."""
+    """No cookies file — in words; there is one — the parsing is handed to `browser_profile_cookies_read`."""
     monkeypatch.setattr(rpc, 'browser_profile_cookies_db', lambda p: '')
     assert web_rpc_extract_cookies(str(tmp_path))[0] is None
 
     monkeypatch.setattr(rpc, 'browser_profile_cookies_db', lambda p: '/p/Cookies')
-    monkeypatch.setattr(rpc, 'browser_profile_read_cookies',
+    monkeypatch.setattr(rpc, 'browser_profile_cookies_read',
                         lambda db, names, tmp: ([{'name': 'd', 'host': '.site',
                                                   'value_prefix': 'AB'}], None))
     rows, err = web_rpc_extract_cookies(str(tmp_path))

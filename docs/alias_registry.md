@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 123 deprecated aliases. A row records the old name, its
+The layer answers to 126 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -54,6 +54,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers |
 | `backup_engine_dump` | `mysql_backup_dump` | function | `mysql_/mysql_backup.py:73` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
 | `backup_engine_restore` | `mysql_backup_restore` | function | `mysql_/mysql_backup.py:74` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
+| `browser_profile_copy_readonly` | `browser_profile_readonly_copy` | function | `browser/browser_profile.py:193` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
+| `browser_profile_read_cookies` | `browser_profile_cookies_read` | function | `browser/browser_profile.py:192` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
+| `browser_profile_read_localstorage` | `browser_profile_localstorage_read` | function | `browser/browser_profile.py:191` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
 | `code_def_order` | `code_lint` | function | `code_/code_def_order.py:35` | 2026-12-15 | 2027-01-15 | order findings only — the old scope; stale docs still teach it |
 | `code_def_order_fix` | `code_lint_fix` | function | `code_/code_def_order.py:51` | 2026-12-15 | 2027-01-15 |  |
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
@@ -75,7 +78,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_worktree_php_up` | `php_worktree_up` | function | `project/project_worktree_php.py:14` | 2026-12-16 | 2027-01-15 |  |
 | `sql_export_tables` | `mysql_export_tables` | function | `mysql_/mysql_export.py:67` | 2026-12-17 | — | the pymysql dump fallback calls it; external callers via mysql_.sql_export |
 | `sql_export_value` | `mysql_export_value` | function | `mysql_/mysql_export.py:66` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_seed_api and mysql_carry import it via mysql_.sql_export |
-| `sqllite3_connect_readonly` | `sqlite3_connect_readonly` | function | `sqlite3_/sqlite3_.py:222` | 2026-12-17 | — | browser_profile/slack_/web_rpc import it via sqllite3.sqllite3_ |
+| `sqllite3_connect_readonly` | `sqlite3_connect_readonly` | function | `sqlite3_/sqlite3_.py:222` | 2026-12-17 | — | the layer callers migrated to sqlite3_; consumers may still import it via sqllite3.sqllite3_ |
 | `sqllite3_copy_readonly` | `sqlite3_readonly_copy` | function | `sqlite3_/sqlite3_.py:223` | 2026-12-17 | — |  |
 | `sqllite3_kv_extract` | `sqlite3_kv_extract` | function | `sqlite3_/sqlite3_.py:224` | 2026-12-17 | — |  |
 | `sqllite3_llm_short_memory_init` | `ai_memory_short_init` | function | `ai_/ai_memory_short.py:117` | 2026-12-17 | — | the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory |

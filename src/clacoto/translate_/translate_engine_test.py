@@ -78,6 +78,7 @@ def test_network_error_returns_marked_text(monkeypatch):
 
 def test_old_translator_address_aliases_the_engine():
     """The former translator_.translator_ module and translate_text resolve here."""
+    # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
     import clacoto.translator_.translator_ as old
     assert old is mod
     assert old.translate_text is mod.translate_text

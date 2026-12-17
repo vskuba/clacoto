@@ -23,8 +23,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_read_cookies
-from clacoto.sqllite3.sqllite3_ import sqllite3_copy_readonly, sqllite3_read_localstorage
+from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_cookies_read
+from clacoto.sqlite3_.sqlite3_ import sqlite3_readonly_copy, sqlite3_localstorage_read
 
 # ── constants ──
 
@@ -80,7 +80,7 @@ def web_rpc_extract_secret(path: str, patterns: tuple = WEB_RPC_SECRET_PATTERNS,
 
 def web_rpc_extract_localstorage(profile_dir: str, origin: str = '', key_prefix: str = '',
                                   tmp_dir: str = WEB_RPC_TMP_DIR) -> tuple:
-    """Pull kv out of a profile's localStorage (a raw scan of BLOB's; the data — in sqllite3_).
+    """Pull kv out of a profile's localStorage (a raw scan of BLOB's; the data — in sqlite3_).
 
     Search: pull kv out of localstorage, browser localstorage dump for the site, saved app state from the profile
 
@@ -102,7 +102,7 @@ def web_rpc_extract_localstorage(profile_dir: str, origin: str = '', key_prefix:
         ls_db, err = _web_rpc_first_localstorage(profile_dir)
         if ls_db is None:
             return None, err
-    kv, err = sqllite3_read_localstorage(ls_db)
+    kv, err = sqlite3_localstorage_read(ls_db)
     if err:
         return None, err
     if key_prefix:
@@ -127,7 +127,7 @@ def web_rpc_extract_cookies(profile_dir: str, names: tuple = ('d', 'b', 'x', 'ss
     db = _web_rpc_cookies_db(profile_dir)
     if not db:
         return None, f'the profile has no cookies (cookies.sqlite/Cookies): {profile_dir}'
-    return browser_profile_read_cookies(db, names, tmp_dir)
+    return browser_profile_cookies_read(db, names, tmp_dir)
 
 
 def web_rpc_call(url: str, token: str = '', cookies: dict = None, params: dict = None,
@@ -237,15 +237,15 @@ def _web_rpc_scan_raw(target: str, patterns: tuple, value_prefix_len: int) -> tu
 
 def _web_rpc_scan_store(db_path: str, patterns: tuple, value_prefix_len: int,
                         tmp_dir: str) -> tuple:
-    """The raw scan of a sqlite store: a copy into tmp, regexes over raw bytes (see sqllite3_)."""
-    tmp_path, err = sqllite3_copy_readonly(db_path, tmp_dir)
+    """The raw scan of a sqlite store: a copy into tmp, regexes over raw bytes (see sqlite3_)."""
+    tmp_path, err = sqlite3_readonly_copy(db_path, tmp_dir)
     if tmp_path is None:
         return None, err
     found, err = _web_rpc_scan_raw(tmp_path, patterns, value_prefix_len)
     if found is None:
         return None, err
     for row in found:
-        row['key'] = ''  # a BLOB's key is at the Blob's start — see sqllite3_scan_blob
+        row['key'] = ''  # a BLOB's key is at the Blob's start — see sqlite3_blob_scan
         row['file'] = db_path
     return found, None
 

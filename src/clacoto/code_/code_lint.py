@@ -1396,11 +1396,14 @@ def _alias_uses(tree, func_rows: dict, mod_rows: dict):
     call arguments and are left alone — they name the old address to rewrite it, not to use it.
     A literal counts for a module row only when it is dotted: every module row is a package
     address, while a bare word in a call is data — a git subcommand, a dict key, a column name.
+    A module address is read with and without the `clacoto.` prefix (`_alias_module_row`):
+    the path-rename rows are registered by reference as bare addresses, while layer code
+    imports the prefixed spelling.
     """
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                row = mod_rows.get(alias.name)
+                row = _alias_module_row(alias.name, mod_rows)
                 if row:
                     yield node.lineno, alias.name, row
         elif isinstance(node, ast.ImportFrom):
@@ -1423,18 +1426,31 @@ def _alias_uses(tree, func_rows: dict, mod_rows: dict):
             for arg in node.args:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
                         and '.' in arg.value:          # a dotted address; a bare word is data
-                    row = mod_rows.get(arg.value)
+                    row = _alias_module_row(arg.value, mod_rows)
                     if row:
                         yield node.lineno, arg.value, row
 
 
 def _alias_module_row(module: str, mod_rows: dict):
-    """The module-old row an import address names: exact, or by its dotted package head."""
-    if module in mod_rows:
-        return mod_rows[module]
-    for old, row in mod_rows.items():
-        if module.startswith(old + '.'):
-            return row
+    """The module-old row an import address names: exact, or by its dotted package head.
+
+    Both spellings are tried — with and without the `clacoto.` prefix. The path-rename rows
+    are derived by reference from `CLACOTO_PATH_RENAMED` and register the bare address
+    (`sqllite3.sqllite3_`), while layer code imports the prefixed one
+    (`clacoto.sqllite3.sqllite3_`); matching only the written form let exactly such an
+    import slip past the rule.
+    """
+    forms = [module]
+    if module.startswith('clacoto.'):
+        forms.append(module[len('clacoto.'):])
+    else:
+        forms.append('clacoto.' + module)
+    for form in forms:
+        if form in mod_rows:
+            return mod_rows[form]
+        for old, row in mod_rows.items():
+            if form.startswith(old + '.'):
+                return row
     return None
 
 
