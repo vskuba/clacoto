@@ -3,7 +3,7 @@
 Search: address in one line like a person writes it, street house flat glued the live way, order form address line
 
 The task looks like "glue street, house and flat together", and in that form it is
-one line of code. The trouble is the same as with email (`email_make.md`): one line
+one line of code. The trouble is the same as with email (`email_address.md`): one line
 gives **monotony**, and monotony is visible at a glance. Five hundred orders of the
 form `вул. Теремська, 12, кв. 45` differ only in digits and read like a list made by
 a script.

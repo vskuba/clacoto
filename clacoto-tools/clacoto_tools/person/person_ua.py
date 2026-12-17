@@ -24,7 +24,7 @@ gender at all — that is a property of the language, not a shortcut.
 Variety is checked by counting: "over two hundred names came out with so-many
 different ones". Such a check needs a repeatable source of randomness, or the test
 passes and fails by luck. Pass `random.Random(42)` — get the same set; pass nothing —
-the ordinary case. The same rule as in `email_` (`email_make.md`).
+the ordinary case. The same rule as in `email_` (`email_address.md`).
 
 ## What is not here
 
