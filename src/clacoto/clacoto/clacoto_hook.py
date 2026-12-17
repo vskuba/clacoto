@@ -230,8 +230,9 @@ def clacoto_hook_parse_target(arg: str):
 def clacoto_hook_is_target(arg: str) -> bool:
     """Whether a wiring argument names this dispatcher: a registered `(event, matcher)` row.
 
-    The one predicate hooks.json readers (`deploy_hooks`, `deploy_plugin`, `code_lint`) use to
-    tell a dispatcher event target from a group name or a hook path.
+    It tells a dispatcher event target (`Stop`, `PostToolUse:Write|Edit|MultiEdit`) from a
+    group name or a hook path by membership in `CLACOTO_HOOK_EVENTS`. The hooks.json readers
+    consult that table directly today; this is the string-in-hand predicate the test exercises.
 
     Search: dispatcher event target wiring argument check
     """
