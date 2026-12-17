@@ -170,16 +170,12 @@ Single-release PyPI names (`confluence`, `css`, `dictionary`, `insta`, `js`, `cr
 look like squats, but "when in doubt keep" — the underscore stays until a release history
 proves the name genuinely free.
 
-## Already bare (1) — free names, left as they are
+## Already bare (0) — none left
 
-It never carried the underscore and its bare name is free (`https://pypi.org/pypi/<name>/json`
-returns 404), so it stays bare. The other former bare names moved: `ai`, `config`, `microphone`,
+No package is left on this list. The names listed here earlier moved: `ai`, `config`, `microphone`,
 `state`, `translator` collided with PyPI and took the underscore above; `tests_e2e` moved under
 `tests_/e2e/` as a subpackage; the misspelling `sqllite3` was corrected to `sqlite3_` (the bare
 `sqlite3` is the stdlib, so it keeps the underscore — see Kept above).
-
-| package | PyPI HTTP | collides with a PyPI distribution |
-|---|---|---|
 
 It is safe because `src/clacoto` stays off `sys.path` and the alias finder defers to any
 project package or installed library — the layer never offers a bare name that a consumer
