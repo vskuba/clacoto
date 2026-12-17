@@ -399,8 +399,11 @@ def test_entry_from_bare_submodule_project(tmp_path):
     root = tmp_path / 'shop'
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    # A shallow file:// clone: cct_setup reads the working tree at HEAD, not the history. A full
+    # local clone copies ~50 MiB of packs into tmpfs, charged to the suite's memory cgroup; the
+    # file:// transport is what makes --depth take effect (a plain local path ignores it).
     subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
-                    str(REPO), 'clacoto'], cwd=root, check=True)
+                    '--depth', '1', f'file://{REPO}', 'clacoto'], cwd=root, check=True)
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
@@ -431,8 +434,9 @@ def test_entry_from_bare_nested_submodule(tmp_path):
     root = tmp_path / 'shop'
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    # Shallow file:// clone — the working tree at HEAD is all setup reads; see the sibling test.
     subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
-                    str(REPO), '.clacoto/core'], cwd=root, check=True)
+                    '--depth', '1', f'file://{REPO}', '.clacoto/core'], cwd=root, check=True)
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)

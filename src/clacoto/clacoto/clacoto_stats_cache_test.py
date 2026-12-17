@@ -177,6 +177,21 @@ def test_the_tick_swallows_a_stumble(report, monkeypatch):
     assert cache.clacoto_stats_cache_tick() == {}           # never breaks the prompt
 
 
+def test_spawn_allowed_is_the_one_guard_owner(report, monkeypatch):
+    """The shared guard answers for every automatic caller: off switch, pytest and probe hold it;
+    a person's prompt releases it. The recipe courtesy refresh and the tick read this one owner."""
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    assert cache.clacoto_stats_cache_spawn_allowed() is True    # a person's prompt
+    monkeypatch.setenv('CLACOTO_STATS_REFRESH', '0')
+    assert cache.clacoto_stats_cache_spawn_allowed() is False   # the explicit off switch
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH')
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    assert cache.clacoto_stats_cache_spawn_allowed() is False   # a probe/smoke/verification run
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE')
+    monkeypatch.setenv('PYTEST_CURRENT_TEST', 'node')
+    assert cache.clacoto_stats_cache_spawn_allowed() is False   # under pytest — no detached child
+
+
 def _model(report, age_s=0.0):
     """Lay a stats.json whose mtime is `age_s` seconds in the past; returns its path."""
     path = report / 'stats.json'

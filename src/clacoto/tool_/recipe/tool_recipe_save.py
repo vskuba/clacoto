@@ -313,10 +313,18 @@ def _tool_recipe_json(out: dict) -> None:
 
 
 def _tool_recipe_refresh() -> None:
-    """Kick the detached report refresh so the acted-on candidate leaves the list at once."""
+    """Kick the detached report refresh so the acted-on candidate leaves the list at once.
+
+    The courtesy refresh obeys the same spawn guards as the prompt tick
+    (`clacoto_stats_cache_spawn_allowed`): under pytest or a probe run it does not fork — a test
+    must not leave a detached refresher child behind (it outlives the run, keeps the scope alive
+    and stays charged to the suite's memory cgroup).
+    """
     try:
-        from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_spawn  # noqa: PLC0415
-        clacoto_stats_cache_spawn()
+        from clacoto.clacoto.clacoto_stats_cache import (  # noqa: PLC0415
+            clacoto_stats_cache_spawn, clacoto_stats_cache_spawn_allowed)
+        if clacoto_stats_cache_spawn_allowed():
+            clacoto_stats_cache_spawn()
     except Exception:  # noqa: BLE001 — the refresh is courtesy; the save itself already happened
         pass
 

@@ -75,14 +75,23 @@ def test_package_imports_load_no_heavy_library():
 
 
 def test_cache_reset_clears_the_path_keyed_caches():
-    """The conftest reset drops a seeded root inventory: a tmp_path root must not accumulate."""
-    import conftest
+    """The isolation plugin's ecosystem reset drops a seeded root inventory: a tmp_path root must
+    not accumulate past the test. The reset lives in the shared plugin, not the conftest. The
+    cached recipe root singleton is reset to None so the next test recomputes against its own cwd."""
+    from clacoto.tests_ import tests_isolation
     import clacoto.tool_.tool_find as tf
+    import clacoto.tool_.recipe.tool_recipe_store as store
 
     tf._ROOTS_SCAN['/nonexistent/mem-hunt-root'] = [{'name': 'fake'}]
-    cleared = conftest.clacoto_test_cache_reset()
+    store._VIEW_MODMAP_CACHE[('/nonexistent/mem-hunt-root',)] = {'dead': 'root'}
+    store._ROOT_CACHE = Path('/nonexistent/mem-hunt-root')
+    cleared = tests_isolation.tests_isolation_cache_reset()
     assert '/nonexistent/mem-hunt-root' not in tf._ROOTS_SCAN
     assert 'clacoto.tool_.tool_find._ROOTS_SCAN' in cleared
+    assert not store._VIEW_MODMAP_CACHE
+    assert 'clacoto.tool_.recipe.tool_recipe_store._VIEW_MODMAP_CACHE' in cleared
+    assert store._ROOT_CACHE is None
+    assert 'clacoto.tool_.recipe.tool_recipe_store._ROOT_CACHE' in cleared
 
 
 def test_opencv_opencl_stays_disabled_in_tests():

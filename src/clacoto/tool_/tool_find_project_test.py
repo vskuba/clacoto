@@ -359,8 +359,11 @@ def test_show_header_is_the_line_the_shared_cli_prints(project):
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find', '--root', 'src', 'which repository'],
         # A clean environment without PYTEST_CURRENT_TEST — we switch the statistics journal off explicitly,
-        # otherwise the subprocess writes the search into the real `~/.cache/tool_usage`.
-        cwd=project.parent, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},
+        # otherwise the subprocess writes the search into the real `~/.cache/tool_usage`. The heavy
+        # semantic/recipe/memory subsystems stay off: the test compares the lexical header line only,
+        # and the minimal-env child must not load the bge-m3 encoder from the real home's model cache.
+        cwd=project.parent, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
+                                 'TOOL_FIND_SEMANTIC': '0', 'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
         capture_output=True, text=True, timeout=120)
 
     assert proc.returncode == 0, proc.stderr

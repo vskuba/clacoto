@@ -233,6 +233,30 @@ def clacoto_stats_cache_spawn() -> bool:
         return False
 
 
+def clacoto_stats_cache_spawn_allowed() -> bool:
+    """Whether an automatic refresh may spawn a detached refresher right now.
+
+    Search: stats refresh spawn guards, may the background refresher spawn, pytest probe off switch
+
+    The one owner of the three spawn guards, shared by the prompt tick and the recipe-save
+    courtesy refresh: the explicit off switch `CLACOTO_STATS_REFRESH=0`, a pytest run
+    (`PYTEST_CURRENT_TEST` — a test must never leave a detached child behind: it outlives the
+    run and stays charged to the suite's memory cgroup), and the probe mark
+    (`CLACOTO_USAGE_PROBE=1` — a smoke/deploy/verification run, not a person's prompt). A direct
+    `clacoto_stats_cache_spawn` call (the spawn's own tests) is not weighed here — the guards
+    belong to the automatic callers, not to the mechanism.
+
+    Returns:
+        bool: True — a person's prompt may spawn; False — a guard holds the spawn.
+    """
+    if os.environ.get(CLACOTO_STATS_REFRESH_ENV) == '0':
+        return False
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return False
+    from clacoto.config_.config_env import TOOL_USAGE_PROBE_ENV   # the rare stale branch only
+    return os.environ.get(TOOL_USAGE_PROBE_ENV) != '1'
+
+
 def clacoto_stats_cache_tick() -> dict:
     """The cheap `record` check of one prompt: refresh when due, answer at once, never hold the turn.
 
@@ -240,10 +264,8 @@ def clacoto_stats_cache_tick() -> dict:
 
     The common case is one `stat` (a fresh model — not due) and an immediate `{}`: no registry
     import, no spawn, about a millisecond end to end. Only when the model is stale does the tick
-    weigh the spawn guards — the explicit off switch `CLACOTO_STATS_REFRESH=0`, a pytest run
-    (`PYTEST_CURRENT_TEST`), and the probe mark (`CLACOTO_USAGE_PROBE=1` — a smoke/deploy check,
-    not a person) — and then spawn. Whatever happens, the answer is `{}`: a record speaks nothing,
-    and a stumble here must never break the prompt.
+    weigh the spawn guards (`clacoto_stats_cache_spawn_allowed`) and then spawn. Whatever happens,
+    the answer is `{}`: a record speaks nothing, and a stumble here must never break the prompt.
 
     Returns:
         dict: always `{}` — the dispatcher merges nothing from this check.
@@ -251,12 +273,7 @@ def clacoto_stats_cache_tick() -> dict:
     try:
         if not clacoto_stats_cache_due():
             return {}                                       # the common case: one stat, no spawn
-        if os.environ.get(CLACOTO_STATS_REFRESH_ENV) == '0':
-            return {}
-        if 'PYTEST_CURRENT_TEST' in os.environ:
-            return {}
-        from clacoto.config_.config_env import TOOL_USAGE_PROBE_ENV   # the stale branch only
-        if os.environ.get(TOOL_USAGE_PROBE_ENV) == '1':
+        if not clacoto_stats_cache_spawn_allowed():
             return {}
         clacoto_stats_cache_spawn()
     except Exception:                                       # noqa: BLE001 — the prompt goes on

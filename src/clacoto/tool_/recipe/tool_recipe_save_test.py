@@ -308,6 +308,26 @@ def test_auto_twice_saves_nothing_the_second_time(cand, capsys):
     assert _json_out(capsys)['saved'] == []
 
 
+def test_courtesy_refresh_never_spawns_a_detached_child_under_a_probe(monkeypatch):
+    """The save's courtesy report refresh obeys the spawn guards: under pytest/probe it does not
+    fork. A detached refresher would outlive the run, keep the scope alive and stay charged to
+    the suite's memory cgroup — the leak this guard closes. A person's prompt still refreshes."""
+    import clacoto.clacoto.clacoto_stats_cache as cache
+    spawned = []
+    monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
+    # the isolation plugin marks every test a probe; the pytest guard stands too
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    monkeypatch.setenv('PYTEST_CURRENT_TEST', 'node')
+    save_mod._tool_recipe_refresh()
+    assert spawned == []                                    # no detached child under a test/probe
+    # lift both guards — a person's prompt releases the courtesy refresh
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE')
+    monkeypatch.delenv('PYTEST_CURRENT_TEST')
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
+    save_mod._tool_recipe_refresh()
+    assert spawned == [1]
+
+
 def _json_out(capsys):
     """The last stdout line as JSON — the saver's answer line."""
     return _last_json(capsys.readouterr().out)
