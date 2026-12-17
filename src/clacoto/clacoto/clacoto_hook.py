@@ -24,6 +24,12 @@ M3 moved the last of the routes — every hook event the layer registers answers
 module, and the old group dispatcher (`hooks/claude_hook/claude_hook_dispatch.py`) is gone
 with its `pre-write`/`pre-bash`/`post-bash` arguments.
 
+The tables are **parameters**, not constants: `clacoto_hook_run` and the public entry
+`clacoto_hook_main(argv, checks=..., events=...)` run the caller's tables through this very
+loop, defaulting to the globals below. An extension's own dispatcher module passes its own
+`CLACOTO_<NAME>_HOOK_CHECKS`/`_EVENTS` and answers with one merged JSON under the same
+contract — the base names no extension (`docs/hook_pattern.md`, "For extensions").
+
 ## Three kinds of checks
 
 | kind | may | skipped? |
@@ -54,9 +60,11 @@ answer dropped, one line said in `stderr`. Gates keep waiting — a deny is wort
   form included) — a released check costs nothing, not even an import;
 * its own stumble is one line in `stderr`, the event goes on — as in any hook, a broken check
   must not silence the others, and must not forbid anything;
-* its time is measured; the answer is merged into one JSON (see below), and with
-  `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check milliseconds and the total —
-  the same numbers also land in the unified event journal as one `hook.timing` event.
+* its time is measured; the answer is merged into one JSON (see below). The same numbers land
+  in the unified event journal as one `hook.timing` event **by default** (the append costs a
+  hundredth of a millisecond, the wall time is unchanged); `CLACOTO_HOOK_TIMING=0` turns the
+  event off, and with `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check
+  milliseconds and the total as well.
 * a check of the `gate` kind that **decided** — denied, allowed, asked, or was released by
   its valve — is journaled as one `gate.decision` event here, in the dispatcher, which is
   the one place seeing every check's raw answer: name, verdict, target (`key` — a written
@@ -86,7 +94,8 @@ importable from here; the floor imports the core, never the other way at module 
 floor imports go inside the run, the module top is stdlib only — `project_setup` and
 `deploy_hooks` read these tables without dragging the hook floors in.
 
-Search: one dispatcher process per event, checks table events matcher, hook answer merge one JSON
+Search: one dispatcher process per event, checks table events matcher, hook answer merge one JSON,
+extension own tables public entry
 
     PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook                    # the tables
 """
@@ -184,8 +193,11 @@ CLACOTO_HOOK_TARGET_RE = re.compile(r'^(?P<event>[A-Za-z]+)(?::(?P<matcher>[^:]*
 # Events that carry a tool call: only they are filtered by the check's `tools`.
 CLACOTO_HOOK_TOOL_EVENTS = ('PreToolUse', 'PostToolUse')
 
-# The env that makes the dispatcher print its timing line to stderr and journal the same
-# numbers to the unified event journal as a `hook.timing` event.
+# The env of the dispatcher's timing. Unset — the `hook.timing` journal event is written
+# anyway (measured at a hundredth of a millisecond per append, the wall time unchanged);
+# `0` — off entirely, the journal event included; any other value — the same numbers
+# additionally print one `stderr` line. The journal's own kill switches keep governing
+# the write (`TOOL_USAGE_OFF`, the pytest guard).
 CLACOTO_HOOK_TIMING_ENV = 'CLACOTO_HOOK_TIMING'
 
 # A leading `NAME=value` assignment of a command line: the journal key of a Bash decision
@@ -236,13 +248,17 @@ def clacoto_hook_target_checks(arg: str) -> tuple:
     return CLACOTO_HOOK_EVENTS.get(parsed, ()) if parsed else ()
 
 
-def clacoto_hook_target_names() -> tuple:
+def clacoto_hook_target_names(events: dict = None) -> tuple:
     """The wiring strings of every migrated event — `Event` or `Event:matcher`.
+
+    Args:
+        events: the wiring table to name; None — the module's `CLACOTO_HOOK_EVENTS`.
 
     Search: migrated events list hooks.json generation
     """
+    events = CLACOTO_HOOK_EVENTS if events is None else events
     return tuple(f'{event}:{matcher}' if matcher else event
-                 for event, matcher in CLACOTO_HOOK_EVENTS)
+                 for event, matcher in events)
 
 
 def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
@@ -300,7 +316,8 @@ def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
     return out
 
 
-def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
+def clacoto_hook_run(event: str, matcher: str, data: dict,
+                     checks: dict = None, events: dict = None) -> dict:
     """The checks of `(event, matcher)` over one parsed event; the merged answer, no printing.
 
     The contract of the loop — order, the kinds' skipping, valves before import, crash
@@ -311,16 +328,22 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
         event: the event name from the target argument (and checked against `data`).
         matcher: the matcher from the table; '' — the event without a tool filter.
         data: the parsed hook input.
+        checks: the checks table to run — an extension's own; None — the module's
+            `CLACOTO_HOOK_CHECKS`, so the base's behaviour is exactly the tables above.
+        events: the `(event, matcher) → checks` wiring to read the row from; None —
+            the module's `CLACOTO_HOOK_EVENTS`.
 
     Returns:
         dict: {'answer': the merged object, 'ran': [check names that spoke],
                'timings': {check: ms}, 'skipped': {check: why},
                'budget_ms': ..., 'total_ms': ...}.
-        Search: dispatcher run checks order skip budget crash
+        Search: dispatcher run checks order skip budget crash, extension own tables parameterized
 
     An event whose name disagrees with the target passes in silence: the row is a wiring
     statement, and a wrong stdin means the wiring is not about this call.
     """
+    checks = CLACOTO_HOOK_CHECKS if checks is None else checks
+    events = CLACOTO_HOOK_EVENTS if events is None else events
     began = time.monotonic()
     ran, timings, skipped, answers = [], {}, {}, []
 
@@ -328,8 +351,8 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
         return {'answer': {}, 'ran': ran, 'timings': timings, 'skipped': skipped,
                 'budget_ms': 0.0, 'total_ms': (time.monotonic() - began) * 1000}
 
-    pairs = [(name, CLACOTO_HOOK_CHECKS[name]) for name
-             in CLACOTO_HOOK_EVENTS.get((event, matcher), ()) if name in CLACOTO_HOOK_CHECKS]
+    pairs = [(name, checks[name]) for name
+             in events.get((event, matcher), ()) if name in checks]
     budget_ms = sum(float(entry.get('budget_ms') or 0) for _, entry in pairs)
     gate_off = _clacoto_hook_gate_off()
     wanted = _clacoto_hook_wanted()
@@ -383,7 +406,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict) -> dict:
             'total_ms': (time.monotonic() - began) * 1000}
 
 
-def clacoto_hook_main(argv=None) -> int:
+def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None) -> int:
     """The CLI: `clacoto_hook <Event>[:<matcher>]`, the hook JSON on stdin. Always a silent 0.
 
     A row of the table prints its one merged JSON on stdout; an unknown target, unparsable
@@ -391,12 +414,22 @@ def clacoto_hook_main(argv=None) -> int:
     dispatcher has no right to break the session (every check's crash is the single
     exception: one line in `stderr`, the event goes on).
 
-    Search: dispatcher cli main exit code stdin one json
+    This is the **one public entry an extension calls from its own module**: pass the
+    extension's argv and its own `checks`/`events` tables and the same loop answers for the
+    extension's table — one dispatcher process per event, the base's behaviour untouched
+    when the tables stay None (`docs/hook_pattern.md`, "For extensions").
+
+    Search: dispatcher cli main exit code stdin one json, extension public entry own tables
+
+    Args:
+        argv: the arguments; None — this process's `sys.argv[1:]`.
+        checks: the checks table to run; None — the module's `CLACOTO_HOOK_CHECKS`.
+        events: the wiring to answer from; None — the module's `CLACOTO_HOOK_EVENTS`.
     """
-    args = [one for one in (sys.argv[1:] if argv is None else list(argv))
-            if not one.startswith('-')]
-    if argv is None and ('-h' in sys.argv[1:] or not args):
-        print('usage: clacoto_hook <' + '|'.join(sorted(clacoto_hook_target_names()))
+    raw = list(sys.argv[1:] if argv is None else argv)
+    args = [one for one in raw if not one.startswith('-')]
+    if '-h' in raw or not args:
+        print('usage: clacoto_hook <' + '|'.join(sorted(clacoto_hook_target_names(events)))
               + '>  — the event JSON on stdin', file=sys.stderr)
         return 0
     try:
@@ -409,12 +442,15 @@ def clacoto_hook_main(argv=None) -> int:
             return 0                                              # a broken pipe is not a suspicion
         if not isinstance(data, dict):
             return 0
-        outcome = clacoto_hook_run(*parsed, data)
-        if os.environ.get(CLACOTO_HOOK_TIMING_ENV):
+        outcome = clacoto_hook_run(*parsed, data, checks=checks, events=events)
+        timing = str(os.environ.get(CLACOTO_HOOK_TIMING_ENV) or '').strip()
+        if timing and timing != '0':
+            # the stderr line stays opt-in under the existing flag semantics; `0` — off entirely
             parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(outcome['timings'].items()))
             print(f'clacoto_hook {args[0]}: {parts} total={outcome["total_ms"]:.0f} '
                   f'budget={outcome["budget_ms"]:.0f} ms', file=sys.stderr)
-            _clacoto_hook_journal_timing(args[0], data, outcome)
+        if timing != '0':
+            _clacoto_hook_journal_timing(args[0], data, outcome)  # on by default; `0` — off
         if outcome['answer']:
             print(json.dumps(outcome['answer'], ensure_ascii=False))
         return 0
@@ -559,12 +595,14 @@ def _clacoto_hook_journal_key(data: dict) -> str:
 
 
 def _clacoto_hook_journal_timing(target: str, data: dict, outcome: dict) -> None:
-    """The run's timings as one `hook.timing` event, beside the `stderr` line of the same switch.
+    """The run's timings as one `hook.timing` event, the journaling half of the timing switch.
 
     What lands: the event target, the per-check milliseconds, the total and the event's
-    budget, and who was skipped with why — the record-cap cuts among them. Opt-in under
-    `CLACOTO_HOOK_TIMING=1`, the same switch as the line; the journal's own kill switches
-    (`TOOL_USAGE_OFF`, the pytest guard) keep governing the write.
+    budget, and who was skipped with why — the record-cap cuts among them. On by default
+    (a measured hundredth of a millisecond per append, the wall time unchanged);
+    `CLACOTO_HOOK_TIMING=0` turns the event off — the `stderr` line stays the opt-in half
+    of the flag. The journal's own kill switches (`TOOL_USAGE_OFF`, the pytest guard)
+    keep governing the write.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append

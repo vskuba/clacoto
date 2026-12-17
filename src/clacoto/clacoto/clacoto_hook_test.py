@@ -12,6 +12,7 @@ Search: core dispatcher tests, checks order kinds deny merge
 """
 
 import importlib
+import importlib.util
 import io
 import json
 import os
@@ -669,7 +670,7 @@ def test_live_valve_releases_the_whole_event(tmp_path):
 
 
 class TestJournaling:
-    """`gate.decision` beside every decision, `hook.timing` under the timing switch.
+    """`gate.decision` beside every decision, `hook.timing` on by default for a CLI run.
 
     Without `CLACOTO_JOURNAL_FILE` the pytest guard keeps these tests silent about the real
     `~/.cache/`; here the file is named, so the body can assert both what lands and what
@@ -776,6 +777,47 @@ class TestJournaling:
         assert payload['skipped'] == {'seconder': 'the event is already stopped'}
         assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')
 
+    def test_the_timing_event_lands_by_default_no_line_unasked(self, fake, tmp_path, monkeypatch,
+                                                              capsys):
+        """No `CLACOTO_HOOK_TIMING` in the environment — the `hook.timing` event is written anyway.
+
+        Search: hook.timing journal event default on no flag CLACOTO_HOOK_TIMING unset
+        """
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        monkeypatch.delenv(ch.CLACOTO_HOOK_TIMING_ENV, raising=False)
+
+        fake.add('journal', kind='record').event('Stop', '', 'journal')
+        _feed(monkeypatch, {'hook_event_name': 'Stop', 'session_id': 's'})
+
+        assert ch.clacoto_hook_main(['Stop']) == 0
+
+        err = capsys.readouterr().err
+        timing = [one for one in _journal_rows(journal) if one['kind'] == 'hook.timing']
+
+        assert 'clacoto_hook Stop:' not in err                     # the line stays the opt-in half
+        assert len(timing) == 1 and timing[0]['session'] == 's'
+        assert timing[0]['payload']['event'] == 'Stop'
+        assert set(timing[0]['payload']['timings']) == {'journal'}
+
+    def test_timing_zero_silences_the_line_and_the_journal_alike(self, fake, tmp_path, monkeypatch,
+                                                                 capsys):
+        """`CLACOTO_HOOK_TIMING=0` — off entirely: no stderr line, no `hook.timing` event.
+
+        Search: hook timing zero turns off journal stderr CLACOTO_HOOK_TIMING
+        """
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '0')
+
+        fake.add('journal', kind='record').event('Stop', '', 'journal')
+        _feed(monkeypatch, {'hook_event_name': 'Stop'})
+
+        assert ch.clacoto_hook_main(['Stop']) == 0
+
+        assert 'clacoto_hook Stop:' not in capsys.readouterr().err
+        assert _journal_rows(journal) == []
+
     def test_the_live_timing_line_and_the_journal_agree(self, tmp_path):
         """Through the whole route: the stderr line and the journal event are the same numbers."""
         journal = tmp_path / 'events.jsonl'
@@ -793,6 +835,53 @@ class TestJournaling:
         assert timing[0]['payload']['total_ms'] > 0
         text = journal.read_text(encoding='utf-8')
         assert 'S3CRET' not in text and 'BODYTEXT' not in text   # neither a credential nor a body
+
+
+# ————— the tables as parameters: an extension answers for its own table —————
+
+
+def test_extension_module_tables_run_through_the_public_entry(tmp_path, monkeypatch, capsys, fake):
+    """A temp extension module with its own tables: the public entry runs them, one merged JSON.
+
+    Search: extension tables public entry merged json own checks dispatcher
+
+    The module below stands for a real extension: its `CLACOTO_EXT_HOOK_CHECKS`/`_EVENTS`
+    have the base's shape but name the extension's own checks. The base's registration must
+    stand aside — `fake` wires a loud gate under the same `(event, matcher)` of the base's
+    globals, and the run must never reach it.
+    """
+    dispatch = _extension_tables_module(tmp_path, monkeypatch)
+
+    fake.add('base_loud').event('UserPromptSubmit', '', 'base_loud')
+    _feed(monkeypatch, {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'})
+
+    assert ch.clacoto_hook_main(
+        ['UserPromptSubmit'], checks=dispatch.CLACOTO_EXT_HOOK_CHECKS,
+        events=dispatch.CLACOTO_EXT_HOOK_EVENTS) == 0
+
+    out = json.loads(capsys.readouterr().out)
+    assert fake.calls == []                                       # no check of the base ran
+    assert out['hookSpecificOutput'] == {
+        'hookEventName': 'UserPromptSubmit',
+        'additionalContext': 'the extension marked\nthe extension greets'}
+
+
+def test_run_with_passed_tables_names_only_the_caller_s_checks(tmp_path, monkeypatch, fake):
+    """`clacoto_hook_run(..., checks=…, events=…)` — the caller's table is the only registration.
+
+    Search: dispatcher run checks events parameters caller tables outcome ran
+    """
+    dispatch = _extension_tables_module(tmp_path, monkeypatch)
+
+    fake.add('base_loud').event('UserPromptSubmit', '', 'base_loud')
+
+    outcome = ch.clacoto_hook_run('UserPromptSubmit', '', {'hook_event_name': 'UserPromptSubmit'},
+                                  checks=dispatch.CLACOTO_EXT_HOOK_CHECKS,
+                                  events=dispatch.CLACOTO_EXT_HOOK_EVENTS)
+
+    assert fake.calls == []
+    assert outcome['ran'] == ['marker', 'greeter']
+    assert set(outcome['timings']) == {'marker', 'greeter'}
 
 
 class _Fake:
@@ -868,6 +957,43 @@ class _Pipe:
 
     def __init__(self, raw: bytes):
         self.buffer = io.BytesIO(raw)
+
+
+def _extension_tables_module(tmp_path, monkeypatch):
+    """A temp extension module with its own tables and its own checks, laid for a run.
+
+    Two files in a temp dir: the dispatch module (a `CLACOTO_<NAME>_HOOK_CHECKS`/`_EVENTS`
+    pair, the shape a real extension owns) and the check functions it names. The modules are
+    registered through `monkeypatch`, so nothing of them outlives the test.
+
+    Returns:
+        module: the dispatch module, `CLACOTO_EXT_HOOK_CHECKS`/`_EVENTS` ready to pass.
+    """
+    (tmp_path / 'fake_ext_checks.py').write_text(
+        'def marker(event):\n'
+        '    return {"additionalContext": "the extension marked"}\n'
+        '\n'
+        'def greeter(event):\n'
+        '    return {"additionalContext": "the extension greets"}\n', encoding='utf-8')
+    (tmp_path / 'fake_ext_dispatch.py').write_text(
+        'CLACOTO_EXT_HOOK_CHECKS = {\n'
+        "    'marker': {'module': 'fake_ext_checks', 'func': 'marker', 'kind': 'record',\n"
+        "               'tools': (), 'budget_ms': 100},\n"
+        "    'greeter': {'module': 'fake_ext_checks', 'func': 'greeter', 'kind': 'show',\n"
+        "                'tools': (), 'budget_ms': 100},\n"
+        '}\n'
+        'CLACOTO_EXT_HOOK_EVENTS = {("UserPromptSubmit", ""): ("marker", "greeter")}\n',
+        encoding='utf-8')
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    out = None
+    for name in ('fake_ext_checks', 'fake_ext_dispatch'):
+        module = importlib.util.module_from_spec(importlib.util.spec_from_file_location(
+            name, tmp_path / f'{name}.py'))
+        monkeypatch.setitem(sys.modules, name, module)      # undone when the test ends
+        module.__spec__.loader.exec_module(module)
+        out = module
+    return out
 
 
 def _card_of(rel: str) -> dict:

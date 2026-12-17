@@ -4,7 +4,8 @@ Two things this file holds onto: the `hooks/hooks.json` file in the repository m
 stay regenerated from `PROJECT_SETUP_HOOKS` byte for byte (otherwise the "plugin" and
 "submodule" installs will diverge in their sets of checkpoints), and every argument of the
 table leads somewhere — an event target of the core dispatcher, a file of the layer, or
-`session`. The route those arguments travel — in `claude_plugin_hook_test`.
+`session`. The route those arguments travel — in `claude_plugin_hook_test`. The third
+keeper: the generator also serves an extension's own table, without touching the base's file.
 
 The home directory is replaced, `subprocess.run` is replaced: the tests install no venvs, do not
 run gits and do not touch the real `~/.claude`.
@@ -52,6 +53,38 @@ def test_plugin_hooks_targets_exist():
                 assert one in targets, f'{REPO.name}/{event}: {one} is no dispatcher target'
             else:
                 assert (REPO / one).is_file(), f'{REPO.name}/{event}: no {one}'
+
+
+def test_extension_table_generates_its_own_hooks_json(tmp_path):
+    """The same generator serves an extension: its table, its command, its own file.
+
+    Search: extension hooks.json generated from own table, generator command template write root
+    """
+    events = {('PreToolUse', 'Read|Grep|Glob|Bash'): ('alive', 'delegate'),
+              ('Stop', ''): ('waiter',),
+              ('PostToolUse', 'Bash'): ('nudge',)}
+    timeouts = {('Stop', ''): 15}
+
+    got = claude_plugin_hooks.claude_plugin_hooks_build_from(
+        events, '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', timeouts)
+
+    assert got['hooks']['PreToolUse'] == [{'matcher': 'Read|Grep|Glob|Bash', 'hooks': [
+        {'type': 'command', 'command': '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh',
+         'args': ['PreToolUse:Read|Grep|Glob|Bash']}]}]
+    assert got['hooks']['Stop'] == [{'hooks': [
+        {'type': 'command', 'command': '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh',
+         'args': ['Stop'], 'timeout': 15}]}]
+    # the empty command keeps the base's launcher form; the text round-trips the same JSON
+    assert all(one['command'] == claude_plugin_hooks.CLAUDE_PLUGIN_HOOKS_COMMAND
+               for rows in claude_plugin_hooks.claude_plugin_hooks_build_from(events)['hooks'].values()
+               for row in rows for one in row['hooks'])
+    assert json.loads(claude_plugin_hooks.claude_plugin_hooks_text_from(
+        events, '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', timeouts)) == got
+
+    file = claude_plugin_hooks.claude_plugin_hooks_write_from(
+        events, '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', tmp_path / 'ext', timeouts)
+    assert file == tmp_path / 'ext' / 'hooks' / 'hooks.json'
+    assert json.loads(file.read_text(encoding='utf-8')) == got
 
 
 # ------------------------------------------------------------------ the launcher

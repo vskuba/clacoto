@@ -121,10 +121,48 @@ the setup's `PROJECT_SETUP_HOOKS` and the live check all derive from them:
 The loop: records and gates go first in the table's order, shows last. The **first deny wins** —
 the gates and shows after it are skipped, the records still run. A check whose `valve` is open
 is skipped **before its module is imported**; a check that falls over prints one line to
-`stderr` and the event goes on; `CLACOTO_HOOK_TIMING=1` adds the dispatcher's own timing line.
+`stderr` and the event goes on. The timings of the run land in the event journal as one
+`hook.timing` event **by default** (`CLACOTO_HOOK_TIMING=0` — off); `CLACOTO_HOOK_TIMING=1`
+also adds the dispatcher's own `stderr` line.
 Whatever the checks said, the process prints **one merged JSON** — contexts and messages
 joined, `PreToolUse` carrying its deny inside `hookSpecificOutput`, the rest top-level — and
 exits 0; the dispatcher's own breakage is silence and 0 too.
+
+## For extensions: own tables, the same engine
+
+The tables are parameters, not constants: `clacoto_hook_run(event, matcher, data, checks=…,
+events=…)` and the one public entry `clacoto_hook_main(argv, checks=…, events=…)` run **the
+caller's** tables through the very loop above — order, kinds, valves before import, crash
+isolation, one merged JSON, always exit 0. Called without tables, the base's globals stand;
+the base's own behaviour is byte-identical either way.
+
+An extension's dispatcher is a module of its own (~10 lines) with its own
+`CLACOTO_<NAME>_HOOK_CHECKS`/`CLACOTO_<NAME>_HOOK_EVENTS` tables — its HOOK cards
+transcribed, the naming rule per subject (`claude_foo_` for `clacoto-foo`) — and a
+`__main__` that hands the pair to the entry:
+
+```python
+if __name__ == '__main__':
+    from clacoto.clacoto.clacoto_hook import clacoto_hook_main   # the base engine
+    raise SystemExit(clacoto_hook_main(sys.argv[1:],
+                                       checks=CLACOTO_FOO_HOOK_CHECKS,
+                                       events=CLACOTO_FOO_HOOK_EVENTS))
+```
+
+One dispatcher process per event of the extension's own; the extension's `hooks.json` lists
+its own targets (`Event[:matcher]`) and the base never lists an extension hook
+(`docs/ecosystem.md` §3.2). The generator is reusable the same way — the extension's own
+regenerate script calls
+
+```python
+from claude_plugin.claude_plugin_hooks import claude_plugin_hooks_write_from
+claude_plugin_hooks_write_from(CLCOTO_FOO_HOOK_EVENTS,
+                               '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', ROOT, timeouts)
+```
+
+(one entry per `(event, matcher)` row, `timeouts` an optional `{(event, matcher): seconds}`)
+and keeps a regenerate-and-compare test next door, the way `claude_plugin_hooks_test` holds
+the base's file.
 
 ## How to pick `budget_ms`
 
