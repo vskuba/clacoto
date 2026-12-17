@@ -42,6 +42,7 @@ from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 
+from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -49,6 +50,7 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
                                        tool_report_html, tool_report_model_html)
+from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
@@ -61,6 +63,11 @@ TOOL_STATS_WINDOW_DAYS = 90
 TOOL_STATS_MODEL_VERSION = 1
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
+
+# The effectiveness window: a deny converted by a search (and then a pass) within these minutes.
+TOOL_STATS_GATE_WINDOW_MIN = 10
+# A deploy run: consecutive `deploy.integrate` step events of one repo within this gap are one run.
+TOOL_STATS_DEPLOY_RUN_GAP = 600
 
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
@@ -137,7 +144,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                      missing_path: str = '', catalog: list | None = None,
                      interval: str = '', since: str = '', until: str = '',
-                     show_queries: bool = False) -> dict:
+                     show_queries: bool = False, journal_path: str = '',
+                     tokens_cache_path: str = '') -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -160,10 +168,15 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
         show_queries: embed full journal query texts; default False — the shareable page reduces
             queries, miss steps and recipe queries to their top words (length >= 4) and counts.
+        journal_path: the unified event journal file for tests; empty — the default layout. The
+            hooks & gates, deploy/integrate and tokens sections read it (`hook.timing`,
+            `gate.decision`, `gate.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
+        tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
 
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
-        no prompt text, no command bodies, no miss `context` — the report may be shared.
+        no prompt text, no command bodies, no miss `context`, no transcript text — the report
+        may be shared. The tokens section carries counts only (deduplicated by `message.id`).
     """
     now = float(now or time.time())
     root = _tool_stats_root(root, project) or os.getcwd()
@@ -181,6 +194,15 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                    or str(r.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short]
         miss_rows = [r for r in miss_rows
                      if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
+    # The unified event journal feeds the observability sections (hooks & gates, deploy, tokens).
+    journal = [e for e in clacoto_journal_load(journal_path, days=days) if tool_usage_event_live(e)]
+    tokens = tool_stats_tokens_collect(since=since_ts, cache_path=tokens_cache_path)
+    if project:
+        journal = [e for e in journal
+                   if _tool_stats_is_dir(e.get('cwd', ''), root)
+                   or str(e.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short
+                   or str(e.get('project') or '') == short]
+        tokens = {sid: info for sid, info in tokens.items() if info.get('project') == short}
     catalog = tool_catalog(TOOL_CATALOG_ROOT) if catalog is None else catalog
     funcs = _tool_stats_funcs(catalog)
     modules = {tool_catalog_module_name(str(r.get('where') or '')) for r in catalog or []
@@ -193,10 +215,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries)
+    _tool_stats_journal_buckets(journal, data, items, recipes_path)
+    tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
+                              data['tokens'], items['tokens'])
     _tool_stats_cap_items(data, items)
-    overview = data['overview']
     start = (datetime.fromtimestamp(since_ts).date() if days
-           else _tool_stats_first_date(events, recipes, miss_rows, now))
+           else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens))
     day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
                 for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
     for section in sections:
@@ -213,16 +237,20 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'interval': interval or TOOL_STATS_DEFAULT_INTERVAL,
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
-            'projects': sorted({p for day in overview.values() for p in day}),
+            'projects': sorted({p for section in sections for day in section['data'].values()
+                                for p in day}),
             'catalog': len(funcs), 'catalog_used': used,
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
-                      'the recipe shown journal, the miss registry. Project attribution goes by cwd; '
-                      'old records without cwd fall back to the session map and the label. '
+                      'the recipe shown journal, the miss registry, the unified event journal '
+                      '(hook.timing, gate.decision, gate.stray_file, deploy.integrate, find.show, '
+                      'tool.run) and the Claude transcripts (token counts only). Project attribution '
+                      'goes by cwd; old records without cwd fall back to the session map and the label. '
                       + ('Tool names, counts and journal query texts — no prompt text, no command bodies.'
                          if show_queries else
                          'Tool names and counts only; query texts are reduced to top words (length >= 4). '
-                         'No prompt text, no command bodies. Use --show-queries for full query texts.'),
+                         'No prompt text, no command bodies, no transcript text. '
+                         'Use --show-queries for full query texts.'),
         },
         'days': day_list,
         'sections': sections,
@@ -232,7 +260,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
 def tool_stats_summary(model: dict, interval: str = '', project: str = '',
                        since: str = '', until: str = '') -> str:
     """
-    The terminal picture: 5–10 key KPI lines with deltas vs the previous equal interval.
+    The terminal picture: the key KPI lines with deltas vs the previous equal interval.
 
     Search: terminal stats summary with deltas, key kpi lines vs previous interval, short stats output
 
@@ -259,6 +287,9 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
              + (f' vs previous {len(prev)} d' if prev else '')]
 
     def add(name, value, before, invert=False, pp=False):
+        if value is None:  # an empty section has no rate to show
+            lines.append(f'{name}: —')
+            return
         text = f'{value:.1f}%' if pp else str(value)
         delta = _tool_stats_delta(value, before, invert=invert, pp=pp)
         lines.append(f'{name}: {text}' + (f' ({delta})' if delta else ''))
@@ -278,6 +309,14 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     add('Zero-result searches', m.get('searches_zero', 0), o.get('searches_zero', 0) if o else None,
         invert=True)
     add('Not found events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True)
+    hooks = _tool_stats_aggregate(model, 'hooks', days, project)
+    hooks_old = _tool_stats_aggregate(model, 'hooks', prev, project) if prev else None
+    h, ho = hooks['metrics'], hooks_old['metrics'] if hooks_old else None
+    add('Gate denies', h.get('denies', 0), ho.get('denies', 0) if ho else None, invert=True)
+    add('Converted', rate(h, 'converted', 'denies'), rate(ho, 'converted', 'denies'), pp=True)
+    tok = _tool_stats_aggregate(model, 'tokens', days, project)['metrics']
+    tok_in = tok.get('tokens_input', 0) + tok.get('tokens_cache_creation', 0)
+    lines.append(f"Tokens in/out: {tok_in}/{tok.get('tokens_output', 0)}")
     return '\n'.join(lines)
 
 
@@ -751,8 +790,8 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`);
     `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item map, `source` another
     section's buckets (the Projects rollup), `stat` a duration quantile (`median`/`p95`) over the
-    per-tool run durations. A new section adds data + specs here, never template code. With
-    `show_queries` False the text widgets show top words instead of full query texts.
+    per-item duration lists (`tool_durs`). A new section adds data + specs here, never template code.
+    With `show_queries` False the text widgets show top words instead of full query texts.
     """
     q_label = 'Query' if show_queries else 'Query (top words)'
     zero_items = 'zero_queries' if show_queries else 'zero_words'
@@ -836,6 +875,128 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
             {'type': 'table', 'id': 'recipes_table', 'title': 'Recipes', 'items': 'recipes',
              'columns': [{'label': q_label, 'key': 'query'}, {'label': 'Shown', 'key': 0},
                          {'label': 'Saved', 'key': 1}, {'label': 'Run', 'key': 2}]},
+        ]},
+        {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6, 'widgets': [
+            {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
+            {'type': 'kpi', 'id': 'denies', 'label': 'Denies', 'metric': 'denies', 'invert': True},
+            {'type': 'kpi', 'id': 'asks', 'label': 'Asks', 'metric': 'asks'},
+            {'type': 'kpi', 'id': 'cancel_once', 'label': 'Cancel-once', 'metric': 'cancel_once'},
+            {'type': 'kpi', 'id': 'valves', 'label': 'Valves used', 'metric': 'valves'},
+            {'type': 'kpi', 'id': 'overruns', 'label': 'Budget overruns', 'metric': 'overruns',
+             'invert': True},
+            {'type': 'kpi', 'id': 'cuts', 'label': 'Record-cap cuts', 'metric': 'cuts',
+             'invert': True},
+            {'type': 'kpi', 'id': 'converted_rate', 'label': 'Converted', 'num': 'converted',
+             'den': 'denies', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'valve_after_deny', 'label': 'Valve right after deny',
+             'metric': 'valve_after_deny', 'invert': True},
+            {'type': 'kpi', 'id': 'stray_events', 'label': 'Stray-file facts', 'metric': 'stray_events'},
+            {'type': 'funnel', 'id': 'gate_funnel', 'title': 'Gate effectiveness',
+             'steps': [{'label': 'Denies', 'metric': 'denies'},
+                       {'label': 'Searched within 10 min', 'metric': 'searched'},
+                       {'label': 'Converted', 'metric': 'converted'}]},
+            {'type': 'timeseries', 'id': 'hooks_day', 'title': 'Fires and denies per day',
+             'series': [{'label': 'Hook fires', 'metric': 'hook_fires'},
+                        {'label': 'Denies', 'metric': 'denies'}]},
+            {'type': 'bar', 'id': 'events_bar', 'title': 'Fires per event', 'items': 'events',
+             'value': 0, 'top': 10},
+            {'type': 'table', 'id': 'events_table', 'title': 'Events', 'items': 'events',
+             'columns': [{'label': 'Event', 'key': 'key'}, {'label': 'Fires', 'key': 0},
+                         {'label': 'Overruns', 'key': 1}, {'label': 'Cuts', 'key': 2},
+                         {'label': 'p50 ms', 'stat': 'median'}, {'label': 'p95 ms', 'stat': 'p95'}]},
+            {'type': 'table', 'id': 'checks_table', 'title': 'Checks', 'items': 'checks',
+             'columns': [{'label': 'Check', 'key': 'key'}, {'label': 'Fires', 'key': 0},
+                         {'label': 'p50 ms', 'stat': 'median'}, {'label': 'p95 ms', 'stat': 'p95'}]},
+            {'type': 'table', 'id': 'gates_table', 'title': 'Gate verdicts', 'items': 'gates',
+             'columns': [{'label': 'Gate', 'key': 'key'}, {'label': 'Denies', 'key': 0},
+                         {'label': 'Asks', 'key': 1}, {'label': 'Cancel-once', 'key': 2},
+                         {'label': 'Allows', 'key': 3}, {'label': 'Valves', 'key': 4}]},
+            {'type': 'bar', 'id': 'valves_bar', 'title': 'Valves used', 'items': 'valve_names',
+             'value': 0, 'top': 10},
+            {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file gate facts', 'items': 'stray_facts',
+             'columns': [{'label': 'Fact', 'key': 'key'}, {'label': 'Count', 'key': 0}]},
+            {'type': 'list', 'id': 'hooks_note', 'title': 'How to read this', 'lines': [
+                'Converted: a deny followed by a search (find.show) in the same session within '
+                '10 min, then the same action passes — an explicit allow of the same gate on the '
+                'same key, or a successful run (rc=0) of a tool the search surfaced.',
+                'Valve right after deny: an allow released by a valve within 10 min of a deny of '
+                'the same gate in the same session — a false-positive signal (the gate was '
+                'released, not heeded).',
+                'p50/p95 are nearest-rank quantiles over the per-check and per-event milliseconds; '
+                'budget overruns count events whose total exceeded their budget, record-cap cuts '
+                'count checks stopped over the record ceiling.',
+                'Source: the unified event journal (hook.timing, gate.decision, gate.stray_file, '
+                'find.show, tool.run); live events only.']},
+        ]},
+        {'id': 'tokens', 'title': 'Tokens & performance', 'group': 'Performance', 'order': 7,
+         'widgets': [
+            {'type': 'kpi', 'id': 'tokens_input', 'label': 'Input (uncached)', 'metric': 'tokens_input'},
+            {'type': 'kpi', 'id': 'tokens_output', 'label': 'Output', 'metric': 'tokens_output'},
+            {'type': 'kpi', 'id': 'tokens_cache_read', 'label': 'Cache read',
+             'metric': 'tokens_cache_read'},
+            {'type': 'kpi', 'id': 'tokens_cache_creation', 'label': 'Cache creation',
+             'metric': 'tokens_cache_creation'},
+            {'type': 'kpi', 'id': 'overhead', 'label': 'Hook overhead share', 'num': 'hook_ms',
+             'den': 'span_ms', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions with tokens',
+             'items': 'session_tokens', 'agg': 'keys'},
+            {'type': 'timeseries', 'id': 'tokens_day', 'title': 'Tokens per day',
+             'series': [{'label': 'Input', 'metric': 'tokens_input'},
+                        {'label': 'Output', 'metric': 'tokens_output'},
+                        {'label': 'Cache read', 'metric': 'tokens_cache_read'},
+                        {'label': 'Cache creation', 'metric': 'tokens_cache_creation'}]},
+            {'type': 'bar', 'id': 'top_sessions', 'title': 'Top sessions by tokens',
+             'items': 'session_tokens', 'value': 0, 'top': 10},
+            {'type': 'bar', 'id': 'proj_tokens', 'title': 'Tokens per project', 'source': 'tokens',
+             'items': 'projects', 'value': 'tokens_total', 'top': 15},
+            {'type': 'table', 'id': 'sessions_table', 'title': 'Sessions', 'items': 'session_tokens',
+             'columns': [{'label': 'Session', 'key': 'key'}, {'label': 'Project', 'key': 'project'},
+                         {'label': 'Total', 'key': 0}, {'label': 'Input', 'key': 1},
+                         {'label': 'Output', 'key': 2}, {'label': 'Cache read', 'key': 3},
+                         {'label': 'Cache create', 'key': 4}]},
+            {'type': 'list', 'id': 'tokens_note', 'title': 'How to read this', 'lines': [
+                'Counts only, from the Claude transcripts (message.usage), deduplicated by '
+                'message.id — no prompt or answer text is read or stored. Input is the uncached '
+                'input; cache read repeats the context every step and is shown separately.',
+                'Hook overhead share: the sum of hook.timing total_ms over the sessions\' wall '
+                'span (transcript last write minus first entry), spread across active days in '
+                'proportion to the day\'s tokens. An estimate — only sessions with a transcript '
+                'contribute.',
+                'The collector caches each transcript by mtime/size, so an unchanged file is not '
+                'read again and cct stats stays fast.']},
+        ]},
+        {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8, 'widgets': [
+            {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
+            {'type': 'kpi', 'id': 'ok_runs', 'label': 'OK runs', 'metric': 'ok_runs'},
+            {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failed runs', 'metric': 'fail_runs',
+             'invert': True},
+            {'type': 'kpi', 'id': 'held_pushes', 'label': 'Lands held (not pushed)',
+             'metric': 'held_pushes'},
+            {'type': 'kpi', 'id': 'steps_ok', 'label': 'Steps OK', 'metric': 'steps_ok'},
+            {'type': 'kpi', 'id': 'steps_fail', 'label': 'Steps failed', 'metric': 'steps_fail',
+             'invert': True},
+            {'type': 'timeseries', 'id': 'deploy_day', 'title': 'Runs per day',
+             'series': [{'label': 'Runs', 'metric': 'runs'},
+                        {'label': 'Failed', 'metric': 'fail_runs'}]},
+            {'type': 'bar', 'id': 'repos_bar', 'title': 'Runs per repo', 'items': 'repos',
+             'value': 0, 'top': 15},
+            {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'repos',
+             'columns': [{'label': 'Repo', 'key': 'key'}, {'label': 'Runs', 'key': 0},
+                         {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2},
+                         {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
+                         {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
+            {'type': 'table', 'id': 'steps_table', 'title': 'Steps', 'items': 'steps',
+             'columns': [{'label': 'Step', 'key': 'key'}, {'label': 'OK', 'key': 0},
+                         {'label': 'Fail', 'key': 1}, {'label': 'Skip', 'key': 2},
+                         {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
+                         {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
+            {'type': 'list', 'id': 'deploy_note', 'title': 'How to read this', 'lines': [
+                'A run is a batch of deploy.integrate step events of one repo (consecutive steps '
+                'within 10 min); it is OK when no step failed. p50/p95 are over the per-run and '
+                'per-step seconds.',
+                'Lands held: the integration loop never pushes by design — every successful land '
+                'is held for the human to push, so each ok land step counts as a held push.',
+                'Source: the unified event journal (deploy.integrate); live events only.']},
         ]},
         {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
             {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
@@ -1012,6 +1173,224 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 bucket['sessions'] = sorted(set(bucket['sessions']))
 
 
+def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_path: str) -> None:
+    """Fill the hooks & gates and deploy/integrate sections from the unified event journal.
+
+    Search: bucket hook timings and gate decisions per day, gate effectiveness funnel,
+    deploy integrate runs per repo, held pushes count
+
+    `hook.timing` gives fires per event and per check, the p50/p95 duration lists, budget overruns
+    and record-cap cuts; `gate.decision` gives the verdicts, the valves and the effectiveness funnel
+    (a deny → a `find.show` search in the same session within 10 min → the same action passes);
+    `gate.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
+    steps within the gap) with per-step pass/fail and the held lands. Funnel metrics bucket by the
+    deny's day; deploy runs by the run's first step day, steps by their own day.
+    """
+    hooks, deploy = data['hooks'], data['deploy']
+    hitems, ditems = items['hooks'], items['deploy']
+    timings = [e for e in journal if e.get('kind') == 'hook.timing']
+    decisions = [e for e in journal if e.get('kind') == 'gate.decision']
+    stray = [e for e in journal if e.get('kind') == 'gate.stray_file']
+    integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
+    shows = [e for e in journal if e.get('kind') == 'find.show']
+    runs = [e for e in journal if e.get('kind') == 'tool.run']
+
+    for event in timings:
+        t = float(event.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        proj = _tool_stats_event_project(event, recipes_path)
+        payload = event.get('payload') or {}
+        bucket = _tool_stats_slot(hooks, day, proj)
+        bucket['hook_fires'] = bucket.get('hook_fires', 0) + 1
+        total = float(payload.get('total_ms') or 0)
+        budget = float(payload.get('budget_ms') or 0)
+        bucket['hook_total_ms'] = bucket.get('hook_total_ms', 0.0) + total
+        overrun = 1 if budget and total > budget else 0
+        bucket['overruns'] = bucket.get('overruns', 0) + overrun
+        skipped = payload.get('skipped') or {}
+        cuts = sum(1 for why in skipped.values() if 'ceiling' in str(why))
+        bucket['cuts'] = bucket.get('cuts', 0) + cuts
+        target = str(payload.get('event') or '') or '(unknown)'
+        row = bucket.setdefault('events', {}).setdefault(target, [0, 0, 0])
+        row[0] += 1
+        row[1] += overrun
+        row[2] += cuts
+        bucket.setdefault('tool_durs', {}).setdefault(target, []).append(round(total, 1))
+        hitems.setdefault('events', {}).setdefault(target, {})
+        for check, ms in (payload.get('timings') or {}).items():
+            check = str(check)
+            crow = bucket.setdefault('checks', {}).setdefault(check, [0])
+            crow[0] += 1
+            bucket.setdefault('tool_durs', {}).setdefault(check, []).append(round(float(ms), 1))
+            hitems.setdefault('checks', {}).setdefault(check, {})
+
+    denies = []  # (t, session, gate, key, proj, day)
+    allows_by_session: dict = {}
+    for event in decisions:
+        t = float(event.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        proj = _tool_stats_event_project(event, recipes_path)
+        payload = event.get('payload') or {}
+        gate = str(payload.get('gate') or '') or '(unknown)'
+        verdict = str(payload.get('verdict') or '')
+        key = str(payload.get('key') or '')
+        valve = str(payload.get('valve_used') or '')
+        session = str(event.get('session') or '')
+        bucket = _tool_stats_slot(hooks, day, proj)
+        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0])
+        hitems.setdefault('gates', {}).setdefault(gate, {})
+        if verdict in ('deny', 'cancel_once'):
+            bucket['denies'] = bucket.get('denies', 0) + 1
+            grow[0] += 1
+            if verdict == 'cancel_once':
+                bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
+                grow[2] += 1
+            denies.append((t, session, gate, key, proj, day))
+        elif verdict == 'ask':
+            bucket['asks'] = bucket.get('asks', 0) + 1
+            grow[1] += 1
+        elif verdict == 'allow':
+            grow[3] += 1
+            if valve:
+                bucket['valves'] = bucket.get('valves', 0) + 1
+                grow[4] += 1
+                vrow = bucket.setdefault('valve_names', {}).setdefault(valve, [0])
+                vrow[0] += 1
+                hitems.setdefault('valve_names', {}).setdefault(valve, {})
+            allows_by_session.setdefault(session, []).append((t, gate, key, valve))
+
+    for event in stray:
+        t = float(event.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        proj = _tool_stats_event_project(event, recipes_path)
+        payload = event.get('payload') or {}
+        bucket = _tool_stats_slot(hooks, day, proj)
+        bucket['stray_events'] = bucket.get('stray_events', 0) + 1
+        fact = str(payload.get('fact') or '') or '(unknown)'
+        frow = bucket.setdefault('stray_facts', {}).setdefault(fact, [0])
+        frow[0] += 1
+        hitems.setdefault('stray_facts', {}).setdefault(fact, {})
+
+    # The effectiveness funnel: deny → search (find.show) → the same action passes.
+    shows_by_session: dict = {}
+    for event in shows:
+        session = str(event.get('session') or '')
+        t = float(event.get('t') or 0)
+        hits = set()
+        for step in (event.get('payload') or {}).get('steps') or []:
+            if not isinstance(step, dict):
+                continue
+            for field in ('lexical', 'reranker'):
+                name = tool_usage_name_key(str(step.get(field) or ''))
+                if name:
+                    hits.add(name)
+        shows_by_session.setdefault(session, []).append((t, hits))
+    runs_by_session: dict = {}
+    for event in runs:
+        session = str(event.get('session') or '')
+        t = float(event.get('t') or 0)
+        payload = event.get('payload') or {}
+        name = tool_usage_name_key(str(payload.get('name') or ''))
+        runs_by_session.setdefault(session, []).append((t, name, payload.get('rc', 0) or 0))
+    for lst in shows_by_session.values():
+        lst.sort(key=lambda row: row[0])
+    for lst in runs_by_session.values():
+        lst.sort(key=lambda row: row[0])
+    for lst in allows_by_session.values():
+        lst.sort(key=lambda row: row[0])
+    window = TOOL_STATS_GATE_WINDOW_MIN * 60
+    for t, session, gate, key, proj, day in denies:
+        bucket = _tool_stats_slot(hooks, day, proj)
+        search = None
+        for st, hits in shows_by_session.get(session, []):
+            if st <= t:
+                continue
+            if st > t + window:
+                break
+            search = (st, hits)
+            break
+        if search:
+            bucket['searched'] = bucket.get('searched', 0) + 1
+            st, hits = search
+            converted = False
+            for at, agate, akey, _valve in allows_by_session.get(session, []):
+                if at <= st:
+                    continue
+                if at > st + window:
+                    break
+                if agate == gate and akey == key:
+                    converted = True
+                    break
+            if not converted and hits:
+                for rt, name, rc in runs_by_session.get(session, []):
+                    if rt <= st:
+                        continue
+                    if rt > st + window:
+                        break
+                    if rc == 0 and name in hits:
+                        converted = True
+                        break
+            if converted:
+                bucket['converted'] = bucket.get('converted', 0) + 1
+        for at, agate, _akey, valve in allows_by_session.get(session, []):
+            if at <= t:
+                continue
+            if at > t + window:
+                break
+            if valve and agate == gate:
+                bucket['valve_after_deny'] = bucket.get('valve_after_deny', 0) + 1
+                break
+
+    # Deploy/integrate: group step events per repo into runs, bucket steps and runs.
+    by_repo: dict = {}
+    for event in integrates:
+        repo = str((event.get('payload') or {}).get('repo') or '') or '(unknown)'
+        by_repo.setdefault(repo, []).append(event)
+    for repo, evs in by_repo.items():
+        evs.sort(key=lambda e: float(e.get('t') or 0))
+        grouped: list = []
+        run: list = []
+        for event in evs:
+            if run and float(event.get('t') or 0) - float(run[-1].get('t') or 0) > TOOL_STATS_DEPLOY_RUN_GAP:
+                grouped.append(run)
+                run = []
+            run.append(event)
+        if run:
+            grouped.append(run)
+        for rn in grouped:
+            day = datetime.fromtimestamp(float(rn[0].get('t') or 0)).strftime('%Y-%m-%d')
+            ok = not any((e.get('payload') or {}).get('result') == 'fail' for e in rn)
+            seconds = sum(float((e.get('payload') or {}).get('seconds') or 0) for e in rn)
+            bucket = _tool_stats_slot(deploy, day, repo)
+            bucket['runs'] = bucket.get('runs', 0) + 1
+            bucket['ok_runs' if ok else 'fail_runs'] = bucket.get('ok_runs' if ok else 'fail_runs', 0) + 1
+            rrow = bucket.setdefault('repos', {}).setdefault(repo, [0, 0, 0])
+            rrow[0] += 1
+            rrow[1 if ok else 2] += 1
+            ditems.setdefault('repos', {}).setdefault(repo, {})
+            bucket.setdefault('tool_durs', {}).setdefault(repo, []).append(round(seconds, 2))
+        for event in evs:
+            t = float(event.get('t') or 0)
+            day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+            payload = event.get('payload') or {}
+            step = str(payload.get('step') or '') or '(unknown)'
+            result = str(payload.get('result') or '')
+            seconds = float(payload.get('seconds') or 0)
+            bucket = _tool_stats_slot(deploy, day, repo)
+            idx = {'ok': 0, 'fail': 1, 'skip': 2}.get(result)
+            if idx is None:
+                continue
+            srow = bucket.setdefault('steps', {}).setdefault(step, [0, 0, 0])
+            srow[idx] += 1
+            ditems.setdefault('steps', {}).setdefault(step, {})
+            bucket.setdefault('tool_durs', {}).setdefault(step, []).append(round(seconds, 2))
+            metric = {'ok': 'steps_ok', 'fail': 'steps_fail', 'skip': 'steps_skip'}.get(result)
+            if metric:
+                bucket[metric] = bucket.get(metric, 0) + 1
+            if step == 'land' and result == 'ok':
+                bucket['held_pushes'] = bucket.get('held_pushes', 0) + 1
+
+
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
     """Keep only the top-N text-heavy item maps (queries, misses, recipes) — the embedded file stays small."""
     for sid, names in (('search', ('zero_queries', 'zero_words', 'misses')), ('recipes', ('recipes',))):
@@ -1030,9 +1409,13 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
                 items[sid][name] = {k: v for k, v in items[sid][name].items() if k in keep}
 
 
-def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float):
+def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float,
+                           journal: list | None = None, tokens: dict | None = None):
     """The earliest day with data — the start of the day list for an "all" collection."""
-    stamps = [float(r.get('t') or 0) for r in (*events, *recipes, *miss_rows) if r.get('t')]
+    stamps = [float(r.get('t') or 0) for r in (*events, *recipes, *miss_rows, *(journal or []))
+              if r.get('t')]
+    stamps += [float(info.get('first_t') or 0) for info in (tokens or {}).values()
+               if info.get('first_t')]
     return datetime.fromtimestamp(min(stamps) if stamps else now).date()
 
 

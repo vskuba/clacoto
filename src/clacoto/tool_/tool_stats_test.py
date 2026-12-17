@@ -171,12 +171,12 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the five sections with widget specs."""
+    """The model carries version, live meta, ordered days and the eight sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == 1 and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto stats'
     ids = [s['id'] for s in model['sections']]
-    assert ids == ['overview', 'tools', 'search', 'recipes', 'projects']
+    assert ids == ['overview', 'tools', 'search', 'recipes', 'hooks', 'tokens', 'deploy', 'projects']
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:
         assert {'id', 'title', 'group', 'order', 'data', 'items', 'widgets'} <= set(section)
@@ -352,12 +352,129 @@ def test_main_summary_and_html_path(tmp_path, monkeypatch, capsys):
     assert 'HTML: ' in out and out.rstrip().endswith('.html')
 
 
+def test_model_hooks_fires_overruns_cuts(tmp_path):
+    """Hook timings bucket fires per event and per check, budget overruns and record-cap cuts."""
+    model = _model_j(tmp_path)
+    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
+    m = agg['metrics']
+    assert m['hook_fires'] == 2 and m['overruns'] == 2 and m['cuts'] == 1
+    assert m['hook_total_ms'] == 540.5
+    assert agg['items']['events']['PreToolUse:Bash'][0] == 1
+    assert agg['items']['checks']['find_first'][0] == 1
+    # per-check and per-event duration lists ride in tool_durs for the p50/p95 columns
+    assert agg['tool_durs']['find_first'] == [8.0]
+    assert agg['tool_durs']['PreToolUse:Bash'] == [20.5]
+
+
+def test_model_hooks_verdicts_and_valves(tmp_path):
+    """Gate verdicts split into denies/asks/cancel-once/allows; a valve release counts and names."""
+    model = _model_j(tmp_path)
+    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
+    m = agg['metrics']
+    assert m['denies'] == 3 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
+    assert m['stray_events'] == 1
+    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1]  # deny, ask, cancel, allow, valve
+    assert agg['items']['valve_names']['CLAUDE_GATE_DEPLOY_PASS'] == [1]
+    assert agg['items']['stray_facts']['reminder'] == [1]
+
+
+def test_model_hooks_effectiveness_funnel(tmp_path):
+    """A deny converted by a search then a passing run; a valve right after a deny is flagged."""
+    model = _model_j(tmp_path)
+    m = _tool_stats_aggregate(model, 'hooks', model['days'])['metrics']
+    assert m['denies'] == 3
+    assert m['searched'] == 1       # only the find_first deny is followed by a find.show in time
+    assert m['converted'] == 1      # the searched tool ran rc=0 within the window
+    assert m['valve_after_deny'] == 1  # the deploy allow released by a valve right after its deny
+    funnel = next(w for w in next(s for s in model['sections'] if s['id'] == 'hooks')['widgets']
+                  if w['type'] == 'funnel')
+    assert [s['metric'] for s in funnel['steps']] == ['denies', 'searched', 'converted']
+
+
+def test_model_deploy_runs_steps_held(tmp_path):
+    """Deploy steps group into runs per repo; a failed step fails the run; an ok land is held."""
+    model = _model_j(tmp_path)
+    agg = _tool_stats_aggregate(model, 'deploy', model['days'])
+    m = agg['metrics']
+    assert m['runs'] == 2 and m['ok_runs'] == 1 and m['fail_runs'] == 1
+    assert m['steps_ok'] == 4 and m['steps_fail'] == 1 and m['held_pushes'] == 1
+    assert agg['items']['repos']['clacoto'] == [2, 1, 1]
+    assert agg['items']['steps']['land'] == [1, 0, 0]
+    assert agg['tool_durs']['clacoto'] == [43.0, 31.0]  # per-run seconds: 1+40+2 and 1+30
+
+
+def test_model_summary_gains_three_lines(tmp_path):
+    """The terminal summary adds gate denies, converted percent and tokens in/out."""
+    text = tool_stats_summary(_model_j(tmp_path), 'all')
+    assert 'Gate denies: 3' in text
+    assert 'Converted: 33.3%' in text
+    assert 'Tokens in/out: 0/0' in text
+
+
+def test_model_journal_privacy_no_text(tmp_path):
+    """The observability sections carry counts and reduced keys only — no query or command text."""
+    model = _model_j(tmp_path)
+    blob = json.dumps(model, ensure_ascii=False)
+    assert 'deploy report' not in blob   # the find.show query text does not ride along
+    assert '/tmp/x.log' not in blob      # the deploy log path does not ride along
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:
         for row in rows:
             out.write(json.dumps(row, ensure_ascii=False) + '\n')
     return path
+
+
+def _journal(tmp_path):
+    """A unified event journal: hook timings, gate verdicts, a converted deny, a valve release,
+    a stray fact and two deploy runs (one ok, one failed)."""
+    cwd = str(tmp_path / 'proj')
+
+    def ev(kind, payload, t, session='s1'):
+        return {'v': 1, 't': t, 'kind': kind, 'session': session, 'project': 'proj',
+                'cwd': cwd, 'payload': payload}
+
+    rows = [
+        ev('hook.timing', {'event': 'PreToolUse:Bash', 'timings': {'find_first': 8.0, 'deploy': 12.5},
+                           'total_ms': 20.5, 'budget_ms': 15.0, 'skipped': {}}, NOW - 3600),
+        ev('hook.timing', {'event': 'PreToolUse:Write', 'timings': {'stray_file': 3.0},
+                           'total_ms': 520.0, 'budget_ms': 500.0,
+                           'skipped': {'code_review': 'stopped over the 500 ms ceiling'}}, NOW - 3000),
+        ev('gate.decision', {'gate': 'find_first', 'verdict': 'deny', 'event': 'PreToolUse',
+                             'key': 'Write', 'valve_used': ''}, NOW - 2800),
+        ev('find.show', {'kind': 'flat', 'query': 'deploy report',
+                         'steps': [{'lexical': 'clacoto.deploy_.deploy_integrate',
+                                    'reranker': 'clacoto.tool_.tool_stats'}]}, NOW - 2700),
+        ev('tool.run', {'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.2}, NOW - 2650),
+        ev('gate.decision', {'gate': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
+                             'key': 'git', 'valve_used': ''}, NOW - 2000),
+        ev('gate.decision', {'gate': 'deploy', 'verdict': 'allow', 'event': 'PreToolUse',
+                             'key': 'git', 'valve_used': 'CLAUDE_GATE_DEPLOY_PASS'}, NOW - 1900),
+        ev('gate.decision', {'gate': 'code_review', 'verdict': 'ask', 'event': 'PreToolUse',
+                             'key': 'Edit', 'valve_used': ''}, NOW - 1500),
+        ev('gate.decision', {'gate': 'tool_exists', 'verdict': 'cancel_once', 'event': 'PreToolUse',
+                             'key': 'Bash', 'valve_used': ''}, NOW - 1400),
+        ev('gate.stray_file', {'fact': 'reminder', 'key': 'x.py', 'n': 2, 'files': ['x.py'],
+                               'root': cwd}, NOW - 1200),
+        ev('deploy.integrate', {'repo': 'clacoto', 'step': 'worktree', 'result': 'ok',
+                                'seconds': 1.0, 'ok': True, 'log': '/tmp/x.log'}, NOW - 5000),
+        ev('deploy.integrate', {'repo': 'clacoto', 'step': 'test', 'result': 'ok',
+                                'seconds': 40.0, 'ok': True, 'log': '/tmp/x.log'}, NOW - 4900),
+        ev('deploy.integrate', {'repo': 'clacoto', 'step': 'land', 'result': 'ok',
+                                'seconds': 2.0, 'ok': True, 'log': '/tmp/x.log'}, NOW - 4800),
+        ev('deploy.integrate', {'repo': 'clacoto', 'step': 'worktree', 'result': 'ok',
+                                'seconds': 1.0, 'ok': True, 'log': '/tmp/x.log'}, NOW - 900),
+        ev('deploy.integrate', {'repo': 'clacoto', 'step': 'test', 'result': 'fail',
+                                'seconds': 30.0, 'ok': False, 'log': '/tmp/x.log'}, NOW - 800),
+    ]
+    return _write(tmp_path, 'journal.jsonl', rows)
+
+
+def _model_j(tmp_path, **kwargs):
+    kwargs.setdefault('journal_path', _journal(tmp_path))
+    return _model(tmp_path, **kwargs)
 
 
 def _journals(tmp_path):

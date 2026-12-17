@@ -54,13 +54,42 @@ renderer. The widget vocabulary is fixed: `kpi` (value + delta), `timeseries`, `
 | Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, layer-vs-project bars, runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table with a median-sec column | run events + per-run durations; the layer flag from the inventory modules |
 | Search | finds / hit-rate / followed / zero KPIs, a search funnel, a searches-per-day timeseries, a zero-result list, not-found KPIs and a miss table | find events (probes excluded) + `missing.jsonl` |
 | Recipes | shown / saved / run / new KPIs, a recipes-per-day timeseries, a sortable recipe table | `recipes.jsonl` + recipe runs |
+| Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
+| Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, a tokens-per-day timeseries, top-sessions and tokens-per-project bars, a sortable per-session table | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
+| Deploy / integrate | runs / ok-runs / failed-runs / held-lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns | the unified journal `deploy.integrate` |
 | Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found) | the overview buckets rolled up by project |
 
-The terminal summary (`tool_stats_summary`) prints nine KPI lines with deltas against the previous
+The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
 equal interval — runs, failures (rc!=0), searches, hit rate, followed-by-a-run, sessions, recipes
-shown/run, zero-result searches, not-found events — then the HTML path. "Followed by a run" means a
+shown/run, zero-result searches, not-found events, gate denies, converted percent, tokens in/out —
+then the HTML path. "Followed by a run" means a
 launch of a top hit within the `TOOL_USAGE_WINDOW_MIN` minutes' window after the search; it is
 decided at collect time and bucketed by the search day. "Failures" counts runs with `rc != 0`.
+"Gate denies" counts `deny` + `cancel_once` verdicts; "Converted" is the share of denies that a
+search then a pass converted (below); "Tokens in/out" is the uncached input plus cache-creation over
+the output (cache reads are shown separately in the HTML).
+
+**Gate effectiveness.** A deny is *converted* when a search (`find.show`) follows it in the same
+session within `TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and then the same action passes — an explicit
+`allow` of the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced —
+within 10 minutes of the search. A silent gate pass writes no `gate.decision`, so the successful-run
+branch is what makes a find-first conversion observable. The funnel buckets by the deny's day.
+"Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same
+gate in the same session — a false-positive signal (the gate was released, not heeded). Budget
+overruns count `hook.timing` events whose `total_ms` exceeded `budget_ms`; record-cap cuts count
+checks skipped with a "stopped over the … ceiling" reason.
+
+**Tokens.** The collector (`tool_stats_tokens`) reuses `claude_session_transcript_index` and counts
+only the four `message.usage` numbers per assistant row, deduplicated by `message.id` — it never reads
+or stores prompt or answer text. An on-disk cache (`~/.cache/clacoto/stats-tokens.json`) keyed by each
+transcript's device/inode/mtime/size skips unchanged files and reads grown files from the last offset,
+so `cct stats` stays fast over a large transcripts tree. The hook overhead share pairs each session's
+`hook.timing` `total_ms` against its wall span (transcript last write minus first entry), spread over
+active days in proportion to the day's tokens; only sessions with a transcript contribute.
+
+**Deploy.** A run is a batch of `deploy.integrate` step events of one repo (consecutive steps within
+`TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The integration loop never pushes by
+design, so every successful `land` step counts as a held push (held for the human to push).
 
 Run time is shown as the **median** and **p95** (nearest-rank quantiles over the per-run durations),
 not the mean — a few long-running commands (board waits and the like) dominate a mean and hide the
@@ -71,8 +100,9 @@ mirrors the layout's `quantile` so the terminal and the page agree.
 **Privacy for sharing.** By default the page carries no full query texts: zero-result queries become
 a top-words list (letter tokens of length >= 4 with counts), and miss-step / recipe labels are reduced
 to their top three words, with the group keys anonymized (a short hash). `--show-queries` embeds the
-full journal query texts instead. Either way there is no prompt text, no command bodies and no miss
-`context` (a human's last line). The header's `window N d` is the real collected span (for `all`, the
+full journal query texts instead. Either way there is no prompt text, no command bodies, no miss
+`context` (a human's last line) and no transcript text — the tokens section carries counts only.
+The header's `window N d` is the real collected span (for `all`, the
 number of days from the first event to today, not 0).
 
 The legacy hook report (`tool_stats_report`, markdown) keeps its own sections: Statistics, Tools,
@@ -101,7 +131,7 @@ collection, and the page's project filter narrows the embedded buckets client-si
 
 | What | Where | Notes |
 |-----|-----|------------|
-| terminal | the CLI's stdout | nine KPI lines with deltas (`tool_stats_summary`) and the `HTML: <path>` line; `--json` prints the model instead |
+| terminal | the CLI's stdout | twelve KPI lines with deltas (`tool_stats_summary`) and the `HTML: <path>` line; `--json` prints the model instead |
 | HTML | `stats-<YYYYMMDD-HHMM>.html` in the reports dir; `--html FILE` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with the interval switcher, the compare toggle and the project filter, light/dark tokens plus a manual theme toggle, print rules that show every section. No external libraries or CDN |
 | markdown | the hook's stderr | the legacy `tool_stats_report` (header `# Tools — <project> — over N d.`) |
 | The engine | `src/clacoto/tool_/tool_report.py` | `tool_report_model_html(model, layout='')` — the live page; `tool_report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `tool_report_chain_html/plain`; the CLI with `--example`/`--example-model` (§ 7) |
@@ -150,8 +180,8 @@ One layout serves two data shapes:
   the title/project/root/stamp, `mode` (`live` — per-day buckets with the interval switcher;
   `static` — stacked cards), the initial `interval` and the `projects` filter options; `days` are the
   ordered day labels; a section is `{id, title, group, order, data, items, widgets}`. `data[day][project]`
-  holds the day's additive metrics (sums, counts, session-id lists, per-item tuples, per-tool
-  run-duration lists); `items` the static item metadata; `widgets` the render specs. The layout's JS
+  holds the day's additive metrics (sums, counts, session-id lists, per-item tuples, per-item
+  duration lists); `items` the static item metadata; `widgets` the render specs. The layout's JS
   aggregates any interval, unions sessions, merges item tuples, concatenates the duration lists and
   draws the six widgets — the Python `_tool_stats_aggregate` mirrors it so the terminal and the page
   do not drift.
@@ -203,11 +233,17 @@ filled by whoever needs a single token.
     subject sets `meta.title` or edits a copy given by `--layout`.
 11. **The page needs JavaScript** to draw the widgets (a `<noscript>` note says so); the data is
     always present in the source as JSON. The print path renders synchronously, so HTML→PDF works.
+12. **The first tokens collection is the slow one**: a cold cache parses every transcript in the
+    window once (the bytes filter skips non-usage lines); after that the mtime/size cache serves
+    unchanged files and reads only appended bytes, so steady-state `cct stats` stays well under 5 s.
+13. **A silent gate pass writes no `gate.decision`**: a find-first retry after a search passes
+    quietly, so the funnel's "converted" also counts a successful run of a tool the search surfaced
+    — otherwise the most common gate's conversions would be invisible.
 
 ## Check
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_report_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py src/clacoto/tool_/tool_report_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
 cct stats 7d | head                                  # a live run against ~/.cache
 PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example-model | python3 -m json.tool > /dev/null && echo model intact
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo       # prose before a commit
