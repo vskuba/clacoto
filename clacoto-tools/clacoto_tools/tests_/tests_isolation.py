@@ -37,7 +37,12 @@ What every session gets by default:
    neither the journals nor the settings of someone else's tests;
 4. the real home watched: per test by size and mtime (a change of a watched file fails the run),
    at the end of the session by content — a file that moves on its own (a live session's state)
-   is reported as a note, not failed on.
+   is reported as a note, not failed on;
+5. a per-test memory discipline and a per-worker memory watch: the layer's process-lifetime caches
+   keyed by paths are cleared after every test (a dead `tmp_path` root must not accumulate), the
+   freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
+   are printed in the terminal summary and written as one `tests.memory` journal line for the stats
+   report. The growth is measured after the reset and trim — what a test RETAINED, not a spike.
 
 The opt-out marker `clacoto_real_env`: the test runs with the machine's real environment — no
 temporary home, no console drops, and the dropped project names handed back. For the few tests
@@ -54,10 +59,13 @@ function names, pytest owns the hook names.
 
 Search: pytest isolation plugin, temporary home for tests, drop session id in tests,
 drop caller project env before collection, neutral cwd for the test session,
-plain pytest auto sandbox re-exec.
+plain pytest auto sandbox re-exec, per-worker memory watch peak rss,
+ecosystem cache reset between tests, tests memory journal record.
 """
 import hashlib
 import os
+import resource
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -77,6 +85,8 @@ TESTS_RUN_TRIGGER_ENV = 'CLACOTO_TESTS_TRIGGER'
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
 # How many of the slowest test ids one suite-run event carries.
 TESTS_RUN_SLOWEST = 5
+# How many of the biggest RSS-growth tests one worker keeps and the session reports.
+TESTS_MEM_TOP_N = 8
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
 CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
@@ -141,6 +151,40 @@ def tests_isolation_home_check(home, before, files=CLACOTO_HOME_STRICT_FILES, de
     return lines
 
 
+def tests_isolation_cache_reset() -> list:
+    """Clear the known process-lifetime caches of already-imported layer modules.
+
+    Search: ecosystem cache reset between tests, clear path keyed caches, tmp_path root leak.
+
+    Returns the names cleared (`module.attr`) — the regression test asserts on them. A module not
+    yet imported is skipped: the reset must not drag code into the process. This is the
+    ecosystem-wide reset every suite carrying the plugin runs after each test.
+    """
+    cleared = []
+    for name, attr in _CLACOTO_TEST_DICT_CACHES:
+        module = sys.modules.get(name)
+        cache = getattr(module, attr, None)
+        if isinstance(cache, dict) and cache:
+            cache.clear()
+            cleared.append(f'{name}.{attr}')
+    for name, attrs in _CLACOTO_TEST_LRU_CACHES:
+        module = sys.modules.get(name)
+        if module is None:
+            continue
+        for attr in attrs:
+            fn = getattr(module, attr, None)
+            clear = getattr(fn, 'cache_clear', None)
+            if clear is not None:
+                clear()
+                cleared.append(f'{name}.{attr}')
+    for name, attr in _CLACOTO_TEST_SINGLETON_CACHES:
+        module = sys.modules.get(name)
+        if module is not None and getattr(module, attr, None) is not None:
+            setattr(module, attr, None)
+            cleared.append(f'{name}.{attr}')
+    return cleared
+
+
 def tests_isolation_configure(config):
     """Drop the launching project's environment, register the opt-out marker and the notes slot.
 
@@ -166,6 +210,9 @@ def tests_isolation_configure(config):
         f'{ISOLATION_MARKER}: run with the machine\'s real environment — no temporary home, '
         'no console env drops')
     config._clacoto_home_notes = []
+    # The per-worker memory watch: peak RSS per worker and the top tests by retained RSS growth.
+    config._clacoto_mem_peaks = {}
+    config._clacoto_mem_top = []
 
 
 def tests_isolation_sessionstart(session):
@@ -183,11 +230,17 @@ def tests_isolation_sessionfinish(session, exitstatus):
     Search: pytest session finish home notes, tests run journal event.
     """
     config = session.config
+    peak_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     if hasattr(config, 'workeroutput'):
         config.workeroutput['clacoto_home_notes'] = list(_CLACOTO_HOME_NOTES)
+        config.workeroutput['clacoto_mem_peak_kb'] = peak_kb
+        config.workeroutput['clacoto_mem_top'] = _tests_isolation_mem_tagged(config)
     else:
         config._clacoto_home_notes = list(_CLACOTO_HOME_NOTES)
+        config._clacoto_mem_peaks['main'] = peak_kb
+        _tests_isolation_mem_merge(config, _tests_isolation_mem_tagged(config))
     _clacoto_tests_run_emit(session, exitstatus)
+    _clacoto_tests_memory_emit(session)
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -198,6 +251,10 @@ def tests_isolation_testnodedown(node, error):
     """
     output = getattr(node, 'workeroutput', {})
     node.config._clacoto_home_notes.extend(output.get('clacoto_home_notes') or ())
+    peak = output.get('clacoto_mem_peak_kb')
+    if peak:
+        node.config._clacoto_mem_peaks[node.gateway.id] = peak
+    _tests_isolation_mem_merge(node.config, output.get('clacoto_mem_top') or ())
 
 
 def tests_isolation_terminal_summary(terminalreporter):
@@ -210,6 +267,7 @@ def tests_isolation_terminal_summary(terminalreporter):
         terminalreporter.write_sep('-', 'the real home')
         for note in notes:
             terminalreporter.write_line(note)
+    _tests_isolation_mem_summary(terminalreporter)
 
 
 def tests_isolation_cmdline_main(config):
@@ -522,19 +580,19 @@ def _clacoto_tests_run_payload(session, exitstatus):
     }
 
 
-def _clacoto_tests_run_emit(session, exitstatus) -> None:
-    """Write the one `tests.run` event of a real session; failure-soft, never breaks the suite.
+def _clacoto_tests_emit(session, kind, payload) -> None:
+    """Write one suite event to the launch-home journal; controller only, synthetic skipped, failure-soft.
 
-    Search: emit tests run event, pytest session journal write.
+    Search: emit suite journal event, pytest session journal write, tests run tests memory emit.
 
     The controller emits (an xdist worker has `workerinput` and stays silent — the controller's
-    terminal reporter holds the aggregated counts). A child run under a temporary HOME is skipped.
+    terminal reporter holds the aggregated facts). A child run under a temporary HOME is skipped.
     The event is attributed to the repo's MAIN checkout: a suite run is the repo's health fact,
     and the stats resolver counts a linked worktree under its project — so the envelope cwd is the
     main root, the same subject the report buckets by, never the executing worktree or a temp dir.
     """
     config = session.config
-    if hasattr(config, 'workerinput'):
+    if payload is None or hasattr(config, 'workerinput'):
         return
     home = getattr(config, '_clacoto_tests_home', None)
     journal = getattr(config, '_clacoto_tests_journal', None)
@@ -543,9 +601,6 @@ def _clacoto_tests_run_emit(session, exitstatus) -> None:
     if os.environ.get('TOOL_USAGE_OFF') == '1':
         return
     try:
-        payload = _clacoto_tests_run_payload(session, exitstatus)
-        if payload is None:
-            return
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415
         cwd = getattr(config, '_clacoto_tests_cwd', '') or os.getcwd()
         main = _clacoto_tests_main_root(cwd)
@@ -553,8 +608,197 @@ def _clacoto_tests_run_emit(session, exitstatus) -> None:
         try:
             if main.is_dir():
                 os.chdir(main)
-            clacoto_journal_append('tests.run', payload, project=payload['repo'], path=str(journal))
+            clacoto_journal_append(kind, payload, project=payload.get('repo', ''), path=str(journal))
         finally:
             os.chdir(before)
     except Exception:                    # noqa: BLE001 — the journal must not break the suite report
         pass
+
+
+def _clacoto_tests_run_emit(session, exitstatus) -> None:
+    """Write the one `tests.run` event of a real session: counts, duration, workers, slowest ids.
+
+    Search: emit tests run event, pytest session journal write.
+    """
+    try:
+        payload = _clacoto_tests_run_payload(session, exitstatus)
+    except Exception:                    # noqa: BLE001 — the journal must not break the suite report
+        return
+    _clacoto_tests_emit(session, 'tests.run', payload)
+
+
+# ── the per-worker memory watch ──
+# A cheap watch every session carries: each worker's peak RSS and the tests that grew it the most.
+# The growth is measured AFTER the per-test cache reset and malloc trim, so it is what a test
+# RETAINED (a leak or a first heavy import), not a transient spike the trim already returned. The
+# peaks travel to the controller via workeroutput; the terminal summary prints them and the one
+# `tests.memory` journal line carries them to the stats report (the "memory allocated to tests"
+# chart). The record is deliberately flat: run id, repo, timestamp, per-worker peak MiB, the total
+# peak and the top tests — no report page is built here.
+
+# This process's bounded top-growth list: `[delta_mib, nodeid]`, biggest first.
+_TESTS_MEM_TOP: list = []
+# The page size, captured once at import — before any test can stand `os.sysconf` in for the code
+# under test (the proc_ tests do). Reading it per measurement would let such a test inflate the
+# reported RSS by its fake page size; the watch must measure the real process, not the test's stub.
+try:
+    _TESTS_MEM_PAGE_SIZE = os.sysconf('SC_PAGE_SIZE')
+except (ValueError, OSError, AttributeError):
+    _TESTS_MEM_PAGE_SIZE = 4096
+
+
+def _tests_isolation_rss_mib() -> float:
+    """The process's current RSS in MiB, read from /proc (cheap; no psutil import per test)."""
+    try:
+        with open('/proc/self/statm', 'rb') as handle:
+            pages = int(handle.read().split()[1])
+        return pages * _TESTS_MEM_PAGE_SIZE / 1048576.0
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def _tests_isolation_mem_record(nodeid, delta_mib) -> None:
+    """Keep the biggest retained RSS growths of this worker, bounded to TESTS_MEM_TOP_N."""
+    delta = round(delta_mib, 1)
+    if delta <= 0:
+        return
+    _TESTS_MEM_TOP.append([delta, nodeid])
+    _TESTS_MEM_TOP.sort(key=lambda row: -row[0])
+    del _TESTS_MEM_TOP[TESTS_MEM_TOP_N:]
+
+
+def _tests_isolation_worker_id(config) -> str:
+    """This process's xdist worker id from the worker input, or 'main' for a single-process session."""
+    return (getattr(config, 'workerinput', None) or {}).get('workerid', 'main')
+
+
+def _tests_isolation_mem_tagged(config) -> list:
+    """This worker's top growths tagged with its id: `[delta_mib, nodeid, worker]`."""
+    worker = _tests_isolation_worker_id(config)
+    return [[delta, nodeid, worker] for delta, nodeid in _TESTS_MEM_TOP]
+
+
+def _tests_isolation_mem_merge(config, entries) -> None:
+    """Fold tagged growth entries into the controller's bounded global top list."""
+    top = getattr(config, '_clacoto_mem_top', None)
+    if top is None:
+        top = config._clacoto_mem_top = []
+    top.extend(entries)
+    top.sort(key=lambda row: -row[0])
+    del top[TESTS_MEM_TOP_N:]
+
+
+def _tests_isolation_mem_summary(terminalreporter) -> None:
+    """The memory report: peak RSS per worker (biggest first) and the top RSS-growth tests."""
+    config = terminalreporter.config
+    peaks = getattr(config, '_clacoto_mem_peaks', {})
+    if not peaks:
+        return
+    terminalreporter.write_sep('-', 'memory')
+    for nodeid, peak in sorted(peaks.items(), key=lambda item: -item[1]):
+        terminalreporter.write_line(f'{peak / 1024:8.1f} MiB  {nodeid}')
+    top = getattr(config, '_clacoto_mem_top', [])
+    if top:
+        terminalreporter.write_line('  top RSS growth (retained after reset+trim):')
+        for delta, nodeid, worker in top:
+            terminalreporter.write_line(f'{delta:8.1f} MiB  [{worker}] {nodeid}')
+
+
+def _clacoto_tests_memory_payload(session) -> dict | None:
+    """The session's memory facts: run id, repo, timestamp, per-worker peak MiB, total peak, top tests.
+
+    Search: tests memory payload, worker peak rss top growth record.
+    """
+    config = session.config
+    peaks = getattr(config, '_clacoto_mem_peaks', {})
+    if not peaks:
+        return None
+    workers = {nodeid: round(peak / 1024, 1) for nodeid, peak in peaks.items()}
+    cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+    main = _clacoto_tests_main_root(cwd)
+    start = getattr(config, '_clacoto_tests_start', 0) or time.time()
+    top = [{'id': nodeid, 'grow_mib': delta, 'worker': worker}
+           for delta, nodeid, worker in getattr(config, '_clacoto_mem_top', [])]
+    return {
+        'run': f'{int(start)}-{os.getpid()}',
+        'repo': main.name if main else Path(cwd).name,
+        'ts': round(time.time(), 3),
+        'workers': workers,
+        'peak': max(workers.values()),
+        'top': top,
+    }
+
+
+def _clacoto_tests_memory_emit(session) -> None:
+    """Write the one `tests.memory` event of a real session; failure-soft, never breaks the suite.
+
+    Search: emit tests memory event, worker peak rss journal write.
+    """
+    try:
+        payload = _clacoto_tests_memory_payload(session)
+    except Exception:                    # noqa: BLE001 — the journal must not break the suite report
+        return
+    _clacoto_tests_emit(session, 'tests.memory', payload)
+
+
+# The process-lifetime caches of the layer, keyed by paths or names: a test's `tmp_path` root must
+# not live past the test. Only modules already imported are touched — the reset never imports.
+_CLACOTO_TEST_DICT_CACHES = (
+    ('clacoto.tool_.tool_find', '_ROOTS_SCAN'),
+    ('clacoto.tool_.tool_find_semantic', '_SEMANTIC_INDEXES'),
+    ('clacoto.browser.scenario.browser_scenario_store', '_CACHE'),
+    ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
+    ('clacoto.tool_.tool_stats', '_tool_stats_cwd_project_cache'),
+    ('clacoto.tool_.tool_stats', '_tool_stats_session_cache'),
+    ('clacoto.tool_.tool_find_memory', '_FP_MEMO'),
+    ('clacoto.tool_.recipe.tool_recipe_store', '_VIEW_MODMAP_CACHE'),
+    ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
+    ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
+    ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
+)
+_CLACOTO_TEST_LRU_CACHES = (
+    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner_cached')),
+    ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
+    ('clacoto.project.project_tools', ('_project_tools_scan',)),
+    ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
+)
+# Singletons cached by assignment (a path or None): reset to None so the next test recomputes
+# against its own cwd instead of inheriting a dead tmp_path root.
+_CLACOTO_TEST_SINGLETON_CACHES = (
+    ('clacoto.tool_.recipe.tool_recipe_store', '_ROOT_CACHE'),
+)
+
+
+_LIBC = None  # the trim handle, resolved once: a teardown must not spawn a subprocess (a test
+              # may stand `Popen` in for the code under test), so no `find_library` here.
+
+
+def _tests_isolation_malloc_trim() -> None:
+    """Return freed heap memory to the OS so a worker's RSS is what it uses, not what it peaked at.
+
+    Linux glibc only; anywhere else the call is silently absent.
+    """
+    global _LIBC
+    try:
+        if _LIBC is None:
+            import ctypes
+            _LIBC = ctypes.CDLL('libc.so.6')
+        _LIBC.malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_tests_memory_guard(request):
+    """The per-test memory guard: the caches a test filled do not survive into the next test, and
+    the freed heap is returned to the OS. The retained RSS growth is recorded for the memory watch.
+
+    A cache keyed by a path is a leak when the path is a `tmp_path` that is gone: the next test
+    that scans the same shape gets the dead root's entries. The reset runs after the test — a test
+    that asserts on a cache reads it before the reset.
+    """
+    rss0 = _tests_isolation_rss_mib()
+    yield
+    tests_isolation_cache_reset()
+    _tests_isolation_malloc_trim()
+    _tests_isolation_mem_record(request.node.nodeid, _tests_isolation_rss_mib() - rss0)

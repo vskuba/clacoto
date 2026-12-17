@@ -177,6 +177,57 @@ def test_suite_kind_and_workers_and_slowest():
     assert [s['id'] for s in slowest] == ['a::t2', 'a::t3', 'a::t1']
 
 
+# ── the per-worker memory watch ──
+
+def test_memory_watch_keeps_the_biggest_growths_bounded(monkeypatch):
+    """The watch keeps only the top-N retained RSS growths, biggest first; a shrink is not growth."""
+    from clacoto.tests_ import tests_isolation as iso
+    monkeypatch.setattr(iso, '_TESTS_MEM_TOP', [])
+    for i in range(12):
+        iso._tests_isolation_mem_record(f'a::t{i}', float(i))
+    iso._tests_isolation_mem_record('a::neg', -5.0)     # a shrink — not recorded
+    iso._tests_isolation_mem_record('a::zero', 0.0)     # no growth — not recorded
+    top = iso._TESTS_MEM_TOP
+    assert len(top) == iso.TESTS_MEM_TOP_N
+    assert top[0] == [11.0, 'a::t11']
+    assert top == sorted(top, key=lambda row: -row[0])
+    assert all(delta > 0 for delta, _ in top)
+
+
+def test_memory_watch_rss_ignores_a_test_sysconf_stub(monkeypatch):
+    """The watch reads the page size captured at import: a test that stands `os.sysconf` in for the
+    code under test (the proc_ page-size tests do, returning a 4x page) must not inflate the RSS it
+    reports — otherwise a stub, not a leak, tops the growth list."""
+    from clacoto.tests_ import tests_isolation as iso
+    real = iso._tests_isolation_rss_mib()
+    monkeypatch.setattr(os, 'sysconf', lambda name: 16384)   # 4x the real page size
+    assert iso._tests_isolation_rss_mib() == real            # the stub does not move the reading
+
+
+def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
+    """The `tests.memory` payload: run id, repo, timestamp, per-worker peak MiB, total peak, top tests."""
+    from clacoto.tests_ import tests_isolation as iso
+
+    class Cfg:
+        rootpath = tmp_path
+        _clacoto_mem_peaks = {'gw0': 200 * 1024, 'gw1': 300 * 1024}
+        _clacoto_mem_top = [[12.3, 'a::t1', 'gw0'], [5.0, 'b::t2', 'gw1']]
+        _clacoto_tests_cwd = str(tmp_path)
+        _clacoto_tests_start = 1000.0
+
+    class Sess:
+        config = Cfg()
+
+    payload = iso._clacoto_tests_memory_payload(Sess())
+    assert payload['workers'] == {'gw0': 200.0, 'gw1': 300.0}
+    assert payload['peak'] == 300.0                     # the total peak — the highest worker
+    assert payload['repo'] == tmp_path.name
+    assert payload['run'].startswith('1000-')
+    assert isinstance(payload['ts'], float)
+    assert payload['top'][0] == {'id': 'a::t1', 'grow_mib': 12.3, 'worker': 'gw0'}
+    assert iso._clacoto_tests_memory_payload(type('S', (), {'config': type('C', (), {})})()) is None
+
+
 # ── implementation details ──
 
 def _child_run(tmp_path) -> subprocess.CompletedProcess:
