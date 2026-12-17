@@ -62,7 +62,7 @@ TOOL_REPORT_EXAMPLE = {
 # The model shape in the example — `--example-model` prints it; the live consumer is tool_stats.
 TOOL_REPORT_MODEL_EXAMPLE = {
     'version': 1,
-    'meta': {'title': 'Clacoto stats', 'mode': 'live', 'project': 'acme-shop', 'root': '/srv/acme',
+    'meta': {'title': 'Clacoto dashboard', 'mode': 'live', 'project': 'acme-shop', 'root': '/srv/acme',
              'generated_text': '09.12.2026 23:40', 'window_days': 90, 'interval': '30d',
              'projects': ['acme-shop', 'blog'], 'footer': 'Source: the usage journal.'},
     'days': ['2026-12-07', '2026-12-08', '2026-12-09'],

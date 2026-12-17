@@ -324,7 +324,7 @@ def test_model_shape_and_sections(tmp_path):
     """The model carries version, live meta, ordered days and the ten sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == 4 and model['meta']['mode'] == 'live'
-    assert model['meta']['title'] == 'Clacoto stats'
+    assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'clacoto', 'hooks', 'tokens',
                    'deploy', 'development', 'projects']
@@ -473,7 +473,7 @@ def test_model_summary_deltas(tmp_path):
     """The terminal summary prints the KPI lines; 'all' has no previous interval so no delta chips."""
     model = _model(tmp_path)
     text = tool_stats_summary(model, 'all')
-    assert text.startswith('Clacoto stats —')
+    assert text.startswith('Clacoto dashboard —')
     assert 'Runs: 2' in text and 'Searches (probes excluded): 2' in text
     assert 'Not found events: 1' in text
     # "all" has no previous interval — no delta chips
@@ -525,7 +525,7 @@ def test_main_summary_and_html_path(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
     assert _main(['all']) == 0
     out = capsys.readouterr().out
-    assert 'Clacoto stats —' in out and 'Runs: 2' in out
+    assert 'Clacoto dashboard —' in out and 'Runs: 2' in out
     assert 'HTML: ' in out and out.rstrip().endswith('.html')
 
 

@@ -315,7 +315,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         'meta': {
-            'title': 'Clacoto stats', 'mode': 'live',
+            'title': 'Clacoto dashboard', 'mode': 'live',
             'project': short if project else 'all projects', 'root': root,
             'generated': now,
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
@@ -379,7 +379,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     s, so = sea['metrics'], sea_old['metrics'] if sea_old else None
     label = _tool_stats_interval_label(model, days, interval, since, until)
     span = f'{days[0]} – {days[-1]}' if days else 'no days'
-    lines = [f"Clacoto stats — {model['meta']['project']} — {label} ({span})"
+    lines = [f"Clacoto dashboard — {model['meta']['project']} — {label} ({span})"
              + (f' vs previous {len(prev)} d' if prev else '')]
 
     # A previous interval with NO data at all is not a comparison base: the delta shows '—'
