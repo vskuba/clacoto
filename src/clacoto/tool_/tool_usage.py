@@ -704,6 +704,8 @@ def _main(argv=None) -> int:
                     help='the full unified tool-decisions report (create/improve/fix/remove)')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
                     help='settle a decision: accept | reject | later | done')
+    ap.add_argument('--apply', metavar='ID', default='',
+                    help='apply a memory improve_description proposal: edit the Search line, run the probe check')
     ap.add_argument('--note', default='', help='a note kept with --decide')
     ap.add_argument('--with-synthetic', action='store_true',
                     help='include synthetic records (bench probes, DSH card searches) in the stats and decisions')
@@ -740,6 +742,16 @@ def _main(argv=None) -> int:
     state = tool_usage_decisions_state_load()
     common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
                   weights=weights, with_synthetic=a.with_synthetic)
+    if a.apply:
+        from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
+        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        decision = next((d for d in report['decisions'] if d['id'] == a.apply), None)
+        if decision is None:
+            print(f'no active decision {a.apply}', file=sys.stderr)
+            return 2
+        result = tool_usage_memory_apply(decision)
+        print(result['text'] or result['error'])
+        return 0 if result['ok'] else 1
     if a.decide:
         report = tool_usage_decisions(events, [], signals, state, light=False, **common)
         result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)

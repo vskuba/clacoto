@@ -254,6 +254,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     if inventory:
         decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
                                          weights, short_map))
+    decisions.extend(_memory_decisions(now, weights, light, inventory))
     _apply_state(decisions, state, now, inventory, events, signals, weights, threshold, short_map)
     if not light:
         for decision in decisions:
@@ -261,7 +262,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                 continue                         # settled rows need no expensive lookup
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
-            if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+            if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'])
     rank = lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key'])  # noqa: E731
@@ -450,6 +451,23 @@ def tool_usage_decisions_task(decision: dict) -> str:
         lines += [f"  - {t['key']}: {t['summary']}" for t in nearest]
     lines.append('Evidence:')
     lines += [f'  {line}' for line in _evidence_lines(decision)]
+    memory = decision.get('memory') or {}
+    if memory.get('source') == 'other-tool' and decision.get('search_words'):
+        lines += ['', 'Search-line improvement (apply with one command):',
+                  f"  tool: {decision.get('module')}",
+                  f"  add to its Search: line: {', '.join(decision['search_words'])}",
+                  f"  apply: cct usage --apply {decision['id']}  (edits the Search line, runs the probe",
+                  '         check; when the tool ranks confident the learned record turns redundant and fades)']
+    elif memory.get('source') == 'avoid':
+        lines += ['', 'Clarify the wrongly offered tool:',
+                  f"  {decision.get('module')} was offered for this intent but not used.",
+                  '  Narrow its Search line / summary so it stops matching this intent; the ranking already',
+                  '  demotes it for this intent through the learned Avoid penalty (it is never hidden).']
+    elif memory.get('source') in ('own-code', 'shell') and decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+        item = ((decision.get('evidence') or {}).get('memory') or [{}])[0]
+        lines += ['', 'Draft task from the learned outcome (Do/Look):']
+        lines += [f'  Do: {step}' for step in item.get('do') or []]
+        lines += [f'  Look: {ref}' for ref in item.get('look') or []]
     lines += ['', 'Layer rules (docs/code_rules.md):',
               '  - encapsulate the logic in one module; no smeared duplicates;',
               '  - a test next to the code (NAME_test.py) on synthetic data;',
@@ -828,6 +846,112 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                                                     'age_days': round(age) if age is not None else None}]},
                         'nearest': [], 'suggest': {}})
     return out
+
+
+def _memory_decisions(now: float, weights: dict, light: bool, inventory, probe: bool = True) -> list:
+    """The learned-outcome decisions (search memory M5): improve_description and create from memory.
+
+    Search: memory decisions feed, improve description from learned outcome, create from repeated own code,
+    avoid clarify proposal, redundant record skipped
+
+    Each trusted outcome feeds a proposal (design §1 P5), nothing auto-applied:
+    * other-tool → improve_description for the used tool with the exact Search words; the redundancy
+      probe (full report only) marks the record redundant and drops the proposal once the tool ranks
+      confident alone;
+    * Avoid naming a catalog tool → improve_description to clarify the wrongly offered tool (the
+      ranking penalty itself lives in `tool_find_memory`);
+    * own-code / shell → create with the record's Do/Look as the draft task, placed by the tool-new rule.
+    Unproven drafts feed create only at 3+ identical successful repeats. No store / memory off — empty.
+    """
+    from clacoto.tool_.tool_find_memory import tool_find_memory_off
+    from clacoto.tool_.outcome.outcome import outcome_avoid_tool, outcome_stale_tools_all
+    from clacoto.tool_.tool_usage import tool_usage_name_key
+    from clacoto.tool_ import tool_usage_memory as mem
+    if tool_find_memory_off():
+        return []
+    from clacoto.tool_.outcome.outcome_store import outcome_store_dirs
+    dirs = outcome_store_dirs()
+    if dirs is None:
+        return []
+    root = dirs[0]
+    records = mem.tool_usage_memory_records()
+    drafts = mem.tool_usage_memory_drafts()
+    if not records and not drafts:
+        return []                             # nothing to decide: skip the layer scan and the catalog walk
+    bases = mem._memory_bases()
+    roots = [one['base'] for one in bases]
+    gone = outcome_stale_tools_all([item['data'] for item in records], roots) if records else []
+    out, trusted_intents = [], set()
+    for item, missing in zip(records, gone):
+        if missing:
+            continue                              # a stale record (Do tool gone) feeds nothing
+        record, intent, state = item['record'], item['intent'], item['state']
+        redundant = item['redundant']
+        trusted_intents.add(intent)
+        do_mods = mem._memory_do_modules(record)
+        if record.kind == 'other-tool' and not redundant and not light and probe:
+            redundant = mem.tool_usage_memory_redundant_check(root, intent, record, bases)
+        if record.kind == 'other-tool' and not redundant:
+            for module in do_mods:
+                target = mem.tool_usage_memory_target(module, bases)
+                words = mem.tool_usage_memory_words_search(record, target)
+                if not target or not words:
+                    continue
+                out.append(_memory_decision(
+                    TOOL_USAGE_DECISION_IMPROVE, f'{module}#{intent[:12]}', record.outcome,
+                    max(int(state.get('repeats') or 0), 1), state, now, weights,
+                    source='other-tool', intent=intent, module=module, path=str(target['path']),
+                    queries=list(record.queries), search_words=words, record=record))
+        wrong = outcome_avoid_tool(record)
+        if wrong:
+            wrong_key = tool_usage_name_key(wrong)
+            if wrong_key not in do_mods and mem.tool_usage_memory_target(wrong_key, bases):
+                out.append(_memory_decision(
+                    TOOL_USAGE_DECISION_IMPROVE, f'{wrong_key}#{intent[:12]}',
+                    f'clarify {wrong_key}: offered for "{record.outcome}" but not used',
+                    max(int(state.get('repeats') or 0), 1), state, now, weights,
+                    source='avoid', intent=intent, module=wrong_key, clarify=True, record=record))
+        if record.kind in ('own-code', 'shell'):
+            occ = mem.tool_usage_memory_occurrences_create(record, state, trusted=True)
+            if occ >= mem.TOOL_USAGE_MEMORY_CREATE_TRUSTED:
+                out.append(_memory_create_decision(record, intent, state, occ, now, weights,
+                                                   root, bases, inventory))
+    for draft in drafts:
+        intent, state, record = draft['intent'], draft['state'], draft['record']
+        if intent in trusted_intents or record.kind not in ('own-code', 'shell'):
+            continue
+        occ = mem.tool_usage_memory_occurrences_create(record, state, trusted=False)
+        if occ >= mem.TOOL_USAGE_MEMORY_CREATE_DRAFTS:
+            out.append(_memory_create_decision(record, intent, state, occ, now, weights,
+                                               root, bases, inventory))
+    return out
+
+
+def _memory_decision(kind, key, title, occurrences, state, now, weights, source, intent, record, **extra):
+    """One memory-fed decision in the standard report shape, with its memory evidence and extras."""
+    stamp = float(state.get('t') or now)
+    decision = {'id': _decision_id(kind, key), 'kind': kind, 'key': key, 'title': title, 'query': title,
+                'status': 'new', 'occurrences': occurrences, 'sessions': 1, 'projects': 1, 'days': 1,
+                'first_t': stamp, 'last_t': stamp, 'first': _day(stamp), 'last': _day(stamp),
+                'minutes': 0.0, 'weight': _weight(occurrences, 1, 1, stamp, 0.0, now, weights),
+                'evidence': {'memory': [{'intent': intent, 'source': source, 'kind': record.kind,
+                                         'outcome': record.outcome, 'queries': list(record.queries),
+                                         'do': list(record.do), 'look': list(record.look),
+                                         'avoid': record.avoid,
+                                         'repeats': int(state.get('repeats') or 0)}]},
+                'nearest': [], 'suggest': {}, 'memory': {'intent': intent, 'source': source}}
+    decision.update(extra)
+    return decision
+
+
+def _memory_create_decision(record, intent, state, occurrences, now, weights, root, bases, inventory):
+    """A create proposal from a hand-solved outcome: the Do/Look draft task and the tool-new place."""
+    from clacoto.tool_ import tool_usage_memory as mem
+    decision = _memory_decision(TOOL_USAGE_DECISION_CREATE, f'memory-create:{intent}', record.outcome,
+                                occurrences, state, now, weights, source=record.kind, intent=intent,
+                                record=record)
+    decision['suggest'] = mem.tool_usage_memory_place(record, root, bases, inventory)
+    return decision
 
 
 def _nearest_tools(query: str, search) -> list:
@@ -1216,6 +1340,12 @@ def _evidence_lines(decision: dict) -> list:
                 minutes = f", {item['minutes']} min lost" if item.get('minutes') else ''
                 lines.append(f"{item['source']}/{item['kind']} ({who}, {item['date']}){minutes}: "
                              f"{_trim(item.get('note') or item.get('what') or '', 80)}")
+            elif source == 'memory':
+                repeats = f", {item['repeats']} repeats" if item.get('repeats') else ''
+                lines.append(f"memory/{item['source']} ({item['kind']}{repeats}): "
+                             f"{_trim(item.get('outcome') or '', 80)}")
+                if item.get('queries'):
+                    lines.append(f"  queries: {_trim('; '.join(item['queries']), 80)}")
     return lines
 
 

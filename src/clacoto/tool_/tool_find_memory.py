@@ -39,6 +39,17 @@ whose Do tool is gone is not indexed either, and the result-cache key carries th
 so learning or forgetting invalidates the cache. The trusted records join the corpus inside
 `tool_find`; the returned list is the tools alone, so no caller and no consumer bench that has no
 memory notices anything at all.
+
+M5 makes the learned outcomes improve the tools (design §1 P5). Two read-side effects live here:
+* Redundancy — once the tool an other-tool record points at ranks confident for the record's queries
+  by itself, the record is marked `redundant` in `local/` (`tool_find_memory_redundant_mark`, written
+  by the decisions feed / the apply command, never auto-applied on a search). A redundant record is
+  not indexed and its learned block is not shown first: the search falls through to the fresh ranking,
+  so memory never becomes a crutch hiding a ranking that now works. The mark rides the cache key.
+* Avoid penalty — a trusted record whose Avoid names a catalog tool demotes that tool for the record's
+  own intent (`TOOL_FIND_AVOID_PENALTY`, a small bounded multiplier). It only lowers the weight, never
+  removes the tool from the corpus, and only for the exact intent the Avoid was learned about. No
+  memory, no penalty: the layer and consumer benches without a store rank exactly as before.
 """
 import contextvars
 import functools
@@ -49,9 +60,9 @@ import time
 
 from pathlib import Path
 
-from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_intent_id, outcome_query_norm,
-                                           outcome_render, outcome_stale_tools,
-                                           outcome_stale_tools_all)
+from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_avoid_tool, outcome_avoid_tool_keys,
+                                           outcome_intent_id, outcome_query_norm, outcome_render,
+                                           outcome_stale_tools, outcome_stale_tools_all)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_ignore,
                                                  outcome_store_local_load, outcome_store_local_save,
                                                  outcome_store_lock, outcome_store_trusted_load,
@@ -63,6 +74,13 @@ TOOL_FIND_CACHE_FOLDER = 'find-cache'
 TOOL_FIND_CACHE_MAX = 500                          # LRU bound: the least recently used entry goes out
 TOOL_FIND_CACHE_VERSION = 2                        # cache payload format; editing the shape — +1
 TOOL_FIND_MEMORY_ENV = 'TOOL_FIND_MEMORY'          # '0' — the read side off (memory and cache)
+
+# The Avoid penalty (search memory M5): a trusted record's Avoid names a tool the search wrongly
+# offered for this intent. For that intent the named tool's weight is multiplied by this factor —
+# small and bounded (0 < factor < 1): it demotes the tool below better matches but never zeroes it,
+# so the tool stays in the corpus and can still be found. One multiplier, applied once per record;
+# no memory (no store / off switch) means no penalty at all.
+TOOL_FIND_AVOID_PENALTY = 0.8
 
 # The cache status of the most recent `tool_find` call in this context: 'hit' | 'miss'. A probe or
 # a bypass ranks fresh and reads as 'miss'. The search bodies read it right after the call to journal
@@ -119,8 +137,9 @@ def tool_find_memory_entries(bases=None) -> list:
     Design §1 P1: every TRUSTED record of the project joins the SAME corpus the tools rank in — its
     `Outcome:` phrase and every query key that led to it act as one Search line, judged by the normal
     scorer and the normal verdict rules; no separate similarity engine exists. Drafts are not indexed
-    (unproven), and a record whose Do tool is gone is not indexed either (the search must not
-    remember a tool that no longer exists). An entry carries no body and no run line: it can rank
+    (unproven), a record whose Do tool is gone is not indexed either (the search must not remember a
+    tool that no longer exists), and a redundant record (M5: its tool now ranks confident by itself)
+    is not indexed — the fresh ranking speaks. An entry carries no body and no run line: it can rank
     and be shown, it can never be executed.
 
     Args:
@@ -130,32 +149,109 @@ def tool_find_memory_entries(bases=None) -> list:
     Returns:
         list[dict]: corpus records `{kind: 'memory', name, summary, where, search, memory}`; the
             `memory` payload (`intent`, `outcome`, `record`) is for the renderers. Empty — nothing
-            to remember (no store, off switch, no trusted records, or all of them stale).
+            to remember (no store, off switch, no trusted records, or all stale/redundant).
+    """
+    return tool_find_memory_corpus('', bases)[0]
+
+
+def tool_find_memory_corpus(query, bases=None) -> tuple:
+    """The learned entries AND the Avoid penalties for a query, from ONE store read (M4 + M5).
+
+    Search: memory corpus entries and penalties, one store read for ranking, avoid penalty for the intent
+
+    The ranking needs two things from the same trusted store: the virtual entries every fresh,
+    non-redundant record contributes (M4), and the small Avoid penalty the record matching this
+    query's intent applies to the tool it names (M5). Resolving the store and walking the catalog
+    once for both keeps a search miss from paying the git root resolution twice. The penalty is
+    intent-scoped: only the record whose intent id equals the query's contributes, and only when its
+    Avoid names a real catalog tool. A redundant record still penalizes its Avoid tool (the wrong-tool
+    claim stands) but contributes no entry. No store / off switch / no trusted records — `([], {})`.
+
+    Args:
+        query: the search query (its intent id selects the penalty record); '' — entries only.
+        bases: `tool_find._roots`'s list for the staleness / catalog checks; None — tool_find's roots.
+
+    Returns:
+        (entries, penalties): entries as `tool_find_memory_entries`; penalties `{tool key form:
+            multiplier}` for `tool_find` to fold into the ranking boost (empty — nothing to demote).
     """
     if tool_find_memory_off():
-        return []
+        return [], {}
     dirs = outcome_store_dirs()
     if dirs is None:
-        return []
-    trusted = outcome_store_trusted_load(dirs[0])
+        return [], {}
+    root = dirs[0]
+    trusted = outcome_store_trusted_load(root)
     if not trusted:
-        return []
+        return [], {}
     items = sorted(trusted.items())
     roots = [one['base'] for one in bases] if bases else None
     gone = outcome_stale_tools_all([data for _, data in items], roots)
-    entries = []
-    for (intent, data), missing in zip(items, gone):
+    intent = outcome_intent_id(query) if str(query or '').strip() else ''
+    entries, penalties = [], {}
+    for (iid, data), missing in zip(items, gone):
         if missing:
             continue
         record = OutcomeRecord.from_dict(data)
-        lines = [record.outcome] + [q for q in record.queries if q]
-        if not any(line.strip() for line in lines):
-            continue
-        entries.append({'kind': 'memory', 'name': f'learned:{intent[:10]}', 'summary': '',
-                        'where': f'.clacoto/memory/{intent[:16]}.json',
-                        'search': ' ; '.join(lines),
-                        'memory': {'intent': intent, 'outcome': record.outcome, 'record': data}})
-    return entries
+        if not tool_find_memory_redundant(root, iid):
+            lines = [record.outcome] + [q for q in record.queries if q]
+            if any(line.strip() for line in lines):
+                entries.append({'kind': 'memory', 'name': f'learned:{iid[:10]}', 'summary': '',
+                                'where': f'.clacoto/memory/{iid[:16]}.json',
+                                'search': ' ; '.join(lines),
+                                'memory': {'intent': iid, 'outcome': record.outcome, 'record': data}})
+        if intent and iid == intent:
+            for form in outcome_avoid_tool_keys(record, roots):
+                penalties[form] = TOOL_FIND_AVOID_PENALTY
+    return entries, penalties
+
+
+def tool_find_memory_penalties(query, bases=None) -> dict:
+    """The Avoid penalty map for a query's intent: `{tool key form: multiplier}` (search memory M5).
+
+    Search: avoid penalty map for a query, demote the wrongly offered tool, intent scoped ranking penalty
+
+    The standalone form of the penalty half of `tool_find_memory_corpus` — for the decisions feed and
+    the benches. A trusted record for the query's exact intent whose Avoid names a catalog tool yields
+    its key forms at `TOOL_FIND_AVOID_PENALTY`; nothing learned, no Avoid, a gone tool, the off switch
+    or no store — an empty map (the ranking is untouched).
+    """
+    return tool_find_memory_corpus(query, bases)[1]
+
+
+def tool_find_memory_redundant(root, intent: str) -> bool:
+    """Whether a trusted record is marked redundant in `local/` (its tool now ranks confident alone).
+
+    Search: is a learned record redundant, redundant mark read, learned record faded from the top
+
+    The mark is machine-local evidence (`local/`, gitignored), written by the decisions feed / the
+    apply command once the tool the record points at ranks confident for the record's queries by
+    itself. A redundant record stops being shown first and stops being indexed — the fresh ranking
+    speaks. Failure-soft: an unreadable local state reads as not redundant.
+    """
+    try:
+        state = outcome_store_local_load(root, intent) or {}
+    except OSError:
+        return False
+    return bool(state.get('redundant'))
+
+
+def tool_find_memory_redundant_mark(root, intent: str) -> None:
+    """Mark a trusted record redundant in `local/` — failure-soft, under the store lock (M5).
+
+    Search: mark a learned record redundant, fade the record once its tool ranks confident, redundant write
+
+    Written only by the improvement flow (the decisions feed probe / the apply command), never by a
+    search: nothing is auto-applied on the read side. The trusted record itself is untouched — the
+    mark is local evidence, so a `git pull` of the pattern never carries a machine's redundancy state.
+    """
+    try:
+        with outcome_store_lock(root, intent):
+            state = outcome_store_local_load(root, intent) or {}
+            state['redundant'] = True
+            outcome_store_local_save(root, intent, state)
+    except OSError:
+        pass
 
 
 def tool_find_memory_cache_dir(root=None):
@@ -314,7 +410,9 @@ def tool_find_memory_read(query, bases=None) -> dict:
     Two levels, one store. L1: the query is normalized to the intent id M1 uses
     (`outcome_intent_id`); a trusted record whose Do tools all still exist → `memory: 'trusted'`
     with the record; a gone Do tool demotes it (marked for re-learning in `local/`, `gone` names
-    the modules) and falls through. L2 (search memory M4): no exact record answers, but a learned
+    the modules) and falls through. A redundant record (M5: marked once its tool ranks confident
+    for the queries by itself) also falls through — `redundant: True`, the fresh ranking speaks,
+    the learned block is not shown first. L2 (search memory M4): no exact record answers, but a learned
     entry of another intent ranked in the last merged search → `memory: 'similar'` with
     `similar: {intent, outcome, record, matched, confident}`; `confident` means the learned row is
     the top of the merged ranking AND the normal verdict calls it confident. A draft only →
@@ -323,7 +421,7 @@ def tool_find_memory_read(query, bases=None) -> dict:
     fingerprint stored at learning (baselined on the first read when absent).
     """
     out = {'memory': 'none', 'intent': '', 'record': None, 'relearn': False,
-           'learn_fp': '', 'root': None, 'gone': [], 'similar': None}
+           'learn_fp': '', 'root': None, 'gone': [], 'similar': None, 'redundant': False}
     if tool_find_memory_off():
         return out
     dirs = outcome_store_dirs()
@@ -339,6 +437,9 @@ def tool_find_memory_read(query, bases=None) -> dict:
         if gone:
             out['gone'], out['relearn'] = gone, True
             _mark_relearn(root, intent)            # demoted: not shown as learned, re-learn it
+        elif tool_find_memory_redundant(root, intent):
+            out['redundant'] = True                # M5: its tool ranks confident alone — the record
+            # fades: not shown first, falls through to the draft / similar / fresh ranking below
         else:
             out['memory'], out['record'] = 'trusted', trusted
             state = outcome_store_local_load(root, intent) or {}
@@ -432,18 +533,21 @@ MEMORY_BENCH_QUERY = 'find a tool by intent in words'
 
 
 def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) -> list:
-    """Bench the read side: the learned block, staleness, and the M4 wording variants, for real.
+    """Bench the read side: the learned block, staleness, the M4 wording variants, the M5 laws, for real.
 
     Search: memory bench rows, learned block first bench, stale record ignored bench,
-    paraphrase reaches learned record bench, unrelated query misses memory bench.
+    paraphrase reaches learned record bench, unrelated query misses memory bench,
+    avoid penalty demotes not removes bench, redundant record fades bench.
 
     Writes trusted records into `root`'s store (a temp project in tests) and reads them back from
     inside that project (run with the cwd at `root` — the store and the search resolve there):
     a fresh record surfaces as the "✓ learned" block first; a record whose Do tool is gone must not.
     The M4 rows rank for real: a Russian paraphrase of a learned English query must reach the record
     (the same corpus, the same scorer), an unrelated query must not reach any record, and a query a
-    confident real tool answers must keep the learned row below that tool, not above it. `bases`
-    feeds the staleness catalog check (None — the layer alone).
+    confident real tool answers must keep the learned row below that tool, not above it. The M5 rows
+    prove the Avoid penalty demotes the wrongly offered tool but never removes it, and a redundant
+    record (its tool now ranks confident alone) stops being shown first. `bases` feeds the staleness
+    catalog check (None — the layer alone).
     Returns rows `{name, ok, detail}` — `ok` False names the behaviour that broke.
     """
     from clacoto.tool_.tool_find import tool_find          # local: the module imports us at the top
@@ -505,6 +609,54 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
     rows.append({'name': 'confident real tool stays above a weak learned row', 'ok': ok,
                  'detail': f'verdict={verdict}, first={shown[0].get("kind") if shown else "(none)"}, '
                            f'memory={read["memory"]}, learned row at={row_at}'})
+
+    # ── M5: the Avoid penalty demotes but never removes; a redundant record fades ──
+    import shutil
+    import tempfile
+    from clacoto.tool_.tool_catalog import tool_catalog
+    from clacoto.tool_.tool_find import _tool_find_rank
+    cat = Path(tempfile.mkdtemp())
+    try:
+        (cat / 'acme_').mkdir()
+        (cat / 'acme_' / 'acme_widget.py').write_text(
+            'def acme_widget(name):\n    """Render a widget by name.\n\n'
+            '    Search: render a widget; draw a widget by name."""\n', encoding='utf-8')
+        (cat / 'notify_').mkdir()
+        (cat / 'notify_' / 'notify_send.py').write_text(
+            'def notify_send(text):\n    """Send a widget notification to a channel.\n\n'
+            '    Search: send a widget notification; notify a widget channel."""\n', encoding='utf-8')
+        mbases = [{'base': cat, 'tag': 'project', 'default': False, 'records': tool_catalog(cat)}]
+        mquery = 'send a widget notification'
+        mintent = outcome_intent_id(mquery)
+        outcome_store_trusted_save(root, mintent, OutcomeRecord(
+            outcome='Render the widget', kind='other-tool', do=['cct acme_.acme_widget "<query>"'],
+            avoid='notify_.notify_send — offered by the search, not used', queries=[mquery]))
+        extra = tool_find_memory_entries(mbases)
+        penalties = tool_find_memory_penalties(mquery, mbases)
+        without = _tool_find_rank(mquery, mbases, 10, False, extra=extra)
+        withp = _tool_find_rank(mquery, mbases, 10, False, extra=extra, penalties=penalties)
+        before = next((r for r in without if r['name'] == 'notify_send'), None)
+        after = next((r for r in withp if r['name'] == 'notify_send'), None)
+        ok = (penalties.get('notify_.notify_send') == TOOL_FIND_AVOID_PENALTY
+              and before is not None and after is not None
+              and after['weight'] < before['weight'] and after['weight'] > 0)
+        rows.append({'name': 'avoid penalty demotes the wrong tool but never removes it', 'ok': ok,
+                     'detail': f"penalty={penalties.get('notify_.notify_send')}, "
+                               f"weight {before['weight'] if before else None} -> "
+                               f"{after['weight'] if after else None}, present={after is not None}"})
+        outcome_store_trusted_save(root, mintent, OutcomeRecord(
+            outcome='The learned widget flow', kind='other-tool',
+            do=['cct acme_.acme_widget "<query>"'], queries=[mquery]))
+        shown_before = tool_find_memory_read(mquery, mbases)['memory'] == 'trusted'
+        tool_find_memory_redundant_mark(root, mintent)
+        read = tool_find_memory_read(mquery, mbases)
+        ok = (shown_before and read['memory'] != 'trusted' and read.get('redundant')
+              and not any('✓ learned' in line for line in tool_find_memory_lines(read)))
+        rows.append({'name': 'redundant learned record stops being shown first', 'ok': ok,
+                     'detail': f"shown before={shown_before}, memory={read['memory']}, "
+                               f"redundant={read.get('redundant')}"})
+    finally:
+        shutil.rmtree(cat, ignore_errors=True)
     return rows
 
 
@@ -589,8 +741,10 @@ def _memory_digest(root=None) -> str:
     Search: trusted records in cache key, learning invalidates cache, forgetting invalidates cache.
 
     A new trusted record, an edit, or a forget changes the hash, so a cached ranking computed before
-    the memory changed misses and ranks with the new learned entries. Content (not mtime) is hashed:
-    a `git pull` that only touches timestamps keeps the cache whole. Empty string — no trusted store.
+    the memory changed misses and ranks with the new learned entries. The redundant marks (M5) ride
+    along: marking a record redundant drops its entry, so the cached ranking must miss too. Content
+    (not mtime) is hashed: a `git pull` that only touches timestamps keeps the cache whole. Empty
+    string — no trusted store.
     """
     dirs = outcome_store_dirs(root)
     if dirs is None:
@@ -602,6 +756,8 @@ def _memory_digest(root=None) -> str:
             digest.update(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8'))
         except (TypeError, ValueError):
             digest.update(b'?')
+        if tool_find_memory_redundant(dirs[0], intent):
+            digest.update(b'redundant')
     return digest.hexdigest()[:32]
 
 

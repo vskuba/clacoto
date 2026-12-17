@@ -306,13 +306,15 @@ def test_stats_buckets_count_cache_and_memory_hits():
 
 
 def test_memory_bench_rows(proj):
-    """The read-side bench: the learned block, the stale record, and the three M4 wording rows."""
+    """The read-side bench: the learned block, the stale record, the M4 wording rows, the M5 rows."""
     rows = mem.tool_find_memory_bench(proj)
     assert [row['name'] for row in rows] == ['trusted learned block printed first',
                                              'stale record ignored (not learned)',
                                              'paraphrase (Russian words) reaches the learned record',
                                              'unrelated query does not reach the learned records',
-                                             'confident real tool stays above a weak learned row']
+                                             'confident real tool stays above a weak learned row',
+                                             'avoid penalty demotes the wrong tool but never removes it',
+                                             'redundant learned record stops being shown first']
     assert all(row['ok'] for row in rows), rows
 
 

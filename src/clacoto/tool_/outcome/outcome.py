@@ -409,6 +409,60 @@ def outcome_stale_tools_all(records, roots=None) -> list:
     return out
 
 
+def outcome_avoid_tool(record) -> str:
+    """The tool an Avoid line names, or '' when the line names no tool.
+
+    Search: tool named by an avoid line, the wrongly offered tool of a record, parse the avoid tool key
+
+    The auto-format of a draft Avoid is `<tool> — offered by the search, not used`
+    (`outcome_draft`); a human note may word it `<tool> — <why it is wrong>`. The tool is the
+    first segment before the dash; it must read as a module/function key (ASCII, a dot or an
+    underscore, no spaces) — a prose Avoid ("guessing a module name") names no tool and answers
+    ''. The key is returned as written; the caller normalizes it to the journal form.
+    """
+    record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
+    for line in str(record.avoid or '').splitlines():
+        text = line.strip()
+        for sep in (' — ', ' – ', ' - '):
+            if sep in text:
+                text = text.split(sep, 1)[0].strip()
+                break
+        if not text or ' ' in text or not text.isascii():
+            continue
+        if '.' in text or '_' in text:
+            return text
+    return ''
+
+
+def outcome_avoid_tool_keys(record, roots=None) -> set:
+    """The journal-key forms of the tool an Avoid names, when it is a real catalog tool; else empty.
+
+    Search: avoid tool key forms for ranking penalty, the wrongly offered tool normalized, avoid penalty gate
+
+    The ranking penalty (search memory M5) demotes the tool an Avoid names — but only a tool that
+    actually exists in the catalog: a prose Avoid or a gone tool earns no penalty. The key is
+    normalized to the journal form (`tool_usage_name_key`: the `clacoto.` layer prefix folds) and
+    returned in the forms a ranking record may carry — the full module address, its bare stem and
+    the layer-prefixed address — so the scorer matches whichever form the hit holds. A dotted key
+    must name a catalog module; a bare key must match a module stem. `roots` — the catalog bases
+    (None: tool_find's own roots).
+    """
+    token = outcome_avoid_tool(record)
+    if not token:
+        return set()
+    from clacoto.tool_.tool_usage import tool_usage_name_key
+    key = tool_usage_name_key(token)
+    stem = key.rsplit('.', 1)[-1]
+    modules = _outcome_catalog_modules(roots)
+    if '.' in key:
+        known = _outcome_module_known(key, modules)
+    else:
+        known = stem in {m.rsplit('.', 1)[-1] for m in modules}
+    if not known:
+        return set()
+    return {key, stem, f'clacoto.{key}'}
+
+
 def _outcome_steps(values) -> list:
     """Ordered unique non-empty strings from a step/query list (a str rides as one item)."""
     if isinstance(values, str):

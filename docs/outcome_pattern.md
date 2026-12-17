@@ -86,6 +86,11 @@ the dir mark in the project's own `.gitignore`, once, during setup; runtime code
 The intent id is a stable hash of the query normalized by `tool_find`'s own token/stem rules
 (`outcome_intent_id`): "Resend callbacks" and "resend callback" are one intent.
 
+The local half also carries the M5 machine marks: `redundant` (the used tool now ranks confident for the
+record's queries by itself, so the learned entry fades — `search_memory.md` §9) and `relearn` (a Do tool
+went stale). An `Avoid` line that names a tool keys it as `<module> — <why>` (`outcome_avoid_tool` parses
+the token before the dash); that tool earns a small bounded ranking penalty for the intent, never a hide.
+
 ## 6. The lint
 
 `outcome_lint(record, root, roots)` returns findings in the `code_lint` shape

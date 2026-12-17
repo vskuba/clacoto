@@ -646,7 +646,11 @@ def test_cli_live_repo_gives_chain_of_steps():
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find_steps',
          'make the report in plain words, then a PDF, then send it to WhatsApp'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1'},  # otherwise the subprocess writes into the real journal
+        # The smoke checks the step cut, not the recipe block or the learned memory: both are switched
+        # off so the subprocess does not warm the live bge-m3 encoder (~1 GB) for incidental recipes
+        # nor read the real memory corpus — under the suite's memory cap that load OOM-kills a worker.
+        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
+                       'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
         capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr

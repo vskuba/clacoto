@@ -7,10 +7,13 @@
 
 This is the owner-approved design in short. M1 (the record, its render and lint, the per-project
 store), M2 (the draft lifecycle, the Stop-hook capture and confirmation gate, promotion/demotion,
-`--note`/`skip`, the retro bridge) and M3 (the read side: the learned block in the `find` output,
-staleness, the result cache, the journal flags and the Search-section KPIs) are implemented. The
-read side never reorders the ranking and never auto-executes a Do step — the block is advice above a
-ranking that is still computed fresh. Deeper memory pages are M6.
+`--note`/`skip`, the retro bridge), M3 (the read side: the learned block in the `find` output,
+staleness, the result cache, the journal flags and the Search-section KPIs), M4 (wording variants
+through the same corpus) and M5 (learned outcomes improve the tools: the decisions feed, the Avoid
+penalty, the one-command apply) are implemented. The read side never auto-executes a Do step — the
+block is advice above a ranking that is still computed fresh; the only ranking change M5 makes is the
+small bounded Avoid penalty (§9), which demotes a wrongly offered tool but never hides it. Deeper
+memory pages are M6.
 
 ## 1. The intent
 
@@ -160,7 +163,50 @@ survive the tool-limit cut — the limit trims tools, not voices — but never t
 confident real tool. The trusted store is part of the result-cache fingerprint, so learning and forgetting
 invalidate cached rankings (the `mem` component; the find code version went to 2).
 
-## 9. What is not here yet
+## 9. Learned outcomes improve the tools (M5)
+
+Memory must not become a crutch that hides a bad ranking (design P5). Each trusted outcome feeds the
+`cct usage` decisions report (`tool_usage_memory`, folded into `tool_usage_decisions`) as a PROPOSAL —
+nothing is auto-applied. Three feeds:
+
+- **other-tool → `improve_description` for the used tool.** The solver used tool T but the search did
+  not put T confident on top: the report proposes the exact English words to add to T's `Search:` line,
+  taken from the queries that led to the outcome (`tool_usage_memory_words_search`: RU→EN, values masked
+  to placeholders and dropped, deduped against the tool's current phrases, at most
+  `TOOL_USAGE_MEMORY_WORDS_MAX`). Applying it is ONE command — `cct usage --apply <id>`
+  (`tool_usage_memory_apply`): it appends the words to T's `Search:` line, invalidates the search caches
+  and runs the probe check (`tool_usage_memory_tool_confident`, memory read off, probe scope). Once T
+  ranks confident for those queries BY ITSELF, the record is marked **redundant** in `local/`
+  (`tool_find_memory_redundant_mark`): the read side stops showing it first and stops indexing it, so the
+  memory entry fades while the improved tool answers alone. The full report runs this probe lazily and
+  drops the proposal for an already-redundant record; the trusted pattern is never rewritten.
+- **own-code / shell repeated → `create`.** A hand-solved intent repeated for the same intent proposes a
+  new tool with the record's Do/Look as the draft task. The threshold is 2+ trusted (a trusted record is
+  proven by confirmation or two successful repeats — the M2 law, `TOOL_USAGE_MEMORY_CREATE_TRUSTED`) or
+  3+ identical successful drafts (`TOOL_USAGE_MEMORY_CREATE_DRAFTS`). The place follows the tool-new
+  skill rule (`tool_usage_memory_place`, skills/tool-new §1): a record tied to project addresses (a Look
+  project file or a Do project tool) lives in the project (`.clacoto/tools/`); a clearly generic one in
+  the layer (`src/clacoto/`); in doubt — project.
+- **Avoid → a bounded (intent, tool) penalty + `improve_description` to clarify.** A trusted record whose
+  Avoid names a catalog tool W (`outcome_avoid_tool`, gated by `outcome_avoid_tool_keys` on a real module)
+  feeds two things: a small ranking penalty for W on THAT intent, and a clarify proposal for W (narrow its
+  Search line / summary so it stops being offered for this intent). The penalty
+  (`TOOL_FIND_AVOID_PENALTY = 0.8`) multiplies W's weight in `_tool_find_rank` — it demotes W but keeps
+  weight > 0, so W is never hidden entirely. It is intent-scoped (L1 exact, `tool_find_memory_penalties`),
+  trusted-only, gated by `TOOL_FIND_MEMORY`, and read from the same single store pass as the corpus
+  (`tool_find_memory_corpus`); a redundant record still penalizes its Avoid tool (the wrong-tool claim
+  stands even after the entry fades). The generic scorer `tool_find_score` carries no penalty. The
+  redundant marks ride the result-cache `mem` digest, so marking invalidates cached rankings.
+
+The decisions flow through the standard report contract (version 1): each carries its `memory` evidence
+(intent, source, kind, Do/Look/Avoid, repeats), weight, nearest tools and — for create — the suggested
+name/place. `tool_usage_decisions_task` prints the apply command for an other-tool improve, the clarify
+note for an Avoid improve, and the Do/Look draft task for a create. The layer and consumer benches are
+unchanged without memory (no store / `TOOL_FIND_MEMORY=0` → no entries, no penalty); the memory bench
+(`tool_find_memory_bench`) adds two rows proving the penalty demotes but never removes, and a redundant
+record stops being shown first.
+
+## 10. What is not here yet
 
 - the deeper memory pages and reports (M6);
 - the retro reader wired into the agent host (the bridge function exists, the caller is a later card);
@@ -187,3 +233,7 @@ invalidate cached rankings (the `mem` component; the find code version went to 2
 7. **A second similarity engine** — a parallel ranker or a tuned threshold arguing with the main one. The
    learned records are virtual entries of the SAME corpus; the normal scorer and verdict rules decide, no
    new threshold exists.
+8. **Memory as a crutch hiding a bad ranking** — a learned entry keeps answering for a tool the search
+   should find alone, so the description never improves. The other-tool feed proposes the Search-line
+   words, the one-command apply edits and probes, and a tool that ranks confident alone marks the record
+   redundant so it fades; the Avoid penalty only demotes a wrongly offered tool, never hides it.

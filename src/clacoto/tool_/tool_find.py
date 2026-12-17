@@ -267,14 +267,16 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     # scorer, the SAME verdict rules, no second similarity engine (design §1 P1). The merged ranking
     # (tools + memory rows) rides in a ContextVar for the memory read side; the RETURNED list is the
     # tools alone, so every caller — the chain walk, the journal, the reranker — sees exactly what
-    # it saw before memory existed.
+    # it saw before memory existed. M5: the same store read yields the Avoid penalty for this intent
+    # (`tool_find_memory_corpus`), a small bounded demotion of the tool a learned Avoid names.
     from clacoto.tool_.tool_find_memory import (tool_find_memory_cache_lookup, tool_find_memory_cache_store,
-                                                tool_find_memory_entries, tool_find_memory_rank)
+                                                tool_find_memory_corpus, tool_find_memory_rank)
     cached = tool_find_memory_cache_lookup(query, bases, limit, tests)
     if cached is not None:
         tool_find_memory_rank(cached)
         return [record for record in cached if record.get('kind') != 'memory']
-    merged = _tool_find_rank(query, bases, limit, tests, extra=tool_find_memory_entries(bases))
+    extra, penalties = tool_find_memory_corpus(query, bases)
+    merged = _tool_find_rank(query, bases, limit, tests, extra=extra, penalties=penalties)
     tool_find_memory_rank(merged)
     found = [record for record in merged if record.get('kind') != 'memory']
     verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
@@ -752,8 +754,14 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
     return hits
 
 
-def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=()) -> list[dict]:
-    """The shared scorer: the inventories of `bases` plus the caller's `extra`, one corpus, one ranking."""
+def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), penalties=None) -> list[dict]:
+    """The shared scorer: the inventories of `bases` plus the caller's `extra`, one corpus, one ranking.
+
+    `penalties` (search memory M5) — the Avoid map `{tool key form: multiplier}` for this query's
+    intent: a learned Avoid demotes the tool it names by a small bounded factor. Empty/None — no
+    penalty, the ranking is exactly the lexical one. The factor only lowers the weight, never zeroes
+    it, so the tool stays in the corpus (demoted, not hidden).
+    """
     wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
     if not wanted:
         return []
@@ -860,8 +868,10 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=()) 
     tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
     dep_funcs, dep_mods = _tool_find_deprecated_index()
     deprecated = {i: _tool_find_deprecated(records[i], dep_funcs, dep_mods) for i in score}
+    avoid = _tool_find_avoid_boost(records, score, penalties) if penalties else {}
     boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
-             * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0) for i in score}
+             * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0)
+             * avoid.get(i, 1.0) for i in score}
     ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
 
     # The tool limit trims tools, not the learned rows (search memory M4): a memory entry that
@@ -883,6 +893,30 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=()) 
             record['remove_after'] = remove_after
         out.append(record)
 
+    return out
+
+
+def _tool_find_avoid_boost(records, score, penalties) -> dict:
+    """The M5 Avoid multiplier per ranked record: demote the tool a learned Avoid names, never hide it.
+
+    Search: avoid penalty boost per record, demote the wrongly offered tool, bounded ranking multiplier
+
+    A record whose journal key (module address, function name or module stem) the penalty map names
+    gets the map's factor; every other record keeps 1.0. Learned rows are not tools the Avoid demotes.
+    The factor is bounded below 1 and above 0 (`TOOL_FIND_AVOID_PENALTY`): the weight drops, the record
+    stays in the corpus and can still be found — the penalty demotes, it never removes.
+    """
+    from clacoto.tool_.tool_usage import tool_usage_key, tool_usage_name_key
+    out = {}
+    for i in score:
+        record = records[i]
+        if record.get('kind') == 'memory':
+            continue
+        module = tool_usage_name_key(tool_usage_key(record))
+        stem = module.rsplit('.', 1)[-1]
+        mult = penalties.get(module) or penalties.get(str(record.get('name') or '')) or penalties.get(stem)
+        if mult:
+            out[i] = mult
     return out
 
 

@@ -558,7 +558,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         roots=(), jaccard: float | None = None, decisions: bool = False,
                         decide=None, note: str = '', pending: bool = False,
                         remove_days: int = 60, weights: dict | None = None,
-                        with_synthetic: bool = False) -> str:
+                        with_synthetic: bool = False, apply: str = '') -> str:
     """The journal summary for a project, and the unified tool-decisions report over it.
 
     Without `--probe` untouched tools split into "was shown" and "was never shown";
@@ -629,10 +629,19 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                  for t in project_tools_tools(root)]
     common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days,
                   weights=weights, with_synthetic=with_synthetic)
-    if decide or pending or decisions or as_json:
+    if decide or pending or decisions or as_json or apply:
         signals = tool_usage_signals()
         state = tool_usage_decisions_state_load()
         search = project_tools_find_class(root).search
+        if apply:
+            from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
+            report = tool_usage_decisions(events, inventory, signals, state, search=search,
+                                          light=False, **common)
+            decision = next((d for d in report['decisions'] if d['id'] == apply), None)
+            if decision is None:
+                return f'no active decision {apply}'
+            result = tool_usage_memory_apply(decision)
+            return result['text'] or result['error']
         if decide:
             report = tool_usage_decisions(events, inventory, signals, state, search=search,
                                           light=False, **common)
@@ -2861,7 +2870,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--note …] [--pending] [--remove-days N] [--weights JSON] [--with-synthetic]` — flags over `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--apply ID] [--note …] [--pending] [--remove-days N] [--weights JSON] [--with-synthetic]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
@@ -2882,6 +2891,8 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                     help='the full unified tool-decisions report (create/improve/fix/remove)')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
                     help='settle a decision: accept | reject | later | done')
+    ap.add_argument('--apply', metavar='ID', default='',
+                    help='apply a memory improve_description proposal: edit the Search line, run the probe check')
     ap.add_argument('--note', default='', help='a note kept with --decide')
     ap.add_argument('--pending', action='store_true',
                     help='a cheap one-line summary of new decisions (for a hook)')
@@ -2898,7 +2909,7 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                               roots=ns.roots, jaccard=ns.jaccard, decisions=ns.decisions,
                               decide=ns.decide, note=ns.note, pending=ns.pending,
                               remove_days=ns.remove_days, weights=weights,
-                              with_synthetic=ns.with_synthetic))
+                              with_synthetic=ns.with_synthetic, apply=ns.apply))
     return 0
 
 
