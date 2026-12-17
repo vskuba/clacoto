@@ -14,13 +14,14 @@ Two forms live here, one collection core:
   shape answers from the stable cache `~/.cache/clacoto/report/stats.html` + `stats.json` (the
   self-refresh keeps it current; `--refresh` forces a recompute, `--quiet` prints nothing); a
   per-project copy lands in `.clacoto/report/` only with `--out`. A filtered request (`--project`,
-  `--root`, `--days`, `--show-queries`, `all`) keeps the legacy fresh-collect path and writes a
+  `--root`, `--days`, `--hide-queries`, `all`) keeps the legacy fresh-collect path and writes a
   dated `stats-<YYYYMMDD-HHMM>.html` to the reports dir.
 * `tool_stats_collect` + `tool_stats_report` — the legacy markdown picture over N days, kept for
   the hook command `/tool-stats` (a deprecated alias of `cct stats`, see `clacoto_alias`).
 
-Privacy: the model carries tool names, counts, durations and the query texts the journals already
-store — never prompt text, never command bodies, never the miss `context` (a human message).
+Privacy: the report is local (in `~/.cache`), so by default the model carries the full journal query
+texts (the console search log shows them); `--hide-queries` reduces them to top words for sharing.
+Either way never prompt text, never command bodies, never the miss `context` (a human message).
 
 ⚠ Event-to-project binding goes by `cwd` (an explicit event field or a session→folder map from
 the recipe journal and transcript slugs), not by the `project` label: search events carry a label
@@ -51,6 +52,7 @@ from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
                                                  clacoto_stats_cache_lock_acquire,
                                                  clacoto_stats_cache_lock_release,
                                                  clacoto_stats_cache_paths)
+from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -59,6 +61,7 @@ from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
                                        tool_report_html, tool_report_model_html)
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
+from clacoto.tool_.tool_stats_recipes import tool_stats_recipes_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
@@ -80,6 +83,11 @@ TOOL_STATS_DEPLOY_RUN_GAP = 600
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
 TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environment or the project .env.local
+# The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
+# ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The find.show event
+# carries a `verdict` (confident/weak/none) once the search writes it; older events are classified by
+# their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
+TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
 
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
@@ -152,7 +160,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                      missing_path: str = '', catalog: list | None = None,
                      interval: str = '', since: str = '', until: str = '',
-                     show_queries: bool = False, journal_path: str = '',
+                     show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '') -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
@@ -174,8 +182,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         catalog: a ready `tool_catalog` catalog; empty — built on its own.
         interval: the initial interval selection (`today`, `7d`, `30d`, `90d`, `all`, `custom`).
         since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
-        show_queries: embed full journal query texts; default False — the shareable page reduces
-            queries, miss steps and recipe queries to their top words (length >= 4) and counts.
+        show_queries: embed full journal query texts; default True — the report is local (in
+            `~/.cache`), so the console-style search log shows the real queries. `--hide-queries`
+            reduces queries, miss steps and recipe queries to their top words (length >= 4) and
+            counts for a shareable page.
         journal_path: the unified event journal file for tests; empty — the default layout. The
             hooks & gates, deploy/integrate and tokens sections read it (`hook.timing`,
             `gate.decision`, `gate.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
@@ -223,17 +233,37 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries)
+    # The Recipes section is rebuilt from the REAL .recipe stores (read-only), not the find show
+    # journal — those impressions moved to Search as "Search cards shown".
+    data['recipes'], items['recipes'] = tool_stats_recipes_collect(
+        events, recipes, root, now, show_queries)
     _tool_stats_journal_buckets(journal, data, items, recipes_path)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               data['tokens'], items['tokens'])
     _tool_stats_cap_items(data, items)
-    start = (datetime.fromtimestamp(since_ts).date() if days
-           else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens))
-    day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
-                for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
     for section in sections:
         section['data'] = data[section['id']]
         section['items'] = items[section['id']]
+    # Extension sections (base ← extensions): discovered via the `clacoto.stats_sections` entry-point
+    # group, collected time-boxed and failure-soft — a broken/slow section degrades to one
+    # "unavailable" line, never breaks the report. The base names no extension.
+    window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
+              'project': short if project else '', 'root': root}
+    sections.extend(clacoto_stats_sections_collect(window))
+    start = (datetime.fromtimestamp(since_ts).date() if days
+           else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens))
+    if not days:
+        # "all": an extension may carry older history than the base sources — cover its days too.
+        for section in sections:
+            for day in section['data']:
+                try:
+                    earlier = datetime.strptime(day, '%Y-%m-%d').date()
+                except (ValueError, TypeError):
+                    continue
+                if earlier < start:
+                    start = earlier
+    day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
+                for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         'meta': {
@@ -254,11 +284,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                       '(hook.timing, gate.decision, gate.stray_file, deploy.integrate, find.show, '
                       'tool.run) and the Claude transcripts (token counts only). Project attribution '
                       'goes by cwd; old records without cwd fall back to the session map and the label. '
-                      + ('Tool names, counts and journal query texts — no prompt text, no command bodies.'
+                      + ('Tool names, counts and journal query texts — no prompt text, no command bodies. '
+                         'The report is local; use --hide-queries to reduce queries to top words for sharing.'
                          if show_queries else
                          'Tool names and counts only; query texts are reduced to top words (length >= 4). '
                          'No prompt text, no command bodies, no transcript text. '
-                         'Use --show-queries for full query texts.'),
+                         'Full query texts are shown by default (the report is local).'),
         },
         'days': day_list,
         'sections': sections,
@@ -312,7 +343,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True)
     add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
-    lines.append(f"Recipes shown/run: {shown}/{m.get('recipes_run', 0)}"
+    lines.append(f"Search cards shown/recipe runs: {shown}/{m.get('recipes_run', 0)}"
                  + (f" ({_tool_stats_delta(shown, shown_old)})" if shown_old is not None else ''))
     add('Zero-result searches', m.get('searches_zero', 0), o.get('searches_zero', 0) if o else None,
         invert=True)
@@ -460,7 +491,7 @@ def tool_stats_report(data: dict) -> str:
              f"- Searches: {t['searches']}; empty {t['searches_zero']}, weak {t['searches_weak']}, "
              f"ended in a launch {t['searches_followed']} ({t['followed_pct']}%)",
              f"- Runs: {t['runs']}; sessions: {t['sessions']}",
-             f"- Recipes shown: {t['recipes_shown']}; recipe runs: {t['recipes_run']}",
+             f"- Search cards shown: {t['recipes_shown']}; recipe runs: {t['recipes_run']}",
              f"- Not found: {t['miss_events']} events, {t['miss_groups']} distinct queries", '']
     if data['tools']:
         lines += ['## Tools (top by runs)', '| Tool | Runs | Shown in search '
@@ -518,7 +549,7 @@ def tool_stats_html(data: dict) -> str:
             f'Searches: {t["searches"]}; empty {t["searches_zero"]}, weak {t["searches_weak"]}, '
             f'ended in a launch {t["searches_followed"]} ({t["followed_pct"]}%)',
             f'Runs: {t["runs"]}; sessions: {t["sessions"]}',
-            f'Recipes shown: {t["recipes_shown"]}; recipe runs: {t["recipes_run"]}',
+            f'Search cards shown: {t["recipes_shown"]}; recipe runs: {t["recipes_run"]}',
             f'Not found: {t["miss_events"]} events, {t["miss_groups"]} distinct queries']},
         {'title': 'Tools',
          'head': ['Tool', 'Runs', 'Shown in search', 'Shown but not run',
@@ -547,7 +578,7 @@ def tool_stats_html(data: dict) -> str:
         'kpis': [(t['catalog'], 'tools in catalog'),
                  (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'used'),
                  (t['searches'], 'searches'), (t['runs'], 'runs'),
-                 (t['recipes_shown'], 'recipes shown'), (t['miss_events'], 'not found')],
+                 (t['recipes_shown'], 'search cards shown'), (t['miss_events'], 'not found')],
         'cards': cards, 'period': period,
         'footer': 'Sources: the search and run journal, the recipe shown journal, '
                   'the miss registry. "Not found" is the reranker answer "nothing fits"; '
@@ -624,11 +655,14 @@ def _tool_stats_cache_write(model: dict) -> dict:
 
 
 def _tool_stats_about_copy(folder: str) -> bool:
-    """Copy `docs/about/clacoto.html` of the installed layer beside the report; True when it is there.
+    """Place the About page beside the report; True when it is there.
 
     Search: copy the about clacoto page beside the report, about page presence
 
-    The page is owned by another card and may be absent (the wheel does not ship `docs/`); absence
+    Two sources, in order: the checkout's `docs/about/clacoto.html` (the generated source, the
+    freshest in a dev tree) and — when there is no checkout (a pip/wheel install, which ships no
+    `docs/`) — the copy carried inside the package (`clacoto/docs_/about/clacoto.html`, mirrored
+    from the checkout page by `docs_about_packaged_sync` and guarded by its test). Absence of both
     is graceful — the menu item hides. The checkout root comes from `config_root_layer_checkout`
     (None in a wheel), never a bare `parents[n]` climb. A copy already beside the report (a shared
     folder) also counts: the relative link works.
@@ -643,7 +677,30 @@ def _tool_stats_about_copy(folder: str) -> bool:
             shutil.copyfile(source, target)
         except OSError:
             pass
+    elif not os.path.isfile(target):
+        data = _tool_stats_about_packaged()
+        if data is not None:
+            try:
+                with open(target, 'wb') as out:
+                    out.write(data)
+            except OSError:
+                pass
     return os.path.isfile(target)
+
+
+def _tool_stats_about_packaged() -> bytes | None:
+    """The About page shipped inside the package (a wheel has no `docs/`); None when absent.
+
+    Search: about page package data, importlib.resources about clacoto html
+
+    The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/about/clacoto.html`
+    by `clacoto.docs_.docs_about.docs_about_packaged_sync` so the wheel and the checkout never drift.
+    """
+    try:
+        from importlib.resources import files               # noqa: PLC0415 — the rare refresh path
+        return files('clacoto').joinpath('docs_', 'about', 'clacoto.html').read_bytes()
+    except (OSError, ValueError, ModuleNotFoundError, FileNotFoundError):
+        return None
 
 
 def _tool_stats_atomic_write(path: str, text: str) -> None:
@@ -812,6 +869,27 @@ def _tool_stats_anon_key(norm: str) -> str:
     return hashlib.sha1(str(norm or '').encode('utf-8')).hexdigest()[:10]
 
 
+def _tool_stats_search_verdict(event: dict) -> str:
+    """One find event → 'confident' | 'weak' | 'none' | 'unknown' for the console search log.
+
+    Search: search log verdict, confident weak none mark, classify a find hit confidence.
+
+    A zero-hit search is a miss ('none'). When the event carries an explicit `verdict`
+    (confident/weak/none) it wins. Otherwise the stored top score (`top_score`, else the lexical
+    `best` coverage) decides: at or above TOOL_STATS_SEARCH_CONFIDENT_SCORE — confident, below —
+    weak. An old event with neither verdict nor score is 'unknown' (a yellow ?, never a ✓).
+    """
+    if not (event.get('hits') or []):
+        return 'none'
+    verdict = event.get('verdict')
+    if verdict in ('confident', 'weak', 'none'):
+        return verdict
+    score = event.get('top_score', event.get('best'))
+    if isinstance(score, (int, float)):
+        return 'confident' if score >= TOOL_STATS_SEARCH_CONFIDENT_SCORE else 'weak'
+    return 'unknown'
+
+
 def _tool_stats_quantile(values: list, q: float) -> float:
     """Nearest-rank quantile (q in 0..1) of a list of numbers; the JS `quantile` mirrors this."""
     if not values:
@@ -925,19 +1003,17 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
     return list(reversed(out))
 
 
-def _tool_stats_sections(show_queries: bool = False) -> list:
+def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
-    A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`);
-    `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item map, `source` another
-    section's buckets (the Projects rollup), `stat` a duration quantile (`median`/`p95`) over the
-    per-item duration lists (`tool_durs`). A new section adds data + specs here, never template code.
-    With `show_queries` False the text widgets show top words instead of full query texts.
+    A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`,
+    `searchlog`, `recipelog`); `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item
+    map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
+    (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
+    `kind` (neutral/failure/success/warning) — the renderer picks the palette token, never an index.
+    A new section adds data + specs here, never template code. With `show_queries` False the text
+    widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
-    q_label = 'Query' if show_queries else 'Query (top words)'
-    zero_items = 'zero_queries' if show_queries else 'zero_words'
-    zero_title = 'Zero-result queries' if show_queries else 'Zero-result top words'
-    miss_label = 'Requested' if show_queries else 'Requested (top words)'
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1, 'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
@@ -948,14 +1024,14 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
              'den': 'searches', 'format': 'pct'},
             {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions', 'metric': 'sessions',
              'agg': 'union'},
-            {'type': 'kpi', 'id': 'recipes_shown', 'label': 'Recipes shown', 'metric': 'recipes_shown'},
+            {'type': 'kpi', 'id': 'recipes_shown', 'label': 'Search cards shown', 'metric': 'recipes_shown'},
             {'type': 'kpi', 'id': 'recipes_run', 'label': 'Recipe runs', 'metric': 'recipes_run'},
             {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found', 'metric': 'miss_events',
              'invert': True},
             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
-             'series': [{'label': 'Runs', 'metric': 'runs'},
-                        {'label': 'Searches', 'metric': 'searches'},
-                        {'label': 'Misses', 'metric': 'miss_events'}]},
+             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
+                        {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral2'},
+                        {'label': 'Misses', 'metric': 'miss_events', 'kind': 'failure'}]},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2, 'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
@@ -966,16 +1042,16 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
              'format': 'sec'},
             {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 run time', 'stat': 'p95',
              'format': 'sec', 'invert': True},
-            {'type': 'bar', 'id': 'layer_split', 'title': 'Layer vs project tools',
+            {'type': 'bar', 'id': 'layer_split', 'title': 'Layer vs project tools', 'kind': 'neutral',
              'metrics': [{'label': 'Layer tools', 'metric': 'layer_runs'},
                          {'label': 'Project tools', 'metric': 'project_runs'}]},
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
-             'series': [{'label': 'Runs', 'metric': 'runs'},
-                        {'label': 'Failures', 'metric': 'failures'}]},
+             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
+                        {'label': 'Failures', 'metric': 'failures', 'kind': 'failure'}]},
             {'type': 'bar', 'id': 'top_tools', 'title': 'Top tools by runs', 'items': 'tools',
-             'value': 0, 'top': 10, 'show_median': True},
+             'value': 0, 'top': 10, 'show_median': True, 'kind': 'neutral'},
             {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
-             'value': 1, 'top': 10},
+             'value': 1, 'top': 10, 'kind': 'failure'},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
              'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Layer', 'key': 'layer'},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
@@ -989,33 +1065,32 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
              'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
              'invert': True},
+            {'type': 'kpi', 'id': 'shown', 'label': 'Search cards shown', 'metric': 'shown'},
+            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found events', 'metric': 'miss_events',
+             'invert': True},
             {'type': 'funnel', 'id': 'funnel', 'title': 'Search funnel',
              'steps': [{'label': 'Searches', 'metric': 'finds'},
                        {'label': 'With results', 'metric': 'hits'},
                        {'label': 'Followed by a run', 'metric': 'followed'}]},
             {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
-             'series': [{'label': 'Searches', 'metric': 'finds'},
-                        {'label': 'Zero-result', 'metric': 'zero'}]},
-            {'type': 'list', 'id': 'zero_queries', 'title': zero_title,
-             'items': zero_items, 'top': 15},
-            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found events', 'metric': 'miss_events',
-             'invert': True},
-            {'type': 'kpi', 'id': 'miss_new', 'label': 'New miss groups', 'metric': 'miss_new'},
-            {'type': 'table', 'id': 'miss_table', 'title': 'Not found / requested', 'items': 'misses',
-             'columns': [{'label': miss_label, 'key': 'step'}, {'label': 'Project', 'key': 'project'},
-                         {'label': 'Times', 'key': 0}]},
+             'series': [{'label': 'Searches', 'metric': 'finds', 'kind': 'neutral'},
+                        {'label': 'Zero-result', 'metric': 'zero', 'kind': 'failure'},
+                        {'label': 'Cards shown', 'metric': 'shown', 'kind': 'neutral2'}]},
+            {'type': 'searchlog', 'id': 'searchlog', 'title': 'Search log', 'items': 'searchlog',
+             'top': 40},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
-            {'type': 'kpi', 'id': 'shown', 'label': 'Shown', 'metric': 'shown'},
-            {'type': 'kpi', 'id': 'saved', 'label': 'Saved', 'metric': 'saved'},
-            {'type': 'kpi', 'id': 'run', 'label': 'Run', 'metric': 'run'},
-            {'type': 'kpi', 'id': 'new', 'label': 'New in interval', 'items': 'recipes',
-             'agg': 'new'},
-            {'type': 'timeseries', 'id': 'recipes_day', 'title': 'Recipes per day',
-             'series': [{'label': 'Shown', 'metric': 'shown'}, {'label': 'Run', 'metric': 'run'}]},
-            {'type': 'table', 'id': 'recipes_table', 'title': 'Recipes', 'items': 'recipes',
-             'columns': [{'label': q_label, 'key': 'query'}, {'label': 'Shown', 'key': 0},
-                         {'label': 'Saved', 'key': 1}, {'label': 'Run', 'key': 2}]},
+            {'type': 'kpi', 'id': 'total', 'label': 'Total recipes', 'metric': 'total'},
+            {'type': 'kpi', 'id': 'new', 'label': 'New in interval', 'metric': 'new'},
+            {'type': 'kpi', 'id': 'run', 'label': 'Recipe runs', 'metric': 'run'},
+            {'type': 'kpi', 'id': 'avg_steps', 'label': 'Steps per recipe', 'num': 'steps_sum',
+             'den': 'total', 'format': 'dec'},
+            {'type': 'bar', 'id': 'by_area', 'title': 'By area', 'items': 'areas', 'top': 10,
+             'kind': 'neutral'},
+            {'type': 'bar', 'id': 'by_reason', 'title': 'By storage reason', 'items': 'reasons',
+             'top': 10, 'kind': 'neutral'},
+            {'type': 'recipelog', 'id': 'recipe_list', 'title': 'Saved recipes', 'items': 'recipes',
+             'top': 40},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6, 'widgets': [
             {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
@@ -1037,8 +1112,8 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
                        {'label': 'Searched within 10 min', 'metric': 'searched'},
                        {'label': 'Converted', 'metric': 'converted'}]},
             {'type': 'timeseries', 'id': 'hooks_day', 'title': 'Fires and denies per day',
-             'series': [{'label': 'Hook fires', 'metric': 'hook_fires'},
-                        {'label': 'Denies', 'metric': 'denies'}]},
+             'series': [{'label': 'Hook fires', 'metric': 'hook_fires', 'kind': 'neutral'},
+                        {'label': 'Denies', 'metric': 'denies', 'kind': 'failure'}]},
             {'type': 'bar', 'id': 'events_bar', 'title': 'Fires per event', 'items': 'events',
              'value': 0, 'top': 10},
             {'type': 'table', 'id': 'events_table', 'title': 'Events', 'items': 'events',
@@ -1082,11 +1157,11 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
             {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions with tokens',
              'items': 'session_tokens', 'agg': 'keys'},
             {'type': 'timeseries', 'id': 'tokens_io_day', 'title': 'Input & output per day',
-             'series': [{'label': 'Input', 'metric': 'tokens_input'},
-                        {'label': 'Output', 'metric': 'tokens_output'}]},
+             'series': [{'label': 'Input', 'metric': 'tokens_input', 'kind': 'neutral'},
+                        {'label': 'Output', 'metric': 'tokens_output', 'kind': 'neutral2'}]},
             {'type': 'timeseries', 'id': 'tokens_cache_day', 'title': 'Cache read & creation per day',
-             'series': [{'label': 'Cache read', 'metric': 'tokens_cache_read'},
-                        {'label': 'Cache creation', 'metric': 'tokens_cache_creation'}]},
+             'series': [{'label': 'Cache read', 'metric': 'tokens_cache_read', 'kind': 'neutral'},
+                        {'label': 'Cache creation', 'metric': 'tokens_cache_creation', 'kind': 'neutral2'}]},
             {'type': 'bar', 'id': 'top_sessions', 'title': 'Top sessions by tokens',
              'items': 'session_tokens', 'value': 0, 'top': 10, 'label_project': True},
             {'type': 'bar', 'id': 'proj_tokens', 'title': 'Tokens per project', 'source': 'tokens',
@@ -1119,10 +1194,10 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
             {'type': 'kpi', 'id': 'steps_fail', 'label': 'Steps failed', 'metric': 'steps_fail',
              'invert': True},
             {'type': 'timeseries', 'id': 'deploy_day', 'title': 'Runs per day',
-             'series': [{'label': 'Runs', 'metric': 'runs'},
-                        {'label': 'Failed', 'metric': 'fail_runs'}]},
+             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
+                        {'label': 'Failed', 'metric': 'fail_runs', 'kind': 'failure'}]},
             {'type': 'bar', 'id': 'repos_bar', 'title': 'Runs per repo', 'items': 'repos',
-             'value': 0, 'top': 15},
+             'value': 0, 'top': 15, 'kind': 'neutral'},
             {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'repos',
              'columns': [{'label': 'Repo', 'key': 'key'}, {'label': 'Runs', 'key': 0},
                          {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2},
@@ -1143,7 +1218,7 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
         ]},
         {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
             {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
-             'items': 'projects', 'value': 'runs', 'top': 15},
+             'items': 'projects', 'value': 'runs', 'top': 15, 'kind': 'neutral'},
             {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'source': 'overview',
              'items': 'projects',
              'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
@@ -1151,7 +1226,7 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
                          {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
                           'format': 'pct'},
                          {'label': 'Failures', 'key': 'failures'},
-                         {'label': 'Recipes shown', 'key': 'recipes_shown'},
+                         {'label': 'Search cards shown', 'key': 'recipes_shown'},
                          {'label': 'Not found', 'key': 'miss_events'}]},
             {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
                 'Projects are attributed by cwd; old records without cwd fall back to the session '
@@ -1189,6 +1264,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     (length >= 4) and their group keys anonymized, so the embedded page carries no full query text.
     """
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
+    # Search-card impressions (the find show journal — search cards shown to the agent; the file name
+    # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
+    # a recipe in Clacoto is a saved chain of 2+ steps, read from the .recipe stores by the collector.
     for rec in recipes:
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
@@ -1196,25 +1274,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         proj = cwd.rstrip(os.sep).rsplit(os.sep, 1)[-1] if cwd else '(unknown)'
         ov = _tool_stats_slot(data['overview'], day, proj)
         ov['recipes_shown'] = ov.get('recipes_shown', 0) + 1
-        rb = _tool_stats_slot(data['recipes'], day, proj)
-        rb['shown'] = rb.get('shown', 0) + 1
-        saved = rec.get('saved_recipe') or {}
-        if saved.get('title'):
-            rb['saved'] = rb.get('saved', 0) + 1
-        norm = _tool_stats_norm(rec.get('query'))
-        if not norm:
-            continue
-        key = norm if show_queries else _tool_stats_anon_key(norm)
-        label = (str(rec.get('query') or '')[:80] if show_queries
-                 else _tool_stats_top_words(rec.get('query')))
-        meta = items['recipes'].setdefault('recipes', {}).setdefault(
-            key, {'query': label, 'first_t': t, 'why': ''})
-        meta['first_t'] = min(meta['first_t'], t)
-        if saved.get('title'):
-            meta['why'] = str(saved['title'])
-        row = rb.setdefault('recipes', {}).setdefault(key, [0, 0, 0])
-        row[0] += 1
-        row[1] += 1 if saved.get('title') else 0
+        sb = _tool_stats_slot(data['search'], day, proj)
+        sb['shown'] = sb.get('shown', 0) + 1
     runs_at = sorted((float(e.get('t') or 0), tool_usage_name_key(str(e.get('name') or '')))
                      for e in events if e.get('kind') == 'run')
     run_times = [t for t, _n in runs_at]
@@ -1269,27 +1330,24 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             sb['zero'] = sb.get('zero', 0) + (1 if zero else 0)
             sb['weak'] = sb.get('weak', 0) + (1 if event.get('weak') else 0)
             sb['followed'] = sb.get('followed', 0) + (1 if followed else 0)
-            if zero:
-                query = ' '.join(str(event.get('query') or '').split())[:120]
-                if query:
-                    if show_queries:
-                        zq = sb.setdefault('zero_queries', {})
-                        zq[query] = zq.get(query, 0) + 1
-                    else:
-                        zw = sb.setdefault('zero_words', {})
-                        for word in _tool_stats_words(query):
-                            zw[word] = zw.get(word, 0) + 1
+            # The console-style search log: one line per query (identical queries collapse client-side
+            # with a ×N badge), newest first. The verdict drives the mark — confident ✓, weak ?, miss.
+            norm_q = _tool_stats_norm(event.get('query'))
+            if norm_q:
+                qkey = proj + '|' + (norm_q if show_queries else _tool_stats_anon_key(norm_q))
+                shown_names = event.get('shown') or []
+                hits_list = event.get('hits') or []
+                tool = str(shown_names[0] if shown_names else (hits_list[0] if hits_list else ''))
+                label = (str(event.get('query') or '')[:120] if show_queries
+                         else _tool_stats_top_words(event.get('query')))
+                items['search'].setdefault('searchlog', {}).setdefault(
+                    qkey, {'query': label, 'tool': tool,
+                           'verdict': _tool_stats_search_verdict(event), 'project': proj})
+                row = sb.setdefault('searchlog', {}).setdefault(qkey, [0, 0.0])
+                row[0] += 1
+                row[1] = max(row[1], t)
         elif kind == 'recipe':
             ov['recipes_run'] = ov.get('recipes_run', 0) + 1
-            rb = _tool_stats_slot(data['recipes'], day, proj)
-            rb['run'] = rb.get('run', 0) + 1
-            title = str(event.get('recipe') or '')
-            if title:
-                for key, meta in (items['recipes'].get('recipes') or {}).items():
-                    if meta.get('why') and title in meta['why']:
-                        row = rb.setdefault('recipes', {}).setdefault(key, [0, 0, 0])
-                        row[2] += 1
-                        break
     miss_seen = set()
     for rec in sorted(miss_rows, key=lambda r: float(r.get('t') or 0)):
         t = float(rec.get('t') or 0)
@@ -1310,6 +1368,13 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             key, {'step': label, 'project': proj})
         row = sb.setdefault('misses', {}).setdefault(key, [0])
         row[0] += 1
+        # A miss-registry request is a pale-pink "nothing found" line in the console search log.
+        if norm:
+            items['search'].setdefault('searchlog', {}).setdefault(
+                key, {'query': label, 'tool': '', 'verdict': 'none', 'project': proj})
+            srow = sb.setdefault('searchlog', {}).setdefault(key, [0, 0.0])
+            srow[0] += 1
+            srow[1] = max(srow[1], t)
     for day in data['overview'].values():  # session ids: unique per day×project, the union is the client's
         for bucket in day.values():
             if 'sessions' in bucket:
@@ -1535,8 +1600,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
-    """Keep only the top-N text-heavy item maps (queries, misses, recipes) — the embedded file stays small."""
-    for sid, names in (('search', ('zero_queries', 'zero_words', 'misses')), ('recipes', ('recipes',))):
+    """Keep only the top-N text-heavy item maps (search log, misses, recipes) — the embedded file stays small."""
+    for sid, names in (('search', ('misses', 'searchlog')), ('recipes', ('recipes',))):
         for name in names:
             totals = Counter()
             for day in data[sid].values():
@@ -1676,8 +1741,11 @@ def _main(argv=None) -> int:
     ap.add_argument('--since', default='', help='custom range start, YYYY-MM-DD')
     ap.add_argument('--until', default='', help='custom range end, YYYY-MM-DD')
     ap.add_argument('--json', action='store_true', help='print the collected model as JSON (no HTML written)')
+    ap.add_argument('--hide-queries', action='store_true',
+                    help='reduce query texts to top words (length >= 4) for a shareable page '
+                         '(default: full queries — the report is local in ~/.cache)')
     ap.add_argument('--show-queries', action='store_true',
-                    help='embed full journal query texts (default: top words of length >= 4 only)')
+                    help='deprecated no-op: full query texts are now the default (the report is local)')
     ap.add_argument('--open', action='store_true', help='open the HTML report in the browser')
     ap.add_argument('--html', default='', help='write the HTML report to this file (default: the reports dir)')
     ap.add_argument('--pdf', default='', help='also print the PDF report to a file (Chrome is needed)')
@@ -1712,12 +1780,12 @@ def _main(argv=None) -> int:
             window = int(match.group(1))
     # A filtered or legacy request keeps the fresh-collect path and never touches the machine-wide
     # cache; the default machine-wide shape answers from the cache (recompute when stale or --refresh).
-    filtered = bool(a.project or a.root or a.days or a.show_queries
+    filtered = bool(a.project or a.root or a.days or a.hide_queries
                     or interval == 'all' or window > TOOL_STATS_WINDOW_DAYS)
     if filtered:
         model = tool_stats_model(days=window, project=a.project, root=a.root,
                                  interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                 since=a.since, until=a.until, show_queries=a.show_queries)
+                                 since=a.since, until=a.until, show_queries=not a.hide_queries)
         if a.json:
             print(json.dumps(model, ensure_ascii=False, indent=1))
             return 0

@@ -30,9 +30,10 @@ import os
 import sys
 from pathlib import Path
 
-from clacoto.docs_.docs_about import (docs_about_entry_points, docs_about_extensions,
-                                      docs_about_glance, docs_about_hooks,
-                                      docs_about_namespaces)
+from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
+                                      docs_about_extensions, docs_about_glance,
+                                      docs_about_hooks, docs_about_namespaces,
+                                      docs_about_packaged_sync)
 
 # ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
 DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
@@ -278,6 +279,13 @@ def docs_blocks_regenerate(root, registry=None) -> list:
             path.write_text(new, encoding='utf-8')
         what = 'created' if rel in created else ('updated' if new != text else 'already current')
         results.append({'where': rel.replace(os.sep, '/'), 'what': what})
+    # The About page also ships inside the package (a wheel has no docs/): mirror it so the two
+    # never drift. Only when the About page is among the regenerated blocks AND the tree carries
+    # the package source — a bare tree has no package to ship it in, and creating src/clacoto there
+    # would perturb the source-walking renderers (the glance note flips to counts).
+    if (any(rel == DOCS_ABOUT_PAGE for rel, _, _ in registry)
+            and (root / 'src' / 'clacoto').is_dir()):
+        docs_about_packaged_sync(root)
     return results
 
 

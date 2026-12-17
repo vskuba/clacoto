@@ -226,19 +226,35 @@ def test_main_filtered_bypasses_the_cache(tmp_path, monkeypatch, capsys):
 
 
 def test_about_copy_absent_and_present(tmp_path, monkeypatch):
-    """The about page copies beside the report when the checkout ships it; absence is graceful."""
+    """The about page lands from the checkout, from the packaged copy (a wheel), or not at all."""
     from clacoto.tool_.tool_stats import _tool_stats_about_copy
     folder = tmp_path / 'report'
     folder.mkdir()
+    # No checkout AND no packaged copy — a truly bare install: graceful absence, the menu hides.
     monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
-    assert _tool_stats_about_copy(str(folder)) is False        # a wheel: no checkout, no page
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged', lambda: None)
+    assert _tool_stats_about_copy(str(folder)) is False
     assert not (folder / 'about.html').exists()
+    # No checkout (a wheel) but the packaged copy ships — the page lands from package data.
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged',
+                        lambda: b'<h1>Wheel about</h1>')
+    assert _tool_stats_about_copy(str(folder)) is True
+    assert (folder / 'about.html').read_text() == '<h1>Wheel about</h1>'
+    # The checkout page wins when present (the freshest source in a dev tree).
+    (folder / 'about.html').unlink()
     checkout = tmp_path / 'checkout'
     (checkout / 'docs' / 'about').mkdir(parents=True)
     (checkout / 'docs' / 'about' / 'clacoto.html').write_text('<h1>About</h1>')
     monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: checkout)
     assert _tool_stats_about_copy(str(folder)) is True
     assert (folder / 'about.html').read_text() == '<h1>About</h1>'
+
+
+def test_about_packaged_copy_resolves():
+    """The packaged About copy ships in the tree and reads back via importlib.resources (wheel route)."""
+    from clacoto.tool_.tool_stats import _tool_stats_about_packaged
+    data = _tool_stats_about_packaged()
+    assert data is not None and b'Clacoto' in data
 
 
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
@@ -333,22 +349,24 @@ def test_model_search_followed_and_zero(tmp_path):
 
 
 def test_model_privacy_no_context_no_bodies(tmp_path):
-    """Default hides full query texts (top words only) and drops the miss context; show_queries embeds them."""
-    model = _model(tmp_path)
+    """Default shows full query texts (the report is local); --hide-queries reduces to top words.
+    The miss context (the last human message) is always dropped."""
+    model = _model(tmp_path)                       # default: show_queries True
     blob = json.dumps(model, ensure_ascii=False)
-    assert 'what is here?' not in blob          # the miss context (last human message) is always dropped
-    assert 'no such module xyz' not in blob     # default: no full query text rides along
-    assert model['meta']['show_queries'] is False
+    assert 'what is here?' not in blob             # the miss context is always dropped
+    assert 'no such module xyz' in blob            # default: the full query rides in the search log
+    assert model['meta']['show_queries'] is True
     sea = next(s for s in model['sections'] if s['id'] == 'search')
-    agg = _tool_stats_aggregate(model, 'search', model['days'])
-    assert agg['items'].get('zero_words')       # zero-result queries reduced to words
-    assert 'zero_queries' not in agg['items']
     for key, meta in sea['items'].get('misses', {}).items():
         assert 'context' not in meta
+    hidden = _model(tmp_path, show_queries=False)  # --hide-queries: the shareable page
+    assert hidden['meta']['show_queries'] is False
+    hblob = json.dumps(hidden, ensure_ascii=False)
+    assert 'no such module xyz' not in hblob       # reduced to top words
+    hsea = next(s for s in hidden['sections'] if s['id'] == 'search')
+    for key, meta in hsea['items'].get('misses', {}).items():
+        assert 'context' not in meta
         assert 'no such module' not in key.lower()   # the group key is anonymized
-    shown = _model(tmp_path, show_queries=True)
-    assert shown['meta']['show_queries'] is True
-    assert 'no such module xyz' in json.dumps(shown, ensure_ascii=False)
 
 
 def test_model_median_p95_durations(tmp_path):
@@ -382,15 +400,18 @@ def test_model_window_days_all(tmp_path):
     assert model['meta']['window_days'] == len(model['days']) > 0
 
 
-def test_sections_switch_on_show_queries():
-    """The text widgets show full queries with show_queries, top words without."""
-    hidden = _tool_stats_sections(False)
-    shown = _tool_stats_sections(True)
-    sea_h = next(s for s in hidden if s['id'] == 'search')
-    sea_s = next(s for s in shown if s['id'] == 'search')
-    lst_h = next(w for w in sea_h['widgets'] if w['type'] == 'list')
-    lst_s = next(w for w in sea_s['widgets'] if w['type'] == 'list')
-    assert lst_h['items'] == 'zero_words' and lst_s['items'] == 'zero_queries'
+def test_sections_searchlog_and_recipelog_vocab():
+    """Search uses the console searchlog widget (no zero-result list / miss table); Recipes uses
+    recipelog over the real stores. The show_queries switch changes the data labels, not the specs."""
+    for show in (False, True):
+        secs = _tool_stats_sections(show)
+        sea = next(s for s in secs if s['id'] == 'search')
+        assert any(w['type'] == 'searchlog' for w in sea['widgets'])
+        assert not any(w.get('items') in ('zero_words', 'zero_queries', 'misses')
+                       for w in sea['widgets'])
+        rec = next(s for s in secs if s['id'] == 'recipes')
+        assert any(w['type'] == 'recipelog' for w in rec['widgets'])
+        assert any(w.get('id') == 'total' for w in rec['widgets'])
 
 
 def test_delta_zero_to_zero_is_flat():

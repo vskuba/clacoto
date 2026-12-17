@@ -198,6 +198,68 @@ the base. The committed docs page (`docs/env_registry.md`) stays the base regist
 `python -m clacoto.config_.config_env --extensions` prints what the installed plugins
 declare, `--repo PATH` what the repo at PATH declares. See `docs/env_config_rules.md`.
 
+### 3.5 Report sections — entry-point discovery (implemented)
+
+**The mechanism is the standard Python entry-point group `clacoto.stats_sections`**, the report
+ twin of §3.1. An extension contributes a whole section to `cct stats` (the per-day report model)
+ without the base naming it: the base discovers whatever is installed and folds each section's
+ buckets into the one layout. No registry file, no env var, **no extension name in the base**.
+
+Each section ships one entry point:
+
+```toml
+# extension's pyproject.toml
+[project.entry-points."clacoto.stats_sections"]
+clacoto_dsh_subagents = "dsh_.dsh_stats:subagents_section"
+```
+
+The entry point resolves to a **registration object** (a dict, or a callable returning one) with a
+fixed, versioned schema:
+
+```python
+# dsh_/dsh_stats.py
+def collect(window):
+    # window = {since, until, days, now, project, root} — the interval/project the base collected.
+    # Read the extension's OWN stores; return per-day buckets in the report model's shapes.
+    return {"data": {day: {project: {"metric": value}}},   # day = "YYYY-MM-DD"
+            "items": {map_name: {key: {...}}}}              # static metadata for table/list/funnel
+
+subagents_section = {
+    "contract": 1,                       # registration-schema version
+    "id": "subagents",                   # unique section id (the menu anchor)
+    "title": "Subagents",
+    "group": "Extensions",               # menu group heading (default "Extensions")
+    "order": 9,                          # sort order (base sections are 1..12; default 100)
+    "collect": collect,                  # callable(window) -> {"data", "items"}
+    "widgets": [                         # the base's fixed widget vocabulary, never template code
+        {"type": "kpi", "metric": "cards", "title": "Cards"},
+        {"type": "timeseries", "series": [{"metric": "rounds", "label": "Rounds"}]},
+    ],
+}
+```
+
+**The discovery side lives in the base** — `clacoto.clacoto.clacoto_stats_sections`:
+
+* `clacoto_stats_sections()` discovers registrations with
+  `importlib.metadata.entry_points(group="clacoto.stats_sections")`, loads each (calling a
+  factory), normalizes to the schema, and drops a wrong `contract`, a non-callable `collect`, an
+  empty widget list or a duplicate id — **failure-soft**, a broken entry point is "not present".
+* `clacoto_stats_sections_collect(window)` runs each `collect(window)` in a daemon thread joined
+  with a `CLACOTO_STATS_SECTION_TIMEOUT_S` (3 s) timeout and folds the result into a report-model
+  section `{id, title, group, order, data, items, widgets}`. A collect that **raises, returns a
+  wrong shape, or overruns the timeout** degrades to ONE "unavailable" line naming the error class
+  — it never breaks the report. The timed-out thread is abandoned (daemon).
+* `tool_stats_model` appends these sections after the base ones; their days extend the "all"
+  range and their projects join the filter. A section is data + widget specs, so it inherits the
+  interval switch, the previous-interval comparison, the project filter and the semantic palette
+  (`docs/tool_report.md`) for free.
+
+The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `searchlog`) and the
+semantic colour tokens are the base's one layout (`project/report/tool_report.html`); a widget spec
+names a **meaning** (e.g. a series `kind: "failure"`), the renderer picks the token — so a new
+section inherits the palette without naming colours. The base only **discovers and folds**; it
+names no extension. Reading the stores and shaping the buckets is the extension's side.
+
 ## 4. Versioning
 
 * The base exposes its version once: `importlib.metadata.version("clacoto")` for a pip
@@ -369,4 +431,5 @@ one in: the base never depends on, imports or names the graduated extension.
 | The domain declaration and thresholds | `src/clacoto/clacoto/code_/code_domain.py` |
 | The graduation report | `src/clacoto/clacoto/code_/code_graduation.py` |
 | Extension discovery (entry points) | `src/clacoto/clacoto/clacoto_extensions.py` |
+| Report-section discovery (entry points) | `src/clacoto/clacoto/clacoto_stats_sections.py` |
 | `usage_signals` / tool decisions | `docs/project_tools.md`, `tool_usage_decisions.py` |

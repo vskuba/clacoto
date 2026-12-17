@@ -5,8 +5,10 @@
 > app shell: the report model is embedded as JSON and the widgets are drawn client-side, so the
 > interval, the comparison with the previous interval and the project filter switch without
 > regeneration. The first consumer is `src/clacoto/tool_/tool_stats.py`: the `usage.jsonl` journals
-> (searches and launches), `recipes.jsonl` (what was shown) and `missing.jsonl` (what was not found)
-> plus the inventory are collected once over a 90-day window into per-day buckets per section. The
+> (searches and launches), `recipes.jsonl` (the find show journal — search cards shown; the file name
+> is historical), `missing.jsonl` (what was not found) and the real `.recipe/*.jsonl` stores of every
+> known project root (read-only) plus the inventory are collected once over a 90-day window into
+> per-day buckets per section. The
 > short entry is `cct stats`; the terminal prints a handful of KPI lines with deltas and the HTML
 > path, the full picture lives in the page. The `/tool-stats` hook command keeps working and answers
 > a human without a single token of the model.
@@ -29,7 +31,7 @@ cct stats --refresh             # force a recompute of the cached machine-wide r
 cct stats --refresh --quiet     # what the background self-refresh runs: recompute, print nothing
 cct stats --out                 # also write a per-project copy (a dated file in the reports dir)
 cct stats --out copy.html       # also write a per-project copy to an explicit path
-cct stats --show-queries        # embed full journal query texts (default: top words only)
+cct stats --hide-queries        # reduce query texts to top words for a shareable page (default: full queries)
 cct stats --html out.html       # an explicit file; --pdf out.pdf prints PDF (Chrome is needed)
 ```
 
@@ -50,14 +52,24 @@ keeps the legacy markdown/HTML/PDF path (`tool_stats_collect` → `tool_stats_re
 The live HTML report is a set of sections, each a list of widgets over per-day buckets. A section is
 data plus a widget spec — never template code; a new section adds a collector and a spec, not a
 renderer. The widget vocabulary is fixed: `kpi` (value + delta), `timeseries`, `bar` (top-N),
-`table` (sortable), `list`, `funnel` — one renderer each in the layout.
+`table` (sortable), `list`, `funnel`, `searchlog` (console-style search lines), `recipelog`
+(console-style recipe chains) — one renderer each in the layout. Every series and bar names a
+semantic **`kind`** — `neutral`/`volume` (blue), `failure`/`miss`/`deny` (pale pink), `success`
+(green), `warning` (amber) — and the renderer picks the palette token by meaning, never by series
+index, so a new section inherits the one colour scheme (the `--neutral`, `--failure`, `--success`,
+`--warning` theme tokens, light and dark; the dark pale pink keeps WCAG non-text contrast ≥ 3:1
+against the card). The `searchlog` widget mirrors the PostToolUse show-hook line
+`Search: "query" → tool ✓`: a confident exact match is a green ✓, a found-but-not-confident hit a
+yellow `?`, a miss a pale-pink "nothing found"; identical queries collapse with a ×N badge, newest
+first, filterable by interval and project. The verdict comes from the find event's `verdict` field
+when present, else its stored top score, else `?` (unknown — never a confident ✓).
 
 | Section | Widgets | What fills it |
 |--------|---------|-------------|
-| Overview | KPI tiles (runs, failures, searches, hit rate, sessions, recipes shown/run, not found), an activity timeseries | the usage journal + the recipe and miss journals, per day |
+| Overview | KPI tiles (runs, failures, searches, hit rate, sessions, search cards shown, recipe runs, not found), an activity timeseries | the usage journal + the recipe and miss journals, per day |
 | Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, layer-vs-project bars, runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table with a median-sec column | run events + per-run durations; the layer flag from the inventory modules |
-| Search | finds / hit-rate / followed / zero KPIs, a search funnel, a searches-per-day timeseries, a zero-result list, not-found KPIs and a miss table | find events (probes excluded) + `missing.jsonl` |
-| Recipes | shown / saved / run / new KPIs, a recipes-per-day timeseries, a sortable recipe table | `recipes.jsonl` + recipe runs |
+| Search | finds / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
+| Recipes | total / new-in-interval / recipe-runs / steps-per-recipe KPIs, by-area and by-storage-reason bars, a console-style chain list ("task" → tool₁ → tool₂, area + reason); an honest empty state ("No recipes saved yet" + the `tool_recipe_save` example) at zero | the real `.recipe/*.jsonl` stores of every known project root (read-only) + recipe run events |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars, a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
 | Deploy / integrate | runs / ok-runs / failed-runs / held-lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns | the unified journal `deploy.integrate` |
@@ -101,10 +113,11 @@ typical run. The Tools table and the top-tools bars carry each tool's own median
 computed client-side over any interval from the per-tool duration lists; `_tool_stats_quantile`
 mirrors the layout's `quantile` so the terminal and the page agree.
 
-**Privacy for sharing.** By default the page carries no full query texts: zero-result queries become
-a top-words list (letter tokens of length >= 4 with counts), and miss-step / recipe labels are reduced
-to their top three words, with the group keys anonymized (a short hash). `--show-queries` embeds the
-full journal query texts instead. Either way there is no prompt text, no command bodies, no miss
+**Privacy for sharing.** The report is local (in `~/.cache`), so by default it shows the full journal
+query texts in the console-style search log. `--hide-queries` produces a shareable page: query texts,
+miss-step and recipe-task labels reduce to their top words (letter tokens of length >= 4), and the
+group keys are anonymized (a short hash). `--show-queries` is kept as a deprecated no-op alias (full
+queries are now the default). Either way there is no prompt text, no command bodies, no miss
 `context` (a human's last line) and no transcript text — the tokens section carries counts only.
 The header's `window N d` is the real collected span (for `all`, the
 number of days from the first event to today, not 0).
@@ -228,7 +241,7 @@ The default machine-wide `cct stats` answers from a stable cache, not a fresh co
   `CLACOTO_STATS_CACHE_TTL_S` (3600 s = 1 h) and its `version` matches; otherwise it recomputes.
   `--refresh` forces a recompute; `--quiet` prints nothing (the background use). A per-project
   `.clacoto/report/` copy is written only with `--out` (bare — a dated file; or an explicit path).
-* **Filtered requests keep the legacy path.** `--project`, `--root`, `--days`, `--show-queries`,
+* **Filtered requests keep the legacy path.** `--project`, `--root`, `--days`, `--hide-queries`,
   `all`, or a window wider than 90 days collect fresh and write a dated file to the reports dir;
   they never overwrite the machine-wide cache.
 * **Self-refresh on the prompt.** A `record` check of the hook dispatcher
@@ -266,10 +279,10 @@ model = tool_stats_refresh()             # force a recompute and rewrite the sta
    without a record in `recipes.jsonl` and without a transcript does not get into the scope.
 2. **A search's label is not a project**: `tool_find_steps` is written from a sub-package, not from
    the root; the map of sessions stands above the label.
-3. **Privacy**: by default the model carries tool names and counts only — query texts are reduced to
-   top words (length >= 4) and the group keys anonymized; `--show-queries` embeds the full journal
-   query texts. Either way no prompt text, no command bodies, and the miss `context` (a human's last
-   line) is dropped, so the page may be shared.
+3. **Privacy**: the report is local, so by default the model carries the full journal query texts (the
+   console search log shows them); `--hide-queries` reduces query texts to top words (length >= 4) with
+   the group keys anonymized for a shareable page (`--show-queries` is a deprecated no-op alias). Either
+   way no prompt text, no command bodies, and the miss `context` (a human's last line) is dropped.
 4. **The grouping of misses is textual** (case, spaces, punctuation): synonyms are different
    strings, the number of repeats is honestly understated, as a lower edge.
 5. **A PDF requires Chrome** on the host; without it `--pdf` falls in `pdf_print_html`.

@@ -176,6 +176,47 @@ def test_a_pycache_only_leftover_directory_is_not_a_namespace(tmp_path):
     assert [name for name, _ in da._about_namespaces(tmp_path)] == ['live_']
 
 
+def test_packaged_sync_mirrors_the_page_and_is_idempotent(tmp_path):
+    """The packaged copy mirrors the checkout page byte-for-byte; a second sync is a no-op."""
+    root = tmp_path
+    page = root / da.DOCS_ABOUT_PAGE
+    page.parent.mkdir(parents=True)
+    page.write_text('<html>about v1</html>', encoding='utf-8')
+    assert da.docs_about_packaged_sync(root) is True
+    packaged = root / da.DOCS_ABOUT_PACKAGED
+    assert packaged.read_bytes() == page.read_bytes()
+    assert da.docs_about_packaged_sync(root) is False        # already current — no write
+    page.write_text('<html>about v2</html>', encoding='utf-8')
+    assert da.docs_about_packaged_sync(root) is True         # drift healed
+    assert packaged.read_bytes() == page.read_bytes()
+
+
+def test_packaged_sync_without_source_is_graceful(tmp_path):
+    """No checkout page — nothing to mirror, False, never a crash."""
+    assert da.docs_about_packaged_sync(tmp_path) is False
+    assert not (tmp_path / da.DOCS_ABOUT_PACKAGED).exists()
+
+
+def test_regenerate_mirrors_the_about_page_into_the_package(tmp_path):
+    """A --docs regenerate of the About page also lands the packaged copy (wheel == checkout)."""
+    root = _fake_tree(tmp_path)
+    names = [name for rel, name, _ in db.DOCS_BLOCKS if rel == da.DOCS_ABOUT_PAGE]
+    page = root / da.DOCS_ABOUT_PAGE
+    page.parent.mkdir(parents=True)
+    markers = '\n'.join(f'<!-- generated:{n} -->\n<!-- /generated:{n} -->' for n in names)
+    page.write_text(f'<html>\n{markers}\n</html>\n', encoding='utf-8')
+    db.docs_blocks_regenerate(root)
+    assert (root / da.DOCS_ABOUT_PACKAGED).read_bytes() == page.read_bytes()
+
+
+def test_committed_packaged_copy_matches_the_checkout_page():
+    """The committed wheel copy is byte-identical to the generated page — the drift guard."""
+    from clacoto.config_.config_root import config_root_layer_checkout
+    root = config_root_layer_checkout(da.__file__)
+    assert root is not None, 'this test runs in the checkout'
+    assert (root / da.DOCS_ABOUT_PACKAGED).read_bytes() == (root / da.DOCS_ABOUT_PAGE).read_bytes()
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: five namespaces, hook tables, a dispatcher, a skill, seams."""
     demo = root / 'src' / 'clacoto' / 'demo_'

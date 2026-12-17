@@ -195,6 +195,18 @@ def tool_recipe_root() -> Path:
     return _ROOT_CACHE
 
 
+def tool_recipe_store_root_of(start) -> Path:
+    """The main recipe-owning root of an arbitrary directory (a worktree leads to its main root).
+
+    Search: recipe root of a given directory, resolve a worktree to its recipe root, foreign project recipe root
+
+    The public form of the resolver `tool_recipe_root` uses for the current directory: the stats
+    report scans the `.recipe` stores of every known project root, and a session cwd may be a linked
+    worktree whose recipes live in the main root. Read-only; outside git — the directory itself.
+    """
+    return _tool_recipe_root_of(Path(start))
+
+
 def tool_recipe_dir() -> Path:
     """The recipes folder of the current run: `TOOL_RECIPE_DIR` or `<project root>/.recipe/`.
 
@@ -227,6 +239,36 @@ def tool_recipe_load(warn: bool = True) -> list[dict]:
     owner = str(tool_recipe_root()) if not os.environ.get(TOOL_RECIPE_DIR_ENV, '').strip() \
         else str(folder)
 
+    recipes = []
+    for path in sorted(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
+        for number, line in enumerate(_read_jsonl(path.read_text(encoding='utf-8')), 1):
+            recipe = line if isinstance(line, dict) else None
+            problems = tool_recipe_check(recipe) if recipe is not None \
+                else ['line is not a JSON object']
+            if problems:
+                if warn:
+                    print(f'⚠ Recipe skipped ({path.name}:{number}): {problems[0]}',
+                          file=sys.stderr)
+                continue
+            recipes.append({**recipe, '_root': owner, '_area': path.stem})
+    return recipes
+
+
+def tool_recipe_store_dir_load(folder, owner: str = '', warn: bool = False) -> list[dict]:
+    """Read recipes from an explicit `.recipe` folder, read-only — the stats report scans many roots.
+
+    Search: read recipes from a given folder, load recipes of a foreign project root, scan recipe stores read-only
+
+    The store itself only knows the current run's root (`tool_recipe_load`); the stats report
+    attributes recipes across every known project root, so it reads each root's `.recipe/*.jsonl`
+    through this helper. Nothing is written. A broken line or an unfit recipe is skipped (to stderr
+    with `warn`); every recipe gets `_root` (the owner root) and `_area` (the file name stem). A
+    missing folder yields an empty list. The parsing and the check are the same as `tool_recipe_load`.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    owner = owner or str(folder.parent)
     recipes = []
     for path in sorted(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
         for number, line in enumerate(_read_jsonl(path.read_text(encoding='utf-8')), 1):

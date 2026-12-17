@@ -26,6 +26,12 @@ from pathlib import Path
 # The page these blocks render into — registered in `docs_blocks.DOCS_BLOCKS`.
 DOCS_ABOUT_PAGE = 'docs/about/clacoto.html'
 
+# The copy shipped inside the package so a pip/wheel install (which carries no `docs/`) still
+# serves the About page beside the stats report. `docs_about_packaged_sync` mirrors the generated
+# page here on every `--docs` run; a test guards the two byte-for-byte. The package-data glob
+# `**/*.html` ships it; `tool_stats._tool_stats_about_packaged` reads it via importlib.resources.
+DOCS_ABOUT_PACKAGED = 'src/clacoto/docs_/about/clacoto.html'
+
 # The module the hook tables live in, relative to the tree root.
 DOCS_ABOUT_HOOK_MODULE = 'src/clacoto/clacoto/clacoto_hook.py'
 DOCS_ABOUT_EXT_MODULE = 'src/clacoto/clacoto/clacoto_extensions.py'
@@ -292,6 +298,31 @@ def docs_about_extensions(root) -> str:
     return ('<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th>'
             '<th>Declared as</th><th>What it carries</th></tr></thead><tbody>'
             + body + '</tbody></table></div>' + tail)
+
+
+# --- The packaged copy ---
+
+def docs_about_packaged_sync(root) -> bool:
+    """Mirror the generated About page into the package so a wheel ships it; True when written.
+
+    Search: sync about page into package, packaged about copy, wheel about page
+
+    The checkout page (`DOCS_ABOUT_PAGE`) is the source; this copies it byte-for-byte to
+    `DOCS_ABOUT_PACKAGED` under `src/clacoto`, which the package-data glob ships and
+    `tool_stats._tool_stats_about_packaged` reads in a wheel install. Already current — no write,
+    False; the source absent — False, never a crash. `docs_blocks_regenerate` calls it after the
+    blocks land, and a test asserts the two files never drift.
+    """
+    src = Path(root) / DOCS_ABOUT_PAGE
+    dst = Path(root) / DOCS_ABOUT_PACKAGED
+    if not src.is_file():
+        return False
+    data = src.read_bytes()
+    if dst.is_file() and dst.read_bytes() == data:
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(data)
+    return True
 
 
 # --- The private helpers ---
