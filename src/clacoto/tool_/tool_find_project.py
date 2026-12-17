@@ -271,7 +271,7 @@ class ToolFindProject(ABC):
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem] [--probe]` — the base parses the words and the flags.
+        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem] [--probe] [--note]` — the base parses the words and the flags.
 
         The project entry point: `cct find` needs only
         `tool_find_project_main(ClacotoFind)`.
@@ -317,7 +317,19 @@ class ToolFindProject(ABC):
                         help='a verification probe, not a person\'s search: the journal marks it '
                              'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
                              'in the environment does the same')
+        ap.add_argument('--note', action='store_true',
+                        help='confirm/correct the outcome draft of a query: '
+                             '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
+                             'writes the trusted search-memory record (docs/search_memory.md)')
         ns = ap.parse_args(argv)
+
+        if ns.note:
+            # The confirmation route: no search — the query names the intent, the rest is the note.
+            from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
+            query = ns.query[0] if ns.query else ''
+            ok, text = outcome_draft_note(query, ' '.join(ns.query[1:]))
+            print(text)
+            raise SystemExit(0 if ok else 1)
 
         if ns.probe:
             # The verification probe: every journal write of the run is marked synthetic at the

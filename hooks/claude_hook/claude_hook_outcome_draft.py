@@ -1,0 +1,48 @@
+"""Stop / UserPromptSubmit record hook — the cheap outcome-draft capture after a search.
+
+Search: outcome draft record hook, capture the search outcome on stop, the memory record check.
+
+The record half of the search memory (design §7, `docs/search_memory.md`): on Stop (and on a new
+user prompt, which closes the open windows) it calls `outcome_draft_refresh` — incremental from a
+per-session watermark, heavy transcript parsing only for the finds not yet closed. It writes drafts
+to the project's local store and never blocks: the entry always returns ``{}``, the capture is
+failure-soft, and `TOOL_USAGE_OFF=1` turns it off. Registered `kind='record'` in the base
+dispatcher (`clacoto_hook.CLACOTO_HOOK_CHECKS`); the card's own kind is `show` (a record check is
+never gated, the dispatcher's record lane runs it within `CLACOTO_HOOK_RECORD_CAP_MS`).
+"""
+
+HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'show', 'budget_ms': 100}
+
+
+def claude_hook_outcome_draft(event: dict) -> dict:
+    """Refresh the outcome drafts of the closed search windows — always ``{}``, never blocks.
+
+    Search: outcome draft hook entry, the stop record check, capture drafts after a find.
+
+    Reads the event's cwd (the project root) and session id; a UserPromptSubmit closes this
+    session's open windows. Everything heavy is inside `outcome_draft_refresh`, imported lazily
+    so the hook module stays stdlib-only at the top. Any failure is swallowed — a hook that
+    cannot write never breaks the turn.
+    """
+    from clacoto.tool_.outcome.outcome_draft import outcome_draft_refresh
+    event = event or {}
+    try:
+        outcome_draft_refresh(root=str(event.get('cwd') or '') or None,
+                              session=str(event.get('session_id') or ''),
+                              prompt=str(event.get('hook_event_name') or '') == 'UserPromptSubmit')
+    except Exception:
+        pass
+    return {}
+
+
+if __name__ == '__main__':
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_outcome_draft, HOOK))

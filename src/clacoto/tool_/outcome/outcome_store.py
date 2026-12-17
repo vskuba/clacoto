@@ -1,0 +1,296 @@
+"""The per-project outcome store: trusted records in git, drafts and counters machine-local.
+
+Search: outcome store per project, trusted memory record, local draft store, the memory
+gitignore, migrate-read old recipes, atomic outcome write, the outcome file lock.
+
+Design §6b (owner-approved): everything per project. A trusted record — the OUTCOME pattern
+only — lives in `<project>/.clacoto/memory/<intent-id>.json` (committed: one project's knowledge,
+sorted keys, stable formatting, no timestamps/sessions/counters). Drafts, counters, evidence and
+timestamps live in `<project>/.clacoto/memory/local/` (gitignored — the setup helper appends the
+mark; this module also ensures it on the first local write). No `.clacoto/` — a no-op.
+
+The project root is the MAIN checkout of the git repository: a linked worktree resolves through
+the git common dir (`tool_recipe_store_root_of`, the recipes' own resolver — superproject →
+common-dir → toplevel → cwd), so every worktree writes the main repo's local dir. Writes are
+atomic (a temp sibling, then `os.replace`); the local counters ride under an exclusive `fcntl`
+file lock (parallel subagents share one store). Every write is failure-soft: a store that cannot
+write never breaks the tool or the hook. `TOOL_USAGE_OFF=1` turns the automatic bookkeeping off
+(the same switch as the usage journal); an explicit `--note` still writes.
+
+Migrate-read: the old `<project>/.recipe/*.jsonl` recipes are readable as outcome records
+(`outcome_store_migrate`) — no rewrite yet; the trusted store is the new home.
+"""
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+
+from clacoto.config_.config_root import CLACOTO_DIR
+from clacoto.tool_.outcome.outcome import (OUTCOME_QUERIES_MAX, OutcomeRecord,
+                                           outcome_intent_id, outcome_phrase)
+from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_recipe_split_fn,
+                                                    tool_recipe_store_dir_load,
+                                                    tool_recipe_store_root_of)
+
+# The memory folder under .clacoto/ and its machine-local half (design §6b).
+OUTCOME_STORE_FOLDER = 'memory'
+OUTCOME_STORE_LOCAL = 'local'
+# The gitignore mark the setup helper appends and the first local write ensures.
+OUTCOME_STORE_GITIGNORE = f'{CLACOTO_DIR}/memory/local/'
+# The watermark file: per-session cursors of the draft record check (local, never committed).
+OUTCOME_STORE_WATERMARK = 'watermark'
+
+
+def outcome_store_root(start=None) -> Path:
+    """The MAIN project root of a directory — a worktree resolves to its main checkout.
+
+    Search: outcome project root, main checkout for memory, worktree memory root.
+
+    The recipes' own resolver (`tool_recipe_store_root_of`): superproject → git common dir →
+    toplevel → cwd. Outside git — the directory itself. Read-only, never writes.
+    """
+    return tool_recipe_store_root_of(Path(start) if start is not None else Path.cwd())
+
+
+def outcome_store_dirs(start=None):
+    """The store's three places `(root, memory, local)` — or None when there is no `.clacoto/`.
+
+    Search: outcome store directories, memory and local dirs, no clacoto no-op.
+
+    No `.clacoto/` at the main root — None (the design's no-op: a directory that is not a
+    clacoto project learns nothing). The local dir is not created here — only the writer creates.
+    """
+    root = outcome_store_root(start)
+    if not (root / CLACOTO_DIR).is_dir():
+        return None
+    memory = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+    return root, memory, memory / OUTCOME_STORE_LOCAL
+
+
+def outcome_store_trusted_load(root) -> dict:
+    """Every trusted record of a project: `{intent-id: record dict}`; a broken file is skipped.
+
+    Search: load trusted outcomes, read the memory records, trusted outcome store load.
+    """
+    memory = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+    out = {}
+    try:
+        files = sorted(memory.glob('*.json'))
+    except OSError:
+        return out
+    for path in files:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get('outcome'):
+            out[path.stem] = data
+    return out
+
+
+def outcome_store_trusted_one(root, intent: str):
+    """One trusted record by intent id — its dict, or None when the intent is not trusted yet.
+
+    Search: one trusted outcome, read a memory record by intent, trusted record lookup.
+    """
+    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get('outcome') else None
+
+
+def outcome_store_trusted_save(root, intent: str, record) -> bool:
+    """Write a trusted record — the pattern only, sorted keys, stable formatting, atomic.
+
+    Search: save a trusted outcome, write the memory record, trusted record atomic write.
+
+    No timestamps, sessions or counters ride into the committed file: only the six pattern
+    fields and the query match keys. The caller lints first (`outcome_lint`); this writes.
+    Failure-soft — False when the write did not land.
+    """
+    record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
+    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    text = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True, indent=1) + '\n'
+    return _outcome_store_atomic(path, text)
+
+
+def outcome_store_trusted_drop(root, intent: str) -> bool:
+    """Remove a trusted record (demotion on drift) — True when a file was really removed.
+
+    Search: drop a trusted outcome, demote a memory record, remove the trusted record.
+    """
+    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def outcome_store_local_load(root, intent: str):
+    """One local draft state by intent — its dict, or None; a broken/missing file is None.
+
+    Search: load a draft state, local outcome read, the draft counters.
+    """
+    path = _outcome_store_local_path(root, intent)
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def outcome_store_local_save(root, intent: str, state: dict) -> bool:
+    """Write a local draft state atomically (the caller holds `outcome_store_lock`).
+
+    Search: save a draft state, local outcome write, draft counters atomic write.
+    """
+    path = _outcome_store_local_path(root, intent)
+    text = json.dumps(state, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return _outcome_store_atomic(path, text)
+
+
+def outcome_store_local_list(root) -> dict:
+    """Every local draft state of a project: `{intent: state}` (the watermark is not a draft).
+
+    Search: list local drafts, all draft states, the show check's draft source.
+    """
+    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    out = {}
+    try:
+        files = sorted(local.glob('*.json'))
+    except OSError:
+        return out
+    for path in files:
+        if path.stem == OUTCOME_STORE_WATERMARK:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            out[path.stem] = data
+    return out
+
+
+@contextlib.contextmanager
+def outcome_store_lock(root, intent: str):
+    """The exclusive file lock of one intent's local state — parallel subagents serialize here.
+
+    Search: outcome file lock, lock a draft counter, parallel writers lock.
+
+    A sidecar `<intent>.lock` in the local dir (the state file itself is replaced atomically,
+    so the lock cannot ride on it). The first lock creates the local dir and ensures the
+    gitignore mark. Raises OSError when the place cannot be created — the caller is failure-soft.
+    """
+    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    local.mkdir(parents=True, exist_ok=True)
+    outcome_store_gitignore(root)
+    fd = os.open(str(local / f'{intent}.lock'), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(fd)
+
+
+def outcome_store_watermark_load(root) -> dict:
+    """The draft record check's per-session cursors: `{session: last closed find time}`.
+
+    Search: outcome watermark load, the record check cursor, incremental draft watermark.
+    """
+    path = _outcome_store_local_path(root, OUTCOME_STORE_WATERMARK)
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def outcome_store_watermark_save(root, marks: dict) -> bool:
+    """Write the per-session cursors atomically (under the watermark lock).
+
+    Search: outcome watermark save, move the record check cursor, watermark write.
+    """
+    path = _outcome_store_local_path(root, OUTCOME_STORE_WATERMARK)
+    text = json.dumps(marks, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return _outcome_store_atomic(path, text)
+
+
+def outcome_store_gitignore(root) -> bool:
+    """Ensure `.clacoto/memory/local/` is gitignored — append the mark once, failure-soft.
+
+    Search: memory local gitignore, ignore the draft store, append the gitignore mark.
+
+    The setup helper (`project_tools_init`) appends the same mark from `PROJECT_TOOLS_GITIGNORE`;
+    this is the runtime guarantee for a project that has not re-run setup. Idempotent: the mark
+    already present — nothing written. True when a line was appended.
+    """
+    file = Path(root) / '.gitignore'
+    try:
+        have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
+        if OUTCOME_STORE_GITIGNORE in have:
+            return False
+        chunk = OUTCOME_STORE_GITIGNORE + '\n'
+        file.write_text((have.rstrip('\n') + '\n\n' + chunk) if have else chunk,
+                        encoding='utf-8')
+        return True
+    except OSError:
+        return False
+
+
+def outcome_store_migrate(root) -> dict:
+    """Read the old `.recipe/*.jsonl` recipes as outcome records — no rewrite (migrate-read).
+
+    Search: migrate-read recipes, old recipe as outcome, recipe to outcome record.
+
+    A recipe's task becomes the Outcome phrase; each step's `path.py:name` reference becomes a
+    Do line (`cct pkg.module name`); its phrases plus the task are the query keys. The intent id
+    comes from the task. Recipes with no resolvable step are skipped. The trusted store is
+    untouched — this only reads (through the recipes' own read-only folder loader).
+    """
+    folder = Path(root) / TOOL_RECIPE_FOLDER
+    out = {}
+    for recipe in tool_recipe_store_dir_load(folder, owner=str(root)):
+        task = str(recipe.get('task') or '').strip()
+        if not task:
+            continue
+        do = []
+        for step in recipe.get('steps') or []:
+            parsed = tool_recipe_split_fn(step.get('fn', ''))
+            if not parsed:
+                continue
+            where, name = parsed
+            module = where[:-3].replace('/', '.') if where.endswith('.py') else where.replace('/', '.')
+            do.append(f'cct {module} {name}')
+        if not do:
+            continue
+        queries = list(dict.fromkeys([task] + [str(p) for p in recipe.get('phrases') or []]))
+        record = OutcomeRecord(outcome=outcome_phrase(task), kind='tool', do=do,
+                               queries=queries[:OUTCOME_QUERIES_MAX])
+        out[outcome_intent_id(task)] = record.to_dict()
+    return out
+
+
+def _outcome_store_local_path(root, intent: str) -> Path:
+    """The local state file of one intent (or the watermark)."""
+    return Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL / f'{intent}.json'
+
+
+def _outcome_store_atomic(path: Path, text: str) -> bool:
+    """Write text atomically: a temp sibling, then os.replace; failure-soft (False on OSError)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+        tmp.write_text(text, encoding='utf-8')
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        return False

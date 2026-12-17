@@ -165,6 +165,7 @@ month that was two different documents with one name.
 | `observability_rules.md` | Observability Rules — the execution trace |
 | `opensearch.md` | OpenSearch logs — the CLI output contract: an empty agg and the env in watch |
 | `osint.md` | OSINT traces: the CT log, the answer's flavor, the archive, keys, storefronts, twins, Wikipedia |
+| `outcome_pattern.md` | Outcome Pattern — the record shape of a learned search outcome |
 | `page_slice.md` | Page slice — a list page in one answer |
 | `panel.md` | The panel skeleton (`dashboard/src/panel/`) |
 | `pdf_report.md` | pdf_report — a PDF report from a folder with artifacts: printing, previews, checks |
@@ -181,6 +182,7 @@ month that was two different documents with one name.
 | `rest_probe.md` | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) |
 | `retrospective.md` | Retrospective — a tools review after a task |
 | `round.md` | Rounds and visits — `src/clacoto/round_/`: do once in N seconds while the shift runs |
+| `search_memory.md` | Search Memory — how a search learns its outcome |
 | `setting_state.md` | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers |
 | `socketio.md` | socket.io 2 without a browser: the site's chat by text frames |
 | `sql_align.md` | Reconciling column lists in code (sql_align) |

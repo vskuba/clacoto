@@ -49,7 +49,7 @@ def test_is_target_answers_only_for_registered_rows():
 
 def test_target_checks_and_names():
     """The checks of a target come in the table's order; the names are the wiring strings."""
-    assert ch.clacoto_hook_target_checks('Stop') == ('stray_file',)
+    assert ch.clacoto_hook_target_checks('Stop') == ('stray_file', 'outcome_draft', 'outcome')
     assert ch.clacoto_hook_target_checks('SessionEnd') == ()
     assert set(ch.clacoto_hook_target_names()) == \
         {f'{event}:{matcher}' if matcher else event for event, matcher in ch.CLACOTO_HOOK_EVENTS}

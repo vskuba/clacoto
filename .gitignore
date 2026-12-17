@@ -21,5 +21,9 @@ dist/
 # never a commit — the same guard setup writes into every project's .gitignore.
 .clacoto/.env
 
+# The search memory's machine-local half: drafts, counters, evidence, timestamps (the trusted
+# records in .clacoto/memory/ ARE committed; design §6b, docs/search_memory.md).
+.clacoto/memory/local/
+
 # machine-local check profile (absolute venv paths), read by deploy_integrate and dsh-board --kind
 .clacoto/dsh.json

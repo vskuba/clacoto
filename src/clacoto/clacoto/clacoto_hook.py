@@ -176,6 +176,20 @@ CLACOTO_HOOK_CHECKS = {
                       'module': 'claude_hook.claude_hook_stats_refresh',
                       'func': 'claude_hook_stats_refresh',
                       'tools': (), 'kind': 'record', 'budget_ms': 100},
+    # The search memory (design §7, docs/search_memory.md): the record check builds the outcome
+    # drafts of the closed search windows (incremental from a watermark, never holds the turn);
+    # the confirmation gate blocks the turn once with the confirm/skip commands, so the agent — not
+    # only the human — sees the ask. Both are silent no-ops outside a .clacoto/ project and under
+    # TOOL_USAGE_OFF; the gate is silent too on stop_hook_active and in a DSH subagent/card session.
+    'outcome_draft': {'file': 'hooks/claude_hook/claude_hook_outcome_draft.py',
+                      'module': 'claude_hook.claude_hook_outcome_draft',
+                      'func': 'claude_hook_outcome_draft',
+                      'tools': (), 'kind': 'record', 'budget_ms': 100},
+    'outcome': {'file': 'hooks/claude_hook/gate/claude_hook_gate_outcome.py',
+                'module': 'claude_hook.gate.claude_hook_gate_outcome',
+                'func': 'claude_hook_gate_outcome',
+                'tools': (), 'kind': 'gate', 'budget_ms': 100,
+                'valve': 'CLAUDE_GATE_OUTCOME_PASS'},
 }
 
 # The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated
@@ -190,8 +204,8 @@ CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Bash'): ('find_first', 'deploy', 'stray_file'),
     ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
-    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh'),
-    ('Stop', ''): ('stray_file',),
+    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),
+    ('Stop', ''): ('stray_file', 'outcome_draft', 'outcome'),
 }
 
 # The event target of the launcher argument: `Event`, or `Event:matcher`.

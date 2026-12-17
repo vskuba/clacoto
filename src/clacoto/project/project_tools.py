@@ -742,9 +742,10 @@ PROJECT_TOOLS_SCAFFOLD = {
     'conftest.py': 'conftest.py.tmpl',
 }
 # What is appended to `.gitignore`: local keys, personal recipes, the project's venv, the pytest
-# cache and the local Claude Code settings (they hold this machine's absolute paths) stay out of git.
+# cache, the local Claude Code settings (they hold this machine's absolute paths) and the search
+# memory's machine-local drafts/counters stay out of git (the trusted records ARE committed).
 PROJECT_TOOLS_GITIGNORE = ('.env.local', '.clacoto/.env', '.recipe/', '.venv', '__pycache__/',
-                           '.claude/settings.local.json')
+                           '.claude/settings.local.json', '.clacoto/memory/local/')
 # The marker of the section in `CLAUDE.md` — idempotence of the edit is checked by it, not by file name.
 # ⚠ The heading of an old section, kept in the project's language: it is data matched in the
 # CLAUDE.md files written before markers existed.

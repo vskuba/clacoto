@@ -21,6 +21,7 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../doc
 | [`claude_hook_gate_code_review.py`](claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
 | [`claude_hook_gate_deploy.py`](claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
 | [`claude_hook_gate_find_first.py`](claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
+| `claude_hook_gate_outcome.py` | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |
 | [`claude_hook_gate_stray_file.py`](claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
 | [`claude_hook_gate_tool_exists_check.py`](claude_hook_gate_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
 | [`claude_hook_gate_tool_shadow.py`](claude_hook_gate_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |

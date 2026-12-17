@@ -202,7 +202,8 @@ def test_kinds_returns_a_fresh_copy():
     """The base-owned kinds come back with their text policy; mutating the copy leaves the source."""
     kinds = clacoto_journal_kinds()
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
-                          'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate'}
+                          'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate',
+                          'memory.draft', 'memory.trusted', 'memory.demoted'}
     assert kinds['find.miss']['human_fields'] == ('query', 'step', 'context')
     kinds['tool.run']['text_fields'] = ()
     assert clacoto_journal_kinds()['tool.run']['text_fields'] == ('name',)

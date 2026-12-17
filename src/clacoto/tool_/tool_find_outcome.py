@@ -25,9 +25,15 @@ and persists NO learned store. The only file it writes is a transcript parse cac
 file's device/inode/mtime/size (the discipline of `tool_stats_tokens`), so an unchanged transcript is
 not read again — that cache holds categories and timestamps, never a learned outcome.
 
-Privacy: only the category, the tool names and the timestamps leave this module. A Bash command is
-inspected to tell cct/clacoto and dsh-board from ordinary shell work, but only the resulting category
-is kept — never a command body, a file content or a transcript text.
+`tool_find_outcome_actions` reads one find's window a second way — the tool_use actions themselves
+(name + input, in memory only) — the raw material the outcome draft (`tool_.outcome.outcome_draft`)
+masks into Do/Look before anything is stored. The classification stays here, one source of truth.
+
+Privacy: only the category, the tool names and the timestamps leave this module in the persisted
+cache. A Bash command is inspected to tell cct/clacoto and dsh-board from ordinary shell work, but
+only the resulting category is cached — never a command body, a file content or a transcript text.
+The window-actions reader returns inputs in memory only; its caller masks values to placeholders
+before any storage (design P6, `docs/search_memory.md`).
 
 Self-contained: the classification, the kinds and the transcript action reader live here so the
 stats search log (and, later, the search itself) import one source of truth.
@@ -37,7 +43,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
+from clacoto.claude_.session.claude_session_transcript import (claude_session_transcript_index,
+                                                               claude_session_transcript_path)
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # The window after a find: until the next find of the session or this many minutes, whichever first.
@@ -112,6 +119,67 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
     return {id(event): _outcome_classify(event, runs_by, finds_by, actions, gap) for event in finds}
 
 
+def tool_find_outcome_actions(find: dict, events: list) -> tuple:
+    """One find's window end and its tool_use actions — the outcome draft's raw material.
+
+    Search: window actions of a find, tool_use inputs after a search, the draft Do Look source.
+
+    The window is the classifier's own (`_outcome_end`: the next find of the session or the gap).
+    The actions are the assistant tool_use blocks inside it as ``(epoch, name, input)`` — Read
+    paths for Look, Bash commands for the Do argv. Returned IN MEMORY ONLY: nothing is cached or
+    persisted here; the caller (`tool_.outcome.outcome_draft`) masks values to placeholders before
+    any storage (design P6). Failure-soft: an unreadable transcript contributes no actions.
+
+    Args:
+        find: the find event whose window is read.
+        events: the live usage events (the next find of the session cuts the window).
+
+    Returns:
+        (end, actions): the window end epoch and the sorted, capped action list.
+    """
+    moment = float(find.get('t') or 0)
+    session = str(find.get('session') or '')
+    gap = TOOL_FIND_OUTCOME_GAP_MIN * 60
+    finds_by: dict = {}
+    for event in events:
+        if str(event.get('kind') or '') == 'find' and event.get('session'):
+            finds_by.setdefault(str(event['session']), []).append(float(event.get('t') or 0))
+    for rows in finds_by.values():
+        rows.sort()
+    end = _outcome_end(moment, finds_by, session, gap)
+    actions: list = []
+    path = claude_session_transcript_path(session, str(find.get('cwd') or ''))
+    if not path:
+        path = claude_session_transcript_index().get(session, '')
+    if not path:
+        return end, actions
+    try:
+        with open(path, encoding='utf-8') as handle:
+            for line in handle:
+                if '"tool_use"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get('type') != 'assistant':
+                    continue
+                stamp = _outcome_stamp(entry.get('timestamp'))
+                if not stamp or not moment < stamp <= end:
+                    continue
+                content = (entry.get('message') or {}).get('content')
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if isinstance(block, dict) and block.get('type') == 'tool_use':
+                        actions.append((stamp, str(block.get('name') or ''),
+                                        block.get('input') or {}))
+    except OSError:
+        pass
+    actions.sort(key=lambda row: row[0])
+    return end, actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+
+
 def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict, gap: float) -> dict:
     """One find → its outcome: a found tool run is verified; a different tool is inferred or unclear."""
     moment = float(event.get('t') or 0)
@@ -120,10 +188,7 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
     hitset = {tool_usage_name_key(str(h)) for h in raw_hits if h}
     shown = event.get('shown') or []
     found = str(shown[0] if shown else (raw_hits[0] if raw_hits else ''))
-    next_find = min((t for t in finds_by.get(session, []) if t > moment), default=None)
-    end = moment + gap
-    if next_find is not None:
-        end = min(end, next_find)
+    end = _outcome_end(moment, finds_by, session, gap)
     window = [(t, name) for t, name in runs_by.get(session, []) if moment < t <= end]
     for _t, name in window:
         if name in hitset:
@@ -144,6 +209,15 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
         if cat in cats:
             return {'kind': kind, 'found': found, 'used': ''}
     return {'kind': 'nothing', 'found': found, 'used': ''}
+
+
+def _outcome_end(moment: float, finds_by: dict, session: str, gap: float) -> float:
+    """The window end of a find: the next find of its session, or the gap — whichever first."""
+    next_find = min((t for t in finds_by.get(session, []) if t > moment), default=None)
+    end = moment + gap
+    if next_find is not None:
+        end = min(end, next_find)
+    return end
 
 
 def _outcome_namespace(name: str) -> str:

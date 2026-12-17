@@ -1,0 +1,136 @@
+"""Tests for the per-project outcome store: the main-root resolution (a worktree writes the main
+checkout), the no-op without .clacoto/, trusted/local read-write atomicity, the parallel-writer
+lock, the watermark, the gitignore mark and the migrate-read of old recipes."""
+import json
+import os
+import subprocess
+import threading
+
+import pytest
+
+from clacoto.tool_.outcome import outcome_store as S
+from clacoto.tool_.outcome.outcome import OutcomeRecord, outcome_intent_id
+
+_GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='vskuba', GIT_AUTHOR_EMAIL='vskuba@users.noreply.github.com',
+                GIT_COMMITTER_NAME='vskuba', GIT_COMMITTER_EMAIL='vskuba@users.noreply.github.com')
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A temp git project with a `.clacoto/` and one commit (so worktrees resolve)."""
+    main = tmp_path / 'main'
+    (main / '.clacoto').mkdir(parents=True)
+    (main / 'README.md').write_text('# demo\n', encoding='utf-8')
+    _git(main, 'init', '-q')
+    _git(main, 'add', '.')
+    _git(main, 'commit', '-qm', 'init')
+    return main
+
+
+def test_root_resolves_worktree_to_main(repo, tmp_path):
+    """A linked worktree's store root is the MAIN checkout — every worktree writes one store."""
+    work = tmp_path / 'work'
+    _git(repo, 'worktree', 'add', '-q', str(work))
+    assert S.outcome_store_root(work) == repo
+    assert S.outcome_store_root(repo) == repo
+    dirs = S.outcome_store_dirs(work)
+    assert dirs is not None and dirs[0] == repo
+    assert dirs[1] == repo / '.clacoto' / 'memory'
+
+
+def test_dirs_noop_without_clacoto(tmp_path):
+    """No `.clacoto/` at the root — None (the design's no-op)."""
+    bare = tmp_path / 'bare'
+    bare.mkdir()
+    assert S.outcome_store_dirs(bare) is None
+
+
+def test_trusted_save_load_drop(repo):
+    """A trusted record is the pattern only, sorted keys; load reads it; drop removes it."""
+    intent = outcome_intent_id('resend callback')
+    record = OutcomeRecord(outcome='Resend a callback', kind='tool', do=['cct demo_.demo_tool run'],
+                           queries=['resend callback'])
+    assert S.outcome_store_trusted_save(repo, intent, record)
+    path = repo / '.clacoto' / 'memory' / f'{intent}.json'
+    data = json.loads(path.read_text(encoding='utf-8'))
+    assert set(data) == {'outcome', 'kind', 'do', 'look', 'avoid', 'guard', 'queries'}
+    assert path.read_text(encoding='utf-8') == json.dumps(data, ensure_ascii=False, sort_keys=True, indent=1) + '\n'
+    assert S.outcome_store_trusted_one(repo, intent)['outcome'] == 'Resend a callback'
+    assert intent in S.outcome_store_trusted_load(repo)
+    assert S.outcome_store_trusted_drop(repo, intent)
+    assert S.outcome_store_trusted_one(repo, intent) is None
+    assert not S.outcome_store_trusted_drop(repo, intent)     # already gone — False
+
+
+def test_local_save_load_list(repo):
+    """Local states carry machine fields; the list skips the watermark; a broken file is skipped."""
+    intent = outcome_intent_id('a task')
+    state = {'intent': intent, 'query': 'a task', 'repeats': 1, 'record': {'kind': 'shell'}}
+    assert S.outcome_store_local_save(repo, intent, state)
+    assert S.outcome_store_local_load(repo, intent)['repeats'] == 1
+    S.outcome_store_watermark_save(repo, {'s1': 123.0})
+    listed = S.outcome_store_local_list(repo)
+    assert intent in listed and S.OUTCOME_STORE_WATERMARK not in listed
+    (repo / '.clacoto' / 'memory' / 'local' / 'broken.json').write_text('{not json', encoding='utf-8')
+    assert 'broken' not in S.outcome_store_local_list(repo)
+    assert S.outcome_store_local_load(repo, 'absent') is None
+
+
+def test_lock_serializes_parallel_writers(repo):
+    """Many threads increment one counter under the intent lock — no update is lost."""
+    intent = outcome_intent_id('shared counter')
+    S.outcome_store_local_save(repo, intent, {'n': 0})
+
+    def bump():
+        for _ in range(20):
+            with S.outcome_store_lock(repo, intent):
+                state = S.outcome_store_local_load(repo, intent)
+                state['n'] += 1
+                S.outcome_store_local_save(repo, intent, state)
+
+    threads = [threading.Thread(target=bump) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert S.outcome_store_local_load(repo, intent)['n'] == 120
+
+
+def test_watermark_round_trip(repo):
+    """The per-session cursors survive a save/load round trip."""
+    assert S.outcome_store_watermark_load(repo) == {}
+    S.outcome_store_watermark_save(repo, {'s1': 10.0, 's2': 20.0})
+    assert S.outcome_store_watermark_load(repo) == {'s1': 10.0, 's2': 20.0}
+
+
+def test_gitignore_mark_appended_once(repo):
+    """The first local write ensures the gitignore mark; a second write does not duplicate it."""
+    intent = outcome_intent_id('x')
+    with S.outcome_store_lock(repo, intent):
+        pass
+    text = (repo / '.gitignore').read_text(encoding='utf-8')
+    assert S.OUTCOME_STORE_GITIGNORE in text
+    assert S.outcome_store_gitignore(repo) is False        # already present
+    assert text.count(S.OUTCOME_STORE_GITIGNORE) == 1
+
+
+def test_migrate_reads_old_recipes(repo):
+    """An old `.recipe/*.jsonl` recipe reads as an outcome record — no rewrite of the recipe."""
+    recipe_dir = repo / '.recipe'
+    recipe_dir.mkdir()
+    recipe = {'id': 'resend-callback', 'task': 'resend a callback', 'phrases': ['resend callback'],
+              'steps': [{'text': 'resend it', 'fn': 'provider_/provider_callback.py:resend'}],
+              'why': 'order', 'why_text': 'the resend must follow the lookup'}
+    (recipe_dir / 'r.jsonl').write_text(json.dumps(recipe) + '\n', encoding='utf-8')
+    migrated = S.outcome_store_migrate(repo)
+    intent = outcome_intent_id('resend a callback')
+    assert intent in migrated
+    assert migrated[intent]['kind'] == 'tool'
+    assert migrated[intent]['do'] == ['cct provider_.provider_callback resend']
+    assert (recipe_dir / 'r.jsonl').is_file()              # the recipe itself is untouched
+    assert S.outcome_store_trusted_load(repo) == {}        # migrate-read writes no trusted record
+
+
+def _git(repo, *args):
+    subprocess.run(['git', '-C', str(repo), *args], check=True, env=_GIT_ENV,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -168,6 +168,39 @@ def test_zero_hit_find_unclear(tmp_path):
     assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': 'tool_.tool_usage'}
 
 
+def test_actions_window_and_inputs(transcripts, tmp_path):
+    """The window-actions reader returns the end and the tool_use (name, input) inside the window."""
+    transcripts('s1', [_use('Bash', NOW - 3500, {'command': 'cct demo_.demo_tool run <uuid>'}),
+                       _use('Read', NOW - 3400, {'file_path': '/p/docs/guide.md'}),
+                       _use('Edit', NOW - 2600, {})])      # outside the gap window (end NOW-2700)
+    find = _find('q', ['clacoto.demo_.demo_tool'], NOW - 3600)
+    end, actions = O.tool_find_outcome_actions(find, [find])
+    assert end == NOW - 3600 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60
+    names = [name for _t, name, _inp in actions]
+    assert names == ['Bash', 'Read']                       # the late Edit is outside the window
+    assert actions[0][2]['command'].startswith('cct demo_.demo_tool')
+    assert actions[1][2]['file_path'] == '/p/docs/guide.md'
+
+
+def test_actions_cut_at_next_find(transcripts):
+    """A next find of the session cuts the window — actions after it belong to the next find."""
+    transcripts('s1', [_use('Read', NOW - 3500, {'file_path': 'a.md'}),
+                       _use('Read', NOW - 2900, {'file_path': 'b.md'})])
+    first = _find('first', [], NOW - 3600)
+    second = _find('second', [], NOW - 3000)
+    end, actions = O.tool_find_outcome_actions(first, [first, second])
+    assert end == NOW - 3000
+    assert [inp['file_path'] for _t, _n, inp in actions] == ['a.md']
+
+
+def test_actions_no_transcript_empty(tmp_path):
+    """No transcript for the session — the end is still computed, the actions are empty."""
+    find = _find('q', [], NOW - 3600, session='absent')
+    end, actions = O.tool_find_outcome_actions(find, [find])
+    assert end == NOW - 3600 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60
+    assert actions == []
+
+
 def _ts(epoch):
     return datetime.fromtimestamp(epoch, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
 

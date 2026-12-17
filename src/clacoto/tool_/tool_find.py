@@ -414,7 +414,8 @@ def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
 
 def tool_find_main(argv: list[str] | None = None) -> None:
     """CLI: `cct find "intent"` in a project (or `python3 -m tool_.tool_find` in a
-    layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem] [--probe]`.
+    layer checkout) `[--limit N] [--root DIR] [--map] [--tests] [--flat] [--all] [--sem] [--probe]
+    [--note]`.
 
     A multi-step query ("…, then …", "…; …") is answered as a chain of steps, like
     `tool_find_steps`: each step is searched by its own query, the words of neighbouring
@@ -466,7 +467,19 @@ def tool_find_main(argv: list[str] | None = None) -> None:
                     help='a verification probe, not a person\'s search: the journal marks it '
                          'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
                          'in the environment does the same')
+    ap.add_argument('--note', action='store_true',
+                    help='confirm/correct the outcome draft of a query: '
+                         '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
+                         'writes the trusted search-memory record (docs/search_memory.md)')
     ns = ap.parse_args(argv)
+
+    if ns.note:
+        # The confirmation route: no search — the query names the intent, the rest is the note.
+        from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
+        query = ns.query[0] if ns.query else ''
+        ok, text = outcome_draft_note(query, ' '.join(ns.query[1:]))
+        print(text)
+        sys.exit(0 if ok else 1)
 
     if ns.probe:
         # The verification probe: every journal write of the run is marked synthetic at the

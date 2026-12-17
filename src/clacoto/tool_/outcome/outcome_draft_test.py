@@ -1,0 +1,350 @@
+"""Tests for the outcome draft lifecycle: the auto-capture per classifier kind, the masked Do argv
+and Look paths from the window, worked/rc, promotion by repetition, demotion on drift, the show
+check (once-only, ceiling, silence), --note confirmation, explicit retro drafts, the journal events,
+the worktree-writes-main rule, the prompt-closed window and the incremental watermark."""
+import json
+import os
+import subprocess
+import time
+
+import pytest
+
+from clacoto.tool_.outcome import outcome_draft as D
+from clacoto.tool_.outcome import outcome_store as S
+from clacoto.tool_.outcome.outcome import outcome_from_retro, outcome_intent_id
+from clacoto.tool_.tool_find_outcome_test import _ts, _use
+
+NOW = time.time()
+_GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='vskuba', GIT_AUTHOR_EMAIL='vskuba@users.noreply.github.com',
+                GIT_COMMITTER_NAME='vskuba', GIT_COMMITTER_EMAIL='vskuba@users.noreply.github.com')
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A temp git project with a `.clacoto/demo_` catalog tool; the session stands in it."""
+    main = tmp_path / 'main'
+    (main / '.clacoto' / 'demo_').mkdir(parents=True)
+    (main / '.clacoto' / 'demo_' / 'demo_tool.py').write_text(
+        '"""A demo tool."""\n\n\ndef demo_tool_run():\n    """Run the demo."""\n', encoding='utf-8')
+    (main / 'README.md').write_text('# demo\n', encoding='utf-8')
+    _git(main, 'init', '-q')
+    _git(main, 'add', '.')
+    _git(main, 'commit', '-qm', 'init')
+    monkeypatch.chdir(main)
+    return main
+
+
+@pytest.fixture
+def transcripts(tmp_path, monkeypatch):
+    """Point the transcript index at a temp projects tree; a writer for one session file."""
+    root = tmp_path / 'projects'
+    monkeypatch.setattr('clacoto.claude_.session.claude_session_transcript.CLAUDE_SESSION_TRANSCRIPT_ROOT',
+                        str(root))
+    folder = root / '-home-user-proj'
+    folder.mkdir(parents=True)
+
+    def write(sid, rows):
+        path = folder / (sid + '.jsonl')
+        with open(path, 'w', encoding='utf-8') as out:
+            for row in rows:
+                out.write(json.dumps(row) + '\n')
+        return str(path)
+
+    return write
+
+
+def test_refresh_used_draft(repo):
+    """A found tool that ran → a tool draft, Do names the tool, worked, finalized when the window closed."""
+    intent = outcome_intent_id('demo stats')
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1
+    state = S.outcome_store_local_load(repo, intent)
+    assert state['record']['kind'] == 'tool'
+    assert state['record']['do'] == ['cct demo_.demo_tool']
+    assert state['worked'] is True and state['final'] is True
+
+
+def test_refresh_other_draft_avoid(repo):
+    """A different same-namespace tool → other-tool, Avoid names the offered tool."""
+    events = [_find('demo stats', NOW - 2000, repo, hits=['clacoto.demo_.demo_tool']),
+              _run('clacoto.demo_.demo_other', NOW - 1990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    state = S.outcome_store_local_load(repo, outcome_intent_id('demo stats'))
+    assert state['record']['kind'] == 'other-tool'
+    assert 'demo_.demo_tool' in state['record']['avoid']
+
+
+def test_refresh_nothing_and_unclear_skip(repo):
+    """nothing/unclear outcomes draft nothing; the watermark still advances past them."""
+    events = [_find('demo stats', NOW - 2000, repo, hits=[]), _run('clacoto.whatsapp_.send', NOW - 1990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0
+    assert S.outcome_store_local_list(repo) == {}
+
+
+def test_refresh_do_argv_masked_and_look(repo, transcripts):
+    """The window's Bash argv is masked to placeholders; the Read paths become Look (repo-relative)."""
+    transcripts('s1', [
+        _use('Bash', NOW - 1990, {'command': 'cd /x && cct demo_.demo_tool resend 550e8400-e29b-41d4-a716-446655440000 --env stage'}),
+        _use('Read', NOW - 1985, {'file_path': str(repo / 'README.md')}),
+    ])
+    events = [_find('resend callback', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1980)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    state = S.outcome_store_local_load(repo, outcome_intent_id('resend callback'))
+    assert state['record']['do'] == ['cct demo_.demo_tool resend <uuid> --env stage']
+    assert state['record']['look'] == ['README.md']
+    assert '550e8400' not in json.dumps(state)
+
+
+def test_refresh_words_kinds(repo, transcripts):
+    """No tool ran → the transcript category drafts a words-only Do (own-code/shell/web/subagent/answer)."""
+    cases = [([_use('Edit', NOW - 1990)], 'own-code'),
+             ([_use('Bash', NOW - 1990, {'command': 'git status'})], 'shell'),
+             ([_use('WebFetch', NOW - 1990)], 'web'),
+             ([_use('Agent', NOW - 1990)], 'subagent')]
+    for i, (rows, kind) in enumerate(cases):
+        transcripts('s1', rows)
+        events = [_find(f'task {kind}', NOW - 2300 + i * 100, repo, hits=[])]
+        D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+        state = S.outcome_store_local_load(repo, outcome_intent_id(f'task {kind}'))
+        assert state['record']['kind'] == kind, kind
+        assert state['record']['do'] and 'cct' not in state['record']['do'][0]
+
+
+def test_refresh_failed_run_not_worked(repo):
+    """A non-zero rc of the used tool → worked False (no promotion on a failure)."""
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990, rc=1)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    state = S.outcome_store_local_load(repo, outcome_intent_id('demo stats'))
+    assert state['worked'] is False
+
+
+def test_promotion_two_identical(repo, tmp_path, monkeypatch):
+    """Two identical successful drafts of one intent → a trusted record; memory.draft then memory.trusted."""
+    journal = _journal(monkeypatch, tmp_path)
+    intent = outcome_intent_id('demo stats')
+    events = [_find('demo stats', NOW - 5000, repo), _run('clacoto.demo_.demo_tool', NOW - 4990),
+              _find('demo stats', NOW - 4000, repo), _run('clacoto.demo_.demo_tool', NOW - 3990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    trusted = S.outcome_store_trusted_one(repo, intent)
+    assert trusted is not None and trusted['kind'] == 'tool'
+    assert S.outcome_store_local_load(repo, intent)['repeats'] == 2
+    kinds = _kinds(journal)
+    assert 'memory.draft' in kinds and 'memory.trusted' in kinds
+
+
+def test_demotion_last_three_differ(repo, tmp_path, monkeypatch):
+    """A trusted record is demoted when the last three finalized drafts all differ from it."""
+    journal = _journal(monkeypatch, tmp_path)
+    intent = outcome_intent_id('demo stats')
+    events = [_find('demo stats', NOW - 9000, repo), _run('clacoto.demo_.demo_tool', NOW - 8990),
+              _find('demo stats', NOW - 8000, repo), _run('clacoto.demo_.demo_tool', NOW - 7990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    assert S.outcome_store_trusted_one(repo, intent) is not None
+    for i, mod in enumerate(['clacoto.demo_.demo_a', 'clacoto.demo_.demo_b', 'clacoto.demo_.demo_c']):
+        t = NOW - 1200 + i * 100
+        events += [_find('demo stats', t, repo), _run(mod, t + 1)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    assert S.outcome_store_trusted_one(repo, intent) is None
+    assert 'memory.demoted' in _kinds(journal)
+
+
+def test_show_once_only_ceiling_and_silence(repo, transcripts):
+    """Show: one line per new non-tool draft, at most three, once only; tool/trusted drafts are silent."""
+    for i, query in enumerate(['alpha task', 'beta task', 'gamma task', 'delta task']):
+        transcripts('s1', [_use('Edit', NOW - 1990)])
+        events = [_find(query, NOW - 2300 + i * 100, repo, hits=[])]
+        D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    lines = D.outcome_draft_show(root=repo)
+    assert len(lines) == D.OUTCOME_DRAFT_SHOW_MAX == 3
+    assert all('cct find --note' in line for line in lines)
+    rest = D.outcome_draft_show(root=repo)                   # the fourth rides the next Stop
+    assert len(rest) == 1
+    assert D.outcome_draft_show(root=repo) == []             # every draft shown once only
+    # a used (tool) draft is silent
+    events = [_find('demo stats', NOW - 1000, repo), _run('clacoto.demo_.demo_tool', NOW - 990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    assert all('demo stats' not in line for line in D.outcome_draft_show(root=repo))
+
+
+def test_note_confirms_and_lints(repo, tmp_path, monkeypatch):
+    """--note merges fields, writes a trusted record on a clean lint, and refuses a STOP."""
+    journal = _journal(monkeypatch, tmp_path)
+    ok, text = D.outcome_draft_note('a fresh task', 'Outcome: Do a fresh thing\nKind: answer-only', root=repo)
+    assert ok and 'Trusted record written' in text
+    assert S.outcome_store_trusted_one(repo, outcome_intent_id('a fresh task'))['kind'] == 'answer-only'
+    assert 'memory.trusted' in _kinds(journal)
+    bad, why = D.outcome_draft_note('another', 'Outcome: x\nKind: nonsense', root=repo)
+    assert not bad and 'STOP' in why
+    assert S.outcome_store_trusted_one(repo, outcome_intent_id('another')) is None
+
+
+def test_note_corrects_existing_draft(repo):
+    """A note over an auto draft corrects its fields and confirms it."""
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    ok, _ = D.outcome_draft_note('demo stats', 'Outcome: Show the demo stats\nGuard: only on stage', root=repo)
+    assert ok
+    trusted = S.outcome_store_trusted_one(repo, outcome_intent_id('demo stats'))
+    assert trusted['outcome'] == 'Show the demo stats' and trusted['guard'] == 'only on stage'
+
+
+def test_note_no_project(tmp_path):
+    """No .clacoto/ project — the note explains and writes nothing."""
+    ok, why = D.outcome_draft_note('x', 'Outcome: y', root=tmp_path / 'bare')
+    assert not ok and 'no .clacoto/' in why
+
+
+def test_explicit_draft_promotes_by_repetition(repo):
+    """An explicit (retro) draft is final at once; a second identical one earns trust."""
+    record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
+              'look': [], 'avoid': '', 'guard': ''}
+    first = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    assert first and S.outcome_store_trusted_one(repo, first) is None
+    second = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    assert second == first
+    assert S.outcome_store_trusted_one(repo, first) is not None
+
+
+def test_worktree_writes_main(repo, tmp_path):
+    """A find whose cwd is a linked worktree drafts into the MAIN checkout's local store."""
+    work = tmp_path / 'work'
+    _git(repo, 'worktree', 'add', '-q', str(work))
+    events = [_find('demo stats', NOW - 2000, work), _run('clacoto.demo_.demo_tool', NOW - 1990, cwd=str(work))]
+    assert D.outcome_draft_refresh(root=work, now=NOW, events=events) == 1
+    intent = outcome_intent_id('demo stats')
+    assert S.outcome_store_local_load(repo, intent) is not None      # main has the draft
+    assert not (work / '.clacoto' / 'memory').exists()               # the worktree has no store
+
+
+def test_prompt_closes_window(repo):
+    """An open window is finalized by a new user prompt of its session (prompt=True)."""
+    events = [_find('demo stats', NOW - 10, repo), _run('clacoto.demo_.demo_tool', NOW - 5)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)        # window still open (gap)
+    assert S.outcome_store_local_load(repo, outcome_intent_id('demo stats'))['final'] is False
+    D.outcome_draft_refresh(root=repo, session='s1', prompt=True, now=NOW, events=events)
+    assert S.outcome_store_local_load(repo, outcome_intent_id('demo stats'))['final'] is True
+
+
+def test_watermark_incremental(repo):
+    """A closed find is not re-drafted on the next pass; a new find of the intent is."""
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0   # watermark past it
+    events += [_find('demo stats', NOW - 1000, repo), _run('clacoto.demo_.demo_tool', NOW - 990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1   # the new find only
+
+
+def test_usage_off_disables_capture_and_show(repo, monkeypatch):
+    """TOOL_USAGE_OFF=1 turns the auto capture and the show off; an explicit note still writes."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0
+    assert D.outcome_draft_show(root=repo) == []
+    ok, _ = D.outcome_draft_note('explicit task', 'Outcome: Do it\nKind: answer-only', root=repo)
+    assert ok
+
+
+def test_probe_and_bench_finds_skipped(repo):
+    """Probe and bench finds are not people's searches — they draft nothing."""
+    probe = _find('demo stats', NOW - 2000, repo)
+    probe['probe'] = True
+    bench = _find('demo stats', NOW - 1900, repo)
+    bench['origin'] = 'bench'
+    events = [probe, bench, _run('clacoto.demo_.demo_tool', NOW - 1890)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0
+
+
+def test_cli_note_layer_entry(repo, capsys):
+    """`python -m tool_.tool_find --note` writes the trusted record and exits 0; a STOP exits 1."""
+    from clacoto.tool_.tool_find import tool_find_main
+    with pytest.raises(SystemExit) as exc:
+        tool_find_main(['--note', 'cli task', 'Outcome: Do the cli task\nKind: answer-only'])
+    assert exc.value.code == 0
+    assert 'Trusted record written' in capsys.readouterr().out
+    assert S.outcome_store_trusted_one(repo, outcome_intent_id('cli task')) is not None
+    with pytest.raises(SystemExit) as bad:
+        tool_find_main(['--note', 'cli task', 'Kind: nonsense'])
+    assert bad.value.code == 1
+
+
+def test_cli_note_project_entry(repo, capsys):
+    """The project CLI (`cct find --note`) carries the same confirmation route."""
+    from pathlib import Path
+
+    from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
+
+    class DemoFind(ToolFindProject):
+        def roots(self):
+            return [Path(repo) / '.clacoto']
+
+    with pytest.raises(SystemExit) as exc:
+        tool_find_project_main(DemoFind, ['--note', 'project task', 'Outcome: Do the project task\nKind: answer-only'])
+    assert exc.value.code == 0
+    assert S.outcome_store_trusted_one(repo, outcome_intent_id('project task')) is not None
+
+
+def test_block_reason_and_once_only(repo):
+    """The gate reason carries the draft line, the --note command and the confirm/skip instruction;
+    the drafts are marked shown, so a second call is empty (once per draft)."""
+    outcome_from_retro(repo, {'searched_not_found': [
+        {'query': 'block task', 'what_i_did_instead': 'wrote a helper by hand'}]})
+    reason = D.outcome_draft_block(root=repo)
+    assert 'block task' in reason and 'cct find --note' in reason
+    assert 'skip' in reason and 'then stop' in reason
+    assert D.outcome_draft_block(root=repo) == ''
+
+
+def test_block_empty_when_nothing_and_tool_silent(repo):
+    """No draft — empty; a used (tool) draft is silent (the search settled it, nothing to confirm)."""
+    assert D.outcome_draft_block(root=repo) == ''
+    events = [_find('demo stats', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=events)
+    assert D.outcome_draft_block(root=repo) == ''
+
+
+def test_skip_marks_seen_not_trusted(repo):
+    """`skip` marks the draft shown without writing a trusted record; the gate is silent afterwards."""
+    outcome_from_retro(repo, {'searched_not_found': [
+        {'query': 'skip task', 'what_i_did_instead': 'wrote a helper by hand'}]})
+    intent = outcome_intent_id('skip task')
+    ok, text = D.outcome_draft_note('skip task', 'skip', root=repo)
+    assert ok and 'skip' in text.lower()
+    assert S.outcome_store_local_load(repo, intent)['shown'] is True
+    assert S.outcome_store_trusted_one(repo, intent) is None      # skipped, not trusted
+    assert D.outcome_draft_block(root=repo) == ''
+
+
+def test_skip_case_insensitive_and_no_draft_noop(repo):
+    """`SKIP` dismisses too; skipping a query with no draft is a harmless success."""
+    outcome_from_retro(repo, {'searched_not_found': [{'query': 'upper task', 'what_i_did_instead': 'x'}]})
+    ok, _ = D.outcome_draft_note('upper task', 'SKIP', root=repo)
+    assert ok and S.outcome_store_local_load(repo, outcome_intent_id('upper task'))['shown'] is True
+    ok, text = D.outcome_draft_note('never captured', 'skip', root=repo)
+    assert ok and 'nothing to skip' in text.lower()
+
+
+def _find(query, t, cwd, hits=None, session='s1'):
+    hits = hits if hits is not None else ['clacoto.demo_.demo_tool']
+    return {'kind': 'find', 'tool': 'tool_find', 'query': query, 't': t, 'session': session,
+            'cwd': str(cwd), 'hits': hits, 'shown': hits}
+
+
+def _run(name, t, rc=0, session='s1', cwd=''):
+    return {'kind': 'run', 'name': name, 't': t, 'session': session, 'rc': rc, 'cwd': cwd}
+
+
+def _journal(monkeypatch, tmp_path):
+    path = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(path))
+    return path
+
+
+def _kinds(path):
+    if not path.is_file():
+        return []
+    return [json.loads(line)['kind'] for line in path.read_text(encoding='utf-8').splitlines()]
+
+
+def _git(repo, *args):
+    subprocess.run(['git', '-C', str(repo), *args], check=True, env=_GIT_ENV,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
