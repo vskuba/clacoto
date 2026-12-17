@@ -101,6 +101,9 @@ CLACOTO_PATH_RENAMED = {
     'mysql_.backup_engine': 'mysql_.mysql_backup',
     'mysql_.sql_export': 'mysql_.mysql_export',
     'mysql_.repository.abstract_repository': 'mysql_.mysql_repository',
+    'sqllite3': 'sqlite3_',
+    'sqllite3.sqllite3_': 'sqlite3_.sqlite3_',
+    'sqllite3.sqllite3_llm_short_memory': 'ai_.ai_memory_short',
 }
 
 

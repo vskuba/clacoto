@@ -1,11 +1,28 @@
+"""The agent's short memory: the latest replies of a dialog, kept in a local sqlite file.
+
+Search: append a reply to short memory, the agent last replies for a prompt, short memory of a user in order
+
+A process-wide sqlite connection (`check_same_thread=False`) opens at import under
+`DATA_DIR`/`SQLITE3_DIR`; writing and reading create the `messages` table on their own.
+Formerly `sqllite3/sqllite3_llm_short_memory.py` — the memory belongs with the ai_ layer,
+not the foreign-file sqlite reader.
+"""
 import os
 import sqlite3
 
 from clacoto.config_.config_ import config_get
 
+# SQLITE3_DIR first, the legacy SQLLITE3_DIR after it — the old .env label still answers.
+_sqlite3_dir = config_get('sqlite3_dir')
+if not _sqlite3_dir:
+    _sqlite3_dir = config_get('sqllite3_dir')
+    if _sqlite3_dir:
+        from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+        clacoto_alias_warn('SQLLITE3_DIR', 'SQLITE3_DIR', 'env-var')
+
 db_path = os.path.join(
     config_get('data_dir'),
-    config_get('sqllite3_dir'),
+    _sqlite3_dir,
     'llm_short_memory.db'
 )
 
@@ -14,7 +31,7 @@ os.makedirs(os.path.dirname(db_path), exist_ok=True)
 conn = sqlite3.connect(db_path, check_same_thread=False)
 
 
-def sqllite3_llm_short_memory_init():
+def ai_memory_short_init():
     """Create the short-messages table if it does not exist yet.
 
     Search: create the short memory table, prepare the messages table of the bot, sqlite schema for recent replies
@@ -39,7 +56,7 @@ def sqllite3_llm_short_memory_init():
     conn.commit()
 
 
-def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
+def ai_memory_short_message_add(user_id, role, agent, content):
     """Append a reply to the agent's short memory.
 
     Search: append a reply to short memory, save the last messages of the agent, store a dialog turn by user
@@ -53,7 +70,7 @@ def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
     ⚠ Old entries are not evicted: the table grows without limit, only the reading
     trims it with its own `limit`.
     """
-    sqllite3_llm_short_memory_init()
+    ai_memory_short_init()
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO messages (user_id, role, agent, content)
@@ -62,7 +79,7 @@ def sqllite3_llm_short_memory_message_add(user_id, role, agent, content):
     conn.commit()
 
 
-def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
+def ai_memory_short_messages(user_id, agent, limit=50) -> list:
     """The agent's latest replies — from old to new, ready to be substituted into a prompt.
 
     Search: the agent last replies for a prompt, short memory of a user in order, recent dialog messages from sqlite
@@ -78,7 +95,7 @@ def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
     ⚠ The last `limit` records are selected, after which the order is reversed:
     the outside sees chronology, not the query's `ORDER BY id DESC`.
     """
-    sqllite3_llm_short_memory_init()
+    ai_memory_short_init()
     cursor = conn.cursor()
     cursor.execute('''
         SELECT content FROM messages 
@@ -94,3 +111,11 @@ def sqllite3_llm_short_memory_messages(user_id, agent, limit=50) -> list:
     history = [row[0] for row in reversed(rows)]
 
     return history
+
+
+# Deprecated aliases of the `sqllite3_llm_short_memory` names — the module moved to ai_ and
+# the names took the ai_memory_short prefix; the old ones keep answering
+# (registry: clacoto/clacoto_alias.py).
+sqllite3_llm_short_memory_init = ai_memory_short_init
+sqllite3_llm_short_memory_message_add = ai_memory_short_message_add
+sqllite3_llm_short_memory_messages = ai_memory_short_messages

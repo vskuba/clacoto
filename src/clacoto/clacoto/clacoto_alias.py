@@ -73,6 +73,7 @@ _CLACOTO_ALIAS_ENV_SINCE = {
     'CLACOTO_PLUGIN_PYTHON': '2026-12-12',
     'CLACOTO_PLUGIN_EVERYWHERE': '2026-12-12',
     'LLM_*_API_URL': '2026-12-15',
+    'SQLLITE3_DIR': '2026-12-17',
 }
 
 # The reader seam where each old env name still supplies a value (the `where` of the derived row).
@@ -93,7 +94,10 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'ai_.ai_thread': '2026-12-17',
                                    'mysql_.backup_engine': '2026-12-17',
                                    'mysql_.sql_export': '2026-12-17',
-                                   'mysql_.repository.abstract_repository': '2026-12-17'}
+                                   'mysql_.repository.abstract_repository': '2026-12-17',
+                                   'sqllite3': '2026-12-17',
+                                   'sqllite3.sqllite3_': '2026-12-17',
+                                   'sqllite3.sqllite3_llm_short_memory': '2026-12-17'}
 
 
 class DeprecatedAlias(NamedTuple):
@@ -188,6 +192,24 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('AbstractRepository', 'MysqlRepository', 'function',
                     'mysql_/mysql_repository.py:221', '2026-12-17', '',
                     'DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository'),
+    DeprecatedAlias('sqllite3_connect_readonly', 'sqlite3_connect_readonly', 'function',
+                    'sqlite3_/sqlite3_.py:222', '2026-12-17', '',
+                    'browser_profile/slack_/web_rpc import it via sqllite3.sqllite3_'),
+    DeprecatedAlias('sqllite3_copy_readonly', 'sqlite3_readonly_copy', 'function',
+                    'sqlite3_/sqlite3_.py:223', '2026-12-17', '', ''),
+    DeprecatedAlias('sqllite3_kv_extract', 'sqlite3_kv_extract', 'function',
+                    'sqlite3_/sqlite3_.py:224', '2026-12-17', '', ''),
+    DeprecatedAlias('sqllite3_read_localstorage', 'sqlite3_localstorage_read', 'function',
+                    'sqlite3_/sqlite3_.py:225', '2026-12-17', '', ''),
+    DeprecatedAlias('sqllite3_scan_blob', 'sqlite3_blob_scan', 'function',
+                    'sqlite3_/sqlite3_.py:226', '2026-12-17', '', ''),
+    DeprecatedAlias('sqllite3_llm_short_memory_init', 'ai_memory_short_init', 'function',
+                    'ai_/ai_memory_short.py:119', '2026-12-17', '',
+                    'the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory'),
+    DeprecatedAlias('sqllite3_llm_short_memory_message_add', 'ai_memory_short_message_add', 'function',
+                    'ai_/ai_memory_short.py:120', '2026-12-17', '', ''),
+    DeprecatedAlias('sqllite3_llm_short_memory_messages', 'ai_memory_short_messages', 'function',
+                    'ai_/ai_memory_short.py:121', '2026-12-17', '', ''),
     # — re-export shim modules —
     DeprecatedAlias('tool_.tool_cli', 'cli_.cli_argparse', 'module',
                     'tool_/tool_cli.py:1', '2026-12-16', '2027-01-15',
@@ -235,6 +257,8 @@ CLACOTO_ALIASES = (
                     'mysql_/mysql_backup.py:75', '2026-12-17', '', ''),
     DeprecatedAlias('BACKUP_ENGINE_RESTORE_TIMEOUT', 'MYSQL_BACKUP_RESTORE_TIMEOUT', 'constant',
                     'mysql_/mysql_backup.py:76', '2026-12-17', '', ''),
+    DeprecatedAlias('SQLLITE3_TMP_DIR', 'SQLITE3_TMP_DIR', 'constant',
+                    'sqlite3_/sqlite3_.py:227', '2026-12-17', '', ''),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
                     'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '',

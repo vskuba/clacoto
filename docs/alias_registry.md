@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 96 deprecated aliases. A row records the old name, its
+The layer answers to 109 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -29,6 +29,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_LAYOUT_FILE` | `CONFIG_ROOT_LAYOUT_FILE` | constant | `project/project_layout.py:13` | 2026-12-16 | 2027-01-15 |  |
 | `PROJECT_TOOLS_ENTRY` | `CLACOTO_ENTRY` | constant | `project/project_tools.py:98` | 2026-12-10 | 2027-01-15 | zero callers — nothing reads it; immediate removal candidate |
 | `PROJECT_VENV_MODULES_DIR` | `CLACOTO_MODULES_DIR` | constant | `project/project_venv.py:40` | 2026-12-14 | — | internal convenience inside project_venv.py, not consumer-facing |
+| `SQLLITE3_TMP_DIR` | `SQLITE3_TMP_DIR` | constant | `sqlite3_/sqlite3_.py:227` | 2026-12-17 | — |  |
 | `async_task_running` | `AI_FRAMEWORK_DISPATCH_RUNNING` | constant | `ai_/framework/ai_framework_dispatch.py:175` | 2026-12-17 | — | the running-slots registry; no external reader found |
 | `.clacoto/bin/cct` | `cct` | entry-point | `config_/config_root.py:164` | 2026-12-12 | — | survives only as a non-migrated-layout marker (CLACOTO_ENTRY) |
 | `bin/project_ai` | `cct` | entry-point | `config_/config_root.py:166` | 2026-12-10 | — | migration marker (PROJECT_LEGACY_ENTRY); migrate removes it |
@@ -39,6 +40,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_AI_*` | `CLACOTO_*` | env-var | `project/project.py:112` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_NAME` | `CLACOTO_NAME` | env-var | `project/project_tools.py:3147` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
+| `SQLLITE3_DIR` | `SQLITE3_DIR` | env-var | `ai_/ai_memory_short.py` | 2026-12-17 | — | env fallback: the new name is read first, the old second |
 | `[A-Za-z]+\d+_*` | `LLM_*_API_URL` | env-var | `ai_/ai_local.py:72` | 2026-12-15 | — | machine-shape family fallback (ai_local_env), not a fixed rename; covers every LLM_* suffix, registered on the primary family |
 | `AbstractRepository` | `MysqlRepository` | function | `mysql_/mysql_repository.py:221` | 2026-12-17 | — | DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository |
 | `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers |
@@ -62,6 +64,14 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_worktree_php_up` | `php_worktree_up` | function | `project/project_worktree_php.py:14` | 2026-12-16 | 2027-01-15 |  |
 | `sql_export_tables` | `mysql_export_tables` | function | `mysql_/mysql_export.py:67` | 2026-12-17 | — | the pymysql dump fallback calls it; external callers via mysql_.sql_export |
 | `sql_export_value` | `mysql_export_value` | function | `mysql_/mysql_export.py:66` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_seed_api and mysql_carry import it via mysql_.sql_export |
+| `sqllite3_connect_readonly` | `sqlite3_connect_readonly` | function | `sqlite3_/sqlite3_.py:222` | 2026-12-17 | — | browser_profile/slack_/web_rpc import it via sqllite3.sqllite3_ |
+| `sqllite3_copy_readonly` | `sqlite3_readonly_copy` | function | `sqlite3_/sqlite3_.py:223` | 2026-12-17 | — |  |
+| `sqllite3_kv_extract` | `sqlite3_kv_extract` | function | `sqlite3_/sqlite3_.py:224` | 2026-12-17 | — |  |
+| `sqllite3_llm_short_memory_init` | `ai_memory_short_init` | function | `ai_/ai_memory_short.py:119` | 2026-12-17 | — | the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory |
+| `sqllite3_llm_short_memory_message_add` | `ai_memory_short_message_add` | function | `ai_/ai_memory_short.py:120` | 2026-12-17 | — |  |
+| `sqllite3_llm_short_memory_messages` | `ai_memory_short_messages` | function | `ai_/ai_memory_short.py:121` | 2026-12-17 | — |  |
+| `sqllite3_read_localstorage` | `sqlite3_localstorage_read` | function | `sqlite3_/sqlite3_.py:225` | 2026-12-17 | — |  |
+| `sqllite3_scan_blob` | `sqlite3_blob_scan` | function | `sqlite3_/sqlite3_.py:226` | 2026-12-17 | — |  |
 | `tool_cli_closest` | `cli_argparse_closest` | function | `tool_/tool_cli.py:19` | 2026-12-16 | 2027-01-15 | no callers; everyone uses cli_.cli_argparse |
 | `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | — | a door with root-aiming of its own, not a pure alias; docs and tests call it |
 | `claude_gate_*_seen.json` | `claude_hook_gate_*_seen.json` | hook | `hooks/claude_hook/gate/claude_hook_gate.py:266` | 2026-12-13 | — | one release read-old-write-new (_seen_legacy) |
@@ -102,6 +112,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_` | `project` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `project_.project_` | `project.project` | module | `clacoto_path.py:92` | 2026-12-14 | — | the namesake module folds with its package |
 | `qdrant_` | `qdrant` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `sqllite3` | `sqlite3_` | module | `clacoto_path.py:92` | 2026-12-17 | — | package rename; the alias finder and cct dispatch fold it |
+| `sqllite3.sqllite3_` | `sqlite3_.sqlite3_` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
+| `sqllite3.sqllite3_llm_short_memory` | `ai_.ai_memory_short` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `state` | `state_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `symfony_` | `symfony` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `tests_e2e` | `tests_.e2e` | module | `clacoto_path.py:92` | 2026-12-15 | — | package rename; the alias finder and cct dispatch fold it |

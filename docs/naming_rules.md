@@ -88,7 +88,7 @@ The old spellings keep answering through the alias finder — `CLACOTO_PATH_RENA
 yaml case folder is data, not a package: the namespace portion stays and the submodule
 still falls through to the harness.
 
-## Kept (72) — bare name owned by a keyword, stdlib, library or PyPI
+## Kept (73) — bare name owned by a keyword, stdlib, library or PyPI
 
 | package | bare | reason |
 |---|---|---|
@@ -101,6 +101,7 @@ still falls through to the harness.
 | `json_` | `json` | stdlib |
 | `logging_` | `logging` | stdlib |
 | `queue_` | `queue` | stdlib |
+| `sqlite3_` | `sqlite3` | stdlib (the former misspelling `sqllite3` corrected to `sqlite3_`) |
 | `tests_` | `tests` | top-level `tests` installed by sdists (several consumer venvs) |
 | `auth_` | `auth` | installed (a consumer venv) |
 | `github_` | `github` | PyGithub, installed + required (a consumer venv) |
@@ -174,11 +175,16 @@ proves the name genuinely free.
 It never carried the underscore and its bare name is free (`https://pypi.org/pypi/<name>/json`
 returns 404), so it stays bare. The other former bare names moved: `ai`, `config`, `microphone`,
 `state`, `translator` collided with PyPI and took the underscore above; `tests_e2e` moved under
-`tests_/e2e/` as a subpackage.
+`tests_/e2e/` as a subpackage; the misspelling `sqllite3` was corrected to `sqlite3_` (the bare
+`sqlite3` is the stdlib, so it keeps the underscore — see Kept above).
 
 | package | PyPI HTTP | collides with a PyPI distribution |
 |---|---|---|
+<<<<<<< HEAD
 | `sqllite3` | 404 | no |
+=======
+| `flux_schnell` | 404 | no |
+>>>>>>> 84dcca08 (Rename sqllite3 namespace to sqlite3_; short memory to ai_/ai_memory_short)
 
 It is safe because `src/clacoto` stays off `sys.path` and the alias finder defers to any
 project package or installed library — the layer never offers a bare name that a consumer

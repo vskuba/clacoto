@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 137 exact variables and 14 open families.
+The layer declares 138 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -43,7 +43,8 @@ extension installed (`docs/ecosystem.md`).
 | `LOG_DIR` | the log subdirectory under DATA_DIR (config_get log_dir) | `(empty)` | no | logging_/logging_.py | no | — |
 | `LLM` | the default model name of the ai framework (config_get llm) | `(empty)` | no | ai_/framework.py | no | — |
 | `MCP_DIR` | the mcp config subdirectory under DATA_DIR (config_get mcp_dir) | `(empty)` | no | mcp_/mcp_.py | no | — |
-| `SQLLITE3_DIR` | the sqlite subdirectory under DATA_DIR (config_get sqllite3_dir) | `(empty)` | no | sqllite3/sqllite3_llm_short_memory.py | no | — |
+| `SQLITE3_DIR` | the sqlite subdirectory under DATA_DIR (config_get sqlite3_dir) | `(empty)` | no | ai_/ai_memory_short.py | no | — |
+| `SQLLITE3_DIR` | legacy name of SQLITE3_DIR, still read as a fallback | `(empty)` | no | ai_/ai_memory_short.py | no | `SQLITE3_DIR` |
 | `BASE_PATH` | the base path the uvicorn panel mounts under | `(empty)` | no | uvicorn_/uvicorn_base.py | no | — |
 | `BASE_URL` | the base url the panel and tests answer at | `http://localhost:8000` | no | uvicorn_/uvicorn_panel.py | no | — |
 | `ADMIN_USERNAME` | the panel admin login | `admin` | no | uvicorn_/uvicorn_panel.py | no | — |

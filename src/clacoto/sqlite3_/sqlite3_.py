@@ -10,7 +10,7 @@ a copy into tmp and open the copy — hence the `immutable` on the copy: nobody 
 
 Next to it lies the parsing of Firefox localStorage BLOBS ("data" with type 2: `key` — raw
 bytes at the start of the Blob, and `typeof(value)` lies 'text'/'blob' from build to build) —
-the same mechanism is read by `browser_/browser_profile.py` and `slack_/slack_.py`.
+the same mechanism is read by `browser/browser_profile.py` and `slack_/slack_.py`.
 """
 import hashlib
 import json
@@ -20,12 +20,12 @@ import sqlite3
 
 # ── constants ──
 
-SQLLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # directory of read-only copies; not in /tmp without 0700 rights
+SQLITE3_TMP_DIR = '/tmp/.clacoto-sqlite'  # directory of read-only copies; not in /tmp without 0700 rights
 
 # ── public API of the module ──
 
 
-def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
+def sqlite3_connect_readonly(db_path: str, tmp_dir: str = SQLITE3_TMP_DIR) -> tuple:
     """Open a foreign DB read-only: a copy in tmp, opened with `mode=ro`.
 
     Search: open a locked sqlite read only, copy the db to tmp and open mode ro, connect to a foreign app database without unlocking
@@ -37,7 +37,7 @@ def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> 
     Returns:
         (connection, None) or (None, 'error text').
     """
-    tmp_path, err = sqllite3_copy_readonly(db_path, tmp_dir)
+    tmp_path, err = sqlite3_readonly_copy(db_path, tmp_dir)
     if err:
         return None, err
     try:
@@ -47,7 +47,7 @@ def sqllite3_connect_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> 
         return None, f'read-only copy did not open ({tmp_path}): {err}'
 
 
-def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
+def sqlite3_readonly_copy(db_path: str, tmp_dir: str = SQLITE3_TMP_DIR) -> tuple:
     """Assemble a read-only copy of the DB in tmp and return its path.
 
     Search: read only copy of a sqlite file in tmp, snapshot of a foreign db for safe reads, copy the locked database aside
@@ -87,7 +87,7 @@ def sqllite3_copy_readonly(db_path: str, tmp_dir: str = SQLLITE3_TMP_DIR) -> tup
     return tmp_path, None
 
 
-def sqllite3_kv_extract(blob) -> tuple:
+def sqlite3_kv_extract(blob) -> tuple:
     """Extract "key → value" pairs from a localStorage BLOB (Firefox v10 format).
 
     Search: key value pairs from a localstorage blob, decode firefox v10 blob records, unpack localStorage entries from bytes
@@ -123,7 +123,7 @@ def sqllite3_kv_extract(blob) -> tuple:
     return out, None
 
 
-def sqllite3_read_localstorage(db_path: str) -> tuple:
+def sqlite3_localstorage_read(db_path: str) -> tuple:
     """Read localStorage from `storage/default/*/ls/data.sqlite` of a Firefox profile.
 
     Search: read localstorage of a firefox profile, browser saved values from data sqlite, cookies siblings in the firefox profile
@@ -137,20 +137,20 @@ def sqllite3_read_localstorage(db_path: str) -> tuple:
     Returns:
         ({key: value}, None) or (None, 'error text').
     """
-    conn, err = sqllite3_connect_readonly(db_path)
+    conn, err = sqlite3_connect_readonly(db_path)
     if err:
         return None, err
     try:
         out = {}
         for row in conn.execute('SELECT key, typeof(value), value FROM data').fetchall():
             if row[1] == 'blob':
-                kv = sqllite3_kv_extract(row[2])[0]
+                kv = sqlite3_kv_extract(row[2])[0]
                 if kv:
                     out.update(kv)
                 else:
-                    out[row[0]] = _sqllite3_blob_key(row[2])
+                    out[row[0]] = _sqlite3_blob_key(row[2])
             elif row[1] == 'text':
-                out.update(_sqllite3_json_map(row[2] or ''))
+                out.update(_sqlite3_json_map(row[2] or ''))
             else:
                 out[row[0]] = '' if row[2] is None else str(row[2])
         return out, None
@@ -160,9 +160,9 @@ def sqllite3_read_localstorage(db_path: str) -> tuple:
         conn.close()
 
 
-def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
-                       table: str = '', limit: int = 20,
-                       tmp_dir: str = SQLLITE3_TMP_DIR) -> tuple:
+def sqlite3_blob_scan(db_path: str, pattern: bytes, column: str = 'value',
+                      table: str = '', limit: int = 20,
+                      tmp_dir: str = SQLITE3_TMP_DIR) -> tuple:
     """Find a substring in table BLOBS without decoding the format: raw scan with `instr()`.
 
     Search: find a substring in sqlite blobs, raw instr scan of a blob column, where does this value hide in the db blobs
@@ -183,7 +183,7 @@ def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
         ([{'table', 'key', 'offset', 'length', 'value_prefix'}], None) —
         `value_prefix` is cut to 10 bytes: dumps with tokens do not breed secrets.
     """
-    conn, err = sqllite3_connect_readonly(db_path, tmp_dir)
+    conn, err = sqlite3_connect_readonly(db_path, tmp_dir)
     if err:
         return None, err
     try:
@@ -203,7 +203,7 @@ def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
                        f'FROM "{table_name}" WHERE instr("{column_name}", ?) > 0 LIMIT ?')
                 for row in conn.execute(sql, (bytes(pattern), limit)).fetchall():
                     blob = row[1] if isinstance(row[1], (bytes, bytearray)) else b''
-                    rows.append({'table': table_name, 'key': _sqllite3_blob_key(blob),
+                    rows.append({'table': table_name, 'key': _sqlite3_blob_key(blob),
                                  'offset': bytes(blob).find(bytes(pattern)) if blob else -1,
                                  'length': row[2],
                                  'value_prefix': bytes(blob)[:10].decode('utf-8', 'ignore')})
@@ -217,11 +217,20 @@ def sqllite3_scan_blob(db_path: str, pattern: bytes, column: str = 'value',
         conn.close()
 
 
+# Deprecated aliases of the `sqllite3` names — the namespace took the sqlite3_ spelling
+# (the bare sqlite3 is the stdlib); the old ones keep answering (registry: clacoto/clacoto_alias.py).
+sqllite3_connect_readonly = sqlite3_connect_readonly
+sqllite3_copy_readonly = sqlite3_readonly_copy
+sqllite3_kv_extract = sqlite3_kv_extract
+sqllite3_read_localstorage = sqlite3_localstorage_read
+sqllite3_scan_blob = sqlite3_blob_scan
+SQLLITE3_TMP_DIR = SQLITE3_TMP_DIR
+
 
 # ── implementation details ──
 
 
-def _sqllite3_blob_key(blob) -> str:
+def _sqlite3_blob_key(blob) -> str:
     """v10 record key: raw bytes after the first 0x01 byte up to the first 0x00."""
     try:
         raw = bytes(blob) if blob else b''
@@ -236,7 +245,7 @@ def _sqllite3_blob_key(blob) -> str:
     return raw[start + 1:end].decode('utf-8', 'ignore')
 
 
-def _sqllite3_json_map(text: str) -> dict:
+def _sqlite3_json_map(text: str) -> dict:
     """Parse a JSON map from the value (old Firefox builds put JSON straight into the BLOB)."""
     try:
         return {str(k): str(v) for k, v in json.loads(text).items()}
@@ -260,14 +269,14 @@ if __name__ == '__main__':  # py-codex-hist load-line: edit the shell string, do
     if not _C.kv and not _C.grep:
         raise SystemExit('error: for a scan give --grep, for kv — --kv')
     if _C.kv:
-        _kv, _err = sqllite3_read_localstorage(_C.db)
+        _kv, _err = sqlite3_localstorage_read(_C.db)
         if _err:
             raise SystemExit(f'error: {_err}')
         for _k, _v in sorted(_kv.items()):
             print(f'{_k[:64]:<64} = {_v[:10]}… ({len(_v)}b)')
     else:
-        _rows, _err = sqllite3_scan_blob(_C.db, _C.grep.encode('utf-8', 'ignore'),
-                                         _C.column, _C.table)
+        _rows, _err = sqlite3_blob_scan(_C.db, _C.grep.encode('utf-8', 'ignore'),
+                                        _C.column, _C.table)
         if _err:
             raise SystemExit(f'error: {_err}')
         if not _rows:

@@ -85,7 +85,7 @@ TOOL_COST_W_PITFALL = 2
 # Integrations by the import root — which external world the executed code touches. `git`
 # is added separately: by the command string constant (`git …`) in the module body.
 TOOL_COST_INTEGRATIONS = {
-    'ssh_': 'ssh', 'mysql_': 'db', 'sql_': 'db', 'sqllite3': 'db', 'redis_': 'db',
+    'ssh_': 'ssh', 'mysql_': 'db', 'sql_': 'db', 'sqlite3_': 'db', 'redis_': 'db',
     'qdrant_': 'db', 'opensearch_': 'db', 'rabbitmq_': 'db',
     'http_': 'http', 'net_': 'http', 'socketio_': 'http', 'uvicorn_': 'http',
     'browser_': 'browser', 'web_': 'browser',
