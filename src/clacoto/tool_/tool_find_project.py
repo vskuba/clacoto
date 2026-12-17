@@ -125,8 +125,9 @@ class ToolFindProject(ABC):
     # Empty — there were no recipes.
     _saved_recipe: dict | None = None
 
-    # The memory the last `show()` read for the query's intent — 'trusted' | 'draft' | 'none'
-    # (search memory M3): `show()` prints the learned block and remembers the flag for the journal.
+    # The memory the last `show()` read for the query's intent — 'trusted' | 'similar' | 'draft'
+    # | 'none' (search memory M3, M4): `show()` prints the learned block and remembers the flag
+    # for the journal.
     _memory: str = 'none'
 
     @abstractmethod
@@ -254,13 +255,17 @@ class ToolFindProject(ABC):
         # record for this intent prints its Outcome block marked "✓ learned"; a draft — one grey line.
         # The ranking below is still computed fresh; the flag is remembered for the shows journal.
         from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
-        from clacoto.tool_.tool_find_memory import tool_find_memory_lines, tool_find_memory_read
+        from clacoto.tool_.tool_find_memory import (tool_find_memory_lines, tool_find_memory_read,
+                                                    tool_find_memory_rows)
         read = tool_find_memory_read(query, bases)
         self._memory = read['memory']
         verdict, _weight = tool_find_confidence(hits, words=len(tool_find_query_groups(query)))
         memory_lines = tool_find_memory_lines(read, hits, verdict, bases)
         if memory_lines:
             blocks.append('\n'.join(memory_lines))
+        # The learned rows of the other records (search memory M4) join the printed list by weight,
+        # never above a confident real finding; the journal and the weak check keep the real list.
+        shown = tool_find_memory_rows(read, hits, verdict)
 
         # Recipes above the ranked list: roots both local and shared, so the project chain is found
         # before the shared-layer chain at an equal measure. The top finding stays in `_saved_recipe`
@@ -274,9 +279,9 @@ class ToolFindProject(ABC):
                           + ('below only what the local index sees:' if hits
                              else 'the local index has nothing to search with either'))
 
-        if hits:
-            blocks.append(tool_find_text(hits) if full
-                          else tool_find_card(hits, top=min(self.limit, TOOL_FIND_CARD_TOP)))
+        if shown:
+            blocks.append(tool_find_text(shown) if full
+                          else tool_find_card(shown, top=min(self.limit, TOOL_FIND_CARD_TOP)))
 
         # When the shared layer did not answer, the reason is already named by the line above;
         # coverage on those records is the scorer's too — the warning reads it like any other.

@@ -129,15 +129,38 @@ and failure-soft. Linked worktrees use the main repo's local dir, as the M1 stor
 `TOOL_FIND_CACHE_DIR` points the cache elsewhere (tests, measurement); `TOOL_FIND_MEMORY=0` turns the
 whole read side off.
 
-**Journal and stats.** `find.show` carries `cache: hit|miss` and `memory: trusted|draft|none` — per
-step, and record-level (a chain's cache is `hit` only when every step hit; its memory is the strongest
-any step read). The Search section shows the two rates — memory hit rate (learned) and result cache
-hit rate — over the records that carry the flags (`tool_stats`). They ride in the right-column stack
-as a compact `memory_kpis` kpilist beside the search funnel, not as extra top tiles: a kpilist row
-carries the same `data-kpi`/`data-value` as a tile, so the DOM-vs-JSON acceptance reads them
-identically and the twelve-tile row is unchanged.
+**Journal and stats.** `find.show` carries `cache: hit|miss` and `memory: trusted|similar|draft|none` — per
+step, and record-level (a chain's cache is `hit` only when every step hit; its memory is the strongest any
+step read, where `similar` (M4) outranks `draft`: a real learned record reached by other words beats an
+unproven draft). The Search section shows the rates — memory hit rate by exact intent and by similar wording,
+and the result cache hit rate — over the records that carry the flags (`tool_stats`). They ride in the
+right-column stack as a compact `memory_kpis` kpilist beside the search funnel, not as extra top tiles: a
+kpilist row carries the same `data-kpi`/`data-value` as a tile, so the DOM-vs-JSON acceptance reads them
+identically and the eleven-tile row is unchanged.
 
-## 8. What is not here yet
+## 8. Wording variants (M4)
+
+The same outcome must answer when it is asked in other words. There is no second search: every TRUSTED
+record becomes a **virtual entry of the same ranking corpus** (`tool_find_memory_entries`) — its `Outcome:`
+phrase and every stored query that led to it act as the entry's Search lines, judged by the normal scorer
+and the normal verdict rules. Drafts are not indexed (unproven), stale records are not indexed either (the
+search must not remember a tool that no longer exists), and records are per project, so the entries come
+from the project's own store only.
+
+- **Confident top** for a query with no exact record: the learned block prints first,
+  `✓ learned (similar: '<the stored query>'):` + the Outcome block (`memory: similar`).
+- **Ranked, not confident**: one row among the tools, `learned: <Outcome>`, placed by weight — never above
+  a real tool the verdict calls confident.
+- **No shared word**: the row scores nothing and stays out; the tools list is the list it always was (a
+  hair of idf drift from the extra corpus document, no order change).
+
+The merged list (tools + learned rows) rides a context variable (`tool_find_memory_rank`) to the read side
+in the same call; `tool_find` itself returns tools only, so its consumers are untouched. Learned rows
+survive the tool-limit cut — the limit trims tools, not voices — but never take the first line from a
+confident real tool. The trusted store is part of the result-cache fingerprint, so learning and forgetting
+invalidate cached rankings (the `mem` component; the find code version went to 2).
+
+## 9. What is not here yet
 
 - the deeper memory pages and reports (M6);
 - the retro reader wired into the agent host (the bridge function exists, the caller is a later card);
@@ -161,3 +184,6 @@ identically and the twelve-tile row is unchanged.
    words step. The masker plus placeholders run before storage; the lint stops what slips through.
 6. **Memory fragmented per worktree or per session** — the knowledge does not compound. One store at
    the main checkout, one intent id across wordings, parallel writers under one lock.
+7. **A second similarity engine** — a parallel ranker or a tuned threshold arguing with the main one. The
+   learned records are virtual entries of the SAME corpus; the normal scorer and verdict rules decide, no
+   new threshold exists.

@@ -262,13 +262,23 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     # The result cache (search memory M3): a hit reuses the ranking, verdict included; a miss ranks
     # fresh and stores. A probe/bench and the off switch bypass it (read AND write), and no project
     # `.clacoto/` means no cache — the answer is exactly the lexical ranking either way.
-    from clacoto.tool_.tool_find_memory import tool_find_memory_cache_lookup, tool_find_memory_cache_store
+    #
+    # Search memory M4: the trusted learned records join this corpus as virtual entries — the SAME
+    # scorer, the SAME verdict rules, no second similarity engine (design §1 P1). The merged ranking
+    # (tools + memory rows) rides in a ContextVar for the memory read side; the RETURNED list is the
+    # tools alone, so every caller — the chain walk, the journal, the reranker — sees exactly what
+    # it saw before memory existed.
+    from clacoto.tool_.tool_find_memory import (tool_find_memory_cache_lookup, tool_find_memory_cache_store,
+                                                tool_find_memory_entries, tool_find_memory_rank)
     cached = tool_find_memory_cache_lookup(query, bases, limit, tests)
     if cached is not None:
-        return cached
-    found = _tool_find_rank(query, bases, limit, tests)
+        tool_find_memory_rank(cached)
+        return [record for record in cached if record.get('kind') != 'memory']
+    merged = _tool_find_rank(query, bases, limit, tests, extra=tool_find_memory_entries(bases))
+    tool_find_memory_rank(merged)
+    found = [record for record in merged if record.get('kind') != 'memory']
     verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
-    tool_find_memory_cache_store(query, bases, limit, tests, found, verdict)
+    tool_find_memory_cache_store(query, bases, limit, tests, merged, verdict)
     return found
 
 
@@ -683,6 +693,28 @@ def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
     return groups
 
 
+def tool_find_shared_concepts(query_a: str, query_b: str) -> int:
+    """How many word-concepts two phrasings share — the same groups, the same stems, no new law.
+
+    Search: shared concepts of two queries, paraphrase reaches a record, overlap of two wordings
+
+    Two wordings of one intent ("send the callback again" and its Russian paraphrase) share every
+    concept; unrelated queries share none. The count is the overlap of the *groups* (so a Cyrillic
+    word and its English translation count once), which is exactly what coverage counts — no new
+    similarity notion, just the scorer's own groups read off two queries. The memory read side uses
+    it to name the stored query a "learned (similar: …)" block was reached by; the bench uses it to
+    assert a paraphrase still hits a learned record.
+    """
+    groups_b = tool_find_query_groups(query_b)
+    hits = 0
+    for group in tool_find_query_groups(query_a):
+        for other in groups_b:
+            if any(_kinship(want, word) >= 1.0 for want in group for word in other):
+                hits += 1
+                break
+    return hits
+
+
 def tool_find_cyrillic_lines(paths) -> list[str]:
     """Cyrillic in docstrings, comments, strings and identifiers of the given `.py` files — for the guard.
 
@@ -832,8 +864,13 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=()) 
              * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0) for i in score}
     ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
 
+    # The tool limit trims tools, not the learned rows (search memory M4): a memory entry that
+    # ranked below the cut still has a voice — the read side shows it as a candidate row or
+    # reaches the record by another wording. A weak match cut here would be invisible memory.
+    ranked = ranked[:limit] + [i for i in ranked[limit:] if records[i].get('kind') == 'memory']
+
     out = []
-    for index in ranked[:limit]:
+    for index in ranked:
         record = dict(records[index])
         record['score'] = round(score[index], 2)
         record['coverage'] = round(coverage[index], 2)
@@ -875,7 +912,7 @@ def _tool_find_search(ns) -> None:
     # record for this intent prints its Outcome block marked "✓ learned"; a draft only — one grey
     # "last time (unconfirmed)" line. The ranking below is still computed fresh; nothing auto-runs.
     from clacoto.tool_.tool_find_memory import (tool_find_memory_cache_status, tool_find_memory_lines,
-                                               tool_find_memory_read)
+                                               tool_find_memory_read, tool_find_memory_rows)
     found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
     cache_flag = tool_find_memory_cache_status()
     verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
@@ -884,6 +921,11 @@ def _tool_find_search(ns) -> None:
     if memory_lines:
         print()
         print('\n'.join(memory_lines))
+    # The learned rows of the OTHER records (search memory M4): the ranking below is printed as
+    # the merged list — a learned `learned: <Outcome>` row sits among the tools by its weight, never
+    # above a tool the verdict calls confident. Everything else — the journal, the semantic top-up,
+    # the reranker, the weak check — still speaks about the real tools alone.
+    shown = tool_find_memory_rows(memory, found, verdict)
 
     # The recipes — above the ranked list: a ready chain for the task is worth more than a
     # list of candidates, the human sees the answer first. In the chain branch the block rides
@@ -899,12 +941,12 @@ def _tool_find_search(ns) -> None:
     best = max((f['coverage'] for f in found), default=0.0)
     _log(query, found)
 
-    if found:
+    if shown:
         print()
         # A card instead of a list: the top three finds are separated from the rest by the
         # weight of the orders, the lower ones are noise. `--all` (or `--limit` under three) — the old list.
-        print(tool_find_text(found) if ns.all
-              else tool_find_card(found, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
+        print(tool_find_text(shown) if ns.all
+              else tool_find_card(shown, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
 
     # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
     # block appends the embedding finds that the query words did not show. It is printed even
@@ -991,6 +1033,10 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
 
 def _head(item: dict) -> str:
     """The finding header in one word: kind, path, `[CLI]`, root and ⚠ dependencies."""
+    if item['kind'] == 'memory':
+        # a learned row (search memory M4): the line says WHAT was learned, not where it lives —
+        # the record is advice from the project's memory, never a file to open or a tool to run
+        return f"learned: {(item.get('memory') or {}).get('outcome') or ''}"
     if item['kind'] == 'func':
         head = f"🔧 {item['where']}:{item['name']}"
         head += tool_catalog_cli_mark(item)

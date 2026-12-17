@@ -257,28 +257,30 @@ def test_find_show_payload_carries_the_flags(proj, monkeypatch):
 
 
 def test_search_section_has_memory_and_cache_kpis():
-    """The two M3 rates ride in the right-column stack as a kpilist, not as extra top tiles."""
+    """The memory rates (exact and similar) and the cache rate ride in the stack as a kpilist."""
     search = next(s for s in stats._tool_stats_sections() if s['id'] == 'search')
     widgets = search['widgets']
     ids = {w['id'] for w in widgets}
-    assert 'memory_hit_rate' in ids and 'cache_hit_rate' in ids
-    # a kpilist covers exactly the two rates and sits in the right stack beside the funnel
+    assert {'memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'} <= ids
+    # a kpilist covers exactly the three rates and sits in the right stack beside the funnel
     klist = next(w for w in widgets if w['type'] == 'kpilist' and w['id'] == 'memory_kpis')
-    assert klist['ids'] == ['memory_hit_rate', 'cache_hit_rate']
+    assert klist['ids'] == ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']
     assert search['layout']['right'] == ['funnel', 'memory_kpis']
-    # the covered KPIs drop out of the top tile row (renderSection): twelve tiles stay, not fourteen
+    # the covered KPIs drop out of the top tile row (renderSection); the duplicate "other tool"
+    # count tile is gone too — its numbers ride in the rate's tooltip now
     covered = {i for w in widgets if w['type'] == 'kpilist' for i in (w.get('ids') or [])}
     tiles = [w for w in widgets if w['type'] == 'kpi' and w['id'] not in covered]
-    assert len(tiles) == 12
+    assert len(tiles) == 11
     assert all(w['id'] not in covered for w in tiles)
-    # both rates are ordinary num/den pct KPIs, so the DOM-vs-JSON mirror reads them like any tile
-    for kid in ('memory_hit_rate', 'cache_hit_rate'):
+    assert 'outcome_other_count' not in ids
+    # all three rates are ordinary num/den pct KPIs, so the DOM-vs-JSON mirror reads them like tiles
+    for kid in ('memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'):
         kw = next(w for w in widgets if w['id'] == kid)
         assert kw['format'] == 'pct' and kw.get('num') and kw.get('den')
 
 
 def test_stats_buckets_count_cache_and_memory_hits():
-    """A `find.show` with flags feeds the cache/memory bucket metrics; an old record without them does not."""
+    """A `find.show` with flags feeds the bucket metrics; an old record without them does not."""
     data = {'search': {}, 'hooks': {}, 'deploy': {}}
     items = {'search': {}, 'hooks': {}, 'deploy': {}}
     now = time.time()
@@ -288,30 +290,184 @@ def test_stats_buckets_count_cache_and_memory_hits():
         {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
          'payload': {'steps': [{'verdict': 'confident'}], 'cache': 'miss', 'memory': 'none'}},
         {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
+         'payload': {'steps': [{'verdict': 'confident'}], 'cache': 'miss', 'memory': 'similar'}},
+        {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
          'payload': {'steps': [{'verdict': 'confident'}]}},          # an old record: no flags
     ]
     stats._tool_stats_journal_buckets(journal_events, data, items, recipes_path='', root='')
     bucket = next(iter(next(iter(data['search'].values())).values()))
-    assert bucket['cache_total'] == 2 and bucket['cache_hits'] == 1
-    assert bucket['memory_total'] == 2 and bucket['memory_trusted'] == 1
-    assert bucket['shown'] == 3                                  # every show counts in the denominator
+    assert bucket['cache_total'] == 3 and bucket['cache_hits'] == 1
+    assert bucket['memory_total'] == 3 and bucket['memory_trusted'] == 1
+    assert bucket['memory_similar'] == 1                           # M4: the similar half, apart
+    assert bucket['shown'] == 4                                  # every show counts in the denominator
 
 
 # ── the memory bench rows ──
 
 
 def test_memory_bench_rows(proj):
-    """The read-side bench: the learned block prints first for a trusted record, ignored for a stale one."""
+    """The read-side bench: the learned block, the stale record, and the three M4 wording rows."""
     rows = mem.tool_find_memory_bench(proj)
     assert [row['name'] for row in rows] == ['trusted learned block printed first',
-                                             'stale record ignored (not learned)']
+                                             'stale record ignored (not learned)',
+                                             'paraphrase (Russian words) reaches the learned record',
+                                             'unrelated query does not reach the learned records',
+                                             'confident real tool stays above a weak learned row']
     assert all(row['ok'] for row in rows), rows
 
 
-def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent'):
+def test_paraphrase_reaches_the_learned_record(proj, monkeypatch):
+    """No exact record for the wording, but the learned entry is the confident top: block first."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    # coined words: nothing in the catalog carries them, so only the learned line can match —
+    # the confidence, then, belongs to the record alone
+    stored, learned = 'fuzzle the quokka wamble sledger', 'The learned sledger audit flow'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored), _record(
+        do='cct acme_.acme_widget "<query>"', outcome=learned, queries=[stored]))
+    query = 'fuzzle the quokka wamble'                        # same record, other words: 'sledger' fell out
+    found = tool_find(query, limit=5)
+    assert all(row.get('kind') != 'memory' for row in found)  # the tools list never carries a memory row
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'similar'
+    assert read['similar']['confident'] is True
+    assert read['similar']['matched'] == stored
+    assert read['similar']['outcome'] == learned
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0] == f"✓ learned (similar: '{stored}'):"
+    assert f'Outcome: {learned}' in '\n'.join(lines)
+    # the block above the list is the row's voice — the list itself stays the tools, row hidden
+    shown = mem.tool_find_memory_rows(read, found, 'confident')
+    assert [row.get('kind') for row in shown] == [row.get('kind') for row in found]
+
+
+def test_weak_learned_row_sits_below_a_confident_tool(proj, monkeypatch):
+    """A learned record that only ranked: one `learned:` row among the tools, never first."""
+    from clacoto.tool_.tool_find import tool_find, tool_find_text
+    _m4_env(proj, monkeypatch)
+    stored = 'the widget carousel'                            # shares one concept with the query
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored), _record(
+        do='cct acme_.acme_widget "<query>"', outcome='Draw the carousel of widgets',
+        queries=[stored]))
+    query = 'render a widget by name'                         # the tool's own wording: a confident real hit
+    found = tool_find(query, limit=5)
+    assert found and found[0]['name'] == 'acme_widget'
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'similar' and read['similar']['confident'] is False
+    assert mem.tool_find_memory_lines(read) == []            # no block for a row that only ranked
+    shown = mem.tool_find_memory_rows(read, found, 'confident')
+    kinds = [row.get('kind') for row in shown]
+    assert kinds[0] != 'memory'                              # a confident tool keeps the first line
+    assert 'memory' in kinds and kinds.index('memory') > 0
+    assert 'learned: Draw the carousel of widgets' in tool_find_text(shown)
+
+
+def test_unrelated_query_neither_memory_nor_noise(proj, monkeypatch):
+    """A query with nothing learned about it: no row, no line — and the tools list is exactly the old one."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    store.outcome_store_trusted_save(proj, outcome_intent_id('find a tool by intent in words'),
+                                     _record(do='cct acme_.acme_widget "<query>"'))
+    query = 'rotate the api signing key'
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')         # both runs rank for real: nothing cached between them
+    found = tool_find(query, limit=5)
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'none' and read.get('similar') is None
+    assert mem.tool_find_memory_lines(read) == []
+    assert mem.tool_find_memory_rows(read, found, 'weak') == found
+    # memory off, the same query runs: the learned line only joins the vocabulary, it cannot answer
+    # a query it shares no word with — the tools stand in the same order (weights may shift by the
+    # one-document rarity drift of the bigger corpus, order never)
+    monkeypatch.setenv(mem.TOOL_FIND_MEMORY_ENV, '0')
+    assert [row['name'] for row in tool_find(query, limit=5)] == [row['name'] for row in found]
+
+
+def test_drafts_are_not_indexed(proj, monkeypatch):
+    """A draft is unproven: it never joins the corpus, so a paraphrase does not pretend it is learned."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    intent = outcome_intent_id('find a tool by intent in words')
+    store.outcome_store_local_save(proj, intent, {'record': _record(
+        do='cct acme_.acme_widget "<query>"').to_dict(), 'intent': intent})
+    assert mem.tool_find_memory_entries() == []
+    tool_find('search the layer by intent', limit=5)
+    read = mem.tool_find_memory_read('search the layer by intent')
+    assert read['memory'] == 'none'                          # the draft belongs to another intent, unproven
+    assert mem.tool_find_memory_read('find a tool by intent in words')['memory'] == 'draft'
+
+
+def test_stale_record_is_not_indexed(proj, monkeypatch):
+    """A record whose Do tool is gone stays out of the corpus: the search must not remember a gone tool."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    store.outcome_store_trusted_save(proj, outcome_intent_id('find a tool by intent in words'),
+                                     _record(do='cct tool_.no_such_module_xyz "<query>"'))
+    assert mem.tool_find_memory_entries() == []
+    tool_find('search the layer by intent', limit=5)
+    assert not any(row.get('kind') == 'memory' for row in mem.tool_find_memory_rank())
+    read = mem.tool_find_memory_read('search the layer by intent')
+    assert read['memory'] != 'similar'
+
+
+def test_learning_invalidates_the_result_cache(proj, monkeypatch):
+    """A new trusted record changes the inventory fingerprint: the cached ranking must not be served."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    query = 'rotate the api signing key'
+    tool_find(query, limit=5)
+    assert mem.tool_find_memory_cache_status() == 'miss'
+    assert not any(row.get('kind') == 'memory' for row in mem.tool_find_memory_rank())
+    store.outcome_store_trusted_save(proj, outcome_intent_id('rotate api keys periodically'), _record(
+        do='cct acme_.acme_widget "<query>"', outcome='Turn the api signing key',
+        queries=['rotate api keys periodically']))
+    tool_find(query, limit=5)                                # the fingerprint moved: not the old slot
+    assert mem.tool_find_memory_cache_status() == 'miss'
+    assert mem.tool_find_memory_read(query)['memory'] == 'similar'
+
+
+def test_exact_record_wins_and_its_row_stays_hidden(proj, monkeypatch):
+    """The exact intent answers: the trusted block speaks, and the record does not row again below."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    query = 'find a tool by intent in words'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(query),
+                                     _record(do='cct acme_.acme_widget "<query>"'))
+    found = tool_find(query, limit=5)
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'trusted' and read.get('similar') is None
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0].startswith('✓ learned (search memory):')
+    shown = mem.tool_find_memory_rows(read, found, 'confident')
+    assert all(row.get('kind') != 'memory' for row in shown)   # own row hidden: the block is its voice
+
+
+def test_cached_ranking_still_yields_similar(proj, monkeypatch):
+    """A served-from-cache ranking carries the learned rows too: the read works on the second find."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    stored = 'fuzzle the quokka wamble sledger'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored), _record(
+        do='cct acme_.acme_widget "<query>"', outcome='The learned sledger audit flow', queries=[stored]))
+    query = 'fuzzle the quokka wamble'
+    tool_find(query, limit=5)
+    assert mem.tool_find_memory_cache_status() == 'miss'
+    tool_find(query, limit=5)
+    assert mem.tool_find_memory_cache_status() == 'hit'
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'similar' and read['similar']['matched'] == stored
+
+
+def test_similar_outranks_draft_in_the_record(proj):
+    """The journal record shows the strongest read across steps: a real record beats an unproven draft."""
+    assert journal._record_memory([{'memory': 'draft'}, {'memory': 'similar'}]) == 'similar'
+    assert journal._record_memory([{'memory': 'trusted'}, {'memory': 'similar'}]) == 'trusted'
+    assert journal._record_memory([{'memory': 'none'}, {'memory': 'draft'}]) == 'draft'
+
+
+def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent', queries=None):
     return OutcomeRecord(outcome=outcome, kind='tool', do=[do], look=['docs/tool_find.md'],
                          avoid=['guessing a module name'], guard=['read the docstring first'],
-                         queries=['find a tool by intent in words'])
+                         queries=queries or ['find a tool by intent in words'])
 
 
 def _bases(base: Path):
@@ -322,3 +478,13 @@ def _bases(base: Path):
         'def acme_widget(name):\n    """Render a widget by name.\n\n'
         '    Search: render a widget; draw a widget by name."""\n', encoding='utf-8')
     return [{'base': src, 'tag': 'project', 'records': tool_catalog(src)}]
+
+
+# ── M4: wording variants reach the learned record through the ranking corpus ──
+
+
+def _m4_env(proj, monkeypatch):
+    """The M4 stage: the search sees only the temp one-tool root — fast, deterministic, no layer."""
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.setenv('TOOL_FIND_ROOTS', str(proj / 'src'))
+    _bases(proj)

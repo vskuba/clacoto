@@ -153,14 +153,16 @@ def test_outcome_kpis_mirror_the_buckets(tmp_path):
     assert agg['outcome_solved'] == 0 and agg['outcome_nothing'] == 1
     kpis = {w['id']: w for w in sea['widgets'] if w['type'] == 'kpi'}
     for kid in ('outcome_used_rate', 'outcome_other_rate', 'outcome_solved_rate',
-                'outcome_other_count', 'outcome_unclear_count'):
+                'outcome_unclear_count'):
         assert kid in kpis, kid
+    # the count twin of the rate left the tile row: its numbers ride in the rate's tooltip now
+    assert 'outcome_other_count' not in kpis
     assert kpis['outcome_other_rate']['label'] == 'Other tool used (inferred)'
+    assert kpis['outcome_other_rate'].get('tip') == {'num': 'outcome_other', 'den': 'finds'}
     val = lambda kid: tool_stats_kpi_value(model, 'search', kpis[kid], days)
     assert abs(val('outcome_used_rate') - 25) < 1e-9
     assert abs(val('outcome_other_rate') - 25) < 1e-9
     assert val('outcome_solved_rate') == 0
-    assert val('outcome_other_count') == 1
     assert val('outcome_unclear_count') == 1
     assert kpis['outcome_other_rate'].get('invert') is True
     # the unclear run is NOT a ranking miss: only the in-namespace 'other' is listed

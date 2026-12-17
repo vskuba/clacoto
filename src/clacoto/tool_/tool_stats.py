@@ -410,8 +410,10 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True, empty_prev=sea_empty)
     add('Confident hit rate', rate(s, 'shown_confident', 'shown'),
         rate(so, 'shown_confident', 'shown') if so else None, pp=True, empty_prev=sea_empty)
-    add('Memory hit rate (learned)', rate(s, 'memory_trusted', 'memory_total'),
+    add('Memory hit rate (exact)', rate(s, 'memory_trusted', 'memory_total'),
         rate(so, 'memory_trusted', 'memory_total') if so else None, pp=True, empty_prev=sea_empty)
+    add('Memory hit rate (similar)', rate(s, 'memory_similar', 'memory_total'),
+        rate(so, 'memory_similar', 'memory_total') if so else None, pp=True, empty_prev=sea_empty)
     add('Result cache hit rate', rate(s, 'cache_hits', 'cache_total'),
         rate(so, 'cache_hits', 'cache_total') if so else None, pp=True, empty_prev=sea_empty)
     add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True,
@@ -1316,12 +1318,16 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
              'num': 'shown_confident', 'den': 'shown_verdict', 'format': 'pct',
              'since': 'shown_verdict'},
-            # Search memory M3: how often a search read a learned (trusted) outcome, and how often
-            # the result cache served the ranking. They ride in the right-column stack as the
-            # `memory_kpis` kpilist (below the funnel), not as extra top tiles — the Search tile
-            # row keeps its twelve; a kpilist row carries the same data-kpi/data-value as a tile.
-            {'type': 'kpi', 'id': 'memory_hit_rate', 'label': 'Memory hit rate (learned)',
+            # Search memory M3, split by M4: how often a search read a learned outcome by the exact
+            # intent, and how often a different wording reached one through the ranking corpus
+            # (design: the Search memory kpilist answers "did memory speak?" in two honest halves).
+            # They ride in the right-column stack as the `memory_kpis` kpilist (below the funnel),
+            # not as extra top tiles — the Search tile row keeps its eleven; a kpilist row carries
+            # the same data-kpi/data-value as a tile.
+            {'type': 'kpi', 'id': 'memory_hit_rate_exact', 'label': 'Memory hit rate (exact)',
              'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'memory_hit_rate_similar', 'label': 'Memory hit rate (similar)',
+             'num': 'memory_similar', 'den': 'memory_total', 'format': 'pct'},
             {'type': 'kpi', 'id': 'cache_hit_rate', 'label': 'Result cache hit rate',
              'num': 'cache_hits', 'den': 'cache_total', 'format': 'pct'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
@@ -1329,11 +1335,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
              'num': 'outcome_used', 'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'outcome_other_rate', 'label': 'Other tool used (inferred)',
-             'num': 'outcome_other', 'den': 'finds', 'format': 'pct', 'invert': True},
+             'num': 'outcome_other', 'den': 'finds', 'format': 'pct', 'invert': True,
+             'tip': {'num': 'outcome_other', 'den': 'finds'}},
             {'type': 'kpi', 'id': 'outcome_solved_rate', 'label': 'Solved without a tool',
              'num': 'outcome_solved', 'den': 'finds', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'outcome_other_count', 'label': 'Other tool used (inferred), count',
-             'metric': 'outcome_other', 'invert': True},
             {'type': 'kpi', 'id': 'outcome_unclear_count', 'label': 'Unclear (tool ran, unverified)',
              'metric': 'outcome_unclear'},
             {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
@@ -1345,11 +1350,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'steps': [{'label': 'Searches', 'metric': 'finds'},
                        {'label': 'With results', 'metric': 'hits'},
                        {'label': 'Followed by a run', 'metric': 'followed'}]},
-            # Search memory M3: the learned-memory and result-cache hit rates as a compact list in
-            # the right stack under the funnel. The kpilist covers these two KPIs, so they drop out
-            # of the top tile row (renderSection) — twelve tiles stay, the rates sit beside the funnel.
+            # Search memory M3, split by M4: the exact / similar learned-memory and the result-cache
+            # hit rates as a compact list in the right stack under the funnel. The kpilist covers
+            # these KPIs, so they drop out of the top tile row (renderSection) — the rates sit
+            # beside the funnel.
             {'type': 'kpilist', 'id': 'memory_kpis', 'title': 'Search memory',
-             'ids': ['memory_hit_rate', 'cache_hit_rate']},
+             'ids': ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']},
             {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
              'series': [{'label': 'Searches', 'metric': 'finds', 'kind': 'neutral'},
                         {'label': 'Zero-result', 'metric': 'zero', 'kind': 'failure'},
@@ -2217,9 +2223,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 sb['cache_total'] = sb.get('cache_total', 0) + 1
                 sb['cache_hits'] = sb.get('cache_hits', 0) + (1 if cache == 'hit' else 0)
             memory = str(pay.get('memory') or '')
-            if memory in ('trusted', 'draft', 'none'):
+            if memory in ('trusted', 'similar', 'draft', 'none'):
                 sb['memory_total'] = sb.get('memory_total', 0) + 1
                 sb['memory_trusted'] = sb.get('memory_trusted', 0) + (1 if memory == 'trusted' else 0)
+                # Search memory M4: a wording variant that reached a trusted record counts apart —
+                # the exact and the similar rates answer different questions and must not mix.
+                sb['memory_similar'] = sb.get('memory_similar', 0) + (1 if memory == 'similar' else 0)
     runs_by_session: dict = {}
     for event in runs:
         session = str(event.get('session') or '')

@@ -147,7 +147,7 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, wea
         weak: the output is weak (`tool_find_weak`) — the hook shows the miss instead of a check.
         path: the journal file; empty — the default.
         cache: the result-cache status of the search — 'hit' or 'miss' (search memory M3).
-        memory: the memory the search read — 'trusted', 'draft' or 'none' (search memory M3).
+        memory: the memory the search read — 'trusted', 'similar', 'draft' or 'none' (search memory M3, M4).
 
     Returns:
         bool: True — written (see `tool_find_journal_add`).
@@ -306,8 +306,9 @@ def _step_of(step) -> dict:
             # the verdict of the top hit — `tool_find_confidence` over the step's findings; a step
             # built without it (an old caller) gets the honest half of it from the `weak` flag
             'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident')),
-            # search memory M3: the result-cache status of the step ('hit' | 'miss') and the memory
-            # it read ('trusted' | 'draft' | 'none'); an old caller without them reads miss / none
+            # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
+            # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
+            # them reads miss / none
             'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
 
 
@@ -366,12 +367,21 @@ def _record_cache(steps: list) -> str:
 
 
 def _record_memory(steps: list) -> str:
-    """The record's memory: the strongest any step read — 'trusted' > 'draft' > 'none'.
+    """The record's memory: the strongest any step read — 'trusted' > 'similar' > 'draft' > 'none'.
 
-    Search: record memory status, strongest memory across steps, find show memory flag.
+    Search: record memory status, strongest memory across steps, find show memory flag,
+    similar memory stronger than draft.
+
+    A trusted record (exact intent, L1) is the strongest voice; then a similar one (a wording
+    variant that reached a trusted record through the corpus, search memory M4); then an
+    unconfirmed draft; nothing — 'none'. `similar` outranks `draft` because it is a real learned
+    record, only reached by different words, while a draft is unproven.
     """
     seen = {step.get('memory') for step in steps}
-    return 'trusted' if 'trusted' in seen else ('draft' if 'draft' in seen else 'none')
+    for status in ('trusted', 'similar', 'draft', 'none'):
+        if status in seen:
+            return status
+    return 'none'
 
 
 def _saved_of(saved) -> dict:

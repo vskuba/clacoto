@@ -1,7 +1,8 @@
-"""Search memory, the read side (M3): `cct find` reads the learned memory and a result cache.
+"""Search memory, the read side (M3, M4): `cct find` reads the learned memory and a result cache.
 
 Search: search memory read side, learned outcome block first, find result cache, inventory
-fingerprint, cache hit miss, stale learned record re-learning, new since last time.
+fingerprint, cache hit miss, stale learned record re-learning, new since last time,
+learned memory virtual entry, wording variant finds the learned outcome, similar learned block.
 
 M1 wrote the OUTCOME pattern, M2 captured drafts and promoted the proven ones to trusted
 records. This is the read side: a search normalizes its query to the same intent id M1 uses,
@@ -26,6 +27,18 @@ store is a bounded LRU (`TOOL_FIND_CACHE_MAX` entries), written atomically and f
 fault changes speed, never the answer. Linked worktrees use the main repo's local dir, exactly as the
 M1 store does (`outcome_store_dirs`). `TOOL_FIND_CACHE_DIR` points the cache elsewhere (tests,
 measurement); `TOOL_FIND_MEMORY=0` turns the whole read side off.
+
+M4 adds the wording variants (design §1 P1): every TRUSTED record becomes a virtual catalog entry
+of the SAME ranking corpus — its `Outcome:` phrase and all the query keys that led to it act as one
+Search line, scored by the normal scorer and judged by the normal verdict rules. No separate
+similarity engine, no new threshold. When the learned entry is the confident top hit and no exact
+(L1) record answers the query, the Outcome block prints first marked "✓ learned (similar: '…')" —
+the stored wording it reached. When the entry ranks but is not confident, one row "learned: <Outcome>"
+sits among the tools, never above a confident real tool. Drafts are not indexed (unproven), a record
+whose Do tool is gone is not indexed either, and the result-cache key carries the trusted records,
+so learning or forgetting invalidates the cache. The trusted records join the corpus inside
+`tool_find`; the returned list is the tools alone, so no caller and no consumer bench that has no
+memory notices anything at all.
 """
 import contextvars
 import functools
@@ -37,23 +50,29 @@ import time
 from pathlib import Path
 
 from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_intent_id, outcome_query_norm,
-                                           outcome_render, outcome_stale_tools)
+                                           outcome_render, outcome_stale_tools,
+                                           outcome_stale_tools_all)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_ignore,
                                                  outcome_store_local_load, outcome_store_local_save,
-                                                 outcome_store_lock, outcome_store_trusted_one,
-                                                 outcome_store_trusted_save)
+                                                 outcome_store_lock, outcome_store_trusted_load,
+                                                 outcome_store_trusted_one, outcome_store_trusted_save)
 from clacoto.tool_.tool_usage import tool_usage_is_probe
 
 TOOL_FIND_CACHE_DIR_ENV = 'TOOL_FIND_CACHE_DIR'   # absolute cache dir override (tests, measurement)
 TOOL_FIND_CACHE_FOLDER = 'find-cache'
 TOOL_FIND_CACHE_MAX = 500                          # LRU bound: the least recently used entry goes out
-TOOL_FIND_CACHE_VERSION = 1                        # cache payload format; editing the shape — +1
+TOOL_FIND_CACHE_VERSION = 2                        # cache payload format; editing the shape — +1
 TOOL_FIND_MEMORY_ENV = 'TOOL_FIND_MEMORY'          # '0' — the read side off (memory and cache)
 
 # The cache status of the most recent `tool_find` call in this context: 'hit' | 'miss'. A probe or
 # a bypass ranks fresh and reads as 'miss'. The search bodies read it right after the call to journal
 # `find.show` with `cache: hit|miss`; a ContextVar keeps parallel chains from crossing wires.
 _CACHE_STATUS = contextvars.ContextVar('tool_find_memory_cache_status', default='miss')
+
+# The merged ranking of the last `tool_find` call (search memory M4): the tools AND the learned rows
+# as one list, in the corpus order. `tool_find` returns the tools alone; the memory read side decides
+# what to show from this list. A ContextVar keeps parallel chains from crossing wires.
+_LAST_RANK = contextvars.ContextVar('tool_find_memory_last_rank', default=None)
 
 # The inventory fingerprint memo, keyed by the resolved base paths. The inventory is stable within
 # one run (the catalog itself is process-cached by `tool_find._ROOTS_SCAN`); across runs it is rebuilt
@@ -75,6 +94,68 @@ def tool_find_memory_off() -> bool:
     Search: search memory off switch, disable learned block and cache, TOOL_FIND_MEMORY zero.
     """
     return str(os.environ.get(TOOL_FIND_MEMORY_ENV, '')).strip() == '0'
+
+
+def tool_find_memory_rank(merged=None) -> list:
+    """Record (set) or read (get) the merged ranking of the last `tool_find` in this context.
+
+    Search: merged ranking of the last search, memory rows context, learned row placement.
+
+    The set side is `tool_find`: every path (cache hit included) stores the full ranked list —
+    tools AND learned rows, in corpus order. The get side is the memory read side: it sees the very
+    ranking the search was built by, including the learned rows the search filters out of its own
+    output. None — nothing has ranked in this context yet.
+    """
+    if merged is not None:
+        _LAST_RANK.set(merged)
+    return _LAST_RANK.get()
+
+
+def tool_find_memory_entries(bases=None) -> list:
+    """The trusted records as virtual catalog entries of the ranking corpus (search memory M4).
+
+    Search: trusted record virtual catalog entry, learned outcome search lines, memory entries ranking corpus
+
+    Design §1 P1: every TRUSTED record of the project joins the SAME corpus the tools rank in — its
+    `Outcome:` phrase and every query key that led to it act as one Search line, judged by the normal
+    scorer and the normal verdict rules; no separate similarity engine exists. Drafts are not indexed
+    (unproven), and a record whose Do tool is gone is not indexed either (the search must not
+    remember a tool that no longer exists). An entry carries no body and no run line: it can rank
+    and be shown, it can never be executed.
+
+    Args:
+        bases: `tool_find._roots`'s list — its bases feed the staleness catalog check; None — the
+            check runs over `tool_find`'s own roots.
+
+    Returns:
+        list[dict]: corpus records `{kind: 'memory', name, summary, where, search, memory}`; the
+            `memory` payload (`intent`, `outcome`, `record`) is for the renderers. Empty — nothing
+            to remember (no store, off switch, no trusted records, or all of them stale).
+    """
+    if tool_find_memory_off():
+        return []
+    dirs = outcome_store_dirs()
+    if dirs is None:
+        return []
+    trusted = outcome_store_trusted_load(dirs[0])
+    if not trusted:
+        return []
+    items = sorted(trusted.items())
+    roots = [one['base'] for one in bases] if bases else None
+    gone = outcome_stale_tools_all([data for _, data in items], roots)
+    entries = []
+    for (intent, data), missing in zip(items, gone):
+        if missing:
+            continue
+        record = OutcomeRecord.from_dict(data)
+        lines = [record.outcome] + [q for q in record.queries if q]
+        if not any(line.strip() for line in lines):
+            continue
+        entries.append({'kind': 'memory', 'name': f'learned:{intent[:10]}', 'summary': '',
+                        'where': f'.clacoto/memory/{intent[:16]}.json',
+                        'search': ' ; '.join(lines),
+                        'memory': {'intent': intent, 'outcome': record.outcome, 'record': data}})
+    return entries
 
 
 def tool_find_memory_cache_dir(root=None):
@@ -158,7 +239,8 @@ def tool_find_memory_cache_lookup(query, bases, limit, tests):
 
     A probe or a bench (`tool_usage_is_probe`) and the off switch bypass the cache: the ranking is
     computed fresh and the status reads 'miss'. A hit touches the entry (LRU) and returns the stored
-    `found` list; any fault — a missing dir, a broken file, a foreign key — reads as a miss.
+    ranking — the merged list, learned rows included (`tool_find` filters its answer); any fault — a
+    missing dir, a broken file, a foreign key — reads as a miss.
     """
     if tool_find_memory_off() or tool_usage_is_probe():
         _CACHE_STATUS.set('miss')
@@ -189,8 +271,9 @@ def tool_find_memory_cache_store(query, bases, limit, tests, found, verdict='') 
 
     Search: find cache store, write the ranking atomically, cache LRU trim, cache write bypass.
 
-    A probe/bench and the off switch never write. The payload carries the key components, the `found`
-    ranking and its verdict; a temporary sibling and `os.replace` keep a parallel reader whole. The
+    A probe/bench and the off switch never write. The payload carries the key components, the merged
+    `found` ranking (learned rows included, tools first as ranked) and its verdict; a temporary
+    sibling and `os.replace` keep a parallel reader whole. The
     directory holds at most `TOOL_FIND_CACHE_MAX` entries — the least recently used go out. In the
     default home the local dir gets its self-ignore first (`outcome_store_local_ignore`) — a cache
     write never dirties the project's git. Any write fault is swallowed: the cache is an acceleration,
@@ -223,18 +306,24 @@ def tool_find_memory_cache_store(query, bases, limit, tests, found, verdict='') 
 
 
 def tool_find_memory_read(query, bases=None) -> dict:
-    """Read the project's memory for a query's intent: trusted, draft or none, with staleness.
+    """Read the project's memory for a query's intent: trusted, similar, draft or none.
 
-    Search: read the learned memory, trusted draft none, intent lookup, stale record demotion.
+    Search: read the learned memory, trusted draft none, intent lookup, stale record demotion,
+    learned similar record, wording variant memory read.
 
-    The query is normalized to the intent id M1 uses (`outcome_intent_id`). A trusted record whose
-    Do tools all still exist → `memory: 'trusted'` with the record; a gone Do tool demotes it (marked
-    for re-learning in `local/`, `gone` names the modules) and falls through to a draft. A draft only
-    → `memory: 'draft'`. No `.clacoto/`, the off switch, or no record → `memory: 'none'`. `learn_fp`
-    is the inventory fingerprint stored at learning (baselined on the first read when absent).
+    Two levels, one store. L1: the query is normalized to the intent id M1 uses
+    (`outcome_intent_id`); a trusted record whose Do tools all still exist → `memory: 'trusted'`
+    with the record; a gone Do tool demotes it (marked for re-learning in `local/`, `gone` names
+    the modules) and falls through. L2 (search memory M4): no exact record answers, but a learned
+    entry of another intent ranked in the last merged search → `memory: 'similar'` with
+    `similar: {intent, outcome, record, matched, confident}`; `confident` means the learned row is
+    the top of the merged ranking AND the normal verdict calls it confident. A draft only →
+    `memory: 'draft'` (the `record` still carries it, the row rendering does not hide it). No
+    `.clacoto/`, the off switch, or nothing found → `memory: 'none'`. `learn_fp` is the inventory
+    fingerprint stored at learning (baselined on the first read when absent).
     """
     out = {'memory': 'none', 'intent': '', 'record': None, 'relearn': False,
-           'learn_fp': '', 'root': None, 'gone': []}
+           'learn_fp': '', 'root': None, 'gone': [], 'similar': None}
     if tool_find_memory_off():
         return out
     dirs = outcome_store_dirs()
@@ -258,22 +347,26 @@ def tool_find_memory_read(query, bases=None) -> dict:
                 learn_fp = tool_find_memory_inventory_fingerprint(bases)
                 _store_learn_fp(root, intent, learn_fp)
             out['learn_fp'] = learn_fp
-            return out
+            return out                        # the exact record speaks for itself: no similar noise
     state = outcome_store_local_load(root, intent)
     if state and isinstance(state.get('record'), dict) and state['record'].get('outcome'):
         out['memory'], out['record'] = 'draft', state['record']
+    _memory_l2(out, query)                    # wording variants: a learned entry of another intent
     return out
 
 
 def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
     """The lines to print above the ranking: the learned block, the draft hint, the new-tool notice.
 
-    Search: render the learned block, outcome block first, draft unconfirmed line, memory print.
+    Search: render the learned block, outcome block first, draft unconfirmed line, memory print,
+    learned similar block.
 
     A trusted record → "✓ learned (search memory):" then `outcome_render` (Outcome/Kind/Do/Look/
     Avoid/Guard), with a "new since last time" line first when a confident new tool outranks it. A
-    draft → one grey line "last time (unconfirmed): <Outcome> (<kind>)". None → no lines: the search
-    output is exactly what it was before memory existed.
+    confident similar (M4) → "✓ learned (similar: 'the stored wording')" and the same block; a
+    similar that only ranked has no block — its voice is the row inside the list
+    (`tool_find_memory_rows`). A draft → one grey line "last time (unconfirmed): <Outcome>
+    (<kind>)". None → no lines: the search output is exactly what it was before memory existed.
     """
     memory = read.get('memory')
     if memory == 'trusted':
@@ -285,10 +378,51 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
         lines.append('✓ learned (search memory):')
         lines.append(outcome_render(record))
         return lines
+    if memory == 'similar':
+        similar = read.get('similar') or {}
+        if similar.get('confident'):
+            wording = similar.get('matched') or similar.get('outcome') or ''
+            return [f"✓ learned (similar: '{wording}'):",
+                    outcome_render(OutcomeRecord.from_dict(similar.get('record') or {}))]
+        if read.get('record'):                # a draft of the exact intent still tells its line
+            record = OutcomeRecord.from_dict(read['record'])
+            return [f'last time (unconfirmed): {record.outcome} ({record.kind})']
+        return []
     if memory == 'draft':
         record = OutcomeRecord.from_dict(read['record'])
         return [f'last time (unconfirmed): {record.outcome} ({record.kind})']
     return []
+
+
+def tool_find_memory_rows(read, found, verdict='') -> list:
+    """The printed list with the ranked learned records as `learned:` rows among the tools (M4).
+
+    Search: learned candidate row among tools, learned row never above a confident tool, memory row placement
+
+    The record the block already showed (the exact one, or the confident-similar top) does not row
+    again — one voice per record. The rest join the list by weight, never force-placed; and where a
+    real tool the verdict calls confident sits first, a learned row never climbs above it. With no
+    learned rows — or no memory at all — the list comes back exactly as the tools stand.
+    """
+    merged = tool_find_memory_rank() or []
+    if not any(row.get('kind') == 'memory' for row in merged):
+        return list(found)
+    hidden = {read.get('intent')}                      # the exact record: the block is its voice
+    similar = read.get('similar') or {}
+    if similar.get('confident'):
+        hidden.add(similar.get('intent'))              # the block above the list speaks for it
+    rows = [row for row in merged if row.get('kind') == 'memory'
+            and (row.get('memory') or {}).get('intent') not in hidden]
+    if not rows:
+        return list(found)
+    out = list(found)
+    for row in rows:                                   # the merged order holds: the best row first
+        index = next((i for i, item in enumerate(out)
+                      if item.get('weight', 0.0) < row.get('weight', 0.0)), len(out))
+        if index == 0 and out and verdict == 'confident':
+            index = 1                                  # a confident real tool keeps the first line
+        out.insert(index, row)
+    return out
 
 
 # The memory bench rows: the read side's own accuracy check, in the `tool_find_bench` shape — one
@@ -298,15 +432,22 @@ MEMORY_BENCH_QUERY = 'find a tool by intent in words'
 
 
 def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) -> list:
-    """Bench the read side: the learned block prints first for a trusted record, ignored for a stale one.
+    """Bench the read side: the learned block, staleness, and the M4 wording variants, for real.
 
-    Search: memory bench rows, learned block first bench, stale record ignored bench.
+    Search: memory bench rows, learned block first bench, stale record ignored bench,
+    paraphrase reaches learned record bench, unrelated query misses memory bench.
 
-    Writes two trusted records into `root`'s store (a temp project in tests) and reads them back:
-    a fresh record whose Do tool exists must surface as the "✓ learned" block first; a record whose
-    Do tool is gone must not. `bases` feeds the staleness catalog check (None — the layer alone).
+    Writes trusted records into `root`'s store (a temp project in tests) and reads them back from
+    inside that project (run with the cwd at `root` — the store and the search resolve there):
+    a fresh record surfaces as the "✓ learned" block first; a record whose Do tool is gone must not.
+    The M4 rows rank for real: a Russian paraphrase of a learned English query must reach the record
+    (the same corpus, the same scorer), an unrelated query must not reach any record, and a query a
+    confident real tool answers must keep the learned row below that tool, not above it. `bases`
+    feeds the staleness catalog check (None — the layer alone).
     Returns rows `{name, ok, detail}` — `ok` False names the behaviour that broke.
     """
+    from clacoto.tool_.tool_find import tool_find          # local: the module imports us at the top
+    roots = [one['base'] for one in bases] if bases else None
     intent = outcome_intent_id(query)
     rows = []
     fresh = OutcomeRecord(outcome='Search the layer by intent', kind='tool',
@@ -327,7 +468,87 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
     ok = read['memory'] != 'trusted' and not any('✓ learned' in line for line in lines)
     rows.append({'name': 'stale record ignored (not learned)', 'ok': ok,
                  'detail': f"memory={read['memory']}, gone={read['gone']}"})
+
+    # ── M4: wording variants reach the record through the corpus itself ──
+    learned = OutcomeRecord(outcome='Resend the failed payment callback', kind='tool',
+                            do=['cct tool_.tool_find "<query>"'], look=[], avoid=[], guard=[],
+                            queries=['send the callback again for the failed payment'])
+    outcome_store_trusted_save(root, outcome_intent_id('send the callback again for the failed payment'),
+                               learned)
+    paraphrase = 'отправить колбэк по платежу'         # different words, the same intent: RU words, EN record
+    tool_find(paraphrase, roots=roots)
+    read = tool_find_memory_read(paraphrase, bases)
+    similar = read.get('similar') or {}
+    ok = (read['memory'] == 'similar' and similar.get('matched')
+          and similar['matched'] != paraphrase)        # reached by a stored wording, not by itself
+    rows.append({'name': 'paraphrase (Russian words) reaches the learned record', 'ok': ok,
+                 'detail': f"memory={read['memory']}, matched={similar.get('matched')!r}"})
+    unrelated = 'rotate the api signing key'
+    tool_find(unrelated, roots=roots)
+    read = tool_find_memory_read(unrelated, bases)
+    ok = read['memory'] == 'none' and not read.get('similar')
+    rows.append({'name': 'unrelated query does not reach the learned records', 'ok': ok,
+                 'detail': f"memory={read['memory']}, similar={bool(read.get('similar'))}"})
+
+    weak = OutcomeRecord(outcome='Package the tool as a wheel', kind='tool',
+                         do=['cct tool_.tool_find "<query>"'], look=[], avoid=[], guard=[],
+                         queries=['install the tool from a wheel'])
+    outcome_store_trusted_save(root, outcome_intent_id('install the tool from a wheel'), weak)
+    found = tool_find(query, roots=roots)
+    read = tool_find_memory_read(query, bases)
+    from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
+    verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
+    shown = tool_find_memory_rows(read, found, verdict)
+    row_at = next((i for i, one in enumerate(shown) if one.get('kind') == 'memory'), -1)
+    ok = (verdict == 'confident' and shown and shown[0].get('kind') != 'memory'
+          and read['memory'] == 'similar' and row_at > 0)
+    rows.append({'name': 'confident real tool stays above a weak learned row', 'ok': ok,
+                 'detail': f'verdict={verdict}, first={shown[0].get("kind") if shown else "(none)"}, '
+                           f'memory={read["memory"]}, learned row at={row_at}'})
     return rows
+
+
+def _memory_l2(out, query) -> None:
+    """The wording-variant half of the read (search memory M4): a learned entry ranked, not the intent.
+
+    The rows are already in the merged ranking `tool_find` left in the context — the normal scorer
+    decided their places, no second pass. The record whose intent the L1 branch just handled is not
+    "similar", it is exact, so its own row is not the answer here. Confident top means the very top
+    of the merged list is a learned row and the normal verdict, run over the merged list, calls it
+    confident — then the Outcome block prints first; otherwise the row simply sits in the list.
+    """
+    merged = tool_find_memory_rank() or []
+    rows = [row for row in merged if row.get('kind') == 'memory'
+            and (row.get('memory') or {}).get('intent') != out['intent']]
+    if not rows:
+        return
+    from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
+    verdict, _weight = tool_find_confidence(merged, words=len(tool_find_query_groups(query)))
+    best = rows[0]['memory']
+    confident = bool(merged and merged[0].get('kind') == 'memory' and verdict == 'confident')
+    out['memory'] = 'similar'
+    out['similar'] = {'intent': best.get('intent', ''), 'outcome': best.get('outcome', ''),
+                      'record': best.get('record') or {},
+                      'matched': _matched_wording(query, best.get('record') or {}),
+                      'confident': confident}
+
+
+def _matched_wording(query, record: dict) -> str:
+    """The stored wording a learned block was reached by: the one sharing most concepts, or the Outcome.
+
+    Search: stored query wording for learned similar, which query led to the record, matched wording.
+    """
+    from clacoto.tool_.tool_find import tool_find_shared_concepts
+    wordings = [str(q) for q in (record.get('queries') or []) if str(q).strip()]
+    wordings.append(str(record.get('outcome') or ''))
+    best, best_score = '', -1
+    for wording in wordings:
+        if not wording.strip():
+            continue
+        score = tool_find_shared_concepts(query, wording)
+        if score > best_score:
+            best, best_score = wording, score
+    return best or str(record.get('outcome') or '')
 
 
 def _fp_stamp(digest, path: Path) -> None:
@@ -343,9 +564,10 @@ def _fp_stamp(digest, path: Path) -> None:
 def _cache_place(query, bases, limit, tests):
     """The cache slot of a search: `(directory, key hash, components)` — directory None when off.
 
-    The key is the normalized query + the project root + the inventory fingerprint + the find code
-    version + the options (limit, tests). The components ride in the payload so a hash collision is
-    rejected by comparison, never served as a foreign answer.
+    The key is the normalized query + the project root + the inventory fingerprint + the trusted
+    records the learned entries are built from + the find code version + the options (limit, tests).
+    The components ride in the payload so a hash collision is rejected by comparison, never served
+    as a foreign answer.
     """
     directory = tool_find_memory_cache_dir()
     if directory is None:
@@ -353,11 +575,34 @@ def _cache_place(query, bases, limit, tests):
     dirs = outcome_store_dirs()
     root = str(dirs[0]) if dirs is not None else str(Path.cwd())
     components = {'q': outcome_query_norm(query), 'root': root,
-                  'fp': tool_find_memory_inventory_fingerprint(bases), 'v': tool_find_memory_code_version(),
+                  'fp': tool_find_memory_inventory_fingerprint(bases),
+                  'mem': _memory_digest(root), 'v': tool_find_memory_code_version(),
                   'limit': int(limit), 'tests': bool(tests)}
     blob = json.dumps(components, sort_keys=True, ensure_ascii=False)
     key = hashlib.sha256(blob.encode('utf-8')).hexdigest()[:32]
     return directory, key, components
+
+
+def _memory_digest(root=None) -> str:
+    """A content hash of the trusted records — the learned entries' share of the cache key.
+
+    Search: trusted records in cache key, learning invalidates cache, forgetting invalidates cache.
+
+    A new trusted record, an edit, or a forget changes the hash, so a cached ranking computed before
+    the memory changed misses and ranks with the new learned entries. Content (not mtime) is hashed:
+    a `git pull` that only touches timestamps keeps the cache whole. Empty string — no trusted store.
+    """
+    dirs = outcome_store_dirs(root)
+    if dirs is None:
+        return ''
+    digest = hashlib.sha256()
+    for intent, data in sorted(outcome_store_trusted_load(dirs[0]).items()):
+        digest.update(intent.encode('utf-8'))
+        try:
+            digest.update(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8'))
+        except (TypeError, ValueError):
+            digest.update(b'?')
+    return digest.hexdigest()[:32]
 
 
 def _cache_trim(directory: Path) -> None:

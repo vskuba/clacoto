@@ -377,14 +377,36 @@ def outcome_stale_tools(record, roots=None) -> list:
     Returns:
         list[str]: the Do module names absent from the catalog; empty — the record is fresh.
     """
-    record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
+    return outcome_stale_tools_all([record], roots)[0]
+
+
+def outcome_stale_tools_all(records, roots=None) -> list:
+    """The same staleness law for many records at once — one catalog walk, answers in input order.
+
+    Search: batch staleness check, stale check many learned records, one catalog pass for memory entries.
+
+    The learned entries of the ranking corpus (search memory M4) filter a whole trusted store by
+    staleness; calling `outcome_stale_tools` per record would rebuild the catalog module set every
+    time. One rule, one pass: the per-record answer is identical to what `outcome_stale_tools` gives.
+
+    Args:
+        records: OutcomeRecords or their dicts.
+        roots: catalog base directories; None — tool_find's roots.
+
+    Returns:
+        list[list[str]]: per input record the absent Do module names; empty — the record is fresh.
+    """
     modules = _outcome_catalog_modules(roots)
-    gone = []
-    for step in record.do:
-        for name in OUTCOME_DO_MODULE.findall(step):
-            if not _outcome_module_known(name, modules) and name not in gone:
-                gone.append(name)
-    return gone
+    out = []
+    for record in records:
+        record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
+        gone = []
+        for step in record.do:
+            for name in OUTCOME_DO_MODULE.findall(step):
+                if not _outcome_module_known(name, modules) and name not in gone:
+                    gone.append(name)
+        out.append(gone)
+    return out
 
 
 def _outcome_steps(values) -> list:

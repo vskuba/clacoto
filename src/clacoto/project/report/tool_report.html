@@ -656,8 +656,15 @@ function renderKpi(w, secId, days, prev) {
     if (first) since = '<span class="kpi-since" title="the rate covers only records carrying this field">since '
       + esc(first) + '</span>';
   }
+  let title = exactText(cur, w.format);
+  /* A rate can carry a `tip`: its own counts join the tooltip ("· N of M") — the tile that
+     repeated those counts as a second tile goes away, the number stays one hover away. */
+  if (w.tip) {
+    const tm = (aggregate(w.source || secId, days, state.project) || {}).metrics || {};
+    title += ' · ' + (tm[w.tip.num] || 0) + ' of ' + (tm[w.tip.den] || 0);
+  }
   return '<div class="kpi" data-kpi="' + esc(w.id) + '" data-value="' + esc(shown) + '">'
-    + '<b title="' + esc(exactText(cur, w.format)) + '">' + esc(fmt(cur, w.format)) + '</b>'
+    + '<b title="' + esc(title) + '">' + esc(fmt(cur, w.format)) + '</b>'
     + '<span class="lbl">' + esc(w.label || '') + '</span>' + since + chip + '</div>';
 }
 function barRow(label, value, top, extra, color, full) {
