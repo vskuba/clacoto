@@ -78,7 +78,7 @@
   .theme{font:inherit;font-size:.85em;cursor:pointer;background:var(--card);color:var(--ink);
         border:1px solid var(--line);border-radius:8px;padding:5px 10px}
   .sidebar{grid-row:2;background:var(--card);border-right:1px solid var(--line);padding:12px 10px;
-        position:sticky;top:var(--topbar-h);align-self:start;max-height:calc(100vh - var(--topbar-h));overflow-y:auto}
+        position:sticky;top:var(--topbar-h);height:calc(100vh - var(--topbar-h));overflow-y:auto}
   .group{margin:0 0 12px}
   .group-label{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
         color:var(--muted);margin:0 0 4px;padding:0 8px}
@@ -146,8 +146,8 @@
   footer{color:var(--muted);font-size:.82em;margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
   /* Narrow screens: the menu becomes a horizontal chip bar above the content */
   @media (max-width:800px){
-    .app{grid-template-columns:1fr}
-    .sidebar{grid-row:auto;position:static;max-height:none;display:flex;gap:6px;overflow-x:auto;
+    .app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
+    .sidebar{grid-row:auto;position:static;height:auto;max-height:none;display:flex;gap:6px;overflow-x:auto;
         border-right:0;border-bottom:1px solid var(--line);padding:8px 12px}
     .group{display:flex;gap:6px;margin:0}
     .group-label{display:none}
@@ -267,7 +267,7 @@ function prevDays(days) {
    _tool_stats_aggregate mirrors this; the terminal and the page must not drift. */
 function aggregate(secId, days, project) {
   const sec = BY_ID[secId];
-  const out = { metrics: {}, items: {}, sessions: new Set() };
+  const out = { metrics: {}, items: {}, sessions: new Set(), tool_durs: {} };
   if (!sec) return out;
   for (const day of days) {
     const byProj = (sec.data || {})[day] || {};
@@ -277,6 +277,11 @@ function aggregate(secId, days, project) {
       for (const key of Object.keys(bucket)) {
         const value = bucket[key];
         if (key === 'sessions') { value.forEach(x => out.sessions.add(x)); }
+        else if (key === 'tool_durs') {
+          for (const name of Object.keys(value)) {
+            (out.tool_durs[name] || (out.tool_durs[name] = [])).push(...value[name]);
+          }
+        }
         else if (value && typeof value === 'object' && !Array.isArray(value)) {
           const dst = out.items[key] || (out.items[key] = {});
           for (const itemKey of Object.keys(value)) {
@@ -312,10 +317,24 @@ function itemLabel(sec, mapName, itemKey) {
   return meta.step || meta.query || itemKey;
 }
 function isPct(w) { return w.format === 'pct' || w.num !== undefined; }
+/* Nearest-rank quantile — the Python _tool_stats_quantile mirrors this exactly. */
+function quantile(values, q) {
+  if (!values || !values.length) return 0;
+  const s = values.slice().sort((a, b) => a - b);
+  return s[Math.max(0, Math.ceil(q * s.length) - 1)];
+}
+function durQuantile(agg, q) {
+  const all = [];
+  const td = agg.tool_durs || {};
+  for (const k of Object.keys(td)) all.push(...td[k]);
+  return quantile(all, q);
+}
 function kpiCompute(w, secId, days, project) {
   if (w.value !== undefined) return Number(w.value) || 0;
   const source = w.source || secId;
   const agg = aggregate(source, days, project);
+  if (w.stat === 'median') return durQuantile(agg, 0.5);
+  if (w.stat === 'p95') return durQuantile(agg, 0.95);
   if (w.agg === 'union') return agg.sessions.size;
   if (w.agg === 'keys') {
     const m = agg.items[w.items] || {};
@@ -343,8 +362,8 @@ function deltaChip(w, cur, prev) {
     if (Math.abs(d) < 0.05) { text = '0pp'; dir = 'flat'; }
     else { text = (d > 0 ? '+' : '') + d.toFixed(1) + 'pp'; dir = d > 0 ? 'up' : 'down'; }
   } else if (prev === 0) {
-    if (cur <= 0) return '';
-    text = 'new'; dir = 'up';
+    if (cur === 0) { text = '0%'; dir = 'flat'; }
+    else { text = 'new'; dir = 'up'; }
   } else {
     const p = 100 * (cur - prev) / prev;
     if (Math.abs(p) < 0.5) { text = '0%'; dir = 'flat'; }
@@ -400,7 +419,9 @@ function renderTimeseries(w, sec, days) {
   });
   const marks = days.length > 2 ? [0, Math.floor((days.length - 1) / 2), days.length - 1] : days.map((d, i) => i);
   marks.forEach(i => {
-    svg += '<text class="axis-text" x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">'
+    const anchor = days.length === 1 ? 'middle'
+      : (i === 0 ? 'start' : (i === days.length - 1 ? 'end' : 'middle'));
+    svg += '<text class="axis-text" x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">'
       + esc(days[i].slice(5)) + '</text>';
   });
   svg += '</svg>';
@@ -426,7 +447,8 @@ function renderBar(w, sec, days) {
     const agg = aggregate(w.source || sec.id, days, state.project);
     const merged = agg.items[w.items] || {};
     rows = Object.keys(merged).map(k => ({
-      label: itemLabel(sec, w.items, k), value: itemValue(merged[k], w.value)
+      label: itemLabel(sec, w.items, k), value: itemValue(merged[k], w.value),
+      med: w.show_median ? quantile((agg.tool_durs || {})[k] || [], 0.5) : null
     }));
   } else {
     const agg = aggregate(w.source || sec.id, days, state.project);
@@ -436,7 +458,8 @@ function renderBar(w, sec, days) {
   rows = rows.filter(r => r.value > 0).slice(0, w.top || 10);
   if (!rows.length) return card(w.title, emptyNote());
   const top = rows[0].value || 1;
-  return card(w.title, rows.map(r => barRow(r.label, r.value, top)).join(''));
+  return card(w.title, rows.map(r => barRow(r.label, r.value, top,
+    r.med === null || r.med === undefined ? '' : ' · med ' + r.med.toFixed(2) + 's')).join(''));
 }
 function cellHtml(value, format) {
   if (value && typeof value === 'object' && value.html !== undefined) return value.html;
@@ -476,6 +499,7 @@ function renderTable(w, sec, days) {
       const row = merged[k], meta = itemMeta(sec, w.items, k);
       return cols.map(c => {
         if (c.key === 'key') return itemLabel(sec, w.items, k);
+        if (c.stat) return quantile((agg.tool_durs || {})[k] || [], c.stat === 'median' ? 0.5 : 0.95);
         if (typeof c.key === 'string') {
           if (c.key === 'layer') return meta.layer ? 'yes' : 'no';
           return meta[c.key] === undefined ? '—' : meta[c.key];
@@ -485,7 +509,7 @@ function renderTable(w, sec, days) {
         return v;
       });
     });
-    numeric = cols.map(c => typeof c.key === 'number');
+    numeric = cols.map(c => typeof c.key === 'number' || !!c.stat);
   }
   if (!rows.length) return card(w.title, emptyNote());
   const sort = state.sort[w.id];

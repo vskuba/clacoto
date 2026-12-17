@@ -4,9 +4,12 @@ import json
 import os
 import time
 
-from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_interval_days,
-                               _tool_stats_previous_days, tool_stats_collect, tool_stats_html,
-                               tool_stats_model, tool_stats_report, tool_stats_summary)
+from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_anon_key,
+                               _tool_stats_delta, _tool_stats_interval_days,
+                               _tool_stats_previous_days, _tool_stats_quantile,
+                               _tool_stats_sections, _tool_stats_top_words, _tool_stats_words,
+                               tool_stats_collect, tool_stats_html, tool_stats_model,
+                               tool_stats_report, tool_stats_summary)
 
 # The tests' "now": fixed, so report dates do not depend on the minute of the run.
 NOW = time.time()
@@ -97,6 +100,7 @@ def test_html_escapes_queries(tmp_path):
 
 
 def test_main_json_and_files(tmp_path, monkeypatch, capsys):
+    """--json prints the live model; --html writes a self-contained page to the given file."""
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
@@ -109,6 +113,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
 
 
 def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
+    """--pdf prints the HTML to PDF through the lazy pdf helper and reports the PDF path."""
     calls = []
 
     def fake_pdf(html_path, out_pdf, chrome=None, timeout_s=30):
@@ -217,14 +222,74 @@ def test_model_search_followed_and_zero(tmp_path):
 
 
 def test_model_privacy_no_context_no_bodies(tmp_path):
-    """The miss context (last human message) is dropped; only names, counts and query texts ride along."""
+    """Default hides full query texts (top words only) and drops the miss context; show_queries embeds them."""
     model = _model(tmp_path)
     blob = json.dumps(model, ensure_ascii=False)
-    assert 'what is here?' not in blob          # the miss `context` (last human message) is dropped
-    # no command bodies: only tool names, counts and journal query texts ride along
-    assert 'no such module xyz' in blob         # a journal query text is allowed
-    miss = next(s for s in model['sections'] if s['id'] == 'search')
-    assert all('context' not in meta for meta in miss['items'].get('misses', {}).values())
+    assert 'what is here?' not in blob          # the miss context (last human message) is always dropped
+    assert 'no such module xyz' not in blob     # default: no full query text rides along
+    assert model['meta']['show_queries'] is False
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    agg = _tool_stats_aggregate(model, 'search', model['days'])
+    assert agg['items'].get('zero_words')       # zero-result queries reduced to words
+    assert 'zero_queries' not in agg['items']
+    for key, meta in sea['items'].get('misses', {}).items():
+        assert 'context' not in meta
+        assert 'no such module' not in key.lower()   # the group key is anonymized
+    shown = _model(tmp_path, show_queries=True)
+    assert shown['meta']['show_queries'] is True
+    assert 'no such module xyz' in json.dumps(shown, ensure_ascii=False)
+
+
+def test_model_median_p95_durations(tmp_path):
+    """Run durations bucket per tool; the median/p95 quantile is nearest-rank and mirrors the JS."""
+    model = _model(tmp_path)
+    agg = _tool_stats_aggregate(model, 'tools', model['days'])
+    assert agg['tool_durs']['tool_.tool_stats'] == [1.2]   # the in-scope run's sec
+    assert agg['tool_durs']['other_.thing'] == [0.0]       # the foreign run carried no sec
+    assert _tool_stats_quantile([1.2], 0.5) == 1.2
+    assert _tool_stats_quantile([0.0, 1.2], 0.5) == 0.0    # nearest-rank median of two
+    assert _tool_stats_quantile([0.0, 1.2], 0.95) == 1.2
+    assert _tool_stats_quantile([], 0.5) == 0.0
+    ids = {w['id'] for w in next(s for s in model['sections'] if s['id'] == 'tools')['widgets']
+           if w['type'] == 'kpi'}
+    assert 'median_sec' in ids and 'p95_sec' in ids and 'avg_sec' not in ids
+
+
+def test_model_words_and_anon_key():
+    """Words are letter tokens of length >= 4; the anon key is a stable hash, not the text."""
+    assert _tool_stats_words('No such module XYZ') == ['such', 'module']
+    assert _tool_stats_top_words('No such module XYZ') == 'such module'
+    assert _tool_stats_top_words('hi') == ''
+    a = _tool_stats_anon_key('no such module xyz')
+    assert a == _tool_stats_anon_key('no such module xyz') and len(a) == 10
+    assert 'module' not in a
+
+
+def test_model_window_days_all(tmp_path):
+    """An 'all' collection (days=0) reports the real span in window_days, not 0."""
+    model = _model(tmp_path, days=0)
+    assert model['meta']['window_days'] == len(model['days']) > 0
+
+
+def test_sections_switch_on_show_queries():
+    """The text widgets show full queries with show_queries, top words without."""
+    hidden = _tool_stats_sections(False)
+    shown = _tool_stats_sections(True)
+    sea_h = next(s for s in hidden if s['id'] == 'search')
+    sea_s = next(s for s in shown if s['id'] == 'search')
+    lst_h = next(w for w in sea_h['widgets'] if w['type'] == 'list')
+    lst_s = next(w for w in sea_s['widgets'] if w['type'] == 'list')
+    assert lst_h['items'] == 'zero_words' and lst_s['items'] == 'zero_queries'
+
+
+def test_delta_zero_to_zero_is_flat():
+    """A 0->0 metric still shows a flat delta so every KPI carries a chip; 0->N is 'new'."""
+    assert _tool_stats_delta(0, 0) == '0%'
+    assert _tool_stats_delta(5, 0) == 'new'
+    assert _tool_stats_delta(0, 5) == '-100%'
+    assert _tool_stats_delta(10, 10) == '0%'
+    assert _tool_stats_delta(1.0, 0.0, pp=True) == '+1.0pp'
+    assert _tool_stats_delta(5, None) == ''
 
 
 def test_model_summary_deltas(tmp_path):

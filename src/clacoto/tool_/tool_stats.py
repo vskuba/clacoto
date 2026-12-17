@@ -29,7 +29,9 @@ cct stats interval report with deltas; per-day buckets stats model.
 """
 import argparse
 import bisect
+import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -134,7 +136,8 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
 def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root: str = '',
                      now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                      missing_path: str = '', catalog: list | None = None,
-                     interval: str = '', since: str = '', until: str = '') -> dict:
+                     interval: str = '', since: str = '', until: str = '',
+                     show_queries: bool = False) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -155,6 +158,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         catalog: a ready `tool_catalog` catalog; empty — built on its own.
         interval: the initial interval selection (`today`, `7d`, `30d`, `90d`, `all`, `custom`).
         since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
+        show_queries: embed full journal query texts; default False — the shareable page reduces
+            queries, miss steps and recipe queries to their top words (length >= 4) and counts.
 
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
@@ -184,10 +189,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                  if e.get('kind') == 'run'}
     used = sum(1 for f in funcs if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
                                        for n in run_names))
-    sections = _tool_stats_sections()
+    sections = _tool_stats_sections(show_queries)
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
-    _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path)
+    _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries)
     _tool_stats_cap_items(data, items)
     overview = data['overview']
     start = (datetime.fromtimestamp(since_ts).date() if days
@@ -204,17 +209,20 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'project': short if project else 'all projects', 'root': root,
             'generated': now,
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
-            'window_days': days, 'since': since_ts, 'until': now,
+            'window_days': days or len(day_list), 'since': since_ts, 'until': now,
             'interval': interval or TOOL_STATS_DEFAULT_INTERVAL,
             'custom_since': since, 'custom_until': until,
+            'show_queries': bool(show_queries),
             'projects': sorted({p for day in overview.values() for p in day}),
             'catalog': len(funcs), 'catalog_used': used,
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
                       'the recipe shown journal, the miss registry. Project attribution goes by cwd; '
                       'old records without cwd fall back to the session map and the label. '
-                      'Tool names, counts and journal query texts only — no prompt text, '
-                      'no command bodies.',
+                      + ('Tool names, counts and journal query texts — no prompt text, no command bodies.'
+                         if show_queries else
+                         'Tool names and counts only; query texts are reduced to top words (length >= 4). '
+                         'No prompt text, no command bodies. Use --show-queries for full query texts.'),
         },
         'days': day_list,
         'sections': sections,
@@ -603,6 +611,36 @@ def _tool_stats_norm(text) -> str:
     return ' '.join(str(text or '').lower().split()).rstrip('.!?«»"\'')
 
 
+def _tool_stats_words(text) -> list:
+    """The shareable words of a text: letter tokens of length >= 4, lowercased (no full query)."""
+    return re.findall(r'[^\W\d_]{4,}', str(text or '').lower())
+
+
+def _tool_stats_top_words(text, n: int = 3) -> str:
+    """Up to n top words of a text (by frequency, then first appearance) — a privacy-safe label."""
+    words = _tool_stats_words(text)
+    if not words:
+        return ''
+    counts = Counter(words)
+    order = {w: i for i, w in enumerate(words)}
+    top = sorted(counts, key=lambda w: (-counts[w], order[w]))[:n]
+    return ' '.join(top)
+
+
+def _tool_stats_anon_key(norm: str) -> str:
+    """A stable short hash of a normalized text — group identity without leaking the text itself."""
+    return hashlib.sha1(str(norm or '').encode('utf-8')).hexdigest()[:10]
+
+
+def _tool_stats_quantile(values: list, q: float) -> float:
+    """Nearest-rank quantile (q in 0..1) of a list of numbers; the JS `quantile` mirrors this."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = max(0, math.ceil(q * len(ordered)) - 1)
+    return float(ordered[idx])
+
+
 def _tool_stats_weak(events: list, recipes: list) -> list:
     """Weak and empty searches: query repeats and what the lexicon offered for them."""
     offered_by_step = {}
@@ -707,13 +745,19 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
     return list(reversed(out))
 
 
-def _tool_stats_sections() -> list:
+def _tool_stats_sections(show_queries: bool = False) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`);
     `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item map, `source` another
-    section's buckets (the Projects rollup). A new section adds data + specs here, never template code.
+    section's buckets (the Projects rollup), `stat` a duration quantile (`median`/`p95`) over the
+    per-tool run durations. A new section adds data + specs here, never template code. With
+    `show_queries` False the text widgets show top words instead of full query texts.
     """
+    q_label = 'Query' if show_queries else 'Query (top words)'
+    zero_items = 'zero_queries' if show_queries else 'zero_words'
+    zero_title = 'Zero-result queries' if show_queries else 'Zero-result top words'
+    miss_label = 'Requested' if show_queries else 'Requested (top words)'
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1, 'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
@@ -738,8 +782,10 @@ def _tool_stats_sections() -> list:
             {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
             {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
              'invert': True},
-            {'type': 'kpi', 'id': 'avg_sec', 'label': 'Avg run time', 'num': 'sec_sum', 'den': 'runs',
+            {'type': 'kpi', 'id': 'median_sec', 'label': 'Median run time', 'stat': 'median',
              'format': 'sec'},
+            {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 run time', 'stat': 'p95',
+             'format': 'sec', 'invert': True},
             {'type': 'bar', 'id': 'layer_split', 'title': 'Layer vs project tools',
              'metrics': [{'label': 'Layer tools', 'metric': 'layer_runs'},
                          {'label': 'Project tools', 'metric': 'project_runs'}]},
@@ -747,13 +793,13 @@ def _tool_stats_sections() -> list:
              'series': [{'label': 'Runs', 'metric': 'runs'},
                         {'label': 'Failures', 'metric': 'failures'}]},
             {'type': 'bar', 'id': 'top_tools', 'title': 'Top tools by runs', 'items': 'tools',
-             'value': 0, 'top': 10},
+             'value': 0, 'top': 10, 'show_median': True},
             {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
              'value': 1, 'top': 10},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
              'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Layer', 'key': 'layer'},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
-                         {'label': 'Avg sec', 'key': 2, 'per': 0, 'format': 'sec'}]},
+                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
         ]},
         {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3, 'widgets': [
             {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
@@ -770,13 +816,13 @@ def _tool_stats_sections() -> list:
             {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
              'series': [{'label': 'Searches', 'metric': 'finds'},
                         {'label': 'Zero-result', 'metric': 'zero'}]},
-            {'type': 'list', 'id': 'zero_queries', 'title': 'Zero-result queries',
-             'items': 'zero_queries', 'top': 15},
+            {'type': 'list', 'id': 'zero_queries', 'title': zero_title,
+             'items': zero_items, 'top': 15},
             {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found events', 'metric': 'miss_events',
              'invert': True},
             {'type': 'kpi', 'id': 'miss_new', 'label': 'New miss groups', 'metric': 'miss_new'},
             {'type': 'table', 'id': 'miss_table', 'title': 'Not found / requested', 'items': 'misses',
-             'columns': [{'label': 'Query', 'key': 'step'}, {'label': 'Project', 'key': 'project'},
+             'columns': [{'label': miss_label, 'key': 'step'}, {'label': 'Project', 'key': 'project'},
                          {'label': 'Times', 'key': 0}]},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
@@ -788,7 +834,7 @@ def _tool_stats_sections() -> list:
             {'type': 'timeseries', 'id': 'recipes_day', 'title': 'Recipes per day',
              'series': [{'label': 'Shown', 'metric': 'shown'}, {'label': 'Run', 'metric': 'run'}]},
             {'type': 'table', 'id': 'recipes_table', 'title': 'Recipes', 'items': 'recipes',
-             'columns': [{'label': 'Query', 'key': 'query'}, {'label': 'Shown', 'key': 0},
+             'columns': [{'label': q_label, 'key': 'query'}, {'label': 'Shown', 'key': 0},
                          {'label': 'Saved', 'key': 1}, {'label': 'Run', 'key': 2}]},
         ]},
         {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
@@ -829,12 +875,14 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '') -> str:
 
 
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
-                        modules: set, recipes_path: str) -> None:
+                        modules: set, recipes_path: str, show_queries: bool = False) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
-    All metrics are additive per day (sums, counts, session-id lists, per-item tuples) so the
-    HTML can aggregate any interval client-side. `followed` is decided here at collect time
-    (a run of a top hit within TOOL_USAGE_WINDOW_MIN after the search) and bucketed by the search day.
+    All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
+    duration lists) so the HTML can aggregate any interval client-side. `followed` is decided here
+    at collect time (a run of a top hit within TOOL_USAGE_WINDOW_MIN after the search) and bucketed
+    by the search day. With `show_queries` False, query/step/recipe texts are reduced to top words
+    (length >= 4) and their group keys anonymized, so the embedded page carries no full query text.
     """
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     for rec in recipes:
@@ -849,11 +897,14 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         saved = rec.get('saved_recipe') or {}
         if saved.get('title'):
             rb['saved'] = rb.get('saved', 0) + 1
-        key = _tool_stats_norm(rec.get('query'))
-        if not key:
+        norm = _tool_stats_norm(rec.get('query'))
+        if not norm:
             continue
+        key = norm if show_queries else _tool_stats_anon_key(norm)
+        label = (str(rec.get('query') or '')[:80] if show_queries
+                 else _tool_stats_top_words(rec.get('query')))
         meta = items['recipes'].setdefault('recipes', {}).setdefault(
-            key, {'query': str(rec.get('query') or '')[:80], 'first_t': t, 'why': ''})
+            key, {'query': label, 'first_t': t, 'why': ''})
         meta['first_t'] = min(meta['first_t'], t)
         if saved.get('title'):
             meta['why'] = str(saved['title'])
@@ -888,11 +939,10 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 bucket['failures'] = bucket.get('failures', 0) + fail
                 side = 'layer_runs' if layer else 'project_runs'
                 bucket[side] = bucket.get(side, 0) + 1
-            tb['sec_sum'] = tb.get('sec_sum', 0) + sec
-            row = tb.setdefault('tools', {}).setdefault(key, [0, 0, 0.0])
+            row = tb.setdefault('tools', {}).setdefault(key, [0, 0])
             row[0] += 1
             row[1] += fail
-            row[2] += sec
+            tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
         elif kind == 'find':
             hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
             zero = not hits
@@ -918,8 +968,13 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             if zero:
                 query = ' '.join(str(event.get('query') or '').split())[:120]
                 if query:
-                    zq = sb.setdefault('zero_queries', {})
-                    zq[query] = zq.get(query, 0) + 1
+                    if show_queries:
+                        zq = sb.setdefault('zero_queries', {})
+                        zq[query] = zq.get(query, 0) + 1
+                    else:
+                        zw = sb.setdefault('zero_words', {})
+                        for word in _tool_stats_words(query):
+                            zw[word] = zw.get(word, 0) + 1
         elif kind == 'recipe':
             ov['recipes_run'] = ov.get('recipes_run', 0) + 1
             rb = _tool_stats_slot(data['recipes'], day, proj)
@@ -940,12 +995,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         ov['miss_events'] = ov.get('miss_events', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
         sb['miss_events'] = sb.get('miss_events', 0) + 1
-        key = proj + '|' + _tool_stats_norm(rec.get('step'))
+        norm = _tool_stats_norm(rec.get('step'))
+        key = proj + '|' + (norm if show_queries else _tool_stats_anon_key(norm))
         if key not in miss_seen:
             miss_seen.add(key)
             sb['miss_new'] = sb.get('miss_new', 0) + 1
+        label = (str(rec.get('step') or '')[:120] if show_queries
+                 else _tool_stats_top_words(rec.get('step')))
         items['search'].setdefault('misses', {}).setdefault(
-            key, {'step': str(rec.get('step') or '')[:120], 'project': proj})
+            key, {'step': label, 'project': proj})
         row = sb.setdefault('misses', {}).setdefault(key, [0])
         row[0] += 1
     for day in data['overview'].values():  # session ids: unique per day×project, the union is the client's
@@ -956,7 +1014,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
     """Keep only the top-N text-heavy item maps (queries, misses, recipes) — the embedded file stays small."""
-    for sid, names in (('search', ('zero_queries', 'misses')), ('recipes', ('recipes',))):
+    for sid, names in (('search', ('zero_queries', 'zero_words', 'misses')), ('recipes', ('recipes',))):
         for name in names:
             totals = Counter()
             for day in data[sid].values():
@@ -1025,11 +1083,13 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
     """Sum a section's buckets over days (one project or all): metrics, merged item tuples, session union.
 
     The JS aggregator in the layout mirrors this exactly — the terminal and the page must not drift.
+    `tool_durs` (per-tool run-duration lists) concatenates rather than sums, so the page can take
+    the median/p95 over any interval; the quantile helper `_tool_stats_quantile` mirrors the JS one.
     """
     sec = next((s for s in model.get('sections') or [] if s.get('id') == section_id), None)
-    metrics, merged, sessions = {}, {}, set()
+    metrics, merged, sessions, tool_durs = {}, {}, set(), {}
     if not sec:
-        return {'metrics': metrics, 'items': merged, 'sessions': sessions}
+        return {'metrics': metrics, 'items': merged, 'sessions': sessions, 'tool_durs': tool_durs}
     for day in days:
         by_proj = (sec.get('data') or {}).get(day) or {}
         for proj in ([project] if project else list(by_proj)):
@@ -1037,6 +1097,9 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
             for key, value in bucket.items():
                 if key == 'sessions':
                     sessions.update(value)
+                elif key == 'tool_durs':
+                    for name, vals in value.items():
+                        tool_durs.setdefault(name, []).extend(vals)
                 elif isinstance(value, dict):
                     dst = merged.setdefault(key, {})
                     for item_key, row in value.items():
@@ -1048,7 +1111,7 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
                             dst[item_key] = dst.get(item_key, 0) + row
                 else:
                     metrics[key] = metrics.get(key, 0) + value
-    return {'metrics': metrics, 'items': merged, 'sessions': sessions}
+    return {'metrics': metrics, 'items': merged, 'sessions': sessions, 'tool_durs': tool_durs}
 
 
 def _tool_stats_delta(value, before, invert=False, pp=False) -> str:
@@ -1062,7 +1125,7 @@ def _tool_stats_delta(value, before, invert=False, pp=False) -> str:
         diff = value - before
         return '0pp' if abs(diff) < 0.05 else f'{diff:+.1f}pp'
     if before == 0:
-        return 'new' if value else ''
+        return 'new' if value else '0%'
     pct = 100 * (value - before) / before
     return '0%' if abs(pct) < 0.5 else f'{pct:+.0f}%'
 
@@ -1087,6 +1150,8 @@ def _main(argv=None) -> int:
     ap.add_argument('--since', default='', help='custom range start, YYYY-MM-DD')
     ap.add_argument('--until', default='', help='custom range end, YYYY-MM-DD')
     ap.add_argument('--json', action='store_true', help='print the collected model as JSON (no HTML written)')
+    ap.add_argument('--show-queries', action='store_true',
+                    help='embed full journal query texts (default: top words of length >= 4 only)')
     ap.add_argument('--open', action='store_true', help='open the HTML report in the browser')
     ap.add_argument('--html', default='', help='write the HTML report to this file (default: the reports dir)')
     ap.add_argument('--pdf', default='', help='also print the PDF report to a file (Chrome is needed)')
@@ -1114,7 +1179,7 @@ def _main(argv=None) -> int:
             window = int(match.group(1))
     model = tool_stats_model(days=window, project=a.project, root=a.root,
                              interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                             since=a.since, until=a.until)
+                             since=a.since, until=a.until, show_queries=a.show_queries)
     if a.json:
         print(json.dumps(model, ensure_ascii=False, indent=1))
         return 0

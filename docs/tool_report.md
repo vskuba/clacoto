@@ -25,6 +25,7 @@ cct stats all --open            # the whole journal, open the page in the browse
 cct stats 30d --project clacoto # one project (the page filter narrows further, client-side)
 cct stats --since 2026-12-01 --until 2026-12-10   # a custom range
 cct stats --json                # the collected model as JSON, no HTML written
+cct stats --show-queries        # embed full journal query texts (default: top words only)
 cct stats --html out.html       # an explicit file; --pdf out.pdf prints PDF (Chrome is needed)
 ```
 
@@ -50,8 +51,8 @@ renderer. The widget vocabulary is fixed: `kpi` (value + delta), `timeseries`, `
 | Section | Widgets | What fills it |
 |--------|---------|-------------|
 | Overview | KPI tiles (runs, failures, searches, hit rate, sessions, recipes shown/run, not found), an activity timeseries | the usage journal + the recipe and miss journals, per day |
-| Tools | runs / unique / failures / avg-time KPIs, layer-vs-project bars, runs-per-day timeseries, top tools and top failures bars, a sortable all-tools table | run events; the layer flag from the inventory modules |
-| Search | finds / hit-rate / followed / zero KPIs, a search funnel, a searches-per-day timeseries, a zero-result query list, not-found KPIs and a miss table | find events (probes excluded) + `missing.jsonl` |
+| Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, layer-vs-project bars, runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table with a median-sec column | run events + per-run durations; the layer flag from the inventory modules |
+| Search | finds / hit-rate / followed / zero KPIs, a search funnel, a searches-per-day timeseries, a zero-result list, not-found KPIs and a miss table | find events (probes excluded) + `missing.jsonl` |
 | Recipes | shown / saved / run / new KPIs, a recipes-per-day timeseries, a sortable recipe table | `recipes.jsonl` + recipe runs |
 | Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found) | the overview buckets rolled up by project |
 
@@ -60,6 +61,19 @@ equal interval — runs, failures (rc!=0), searches, hit rate, followed-by-a-run
 shown/run, zero-result searches, not-found events — then the HTML path. "Followed by a run" means a
 launch of a top hit within the `TOOL_USAGE_WINDOW_MIN` minutes' window after the search; it is
 decided at collect time and bucketed by the search day. "Failures" counts runs with `rc != 0`.
+
+Run time is shown as the **median** and **p95** (nearest-rank quantiles over the per-run durations),
+not the mean — a few long-running commands (board waits and the like) dominate a mean and hide the
+typical run. The Tools table and the top-tools bars carry each tool's own median. The quantile is
+computed client-side over any interval from the per-tool duration lists; `_tool_stats_quantile`
+mirrors the layout's `quantile` so the terminal and the page agree.
+
+**Privacy for sharing.** By default the page carries no full query texts: zero-result queries become
+a top-words list (letter tokens of length >= 4 with counts), and miss-step / recipe labels are reduced
+to their top three words, with the group keys anonymized (a short hash). `--show-queries` embeds the
+full journal query texts instead. Either way there is no prompt text, no command bodies and no miss
+`context` (a human's last line). The header's `window N d` is the real collected span (for `all`, the
+number of days from the first event to today, not 0).
 
 The legacy hook report (`tool_stats_report`, markdown) keeps its own sections: Statistics, Tools,
 Weak and empty searches, Recipes (with a tool chain in the hook's coloring), Not found, By day.
@@ -136,18 +150,20 @@ One layout serves two data shapes:
   the title/project/root/stamp, `mode` (`live` — per-day buckets with the interval switcher;
   `static` — stacked cards), the initial `interval` and the `projects` filter options; `days` are the
   ordered day labels; a section is `{id, title, group, order, data, items, widgets}`. `data[day][project]`
-  holds the day's additive metrics (sums, counts, session-id lists, per-item tuples); `items` the
-  static item metadata; `widgets` the render specs. The layout's JS aggregates any interval, unions
-  sessions, merges item tuples and draws the six widgets — the Python `_tool_stats_aggregate` mirrors
-  it so the terminal and the page do not drift.
+  holds the day's additive metrics (sums, counts, session-id lists, per-item tuples, per-tool
+  run-duration lists); `items` the static item metadata; `widgets` the render specs. The layout's JS
+  aggregates any interval, unions sessions, merges item tuples, concatenates the duration lists and
+  draws the six widgets — the Python `_tool_stats_aggregate` mirrors it so the terminal and the page
+  do not drift.
 * **The legacy card shape** (`tool_report_html`): `kpis` + `cards` (table/bars/list), adapted onto
   static widgets of the same template so old consumers keep working.
 
 The layout knows eight tokens: `TITLE`, `PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `PERIOD`, `FOOTER`,
 `MODEL_JSON`. The model is embedded as JSON with `</` and `{{` neutralized so a data string cannot
 close the script block or read as an unfilled token; the renderers escape every text node at draw
-time. A widget spec names a `metric` (or `num`/`den` for a rate), an `items` map, an optional
-`source` section (the Projects rollup) and a `type` from the vocabulary.
+time. A widget spec names a `metric` (or `num`/`den` for a rate, or `stat: median|p95` for a duration
+quantile), an `items` map, an optional `source` section (the Projects rollup) and a `type` from the
+vocabulary.
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example > data.json          # the legacy card shape
@@ -166,9 +182,10 @@ filled by whoever needs a single token.
    without a record in `recipes.jsonl` and without a transcript does not get into the scope.
 2. **A search's label is not a project**: `tool_find_steps` is written from a sub-package, not from
    the root; the map of sessions stands above the label.
-3. **Privacy**: the model carries tool names, counts and journal query texts only — no prompt text,
-   no command bodies, and the miss `context` (a human's last line) is dropped, so the page may be
-   shared.
+3. **Privacy**: by default the model carries tool names and counts only — query texts are reduced to
+   top words (length >= 4) and the group keys anonymized; `--show-queries` embeds the full journal
+   query texts. Either way no prompt text, no command bodies, and the miss `context` (a human's last
+   line) is dropped, so the page may be shared.
 4. **The grouping of misses is textual** (case, spaces, punctuation): synonyms are different
    strings, the number of repeats is honestly understated, as a lower edge.
 5. **A PDF requires Chrome** on the host; without it `--pdf` falls in `pdf_print_html`.
