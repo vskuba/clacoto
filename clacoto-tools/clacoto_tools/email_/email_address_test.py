@@ -235,6 +235,7 @@ def test_cli_with_seed_repeats_the_same_batch():
 
 def test_old_email_names_alias_the_new():
     """The old email_.email_ module, functions and constants resolve to the new ones."""
+    # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
     import clacoto.email_.email_ as old
     assert old is mod
     assert old.email_make is mod.email_address_from_name

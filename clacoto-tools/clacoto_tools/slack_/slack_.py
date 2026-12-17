@@ -11,7 +11,7 @@ cookies are secrets: no more than 10 characters of a value in prints and dumps, 
 only in 0600 files and in call arguments.
 
 Firefox stores (`data` BLOBs in `storage/default/https+++app.slack.com/ls/data.sqlite`,
-cookies in `cookies.sqlite`) are read from read-only copies (see `sqllite3/sqllite3_.py`);
+cookies in `cookies.sqlite`) are read from read-only copies (see `sqlite3_/sqlite3_.py`);
 the BLOB "data" is a JSON envelope `{key, value, ms, db, dbf, pk}` (type 2), value sits as
 raw bytes and `typeof(value)` lies "text", so value is sliced out by regex over the raw bytes
 of the read-only copy.
@@ -27,7 +27,7 @@ import urllib.request
 import zlib
 
 from clacoto.browser.browser_profile import browser_profile_cookies_db
-from clacoto.sqllite3.sqllite3_ import sqllite3_connect_readonly, sqllite3_copy_readonly
+from clacoto.sqlite3_.sqlite3_ import sqlite3_connect_readonly, sqlite3_readonly_copy
 
 # ── constants ──
 
@@ -94,7 +94,7 @@ def slack_extract_tokens(profile_dir: str, host: str = 'app.slack.com',
     ls_db, err = _slack_ls_db_path(profile_dir, host)
     if ls_db is None:
         return {}, err
-    tmp, err = sqllite3_copy_readonly(ls_db, tmp_dir)
+    tmp, err = sqlite3_readonly_copy(ls_db, tmp_dir)
     if tmp is None:
         return {}, f'localStorage store cannot be copied read-only ({ls_db}): {err}'
     rows, err = _slack_scan_blob(tmp)
@@ -136,7 +136,7 @@ def slack_extract_cookie(profile_dir: str, name: str, host: str = 'app.slack.com
     if not db:
         return None, (f'profile {profile_dir} has no cookies '
                       f'(neither cookies.sqlite nor Network/Cookies)')
-    conn, err = sqllite3_connect_readonly(db, tmp_dir)
+    conn, err = sqlite3_connect_readonly(db, tmp_dir)
     if conn is None:
         return None, f'cookie store cannot be read ({db}): {err}'
     try:
@@ -324,7 +324,7 @@ def _slack_scan_blob(tmp_db: str) -> tuple:
     The key name is the token prefix (`xoxc-`, `d=`…); full tokens reach the outside only
     through slack_extract_tokens(); into a print — slack_token_prefix().
     """
-    conn, err = sqllite3_connect_readonly(tmp_db)
+    conn, err = sqlite3_connect_readonly(tmp_db)
     if conn is None:
         return None, f'read-only localStorage copy cannot be read ({tmp_db}): {err}'
     try:

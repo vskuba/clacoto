@@ -17,7 +17,7 @@ import zlib
 import pytest
 
 import clacoto.slack_.slack_ as slack
-import clacoto.sqllite3.sqllite3_ as sqllite3_mod
+import clacoto.sqlite3_.sqlite3_ as sqlite3_mod
 from clacoto.slack_.slack_ import (
     _slack_decode_body,
     _slack_ls_db_path,
@@ -380,17 +380,17 @@ def _profile_with_ls(tmp_path, host_dir='https+++app.slack.com', with_table=True
 
 
 def _readonly_in_tmp(monkeypatch, tmp_path):
-    """sqllite3_ read-only copies — in tmp_path: the default /tmp/.clacoto-sqlite must not be written."""
-    monkeypatch.setattr(slack, 'sqllite3_connect_readonly',
-                        lambda db, tmp_dir=None: sqllite3_mod.sqllite3_connect_readonly(
+    """sqlite3_ read-only copies — in tmp_path: the default /tmp/.clacoto-sqlite must not be written."""
+    monkeypatch.setattr(slack, 'sqlite3_connect_readonly',
+                        lambda db, tmp_dir=None: sqlite3_mod.sqlite3_connect_readonly(
                             db, str(tmp_path / 'ro')))
 
 
 def _fake_conn(monkeypatch, db_returned, row=None, fail=None):
-    """sqllite3_connect_readonly -> (conn, None) with a stub cursor; returns the SQL log."""
+    """sqlite3_connect_readonly -> (conn, None) with a stub cursor; returns the SQL log."""
     calls = []
     conn = _FakeConn(_Cursor(calls, row, fail))
-    monkeypatch.setattr(slack, 'sqllite3_connect_readonly', lambda db, tmp=None: (conn, None))
+    monkeypatch.setattr(slack, 'sqlite3_connect_readonly', lambda db, tmp=None: (conn, None))
     monkeypatch.setattr(slack, 'browser_profile_cookies_db', lambda prof: db_returned)
     return calls, conn
 

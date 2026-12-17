@@ -12,29 +12,29 @@ import sqlite3
 import pytest
 
 import clacoto.browser.browser_profile as profile_mod
-import clacoto.sqllite3.sqllite3_ as sqllite3_mod
+import clacoto.sqlite3_.sqlite3_ as sqlite3_mod
 from clacoto.browser.browser_profile import (
     BROWSER_PROFILE_COOKIE_TABLES,
     _browser_profile_cookie_schema,
     browser_profile_cookies_db,
-    browser_profile_copy_readonly,
+    browser_profile_cookies_read,
     browser_profile_extract,
+    browser_profile_localstorage_read,
     browser_profile_origins,
-    browser_profile_read_cookies,
-    browser_profile_read_localstorage,
+    browser_profile_readonly_copy,
 )
 
 
 @pytest.fixture
 def copies_in_tmp(monkeypatch, tmp_path):
     """Read-only copies of foreign DBs go to tmp_path; the shared `/tmp/.clacoto-*` is left alone by tests."""
-    real = sqllite3_mod.sqllite3_connect_readonly
+    real = sqlite3_mod.sqlite3_connect_readonly
     target = str(tmp_path / 'copies')
 
     def connect(db_path, tmp_dir=''):
         return real(db_path, target)
 
-    monkeypatch.setattr(sqllite3_mod, 'sqllite3_connect_readonly', connect)
+    monkeypatch.setattr(sqlite3_mod, 'sqlite3_connect_readonly', connect)
     monkeypatch.setattr(profile_mod, 'BROWSER_PROFILE_TMP_DIR', target)
     return target
 
@@ -136,7 +136,7 @@ def test_read_localstorage_reads_v10_blob(tmp_path, copies_in_tmp):
     db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'token'}}),
                       'storage', 'default', 'https+++example.com', 'ls', 'data.sqlite')
 
-    kv, err = browser_profile_read_localstorage(db)
+    kv, err = browser_profile_localstorage_read(db)
 
     assert err is None and kv == {'a': '1', 'xoxc-t': 'token'}
 
@@ -145,13 +145,13 @@ def test_read_localstorage_filters_by_prefix(tmp_path, copies_in_tmp):
     db = os.path.join(_profile(tmp_path, ls={'https+++example.com': {'a': '1', 'xoxc-t': 'token'}}),
                       'storage', 'default', 'https+++example.com', 'ls', 'data.sqlite')
 
-    kv, err = browser_profile_read_localstorage(db, key_prefix='xoxc-')
+    kv, err = browser_profile_localstorage_read(db, key_prefix='xoxc-')
 
     assert err is None and kv == {'xoxc-t': 'token'}
 
 
 def test_read_localstorage_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    kv, err = browser_profile_read_localstorage(os.path.join(str(tmp_path), 'missing.sqlite'))
+    kv, err = browser_profile_localstorage_read(os.path.join(str(tmp_path), 'missing.sqlite'))
 
     assert kv is None and 'no DB file' in err
 
@@ -162,7 +162,7 @@ def test_read_localstorage_of_missing_file_is_error(tmp_path, copies_in_tmp):
 def test_read_cookies_firefox_schema_filtered_by_name(tmp_path, copies_in_tmp):
     db = browser_profile_cookies_db(_profile(tmp_path, cookies='firefox'))
 
-    rows, err = browser_profile_read_cookies(db, names=('d', 'ss'), tmp_dir=copies_in_tmp)
+    rows, err = browser_profile_cookies_read(db, names=('d', 'ss'), tmp_dir=copies_in_tmp)
 
     assert err is None
     assert [(row['name'], row['host']) for row in rows] == [('d', 'app.slack.com'),
@@ -173,7 +173,7 @@ def test_read_cookies_firefox_schema_filtered_by_name(tmp_path, copies_in_tmp):
 def test_read_cookies_chromium_schema_uses_host_key(tmp_path, copies_in_tmp):
     db = browser_profile_cookies_db(_profile(tmp_path, cookies='chromium'))
 
-    rows, err = browser_profile_read_cookies(db, names=(), tmp_dir=copies_in_tmp)
+    rows, err = browser_profile_cookies_read(db, names=(), tmp_dir=copies_in_tmp)
 
     assert err is None and rows == [{'name': 'd', 'host': 'app.slack.com', 'value_prefix': 'xoxd-super'}]
 
@@ -181,7 +181,7 @@ def test_read_cookies_chromium_schema_uses_host_key(tmp_path, copies_in_tmp):
 def test_read_cookies_without_names_returns_every_row(tmp_path, copies_in_tmp):
     db = browser_profile_cookies_db(_profile(tmp_path, cookies='firefox'))
 
-    rows, err = browser_profile_read_cookies(db, names=(), tmp_dir=copies_in_tmp)
+    rows, err = browser_profile_cookies_read(db, names=(), tmp_dir=copies_in_tmp)
 
     assert err is None and {row['name'] for row in rows} == {'d', 'ss', 'other'}
 
@@ -190,7 +190,7 @@ def test_read_cookies_value_never_exceeds_ten_chars(tmp_path, copies_in_tmp):
     db = os.path.join(str(tmp_path), 'cookies.sqlite')
     _cookie_db(db, 'moz_cookies', 'host', [('h', 'd', 'z' * 500)])
 
-    rows, err = browser_profile_read_cookies(db, names=('d',), tmp_dir=copies_in_tmp)
+    rows, err = browser_profile_cookies_read(db, names=('d',), tmp_dir=copies_in_tmp)
 
     assert err is None and rows[0]['value_prefix'] == 'z' * 10
 
@@ -199,13 +199,13 @@ def test_read_cookies_of_unknown_schema_is_error(tmp_path, copies_in_tmp):
     db = os.path.join(str(tmp_path), 'cookies.sqlite')
     _run(db, [('CREATE TABLE weird (a TEXT)', None)])
 
-    rows, err = browser_profile_read_cookies(db, tmp_dir=copies_in_tmp)
+    rows, err = browser_profile_cookies_read(db, tmp_dir=copies_in_tmp)
 
     assert rows is None and 'cookies did not read' in err
 
 
 def test_read_cookies_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    rows, err = browser_profile_read_cookies(os.path.join(str(tmp_path), 'missing.sqlite'),
+    rows, err = browser_profile_cookies_read(os.path.join(str(tmp_path), 'missing.sqlite'),
                                              tmp_dir=copies_in_tmp)
 
     assert rows is None and 'no DB file' in err
@@ -216,7 +216,7 @@ def test_cookie_schema_recognises_both_browsers(tmp_path, copies_in_tmp):
         db = os.path.join(str(tmp_path), f'{table}.sqlite')
         _cookie_db(db, table, host_column, [('h', 'd', 'v')])
 
-        conn, err = sqllite3_mod.sqllite3_connect_readonly(db, copies_in_tmp)
+        conn, err = sqlite3_mod.sqlite3_connect_readonly(db, copies_in_tmp)
         assert err is None
         assert _browser_profile_cookie_schema(conn) == (table, host_column)
         conn.close()
@@ -226,7 +226,7 @@ def test_cookie_schema_defaults_to_firefox(tmp_path, copies_in_tmp):
     db = os.path.join(str(tmp_path), 'empty.sqlite')
     _run(db, [('CREATE TABLE empty_table (a TEXT)', None)])
 
-    conn, err = sqllite3_mod.sqllite3_connect_readonly(db, copies_in_tmp)
+    conn, err = sqlite3_mod.sqlite3_connect_readonly(db, copies_in_tmp)
     assert err is None
     assert _browser_profile_cookie_schema(conn) == ('moz_cookies', 'host')
     conn.close()
@@ -301,14 +301,14 @@ def test_copy_readonly_duplicates_the_file(tmp_path, copies_in_tmp):
     db = os.path.join(str(tmp_path), 'data.sqlite')
     _run(db, [('CREATE TABLE t (a INTEGER)', None)])
 
-    copy, err = browser_profile_copy_readonly(db, tmp_dir=copies_in_tmp)
+    copy, err = browser_profile_readonly_copy(db, tmp_dir=copies_in_tmp)
 
     assert err is None and os.path.isfile(copy) and copy != db
     assert os.path.getsize(copy) == os.path.getsize(db)
 
 
 def test_copy_readonly_of_missing_file_is_error(tmp_path, copies_in_tmp):
-    copy, err = browser_profile_copy_readonly(os.path.join(str(tmp_path), 'missing.sqlite'),
+    copy, err = browser_profile_readonly_copy(os.path.join(str(tmp_path), 'missing.sqlite'),
                                               tmp_dir=copies_in_tmp)
 
     assert copy is None and 'no DB file' in err

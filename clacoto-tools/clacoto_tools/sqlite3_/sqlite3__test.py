@@ -109,6 +109,7 @@ def test_scan_blob_absent_pattern_is_empty(tmp_path):
 
 def test_old_sqllite3_names_alias_the_new():
     """The old sqllite3 module and names resolve to the new sqlite3_ ones."""
+    # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
     import clacoto.sqllite3.sqllite3_ as old
     assert old is mod
     assert old.sqllite3_connect_readonly is mod.sqlite3_connect_readonly
