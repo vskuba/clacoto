@@ -66,6 +66,7 @@ from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stat
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
 from clacoto.tool_.tool_stats_tests import tool_stats_tests_collect
+from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_development import (tool_stats_development_collect,
                                                   tool_stats_development_roots)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
@@ -270,6 +271,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                               data['tokens'], items['tokens'])
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
+    # Clacoto: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
+    tool_stats_lint_collect(journal, data['clacoto'], items['clacoto'])
     # Development: tool adds/improves read from the git history of the roots the stats know.
     tool_stats_development_collect(tool_stats_development_roots(root), since_ts, now,
                                    data['development'], items['development'])
@@ -1436,7 +1439,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'duration_day',
-                    'right': ['runs_trigger', 'test_count'], 'below': ['faillog', 'slowest']},
+                    'right': ['runs_trigger', 'test_count'], 'below': ['faillog', 'slowest', 'lint_debt']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
              'agg': 'last', 'metric': 'tests_collected'},
@@ -1464,6 +1467,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'columns': [{'label': 'Test', 'key': 'key'},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
                          {'label': 'Runs', 'key': 0}]},
+            {'type': 'table', 'id': 'lint_debt', 'title': 'Lint debt (per rule, latest run)',
+             'items': 'lint_debt', 'last': True, 'cap': 20, 'filter': True,
+             'columns': [{'label': 'Rule', 'key': 'key'},
+                         {'label': 'Repo', 'key': 'project'},
+                         {'label': 'Debt', 'key': 0},
+                         {'label': 'Change', 'delta': True}]},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day',
@@ -2342,7 +2351,7 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
     console log of one-off events (failing runs) keeps the newest by timestamp instead."""
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed')),
-                       ('clacoto', ('slowest',)),
+                       ('clacoto', ('slowest', 'lint_debt')),
                        ('development', ('added', 'improved'))):
         for name in names:
             totals = Counter()

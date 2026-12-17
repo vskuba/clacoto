@@ -25,6 +25,7 @@ every deploy, and it is needed exactly every time.
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
+| `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
 | `docs`        | `docs_blocks`       | a generated docs block drifted from its renderer — the table lies about the code it describes |
@@ -74,6 +75,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import warnings
 
 from pathlib import Path
@@ -105,9 +107,11 @@ from clacoto.code_.code_private import (code_private_allow, code_private_allowed
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
 from clacoto.config_.config_env import CONFIG_ENV_VARS, config_env_page_drift
+from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
                                            clacoto_alias_page_drift, clacoto_alias_rows,
                                            clacoto_alias_sites)
+from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto.docs_.docs_blocks import docs_blocks_drift, docs_blocks_layer_dir
 from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
@@ -121,7 +125,7 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'alias', 'docs', 'isolation', 'layers',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'layers',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin', 'hooks')
 
@@ -139,6 +143,12 @@ DEPLOY_PRECHECK_SHOW = 8
 # The branch to compare against for "what is departing". ⚠ Without it the working
 # tree remains: a fresh clone or a differently named branch must not crash the set.
 DEPLOY_PRECHECK_BASE = 'origin/master'
+
+# The debt ratchet: how many new offenders to name in one grown-rule finding; the rest
+# goes into the count. Rows of `code_lint` are shared between the `lint` check and the
+# ratchet in one run — the second full lint of the same tree would be smearing.
+DEPLOY_PRECHECK_DEBT_SHOW = 5
+_LINT_ROWS_CACHE: dict = {}                # (root, tree fingerprint) -> deduped code_lint rows
 
 # The trailer a project may require on every departing commit (`Co-Authored-By:`).
 # ⚠ Absent by default: the layer does not invent obligations for a foreign project.
@@ -393,17 +403,238 @@ def _check_lint(base: Path, going) -> list[dict]:
     passed so "changed" means here what it means in `_changed`: committed-but-not-pushed
     code deploys too, and it owes the pattern rules.
     """
-    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
-             if (base / one).exists()]
+    spots = [one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
+             if (base / one).is_dir()]
     if not spots:
         return [_note('lint', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     return [{'check': 'lint', 'level': one['level'],
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"{one['kind']} [{one['name']}]: {one['what']}"}
-            for spot in spots
-            for one in code_lint(str(spot), cyrillic=False, base=DEPLOY_PRECHECK_BASE)
-            if _going(base, one['file'], going)]
+            for one in _lint_rows(base, spots) if _going(base, one['file'], going)]
+
+
+def _check_debt(base: Path, going) -> list[dict]:
+    """The debt ratchet: a rule whose whole-tree `--full` count grew since the base holds the deploy.
+
+    ## ⚠⚠ Why counts when `lint` already reads the files
+
+    `lint` judges **changed** code, so a rule's whole-repo debt — the `--full` picture —
+    stays invisible: a fresh repo showed 642 findings nobody ever counted, and nothing
+    stopped the 643rd. Growth usually surfaces as a `lint` stop anyway, but not always:
+    an untracked new file is outside `_changed`, so `lint` hides it and the ratchet does
+    not. The ratchet is the backstop for every such hole, and its side product — the
+    per-rule counts of every run — is what makes the debt visible in the stats report
+    (`docs/tool_pattern.md`).
+
+    ⚠ Shrinking counts never hold the deploy: paying debt down is optional, adding it
+    is not. The comparison is against the **base tree** (`DEPLOY_PRECHECK_BASE`), not
+    the branch tip — what the repo inherits is what it may not grow on top of.
+
+    ⚠ The base counts are the slow half: the base tree is unpacked once per tree hash
+    into `~/.cache/clacoto/lint_debt/` and re-linted only when the base moves.
+    """
+    spots = [one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
+             if (base / one).is_dir()]
+    if not spots:
+        return [_note('debt', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
+
+    now = _debt_now(base, spots)
+    before = _debt_base(base, spots)
+    _debt_record(base, now, before)
+
+    if before is None:
+        return [_note('debt', f'base {DEPLOY_PRECHECK_BASE} is not visible — the ratchet is silent')]
+
+    out = []
+    for kind in sorted(set(now['counts']) | set(before['counts'])):
+        low, high = int(before['counts'].get(kind, 0)), int(now['counts'].get(kind, 0))
+        if high <= low:
+            continue
+        fresh = sorted(now['ids'].get(kind, ()) - set(before['ids'].get(kind, ())))
+        more = f' … and {len(fresh) - DEPLOY_PRECHECK_DEBT_SHOW} more' \
+            if len(fresh) > DEPLOY_PRECHECK_DEBT_SHOW else ''
+        out.append({'check': 'debt', 'level': DEPLOY_PRECHECK_STOP, 'where': '',
+                    'what': f"{kind} debt grew {low} → {high}"
+                            + (f': new {", ".join(fresh[:DEPLOY_PRECHECK_DEBT_SHOW])}{more}' if fresh else '')})
+    return out
+
+
+def _lint_rows(base: Path, spots) -> list[dict]:
+    """Every `code_lint` row of the tree, once per run: the `lint` check and the ratchet
+    are two readings of one lint run, not two runs.
+
+    Search: lint rows once per run, share code_lint findings between checks.
+
+    ⚠ The cache lives for the life of the process and is keyed by a tree fingerprint
+    (`_lint_stamp`), so an edited tree re-runs the linter even inside one long session.
+    Rows of overlapping code dirs (a legacy `src/` standing above the new layout) are
+    deduped by place, rule, name and line — a file must count once.
+    """
+    key = (str(base), _lint_stamp(base))
+    if _LINT_ROWS_CACHE.get('key') != key:
+        _LINT_ROWS_CACHE.clear()
+        _LINT_ROWS_CACHE.update(key=key, rows=_code_rows(base, spots, DEPLOY_PRECHECK_BASE))
+
+    return _LINT_ROWS_CACHE['rows']
+
+
+def _lint_stamp(base: Path) -> str:
+    """A tree fingerprint for the shared lint rows: HEAD plus what `git status` sees dirty."""
+    return (_git_answer(base, 'rev-parse', 'HEAD') or '?') + '|' + \
+        _git_answer(base, 'status', '--porcelain')
+
+
+def _debt_now(base: Path, spots) -> dict:
+    """The current per-rule counts and offender ids of the tree under check."""
+    return _debt_snapshot(_lint_rows(base, spots), base)
+
+
+def _debt_base(base: Path, spots):
+    """The base tree's per-rule counts and ids, cached by tree hash; None — the base is invisible.
+
+    Search: lint debt counts of the base revision, cache code_lint by tree hash.
+    """
+    tree = _git_answer(base, 'rev-parse', '--verify', '--quiet',
+                       f'{DEPLOY_PRECHECK_BASE}^{{tree}}')
+    if not tree:
+        return None
+    cache = _debt_cache_file(tree)
+    try:
+        if cache.is_file():
+            snap = json.loads(cache.read_text(encoding='utf-8'))
+            snap['ids'] = {one: set(mark) for one, mark in snap['ids'].items()}
+            return snap
+    except (OSError, ValueError):
+        pass                             # a cache is a cache — a broken one just recomputes
+
+    rows = _debt_base_snapshot(base, tree, spots)
+    if rows is None:
+        return None
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({'counts': rows['counts'],
+                                     'ids': {one: sorted(mark)
+                                            for one, mark in rows['ids'].items()}},
+                                    ensure_ascii=False), encoding='utf-8')
+        for old in sorted(cache.parent.glob('*.json'),
+                          key=lambda one: one.stat().st_mtime, reverse=True)[20:]:
+            old.unlink(missing_ok=True)  # a bounded cache: the newest trees, the rest is dust
+    except OSError:
+        pass
+    return rows
+
+
+def _debt_base_snapshot(base: Path, tree: str, spots):
+    """The code dirs of the base tree, unpacked to a temp dir and counted; None — nothing to unpack.
+
+    Search: lint a git revision without touching the tree, git archive unpack for debt.
+
+    ⚠ `git archive` + `tar`: read-only, no second worktree, no new ref — the tree under
+    check is never moved, and an odd checkout (a dirty file, a locked index) cannot
+    distort the base counts.
+    """
+    dirs = [one for one in spots if _git_answer(base, 'ls-tree', '--name-only',
+                                                tree, '--', one)]
+    if not dirs:
+        return None
+    with tempfile.TemporaryDirectory(prefix='clacoto-debt-') as tmp:
+        try:
+            unpacked = subprocess.run(
+                ['git', '-C', str(base), 'archive', '--format=tar', tree, '--', *dirs],
+                capture_output=True, check=False)
+            if unpacked.returncode != 0:
+                return None
+            extracted = subprocess.run(['tar', '-x', '-C', tmp, '-f', '-'],
+                                       input=unpacked.stdout, capture_output=True, check=False)
+            if extracted.returncode != 0:
+                return None
+            root = Path(tmp)
+            return _debt_snapshot(_code_rows(root, [one for one in dirs if (root / one).is_dir()], ''),
+                                  root)
+        except OSError:
+            return None
+
+
+def _code_rows(root: Path, rels, base_ref: str) -> list[dict]:
+    """`code_lint` rows of the named code dirs, deduped by place+rule+name+line.
+
+    With an empty `base_ref` nothing is git-scoped — the base unpack counts levels out
+    of the picture: it judges the rule set, not who changed what.
+    """
+    seen, rows = set(), []
+    for one in rels:
+        for row in code_lint(str(root / one), cyrillic=False, base=base_ref or None):
+            mark = (row['file'], row['kind'], row['name'], row['line'])
+            if mark in seen:
+                continue
+            seen.add(mark)
+            rows.append(row)
+    return rows
+
+
+def _debt_snapshot(rows, root) -> dict:
+    """Counts per rule and `{kind: {relpath::name}}` from `code_lint` rows, paths under `root`."""
+    counts, ids = {}, {}
+    for one in rows:
+        kind = one['kind']
+        counts[kind] = counts.get(kind, 0) + 1
+        try:
+            where = os.path.relpath(str(one['file']), str(root))
+        except ValueError:               # a foreign drive (Windows) — the absolute path is the id
+            where = str(one['file'])
+        ids.setdefault(kind, set()).add(f"{where}::{one['name']}")
+    return {'counts': counts, 'ids': ids}
+
+
+def _debt_record(base: Path, now: dict, before) -> None:
+    """One `lint.debt` journal event per run: the counts themselves — the report reads
+    the trend, the ratchet never does. Failure-soft, like every journal write.
+
+    Search: lint debt journal record, per-run debt counts event.
+
+    ⚠ Attributed to the MAIN checkout: a run in a linked worktree is the repo's fact,
+    the same subject the stats report buckets by (`tests.run` does the same).
+    """
+    try:
+        counts = {one: int(now['counts'].get(one, 0))
+                  for one in sorted(set(now['counts']) | set((before or {}).get('counts') or {}))}
+        main = _debt_repo(base)
+        name = main.name or base.name
+        was = os.getcwd()
+        try:
+            if main.is_dir():
+                os.chdir(main)
+            clacoto_journal_append('lint.debt', {'repo': name, 'counts': counts}, project=name)
+        finally:
+            os.chdir(was)
+    except Exception:                    # noqa: BLE001 — the record must not break the checks
+        pass
+
+
+def _debt_repo(base: Path) -> Path:
+    """The MAIN checkout of the repo under check — the name and subject the record is filed under."""
+    try:
+        top = config_root_git(str(base), 'rev-parse', '--show-toplevel')
+        return config_root_main_root(Path(top) if top else base)
+    except Exception:                    # noqa: BLE001 — a repo fact must not break the record
+        return base
+
+
+def _debt_cache_file(tree: str) -> Path:
+    """The cache slot of one base tree: the home is re-read at call time, so a test
+    with a temporary home redirects the cache without re-import (`_target` journal way)."""
+    return Path.home() / '.cache' / 'clacoto' / 'lint_debt' / f'{tree}.json'
+
+
+def _git_answer(base: Path, *args: str) -> str:
+    """Stdout of a read-only `git` word over the tree; empty — no git, no answer."""
+    try:
+        got = subprocess.run(['git', '-C', str(base), *args],
+                             capture_output=True, text=True, check=False)
+    except OSError:
+        return ''
+    return got.stdout.strip() if got.returncode == 0 else ''
 
 
 def _check_env(base: Path, going) -> list[dict]:
@@ -1100,7 +1331,8 @@ def _check_hooks(base: Path, going) -> list[dict]:
 
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
-_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
+_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt,
+           'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'layers': _check_layers,
            'js': _check_js,

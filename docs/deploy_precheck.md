@@ -16,6 +16,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
+| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool_pattern.md`) |
 | `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; `look` is old debt, `stop` is the same line touched now |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
@@ -78,6 +79,24 @@ tree): **7** finds, all in files touched by this edit.
 ⚠ The selection goes **by files**, not by lines: a find in a file you touched
 shows even if the line is old. This is a deliberate trade — checking against line
 ranges would cost more than it saves.
+
+**The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
+642-place debt at once — but it also lets the debt grow unseen, because an old file's new violation
+can ride in as `look`, and an untracked new file is outside the diff entirely. The `debt` check is
+the complement: it counts every rule's `--full` findings over the **whole** tree under check and
+compares them with the counts on the base (`origin/master`). A rule whose count **grew** stops the
+deploy, naming the rule, the before → after counts and the new offenders; a rule that shrank or held
+passes — paying debt down is optional, adding it is not. The base counts are cached by tree hash
+(`~/.cache/clacoto/lint_debt/`), so linting the base revision runs only when the base moves; with no
+visible base the check is a silent note, never a hold. Each run records its per-rule counts as a
+`lint.debt` journal event, which the stats report's Clacoto "Lint debt" table reads (rule × repo,
+latest count, change vs the previous interval).
+
+**The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
+separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
+**every** file, touched or not. It ships empty — the owner adds `CODE_LINT_SEARCH` once the repos have
+paid their missing-`Search:`-line debt, and from then on every missing line stops the deploy, not just
+the ones in changed files (`tool_pattern.md`).
 
 ## 5. The two live checks: `smoke` and `hooks`
 

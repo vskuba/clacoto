@@ -285,6 +285,63 @@ def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
                and 'test_docstring' in one['what'] for one in found)
 
 
+# ————— the debt ratchet —————
+
+def test_debt_grown_holds_the_deploy(tmp_path, monkeypatch):
+    """The ratchet's reason to exist: one more function without a Search line than the
+    base had — `search_line` grew, and the deploy stops naming the rule and the offender."""
+    _debt_repo(tmp_path)
+    spot = tmp_path / 'src' / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8') + '''
+
+
+def note_book_load() -> int:
+    """Loads the book back."""
+    return 2
+''', encoding='utf-8')
+    _debt_knobs(monkeypatch, tmp_path, base='main')
+
+    found = deploy_precheck(str(tmp_path), only=('debt',), whole=True)
+    grown = [one for one in found if one['check'] == 'debt']
+
+    assert deploy_precheck_stopped(found) == len(grown) == 1
+    assert grown[0]['level'] == DEPLOY_PRECHECK_STOP
+    assert 'search_line debt grew 1 → 2' in grown[0]['what']
+    assert 'note_book_load' in grown[0]['what']
+
+
+def test_debt_paid_down_passes(tmp_path, monkeypatch):
+    """The ratchet is one-way: the change removes the offending function, the count
+    shrinks — no finding; paying debt down is never held."""
+    _debt_repo(tmp_path, two_debts=True)
+    spot = tmp_path / 'src' / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8').replace('''
+
+
+def note_book_load() -> int:
+    """Loads the book back."""
+    return 2''', ''), encoding='utf-8')
+    _debt_knobs(monkeypatch, tmp_path, base='main')
+
+    found = deploy_precheck(str(tmp_path), only=('debt',), whole=True)
+
+    assert deploy_precheck_stopped(found) == 0
+    assert [one for one in found if one['check'] == 'debt' and one['level']] == []
+
+
+def test_debt_without_a_visible_base_is_silent(tmp_path, monkeypatch):
+    """No base ref (fresh clone, renamed branch) — a note, not a finding: the ratchet
+    must never hold a deploy it cannot honestly measure."""
+    _debt_repo(tmp_path)
+    _debt_knobs(monkeypatch, tmp_path, base='no-such-base')
+
+    found = deploy_precheck(str(tmp_path), only=('debt',), whole=True)
+
+    assert deploy_precheck_stopped(found) == 0
+    assert [one for one in found if one['check'] == 'debt'][0]['level'] == ''
+    assert 'silent' in found[0]['what']
+
+
 # ————— the docs blocks check —————
 
 def test_docs_check_is_registered_and_ordered():
@@ -670,3 +727,25 @@ def _docs_layer(root):
     mark = root / db.DOCS_BLOCKS_LAYER_MARK
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text('', encoding='utf-8')
+
+
+def _debt_repo(tmp_path, *, two_debts=False):
+    """A git repo whose module carries one `search_line` debt in the base (two with the flag)."""
+    (tmp_path / 'src').mkdir()
+    code = ('"""A notebook of notes: keeps them and reads them back.\n\n'
+            'Search: notebook save, notes read back.\n"""\n\n\n'
+            'def note_book_save(note: str) -> None:\n'
+            '    """Saves the note."""\n    return None')
+    if two_debts:
+        code += '\n\n\ndef note_book_load() -> int:\n    """Loads the book back."""\n    return 2'
+    (tmp_path / 'src' / 'note_book.py').write_text(code + '\n', encoding='utf-8')
+    _git(tmp_path, 'init', '-q')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+
+def _debt_knobs(monkeypatch, tmp_path, *, base: str) -> None:
+    """Point the ratchet at the local branch and keep its cache inside the test tree."""
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_BASE', base)
+    monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
+    monkeypatch.setattr(pc, '_debt_cache_file', lambda tree: tmp_path / 'cache' / f'{tree}.json')

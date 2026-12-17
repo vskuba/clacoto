@@ -191,6 +191,14 @@ CODE_LINT_ALIAS_REGISTRATION = 'alias_registration'  # an alias site with no reg
 # not scoped: it stays everywhere.
 CODE_LINT_ALIAS_LAYER_MARKER = ('src', 'clacoto', 'clacoto', 'clacoto_alias.py')
 
+# The severity knob: a kind named here becomes `stop` in **every** file, touched or not —
+# the old debt turns into a wall. `search_line` is the first candidate: a missing `Search:`
+# line makes a tool unfindable, yet while the five repos pay the debt the rule stays
+# advisory (`look` in an untouched file, `docs/tool_pattern.md`; the growing part is held
+# anyway by the deploy precheck's debt ratchet). Once the debt is paid, the owner names
+# CODE_LINT_SEARCH here — one word, and every missing `Search:` line stops the deploy.
+CODE_LINT_STOP_ALWAYS: frozenset = frozenset()
+
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
 # do (`docs/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
@@ -1955,11 +1963,16 @@ def _at(file: str, line: int, name: str, kind: str, changes, what: str,
     A caller that already resolved the level (a definition-level rule, checked against
     the node's own lines) passes it; a line-level caller passes `changes` and the file's
     changedness decides. A docstring rule passes `docstring=True` to judge by the full
-    ranges (the edited docstring counts), not the docstring-stripped code reading.
+    ranges (the edited docstring counts), not the docstring-stripped code reading. The
+    severity knob (`CODE_LINT_STOP_ALWAYS`) outranks both readings: a named kind is `stop`
+    everywhere.
     """
     if level is None:
         level = (_level_of(_change_of(Path(file), changes), docstring=docstring)
                  if changes is not None else CODE_LINT_STOP)
+
+    if kind in CODE_LINT_STOP_ALWAYS:
+        level = CODE_LINT_STOP           # the knob: this rule is no longer debt, it is a wall
 
     return {'file': file, 'line': line, 'name': name, 'kind': kind, 'level': level,
             'what': what, 'scope': 'module'}

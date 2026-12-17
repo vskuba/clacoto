@@ -203,7 +203,8 @@ def test_kinds_returns_a_fresh_copy():
     kinds = clacoto_journal_kinds()
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate',
-                          'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run'}
+                          'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
+                          'lint.debt'}
     assert kinds['find.miss']['human_fields'] == ('query', 'step', 'context')
     kinds['tool.run']['text_fields'] = ()
     assert clacoto_journal_kinds()['tool.run']['text_fields'] == ('name',)
@@ -222,13 +223,14 @@ def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
             ('gate.stray_file', {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
                                  'n': 1, 'files': ['/repo/x.txt']}),
             ('deploy.integrate', {'repo': 'demo', 'step': 'test', 'result': 'fail',
-                                  'seconds': 2.5, 'ok': False, 'log': '/logs/demo-integrate.log'})):
+                                  'seconds': 2.5, 'ok': False, 'log': '/logs/demo-integrate.log'}),
+            ('lint.debt', {'repo': 'demo', 'counts': {'search_line': 642, 'test_docstring': 1955}})):
         assert clacoto_journal_append(kind, payload, path=str(path))
 
     events = json.loads('[' + ','.join(
         one for one in path.read_text(encoding='utf-8').splitlines()) + ']')
     assert [one['kind'] for one in events] == ['hook.timing', 'gate.decision',
-                                               'gate.stray_file', 'deploy.integrate']
+                                               'gate.stray_file', 'deploy.integrate', 'lint.debt']
 
     assert clacoto_journal_append('gate.decision', {'gate': 'x', 'key': '{"token": "sk-live-9"}'},
                                   path=str(path))

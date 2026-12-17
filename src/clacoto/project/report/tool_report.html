@@ -524,6 +524,28 @@ function aggregate(secId, days, project) {
   }
   return out;
 }
+/* Latest snapshot per key of a last-value item map (the lint-debt counts): each key's row
+   from the most recent day×project carrying it in the interval — never a sum over days.
+   The Python collector keeps the day's last run; this picks the last day across the interval. */
+function lastItems(secId, days, project, mapName) {
+  const sec = BY_ID[secId] || {};
+  const latest = {};
+  for (const day of days) {
+    const byProj = (sec.data || {})[day] || {};
+    const projects = project && project !== 'all' ? [project] : Object.keys(byProj);
+    for (const p of projects) {
+      const map = (byProj[p] || {})[mapName] || {};
+      for (const k of Object.keys(map)) {
+        const row = map[k];
+        const t = Array.isArray(row) ? row[row.length - 1] : 0;
+        if (!latest[k] || t >= latest[k].t) latest[k] = { row: row, t: t };
+      }
+    }
+  }
+  const out = {};
+  for (const k of Object.keys(latest)) out[k] = latest[k].row;
+  return out;
+}
 function dayValue(secId, day, metric, project) {
   const sec = BY_ID[secId];
   const byProj = ((sec && sec.data) || {})[day] || {};
@@ -632,6 +654,19 @@ function deltaChip(w, cur, prev) {
   }
   const good = dir === 'flat' ? null : (dir === 'up') !== !!w.invert;
   const cls = good === null ? 'flat' : (good ? 'good' : 'bad');
+  return '<span class="delta ' + cls + '">' + esc(text) + '</span>';
+}
+/* The lint-debt delta chip: an absolute count change vs the previous interval's latest
+   snapshot. Debt growing is bad (red), paying it down is good (green); no comparison → '—'. */
+function debtDeltaHtml(cur, before) {
+  if (!state.compare || before === null || before === undefined) return '—';
+  const d = cur - before;
+  let text, dir;
+  if (before === 0 && cur === 0) { text = '0'; dir = 'flat'; }
+  else if (before === 0) { text = 'new'; dir = 'up'; }
+  else if (d === 0) { text = '0'; dir = 'flat'; }
+  else { text = (d > 0 ? '+' : '') + d; dir = d > 0 ? 'up' : 'down'; }
+  const cls = dir === 'flat' ? 'flat' : (dir === 'up' ? 'bad' : 'good');
   return '<span class="delta ' + cls + '">' + esc(text) + '</span>';
 }
 function renderKpi(w, secId, days, prev) {
@@ -810,7 +845,7 @@ function sortKey(value) {
   if (value && typeof value === 'object') return String(value.html || '').replace(/<[^>]*>/g, '');
   return value === undefined || value === null ? '' : value;
 }
-function renderTable(w, sec, days) {
+function renderTable(w, sec, days, prev) {
   let head = [], rows = [], numeric = [], rowKeys = [];
   const filterBox = w.filter
     ? '<div class="tfilter"><input type="search" data-filter="' + esc(w.id) + '" value="'
@@ -843,7 +878,12 @@ function renderTable(w, sec, days) {
     const cols = w.columns || [];
     head = cols.map(c => c.label);
     const agg = aggregate(w.source || sec.id, days, state.project);
-    const merged = agg.items[w.items] || {};
+    /* A last-value table (lint debt) reads the latest snapshot per key, not the summed flow;
+       its delta column compares against the previous interval's latest snapshot. */
+    const merged = w.last ? lastItems(w.source || sec.id, days, state.project, w.items)
+      : (agg.items[w.items] || {});
+    const prevMap = (w.last && prev && prev.length)
+      ? lastItems(w.source || sec.id, prev, state.project, w.items) : {};
     rowKeys = Object.keys(merged);
     rows = rowKeys.map(k => {
       const row = merged[k], meta = itemMeta(sec, w.items, k);
@@ -852,6 +892,10 @@ function renderTable(w, sec, days) {
           const label = itemLabel(sec, w.items, k);
           if (meta.short) return { html: '<span title="' + esc(k) + '">' + esc(label) + '</span>' };
           return label;
+        }
+        if (c.delta) {
+          const before = prevMap[k] ? (prevMap[k][0] || 0) : null;
+          return { html: debtDeltaHtml(row[0] || 0, before) };
         }
         if (c.stat) {
           const vals = (agg.tool_durs || {})[k] || [];
@@ -1235,10 +1279,10 @@ function card(title, inner) {
 function emptyNote() {
   return '<p class="empty">No data in this interval — widen it, or switch the project filter.</p>';
 }
-function renderWidget(w, sec, days, compact, stacked) {
+function renderWidget(w, sec, days, compact, stacked, prev) {
   if (w.type === 'timeseries') return renderTimeseries(w, sec, days, compact);
   if (w.type === 'bar') return renderBar(w, sec, days, stacked);
-  if (w.type === 'table') return renderTable(w, sec, days);
+  if (w.type === 'table') return renderTable(w, sec, days, prev);
   if (w.type === 'list') return renderList(w, sec, days);
   if (w.type === 'searchlog') return renderSearchlog(w, sec, days);
   if (w.type === 'console') return renderConsole(w, sec, days);
@@ -1270,7 +1314,7 @@ function renderKpiList(w, sec, days) {
    specs, so any section adopts a layout without new template code. `chart-left-stack-right` —
    one compact chart left, a stack of lists/charts right, full-width widgets below; narrow
    content falls back to a single column in DOM order (chart, the right stack, below). */
-function renderLayout(layout, widgets, sec, days) {
+function renderLayout(layout, widgets, sec, days, prev) {
   const byId = {};
   widgets.forEach(w => { byId[w.id] = w; });
   const pick = ids => (ids || []).map(id => byId[id]).filter(Boolean);
@@ -1279,14 +1323,14 @@ function renderLayout(layout, widgets, sec, days) {
   const below = pick(layout.below);
   const used = new Set([layout.left].concat(layout.right || [], layout.below || []));
   let html = '<div class="layout-chart-stack" data-sec="' + esc(sec.id) + '" data-left="' + esc(layout.left || '') + '">'
-    + '<div class="layout-left">' + (left ? renderWidget(left, sec, days, true) : '') + '</div>'
-    + '<div class="layout-right">' + right.map(w => renderWidget(w, sec, days, false, true)).join('') + '</div>'
-    + '<div class="layout-below">' + below.map(w => renderWidget(w, sec, days)).join('') + '</div>'
+    + '<div class="layout-left">' + (left ? renderWidget(left, sec, days, true, false, prev) : '') + '</div>'
+    + '<div class="layout-right">' + right.map(w => renderWidget(w, sec, days, false, true, prev)).join('') + '</div>'
+    + '<div class="layout-below">' + below.map(w => renderWidget(w, sec, days, false, false, prev)).join('') + '</div>'
     + '</div>';
   /* a widget the layout does not name still renders, full width, after the grid */
   for (const w of widgets) {
     if (w.type === 'kpi' || w.type === 'kpilist' || used.has(w.id)) continue;
-    html += renderWidget(w, sec, days);
+    html += renderWidget(w, sec, days, false, false, prev);
   }
   return html;
 }
@@ -1334,11 +1378,11 @@ function renderSection(sec, days, prev) {
     const kpis = widgets.filter(w => w.type === 'kpi' && !listed.has(w.id));
     if (kpis.length) inner += '<div class="kpis">' + kpis.map(w => renderKpi(w, sec.id, days, prev)).join('') + '</div>';
     if (sec.layout && sec.layout.kind === 'chart-left-stack-right') {
-      inner += renderLayout(sec.layout, widgets, sec, days);
+      inner += renderLayout(sec.layout, widgets, sec, days, prev);
     } else {
       for (const w of widgets) {
         if (w.type === 'kpi') continue;
-        inner += renderWidget(w, sec, days);
+        inner += renderWidget(w, sec, days, false, false, prev);
       }
     }
   }

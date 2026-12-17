@@ -199,7 +199,7 @@ def test_model_html_right_stack_bars_show_top_five_with_show_all():
     page = tool_report_model_html(base)
     assert 'const cap = stacked ? (w.cap || 5) : (w.top || 10);' in page   # top 5 in the stack
     assert 'renderBar(w, sec, days, stacked)' in page         # the stack flag reaches the bar renderer
-    assert 'renderWidget(w, sec, days, false, true)' in page  # right-stack widgets render stacked
+    assert 'renderWidget(w, sec, days, false, true, prev)' in page  # right-stack widgets render stacked
 
 
 def test_model_html_narrow_drops_median_and_scrolls_the_table():

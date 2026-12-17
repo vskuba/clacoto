@@ -483,7 +483,33 @@ def old_mod_new_go() -> int:
     assert 'old_mod_new_go' in short and 'old_mod_go' not in short
 
     full = code_lint_format(found, full=True)
+
     assert 'old_mod_go' in full and 'pattern debt' not in full
+
+
+def test_the_severity_knob_makes_a_rule_stop_everywhere(tmp_path, monkeypatch):
+    """`CODE_LINT_STOP_ALWAYS` naming `search_line` promotes even the untouched file's
+    debt to `stop`: the knob is the owner's switch after the repos pay the debt."""
+    from clacoto.code_ import code_lint as cl
+    monkeypatch.setattr(cl, 'CODE_LINT_STOP_ALWAYS', frozenset({CODE_LINT_SEARCH}))
+    _git_init(tmp_path)
+    _file(tmp_path, 'old_mod.py', '''
+        """Mod: goes things over.
+
+        Search: old mod go.
+        """
+
+
+        def old_mod_go() -> int:
+            """Goes the old thing."""
+            return 1
+    ''')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_SEARCH]
+
+    assert found and all(one['level'] == 'stop' for one in found)
 
 
 def test_order_rules_stay_stop_even_in_untouched_files(tmp_path):

@@ -159,6 +159,25 @@ exactly that history. In a **test** file the order rule reads the same but its d
 321 files grew helpers-first, and `--fix` moves them when someone touches the file. The test
 profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never gates.
 
+**The severity switch.** A rule can be promoted from "debt in an old file" to a wall everywhere:
+the registry `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the kinds that **stop in every file**,
+touched or not. It ships **empty** — the owner flips it, one word, once the repos have paid the
+debt. The first candidate is `search_line`: a missing `Search:` line makes a tool unfindable, yet
+while five repos still owe hundreds of lines the rule stays advisory (`look` in an untouched file)
+so a one-file task is not a whole-repo task. Adding `CODE_LINT_SEARCH` to the set makes every
+missing `Search:` line stop the deploy; nothing else changes.
+
+**The debt ratchet.** Paying debt down is optional; adding it is not. The `debt` line of
+`deploy_precheck` counts every rule's `--full` findings over the whole tree under check and
+compares them with the counts on the base (`origin/master`): a rule whose count **grew** stops the
+deploy, naming the rule, the before → after counts and the new offenders; a rule that shrank or
+held passes. The base counts are cached by tree hash (`~/.cache/clacoto/lint_debt/`), so the slow
+half — linting the base revision — runs only when the base moves. Each run also records its
+per-rule counts as a `lint.debt` journal event, which the stats report reads: the Clacoto section's
+"Lint debt" table shows rule × repo, the latest count and its change against the previous interval.
+The ratchet is the backstop for growth the changed-file `lint` line cannot see (an untracked new
+file, a hole in the changedness reasoning) and the trail that makes the whole-repo debt visible.
+
 ## Where the pieces live
 
 | page | piece |
