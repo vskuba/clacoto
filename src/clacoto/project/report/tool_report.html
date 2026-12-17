@@ -6,7 +6,8 @@
   (Today/7d/30d/90d/All/custom), the previous-interval comparison and the project filter
   switch without regeneration. A new section is data + a widget spec, never template code.
   Tokens: TITLE, PROJECT, DAYS, ROOT, GENERATED, UPDATED, REFRESH_META, PERIOD, FOOTER, MODEL_JSON.
-  Widget vocabulary: kpi, timeseries, bar, table, list, funnel, searchlog, recipelog — one renderer each.
+  Widget vocabulary: kpi, timeseries, bar, table, list, funnel, searchlog, recipelog, chainlog,
+  execlog, candidates — one renderer each.
   The file is self-sufficient: inline CSS/JS/SVG, no external addresses; light and dark
   theme tokens by prefers-color-scheme plus a manual toggle; the print rules — for the
   HTML→PDF path in pdf_ (all sections print, controls stay out).
@@ -180,10 +181,26 @@
   .slog-none{color:var(--failure);font-weight:600}
   .slog-miss .slog-query{color:var(--failure)}
   .slog-count,.slog-proj{color:var(--muted);margin-left:8px;font-size:.9em}
+  /* chain/exec lines wrap inside the card — a long chain never widens the page (no nowrap layout) */
+  .slog-wrap{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
   .rlog-task{color:var(--accent)}
   .rlog-area,.rlog-why{color:var(--muted);margin-left:8px;font-size:.9em}
   .rlog-empty{color:var(--muted);font-size:.9em;line-height:1.7}
   .rlog-empty code{font-size:.95em}
+  /* Recipe candidates: an executed chain the search does not assemble, with a copyable save command. */
+  .cand{padding:6px 0;border-bottom:1px solid var(--line)}
+  .cand:last-child{border-bottom:0}
+  .cand-cmd{display:flex;align-items:flex-start;gap:8px;margin-top:4px}
+  .cand-cmd code{flex:1;min-width:0;display:block;white-space:pre-wrap;word-break:break-word;
+        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82em;line-height:1.5;
+        background:var(--head);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+  .copy{flex:none;font:inherit;font-size:.78em;font-weight:600;color:var(--accent);cursor:pointer;
+        background:var(--menu-bg);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+  .copy:hover,.copy:focus-visible{background:var(--menu-bg-hover)}
+  .copy[data-done="1"]{color:var(--ok);border-color:var(--ok)}
+  .cand-note{color:var(--muted);font-size:.78em;margin-top:8px}
+  .cand-chain{overflow-wrap:anywhere}
+  .cand-manual{color:var(--warn);font-size:.82em;margin-top:4px;overflow-wrap:anywhere}
   footer{color:var(--muted);font-size:.82em;margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
   /* Narrow screens: the menu becomes a horizontal chip bar above the content */
   @media (max-width:800px){
@@ -316,6 +333,9 @@ function kindFill(kind, si) {
   if (kind === 'failure' || kind === 'miss' || kind === 'deny') return 'var(--failure-soft)';
   return kindColor(kind, si);
 }
+/* A recipe candidate: an executed sequence seen at least this many times in the interval that
+   the search does not assemble. The Python TOOL_STATS_RECIPE_CANDIDATE_MIN mirrors this. */
+const CAND_MIN = 3;
 
 function esc(value) {
   return String(value === null || value === undefined ? '' : value)
@@ -481,6 +501,11 @@ function kpiCompute(w, secId, days, project) {
   if (w.agg === 'keys') {
     const m = agg.items[w.items] || {};
     return Object.keys(m).filter(k => m[k][0] > 0).length;
+  }
+  if (w.agg === 'candidates') {
+    const m = agg.items[w.items] || {};
+    const metas = (BY_ID[source].items || {})[w.items] || {};
+    return Object.keys(m).filter(k => (m[k][0] || 0) >= CAND_MIN && !(metas[k] || {}).assembled).length;
   }
   if (w.agg === 'new') {
     const sec = BY_ID[source] || {};
@@ -774,12 +799,11 @@ function renderList(w, sec, days) {
     '<li><span class="count" title="' + esc(exactText(r.value)) + '">' + esc(fmt(r.value))
     + '</span><span class="txt" title="' + esc(r.label) + '">' + esc(r.label) + '</span></li>').join('') + '</ul>');
 }
-function renderSearchlog(w, sec, days) {
-  /* Console-style search lines, newest first; identical queries collapse with a ×N badge. Own pass
-     over the per-day×project buckets: sum the counts, keep the latest timestamp (aggregate() sums
-     arrays, which would add timestamps). The verdict drives the mark: confident → green ✓,
-     weak/unknown → yellow ?, none → pale-pink "nothing found". */
-  const mapName = w.items || 'searchlog';
+/* Merge a console-log item map over the interval's per-day×project buckets: sum the count
+   columns (all but the last), keep the latest timestamp (the last column), collect the projects.
+   aggregate() would sum timestamps, so the log renderers use this own pass instead. Shared by
+   searchlog, chainlog and execlog — one bucket walk, never three copies. */
+function mergeLog(sec, mapName, days) {
   const merged = {};
   const only = state.project !== 'all' ? [state.project] : null;
   for (const day of days) {
@@ -787,18 +811,40 @@ function renderSearchlog(w, sec, days) {
     for (const p of (only || Object.keys(byProj))) {
       const map = (byProj[p] || {})[mapName] || {};
       for (const k of Object.keys(map)) {
-        const row = map[k];
-        const cur = merged[k] || (merged[k] = { count: 0, t: 0 });
-        cur.count += (Array.isArray(row) ? row[0] : row) || 0;
-        cur.t = Math.max(cur.t, (Array.isArray(row) ? row[1] : 0) || 0);
+        const row = Array.isArray(map[k]) ? map[k] : [map[k], 0];
+        const cur = merged[k] || (merged[k] = { sum: [], t: 0, projects: new Set() });
+        for (let i = 0; i < row.length - 1; i++) cur.sum[i] = (cur.sum[i] || 0) + (row[i] || 0);
+        cur.t = Math.max(cur.t, row[row.length - 1] || 0);
+        cur.projects.add(p);
       }
     }
   }
+  return merged;
+}
+/* The chain steps of a console log line: each tool with its per-step verdict mark (confident ✓
+   green, weak/unknown ? yellow, a miss pale-pink "nothing"). Shared by chainlog. */
+function chainStepsHtml(tools, verdicts, labels) {
+  return (tools || []).map((t, i) => {
+    const v = (verdicts || [])[i] || 'unknown';
+    const label = (labels || [])[i] || t;
+    if (v === 'none' || !t) return '<span class="arw"> → </span><span class="slog-none">nothing</span>';
+    const confident = v === 'confident';
+    const mark = confident ? '<span class="ck-g">✓</span>' : '<span class="ck-y">?</span>';
+    return '<span class="arw"> → </span><span class="' + (confident ? 'tool-g' : 'tool-y') + '">'
+      + esc(label) + '</span> ' + mark;
+  }).join('');
+}
+function renderSearchlog(w, sec, days) {
+  /* Console-style search lines, newest first; identical queries collapse with a ×N badge. The
+     verdict drives the mark: confident → green ✓, weak/unknown → yellow ?, none → pale-pink
+     "nothing found". */
+  const mapName = w.items || 'searchlog';
+  const merged = mergeLog(sec, mapName, days);
   const keys = Object.keys(merged).sort((a, b) => merged[b].t - merged[a].t).slice(0, w.top || 40);
   if (!keys.length) return card(w.title, emptyNote());
   const lines = keys.map(key => {
     const meta = itemMeta(sec, mapName, key) || {};
-    const agg = merged[key];
+    const count = merged[key].sum[0] || 0;
     const query = meta.query || key.split('|').slice(1).join('|');
     const verdict = meta.verdict || 'unknown';
     let tail;
@@ -809,8 +855,8 @@ function renderSearchlog(w, sec, days) {
       tail = '<span class="arw"> → </span><span class="' + (confident ? 'tool-g' : 'tool-y') + '">'
         + esc(meta.tool || '') + '</span> ' + (confident ? '<span class="ck-g">✓</span>' : '<span class="ck-y">?</span>');
     }
-    const badge = agg.count > 1 ? '<span class="slog-count" title="' + esc(exactText(agg.count))
-      + ' occurrences">×' + esc(fmt(agg.count)) + '</span>' : '';
+    const badge = count > 1 ? '<span class="slog-count" title="' + esc(exactText(count))
+      + ' occurrences">×' + esc(fmt(count)) + '</span>' : '';
     const proj = state.project === 'all' && meta.project
       ? '<span class="slog-proj">' + esc(meta.project) + '</span>' : '';
     return '<div class="slog-line' + (verdict === 'none' ? ' slog-miss' : '') + '">'
@@ -818,6 +864,104 @@ function renderSearchlog(w, sec, days) {
       + tail + badge + proj + '</div>';
   }).join('');
   return card(w.title, '<div class="slog">' + lines + '</div>');
+}
+function renderChainlog(w, sec, days) {
+  /* Chains the search assembled, console-style like the search log: `Chain: "q" → a ✓ → b ?`,
+     newest first, identical queries collapse ×N. Each step carries its own verdict mark; a
+     matched saved recipe adds a "saved ✓" tag. */
+  const mapName = w.items || 'chains';
+  const merged = mergeLog(sec, mapName, days);
+  const keys = Object.keys(merged).sort((a, b) => merged[b].t - merged[a].t).slice(0, w.top || 40);
+  if (!keys.length) return card(w.title, emptyNote());
+  const lines = keys.map(key => {
+    const meta = itemMeta(sec, mapName, key) || {};
+    const count = merged[key].sum[0] || 0;
+    const steps = chainStepsHtml(meta.tools, meta.verdicts, meta.labels);
+    const saved = meta.saved ? '<span class="rlog-why" title="a saved recipe matched this chain">saved ✓</span>' : '';
+    const badge = count > 1 ? '<span class="slog-count" title="' + esc(exactText(count))
+      + ' occurrences">×' + esc(fmt(count)) + '</span>' : '';
+    const proj = state.project === 'all' && meta.project
+      ? '<span class="slog-proj">' + esc(meta.project) + '</span>' : '';
+    return '<div class="slog-line slog-wrap"><span class="slog-word">Chain:</span> '
+      + '<span class="slog-query">"' + esc(meta.query || '') + '"</span>' + steps + saved + badge + proj + '</div>';
+  }).join('');
+  return card(w.title, '<div class="slog">' + lines + '</div>');
+}
+function renderExeclog(w, sec, days) {
+  /* Chains actually executed, most frequent first: the normalized tool chain, a ×N count, the
+     projects it ran in, and whether a chain search preceded it ("after search ✓"). */
+  const mapName = w.items || 'executed';
+  const merged = mergeLog(sec, mapName, days);
+  const keys = Object.keys(merged).sort((a, b) =>
+    (merged[b].sum[0] || 0) - (merged[a].sum[0] || 0) || merged[b].t - merged[a].t).slice(0, w.top || 40);
+  if (!keys.length) return card(w.title, emptyNote());
+  const lines = keys.map(key => {
+    const meta = itemMeta(sec, mapName, key) || {};
+    const g = merged[key];
+    const count = g.sum[0] || 0, followed = g.sum[1] || 0;
+    const labels = meta.labels || meta.tools || [];
+    const chain = labels.map(t => '<span class="tool-g">' + esc(t) + '</span>')
+      .join('<span class="arw"> → </span>');
+    const badge = count > 1 ? '<span class="slog-count" title="' + esc(exactText(count))
+      + ' occurrences">×' + esc(fmt(count)) + '</span>' : '';
+    const projs = Array.from(g.projects).filter(p => p && p !== '(unknown)');
+    const proj = state.project === 'all' && projs.length
+      ? '<span class="slog-proj">' + esc(projs.join(', ')) + '</span>' : '';
+    const after = followed > 0
+      ? '<span class="rlog-why" title="' + esc(exactText(followed)) + ' followed a chain search">after search ✓</span>' : '';
+    return '<div class="slog-line slog-wrap"><span class="slog-word">Executed:</span> ' + chain + badge + proj + after + '</div>';
+  }).join('');
+  return card(w.title, '<div class="slog">' + lines + '</div>');
+}
+function renderCandidates(w, sec, days) {
+  /* Executed sequences seen CAND_MIN+ times in the interval that the search does not assemble,
+     each with a suggested, copyable tool_recipe_save command line. */
+  const mapName = w.items || 'executed';
+  const agg = aggregate(w.source || sec.id, days, state.project);
+  const merged = agg.items[mapName] || {};
+  const metas = (sec.items || {})[mapName] || {};
+  const ready = k => { const m = metas[k] || {}; return (m.command && !m.needs_manual) ? 1 : 0; };
+  let keys = Object.keys(merged)
+    .filter(k => (merged[k][0] || 0) >= CAND_MIN && !(metas[k] || {}).assembled)
+    .sort((a, b) => (ready(b) - ready(a)) || (merged[b][0] || 0) - (merged[a][0] || 0));
+  if (!keys.length) {
+    return card(w.title, '<div class="rlog-empty"><div>No candidates in this interval — a candidate '
+      + 'is an executed chain seen ' + CAND_MIN + '+ times that the search does not assemble.</div></div>');
+  }
+  const total = keys.length;
+  const cap = w.cap || 10;
+  let capNote = '';
+  if (total > cap) {
+    if (state.showAll[w.id]) {
+      capNote = '<button class="showall" data-showall="' + esc(w.id) + '">Show top ' + cap + '</button>';
+    } else {
+      capNote = '<button class="showall" data-showall="' + esc(w.id) + '">Show all ' + total + ' candidates</button>';
+      keys = keys.slice(0, cap);
+    }
+  }
+  const blocks = keys.map(key => {
+    const meta = metas[key] || {};
+    const count = merged[key][0] || 0;
+    const labels = meta.labels || meta.tools || [];
+    const chain = labels.map(t => '<span class="tool-g">' + esc(t) + '</span>')
+      .join('<span class="arw"> → </span>');
+    const cmd = meta.command || '';
+    const head = '<div class="slog-line slog-wrap"><span class="slog-word">Candidate:</span> '
+      + chain + '<span class="slog-count" title="' + esc(exactText(count)) + ' occurrences">×'
+      + esc(fmt(count)) + '</span></div>';
+    if (meta.needs_manual || !cmd) {
+      return '<div class="cand">' + head
+        + '<div class="cand-manual">needs manual refs — a step could not be resolved to an existing '
+        + 'file:function in the chain\'s project; open the tools and fill the --step references.</div></div>';
+    }
+    return '<div class="cand">' + head
+      + '<div class="cand-cmd"><code>' + esc(cmd) + '</code>'
+      + '<button class="copy" data-copy="' + esc(cmd) + '" title="Copy the save command">copy</button></div></div>';
+  }).join('');
+  const note = '<p class="cand-note">Run a command in the chain\'s project; adjust --why / --why-text '
+    + 'to the real storage reason (hidden_step / context_choice / order / split). Candidates with a '
+    + 'ready command come first.</p>';
+  return card(w.title, blocks + capNote + note);
 }
 function renderRecipelog(w, sec, days) {
   /* Real saved recipes as console-style chains: "task" → tool₁ → tool₂, with area and reason. */
@@ -885,6 +1029,9 @@ function renderSection(sec, days, prev) {
       else if (w.type === 'list') inner += renderList(w, sec, days);
       else if (w.type === 'searchlog') inner += renderSearchlog(w, sec, days);
       else if (w.type === 'recipelog') inner += renderRecipelog(w, sec, days);
+      else if (w.type === 'chainlog') inner += renderChainlog(w, sec, days);
+      else if (w.type === 'execlog') inner += renderExeclog(w, sec, days);
+      else if (w.type === 'candidates') inner += renderCandidates(w, sec, days);
       else if (w.type === 'funnel') inner += renderFunnel(w, sec, days);
     }
   }
@@ -953,6 +1100,35 @@ function applyTheme(mode) {
     mode === 'light' ? '○ light' : mode === 'dark' ? '● dark' : '◐ auto';
   try { localStorage.setItem('clacoto-report-theme', mode || ''); } catch (e) { /* file:// may refuse */ }
 }
+function copyCommand(btn) {
+  /* Copy a candidate's save command to the clipboard; file:// may refuse the async API, so fall
+     back to a temporary textarea + execCommand, and finally select the code so a manual copy works. */
+  const text = btn.getAttribute('data-copy') || '';
+  const done = ok => {
+    btn.dataset.done = ok ? '1' : '';
+    btn.textContent = ok ? 'copied' : 'select';
+    setTimeout(() => { btn.textContent = 'copy'; delete btn.dataset.done; }, 1500);
+  };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) { done(true); return; }
+    } catch (e) { /* fall through to select */ }
+    const code = btn.parentElement && btn.parentElement.querySelector('code');
+    if (code && window.getSelection) {
+      const range = document.createRange(); range.selectNodeContents(code);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    }
+    done(false);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => done(true)).catch(fallback);
+  } else { fallback(); }
+}
 function init() {
   const hash = location.hash.slice(1);
   if (hash && BY_ID[hash]) state.section = hash;
@@ -986,6 +1162,8 @@ function init() {
   });
   select.addEventListener('change', e => { state.project = e.target.value; render(); });
   document.getElementById('content').addEventListener('click', e => {
+    const copy = e.target.closest('button[data-copy]');
+    if (copy) { copyCommand(copy); return; }
     const showall = e.target.closest('button[data-showall]');
     if (showall) {
       const wid = showall.dataset.showall;

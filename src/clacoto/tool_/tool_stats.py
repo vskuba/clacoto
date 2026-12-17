@@ -61,7 +61,8 @@ from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
                                        tool_report_html, tool_report_model_html)
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
-from clacoto.tool_.tool_stats_recipes import tool_stats_recipes_collect
+from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
+                                              tool_stats_recipes_collect)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
@@ -236,10 +237,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
                         root=root, origin=origin, aliases=aliases)
-    # The Recipes section is rebuilt from the REAL .recipe stores (read-only), not the find show
-    # journal — those impressions moved to Search as "Search cards shown".
+    # The Recipes section shows the chains that really happen: chains the search assembled (the
+    # find show journal), chains actually executed (the same usage runs the Tools section counts)
+    # and the real .recipe stores plus save candidates — read-only, not the find show impressions alone.
     data['recipes'], items['recipes'] = tool_stats_recipes_collect(
-        events, recipes, root, now, show_queries)
+        events, recipes, root, now, show_queries, journal=journal, catalog=catalog, origin=origin)
     _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               data['tokens'], items['tokens'])
@@ -717,6 +719,14 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
         merged = agg['items'].get(w.get('items'), {})
         return sum(1 for row in merged.values()
                    if (row[0] if isinstance(row, list) else row) > 0)
+    if w.get('agg') == 'candidates':
+        # executed sequences whose interval count reaches the threshold and that the search
+        # does not assemble (the static `assembled` flag) — the JS kpiCompute mirrors this.
+        merged = agg['items'].get(w.get('items'), {})
+        metas = (sec.get('items') or {}).get(w.get('items'), {})
+        return sum(1 for key, row in merged.items()
+                   if (row[0] if isinstance(row, list) else row) >= TOOL_STATS_RECIPE_CANDIDATE_MIN
+                   and not (metas.get(key) or {}).get('assembled'))
     if w.get('agg') == 'new':
         metas = (sec.get('items') or {}).get(w.get('items'), {})
         if not days:
@@ -1106,7 +1116,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`,
-    `searchlog`, `recipelog`); `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item
+    `searchlog`, `recipelog`, `chainlog`, `execlog`, `candidates`); `metric`/`num`/`den` name per-day
+    bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
     `kind` (neutral/failure/success/warning) — the renderer picks the palette token, never an index.
@@ -1131,7 +1142,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # section's first KPI is appended at collect time, after discovery).
             {'type': 'kpi', 'id': 'confident_hits', 'label': 'Confident search hits',
              'metric': 'shown_confident', 'source': 'search'},
-            {'type': 'kpi', 'id': 'recipes_total', 'label': 'Recipes (total)', 'metric': 'total',
+            {'type': 'kpi', 'id': 'recipes_exec', 'label': 'Executed chains', 'metric': 'exec_total',
              'source': 'recipes'},
             {'type': 'kpi', 'id': 'gate_denies', 'label': 'Gate denies', 'metric': 'denies',
              'source': 'hooks', 'invert': True},
@@ -1199,17 +1210,43 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'top': 40},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
-            {'type': 'kpi', 'id': 'total', 'label': 'Total recipes', 'metric': 'total'},
-            {'type': 'kpi', 'id': 'new', 'label': 'New in interval', 'metric': 'new'},
-            {'type': 'kpi', 'id': 'run', 'label': 'Recipe runs', 'metric': 'run'},
-            {'type': 'kpi', 'id': 'avg_steps', 'label': 'Steps per recipe', 'num': 'steps_sum',
-             'den': 'total', 'format': 'dec'},
-            {'type': 'bar', 'id': 'by_area', 'title': 'By area', 'items': 'areas', 'top': 10,
-             'kind': 'neutral'},
-            {'type': 'bar', 'id': 'by_reason', 'title': 'By storage reason', 'items': 'reasons',
-             'top': 10, 'kind': 'neutral'},
+            {'type': 'kpi', 'id': 'assembled', 'label': 'Chains assembled by search',
+             'metric': 'assembled'},
+            {'type': 'kpi', 'id': 'exec_distinct', 'label': 'Executed chains (distinct)',
+             'items': 'executed', 'agg': 'keys'},
+            {'type': 'kpi', 'id': 'exec_total', 'label': 'Executed chains (total)',
+             'metric': 'exec_total'},
+            {'type': 'kpi', 'id': 'total', 'label': 'Saved recipes', 'metric': 'total'},
+            {'type': 'kpi', 'id': 'candidates', 'label': 'Candidates to save',
+             'items': 'executed', 'agg': 'candidates'},
+            {'type': 'chainlog', 'id': 'chain_list', 'title': 'Chains the search assembled',
+             'items': 'chains', 'top': 40},
+            {'type': 'execlog', 'id': 'exec_list', 'title': 'Chains actually executed',
+             'items': 'executed', 'top': 40},
+            {'type': 'candidates', 'id': 'candidate_list', 'title': 'Candidates to save',
+             'items': 'executed', 'cap': 10},
             {'type': 'recipelog', 'id': 'recipe_list', 'title': 'Saved recipes', 'items': 'recipes',
              'top': 40},
+            {'type': 'list', 'id': 'recipes_note', 'title': 'How to read this', 'lines': [
+                'A recipe is a chain of 2+ tools. Three honest sources: chains the search '
+                'assembled (the find show journal, 2+ steps — per-step verdict ✓ confident / ? '
+                'weak or unknown, pale-pink nothing for a miss; "saved ✓" when a saved recipe '
+                'matched), chains actually executed (the same usage runs the Tools section counts, '
+                'one session within 10 min, cut at a gap or a new find, consecutive repeats '
+                'collapsed; extension machinery — the session-loop driver, subagent orchestration — '
+                'is dropped before chaining), and the saved .recipe stores.',
+                'Executed chains show the count, the projects and whether a chain search '
+                'preceded them ("after search ✓"). Most frequent first.',
+                'A candidate is an executed sequence seen 3+ times in the interval that the '
+                'search does not assemble (not a contiguous part of any assembled chain). Each '
+                'carries a suggested, copyable tool_recipe_save command whose step refs resolve to '
+                'an existing file:function — run it in the chain\'s project and adjust '
+                '--why/--why-text to the real storage reason. A step that resolves to no existing '
+                'file:function is marked "needs manual refs" instead of a broken command. '
+                'Top 10 by count with a "show all" toggle; candidates with a ready command come first.',
+                'Sources: the find show journal (recipes.jsonl, historical name), the usage runs '
+                '(the Tools source, deduped with the unified journal) and the real .recipe stores '
+                '(read-only); live events only.']},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6, 'widgets': [
             {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
@@ -1953,8 +1990,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
-    """Keep only the top-N text-heavy item maps (search log, misses, recipes) — the embedded file stays small."""
-    for sid, names in (('search', ('misses', 'searchlog')), ('recipes', ('recipes',))):
+    """Keep only the top-N text-heavy item maps (search log, misses, recipe chains) — the embedded file stays small."""
+    for sid, names in (('search', ('misses', 'searchlog')),
+                       ('recipes', ('recipes', 'chains', 'executed'))):
         for name in names:
             totals = Counter()
             for day in data[sid].values():

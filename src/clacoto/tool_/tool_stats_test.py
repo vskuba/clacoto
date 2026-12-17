@@ -649,7 +649,7 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     days = model['days']
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     kpis = {w['id']: w for w in ov['widgets'] if w['type'] == 'kpi'}
-    for kid in ('confident_hits', 'recipes_total', 'gate_denies', 'gate_converted',
+    for kid in ('confident_hits', 'recipes_exec', 'gate_denies', 'gate_converted',
                 'tokens_total', 'deploy_pass', 'active_projects'):
         assert kid in kpis, kid
     val = lambda kid: tool_stats_kpi_value(model, 'overview', kpis[kid], days)
@@ -658,6 +658,9 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     assert val('active_projects') >= 1
     sea = _tool_stats_aggregate(model, 'search', days)['metrics']
     assert val('confident_hits') == sea.get('shown_confident', 0)   # the one journal-verdict count
+    # the Overview recipe KPI is the executed chains total, mirrored from the Recipes buckets
+    rec = _tool_stats_aggregate(model, 'recipes', days)['metrics']
+    assert val('recipes_exec') == rec.get('exec_total', 0)
     # the duration stat mirror: measured → the quantile; nothing measured → None (the page shows n/a)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
