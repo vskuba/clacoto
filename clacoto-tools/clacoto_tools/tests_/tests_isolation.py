@@ -43,6 +43,14 @@ What every session gets by default:
    freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
    are printed in the terminal summary and written as one `tests.memory` journal line for the stats
    report. The growth is measured after the reset and trim — what a test RETAINED, not a spike.
+6. no real model in any test: at session start the switch `CLACOTO_TESTS_NO_REAL_MODEL=1` is set
+   (inherited by every subprocess) and a catch-all at the library boundary is installed
+   (`clacoto_model_guard`): the encoder factory refuses bge-m3 and `onnxruntime.InferenceSession` /
+   `transformers` / `sentence_transformers` constructors raise a loud error naming the `fake_encoder`
+   fixture. The huggingface cache env (`HF_HOME`, `HF_HUB_CACHE`, `TRANSFORMERS_CACHE`) is redirected
+   into the temporary home, so no real weights are read. A test that ranks by meaning takes the
+   `fake_encoder` fixture; the one opt-in marker `clacoto_real_encoder` lifts the switch for an
+   explicit real-model quality bench.
 
 The opt-out marker `clacoto_real_env`: the test runs with the machine's real environment — no
 temporary home, no console drops, and the dropped project names handed back. For the few tests
@@ -60,7 +68,8 @@ function names, pytest owns the hook names.
 Search: pytest isolation plugin, temporary home for tests, drop session id in tests,
 drop caller project env before collection, neutral cwd for the test session,
 plain pytest auto sandbox re-exec, per-worker memory watch peak rss,
-ecosystem cache reset between tests, tests memory journal record.
+ecosystem cache reset between tests, tests memory journal record,
+no real model in tests, fake encoder fixture, clacoto_real_encoder opt-in marker.
 """
 import hashlib
 import os
@@ -72,6 +81,10 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.clacoto.clacoto_model_guard import (  # the no-real-model guard: one owner in the base
+    CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
+    clacoto_model_guard_fake_encoder, clacoto_model_guard_hf_env,
+    clacoto_model_guard_install, clacoto_model_guard_uninstall)
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
@@ -209,6 +222,10 @@ def tests_isolation_configure(config):
         'markers',
         f'{ISOLATION_MARKER}: run with the machine\'s real environment — no temporary home, '
         'no console env drops')
+    config.addinivalue_line(
+        'markers',
+        f'{CLACOTO_REAL_ENCODER_MARKER}: lift the no-real-model switch for an explicit quality '
+        'bench — the real encoder may load (heavy: ~1 GB); every other test uses fake_encoder')
     config._clacoto_home_notes = []
     # The per-worker memory watch: peak RSS per worker and the top tests by retained RSS growth.
     config._clacoto_mem_peaks = {}
@@ -218,9 +235,16 @@ def tests_isolation_configure(config):
 def tests_isolation_sessionstart(session):
     """The suite-run clock starts here — the same span pytest's own summary duration measures.
 
-    Search: pytest session start suite run clock.
+    Search: pytest session start suite run clock, no real model switch set at session start.
+
+    The no-real-model switch is set here, once per process (controller and each xdist worker):
+    `CLACOTO_TESTS_NO_REAL_MODEL=1` in the environment, inherited by every subprocess a test
+    launches, so a live CLI smoke is covered too. The library-boundary catch-all is installed
+    alongside it. The `clacoto_real_encoder` marker lifts the switch for one marked bench test.
     """
     session.config._clacoto_tests_start = time.time()
+    os.environ[CLACOTO_TESTS_NO_REAL_MODEL_ENV] = '1'
+    clacoto_model_guard_install()
 
 
 def tests_isolation_sessionfinish(session, exitstatus):
@@ -241,6 +265,10 @@ def tests_isolation_sessionfinish(session, exitstatus):
         _tests_isolation_mem_merge(config, _tests_isolation_mem_tagged(config))
     _clacoto_tests_run_emit(session, exitstatus)
     _clacoto_tests_memory_emit(session)
+    # Restore the process to its pre-session state: the switch and the import hook are session
+    # affairs (a long-lived process that ran pytest must not keep forbidding real models after).
+    os.environ.pop(CLACOTO_TESTS_NO_REAL_MODEL_ENV, None)
+    clacoto_model_guard_uninstall()
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -283,6 +311,21 @@ def tests_isolation_cmdline_main(config):
     return tests_sandbox.tests_sandbox_autorun(config)
 
 
+@pytest.fixture(name='fake_encoder')
+def tests_isolation_fake_encoder():
+    """A deterministic fake encoder for tests that rank by meaning — no real model loads.
+
+    Search: fake encoder fixture for semantic tests, deterministic encoder without a model.
+
+    The shared `clacoto_model_guard_fake_encoder`: a normalized bag-of-words hashing vector per
+    text, stable run to run, with a `model_tag` the vector cache keys on. Pass it as `encoder=` to
+    the semantic index / hits / recipe search. The real encoder is forbidden in tests (the
+    `CLACOTO_TESTS_NO_REAL_MODEL` switch); the one opt-in for a real-model quality bench is the
+    `clacoto_real_encoder` marker.
+    """
+    return clacoto_model_guard_fake_encoder
+
+
 # The hook names pytest calls — the module aliases the prefixed functions above. The private
 # section below is read by them at run time, so the definitions come after the publics.
 pytest_configure = tests_isolation_configure
@@ -314,6 +357,20 @@ def _clacoto_home_note(home, lines):
 def _clacoto_isolation_off(request) -> bool:
     """The opt-out: a test marked `clacoto_real_env` keeps the machine's real environment."""
     return request.node.get_closest_marker(ISOLATION_MARKER) is not None
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_real_encoder_guard(request, monkeypatch):
+    """The one opt-in: a test marked `clacoto_real_encoder` lifts the no-real-model switch.
+
+    Search: clacoto_real_encoder marker lifts the no real model switch for a quality bench.
+
+    The switch is set for the whole session at session start; for a marked bench test it is lifted
+    here (monkeypatch restores it afterwards), so the encoder factory and the library-boundary
+    wrappers call through to the real model. Every other test keeps the switch and uses fake_encoder.
+    """
+    if request.node.get_closest_marker(CLACOTO_REAL_ENCODER_MARKER) is not None:
+        monkeypatch.delenv(CLACOTO_TESTS_NO_REAL_MODEL_ENV, raising=False)
 
 
 # What the launching project injected into the environment; kept for the marker's restore.
@@ -392,6 +449,11 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch, request):
     monkeypatch.setenv('HOME', str(home))
     monkeypatch.setenv('XDG_CACHE_HOME', str(home / '.cache'))
     monkeypatch.setenv('XDG_CONFIG_HOME', str(home / '.config'))
+    # The huggingface cache env follows the home too: a library that looks model weights up by
+    # `HF_HOME` / `TRANSFORMERS_CACHE` rather than `HOME` finds the empty temp cache, not the real
+    # one. Per test through monkeypatch, so the redirect is restored afterwards (one owner: the guard).
+    for name, value in clacoto_model_guard_hf_env(home).items():
+        monkeypatch.setenv(name, value)
     # `Path.home()` reads the environment itself — the redirect has to carry it too.
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path(os.environ.get('HOME') or home)))
     return home
