@@ -63,6 +63,7 @@ month that was two different documents with one name.
 | `claude/hook/claude_hook_gate_deploy.md` | The deploy gate — do not let a deploy command through with unpassed checks |
 | `claude/hook/claude_hook_gate_find_first.md` | claude_hook_gate_find_first — search first, or no code |
 | `claude/hook/claude_hook_gate_stray_file.md` | The stray-file gate — temp output belongs in /tmp |
+| `claude/hook/claude_hook_gate_test_sandbox.md` | The test-sandbox gate — a pytest run that does not go through the sandbox is held |
 | `claude/hook/claude_hook_gate_tool_exists_check.md` | The code-writing gate — first look whether this is already in the common layer |
 | `claude/hook/claude_hook_gate_tool_shadow.md` | claude_hook_gate_tool_shadow — the hidden twin of a same-named file |
 | `claude/hook/readme.md` | Gates — what stands in the agent's path |
@@ -194,6 +195,7 @@ month that was two different documents with one name.
 | `telegram_stars.md` | Telegram Stars: payment in a bot with stars |
 | `testing_rules.md` | Testing Rules — a check after implementation |
 | `tests_panel.md` | The panel suite's harness (`src/clacoto/tests_/`) |
+| `tests_sandbox.md` | The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only |
 | `text_charset.md` | The project's alphabet (text_charset) |
 | `text_cyrillic.md` | Text: Cyrillic (text_cyrillic) |
 | `text_emoji.md` | Text Emoji — emoji into one form after a foreign parse |

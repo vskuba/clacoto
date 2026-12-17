@@ -144,6 +144,11 @@ CLACOTO_HOOK_CHECKS = {
                    'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'},
                    # not `cancel_once`: this gate holds until the search happens, the second
                    # attempt does not pass — its deny is a plain deny, every time
+    'test_sandbox': {'file': 'hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py',
+                     'module': 'claude_hook.gate.claude_hook_gate_test_sandbox',
+                     'func': 'claude_hook_gate_test_sandbox',
+                     'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
+                     'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS'},
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'func': 'claude_hook_gate_tool_exists_check',
@@ -201,7 +206,7 @@ CLACOTO_HOOK_CHECKS = {
 CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
                                                           'tool_shadow'),
-    ('PreToolUse', 'Bash'): ('find_first', 'deploy', 'stray_file'),
+    ('PreToolUse', 'Bash'): ('find_first', 'test_sandbox', 'deploy', 'stray_file'),
     ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
     ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),

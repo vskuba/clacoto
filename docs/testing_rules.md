@@ -191,6 +191,12 @@ def test_reads_the_real_environment(): ...
 there — the leak where a probe wrote into the real `~/.cache` journals is closed by the plugin, not
 by a change in `deploy_smoke`.
 
+The plugin is the second line of defence. The first is an **OS-level sandbox**: a plain `pytest` or
+`python -m pytest` re-execs itself under `bwrap` before any test code runs, with the real home bound
+read-only and a fresh temporary home in its place — a write into the real `~` fails `EROFS` whatever
+the test does, and the sandbox is inherited by xdist workers and subprocesses. It is a wrapper command
+and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](tests_sandbox.md).
+
 ## 6. A test that launches a subprocess
 
 The `pythonpath` from `pyproject.toml` works **only inside the pytest process**:

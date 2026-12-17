@@ -1,0 +1,78 @@
+# The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only
+
+> The shared isolation plugin (`tests_isolation`) gives every test a temporary home *inside* the
+> pytest process — but it only holds while the plugin is loaded and the test code cooperates. The
+> sandbox is the outer line: it runs a test command under an OS sandbox (bubblewrap), so **whatever
+> the test code does, and however pytest is launched**, a write into the real home fails with `EROFS`.
+> Protection does not depend on the test code, on conftest loading, or on the plugin being active.
+
+## 1. Why a second line
+
+The plugin alone was not enough: a suite run as plain `python -m pytest src/` took its `HOME` from
+the environment, the plugin was not active, and the real `~/.claude/settings.json`, `~/.claude.json`,
+a venv console script and a systemd user unit were overwritten. The sandbox closes that gap at the
+OS level — a write into the real home is refused by the kernel, not by a convention in the test code.
+
+## 2. The two ways in
+
+* **the wrapper CLI** — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] -- <command...>` — runs
+  any test command in the sandbox. The profile test commands of the ecosystem repos use it; the gate
+  `claude_hook_gate_test_sandbox` holds a plain `pytest` command that does not go through the wrapper
+  and prints this command.
+* **the automatic re-exec** — a plain `pytest` / `python -m pytest` also lands in the sandbox: the
+  isolation plugin's `pytest_cmdline_main` hook sees the sandbox marker absent and re-runs the same
+  arguments through `tests_sandbox_run` before the session starts. An xdist worker inherits the
+  marker, so it does not re-exec.
+
+## 3. The sandbox shape
+
+Bubblewrap, unprivileged user namespaces. The whole root stays writable (`--bind / /` — the repo
+under test and `/tmp` are the host's, a child process inherits all of it), the real home is re-mounted
+read-only on top of it (`--ro-bind`), the run's own directory is bound writable on top of that (so a
+`.pytest_cache` inside the repo still writes), `/dev`, `/proc` and `/dev/shm` are fresh mounts, and
+`HOME` + the four `XDG_*` dirs point at a fresh temp dir made for the run. The network is **not**
+unshared — a test that needs it keeps it.
+
+The marker `CLACOTO_TESTS_SANDBOX=bwrap` is set in the sandboxed process; `CLACOTO_TESTS_SANDBOX_REAL_HOME`
+names the home the write must fail on, for a proof test or a curious child.
+
+## 4. Fail closed
+
+When bubblewrap is not available the run **fails closed** (exit `70`, `EX_SOFTWARE`) with the reason
+named, unless it opts out. A test run that cannot be sandboxed should not silently run unsandboxed.
+
+## 5. Nesting
+
+A run that already carries the marker — a nested re-exec from inside a sandbox — does not wrap again:
+it runs directly in the sandbox it is already in, with a fresh home of its own. The sandbox shape is
+inherited by child processes, so a nested bwrap is not needed (and, on a machine whose AppArmor
+strips capabilities from bwrap children, is not even possible).
+
+## 6. Opting out
+
+A run that truly cannot be sandboxed opts out with `--no-sandbox` on the CLI or `CLACOTO_TESTS_SANDBOX_OFF=1`
+in the environment. The marker still says "the wrapper saw this run" so the plugin does not re-exec.
+
+## 7. How to check
+
+```bash
+# the wrapper runs a command in the sandbox
+python -m clacoto.tests_.tests_sandbox -- pytest src/
+
+# a plain pytest also lands in the sandbox (the plugin re-execs)
+pytest src/
+
+# the proof: a tiny test writes to the real home, the write is refused
+python -m pytest tests_/tests_sandbox_test.py -q -k real_home
+```
+
+The proof test (`test_plain_pytest_run_refuses_a_real_home_write` in `tests_sandbox_test.py`) runs a
+tiny pytest file through plain `python -m pytest` against a **fake** real-home dir: the test writes to
+`$REAL_HOME/x` and asserts the write is refused, and a pre-seeded `~/.claude/settings.json` is left
+unchanged.
+
+## See also
+
+* [`testing_rules.md`](testing_rules.md) § 5.2 — the shared pytest isolation plugin (the second line).
+* `src/clacoto/tests_/tests_sandbox.py` — the sandbox module.
+* `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.

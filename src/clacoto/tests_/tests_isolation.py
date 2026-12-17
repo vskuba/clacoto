@@ -35,12 +35,17 @@ temporary home, no console drops, and the dropped project names handed back. For
 that read the real env on purpose; the end-of-session report still watches the real home, so a
 write into the watched settings files is reported either way.
 
+An outer line stands over the session: a plain `pytest` re-execs itself into an OS sandbox
+(`tests_sandbox`) — the real home mounted read-only for the whole run, whatever the test code
+does and however pytest is launched. The in-process isolation below is the second line.
+
 The pytest hooks live under prefixed names (`tests_isolation_configure` and friends) and are
 exposed to pytest under their fixed names as module aliases — the layer's naming rules own the
 function names, pytest owns the hook names.
 
 Search: pytest isolation plugin, temporary home for tests, drop session id in tests,
-drop caller project env before collection, neutral cwd for the test session.
+drop caller project env before collection, neutral cwd for the test session,
+plain pytest auto sandbox re-exec.
 """
 import hashlib
 import os
@@ -53,6 +58,7 @@ import pytest
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
+from clacoto.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
@@ -197,6 +203,19 @@ def tests_isolation_terminal_summary(terminalreporter):
             terminalreporter.write_line(note)
 
 
+def tests_isolation_cmdline_main(config):
+    """The run lands in the OS sandbox unless it is already there.
+
+    Search: plain pytest under the OS sandbox, auto re-exec into bubblewrap.
+
+    The in-process isolation above is the second line; the OS sandbox is the first: a plain
+    `pytest` carries no wrapper, so the hook re-runs the same arguments through the sandbox
+    wrapper (`tests_sandbox.tests_sandbox_autorun`) before the session starts. A run that already
+    carries the sandbox marker (the wrapper's own child, an xdist worker) falls through untouched.
+    """
+    return tests_sandbox.tests_sandbox_autorun(config)
+
+
 # The hook names pytest calls — the module aliases the prefixed functions above. The private
 # section below is read by them at run time, so the definitions come after the publics.
 pytest_configure = tests_isolation_configure
@@ -204,6 +223,7 @@ pytest_sessionstart = tests_isolation_sessionstart
 pytest_sessionfinish = tests_isolation_sessionfinish
 pytest_testnodedown = tests_isolation_testnodedown
 pytest_terminal_summary = tests_isolation_terminal_summary
+pytest_cmdline_main = tests_isolation_cmdline_main
 
 # The home the pytest process started with — read at import, before any fixture has had a
 # chance to patch the environment. The session report compares the end state against it.
@@ -391,10 +411,16 @@ def _clacoto_tests_synthetic_home(home) -> bool:
     """Whether the launch home is a temporary test tree — a child run, not a person's suite.
 
     Search: tests run synthetic home, child pytest temp home skip.
+
+    Inside the OS sandbox (the `bwrap` marker) the session's own home is a fresh temp tree by
+    design, so the tempdir clause would silence every sandboxed run: there only a `pytest-of-`
+    fixture home marks a child run. Outside the sandbox the answer is the plain one.
     """
     parts = Path(home).parts
     if any(one.startswith('pytest-of-') for one in parts):
         return True
+    if os.environ.get(tests_sandbox.TESTS_SANDBOX_MARKER_ENV) == tests_sandbox.TESTS_SANDBOX_MARKER_BWRAP:
+        return False
     tmp = tempfile.gettempdir()
     return str(home) == tmp or str(home).startswith(tmp + os.sep)
 

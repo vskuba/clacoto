@@ -257,6 +257,22 @@ CONFIG_ENV_VARS = (
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
 
+    # --- the test sandbox (tests_/tests_sandbox.py) ---
+    ConfigEnvVar('CLACOTO_TESTS_SANDBOX',
+                 'set inside a sandboxed test run — the marker the isolation plugin reads and '
+                 'does not re-exec again; the value names the shape (bwrap or the opt-out)',
+                 owner='tests_/tests_sandbox.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SANDBOX_OFF',
+                 'run the test command without the OS sandbox — the wrapper opt-out; the '
+                 'sandboxed run fails closed when bubblewrap is missing',
+                 owner='tests_/tests_sandbox.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SANDBOX_REAL_HOME',
+                 'the real home a sandboxed test run must not write to — a proof test reads it',
+                 owner='tests_/tests_sandbox.py'),
+    ConfigEnvVar('CLAUDE_GATE_TEST_SANDBOX_PASS',
+                 'release valve: skip the test-sandbox gate once (env or a command prefix)',
+                 owner='hooks/claude_hook/gate/'),
+
     # --- tool search / usage / catalog ---
     ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_/tool_usage.py'),
     ConfigEnvVar('TOOL_USAGE_OFF', 'switch the usage journal off', owner='tool_/tool_usage.py'),
@@ -414,6 +430,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_SPOT_DIR', 'CLAUDE_GATE_CODE_REVIEW_PASS', 'CLAUDE_GATE_DEPLOY_PASS',
     'CLAUDE_GATE_FIND_FIRST_PASS', 'CLAUDE_GATE_STRAY_FILE_PASS',
     'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'CLAUDE_GATE_TOOL_SHADOW_PASS',
+    'CLAUDE_GATE_TEST_SANDBOX_PASS',
+    'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',

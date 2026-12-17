@@ -189,7 +189,11 @@ def _child_run(tmp_path) -> subprocess.CompletedProcess:
                                          encoding='utf-8')
     (foreign / 'test_isolated.py').write_text(_CHILD_TEST.format(foreign=str(foreign)),
                                               encoding='utf-8')
-    env = {**{key: os.environ[key] for key in ('PATH',) if key in os.environ},
+    # The sandbox marker keys are carried so the child pytest sees the run is already sandboxed and
+    # does not re-exec under a nested bwrap (which an AppArmor profile may refuse). The child still
+    # gets its own fresh home below, so the isolation law holds either way.
+    env = {**{key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+           'CLACOTO_TESTS_SANDBOX_REAL_HOME', 'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ},
            'HOME': str(home), 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1',
            # what a project runner injects into every command it launches:
            'CLACOTO_NAME': 'cai', 'PROJECT_AI_NAME': 'cai-legacy',
