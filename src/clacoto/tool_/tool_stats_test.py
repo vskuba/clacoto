@@ -107,7 +107,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data['version'] == 3 and data['meta']['mode'] == 'live'
+    assert data['version'] == 4 and data['meta']['mode'] == 'live'
     assert any(s['id'] == 'overview' for s in data['sections'])
     html_path = str(tmp_path / 'out.html')
     assert _main(['--html', html_path]) == 0
@@ -302,7 +302,7 @@ def test_recipes_chain_marks(tmp_path):
 def test_model_shape_and_sections(tmp_path):
     """The model carries version, live meta, ordered days and the eight sections with widget specs."""
     model = _model(tmp_path)
-    assert model['version'] == 3 and model['meta']['mode'] == 'live'
+    assert model['version'] == 4 and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto stats'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'hooks', 'tokens', 'deploy', 'projects']

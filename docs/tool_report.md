@@ -68,6 +68,42 @@ yellow `?`, a miss a pale-pink "nothing found"; identical queries collapse with 
 first, filterable by interval and project. The verdict comes from the find event's `verdict` field
 when present, else its stored top score, else `?` (unknown — never a confident ✓).
 
+The search log has **two columns**. The left is the search line above. The right is the **outcome** —
+what solved the task next in the same session, from the find until the next find or a
+15-minute gap (`TOOL_FIND_OUTCOME_GAP_MIN`, classified read-only by `tool_.tool_find_outcome`):
+a found tool ran → `✓ <tool>` **green** (the only verified outcome); a DIFFERENT clacoto tool ran
+within `TOOL_FIND_OUTCOME_OTHER_MIN` (5 min) **and** sharing a namespace with the found tool or the
+query's top-3 hits → `↪ <tool>?` **grey**, an **inferred, unverified** ranking miss (the run may be
+unrelated orchestrator work, so it is never green); a different tool ran but too late or in another
+namespace → `?` **grey** (`unclear`, **not** counted as a ranking miss); no tool ran → the Claude
+transcript's next actions classify it — Edit/Write of code → `own code`, a Bash not through
+cct/clacoto → `shell`, WebFetch/WebSearch → `web`, a subagent (Agent/Task/dsh-board) → `subagent`,
+only assistant text → `answer only`, nothing → `—`. The namespace is the tool key's prefix before the
+first dot (`whatsapp_.send` → `whatsapp_`); a zero-result search has no affinity, so a later tool run
+is always `unclear`. A collapsed row shows the most frequent outcome with the full breakdown in its
+tooltip (e.g. `✓ 5 · ↪ 1 · ? 2 · shell 1`); `↪`/`?` rows add `inferred, unverified` / `unclear` to the
+tooltip. On a narrow screen (≤ 800px) the outcome sits under the search line. The outcome carries
+categories and tool names only — never a command body or a file content. The search-log row is
+`[count, used, other, unclear, own_code, shell, web, subagent, answer, nothing, last_t]` so the
+client's `mergeLog` sums the outcome counts and keeps the newest timestamp.
+
+The Search section adds outcome KPIs over the same buckets — **Found tool used %**
+(`outcome_used / finds`, verified), **Other tool used (inferred) %** (`outcome_other / finds`,
+inverted, unverified), **Solved without a tool %** (`outcome_solved / finds`, the hand-solved
+categories) — plus count KPIs **Other tool used (inferred), count** (`outcome_other`) and **Unclear
+(tool ran, unverified)** (`outcome_unclear`). A **Ranking misses (inferred)** table lists each query
+that found X but inferred Y (`items['ranking']`, one row per query×found×used; `unclear` runs are
+excluded), so the ranking can be improved; it is embedded in `--json` like every other item map.
+`tool_stats_kpi_value` mirrors the page's `kpiCompute` for these KPIs (the DOM-vs-JSON acceptance).
+
+**Synthetic searches are dropped** like the synthetic runs other sections already exclude. A find
+whose project label resolves through neither a cwd (its own or the session map's, to the git main
+repo) nor the learned session alias, and whose bare label is no real project name in the window
+(`_tool_stats_real_projects`), is the search machinery's own bench/probe record (`tool_find`,
+`tool_find_steps`) or an unattributable legacy label — `_tool_stats_find_noise` drops it. A legacy
+label that resolves through the session alias (e.g. `cai` → the project its session worked in) or a
+cwd stays; no project name is hard-coded.
+
 The Recipes section shows the chains that really happen, from three honest sources. `chainlog`
 mirrors the search log for **chains the search assembled** (a find show row with 2+ steps):
 `Chain: "query" → tool₁ ✓ → tool₂ ?`, each step with its own verdict mark, a "saved ✓" tag when a
@@ -136,6 +172,14 @@ so `cct stats` stays fast over a large transcripts tree. The hook overhead share
 `hook.timing` `total_ms` against its wall span (transcript last write minus first entry), spread over
 active days in proportion to the day's tokens; only sessions with a transcript contribute.
 
+**Search outcomes.** The classifier (`tool_find_outcome`) is read-only: it derives each find's outcome
+from the usage runs (the Tools source) and the transcript's next assistant actions, and persists no
+learned store. It reuses `claude_session_transcript_index` and keeps a transcript **parse cache**
+(`~/.cache/clacoto/stats-outcomes.json`) keyed by device/inode/mtime/size — categories and timestamps
+only, the same discipline as the token cache, so an unchanged transcript is not read again. A Bash
+command is inspected only to tell cct/clacoto and dsh-board from ordinary shell work; the command text
+is never stored. Only the sessions that have a find are read.
+
 **Deploy.** A run is a batch of `deploy.integrate` step events of one repo (consecutive steps within
 `TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The **Lands** KPI counts successful
 `land` steps. The integration loop never pushes by design, but the payload carries no commit or branch,
@@ -186,7 +230,11 @@ in three layers:
    (a slug match, without reading the content — a hook is obliged to be fast). Covers searches
    without a `cwd`; the mapped `cwd` goes through the same resolution.
 3. **A label**: for launches the label is the `cwd`'s owner at the moment of launch, we believe it
-   first; for searches the label is unreliable and stays as the last layer.
+   first; for searches the label is unreliable and stays as the last layer. A **search** whose label
+   resolves through neither a `cwd` nor the session alias, and whose bare label is no real project
+   name in the window (`_tool_stats_real_projects`), is dropped as synthetic (`_tool_stats_find_noise`)
+   — the machinery's bench/probe labels (`tool_find`, `tool_find_steps`) and unattributable legacy
+   labels. A legacy label the session alias resolves (e.g. `cai` → its session's project) stays.
 
 The project's root: an explicit `--root`/`--project`, else the git top from cwd. The model collects
 all projects at once; `--project` narrows the collection, and the page's project filter narrows the

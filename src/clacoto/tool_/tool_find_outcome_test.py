@@ -1,0 +1,196 @@
+"""Tests for the read-only search-outcome classifier: the run window, the transcript categories,
+the next-find/gap cut, privacy (categories only) and the mtime/size parse cache."""
+import json
+import os
+import time
+from datetime import datetime, timezone
+
+import pytest
+
+from clacoto.tool_ import tool_find_outcome as O
+
+NOW = time.time()
+
+
+@pytest.fixture
+def transcripts(tmp_path, monkeypatch):
+    """Point the transcript index at a temp projects tree; return a writer for one session file."""
+    root = tmp_path / 'projects'
+    monkeypatch.setattr('clacoto.claude_.session.claude_session_transcript.CLAUDE_SESSION_TRANSCRIPT_ROOT',
+                        str(root))
+    folder = root / '-home-user-proj'
+    folder.mkdir(parents=True)
+
+    def write(sid, rows):
+        path = folder / (sid + '.jsonl')
+        with open(path, 'w', encoding='utf-8') as out:
+            for row in rows:
+                out.write(json.dumps(row) + '\n')
+        return str(path)
+
+    return write
+
+
+def test_found_tool_used(tmp_path):
+    """A run of a found hit inside the window → used, naming the tool that ran."""
+    find = _find('tool statistics', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    res = _one([find, _run('clacoto.tool_.tool_stats', NOW - 3500)], tmp_path)
+    assert res[id(find)] == {'kind': 'used', 'found': 'clacoto.tool_.tool_stats',
+                             'used': 'tool_.tool_stats'}
+
+
+def test_other_tool_is_inferred_miss(tmp_path):
+    """A different tool of the SAME namespace ran within 5 min → other (inferred): found X, used Y."""
+    find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
+    res = _one([find, _run('clacoto.provider_.provider_list', NOW - 3500)], tmp_path)
+    assert res[id(find)] == {'kind': 'other', 'found': 'clacoto.provider_.provider_callback',
+                             'used': 'provider_.provider_list'}
+
+
+def test_other_affinity_via_top3_hits(tmp_path):
+    """Affinity also holds when the different tool shares a namespace with a top-3 hit (not the top)."""
+    find = _find('q', ['clacoto.whatsapp_.whatsapp_send', 'clacoto.db_.db_query'], NOW - 3600)
+    res = _one([find, _run('clacoto.db_.db_remote', NOW - 3500)], tmp_path)
+    assert res[id(find)]['kind'] == 'other'      # db_ matches the second hit's namespace
+
+
+def test_different_namespace_is_unclear(tmp_path):
+    """A different tool of ANOTHER namespace ran soon → unclear (grey), not a ranking miss."""
+    find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
+    res = _one([find, _run('clacoto.whatsapp_.whatsapp_send', NOW - 3500)], tmp_path)
+    assert res[id(find)] == {'kind': 'unclear', 'found': 'clacoto.provider_.provider_callback',
+                             'used': 'whatsapp_.whatsapp_send'}
+
+
+def test_late_different_tool_is_unclear(tmp_path):
+    """A same-namespace different tool ran AFTER 5 min (but inside the 15-min gap) → unclear."""
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    late = _run('clacoto.tool_.tool_usage', NOW - 3600 + O.TOOL_FIND_OUTCOME_OTHER_MIN * 60 + 30)
+    assert _one([find, late], tmp_path)[id(find)]['kind'] == 'unclear'
+    soon = _run('clacoto.tool_.tool_usage', NOW - 3600 + O.TOOL_FIND_OUTCOME_OTHER_MIN * 60 - 30)
+    assert _one([find, soon], tmp_path)[id(find)]['kind'] == 'other'
+
+
+def test_transcript_categories(transcripts, tmp_path):
+    """No tool ran → the transcript's next actions classify the outcome, one category per kind."""
+    cases = [
+        ([_use('Edit', NOW - 3500)], 'own_code'),
+        ([_use('Write', NOW - 3500)], 'own_code'),
+        ([_use('Bash', NOW - 3500, {'command': 'git status'})], 'shell'),
+        ([_use('WebFetch', NOW - 3500)], 'web'),
+        ([_use('WebSearch', NOW - 3500)], 'web'),
+        ([_use('Agent', NOW - 3500)], 'subagent'),
+        ([_use('Task', NOW - 3500)], 'subagent'),
+        ([_use('Bash', NOW - 3500, {'command': 'dsh-board new'})], 'subagent'),
+        ([_text(NOW - 3500)], 'answer'),
+        ([], 'nothing'),
+    ]
+    for rows, kind in cases:
+        transcripts('s1', rows)
+        find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
+        res = _one([find], tmp_path)
+        assert res[id(find)]['kind'] == kind, (rows, kind)
+
+
+def test_category_priority(transcripts, tmp_path):
+    """When several actions follow, the solving priority wins: code over shell over web over agent."""
+    transcripts('s1', [_use('Bash', NOW - 3500, {'command': 'ls'}),
+                       _use('WebFetch', NOW - 3400), _use('Edit', NOW - 3300)])
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    assert _one([find], tmp_path)[id(find)]['kind'] == 'own_code'
+
+
+def test_cct_bash_is_not_shell(transcripts, tmp_path):
+    """A Bash through cct/clacoto is a tool run (journaled elsewhere), not shell work."""
+    transcripts('s1', [_use('Bash', NOW - 3500, {'command': 'cct tool_.tool_stats'})])
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    assert _one([find], tmp_path)[id(find)]['kind'] == 'nothing'
+
+
+def test_window_cut_at_next_find(tmp_path):
+    """A run after the NEXT find of the session belongs to that find, not this one."""
+    first = _find('first', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    second = _find('second', ['clacoto.tool_.tool_usage'], NOW - 3000)
+    run = _run('clacoto.tool_.tool_usage', NOW - 2900)   # after the second find, a hit of it
+    res = _one([first, second, run], tmp_path)
+    assert res[id(first)]['kind'] == 'nothing'
+    assert res[id(second)]['kind'] == 'used'
+
+
+def test_window_cut_at_gap(tmp_path):
+    """A run later than the 15-minute gap is outside the window."""
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
+    late = _run('clacoto.tool_.tool_stats', NOW - 3600 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60 + 60)
+    assert _one([find, late], tmp_path)[id(find)]['kind'] == 'nothing'
+    inside = _run('clacoto.tool_.tool_stats', NOW - 3600 + 60)
+    assert _one([find, inside], tmp_path)[id(find)]['kind'] == 'used'
+
+
+def test_privacy_categories_only(transcripts, tmp_path):
+    """Neither the result nor the parse cache carries a command body or a transcript text."""
+    transcripts('s1', [_use('Bash', NOW - 3500, {'command': 'echo SECRET_TOKEN_123'}),
+                       _text(NOW - 3400, 'secret answer text')])
+    find = _find('q', [], NOW - 3600)
+    cache = str(tmp_path / 'outcomes.json')
+    res = O.tool_find_outcome_collect([find], cache_path=cache)
+    blob = json.dumps(res) + open(cache, encoding='utf-8').read()
+    assert 'SECRET_TOKEN_123' not in blob and 'secret answer text' not in blob
+    assert res[id(find)]['kind'] == 'shell'
+
+
+def test_cache_hit_reuses_unchanged(transcripts, tmp_path):
+    """An unchanged transcript is served from the parse cache; a changed one is re-read."""
+    path = transcripts('s1', [_use('Edit', NOW - 3500)])
+    cache = str(tmp_path / 'outcomes.json')
+    find = _find('q', [], NOW - 3600)
+    first = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert first[id(find)]['kind'] == 'own_code'
+    assert os.path.exists(cache)
+    again = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert again[id(find)]['kind'] == 'own_code'
+    transcripts('s1', [_use('WebFetch', NOW - 3500)])      # replaced content
+    os.utime(path, (NOW, NOW))
+    changed = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert changed[id(find)]['kind'] == 'web'
+
+
+def test_no_finds_empty(tmp_path):
+    """No find events — an empty map and no cache file written."""
+    cache = str(tmp_path / 'outcomes.json')
+    assert O.tool_find_outcome_collect([_run('clacoto.tool_.tool_stats', NOW)], cache_path=cache) == {}
+    assert not os.path.exists(cache)
+
+
+def test_zero_hit_find_unclear(tmp_path):
+    """A zero-result search has no found tool and no hits → no affinity → a tool run is unclear, not a miss."""
+    find = _find('nothing here', [], NOW - 3600)
+    res = _one([find, _run('clacoto.tool_.tool_usage', NOW - 3500)], tmp_path)
+    assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': 'tool_.tool_usage'}
+
+
+def _ts(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+
+def _use(name, epoch, tool_input=None):
+    return {'type': 'assistant', 'timestamp': _ts(epoch),
+            'message': {'content': [{'type': 'tool_use', 'name': name, 'input': tool_input or {}}]}}
+
+
+def _text(epoch, text='an answer'):
+    return {'type': 'assistant', 'timestamp': _ts(epoch),
+            'message': {'content': [{'type': 'text', 'text': text}]}}
+
+
+def _find(query, hits, t, session='s1', shown=None):
+    return {'kind': 'find', 't': t, 'session': session, 'query': query,
+            'hits': hits, 'shown': shown if shown is not None else hits}
+
+
+def _run(name, t, session='s1'):
+    return {'kind': 'run', 't': t, 'session': session, 'name': name, 'rc': 0}
+
+
+def _one(events, tmp_path, since=0.0):
+    cache = str(tmp_path / 'outcomes.json')
+    return O.tool_find_outcome_collect(events, since=since, cache_path=cache)

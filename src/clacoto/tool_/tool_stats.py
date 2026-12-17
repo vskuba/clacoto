@@ -57,6 +57,8 @@ from clacoto.claude_.session.claude_session_transcript import claude_session_tra
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
+from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS, TOOL_FIND_OUTCOME_SOLVED,
+                                             tool_find_outcome_collect)
 from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
                                        tool_report_html, tool_report_model_html)
@@ -72,9 +74,13 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 3
+TOOL_STATS_MODEL_VERSION = 4
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
+
+# The search-log row: [count, <one count per outcome kind>, last_t]. The outcome counts sit between
+# the count and the timestamp so the client's mergeLog sums them and keeps the newest timestamp.
+TOOL_STATS_SEARCHLOG_ROW_LEN = 1 + len(TOOL_FIND_OUTCOME_KINDS) + 1
 
 # The effectiveness window: a deny converted by a search (and then a pass) within these minutes.
 TOOL_STATS_GATE_WINDOW_MIN = 10
@@ -162,7 +168,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      missing_path: str = '', catalog: list | None = None,
                      interval: str = '', since: str = '', until: str = '',
                      show_queries: bool = True, journal_path: str = '',
-                     tokens_cache_path: str = '') -> dict:
+                     tokens_cache_path: str = '', outcome_cache_path: str = '') -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -191,6 +197,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             hooks & gates, deploy/integrate and tokens sections read it (`hook.timing`,
             `gate.decision`, `gate.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
+        outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
+            layout (`~/.cache/clacoto/stats-outcomes.json`, categories and timestamps only).
 
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
@@ -235,8 +243,19 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     items = {s['id']: {} for s in sections}
     origin = _tool_stats_origin_resolver(modules)
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
+    # Synthetic searches: the search machinery's own bench/probe records carry a module label
+    # ('tool_find', 'tool_find_steps') and no resolvable cwd. A find that falls back to a bare label
+    # which is no real project (no cwd, no session alias resolves it) is noise — drop it like the
+    # synthetic runs other sections already drop. Legacy labels that resolve through the session
+    # alias or a cwd stay.
+    real_projects = _tool_stats_real_projects(events, recipes, journal, root, aliases, short)
+    events = [e for e in events
+              if e.get('kind') != 'find'
+              or not _tool_stats_find_noise(e, recipes_path, root, aliases, real_projects)]
+    # The outcome of each surviving find (read-only): what solved the task next in the session.
+    outcome_map = tool_find_outcome_collect(events, since=since_ts, cache_path=outcome_cache_path)
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
-                        root=root, origin=origin, aliases=aliases)
+                        root=root, origin=origin, aliases=aliases, outcome_map=outcome_map)
     # The Recipes section shows the chains that really happen: chains the search assembled (the
     # find show journal), chains actually executed (the same usage runs the Tools section counts)
     # and the real .recipe stores plus save candidates — read-only, not the find show impressions alone.
@@ -302,9 +321,17 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
                       'the recipe shown journal, the miss registry, the unified event journal '
                       '(hook.timing, gate.decision, gate.stray_file, deploy.integrate, find.show, '
-                      'tool.run) and the Claude transcripts (token counts only). Project attribution '
+                      'tool.run) and the Claude transcripts (token counts and search-outcome '
+                      'categories only). Project attribution '
                       'resolves the cwd to the git main repository (a linked worktree counts under its '
                       'project); old records without cwd fall back to the session map and the label. '
+                      'A search whose label resolves to no real project (the machinery bench/probe '
+                      'labels, an unattributable legacy label) is dropped as synthetic. The search '
+                      'outcome is what solved the task next in the session — a found tool run '
+                      '(verified ✓), another tool run within 5 min and in-namespace (inferred ↪?, '
+                      'unverified), an unclear run (?), or hand-solved (own code / shell / web / '
+                      'subagent / answer); categories and tool names only, no command bodies or file '
+                      'contents. '
                       + ('Tool names, counts and journal query texts — no prompt text, no command bodies. '
                          'The report is local; use --hide-queries to reduce queries to top words for sharing.'
                          if show_queries else
@@ -376,6 +403,14 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         rate(so, 'shown_confident', 'shown') if so else None, pp=True, empty_prev=sea_empty)
     add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True,
         empty_prev=sea_empty)
+    add('Found tool used', rate(s, 'outcome_used', 'finds'), rate(so, 'outcome_used', 'finds'),
+        pp=True, empty_prev=sea_empty)
+    add('Other tool used (inferred)', rate(s, 'outcome_other', 'finds'),
+        rate(so, 'outcome_other', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
+    add('Solved without a tool', rate(s, 'outcome_solved', 'finds'),
+        rate(so, 'outcome_solved', 'finds'), pp=True, empty_prev=sea_empty)
+    add('Unclear (tool ran, unverified)', s.get('outcome_unclear', 0),
+        so.get('outcome_unclear', 0) if so else None, empty_prev=sea_empty)
     add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None, empty_prev=ov_empty)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
     shown_delta = '—' if ov_empty else _tool_stats_delta(shown, shown_old)
@@ -1193,6 +1228,16 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'num': 'shown_confident', 'den': 'shown', 'format': 'pct'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
              'den': 'finds', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
+             'num': 'outcome_used', 'den': 'finds', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'outcome_other_rate', 'label': 'Other tool used (inferred)',
+             'num': 'outcome_other', 'den': 'finds', 'format': 'pct', 'invert': True},
+            {'type': 'kpi', 'id': 'outcome_solved_rate', 'label': 'Solved without a tool',
+             'num': 'outcome_solved', 'den': 'finds', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'outcome_other_count', 'label': 'Other tool used (inferred), count',
+             'metric': 'outcome_other', 'invert': True},
+            {'type': 'kpi', 'id': 'outcome_unclear_count', 'label': 'Unclear (tool ran, unverified)',
+             'metric': 'outcome_unclear'},
             {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
              'invert': True},
             {'type': 'kpi', 'id': 'shown', 'label': 'Search cards shown', 'metric': 'shown'},
@@ -1208,6 +1253,32 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                         {'label': 'Cards shown', 'metric': 'shown', 'kind': 'neutral2'}]},
             {'type': 'searchlog', 'id': 'searchlog', 'title': 'Search log', 'items': 'searchlog',
              'top': 40},
+            {'type': 'table', 'id': 'ranking_table', 'title': 'Ranking misses (inferred)',
+             'items': 'ranking', 'cap': 40, 'filter': True,
+             'columns': [{'label': 'Query', 'key': 'query'}, {'label': 'Found', 'key': 'found'},
+                         {'label': 'Used', 'key': 'used'}, {'label': 'Count', 'key': 0}]},
+            {'type': 'list', 'id': 'search_note', 'title': 'How to read this', 'lines': [
+                'The search log has two columns. Left: the search line — Search: "query" → the tool '
+                'the ranking offered, with its verdict mark (green ✓ confident, yellow ? weak or '
+                'unknown, pale-pink nothing found for a miss); identical queries collapse with a ×N '
+                'badge, newest first. Right: the OUTCOME — what solved the task next in the same '
+                'session, until the next search or a 15-minute gap.',
+                'Outcome marks: ✓ <tool> GREEN — a found tool was run (the only verified outcome). '
+                '↪ <tool>? GREY — a DIFFERENT clacoto tool ran within 5 minutes and shares a namespace '
+                'with the found tool or the top-3 hits: an INFERRED, unverified ranking miss (the run '
+                'may be unrelated). ? GREY — unclear: a different tool ran but too late or in another '
+                'namespace, so it is not counted as a miss. own code / shell / web / subagent / answer '
+                'only — solved without running a found tool; — nothing followed. A collapsed row shows '
+                'the most frequent outcome; hover for the breakdown (e.g. ✓ 5 · ↪ 1 · ? 2 · shell 1). '
+                'On a narrow screen the outcome sits under the search line.',
+                'The outcome KPIs read the same buckets: Found tool used % (a found tool ran, verified), '
+                'Other tool used (inferred) % (a different tool ran soon and in-namespace — unverified), '
+                'Solved without a tool % (hand-solved), and an Unclear count (a tool ran but unverified). '
+                'Ranking misses (inferred) lists each query that found X but inferred Y, to improve the '
+                'ranking. Sources: the usage runs (the Tools source) and the Claude transcripts — '
+                'categories and tool names only, no command bodies or file contents. Synthetic '
+                'bench/probe searches are excluded.',
+            ]},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
             {'type': 'kpi', 'id': 'assembled', 'label': 'Chains assembled by search',
@@ -1595,9 +1666,60 @@ def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root
     return out
 
 
+def _tool_stats_real_projects(events: list, recipes: list, journal: list, root: str,
+                              aliases: dict | None, short: str = '') -> set:
+    """The set of project names that a cwd or a session alias actually resolves to in this window.
+
+    Search: real project names set, decide a bare search label is machinery noise.
+
+    A search label that is none of these (and resolves through neither a cwd nor the session alias)
+    is the search machinery's own bench/probe label or an unattributable legacy label — noise. The
+    collection root's own project always counts as real.
+    """
+    real = set((aliases or {}).values())
+    for rec in (*events, *recipes, *journal):
+        cwd = str(rec.get('cwd') or '')
+        if cwd:
+            proj = _tool_stats_project_for_cwd(cwd, root)
+            if proj:
+                real.add(proj)
+    if root:
+        real.add(os.path.basename(root.rstrip(os.sep)))
+    if short:
+        real.add(short)
+    return real
+
+
+def _tool_stats_find_noise(event: dict, recipes_path: str, root: str,
+                           aliases: dict | None, real_projects: set) -> bool:
+    """Whether a find is synthetic noise: a synthetic temp cwd, or a bare label that is no real project.
+
+    Search: drop synthetic search rows, bench probe find noise, legacy label resolves to nothing.
+
+    A find whose cwd (its own or the session map's) resolves to a real project, or whose session
+    alias resolves, is kept. Only the bare-label fallback — no cwd answer, no alias — is dropped
+    when the label is not a real project name (the machinery labels 'tool_find'/'tool_find_steps',
+    or a legacy label that resolves to nothing). No project name is hard-coded.
+    """
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
+    if cwd:
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj is None:
+            return True                # a synthetic temp cwd
+        if proj:
+            return False               # resolved to a real project
+    if (aliases or {}).get(str(event.get('session') or '')):
+        return False                   # the learned session alias resolves it
+    label = str(event.get('project') or '') or '(unknown)'
+    return label not in real_projects
+
+
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
                         modules: set, recipes_path: str, show_queries: bool = False,
-                        root: str = '', origin=None, aliases: dict | None = None) -> None:
+                        root: str = '', origin=None, aliases: dict | None = None,
+                        outcome_map: dict | None = None) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
@@ -1690,7 +1812,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             sb['weak'] = sb.get('weak', 0) + (1 if event.get('weak') else 0)
             sb['followed'] = sb.get('followed', 0) + (1 if followed else 0)
             # The console-style search log: one line per query (identical queries collapse client-side
-            # with a ×N badge), newest first. The verdict drives the mark — confident ✓, weak ?, miss.
+            # with a ×N badge), newest first. The verdict drives the left mark — confident ✓, weak ?,
+            # miss. The right column is the outcome: what solved the task next in the session.
+            outcome = (outcome_map or {}).get(id(event)) or {'kind': 'nothing', 'found': '', 'used': ''}
+            okind = outcome['kind']
+            sb['outcome_used'] = sb.get('outcome_used', 0) + (1 if okind == 'used' else 0)
+            sb['outcome_other'] = sb.get('outcome_other', 0) + (1 if okind == 'other' else 0)
+            sb['outcome_unclear'] = sb.get('outcome_unclear', 0) + (1 if okind == 'unclear' else 0)
+            sb['outcome_solved'] = sb.get('outcome_solved', 0) + (1 if okind in TOOL_FIND_OUTCOME_SOLVED else 0)
+            sb['outcome_nothing'] = sb.get('outcome_nothing', 0) + (1 if okind == 'nothing' else 0)
             norm_q = _tool_stats_norm(event.get('query'))
             if norm_q:
                 qkey = proj + '|' + (norm_q if show_queries else _tool_stats_anon_key(norm_q))
@@ -1699,12 +1829,30 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 tool = str(shown_names[0] if shown_names else (hits_list[0] if hits_list else ''))
                 label = (str(event.get('query') or '')[:120] if show_queries
                          else _tool_stats_top_words(event.get('query')))
-                items['search'].setdefault('searchlog', {}).setdefault(
+                meta = items['search'].setdefault('searchlog', {}).setdefault(
                     qkey, {'query': label, 'tool': tool,
                            'verdict': verdict, 'project': proj})
-                row = sb.setdefault('searchlog', {}).setdefault(qkey, [0, 0.0])
+                if okind == 'used':
+                    meta['used_tool'] = outcome['used']
+                elif okind == 'other':
+                    meta['other_tool'] = outcome['used']
+                elif okind == 'unclear':
+                    meta['unclear_tool'] = outcome['used']
+                row = sb.setdefault('searchlog', {}).setdefault(
+                    qkey, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
                 row[0] += 1
-                row[1] = max(row[1], t)
+                row[1 + TOOL_FIND_OUTCOME_KINDS.index(okind)] += 1
+                row[-1] = max(row[-1], t)
+                # An inferred ranking miss: the query found X but a different tool Y ran soon and in
+                # the same namespace. One row per (query, found, used); 'unclear' runs are NOT misses.
+                if okind == 'other':
+                    found = outcome['found'] or tool
+                    used = outcome['used']
+                    rkey = qkey + '|' + found + '|' + used
+                    items['search'].setdefault('ranking', {}).setdefault(
+                        rkey, {'query': label, 'found': found, 'used': used, 'project': proj})
+                    rrow = sb.setdefault('ranking', {}).setdefault(rkey, [0])
+                    rrow[0] += 1
         elif kind == 'recipe':
             ov['recipes_run'] = ov.get('recipes_run', 0) + 1
     miss_seen = set()
@@ -1732,13 +1880,16 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             key, {'step': label, 'project': proj})
         row = sb.setdefault('misses', {}).setdefault(key, [0])
         row[0] += 1
-        # A miss-registry request is a pale-pink "nothing found" line in the console search log.
+        # A miss-registry request is a pale-pink "nothing found" line in the console search log;
+        # no tool ran for it, so its outcome is 'nothing' (the right column shows —).
         if norm:
             items['search'].setdefault('searchlog', {}).setdefault(
                 key, {'query': label, 'tool': '', 'verdict': 'none', 'project': proj})
-            srow = sb.setdefault('searchlog', {}).setdefault(key, [0, 0.0])
+            srow = sb.setdefault('searchlog', {}).setdefault(
+                key, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
             srow[0] += 1
-            srow[1] = max(srow[1], t)
+            srow[1 + TOOL_FIND_OUTCOME_KINDS.index('nothing')] += 1
+            srow[-1] = max(srow[-1], t)
     for day in data['overview'].values():  # session ids: unique per day×project, the union is the client's
         for bucket in day.values():
             if 'sessions' in bucket:
@@ -1991,7 +2142,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
     """Keep only the top-N text-heavy item maps (search log, misses, recipe chains) — the embedded file stays small."""
-    for sid, names in (('search', ('misses', 'searchlog')),
+    for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed'))):
         for name in names:
             totals = Counter()

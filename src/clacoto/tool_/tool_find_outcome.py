@@ -1,0 +1,303 @@
+"""What really happened after a search — the outcome of each find, read-only.
+
+Search: search outcome classification, what solved the task after a find, found tool used vs other
+tool vs solved without a tool, the outcome behind the search log right column.
+
+A find returns a tool (a green confident hit or a yellow weak one). The outcome is what solved the
+task NEXT in the same session, from the find until the next find or a gap
+(`TOOL_FIND_OUTCOME_GAP_MIN`):
+
+* a found tool ran (the usage runs, the same source the Tools section counts) → ``used`` (✓ tool);
+* a DIFFERENT clacoto tool ran within ``TOOL_FIND_OUTCOME_OTHER_MIN`` of the find AND sharing a
+  namespace with the found tool or the query's top-3 hits → ``other`` (↪ tool?) — an INFERRED,
+  unverified ranking miss (grey, never green);
+* a different tool ran but fails that time/affinity test → ``unclear`` (?) — grey, NOT a ranking miss;
+* no tool ran → the Claude transcript's next actions classify it: Edit/Write of code → ``own_code``,
+  a Bash not through cct/clacoto → ``shell``, WebFetch/WebSearch → ``web``, a subagent
+  (Agent/Task/dsh-board) → ``subagent``, only assistant text → ``answer``, nothing at all → ``nothing``.
+
+Only ``used`` (the found tool itself ran) is a verified outcome. ``other`` is an inference — a
+different tool that ran soon and in the same namespace might have solved the task, but the journal
+cannot prove it (the run may be unrelated orchestrator work), so it is shown grey and unverified.
+
+This module is read-only: it classifies outcomes from the journal/usage events and the transcripts
+and persists NO learned store. The only file it writes is a transcript parse cache keyed by each
+file's device/inode/mtime/size (the discipline of `tool_stats_tokens`), so an unchanged transcript is
+not read again — that cache holds categories and timestamps, never a learned outcome.
+
+Privacy: only the category, the tool names and the timestamps leave this module. A Bash command is
+inspected to tell cct/clacoto and dsh-board from ordinary shell work, but only the resulting category
+is kept — never a command body, a file content or a transcript text.
+
+Self-contained: the classification, the kinds and the transcript action reader live here so the
+stats search log (and, later, the search itself) import one source of truth.
+"""
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
+from clacoto.tool_.tool_usage import tool_usage_name_key
+
+# The window after a find: until the next find of the session or this many minutes, whichever first.
+TOOL_FIND_OUTCOME_GAP_MIN = 15
+# A DIFFERENT tool counts as an inferred 'other' outcome only if it ran within this many minutes of
+# the find (and shares a namespace). A later or unrelated run is 'unclear', not a ranking miss.
+TOOL_FIND_OUTCOME_OTHER_MIN = 5
+# The outcome kinds, in the fixed order the search log row carries their counts.
+TOOL_FIND_OUTCOME_KINDS = ('used', 'other', 'unclear', 'own_code', 'shell', 'web', 'subagent',
+                           'answer', 'nothing')
+# The kinds that mean the task was solved WITHOUT running a found clacoto tool.
+TOOL_FIND_OUTCOME_SOLVED = ('own_code', 'shell', 'web', 'subagent', 'answer')
+# How many of the query's top hits feed the namespace-affinity test for an inferred 'other'.
+TOOL_FIND_OUTCOME_AFFINITY_HITS = 3
+# The transcript parse cache (categories + timestamps only; NOT a learned-outcome store).
+TOOL_FIND_OUTCOME_CACHE = '~/.cache/clacoto/stats-outcomes.json'
+# Bound the cached actions per transcript so a long session cannot grow the cache without limit.
+TOOL_FIND_OUTCOME_ACTIONS_CAP = 4000
+
+# Assistant tool_use names that mean code was written (the task solved by hand).
+_OUTCOME_CODE_TOOLS = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+# Assistant tool_use names that mean the web answered.
+_OUTCOME_WEB_TOOLS = ('WebFetch', 'WebSearch')
+# Assistant tool_use names that mean a subagent took the task.
+_OUTCOME_AGENT_TOOLS = ('Agent', 'Task')
+
+
+def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str = '') -> dict:
+    """Classify the outcome of every find event: ``{id(event): {'kind', 'found', 'used'}}``.
+
+    Search: collect search outcomes from the journal, outcome per find event, found-used other-tool
+    own-code shell web subagent answer classification.
+
+    Read-only over the journal and the transcripts. The key is the find event object's identity, so
+    the caller (the stats buckets pass) looks up the outcome of the very event it iterates — the
+    events list is held alive for the whole collection. `found` is the top shown/hit tool label (the
+    left column's tool); `used` is the tool that actually ran for ``used``/``other`` (empty for the
+    transcript categories and ``nothing``).
+
+    Args:
+        events: the live usage events (finds and runs; the same merged source the Tools section uses).
+        since: the window start (epoch seconds); transcript actions older than it are not kept.
+        cache_path: the transcript parse cache file; empty — `~/.cache/clacoto/stats-outcomes.json`
+            (the test home isolates it). Failure-soft: a broken cache never breaks the collection.
+
+    Returns:
+        dict: ``{id(find_event): {'kind', 'found', 'used'}}``; no finds — an empty dict.
+    """
+    finds = [e for e in events if str(e.get('kind') or '') == 'find']
+    if not finds:
+        return {}
+    sessions = {str(e.get('session') or '') for e in finds if e.get('session')}
+    actions = _outcome_actions(sessions, since, cache_path) if sessions else {}
+    runs_by: dict = {}
+    for event in events:
+        if str(event.get('kind') or '') != 'run':
+            continue
+        session = str(event.get('session') or '')
+        name = tool_usage_name_key(str(event.get('name') or ''))
+        if session and name:
+            runs_by.setdefault(session, []).append((float(event.get('t') or 0), name))
+    finds_by: dict = {}
+    for event in finds:
+        session = str(event.get('session') or '')
+        if session:
+            finds_by.setdefault(session, []).append(float(event.get('t') or 0))
+    for rows in runs_by.values():
+        rows.sort()
+    for rows in finds_by.values():
+        rows.sort()
+    gap = TOOL_FIND_OUTCOME_GAP_MIN * 60
+    return {id(event): _outcome_classify(event, runs_by, finds_by, actions, gap) for event in finds}
+
+
+def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict, gap: float) -> dict:
+    """One find → its outcome: a found tool run is verified; a different tool is inferred or unclear."""
+    moment = float(event.get('t') or 0)
+    session = str(event.get('session') or '')
+    raw_hits = event.get('hits') or []
+    hitset = {tool_usage_name_key(str(h)) for h in raw_hits if h}
+    shown = event.get('shown') or []
+    found = str(shown[0] if shown else (raw_hits[0] if raw_hits else ''))
+    next_find = min((t for t in finds_by.get(session, []) if t > moment), default=None)
+    end = moment + gap
+    if next_find is not None:
+        end = min(end, next_find)
+    window = [(t, name) for t, name in runs_by.get(session, []) if moment < t <= end]
+    for _t, name in window:
+        if name in hitset:
+            return {'kind': 'used', 'found': found, 'used': name}
+    if window:
+        # A different tool ran. It is an inferred ranking miss ('other') only if it ran soon
+        # (within OTHER_MIN) AND shares a namespace with the found tool or the top-3 hits; the run
+        # may be unrelated orchestrator work, so otherwise the outcome is 'unclear' (grey, no miss).
+        first_t, first_name = window[0]
+        affinity = _outcome_affinity_namespaces(found, raw_hits)
+        soon = first_t <= moment + TOOL_FIND_OUTCOME_OTHER_MIN * 60
+        if soon and _outcome_namespace(first_name) in affinity:
+            return {'kind': 'other', 'found': found, 'used': first_name}
+        return {'kind': 'unclear', 'found': found, 'used': first_name}
+    cats = {cat for t, cat in actions.get(session, []) if moment < t <= end}
+    for cat, kind in (('code', 'own_code'), ('bash', 'shell'), ('web', 'web'),
+                      ('agent', 'subagent'), ('text', 'answer')):
+        if cat in cats:
+            return {'kind': kind, 'found': found, 'used': ''}
+    return {'kind': 'nothing', 'found': found, 'used': ''}
+
+
+def _outcome_namespace(name: str) -> str:
+    """The namespace prefix of a tool key — the part before the first dot ('whatsapp_.send' → 'whatsapp_')."""
+    return str(name or '').split('.', 1)[0]
+
+
+def _outcome_affinity_namespaces(found: str, raw_hits: list) -> set:
+    """The namespaces a different tool must share to be an inferred 'other': the found tool's and the
+    top-3 hits'. An empty found/hit contributes nothing, so a zero-result search can never infer a miss."""
+    affinity = set()
+    if found:
+        affinity.add(_outcome_namespace(tool_usage_name_key(found)))
+    for hit in raw_hits[:TOOL_FIND_OUTCOME_AFFINITY_HITS]:
+        if hit:
+            affinity.add(_outcome_namespace(tool_usage_name_key(str(hit))))
+    affinity.discard('')
+    return affinity
+
+
+def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
+    """Per-session transcript actions ``{sid: [(t, category), …]}`` sorted by time, cached by mtime/size.
+
+    Only the sessions that have a find are read; an unchanged transcript reuses its cached actions, a
+    changed one is re-read. The cache is pruned to the transcripts still present in the tree.
+    """
+    index = claude_session_transcript_index()
+    if not index:
+        return {}
+    cache = _outcome_cache_load(cache_path)
+    out: dict = {}
+    for sid in sessions:
+        path = index.get(sid)
+        if not path:
+            continue
+        try:
+            info = os.stat(path)
+        except OSError:
+            continue
+        state = cache.get(path) or {}
+        unchanged = (state.get('dev') == info.st_dev and state.get('ino') == info.st_ino
+                     and state.get('mtime') == info.st_mtime and state.get('size') == info.st_size
+                     and isinstance(state.get('actions'), list))
+        if not unchanged:
+            state = {'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime,
+                     'size': info.st_size, 'actions': _outcome_read(path)}
+            cache[path] = state
+        rows = [(float(t), str(c)) for t, c in state['actions'] if not since or float(t) >= since]
+        if rows:
+            out[sid] = rows
+    live = set(index.values())
+    cache = {path: state for path, state in cache.items() if path in live}
+    _outcome_cache_save(cache, cache_path)
+    return out
+
+
+def _outcome_read(path: str) -> list:
+    """Read one transcript's assistant actions as ``[(epoch, category), …]``; categories only, no text.
+
+    A bytes filter skips lines that carry neither a tool_use nor a text block. Read-only and
+    failure-soft: an unreadable file contributes nothing.
+    """
+    actions: list = []
+    try:
+        with open(path, encoding='utf-8') as handle:
+            for line in handle:
+                if '"tool_use"' not in line and '"text"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get('type') != 'assistant':
+                    continue
+                moment = _outcome_stamp(entry.get('timestamp'))
+                if not moment:
+                    continue
+                content = (entry.get('message') or {}).get('content')
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get('type') == 'tool_use':
+                        cat = _outcome_tool_category(str(block.get('name') or ''),
+                                                     block.get('input') or {})
+                        if cat:
+                            actions.append((moment, cat))
+                    elif block.get('type') == 'text' and str(block.get('text') or '').strip():
+                        actions.append((moment, 'text'))
+    except OSError:
+        return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+    actions.sort(key=lambda row: row[0])
+    return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+
+
+def _outcome_tool_category(name: str, tool_input: dict) -> str:
+    """An assistant tool_use → its outcome category, or '' for a read-only/other tool that solves nothing.
+
+    A Bash command is inspected only to classify it: dsh-board → a subagent, a cct/clacoto invocation
+    → '' (a tool run, journaled elsewhere), anything else → shell. The command text is never stored.
+    """
+    if name in _OUTCOME_CODE_TOOLS:
+        return 'code'
+    if name in _OUTCOME_WEB_TOOLS:
+        return 'web'
+    if name in _OUTCOME_AGENT_TOOLS:
+        return 'agent'
+    if name == 'Bash':
+        command = str(tool_input.get('command') or '')
+        if 'dsh-board' in command:
+            return 'agent'
+        if _outcome_is_clacoto_command(command):
+            return ''
+        return 'bash'
+    return ''
+
+
+def _outcome_is_clacoto_command(command: str) -> bool:
+    """Whether a Bash command invokes clacoto (cct / python -m clacoto|tool_) — a tool run, not shell."""
+    low = command.lower()
+    return ('cct ' in low or low.startswith('cct') or 'clacoto' in low
+            or '-m tool_' in low or '-m clacoto' in low)
+
+
+def _outcome_stamp(value) -> float:
+    """An ISO transcript timestamp (`…Z`) as epoch seconds; unparsable — 0."""
+    try:
+        return datetime.fromisoformat(str(value).replace('Z', '+00:00')).timestamp()
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _outcome_cache_file(cache_path: str = '') -> Path:
+    """The parse cache file: an explicit path or the default layout (the home is read at call time)."""
+    return Path(cache_path) if cache_path else Path(os.path.expanduser(TOOL_FIND_OUTCOME_CACHE))
+
+
+def _outcome_cache_load(cache_path: str = '') -> dict:
+    """The cache dict; a missing or broken file — an empty cache (a full re-read, never a crash)."""
+    try:
+        data = json.loads(_outcome_cache_file(cache_path).read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _outcome_cache_save(cache: dict, cache_path: str = '') -> None:
+    """Write the parse cache atomically (a temp sibling, then rename); failure-soft."""
+    target = _outcome_cache_file(cache_path)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f'{target.name}.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps(cache, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        os.replace(tmp, target)
+    except OSError:
+        pass
