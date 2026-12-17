@@ -10,7 +10,11 @@ from clacoto.tool_.tool_stats import (_tool_stats_aggregate, _tool_stats_search_
                                       _tool_stats_sections, tool_stats_kpi_value, tool_stats_model)
 from clacoto.tool_.tool_find_outcome import TOOL_FIND_OUTCOME_KINDS
 
-NOW = time.time()
+# Noon of the current day, not the raw clock: the events sit up to an hour before NOW, so a real
+# `time.time()` just after midnight pushes them onto the previous day and the TODAY bucket vanishes
+# (a daily 00:00-01:00 flake). A stable noon keeps every event on TODAY whatever the run hour.
+NOW = datetime.fromtimestamp(time.time()).replace(hour=12, minute=0, second=0,
+                                                  microsecond=0).timestamp()
 TODAY = datetime.fromtimestamp(NOW).strftime('%Y-%m-%d')
 
 
