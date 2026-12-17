@@ -22,6 +22,12 @@ application's container the process always runs as root, so the flag is set by
 `web_shot_argv` via `geteuid`, not by a setting: under a regular user it is not needed and
 would strip protection for nothing.
 
+A fifth belongs to the test sandbox (`tests_/tests_sandbox.py`): inside bubblewrap the
+setuid helper is not root-owned and no nested user namespace answers, so Chrome dies on
+`setuid_sandbox_host.cc` with code -6 even under a plain user. `web_shot_argv` reads the
+`CLACOTO_TESTS_SANDBOX` marker (the name comes from the env registry): the bwrap value
+turns the flag on, anything outside the sandbox keeps the decision of the fourth rake.
+
 `--hide-scrollbars` is always on: without it Chrome draws the scrollbar over the layout's
 last column, and the viewport width stops equaling the shot's width (checked: a 15 px
 layout shift when measuring "1080").
@@ -38,6 +44,9 @@ import subprocess
 import tempfile
 import threading
 import urllib.parse
+
+from clacoto.config_.config_env import (TESTS_SANDBOX_MARKER_BWRAP,
+                                        TESTS_SANDBOX_MARKER_ENV)
 
 # The ceiling of one render, seconds: a page with images loads for seconds, and a hung
 # Chrome (nobody to close it, headless) would otherwise hang the caller.
@@ -83,7 +92,10 @@ def web_shot_argv(browser: str, size=None) -> list:
         list: argv up to the page's URL — append your own flags and the URL.
     """
     args = [browser, *WEB_SHOT_FLAGS]
-    if os.geteuid() == 0:
+    # Root (the container without user namespaces) and a sandboxed test run (bwrap, where the
+    # setuid helper cannot be configured) both need the flag; outside them Chrome's own
+    # sandbox stays on.
+    if os.geteuid() == 0 or os.environ.get(TESTS_SANDBOX_MARKER_ENV) == TESTS_SANDBOX_MARKER_BWRAP:
         args.append('--no-sandbox')
     if size:
         args.append(f'--window-size={int(size[0])},{int(size[1])}')

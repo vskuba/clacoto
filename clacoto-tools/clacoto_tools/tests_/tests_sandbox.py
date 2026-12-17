@@ -38,11 +38,17 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Sequence, Tuple, Union
 
+# The marker name and the bwrap shape word come from the env registry, not copied here —
+# they stand under the module's own names, so readers and tests keep reaching them through
+# `tests_sandbox.TESTS_SANDBOX_*`.
+from clacoto.config_.config_env import (TESTS_SANDBOX_MARKER_ENV,
+                                        TESTS_SANDBOX_MARKER_BWRAP)
+
 # The marker the wrapper sets in the sandboxed process. The isolation plugin reads it and does not
-# re-exec again — a nested run would otherwise re-exec forever. The value names the shape.
-TESTS_SANDBOX_MARKER_ENV = 'CLACOTO_TESTS_SANDBOX'
-TESTS_SANDBOX_BWRAP = 'bwrap'
-TESTS_SANDBOX_MARKER_BWRAP = 'bwrap'
+# re-exec again — a nested run would otherwise re-exec forever. The value names the shape
+# (`TESTS_SANDBOX_MARKER_BWRAP`); Chrome's own sandbox cannot live inside that shape, and the
+# Chrome argv builders read the same marker for their `--no-sandbox` decision.
+TESTS_SANDBOX_BWRAP = 'bwrap'  # the bubblewrap binary itself, not the marker word
 
 # The explicit opt-out: the run happens without the sandbox, the marker still says "the wrapper saw
 # this run" so the plugin does not re-exec. Set in the environment, or `--no-sandbox` on the CLI.

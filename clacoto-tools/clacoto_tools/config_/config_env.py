@@ -92,6 +92,14 @@ TOOL_USAGE_PROBE_ENV = 'CLACOTO_USAGE_PROBE'
 TOOL_USAGE_SYNTHETIC_ENV = 'TOOL_USAGE_SYNTHETIC'
 TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
 
+# The OS test-sandbox marker name and the value naming the bwrap shape (owner
+# `tests_/tests_sandbox.py`). These constants are the single source of the name and of the
+# shape word: the registry entry below is built from them, and the writer, the isolation
+# plugin and the readers who gate Chrome's own sandbox on the marker (`web_/web_shot.py`)
+# import them from here, never copy them.
+TESTS_SANDBOX_MARKER_ENV = 'CLACOTO_TESTS_SANDBOX'
+TESTS_SANDBOX_MARKER_BWRAP = 'bwrap'
+
 
 # The registry. Exact names first (grouped by owner), then the open families. The nine
 # `local=True` entries are the machine-file keys: their purpose is the comment the template
@@ -258,10 +266,11 @@ CONFIG_ENV_VARS = (
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
 
     # --- the test sandbox (tests_/tests_sandbox.py) ---
-    ConfigEnvVar('CLACOTO_TESTS_SANDBOX',
+    ConfigEnvVar(TESTS_SANDBOX_MARKER_ENV,
                  'set inside a sandboxed test run — the marker the isolation plugin reads and '
-                 'does not re-exec again; the value names the shape (bwrap or the opt-out)',
-                 owner='tests_/tests_sandbox.py'),
+                 'does not re-exec again; the value names the shape (bwrap or the opt-out), and '
+                 'the bwrap word also tells a Chrome argv builder to add --no-sandbox',
+                 owner='tests_/tests_sandbox.py, web_/web_shot.py'),
     ConfigEnvVar('CLACOTO_TESTS_SANDBOX_OFF',
                  'run the test command without the OS sandbox — the wrapper opt-out; the '
                  'sandboxed run fails closed when bubblewrap is missing',
