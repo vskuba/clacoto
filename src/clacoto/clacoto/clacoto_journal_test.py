@@ -271,13 +271,15 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'reranker': None,
             'reranker_score': None, 'reranker_none': False, 'affinity_moved': False, 'weak': False,
             'verdict': 'confident'}
+    norm = dict(step, cache='miss', memory='none')        # the search-memory M3 flags default in
     assert tool_find_journal_add('q', 'flat', [step], saved_recipe=None, path=str(legacy))
     expected = {'t': fixed, 'session': 's1', 'cwd': os.getcwd(), 'kind': 'flat', 'query': 'q',
-                'steps': [step], 'saved_recipe': None}
+                'steps': [norm], 'saved_recipe': None, 'cache': 'miss', 'memory': 'none'}
     assert legacy.read_text(encoding='utf-8') == json.dumps(expected, ensure_ascii=False) + '\n'
     event = json.loads(journal.read_text(encoding='utf-8'))
     assert event['kind'] == 'find.show' and event['t'] == fixed and event['session'] == 's1'
-    assert event['payload']['query'] == 'q' and event['payload']['steps'] == [step]
+    assert event['payload']['query'] == 'q' and event['payload']['steps'] == [norm]
+    assert event['payload']['cache'] == 'miss' and event['payload']['memory'] == 'none'
 
 
 def test_missing_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):

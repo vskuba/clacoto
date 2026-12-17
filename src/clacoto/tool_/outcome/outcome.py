@@ -359,6 +359,34 @@ def outcome_from_retro(project, retro_dict: dict) -> list:
     return out
 
 
+def outcome_stale_tools(record, roots=None) -> list:
+    """The Do modules no longer in the catalog — the record is stale and must be re-learned.
+
+    Search: stale learned outcome, Do tool gone from catalog, re-learning marker, read-side staleness.
+
+    The read-side check (search memory M3): a trusted record whose Do tool was removed or
+    renamed is not shown as learned. Unlike the write-side `outcome_lint` `do_unknown` STOP
+    (which refuses to save a bad record), staleness on read is a LOOK — the search still ranks
+    fresh, the record is demoted and marked for re-learning in `local/`. The catalog check is
+    the same one the lint uses (`_outcome_catalog_modules`), so a tool is "known" by one rule.
+
+    Args:
+        record: an OutcomeRecord or its dict.
+        roots: catalog base directories (as `outcome_lint` takes them); None — tool_find's roots.
+
+    Returns:
+        list[str]: the Do module names absent from the catalog; empty — the record is fresh.
+    """
+    record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
+    modules = _outcome_catalog_modules(roots)
+    gone = []
+    for step in record.do:
+        for name in OUTCOME_DO_MODULE.findall(step):
+            if not _outcome_module_known(name, modules) and name not in gone:
+                gone.append(name)
+    return gone
+
+
 def _outcome_steps(values) -> list:
     """Ordered unique non-empty strings from a step/query list (a str rides as one item)."""
     if isinstance(values, str):

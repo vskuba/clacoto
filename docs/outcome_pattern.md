@@ -78,8 +78,10 @@ Every rendered line is ≤ 200 chars. The `queries` keys are not rendered.
 
 The project root is the MAIN checkout: a linked worktree resolves through the git common dir, so
 every worktree writes one store. No `.clacoto/` — a no-op. The trusted file is sorted-keys JSON with
-stable formatting (no timestamps, sessions or counters); the local half is machine state. The setup
-helper appends `.clacoto/memory/local/` to `.gitignore`; the first local write ensures it too.
+stable formatting (no timestamps, sessions or counters); the local half is machine state. The local
+directory ignores itself — the first local write puts a `.gitignore` with `*` inside it (the pattern
+pip/venv/pytest caches use), so a draft never dirties the project's git. `cct_setup` may also carry
+the dir mark in the project's own `.gitignore`, once, during setup; runtime code never edits it.
 
 The intent id is a stable hash of the query normalized by `tool_find`'s own token/stem rules
 (`outcome_intent_id`): "Resend callbacks" and "resend callback" are one intent.

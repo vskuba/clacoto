@@ -409,6 +409,10 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True, empty_prev=sea_empty)
     add('Confident hit rate', rate(s, 'shown_confident', 'shown'),
         rate(so, 'shown_confident', 'shown') if so else None, pp=True, empty_prev=sea_empty)
+    add('Memory hit rate (learned)', rate(s, 'memory_trusted', 'memory_total'),
+        rate(so, 'memory_trusted', 'memory_total') if so else None, pp=True, empty_prev=sea_empty)
+    add('Result cache hit rate', rate(s, 'cache_hits', 'cache_total'),
+        rate(so, 'cache_hits', 'cache_total') if so else None, pp=True, empty_prev=sea_empty)
     add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True,
         empty_prev=sea_empty)
     add('Found tool used', rate(s, 'outcome_used', 'finds'), rate(so, 'outcome_used', 'finds'),
@@ -1301,7 +1305,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'finds_day',
-                    'right': ['funnel'], 'below': ['searchlog']},
+                    'right': ['funnel', 'memory_kpis'], 'below': ['searchlog']},
          'widgets': [
             {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
             {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
@@ -1309,6 +1313,14 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
              'num': 'shown_confident', 'den': 'shown_verdict', 'format': 'pct',
              'since': 'shown_verdict'},
+            # Search memory M3: how often a search read a learned (trusted) outcome, and how often
+            # the result cache served the ranking. They ride in the right-column stack as the
+            # `memory_kpis` kpilist (below the funnel), not as extra top tiles — the Search tile
+            # row keeps its twelve; a kpilist row carries the same data-kpi/data-value as a tile.
+            {'type': 'kpi', 'id': 'memory_hit_rate', 'label': 'Memory hit rate (learned)',
+             'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'cache_hit_rate', 'label': 'Result cache hit rate',
+             'num': 'cache_hits', 'den': 'cache_total', 'format': 'pct'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
              'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
@@ -1330,6 +1342,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'steps': [{'label': 'Searches', 'metric': 'finds'},
                        {'label': 'With results', 'metric': 'hits'},
                        {'label': 'Followed by a run', 'metric': 'followed'}]},
+            # Search memory M3: the learned-memory and result-cache hit rates as a compact list in
+            # the right stack under the funnel. The kpilist covers these two KPIs, so they drop out
+            # of the top tile row (renderSection) — twelve tiles stay, the rates sit beside the funnel.
+            {'type': 'kpilist', 'id': 'memory_kpis', 'title': 'Search memory',
+             'ids': ['memory_hit_rate', 'cache_hit_rate']},
             {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
              'series': [{'label': 'Searches', 'metric': 'finds', 'kind': 'neutral'},
                         {'label': 'Zero-result', 'metric': 'zero', 'kind': 'failure'},
@@ -2181,6 +2198,18 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 sb['shown_verdict'] = sb.get('shown_verdict', 0) + 1
             if all(v == 'confident' for v in verdicts):
                 sb['shown_confident'] = sb.get('shown_confident', 0) + 1
+            # Search memory M3: the cache and memory flags ride on the record (a chain aggregates
+            # its steps). Only records that carry a flag enter its denominator — the honest line
+            # starts where the field starts, exactly like the verdicts above.
+            pay = event.get('payload') or {}
+            cache = str(pay.get('cache') or '')
+            if cache in ('hit', 'miss'):
+                sb['cache_total'] = sb.get('cache_total', 0) + 1
+                sb['cache_hits'] = sb.get('cache_hits', 0) + (1 if cache == 'hit' else 0)
+            memory = str(pay.get('memory') or '')
+            if memory in ('trusted', 'draft', 'none'):
+                sb['memory_total'] = sb.get('memory_total', 0) + 1
+                sb['memory_trusted'] = sb.get('memory_trusted', 0) + (1 if memory == 'trusted' else 0)
     runs_by_session: dict = {}
     for event in runs:
         session = str(event.get('session') or '')

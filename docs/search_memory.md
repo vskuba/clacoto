@@ -2,13 +2,15 @@
 
 > After each `cct find` the layer watches what actually solved the task, drafts an outcome, and
 > promotes it to a trusted record by confirmation or repetition. The record is the OUTCOME pattern
-> (`outcome_pattern.md`), stored per project; the search output does not change yet.
+> (`outcome_pattern.md`), stored per project. The next search of the same intent reads it back and
+> prints the learned Outcome block first; a result cache reuses the ranking while the inventory holds.
 
 This is the owner-approved design in short. M1 (the record, its render and lint, the per-project
-store) and M2 (the draft lifecycle, the Stop-hook capture and confirmation gate, promotion/demotion,
-`--note`/`skip`, the retro bridge) are implemented. Ranking, caching and display of learned outcomes
-in the `find` output are later milestones — deliberately not here, so the search behaviour stays
-unchanged.
+store), M2 (the draft lifecycle, the Stop-hook capture and confirmation gate, promotion/demotion,
+`--note`/`skip`, the retro bridge) and M3 (the read side: the learned block in the `find` output,
+staleness, the result cache, the journal flags and the Search-section KPIs) are implemented. The
+read side never reorders the ranking and never auto-executes a Do step — the block is advice above a
+ranking that is still computed fresh. Deeper memory pages are M6.
 
 ## 1. The intent
 
@@ -93,10 +95,51 @@ executed, and an inferred outcome is never shown as a verified green check. `TOO
 the automatic capture and the confirmation gate off (the usage journal's own switch); an explicit
 `--note` or retro statement still writes.
 
-## 7. What is not here yet
+## 7. The read side (M3)
 
-- ranking, caching and display of learned outcomes in the `find` output (the search behaviour is
-  unchanged in M1/M2);
+`tool_find_memory` is the read side. A search normalizes its query to the intent id (§1) and reads
+the project's memory (`tool_find_memory_read`):
+
+- **trusted** — a record whose Do tools all still exist in the catalog: the Outcome block is printed
+  FIRST, marked `✓ learned (search memory):` (`outcome_render`: Outcome/Kind/Do/Look/Avoid/Guard),
+  above the recipes and the ranking. The ranking below is still computed fresh; nothing auto-runs.
+- **draft only** — one grey line `last time (unconfirmed): <Outcome> (<kind>)` above the ranking.
+- **none** — no `.clacoto/`, the off switch, or no record: the output is exactly what it was before
+  memory existed.
+
+The same read runs per step of a chain (`tool_find_steps`): each step's intent prints its own block
+above its chosen finding. The flat layer body (`tool_find`), the project body (`ToolFindProject.show`)
+and the chain text all share the one render (`tool_find_memory_lines`).
+
+**Staleness (design P3).** A trusted record whose Do tool was removed or renamed is not shown as
+learned: `outcome_stale_tools` names the gone modules (a LOOK on read, unlike the write-side
+`do_unknown` STOP), the record is demoted and the intent is marked `relearn` in `local/`. The
+inventory fingerprint changing since learning does not suppress the block; but when a NEW or CHANGED
+tool ranks confident above the learned one, it is announced first with `new since last time: <name>`.
+The learning fingerprint is baselined in `local/` on the first read of a trusted record.
+
+**The result cache** lives in `<project>/.clacoto/memory/local/find-cache/`, keyed by the normalized
+query + the project root + the inventory fingerprint (`tool_find_memory_inventory_fingerprint`: a
+`tool_catalog` hash of the layer, project and extension tool files, their docstrings and Search lines,
+plus each file's stamp) + the find code version (a hash of `tool_find.py`) + the options (limit, tests).
+A hit reuses the ranking, the verdict riding along; any tool added or edited changes the fingerprint
+and misses. `--probe` and the benches bypass the cache, read AND write (`tool_usage_is_probe`). The
+store is a bounded LRU (`TOOL_FIND_CACHE_MAX`, 500), written atomically (temp sibling + `os.replace`)
+and failure-soft. Linked worktrees use the main repo's local dir, as the M1 store does.
+`TOOL_FIND_CACHE_DIR` points the cache elsewhere (tests, measurement); `TOOL_FIND_MEMORY=0` turns the
+whole read side off.
+
+**Journal and stats.** `find.show` carries `cache: hit|miss` and `memory: trusted|draft|none` — per
+step, and record-level (a chain's cache is `hit` only when every step hit; its memory is the strongest
+any step read). The Search section shows the two rates — memory hit rate (learned) and result cache
+hit rate — over the records that carry the flags (`tool_stats`). They ride in the right-column stack
+as a compact `memory_kpis` kpilist beside the search funnel, not as extra top tiles: a kpilist row
+carries the same `data-kpi`/`data-value` as a tile, so the DOM-vs-JSON acceptance reads them
+identically and the twelve-tile row is unchanged.
+
+## 8. What is not here yet
+
+- the deeper memory pages and reports (M6);
 - the retro reader wired into the agent host (the bridge function exists, the caller is a later card);
 - wiring `outcome_lint` into the deploy precheck as a gate (the lint exists and guards every trusted
   write; a repo-wide gate is a later step).

@@ -61,11 +61,13 @@ _CLACOTO_TEST_DICT_CACHES = (
     ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
     ('clacoto.tool_.tool_stats', '_tool_stats_cwd_project_cache'),
     ('clacoto.tool_.tool_stats', '_tool_stats_session_cache'),
+    ('clacoto.tool_.tool_find_memory', '_FP_MEMO'),
 )
 _CLACOTO_TEST_LRU_CACHES = (
     ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner_cached')),
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),
+    ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
 )
 
 

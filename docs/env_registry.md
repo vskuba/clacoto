@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 141 exact variables and 14 open families.
+The layer declares 143 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -100,6 +100,8 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_/tool_find_journal.py | no | — |
 | `TOOL_FIND_MEASURE_DEV` | the blind-dev measure file of the search | `~/.cache/tool-find/blind-dev.json` | no | tool_/tool_find_semantic_measure.py | no | — |
 | `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_/tool_find_semantic_measure.py | no | — |
+| `TOOL_FIND_CACHE_DIR` | override the find result-cache directory (tests, measurement) | `(empty)` | no | tool_/tool_find_memory.py | no | — |
+| `TOOL_FIND_MEMORY` | the search-memory read side (0 — no learned block, no result cache) | `1` | no | tool_/tool_find_memory.py | no | — |
 | `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_/tool_missing.py | no | — |
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
 | `TOOL_RECIPE_DIR` | the directory recipes are stored in | `(empty)` | no | tool_/recipe.py | no | — |

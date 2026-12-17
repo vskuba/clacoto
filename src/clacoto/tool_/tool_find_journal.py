@@ -62,10 +62,11 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         query: the human's query — what they asked; for a chain the query whole, for a flat
             search the same query (it is also the text of the single step).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
-        steps: the search steps — a list of dicts; nine choice fields are taken from each
+        steps: the search steps — a list of dicts; eleven choice fields are taken from each
             (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
-            `affinity_moved`, `weak`, `verdict`), the extra is dropped, the missing — empty. An
-            empty list still writes a record: the search happened, the output did not.
+            `affinity_moved`, `weak`, `verdict`, `cache`, `memory`), the extra is dropped, the
+            missing — empty. An empty list still writes a record: the search happened, the output
+            did not. The record also carries record-level `cache`/`memory` aggregated from the steps.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
 
@@ -95,10 +96,13 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         # written for no session and shown to no one. An agent's own probe in its session keeps a
         # session id and still shows — the show is per-session, it reaches only that agent.
         return False
+    rows = [_step_of(step) for step in (steps or [])]
     record = {'t': time.time(), 'session': session,
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
-              'steps': [_step_of(step) for step in (steps or [])],
-              'saved_recipe': _saved_of(saved_recipe)}
+              'steps': rows, 'saved_recipe': _saved_of(saved_recipe),
+              # search memory M3, record-level: the cache hit only when every step hit; the memory
+              # is the strongest any step read (trusted > draft > none) — the stats KPIs read these
+              'cache': _record_cache(rows), 'memory': _record_memory(rows)}
     if not _write(target, record):
         return False
     _journal_note(record)                            # the unified journal's half of the dual-write
@@ -129,7 +133,8 @@ def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
                                  saved_recipe=result.get('saved_recipe'), path=path)
 
 
-def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, weak=None, path=None) -> bool:
+def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, weak=None, path=None,
+                           cache='miss', memory='none') -> bool:
     """Record a flat search: one output under the query, without a step chain.
 
     Search: record a flat search one output under query, journal a single search, log a flat find
@@ -141,12 +146,14 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, wea
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         weak: the output is weak (`tool_find_weak`) — the hook shows the miss instead of a check.
         path: the journal file; empty — the default.
+        cache: the result-cache status of the search — 'hit' or 'miss' (search memory M3).
+        memory: the memory the search read — 'trusted', 'draft' or 'none' (search memory M3).
 
     Returns:
         bool: True — written (see `tool_find_journal_add`).
     """
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_FLAT,
-                                 [_flat_step(query, hits, rerank, weak)],
+                                 [_flat_step(query, hits, rerank, weak, cache, memory)],
                                  saved_recipe=saved_recipe, path=path)
 
 
@@ -280,7 +287,8 @@ def _journal_note(record: dict) -> None:
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-        payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe')}
+        payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe',
+                                                'cache', 'memory')}
         clacoto_journal_append('find.show', payload, session=str(record.get('session') or ''),
                                ts=record.get('t'))
     except Exception:                                          # noqa: BLE001 — the dual-write must not break the show
@@ -297,7 +305,10 @@ def _step_of(step) -> dict:
             'weak': bool(step.get('weak')),
             # the verdict of the top hit — `tool_find_confidence` over the step's findings; a step
             # built without it (an old caller) gets the honest half of it from the `weak` flag
-            'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident'))}
+            'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident')),
+            # search memory M3: the result-cache status of the step ('hit' | 'miss') and the memory
+            # it read ('trusted' | 'draft' | 'none'); an old caller without them reads miss / none
+            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
 
 
 def _chain_step(step) -> dict:
@@ -310,10 +321,11 @@ def _chain_step(step) -> dict:
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved')),
-            'weak': bool(step.get('weak')), 'verdict': _verdict_of(found, str(step.get('text') or ''))}
+            'weak': bool(step.get('weak')), 'verdict': _verdict_of(found, str(step.get('text') or '')),
+            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
 
 
-def _flat_step(query: str, hits, rerank=None, weak=None) -> dict:
+def _flat_step(query: str, hits, rerank=None, weak=None, cache='miss', memory='none') -> dict:
     """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choice)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
@@ -322,7 +334,8 @@ def _flat_step(query: str, hits, rerank=None, weak=None) -> dict:
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': False, 'weak': bool(weak),
-            'verdict': _verdict_of(hits, str(query or ''))}
+            'verdict': _verdict_of(hits, str(query or '')),
+            'cache': str(cache or 'miss'), 'memory': str(memory or 'none')}
 
 
 def _verdict_of(hits, query: str = '') -> str:
@@ -342,6 +355,23 @@ def _verdict_of(hits, query: str = '') -> str:
         return verdict
     except Exception:                                       # noqa: BLE001 — a record without a verdict must still be written
         return 'weak'
+
+
+def _record_cache(steps: list) -> str:
+    """The record's cache status: 'hit' only when every step hit the result cache, else 'miss'.
+
+    Search: record cache status, chain cache hit only when all steps hit, find show cache flag.
+    """
+    return 'hit' if steps and all(step.get('cache') == 'hit' for step in steps) else 'miss'
+
+
+def _record_memory(steps: list) -> str:
+    """The record's memory: the strongest any step read — 'trusted' > 'draft' > 'none'.
+
+    Search: record memory status, strongest memory across steps, find show memory flag.
+    """
+    seen = {step.get('memory') for step in steps}
+    return 'trusted' if 'trusted' in seen else ('draft' if 'draft' in seen else 'none')
 
 
 def _saved_of(saved) -> dict:

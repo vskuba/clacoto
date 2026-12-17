@@ -281,12 +281,21 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     """
     probe = search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots))
 
+    # Search memory M3, per step: the cache status of the step's search and the memory its intent
+    # holds. The bases feed the staleness check and the "new since last time" fingerprint.
+    from clacoto.tool_.tool_find import _roots
+    from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status, tool_find_memory_read
+    bases = _roots(roots, root)[0]
+
     steps = []
     for text in tool_find_steps_split(query, search=probe):
         variants = [v for v in (_tidy(p) for p in text.split(TOOL_FIND_STEPS_VARIANT)) if v] or [text]
         pool, _ = _vote(variants, probe)
+        read = tool_find_memory_read(text, bases)
         steps.append({'text': text, 'variants': variants, 'pool': pool,
-                      'weak': not pool or tool_find_weak([entry['record'] for entry in pool])})
+                      'weak': not pool or tool_find_weak([entry['record'] for entry in pool]),
+                      'cache': tool_find_memory_cache_status(), 'memory': read['memory'],
+                      'memory_read': read})
 
     if len(steps) > 1 and any(step['pool'] for step in steps):
         if affinity is None:
@@ -349,6 +358,11 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     steps = result['steps']
     lines = []
 
+    # Search memory M3: the bases feed each step's "new since last time" fingerprint check.
+    from clacoto.tool_.tool_find import _roots, tool_find_confidence, tool_find_query_groups
+    from clacoto.tool_.tool_find_memory import tool_find_memory_lines
+    bases = _roots(roots)[0]
+
     # The recipes block — above the chain: a ready chain for the whole task is worth more
     # than a sketch of steps. An empty string (no recipes or the switch off) — nothing is printed.
     whole = query or ' '.join(step['text'] for step in steps)
@@ -369,6 +383,13 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
         query_text = (step.get('variants') or [step['text']])[0]
+
+        # The step's learned memory — above its chosen finding (search memory M3): a trusted record
+        # for the step's intent prints its Outcome block first; a draft — one unconfirmed line.
+        read = step.get('memory_read') or {'memory': step.get('memory') or 'none'}
+        verdict, _weight = tool_find_confidence(step.get('found') or [],
+                                                words=len(tool_find_query_groups(query_text)))
+        lines.extend(tool_find_memory_lines(read, step.get('found') or [], verdict, bases))
 
         if not step['found']:
             lines.append(f'  {number}. "{label}" — nothing found')

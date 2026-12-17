@@ -6,8 +6,10 @@ gitignore, migrate-read old recipes, atomic outcome write, the outcome file lock
 Design §6b (owner-approved): everything per project. A trusted record — the OUTCOME pattern
 only — lives in `<project>/.clacoto/memory/<intent-id>.json` (committed: one project's knowledge,
 sorted keys, stable formatting, no timestamps/sessions/counters). Drafts, counters, evidence and
-timestamps live in `<project>/.clacoto/memory/local/` (gitignored — the setup helper appends the
-mark; this module also ensures it on the first local write). No `.clacoto/` — a no-op.
+timestamps live in `<project>/.clacoto/memory/local/` — the directory ignores itself: the first
+local write puts a `.gitignore` with `*` inside it (the pattern pip/venv/pytest caches use).
+`cct_setup` may also carry the dir mark in the project's own `.gitignore`, once, during setup;
+runtime code never edits that tracked file. No `.clacoto/` — a no-op.
 
 The project root is the MAIN checkout of the git repository: a linked worktree resolves through
 the git common dir (`tool_recipe_store_root_of`, the recipes' own resolver — superproject →
@@ -36,8 +38,10 @@ from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_rec
 # The memory folder under .clacoto/ and its machine-local half (design §6b).
 OUTCOME_STORE_FOLDER = 'memory'
 OUTCOME_STORE_LOCAL = 'local'
-# The gitignore mark the setup helper appends and the first local write ensures.
-OUTCOME_STORE_GITIGNORE = f'{CLACOTO_DIR}/memory/local/'
+# The self-ignore of the local dir: a `.gitignore` with this content inside `.clacoto/memory/local/`
+# (the pattern pip/venv/pytest caches use). `cct_setup` may also carry the dir mark in the project's
+# own `.gitignore` (`PROJECT_TOOLS_GITIGNORE`); runtime code never edits that tracked file.
+OUTCOME_STORE_LOCAL_IGNORE = '*'
 # The watermark file: per-session cursors of the draft record check (local, never committed).
 OUTCOME_STORE_WATERMARK = 'watermark'
 
@@ -183,12 +187,11 @@ def outcome_store_lock(root, intent: str):
     Search: outcome file lock, lock a draft counter, parallel writers lock.
 
     A sidecar `<intent>.lock` in the local dir (the state file itself is replaced atomically,
-    so the lock cannot ride on it). The first lock creates the local dir and ensures the
-    gitignore mark. Raises OSError when the place cannot be created — the caller is failure-soft.
+    so the lock cannot ride on it). The first lock creates the local dir with its self-ignore.
+    Raises OSError when the place cannot be created — the caller is failure-soft.
     """
     local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
-    local.mkdir(parents=True, exist_ok=True)
-    outcome_store_gitignore(root)
+    outcome_store_local_ignore(root)
     fd = os.open(str(local / f'{intent}.lock'), os.O_WRONLY | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -215,32 +218,36 @@ def outcome_store_watermark_load(root) -> dict:
 
 
 def outcome_store_watermark_save(root, marks: dict) -> bool:
-    """Write the per-session cursors atomically (under the watermark lock).
+    """Write the per-session cursors atomically (under the watermark lock), self-ignoring dir first.
 
     Search: outcome watermark save, move the record check cursor, watermark write.
     """
+    outcome_store_local_ignore(root)              # the watermark is often the first local write
     path = _outcome_store_local_path(root, OUTCOME_STORE_WATERMARK)
     text = json.dumps(marks, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     return _outcome_store_atomic(path, text)
 
 
-def outcome_store_gitignore(root) -> bool:
-    """Ensure `.clacoto/memory/local/` is gitignored — append the mark once, failure-soft.
+def outcome_store_local_ignore(root) -> bool:
+    """Create `.clacoto/memory/local/` so the directory ignores itself — failure-soft.
 
-    Search: memory local gitignore, ignore the draft store, append the gitignore mark.
+    Search: memory local gitignore, ignore the draft store, self-ignoring directory.
 
-    The setup helper (`project_tools_init`) appends the same mark from `PROJECT_TOOLS_GITIGNORE`;
-    this is the runtime guarantee for a project that has not re-run setup. Idempotent: the mark
-    already present — nothing written. True when a line was appended.
+    The guarantee is INSIDE the directory: a `.gitignore` with `*` in `.clacoto/memory/local/` —
+    the pattern pip/venv/pytest caches use — so git skips the dir and everything in it without a
+    line in the project's tracked `.gitignore`. `cct_setup` may also carry the dir mark there
+    (`PROJECT_TOOLS_GITIGNORE`), once, during setup; runtime code never appends to that file —
+    an appended line left every touched repo with an uncommitted tracked change. Idempotent: the
+    ignore file already in place — nothing written. True when the file was created.
     """
-    file = Path(root) / '.gitignore'
+    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    file = local / '.gitignore'
     try:
+        local.mkdir(parents=True, exist_ok=True)
         have = file.read_text(encoding='utf-8', errors='replace') if file.is_file() else ''
-        if OUTCOME_STORE_GITIGNORE in have:
+        if OUTCOME_STORE_LOCAL_IGNORE in have:
             return False
-        chunk = OUTCOME_STORE_GITIGNORE + '\n'
-        file.write_text((have.rstrip('\n') + '\n\n' + chunk) if have else chunk,
-                        encoding='utf-8')
+        file.write_text(OUTCOME_STORE_LOCAL_IGNORE + '\n', encoding='utf-8')
         return True
     except OSError:
         return False

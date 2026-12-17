@@ -1,6 +1,6 @@
 """Tests for the per-project outcome store: the main-root resolution (a worktree writes the main
 checkout), the no-op without .clacoto/, trusted/local read-write atomicity, the parallel-writer
-lock, the watermark, the gitignore mark and the migrate-read of old recipes."""
+lock, the watermark, the self-ignoring local dir and the migrate-read of old recipes."""
 import json
 import os
 import subprocess
@@ -103,15 +103,25 @@ def test_watermark_round_trip(repo):
     assert S.outcome_store_watermark_load(repo) == {'s1': 10.0, 's2': 20.0}
 
 
-def test_gitignore_mark_appended_once(repo):
-    """The first local write ensures the gitignore mark; a second write does not duplicate it."""
-    intent = outcome_intent_id('x')
+def test_local_write_leaves_the_repo_clean(repo):
+    """A draft and a watermark write in a git repo leave `git status --porcelain` empty."""
+    intent = outcome_intent_id('a task')
     with S.outcome_store_lock(repo, intent):
+        S.outcome_store_local_save(repo, intent, {'intent': intent, 'repeats': 1})
+    S.outcome_store_watermark_save(repo, {'s1': 1.0})
+    assert _porcelain(repo) == ''
+    assert not (repo / '.gitignore').exists()          # the project's tracked file was never touched
+
+
+def test_local_dir_ignores_itself_once(repo):
+    """The first local write puts one `*` ignore inside the dir; a later write rewrites nothing."""
+    with S.outcome_store_lock(repo, outcome_intent_id('x')):
         pass
-    text = (repo / '.gitignore').read_text(encoding='utf-8')
-    assert S.OUTCOME_STORE_GITIGNORE in text
-    assert S.outcome_store_gitignore(repo) is False        # already present
-    assert text.count(S.OUTCOME_STORE_GITIGNORE) == 1
+    file = repo / '.clacoto' / 'memory' / 'local' / '.gitignore'
+    assert file.read_text(encoding='utf-8') == S.OUTCOME_STORE_LOCAL_IGNORE + '\n'
+    stamp = file.stat().st_mtime_ns
+    assert S.outcome_store_local_ignore(repo) is False     # the ignore is already in place
+    assert file.stat().st_mtime_ns == stamp
 
 
 def test_migrate_reads_old_recipes(repo):
@@ -134,3 +144,10 @@ def test_migrate_reads_old_recipes(repo):
 def _git(repo, *args):
     subprocess.run(['git', '-C', str(repo), *args], check=True, env=_GIT_ENV,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _porcelain(repo) -> str:
+    """The repo's porcelain status — empty means the store's writes left no git trace."""
+    done = subprocess.run(['git', '-C', str(repo), 'status', '--porcelain'], check=True,
+                          env=_GIT_ENV, capture_output=True, text=True)
+    return done.stdout.strip()

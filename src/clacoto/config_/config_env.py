@@ -274,6 +274,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_FIND_MEASURE_DEV', 'the blind-dev measure file of the search', default='~/.cache/tool-find/blind-dev.json',
                  owner='tool_/tool_find_semantic_measure.py'),
     ConfigEnvVar('TOOL_FIND_MEASURE_ROOT', 'the root the search measure runs over', owner='tool_/tool_find_semantic_measure.py'),
+    ConfigEnvVar('TOOL_FIND_CACHE_DIR', 'override the find result-cache directory (tests, measurement)',
+                 owner='tool_/tool_find_memory.py'),
+    ConfigEnvVar('TOOL_FIND_MEMORY', 'the search-memory read side (0 — no learned block, no result cache)',
+                 default='1', owner='tool_/tool_find_memory.py'),
     ConfigEnvVar('TOOL_MISSING_FILE', 'the missing-tools report file', owner='tool_/tool_missing.py'),
     ConfigEnvVar('TOOL_RECIPE', 'the recipe search block', default='1', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_RECIPE_DIR', 'the directory recipes are stored in', owner='tool_/recipe.py'),
@@ -412,8 +416,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
-    'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_MISSING_FILE', 'TOOL_RECIPE',
-    'TOOL_RECIPE_DIR', 'TOOL_STATS_REPORTS_DIR')
+    'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',
+    'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR', 'TOOL_STATS_REPORTS_DIR')
 
 # The entry-point group through which an extension declares its own environment variables
 # (docs/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to

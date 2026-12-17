@@ -125,6 +125,10 @@ class ToolFindProject(ABC):
     # Empty — there were no recipes.
     _saved_recipe: dict | None = None
 
+    # The memory the last `show()` read for the query's intent — 'trusted' | 'draft' | 'none'
+    # (search memory M3): `show()` prints the learned block and remembers the flag for the journal.
+    _memory: str = 'none'
+
     @abstractmethod
     def roots(self) -> list:
         """The project tool roots — directories whose subdirectories are namespaces.
@@ -243,7 +247,20 @@ class ToolFindProject(ABC):
             `_saved_recipe`.
         """
         query, failed = self._ask
-        blocks = [_roots_line(_roots(self._roots_all())[0])]
+        bases = _roots(self._roots_all())[0]
+        blocks = [_roots_line(bases)]
+
+        # The learned memory — FIRST, above the recipes and the ranking (search memory M3): a trusted
+        # record for this intent prints its Outcome block marked "✓ learned"; a draft — one grey line.
+        # The ranking below is still computed fresh; the flag is remembered for the shows journal.
+        from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
+        from clacoto.tool_.tool_find_memory import tool_find_memory_lines, tool_find_memory_read
+        read = tool_find_memory_read(query, bases)
+        self._memory = read['memory']
+        verdict, _weight = tool_find_confidence(hits, words=len(tool_find_query_groups(query)))
+        memory_lines = tool_find_memory_lines(read, hits, verdict, bases)
+        if memory_lines:
+            blocks.append('\n'.join(memory_lines))
 
         # Recipes above the ranked list: roots both local and shared, so the project chain is found
         # before the shared-layer chain at an equal measure. The top finding stays in `_saved_recipe`
@@ -398,8 +415,10 @@ class ToolFindProject(ABC):
         if rerank_line:
             print(rerank_line)
 
+        from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status
         tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe,
-                               weak=tool_find_weak(found))
+                               weak=tool_find_weak(found),
+                               cache=tool_find_memory_cache_status(), memory=self._memory)
 
     def _chain(self, query: str) -> dict | None:
         """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.

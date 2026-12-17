@@ -259,7 +259,17 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     bases, skipped = _roots(roots, root)
     _warn_roots(skipped)
 
-    return _tool_find_rank(query, bases, limit, tests)
+    # The result cache (search memory M3): a hit reuses the ranking, verdict included; a miss ranks
+    # fresh and stores. A probe/bench and the off switch bypass it (read AND write), and no project
+    # `.clacoto/` means no cache — the answer is exactly the lexical ranking either way.
+    from clacoto.tool_.tool_find_memory import tool_find_memory_cache_lookup, tool_find_memory_cache_store
+    cached = tool_find_memory_cache_lookup(query, bases, limit, tests)
+    if cached is not None:
+        return cached
+    found = _tool_find_rank(query, bases, limit, tests)
+    verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
+    tool_find_memory_cache_store(query, bases, limit, tests, found, verdict)
+    return found
 
 
 def tool_find_score(query: str, records, limit: int = 0, root=None,
@@ -847,7 +857,8 @@ def _tool_find_search(ns) -> None:
         return
 
     query = ' '.join(ns.query)
-    print(_roots_line(_roots(ns.root)[0]))  # what is really searched — the blindness is seen at once
+    bases = _roots(ns.root)[0]
+    print(_roots_line(bases))  # what is really searched — the blindness is seen at once
     if TOOL_FIND_CYRILLIC.search(query):
         # Cyrillic is allowed as input — but the hint teaches to ask in English
         print(f'translated query: {tool_find_translate_ru(query)}; '
@@ -860,6 +871,20 @@ def _tool_find_search(ns) -> None:
             print(chain)
             return
 
+    # The learned memory — FIRST, above the recipes and the ranking (search memory M3): a trusted
+    # record for this intent prints its Outcome block marked "✓ learned"; a draft only — one grey
+    # "last time (unconfirmed)" line. The ranking below is still computed fresh; nothing auto-runs.
+    from clacoto.tool_.tool_find_memory import (tool_find_memory_cache_status, tool_find_memory_lines,
+                                               tool_find_memory_read)
+    found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
+    cache_flag = tool_find_memory_cache_status()
+    verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
+    memory = tool_find_memory_read(query, bases)
+    memory_lines = tool_find_memory_lines(memory, found, verdict, bases)
+    if memory_lines:
+        print()
+        print('\n'.join(memory_lines))
+
     # The recipes — above the ranked list: a ready chain for the task is worth more than a
     # list of candidates, the human sees the answer first. In the chain branch the block rides
     # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
@@ -871,7 +896,6 @@ def _tool_find_search(ns) -> None:
         print()
         print(block)
 
-    found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
     best = max((f['coverage'] for f in found), default=0.0)
     _log(query, found)
 
@@ -913,7 +937,8 @@ def _tool_find_search(ns) -> None:
         print(rerank_line)
 
     weak = tool_find_weak(found)
-    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak)
+    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak,
+                           cache=cache_flag, memory=memory['memory'])
 
     if weak:
         print(f'\n⚠ No fitting tool found for "{query}" (match quality {best:.0%}) — the words '
