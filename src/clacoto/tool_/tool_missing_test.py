@@ -223,6 +223,31 @@ def test_project_of_falls_back_to_cwd(tmp_path, monkeypatch):
     assert missing._project_of(str(tmp_path)) == tmp_path.name
 
 
+def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
+    """The reader cutover: `find.miss` events project into rows; the legacy registry fills the
+    pre-journal history; a dual-written pair is not doubled; a journal-only miss flows through;
+    the days/project filters and the read valve hold on the merged stream."""
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    legacy = tmp_path / 'missing.jsonl'
+    now = time.time()
+    old = {'t': now - 30 * 86400, 'session': 's-1', 'project': tmp_path.name, 'cwd': str(tmp_path),
+           'query': 'old query', 'step': 'old step', 'lexical': None, 'reranker': None,
+           'reranker_score': None, 'context': ''}
+    legacy.write_text(json.dumps(old) + '\n', encoding='utf-8')   # legacy-only history, pre-journal
+    assert missing.tool_missing_add(_record([_miss('fresh step')])) == 1   # dual-written
+    assert [r['step'] for r in missing.tool_missing_load()] == ['old step', 'fresh step']
+    clacoto_journal_append(kind='find.miss', session='s-1', project=tmp_path.name,
+                           payload={'query': 'q', 'step': 'journal only', 'lexical': None,
+                                    'reranker': None, 'reranker_score': None, 'context': '',
+                                    'cwd': str(tmp_path)})
+    assert [r['step'] for r in missing.tool_missing_load()] == ['old step', 'fresh step', 'journal only']
+    assert [r['step'] for r in missing.tool_missing_load(days=7)] == ['fresh step', 'journal only']
+    assert missing.tool_missing_load(project='absent') == []
+    monkeypatch.setenv('CLACOTO_JOURNAL_READ', '0')               # the valve: legacy alone
+    assert [r['step'] for r in missing.tool_missing_load()] == ['old step', 'fresh step']
+
+
 def _iso(stamp: float) -> str:
     """The ISO time of a transcript line from unix time — as Claude Code writes it."""
     return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')

@@ -2,6 +2,7 @@
 and the synthetic/live predicate."""
 import json
 import os
+import time
 
 from clacoto.tool_ import tool_usage
 from clacoto.tool_.tool_usage import (tool_usage_format, tool_usage_key, tool_usage_load, tool_usage_log,
@@ -62,6 +63,34 @@ def test_load_skips_garbage_and_filters_project_and_days(tmp_path, monkeypatch):
     tool_usage_log('run', 'other', str(path), name='foreign')
     assert [e['name'] for e in tool_usage_load(str(path), project='app')] == ['old', 'new']
     assert [e['name'] for e in tool_usage_load(str(path), days=1, project='app')] == ['new']
+
+
+def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
+    """The reader cutover: `tool.*` events project into usage records; the legacy journal fills
+    the pre-journal history and any later gap (a writer without the dual-write); a dual-written
+    pair is not doubled; a journal-only event flows through; the read valve reads legacy alone."""
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    legacy = tmp_path / 'usage.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(legacy))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    now = time.time()
+    old = {'t': int(now - 30 * 86400), 'kind': 'run', 'project': 'app',
+           'name': 'old_.old_x', 'rc': 0, 'session': 's'}
+    legacy.write_text(json.dumps(old) + '\n', encoding='utf-8')   # legacy-only history, pre-journal
+    assert tool_usage_log('run', 'app', str(legacy), name='fresh_.fresh_x', rc=0, session='s')
+    assert [e['name'] for e in tool_usage_load()] == ['old_.old_x', 'fresh_.fresh_x']
+    gap = dict(old, t=int(now) + 5, name='gap_.gap_x')            # a writer without the dual-write
+    with legacy.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(gap) + '\n')
+    assert [e['name'] for e in tool_usage_load()] == ['old_.old_x', 'fresh_.fresh_x', 'gap_.gap_x']
+    clacoto_journal_append(kind='tool.run', payload={'name': 'only_.only_x', 'rc': 0},
+                           session='s', project='app')            # journal-only event
+    names = [e['name'] for e in tool_usage_load()]
+    assert names.count('fresh_.fresh_x') == 1 and 'only_.only_x' in names
+    assert [e['name'] for e in tool_usage_load(days=7)] == ['fresh_.fresh_x', 'only_.only_x', 'gap_.gap_x']
+    monkeypatch.setenv('CLACOTO_JOURNAL_READ', '0')               # the valve: legacy alone
+    assert [e['name'] for e in tool_usage_load()] == ['old_.old_x', 'fresh_.fresh_x', 'gap_.gap_x']
 
 
 def test_stats_counts_runs_find_outcome_and_failures():

@@ -18,7 +18,10 @@ repeated show of the same search does not happen.
 A record never throws and never holds the search: any failure — silent. `TOOL_USAGE_OFF=1`
 turns the writing off entirely (the same switch as the `tool_usage` journal). Only the text
 inputs of the search write (`tool_find`, `tool_find_steps`, `ToolFindProject.main`) — library
-calls, gates and benches do not multiply the journal. A step the reranker did not believe a
+calls, gates and benches do not multiply the journal. Every record is also dual-written to the
+unified event journal (`find.show`), and `tool_find_journal_load` is cut over to that stream:
+the legacy file stays the compat fallback (the legacy copy wins a dedupe tie while dual-write
+runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step the reranker did not believe a
 single candidate for (`reranker_none`) is also appended to the miss registry (`tool_missing`,
 `docs/tool_find.md` §6.7).
 
@@ -148,7 +151,13 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, wea
 
 
 def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> list:
-    """The journal records in append order; broken lines pass by, `session` and `since` — filters.
+    """The journal records in time order; broken lines pass by, `session` and `since` — filters.
+
+    The unified event journal is the stream read (`find.show` events projected into the legacy
+    record shape, float `t` kept whole — the cursor compares floats); the legacy file is the
+    compat fallback merged in, a dual-written pair deduped by `(kind, t, session, query)` with
+    the legacy copy winning the tie. An explicit `path` names the legacy file as the only
+    source; `CLACOTO_JOURNAL_READ=0` turns the journal half off entirely.
 
     Search: journal records in append order, read the find journal with filters, load search history
 
@@ -163,6 +172,45 @@ def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> 
         pytest without an explicit path — an empty list: the home journal is not read and not written in tests.
     """
     target = _target(path)
+    records = _find_journal_legacy_load(target, session, since)
+    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
+        return records
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+                                                 clacoto_journal_merge)
+    envelopes = clacoto_journal_load(kind='find.show', session=session)
+    rows = []
+    for envelope in envelopes:
+        try:
+            if float(envelope.get('t') or 0.0) <= since:
+                continue
+        except (TypeError, ValueError):
+            continue
+        record = clacoto_journal_legacy(envelope)
+        if record is not None:
+            rows.append(record)
+    return clacoto_journal_merge(rows, records, _find_journal_merge_key)
+
+
+# ── implementation details ──
+
+def _target(path):
+    """The journal file: an explicit path, else `TOOL_FIND_JOURNAL_FILE` from the environment, else the default.
+
+    None — under pytest without an explicit path and without a path in the environment: the tests
+    do not write into the home `~/.cache` (the same rule as `tool_usage_log`).
+    """
+    if path:
+        return Path(path)
+    override = os.environ.get(TOOL_FIND_JOURNAL_FILE_ENV)
+    if override:
+        return Path(override)
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None
+    return TOOL_FIND_JOURNAL_FILE
+
+
+def _find_journal_legacy_load(target, session: str, since: float) -> list:
+    """The legacy recipes file's records; broken lines pass by, `session`/`since` filters. None target — []."""
     if target is None:
         return []
     try:
@@ -191,22 +239,10 @@ def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> 
     return records
 
 
-# ── implementation details ──
-
-def _target(path):
-    """The journal file: an explicit path, else `TOOL_FIND_JOURNAL_FILE` from the environment, else the default.
-
-    None — under pytest without an explicit path and without a path in the environment: the tests
-    do not write into the home `~/.cache` (the same rule as `tool_usage_log`).
-    """
-    if path:
-        return Path(path)
-    override = os.environ.get(TOOL_FIND_JOURNAL_FILE_ENV)
-    if override:
-        return Path(override)
-    if 'PYTEST_CURRENT_TEST' in os.environ:
-        return None
-    return TOOL_FIND_JOURNAL_FILE
+def _find_journal_merge_key(record: dict) -> tuple:
+    """The show-record dedupe key: the search kind, the exact float time, the session, the query."""
+    return (record.get('kind'), record.get('t'), str(record.get('session') or ''),
+            str(record.get('query') or ''))
 
 
 def _write(target: Path, record: dict) -> bool:

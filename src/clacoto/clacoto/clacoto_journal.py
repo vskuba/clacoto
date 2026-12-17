@@ -6,9 +6,15 @@ rotate journal segments, the event envelope, journal kinds and their text fields
 The layer kept three append-only JSONL streams (usage, search-show, search-miss) with one
 discipline but accidental differences, and nothing ever rotated. This module is the substrate
 of the unified event journal (`docs` recon: one stream, cross-kind correlation by session and
-time, real retention). The legacy streams keep their own files and readers during the
-transition: their writers dual-write here (`tool.<kind>`, `find.show`, `find.miss`), the
-legacy records stay byte-identical, and the reader cutover is a later step.
+time, real retention). The legacy streams keep their own files during the transition: their
+writers dual-write here (`tool.<kind>`, `find.show`, `find.miss`) and the legacy records stay
+byte-identical. The four readers (`tool_usage_load`, `tool_usage_session_counts`,
+`tool_find_journal_load`, `tool_missing_load`) are cut over to this stream: they project the
+envelopes back into the legacy record shapes (`clacoto_journal_legacy`) and merge the legacy
+file as the compat fallback (`clacoto_journal_merge`) — the legacy copy wins a dedupe tie
+while dual-write runs, so the frozen format stays authoritative; journal-only events (a
+failed legacy write, or the later dual-write retirement) flow through. `CLACOTO_JOURNAL_READ=0`
+turns the journal half off and the readers answer from the legacy files alone.
 
     ~/.cache/clacoto/journal/            0700
       events.jsonl                       the live segment, 0600, O_APPEND
@@ -95,6 +101,9 @@ CLACOTO_JOURNAL_MAX_BYTES_ENV = 'CLACOTO_JOURNAL_MAX_BYTES'
 CLACOTO_JOURNAL_DAYS_ENV = 'CLACOTO_JOURNAL_DAYS'
 # The one kill switch — the same as the legacy streams.
 CLACOTO_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
+# The reader valve: '0' makes the four cut-over readers answer from the legacy files alone
+# (the rollback of the reader cutover; the writers keep dual-writing regardless).
+CLACOTO_JOURNAL_READ_ENV = 'CLACOTO_JOURNAL_READ'
 # The base-owned kinds and their policy: `text_fields` are prose-bearing fields (redaction
 # and report-quoting rules), `human_fields` are people's words — a report must not quote them
 # outside the project (`docs/project_tools.md` §13.2/13.3). `*` walks a list of dicts.
@@ -190,7 +199,7 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
 
 
 def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
-                         session: str = '', project: str = '') -> list:
+                         session: str = '', project: str = '', prefix: str = '') -> list:
     """Journal events in time order across all segments; broken lines pass by.
 
     Search: load journal events, read the event journal by kind and session, journal events with filters.
@@ -201,6 +210,7 @@ def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
         kind: only this event kind; empty — all kinds.
         session: only this session id; empty — all sessions.
         project: only this project label; empty — all projects.
+        prefix: only kinds starting with it (`tool.` — the usage family); empty — no prefix filter.
 
     Returns:
         list: the envelope dicts, oldest first; no file or a read failure — an empty list.
@@ -224,6 +234,8 @@ def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
             if not isinstance(event, dict) or event.get('t', 0) < since:
                 continue
             if kind and event.get('kind') != kind:
+                continue
+            if prefix and not str(event.get('kind') or '').startswith(prefix):
                 continue
             if session and event.get('session') != session:
                 continue
@@ -359,6 +371,137 @@ def clacoto_journal_kinds() -> dict:
     step); an unknown kind is appendable regardless — registration is policy, not permission.
     """
     return {kind: dict(policy) for kind, policy in CLACOTO_JOURNAL_KINDS.items()}
+
+
+def clacoto_journal_legacy(event: dict):
+    """Project one journal envelope into its legacy record shape; None — no legacy shape.
+
+    Search: project a journal event to the legacy record, the usage record from an envelope,
+    journal envelope to legacy shape.
+
+    The inverse of the dual-write: `tool.run/find/recipe` become the usage record (`int(t)`,
+    the bare kind, the envelope's session/synthetic/cwd beside the payload fields — the
+    caller's payload fields outrank, exactly as `**fields` did in `tool_usage_log`);
+    `find.show` becomes the search-show record (float `t` kept whole — the hook's cursor
+    compares floats); `find.miss` becomes the miss-registry row. Other kinds have no legacy
+    file and project to None. A truncated payload (the line-cap marker) carries no faithful
+    record — None; the legacy fallback keeps the real copy while dual-write runs.
+
+    Args:
+        event: one envelope dict (`clacoto_journal_load` / `clacoto_journal_tail`).
+
+    Returns:
+        dict | None: the legacy record, or None for a foreign kind / a truncated payload.
+    """
+    if not isinstance(event, dict):
+        return None
+    payload = event.get('payload')
+    if not isinstance(payload, dict) or payload.get('truncated'):
+        return None
+    kind = str(event.get('kind') or '')
+    if kind.startswith('tool.') and kind[len('tool.'):] in ('run', 'find', 'recipe'):
+        bare = kind[len('tool.'):]
+        record = {'t': int(event.get('t') or 0), 'kind': bare, 'project': event.get('project') or ''}
+        if event.get('session'):
+            record['session'] = event['session']
+        if event.get('synthetic'):
+            record['synthetic'] = True
+            if event.get('origin'):
+                record['origin'] = event['origin']
+        if bare in ('find', 'run'):
+            # the caller's explicit cwd outranks the append-time one, as `fields.get('cwd')` did
+            record['cwd'] = payload.get('cwd') or event.get('cwd') or ''
+        record.update(payload)
+        return record
+    if kind == 'find.show':
+        return {'t': event.get('t') or 0.0, 'session': event.get('session') or '',
+                'cwd': event.get('cwd') or '', **payload}
+    if kind == 'find.miss':
+        record = {'t': event.get('t') or 0.0, 'session': event.get('session') or '',
+                  'project': event.get('project') or '',
+                  'cwd': payload.get('cwd') or event.get('cwd') or ''}
+        record.update(payload)
+        return record
+    return None
+
+
+def clacoto_journal_merge(journal_rows: list, legacy_rows: list, key, slack: int = 0) -> list:
+    """Merge the projected journal rows with the legacy fallback rows, deduped by `key`.
+
+    Search: merge journal and legacy records, dedupe the dual-write overlap, the reader cutover merge.
+
+    The compat bridge of the reader cutover: the legacy file is the fallback (it goes back
+    further than the journal, and a writer without the dual-write — an older checkout, a pip
+    layer — still lands there), and the legacy copy wins a dedupe tie while dual-write runs:
+    it is the frozen byte-format, the journal copy may be secret-scrubbed or prose-capped.
+    Journal rows without a legacy twin (a failed legacy write, or the retirement era) join
+    the answer. Duplicates inside one source are kept — the dedupe is cross-source only.
+
+    Args:
+        journal_rows: the projected legacy-shape records from the journal.
+        legacy_rows: the legacy file's records (already window-filtered by its reader).
+        key: record -> the dedupe key, `(kind, t, name/session)` per the record family.
+        slack: seconds of boundary tolerance for the usage family: the legacy `int(t)` and
+            the journal's own `time.time()` can land in adjacent seconds; a journal row also
+            matches a legacy key one second older. 0 — exact keys (float-`t` families).
+
+    Returns:
+        list: the merged records in time order (stable by `t`).
+    """
+    keys = {key(row) for row in legacy_rows}
+    out = list(legacy_rows)
+    for row in journal_rows:
+        if key(row) in keys:
+            continue
+        if slack and key(dict(row, t=(row.get('t') or 0) - slack)) in keys:
+            continue
+        out.append(row)
+    out.sort(key=lambda row: row.get('t') or 0)
+    return out
+
+
+def clacoto_journal_size(path: str = '') -> int:
+    """Total bytes of the journal stream (the live segment and its rotated siblings).
+
+    Search: journal stream size in bytes, how big is the event journal, the tail budget math.
+
+    The session-counts tail splits its byte budget between the two sources: the journal
+    stream's size tells how much of the budget the legacy fallback may still use.
+
+    Returns:
+        int: the summed segment sizes; 0 — no journal (or the pytest guard without a path).
+    """
+    target = _target(path)
+    if target is None:
+        return 0
+    total = 0
+    for spot in _segments(target):
+        try:
+            total += spot.stat().st_size
+        except OSError:
+            continue                     # a segment can disappear mid-glob (rotation gc)
+    return total
+
+
+def clacoto_journal_stamp(path: str = ''):
+    """The live segment's `(mtime_ns, size)` — the session-counts cache key.
+
+    Search: journal live segment stamp, the counts cache key, mtime and size of the journal.
+
+    Rotation renames the live segment and starts a fresh one: both numbers change, so a
+    cache keyed on them invalidates naturally.
+
+    Returns:
+        tuple | None: `(st_mtime_ns, st_size)`; None — no live segment (or the pytest guard).
+    """
+    target = _target(path)
+    if target is None:
+        return None
+    try:
+        info = target.stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size)
 
 
 # ── implementation details ──

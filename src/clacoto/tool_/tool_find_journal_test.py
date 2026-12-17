@@ -8,6 +8,7 @@ search leaves the record itself, without a call to the hook.
 No network, no models and no live reranker are called: the record entries run under
 `TOOL_FIND_RERANK=0`, the journal — under `tmp_path`, and the tests do not touch the home cache at all.
 """
+import json
 import os
 import stat
 import time
@@ -267,6 +268,30 @@ def test_project_entry_writes_a_record_per_show(monkeypatch):
 
     assert kinds == [journal.TOOL_FIND_JOURNAL_KIND_CHAIN, journal.TOOL_FIND_JOURNAL_KIND_FLAT]
     assert all(record['steps'] for record in journal.tool_find_journal_load())
+
+
+def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
+    """The reader cutover: `find.show` events project into records; the legacy file fills the
+    history before the journal's first show and any later gap; a dual-written pair is not
+    doubled; the `since` cursor and the session filter hold on the merged stream."""
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    legacy = tmp_path / RECIPES
+    now = time.time()
+    old = {'t': now - 30 * 86400, 'session': 's-journal', 'cwd': str(tmp_path), 'kind': 'flat',
+           'query': 'old query', 'steps': [], 'saved_recipe': None}
+    legacy.write_text(json.dumps(old) + '\n', encoding='utf-8')   # legacy-only history, pre-journal
+    assert journal.tool_find_journal_flat('fresh query', [])      # dual-written
+    assert [r['query'] for r in journal.tool_find_journal_load()] == ['old query', 'fresh query']
+    gap = dict(old, t=now + 10, query='gap query')                # a writer without the dual-write
+    with legacy.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(gap) + '\n')
+    records = journal.tool_find_journal_load()
+    assert [r['query'] for r in records] == ['old query', 'fresh query', 'gap query']
+    fresh_t = records[1]['t']
+    assert [r['query'] for r in journal.tool_find_journal_load(since=fresh_t)] == ['gap query']
+    assert journal.tool_find_journal_load(session='other') == []
+    monkeypatch.setenv('CLACOTO_JOURNAL_READ', '0')               # the valve: legacy alone, same answer
+    assert [r['query'] for r in journal.tool_find_journal_load()] == ['old query', 'fresh query', 'gap query']
 
 
 @pytest.fixture(autouse=True)

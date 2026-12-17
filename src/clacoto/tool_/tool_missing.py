@@ -14,6 +14,9 @@ repetition table — what is searched again and again is the candidate for a too
 It writes the impressions journal itself (`tool_find_journal_add` calls `tool_missing_add` only
 when the record has a miss): without a miss the transcript is not read at all. `--backfill`
 backfills old misses from `recipes.jsonl` that are not yet in the registry — idempotently.
+Every written line is also dual-written to the unified event journal (`find.miss`), and
+`tool_missing_load` is cut over to that stream with the legacy registry as the compat fallback
+(the legacy copy wins a dedupe tie while dual-write runs; `CLACOTO_JOURNAL_READ=0` reads legacy only).
 
     from tool_.tool_missing import tool_missing_add, tool_missing_report
     n = tool_missing_add(record)                       # from the impressions journal
@@ -151,7 +154,13 @@ def tool_missing_backfill(journal=None, path=None) -> int:
 
 
 def tool_missing_load(days=None, project=None, path=None) -> list:
-    """The miss registry lines in append order; broken lines pass by.
+    """The miss registry lines in time order; broken lines pass by.
+
+    The unified event journal is the stream read (`find.miss` events projected into the legacy
+    row shape); the legacy registry is the compat fallback merged in — it goes back further
+    than the journal. A dual-written pair is deduped by `(t, session, step)` and the legacy
+    copy wins the tie (its `context` is the unscrubbed frozen format). An explicit `path` names
+    the legacy file as the only source; `CLACOTO_JOURNAL_READ=0` turns the journal half off.
 
     Search: miss registry lines in append order, read the search miss registry, load recorded misses
 
@@ -165,27 +174,14 @@ def tool_missing_load(days=None, project=None, path=None) -> list:
         path — an empty list: the home cache is not read by tests.
     """
     target = _target(path)
-    if target is None:
-        return []
-    try:
-        rows = target.read_text(encoding='utf-8').splitlines()
-    except OSError:
-        return []
-    since = time.time() - days * 86400 if days else None
-    out = []
-    for line in rows:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(row, dict):
-            continue
-        if since is not None and (_num(row.get('t')) or 0.0) < since:
-            continue
-        if project and row.get('project') != project:
-            continue
-        out.append(row)
-    return out
+    out = _missing_legacy_load(target, days, project)
+    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
+        return out
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+                                                 clacoto_journal_merge)
+    envelopes = clacoto_journal_load(days=int(days or 0), kind='find.miss', project=project or '')
+    rows = [row for row in (clacoto_journal_legacy(e) for e in envelopes) if row is not None]
+    return clacoto_journal_merge(rows, out, _missing_merge_key)
 
 
 def tool_missing_report(days=None, project=None) -> list:
@@ -265,6 +261,36 @@ def _target(path):
     return TOOL_MISSING_FILE
 
 
+def _missing_legacy_load(target, days, project) -> list:
+    """The legacy registry's rows; broken lines pass by, `days`/`project` filters. None target — []."""
+    if target is None:
+        return []
+    try:
+        rows = target.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return []
+    since = time.time() - days * 86400 if days else None
+    out = []
+    for line in rows:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if since is not None and (_num(row.get('t')) or 0.0) < since:
+            continue
+        if project and row.get('project') != project:
+            continue
+        out.append(row)
+    return out
+
+
+def _missing_merge_key(row: dict) -> tuple:
+    """The miss dedupe key: the exact record time, the session, the step text (the backfill key's shape)."""
+    return (row.get('t'), str(row.get('session') or ''), str(row.get('step') or ''))
+
+
 def _write(target: Path, row: dict) -> bool:
     """Append a registry line: the directory is created, the file is 0600; a failure is False, without a throw."""
     try:
@@ -282,12 +308,15 @@ def _journal_note(row: dict) -> None:
 
     Failure-soft: the legacy `missing.jsonl` line stays byte-identical. In the unified
     journal the `context` (the last human remark) gains the secret scrub it does not have
-    in the legacy registry — the one API scrubs every payload string.
+    in the legacy registry — the one API scrubs every payload string. The row's own `cwd`
+    rides in the payload: the envelope's cwd is the append-time directory, and the reader
+    cutover projects the row's cwd back (a record handed to `tool_missing_add` from another
+    directory keeps its own).
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
         payload = {key: value for key, value in row.items()
-                   if key not in ('t', 'session', 'project', 'cwd')}
+                   if key not in ('t', 'session', 'project')}
         clacoto_journal_append('find.miss', payload, session=str(row.get('session') or ''),
                                project=str(row.get('project') or ''), ts=row.get('t'))
     except Exception:                                # noqa: BLE001 — the dual-write must not break the registry

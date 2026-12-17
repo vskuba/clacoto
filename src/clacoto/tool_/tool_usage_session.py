@@ -17,7 +17,10 @@ The change also cleans old journal records — the tail counts, not a snapshot a
 `tool_usage_session_counts` is part of the frozen plugin-facing surface (`docs/ecosystem.md`
 §4.1): the session extension plugin registers it as the live table's counts provider. The
 live table itself and the panel graduated with the session machinery — the base keeps the
-journal tally only.
+journal tally only. The reader cutover kept the signature and the return shape: the tail now
+comes from the unified event journal (4 MiB across segments) with the legacy file merged in
+as the fallback within the remaining budget; the cache keys on the live segment's
+`(mtime_ns, size)` beside the legacy file's stamp.
 """
 import argparse
 import json
@@ -51,12 +54,17 @@ def tool_usage_session_counts(path: str = '') -> dict:
     code); finds — by `ToolFindProject.search` and `tool_find`. A read error — an empty
     dict, not an exception: the count is a hint.
 
-    The answer is cached while the journal file keeps its mtime and size: an append (or any
-    rewrite) changes one of them and the next call counts again. The cached dict is shared —
-    the callers only read it.
+    The answer is cached while the sources keep their mtime and size: the unified journal's
+    live segment `(mtime_ns, size)` (rotation changes both, so the cache invalidates
+    naturally) beside the legacy fallback file's stamp; an append (or any rewrite) changes
+    one of them and the next call counts again. The cached dict is shared — the callers only
+    read it.
 
     Part of the frozen plugin-facing surface (`docs/ecosystem.md` §4.1): the session plugin
     registers this function as the live table's counts provider instead of counting on its own.
+    The signature and the return shape are unchanged by the reader cutover: the tail is the
+    unified journal's 4 MiB across segments plus the legacy fallback within the remaining
+    budget, deduped exactly as `tool_usage_load` dedupes.
 
     Returns:
         `{sessionId: {'runs': N, 'finds': N, 'failed': N, 'recipes': N, 'tools': {'pkg.mod': N},
@@ -67,18 +75,20 @@ def tool_usage_session_counts(path: str = '') -> dict:
     target = _tool_usage_session_target(path)
     try:
         info = target.stat()
-        stamp = (info.st_mtime_ns, info.st_size)
+        legacy_stamp = (info.st_mtime_ns, info.st_size)
     except OSError:
-        stamp = None                                 # no file — nothing to cache, the tail is empty
+        legacy_stamp = None                          # no file — nothing to cache, the tail is empty
+    journal_stamp = _tool_usage_session_journal_stamp(path)
+    stamp = (journal_stamp, legacy_stamp)
     cached = _TOOL_USAGE_SESSION_COUNTS_CACHE.get(str(target))
-    if cached is not None and stamp is not None and cached[0] == stamp:
+    if cached is not None and stamp != (None, None) and cached[0] == stamp:
         return cached[1]
     out = {}
     for event in _tool_usage_session_tail(path):
         if event.get('session'):
             _tool_usage_session_add(out.setdefault(event['session'], _tool_usage_session_blank()), event)
     counts = {session: _tool_usage_session_sorted(item) for session, item in out.items()}
-    if stamp is not None:
+    if stamp != (None, None):
         _TOOL_USAGE_SESSION_COUNTS_CACHE[str(target)] = (stamp, counts)
     return counts
 
@@ -108,19 +118,53 @@ def _tool_usage_session_target(path: str) -> Path:
     return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
 
 
+def _tool_usage_session_journal_stamp(path: str):
+    # The unified journal live segment's (mtime_ns, size) — the cache key's journal half.
+    # None for an explicit legacy path or with the read valve off: the legacy file alone answers.
+    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
+        return None
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_stamp
+    return clacoto_journal_stamp()
+
+
 def _tool_usage_session_tail(path: str) -> list:
-    # The journal tail's events as dictionaries; broken lines and the fragment at the tail's start — skipped.
+    # The tail's events as dictionaries: the unified journal's 4 MiB across segments, plus the
+    # legacy fallback within the remaining budget (the compat bridge — it goes back further than
+    # the journal); dual-written pairs deduped, the legacy copy wins the tie. An explicit path
+    # or CLACOTO_JOURNAL_READ=0 — the legacy file's own tail, exactly as before the cutover.
     target = _tool_usage_session_target(path)
+    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
+        return _tool_usage_session_legacy_tail(target, TOOL_USAGE_SESSION_TAIL)
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_merge,
+                                                 clacoto_journal_size, clacoto_journal_tail)
+    from clacoto.tool_.tool_usage import _usage_merge_key
+    envelopes = clacoto_journal_tail(nbytes=TOOL_USAGE_SESSION_TAIL)
+    rows = []
+    for envelope in envelopes:
+        if not str(envelope.get('kind') or '').startswith('tool.'):
+            continue                     # the usage family only — find.show/miss are not session counts
+        row = clacoto_journal_legacy(envelope)
+        if row is not None:
+            rows.append(row)
+    remaining = max(0, TOOL_USAGE_SESSION_TAIL - clacoto_journal_size())
+    legacy = _tool_usage_session_legacy_tail(target, remaining)
+    return clacoto_journal_merge(rows, legacy, _usage_merge_key, slack=1)
+
+
+def _tool_usage_session_legacy_tail(target: Path, nbytes: int) -> list:
+    # The legacy file's tail within a byte budget; broken lines and the fragment at the start — skipped.
+    if nbytes <= 0:
+        return []
     try:
         with open(target, 'rb') as handle:
             handle.seek(0, os.SEEK_END)
             size = handle.tell()
-            handle.seek(max(0, size - TOOL_USAGE_SESSION_TAIL))
+            handle.seek(max(0, size - nbytes))
             raw = handle.read()
     except OSError:
         return []
     lines = raw.decode('utf-8', errors='replace').splitlines()
-    if size > TOOL_USAGE_SESSION_TAIL and lines:
+    if size > nbytes and lines:
         lines = lines[1:]  # the tail's first line is a fragment
     events = []
     for line in lines:

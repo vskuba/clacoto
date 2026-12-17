@@ -9,7 +9,8 @@ import pytest
 from clacoto.clacoto import clacoto_journal
 from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_LINE_BYTES, CLACOTO_JOURNAL_VERSION,
                                              clacoto_journal_append, clacoto_journal_kinds,
-                                             clacoto_journal_load, clacoto_journal_rotate,
+                                             clacoto_journal_legacy, clacoto_journal_load,
+                                             clacoto_journal_merge, clacoto_journal_rotate,
                                              clacoto_journal_tail)
 
 
@@ -318,6 +319,131 @@ def test_dual_write_failure_does_not_break_legacy(tmp_path, monkeypatch):
     assert tool_usage_log('run', 'app', str(legacy), name='x_.x_y', rc=0) is True
     assert json.loads(legacy.read_text(encoding='utf-8'))['name'] == 'x_.x_y'
     assert not (tmp_path / 'events.jsonl').exists()
+
+
+def test_reader_cutover_equivalence_scripted_dual_write(tmp_path, monkeypatch):
+    """A scripted dual-write sequence: every cut-over reader answers byte-identically from the
+    unified-journal merge and from the legacy files alone (the read valve off)."""
+    from clacoto.tool_ import tool_missing, tool_usage, tool_usage_session
+    from clacoto.tool_.tool_find_journal import tool_find_journal_add, tool_find_journal_flat, tool_find_journal_load
+    from clacoto.tool_.tool_missing import tool_missing_load
+    from clacoto.tool_.tool_usage import tool_usage_load, tool_usage_log
+    from clacoto.tool_.tool_usage_session import tool_usage_session_counts
+    _live(monkeypatch)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.setenv('DSH_SESSION_ID', 's1')
+    legacy_usage = tmp_path / 'usage.jsonl'
+    legacy_recipes = tmp_path / 'recipes.jsonl'
+    legacy_missing = tmp_path / 'missing.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(legacy_usage))
+    monkeypatch.setenv('TOOL_FIND_JOURNAL_FILE', str(legacy_recipes))
+    monkeypatch.setenv('TOOL_MISSING_FILE', str(legacy_missing))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    monkeypatch.setattr(tool_missing, '_project_of', lambda *a, **k: 'app')
+    monkeypatch.setattr(tool_missing, '_context_of', lambda *a, **k: 'the human remark')
+    clock = [1765900000.0]
+    monkeypatch.setattr(time, 'time', lambda: clock[0])
+
+    # the scripted sequence: runs, finds, a flat show, a chain show with a miss, a recipe,
+    # a second session, and a synthetic probe find — all dual-written.
+    tool_usage_log('run', 'app', name='a_.a_x', rc=0, sec=1, session='s1', cwd=str(tmp_path))
+    clock[0] += 1
+    tool_usage_log('find', 'app', query='paint fence', hits=['a_.a_x'], n=1, best=1.0, weak=False)
+    clock[0] += 1
+    tool_find_journal_flat('paint fence', [{'name': 'a_.a_x', 'weight': 1.0}],
+                           rerank={'head': 'a_.a_x', 'score': 0.9},
+                           saved_recipe={'title': 'fence recipe', 'similarity': 0.8})
+    clock[0] += 1
+    miss_step = {'text': 'send a fax', 'lexical': None, 'lexical_score': None, 'reranker': None,
+                 'reranker_score': None, 'reranker_none': True, 'affinity_moved': False, 'weak': True}
+    tool_find_journal_add('send a fax', 'chain', [miss_step], saved_recipe=None)
+    clock[0] += 1
+    tool_usage_log('recipe', 'app', recipe='a_.chain:chain', root='/clacoto')
+    clock[0] += 1
+    monkeypatch.setenv('DSH_SESSION_ID', 's2')
+    tool_usage_log('run', 'app', name='b_.b_y', rc=70, session='s2')
+    monkeypatch.setenv('DSH_SESSION_ID', 's1')
+    clock[0] += 1
+    with tool_usage.tool_usage_synthetic_scope():
+        tool_usage_log('find', 'app', query='probe query', hits=[])
+    assert len(clacoto_journal_load()) == 8            # the journal really holds the sequence
+
+    def _bytes(value):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+    def _both(read):
+        """The reader's answer with the journal merge, then with the legacy files alone."""
+        tool_usage_session._TOOL_USAGE_SESSION_COUNTS_CACHE.clear()
+        merged = read()
+        monkeypatch.setenv('CLACOTO_JOURNAL_READ', '0')
+        tool_usage_session._TOOL_USAGE_SESSION_COUNTS_CACHE.clear()
+        legacy = read()
+        monkeypatch.delenv('CLACOTO_JOURNAL_READ')
+        assert _bytes(merged) == _bytes(legacy)
+        return merged
+
+    events = _both(lambda: tool_usage_load())
+    assert [e['kind'] for e in events] == ['run', 'find', 'recipe', 'run', 'find']
+    assert events[-1]['synthetic'] is True             # the probe marking survived the projection
+    _both(lambda: tool_usage_load(days=1))
+    _both(lambda: tool_usage_load(project='app'))
+    _both(lambda: tool_usage_load(project='absent'))
+    counts = _both(lambda: tool_usage_session_counts())
+    assert counts['s1']['runs'] == 1 and counts['s2']['failed'] == 1
+    shows = _both(lambda: tool_find_journal_load())
+    assert [r['query'] for r in shows] == ['paint fence', 'send a fax']
+    _both(lambda: tool_find_journal_load(session='s1'))
+    _both(lambda: tool_find_journal_load(since=shows[0]['t']))
+    misses = _both(lambda: tool_missing_load())
+    assert [r['step'] for r in misses] == ['send a fax']
+    assert misses[0]['context'] == 'the human remark'  # the legacy copy wins the tie — unscrubbed
+    _both(lambda: tool_missing_load(days=1))
+    _both(lambda: tool_missing_load(project='app'))
+
+
+def test_legacy_projection_shapes_and_truncation():
+    """The projection restores each legacy shape; a truncated payload or a foreign kind — None."""
+    usage = clacoto_journal_legacy({'v': 1, 't': 1765900000.9, 'kind': 'tool.run', 'session': 's1',
+                                    'project': 'app', 'cwd': '/append', 'synthetic': True, 'origin': 'probe',
+                                    'payload': {'name': 'a_.a_x', 'rc': 0, 'cwd': '/caller'}})
+    assert usage == {'t': 1765900000, 'kind': 'run', 'project': 'app', 'session': 's1',
+                     'synthetic': True, 'origin': 'probe', 'cwd': '/caller', 'name': 'a_.a_x', 'rc': 0}
+    find = clacoto_journal_legacy({'t': 1.5, 'kind': 'tool.find', 'session': '', 'project': 'app',
+                                   'cwd': '/w', 'payload': {'query': 'q', 'hits': []}})
+    assert find == {'t': 1, 'kind': 'find', 'project': 'app', 'cwd': '/w', 'query': 'q', 'hits': []}
+    assert 'session' not in find                       # an empty session stays absent, as the legacy writer
+    show = clacoto_journal_legacy({'t': 2.25, 'kind': 'find.show', 'session': 's1', 'cwd': '/w',
+                                   'payload': {'kind': 'flat', 'query': 'q', 'steps': [], 'saved_recipe': None}})
+    assert show == {'t': 2.25, 'session': 's1', 'cwd': '/w', 'kind': 'flat', 'query': 'q',
+                    'steps': [], 'saved_recipe': None}
+    miss = clacoto_journal_legacy({'t': 3.5, 'kind': 'find.miss', 'session': 's1', 'project': 'app',
+                                   'cwd': '/append', 'payload': {'query': 'q', 'step': 's', 'cwd': '/row',
+                                                                  'context': 'c'}})
+    assert miss['cwd'] == '/row' and miss['t'] == 3.5 and miss['project'] == 'app'
+    assert clacoto_journal_legacy({'t': 1, 'kind': 'tool.run', 'payload': {'truncated': True, 'bytes': 9}}) is None
+    assert clacoto_journal_legacy({'t': 1, 'kind': 'hook.timing', 'payload': {}}) is None
+    assert clacoto_journal_legacy({'t': 1, 'kind': 'tool.run'}) is None
+
+
+def test_merge_dedupes_cross_source_and_keeps_within_source_duplicates():
+    """The merge drops a journal row with a legacy twin (also one second older), keeps the rest;
+    duplicates inside one source are not collapsed."""
+    def key(r):
+        return (r.get('kind'), int(r.get('t') or 0), str(r.get('name') or ''), str(r.get('session') or ''))
+
+    legacy = [{'t': 100, 'kind': 'run', 'name': 'x', 'session': 's'},
+              {'t': 100, 'kind': 'run', 'name': 'x', 'session': 's'},   # a genuine repeat — kept
+              {'t': 50, 'kind': 'run', 'name': 'old', 'session': ''}]
+    journal = [{'t': 100, 'kind': 'run', 'name': 'x', 'session': 's'},   # the dual-written twin — dropped
+               {'t': 101, 'kind': 'run', 'name': 'x', 'session': 's'},   # the second-boundary twin — dropped
+               {'t': 102, 'kind': 'run', 'name': 'x', 'session': 's'},   # journal-only — kept
+               {'t': 60, 'kind': 'run', 'name': 'gap', 'session': ''}]   # a legacy gap the journal fills
+    merged = clacoto_journal_merge(journal, legacy, key, slack=1)
+    assert [(r['t'], r['name']) for r in merged] == [(50, 'old'), (60, 'gap'), (100, 'x'), (100, 'x'), (102, 'x')]
+    exact = clacoto_journal_merge([{'t': 2.5, 'kind': 'flat', 'query': 'q', 'session': 's'}],
+                                  [{'t': 2.5, 'kind': 'flat', 'query': 'q', 'session': 's'}],
+                                  lambda r: (r['kind'], r['t'], r['session'], r['query']))
+    assert len(exact) == 1                             # float families dedupe on the exact time
 
 
 # ── implementation details ──

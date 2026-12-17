@@ -288,6 +288,8 @@ CONFIG_ENV_VARS = (
                  owner='clacoto/clacoto_journal.py'),
     ConfigEnvVar('CLACOTO_JOURNAL_DAYS', 'the age cap in days for rotated event journal segments', default='90',
                  owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_READ', 'the cut-over readers read the unified journal; 0 — legacy files only',
+                 default='1', owner='clacoto/clacoto_journal.py'),
 
     # --- code analysis ---
     # (Variables owned by graduated domain tools are declared by the extension itself

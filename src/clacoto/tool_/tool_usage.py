@@ -13,7 +13,10 @@ called; and — if never called — **why**. There are three reasons, and they a
 The journal is an append-only JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE` changes
 the path, `TOOL_USAGE_OFF=1` turns it off). Only module names, return codes, seconds and the words of
 the search query are written; **run arguments are not written** — they can hold keys. A write never throws:
-the journal must not break the tool. The search project hangs a record in `ToolFindProject.search`, a run —
+the journal must not break the tool. Every event is also dual-written to the unified event journal
+(`clacoto.clacoto.clacoto_journal`), and the readers are cut over to that stream: `tool_usage_load`
+projects the `tool.*` events back into this record shape and merges the legacy file as the fallback
+(the legacy copy wins a dedupe tie while dual-write runs; `CLACOTO_JOURNAL_READ=0` reads legacy only). The search project hangs a record in `ToolFindProject.search`, a run —
 the project entry point (`cct`). Every record is marked with a session number: the agent console (Claude Code —
 `CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`) puts it into the command environment.
 
@@ -429,22 +432,24 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
 def tool_usage_load(path: str = '', days: int = 0, project: str = '') -> list:
     """Journal events in order; broken lines are skipped, `days`/`project` are filters.
 
+    The unified event journal is the stream read (`tool.*` events projected into the legacy
+    record shape); the legacy file is the compat fallback merged in — it goes back further
+    than the journal, and a writer without the dual-write still lands there. A dual-written
+    pair is deduped by `(kind, t, name/session)` and the legacy copy wins the tie (the frozen
+    byte-format). An explicit `path` names the legacy file as the only source;
+    `CLACOTO_JOURNAL_READ=0` turns the journal half off entirely.
+
     Search: journal events in order with filters, read the usage journal by days and project, load tool usage events
     """
     target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
-    if not target.is_file():
-        return []
-    since = time.time() - days * 86400 if days else 0
-    events = []
-    for line in target.read_text(encoding='utf-8', errors='replace').splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (isinstance(event, dict) and event.get('t', 0) >= since
-                and (not project or event.get('project') == project)):
-            events.append(event)
-    return sorted(events, key=lambda e: e.get('t', 0))
+    events = _usage_legacy_load(target, days, project)
+    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
+        return events
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+                                                 clacoto_journal_merge)
+    envelopes = clacoto_journal_load(days=days, project=project, prefix='tool.')
+    rows = [row for row in (clacoto_journal_legacy(e) for e in envelopes) if row is not None]
+    return clacoto_journal_merge(rows, events, _usage_merge_key, slack=1)
 
 
 def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMIT, key=None) -> dict:
@@ -634,6 +639,30 @@ def _synthetic_origin_env() -> str:
             and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
         return 'dsh-subagent'
     return ''
+
+
+def _usage_legacy_load(target: Path, days: int, project: str) -> list:
+    """The legacy usage file's events in order; broken lines skipped, `days`/`project` filters."""
+    if not target.is_file():
+        return []
+    since = time.time() - days * 86400 if days else 0
+    events = []
+    for line in target.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (isinstance(event, dict) and event.get('t', 0) >= since
+                and (not project or event.get('project') == project)):
+            events.append(event)
+    return sorted(events, key=lambda e: e.get('t', 0))
+
+
+def _usage_merge_key(event: dict) -> tuple:
+    """The usage dedupe key: kind, whole second, the tool/query/recipe name, the session."""
+    return (event.get('kind'), int(event.get('t') or 0),
+            str(event.get('name') or event.get('query') or event.get('recipe') or ''),
+            str(event.get('session') or ''))
 
 
 def _usage_journal_note(kind: str, project: str, fields: dict, session: str) -> None:

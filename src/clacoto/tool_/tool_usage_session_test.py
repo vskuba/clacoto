@@ -134,3 +134,50 @@ def test_counts_of_missing_journal_are_empty_and_not_cached(tmp_path):
     assert us.tool_usage_session_counts(str(journal)) == {}
     journal.write_text('{"t": 1, "kind": "run", "name": "a_.a_x", "rc": 0, "session": "s1"}\n')
     assert us.tool_usage_session_counts(str(journal))['s1']['runs'] == 1
+
+
+# ————— the reader cutover: the unified journal tail and its cache key —————
+
+def test_counts_cache_keys_on_journal_live_segment(tmp_path, monkeypatch):
+    """The cutover cache keys on the unified journal's live segment `(mtime_ns, size)`: a
+    journal-only append (the legacy fallback file unchanged) invalidates the cache, and the
+    recount sees the new event."""
+    import clacoto.tool_.tool_usage_session as us
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    usage = tmp_path / 'usage.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(usage))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    assert tool_usage_log('run', 'app', str(usage), name='a_.a_x', rc=0, session='s1')
+    assert us.tool_usage_session_counts()['s1']['runs'] == 1
+    reads = []
+    real_tail = us._tool_usage_session_tail
+    monkeypatch.setattr(us, '_tool_usage_session_tail', lambda path: reads.append(path) or real_tail(path))
+    assert us.tool_usage_session_counts()['s1']['runs'] == 1
+    assert reads == []                                  # cached on the live segment stamp
+    clacoto_journal_append(kind='tool.find', payload={'query': 'q', 'hits': []}, session='s1', project='app')
+    counts = us.tool_usage_session_counts()             # the journal grew, the legacy file did not
+    assert counts['s1']['finds'] == 1 and len(reads) == 1
+
+
+def test_counts_tail_spans_rotated_segments_and_legacy_history(tmp_path, monkeypatch):
+    """The tail reads the unified journal across rotated segments plus the legacy fallback
+    history: a session from a rotated segment, one from the live segment, and a pre-journal
+    legacy row all count; the dual-written pairs are not doubled."""
+    import json as _json
+    import time as _time
+    import clacoto.tool_.tool_usage_session as us
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_rotate
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    usage = tmp_path / 'usage.jsonl'
+    events = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(usage))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(events))
+    now = _time.time()
+    usage.write_text(_json.dumps({'t': int(now - 86400), 'kind': 'run', 'project': 'app',
+                                  'name': 'old_.old_x', 'rc': 0, 'session': 's0'}) + '\n')
+    assert tool_usage_log('run', 'app', str(usage), name='a_.a_x', rc=0, session='s1')
+    clacoto_journal_rotate(path=str(events), max_bytes=0)     # move the live segment aside
+    assert tool_usage_log('run', 'app', str(usage), name='b_.b_y', rc=0, session='s2')
+    counts = us.tool_usage_session_counts()
+    assert counts['s0']['runs'] == 1 and counts['s1']['runs'] == 1 and counts['s2']['runs'] == 1
