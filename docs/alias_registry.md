@@ -77,9 +77,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `sqllite3_connect_readonly` | `sqlite3_connect_readonly` | function | `sqlite3_/sqlite3_.py:222` | 2026-12-17 | — | browser_profile/slack_/web_rpc import it via sqllite3.sqllite3_ |
 | `sqllite3_copy_readonly` | `sqlite3_readonly_copy` | function | `sqlite3_/sqlite3_.py:223` | 2026-12-17 | — |  |
 | `sqllite3_kv_extract` | `sqlite3_kv_extract` | function | `sqlite3_/sqlite3_.py:224` | 2026-12-17 | — |  |
-| `sqllite3_llm_short_memory_init` | `ai_memory_short_init` | function | `ai_/ai_memory_short.py:119` | 2026-12-17 | — | the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory |
-| `sqllite3_llm_short_memory_message_add` | `ai_memory_short_message_add` | function | `ai_/ai_memory_short.py:120` | 2026-12-17 | — |  |
-| `sqllite3_llm_short_memory_messages` | `ai_memory_short_messages` | function | `ai_/ai_memory_short.py:121` | 2026-12-17 | — |  |
+| `sqllite3_llm_short_memory_init` | `ai_memory_short_init` | function | `ai_/ai_memory_short.py:117` | 2026-12-17 | — | the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory |
+| `sqllite3_llm_short_memory_message_add` | `ai_memory_short_message_add` | function | `ai_/ai_memory_short.py:118` | 2026-12-17 | — |  |
+| `sqllite3_llm_short_memory_messages` | `ai_memory_short_messages` | function | `ai_/ai_memory_short.py:119` | 2026-12-17 | — |  |
 | `sqllite3_read_localstorage` | `sqlite3_localstorage_read` | function | `sqlite3_/sqlite3_.py:225` | 2026-12-17 | — |  |
 | `sqllite3_scan_blob` | `sqlite3_blob_scan` | function | `sqlite3_/sqlite3_.py:226` | 2026-12-17 | — |  |
 | `tool_cli_closest` | `cli_argparse_closest` | function | `tool_/tool_cli.py:19` | 2026-12-16 | 2027-01-15 | no callers; everyone uses cli_.cli_argparse |
