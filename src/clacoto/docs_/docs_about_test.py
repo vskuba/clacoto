@@ -1,0 +1,202 @@
+"""Tests for `docs_about`: the About page's five fact renderers — offline, on a fake tree.
+
+The fake tree carries namespaces with docstrings, the two hook tables, a console script, a cct
+dispatcher, a skill, a hooks.json and the extension discovery constants. Each renderer is
+checked on real files; a bare tree is checked for graceful degradation, and the registered
+blocks are checked to converge through the docs_blocks engine.
+"""
+from pathlib import Path
+
+import clacoto.docs_.docs_about as da
+import clacoto.docs_.docs_blocks as db
+
+
+def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
+    """The stat strip counts every lane of the fake tree."""
+    out = da.docs_about_glance(_fake_tree(tmp_path))
+    assert '<div class="stats">' in out
+    assert '<b>5</b><span>namespaces</span>' in out
+    assert '<b>8</b><span>modules</span>' in out
+    assert '<b>1</b><span>tests</span>' in out
+    assert '<b>2</b><span>hook checks</span>' in out
+    assert '<b>3</b><span>event rows</span>' in out
+    assert '<b>1</b><span>skills</span>' in out
+
+
+def test_glance_without_src_is_a_note(tmp_path):
+    """A tree without src/clacoto degrades to a note row, never a crash."""
+    out = da.docs_about_glance(tmp_path)
+    assert 'fact-note' in out and 'src/clacoto' in out
+
+
+def test_namespaces_rows_carry_subjects_and_escape_html(tmp_path):
+    """One row per namespace; the subject is a docstring line, HTML-escaped, backticks become code."""
+    out = da.docs_about_namespaces(_fake_tree(tmp_path))
+    assert '<code>demo_</code>' in out
+    assert 'The demo namespace itself.' in out  # the module named after the namespace wins
+    assert '<code>other_</code>' in out
+    assert 'Another <code>subject</code> line.' in out
+    assert '<code>weird_</code>' in out
+    assert 'A &lt;b&gt;bold&lt;/b&gt; &amp; subject.' in out
+    assert '<em>—</em>' in out  # the clacoto namespace has no docstring to quote
+    assert '5 namespaces' in out
+
+
+def test_namespaces_without_src_is_a_note(tmp_path):
+    """A bare tree catalogs nothing and says so."""
+    assert 'fact-note' in da.docs_about_namespaces(tmp_path)
+
+
+def test_hooks_table_rows_come_from_both_tables(tmp_path):
+    """Kind, budget, tools, wiring and valve render from CHECKS and EVENTS together."""
+    out = da.docs_about_hooks(_fake_tree(tmp_path))
+    assert '<code>demo_gate</code>' in out
+    assert 'gate (cancel once)' in out
+    assert '100 ms' in out and 'Write, Edit' in out
+    assert 'PreToolUse:Write|Edit' in out
+    assert '<code>CLAUDE_GATE_DEMO_PASS</code>' in out
+    assert 'record · gate on PreToolUse' in out
+    assert 'PostToolUse:Bash, UserPromptSubmit' in out
+    assert '2 checks · 3 event rows' in out
+
+
+def test_hooks_without_both_tables_is_a_note(tmp_path):
+    """A missing module, or one without both tables, degrades to a note row."""
+    assert 'fact-note' in da.docs_about_hooks(tmp_path)
+    hook = tmp_path / 'src' / 'clacoto' / 'clacoto'
+    hook.mkdir(parents=True)
+    (hook / 'clacoto_hook.py').write_text("CLACOTO_HOOK_CHECKS = {'x': {}}\n", encoding='utf-8')
+    assert 'fact-note' in da.docs_about_hooks(tmp_path)
+
+
+def test_entry_points_roster_covers_all_four_doors(tmp_path):
+    """Console scripts, cct commands, skills and hook targets each render their own table."""
+    out = da.docs_about_entry_points(_fake_tree(tmp_path))
+    assert '<code>cct</code>' in out and 'clacoto.cct:cct_main' in out
+    assert '<span class="chip"><code>find</code></span>' in out
+    assert '<span class="chip"><code>list</code></span>' in out
+    assert 'help' not in out.split('cct commands')[1].split('Skills')[0]
+    assert '/clacoto:skill-demo' in out and 'The demo skill: does the demo thing.' in out
+    assert 'PreToolUse:Write|Edit' in out
+
+
+def test_entry_points_without_sources_are_notes(tmp_path):
+    """A bare tree skips each door with a note instead of crashing."""
+    out = da.docs_about_entry_points(tmp_path)
+    assert out.count('fact-note') == 4
+
+
+def test_extensions_seams_come_from_the_discovery_constants(tmp_path):
+    """The group, contract, version and module families render from the modules themselves."""
+    out = da.docs_about_extensions(_fake_tree(tmp_path))
+    assert '<code>clacoto.extensions</code>' in out
+    assert '<code>1</code>' in out and '<code>0.1.0</code>' in out
+    assert '<code>claude_session_ext_</code>' in out
+    assert '<code>claude_hook_ext_</code>' in out
+    assert 'None declared in this tree' in out
+
+
+def test_extensions_declared_in_a_pyproject_are_listed(tmp_path):
+    """A tree that declares an extension names it instead of the none-declared note."""
+    root = _fake_tree(tmp_path)
+    pyproject = root / 'pyproject.toml'
+    pyproject.write_text(pyproject.read_text(encoding='utf-8')
+                         + '\n[project.entry-points."clacoto.extensions"]\n'
+                         + 'demo = "demo_ext:register"\n', encoding='utf-8')
+    out = da.docs_about_extensions(root)
+    assert 'Declared in this tree' in out and 'demo' in out
+    assert 'None declared' not in out
+
+
+def test_extensions_without_discovery_modules_is_a_note(tmp_path):
+    """A bare tree has no seams to render and says so."""
+    assert 'fact-note' in da.docs_about_extensions(tmp_path)
+
+
+def test_renderers_are_deterministic(tmp_path):
+    """The same tree renders the same bytes twice — no timestamps, no set order."""
+    root = _fake_tree(tmp_path)
+    for render in (da.docs_about_glance, da.docs_about_namespaces, da.docs_about_hooks,
+                   da.docs_about_entry_points, da.docs_about_extensions):
+        assert render(root) == render(root)
+
+
+def test_about_blocks_registered_and_converge(tmp_path):
+    """The five blocks are registered on the About page; a regenerate fills them and drift is clean."""
+    root = _fake_tree(tmp_path)
+    names = [name for rel, name, _ in db.DOCS_BLOCKS if rel == da.DOCS_ABOUT_PAGE]
+    assert names == ['about-glance', 'about-namespaces', 'about-hooks',
+                     'about-entry-points', 'about-extensions']
+    page = root / da.DOCS_ABOUT_PAGE
+    page.parent.mkdir(parents=True)
+    markers = '\n'.join(f'<!-- generated:{n} -->\n<!-- /generated:{n} -->' for n in names)
+    page.write_text(f'<html>\n{markers}\n</html>\n', encoding='utf-8')
+    db.docs_blocks_regenerate(root)
+    findings = [one for one in db.docs_blocks_drift(root) if one['where'] == da.DOCS_ABOUT_PAGE]
+    assert findings == []
+    text = page.read_text(encoding='utf-8')
+    assert '<div class="stats">' in text and '<code>demo_gate</code>' in text
+    again = [one for one in db.docs_blocks_regenerate(root) if one['where'] == da.DOCS_ABOUT_PAGE]
+    assert all(one['what'] == 'already current' for one in again)
+
+
+def _fake_tree(root: Path) -> Path:
+    """A minimal layer tree: five namespaces, hook tables, a dispatcher, a skill, seams."""
+    demo = root / 'src' / 'clacoto' / 'demo_'
+    demo.mkdir(parents=True)
+    (demo / 'demo_.py').write_text('"""The demo namespace itself."""\n', encoding='utf-8')
+    (demo / 'demo_demo.py').write_text('"""The demo tool: does one thing well."""\n', encoding='utf-8')
+    (demo / 'demo_demo_test.py').write_text('"""Tests for the demo tool."""\n', encoding='utf-8')
+    other = root / 'src' / 'clacoto' / 'other_'
+    other.mkdir(parents=True)
+    (other / 'other_mod.py').write_text('"""Another `subject` line."""\n', encoding='utf-8')
+    weird = root / 'src' / 'clacoto' / 'weird_'
+    weird.mkdir(parents=True)
+    (weird / 'weird_mod.py').write_text('"""A <b>bold</b> & subject."""\n', encoding='utf-8')
+    core = root / 'src' / 'clacoto' / 'clacoto'
+    core.mkdir(parents=True)
+    (core / 'clacoto_hook.py').write_text(
+        "CLACOTO_HOOK_CHECKS = {\n"
+        "    'demo_gate': {'kind': 'gate', 'tools': ('Write', 'Edit'), 'budget_ms': 100,\n"
+        "                  'valve': 'CLAUDE_GATE_DEMO_PASS', 'cancel_once': True},\n"
+        "    'demo_record': {'kind': 'record', 'kind_by_event': {'PreToolUse': 'gate'},\n"
+        "                    'tools': ('Bash',), 'budget_ms': 400},\n"
+        "}\n"
+        "CLACOTO_HOOK_EVENTS = {\n"
+        "    ('PreToolUse', 'Write|Edit'): ('demo_gate',),\n"
+        "    ('PostToolUse', 'Bash'): ('demo_record',),\n"
+        "    ('UserPromptSubmit', ''): ('demo_record',),\n"
+        "}\n", encoding='utf-8')
+    (core / 'clacoto_extensions.py').write_text(
+        "CLACOTO_EXTENSIONS_GROUP = 'clacoto.extensions'\n"
+        "CLACOTO_EXTENSIONS_CONTRACT = 1\n"
+        "CLACOTO_BASE_VERSION = '0.1.0'\n", encoding='utf-8')
+    project = root / 'src' / 'clacoto' / 'project'
+    project.mkdir(parents=True)
+    (project / 'project_tools.py').write_text(
+        "def project_tools_main(argv=None):\n"
+        "    if command in ('-h', '--help', 'help'):\n"
+        "        return 0\n"
+        "    if command == 'find':\n"
+        "        return 0\n"
+        "    if command == 'list':\n"
+        "        return 0\n", encoding='utf-8')
+    plugin = root / 'scripts' / 'claude_plugin'
+    plugin.mkdir(parents=True)
+    (plugin / 'claude_plugin_ext.py').write_text(
+        "CLAUDE_PLUGIN_EXT_SESSION = 'claude_session_ext_'\n"
+        "CLAUDE_PLUGIN_EXT_HOOK = 'claude_hook_ext_'\n", encoding='utf-8')
+    (root / 'pyproject.toml').write_text(
+        '[project]\nname = "demo"\n\n[project.scripts]\ncct = "clacoto.cct:cct_main"\n',
+        encoding='utf-8')
+    skill = root / 'skills' / 'skill_demo'
+    skill.mkdir(parents=True)
+    (skill / 'SKILL.md').write_text(
+        '---\nname: skill-demo\ndescription: The demo skill: does the demo thing.\n---\n\n# Demo\n',
+        encoding='utf-8')
+    hooks = root / 'hooks'
+    hooks.mkdir(parents=True)
+    (hooks / 'hooks.json').write_text(
+        '{"hooks": {"PreToolUse": [{"matcher": "Write|Edit", "hooks": [{"type": "command",'
+        ' "command": "hook.sh", "args": ["PreToolUse:Write|Edit"]}]}]}}\n', encoding='utf-8')
+    return root

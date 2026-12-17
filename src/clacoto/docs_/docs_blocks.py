@@ -30,6 +30,10 @@ import os
 import sys
 from pathlib import Path
 
+from clacoto.docs_.docs_about import (docs_about_entry_points, docs_about_extensions,
+                                      docs_about_glance, docs_about_hooks,
+                                      docs_about_namespaces)
+
 # ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
 DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
 
@@ -183,6 +187,12 @@ def docs_blocks_docs_toc(root) -> str:
 DOCS_BLOCKS = [
     ('docs/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
     ('docs/readme.md', 'docs-toc', docs_blocks_docs_toc),
+    # The About page — its fact lists render from the code, its layout is hand-written.
+    ('docs/about/clacoto.html', 'about-glance', docs_about_glance),
+    ('docs/about/clacoto.html', 'about-namespaces', docs_about_namespaces),
+    ('docs/about/clacoto.html', 'about-hooks', docs_about_hooks),
+    ('docs/about/clacoto.html', 'about-entry-points', docs_about_entry_points),
+    ('docs/about/clacoto.html', 'about-extensions', docs_about_extensions),
 ]
 
 

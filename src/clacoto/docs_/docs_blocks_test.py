@@ -118,10 +118,10 @@ def test_drift_reports_drifted_content(tmp_path):
 def test_regenerate_creates_missing_files_and_is_idempotent(tmp_path):
     """Missing files are created and a second pass changes nothing."""
     results = db.docs_blocks_regenerate(tmp_path)
-    assert [one['what'] for one in results] == ['created', 'created']
+    assert [one['what'] for one in results] == ['created'] * len(db.DOCS_BLOCKS)
     assert (tmp_path / 'docs' / 'claude' / 'hook' / 'readme.md').is_file()
-    assert db.docs_blocks_regenerate(tmp_path) == [{'where': 'docs/claude/hook/readme.md', 'what': 'already current'},
-                                                   {'where': 'docs/readme.md', 'what': 'already current'}]
+    expected = [{'where': rel, 'what': 'already current'} for rel, _, _ in db.DOCS_BLOCKS]
+    assert db.docs_blocks_regenerate(tmp_path) == expected
 
 
 def test_cli_check_and_docs_exit_codes(tmp_path, capsys):
